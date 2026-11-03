@@ -487,7 +487,8 @@ export class Goals {
 		const [ws] = await db.select().from(workspace).where(eq(workspace.id, row.workspaceId));
 		const actor = (await this.person(actorId)) ?? (await this.person(row.createdBy));
 		if (!ws || !actor) throw new RequestError(404, "goal_not_found");
-		await this.ensureBaseBranches(row, ws, actor);
+		// Asked from a box (`yard goal project add`): a branch is made with the installation's token, never as the person.
+		await this.ensureBaseBranches(row, ws, actor, { fromBox: true });
 		const doc = await this.docPlace(row);
 		const body = CreateContainerBody.parse({
 			title: input.title,
@@ -497,7 +498,7 @@ export class Goals {
 			repos: row.repos.map((r) => ({ repoId: r.repoId, mode: "worktree", ...(r.branch ? { base: r.branch } : {}) })),
 			...(doc ? { linkedItems: [{ kind: "doc", id: doc.docId, label: doc.title }] } : {}),
 		});
-		const made = await containers.create(ws, actor, body, { instructionsAsSpec: true });
+		const made = await containers.create(ws, actor, body, { instructionsAsSpec: true, fromBox: true });
 		const [{ last } = { last: -1 }] = await db.select({ last: sql<number>`coalesce(max(${container.goalPosition}), -1)::int` }).from(container).where(eq(container.goalId, row.id));
 		const [placed] = await db.update(container).set({ goalId: row.id, goalPosition: last + 1 }).where(eq(container.id, made.id)).returning();
 		this.changed(row.workspaceId, row.id);
@@ -505,16 +506,24 @@ export class Goals {
 		return placed!;
 	}
 
-	/** Each repository's base branch of the goal, made on GitHub from the branch the workspace reads when it is missing. */
-	private async ensureBaseBranches(row: GoalRow, ws: WorkspaceRow, actor: UserRef): Promise<void> {
-		const { db, env, githubUsers } = this.deps;
+	/**
+	 * Each repository's base branch of the goal, made on GitHub from the branch the workspace reads when it is missing.
+	 * As the person when they act in Yard (approving a project starts it); from a box with an installation token that may
+	 * write that one repository, or not at all (`github_needs_person`): an agent never acts on GitHub as the person.
+	 */
+	private async ensureBaseBranches(row: GoalRow, ws: WorkspaceRow, actor: UserRef, opts: { fromBox?: boolean } = {}): Promise<void> {
+		const { db, env, githubUsers, repos } = this.deps;
 		const wanted = row.repos.filter((r) => r.branch);
 		if (!wanted.length) return;
-		const token = await githubUsers.token(actor.id).catch(() => null);
-		if (!token) return;
+		const own = opts.fromBox ? null : await githubUsers.token(actor.id).catch(() => null);
+		if (!opts.fromBox && !own) return;
 		for (const r of wanted) {
 			const [found] = await db.select({ fullName: repo.fullName, defaultBranch: repo.defaultBranch, branch: workspaceRepo.branch }).from(workspaceRepo).innerJoin(repo, eq(repo.id, workspaceRepo.repoId)).where(and(eq(workspaceRepo.workspaceId, ws.id), eq(repo.id, r.repoId)));
-			if (found) await ensureBranch(env, token, found.fullName, r.branch!, found.branch ?? found.defaultBranch);
+			// The branch the workspace reads is there already: nothing to make.
+			if (!found || r.branch === (found.branch ?? found.defaultBranch)) continue;
+			const token = own ?? (await repos.installationWriteToken(ws.orgId, found.fullName));
+			if (!token) throw new RequestError(412, "github_needs_person", `Yard's GitHub App does not cover ${found.fullName}, so ${r.branch} cannot be made from here. Create the branch on GitHub, or approve the project in Yard, which makes it with your own GitHub.`);
+			await ensureBranch(env, token, found.fullName, r.branch!, found.branch ?? found.defaultBranch);
 		}
 	}
 

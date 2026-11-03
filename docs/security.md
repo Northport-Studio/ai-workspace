@@ -105,14 +105,30 @@ integration keys or app and monitor secrets.
   in git's config, scrubbed from the runner's log and from what the turn
   sends to the chat. A shell keeps the token it started with until it exits.
 - `askpass.sh` hands the token only to `YARD_GIT_HOST` (the API's GitHub
-  host, stamped on every token it sends) over https: a remote the box points
-  elsewhere gets an empty answer.
-- Pushes from Yard go to the repository's URL as the API stores it, never to
-  `origin`. Every git command that carries a token ignores the box user's
-  `~/.gitconfig` (`GIT_CONFIG_GLOBAL=/dev/null`), runs no hooks and no
-  fsmonitor, allows only https (and file in tests), and is refused with
-  `git_config_redirect` when the repository's config rewrites URLs
-  (`insteadOf`), sets a `pushurl`, a proxy, a TLS override or a remote helper.
+  host, stamped on every token it sends) over https, and only when git's
+  prompt names exactly `https://<host>` or `https://<user>@<host>`: a remote
+  the box points elsewhere, a port, a path, another user or anything
+  percent-encoded gets an empty answer.
+- Pushes and fetches from Yard go to the repository's URL as the API stores
+  it, never to `origin` (a fetch names the URL and writes
+  `refs/remotes/origin/*` with an explicit refspec; the runner refuses a
+  token sent without that URL, `remote_url_required`). Every git command
+  that carries a token ignores the box user's `~/.gitconfig`
+  (`GIT_CONFIG_GLOBAL=/dev/null`), runs no hooks and no fsmonitor, follows
+  no redirect, allows only https (and file in tests), and starts through
+  `yard-git-auth.py`, which reads the repository's config (includes
+  followed, the whole of it) and execs git in the same process. It is
+  refused with `git_config_redirect` when that config rewrites URLs
+  (`insteadOf`), sets a `pushurl`, a proxy, a TLS override or a remote
+  helper, or cannot be read. The box can still change its config in the
+  moment between that check and git reading it: a rewritten URL then still
+  meets `askpass.sh`, but a proxy with a TLS override set in that instant is
+  not covered yet.
+- What a box asks Yard to do on GitHub (`yard worktree fetch`, `yard worktree
+  add`, `yard project create`, `yard goal project add`) uses the
+  organization's installation token, never the person's own: read-only to
+  clone and fetch, contents write on one repository to make a goal's base
+  branch (`github_needs_person` without an installation).
 - Installation tokens are minted for their use only: read-only contents of
   one repository to clone and fetch, of the mounted ones for a turn, and
   contents write on the one repository the history mirror pushes to.

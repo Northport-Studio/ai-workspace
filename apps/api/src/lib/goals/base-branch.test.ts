@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { RunnerCapabilities } from "@yard/shared/protocol";
 import { eq } from "drizzle-orm";
 import * as Y from "yjs";
-import { container, containerRepo, goal, repo, runner, workspace, workspaceRepo } from "../../db/schema/index.ts";
+import { container, containerRepo, githubInstallation, goal, repo, runner, workspace, workspaceRepo } from "../../db/schema/index.ts";
 import { createTestApp, type TestApp, type TestUser } from "../../testing/harness.ts";
 import { ensureBranch } from "../github/pulls.ts";
 
@@ -63,6 +63,10 @@ beforeAll(async () => {
 	t.deps.repos.sync = (async () => {}) as never;
 	t.deps.containers.refresh = (async (row: unknown) => row) as never;
 	githubUsers.token = (async () => "ghp_alex") as never;
+	// `yard goal project add` makes the branch with the org's installation, never as the person (`ensureBaseBranches`).
+	await db.insert(githubInstallation).values({ orgId, installationId: 7, accountLogin: "northport" });
+	Object.defineProperty(t.deps.github, "configured", { get: () => true });
+	t.deps.github.installationToken = (async () => "ghs_installation") as never;
 	githubUsers.actor = (async () => ({ token: "ghp_alex", author: { name: "Alex Kim", email: "alex@northport.dev" } })) as never;
 }, 60_000);
 afterAll(async () => {

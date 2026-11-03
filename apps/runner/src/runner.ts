@@ -662,6 +662,12 @@ export class Runner {
 		return url.toString();
 	}
 
+	/** A fetch's credentials with the URL they may be sent to checked like a push's (`remoteUrl`). */
+	private gitAuth<T extends { url?: string } | undefined>(auth: T): T {
+		if (!auth?.url) return auth;
+		return { ...auth, url: this.remoteUrl(auth.url) };
+	}
+
 	located(ref: RootRef): { account: WorkspaceAccount; root: string } {
 		const account = this.account(ref.workspaceId);
 		return { account, root: resolveRoot(account, ref) };
@@ -890,7 +896,7 @@ export class Runner {
 		});
 		r.method("git.rebaseFollowUp", async (p) => {
 			const { account, root, spec } = await this.rooted(p.root);
-			const result = await this.gitOps.rebaseFollowUp(spec, root, { onto: p.onto, upstream: p.upstream, branch: p.branch, author: p.author, auth: p.auth, url: this.remoteUrl(p.url) });
+			const result = await this.gitOps.rebaseFollowUp(spec, root, { onto: p.onto, upstream: p.upstream, branch: p.branch, author: p.author, auth: { ...p.auth, url: this.remoteUrl(p.url) }, url: this.remoteUrl(p.url) });
 			this.gitMoved(account, p.root);
 			return result;
 		});
@@ -935,19 +941,19 @@ export class Runner {
 		});
 		r.method("git.fetch", async (p) => {
 			const { account, root, spec } = await this.rooted(p.root);
-			await this.gitOps.fetch(spec, root, { auth: p.auth });
+			await this.gitOps.fetch(spec, root, { auth: this.gitAuth(p.auth) });
 			this.gitMoved(account, p.root);
 			return { ok: true as const };
 		});
 		r.method("git.pull", async (p) => {
 			const { account, root, spec } = await this.rooted(p.root);
-			const result = await this.gitOps.pull(spec, root, { auth: p.auth });
+			const result = await this.gitOps.pull(spec, root, { auth: this.gitAuth(p.auth) });
 			this.gitMoved(account, p.root);
 			return result;
 		});
 		r.method("git.updateFromBase", async (p) => {
 			const { account, root, spec } = await this.rooted(p.root);
-			const result = await this.gitOps.updateFromBase(spec, root, p.base, p.author, { auth: p.auth });
+			const result = await this.gitOps.updateFromBase(spec, root, p.base, p.author, { auth: this.gitAuth(p.auth) });
 			this.gitMoved(account, p.root);
 			return result;
 		});
@@ -1151,7 +1157,7 @@ export class Runner {
 			const dir = repoDir(account, p.slug);
 			if (!existsSync(join(dir, ".git"))) throw new RpcError("repo_not_cloned", `${p.slug} is not cloned in this workspace yet.`);
 			const spec = await this.boxes.ensure(this.boxes.spec(account, null));
-			const details = await this.gitOps.remoteBranchDetails(spec, dir, { auth: p.auth });
+			const details = await this.gitOps.remoteBranchDetails(spec, dir, { auth: this.gitAuth(p.auth) });
 			return { branches: details.map((b) => b.name).sort(), current: (await this.gitOps.status(spec, dir)).branch ?? "", details };
 		});
 		r.method("repo.blobs", async (p) => {
@@ -1170,7 +1176,7 @@ export class Runner {
 			const dir = repoDir(account, p.slug);
 			if (!existsSync(join(dir, ".git"))) throw new RpcError("repo_not_cloned", `${p.slug} is not cloned in this workspace yet.`);
 			const spec = await this.boxes.ensure(this.boxes.spec(account, null));
-			const result = await this.gitOps.checkoutPrimary(spec, dir, p.branch, { auth: p.auth });
+			const result = await this.gitOps.checkoutPrimary(spec, dir, p.branch, { auth: this.gitAuth(p.auth) });
 			this.api.emit("git.changed", { workspaceId: p.workspaceId, container: null, repo: p.slug });
 			return result;
 		});

@@ -249,9 +249,10 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 	 * A token to read the remote with: the caller's own GitHub connection, else the installation's. None at all is
 	 * not an error here: a public repository (and a test remote) is fetched without one.
 	 */
-	const readAuth = async (userId: string, orgId: string, fullName: string) => {
+	const readAuth = async (userId: string, orgId: string, fullName: string, url: string) => {
 		const token = (await githubUsers.token(userId).catch(() => null)) ?? (await repos.readToken(orgId, userId, fullName).catch(() => null));
-		return token ? { auth: { token } } : {};
+		// The fetch goes to the URL Yard stores, never to `origin`, which the box can point anywhere (`fetchArgs`).
+		return token ? { auth: { token, url } } : {};
 	};
 
 	/** The worktree with its base, for the actions that move it. */
@@ -259,7 +260,7 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 		const opened = await worktree(c, ws, query, need, readOnlyOk);
 		const base = await baseOf(opened.scope.workspace.id, query);
 		if (!base) throw new RequestError(404, "worktree_not_found", "This project has no such worktree.");
-		return { ...opened, base, auth: await readAuth(opened.scope.auth.user.id, opened.scope.workspace.orgId, opened.repoRow.fullName) };
+		return { ...opened, base, auth: await readAuth(opened.scope.auth.user.id, opened.scope.workspace.orgId, opened.repoRow.fullName, opened.repoRow.cloneUrl) };
 	}
 
 	v1.openapi(fetchRoute, async (c) => {

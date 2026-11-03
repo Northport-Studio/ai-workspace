@@ -212,7 +212,7 @@ export class BoxCli {
 				const choice = caller ? { ...(caller.provider ? { provider: caller.provider } : {}), ...(caller.model ? { model: caller.model } : {}), ...(caller.effort ? { effort: caller.effort } : {}) } : {};
 				const body = CreateContainerBody.parse({ title: request.title, instructions: request.instructions, start: false, flow: "spec", repos, blockIds: request.blockIds ?? caller?.links ?? [], attachments: request.attachments ?? [], ...choice });
 				// Its instructions are its spec draft from the start: people see them on its spec page before anyone starts it.
-				const made = await containers.create(ws, me, body, { instructionsAsSpec: true });
+				const made = await containers.create(ws, me, body, { instructionsAsSpec: true, fromBox: true });
 				await this.deps.limiter.record(capKey);
 				const dto = await containers.toDto(made);
 				const href = await containers.href(made);
@@ -440,7 +440,7 @@ export class BoxCli {
 				// Said straight away, not after the answer timeout: a read-only repository gets no worktree.
 				if (!request.readonly) await this.deps.repos.refuseReadOnly(ws.id, { repoId: mounted.id });
 				const [me] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, claims.userId));
-				const work = containers.attachRepos(row, me!, [{ repoId: mounted.id, mode: request.readonly ? "readonly" : "worktree" }]).then(async (next) => {
+				const work = containers.attachRepos(row, me!, [{ repoId: mounted.id, mode: request.readonly ? "readonly" : "worktree" }], { fromBox: true }).then(async (next) => {
 					const dto = await containers.toDto(next);
 					const got = dto.repos.find((r) => r.repoId === mounted.id);
 					return { project: dto.slug, repo: request.repo, mode: got?.worktreeRemoved ? "removed" : (got?.mode ?? null), branch: got?.branch ?? null, path: `~/workspace/${dto.slug}/${request.repo}` };
@@ -684,11 +684,14 @@ export class BoxCli {
 				const wanted = dto.repos.filter((r) => !r.worktreeRemoved && (!request.repo || r.slug === request.repo));
 				if (wanted.length === 0) throw new RequestError(404, "worktree_not_found", request.repo ? `The project ${dto.slug} has no checkout of ${request.repo} (yard worktree list shows them).` : `The project ${dto.slug} has no checkouts to fetch.`);
 				const fetched = [];
+				const cloneUrls = new Map((await containers.reposOf(row.id)).map(({ repo: r }) => [r.slug, r.cloneUrl]));
 				for (const r of wanted) {
 					const root = { workspaceId: ws.id, scope: "worktree" as const, container: dto.slug, repo: r.slug };
-					// The person's own GitHub, else the installation's: the token is used for this one fetch on the runner.
-					const token = await this.deps.repos.readToken(ws.orgId, claims.userId, r.fullName).catch(() => null);
-					await this.deps.links.call(runnerId, "git.fetch", { root, ...(token ? { auth: { token } } : {}) }, { timeoutMs: ANSWER_WITHIN_MS });
+					// The installation's read-only token, never the person's own: the fetch runs in the box (`boxReadToken`),
+					// and it goes to the URL Yard stores, not to `origin`.
+					const token = await this.deps.repos.boxReadToken(ws.orgId, r.fullName).catch(() => null);
+					const url = cloneUrls.get(r.slug);
+					await this.deps.links.call(runnerId, "git.fetch", { root, ...(token && url ? { auth: { token, url } } : {}) }, { timeoutMs: ANSWER_WITHIN_MS });
 					const status = await this.deps.links.call(runnerId, "git.status", { root, base: r.base });
 					fetched.push({ repo: r.slug, base: r.base, ahead: status.aheadBase, behind: status.behindBase });
 				}

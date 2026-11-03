@@ -53,9 +53,12 @@ export type FsEntry = z.infer<typeof FsEntry>;
 export const GitAuthor = z.object({ name: z.string(), email: z.string() });
 export type GitAuthor = z.infer<typeof GitAuthor>;
 
-/** Per-call git credentials. Never persisted on the runner. */
-/** A GitHub token for one git command. `host` is the only host `askpass.sh` hands it to (the API's GitHub host). */
-export const GitAuth = z.object({ token: z.string(), username: z.string().optional(), host: z.string().max(255).optional() });
+/**
+ * A GitHub token for one git command, never persisted on the runner. `host` is the only host `askpass.sh` hands it to
+ * (the API's GitHub host). `url` is the repository's URL as the API stores it: an authenticated fetch goes there, never
+ * to `origin`, which the box can point anywhere. The runner refuses a fetch that carries a token without it.
+ */
+export const GitAuth = z.object({ token: z.string(), username: z.string().optional(), host: z.string().max(255).optional(), url: z.string().max(500).optional() });
 
 export const GitCommit = z.object({
 	sha: z.string(),
