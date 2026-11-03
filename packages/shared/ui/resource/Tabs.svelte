@@ -29,6 +29,8 @@
 		/** Makes the tab a link (a page's own tabs). */
 		href?: string;
 		disabled?: boolean;
+		/** Only passed through, and the next one takes its spot: the label leans. */
+		preview?: boolean;
 	}
 	/** `strip` the open tabs above the work, `pill` a page's views, `underline` a dialog's or panel's sections, `rail` a vertical list of them, `chat` a panel's conversations, `file` open files above an editor. */
 	export type TabsVariant = "strip" | "pill" | "underline" | "rail" | "chat" | "file";
@@ -223,6 +225,7 @@
 			}}
 			data-tab={item.value}
 			data-tab-active={on ? "" : undefined}
+			data-tab-preview={item.preview ? "" : undefined}
 			data-resource={item.view?.key}
 			data-resource-item={item.ref && item.draggable ? JSON.stringify(resourceItem(item.ref, item.label)) : undefined}
 			data-tab-kind={item.ref?.kind}
@@ -247,7 +250,7 @@
 				onkeydown={(event: KeyboardEvent) => keydown(event, i)}
 			>
 				{#if lead}{@render lead(item)}{:else if item.icon}<DragIcon icon={item.icon} draggable={item.draggable} />{/if}
-				{#if !item.iconOnly}<span class="min-w-0 truncate">{item.label}</span>{/if}
+				{#if !item.iconOnly}<span class={cx("min-w-0 truncate", item.preview && "italic")}>{item.label}</span>{/if}
 				{#if item.count !== undefined && item.count !== ""}<span class={cx("flex-none font-normal", on && layout ? COUNT_ON[layout] : "text-fg-muted")}>{item.count}</span>{/if}
 				{@render end?.(item)}
 			</svelte:element>

@@ -4,7 +4,7 @@ slug: getting-started
 description: Sign up, set up an organization, invite your team and open your first workspace in Yard.
 section: Start
 order: 1
-updated: 2026-11-02
+updated: 2026-11-03
 covers:
   - apps/web/src/routes/(auth)/**
   - apps/web/src/routes/(app)/setup/**
@@ -92,7 +92,9 @@ where you left off** lists what waits for you, your open tabs and what you opene
 
 ## Finding your way
 
-One sidebar and the open tabs above the work are the frame.
+One sidebar and the open tabs above the work are the frame. A tab you only pass through, shown in
+italics, gives way to the next place you open. To keep it, click its row or tab again, double-click
+it, or write in it.
 
 - The **workspace switcher** and search (`⌘K`) are at the top. The switcher also shows the
   runner and its state.

@@ -124,7 +124,10 @@ One `Sidebar`, a `Tabs` strip and a slim bottom bar are the only chrome.
   then Drafts, Earlier and Closed projects. Only the open project unfolds, into worktrees, files,
   report.md and output, with child threads. Rows are `ResourceRow`.
 - **Tabs** (`variant="strip"`, `tabs.svelte.ts`): the open tabs above the work, per person and browser,
-  each with its place, selection and unsent text. Home has no tab of its own; "+" is New project.
+  each with its place, selection and unsent text. Home has no tab of its own; "+" is New project. A tab
+  opened by going somewhere is a preview, its label in italics: the next new place takes its spot. It
+  stays once its row or tab is pressed while on screen, double clicked, written in or dragged, and a
+  project just made stays.
 - `DraftBar` sits above whatever is being read. `OfflineBanner` and the over-seats banner are at the
   top of the work. Below 1150px the sidebar is a drawer from ☰; tabs scroll; a project's chat and work
   are a `Segmented` switch.

@@ -399,7 +399,11 @@ test(
 			await drawer.locator("[data-sidebar-more]").tap();
 			await p.locator(`[data-more-item='${place}']`).tap();
 			await drawer.waitFor({ state: "detached", ...T });
-			await strip.locator(`[data-tab='page:${place === "repositories" ? "repos" : place}'][data-tab-active]`).waitFor(T);
+			// Tapped again it stays; else the next place takes its spot.
+			const opened = strip.locator(`[data-tab='page:${place === "repositories" ? "repos" : place}'][data-tab-active]`);
+			await opened.waitFor(T);
+			await opened.locator("a").tap();
+			await strip.locator(`[data-tab='page:${place === "repositories" ? "repos" : place}']:not([data-tab-preview])`).waitFor(T);
 			expect(await overflow(p)).toEqual({ page: 0, clipped: [] });
 		}
 		expect(await strip.locator("[data-tab]").count()).toBeGreaterThanOrEqual(6);

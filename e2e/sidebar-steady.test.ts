@@ -90,9 +90,83 @@ describe("a steady sidebar", () => {
 	);
 
 	test(
+		"a tab only passed through gives way to the next; opened again, double clicked or written in, it stays",
+		journey("tabs-preview", () => [alex], async () => {
+			const base = `${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`;
+			const slug = e2e.seeded.container!.slug;
+			const strip = alex.locator("[data-tab-strip]");
+			const tab = (key: string) => strip.locator(`[data-tab='${key}']`);
+			const projectRow = alex.locator(`[data-sidebar='left'] a[href$='/c/${slug}']`);
+			const stays = (key: string) => strip.locator(`[data-tab='${key}']:not([data-tab-preview])`).waitFor(T);
+			const clear = async () => {
+				await alex.evaluate(() => {
+					for (const key of Object.keys(localStorage)) if (key.startsWith("yard:tabs:")) localStorage.removeItem(key);
+				});
+				await alex.goto(`${base}/insights`, { waitUntil: "domcontentloaded" });
+				await tab("page:insights").waitFor(T);
+			};
+			// Cleared again after the page went away, in case it wrote what it held as it went.
+			await clear();
+			await clear();
+			await sidebarView(alex, "projects");
+			if (!(await projectRow.count())) await alex.locator("[data-sidebar='left']").getByText("Drafts", { exact: true }).first().click();
+			expect(await strip.locator("[data-tab]").count()).toBe(1);
+
+			// Passing through: the project takes the page's spot, in italics.
+			await projectRow.click();
+			await tab(`project:${slug}`).waitFor(T);
+			expect(await tab("page:insights").count()).toBe(0);
+			expect(await tab(`project:${slug}`).getAttribute("data-tab-preview")).toBe("");
+
+			// Its row pressed again: it stays, and the next place opens beside it.
+			await strip.locator(`[data-tab="project:${slug}"][data-tab-active]`).waitFor(T);
+			await projectRow.click();
+			await stays(`project:${slug}`);
+			await alex.goto(`${base}/monitors`, { waitUntil: "domcontentloaded" });
+			await tab("page:monitors").waitFor(T);
+			await stays(`project:${slug}`);
+			expect(await tab("page:monitors").getAttribute("data-tab-preview")).toBe("");
+
+			// Its tab pressed while on screen: the same.
+			await tab("page:monitors").locator("a").click();
+			await stays("page:monitors");
+			await alex.goto(`${base}/insights`, { waitUntil: "domcontentloaded" });
+			await tab("page:insights").waitFor(T);
+			expect(await strip.locator("[data-tab]").count()).toBe(3);
+
+			// A double click on a tab that is not on screen.
+			await alex.goto(base, { waitUntil: "domcontentloaded" });
+			await tab("page:insights").waitFor(T);
+			await tab("page:insights").locator("a").dblclick();
+			await stays("page:insights");
+
+			// Writing in a page's composer, and a reload keeps what stayed and what did not.
+			await alex.goto(`${base}/feedback`, { waitUntil: "domcontentloaded" });
+			await tab("page:feedback").waitFor(T);
+			await alex.goto(`${base}/apps`, { waitUntil: "domcontentloaded" });
+			await tab("page:apps").waitFor(T);
+			expect(await tab("page:feedback").count()).toBe(0);
+			await alex.goto(`${base}/insights`, { waitUntil: "domcontentloaded" });
+			await alex.locator("[data-composer-text]").first().pressSequentially("a question");
+			await stays("page:insights");
+			await alex.reload({ waitUntil: "domcontentloaded" });
+			await tab("page:apps").waitFor(T);
+			expect(await tab("page:apps").getAttribute("data-tab-preview")).toBe("");
+			await stays("page:insights");
+		}),
+		60_000,
+	);
+
+	test(
 		"tabs have one width and a card with the whole name, and no browser tip",
 		journey("tabs-uniform", () => [alex], async () => {
-			await alex.locator("[data-tab-strip] [data-tab^='project:']").waitFor(T);
+			const base = `${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`;
+			await alex.goto(`${base}/c/${e2e.seeded.container!.slug}`, { waitUntil: "domcontentloaded" });
+			// Pressed while on screen it stays, so the next page has a tab beside it.
+			await alex.locator("[data-tab-strip] [data-tab^='project:'][data-tab-active] a").click();
+			await alex.locator("[data-tab-strip] [data-tab^='project:']:not([data-tab-preview])").waitFor(T);
+			await alex.goto(`${base}/monitors`, { waitUntil: "domcontentloaded" });
+			await alex.locator("[data-tab-strip] [data-tab='page:monitors'][data-tab-active]").waitFor(T);
 			const widths = await alex.locator("[data-tab-strip] [data-tab]").evaluateAll((tabs) => tabs.map((tab) => Math.round(tab.getBoundingClientRect().width)));
 			expect(widths.length).toBeGreaterThanOrEqual(2);
 			expect(new Set(widths).size).toBe(1);

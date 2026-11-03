@@ -51,12 +51,14 @@
 		if (fromBlock) {
 			// "Write spec" on a spec block: the spec opens on its own page, where the agent completes it and it is reviewed.
 			session.toast(`Project "${container.title}" made: its agent completes the spec, then waits for you.`);
+			session.openTabs?.made(`project:${container.slug}`);
 			session.openContainer(container.id, container.slug);
 			return;
 		}
 		const next = container.unstarted ? "the agent starts with your first message or spec.md edit" : container.flow === "direct" ? "the agent starts working once it is set up" : "the agent is writing spec.md";
 		session.toast(`Project "${container.title}" created: ${next}`);
 		// Every new project opens on its default view, Spec.
+		session.openTabs?.made(`project:${container.slug}`);
 		session.openContainer(container.id, container.slug);
 	}
 
