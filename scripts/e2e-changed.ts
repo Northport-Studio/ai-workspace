@@ -162,12 +162,12 @@ const wanted = Math.max(1, Math.min(files.length, Number.isFinite(asked) && aske
  * or process can start, and Chromium's tabs die with "Target crashed". Null where there is no such limit.
  */
 const TASKS_PER_FILE = 1_300;
-function jobsForTaskLimit(): { fit: number; max: number } | null {
+function jobsForTaskLimit(): { fit: number; max: number; free: number } | null {
 	try {
 		const max = Number(readFileSync("/sys/fs/cgroup/pids.max", "utf8").trim());
 		if (!Number.isFinite(max)) return null;
 		const used = Number(readFileSync("/sys/fs/cgroup/pids.current", "utf8").trim()) || 0;
-		return { fit: Math.max(1, Math.floor((max - used) / TASKS_PER_FILE)), max };
+		return { fit: Math.max(1, Math.floor((max - used) / TASKS_PER_FILE)), max, free: max - used };
 	} catch {
 		return null;
 	}
@@ -195,11 +195,30 @@ console.log(`Running ${jobs} files at a time (--jobs 1 for one after another). E
 const queue = [...files].sort((a, b) => statSync(join(root, "e2e", `${b}.test.ts`)).size - statSync(join(root, "e2e", `${a}.test.ts`)).size);
 const results: { name: string; code: number; seconds: number }[] = [];
 const started = Date.now();
+let runningFiles = 0;
+/**
+ * Before a file starts: what the box can still start now (`pids.max - pids.current`), which counts every other run
+ * side by side, not only this one's. A file waits while less than its share is free, as long as another file of this
+ * run is going (it frees tasks when it ends); the first one always starts.
+ */
+async function roomForAFile(): Promise<void> {
+	let told = false;
+	for (;;) {
+		const now = jobsForTaskLimit();
+		if (!now || runningFiles === 0 || now.free >= TASKS_PER_FILE) return;
+		if (!told) console.log(`Waiting for room: the box has ${now.free} of its ${now.max} tasks free, and a file takes about ${TASKS_PER_FILE}.`);
+		told = true;
+		await Bun.sleep(2_000);
+	}
+}
 async function worker(): Promise<void> {
 	for (let name = queue.shift(); name; name = queue.shift()) {
+		await roomForAFile();
+		runningFiles++;
 		const t0 = Date.now();
 		const proc = Bun.spawn(testCommand([`./e2e/${name}.test.ts`, ...bunArgs]), { cwd: root, env, stdout: "pipe", stderr: "pipe", stdin: "ignore" });
 		const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
+		runningFiles--;
 		const seconds = Math.round((Date.now() - t0) / 1000);
 		results.push({ name, code, seconds });
 		const tail = code === 0 ? "" : `\n${(out + err).trimEnd()}\n`;
