@@ -91,4 +91,18 @@ describe("a request's repositories", () => {
 		);
 		expect(repos).toEqual([{ repoId: "r1", mode: "worktree", branch: "feat/onboarding-flow" }, { repoId: "r2", mode: "readonly" }, { repoId: "r3", mode: "worktree" }]);
 	});
+
+	test("a read-only choice makes a worktree a read-only checkout, and gives a read-only repository the branch it reads", async () => {
+		const { projectRepos } = await import("../workspace/request-repos.ts");
+		const choices: Record<string, { base?: string; branch?: string; mode?: "readonly" }> = { r1: { mode: "readonly" }, r2: { mode: "readonly", branch: "release/2.4" }, r3: { mode: "readonly", branch: "fix/x" } };
+		const repos = projectRepos(
+			[
+				{ repoId: "r1", mode: "worktree" as const },
+				{ repoId: "r2", mode: "worktree" as const },
+				{ repoId: "r3", mode: "readonly" as const },
+			],
+			(id) => choices[id] ?? {},
+		);
+		expect(repos).toEqual([{ repoId: "r1", mode: "readonly" }, { repoId: "r2", mode: "readonly", branch: "release/2.4" }, { repoId: "r3", mode: "readonly", branch: "fix/x" }]);
+	});
 });
