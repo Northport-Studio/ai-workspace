@@ -5,7 +5,7 @@ description: Have the agent mock a change on your product's own pages, review th
 section: How-to
 group: Plan in docs
 order: 23
-updated: 2026-11-02
+updated: 2026-11-03
 covers:
   - apps/web/src/lib/prototypes/stage.ts
   - apps/web/src/lib/prototypes/projects.ts
@@ -227,14 +227,15 @@ from.
 
 ## Make a spec or a project from it
 
-**Create spec** (**Write spec** on the prototype's page) makes a project that
-writes its spec first: the new-project dialog opens with the prototype as
-context, and the agent writes the spec in that project. The workspace keeps
-prototypes and docs; specs live in projects. To keep going without a
-project, refine the prototype instead.
+**Create spec** (**Write spec** on the prototype's page) puts the prototype
+in your context and opens the composer on the workspace overview with
+**Create a spec first** on: describe what to build and start, and the agent
+writes the spec in that project. The workspace keeps prototypes and docs;
+specs live in projects. To keep going without a project, refine the
+prototype instead.
 
-**Start work** makes a project straight from the prototype and asks only
-for one line. **Implement** opens the set-up step with the screens attached.
+**Start work** and **Implement** do the same with the spec switch off: the
+prototype is in the composer's context, ready to start.
 
 Either way the project gets the pages, not only the pictures: the current
 round's folder is copied into the project's directory at the same path, and

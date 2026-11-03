@@ -217,6 +217,12 @@ export class SidebarState {
 		return this.#sources.repos.map(({ repo }) => ({ id: repo.id, slug: repo.slug, main: repo.defaultBranch || "main" }));
 	}
 
+	/** The repository whose page is on screen (`/repos/<slug>…`), by its slug. */
+	get #openRepo(): string | null {
+		const at = page.url.pathname.match(/\/repos\/([^/?#]+)/);
+		return this.#place() === "repos" && at ? decodeURIComponent(at[1]!) : null;
+	}
+
 	readonly repoRows = $derived.by<NavDoc[]>(() => {
 		const base = this.#base();
 		return this.#sources.repos.map(({ repo, branch }) => {
@@ -232,7 +238,7 @@ export class SidebarState {
 				kind: "repo" as const,
 				menu: true,
 				mono: true,
-				current: page.url.pathname === href || page.url.pathname.startsWith(`${href}/`),
+				current: this.#openRepo === repo.slug,
 				branch: at,
 				pinned: this.#pinnedKeys.has(`repo:${repo.id}`),
 				ref: { kind: "repo" as const, id: repo.id, repoId: repo.id, label: name },

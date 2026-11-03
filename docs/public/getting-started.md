@@ -98,18 +98,30 @@ it, or write in it.
 
 - The **workspace switcher** and search (`⌘K`) are at the top. The switcher also shows the
   runner and its state.
-- **New project** (`⌘J`) starts a draft that stays above whatever you read.
-- **Projects** groups by **Needs you**, **Working** and **Ready**. Only the open project unfolds,
-  into its worktrees, files, report.md and output. Old chats fold under **Earlier**.
-- **Resources** holds Docs, Uploads, Repositories and Sheets.
-- **Goals** sits above **More** when the workspace has goals, with how many run.
-- **More** holds People, Monitors, Insights, Apps, Feedback, History, Terminal, Manage
-  repositories and Settings.
+- The **context box** above New project gathers what you drag into it from anywhere: docs,
+  prototypes, repositories, pull requests, branches, issues, files. It shows while you drag, even
+  empty. Its menu starts a project with it, attaches it to a project or doc, pins it all or clears
+  it, and its grip drags all of it at once (into a doc it becomes one group of references).
+- **New project** (`⌘J`) opens the composer on the workspace overview, with your context in it.
+- Under it are three panes, **Workspace**, **Projects** and **Resources**. Each folds to its header,
+  and the edge between two open panes drags to resize them; this browser remembers both.
+  - **Workspace** has one row, **Overview**: the workspace's home, with the composer, the counts
+    of its projects, what you pinned (drag anything onto **Pinned** to pin it), and a card for each
+    kind of resource, its repositories and its files (`uploads/` first).
+  - **Projects** is one list: what needs you, then what is working, then what is ready. Drafts
+    and older projects are behind one line ("2 drafts · 4 earlier"), and **Closed projects** is
+    under the list.
+  - **Resources** lists one kind at a time by its chips: **Recent** (what you opened lately),
+    **Docs**, **Prototypes**, **Sheets** and **Repos**, and **Research** when there is some. A
+    repository shows the branch the workspace reads; clicking it opens its page.
+- **Goals** sits above **More in workspace** when the workspace has goals, with how many run.
+- **More in workspace** holds People, Monitors, Insights, Apps, Feedback, History, Terminal,
+  Manage repositories and Settings.
 - The **account row** has your menu, theme and notifications.
 
 Tabs reopen where you left them, with the selection and unsent text, per person and browser.
-Drag a row, tab or chip onto a chat, tab, draft or sidebar project to attach it; a target says what
-a drop will do.
+Drag a row, tab or chip onto a chat, tab, the context box or a sidebar project to attach it; a target
+says what a drop will do.
 
 A project has its chat on the left and its work on the right: Changes, Attached, Plan, Screens,
 Docs, Canvas, Files, Apps, Terminal and Crew, each when it applies. One button says the next step.

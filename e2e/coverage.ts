@@ -158,7 +158,7 @@ export const RULES: readonly Rule[] = [
 	},
 	{
 		why: "Resources, a repository's file in a tab, what a selection offers, and the one drag behaviour",
-		paths: ["apps/web/src/lib/workspace/drag.svelte.ts", "apps/web/src/lib/workspace/DragLayer.svelte", "apps/web/src/lib/workspace/DraftDrop.svelte", "apps/web/src/lib/workspace/resource-tree.svelte.ts", "apps/web/src/lib/code/repo-file.svelte.ts", "apps/web/src/lib/code/RepoFilePage.svelte", "apps/web/src/routes/(app)/*/w/*/repos/*/file/**", "packages/shared/ui/resource/**", "packages/shared/ui/dnd/**"],
+		paths: ["apps/web/src/lib/workspace/drag.svelte.ts", "apps/web/src/lib/workspace/DragLayer.svelte", "apps/web/src/lib/workspace/context-tray.svelte.ts", "apps/web/src/lib/code/repo-file.svelte.ts", "apps/web/src/lib/code/RepoFilePage.svelte", "apps/web/src/routes/(app)/*/w/*/repos/*/file/**", "packages/shared/ui/resource/**", "packages/shared/ui/dnd/**"],
 		run: ["drag", "frame"],
 	},
 	{
@@ -467,7 +467,7 @@ export const RULES: readonly Rule[] = [
 	{
 		why: "starting work: the one work composer (Home, a canvas's bar, the ⌘J dock and its Start work button), its draft, where it starts from on a doc's page, and its context selector",
 		paths: [
-			"apps/web/src/lib/workspace/{StartBox.svelte,StartPopovers.svelte,start-composer.svelte.ts,WorkDock.svelte,work-draft.svelte.ts,context-ref.ts,request-repos.ts,ContextDialog.svelte,context-dialog.svelte.ts}",
+			"apps/web/src/lib/workspace/{StartBox.svelte,StartPopovers.svelte,start-composer.svelte.ts,work-draft.svelte.ts,context-ref.ts,request-repos.ts,ContextDialog.svelte,context-dialog.svelte.ts}",
 			"apps/web/src/lib/library/work-place.ts",
 			"packages/shared/ui/app/{WorkDockHead,StartWorkButton}.svelte",
 			"packages/shared/ui/app/composer/**",
@@ -572,14 +572,16 @@ export const RULES: readonly Rule[] = [
 		run: ["prototypes", "redesign-criteria"],
 	},
 	// --- the workspace's docs ---------------------------------------------------------------------------------------
-	{ why: "the workspace's uploads page, Move to… and the filing rules", paths: ["apps/web/src/lib/library/{uploads.svelte.ts,UploadsPage.svelte}", "packages/shared/ui/app/{UploadsTable,FilingRulesDialog,FiledCard}.svelte", "apps/web/src/routes/(app)/*/w/*/uploads/**"], run: ["uploads"] },
+	{ why: "the uploads/ folder (the Uploads page redirects there), Move to… and the filing rules", paths: ["packages/shared/ui/app/{UploadsTable,FilingRulesDialog,FiledCard}.svelte", "apps/web/src/routes/(app)/*/w/*/uploads/**"], run: ["uploads", "sidebar-panes"] },
 	{ why: "a prototype as a page of its own", paths: ["apps/web/src/lib/prototypes/**", "packages/shared/ui/canvas/{PrototypeHeader,PrototypeProgress,PrototypeScreenCard,PrototypeScreenView,ScreenComments}.svelte", "apps/web/src/routes/(app)/*/w/*/prototypes/**"], run: ["prototype-page", "prototypes"] },
 	{ why: "an old board address (`/b/<board>/…`), redirected to the workspace's page", paths: ["apps/web/src/routes/(app)/*/w/*/b/**"], run: ["docs", "prototype-page"] },
 	{ why: "what can be referred to, pinned to the sidebar and dragged: entity refs, sidebar pins, drag and drop", paths: ["packages/shared/src/entity/**", "packages/shared/ui/dnd/**", "apps/web/src/lib/state/pins.ts"], run: ["drops", "home", "chat", "doc-chats", "canvas-tools", "frame", "docs"] },
 	{ why: "the canvases of a workspace and the monitors proposed onto them", paths: ["apps/api/src/lib/canvases.ts", "apps/api/src/v1/monitor-proposals.ts"], run: ["sheets", "canvas", "monitor-drafts"] },
-	{ why: "the repositories page", paths: ["apps/web/src/routes/(app)/*/w/*/repos/**"], run: ["connections", "groups"] },
-	{ why: "the sidebar's rows, what is dragged from them and every chat's list", paths: ["packages/shared/ui/app/Sidebar.svelte", "apps/web/src/lib/workspace/sidebar.svelte.ts"], run: ["sidebar-rail", "sidebar-select", "files-drag", "chat-list"] },
-	{ why: "the draft bar: collecting, what things bring along, set-up, and the Attached tab", paths: ["apps/web/src/lib/workspace/{draft.svelte.ts,draft-tree.ts,DraftHost.svelte}", "packages/shared/ui/draft/**", "apps/web/src/lib/project/{ProjectAttached.svelte,attachment-rows.ts}"], run: ["drafts"] },
+	{ why: "the repositories page and a repository's page (its overview, lists, files)", paths: ["apps/web/src/routes/(app)/*/w/*/repos/**"], run: ["connections", "groups", "repo-overview"] },
+	{ why: "the sidebar's panes and rows, what is dragged from them and every chat's list", paths: ["packages/shared/ui/app/Sidebar.svelte", "apps/web/src/lib/workspace/sidebar.svelte.ts"], run: ["sidebar-rail", "sidebar-panes", "sidebar-select", "files-drag", "chat-list", "context-box"] },
+	{ why: "the context box above New project: gathering, its menu, its grip and the group it makes in a doc", paths: ["packages/shared/ui/app/ContextTray.svelte", "apps/web/src/lib/workspace/context-tray.svelte.ts", "apps/web/src/lib/editor/RefGroupView.svelte"], run: ["context-box", "sidebar-panes"] },
+	{ why: "the workspace overview (Home): its counts, Pinned and the resource cards", paths: ["apps/web/src/lib/workspace/overview.svelte.ts", "packages/shared/ui/app/{PinnedGrid,OverviewTiles,ResourceCards}.svelte"], run: ["home", "context-box", "repo-overview"] },
+	{ why: "adding to the context from a project's Attached tab and an edit proposal", paths: ["packages/shared/ui/draft/**", "apps/web/src/lib/project/{ProjectAttached.svelte,attachment-rows.ts}"], run: ["drafts", "context-box"] },
 	{ why: "a doc's header and the edits agents propose to it", paths: ["apps/web/src/lib/chat/doc-edits.svelte.ts", "packages/shared/ui/draft/EditProposalCard.svelte", "apps/web/src/lib/library/DocPage.svelte"], run: ["doc-edits", "doc-share"] },
 	{ why: "the Screens tab: one screen or all, pins, areas, words, Refine and Implement", paths: ["apps/web/src/lib/project/ProjectScreens.svelte", "apps/web/src/lib/prototypes/**", "packages/shared/ui/canvas/{PrototypeScreenView,ZoomImage}.svelte", "packages/shared/ui/draft/ImplementDialog.svelte"], run: ["screens-review"] },
 	{ why: "agents, accounts and rules: the Agents settings tab, a project's Crew tab, the prompt to bind an account", paths: ["apps/web/src/lib/crew/**", "apps/web/src/lib/settings/AgentsSettingsTab.svelte", "apps/web/src/lib/project/ProjectCrew.svelte", "packages/shared/ui/resource/RuleCard.svelte"], run: ["crew"] },

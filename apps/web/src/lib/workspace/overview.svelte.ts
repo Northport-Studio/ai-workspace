@@ -103,7 +103,7 @@ export class OverviewState {
 		if (!sidebar) return [];
 		const pins = preferences.value.pins?.[this.session.workspace!.id] ?? [];
 		return sidebar.pinnedRows.flatMap((row) => {
-			const ref = row.ref ?? pins.map(refOfPin).find((pin) => pin.kind === row.kind && pin.id === row.id);
+			const ref = row.ref ?? pins.map(refOfPin).find((pin) => pin.kind === (row.kind ?? "doc") && pin.id === row.id);
 			if (!ref) return [];
 			const container = ref.kind === "project" ? this.session.containers.find((one) => one.id === ref.id) : undefined;
 			return [{ key: refKey(ref), title: ref.kind === "repo" && ref.ref ? (ref.label?.startsWith("#") ? ref.label : ref.ref.type === "pr" || (ref.ref.type as string) === "issue" ? `#${ref.ref.number ?? ref.ref.name}` : ref.ref.name) : row.title, detail: pinnedDetail(row, ref, container ? projectStatus(container).label : undefined), icon: this.#iconOf(row, ref), href: row.href, ref }];

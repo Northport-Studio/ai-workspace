@@ -64,6 +64,13 @@
 		if (refs.length) ondrop?.(refs, at);
 	}
 
+	/** Closes the menu, then acts on the card it was for (read before the menu is gone). */
+	function close(then: (card: PinnedCard) => void) {
+		const picked = menu?.card;
+		menu = null;
+		if (picked) then(picked);
+	}
+
 	function go(event: MouseEvent, href: string) {
 		if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
 		event.preventDefault();
@@ -128,13 +135,13 @@
 </div>
 
 {#if menu}
-	{@const open = menu}
-	<Menu anchor={open.anchor} placement="bottom-end" width={200} label={open.card.title} onclose={() => (menu = null)}>
-		<MenuItem onselect={() => ((menu = null), onnavigate(open.card.href))}>
+	{@const card = menu.card}
+	<Menu anchor={menu.anchor} placement="bottom-end" width={200} label={card.title} onclose={() => (menu = null)}>
+		<MenuItem onselect={() => close((picked) => onnavigate(picked.href))}>
 			{#snippet leading()}<Icon name="external" size={14} />{/snippet}
 			Open
 		</MenuItem>
-		<MenuItem onselect={() => ((menu = null), onunpin?.(open.card))}>
+		<MenuItem onselect={() => close((picked) => onunpin?.(picked))}>
 			{#snippet leading()}<Icon name="pin" size={14} />{/snippet}
 			<span data-pinned-unpin>Unpin</span>
 		</MenuItem>

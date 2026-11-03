@@ -118,30 +118,47 @@ organization's home.
 
 One `Sidebar`, a `Tabs` strip and a slim bottom bar are the only chrome.
 
-- **Sidebar** (`.frame-stone`, 272px): the workspace switcher with the runner's dot and search; New
-  project (`⌘J`); the Projects and Resources switch; the list; at the foot the Goals row with "N
-  running", More, and the account row with the bell. Projects groups by Needs you, Working and Ready,
-  then Drafts, Earlier and Closed projects. Only the open project unfolds, into worktrees, files,
-  report.md and output, with child threads. Rows are `ResourceRow`.
+- **Sidebar** (`.frame-stone`, 272px): the workspace switcher with the runner's dot and search; the
+  context box (`ContextTray`) when it holds something or while anything is dragged; New project
+  (`⌘J`); then three panes, VS Code style, each folding to its header (a folded header stays at the
+  top or bottom) and resized by the edge between two open ones: **Workspace** (one row, Overview,
+  with the pin count), **Projects** (one list: Needs you, then Working, then Ready, each by its
+  status icon; drafts and earlier projects behind one quiet line; Closed projects under it) and
+  **Resources** (chips Recent, Docs, Prototypes, Sheets, Repos, and Research when there is some,
+  filter one list; a repository shows its branch at the right and does not unfold). Pane headers are
+  in capitals, as the approved prototype draws them. At the foot the Goals row with "N running",
+  More in workspace, and the account row with the bell.
 - **Tabs** (`variant="strip"`, `tabs.svelte.ts`): the open tabs above the work, per person and browser,
   each with its place, selection and unsent text. Home has no tab of its own; "+" is New project. A tab
   opened by going somewhere is a preview, its label in italics: the next new place takes its spot. It
   stays once its row or tab is pressed while on screen, double clicked, written in or dragged, and a
   project just made stays.
-- `DraftBar` sits above whatever is being read. `OfflineBanner` and the over-seats banner are at the
-  top of the work. Below 1150px the sidebar is a drawer from ☰; tabs scroll; a project's chat and work
+- `OfflineBanner` and the over-seats banner are at the top of the work. Below 1150px the sidebar is a drawer from ☰; tabs scroll; a project's chat and work
   are a `Segmented` switch.
 - **Bottom bar**: the head commit, unsaved changes, Files, Git and Terminal on the left; Send feedback and
   the runner's health on the right. Terminal and Git open as a panel under the work, which pushes it up.
   On a phone the actions are behind **…**.
 - States: every page and panel has loading, empty, error and offline through `ViewState`.
 
-## Home
+## Home: the workspace overview
 
-One column up to 760px, 72px from the top. `What needs doing?`, the start box (`Composer`
-`variant="start"`, with what it starts as, the spec switch, Create empty and Start), then **Pick up where you left off**: rows of
-`ResourceRow` with a note, what waits first, then open tabs ("You selected …"), then what was opened
-lately. `/goal` brings the goal row and `GoalSteps`.
+A header (Workspace crumb, the workspace's name, N people and Settings), then one column up to 1080px:
+the start box (`Composer` `variant="start"`, placeholder "What needs doing?", with the context box's
+chips, what it starts as, the spec switch, Create empty and Start); `OverviewTiles` (need you,
+working, ready to review, goals); **Pinned** (`PinnedGrid`: a card per pin with its kind, a ⋯ to
+unpin, and a dashed last cell; anything dropped on it is pinned where it lands); **Resources**
+(`ResourceCards`: Docs, Prototypes, Sheets, Repositories, Files with `uploads/` first, and Research
+when there is some, each with its count, three rows and All); then **Pick up where you left off**:
+rows of `ResourceRow` with a note, what waits first, then open tabs ("You selected …"), then what was
+opened lately. `/goal` brings the goal row and `GoalSteps`.
+
+## A repository's page
+
+Its full name, the ref selector, Open on GitHub and the pin; tabs Overview, Files, Pull requests,
+Branches, Issues and Pushes to main. Overview: a hint that every row is a context item, four counts,
+then Pull requests and Issues beside Recent pushes to main and Branches, each card its first rows
+and All. Every row has a grip and is dragged as its ref; its buttons pin it, add it to the context
+and start a project from it.
 
 **First run** replaces this while something is missing and the guide is not hidden: `FirstRun` with
 three rows (A machine, An agent, Your repositories), a done row with what it is in green, only the next
@@ -199,10 +216,14 @@ the Write spec dialog) adds:
   or an existing one from a searchable list, and "Either way, the pull
   request goes into main, the default branch.").
 
-### The draft bar (`DraftBar`)
+### The context box (`ContextTray`)
 
-Drop anything in. Collect shows what came along; Set up shows repositories, crew rules and the
-directory; Start and Create empty end it.
+Above New project. Anything dragged from anywhere drops into it (it shows, dashed, while a drag is on,
+even empty); what it holds is the start composer's context, shown as chips in both. Its header opens a
+menu: each item with ×, Start a project with it, Attach to a project or doc…, Pin all, Clear. Its grip
+drags all of it as one item: into a doc it becomes a group of references (`refgroup`, a snapshot:
+"Context · N references", Expand into N, Open all), onto a project or doc row each ref is attached,
+onto Pinned each is pinned.
 
 ## Context picker (`ContextPickerDialog`)
 
