@@ -1107,6 +1107,7 @@ describe("the other ways a project can go", () => {
 				await open.getByRole("button", { name: "Continue working" }).waitFor(T);
 				await open.getByRole("button", { name: "Accept as is" }).waitFor(T);
 				expect(await open.locator("[data-open-criterion]").count()).toBe(0);
+				await open.locator("[data-open-criteria-review]").waitFor(T);
 				expect(await page.locator("[data-view='container'] [data-spec-actions]").count()).toBe(1);
 				expect(await pane.locator("[data-spec-actions]").locator("[data-conflict-card], [data-open-criteria]").count()).toBe(2);
 				// The project's name stays in view above them.
