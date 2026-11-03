@@ -341,7 +341,7 @@ test(
 		if (await drawer.count()) await p.keyboard.press("Escape");
 		await drawer.waitFor({ state: "detached", ...T });
 		await p.locator("[data-footer-more] button").tap();
-		expect(await p.locator("[data-footer-item]").evaluateAll((els) => els.map((el) => el.getAttribute("data-footer-item")))).toEqual(["history", "files", "git", "terminal", "runner", "feedback"]);
+		expect(await p.locator("[data-footer-item]").evaluateAll((els) => els.map((el) => el.getAttribute("data-footer-item")))).toEqual(["history", "git", "terminal", "runner", "feedback"]);
 		await p.locator("[data-footer-item='git']").tap();
 		await p.locator("[data-panel-sheet][data-panel='git']").waitFor(T);
 		await p.locator("[data-panel-sheet]").getByRole("button", { name: /^Close/ }).last().tap();

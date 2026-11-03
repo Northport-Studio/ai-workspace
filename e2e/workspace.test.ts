@@ -572,6 +572,17 @@ describe("the workspace frame", () => {
 			await openTerminal(alex);
 			await alex.waitForSelector(TERMINAL, T);
 			expect(await alex.getByRole("tablist", { name: "Terminals" }).getByRole("tab", { selected: true }).innerText()).toBe("workspace");
+			// The bar has no Files button, and the panel's header only names the open panel: the bar's buttons switch between them.
+			expect(await alex.locator("[data-footer-files]").count()).toBe(0);
+			const panelHead = alex.locator("[data-bottom-panel] > div").first();
+			expect((await panelHead.locator("[data-panel-title]").innerText()).trim()).toBe("Terminal");
+			expect(await alex.getByRole("tablist", { name: "Terminal or Git" }).count()).toBe(0);
+			await alex.locator("[data-footer-git]").click();
+			await alex.locator("[data-panel='git'] [data-git-panel]").waitFor(T);
+			expect((await panelHead.locator("[data-panel-title]").innerText()).trim()).toBe("Git");
+			expect(await panelHead.getByRole("tab").count()).toBe(0);
+			await alex.locator("[data-footer-terminal]").click();
+			await alex.waitForSelector(TERMINAL, T);
 			await alex.locator("[data-terminal='workspace']").click();
 			await until("the shell is listening", () => alex.evaluate(() => document.activeElement?.classList.contains("xterm-helper-textarea") ?? false), Boolean);
 			// The arithmetic proves the line ran: the answer is not in what was typed.
