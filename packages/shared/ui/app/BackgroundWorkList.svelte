@@ -82,7 +82,7 @@
 	/** A test run's status colour. The words are in the row: "2 failed", "No output for 4 min", how it ended. */
 	export function testRowTone(run: BackgroundTestRun, now: number): StatusTone {
 		if (run.state === "running") return run.failed > 0 ? "danger" : stalledText(run, now) ? "warn" : "info";
-		return { passed: "ok", failed: "danger", stopped: "neutral", timed_out: "warn", oom: "danger" }[run.state] as StatusTone;
+		return { passed: "ok", failed: "danger", stopped: "neutral", timed_out: "warn", oom: "danger", killed: "danger" }[run.state] as StatusTone;
 	}
 </script>
 
@@ -152,7 +152,7 @@
 								{/each}
 							{/if}
 						{:else}
-							<span class={["min-w-0 break-words text-small tabular-nums", test.failed > 0 || test.state === "failed" || test.state === "oom" ? "text-danger-text" : "text-fg-muted"]} data-background-duration data-test-counts>{halting ? "Stopping…" : testRowText(test, now)}</span>
+							<span class={["min-w-0 break-words text-small tabular-nums", test.failed > 0 || test.state === "failed" || test.state === "oom" || test.state === "killed" ? "text-danger-text" : "text-fg-muted"]} data-background-duration data-test-counts>{halting ? "Stopping…" : testRowText(test, now)}</span>
 							{#if total && test.state === "running"}
 								<!-- Only with a total: without one there is no bar and no percent. -->
 								<span

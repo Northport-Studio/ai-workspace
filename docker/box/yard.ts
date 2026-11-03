@@ -44,7 +44,7 @@
  * workspace `$YARD_BOX_SESSION` names, and nothing else. `--json` prints the
  * answer as one line of JSON.
  */
-import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { randomBytes } from "node:crypto";
@@ -161,7 +161,12 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard run -- <command…>                         run a slow command (tests above all) with its output kept for Yard, so the
                                                  project shows how far it is: tests done of the total, failures by name.
                                                  $YARD_TEST_PROGRESS names a file the command may write its own progress to.
-                                                 The command always runs; its exit code is yard's.
+                                                 The command always runs; its exit code is yard's. It outlives the shell
+                                                 that started it (the end of your turn, a tool's time-out): Yard shows how
+                                                 it ends, and a new turn does not stop it. Ctrl-C or a stop in the chat do.
+                                                 A command killed by a signal says why on a "yard:" line: the box's
+                                                 memory, its limit of processes and threads, a stop by Yard (with the
+                                                 reason), or a signal from inside the box (not memory, not Yard).
   yard run --timeout <minutes> -- <command…>     stop it after that long (exit code 124)
   yard run --memory [<size>] -- <command…>       with more memory, when the workspace allows it and the runner has room:
                                                  up to <size> (8g, 6144m; default: the workspace's "check runs may use up to")
@@ -291,9 +296,17 @@ function beatAlive(dir: string): void {
  * `$YARD_TEST_PROGRESS`, a file it may write its own progress to. With `--memory` Yard is first asked to raise this
  * box's memory limit, and it is given back after. One argument after `--` is a shell command line.
  *
- * What Yard reads is under `$YARD_RUN_DIR/runs/<id>/`: `meta.json` (the command, its directory, this process),
- * `output.log` (stdout and stderr as they came), `progress.jsonl`, `alive` (a time, every few seconds) and, at the
- * end, `end.json` (the exit code, the signal, whether the timeout ended it).
+ * What Yard reads is under `$YARD_RUN_DIR/runs/<id>/`: `meta.json` (the command, its directory, the process that
+ * runs it), `output.log` (stdout and stderr as they came), `progress.jsonl`, `alive` (a time, every few seconds) and,
+ * at the end, `end.json` (the exit code, the signal, whether the timeout ended it, and what ended it when a signal
+ * did: memory, the box's task limit, Yard, or a signal from inside the box).
+ *
+ * With its output kept, the command does not run under this process: a supervisor (`yard run --supervise <dir>`),
+ * started outside this process's tree and session, runs it and writes its end, and this process only follows the
+ * output and exits with the command's code. An agent CLI that ends its shells (at the end of a turn, at its own
+ * time-out) ends this process, never the check: it goes on, and Yard shows how it ends. Ctrl-C (SIGINT) stops the
+ * check; Yard stops it from the chat; `--timeout` stops it by itself. In a terminal (a TTY) it runs as before, in
+ * the foreground, without its output kept.
  */
 if (args[0] === "run") {
 	const dash = args.indexOf("--");
@@ -308,8 +321,11 @@ if (args[0] === "run") {
 	const timeoutArg = own.includes("--timeout") ? own[own.indexOf("--timeout") + 1] : undefined;
 	const timeoutMin = timeoutArg === undefined ? null : Number(timeoutArg);
 	if (timeoutMin !== null && !(timeoutMin > 0)) fail(`yard run: --timeout takes minutes (30), not ${timeoutArg ?? "nothing"}`);
-	let raised = false;
-	if (wantsMemory) {
+	/** Set in the supervisor: the run's directory, made by the `yard run` that started it. */
+	const superviseDir = own.includes("--supervise") ? own[own.indexOf("--supervise") + 1] : undefined;
+	if (own.includes("--supervise") && (!superviseDir || !runDir || resolve(superviseDir) !== join(runDir, "runs", basename(superviseDir)))) fail("yard run: --supervise is for yard itself");
+	let raised = own.includes("--lower-memory");
+	if (wantsMemory && !superviseDir) {
 		if (!session || !runDir) console.error("yard: this shell has no Yard session, so the memory limit stays as it is.");
 		else {
 			const answer = await ask({ op: "box.memory.raise", ...(size ? { memoryMb: size } : {}) }, 30_000, true);
@@ -320,28 +336,41 @@ if (args[0] === "run") {
 			}
 		}
 	}
-	const argv = command.length === 1 ? ["bash", "-c", command[0]] : command;
+	const lower = async () => {
+		if (!raised) return;
+		const back = await ask({ op: "box.memory.lower" }, 30_000, true);
+		if (!back?.ok) console.error("yard: could not give the memory back now; Yard does after an hour at the latest.");
+	};
 	// The output is kept for Yard unless a person watches it in a terminal, where the tool's own display stays as it is.
-	let kept: { dir: string; log: number; written: number } | null = null;
-	if (runDir && !process.stdout.isTTY) {
+	if (runDir && !superviseDir && !process.stdout.isTTY) {
+		const id = `${Date.now().toString(36)}-${randomBytes(4).toString("hex")}`;
+		const dir = join(runDir, "runs", id);
 		try {
-			const id = `${Date.now().toString(36)}-${randomBytes(4).toString("hex")}`;
-			const dir = join(runDir, "runs", id);
+			mkdirSync(dir, { recursive: true, mode: 0o700 });
+		} catch (err) {
+			console.error(`yard: the output is not kept for Yard (${err.message ?? err}); the command runs all the same.`);
+		}
+		if (existsSync(dir)) await follow(dir, [...(timeoutArg ? ["--timeout", timeoutArg] : []), ...(raised ? ["--lower-memory"] : []), "--follower", String(process.pid)], command);
+	}
+	const argv = command.length === 1 ? ["bash", "-c", command[0]] : command;
+	let kept: { dir: string; log: number; written: number } | null = null;
+	if (superviseDir) {
+		try {
+			const dir = superviseDir;
 			mkdirSync(dir, { recursive: true, mode: 0o700 });
 			const top = Bun.spawnSync(["git", "rev-parse", "--show-toplevel", "--show-prefix"], { stdout: "pipe", stderr: "ignore" });
 			const [root, prefix] = top.exitCode === 0 ? top.stdout.toString().split("\n") : [];
 			const repo = root ? basename(root.trim()) : null;
 			// Where in the checkout it runs (`apps/runner/`), so `yard tests base` runs it there on the base branch.
 			const inRepo = repo && prefix?.trim() ? prefix.trim() : null;
-			const meta = { id, pid: process.pid, command: command.join(" "), cwd: process.cwd(), repo, dir: inRepo, turn: process.env.YARD_TURN ?? null, startedAt: new Date().toISOString() };
+			const meta = { id: basename(dir), pid: process.pid, command: command.join(" "), cwd: process.cwd(), repo, dir: inRepo, turn: process.env.YARD_TURN ?? null, startedAt: new Date().toISOString() };
 			beatAlive(dir);
-			writeFileSync(join(dir, "output.log"), "");
+			if (!existsSync(join(dir, "output.log"))) writeFileSync(join(dir, "output.log"), "");
 			writeFileSync(join(dir, ".meta.tmp"), JSON.stringify(meta));
 			renameSync(join(dir, ".meta.tmp"), join(dir, "meta.json"));
 			kept = { dir, log: openSync(join(dir, "output.log"), "a"), written: 0 };
-		} catch (err) {
-			console.error(`yard: the output is not kept for Yard (${err.message ?? err}); the command runs all the same.`);
-			kept = null;
+		} catch {
+			process.exit(1);
 		}
 	}
 	const env = { ...process.env };
@@ -349,31 +378,36 @@ if (args[0] === "run") {
 		for (const name of AGENT_MARKERS) delete env[name];
 		env.YARD_TEST_PROGRESS = join(kept.dir, "progress.jsonl");
 	}
-	const lower = async () => {
-		if (!raised) return;
-		const back = await ask({ op: "box.memory.lower" }, 30_000, true);
-		if (!back?.ok) console.error("yard: could not give the memory back now; Yard does after an hour at the latest.");
-	};
 	/** The command's output goes on to this process's own, and into the log as it came. */
 	const keep = (out: NodeJS.WriteStream) => (chunk: Buffer) => {
-		out.write(chunk);
+		if (!kept) out.write(chunk);
 		if (!kept || kept.written >= RUN_LOG_MAX) return;
 		try {
 			kept.written += writeSync(kept.log, chunk);
+			if (kept.written >= RUN_LOG_MAX) writeSync(kept.log, `\nyard: the output past ${RUN_LOG_MAX / 1024 / 1024} MB is not kept; the command goes on.\n`);
 		} catch {
 			kept.written = RUN_LOG_MAX;
 		}
 	};
+	const before = kept ? cgroupCounts() : null;
+	const startedAt = Math.floor(Date.now() / 1000);
 	// With its output kept the command leads a process group of its own, so a stop or the timeout reaches everything
 	// it started (a shell does not pass a signal on to the test runner it waits for).
-	const child = spawn(argv[0], argv.slice(1), { stdio: ["inherit", kept ? "pipe" : "inherit", kept ? "pipe" : "inherit"], env, detached: !!kept });
+	const child = spawn(argv[0], argv.slice(1), { stdio: [kept ? "ignore" : "inherit", kept ? "pipe" : "inherit", kept ? "pipe" : "inherit"], env, detached: !!kept });
 	const started = await new Promise<Error | null>((done) => {
 		child.once("spawn", () => done(null));
 		child.once("error", (err) => done(err));
 	});
 	if (started) {
 		console.error(`yard: ${argv[0]}: ${started.message ?? started}`);
-		if (kept) writeFileSync(join(kept.dir, "end.json"), JSON.stringify({ exitCode: 127, signal: null, timedOut: false, endedAt: new Date().toISOString() }));
+		if (kept) {
+			try {
+				writeSync(kept.log, `yard: ${argv[0]}: ${started.message ?? started}\n`);
+			} catch {
+				// The end below says it all the same.
+			}
+			writeFileSync(join(kept.dir, "end.json"), JSON.stringify({ exitCode: 127, signal: null, timedOut: false, endedAt: new Date().toISOString() }));
+		}
 		await lower();
 		process.exit(127);
 	}
@@ -394,7 +428,9 @@ if (args[0] === "run") {
 			? null
 			: setTimeout(() => {
 					timedOut = true;
-					console.error(`yard: stopped after ${timeoutMin} min (--timeout).`);
+					const line = `yard: stopped after ${timeoutMin} min (--timeout).\n`;
+					if (kept) keep(process.stderr)(Buffer.from(line));
+					else process.stderr.write(line);
 					kill("SIGTERM");
 					setTimeout(() => kill("SIGKILL"), 10_000).unref?.();
 				}, timeoutMin * 60_000);
@@ -405,17 +441,212 @@ if (args[0] === "run") {
 	if (kept) await Promise.race([closed, Bun.sleep(2_000)]);
 	if (timer) clearTimeout(timer);
 	if (beat) clearInterval(beat);
+	// Given back before the end is written: whoever follows the run sees the limit as it was once it ends.
+	await lower();
 	if (kept) {
+		const exitCode = signalCode ? null : code;
+		const ended = timedOut ? null : killCause(before, exitCode, signalCode, startedAt, child.pid ?? 0);
 		try {
+			if (ended?.line) writeSync(kept.log, `${ended.line}\n`);
 			closeSync(kept.log);
-			writeFileSync(join(kept.dir, ".end.tmp"), JSON.stringify({ exitCode: signalCode ? null : code, signal: signalCode ?? null, timedOut, endedAt: new Date().toISOString() }));
+			const end = JSON.stringify({ exitCode, signal: signalCode ?? null, timedOut, endedAt: new Date().toISOString(), ...(ended ? { oom: ended.oom, cause: ended.cause } : {}) });
+			// For the `yard run` that follows it, apart from the run's directory, which Yard removes once it read the end.
+			const follower = own.includes("--follower") ? Number(own[own.indexOf("--follower") + 1]) : 0;
+			if (follower > 1 && alive(follower)) {
+				writeFileSync(join(runDir!, "runs-ended", `.${basename(kept.dir)}.tmp`), end);
+				renameSync(join(runDir!, "runs-ended", `.${basename(kept.dir)}.tmp`), join(runDir!, "runs-ended", `${basename(kept.dir)}.json`));
+			}
+			writeFileSync(join(kept.dir, ".end.tmp"), end);
 			renameSync(join(kept.dir, ".end.tmp"), join(kept.dir, "end.json"));
 		} catch {
 			// Yard then sees the run end when `alive` goes stale.
 		}
 	}
-	await lower();
 	process.exit(timedOut ? 124 : signalCode ? 128 + ({ SIGHUP: 1, SIGINT: 2, SIGKILL: 9, SIGTERM: 15 }[signalCode] ?? 0) : (code ?? 1));
+}
+
+/**
+ * The `yard run` an agent or a script called, when the output is kept: starts the supervisor that runs the command
+ * (outside this process's tree and session), shows its output as it comes, and exits as the command did. Ended by
+ * SIGTERM or SIGHUP (the caller's shell going away), it leaves the check running; SIGINT stops the check.
+ */
+async function follow(dir: string, flags: string[], command: string[]): Promise<never> {
+	const script = process.argv[1] ?? "/opt/yard/yard.ts";
+	writeFileSync(join(dir, "output.log"), "");
+	const endedFile = join(dirname(dirname(dir)), "runs-ended", `${basename(dir)}.json`);
+	mkdirSync(dirname(endedFile), { recursive: true, mode: 0o700 });
+	// `sh` starts the supervisor in the background and exits at once: its parent is then the box's init, so nothing
+	// that ends this process's tree (by walking its children) reaches the check. `detached` gives it its own session.
+	const launcher = spawn("sh", ["-c", 'exec 0</dev/null 1>/dev/null 2>&1; "$@" & exit 0', "sh", process.execPath, script, "run", "--supervise", dir, ...flags, "--", ...command], { stdio: "ignore", detached: true });
+	await new Promise((done) => {
+		launcher.once("exit", done);
+		launcher.once("error", done);
+	});
+	let pid: number | null = null;
+	const metaBy = Date.now() + 15_000;
+	while (pid === null) {
+		try {
+			const meta = JSON.parse(readFileSync(join(dir, "meta.json"), "utf8")) as { pid?: unknown };
+			if (typeof meta.pid === "number") pid = meta.pid;
+		} catch {
+			// Not written yet.
+		}
+		if (pid !== null) break;
+		if (Date.now() > metaBy || existsSync(join(dir, "end.json"))) break;
+		await Bun.sleep(50);
+	}
+	let leaving = false;
+	process.on("SIGINT", () => {
+		try {
+			if (pid) process.kill(pid, "SIGINT");
+		} catch {
+			// Over already.
+		}
+	});
+	for (const signal of ["SIGTERM", "SIGHUP"] as const) {
+		process.on(signal, () => {
+			leaving = true;
+			try {
+				process.stderr.write(`yard: the check goes on in the background${pid ? ` (pid ${pid})` : ""}; Yard shows how it ends. Ctrl-C or \`kill ${pid ?? "<pid>"}\` stops it.\n`);
+			} catch {
+				// Nobody reads this any more.
+			}
+			process.exit(128 + (signal === "SIGTERM" ? 15 : 1));
+		});
+	}
+	const log = openSync(join(dir, "output.log"), "r");
+	const buffer = Buffer.alloc(256 * 1024);
+	let offset = 0;
+	let echo = true;
+	const drain = () => {
+		for (;;) {
+			let n = 0;
+			try {
+				n = readSync(log, buffer, 0, buffer.length, offset);
+			} catch {
+				return;
+			}
+			if (n <= 0) return;
+			offset += n;
+			if (!echo) continue;
+			try {
+				writeSync(1, buffer.subarray(0, n));
+			} catch {
+				// Whoever read this process's output is gone: the check is not.
+				echo = false;
+			}
+		}
+	};
+	let lastBeat = Date.now();
+	for (;;) {
+		drain();
+		let end: { exitCode?: unknown; signal?: unknown; timedOut?: unknown } | null = null;
+		for (const file of [endedFile, join(dir, "end.json")]) {
+			try {
+				end ??= JSON.parse(readFileSync(file, "utf8"));
+			} catch {
+				// Not there (yet, or any more).
+			}
+		}
+		if (end) {
+			drain();
+			rmSync(endedFile, { force: true });
+			const signal = typeof end.signal === "string" ? end.signal : null;
+			const code = typeof end.exitCode === "number" ? end.exitCode : null;
+			process.exit(end.timedOut === true ? 124 : signal ? 128 + ({ SIGHUP: 1, SIGINT: 2, SIGKILL: 9, SIGTERM: 15 }[signal] ?? 0) : (code ?? 1));
+		}
+		// The supervisor beats every 5 s; one that never started, or died without a word, is not waited for forever.
+		try {
+			lastBeat = Math.max(lastBeat, Number(readFileSync(join(dir, "alive"), "utf8").trim()) || 0);
+		} catch {
+			// Not written yet.
+		}
+		if (pid === null || (Date.now() - lastBeat > 60_000 && !alive(pid))) {
+			if (!leaving) console.error(pid === null ? "yard: the check did not start." : "yard: the check stopped without saying how it ended.");
+			process.exit(1);
+		}
+		await Bun.sleep(200);
+	}
+}
+
+/** Whether a process of this box still runs (signal 0). */
+function alive(pid: number): boolean {
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch (err) {
+		return (err as NodeJS.ErrnoException).code === "EPERM";
+	}
+}
+
+/** The box cgroup's memory-kill and task-limit counts (`memory.events` oom_kill, `pids.events` max), when readable. */
+function cgroupCounts(): { oomKills: number | null; taskLimit: number | null } {
+	const dir = process.env.YARD_OOM_CGROUP || "/sys/fs/cgroup";
+	const count = (file: string, key: string): number | null => {
+		try {
+			const m = readFileSync(join(dir, file), "utf8").match(new RegExp(`^${key} (\\d+)$`, "m"));
+			return m ? Number(m[1]) : null;
+		} catch {
+			return null;
+		}
+	};
+	return { oomKills: count("memory.events", "oom_kill"), taskLimit: count("pids.events", "max") };
+}
+
+/**
+ * What ended a command, read as `yard-oom.sh` reads it: a memory kill (`oom_kill` rose), the box's task limit (it
+ * failed and `pids.events` max rose), a kill record of Yard's (`/run/yard/kills`) for this run, its turn or the whole
+ * box, or else a SIGKILL from inside the box. Null for a command that ended by itself without a signal.
+ */
+function killCause(before: ReturnType<typeof cgroupCounts> | null, exitCode: number | null, signal: string | null, startedAt: number, childPid: number): { oom: boolean | null; cause: string | null; line: string | null } | null {
+	const signalled = !!signal || exitCode === 137 || exitCode === 143 || exitCode === 129;
+	if (!signalled && (exitCode ?? 0) === 0) return null;
+	const after = cgroupCounts();
+	const oom = before?.oomKills != null && after.oomKills != null ? after.oomKills > before.oomKills : null;
+	if (oom) return { oom, cause: "the box ran out of memory", line: null };
+	if (before?.taskLimit != null && after.taskLimit != null && after.taskLimit > before.taskLimit) {
+		let max = "";
+		try {
+			max = readFileSync(join(process.env.YARD_OOM_CGROUP || "/sys/fs/cgroup", "pids.max"), "utf8").trim();
+		} catch {
+			// Said without the number.
+		}
+		const cause = `the box reached its limit of ${/^\d+$/.test(max) ? max : "its"} processes and threads, so some could not start`;
+		return { oom, cause, line: `yard: ${cause}. Run fewer test files at once.` };
+	}
+	if (!signalled) return null;
+	const why = stoppedByYard(startedAt, childPid);
+	if (why) return { oom, cause: `stopped by Yard: ${why}`, line: `yard: the check was stopped by Yard: ${why}.` };
+	if (signal === "SIGKILL" || exitCode === 137) {
+		const cause = "killed by a signal from inside the box (not memory, not Yard)";
+		return { oom, cause, line: `yard: the check was ${cause}.` };
+	}
+	return { oom, cause: null, line: null };
+}
+
+/** The reason of the newest kill record of Yard's written since `startedAt` that covers this run, its turn or the box. */
+function stoppedByYard(startedAt: number, childPid: number): string | null {
+	const dir = process.env.YARD_KILLS || (runDir ? join(runDir, "kills") : "/run/yard/kills");
+	let best: { at: number; why: string } | null = null;
+	let names: string[] = [];
+	try {
+		names = readdirSync(dir).filter((name) => /^\d{1,13}-\d{1,10}\.json$/.test(name));
+	} catch {
+		return null;
+	}
+	for (const name of names) {
+		try {
+			const r = JSON.parse(readFileSync(join(dir, name), "utf8")) as { atEpoch?: unknown; why?: unknown; pids?: unknown; box?: unknown; turnId?: unknown };
+			const at = typeof r.atEpoch === "number" ? r.atEpoch : -1;
+			if (at + 1 < startedAt || typeof r.why !== "string" || !r.why) continue;
+			const pids = Array.isArray(r.pids) ? r.pids : [];
+			const mine = r.box === true || pids.includes(process.pid) || pids.includes(childPid) || (typeof r.turnId === "string" && !!r.turnId && r.turnId === process.env.YARD_TURN);
+			if (mine && (!best || at >= best.at)) best = { at, why: r.why.slice(0, 300) };
+		} catch {
+			// Not a record.
+		}
+	}
+	return best?.why ?? null;
 }
 /**
  * The environment for a server `yard pg` / `yard redis` start: this one without the turn's `YARD_TURN` / `YARD_BOX`

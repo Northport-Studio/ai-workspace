@@ -9,6 +9,7 @@ import type { BoxDriver, BoxSpec } from "./box/driver.ts";
 import { runInBox } from "./box/driver.ts";
 import { BoxManager } from "./box/manager.ts";
 import { type BoxOom, OomWatcher } from "./box/oom.ts";
+import { type BoxExited, BoxExitWatcher } from "./box/exits.ts";
 import { MemoryHeadroom } from "./box/headroom.ts";
 import { ProcessDriver } from "./box/process.ts";
 import { detectCapabilities } from "./capabilities.ts";
@@ -17,7 +18,7 @@ import { HostSampler } from "./host-stats.ts";
 import { CgroupReader, combine, LoadMonitor } from "./load.ts";
 import { LoginManager } from "./agent/login/manager.ts";
 import { CredentialReturns } from "./agent/returns.ts";
-import { BackgroundWatcher, listTaggedProcesses, stopProcesses, yardRunWork } from "./agent/background.ts";
+import { BackgroundWatcher, listTaggedProcesses, readTaggedProcesses, stopProcesses, yardRunWork } from "./agent/background.ts";
 import { BoxPortProxy, listBoxPorts } from "./box/port-proxy.ts";
 import { type TurnBox, TurnRunner } from "./agent/turn.ts";
 import type { AgentSessionParams } from "./agent/setup.ts";
@@ -173,6 +174,9 @@ export class Runner {
 	previousExit: LinkPreviousExit | null = null;
 	/** Memory kills seen while the link was down, sent when it is back (newest `OOM_BACKLOG_MAX`). */
 	private oomBacklog: BoxOom[] = [];
+	/** Boxes whose containers ended without the runner stopping them, reported as `box.exited`. */
+	readonly exits: BoxExitWatcher;
+	private exitBacklog: BoxExited[] = [];
 	readonly testRuns = new TestRunTracker((report) => this.api.emit("tests.progress", report), undefined, { stalledMs: (ms) => this.loopLag.worstWithin(ms) });
 	/** What a turn or terminal holds while it runs in a box: the `yard` command is answered, and test runs are followed. */
 	private readonly boxWatch = {
@@ -388,6 +392,17 @@ export class Runner {
 			},
 			pollMs: config.oomPollMs,
 		});
+		this.exits = new BoxExitWatcher({
+			exec,
+			specs: () => this.boxes.knownSpecs(),
+			expected: (boxId) => this.boxes.expectsEnd(boxId),
+			lost: (boxId) => this.boxes.lost(boxId),
+			turnIn: (boxId) => this.turns.turnIn(boxId),
+			emit: (event) => {
+				if (this.link?.connected) return this.api.emit("box.exited", event);
+				this.exitBacklog = [...this.exitBacklog, event].slice(-OOM_BACKLOG_MAX);
+			},
+		});
 		this.ports = new BoxPortProxy(this.driver);
 		this.background = new BackgroundWatcher(this.driver, (spec) => this.boxes.hold(spec.id, { kind: "background", workspaceId: spec.workspaceId, container: spec.container }), (report) => this.api.emit("agent.background", report), config.backgroundPollMs);
 		this.load.onChange((reading) => {
@@ -396,6 +411,8 @@ export class Runner {
 		});
 		// Every reading: pause idle boxes while critical, start the paused ones again once load is back to normal.
 		this.load.onTick((reading) => void this.boxes.balance(reading.state, this.load.settings, this.turns.queueLength).catch((err) => log.warn("box_balance_failed", { error: String(err) })));
+		// A check (`yard run`) still running keeps its box from the idle sweeper and from pausing under load.
+		this.boxes.hasWork = async (spec) => yardRunWork((await readTaggedProcesses(this.driver, spec)) ?? [], null).length > 0;
 		this.boxes.busyIdle = () => (this.turns.queueLength > this.turns.concurrency ? this.load.settings.busyIdleMinutes : null);
 		this.logins = new LoginManager({
 			driver: this.driver,
@@ -617,14 +634,21 @@ export class Runner {
 	 * Before a turn starts in a box: processes earlier sessions left there are stopped, so they do not compete with
 	 * this one for ports, the database and memory. A process is left alone while its turn runs on this runner, or when
 	 * its turn's background work is still collected (`keep`: this chat's own, and what other chats of the project
-	 * track). The checks (`yard run`) of the turn this one carries on from (`supersedes`) are left alone too: it was cut
-	 * off, and what it was waiting for is still worth having. The chat is told every process that was stopped.
+	 * track). A check (`yard run`) still running is never a leftover, whichever turn started it, and neither are the
+	 * shells it runs under (a signal to their group would reach it): it ends by itself, by its `--timeout`, or when a
+	 * person stops it. The chat is told every process that was stopped.
 	 */
 	private async stopLeftovers(spec: BoxSpec, turnId: string, keep: string[], emit: (event: AgentEvent) => void, supersedes?: string): Promise<string[]> {
 		try {
 			const kept = new Set([turnId, ...keep]);
 			const all = await listTaggedProcesses(this.driver, spec);
-			const runs = new Set(supersedes ? yardRunWork(all, supersedes).map((t) => t.pid) : []);
+			const checks = yardRunWork(all, null);
+			const runs = new Set(checks.map((t) => t.pid));
+			// The shells above a check, up its parent chain.
+			for (const check of checks) {
+				for (let up = all.find((p) => p.pid === check.ppid && p.turn === check.turn); up && !runs.has(up.pid); up = all.find((p) => p.pid === up!.ppid && p.turn === up!.turn)) runs.add(up.pid);
+			}
+			if (supersedes) log.info("turn_carries_on", { turn: turnId, from: supersedes, checks: checks.filter((t) => t.turn === supersedes).length });
 			const left = all.filter((t) => !kept.has(t.turn) && !this.liveTurns.has(t.turn) && !runs.has(t.pid));
 			if (!left.length) return [];
 			this.background.stopped(spec, left.map((t) => `${t.turn}:${t.pid}`), "Yard");
@@ -1240,7 +1264,7 @@ export class Runner {
 			const own = (await listTaggedProcesses(this.driver, spec)).filter((t) => t.turn === p.turnId && (p.pid === undefined || t.pid === p.pid));
 			if (p.pid !== undefined && !own.length) throw new RpcError("not_found", "That process is no longer running.");
 			this.background.stopped(spec, own.map((t) => `${t.turn}:${t.pid}`), p.by);
-			const stopped = await stopProcesses(this.driver, spec, own.map((t) => t.pid), this.config.backgroundStopGraceMs);
+			const stopped = await stopProcesses(this.driver, spec, own.map((t) => t.pid), this.config.backgroundStopGraceMs, { reason: "user_stopped", by: p.by ?? "Yard", turnId: p.turnId });
 			return { stopped: stopped.length };
 		});
 
@@ -1922,6 +1946,7 @@ export class Runner {
 				// Said once: a later reconnect of this process is not a restart.
 				this.previousExit = null;
 				for (const event of this.oomBacklog.splice(0)) link.emit("box.oom", event);
+				for (const event of this.exitBacklog.splice(0)) link.emit("box.exited", event);
 				this.credentialReturns.flush();
 				// The API forgets a waiting update whenever the link comes or goes: say it again.
 				if (this.updatePending) link.emit("runner.updatePending", { pending: true });
@@ -1944,6 +1969,7 @@ export class Runner {
 		this.loopLag.start();
 		this.boxes.startIdleSweeper();
 		this.oom.start();
+		if (this.driver.name === "docker") this.exits.start();
 		this.boxLoad.start();
 		if (this.config.loadGate) this.load.start();
 		this.startHousekeeping();
@@ -1958,6 +1984,7 @@ export class Runner {
 		this.boxes.stopSweeper();
 		this.loopLag.stop();
 		this.oom.stop();
+		this.exits.stop();
 		this.boxLoad.stop();
 		this.load.stop();
 		if (this.housekeeping) clearInterval(this.housekeeping);

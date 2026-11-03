@@ -1,7 +1,7 @@
 import { describeReviewChanges } from "../review-context.ts";
 import { REVIEW_EXPLAIN_MARK } from "../review-explain.ts";
 import { driverLine, GOAL_DRIVER_MARK } from "../goals/model.ts";
-import { compareVersions, effectiveLimits, memoryKillText, newId, RequestError, smallBox } from "@yard/shared";
+import { boxExitedText, compareVersions, effectiveLimits, memoryKillText, newId, RequestError, smallBox } from "@yard/shared";
 import { blockTitle, contextual, keepsDocs, DEFAULT_FILING_RULES, docIds, docSlugs, folderCounts, getBlock, hasNoteText, isMonitorBlock, monitorIdOf, noteFragmentName, prototypePrefsText, readBlocks, readDocs, readSettings, resolveSpecFiles, SPEC_FRAGMENT, splitContextIds, titleOfBlock } from "@yard/shared/canvas";
 import { GENERATED_DIR, type Given } from "@yard/shared/entity";
 import { type ChatQuestion, chatTitle, gitEventText, parseChatActions, parseChatFindings, parseChatQuestions, parseChatSteps } from "@yard/shared/chat";
@@ -194,6 +194,8 @@ const RESUME_MESSAGE = "Your previous turn was cut off before it finished (the r
 interface LiveTurn {
 	/** A process in this turn's box was killed for memory while it ran (`box.oom`). */
 	boxOom?: boolean;
+	/** The box's container ended under this turn without the runner stopping it (`box.exited`). */
+	boxExited?: boolean;
 	/** The stats this turn was given as context: its answer ends with the line that says so (`statsReadLine`). */
 	statsRead?: StatsRead | null;
 	/**
@@ -3188,6 +3190,7 @@ export class ChatEngine {
 		this.goals.install();
 		this.deps.links.on("box.status", (runnerId, p) => this.onBoxStatus(runnerId, p).catch((err) => console.error(JSON.stringify({ tag: "chat_box_status_failed", error: String(err) }))));
 		this.deps.links.on("box.oom", (runnerId, p) => this.onBoxOom(runnerId, p).catch((err) => console.error(JSON.stringify({ tag: "chat_box_oom_failed", error: String(err) }))));
+		this.deps.links.on("box.exited", (runnerId, p) => this.onBoxExited(runnerId, p).catch((err) => console.error(JSON.stringify({ tag: "chat_box_exited_failed", error: String(err) }))));
 		this.deps.links.on("agent.background", (runnerId, p) => this.onRunnerBackground(runnerId, p).catch((err) => console.error(JSON.stringify({ tag: "chat_background_failed", error: String(err) }))));
 		this.usageSweep = setInterval(() => void this.resumeDue().catch((err) => console.error(JSON.stringify({ tag: "usage_sweep_failed", error: String(err) }))), USAGE_SWEEP_MS);
 		this.usageSweep.unref?.();
@@ -3310,6 +3313,28 @@ export class ChatEngine {
 		const rows = live ? [live.chat] : await db.select().from(chat).where(and(this.boxChatsWhere(p.workspaceId, containerId), isNull(chat.closedAt), gt(chat.nextSeq, 1))).orderBy(desc(chat.createdAt)).limit(5);
 		const notice: ChatMemoryNotice = { command, limitBytes: p.limitBytes, peakBytes: p.peakBytes };
 		for (const row of rows) await this.noteMemory(row, notice);
+	}
+
+	/**
+	 * A box's container ended without the runner stopping it: one line in the chat of the turn running there (and that
+	 * turn, should it be cut off now, says the box stopped). Nobody else's chat hears of it. Workspace and project come
+	 * from the database row.
+	 */
+	private async onBoxExited(runnerId: string, p: { workspaceId: string; container: string | null; at: string; exitCode: number | null; oomKilled: boolean | null; turnId: string | null }): Promise<void> {
+		const { db } = this.deps;
+		const [ws] = await db.select({ runnerId: workspace.runnerId }).from(workspace).where(eq(workspace.id, p.workspaceId));
+		if (!ws || ws.runnerId !== runnerId) return;
+		let containerId: string | null = null;
+		if (p.container) {
+			const [ctr] = await db.select({ id: container.id }).from(container).where(and(eq(container.workspaceId, p.workspaceId), eq(container.slug, p.container)));
+			if (!ctr) return;
+			containerId = ctr.id;
+		}
+		console.warn(JSON.stringify({ tag: "box_exited", runnerId, workspaceId: p.workspaceId, containerId, exitCode: p.exitCode, oomKilled: p.oomKilled }));
+		const live = p.turnId ? [...this.live.values()].find((t) => t.turnId === p.turnId && t.chat.workspaceId === p.workspaceId && (t.chat.containerId ?? null) === containerId) : undefined;
+		if (!live || live.boxExited) return;
+		live.boxExited = true;
+		await this.post(live.chat, { role: "system", text: boxExitedText(p), meta: { mode: live.mode } });
 	}
 
 	/** Posts a memory line, or rewrites the chat's last one when it is a few seconds old (like `noteLoad`). One at a time. */
@@ -3553,6 +3578,7 @@ export class ChatEngine {
 	 */
 	private cutOffCause(turn: LiveTurn): string {
 		if (turn.boxOom) return "The box ran out of memory";
+		if (turn.boxExited) return "The box stopped unexpectedly";
 		const loss = turn.runnerId ? this.deps.links.lossCause(turn.runnerId, turn.startedAt) : null;
 		switch (loss) {
 			case "silent":

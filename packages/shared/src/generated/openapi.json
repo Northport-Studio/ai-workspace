@@ -8642,6 +8642,13 @@
 							"null"
 						]
 					},
+					"cause": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 400
+					},
 					"base": {
 						"$ref": "#/components/schemas/TestRunBase"
 					}
@@ -8696,7 +8703,8 @@
 					"failed",
 					"stopped",
 					"timed_out",
-					"oom"
+					"oom",
+					"killed"
 				]
 			},
 			"TestRunBase": {

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TestRun } from "@yard/shared/contract";
 import type { BoxSpec } from "../box/driver.ts";
+import { recordKill } from "../box/kills.ts";
 import { endState, TestRunTracker } from "./progress.ts";
 import { progressResult } from "./run.ts";
 
@@ -31,10 +32,23 @@ function box(options: ConstructorParameters<typeof TestRunTracker>[2] = {}) {
 }
 
 /** Runs a shell command through `yard run`, as an agent turn does: not on a terminal, with the box's tags. */
-async function yardRun(runDir: string, script: string, flags: string[] = [], cwd?: string): Promise<number> {
-	const child = Bun.spawn(["bun", YARD, "run", ...flags, "--", script], { cwd, env: { ...process.env, YARD_RUN_DIR: runDir, YARD_TURN: "evc_turn", CLAUDECODE: "1" }, stdout: "pipe", stderr: "pipe" });
+async function yardRun(runDir: string, script: string, flags: string[] = [], cwd?: string, env: Record<string, string> = {}): Promise<number> {
+	const child = Bun.spawn(["bun", YARD, "run", ...flags, "--", script], { cwd, env: { ...process.env, YARD_RUN_DIR: runDir, YARD_TURN: "evc_turn", CLAUDECODE: "1", ...env }, stdout: "pipe", stderr: "pipe" });
 	await new Response(child.stdout).text();
 	return child.exited;
+}
+
+/** A stand-in cgroup for `yard run` to read (`memory.events`, `pids.events`), as `yard-oom.sh` reads the box's. */
+function cgroup(): { dir: string; set(memoryKills: number, taskLimitHits: number): void } {
+	const dir = mkdtempSync(join(tmpdir(), "yard-cgroup-"));
+	dirs.push(dir);
+	const set = (memoryKills: number, taskLimitHits: number) => {
+		writeFileSync(join(dir, "memory.events"), `oom 0\noom_kill ${memoryKills}\n`);
+		writeFileSync(join(dir, "pids.events"), `max ${taskLimitHits}\n`);
+	};
+	writeFileSync(join(dir, "pids.max"), "8192\n");
+	set(0, 0);
+	return { dir, set };
 }
 
 async function until<T>(read: () => T | undefined, what: string): Promise<T> {
@@ -97,11 +111,56 @@ describe("a run through yard run", () => {
 		const { runDir, reports } = box();
 		expect(await yardRun(runDir, "sleep 30", ["--timeout", "0.005"])).toBe(124);
 		expect(await ended(reports)).toMatchObject({ state: "timed_out" });
-		expect(endState({ exitCode: 137 }, 0)).toBe("oom");
-		expect(endState({ exitCode: null, signal: "SIGKILL" }, 0)).toBe("oom");
+		// A SIGKILL is a memory kill only when `yard run` saw the box's count rise; otherwise it is a kill, not a guess.
+		expect(endState({ exitCode: 137, oom: true }, 0)).toBe("oom");
+		expect(endState({ exitCode: null, signal: "SIGKILL", oom: true }, 0)).toBe("oom");
+		expect(endState({ exitCode: 137 }, 0)).toBe("killed");
+		expect(endState({ exitCode: null, signal: "SIGKILL", oom: false }, 0)).toBe("killed");
 		expect(endState({ exitCode: null, signal: "SIGTERM" }, 0)).toBe("stopped");
 		expect(endState({ exitCode: 0 }, 2)).toBe("failed");
 		expect(endState({ exitCode: 0 }, 0)).toBe("passed");
+	});
+});
+
+describe("what ended a run, as yard run reads it in the box", () => {
+	const cases = (cg: { dir: string }, runDir: string) => ({ YARD_OOM_CGROUP: cg.dir, YARD_KILLS: join(runDir, "kills") });
+
+	test("a SIGKILL with the box's memory-kill count up is oom", async () => {
+		const { runDir, reports } = box();
+		const cg = cgroup();
+		expect(await yardRun(runDir, `printf 'oom 1\\noom_kill 1\\n' > "${cg.dir}/memory.events"; kill -9 $$`, [], undefined, cases(cg, runDir))).toBe(137);
+		expect(await ended(reports)).toMatchObject({ state: "oom", exitCode: null });
+	});
+
+	test("a SIGKILL that was not memory and not Yard is killed, and says so", async () => {
+		const { runDir, reports } = box();
+		const cg = cgroup();
+		expect(await yardRun(runDir, "kill -9 $$", [], undefined, cases(cg, runDir))).toBe(137);
+		const last = await ended(reports);
+		expect(last).toMatchObject({ state: "killed", cause: "killed by a signal from inside the box (not memory, not Yard)" });
+		expect(last.lastLine).toBe("yard: the check was killed by a signal from inside the box (not memory, not Yard).");
+	});
+
+	test("a failure while the box's task limit refused a fork names the limit", async () => {
+		const { runDir, reports } = box();
+		const cg = cgroup();
+		expect(await yardRun(runDir, `printf 'max 4\\n' > "${cg.dir}/pids.events"; exit 1`, [], undefined, cases(cg, runDir))).toBe(1);
+		const last = await ended(reports);
+		expect(last).toMatchObject({ state: "failed", cause: "the box reached its limit of 8192 processes and threads, so some could not start" });
+		expect(last.lastLine).toBe("yard: the box reached its limit of 8192 processes and threads, so some could not start. Run fewer test files at once.");
+	});
+
+	test("a stop by Yard, with a kill record for its turn, says why", async () => {
+		const { runDir, reports } = box();
+		const cg = cgroup();
+		const spec = { id: "ctr-test", runDir } as BoxSpec;
+		const exit = yardRun(runDir, "sleep 30", [], undefined, cases(cg, runDir));
+		const running = await until(() => reports.find((r) => r.state === "running"), "the run to start");
+		const pid = Number(running.processId!.split(":")[1]);
+		recordKill(spec, { reason: "leftovers_stopped", by: "Yard", turnId: "evc_turn", pids: [pid], box: false });
+		process.kill(pid, "SIGTERM");
+		expect(await exit).toBe(143);
+		expect(await ended(reports)).toMatchObject({ state: "stopped", cause: "stopped by Yard: an earlier session left it running, and a new turn started in this box" });
 	});
 });
 

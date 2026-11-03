@@ -546,7 +546,7 @@ describe("background work", () => {
 		expect(final.find((p) => p.command.includes("41.6"))).toMatchObject({ state: "stopped", stoppedBy: "Yard" });
 	}, 60_000);
 
-	test("a turn carrying on from one that was cut off leaves its `yard run` checks running, and stops the rest", async () => {
+	test("a check started with `yard run` is never a leftover: a turn carrying on keeps it, and so does a fresh one; the rest is stopped", async () => {
 		// A stand-in for the box's `yard run`: the command line is what matters (`withoutYardRun`), and it waits for its command.
 		const dir = mkdtempSync(join(tmpdir(), "yard-run-"));
 		writeFileSync(join(dir, "yard.ts"), 'const dash = process.argv.indexOf("--");\nawait Bun.spawn(process.argv.slice(dash + 1), { stdio: ["ignore", "ignore", "ignore"] }).exited;\n');
@@ -560,10 +560,13 @@ describe("background work", () => {
 		expect(running("43.6")).toBe(false);
 		expect(running("43.5")).toBe(true);
 
-		// A turn that does not carry it on finds it a leftover like any other.
+		// A turn that does not carry it on leaves it running too: it ends by itself, by its time-out, or by a person's stop.
 		const fresh = turn({ prompt: "@@say Fresh start." });
 		await ended(fresh);
-		expect((fresh.chunks.find((e) => e.type === "cleanup") as Extract<AgentEvent, { type: "cleanup" }>).stopped.map((p) => p.command)).toEqual([expect.stringContaining("yard.ts run -- sleep 43.5")]);
+		expect(fresh.chunks.find((e) => e.type === "cleanup")).toBeUndefined();
+		expect(running("43.5")).toBe(true);
+		const check = (await listTurnProcesses(t.runner.driver, box(), "tbg_cut")).find((p) => p.args.includes("run -- sleep 43.5"))!;
+		expect(await t.call("agent.background.stop", { workspaceId: WS, turnId: "tbg_cut", pid: check.pid, by: "Alex Kim" })).toMatchObject({ stopped: expect.any(Number) });
 		await until(() => !running("43.5"), 10_000, "the check stopped");
 	}, 60_000);
 });
