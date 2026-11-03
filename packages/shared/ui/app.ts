@@ -63,6 +63,7 @@ export { default as DbTableView, type DbRowsView, type DbTableItem } from "./app
 export { default as DnsRecordList, type DnsRecordItem } from "./app/DnsRecordList.svelte";
 export { default as DomainStatus } from "./app/DomainStatus.svelte";
 export { default as DomainOptionRow } from "./app/DomainOptionRow.svelte";
+export { default as EnvironmentRow, type EnvironmentRowSource } from "./app/EnvironmentRow.svelte";
 export { default as EnvEditor, envProblem, type EnvRow } from "./app/EnvEditor.svelte";
 export { default as LogView, type LogLine } from "./app/LogView.svelte";
 export type { ViewTab } from "./app/view-tab.ts";
