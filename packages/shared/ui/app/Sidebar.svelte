@@ -866,9 +866,10 @@
 			{#if newKeys}<kbd class="flex-none border-none bg-transparent p-0 font-mono text-small font-normal text-fg-muted">{newKeys}</kbd>{/if}
 		</button>
 	{/if}
-	<div class="flex min-h-0 flex-1 flex-col border-t border-line" data-sidebar-panes bind:this={panesEl}>
+	<!-- Beside the page the open panes share the height, each scrolling; in a phone's drawer they stack and scroll as one. -->
+	<div class={["flex min-h-0 flex-1 flex-col border-t border-line", roomy && "overflow-y-auto overflow-x-hidden"]} data-sidebar-panes bind:this={panesEl}>
 		{#each panes as pane, index (pane.id)}
-			{@const flexible = pane.id !== "workspace" && !pane.folded}
+			{@const flexible = pane.id !== "workspace" && !pane.folded && !roomy}
 			{@const before = flexible ? panes.slice(0, index).findLast((other) => other.id !== "workspace" && !other.folded) : undefined}
 			{#if before && resizable}
 				<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
@@ -986,6 +987,7 @@
 				{/if}
 			</section>
 		{/each}
+		{#if roomy && selecting}<div class="h-40 flex-none" aria-hidden="true"></div>{/if}
 		{#if !panes.some((pane) => pane.id !== "workspace" && !pane.folded)}<div class="flex-1" aria-hidden="true"></div>{/if}
 	</div>
 	{#if selection}{@render selection()}{/if}

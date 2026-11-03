@@ -47,7 +47,7 @@
 	let box = $state<HTMLElement>();
 	let menuAt = $state<HTMLElement | null>(null);
 	const count = $derived(items.length);
-	const shown = $derived(count > 0 || dragging);
+	const shown = $derived(count > 0);
 
 	function close(then?: () => void) {
 		menuAt = null;
@@ -55,7 +55,21 @@
 	}
 </script>
 
-{#if shown}
+{#if count === 0 && dragging}
+	<!-- Empty while a drag is on: laid over New project, so nothing under the pointer moves. -->
+	<div class="relative mx-3 h-0 flex-none">
+		<div
+			class="absolute inset-x-0 top-0 z-20 flex h-10 items-center gap-1.5 rounded-control border border-dashed border-accent-text bg-accent-subtle px-3 text-small text-accent-text"
+			role="region"
+			aria-label="Your context"
+			data-drop-target="context"
+			data-context-box="0"
+			data-dragging=""
+		>
+			<Icon name="plus" size={14} class="flex-none" /><span class="min-w-0 truncate" data-context-drop>Drop to add to your context</span>
+		</div>
+	</div>
+{:else if shown}
 	<div
 		bind:this={box}
 		class={[
@@ -68,46 +82,40 @@
 		data-context-box={count}
 		data-dragging={dragging ? "" : undefined}
 	>
-		{#if count > 0}
-			<div class="flex items-center gap-1">
-				{#if ongroupdrag}
-					<span
-						class="grid h-6 w-4 flex-none cursor-grab place-items-center text-fg-muted"
-						draggable="true"
-						role="button"
-						tabindex="-1"
-						aria-label="Drag the whole context"
-						title="Drag the whole context"
-						data-context-grip
-						ondragstart={(event) => ongroupdrag(event)}
-					><Icon name="grip" size={14} /></span>
-				{/if}
-				<button
-					type="button"
-					class={["flex min-w-0 flex-1 items-center gap-1.5 rounded-control border-none bg-transparent px-1 text-left text-small font-semibold text-fg hover:bg-surface-hover", roomy ? "h-11" : "h-7"]}
-					aria-haspopup="menu"
-					aria-expanded={!!menuAt}
-					data-context-head
-					onclick={() => (menuAt = menuAt ? null : (box ?? null))}
-				>
-					<Icon name="paperclip" size={14} class="flex-none" />
-					<span class="min-w-0 flex-1 truncate">Context</span>
-					<span class="flex flex-none items-center gap-0.5 font-normal text-fg-muted" data-context-count>{count}<Icon name={menuAt ? "chevron-down" : "chevron-right"} size={14} /></span>
-				</button>
-			</div>
-			<ul class="m-0 flex list-none flex-wrap gap-1 p-0" aria-label="In your context">
-				{#each items as item (item.key)}
-					<li class="inline-flex h-6 min-w-0 max-w-full items-center gap-1 rounded-control bg-surface-hover px-1.5 text-small text-fg" title={item.title} data-context-chip={item.key}>
-						<Icon name={item.icon} size={12} class="flex-none text-fg-muted" /><span class="min-w-0 truncate">{item.label}</span>
-					</li>
-				{/each}
-			</ul>
-		{/if}
-		{#if dragging}
-			<p class={["m-0 flex items-center gap-1.5 px-1 text-small text-accent-text", count ? "" : "py-2"]} data-context-drop>
-				<Icon name="plus" size={14} class="flex-none" />Drop to add to your context
-			</p>
-		{/if}
+		<div class="flex items-center gap-1">
+			{#if ongroupdrag}
+				<span
+					class="grid h-6 w-4 flex-none cursor-grab place-items-center text-fg-muted"
+					draggable="true"
+					role="button"
+					tabindex="-1"
+					aria-label="Drag the whole context"
+					title="Drag the whole context"
+					data-context-grip
+					ondragstart={(event) => ongroupdrag(event)}
+				><Icon name="grip" size={14} /></span>
+			{/if}
+			<button
+				type="button"
+				class={["flex min-w-0 flex-1 items-center gap-1.5 rounded-control border-none bg-transparent px-1 text-left text-small font-semibold text-fg hover:bg-surface-hover", roomy ? "h-11" : "h-7"]}
+				aria-haspopup="menu"
+				aria-expanded={!!menuAt}
+				data-context-head
+				onclick={() => (menuAt = menuAt ? null : (box ?? null))}
+			>
+				<Icon name={dragging ? "plus" : "paperclip"} size={14} class={dragging ? "flex-none text-accent-text" : "flex-none"} />
+				<!-- While a drag is on, the head says it takes it: the box keeps its size, so nothing under the pointer moves. -->
+				{#if dragging}<span class="min-w-0 flex-1 truncate text-accent-text" data-context-drop>Drop to add</span>{:else}<span class="min-w-0 flex-1 truncate">Context</span>{/if}
+				<span class="flex flex-none items-center gap-0.5 font-normal text-fg-muted" data-context-count>{count}<Icon name={menuAt ? "chevron-down" : "chevron-right"} size={14} /></span>
+			</button>
+		</div>
+		<ul class="m-0 flex list-none flex-wrap gap-1 p-0" aria-label="In your context">
+			{#each items as item (item.key)}
+				<li class="inline-flex h-6 min-w-0 max-w-full items-center gap-1 rounded-control bg-surface-hover px-1.5 text-small text-fg" title={item.title} data-context-chip={item.key}>
+					<Icon name={item.icon} size={12} class="flex-none text-fg-muted" /><span class="min-w-0 truncate">{item.label}</span>
+				</li>
+			{/each}
+		</ul>
 	</div>
 {/if}
 
