@@ -262,6 +262,15 @@ describe("the workspace frame", () => {
 			await bar.waitFor(T);
 			await alex.keyboard.press("Control+Shift+J");
 			await box.waitFor(T);
+			// Closed, it keeps following its agent: a reply that comes while it is put away is counted on the button.
+			await box.locator("textarea").fill("@@sleep 1500\n@@say Answered while the box was closed.");
+			await box.locator("[aria-label='Message composer'] button[aria-label='Send']").click();
+			await box.locator("[data-chat-message='user']").first().waitFor(T);
+			await box.locator("[data-chat-header]").getByRole("button", { name: "Minimise chat" }).click();
+			await bar.locator("[data-chat-unread]").waitFor({ timeout: 30_000 });
+			expect(await bar.getByRole("button").getAttribute("aria-label")).toMatch(/, \d+ unread$/);
+			await bar.getByRole("button").click();
+			await box.locator("[data-chat-message='agent']", { hasText: "Answered while the box was closed." }).first().waitFor(T);
 
 			// Under 1150px it is the same box, never wider than the window allows.
 			await alex.setViewportSize({ width: 1100, height: 900 });
