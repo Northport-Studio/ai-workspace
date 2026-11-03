@@ -516,11 +516,19 @@ export class Containers {
 			// A read-only repository is only ever checked out for reading.
 			const mode = found.readOnly ? ("readonly" as const) : r.mode;
 			const pull = r.pull ? await this.pullToWorkOn(ws, creator, found.repo, found.branch ?? found.repo.defaultBranch, r.pull, mode, opts.fromBox) : undefined;
+			const workspaceBranch = found.branch ?? found.repo.defaultBranch;
+			// A read-only checkout of another branch: only read, so any branch on `origin` will do (the workspace's, or
+			// one another project works on). It is checked out detached at that branch, with no branch of its own.
+			if (mode === "readonly" && r.branch) {
+				const reading = await this.readOnlyBranch(ws, creator, found.repo, workspaceBranch, r.branch, opts.fromBox);
+				chosen.push({ repoId: r.repoId, mode, row: found.repo, from: reading });
+				continue;
+			}
 			// An existing branch of the remote: worked on as it is, its pull request going back to the workspace's branch.
-			const branch = r.branch ? await this.branchToWorkOn(ws, creator, found.repo, found.branch ?? found.repo.defaultBranch, r.branch, mode, opts.fromBox) : undefined;
+			const branch = r.branch ? await this.branchToWorkOn(ws, creator, found.repo, workspaceBranch, r.branch, mode, opts.fromBox) : undefined;
 			// Another branch to start a new one from: it must be on `origin`, and its pull request goes back into it.
-			const base = r.base && !pull ? (opts.basesMade ? r.base : await this.baseToStartFrom(ws, creator, found.repo, found.branch ?? found.repo.defaultBranch, r.base, opts.fromBox)) : undefined;
-			chosen.push({ repoId: r.repoId, mode, row: found.repo, from: pull?.base ?? base ?? found.branch ?? found.repo.defaultBranch, ...(pull ? { pull } : {}), ...(branch ? { branch } : {}) });
+			const base = r.base && !pull ? (opts.basesMade ? r.base : await this.baseToStartFrom(ws, creator, found.repo, workspaceBranch, r.base, opts.fromBox)) : undefined;
+			chosen.push({ repoId: r.repoId, mode, row: found.repo, from: pull?.base ?? base ?? workspaceBranch, ...(pull ? { pull } : {}), ...(branch ? { branch } : {}) });
 		}
 
 		// What the project is made from, resolved like any context (`resolveContext`): the selected blocks of the sheet it
@@ -657,17 +665,33 @@ export class Containers {
 	 * which fetches first).
 	 */
 	private async branchToWorkOn(ws: WorkspaceRow, actor: UserRef, r: typeof repo.$inferSelect, workspaceBranch: string, branch: string, mode: "worktree" | "readonly", fromBox = false): Promise<string> {
-		const { links, repos } = this.deps;
 		if (mode !== "worktree") throw new RequestError(400, "branch_needs_worktree", "A project works on an existing branch in a worktree, not a read-only checkout.");
 		if (branch === workspaceBranch) throw new RequestError(409, "branch_checked_out", `${branch} is the branch the workspace reads ${r.fullName} at. Start a new branch from it instead, or switch the repository block to another branch first.`);
 		const other = await this.branchHolder(ws.id, r.id, branch);
 		if (other) throw new RequestError(409, "branch_in_use", `“${other.title}” already works on ${branch} of ${r.fullName}. A branch can be checked out in one project only: open that project, or close it first.`);
+		if (!(await this.onOrigin(ws, actor, r, branch, fromBox))) throw new RequestError(404, "branch_not_found", `${r.fullName} has no branch called ${branch} on GitHub.`);
+		return branch;
+	}
+
+	/**
+	 * A branch a read-only checkout reads instead of the workspace's: on `origin` now. Nothing is checked out on it, so
+	 * the workspace's own branch, or one another project works on, is as good as any.
+	 */
+	private async readOnlyBranch(ws: WorkspaceRow, actor: UserRef, r: typeof repo.$inferSelect, workspaceBranch: string, branch: string, fromBox = false): Promise<string> {
+		if (branch === workspaceBranch) return branch;
+		if (!(await this.onOrigin(ws, actor, r, branch, fromBox))) throw new RequestError(404, "branch_not_found", `${r.fullName} has no branch called ${branch} on GitHub.`);
+		return branch;
+	}
+
+	/** Whether `branch` is on the repository's `origin` now (asked of the runner, which fetches first). */
+	private async onOrigin(ws: WorkspaceRow, actor: UserRef, r: typeof repo.$inferSelect, branch: string, fromBox = false): Promise<boolean> {
+		const { links, repos } = this.deps;
+		// Asked from a box: the installation's token only. The fetch goes to the stored URL, never to `origin`.
 		const token = fromBox ? await repos.boxReadToken(ws.orgId, r.fullName) : await repos.readToken(ws.orgId, actor.id, r.fullName);
 		const runnerId = this.runnerOf(ws);
 		if (!links.isOnline(runnerId)) throw new RequestError(409, "runner_offline", "The workspace's runner is offline, so the branch cannot be checked. Try again once it is back.");
 		const found = await links.call(runnerId, "repo.branches", { workspaceId: ws.id, slug: r.slug, auth: token ? { token, url: r.cloneUrl } : undefined }, { timeoutMs: 6 * 60_000 });
-		if (!found.branches.includes(branch)) throw new RequestError(404, "branch_not_found", `${r.fullName} has no branch called ${branch} on GitHub.`);
-		return branch;
+		return found.branches.includes(branch);
 	}
 
 	/**
@@ -676,13 +700,7 @@ export class Containers {
 	 */
 	private async baseToStartFrom(ws: WorkspaceRow, actor: UserRef, r: typeof repo.$inferSelect, workspaceBranch: string, base: string, fromBox = false): Promise<string> {
 		if (base === workspaceBranch) return base;
-		const { links, repos } = this.deps;
-		// Asked from a box: the installation's token only. The fetch goes to the stored URL, never to `origin`.
-		const token = fromBox ? await repos.boxReadToken(ws.orgId, r.fullName) : await repos.readToken(ws.orgId, actor.id, r.fullName);
-		const runnerId = this.runnerOf(ws);
-		if (!links.isOnline(runnerId)) throw new RequestError(409, "runner_offline", "The workspace's runner is offline, so the branch cannot be checked. Try again once it is back.");
-		const found = await links.call(runnerId, "repo.branches", { workspaceId: ws.id, slug: r.slug, auth: token ? { token, url: r.cloneUrl } : undefined }, { timeoutMs: 6 * 60_000 });
-		if (!found.branches.includes(base)) throw new RequestError(404, "branch_not_found", `No branch ${base} on ${r.fullName} to start from.`);
+		if (!(await this.onOrigin(ws, actor, r, base, fromBox))) throw new RequestError(404, "branch_not_found", `No branch ${base} on ${r.fullName} to start from.`);
 		return base;
 	}
 

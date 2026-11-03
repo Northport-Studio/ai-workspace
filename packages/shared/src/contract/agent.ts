@@ -1456,7 +1456,8 @@ export const CreateContainerBody = z
 					/**
 					 * Work directly on this existing branch of `origin` (one someone pushed): the worktree tracks it, so its
 					 * commits are there and pushes update it. Its pull request goes to `base` (else the workspace's branch).
-					 * Not with `pull`.
+					 * With `mode: "readonly"`: read this branch of `origin` instead of the workspace's, checked out detached,
+					 * with no branch of its own and no pull request. Not with `pull`.
 					 */
 					branch: z
 						.string()
