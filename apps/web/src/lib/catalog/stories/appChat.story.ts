@@ -75,6 +75,13 @@ export default [
 		presets: { Default: {}, "No shortcut": { shortcut: "" } },
 	}),
 	chat({
+		component: "ChatTurnRail",
+		note: "the turns of a chat on the left of its feed: one tick per message of a person, the longer accent tick is the turn being read; hover says what it was, a click jumps. Hidden where nothing can hover",
+		argTypes: { count: { control: "number", label: "Turns" }, earlier: { control: "boolean", label: "Earlier messages" } },
+		args: { count: 6, earlier: false },
+		presets: { Default: {}, "Earlier messages": { earlier: true }, "More than fit": { count: 40 } },
+	}),
+	chat({
 		component: "ChatHead",
 		note: "the head of a chat on its own: what it is about (kind, name, where it is); a block's chat with a back arrow",
 		argTypes: { scope: select(["project", "doc", "prototype", "canvas", "goal"]) },

@@ -13,10 +13,10 @@
 	import PublishPortDialog from "#lib/container/PublishPortDialog.svelte";
 	import type { GithubLinks, LinkPlace } from "#lib/github/links.svelte.ts";
 	import AgentReply from "./AgentReply.svelte";
-	import { DragHandle, resourceDrag } from "@yard/shared/ui";
+	import { ChatTurnRail, DragHandle, resourceDrag } from "@yard/shared/ui";
 	import type { ChatActivityDto, ChatController, ChatMessageDto, ChatSubagentDto } from "./chat.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
-	import { activitySummary, clockTime, completedAgents, fileName, gitTone, linkSteps, subagentsTitle } from "./feed.ts";
+	import { activeTurn, activitySummary, chatTurns, clockTime, completedAgents, fileName, gitTone, linkSteps, subagentsTitle } from "./feed.ts";
 	import type { FilePeek as FilePeeks } from "./file-peek.svelte.ts";
 	import { LightboxState, imagesAround } from "./image-viewer.svelte.ts";
 	import { turnImages } from "./turn-images.ts";
@@ -113,6 +113,8 @@
 	const MONITOR_KIND: Record<string, string> = { flow: "Flow: ", cron: "Cron monitor: ", environment: "Environment: " };
 	const contextName = (ref: { id: string; type: string; title: string }) => `${ref.id.startsWith("blk_") ? "" : (MONITOR_KIND[ref.type] ?? "")}${ref.title}`;
 	const NEAR = 40;
+	/** How far below the top of the feed a message lands after a jump. */
+	const TURN_MARGIN = 12;
 
 	let scroller = $state<HTMLDivElement>();
 	let content = $state<HTMLDivElement>();
@@ -160,6 +162,9 @@
 	function onscroll() {
 		if (!scroller) return;
 		const top = scroller.scrollTop;
+		// The person moved on from the turn they jumped to; the feed growing under it does not count.
+		if (jumped && Math.abs(top - jumped.top) > 1) jumped = null;
+		measureSoon();
 		// Only moving up lets go of the end: new content makes the distance grow without anyone scrolling.
 		if (scroller.scrollHeight - top - scroller.clientHeight < NEAR) pinned = true;
 		else if (top < lastTop - 1) pinned = false;
@@ -186,6 +191,70 @@
 		return () => observer.disconnect();
 	});
 
+	const turns = $derived(chatTurns(chat.messages, me));
+	/** The turn being read, marked on the rail. */
+	let activeId = $state<string | null>(null);
+	/** The turn just jumped to stays the active one until the feed moves: a short one near the end cannot reach the reading line. */
+	let jumped: { id: string; top: number } | null = null;
+	/** The message tinted for a moment after a jump. */
+	let tinted = $state<string | null>(null);
+	let tintTimer: ReturnType<typeof setTimeout> | undefined;
+	let measureFrame = 0;
+
+	const turnElement = (id: string) => content?.querySelector<HTMLElement>(`[data-chat-turn="${CSS.escape(id)}"]`) ?? null;
+
+	/** Reading where every turn is costs layout: at most once a frame, however many scroll events arrive. */
+	function measureSoon() {
+		if (measureFrame) return;
+		measureFrame = requestAnimationFrame(() => {
+			measureFrame = 0;
+			if (!scroller || !content) return;
+			if (jumped && turnElement(jumped.id)) {
+				activeId = jumped.id;
+				return;
+			}
+			const elements = [...content.querySelectorAll<HTMLElement>("[data-chat-turn]")];
+			const viewTop = scroller.getBoundingClientRect().top;
+			const atEnd = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < NEAR;
+			const index = activeTurn(elements.map((el) => el.getBoundingClientRect().top), viewTop, scroller.clientHeight, atEnd);
+			activeId = elements[index]?.dataset.chatTurn ?? null;
+		});
+	}
+
+	$effect(() => {
+		void turns;
+		measureSoon();
+	});
+	$effect(() => () => {
+		cancelAnimationFrame(measureFrame);
+		clearTimeout(tintTimer);
+	});
+
+	/** Puts a person's message at the top of the feed and lets go of the end: what streams meanwhile only offers "New messages". */
+	function jumpToTurn(id: string) {
+		const element = turnElement(id);
+		if (!scroller || !element) return;
+		pinned = false;
+		scroller.scrollTop += element.getBoundingClientRect().top - scroller.getBoundingClientRect().top - TURN_MARGIN;
+		lastTop = scroller.scrollTop;
+		jumped = { id, top: scroller.scrollTop };
+		activeId = id;
+		onscroll();
+		tinted = id;
+		clearTimeout(tintTimer);
+		tintTimer = setTimeout(() => (tinted = null), 1000);
+	}
+
+	/** Alt+Up and Alt+Down: the turn before or after the one being read. Writing in a question or a composer keeps its keys. */
+	function turnKeys(event: KeyboardEvent) {
+		if (!event.altKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
+		if (event.target instanceof HTMLElement && event.target.closest("textarea, input, [contenteditable='true']")) return;
+		event.preventDefault();
+		const index = turns.findIndex((turn) => turn.id === activeId);
+		const next = turns[index + (event.key === "ArrowUp" ? -1 : 1)];
+		if (index >= 0 && next) jumpToTurn(next.id);
+	}
+
 	let seen = "";
 	let lastId = "";
 	$effect(() => {
@@ -195,7 +264,10 @@
 		seen = now;
 		// Sending something is asking to see what comes back.
 		const last = chat.messages[chat.messages.length - 1];
-		if (last && last.id !== lastId && last.role === "user" && last.author?.id === me && !first) pinned = true;
+		if (last && last.id !== lastId && last.role === "user" && last.author?.id === me && !first) {
+			pinned = true;
+			jumped = null;
+		}
 		lastId = last?.id ?? "";
 		// A scroll the browser has not reported yet counts: new text must not pull someone back who just moved up.
 		onscroll();
@@ -209,6 +281,7 @@
 
 	function jump() {
 		pinned = true;
+		jumped = null;
 		unseen = false;
 		toBottom();
 	}
@@ -379,9 +452,14 @@
 />
 
 <div class="relative flex min-h-0 flex-1 flex-col">
+	<!-- svelte-ignore a11y_no_static_element_interactions (hears the keys of what is focused inside) -->
+	<div class="flex min-h-0 flex-1" onkeydown={turnKeys}>
+	{#if turns.length >= 2}
+		<ChatTurnRail {turns} active={activeId} onjump={jumpToTurn} onearlier={chat.hasMore ? older : undefined} loadingEarlier={chat.loadingOlder} />
+	{/if}
 	<!-- Focusable, so the keyboard can scroll the messages even when none of them has a link or button. -->
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-	<div bind:this={scroller} {onscroll} tabindex="0" role="region" aria-label="Messages" class="min-h-0 flex-1 overflow-auto [overflow-anchor:none]" data-chat-feed>
+	<div bind:this={scroller} {onscroll} tabindex="0" role="region" aria-label="Messages" class="min-h-0 min-w-0 flex-1 overflow-auto [overflow-anchor:none]" data-chat-feed>
 		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (the links inside are what is pressed; this only hears about it) -->
 		<div bind:this={content} class="flex flex-col gap-[11px] p-[14px]" onclick={clicked} onpointerover={over} onpointerout={out} onfocusin={focused} onfocusout={() => (peek?.hide(), github?.hide())}>
 			{#if chat.hasMore}
@@ -419,7 +497,7 @@
 					{/if}
 					<!-- svelte-ignore a11y_no_static_element_interactions (only reads when the time is shown) -->
 					<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-					<div class="group/sent relative" tabindex="0" aria-keyshortcuts="Alt+A" data-resource-item={resourceDrag({ kind: "message", id: `${chat.id}#${message.id}`, label: message.text.slice(0, 40) || "Message" }, undefined, { text: message.text.split("\n").map((line) => `> ${line}`).join("\n") })["data-resource-item"]} data-chat-message="user" data-chat-steered={message.steered ? "" : undefined} data-chat-message-via={message.via} onpointerenter={() => (hoveredAt = Date.now())}>
+					<div class="group/sent relative" tabindex="0" aria-keyshortcuts="Alt+A" data-resource-item={resourceDrag({ kind: "message", id: `${chat.id}#${message.id}`, label: message.text.slice(0, 40) || "Message" }, undefined, { text: message.text.split("\n").map((line) => `> ${line}`).join("\n") })["data-resource-item"]} data-chat-message="user" data-chat-turn={message.id} data-chat-turn-tinted={tinted === message.id ? "" : undefined} data-chat-steered={message.steered ? "" : undefined} data-chat-message-via={message.via} onpointerenter={() => (hoveredAt = Date.now())}>
 						<DragHandle class="-left-4" drag={resourceDrag({ kind: "message", id: `${chat.id}#${message.id}`, label: message.text.slice(0, 40) || "Message" }, undefined, { text: message.text.split("\n").map((line) => `> ${line}`).join("\n") })} />
 						<ChatMessage role="user" text={message.text} author={message.author && (message.author.id !== me || writers > 1) ? (message.author.id === me ? "You" : message.author.name) : undefined} authorId={message.author?.id} via={message.via} />
 						<span class="absolute -bottom-[11px] right-0 text-small text-fg-muted opacity-0 transition-opacity duration-100 group-hover/sent:opacity-100" title={fullTime(message.createdAt)} data-chat-sent-at>{relativeTime(message.createdAt, hoveredAt)}</span>
@@ -753,6 +831,8 @@
 		</div>
 	</div>
 
+	</div>
+
 	{#if unseen}
 		<button
 			type="button"
@@ -813,5 +893,11 @@
 		background: var(--surface);
 		font-size: var(--text-body);
 		line-height: var(--text-body--line-height);
+		/* Fades only on the way out: with motion off (base.css) the tint just appears and goes. */
+		transition: background-color 400ms ease-out;
+	}
+	[data-chat-message="user"][data-chat-turn-tinted] :global(.rounded-panel) {
+		background: var(--accent-subtle);
+		transition: none;
 	}
 </style>
