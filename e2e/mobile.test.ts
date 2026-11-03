@@ -86,6 +86,9 @@ test(
 		expect(await p.locator("[data-projects-button]").count()).toBe(0);
 		expect(await p.locator("[data-place-bar]").count()).toBe(0);
 		const menu = p.locator("[data-tab-strip] [data-sidebar-open]");
+		// The board's tab, tapped while it is on screen, stays: the journey comes back to it by that tab.
+		await p.locator("[data-tab-strip] [data-tab='canvas:main'][data-tab-active] a").tap();
+		await p.locator("[data-tab-strip] [data-tab='canvas:main']:not([data-tab-preview])").waitFor(T);
 		expect((await boxOf(menu)).height).toBeGreaterThanOrEqual(44);
 		const drawer = p.locator("[data-projects-drawer]");
 		// ☰, then a row of More: the drawer closes on the way.
@@ -394,12 +397,19 @@ test(
 		await p.waitForSelector(BOARD_READY, { state: "attached", timeout: 20_000 });
 		const drawer = p.locator("[data-projects-drawer]");
 		const strip = p.locator("[data-tab-strip]");
+		// The board's tab, tapped while it is on screen, stays when the places below open.
+		await strip.locator("[data-tab='canvas:main'][data-tab-active] a").tap();
+		await strip.locator("[data-tab='canvas:main']:not([data-tab-preview])").waitFor(T);
 		for (const place of ["monitors", "insights", "apps", "feedback", "repositories"]) {
 			await strip.locator("[data-sidebar-open]").tap();
 			await drawer.locator("[data-sidebar-more]").tap();
 			await p.locator(`[data-more-item='${place}']`).tap();
 			await drawer.waitFor({ state: "detached", ...T });
-			await strip.locator(`[data-tab='page:${place === "repositories" ? "repos" : place}'][data-tab-active]`).waitFor(T);
+			// Tapped again it stays; else the next place takes its spot.
+			const opened = strip.locator(`[data-tab='page:${place === "repositories" ? "repos" : place}'][data-tab-active]`);
+			await opened.waitFor(T);
+			await opened.locator("a").tap();
+			await strip.locator(`[data-tab='page:${place === "repositories" ? "repos" : place}']:not([data-tab-preview])`).waitFor(T);
 			expect(await overflow(p)).toEqual({ page: 0, clipped: [] });
 		}
 		expect(await strip.locator("[data-tab]").count()).toBeGreaterThanOrEqual(6);

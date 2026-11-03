@@ -14,7 +14,7 @@
 		{ value: "p", ref: { kind: "project", id: "p1", label: "Resumable uploads" } },
 		{ value: "d", ref: { kind: "doc", id: "d1", label: "Upload limits" } },
 		{ value: "f", ref: { kind: "file", id: "src/uploads.ts", label: "uploads.ts" } },
-		{ value: "q", ref: { kind: "project", id: "p2", label: "Sign-in dialog" } },
+		{ value: "q", preview: true, ref: { kind: "project", id: "p2", label: "Sign-in dialog" } },
 	];
 	const base = $derived(variant === "strip" ? OPEN : WORK);
 	let value = $state("");

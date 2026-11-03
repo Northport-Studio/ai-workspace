@@ -561,6 +561,9 @@ describe("a steady frame", () => {
 			};
 			try {
 				await page.waitForSelector(CANVAS_READY, T);
+				// Pressed while on screen, the board's tab stays: the journey comes back to it by that tab.
+				await page.locator("[data-tab-strip] [data-tab='canvas:main'][data-tab-active] a").click();
+				await page.locator("[data-tab-strip] [data-tab='canvas:main']:not([data-tab-preview])").waitFor(T);
 				const board = await frameOf(page);
 				const sides = { sidebar: board.sidebar, strip: board.strip };
 				// Nothing lies over the board: the canvas starts right of the sidebar. The workspace's own canvas has no chat beside it: it runs to the window's edge.
@@ -834,6 +837,9 @@ describe("the open tabs", () => {
 			await openDoc(page);
 			const docKey = (await tabKeys()).find((key) => key.startsWith("doc:"))!;
 			expect(docKey).toBeTruthy();
+			// Pressed while on screen it stays when the project opens; the project stays because it is written in.
+			await strip.locator(`[data-tab='${docKey}'][data-tab-active] a`).click();
+			await strip.locator(`[data-tab='${docKey}']:not([data-tab-preview])`).waitFor(T);
 			const project = await e2e.api<{ id: string; slug: string }>("alex", `/v1/workspaces/${workspaceId}/containers`, { json: { title: "Tab project", instructions: "Say hello", blocks: [] } });
 			const list = await navSection(page, "projects");
 			await list.locator(`[data-nav-doc='${project.id}'] a`).click();

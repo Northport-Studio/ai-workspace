@@ -398,7 +398,7 @@
 		});
 	});
 	$effect(() => {
-		if (workEl && tabs) return tabs.follow(workEl);
+		if (workEl && tabs) return tabs.follow(workEl, () => viewBase);
 	});
 	// A tab says what its thing is called now.
 	$effect(() => {
@@ -454,7 +454,7 @@
 	// The pages under this layout are made once per layout: what they read of the drag follows it.
 	provideDrag({ offer: (offer) => drag?.offer(offer), closeSelection: () => drag?.closeSelection() });
 	const tabItems = $derived<TabsItem[]>([
-		...(tabs?.tabs ?? []).map((tab) => ({ value: tab.key, label: tab.label, icon: tab.icon, ref: tab.ref, closable: true, href: `${viewBase}${tab.href}` })),
+		...(tabs?.tabs ?? []).map((tab) => ({ value: tab.key, label: tab.label, icon: tab.icon, ref: tab.ref, closable: true, preview: tab.preview, href: `${viewBase}${tab.href}` })),
 		...(place === "home" ? [{ value: "new", label: "New project", icon: "plus" as const }] : []),
 	]);
 	/** The card of the tab the pointer rests on: the whole name, and what is useful for its kind. */
