@@ -28,6 +28,7 @@ import { agentTime, goalCost, goalState } from "#lib/goals/goal-page.ts";
 import { copyText } from "#lib/format/nav.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { relativeTime } from "./time.ts";
+import { when } from "#lib/state/when.svelte.ts";
 import { projectStatus } from "./project-groups.ts";
 import { projectState } from "./project-card.ts";
 import { sourcesOf } from "#lib/code/sources.svelte.ts";
@@ -156,29 +157,6 @@ export interface NavItemMenuModel {
 	ontick?: () => void;
 	onarchive?: () => void;
 	ondelete?: () => void;
-}
-
-/** Resolves once `read` gives something (the doc page landed, its doc open), or with null after a while. */
-function when<T>(read: () => T | null | undefined, ms = 8000): Promise<T | null> {
-	return new Promise((resolve) => {
-		let stop: (() => void) | null = null;
-		let done = false;
-		const finish = (value: T | null) => {
-			if (done) return;
-			done = true;
-			clearTimeout(timer);
-			queueMicrotask(() => stop?.());
-			resolve(value);
-		};
-		const timer = setTimeout(() => finish(null), ms);
-		stop = $effect.root(() => {
-			$effect(() => {
-				const value = read();
-				if (value) finish(value);
-			});
-		});
-		if (done) stop();
-	});
 }
 
 export class NavItemActions {
