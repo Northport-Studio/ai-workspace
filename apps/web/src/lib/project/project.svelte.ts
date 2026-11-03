@@ -188,10 +188,10 @@ export class ProjectPage {
 		return workTabIds({
 			worktrees: container.repos.filter((repo) => repo.mode === "worktree").length,
 			proof: !!container.reportAt || this.screenshots.length > 0,
-			attached: this.attachedCount + this.outputCount,
+			// Linked docs are counted with the links; the project's own source doc is listed on Attached too.
+			attached: this.attachedCount + this.outputCount + (this.sourceDocExtra ? 1 : 0),
 			plan: container.flow === "spec" || !!this.specText || container.criteria.total > 0,
 			prototypes: this.prototypeCount,
-			docs: this.docItems.length,
 			sheets: this.sheetItems.length,
 		});
 	});
@@ -389,6 +389,11 @@ export class ProjectPage {
 		const items = this.linkedItems.filter((item) => item.kind === "doc");
 		const own = this.container?.sourceDocId;
 		return own && !items.some((item) => item.id === own) ? [{ kind: "doc" as const, id: own }, ...items] : items;
+	});
+	/** The doc the project was started from, when it is not among its links: Attached lists it with the docs. */
+	readonly sourceDocExtra = $derived.by(() => {
+		const own = this.container?.sourceDocId;
+		return own && !this.linkedItems.some((item) => item.kind === "doc" && item.id === own) ? own : null;
 	});
 	readonly sheetItems = $derived.by(() => {
 		const id = this.container?.sourceSheetId;
