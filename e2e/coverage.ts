@@ -263,7 +263,12 @@ export const RULES: readonly Rule[] = [
 		run: ["connections", "chat", "chat-people", "spec-flow", "agent-terminal"],
 	},
 	{
-		why: "apps: a project's Apps tab, the workspace's Apps page (its apps, domain and project previews), the team-app sign-in page, and their API",
+		why: "a workspace's app environments: their section on the Apps page, its row, and their API",
+		paths: ["apps/web/src/lib/apps/environments.svelte.ts", "packages/shared/ui/app/EnvironmentRow.svelte", "apps/api/src/v1/app-environments.ts", "apps/api/src/lib/apps/environments.ts", "e2e/stand-in-runner.ts"],
+		run: ["app-environments", "apps-page"],
+	},
+	{
+		why: "apps: a project's Apps tab, the workspace's Apps page (its apps, domain, environments and project previews), the team-app sign-in page, and their API",
 		paths: [
 			"apps/web/src/lib/apps/**",
 			"apps/web/src/routes/(app)/*/w/*/apps/**",
@@ -278,7 +283,7 @@ export const RULES: readonly Rule[] = [
 			"apps/api/src/v1/app-env.ts",
 			"apps/api/src/lib/apps/**",
 		],
-		run: ["apps", "apps-page", "settings"],
+		run: ["apps", "apps-page", "app-environments", "settings"],
 	},
 	{
 		why: "private previews of ports in a project's box (docs/previews.md): the Ports view, the chat's Open buttons and their API; the path itself is covered by apps/runner/src/previews-stack.test.ts",
