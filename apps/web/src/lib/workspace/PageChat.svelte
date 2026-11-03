@@ -2,9 +2,11 @@
 	/*
 	 * The chat of a page that has one (a project, a canvas, an investigation, Insights), until the project page's own
 	 * chat pane replaces it: a column at the right of the page on a wide window, its left edge resizing it; a button
-	 * under the page and a sheet over it on a narrow one and a phone. Asked for on another page (a question from Home), it
+	 * under the page and a sheet over it on a narrow one and a phone. A canvas tab's is a box floating at the bottom right,
+	 * over the canvas, opened and closed from the button in that corner. Asked for on another page (a question from Home), it
 	 * comes up there and can be put away. Closed, the chat keeps loading and following its agent behind it.
 	 */
+	import { tick } from "svelte";
 	import { Icon, IconButton, ResizeHandle, Sheet } from "@yard/shared/ui";
 	import ChatPanel from "#lib/chat/ChatPanel.svelte";
 	import PaneHost from "./PaneHost.svelte";
@@ -12,7 +14,7 @@
 
 	let props: PageChatProps = $props();
 	const view = pageChat(() => props);
-	const { docked, has, place, pin = null, prompt = "Ask the project agent" } = $derived(props);
+	const { docked, floating = false, has, place, pin = null, prompt = "Ask the project agent" } = $derived(props);
 	const session = $derived(view.session);
 	const layout = $derived(view.layout);
 	const pinContext = $derived(view.pinContext);
@@ -25,6 +27,35 @@
 	const tabs = $derived(view.tabs);
 	const width = $derived(view.width);
 	const { shortcut, collapseShortcut } = view;
+
+	// ── The floating box ──────────────────────────────────────────────
+	let box = $state<HTMLElement>();
+	let corner = $state<HTMLElement>();
+	const boxOpen = $derived(floating && !minimised);
+	// Opened (not when the page loads with it open): its composer takes the focus. Closed from inside it: the button that opens it again does.
+	let wasOpen: boolean | null = null;
+	$effect(() => {
+		const open = boxOpen;
+		const before = wasOpen;
+		wasOpen = open;
+		if (before === null || before === open) return;
+		const hadFocus = !open && !!box && box.contains(document.activeElement);
+		void tick().then(() => {
+			if (open) box?.querySelector<HTMLElement>("[data-chat-composer-area] textarea, [data-chat-composer-area] [role='textbox']")?.focus();
+			else if (hadFocus || document.activeElement === document.body) corner?.querySelector<HTMLElement>("button")?.focus();
+		});
+	});
+	/** Escape in the box closes it, unless something in it (a menu, a picker) used the key. */
+	function boxKeys(event: KeyboardEvent) {
+		if (event.key !== "Escape" || event.defaultPrevented) return;
+		event.preventDefault();
+		closeBox();
+	}
+	function closeBox() {
+		if (box?.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
+		layout.setChat("minimised");
+		void tick().then(() => corner?.querySelector<HTMLElement>("button")?.focus());
+	}
 </script>
 
 {#snippet edge()}
@@ -73,8 +104,8 @@
 				</button>
 			</div>
 		</div>
-	{:else if !docked || !pin}
-		<div class="absolute bottom-3 right-3 z-20 flex flex-none items-stretch" data-canvas-dock data-chat-window="minimised">
+	{:else if floating || !docked || !pin}
+		<div class="absolute bottom-3 right-3 z-20 flex flex-none items-stretch" bind:this={corner} data-canvas-dock data-chat-window="minimised">
 			<div class="flex flex-none items-stretch" data-chat-bar data-chat-status={session.chat?.status} data-chat-id={tabs.selectedId ?? undefined}>
 				<button type="button" aria-label={`Open chat: ${agentName}${doing ? ` ${doing.said}` : ""}${unread ? `, ${unread} unread` : ""}`} class="flex h-9 flex-none items-center gap-1.5 rounded-control border border-line bg-surface px-2.5 text-body text-fg shadow-overlay transition-colors duration-150 hover:bg-surface-hover" data-chat-running={running || undefined} data-tip={`Open chat (${shortcut})`} onclick={() => layout.setChat("open")}>
 					{#if running}<span class="size-2 flex-none rounded-full bg-accent-text" aria-hidden="true" data-chat-live></span>{:else}<Icon name="chat" size={16} class="flex-none text-fg-muted" />{/if}
@@ -85,6 +116,15 @@
 			</div>
 		</div>
 	{/if}
+{:else if !minimised && floating}
+	<!-- A canvas tab: a box at the bottom right, over the canvas, which keeps the whole row. Its left edge resizes it. -->
+	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+	<aside aria-label="Chat" bind:this={box} class="absolute z-30 flex min-h-0 flex-col overflow-hidden rounded-panel border border-line bg-bg shadow-overlay" style="right:{view.gap}px;width:{width}px;height:{view.floatHeight}px" data-chat-window="open" data-chat-floating onkeydown={boxKeys}>
+		{@render pinTabs(true)}
+		<div class={["flex min-h-0 flex-1 flex-col", pinTab === "context" && "hidden"]}><ChatPanel {session} {shortcut} {place} {pin} onminimise={closeBox} /></div>
+		{#if pinContext && pinTab === "context"}<div class="min-h-0 flex-1 overflow-y-auto" data-chat-pin-context>{@render pinContext?.body()}</div>{/if}
+		{@render edge()}
+	</aside>
 {:else if !minimised && !docked}
 	<Sheet title={agentName} bare data={{ "data-chat-sheet": "", "data-chat-window": "open" }} onclose={() => layout.setChat("minimised")}>
 		{@render pinTabs(true)}
@@ -108,3 +148,15 @@
 		{@render edge()}
 	</aside>
 {/if}
+
+<style>
+	/* The floating box stands 12px over the bottom of the page, and over the board's strip of tabs where the page has one (40px). It never reaches the canvas's toolbar row (48px). */
+	:global([data-content-frame] > [data-chat-floating]) {
+		bottom: 12px;
+		max-height: calc(100% - 72px);
+	}
+	:global([data-content-frame]:has([data-board-dock]) > [data-chat-floating]) {
+		bottom: 52px;
+		max-height: calc(100% - 112px);
+	}
+</style>

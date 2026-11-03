@@ -26,6 +26,21 @@ export function chatDockWidth(rowWidth: number, size: ChatSize = {}): number {
 	return Math.max(CHAT_DOCK.min, Math.min(size.dockWidth ?? CHAT_DOCK.width, most));
 }
 
+/** The floating chat box of a canvas: how far it keeps from the frame's edges, the toolbar row it stays under, its tallest. */
+export const CHAT_FLOAT = { gap: 12, top: 48, height: 640, minHeight: 200 } as const;
+
+/** How wide a canvas's floating chat box is drawn: as the column would be in this row, never wider than its frame less the gaps. */
+export function chatFloatWidth(rowWidth: number, frameWidth: number, size: ChatSize = {}): number {
+	const room = frameWidth > 0 ? frameWidth - 2 * CHAT_FLOAT.gap : CHAT_DOCK.max;
+	return Math.max(0, Math.min(chatDockWidth(rowWidth, size), room));
+}
+
+/** How tall the floating box is drawn in a frame this tall: up to 640px, below the canvas's toolbar row. */
+export function chatFloatHeight(frameHeight: number): number {
+	const room = frameHeight > 0 ? frameHeight - CHAT_FLOAT.top - 2 * CHAT_FLOAT.gap : CHAT_FLOAT.height;
+	return Math.max(Math.min(CHAT_FLOAT.minHeight, Math.max(0, frameHeight - 2 * CHAT_FLOAT.gap)), Math.min(CHAT_FLOAT.height, room));
+}
+
 /** The sidebar: what a new browser starts with, and how far its right edge is dragged. */
 export const NAV_SIDEBAR = { width: 272, min: 200, max: 480 } as const;
 

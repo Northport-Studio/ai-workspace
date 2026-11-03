@@ -98,11 +98,9 @@
 		{/key}
 	</div>
 	{#if !phone && !standalone}
-		<!-- The board's tabs on a strip of their own along the bottom (40px), as sheets; they scroll sideways when they do not fit. A docked chat column is beside the page; a floating panel's width is kept free at the right. -->
+		<!-- The board's tabs on a strip of their own along the bottom (40px), as sheets; they scroll sideways when they do not fit. A canvas tab's chat floats over the page at the bottom right, above this strip. -->
 		<div class="relative flex h-10 flex-none items-stretch border-t border-line bg-bg" data-board-dock>
 			<div class="flex min-w-0 flex-1 items-stretch overflow-x-auto" data-dock-boards><CanvasTabs {session} onCanvas {base} dock /></div>
-			<!-- An open chat panel stands here (`--chat-cover`): the tabs stop short of it. -->
-			<div class="flex-none" style="width:var(--chat-cover, 0px)" aria-hidden="true" data-dock-cover></div>
 		</div>
 	{/if}
 </div>
