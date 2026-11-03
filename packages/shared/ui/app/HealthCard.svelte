@@ -202,5 +202,5 @@
 			</p>
 		{/if}
 	</div>
-	<Tabs variant="underline" edge="bottom" items={TABS} value={tab} label="Health" class="flex-none" data-health-tabs onchange={(value) => ontab(value as HealthTab)} />
+	<Tabs variant="underline" edge="bottom" items={TABS} value={tab} label="Health" class="flex-none px-3" data-health-tabs onchange={(value) => ontab(value as HealthTab)} />
 </div>
