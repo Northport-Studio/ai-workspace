@@ -794,7 +794,8 @@ if (protoAsk || protoRefine) {
 		manifest = JSON.parse(readFileSync(manifestFile, "utf8"));
 		const before = manifest.rounds.reduce((a, b) => (b.round > a.round ? b : a));
 		round = before.round + 1;
-		const commented = new Set([...(latest ?? "").matchAll(/^Screen “[^”]*” \(id ([A-Za-z0-9_-]+)/gm)].map((m) => m[1]!));
+		const commentsFile = (latest ?? "").match(/so they are in (\S+): read all of that file/)?.[1];
+		const commented = new Set([...(commentsFile ? readFileSync(commentsFile, "utf8") : (latest ?? "")).matchAll(/^Screen “[^”]*” \(id ([A-Za-z0-9_-]+)/gm)].map((m) => m[1]!));
 		const moved = (path: string) => path.replace(`round-${before.round}/`, `round-${round}/`);
 		await useTool("Bash", { command: `cp -r ${dir}/round-${before.round}/assets ${dir}/round-${round}/assets` }, () => put(join(dir, `round-${round}`, "assets/app.css"), readFileSync(join(dir, `round-${before.round}`, "assets/app.css"))));
 		const screens = [];

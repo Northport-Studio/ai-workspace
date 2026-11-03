@@ -194,6 +194,28 @@ describe("prototypes", () => {
 	);
 
 	test(
+		"Comments too long for one message reach the agent in a file: Refine makes the next round from them",
+		journey("prototype-refine-long-comments", () => [alex], async () => {
+			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/prototypes")}/${proto}?screen=bulk-bar`);
+			const box = review().locator("[data-screen-comment-box]");
+			await box.waitFor(T);
+			const before = await file(`${DIR}/prototype.json`);
+			const round = Math.max(...(JSON.parse(before.content) as { rounds: { round: number }[] }).rounds.map((r) => r.round));
+			for (let i = 1; i <= 6; i++) {
+				await box.locator("textarea").fill(`Long comment ${i}. ${"Make it calmer. ".repeat(245)}`);
+				await box.getByRole("button", { name: "Comment", exact: true }).click();
+				await until(`comment ${i} is counted`, () => review().locator("[data-screen-comments-button='bulk-bar']").innerText(), (text) => text.trim() === String(i));
+			}
+			await review().locator("[data-all-screens]").click();
+			await review().locator("[data-prototype-refine]").getByRole("button", { name: /^Refine with \d+ comments$/ }).click();
+			await until("the next round", () => review().locator("[data-round-switcher] [data-round]").getAttribute("data-round"), (n) => n === String(round + 1), 90_000);
+			await until("the round is made", () => review().getAttribute("data-making").then((v) => v ?? ""), (v) => v === "", 90_000);
+			expect((await file(`${DIR}/round-${round + 1}/bulk-bar.html`)).content).toContain(`Reworked for round ${round + 1}`);
+		}),
+		180_000,
+	);
+
+	test(
 		"Delete… on a card of the Prototypes list deletes it there, without opening its board; deleted on its own page, the list takes the page's place, so Back does not reopen it",
 		journey("prototype-delete", () => [alex], async () => {
 			const list = e2e.path("/:org/w/:workspace/prototypes");
