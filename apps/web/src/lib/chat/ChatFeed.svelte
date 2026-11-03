@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tick, type Snippet } from "svelte";
+	import { tick, untrack, type Snippet } from "svelte";
 	import { stripChatActions, stripChatQuestions, stripChatSteps } from "@yard/shared/chat";
 	import { stripReviewExplanations } from "@yard/shared/review";
 	import { AgentLogo, AgentMessageCard, Composer, FindingsTable, Menu, MenuItem, StepsCard, BackgroundWorkList, type BackgroundRow, Banner, PortNotice, Button, ChatActivity, ChatMessage, costText, FilePeek, Icon, ImageLightbox, ModelTag, QuestionsCard, refsOfDrop, Spinner, Status, SubagentList, tokensText } from "@yard/shared/ui";
@@ -90,7 +90,10 @@
 	}
 
 	let askAnchor = $state<HTMLElement | null>(null);
-	let { together = null, chat, me, intro, docs = false, onanswer, after, fileHref, fileSrc, onfileopen, peek, github, githubPlace, actions, filed, notice, canStartNow = false, limitHref = null, memoryHref = null, canStopSubagents = false, runnerOnline = true, testRuns = [], checkBase = null, previews = null, publishHrefs = null, images, onsignin, signedIn }: Props = $props();
+	let { together = null, chat: given, me, intro, docs = false, onanswer, after, fileHref, fileSrc, onfileopen, peek, github, githubPlace, actions, filed, notice, canStartNow = false, limitHref = null, memoryHref = null, canStopSubagents = false, runnerOnline = true, testRuns = [], checkBase = null, previews = null, publishHrefs = null, images, onsignin, signedIn }: Props = $props();
+	// The panel keys a feed on its chat, so a feed has one chat for life. Holding it here means a feed on its way out,
+	// whose chat the panel has already dropped (leaving a page), still reads the one it was drawn for and not null.
+	const chat = untrack(() => given);
 
 	/** The pictures of a reply, opened one at a time over the page. */
 	const viewer = new LightboxState();
