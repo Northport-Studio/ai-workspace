@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { openCanvasDoc } from "../apps/web/scripts/canvas-doc.ts";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, keepShot, sidebarView } from "./helpers.ts";
+import { journey, keepShot, navSection } from "./helpers.ts";
 
 /**
  * A sheet is a quick group of resources, and a resource itself: listed in Resources, opened in a tab, items where they
@@ -38,7 +38,7 @@ describe("sheets", () => {
 		"listed in Resources, opens in a tab; only Add is left of the tools; pasted text and links are items where they were put",
 		journey("sheets-resource", () => [alex], async () => {
 			await alex.goto(base(), { waitUntil: "domcontentloaded" });
-			const resources = await sidebarView(alex, "resources");
+			const resources = await navSection(alex, "canvases");
 			const row = resources.locator(`[data-nav-doc='${sheet}'][data-nav-kind='canvas']`);
 			await row.waitFor(T);
 			await row.locator("a").first().click();
@@ -78,26 +78,31 @@ describe("sheets", () => {
 	);
 
 	test(
-		"dragged onto the draft it attaches what is on it, each once",
+		"dragged onto your context it is added there, once",
 		journey("sheets-drag", () => [alex], async () => {
 			await alex.goto(`${base()}/history`, { waitUntil: "domcontentloaded" });
-			const resources = await sidebarView(alex, "resources");
+			const resources = await navSection(alex, "canvases");
 			const row = resources.locator(`[data-nav-doc='${sheet}'][data-nav-kind='canvas'] a`).first();
 			await row.waitFor(T);
-			const dataTransfer = await alex.evaluateHandle(() => new DataTransfer());
-			await row.dispatchEvent("dragstart", { dataTransfer });
-			const zone = alex.locator("[data-draft-drop]");
-			await zone.waitFor(T);
-			await zone.dispatchEvent("dragenter", { dataTransfer });
-			await zone.dispatchEvent("dragover", { dataTransfer });
-			await zone.dispatchEvent("drop", { dataTransfer });
-			await alex.evaluate(() => window.dispatchEvent(new DragEvent("dragend")));
-			await alex.locator("[data-draft-bar] [data-draft-continue] button").click();
-			const items = alex.locator("[data-draft-collect] [data-draft-item]");
-			await until("what is on it comes along, nested", () => items.evaluateAll((els) => els.map((el) => Number(el.getAttribute("data-draft-depth")))), (depths) => depths[0] === 0 && depths.filter((d) => d === 1).length === 2);
-			const keys = await items.evaluateAll((els) => els.map((el) => el.getAttribute("data-draft-item")));
+			const box = alex.locator("[data-sidebar='left'] [data-context-box]");
+			const drop = async () => {
+				const dataTransfer = await alex.evaluateHandle(() => new DataTransfer());
+				await row.dispatchEvent("dragstart", { dataTransfer });
+				const zone = alex.locator("[data-sidebar='left'] [data-drop-target='context']");
+				await zone.waitFor(T);
+				await zone.dispatchEvent("dragenter", { dataTransfer });
+				await zone.dispatchEvent("dragover", { dataTransfer });
+				await zone.dispatchEvent("drop", { dataTransfer });
+				await alex.evaluate(() => window.dispatchEvent(new DragEvent("dragend")));
+			};
+			await drop();
+			await box.locator(`[data-context-chip='canvas:${sheet}']`).waitFor(T);
+			const keys = await box.locator("[data-context-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-context-chip")));
 			expect(new Set(keys).size).toBe(keys.length);
-			await alex.locator("[data-draft-discard] button").click();
+			expect(keys.filter((key) => key === `canvas:${sheet}`).length).toBe(1);
+			await box.locator("[data-context-head]").click();
+			await alex.locator("[data-context-action='clear']").click();
+			await box.waitFor({ state: "detached", ...T });
 		}),
 	);
 

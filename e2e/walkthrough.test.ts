@@ -74,9 +74,12 @@ describe("every feature has a place in the new frame", () => {
 			await p.waitForURL(/\/projects\?closed=1/, T);
 			await notLost(p);
 
-			// Resources: docs, uploads and workspace files, repositories, sheets; New doc and New sheet in its + menu.
+			// Resources: a chip each for docs, repositories and sheets, each its list; New doc and New sheet in its + menu.
 			const resources = await sidebarView(p, "resources");
-			for (const kind of ["docs", "uploads", "repos", "canvases"]) await resources.locator(`[data-nav-kind-section='${kind}']`).waitFor(T);
+			for (const kind of ["docs", "repos", "canvases", "recent"]) {
+				await resources.locator(`[data-place-list-chip='${kind}']`).click();
+				await resources.locator(`[data-nav-kind-section='${kind}']`).waitFor(T);
+			}
 			await resources.locator("[data-place-list-add] button").first().click();
 			await p.getByRole("menuitem", { name: "New doc" }).waitFor(T);
 			await p.getByRole("menuitem", { name: "New sheet" }).waitFor(T);
@@ -105,11 +108,15 @@ describe("every feature has a place in the new frame", () => {
 			await p.locator("[data-dialog='workspace-settings']").waitFor(T);
 			await p.keyboard.press("Escape");
 
-			// The rest of the addresses a link can name.
+			// The rest of the addresses a link can name. Uploads is a folder of Files now: its old address opens it there.
 			for (const path of ["", "/projects", "/canvases/main", "/conflicts", "/uploads", "/files", "/prototypes"]) {
 				await p.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}${path}`, { waitUntil: "domcontentloaded" });
 				await sidebar.waitFor(T);
 				await notLost(p);
+				if (path === "/uploads") {
+					await p.waitForURL((url) => url.pathname.endsWith("/files") && url.searchParams.get("dir") === "uploads", T);
+					expect(await p.locator("[data-uploads-page]").count()).toBe(0);
+				}
 			}
 		}),
 		180_000,
@@ -133,12 +140,14 @@ describe("every feature has a place in the new frame", () => {
 			await p.getByRole("dialog", { name: "Notifications" }).waitFor(T);
 			await p.keyboard.press("Escape");
 
-			// Pins: what is pinned to the account is listed under Pinned, in the sidebar. (The over-seats banner is `billing`'s.)
+			// Pins: what is pinned to the account is listed under Pinned, on the overview; its row in the sidebar carries the pin. (The over-seats banner is `billing`'s.)
 			const container = e2e.seeded.container!;
 			const ws = e2e.seeded.workspace!.id;
 			await e2e.api("alex", "/v1/auth/me/preferences", { method: "PATCH", json: { pins: { [ws]: [{ kind: "project", id: container.id, label: "Bulk select for assets" }] } } });
 			await go(base);
-			await sidebar.locator("[data-nav-kind-section='pinned']").first().waitFor(T);
+			await sidebar.locator("[data-sidebar-pane='workspace'] [data-nav-doc='overview'] a").click();
+			await p.locator(`[data-overview-section='pinned'] [data-pinned-card*='${container.id}']`).waitFor(T);
+			expect(await sidebar.locator("[data-nav-kind-section='pinned']").count()).toBe(0);
 
 			// A project: faces in the header, each work tab, the chat switcher, plan changes and Attached.
 			await go(`${base}/c/${container.slug}`);

@@ -261,7 +261,7 @@ test(
 		await menu.tap();
 		await drawer.waitFor(T);
 		expect(await drawer.locator("[data-sidebar='left']").count()).toBe(1);
-		for (const part of ["[data-context-switcher]", "[data-sidebar-search] button", "[data-new-project]", "[data-sidebar-view='projects']", "[data-sidebar-view='resources']", "[data-sidebar-more]", "[data-account-menu]", "[data-notifications] button"]) {
+		for (const part of ["[data-context-switcher]", "[data-sidebar-search] button", "[data-new-project]", "[data-pane-fold='workspace']", "[data-pane-fold='projects']", "[data-pane-fold='resources']", "[data-place-list-chip='docs']", "[data-sidebar-more]", "[data-account-menu]", "[data-notifications] button"]) {
 			const box = await boxOf(drawer.locator(part).first());
 			expect({ part, finger: box.height >= 44, inside: box.x >= 0 && box.x + box.width <= PHONE.width }).toEqual({ part, finger: true, inside: true });
 		}
@@ -294,9 +294,9 @@ test(
 		await projects.locator(`[data-container-row='${project.slug}'] button`).first().tap();
 		await p.waitForURL(new RegExp(`/c/${project.slug}`), T);
 		await menu.tap();
-		await drawer.locator("[data-sidebar-view='projects']").tap();
 		const work = drawer.locator("[data-place-list='work']");
-		for (const fold of await work.locator("[data-nav-kind-section][data-folded] [data-nav-section-fold]").all()) await fold.tap();
+		const quiet = work.locator("[data-pane-quiet='projects']");
+		if ((await quiet.count()) && (await quiet.getAttribute("aria-expanded")) === "false") await quiet.tap();
 		await work.locator("[data-nav-doc][data-nav-kind='project'] [aria-current='page']").waitFor(T);
 		await p.keyboard.press("Escape");
 		await drawer.waitFor({ state: "detached", ...T });
@@ -348,11 +348,13 @@ test(
 		await p.locator("[data-panel-sheet]").waitFor({ state: "detached", ...T });
 		if (await drawer.count()) await drawer.locator("[data-sidebar-toggle] button").tap();
 		await drawer.waitFor({ state: "detached", ...T });
-		// Files: a row of Resources, a page in the phone's width.
+		// Resources' chips pick its list in the drawer; Files is a page in the phone's width (from the palette).
 		await menu.tap();
-		await drawer.locator("[data-sidebar-view='resources']").tap();
-		await drawer.locator("[data-place-list='library'] [data-nav-doc='files'] a").tap();
+		await drawer.locator("[data-place-list='library'] [data-place-list-chip='docs']").tap();
+		await drawer.locator("[data-place-list='library'] [data-nav-kind-section='docs']").waitFor(T);
+		await p.keyboard.press("Escape");
 		await drawer.waitFor({ state: "detached", ...T });
+		await viaPalette(p, "Go to files");
 		await p.locator("[data-view='files']").waitFor(T);
 		expect(await overflow(p)).toEqual({ page: 0, clipped: [] });
 		await go("insights");

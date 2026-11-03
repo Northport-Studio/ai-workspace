@@ -115,7 +115,8 @@ describe("a workspace's feedback", () => {
 			const hannah = await e2e.open("hannah", "/:org/w/:workspace/feedback");
 			await hannah.locator("[data-feedback-entries='inbox'] [data-feedback-entry]").first().waitFor(T);
 			expect(await hannah.locator("[data-feedback-actions]").count()).toBe(0);
-			expect(await hannah.getByRole("button", { name: /Prototype|Write spec|New project/ }).count()).toBe(0);
+			// (The page's own buttons: the sidebar's Resources has a "Prototypes" chip.)
+			expect(await hannah.locator("[data-view='feedback']").getByRole("button", { name: /Prototype|Write spec|New project/ }).count()).toBe(0);
 			await hannah.context().close();
 
 			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/feedback")}`);

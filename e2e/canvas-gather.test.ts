@@ -5,7 +5,7 @@ import { journey, keepShot, TOP } from "./helpers.ts";
 
 /**
  * A canvas gathers: what is added to it (a note, an upload, a link) is the workspace's, kept in its library and linked
- * on the canvas, as a file dropped on a doc is. The upload is listed in Uploads with the canvas it came from; deleting
+ * on the canvas, as a file dropped on a doc is. The upload is a file of the uploads folder (Files); deleting
  * the canvas leaves the items; another canvas links them again with "From the workspace". One journey: each test
  * builds on the one before.
  */
@@ -70,7 +70,7 @@ describe("a canvas gathers", () => {
 	);
 
 	test(
-		"an upload lands in the workspace's Uploads, saying which canvas it came from",
+		"an upload lands in the workspace's uploads folder, which the old Uploads address opens on the Files page",
 		journey("gather-upload", () => [alex], async () => {
 			await alex.locator("[data-canvas-upload]").setInputFiles({ name: "hero-shot.png", mimeType: "image/png", buffer: Buffer.from(PNG, "base64") });
 			await until("it is linked here", () => links().count(), (n) => n === 2);
@@ -79,9 +79,8 @@ describe("a canvas gathers", () => {
 			await keepShot(alex, "canvas-gather");
 
 			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}/uploads`, { waitUntil: "domcontentloaded" });
-			const row = alex.locator("[data-upload-row]", { hasText: "hero-shot.png" }).first();
-			await row.waitFor(T);
-			expect(await row.innerText()).toContain("Added on the canvas Moodboard");
+			await alex.waitForURL((url) => url.pathname.endsWith("/files") && url.searchParams.get("dir") === "uploads", T);
+			await alex.locator("[data-view='files'] [data-workbench-tree] [data-file-row^='uploads/'][data-file-row$='hero-shot.png']").first().waitFor(T);
 		}),
 		120_000,
 	);
