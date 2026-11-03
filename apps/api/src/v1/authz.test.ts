@@ -376,7 +376,6 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/workspaces/{ws}/doc-edits": { policy: "ws.view" },
 	"POST /v1/doc-edits/{id}/accept": { policy: "ws.edit" },
 	"POST /v1/doc-edits/{id}/undo": { policy: "ws.edit" },
-	"POST /v1/workspaces/{ws}/context/expand": { policy: "ws.view", body: { entities: [{ kind: "doc", id: "doc_nope" }] } },
 	"GET /v1/workspaces/{ws}/chats": { policy: "ws.view" },
 	"GET /v1/workspaces/{ws}/chats/all": { policy: "ws.view" },
 	"GET /v1/workspaces/{ws}/containers": { policy: "ws.view" },

@@ -2,13 +2,13 @@
  * One drag behaviour for the workspace, on the existing `application/x-yard-item` payload: while anything is dragged it
  * knows what, draws one ghost, finds the target under the pointer and says what a drop will do or why not (`DragLayer`
  * draws that with `DropZone`). Sidebar rows, composers, docs and sheets keep their own drop handling of references;
- * what only this system can do (tabs, the draft, question forms, and words dropped anywhere) it does itself.
+ * what only this system can do (tabs, the context box, question forms, and words dropped anywhere) it does itself.
  *
  * The same attach is the menu way: Alt+A or the context menu on anything that carries `data-resource-item`, and Attach
  * in `SelectionMenu`.
  */
 import { dropRefusal, type AttachTarget } from "./nav-attach.ts";
-import { baseType, contextMenuAt, dragCarries, ITEM_DRAG_TYPE, workRefOfItem, type DragItem, type SelectionMenuTarget, type WorkRef } from "@yard/shared/ui";
+import { baseType, contextMenuAt, dragCarries, ITEM_DRAG_TYPE, refsOfItem, workRefOfItem, type DragItem, type SelectionMenuTarget, type WorkRef } from "@yard/shared/ui";
 import type { EntityRef } from "@yard/shared/entity";
 import { flatOfEntity } from "@yard/shared/entity";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
@@ -21,7 +21,7 @@ const ATTACHABLE: readonly string[] = ["doc", "project", "research", "prototype"
 const WORDS: readonly string[] = ["text", "message", "file-lines", "url"];
 /** What a project does not hold as context: it is named in its chat with a link. */
 const LINKED: readonly string[] = ["chat", "monitor", "stat", "goal", "upload"];
-const FROM_OS = "Files from your computer go on a chat, a draft, a doc or Uploads";
+const FROM_OS = "Files from your computer go on a chat, your context, a doc or Files";
 const FOREIGN = "This belongs to another workspace, and nothing crosses workspaces.";
 /** Carried on every drag as a type of its own: a type can be read while dragging, the data only at the drop. */
 const WORKSPACE_TYPE = "application/x-yard-workspace+";
@@ -94,10 +94,10 @@ export class DragSystem {
 		return !!this.items || this.files;
 	}
 
-	/** Where a menu can attach: a new draft and the open projects. */
+	/** Where a menu can attach: the context box and the open projects. */
 	get targets(): SelectionMenuTarget[] {
 		const session = this.#session;
-		return [...(session.canEdit && session.work ? [{ id: "draft", label: session.work.barOpen ? `Draft: ${session.work.name}` : "A new draft", icon: "plus" as const }] : []), ...session.containers.filter((c) => c.status !== "done").map((c) => ({ id: c.id, label: c.title || c.slug, icon: "layers" as const }))];
+		return [...(session.canEdit && session.work ? [{ id: "context", label: "Your context", icon: "paperclip" as const }] : []), ...session.containers.filter((c) => c.status !== "done").map((c) => ({ id: c.id, label: c.title || c.slug, icon: "layers" as const }))];
 	}
 
 	// ── The drop ────────────────────────────────────────────────────────
@@ -128,13 +128,13 @@ export class DragSystem {
 		if (window.location.pathname !== this.#base()) await this.#go(this.#base());
 	}
 
-	async #startDraft(items: readonly DragItem[], files: readonly File[]): Promise<void> {
+	/** Into the context box: nothing moves; what is in it shows above New project and in the overview's composer. */
+	async #toContext(items: readonly DragItem[], files: readonly File[]): Promise<void> {
 		const work = this.#session.work;
 		if (!work) return;
-		// The draft bar comes up over the page: nothing moves.
-		const refs = items.flatMap((item) => (isWords(item) ? [] : (workRefOfItem(item) ?? [])));
-		const quotes = items.filter((item) => isWords(item) || !workRefOfItem(item)).map((item) => ({ label: item.label, text: quoteOf(item) }));
-		work.collect(refs, quotes, [...files]);
+		const refs = items.flatMap((item) => (isWords(item) ? [] : refsOfItem(item)));
+		const quotes = items.filter((item) => isWords(item) || !refsOfItem(item).length).map((item) => ({ label: item.label, text: quoteOf(item) }));
+		work.gather(refs, quotes, [...files]);
 	}
 
 	/** Puts items on a project, a doc or anything else of the sidebar: no question asked, the workspace is the access scope. */
@@ -160,7 +160,7 @@ export class DragSystem {
 		const htmlEl = el as HTMLElement;
 		const files = this.files;
 
-		if (htmlEl.dataset.dropTarget === "draft") return { rect, label: this.#session.work?.barOpen ? "Drop to add to this draft" : "Drop to start a draft with this", refusal: null, mine: !files, run: () => void this.#startDraft(items, []) };
+		if (htmlEl.dataset.dropTarget === "context") return { rect, label: "Drop to add to your context", refusal: null, mine: !files, run: () => void this.#toContext(items, []) };
 		if (htmlEl.hasAttribute("data-questions-note")) {
 			if (files) return { rect, label: "Drop to add to your answer", refusal: null, mine: false };
 			return { rect, label: "Drop to add to your answer", refusal: null, mine: true, run: () => {
@@ -210,7 +210,7 @@ export class DragSystem {
 	// ── The menu way ────────────────────────────────────────────────────
 	async attachTo(target: SelectionMenuTarget, items: readonly DragItem[]): Promise<void> {
 		this.attaching = null;
-		if (target.id === "draft") return this.#startDraft(items, []);
+		if (target.id === "context") return this.#toContext(items, []);
 		await this.#attach("project", target.id, items);
 	}
 
@@ -410,10 +410,10 @@ export class DragSystem {
 			event.stopPropagation();
 			if (verdict.refusal) this.#session.toast(verdict.refusal, "error");
 			else void verdict.run?.();
-		} else if (this.files && (event.target as Element | null)?.closest?.("[data-drop-target='draft']")) {
+		} else if (this.files && (event.target as Element | null)?.closest?.("[data-drop-target='context']")) {
 			event.preventDefault();
 			event.stopPropagation();
-			void this.#startDraft([], [...(event.dataTransfer?.files ?? [])]);
+			void this.#toContext([], [...(event.dataTransfer?.files ?? [])]);
 		}
 		this.#end();
 	};

@@ -54071,102 +54071,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/workspaces/{ws}/context/expand": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** What dropped things bring along: each thing they reference, nested, with why it came, and what was left out and why */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    ws: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["ContextExpandBody"];
-                };
-            };
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ContextExpandResult"];
-                    };
-                };
-                /** @description Invalid request */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorBody"];
-                    };
-                };
-                /** @description Not signed in */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorBody"];
-                    };
-                };
-                /** @description Not allowed */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorBody"];
-                    };
-                };
-                /** @description Not found */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorBody"];
-                    };
-                };
-                /** @description Conflict */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorBody"];
-                    };
-                };
-                /** @description Too many attempts */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorBody"];
-                    };
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/workspaces/{ws}/doc-edits": {
         parameters: {
             query?: never;
@@ -66607,30 +66511,6 @@ export interface components {
         };
         AskConflictAgentResult: {
             chatId: string;
-        };
-        ContextExpandResult: {
-            items: components["schemas"]["ContextExpandItem"][];
-            leftOut: {
-                key: string;
-                ref: components["schemas"]["ContextEntity"];
-                /** @enum {string} */
-                reason: "budget" | "depth" | "missing" | "no access";
-                via: string | null;
-                why: string;
-            }[];
-        };
-        ContextExpandItem: {
-            key: string;
-            ref: components["schemas"]["ContextEntity"];
-            kind: string;
-            title: string;
-            depth: number;
-            via: string | null;
-            why: string;
-            files: string[];
-        };
-        ContextExpandBody: {
-            entities: components["schemas"]["ContextEntity"][];
         };
         DocEditList: {
             edits: components["schemas"]["DocEdit"][];

@@ -136,6 +136,32 @@ export function workRefOfItem(item: DragItem): WorkRef | null {
 	};
 }
 
+/** The context box dragged as one item: every ref it held when the drag started, in `data.refs`. */
+export const CONTEXT_ITEM = "context";
+
+/** The whole context box as one drag item (a snapshot of `refs`). */
+export const contextItem = (refs: readonly WorkRef[], workspaceId: string): DragItem => ({
+	type: CONTEXT_ITEM,
+	id: `context:${workspaceId}`,
+	label: `Context · ${refs.length} reference${refs.length === 1 ? "" : "s"}`,
+	source: {},
+	data: { refs: refs.map((ref) => ({ ...ref })) },
+});
+
+/** The refs a context item carries; none for any other item. */
+export function refsOfContext(item: DragItem): WorkRef[] {
+	if (baseType(item.type) !== CONTEXT_ITEM) return [];
+	const refs = (item.data as { refs?: unknown } | undefined)?.refs;
+	return Array.isArray(refs) ? refs.filter((ref): ref is WorkRef => !!ref && typeof ref === "object" && REF_KINDS.has((ref as WorkRef).kind) && typeof (ref as WorkRef).id === "string") : [];
+}
+
+/** What an item stands for as chips: the context box's refs, or the one ref of anything else. */
+export function refsOfItem(item: DragItem): WorkRef[] {
+	if (baseType(item.type) === CONTEXT_ITEM) return refsOfContext(item);
+	const ref = workRefOfItem(item);
+	return ref ? [ref] : [];
+}
+
 /** Puts `ref` on a drag (a row's `ondragstart`). */
 export const setRefDrag = (data: DataTransfer | null, ref: WorkRef): void => setItemDrag(data, itemOfWorkRef(ref));
 
@@ -146,6 +172,7 @@ export const setRefDrag = (data: DataTransfer | null, ref: WorkRef): void => set
 export const refsOfDrop = (data: DataTransfer | null | undefined): WorkRef[] =>
 	readDrop(data).flatMap((item) => {
 		if (item.file || item.type === "text" || item.type === "url") return [];
+		if (baseType(item.type) === CONTEXT_ITEM) return refsOfContext(item);
 		const chip = chipOf(item);
 		const ref = chip ? workRefOfItem(item) : null;
 		return ref ? [{ ...ref, label: chip!.label || ref.label }] : [];

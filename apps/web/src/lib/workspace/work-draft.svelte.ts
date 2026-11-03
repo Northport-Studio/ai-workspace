@@ -321,6 +321,19 @@ export class WorkDraft {
 		this.#preselect(ref);
 	}
 
+	/**
+	 * The context box: what was dropped on it, added from anywhere ("Add to context"). Refs become chips, words are quoted
+	 * into the text, files from the computer are attached. Says so unless `quiet`.
+	 */
+	gather(refs: readonly WorkRef[], quotes: readonly { label: string; text: string }[] = [], files: readonly File[] = [], quiet = false): void {
+		for (const ref of refs) this.add(ref);
+		const said = quotes.map((quote) => quote.text.trim()).filter(Boolean);
+		if (said.length) this.text = [this.text.trim(), ...said.map((text) => text.split("\n").map((line) => `> ${line}`).join("\n"))].filter(Boolean).join("\n\n");
+		if (files.length) this.attach([...files]);
+		const count = refs.length + said.length + files.length;
+		if (!quiet && count) this.session.toast(count === 1 ? "Added to your context" : `${count} added to your context`);
+	}
+
 	/** A pinned branch or pull request is where its repository starts, until the person picks another. Run from an effect. */
 	seedPinnedBranches(): void {
 		for (const ref of this.sidebarPins) {
@@ -572,9 +585,15 @@ export class WorkDraft {
 		return this.contextRepos;
 	}
 
-	/** The draft bar is open: it holds the popovers that hang from a repository. */
-	get barOpen(): boolean {
-		return false;
+	/** Create empty: the project and its worktrees, and no agent turn until the first message. */
+	async createEmpty(): Promise<boolean> {
+		this.mode = "work";
+		this.empty = true;
+		try {
+			return await this.send();
+		} finally {
+			this.empty = false;
+		}
 	}
 
 	get canSend(): boolean {

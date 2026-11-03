@@ -30,6 +30,7 @@
 	import { contextDefaults, projectChatReads } from "#lib/format/default-context.ts";
 	import { preferences } from "#lib/state/preferences.svelte.ts";
 	import { provideSession, WorkspaceSession, type WorkspaceDto } from "#lib/state/workspace.svelte.ts";
+	import { WorkDraft } from "#lib/workspace/work-draft.svelte.ts";
 	import { chatPlaceLabel } from "#lib/workspace/chat-place.ts";
 	import { homeHref, placeOf } from "#lib/workspace/places.ts";
 	import { shareRequest } from "#lib/workspace/home.svelte.ts";
@@ -49,7 +50,6 @@
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import DragLayer from "#lib/workspace/DragLayer.svelte";
 	import { provideDrag } from "#lib/workspace/drag-context.ts";
-	import DraftDrop from "#lib/workspace/DraftDrop.svelte";
 	import { DragSystem } from "#lib/workspace/drag.svelte.ts";
 	import { SidebarState } from "#lib/workspace/sidebar.svelte.ts";
 	import { tabCard } from "#lib/workspace/tab-card.ts";
@@ -58,8 +58,6 @@
 	import { followPaneFrame, isPaneFrame } from "#lib/workspace/pane.svelte.ts";
 	import { projectStatus } from "#lib/workspace/project-groups.ts";
 	import { presenceWhere } from "#lib/workspace/top-bar.ts";
-	import { DraftSystem } from "#lib/workspace/draft.svelte.ts";
-	import DraftHost from "#lib/workspace/DraftHost.svelte";
 	import ArchivedWorkspace from "#lib/archived/ArchivedWorkspace.svelte";
 	import RecoverDialog from "#lib/workspace/RecoverDialog.svelte";
 	import { RecoverFlow } from "#lib/workspace/recover.svelte.ts";
@@ -266,7 +264,7 @@
 	$effect(() => {
 		const current = session;
 		if (!current || !ready) return;
-		const draft = untrack(() => new DraftSystem(current));
+		const draft = untrack(() => new WorkDraft(current));
 		current.work = draft;
 		return () => {
 			draft.dispose();
@@ -600,9 +598,7 @@
 					{#if offline}
 						<div data-offline-banner><OfflineBanner runnerName={workspace.runner?.name ?? "of this workspace"} storage={workspace.storageConnected} /></div>
 					{/if}
-					{#if session.work?.barOpen && !settingUp && !embedded}<DraftHost draft={session.work} dropping={!!drag?.dragging} />{/if}
 					<div class={["relative flex min-h-0 min-w-0 flex-1", chatDocked ? "flex-row" : "flex-col"]} bind:this={workEl} data-content-frame>
-						{#if drag?.dragging && session.canEdit && !session.work?.barOpen}<DraftDrop />{/if}
 						<div class={["relative min-h-0 min-w-0 flex-1 flex-col overflow-hidden", session.chatPin?.fill && !embedded ? "hidden" : "flex"]} data-content>
 							{#if workspace.status === "provisioning"}
 								<div class="grid h-full place-items-center p-6">

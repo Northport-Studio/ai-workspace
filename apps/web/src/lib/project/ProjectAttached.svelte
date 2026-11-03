@@ -86,7 +86,7 @@
 			{#if container.status !== "creating"}
 				<button type="button" class={HEAD} data-attached-screenshot onclick={(event) => (project.shotAnchor = event.currentTarget)}><Icon name="monitor" size={16} class="text-fg-muted" />Take a screenshot</button>
 			{/if}
-			<span data-attached-to-draft><Button variant="secondary" size="sm" disabled={!project.session.work} onclick={() => project.addAllToDraft()}><Icon name="plus" size={14} />Add to a new draft</Button></span>
+			<span data-attached-to-context><Button variant="secondary" size="sm" disabled={!project.session.work} onclick={() => project.addAllToContext()}><Icon name="paperclip" size={14} />Add all to context</Button></span>
 		{/if}
 	</div>
 	{#if project.localEdits.length > 0 && canEdit}
