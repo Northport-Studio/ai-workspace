@@ -71,7 +71,7 @@ export { default as FilingRulesDialog } from "./app/FilingRulesDialog.svelte";
 export { default as FiledCard } from "./app/FiledCard.svelte";
 export { default as ProjectStateCard, type ProjectState, type ProjectStateStep } from "./app/ProjectStateCard.svelte";
 export { default as ContextTray, type ContextTrayItem } from "./app/ContextTray.svelte";
-export { default as Sidebar, type NavDoc, type NavCard, type NavKindSection, type NavItemMenuArgs, type NavList, type NavSelectHow } from "./app/Sidebar.svelte";
+export { default as Sidebar, type NavDoc, type NavCard, type NavKindSection, type NavPane, type NavItemMenuArgs, type NavList, type NavSelectHow } from "./app/Sidebar.svelte";
 export { default as SectionOverview, type OverviewItem } from "./app/SectionOverview.svelte";
 export { default as NavItemMenu, NAV_ITEM_KIND, type NavItemKind, type NavItemTarget } from "./app/NavItemMenu.svelte";
 export { default as FirstRun, type FirstRunRow } from "./app/FirstRun.svelte";

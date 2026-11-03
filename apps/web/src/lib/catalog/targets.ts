@@ -161,7 +161,7 @@ const BOARD_OPEN: Step[] = [
 	// Home first: the first doc opens from Resources, in the sidebar or the phone's drawer.
 	{ waitFor: "[data-view='home']" },
 	{ clickIfVisible: "[data-sidebar-open]" },
-	{ click: "[data-sidebar='left'] [data-sidebar-view='resources']" },
+	{ click: "[data-sidebar='left'] [data-place-list-chip='docs']" },
 	{ click: "[data-sidebar='left'] [data-nav-kind-section='docs'] [data-nav-doc] a >> nth=0" },
 	{ waitFor: DOC_READY },
 ];
@@ -829,7 +829,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	// On a wide window the chat is a column beside the page; resized, it has the width this browser kept.
 	{ id: "workspace-chat-resized", only: "desktop", path: "/:org/w/:workspace", waitFor: "[data-chat-window='open'][data-chat-docked] [data-chat-resize='left']", needsStack: true, as: "alex", steps: [{ store: ["yard:frame", JSON.stringify({ sidebarOpen: true, chatSize: { dockWidth: 480 } })], waitFor: "[data-bid]" }] },
 	// One sidebar of places, boards and projects, with the open tab's blocks under them; the same tab as a list.
-	{ id: "workspace-nav", only: "desktop", path: "/:org/w/:workspace", waitFor: "[data-workspace-nav='open'] [data-nav-kind-section='docs'] [data-nav-doc]", needsStack: true, as: "alex", steps: [{ store: ["yard:frame", JSON.stringify({ sidebarOpen: true })] }, { click: "[data-sidebar='left'] [data-sidebar-view='resources']" }] },
+	{ id: "workspace-nav", only: "desktop", path: "/:org/w/:workspace", waitFor: "[data-workspace-nav='open'] [data-sidebar-pane='resources'] [data-nav-doc]", needsStack: true, as: "alex", steps: [{ store: ["yard:frame", JSON.stringify({ sidebarOpen: true })] }] },
 	{ id: "workspace-list", path: "/:org/w/:workspace", waitFor: "[data-board-list-view] [data-list-row]", needsStack: true, as: "alex", steps: [{ store: ["yard:frame", JSON.stringify({ sidebarOpen: true })], waitFor: "[data-canvas][data-sync='synced'] [data-bid]" }, { clickIfVisible: "[data-board-view='list'][aria-checked='false']" }] },
 	{ id: "workspace-list-selected", path: "/:org/w/:workspace", waitFor: "[data-board-list-view] [data-list-row][data-selected]", needsStack: true, as: "alex", steps: [{ store: ["yard:frame", JSON.stringify({ sidebarOpen: true })], waitFor: "[data-canvas][data-sync='synced'] [data-bid]" }, { clickIfVisible: "[data-board-view='list'][aria-checked='false']" }, { click: "[data-board-list-view] [data-list-row] >> nth=0" }] },
 	// A spec that waits for its review, as its own page: the request, the spec in the editor, its chat at the right (a sheet on a phone) and "Start work" at the foot. Then the chat's "Context N" tab: the linked blocks and the repositories. (`container-progress`: the plan, under the spec.)
@@ -1533,8 +1533,8 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "workspace-home", path: "/:org/w/:workspace", waitFor: "[data-view='home'] h1", needsStack: true, as: "alex", home: true },
 	// The sidebar's two lists, Projects and Resources, and a phone's drawer.
 	{ id: "workspace-sidebar-work", only: "desktop", path: "/:org/w/:workspace/projects", waitFor: "[data-place-list='work'] [data-nav-kind-section]", needsStack: true, as: "alex" },
-	{ id: "workspace-sidebar-library", only: "desktop", path: "/:org/w/:workspace", waitFor: "[data-place-list='library'] [data-nav-kind-section='docs']", needsStack: true, as: "alex", steps: [{ click: "[data-sidebar-view='resources']" }] },
-	{ id: "workspace-sidebar-drawer-phone", only: "mobile", path: "/:org/w/:workspace", waitFor: "[data-projects-drawer] [data-sidebar-switch]", needsStack: true, as: "alex", steps: [{ click: "[data-sidebar-open]" }] },
+	{ id: "workspace-sidebar-library", only: "desktop", path: "/:org/w/:workspace", waitFor: "[data-place-list='library'] [data-nav-kind-section='docs']", needsStack: true, as: "alex", steps: [{ click: "[data-sidebar='left'] [data-place-list-chip='docs']" }] },
+	{ id: "workspace-sidebar-drawer-phone", only: "mobile", path: "/:org/w/:workspace", waitFor: "[data-projects-drawer] [data-sidebar-panes]", needsStack: true, as: "alex", steps: [{ click: "[data-sidebar-open]" }] },
 	{ id: "workspace-projects", path: "/:org/w/:workspace/projects", waitFor: "[data-view='projects'] [data-projects-list]", needsStack: true, as: "alex" },
 	{ id: "workspace-insights", path: "/:org/w/:workspace/insights", waitFor: "[data-view='insights'] h1", needsStack: true, as: "alex" },
 	{ id: "workspace-apps", path: "/:org/w/:workspace/apps", waitFor: "[data-view='apps'] h1", needsStack: true, as: "alex" },

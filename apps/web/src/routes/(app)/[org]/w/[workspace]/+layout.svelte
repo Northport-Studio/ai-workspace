@@ -448,7 +448,6 @@
 		return current && workspaceId ? untrack(() => new DragSystem(current, () => sidebar, () => viewBase, async (href) => go(href))) : null;
 	});
 	$effect(() => drag?.use());
-	$effect(() => sidebar?.readFilterFiles());
 	// The pages under this layout are made once per layout: what they read of the drag follows it.
 	provideDrag({ offer: (offer) => drag?.offer(offer), closeSelection: () => drag?.closeSelection() });
 	const tabItems = $derived<TabsItem[]>([

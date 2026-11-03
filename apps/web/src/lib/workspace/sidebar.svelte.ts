@@ -1,11 +1,11 @@
 /**
- * What the workspace's one sidebar lists: Projects by what they wait for, one row each, and
- * Resources (docs, uploads, repositories, sheets and the rest), each kept live from the session. Its view and folds are
- * remembered per workspace in this browser. The sidebar component draws what this holds.
+ * What the workspace's one sidebar lists, in three panes: Workspace (the overview), Projects (one list, by what they wait
+ * for) and Resources (docs, prototypes, sheets, repositories and research, filtered by a chip), each kept live from the
+ * session. Pane folds, sizes and the chip are remembered per workspace in this browser. The sidebar component draws them.
  */
 import { goto } from "$app/navigation";
 import { page } from "$app/state";
-import { acceptedBy, dropTargetOf, itemOfWorkRef, refFieldsOfItem, workRefOfItem, type NavDoc, type NavKindSection, type NavList, type NavSelectHow, type WorkRef } from "@yard/shared/ui";
+import { acceptedBy, dropTargetOf, itemOfWorkRef, refFieldsOfItem, workRefOfItem, type NavDoc, type NavKindSection, type NavPane, type NavSelectHow, type WorkRef } from "@yard/shared/ui";
 import { libraryDocsProps } from "#lib/library/nav-props.svelte.ts";
 import { libraryHref } from "#lib/library/screen.svelte.ts";
 import { sharedDocsOf } from "#lib/library/doc-share.svelte.ts";
@@ -22,30 +22,28 @@ import type { AttachTarget } from "./nav-attach.ts";
 import { NavBulk, type BulkSection } from "./nav-bulk.svelte.ts";
 import { prototypeProjects } from "#lib/prototypes/projects.ts";
 import { goalRow, NavItemActions, projectRow, prototypeHref, prototypeRows } from "./nav-items.svelte.ts";
-import { NavTree } from "./nav-tree.svelte.ts";
+import { NavTree, type PaneId, type ResourceChip } from "./nav-tree.svelte.ts";
+import { listFor } from "./recent.ts";
 import { newDoc } from "./new-doc.ts";
+import { openConnectRepos } from "#lib/repos/connect.ts";
 import { agentOf, needsYouRows } from "./place-lists.ts";
 import { tabHref, type WorkspacePlace } from "./places.ts";
 import { ProjectBulk } from "./project-bulk.svelte.ts";
 import { nextStep, projectGroup, projectStatus, type ProjectGroup } from "./project-groups.ts";
 import { recordVisit } from "./recent.svelte.ts";
-import { ResourceTree } from "./resource-tree.svelte.ts";
 import { Selection } from "./selection.svelte.ts";
 import { relativeTime } from "./time.ts";
-
-export type SidebarView = "projects" | "resources";
 
 /** Rows that stand for no item of the workspace: not dragged, nothing dropped on them. */
 const UNDRAGGABLE: ReadonlySet<string> = new Set(["view"]);
 /** What a row of these kinds stands for takes nothing dropped on it. */
 const NO_DROP: ReadonlySet<string> = new Set(["chat", "monitor", "app", "insight", "view", "file"]);
 const NEEDS_INPUT = { label: "Needs input", tone: "warn" } as const;
-const GROUPS: { id: NavKindSection["id"]; group: ProjectGroup; label: string }[] = [
-	{ id: "needs_you", group: "needs_you", label: "Needs you" },
-	{ id: "working", group: "running", label: "Working" },
-	{ id: "ready", group: "review", label: "Ready" },
-	{ id: "drafts", group: "drafts", label: "Drafts" },
-];
+/** Projects' one list: what waits for the person, then what is working, then what is ready. Drafts fold into the quiet line. */
+const ORDER: readonly ProjectGroup[] = ["needs_you", "running", "review"];
+/** Recent lists at most this many rows. */
+const RECENT_ROWS = 20;
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** The second line of a project's row: where it works, and where it stands. */
 export function projectLine(container: ContainerDto): string {
@@ -63,13 +61,12 @@ export class SidebarState {
 	#session: WorkspaceSession;
 	#base: () => string;
 	#place: () => WorkspacePlace;
-	#viewKey: string;
 
 	readonly tree: NavTree;
-	readonly files: ResourceTree;
-	view = $state<SidebarView>("projects");
 	mine = $state(false);
 	query = $state("");
+	/** Resources' filter field is out. */
+	filtering = $state(false);
 	/** ⌘/Ctrl-click, Shift-click and a long press: the projects selected, or the rows of one other section. */
 	readonly selection = new Selection();
 	readonly rows = new Selection();
@@ -86,29 +83,13 @@ export class SidebarState {
 		this.#place = place;
 		const id = session.workspace!.id;
 		this.tree = new NavTree(id);
-		this.files = new ResourceTree(id, base);
 		// Made here, not on first read: state made while a derived runs is not followed by that derived, and the list would stay empty.
 		sourcesOf(id);
 		sharedDocsOf(id);
-		this.#viewKey = `yard:sidebar-view:${id}`;
-		try {
-			if (localStorage.getItem(this.#viewKey) === "resources") this.view = "resources";
-		} catch {
-			// Not remembered, then.
-		}
 		this.items = new NavItemActions(session, base(), onnavigate);
 		this.bulk = new ProjectBulk(session, this.selection);
 		this.rowsBulk = new NavBulk(session, this.items, () => this.rows.clear());
 		registerNavDropTargets((kind, targetId, item) => this.items.attach(this.items.targetRef(kind as AttachTarget, targetId), workRefOfItem(item) ?? (refFieldsOfItem(item) as WorkRef)));
-	}
-
-	setView(view: SidebarView): void {
-		this.view = view;
-		try {
-			localStorage.setItem(this.#viewKey, view);
-		} catch {
-			// Not remembered, then.
-		}
 	}
 
 	get #sharedDocs() {
@@ -116,11 +97,6 @@ export class SidebarState {
 	}
 	get #sources() {
 		return sourcesOf(this.#session.workspace!.id);
-	}
-
-	/** A filter looks through every repository's files. Called from a component's effect. */
-	readFilterFiles(): void {
-		if (this.view === "resources" && this.query.trim()) this.files.loadAll(this.#sources.repos.map(({ repo }) => ({ id: repo.id, slug: repo.slug })));
 	}
 
 	/** What keeps the lists live while the sidebar is on screen. Called from a component's effect. */
@@ -237,15 +213,37 @@ export class SidebarState {
 
 	readonly repoRows = $derived.by<NavDoc[]>(() => {
 		const base = this.#base();
-		return this.#sources.repos.map(({ repo }) => {
+		return this.#sources.repos.map(({ repo, branch }) => {
 			const name = repo.fullName.split("/").pop() ?? repo.fullName;
 			const href = `${base}/repos/${encodeURIComponent(repo.slug)}`;
-			const key = `${repo.id}:`;
-			const needle = this.query.trim().toLowerCase();
-			const open = !!needle || this.files.isOpen(key);
-			return { unfolds: open ? ("open" as const) : ("folded" as const), onselect: () => this.files.toggle(key, repo.slug), children: open ? this.files.rows({ id: repo.id, slug: repo.slug }, needle) : undefined, id: repo.id, title: name, href, icon: "repo" as const, kind: "repo" as const, menu: true, mono: true, pinned: this.#pinnedKeys.has(`repo:${repo.id}`), ref: { kind: "repo" as const, id: repo.id, repoId: repo.id, label: name }, card: { kind: "Repository", title: repo.fullName, facts: [{ label: "Default branch", value: repo.defaultBranch ?? "main" }], links: [{ label: "Browse files", href }] } };
+			const at = branch || repo.defaultBranch || "main";
+			const tab = (id: string) => `${href}?tab=${id}`;
+			return {
+				id: repo.id,
+				title: name,
+				href,
+				icon: "repo" as const,
+				kind: "repo" as const,
+				menu: true,
+				mono: true,
+				branch: at,
+				pinned: this.#pinnedKeys.has(`repo:${repo.id}`),
+				ref: { kind: "repo" as const, id: repo.id, repoId: repo.id, label: name },
+				card: {
+					kind: "Repository",
+					title: repo.fullName,
+					facts: [{ label: "Branch", value: at }, ...this.#repoFacts(repo.id)],
+					links: [{ label: "Overview", href }, { label: "Files", href: tab("files") }, { label: "Pull requests", href: tab("pulls") }, { label: "Branches", href: tab("branches") }, { label: "Issues", href: tab("issues") }],
+				},
+			};
 		});
 	});
+
+	/** What the hover card of a repository says beyond its branch, once the repository page or the card has read it. */
+	repoFacts: (repoId: string) => { label: string; value: string }[] = () => [];
+	#repoFacts(repoId: string): { label: string; value: string }[] {
+		return this.repoFacts(repoId);
+	}
 
 	/** The person's pins as rows; a pin whose target is gone is left out. */
 	readonly #pinnedRows = $derived.by<NavDoc[]>(() => {
@@ -304,67 +302,125 @@ export class SidebarState {
 	/** How many things wait for the person: the mark on a phone's ☰. */
 	readonly needsYou = $derived(this.#projectEntries.filter((entry) => projectGroup(entry.container) === "needs_you").length + this.#waiting.length);
 
-	// ── The two lists ───────────────────────────────────────────────────
-	readonly #projectsList = $derived.by<NavList>(() => {
+	// ── The three panes ─────────────────────────────────────────────────
+	/** Projects: one list by state, and the drafts and earlier ones behind a quiet line. */
+	readonly #projects = $derived.by(() => {
 		const me = auth.user?.id ?? null;
 		const entries = this.mine ? this.#projectEntries.filter((entry) => entry.container.createdBy?.id === me) : this.#projectEntries;
-		const earlier = entries.filter((entry) => isEarlier(entry.container));
+		const earlier = entries.filter((entry) => isEarlier(entry.container)).map((entry) => entry.row);
 		const current = entries.filter((entry) => !isEarlier(entry.container));
-		const sections: NavKindSection[] = [];
-		const pinned = this.#pinnedRows.filter((row) => row.kind === "project");
-		const pins: NavKindSection[] = pinned.length && !this.tree.isHidden("pinned") ? [{ id: "pinned", label: "Pinned", items: pinned, folded: this.tree.folded("pinned") }] : [];
-		for (const { id, group, label } of GROUPS) {
-			const items = current.filter((entry) => projectGroup(entry.container) === group).map((entry) => entry.row);
-			const extra = id === "needs_you" ? this.#waiting : [];
-			if (items.length || extra.length) sections.push({ id, label, items: [...items, ...extra], folded: this.tree.folded(id) });
+		const items: NavDoc[] = [];
+		for (const group of ORDER) {
+			items.push(...current.filter((entry) => projectGroup(entry.container) === group).map((entry) => entry.row));
+			if (group === "needs_you") items.push(...this.#waiting);
 		}
-		// What waits for the person comes first, above even what they pinned.
-		sections.splice(sections[0]?.id === "needs_you" ? 1 : 0, 0, ...pins);
-		if (earlier.length) sections.push({ id: "earlier", label: "Earlier", items: earlier.map((entry) => entry.row), folded: this.tree.folded("earlier") });
-		return { id: "work", title: "Projects", sections, links: [{ id: "closed", label: "Closed projects", href: `${this.#base()}/projects?closed=1` }], empty: this.mine ? "None of your projects is open" : "No open projects" };
+		const drafts = current.filter((entry) => projectGroup(entry.container) === "drafts").map((entry) => entry.row);
+		return { items, drafts, earlier };
 	});
 
-	readonly #resourcesList = $derived.by<NavList>(() => {
+	/** Every row of a kind of Resources, before the filter. */
+	readonly #kinds = $derived.by(() => {
 		const session = this.#session;
-		const base = this.#base();
 		const { docs, prototypes, research, canvases } = this.sections;
 		const goalDocs = goalDocIds(session.goals?.ownDocs);
-		const needle = this.query.trim().toLowerCase();
 		const mark = (rows: NavDoc[], kind: string) => rows.map((row) => (this.#pinnedKeys.has(`${kind}:${row.id}`) ? { ...row, pinned: true } : row));
+		return {
+			docs: mark(docs.filter((doc) => !goalDocs.has(doc.id)), "doc"),
+			prototypes: mark(prototypes, "prototype"),
+			canvases,
+			repos: this.repoRows,
+			research: mark(research, "research"),
+		} satisfies Record<Exclude<ResourceChip, "recent">, NavDoc[]>;
+	});
+
+	/** Recent: what this person opened last in this workspace, every kind mixed; filled up from the newest of each kind. */
+	readonly #recent = $derived.by<NavDoc[]>(() => {
+		const kinds = this.#kinds;
+		const byKind: Record<string, NavDoc[]> = { doc: kinds.docs, prototype: kinds.prototypes, research: kinds.research };
+		const rows: NavDoc[] = [];
+		const seen = new Set<string>();
+		const take = (row: NavDoc | undefined) => {
+			if (row && !row.archived && !seen.has(row.id) && rows.length < RECENT_ROWS) (seen.add(row.id), rows.push(row));
+		};
+		for (const visit of listFor(preferences.value.recent ?? [], this.#session.workspace!.id)) take(byKind[visit.kind]?.find((row) => row.id === visit.id));
+		const current = [...kinds.docs, ...kinds.prototypes, ...kinds.canvases, ...kinds.repos, ...kinds.research].find((row) => row.current);
+		take(current);
+		for (let at = 0; rows.length < 8 && at < 8; at++) for (const list of [kinds.docs, kinds.prototypes, kinds.canvases, kinds.repos]) take(list[at]);
+		return rows;
+	});
+
+	readonly chip = $derived.by<ResourceChip>(() => {
+		const chip = this.tree.panes.chip;
+		if (chip !== "recent" && (this.tree.isHidden(chip) || (chip === "research" && !this.#kinds.research.length))) return "recent";
+		return chip;
+	});
+
+	readonly panes = $derived.by<NavPane[]>(() => {
+		const tree = this.tree;
+		const base = this.#base();
 		const place = this.#place();
-		const link = (id: string, title: string, href: string, icon: NavDoc["icon"], current: boolean): NavDoc => ({ id, title, href, icon, kind: "view", current });
-		const uploads: NavDoc[] = [link("uploads", "All uploads", `${base}/uploads`, "upload", place === "uploads"), link("files", "Workspace files", `${base}/files`, "folder", place === "files")];
-		const pinned = this.#pinnedRows.filter((row) => row.kind !== "project");
-		const all: NavKindSection[] = [
-			...(pinned.length ? [{ id: "pinned" as const, label: "Pinned", items: pinned, folded: this.tree.folded("pinned") }] : []),
-			{ id: "docs", label: "Docs", items: mark(docs.filter((doc) => !goalDocs.has(doc.id)), "doc"), folded: this.tree.folded("docs"), empty: "No docs yet" },
-			{ id: "uploads", label: "Uploads", items: uploads, folded: this.tree.folded("uploads") },
-			{ id: "repos", label: "Repositories", items: this.repoRows, folded: this.tree.folded("repos"), empty: "No repositories yet" },
-			{ id: "canvases", label: "Sheets", items: canvases, folded: this.tree.folded("canvases"), empty: "No sheets yet" },
-			{ id: "prototypes", label: "Prototypes", items: mark(prototypes, "prototype"), folded: this.tree.folded("prototypes"), empty: "No prototypes yet", more: { label: "All prototypes", href: `${base}/prototypes` } },
-			...(research.length ? [{ id: "research" as const, label: "Research", items: mark(research, "research"), folded: this.tree.folded("research") }] : []),
-			...(this.goalRows.length ? [{ id: "goals" as const, label: "Goals", items: this.goalRows, folded: this.tree.folded("goals") }] : []),
-		];
-		const sections = this.tree
-			.sorted(all)
-			.filter((section) => !this.tree.isHidden(section.id))
-			.map((section) => (needle ? { ...section, items: section.items.filter((item) => item.title.toLowerCase().includes(needle) || (section.id === "repos" && item.children?.some((child) => child.kind !== "view" || !!child.children))), folded: false, more: undefined } : section));
+		const pins = this.#pinList.length;
+		const workspace: NavPane = {
+			id: "workspace",
+			label: "Workspace",
+			folded: tree.paneFolded("workspace"),
+			sections: [{ id: "workspace", label: "Workspace", headless: true, items: [{ id: "overview", title: "Overview", href: base, icon: "home", kind: "view", current: place === "home", ...(pins ? { mark: { icon: "pin" as const, label: `${plural(pins, "pinned item")}` }, count: pins } : {}) }] }],
+		};
+		const { items, drafts, earlier } = this.#projects;
+		const quiet = [drafts.length ? plural(drafts.length, "draft") : "", earlier.length ? `${earlier.length} earlier` : ""].filter(Boolean).join(" · ");
+		const projects: NavPane = {
+			id: "projects",
+			label: "Projects",
+			folded: tree.paneFolded("projects"),
+			size: tree.panes.sizes.projects,
+			sections: [{ id: "projects", label: "Projects", headless: true, items, empty: this.mine ? "None of your projects is open" : "No open projects" }],
+			...(quiet ? { quiet: { label: quiet, open: tree.panes.quietOpen, ontoggle: () => tree.toggleQuiet(), sections: [...(drafts.length ? [{ id: "drafts" as const, label: "Drafts", headless: true, items: drafts }] : []), ...(earlier.length ? [{ id: "earlier" as const, label: "Earlier", headless: true, items: earlier }] : [])] } } : {}),
+			links: [{ id: "closed", label: "Closed projects", href: `${base}/projects?closed=1` }],
+		};
+		const kinds = this.#kinds;
+		const chip = this.chip;
+		const needle = this.query.trim().toLowerCase();
+		const shown = (chip === "recent" ? this.#recent : kinds[chip]).filter((item) => !needle || item.title.toLowerCase().includes(needle));
+		const labels: Record<Exclude<ResourceChip, "recent">, string> = { docs: "Docs", prototypes: "Prototypes", canvases: "Sheets", repos: "Repos", research: "Research" };
+		const chips = tree
+			.sorted((Object.keys(labels) as Exclude<ResourceChip, "recent">[]).map((id) => ({ id })))
+			.filter(({ id }) => !tree.isHidden(id) && (id !== "research" || kinds.research.length > 0))
+			.map(({ id }) => ({ id, label: labels[id], count: kinds[id].filter((row) => !row.archived).length, active: chip === id }));
+		const empty: Record<ResourceChip, string> = { recent: "Nothing opened yet", docs: "No docs yet", prototypes: "No prototypes yet", canvases: "No sheets yet", repos: "No repositories yet", research: "No research yet" };
+		const resources: NavPane = {
+			id: "resources",
+			label: "Resources",
+			folded: tree.paneFolded("resources"),
+			size: tree.panes.sizes.resources,
+			chips: [{ id: "recent", label: "Recent", active: chip === "recent" }, ...chips],
+			onchip: (id) => tree.setChip(id as ResourceChip),
+			filter: { placeholder: "Filter resources", value: this.query, open: this.filtering || !!this.query, oninput: (value) => ((this.filtering = true), (this.query = value)) },
+			sections: [{ id: chip, label: chip === "recent" ? "Recent" : labels[chip], headless: true, items: shown, empty: needle ? "Nothing matches" : empty[chip] }],
+			...(chip === "repos" && this.#session.canEdit ? { links: [{ id: "connect", label: "Connect a repository", icon: "plus" as const, onselect: () => void openConnectRepos() }] } : {}),
+			...(chip === "prototypes" && !needle ? { links: [{ id: "all-prototypes", label: "All prototypes", href: `${base}/prototypes` }] } : {}),
+			outline: true,
+		};
+		const once = (rows: NavDoc[]) => rows.filter((row, at) => rows.findIndex((other) => other.id === row.id) === at);
+		const marked = (section: NavKindSection): NavKindSection => ({ ...section, items: once(section.items).map((item) => (section.id === this.rowsSection && this.rows.has(item.id) ? { ...item, selected: true } : item)) });
+		return [workspace, projects, resources].map((pane) => ({ ...pane, sections: pane.sections.map(marked), ...(pane.quiet ? { quiet: { ...pane.quiet, sections: pane.quiet.sections.map(marked) } } : {}) }));
+	});
+
+	foldPane(id: PaneId): void {
+		this.tree.foldPane(id);
+	}
+
+	/** The New resource menu of Resources' "+". */
+	readonly newResource = $derived.by(() => {
+		const session = this.#session;
+		const base = this.#base();
 		const canStart = session.canEdit && !!session.work;
 		const canvasMade = session.canEdit && !!session.sheets;
-		return {
-			id: "library",
-			title: "Resources",
-			filter: { placeholder: "Filter resources", value: this.query, oninput: (value) => (this.query = value) },
-			addLabel: "New resource",
-			addMenu: [
-				...(session.canEdit && session.sheets?.loaded ? [{ id: "doc", label: "New doc", icon: "file-text" as const, onselect: () => void newDoc(session, base) }] : []),
-				...(canvasMade ? [{ id: "canvas", label: "New sheet", icon: "grid" as const, onselect: () => void this.newCanvas() }] : []),
-				...(canStart ? [{ id: "prototype", label: "New prototype", icon: "square-dashed" as const, onselect: () => session.work?.start({ mode: "prototype" }) }] : []),
-				...(canStart ? [{ id: "goal", label: "Set a goal", icon: "target" as const, onselect: () => session.work?.start({ mode: "goal" }) }] : []),
-			],
-			sections,
-			empty: "Nothing here yet",
-		};
+		return [
+			...(session.canEdit && session.sheets?.loaded ? [{ id: "doc", label: "New doc", icon: "file-text" as const, onselect: () => void newDoc(session, base) }] : []),
+			...(canvasMade ? [{ id: "canvas", label: "New sheet", icon: "grid" as const, onselect: () => void this.newCanvas() }] : []),
+			...(canStart ? [{ id: "prototype", label: "New prototype", icon: "square-dashed" as const, onselect: () => session.work?.start({ mode: "prototype" }) }] : []),
+			...(canStart ? [{ id: "goal", label: "Set a goal", icon: "target" as const, onselect: () => session.work?.start({ mode: "goal" }) }] : []),
+		];
 	});
 
 	async newCanvas(): Promise<void> {
@@ -378,14 +434,7 @@ export class SidebarState {
 		}
 	}
 
-	/** The list on screen, with the rows selected marked. */
-	readonly list = $derived.by<NavList>(() => {
-		const list = this.view === "projects" ? this.#projectsList : this.#resourcesList;
-		const once = (rows: NavDoc[]) => rows.filter((row, at) => rows.findIndex((other) => other.id === row.id) === at);
-		return { ...list, sections: list.sections.map((section) => ({ ...section, items: once(section.items).map((item) => (section.id === this.rowsSection && this.rows.has(item.id) ? { ...item, selected: true } : item)) })) };
-	});
-
-	readonly rowsOrder = $derived(this.list.sections.find((section) => section.id === this.rowsSection)?.items ?? []);
+	readonly rowsOrder = $derived(this.panes.flatMap((pane) => [...pane.sections, ...(pane.quiet?.sections ?? [])]).find((section) => section.id === this.rowsSection)?.items ?? []);
 	readonly rowsPicked = $derived(this.rows.ordered(this.rowsOrder.map((item) => item.id)).map((id) => this.rowsOrder.find((item) => item.id === id)!).filter(Boolean));
 	readonly selecting = $derived(!this.picking ? null : this.picked.length ? ("projects" as const) : this.rowsPicked.length ? this.rowsSection : null);
 

@@ -145,6 +145,7 @@ export function sidebarHost(props: () => SidebarHostProps) {
 
 	// ── Projects' filter menu ───────────────────────────────────────────
 	let filterAnchor = $state<HTMLElement | null>(null);
+	let addAnchor = $state<HTMLElement | null>(null);
 	let customizing = $state(false);
 	const customizable = $derived<SidebarCustomizeItem[]>(
 		sidebar.tree
@@ -195,6 +196,8 @@ export function sidebarHost(props: () => SidebarHostProps) {
 		get moreAnchor() { return moreAnchor; },
 		set moreAnchor(value) { moreAnchor = value; },
 		get moreRows() { return moreRows; },
+		get addAnchor() { return addAnchor; },
+		set addAnchor(value) { addAnchor = value; },
 		get filterAnchor() { return filterAnchor; },
 		set filterAnchor(value) { filterAnchor = value; },
 		get customizing() { return customizing; },
