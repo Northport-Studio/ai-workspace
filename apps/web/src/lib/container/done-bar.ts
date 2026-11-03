@@ -13,7 +13,7 @@ type ContainerRepoDto = components["schemas"]["ContainerRepo"];
 
 /** One thing the bar under a finished project's spec offers. */
 export interface DoneAction {
-	id: "continue" | "finish" | "git" | "push" | "resolve" | "prs" | "merge" | "merge-close" | "view-prs" | "take-files" | "close" | "queue" | "queued" | "dequeue" | "queue-retry" | "queue-pause" | "queue-resume";
+	id: "continue" | "finish" | "git" | "push" | "resolve" | "prs" | "merge" | "merge-close" | "view-prs" | "take-files" | "close" | "queue" | "queued" | "dequeue" | "queue-retry" | "queue-pause" | "queue-resume" | "criteria";
 	label: string;
 	/** The step that comes next: drawn as the bar's main button. */
 	primary?: boolean;
@@ -247,6 +247,7 @@ function ladder(container: ContainerDto, openCriteria: number, criteria: Contain
 			head: ranked ? "Must-haves open" : "Criteria open",
 			text: `${prNames(open)} can be merged, but ${count} in the spec. Continue working on ${openCriteria === 1 ? "it" : "them"}, or accept the project as it is, before merging.`,
 			actions: [
+				{ id: "criteria", label: "Review criteria", primary: true },
 				{ id: "push", label: "Push branch", reason: ON_GITHUB },
 				{ id: "merge-close", label: "Merge PRs and finish", reason: `Merge PRs: ${count}: continue working or accept ${openCriteria === 1 ? "it" : "them"} first.` },
 				close,

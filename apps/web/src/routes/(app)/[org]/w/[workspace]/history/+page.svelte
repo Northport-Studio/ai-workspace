@@ -3,7 +3,7 @@
 	import { untrack } from "svelte";
 	import { ConfirmDialog, HistoryList, PageHeader, type HistoryCommit } from "@yard/shared/ui";
 	import { CommitDiff } from "#lib/state/commit-diff.svelte.ts";
-	import { errorText } from "#lib/state/nav.ts";
+	import { errorText } from "#lib/format/nav.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import CommitDiffOverlay from "#lib/workspace/CommitDiffOverlay.svelte";
 	import { relativeTime } from "#lib/workspace/time.ts";

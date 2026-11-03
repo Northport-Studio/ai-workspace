@@ -5,7 +5,7 @@ description: Start work or a spec from the work composer, review the spec on its
 section: How-to
 group: Run a project
 order: 6
-updated: 2026-11-02
+updated: 2026-11-03
 covers:
   - apps/web/src/lib/container/**
   - apps/web/src/lib/workspace/ProjectsList.svelte
@@ -531,6 +531,11 @@ and returns the project to draft (to done when only work it left running in the
 box was stopped and its progress file says every step is done). If the agent stops before finishing, choose
 **Back to draft**, **Mark done** or **Resume**.
 
+An agent that ends its turn with must-haves open, no reason given for them, and
+a progress file that says neither blocked nor done is asked to carry on, up to
+twice in a row without ticking a criterion. After that the project reads
+**Stopped**, and the chat and a notification say it stopped early.
+
 What a project reads follows its agent, not only its stage. If you send the
 agent a message in a draft (after a Stop, for example), the project reads
 **Working** for as long as that turn runs, or **Working in background** while
@@ -680,8 +685,14 @@ on:
 - **Accept as is** keeps them unticked and lets the project go on to merge.
   A later change to the criteria takes the acceptance back.
 
+**Review criteria** on the bar, the number on the **Plan** tab and **See all
+on the Plan tab** on the card lead to the same place: the Plan tab, showing only
+what holds up the merge.
+
 Until one of them is chosen, **Merge PRs** and **Queue for merge** wait and
-say why. **Push branch** and **Open PRs** stay available, but pull requests
+say why. Queueing several projects at once queues the ones that are ready; the
+dialog names the others with their open count and a **Review criteria** link.
+When none is ready, nothing can be confirmed. **Push branch** and **Open PRs** stay available, but pull requests
 opened while criteria are open are **drafts**, and their description starts
 with an **Open criteria** checklist. **Open PRs** asks you to confirm first.
 Push and pull request lines in the chat end by naming the open criteria. Once
@@ -748,7 +759,10 @@ settings under **General**, **Automation**. All of them are off at first.
   code, in any stage but setup (a Draft project worked on through chat
   too), its branches are pushed. Code changes are always
   committed first: anything the agent left uncommitted is committed as it
-  is, in the name of the person whose turn it was.
+  is, in the name of the person whose turn it was. Nothing is committed or
+  pushed while work the agent left running in the box still runs, or when it
+  stopped early with must-haves open; the chat says so, and the Git panel
+  still pushes by hand.
 - **Open pull requests automatically.** After the push, every repository
   that has no pull request yet gets one. This needs **Push automatically**,
   so turning it on turns that on too.
@@ -912,7 +926,8 @@ closed: **Delete closed projects automatically** in the workspace's
 **Settings → Projects** picks 1, 3, 7, 14 or 30 days, or **Keep until deleted
 by hand**. A new workspace starts at 3 days; a workspace from before the
 setting keeps its closed projects until someone picks a period. Each closed
-project's row there says when it will go. Projects are deleted only while the
+project's row there says when it will go, and whoever started it gets a
+notification a day before. Projects are deleted only while the
 workspace's runner is online, so one closed longer ago is deleted once the
 runner is back. Only workspace owners change the setting.
 

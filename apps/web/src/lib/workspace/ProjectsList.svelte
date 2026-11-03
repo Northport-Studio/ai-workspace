@@ -10,8 +10,10 @@
 	import { allPrsMerged, Button, Icon, Menu, MenuDivider, MenuItem, ProjectStateCard, SelectionBar, Sheet, ResourceRow, SidebarContainerRow, Status, worktreePrs, type IconName, type MenuPoint, type StatusTone, EmptyState } from "@yard/shared/ui";
 	import { queueCaption } from "#lib/container/merge-queue.ts";
 	import { openSettings } from "#lib/settings/tabs.ts";
-	import { copyText } from "#lib/state/nav.ts";
-	import { agentAtWork, backgroundCaption, containerProgress, statusCriteria, statusShip, testCaption, testsFailing, workingCaption, type ContainerDto } from "#lib/state/containers.svelte.ts";
+	import { copyText } from "#lib/format/nav.ts";
+	import { agentAtWork, backgroundCaption, containerProgress, statusCriteria, statusShip, testCaption, testsFailing } from "#lib/container/progress.ts";
+	import { workingCaption } from "#lib/container/working-steps.ts";
+	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { projectState } from "./project-card.ts";
 	import { GROUP_HEADING, groupProjects, projectStatus, SIDEBAR_HEADING, type ProjectGroup } from "./project-groups.ts";
@@ -131,7 +133,7 @@
 	/** "Queue for merge" in a row's menu: the same confirm the selection bar asks. */
 	function askQueue(container: ContainerDto) {
 		if (!queueable(container)) session.toast("Only Done projects can be queued for merge.", "error");
-		else bulk.queueing = { items: [container], skipped: 0 };
+		else bulk.ask("queue", [container]);
 	}
 
 	async function dequeue(container: ContainerDto) {

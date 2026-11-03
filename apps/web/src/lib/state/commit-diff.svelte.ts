@@ -8,7 +8,7 @@ import type { DiffLine } from "@yard/shared/ui";
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import { api, unwrap } from "#lib/api.ts";
 import { highlightDiff, parseDiff } from "#lib/code/diff.ts";
-import { errorText } from "./nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 
 export type CommitFile = components["schemas"]["GitFileChange"];
 

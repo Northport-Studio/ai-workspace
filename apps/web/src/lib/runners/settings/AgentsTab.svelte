@@ -1,7 +1,7 @@
 <script lang="ts">
 	/* How many agent turns run at once, and when new ones wait for the machine's load. */
 	import { Button, SettingRow, SettingsSection, TextField } from "@yard/shared/ui";
-	import { DEFAULT_AGENT_CONCURRENCY } from "#lib/state/runners.svelte.ts";
+	import { DEFAULT_AGENT_CONCURRENCY } from "#lib/format/runners.ts";
 	import type { LoadForm, RunnerLoadSettings as LoadSettings } from "../load.svelte.ts";
 	import RunnerLoadSettings from "../RunnerLoadSettings.svelte";
 

@@ -24,11 +24,13 @@
 		expanded?: boolean;
 		/** Offers "Show criteria" / "Hide criteria"; without it the card has no toggle. */
 		ontoggle?: (expanded: boolean) => void;
+		/** Offers "See all on the Plan tab", collapsed too: the card names only some of them. */
+		onreview?: () => void;
 		oncontinue: () => void;
 		onaccept: () => void;
 	}
 
-	let { open, total, unit = "criteria", items, continuing = false, accepting = false, busy = false, readonly = false, drafts = 0, expanded = true, ontoggle, oncontinue, onaccept }: Props = $props();
+	let { open, total, unit = "criteria", items, continuing = false, accepting = false, busy = false, readonly = false, drafts = 0, expanded = true, ontoggle, onreview, oncontinue, onaccept }: Props = $props();
 
 	/** What happens to pull requests meanwhile: they are drafts, and Yard marks them ready once nothing is open. */
 	const prLine = $derived(drafts > 0 ? `${drafts === 1 ? "Its pull request is a draft" : `Its ${drafts} pull requests are drafts`} until then; Yard marks ${drafts === 1 ? "it" : "them"} ready for review.` : "Pull requests open as drafts until then.");
@@ -55,11 +57,14 @@
 			{#if rest > 0}<li class="pl-6 text-fg-muted">and {rest} more</li>{/if}
 		</ul>
 	{/if}
-	{#if !readonly || (ontoggle && items.length > 0)}
+	{#if !readonly || onreview || (ontoggle && items.length > 0)}
 		<div class="flex flex-wrap items-center gap-2">
 			{#if !readonly}
 				<Button variant="secondary" size="md" loading={continuing} disabled={busy} onclick={() => oncontinue()}>Continue working</Button>
 				<Button variant="secondary" size="md" loading={accepting} disabled={busy} onclick={() => onaccept()}>Accept as is</Button>
+			{/if}
+			{#if onreview}
+				<button type="button" class="min-h-6 rounded-control border-none bg-transparent px-1.5 text-small font-medium text-accent-text hover:bg-surface-hover max-sm:min-h-11" data-open-criteria-review onclick={() => onreview()}>See all on the Plan tab</button>
 			{/if}
 			{#if ontoggle && items.length > 0}
 				<button type="button" class="min-h-6 rounded-control border-none bg-transparent px-1.5 text-small font-medium text-accent-text hover:bg-surface-hover" aria-expanded={expanded} data-card-toggle onclick={() => ontoggle(!expanded)}>{expanded ? "Hide criteria" : "Show criteria"}</button>

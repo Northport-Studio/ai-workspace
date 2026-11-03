@@ -8,7 +8,7 @@
 	import { Onboarding } from "#lib/onboarding/onboarding.svelte.ts";
 	import { appearance } from "#lib/state/appearance.svelte.ts";
 	import { auth } from "#lib/state/auth.svelte.ts";
-	import { safeNext } from "#lib/state/nav.ts";
+	import { safeNext } from "#lib/format/nav.ts";
 
 	const onboarding = new Onboarding();
 

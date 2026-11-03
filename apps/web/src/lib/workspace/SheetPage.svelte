@@ -28,7 +28,7 @@
 {/if}
 
 {#if libraryScreen && !page.canvasTab}
-	<DocShell {session} library={libraryScreen.library} page={libraryScreen.page} chats={libraryScreen.chats} />
+	<DocShell {session} {phone} library={libraryScreen.library} page={libraryScreen.page} chats={libraryScreen.chats} />
 {:else}
 <div class="relative flex min-h-0 min-w-0 flex-1 flex-col" bind:clientWidth={page.barWidth} data-view="canvas" data-investigation={investigation?.state} data-board-view={view} data-sheet={session.sheetId ?? "first"}>
 	{#if phone && standalone}
@@ -43,7 +43,7 @@
 		{#key canvas}
 			{#if canvas}
 				{@const state = canvas}
-				<WorkspaceCanvas {canvas} notice={drafts} list={view === "list" ? list : undefined} tabs={heading} toolsRight={!phone} end={phone ? undefined : viewSwitch} request={session.workspace?.role === "viewer" ? undefined : requestField} requestOpen={page.requesting} onrequestopen={() => (page.requesting = true)} />
+				<WorkspaceCanvas {canvas} {phone} narrow={page.narrow} notice={drafts} list={view === "list" ? list : undefined} tabs={heading} toolsRight={!phone} end={phone ? undefined : viewSwitch} request={session.workspace?.role === "viewer" ? undefined : requestField} requestOpen={page.requesting} onrequestopen={() => (page.requesting = true)} />
 				{#snippet requestField()}
 					{#if session.work}
 						{@const closable = state.contextualSelection.length === 0 || phone}
@@ -80,7 +80,7 @@
 						<h1 class="sr-only" data-board-heading>{page.tabTitle}</h1>
 					{/if}
 				{/snippet}
-				<StatDialogs canvas={state} />
+				<StatDialogs canvas={state} {phone} />
 				{#snippet viewSwitch()}<Segmented role="radio" variant="raised" label="How the tab is shown" data-board-view-switch items={BOARD_VIEW_ITEMS} value={view} compact={page.barWidth < 1040 && view === "canvas"} onchange={(next) => page.setView(next as BoardView)} />{/snippet}
 				{#snippet list()}
 					<!-- svelte-ignore a11y_no_static_element_interactions -->

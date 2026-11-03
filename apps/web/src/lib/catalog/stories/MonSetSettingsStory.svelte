@@ -2,7 +2,7 @@
 	import { encode } from "uqr";
 	import { SIZES } from "@yard/shared";
 	import { demoPlanCatalog } from "../billing-demo.ts";
-	import { planRows } from "#lib/state/public-plans.svelte.ts";
+	import { planRows } from "#lib/format/public-plans.ts";
 	import {
 		ApiKeySecret,
 		Button,

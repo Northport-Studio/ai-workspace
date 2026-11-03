@@ -3,7 +3,8 @@
  * It fails when
  *   - a component in packages/shared/ui imports `#lib` (the shared UI knows nothing of the app),
  *   - a component in apps/web/src/lib imports the API client (`#lib/api.ts`),
- *   - a component in apps/web/src/lib imports global state (`#lib/state/…`),
+ *   - a component in apps/web/src/lib imports global state (`#lib/state/…`); `#lib/state` holds what is live, and a
+ *     pure helper or constant lives in `#lib/format/…`, which a component may import,
  * unless that exact import is in the baseline (scripts/stateless-baseline.txt), which may only shrink: a line nothing
  * needs any more fails too, and so does a line that was not in the committed baseline.
  *
@@ -32,9 +33,12 @@ function components(dir: string, out: string[] = []): string[] {
 	return out;
 }
 
-/** Every module a file names: `from "x"`, a bare `import "x"`, and `import("x")`. */
+/** `import type { X } from "x"` and `import { type X } from "x"`: erased at build, so they bring in no state and no client. */
+const TYPE_ONLY = /\bimport\s+type\s[^;"']*?\bfrom\s+["'][^"']+["'];?|\bimport\s*\{(?:\s*type\s+[^,}]+,?)+\s*\}\s*from\s+["'][^"']+["'];?/g;
+
+/** Every module a file takes code from: `from "x"`, a bare `import "x"`, and `import("x")`. A type a prop is declared with is not one. */
 function specifiers(source: string): string[] {
-	return [...source.matchAll(/(?:\bfrom\s+|\bimport\s*\(?\s*)["']([^"']+)["']/g)].map((m) => m[1]!);
+	return [...source.replace(TYPE_ONLY, "").matchAll(/(?:\bfrom\s+|\bimport\s*\(?\s*)["']([^"']+)["']/g)].map((m) => m[1]!);
 }
 
 /** An import as `#lib/…`, whichever way it is written: `../state/x.ts` from a file in the lib is the same import. */

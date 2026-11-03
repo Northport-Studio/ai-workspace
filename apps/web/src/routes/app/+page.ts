@@ -1,6 +1,6 @@
 import { redirect } from "@sveltejs/kit";
 import { auth } from "#lib/state/auth.svelte.ts";
-import { LAST_ORG_KEY } from "#lib/state/nav.ts";
+import { LAST_ORG_KEY } from "#lib/format/nav.ts";
 import type { PageLoad } from "./$types";
 
 // `/app` has no screen of its own: it sends each person to the right place.

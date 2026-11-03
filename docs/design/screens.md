@@ -124,7 +124,10 @@ One `Sidebar`, a `Tabs` strip and a slim bottom bar are the only chrome.
   then Drafts, Earlier and Closed projects. Only the open project unfolds, into worktrees, files,
   report.md and output, with child threads. Rows are `ResourceRow`.
 - **Tabs** (`variant="strip"`, `tabs.svelte.ts`): the open tabs above the work, per person and browser,
-  each with its place, selection and unsent text. Home has no tab of its own; "+" is New project.
+  each with its place, selection and unsent text. Home has no tab of its own; "+" is New project. A tab
+  opened by going somewhere is a preview, its label in italics: the next new place takes its spot. It
+  stays once its row or tab is pressed while on screen, double clicked, written in or dragged, and a
+  project just made stays.
 - `DraftBar` sits above whatever is being read. `OfflineBanner` and the over-seats banner are at the
   top of the work. Below 1150px the sidebar is a drawer from ☰; tabs scroll; a project's chat and work
   are a `Segmented` switch.
@@ -136,7 +139,7 @@ One `Sidebar`, a `Tabs` strip and a slim bottom bar are the only chrome.
 ## Home
 
 One column up to 760px, 72px from the top. `What needs doing?`, the start box (`Composer`
-`variant="start"`, with Set up, Create empty and Start), then **Pick up where you left off**: rows of
+`variant="start"`, with what it starts as, the spec switch, Create empty and Start), then **Pick up where you left off**: rows of
 `ResourceRow` with a note, what waits first, then open tabs ("You selected …"), then what was opened
 lately. `/goal` brings the goal row and `GoalSteps`.
 
@@ -245,8 +248,9 @@ as on every page, the Files panel beside it when open.
 
 - Header, 60px: "Docs" small, with the doc icon, over the doc's title and
   the "Saved" pill ("Saving…", "Offline"). At the right, in order: "N
-  picked · Clear" while something is ticked, "Start work", "Add repo",
-  "Add reference", "Chat N" (only while the chat column is
+  picked · Clear" while something is ticked, "New project" (a plain button:
+  the sidebar has the page's way in), "Add repo", "Add reference" (their
+  icons alone beside the chat column, so the title keeps its room), "Chat N" (only while the chat column is
   hidden), the avatars, and ⋯ (Rename, Tick the whole doc, "Access…" on a
   restricted set of docs for whoever manages it, Collapse and Expand
   prototypes, Archive, Delete…). On a phone: the

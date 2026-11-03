@@ -22,24 +22,16 @@
 		id: "work",
 		title: "Projects",
 		sections: [
-			section("needs_you", "Needs you", [row("c1", "Publish a box port on a hosting runner", "layers", { kind: "project", status: { label: "Needs you", tone: "warn" }, detail: "Answer the agent · Maja", unfolds: "folded" })]),
+			section("needs_you", "Needs you", [row("c1", "Publish a box port on a hosting runner", "layers", { kind: "project", status: { label: "Needs you", tone: "warn" }, detail: "Answer the agent · Maja" })]),
 			section("working", "Working", [
 				row("c2", "Consolidate duplicate components", "layers", {
 					kind: "project",
-					status: { label: "Working", tone: "info" },
+					status: { label: "Working", tone: "info", spin: true },
 					detail: "Codex · 12 min",
-					unfolds: "open",
-					children: [
-						child("c2-tree", "ctr/consolidate-components", "branch", { mono: true, detail: "ai-workspace · +214 −38" }),
-						child("c2-tree2", "ctr/consolidate-docs", "branch", { mono: true }),
-						child("c2-files", "Files", "folder", { unfolds: "folded" }),
-						child("c2-report", "report.md", "file-text", { mono: true }),
-						child("c2-output", "output", "folder", { mono: true, unfolds: "folded" }),
-					],
 				}),
-				row("c3", "Add Qwen Code and opencode agents", "layers", { kind: "project", status: { label: "Working", tone: "info" }, detail: "Claude · 3 min", unfolds: "folded" }),
+				row("c3", "Add Qwen Code and opencode agents", "layers", { kind: "project", status: { label: "Working", tone: "info", spin: true }, detail: "Claude · 3 min" }),
 			]),
-			section("ready", "Ready", [row("c4", "Auto-delete closed projects", "layers", { kind: "project", status: { label: "Ready", tone: "ok" }, detail: "Checks passed", unfolds: "folded" })]),
+			section("ready", "Ready", [row("c4", "Auto-delete closed projects", "layers", { kind: "project", status: { label: "Ready", tone: "ok" }, detail: "Checks passed" })]),
 			section("drafts", "Drafts", [row("c5", "Billing export", "layers", { kind: "project", detail: "Draft" })]),
 		],
 		links: [{ id: "closed", label: "Closed projects", href: "#closed" }],

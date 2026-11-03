@@ -282,6 +282,12 @@ Workspace files are served with `sandbox` and, unless they are plain images,
 as downloads, so an uploaded HTML or SVG file cannot run script on the API's
 origin.
 
+The web host sends `X-Frame-Options: SAMEORIGIN` and `frame-ancestors 'self'`
+(`deploy/Caddyfile.web`). A pane shows doc, sheet, prototype, goal and monitor
+pages in a frame of the app itself, so the app must be able to frame its own
+pages; no other site can, which keeps clickjacking out. The API, public doc
+shares, status pages and the feedback form still refuse every frame.
+
 ## Untrusted content
 
 - Uploads and repository files are treated as hostile: see above for

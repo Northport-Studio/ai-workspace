@@ -156,14 +156,6 @@ export type WorkKind = "ask" | "work" | "spec" | "prototype" | "investigate" | "
  */
 export async function workMode(composer: Locator, kind: WorkKind): Promise<void> {
 	const mode = kind === "spec" ? "work" : kind;
-	// Home's box has no row of modes while it starts a plain project: the rest comes through its commands.
-	if ((await composer.locator("[data-composer-modes]").count()) === 0) {
-		if (kind === "work") return;
-		await composer.locator("[data-composer-text]").fill(`/${kind}`);
-		await composer.locator("[data-composer-text]").press("Enter");
-		await composer.locator("[data-composer-modes]").waitFor({ timeout: 10_000 });
-		await composer.locator("[data-composer-text]").fill("");
-	}
 	await composer.locator(`[data-composer-mode='${mode}']`).click();
 	if (mode !== "work") return;
 	const toggle = composer.locator("[data-composer-spec-first]");

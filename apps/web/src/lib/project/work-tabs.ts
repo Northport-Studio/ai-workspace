@@ -35,4 +35,10 @@ export function firstWorkTab(ids: ProjectViewId[], specPage: boolean): ProjectVi
 	return ids[0] ?? "files";
 }
 
+/** The number on a tab: what runs on Apps, what holds the merge on Plan. None at 0. */
+export function workTabCount(id: ProjectViewId, facts: { running: number; holding: number }): number | null {
+	const count = id === "apps" ? facts.running : id === "plan" ? facts.holding : 0;
+	return count > 0 ? count : null;
+}
+
 export const workTab = (id: ProjectViewId) => ({ id, label: PROJECT_VIEW_LABEL[id], icon: PROJECT_VIEW_ICON[id] });

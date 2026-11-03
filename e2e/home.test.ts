@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Locator, Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { navSection, boardRequest, byId, journey, moreItem, openCanvas, openProjectsPage, selectionOf, showProjects, TOP, WIDE, workMode } from "./helpers.ts";
+import { navSection, boardRequest, byId, journey, moreItem, openCanvas, openProjectsPage, selectionOf, showProjects, sidebarView, TOP, WIDE, workMode } from "./helpers.ts";
 
 /**
  * Home: where a workspace opens for a browser that has not been here, with the work composer first
@@ -102,10 +102,10 @@ describe("Home", () => {
 			await field(alex).waitFor(T);
 			expect((await alex.locator("[data-view='home'] h1").innerText()).trim()).toBe("What needs doing?");
 			expect(await alex.locator("[data-getting-started]").count()).toBe(0);
-			// A plain project: no row of modes and no Fix, Prototype, Build choice; the rest comes through commands.
-			expect(await field(alex).locator("[data-composer-modes]").count()).toBe(0);
+			// What it starts as and the spec switch are there from the first look.
+			expect(await field(alex).locator("[data-composer-modes]").count()).toBe(1);
 			expect(await modeNow(field(alex))).toBe("work");
-			expect(await field(alex).locator("[data-composer-spec-first]").count()).toBe(0);
+			expect(await field(alex).locator("[data-composer-spec-first]").getAttribute("data-composer-spec-first")).toBe("off");
 			expect(await label(field(alex))).toBe("Start");
 			expect(await submit(field(alex)).isDisabled()).toBe(true);
 			// The bare address is Home each time; the place visited is its tab, still open, and it reopens there.
@@ -326,6 +326,29 @@ describe("Home", () => {
 			// Removed again, for the journeys that follow.
 			for (const key of [`project:${one}`, `repo:${repo}`]) await field(alex).locator(`[data-composer-chip='${key}'] button[aria-label^='Remove ']`).click();
 			await until("only the pins again", chips, (ids) => ids.join() === "pinned");
+		}),
+		120_000,
+	);
+
+	test(
+		"a doc dragged from the sidebar onto Context for this work lands as a chip in its foot",
+		journey("home-context-drag", () => [alex], async () => {
+			await toHome(alex);
+			const resources = await sidebarView(alex, "resources");
+			const docRow = resources.locator("[data-nav-doc][data-nav-kind='doc'] a").first();
+			await docRow.waitFor(T);
+			const docId = (await docRow.locator("xpath=ancestor::*[@data-nav-doc][1]").getAttribute("data-nav-doc"))!;
+			await field(alex).locator("[data-composer-chip-add]").click();
+			const dialog = alex.locator("[data-dialog='context-selector']");
+			await dialog.waitFor(T);
+			const dataTransfer = await alex.evaluateHandle(() => new DataTransfer());
+			await docRow.dispatchEvent("dragstart", { dataTransfer });
+			await dialog.dispatchEvent("dragover", { dataTransfer });
+			await dialog.dispatchEvent("drop", { dataTransfer });
+			await alex.evaluate(() => window.dispatchEvent(new DragEvent("dragend")));
+			await until("the doc is a chip in the foot", () => dialog.locator("[data-picker-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-picker-chip")!)), (keys) => keys.join() === `doc:${docId}`);
+			await alex.keyboard.press("Escape");
+			await dialog.waitFor({ state: "hidden", ...T });
 		}),
 		120_000,
 	);

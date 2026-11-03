@@ -6,7 +6,7 @@
  * it exists, phrase by phrase. Ported from Eye of Horus's `speech.ts`.
  */
 import { api, unwrap } from "#lib/api.ts";
-import { errorText } from "#lib/state/nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
 
 interface RecognitionResult {

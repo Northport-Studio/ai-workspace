@@ -30,6 +30,8 @@ export function projectStatus(container: ProjectLike): { label: string; tone: St
 }
 
 export function projectGroup(container: ProjectLike): ProjectGroup {
+	// At any stage: a finished project reads Done, but its agent asked something all the same.
+	if (container.agentState === "awaiting_input") return "needs_you";
 	const { kind } = projectStatus(container);
 	if (kind === "needs_input" || kind === "setup_failed" || kind === "error") return "needs_you";
 	if (kind === "done" || kind === "done_open" || kind === "merged") return "review";
@@ -39,6 +41,7 @@ export function projectGroup(container: ProjectLike): ProjectGroup {
 
 /** The one next step, starting with a verb, as a row says it ("Answer the agent", "Review changes"). */
 export function nextStep(container: ProjectLike): string {
+	if (container.agentState === "awaiting_input") return "Answer the agent";
 	const { kind } = projectStatus(container);
 	switch (kind) {
 		case "needs_input":

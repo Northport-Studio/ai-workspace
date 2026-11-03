@@ -27,7 +27,7 @@
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { closeSettings, openSettings, parseSettingsTab, PROJECT_PARAM, SETTINGS_PARAM } from "#lib/settings/tabs.ts";
-	import { contextDefaults, projectChatReads } from "#lib/state/default-context.ts";
+	import { contextDefaults, projectChatReads } from "#lib/format/default-context.ts";
 	import { preferences } from "#lib/state/preferences.svelte.ts";
 	import { provideSession, WorkspaceSession, type WorkspaceDto } from "#lib/state/workspace.svelte.ts";
 	import { chatPlaceLabel } from "#lib/workspace/chat-place.ts";
@@ -398,7 +398,7 @@
 		});
 	});
 	$effect(() => {
-		if (workEl && tabs) return tabs.follow(workEl);
+		if (workEl && tabs) return tabs.follow(workEl, () => viewBase);
 	});
 	// A tab says what its thing is called now.
 	$effect(() => {
@@ -454,7 +454,7 @@
 	// The pages under this layout are made once per layout: what they read of the drag follows it.
 	provideDrag({ offer: (offer) => drag?.offer(offer), closeSelection: () => drag?.closeSelection() });
 	const tabItems = $derived<TabsItem[]>([
-		...(tabs?.tabs ?? []).map((tab) => ({ value: tab.key, label: tab.label, icon: tab.icon, ref: tab.ref, closable: true, href: `${viewBase}${tab.href}` })),
+		...(tabs?.tabs ?? []).map((tab) => ({ value: tab.key, label: tab.label, icon: tab.icon, ref: tab.ref, closable: true, preview: tab.preview, href: `${viewBase}${tab.href}` })),
 		...(place === "home" ? [{ value: "new", label: "New project", icon: "plus" as const }] : []),
 	]);
 	/** The card of the tab the pointer rests on: the whole name, and what is useful for its kind. */
@@ -532,7 +532,7 @@
 				</div>
 			</div>
 		{:else if workspace.status === "archived"}
-			<ArchivedWorkspace {session} backHref="/{orgSlug}" canRecover={workspace.role === "owner"} recovering={recover.busyId === workspace.id} onrecover={() => recover.start(workspace)} />
+			<ArchivedWorkspace {session} phone={viewport.phone} narrow={viewport.narrow} backHref="/{orgSlug}" canRecover={workspace.role === "owner"} recovering={recover.busyId === workspace.id} onrecover={() => recover.start(workspace)} />
 			{#if recover.target}
 				<RecoverDialog
 					workspaceName={recover.target.name}

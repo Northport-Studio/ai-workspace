@@ -6,7 +6,6 @@
 	import { DEFAULT_FILING_RULES } from "@yard/shared/canvas";
 	import { Button, ConfirmDialog, FilingRulesDialog, Icon, IconButton, Menu, MenuItem, moveRows, Picker, PickerNameForm, PageHeader, SelectionBar, TextField, UploadsTable } from "@yard/shared/ui";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
-	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import type { LibraryParts } from "./screen.svelte.ts";
 	import LibraryPageFrame from "./LibraryPageFrame.svelte";
 	import { UPLOAD_KINDS, type UploadsState } from "./uploads.svelte.ts";
@@ -15,9 +14,10 @@
 		session: WorkspaceSession;
 		parts: LibraryParts;
 		uploads: UploadsState;
+		phone: boolean;
 	}
 
-	let { session, parts, uploads }: Props = $props();
+	let { session, parts, uploads, phone }: Props = $props();
 
 	const library = $derived(parts.library);
 	let picker = $state<HTMLInputElement>();
@@ -25,7 +25,6 @@
 	let more = $state<HTMLElement | null>(null);
 	let rules = $state(false);
 	const KIND_LABEL: Record<(typeof UPLOAD_KINDS)[number], string> = { all: "All kinds", images: "Images", files: "Files", notes: "Notes", links: "Links" };
-	const phone = $derived(viewport.phone);
 	const selectedCount = $derived(uploads.selection.count);
 	const moving = $derived(uploads.moving);
 	const options = $derived(uploads.moveOptions);
@@ -34,7 +33,7 @@
 	$effect(() => library.markUploadsSeen());
 </script>
 
-<LibraryPageFrame {session} {library} chats={parts.chats} label="Uploads" showSaved={false} barData={{ "data-doc-bar": "" }} data={{ "data-uploads-page": "" }} {crumbs} {actions}>
+<LibraryPageFrame {session} {library} {phone} chats={parts.chats} label="Uploads" showSaved={false} barData={{ "data-doc-bar": "" }} data={{ "data-uploads-page": "" }} {crumbs} {actions}>
 	{#snippet children()}
 		<div class="min-h-0 flex-1 overflow-y-auto">
 			<div class="mx-auto flex max-w-[860px] flex-col gap-3 px-6 pb-16 pt-6 max-sm:px-3">

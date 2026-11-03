@@ -10,7 +10,7 @@
  */
 import { parseDocId } from "@yard/shared/canvas";
 import { api, unwrap } from "#lib/api.ts";
-import { errorText } from "./nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 
 /** Payload of `doc.offline`. */
 export interface OfflineApplied {

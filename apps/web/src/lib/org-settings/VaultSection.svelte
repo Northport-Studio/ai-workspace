@@ -4,44 +4,20 @@
 	 * hold it can open them; Yard's API stores them sealed and cannot. Admins approve and revoke runners here.
 	 */
 	import { Banner, Button, ConfirmDialog, RunnerVaultApproval, SettingsHeading, SettingRow, SettingsPanel, Status, Tag } from "@yard/shared/ui";
-	import { getOrgState } from "#lib/state/orgs.svelte.ts";
-	import { toasts } from "#lib/state/toasts.svelte.ts";
-	import { type VaultHolder, VaultState } from "#lib/state/vault.svelte.ts";
+	import type { OrgState } from "#lib/state/orgs.svelte.ts";
+	import type { VaultHolder } from "#lib/state/vault.svelte.ts";
+	import { VaultSectionView } from "./vault-section.svelte.ts";
 
-	const orgState = getOrgState();
-	const vault = new VaultState(() => orgState.org?.id);
-	$effect(() => {
-		if (orgState.org?.id) void vault.load();
-	});
+	interface Props {
+		orgState: OrgState;
+	}
+
+	let { orgState }: Props = $props();
+
+	const view = new VaultSectionView(() => orgState);
+	const { vault, setUp, approve, confirmRotate, confirmReset, confirmRevoke } = view;
 
 	const SCOPE: Record<VaultHolder["scope"], string> = { org: "Organization", personal: "Personal", official: "Official" };
-	let revoking = $state<VaultHolder | null>(null);
-	let rotating = $state(false);
-	let resetting = $state(false);
-
-	async function setUp() {
-		if (await vault.setUp()) toasts.show("Vault set up");
-		else toasts.show(vault.error ?? "Could not set up the vault", "error");
-	}
-
-	async function approve(runnerId: string, name: string) {
-		if (await vault.approve(runnerId)) toasts.show(`${name} can open this organization's secrets`);
-		else toasts.show(vault.error ?? "Could not approve vault access", "error");
-	}
-
-	async function confirmRotate() {
-		const ok = await vault.rotate();
-		rotating = false;
-		if (ok) toasts.show("Vault rotated: every secret is sealed to the new key");
-		else toasts.show(vault.error ?? "Could not rotate the vault", "error");
-	}
-
-	async function confirmReset() {
-		const ok = await vault.reset();
-		resetting = false;
-		if (ok) toasts.show("Vault reset: enter the secrets that were sealed to the old one again");
-		else toasts.show(vault.error ?? "Could not reset the vault", "error");
-	}
 
 	/** What a holder row says under its name: the failure first, then whether it waits or which key it has. */
 	function holderMeta(holder: VaultHolder): string {
@@ -49,15 +25,6 @@
 		if (!holder.ready) return "Approved, waiting for a runner that holds the vault to come online";
 		if (holder.online && !holder.loaded) return `Key ${holder.fingerprint ?? ""}, not loaded yet`;
 		return `Key ${holder.fingerprint ?? ""}`;
-	}
-
-	async function confirmRevoke() {
-		if (!revoking) return;
-		const name = revoking.name;
-		const ok = await vault.revoke(revoking.runnerId);
-		revoking = null;
-		if (ok) toasts.show(`${name} no longer has vault access`);
-		else toasts.show(vault.error ?? "Could not revoke vault access", "error");
 	}
 </script>
 
@@ -89,7 +56,7 @@
 				<span class="text-small text-fg-muted">A runner that holds the vault logs the same fingerprint when it loads it (<span class="font-mono">vault_loaded</span>).</span>
 			</div>
 			{#if vault.data.canManage && vault.data.reachable}
-				<div><Button variant="secondary" size="sm" loading={vault.busy === "rotate"} onclick={() => (rotating = true)}>Rotate vault</Button></div>
+				<div><Button variant="secondary" size="sm" loading={vault.busy === "rotate"} onclick={() => (view.rotating = true)}>Rotate vault</Button></div>
 			{/if}
 		</SettingsPanel>
 
@@ -97,7 +64,7 @@
 			<div data-vault-unreachable><Banner tone="amber">
 				No online runner has the vault key loaded, so it cannot be shared with runners that wait for it. Bring a runner that holds it back online{vault.data.canManage ? ", or reset the vault if none can open it any more" : ""}.
 				{#snippet action()}
-					{#if vault.data?.canManage}<Button variant="secondary" size="sm" class="text-danger-text" loading={vault.busy === "reset"} onclick={() => (resetting = true)}>Reset vault</Button>{/if}
+					{#if vault.data?.canManage}<Button variant="secondary" size="sm" class="text-danger-text" loading={vault.busy === "reset"} onclick={() => (view.resetting = true)}>Reset vault</Button>{/if}
 				{/snippet}
 			</Banner></div>
 		{/if}
@@ -110,7 +77,7 @@
 					{#snippet actions()}
 						<Tag>{SCOPE[holder.scope]}</Tag>
 						{#if vault.data?.canManage && holder.scope !== "official"}
-							<Button variant="ghost" size="sm" class="text-danger-text" loading={vault.busy === holder.runnerId} onclick={() => (revoking = holder)}>Revoke</Button>
+							<Button variant="ghost" size="sm" class="text-danger-text" loading={vault.busy === holder.runnerId} onclick={() => (view.revoking = holder)}>Revoke</Button>
 						{/if}
 					{/snippet}
 				</SettingRow>
@@ -129,18 +96,18 @@
 	{#if vault.error && !vault.busy}<Banner tone="red">{vault.error}</Banner>{/if}
 </div>
 
-{#if rotating}
+{#if view.rotating}
 	<ConfirmDialog
 		title="Rotate the vault?"
 		body="A runner that holds the vault makes a new key and seals every secret again for it. Runners with access get the new key; a machine that once had the old one opens nothing sealed after. Secrets saved while it runs may need saving again."
 		confirmLabel="Rotate vault"
 		busy={vault.busy === "rotate"}
 		onconfirm={confirmRotate}
-		oncancel={() => (rotating = false)}
+		oncancel={() => (view.rotating = false)}
 	/>
 {/if}
 
-{#if resetting}
+{#if view.resetting}
 	<ConfirmDialog
 		title="Reset the vault?"
 		body={`An online runner makes a new vault key, and the runners approved for this vault get it. Nobody can open the secrets sealed to the old key, so they are deleted: ${vault.data?.sealedSecrets === 1 ? "1 secret" : `${vault.data?.sealedSecrets ?? 0} secrets`} (agent sign-ins, app and monitor secrets, bucket keys, webhooks) must be entered again.`}
@@ -148,18 +115,18 @@
 		tone="danger"
 		busy={vault.busy === "reset"}
 		onconfirm={confirmReset}
-		oncancel={() => (resetting = false)}
+		oncancel={() => (view.resetting = false)}
 	/>
 {/if}
 
-{#if revoking}
+{#if view.revoking}
 	<ConfirmDialog
-		title={`Revoke ${revoking.name}'s vault access?`}
+		title={`Revoke ${view.revoking.name}'s vault access?`}
 		body="It can no longer open this organization's secrets. A machine that held the key may still know it: rotate the vault afterwards if you do not trust it."
 		confirmLabel="Revoke access"
 		tone="danger"
-		busy={vault.busy === revoking.runnerId}
+		busy={vault.busy === view.revoking.runnerId}
 		onconfirm={confirmRevoke}
-		oncancel={() => (revoking = null)}
+		oncancel={() => (view.revoking = null)}
 	/>
 {/if}

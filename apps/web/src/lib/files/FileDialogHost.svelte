@@ -13,7 +13,7 @@
 	import { downloadUrl } from "./download.ts";
 	import { copyToUploads } from "./transfer.ts";
 	import { WorkbenchState } from "#lib/code/workbench.svelte.ts";
-	import { errorText } from "#lib/state/nav.ts";
+	import { errorText } from "#lib/format/nav.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { fileTargets, fileUses, kindLabel, openNow } from "./file-dialog.svelte.ts";
 	import { FilesPanelState, type FileSubject } from "./files-panel.svelte.ts";

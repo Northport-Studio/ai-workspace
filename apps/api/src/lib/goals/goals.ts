@@ -573,6 +573,12 @@ export class Goals {
 		return Promise.all(rows.map((row) => this.describe(row, false)));
 	}
 
+	/** The goal.md of each closed goal of a workspace: it stays a goal's own, out of the doc lists. */
+	async closedDocIds(workspaceId: string): Promise<string[]> {
+		const rows = await this.deps.db.select({ docId: goal.docId }).from(goal).where(and(eq(goal.workspaceId, workspaceId), isNotNull(goal.closedAt), isNotNull(goal.docId)));
+		return rows.flatMap((row) => (row.docId ? [row.docId] : []));
+	}
+
 	private async names(ids: (string | null)[]): Promise<Map<string, { id: string; name: string }>> {
 		const wanted = [...new Set(ids.filter((id): id is string => !!id))];
 		const rows = wanted.length ? await this.deps.db.select({ id: user.id, name: user.name }).from(user).where(inArray(user.id, wanted)) : [];

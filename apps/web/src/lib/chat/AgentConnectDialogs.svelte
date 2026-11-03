@@ -5,8 +5,7 @@
 	 */
 	import { AgentAddPanel, AgentLoginPanel, Button, DialogBody, DialogHeader, Icon, Menu, MenuItem, Modal } from "@yard/shared/ui";
 	import AgentLoginTerminal from "./AgentLoginTerminal.svelte";
-	import { copyText } from "#lib/state/nav.ts";
-	import { toasts } from "#lib/state/toasts.svelte.ts";
+	import { agentConnect } from "./agent-connect.svelte.ts";
 	import type { ChatActionsState } from "./chat-actions.svelte.ts";
 
 	interface Props {
@@ -21,21 +20,7 @@
 	/** Agents that can run on a key (the scripted test agent cannot). */
 	const keyed = $derived(state.agentChoices.filter((agent) => agents.keyHint(agent.provider)));
 
-	async function signedIn() {
-		const name = agents.loginAgentName;
-		await agents.cancel();
-		toasts.show(`Signed in to ${name}`);
-	}
-
-	async function submitKey() {
-		const account = await agents.submitKey();
-		if (account) toasts.show(`${agents.agentName(account.provider)} now has an API key`);
-	}
-
-	async function copyUserCode(text: string) {
-		if (await copyText(text)) toasts.show("Code copied");
-		else toasts.show("Copy failed. Select the code and copy it by hand.", "error");
-	}
+	const { signedIn, submitKey, copyUserCode } = agentConnect(() => agents);
 </script>
 
 {#if state.keyMenu}

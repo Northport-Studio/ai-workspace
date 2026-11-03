@@ -3,10 +3,15 @@
 	import { untrack } from "svelte";
 	import { Banner, Button, ContainerUsageTable, EmptyState, SettingsHeading, StatTile } from "@yard/shared/ui";
 	import { OrgUsageState, usageRows, usageTotals } from "#lib/settings/org-usage.svelte.ts";
-	import { getOrgState } from "#lib/state/orgs.svelte.ts";
+	import type { OrgState } from "#lib/state/orgs.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 
-	const orgState = getOrgState();
+	interface Props {
+		orgState: OrgState;
+	}
+
+	let { orgState }: Props = $props();
+
 	const org = $derived(orgState.org);
 	const usage = new OrgUsageState(() => orgState.org?.id);
 

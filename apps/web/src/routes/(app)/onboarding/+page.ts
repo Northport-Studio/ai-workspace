@@ -1,6 +1,6 @@
 import { redirect } from "@sveltejs/kit";
 import { auth } from "#lib/state/auth.svelte.ts";
-import { safeNext } from "#lib/state/nav.ts";
+import { safeNext } from "#lib/format/nav.ts";
 import type { PageLoad } from "./$types";
 
 // Shown once per account: someone who finished or skipped the steps goes on to where they were going.

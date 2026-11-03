@@ -37,7 +37,7 @@ import { sourcesOf } from "#lib/code/sources.svelte.ts";
 import { BranchChoices } from "#lib/container/branch-choice.svelte.ts";
 import type { ContainerDto, CreateContainerInput } from "#lib/state/containers.svelte.ts";
 import type { CreateGoalBody } from "#lib/state/goals.svelte.ts";
-import { errorText } from "#lib/state/nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { projectRepos } from "./request-repos.ts";
 
@@ -719,7 +719,10 @@ export class WorkDraft {
 			// "Start work" from the inbox: it stays open, to go on with the next entry; the entry lists the project.
 			const next = container.unstarted ? "its agent starts with your first message or spec.md edit" : "its agent starts working once it is set up";
 			session.toast(`Project "${container.title}" made: ${next}.`, "default", { label: "Open project", run: () => session.openContainer(container.id, container.slug) });
-		} else session.openContainer(container.id, container.slug);
+		} else {
+			session.openTabs?.made(`project:${container.slug}`);
+			session.openContainer(container.id, container.slug);
+		}
 		return true;
 	}
 

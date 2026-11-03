@@ -7,7 +7,7 @@
 	import { Banner, Button, EmptyState, ResourceRow, SettingsPanel, Skeleton, Spinner, Status, TextField, Toggle } from "@yard/shared/ui";
 	import type { GithubState } from "#lib/state/github.svelte.ts";
 	import type { ReposState } from "#lib/state/repos.svelte.ts";
-	import { toasts } from "#lib/state/toasts.svelte.ts";
+	import { addRepoPanel } from "./add-repo-panel.svelte.ts";
 
 	interface Props {
 		/** The caller's GitHub connection: whether there is anything to list. */
@@ -27,28 +27,7 @@
 
 	let { github, repos, onreconnect, workspace }: Props = $props();
 
-	let newName = $state("");
-	let newPrivate = $state(true);
-	let createError = $state<string | null>(null);
-
-	async function connect(fullName: string) {
-		if (await repos.connect(fullName)) toasts.show(`Connected ${fullName}`);
-		else toasts.show(repos.error ?? "Could not connect the repository", "error");
-	}
-
-	async function create(event: SubmitEvent) {
-		event.preventDefault();
-		const name = newName.trim();
-		if (!/^[A-Za-z0-9_.-]{1,100}$/.test(name)) {
-			createError = "Use letters, numbers, dashes, dots and underscores.";
-			return;
-		}
-		createError = null;
-		if (await repos.create(name, newPrivate)) {
-			newName = "";
-			toasts.show(`Created and connected ${name}`);
-		} else createError = repos.error;
-	}
+	const panel = addRepoPanel(() => repos);
 </script>
 
 {#if !repos.availableLoaded}
@@ -104,7 +83,7 @@
 								{:else if repo.connected}
 									<Status variant="plain" label="Connected" tone="ok" class="px-[9px]" />
 								{:else}
-									<Button variant="secondary" size="sm" loading={repos.busy === repo.fullName} disabled={repos.busy !== null} onclick={() => connect(repo.fullName)}>Connect</Button>
+									<Button variant="secondary" size="sm" loading={repos.busy === repo.fullName} disabled={repos.busy !== null} onclick={() => panel.connect(repo.fullName)}>Connect</Button>
 								{/if}
 							{/snippet}
 						</ResourceRow>
@@ -113,7 +92,7 @@
 			</ul>
 		{/if}
 
-		<form class="flex flex-col gap-[10px] border-t border-line pt-[14px]" onsubmit={create}>
+		<form class="flex flex-col gap-[10px] border-t border-line pt-[14px]" onsubmit={panel.create}>
 			<div class="flex flex-col gap-[3px]">
 				<span class="text-small font-medium">Create a new repository</span>
 				<span class="text-small text-fg-muted">
@@ -121,12 +100,12 @@
 				</span>
 			</div>
 			<div class="flex flex-wrap items-start gap-x-[12px] gap-y-[10px]">
-				<TextField class="min-w-[180px] flex-1" size="sm" mono name="repo-name" autocomplete="off" placeholder="new-repository" error={createError} value={newName} oninput={(v) => ((newName = v), (createError = null))} />
+				<TextField class="min-w-[180px] flex-1" size="sm" mono name="repo-name" autocomplete="off" placeholder="new-repository" error={panel.createError} value={panel.newName} oninput={(v) => ((panel.newName = v), (panel.createError = null))} />
 				<span class="flex h-[38px] flex-none items-center gap-[8px] text-small text-fg-muted">
-					<Toggle checked={newPrivate} label="Private repository" onchange={(v) => (newPrivate = v)} />
-					<span aria-hidden="true">{newPrivate ? "Private" : "Public"}</span>
+					<Toggle checked={panel.newPrivate} label="Private repository" onchange={(v) => (panel.newPrivate = v)} />
+					<span aria-hidden="true">{panel.newPrivate ? "Private" : "Public"}</span>
 				</span>
-				<Button variant="secondary" type="submit" size="sm" class="h-[38px]" loading={repos.busy === "create"} disabled={!newName.trim() || repos.busy !== null}>Create</Button>
+				<Button variant="secondary" type="submit" size="sm" class="h-[38px]" loading={repos.busy === "create"} disabled={!panel.newName.trim() || repos.busy !== null}>Create</Button>
 			</div>
 		</form>
 	</SettingsPanel>

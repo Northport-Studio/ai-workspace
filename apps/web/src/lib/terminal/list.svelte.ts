@@ -1,5 +1,5 @@
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
-import { errorText } from "#lib/state/nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 
 export interface TerminalTab {
 	/** Stays the same while the tab is open, also when its shell is replaced by a new one. */

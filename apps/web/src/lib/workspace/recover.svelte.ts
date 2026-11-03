@@ -1,5 +1,5 @@
 import { api, unwrap } from "#lib/api.ts";
-import { errorText } from "#lib/state/nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 import { RunnersState } from "#lib/state/runners.svelte.ts";
 import type { WorkspaceDto } from "#lib/state/workspace.svelte.ts";
 

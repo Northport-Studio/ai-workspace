@@ -1,6 +1,7 @@
 import type { components } from "@yard/shared/client";
 import { api, unwrap } from "#lib/api.ts";
-import { errorText } from "./nav.ts";
+import { errorText } from "#lib/format/nav.ts";
+export { waitingWords, goalStatus } from "#lib/format/goals.ts";
 
 export type GoalDto = components["schemas"]["Goal"];
 export type GoalBoardDto = components["schemas"]["GoalBoard"];
@@ -16,6 +17,8 @@ export type CreateGoalBody = components["schemas"]["CreateGoalBody"];
  */
 export class GoalsState {
 	items = $state.raw<GoalDto[]>([]);
+	/** The goal.md of each closed goal: not in `items`, and still not a doc to list. */
+	closedDocIds = $state.raw<string[]>([]);
 	loaded = $state(false);
 	error = $state<string | null>(null);
 	/** Goals read in full (with goal.md's decisions), by id: those on screen. */
@@ -31,6 +34,11 @@ export class GoalsState {
 	#again = false;
 
 	constructor(readonly workspaceId: string) {}
+
+	/** What every doc list leaves out: the goal.md of each goal, open or closed (`goal-docs.ts`). */
+	get ownDocs(): readonly { docId: string | null }[] {
+		return [...this.items, ...this.closedDocIds.map((docId) => ({ docId }))];
+	}
 
 	byId(id: string): GoalDto | undefined {
 		return this.full[id] ?? this.items.find((g) => g.id === id);
@@ -50,8 +58,9 @@ export class GoalsState {
 			try {
 				do {
 					this.#again = false;
-					const { goals } = await unwrap(api.GET("/v1/workspaces/{ws}/goals", { params: { path: { ws: this.workspaceId } } }));
+					const { goals, closedDocIds } = await unwrap(api.GET("/v1/workspaces/{ws}/goals", { params: { path: { ws: this.workspaceId } } }));
 					this.items = goals;
+					this.closedDocIds = closedDocIds;
 					this.error = null;
 					this.loaded = true;
 				} while (this.#again);
@@ -195,42 +204,4 @@ export class GoalsState {
 		this.#keep(goal);
 		return goal;
 	}
-}
-
-/** What keeps a goal from its next iteration, in the words its sidebar row and canvas block use; null when nothing does. */
-export function waitingWords(goal: Pick<GoalDto, "waitingFor" | "stalls">): string | null {
-	switch (goal.waitingFor) {
-		case "question":
-			return "Needs your answer";
-		case "apps":
-			return "App changes to approve";
-		case "merge":
-			return "Ready to merge";
-		case "stage-question":
-			return "A project's agent asks something";
-		case "review":
-			return "Cards to review";
-		case "always-ask":
-			return "Needs your OK";
-		case "stuck":
-			return `Stuck after ${goal.stalls} tries`;
-		case "paused":
-			return "Paused";
-		case "met":
-			return "Goal met";
-		default:
-			return null;
-	}
-}
-
-/** What the sidebar row and the canvas block say a goal is doing: what it waits for, else its iteration at work. */
-export function goalStatus(goal: Pick<GoalDto, "state" | "needsYou" | "waitingFor" | "stalls" | "iteration">): { label: string; tone: "warning" | "info" | "neutral" | "success" | "danger" } {
-	if (goal.state === "paused") return { label: "Paused", tone: "neutral" };
-	if (goal.waitingFor === "met" || goal.state === "done") return { label: "Goal met", tone: "success" };
-	const words = waitingWords(goal);
-	if (goal.waitingFor === "stuck") return { label: words!, tone: "danger" };
-	if (words) return { label: words, tone: "warning" };
-	if (goal.needsYou) return { label: "Needs you", tone: "warning" };
-	if (goal.state === "error") return { label: "Stopped", tone: "danger" };
-	return { label: goal.iteration ? `Iteration ${goal.iteration.index}` : "Working", tone: "info" };
 }

@@ -7,8 +7,7 @@
 	import { Banner, Button, ConfirmDialog, Icon, IconButton, Menu, MenuDivider, MenuItem, Picker, Tabs, Toggle } from "@yard/shared/ui";
 	import type { GoalDto } from "#lib/state/goals.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
-	import { errorText } from "#lib/state/nav.ts";
-	import { viewport } from "#lib/state/viewport.svelte.ts";
+	import { errorText } from "#lib/format/nav.ts";
 	import { navBulkConfirm } from "#lib/workspace/nav-bulk.svelte.ts";
 	import { GoalBoardSystem } from "./board.svelte.ts";
 	import GoalBoard from "./GoalBoard.svelte";
@@ -25,9 +24,10 @@
 		/** The goal's agent, beside the page. */
 		chatOpen: boolean;
 		onchat: (open: boolean) => void;
+		phone: boolean;
 	}
 
-	let { session, goal, tab, base, chatOpen, onchat }: Props = $props();
+	let { session, goal, tab, base, chatOpen, onchat, phone }: Props = $props();
 
 	const canEdit = $derived(session.canEdit && session.workspace?.role !== "viewer");
 	const paused = $derived(goal.state === "paused");
@@ -77,7 +77,7 @@
 				<span data-goal-switch={paused ? "off" : "on"}><Toggle label="Agents work on this" checked={!paused} disabled={busy === "switch" || (paused && !session.runnerOnline)} onchange={setWorking} /></span>
 			{/if}
 			<span data-goal-chat-toggle><Button variant={chatOpen ? "secondary" : "ghost"} size="sm" onclick={() => onchat(!chatOpen)}><Icon name="chat" size={16} />Goal agent</Button></span>
-			<span class="flex flex-none"><IconButton label="More" variant="outline" size={viewport.phone ? 44 : 32} onclick={(event) => (menuAnchor = menuAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="dots" size={20} /></IconButton></span>
+			<span class="flex flex-none"><IconButton label="More" variant="outline" size={phone ? 44 : 32} onclick={(event) => (menuAnchor = menuAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="dots" size={20} /></IconButton></span>
 		</div>
 	</header>
 	<Tabs variant="underline" label="Goal" class="flex-none px-4" value={tab} items={GOAL_TABS.map((id) => ({ value: id, label: GOAL_TAB_LABEL[id], icon: id === "board" ? ("table" as const) : id === "doc" ? ("file-text" as const) : ("sliders" as const) }))} onchange={(value) => void goto(goalHref(base, goal.id, value as GoalTab))} />

@@ -90,7 +90,7 @@
 		const open = session.library;
 		const openHome = open ? open.library.host.homeId() : undefined;
 		// A goal's goal.md is not listed as a doc: it is on its goal's page.
-		const seen = goalDocIds(session.goals?.items);
+		const seen = goalDocIds(session.goals?.ownDocs);
 		const docs = [...(open ? libraryDocsProps(open).docs.map((doc) => ({ id: doc.id, title: doc.title, sheetId: openHome ?? null })) : []), ...(sheets?.library.docs ?? [])];
 		for (const doc of docs) {
 			if (seen.has(doc.id)) continue;

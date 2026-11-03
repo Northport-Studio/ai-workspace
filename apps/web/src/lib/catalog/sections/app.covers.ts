@@ -19,6 +19,7 @@ export const covers = [
 	"ChatList",
 	"ChatMessage",
 	"ChatRail",
+	"ChatTurnRail",
 	"ChatHead",
 		"Composer",
 	"ComposerSuggest",

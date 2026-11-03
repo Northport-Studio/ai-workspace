@@ -12,12 +12,12 @@ import type { DraftSystem } from "./draft.svelte.ts";
 import type { WorkDraft } from "./work-draft.svelte.ts";
 
 export interface StartComposerOptions {
-	draft: WorkDraft & Partial<Pick<DraftSystem, "createEmpty" | "openSetup">>;
+	draft: WorkDraft & Partial<Pick<DraftSystem, "createEmpty">>;
 	placeholder?: string;
 	autofocus?: boolean;
 	/** On the page itself (Home, a sheet's bar): ⌘J focuses it. */
 	inline?: boolean;
-	/** Home's box: Start and Create empty, with what it starts as in the set-up instead of a row of modes. */
+	/** Home's box: a project says Start, with Create empty beside it. */
 	plain?: boolean;
 	onescape?: () => void;
 	/** After something was started, in the mode it was started in. */
@@ -49,8 +49,8 @@ export function startComposer(get: () => StartComposerOptions): { props: Compone
 	});
 	$effect(() => draft().seedPinnedBranches());
 
-	/** Home's box while it starts a plain project; another mode or a spec brings back the row that says so. */
-	const plain = () => !!get().plain && draft().mode === "work" && !draft().specFirst;
+	/** Home's box while it starts a project. */
+	const plain = () => !!get().plain && draft().mode === "work";
 
 	async function send() {
 		const current = draft();
@@ -144,19 +144,13 @@ export function startComposer(get: () => StartComposerOptions): { props: Compone
 		get modes() {
 			return draft().modes;
 		},
-		get onmode() {
-			return plain() ? undefined : (mode: WorkMode) => (draft().mode = mode);
-		},
+		onmode: (mode: WorkMode) => (draft().mode = mode),
 		get startLabel() {
-			return plain() ? "Start" : undefined;
+			return plain() && !draft().specFirst ? "Start" : undefined;
 		},
 		get onempty() {
 			const empty = draft().createEmpty;
 			return plain() && empty ? () => void empty.call(draft()) : undefined;
-		},
-		get onsetup() {
-			const setup = draft().openSetup;
-			return plain() && setup ? () => setup.call(draft()) : undefined;
 		},
 		get note() {
 			return undefined;
@@ -164,9 +158,7 @@ export function startComposer(get: () => StartComposerOptions): { props: Compone
 		get specFirst() {
 			return draft().specFirst;
 		},
-		get onspecfirst() {
-			return plain() ? undefined : (on: boolean) => (draft().specFirst = on);
-		},
+		onspecfirst: (on: boolean) => (draft().specFirst = on),
 		get roundChip() {
 			const current = draft();
 			return current.mode === "refine" ? current.place?.refine?.chip() : undefined;

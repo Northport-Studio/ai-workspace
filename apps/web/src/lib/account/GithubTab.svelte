@@ -1,27 +1,9 @@
 <script lang="ts">
-	import { onMount } from "svelte";
-	import { goto } from "$app/navigation";
-	import { page } from "$app/state";
 	import { Banner, Button, SettingsHeading } from "@yard/shared/ui";
-	import { githubResultText, GithubState } from "#lib/state/github.svelte.ts";
-	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import GithubAccount from "#lib/repos/GithubAccount.svelte";
+	import { githubTab } from "./github-tab.svelte.ts";
 
-	const github = new GithubState();
-
-	onMount(() => {
-		void github.loadMe();
-		// GitHub sends the browser back here with `?github=connected|failed`.
-		const result = page.url.searchParams.get("github");
-		if (result) {
-			const message = githubResultText(result);
-			if (message) toasts.show(message.text, message.tone);
-			// Once said, the result leaves the address; the dialog stays on this tab.
-			const url = new URL(page.url.href);
-			url.searchParams.delete("github");
-			void goto(`${url.pathname}${url.search}${url.hash}`, { replace: true, reset: false });
-		}
-	});
+	const { github } = githubTab();
 </script>
 
 <div class="contents" data-account-section="github">

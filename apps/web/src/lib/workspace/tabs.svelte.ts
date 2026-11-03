@@ -3,6 +3,10 @@
  * for (a project, a doc, a canvas, a goal, a file, a page under More), with where it was left: its address, how far each
  * scrolling part was scrolled, the text selected and what was written in its composer and not sent. Going to an address
  * opens its tab or comes back to it; reopening a tab, or reloading, puts all of that back. Home has no tab.
+ *
+ * A tab opened by going somewhere is a preview: the next new place takes its spot, so passing through things leaves one
+ * tab. It stays once the person opens it again (a click on its row or tab while it is on screen, or a double click),
+ * writes in it or moves it.
  */
 import type { EntityRef } from "@yard/shared/entity";
 import type { IconName } from "@yard/shared/ui";
@@ -29,6 +33,8 @@ export interface OpenTab {
 	selection?: TabSelection;
 	/** Written in the page's composer and not sent. */
 	draft?: string;
+	/** Only passed through: the next new place takes its spot. */
+	preview?: boolean;
 }
 
 const MAX_TABS = 40;
@@ -85,6 +91,12 @@ export function readTabs(raw: string | null): { tabs: OpenTab[]; active: string 
 	}
 }
 
+/** The tab that pressing `target` opens: a link to an address under the workspace. */
+export function pressedTab(target: Element, base: string): string | null {
+	const href = target.closest("a")?.getAttribute("href");
+	return href?.startsWith(`${base}/`) ? (tabOf(href.slice(base.length))?.key ?? null) : null;
+}
+
 /** Where an element is under `root`, as child indexes: `2.0.1`. */
 function pathOf(node: Node, root: Node): string | null {
 	const parts: number[] = [];
@@ -113,6 +125,8 @@ export class OpenTabs {
 	/** Set while a tab is being put back, so what that does to the page is not taken for the person's own. */
 	#restoring = false;
 	#holdingSelection = false;
+	/** To stay as soon as it opens: pressed twice before its address came on screen, or just made. */
+	#keepOnOpen: string | null = null;
 
 	constructor(userId: string, workspaceId: string) {
 		this.#key = `yard:tabs:${userId}:${workspaceId}`;
@@ -158,9 +172,38 @@ export class OpenTabs {
 			return;
 		}
 		this.active = found.key;
+		const keep = this.#keepOnOpen === found.key;
+		if (keep) this.#keepOnOpen = null;
 		const known = this.tabs.some((tab) => tab.key === found.key);
-		this.tabs = known ? this.tabs.map((tab) => (tab.key === found.key ? { ...tab, href } : tab)) : [...this.tabs, { ...found, href }].slice(-MAX_TABS);
+		if (known) {
+			this.tabs = this.tabs.map((tab) => (tab.key === found.key ? { ...tab, href, ...(keep ? { preview: undefined } : {}) } : tab));
+		} else {
+			const opened: OpenTab = { ...found, href, ...(keep ? {} : { preview: true }) };
+			const preview = this.tabs.findIndex((tab) => tab.preview);
+			this.tabs = keep || preview < 0 ? [...this.tabs, opened].slice(-MAX_TABS) : this.tabs.map((tab, at) => (at === preview ? opened : tab));
+		}
 		this.#save();
+	}
+
+	/** The person means to keep this one: it stays, also when it is only about to open. */
+	keep(key: string | null): void {
+		if (!key) return;
+		const tab = this.tabs.find((other) => other.key === key);
+		if (!tab) this.#keepOnOpen = key;
+		else if (tab.preview) this.#patch(key, { preview: undefined });
+	}
+
+	/** Something was just made from the page on screen, and opens next: both stay. */
+	made(key: string): void {
+		this.keep(this.active);
+		this.keep(key);
+	}
+
+	/** A click anywhere: a row of the sidebar or a tab pressed while its tab is on screen, or pressed twice, keeps that tab. */
+	#press(event: MouseEvent, base: string): void {
+		if (event.metaKey || event.ctrlKey || event.shiftKey || !(event.target instanceof Element) || !event.target.closest("[data-tab-strip], [data-sidebar]")) return;
+		const key = pressedTab(event.target, base);
+		if (key && (key === this.active || event.detail > 1)) this.keep(key);
 	}
 
 	/** Names follow the thing: the host says what a tab is called now. */
@@ -189,14 +232,15 @@ export class OpenTabs {
 		const next = [...this.tabs];
 		next.splice(end, 0, ...next.splice(start, 1));
 		this.tabs = next;
+		this.keep(from);
 		this.#save();
 	}
 
 	/**
 	 * Follows the work area `root`: scrolling, selecting text and writing in a composer are kept on the tab on screen.
-	 * Returns what stops following it.
+	 * Writing there also keeps the tab, as does pressing its row or tab again. Returns what stops following it.
 	 */
-	follow(root: HTMLElement): () => void {
+	follow(root: HTMLElement, base: () => string): () => void {
 		const onScroll = (event: Event) => {
 			const target = event.target;
 			if (this.#restoring || !(target instanceof HTMLElement) || !root.contains(target)) return;
@@ -207,9 +251,11 @@ export class OpenTabs {
 		};
 		const onInput = (event: Event) => {
 			const target = event.target;
-			if (this.#restoring || !(target instanceof HTMLTextAreaElement) || !target.matches(COMPOSER)) return;
-			this.#patch(this.active, { draft: target.value || undefined });
+			if (this.#restoring || !(target instanceof HTMLElement)) return;
+			if (target instanceof HTMLTextAreaElement || target.isContentEditable) this.keep(this.active);
+			if (target instanceof HTMLTextAreaElement && target.matches(COMPOSER)) this.#patch(this.active, { draft: target.value || undefined });
 		};
+		const onPress = (event: MouseEvent) => this.#press(event, base());
 		// Sending empties the composer without an input event: what was sent must not come back as unsent text.
 		const syncDraft = () => {
 			const field = root.querySelector<HTMLTextAreaElement>(COMPOSER);
@@ -235,6 +281,7 @@ export class OpenTabs {
 		root.addEventListener("input", onInput, true);
 		root.addEventListener("click", afterPress, true);
 		root.addEventListener("keydown", afterPress, true);
+		document.addEventListener("click", onPress, true);
 		document.addEventListener("selectionchange", onSelection);
 		window.addEventListener("pagehide", onHide);
 		return () => {
@@ -242,6 +289,7 @@ export class OpenTabs {
 			root.removeEventListener("input", onInput, true);
 			root.removeEventListener("click", afterPress, true);
 			root.removeEventListener("keydown", afterPress, true);
+			document.removeEventListener("click", onPress, true);
 			document.removeEventListener("selectionchange", onSelection);
 			window.removeEventListener("pagehide", onHide);
 			this.flush();

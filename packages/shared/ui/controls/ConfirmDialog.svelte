@@ -14,13 +14,15 @@
 		tone?: "accent" | "danger";
 		/** The action is in flight: the confirm button spins and both buttons lock. */
 		busy?: boolean;
+		/** Nothing can be confirmed: the only button left is Close, and the body says why. */
+		informOnly?: boolean;
 		onconfirm: () => void;
 		oncancel: () => void;
 		/** Choices that go with the confirm (a method, a checkbox), under the body. */
 		children?: Snippet;
 	}
 
-	let { title, body, confirmLabel, tone = "accent", busy = false, onconfirm, oncancel, children }: Props = $props();
+	let { title, body, confirmLabel, tone = "accent", busy = false, informOnly = false, onconfirm, oncancel, children }: Props = $props();
 </script>
 
 <Modal width={460} label={title} onclose={() => !busy && oncancel()}>
@@ -30,7 +32,7 @@
 		{@render children?.()}
 	</div>
 	<DialogFooter>
-		<Button variant="secondary" size="md" disabled={busy} onclick={() => oncancel()}>Cancel</Button>
-		<Button variant={tone === "danger" ? "danger" : "primary"} size="md" loading={busy} onclick={() => onconfirm()}>{confirmLabel}</Button>
+		<Button variant="secondary" size="md" disabled={busy} onclick={() => oncancel()}>{informOnly ? "Close" : "Cancel"}</Button>
+		{#if !informOnly}<Button variant={tone === "danger" ? "danger" : "primary"} size="md" loading={busy} onclick={() => onconfirm()}>{confirmLabel}</Button>{/if}
 	</DialogFooter>
 </Modal>

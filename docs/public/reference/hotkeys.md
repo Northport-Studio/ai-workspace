@@ -36,6 +36,7 @@ and on the Files view. Inside a terminal or the code editor,
 | `↑` `↓`, then `Enter` | In the command palette: choose, and run what is chosen. `Esc` closes it. |
 | `⌘J` (Mac) or `Ctrl+J` | **New project**: start a draft above the page. |
 | `⇧⌘J` (Mac) or `Ctrl+Shift+J` | Minimise the chat to its button in the bottom bar, or open it again (a column beside the page on a window 1150px and wider, a panel over it below that). |
+| `G`, then `S` | Open the **Settings** menu in the top bar: press the keys one after the other. Not on a phone. |
 | `/` | In the sidebar's Resources list (or on a sheet): go to its filter field. |
 | `⌘.` (Mac) or `Ctrl+.` | On a doc: hide the chats column beside it, or show it again. The choice is kept in this browser. Not on a phone. |
 | `←` `→`, `Home` | On the edge of the sidebar's list or of a doc's chats column: resize it by 16 pixels; `Home` goes back to the default width. |

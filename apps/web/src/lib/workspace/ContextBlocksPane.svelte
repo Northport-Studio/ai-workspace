@@ -16,7 +16,7 @@
 	import { pickerHost } from "#lib/container/picker-host.ts";
 	import { BLOCK_KIND } from "#lib/container/project-page.ts";
 	import { blockIcon } from "#lib/library/library.svelte.ts";
-	import { placeName, tabName } from "#lib/state/sheets.svelte.ts";
+	import { placeName, tabName } from "#lib/format/sheets.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { intersects, WHOLE_THINGS, type ContextChoice, type WholeThing } from "./context-dialog.svelte.ts";
 	import type { WorkRef } from "@yard/shared/ui";

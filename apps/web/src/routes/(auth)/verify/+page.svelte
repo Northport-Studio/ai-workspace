@@ -4,7 +4,7 @@
 	import { page } from "$app/state";
 	import { Button, CodeInput } from "@yard/shared/ui";
 	import { auth } from "#lib/state/auth.svelte.ts";
-	import { safeNext } from "#lib/state/nav.ts";
+	import { safeNext } from "#lib/format/nav.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 
 	let code = $state("");

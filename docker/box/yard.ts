@@ -121,6 +121,10 @@ const USAGE = `yard — this Yard workspace, from inside its box
                                                  private address: people who can see the project open it signed in
                                                  to Yard (a dev server on 127.0.0.1 works too; hot reload included)
   yard preview <port>                            the private address of one port, to give to people in the chat
+  yard preview publish <port> [--public] [--label <name>] [--domain <domain>] [--until process|box|manual]
+                                                 only when a person asks: an address of its own on this box's runner, for the
+                                                 team (--public: for anyone), until the process ends; run again to change it
+  yard preview unpublish <port>                  takes that address away again
 
   yard context                                   what this project was given as context: each thing, its files here, what pulled it in
   yard context add <path>…                       link a file of the workspace home into this project, as the thing it is (a doc,
@@ -238,7 +242,7 @@ const flag = (name: string) => {
 	const i = own.indexOf(name);
 	return i > -1 ? own[i + 1] : undefined;
 };
-const VALUED = new Set(["--plan", "--doc", "--after", "--env", "--project", "--tail", "--limit", "--offset", "--note", "--for", "--details", "--area", "--title", "--instructions", "--repo", "--base", "--attach", "--file", "--sql", "--viz", "--value", "--x", "--y", "--source", "--sheet", "--goal", "--health", "--text", "--branch", "--tag", "--setup", "-o", "--sdk", "--agent", "--role", "--key", "--timeout"]);
+const VALUED = new Set(["--plan", "--doc", "--after", "--env", "--project", "--tail", "--limit", "--offset", "--note", "--for", "--details", "--area", "--title", "--instructions", "--repo", "--base", "--attach", "--file", "--sql", "--viz", "--value", "--x", "--y", "--source", "--sheet", "--goal", "--health", "--text", "--branch", "--tag", "--setup", "-o", "--sdk", "--agent", "--role", "--key", "--timeout", "--label", "--domain", "--until"]);
 /** Every value of a flag that may be given more than once (`--repo a --repo b`). */
 const flags = (name: string) => own.flatMap((a, i) => (a === name && own[i + 1] !== undefined ? [own[i + 1]] : []));
 const positional = own.filter((a, i) => !a.startsWith("--") && !VALUED.has(own[i - 1]));
@@ -1258,6 +1262,17 @@ const short = (shas: Record<string, string> | null | undefined) => Object.entrie
 
 if (group === "preview" || group === "previews") {
 	const scoped = project ? { project } : {};
+	if (command === "publish" || command === "unpublish") {
+		const target = Number.parseInt(positional[2] ?? "", 10);
+		if (!(target > 0 && target < 65536)) fail(`usage: yard preview ${command} <port>`);
+		if (command === "unpublish") done(await ask({ op: "previews.unpublish", ...scoped, port: target }), () => console.log(`Port ${target} is not published any more.`));
+		const until = flag("--until");
+		if (until && !["process", "box", "manual"].includes(until)) fail("usage: --until process|box|manual");
+		done(
+			await ask({ op: "previews.publish", ...scoped, port: target, ...(own.includes("--public") ? { visibility: "public" } : {}), ...(flag("--label") ? { label: flag("--label") } : {}), ...(flag("--domain") ? { domain: flag("--domain") } : {}), ...(until ? { until } : {}) }),
+			(d) => console.log(`${d.published.url} (${d.published.visibility === "public" ? "anyone can open it" : "people of this workspace, signed in"})`),
+		);
+	}
 	const port = command && command !== "list" ? Number.parseInt(command, 10) : null;
 	if (command && command !== "list" && !(port && port > 0 && port < 65536)) fail("usage: yard preview [<port>]");
 	done(await ask({ op: "previews.list", ...scoped }), (d) => {

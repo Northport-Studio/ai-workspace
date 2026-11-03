@@ -36,6 +36,14 @@ export function projectViewHref(base: string, slug: string, view: ProjectViewId 
 	return `${base}/c/${slug}${text ? `?${text}` : ""}`;
 }
 
+/** The address of what holds a project's merge: Plan, narrowed to its open must-haves (`criteriaNarrowed`). */
+export function projectCriteriaHref(base: string, slug: string): string {
+	return `${projectViewHref(base, slug, "plan")}&criteria=must-open`;
+}
+
+/** Whether an address asks for the Plan tab narrowed to what holds the merge. */
+export const criteriaNarrowed = (params: Pick<URLSearchParams, "get">): boolean => params.get("criteria") === "must-open";
+
 /** The project at its plan (`open`, the spec and plan are the Plan tab now), or at one of its sections (on the tab it lives on). */
 export function projectPageHref(base: string, slug: string, at: { open?: "spec" | "plan"; section?: ProjectSectionId } = {}): string {
 	const tab = at.section ? sectionTab(at.section) : at.open ? "plan" : null;

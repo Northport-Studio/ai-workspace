@@ -4,7 +4,7 @@
 	import { page } from "$app/state";
 	import { Button, CodeInput, Icon, TextField } from "@yard/shared/ui";
 	import { auth, type PrimaryFactor, type SecondFactor, type TwoFactorChallenge } from "#lib/state/auth.svelte.ts";
-	import { safeNext, withEmail, withNext } from "#lib/state/nav.ts";
+	import { safeNext, withEmail, withNext } from "#lib/format/nav.ts";
 	import { passkeysSupported } from "#lib/state/webauthn.ts";
 
 	/** The address an invite was sent to, when the sign-in came from one. */

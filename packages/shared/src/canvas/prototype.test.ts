@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { PrototypeComment, ROUND_COMMENTS } from "./model.ts";
+import { SendChatBody } from "../contract/agent.ts";
 import {
 	changeLogLines,
 	CHANGE_LOG_RULE,
@@ -10,6 +11,8 @@ import {
 	parseManifest,
 	pendingComments,
 	prototypeBrief,
+	PROTOTYPE_MESSAGE_MAX,
+	prototypeRefineComments,
 	prototypeRefineMessage,
 	prototypePrefsText,
 	prototypeRequestMessage,
@@ -191,6 +194,53 @@ describe("texts made from a prototype", () => {
 		expect(text).toContain('- Say how many assets, not "these items". (Alex)');
 		expect(text).toContain("Without a comment, to copy unchanged: The page today, Undo. Except: when a comment changes something these screens show too (the brand name, the navigation");
 		expect(text).toContain("make the same change on them, render them again");
+	});
+
+	test("a large prototype's refine message fits a chat message: the log and lists give way, the comments stay whole", () => {
+		const many = Array.from({ length: 59 }, (_, i) => ({ id: `screen-${i}`, name: `A long descriptive name of screen number ${i}`, page: `prototypes/x/round-9/screen-${i}.html`, image: "a.png", kept: i !== 58 }));
+		const ids = many.map((s) => s.id);
+		const changes = { changed: Array.from({ length: 40 }, (_, i) => ({ what: `Change ${i} `.repeat(20), why: `Reason ${i} `.repeat(20), screens: ids })), untouched: [{ what: "Sidebar" }] };
+		const comment = { id: "c1", screen: "screen-3", text: "Make the header calmer.", author: "Alex" };
+		const input = { title: "Big", dir: "prototypes/x", round: 9, screens: many, comments: [comment], changes };
+		const text = prototypeRefineMessage(input);
+		expect(text.length).toBeLessThanOrEqual(PROTOTYPE_MESSAGE_MAX);
+		expect(SendChatBody.safeParse({ text }).success).toBe(true);
+		expect(text).toContain("- Make the header calmer. (Alex)");
+		expect(text).toContain("round 9's `changes` in prototypes/x/prototype.json");
+		expect(text).toContain(CHANGE_LOG_RULE);
+		expect(text).toContain("Not kept, so left out of round 10");
+		expect(SendChatBody.safeParse({ text: "x".repeat(PROTOTYPE_MESSAGE_MAX) }).success).toBe(true);
+		expect(SendChatBody.safeParse({ text: "x".repeat(PROTOTYPE_MESSAGE_MAX + 1) }).success).toBe(false);
+	});
+
+	test("the screen lists shorten only when the pointer to the log is not enough; comments are never cut", () => {
+		const many = Array.from({ length: 400 }, (_, i) => ({ id: `s${i}`, name: `A very long descriptive name of screen number ${i} in this prototype`, page: "", image: "a.png", kept: i % 2 === 0 }));
+		const short = prototypeRefineMessage({ title: "Big", dir: "prototypes/x", round: 1, screens: many, comments: [{ id: "c1", screen: "s0", text: "Calmer.", author: "Alex" }] });
+		expect(short.length).toBeLessThanOrEqual(PROTOTYPE_MESSAGE_MAX);
+		expect(short).toContain("to copy unchanged: the 199 screens of this round");
+		expect(short).toContain("s1, s3, s5");
+	});
+
+	test("comments too long for the message go to a file, whole; the message names it and still fits", () => {
+		const many = Array.from({ length: 59 }, (_, i) => ({ id: `s${i}`, name: `Screen ${i}`, page: `p/s${i}.html`, image: "a.png", kept: i !== 58 }));
+		const words = "Long comment. ".repeat(280);
+		const comments = [...Array.from({ length: 6 }, (_, i) => ({ id: `c${i}`, screen: "s0", text: `${i} ${words}`, author: "Alex" })), { id: "r", screen: "s0", text: "On it.", replyTo: "c0", agent: true }, { id: "gone", screen: "s58", text: "Not sent." }];
+		const input = { title: "Big", dir: "prototypes/x", round: 1, screens: many, comments, overall: "Lighter overall." };
+		expect(prototypeRefineMessage(input).length).toBeGreaterThan(PROTOTYPE_MESSAGE_MAX);
+		const file = prototypeRefineComments(input);
+		for (const i of [0, 5]) expect(file).toContain(`- ${i} ${words.trim()} (Alex)`);
+		expect(file).toContain("Screen “Screen 0” (id s0, page p/s0.html):");
+		expect(file).toContain("  - Agent's reply: On it.");
+		expect(file).toContain("> Lighter overall.");
+		expect(file).not.toContain("Not sent.");
+		const text = prototypeRefineMessage({ ...input, commentsFile: ".yard/attachments/ab-comments.md", attachments: ["uploads/sketch.png"] });
+		expect(text.length).toBeLessThanOrEqual(PROTOTYPE_MESSAGE_MAX);
+		expect(text).toContain("they are in .yard/attachments/ab-comments.md: read all of that file");
+		expect(text).toContain("make round 2 in prototypes/x/round-2/ from 7 comments and an overall comment on round 1");
+		expect(text).toContain("uploads/sketch.png");
+		expect(text).not.toContain("Long comment.");
+		expect(text).not.toContain("Lighter overall.");
+		expect(text).toContain("Not kept, so left out of round 2");
 	});
 
 	test("a dragged area and selected words go in the refine message; a comment from before them is still read", () => {
