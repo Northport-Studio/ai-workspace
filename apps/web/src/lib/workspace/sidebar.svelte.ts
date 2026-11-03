@@ -27,7 +27,7 @@ import { newDoc } from "./new-doc.ts";
 import { agentOf, needsYouRows } from "./place-lists.ts";
 import { tabHref, type WorkspacePlace } from "./places.ts";
 import { ProjectBulk } from "./project-bulk.svelte.ts";
-import { nextStep, projectGroup, projectStatus, type ProjectGroup } from "./project-groups.ts";
+import { nextStep, projectGroup, projectStatus, SIDEBAR_SECTIONS } from "./project-groups.ts";
 import { recordVisit } from "./recent.svelte.ts";
 import { ResourceTree } from "./resource-tree.svelte.ts";
 import { Selection } from "./selection.svelte.ts";
@@ -40,12 +40,6 @@ const UNDRAGGABLE: ReadonlySet<string> = new Set(["view"]);
 /** What a row of these kinds stands for takes nothing dropped on it. */
 const NO_DROP: ReadonlySet<string> = new Set(["chat", "monitor", "app", "insight", "view", "file"]);
 const NEEDS_INPUT = { label: "Needs input", tone: "warn" } as const;
-const GROUPS: { id: NavKindSection["id"]; group: ProjectGroup; label: string }[] = [
-	{ id: "needs_you", group: "needs_you", label: "Needs you" },
-	{ id: "working", group: "running", label: "Working" },
-	{ id: "ready", group: "review", label: "Ready" },
-	{ id: "drafts", group: "drafts", label: "Drafts" },
-];
 
 /** The second line of a project's row: where it works, and where it stands. */
 export function projectLine(container: ContainerDto): string {
@@ -311,7 +305,7 @@ export class SidebarState {
 		const sections: NavKindSection[] = [];
 		const pinned = this.#pinnedRows.filter((row) => row.kind === "project");
 		const pins: NavKindSection[] = pinned.length && !this.tree.isHidden("pinned") ? [{ id: "pinned", label: "Pinned", items: pinned, folded: this.tree.folded("pinned") }] : [];
-		for (const { id, group, label } of GROUPS) {
+		for (const { id, group, label } of SIDEBAR_SECTIONS) {
 			const items = current.filter((entry) => projectGroup(entry.container) === group).map((entry) => entry.row);
 			const extra = id === "needs_you" ? this.#waiting : [];
 			if (items.length || extra.length) sections.push({ id, label, items: [...items, ...extra], folded: this.tree.folded(id) });

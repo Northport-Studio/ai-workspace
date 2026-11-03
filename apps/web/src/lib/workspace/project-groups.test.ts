@@ -1,7 +1,7 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import type { ContainerDto } from "#lib/state/containers.svelte.ts";
-import { GroupOrder, groupProjects, nextProject, nextStep, projectGroup } from "./project-groups.ts";
+import { GroupOrder, groupProjects, nextProject, nextStep, projectGroup, SIDEBAR_SECTIONS } from "./project-groups.ts";
 
 type Row = Pick<ContainerDto, "id" | "status" | "agentState" | "flow" | "criteria" | "updatedAt">;
 
@@ -73,5 +73,12 @@ describe("a project waiting for an answer", () => {
 		expect(projectGroup(asked)).toBe("needs_you");
 		expect(nextStep(asked)).toBe("Answer the agent");
 		expect(projectGroup(row("idle", "done", "idle", "2026-01-01"))).toBe("review");
+	});
+});
+
+describe("SIDEBAR_SECTIONS", () => {
+	test("lists Needs you, then Drafts above Working and Ready", () => {
+		expect(SIDEBAR_SECTIONS.map((s) => s.id)).toEqual(["needs_you", "drafts", "working", "ready"]);
+		expect(SIDEBAR_SECTIONS.map((s) => s.group)).toEqual(["needs_you", "drafts", "running", "review"]);
 	});
 });

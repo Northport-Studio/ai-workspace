@@ -21,12 +21,12 @@ export function projectDetail(container: ContainerDto, now = Date.now()): string
 	return projectStatus(container).label;
 }
 
-/** Work's sections, in the order the prototype shows them; empty ones are left out, except Drafts which folds. */
+/** Work's sections, in the sidebar's order (Drafts right under Needs you); empty ones are left out. */
 const WORK: { id: NavKindSection["id"]; group: ProjectGroup; label: string; dot?: StatusTone }[] = [
 	{ id: "needs_you", group: "needs_you", label: "Needs you" },
+	{ id: "drafts", group: "drafts", label: "Drafts" },
 	{ id: "working", group: "running", label: "Working", dot: "info" },
 	{ id: "ready", group: "review", label: "Ready to merge" },
-	{ id: "drafts", group: "drafts", label: "Drafts" },
 ];
 
 /**

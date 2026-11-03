@@ -136,6 +136,8 @@ describe("the sidebar", () => {
 			const order = await list.locator("[data-nav-kind-section]").evaluateAll((els) => els.map((el) => el.getAttribute("data-nav-kind-section")));
 			expect(order.slice(0, 2)).toEqual(["needs_you", "pinned"]);
 			expect(order.indexOf("working")).toBeGreaterThan(1);
+			// Drafts come right under what needs you and Pinned, above Working and Ready.
+			if (order.includes("drafts")) for (const later of ["working", "ready"]) if (order.includes(later)) expect(order.indexOf("drafts")).toBeLessThan(order.indexOf(later));
 
 			// The filter menu: Mine, Closed projects, Customize.
 			await list.locator("[data-projects-filter] button").click();
