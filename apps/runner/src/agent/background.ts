@@ -3,6 +3,7 @@ import type { BackgroundProcess, BoxPort } from "@yard/shared/contract";
 import { withoutYardRun } from "@yard/shared/tests";
 import type { BoxDriver, BoxMember, BoxSpec } from "../box/driver.ts";
 import { asMember, runInBox } from "../box/driver.ts";
+import { type KillRecord, recordKill } from "../box/kills.ts";
 import { listBoxPorts } from "../box/port-proxy.ts";
 import { log } from "../log.ts";
 
@@ -96,7 +97,20 @@ export async function listTurnProcesses(driver: BoxDriver, spec: BoxSpec, turnId
  */
 export function roots(processes: TaggedProcess[]): TaggedProcess[] {
 	const pids = new Set(processes.map((p) => `${p.turn}:${p.pid}`));
-	return processes.filter((p) => !pids.has(`${p.turn}:${p.ppid}`));
+	const top = processes.filter((p) => !pids.has(`${p.turn}:${p.ppid}`));
+	// A check's `yard run` runs its command under a supervisor of its own (`--supervise`), outside its caller's tree, and
+	// only follows it (`--follower <pid>`): the check is the supervisor, and what stops it. The follower, and the shells
+	// above it, are not listed again.
+	const followers = new Set(processes.flatMap((p) => {
+		const m = / run --supervise \S+ (?:.* )?--follower (\d+)(?: |$)/.exec(p.args);
+		return m ? [`${p.turn}:${m[1]}`] : [];
+	}));
+	if (!followers.size) return top;
+	const hidden = new Set<string>();
+	for (const key of followers) {
+		for (let p = processes.find((q) => `${q.turn}:${q.pid}` === key); p; p = processes.find((q) => q.turn === p!.turn && q.pid === p!.ppid)) hidden.add(`${p.turn}:${p.pid}`);
+	}
+	return top.filter((p) => !hidden.has(`${p.turn}:${p.pid}`));
 }
 
 /** A tagged process as the API and the chat see it. A command run through `yard run` reads as the command itself. */
@@ -124,8 +138,8 @@ export const withPorts = (processes: BackgroundProcess[], ports: BoxPort[]): Bac
  * The checks a turn started through `yard run` (`docker/box/yard.ts`), with everything below them: work meant to outlive
  * the turn when it is cut off rather than stopped by a person (`TurnRunner.runSession`, `Runner.stopLeftovers`).
  */
-export function yardRunWork(processes: TaggedProcess[], turnId: string): TaggedProcess[] {
-	const own = processes.filter((p) => p.turn === turnId);
+export function yardRunWork(processes: TaggedProcess[], turnId: string | null): TaggedProcess[] {
+	const own = turnId === null ? processes : processes.filter((p) => p.turn === turnId);
 	return withDescendants(own, own.filter((p) => withoutYardRun(p.args) !== p.args).map((p) => p.pid));
 }
 
@@ -166,16 +180,42 @@ async function signal(driver: BoxDriver, spec: BoxSpec, sig: "TERM" | "KILL", pr
 	await Promise.all([...byUid].map(([as, group]) => signalAs(driver, who.find((w) => (w.as ?? "") === as)?.spec ?? asMember(spec, null), sig, targets(group))));
 }
 
+/** Shells (`bash -c …`, `sh -c …`) whose command is among the work: signalled after it, so their hook can say why it ended. */
+const SHELL = /^(?:\S*\/)?(?:ba|da|z)?sh(?:\s|$)/;
+/** How long the commands get to end before their shells are signalled too. */
+const SHELL_LAG_MS = 1_000;
+
+/** Why work is stopped, written to the box's kill ledger before any signal (`box/kills.ts`). */
+export type StopWhy = Pick<KillRecord, "reason" | "by"> & { turnId?: string | null };
+
 /**
  * Stops processes of the box (and the tagged processes below them): SIGTERM to each one's group, or to the pid when
  * the group is not theirs alone, then SIGKILL to whatever is still alive after `graceMs`. Only processes that carry
  * this box's tags are touched. Returns the processes that were asked to stop.
+ *
+ * `why` goes to the box's kill ledger first. The commands go before the shells that run them: a shell ended by a
+ * signal says nothing, while one whose command ended reads the ledger and names the cause in the command's output
+ * ("was stopped by Yard: …").
  */
-export async function stopProcesses(driver: BoxDriver, spec: BoxSpec, pids: number[], graceMs = 5_000): Promise<TaggedProcess[]> {
+export async function stopProcesses(driver: BoxDriver, spec: BoxSpec, pids: number[], graceMs = 5_000, why: StopWhy = { reason: "leftovers_stopped", by: "Yard" }): Promise<TaggedProcess[]> {
 	if (!pids.length) return [];
 	const all = await listTaggedProcesses(driver, spec);
 	const targets = withDescendants(all, pids.filter((pid) => all.some((p) => p.pid === pid)));
 	if (!targets.length) return [];
+	recordKill(spec, { reason: why.reason, by: why.by, turnId: why.turnId ?? (new Set(targets.map((t) => t.turn)).size === 1 ? targets[0]!.turn : null), pids: targets.map((t) => t.pid), box: false });
+	const isShell = (t: TaggedProcess) => SHELL.test(t.args) && targets.some((c) => c.ppid === t.pid);
+	const work = targets.filter((t) => !isShell(t));
+	const shells = targets.filter(isShell);
+	if (shells.length && work.length) {
+		// Each command by itself (not its group, which a shell leads as often as not), then a moment for it to end.
+		await signal(driver, spec, "TERM", work, (group) => group.map((t) => String(t.pid)));
+		const lag = Date.now() + Math.min(SHELL_LAG_MS, graceMs);
+		while (Date.now() < lag) {
+			await new Promise((r) => setTimeout(r, Math.min(100, graceMs)));
+			const now = await listTaggedProcesses(driver, spec);
+			if (!work.some((t) => now.some((p) => p.pid === t.pid && p.turn === t.turn && p.startedAt === t.startedAt))) break;
+		}
+	}
 	await signal(driver, spec, "TERM", targets, signalTargets);
 	const deadline = Date.now() + graceMs;
 	let alive = targets;

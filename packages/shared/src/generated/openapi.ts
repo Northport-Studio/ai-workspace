@@ -64086,6 +64086,7 @@ export interface components {
             state: components["schemas"]["TestRunState"];
             endedAt: string | null;
             exitCode: number | null;
+            cause?: string | null;
             base?: components["schemas"]["TestRunBase"];
         };
         TestRunFailure: {
@@ -64093,7 +64094,7 @@ export interface components {
             name: string;
         };
         /** @enum {string} */
-        TestRunState: "running" | "passed" | "failed" | "stopped" | "timed_out" | "oom";
+        TestRunState: "running" | "passed" | "failed" | "stopped" | "timed_out" | "oom" | "killed";
         TestRunBase: {
             branch: string;
             sha: string;

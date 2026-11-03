@@ -5,6 +5,7 @@ import { USER_HOME_DIR } from "../fs/layout.ts";
 import { ensureDir } from "../fs/ops.ts";
 import { safeRead, safeWrite } from "../fs/safe.ts";
 import { type BoxDriver, type BoxMember, type BoxMemory, type BoxSpec, type ExecHandle, type ExecOptions, memberGitEnv, withSharedUmask } from "./driver.ts";
+import { KILLS_DIR } from "./kills.ts";
 import { OOM_DIR, parseCgroupMemory } from "./oom.ts";
 
 /**
@@ -91,6 +92,8 @@ export class ProcessDriver implements BoxDriver {
 			mkdirSync(join(spec.runDir, FAKE_CGROUP_DIR), { recursive: true });
 			writeFileSync(join(spec.runDir, FAKE_CGROUP_DIR, "memory.events"), "oom 0\noom_kill 0\n");
 			writeFileSync(join(spec.runDir, FAKE_CGROUP_DIR, "memory.peak"), `${FAKE_LIMIT - 4096}\n`);
+			writeFileSync(join(spec.runDir, FAKE_CGROUP_DIR, "pids.events"), "max 0\n");
+			writeFileSync(join(spec.runDir, FAKE_CGROUP_DIR, "pids.max"), "8192\n");
 		}
 		// A box that starts gets its workspace's limit, as `docker run` gives it.
 		if (this.fakeMemory && !this.live.has(spec.id)) writeFileSync(join(spec.runDir, FAKE_CGROUP_DIR, "memory.max"), `${spec.limits.memory ? Number.parseInt(spec.limits.memory, 10) * 1024 * 1024 : FAKE_LIMIT}\n`);
@@ -165,6 +168,6 @@ export class ProcessDriver implements BoxDriver {
 	/** With `fakeMemory`, bash commands carry the hook a real box has, pointed at the stand-in cgroup. */
 	private oomEnv(spec: BoxSpec): Record<string, string> {
 		if (!this.fakeMemory) return {};
-		return { BASH_ENV: join(this.toolsDir, "yard-oom.sh"), YARD_OOM_CGROUP: join(spec.runDir, FAKE_CGROUP_DIR), YARD_OOM_RECORDS: join(spec.runDir, OOM_DIR) };
+		return { BASH_ENV: join(this.toolsDir, "yard-oom.sh"), YARD_OOM_CGROUP: join(spec.runDir, FAKE_CGROUP_DIR), YARD_OOM_RECORDS: join(spec.runDir, OOM_DIR), YARD_KILLS: join(spec.runDir, KILLS_DIR) };
 	}
 }

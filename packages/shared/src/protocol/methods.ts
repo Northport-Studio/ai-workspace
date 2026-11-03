@@ -996,6 +996,11 @@ export const runnerEvents = {
 	 * is the bash command it happened in, when the box's hook recorded one; `turnId` the turn running in that box then.
 	 */
 	"box.oom": z.object({ workspaceId: z.string(), container: z.string().nullable(), at: z.string(), command: z.string().max(400).nullable(), limitBytes: z.number().nullable(), peakBytes: z.number().nullable(), turnId: z.string().nullable() }),
+	/**
+	 * A box's container ended without the runner stopping it (the host's OOM killer, the Docker daemon, a `docker kill` on
+	 * the machine): everything in it ended. `oomKilled` is Docker's `State.OOMKilled`; `turnId` the turn running there.
+	 */
+	"box.exited": z.object({ workspaceId: z.string(), container: z.string().nullable(), at: z.string(), exitCode: z.number().int().nullable(), oomKilled: z.boolean().nullable(), turnId: z.string().nullable() }),
 	/** A step of a `monitor.run` call finished (live progress; the call's result is what counts). */
 	"monitor.step": z.object({ workspaceId: z.string(), runId: z.string(), step: StepResult }),
 	/** An update waits for the runner to be idle, or no longer does (0.30.0+). Sent when it changes and, while one waits, on every connection. */

@@ -34,8 +34,11 @@ export const TestRunBase = z
 	.meta({ id: "TestRunBase" });
 export type TestRunBase = z.infer<typeof TestRunBase>;
 
-/** `passed` and `failed` say how the command exited; `oom`: the kernel ended it at the box's memory limit. */
-export const TestRunState = z.enum(["running", "passed", "failed", "stopped", "timed_out", "oom"]).meta({ id: "TestRunState" });
+/**
+ * `passed` and `failed` say how the command exited; `oom`: the kernel ended it at the box's memory limit (the box's
+ * memory-kill count rose); `killed`: a SIGKILL that was not for memory (`cause` says what it was, when known).
+ */
+export const TestRunState = z.enum(["running", "passed", "failed", "stopped", "timed_out", "oom", "killed"]).meta({ id: "TestRunState" });
 export type TestRunState = z.infer<typeof TestRunState>;
 
 export const TestRun = z
@@ -87,6 +90,8 @@ export const TestRun = z
 		state: TestRunState,
 		endedAt: z.string().nullable(),
 		exitCode: z.number().int().nullable(),
+		/** What ended a run a signal ended ("stopped by Yard: …", the box's task limit), as `yard run` read it in the box. */
+		cause: z.string().max(400).nullable().optional(),
 		/** The same command on the base branch, once someone asked (`yard tests base`). */
 		base: TestRunBase.optional(),
 	})

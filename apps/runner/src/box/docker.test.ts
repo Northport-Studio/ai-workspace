@@ -596,10 +596,12 @@ describe("memory kills are named in the command's own output (yard-oom.sh)", () 
 		expect(run(`eval "$KILL"; exit 137`, { limit: "max", peak: "5000000000" }).stderr).toContain("the machine ran out of memory (peak 4.7 GB)");
 	});
 
-	test.skipIf(!Bun.which("bash"))("exit 137 without a memory kill, or a kill in a shell the command started, says nothing more", () => {
+	test.skipIf(!Bun.which("bash"))("exit 137 without a memory kill is not called one; a kill in a shell the command started is named once", () => {
 		const killed = run("sleep 30 & kill -9 $!; wait $!");
 		expect(killed.code).toBe(137);
-		expect(killed.stderr).not.toContain("yard:");
+		// A SIGKILL from inside the box: said as that (`kills.test.ts`), never as memory, and nothing for the runner.
+		expect(killed.stderr).toContain("was killed by a signal from inside the box (not memory, not Yard)");
+		expect(killed.stderr).not.toContain("memory limit");
 		expect(killed.records).toEqual([]);
 		// Only the outermost shell watches: a nested bash names nothing of its own, its parent names the whole command.
 		const nested = run(`bash -c 'eval "$KILL"; exit 137'`);
@@ -617,8 +619,9 @@ describe("memory kills are named in the command's own output (yard-oom.sh)", () 
 	});
 
 	test.skipIf(!Bun.which("docker") || !image)("in a real box, exit 137 from kill -9 prints no memory line", () => {
-		const res = inBox("sleep 30 & kill -9 $!; wait");
-		expect(res.stderr.toString()).not.toContain("yard:");
+		const res = inBox("sleep 30 & kill -9 $!; wait $!");
+		expect(res.stderr.toString()).not.toContain("memory limit");
+		expect(res.stderr.toString()).toContain("not memory, not Yard");
 	});
 });
 

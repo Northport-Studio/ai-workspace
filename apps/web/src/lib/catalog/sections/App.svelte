@@ -296,6 +296,7 @@
 		testEnded("test:3", "bun run e2e", "stopped", { passed: 42 }),
 		testEnded("test:4", "bun run e2e", "timed_out", { passed: 97 }),
 		testEnded("test:5", "bun run e2e", "oom", { passed: 61, exitCode: 137 }),
+		testEnded("test:6", "bun run e2e", "killed", { passed: 61, exitCode: 137, cause: "killed by a signal from inside the box (not memory, not Yard)" }),
 	];
 	let subagentOpened = $state("None");
 	let subagentStepsOpen = $state(true);

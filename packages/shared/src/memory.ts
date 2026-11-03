@@ -26,3 +26,9 @@ export function memoryKillText(kill: { command: string | null; limitBytes: numbe
 	const code = (text: string) => (text.includes("`") ? `\`\` ${text} \`\`` : `\`${text}\``);
 	return `${kill.command ? code(kill.command) : "A process in the box"} was killed: ${memoryCause(kill)}.`;
 }
+
+/** What the chat says when a box's container ended without the runner stopping it (`box.exited`). */
+export function boxExitedText(p: { exitCode: number | null; oomKilled: boolean | null }): string {
+	const why = p.oomKilled ? "the machine ran out of memory and the kernel ended it" : p.exitCode === 137 ? "its main process was killed (SIGKILL), not by Yard" : p.exitCode !== null ? `Docker reports exit code ${p.exitCode}, not a stop by Yard` : "not a stop by Yard";
+	return `The box stopped unexpectedly: ${why}. Everything running in it ended; Yard starts it again when it is next needed.`;
+}

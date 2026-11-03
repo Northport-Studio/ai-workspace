@@ -84,6 +84,7 @@ below (the number in brackets is how those checks refer to it).
 ### Runner drops during heavy work, the rest
 
 - Turns were cut off ("the runner lost its connection") while agents ran `svelte-check`, `bun run build:web` and Playwright journeys in their box. Since 0.37.2 each drop says why (`runner_link_closed` on the API, `runner_previous_exit` and `event_loop_stalled` on the runner, a chat line that names the cause), pongs no longer wait on stats or on reading a check's log, a `yard run` is no longer declared dead on one unreadable heartbeat, and the runner is the kernel's last pick when the machine runs out of memory. Still open: confirm the cause on a production runner from those logs once it happens again, and fix what they name; boxes made before 0.37.2 get `--oom-score-adj 500` only when they are made again.
+- Long checks ended with exit 137 and no `yard:` line (feedback fbe_r1xvv3gfv6h): since 0.48.1 every kill says its cause (memory, the box's task limit, a stop by Yard with the reason from the kill ledger `/run/yard/kills`, or a signal from inside the box), a box container that ends by itself is reported (`box.exited`), `yard run` checks outlive the shell that started them and are never stopped as leftovers, and the idle sweeper and load pausing skip a box with a live check. Still open: read the new `yard:` lines and `box_exited` logs on production runners to learn which cause hit the reported project. 
 
 ### Handling blocks on the canvas
 
