@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { failureLine, isTestCommand, OutputProgressReader, ProgressFileReader, stalledText, testRunBaseText, testRunCount, testRunLabel, testRunLine, testRunPercent, testRunResult, testRunsCaption, withoutYardRun, type ProgressSnapshot, type TestRunLike } from "./index.ts";
+import { failureLine, isTestCommand, OutputProgressReader, ProgressFileReader, stalledText, testRunBaseText, testRunCount, testRunLabel, testRunLine, testRunPercent, testRunResult, testRunsCaption, testRunStateWord, withoutYardRun, type ProgressSnapshot, type TestRunLike } from "./index.ts";
 
 /** Captured from the real tools; how each was made is in `__fixtures__/README.md`. `.cut.txt` is the same run cut off part way. */
 const fixture = (name: string) => readFileSync(join(import.meta.dir, "__fixtures__", "progress", name), "utf8");
@@ -222,6 +222,11 @@ describe("the wording", () => {
 		expect(testRunResult(run({ ...ended, state: "stopped" }))).toBe("Stopped after 14 min, 42 of 118 done, 2 failed");
 		expect(testRunResult(run({ ...ended, state: "timed_out", failed: 0, passed: 42 }))).toBe("Timed out after 14 min, 42 of 118 done");
 		expect(testRunResult(run({ ...ended, state: "oom", failed: 0, passed: 42, total: null }))).toBe("Killed for memory after 14 min, 42 done");
+		// A SIGKILL that was not memory says what it was, when `yard run` could tell; a stop by Yard says why.
+		expect(testRunResult(run({ ...ended, state: "killed", failed: 0, passed: 42, total: null, cause: "killed by a signal from inside the box (not memory, not Yard)" }))).toBe("Killed after 14 min, 42 done: killed by a signal from inside the box (not memory, not Yard)");
+		expect(testRunResult(run({ ...ended, state: "killed", failed: 0, passed: 42, total: null }))).toBe("Killed after 14 min, 42 done");
+		expect(testRunResult(run({ ...ended, state: "stopped", failed: 0, passed: 42, total: null, cause: "stopped by Yard: the box was stopped after a while with no activity" }))).toBe("Stopped after 14 min, 42 done: stopped by Yard: the box was stopped after a while with no activity");
+		expect(testRunStateWord({ state: "killed", failed: 0 })).toBe("Killed");
 		expect(testRunResult(run({ ...ended, state: "failed", source: "activity", exitCode: 2 }))).toBe("Failed after 14 min (exit code 2)");
 		expect(testRunResult(run({ ...ended, state: "passed", source: "activity" }))).toBe("Ended without an error after 14 min");
 	});
