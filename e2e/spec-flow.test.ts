@@ -1011,6 +1011,15 @@ describe("the other ways a project can go", () => {
 				// It knows of the pull request once the project's pull requests have loaded, which can be after it shows.
 				await until("the card names the draft", () => card.locator("[data-open-criteria-note]").innerText(), (t) => t.includes("Its pull request is a draft until then; Yard marks it ready for review."));
 
+				// The bar's one button is Review criteria, not Close project: Plan, showing only the open one.
+				await alex.locator("[data-next-action='criteria'][data-primary] button").click();
+				await until("Plan, narrowed", () => alex.url(), (url) => url.includes("tab=plan") && url.includes("criteria=must-open"));
+				await alex.locator("[data-plan-tab] [data-criterion='open']").waitFor(T);
+				expect(await alex.locator("[data-plan-tab] [data-criterion]").count()).toBe(1);
+				// The card's link leads to the same place, and its two ways on are still there.
+				await openNextStep(alex);
+				await card.locator("[data-open-criteria-review]").waitFor(T);
+
 				// Accept as is: the section goes and GitHub is told the draft is ready for review.
 				await card.getByRole("button", { name: "Accept as is" }).click();
 				await until("GitHub marks it ready", () => github.readied.includes(pull.number), (ready) => ready, 20_000);

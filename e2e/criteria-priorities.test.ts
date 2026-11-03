@@ -82,6 +82,20 @@ describe("criteria with areas, priorities and tags", () => {
 			await until("the status says must-haves", () => alex.locator("[data-project-header] [data-status-pill]").first().innerText(), (t) => t === "2 must-haves open", 20_000);
 			await keepShot(alex, "criteria-overview");
 
+			// The address "Review criteria" leads to: only what holds the merge, and the tab counts it. Filters can be cleared.
+			await gotoProject(e2e, alex, made.slug, "?tab=plan&criteria=must-open");
+			await plan().locator("[data-plan-must-note]").filter({ hasText: "These hold up the merge." }).waitFor({ timeout: 15_000 });
+			expect(await plan().locator("[data-criterion]").count()).toBe(2);
+			expect(await plan().locator("[data-criterion-priority-row='must']").count()).toBe(2);
+			expect(await alex.locator("[data-project-tabs]").getByRole("tab", { name: /Plan/ }).innerText()).toContain("2");
+			await keepShot(alex, "criteria-holding");
+			await plan().locator("[data-plan-priority]").getByRole("tab", { name: /All/ }).click();
+			await plan().locator("[data-plan-filter]").getByRole("tab", { name: "Everything" }).click();
+			expect(await plan().locator("[data-plan-must-note]").count()).toBe(0);
+			expect(await plan().locator("[data-criterion]").count()).toBe(10);
+			await alex.reload({ waitUntil: "domcontentloaded" });
+			await plan().locator("[data-plan-must-note]").waitFor({ timeout: 15_000 });
+
 			// The Plan tab: grouped by area, each group with its count, folding.
 			await gotoProject(e2e, alex, made.slug, "?tab=plan");
 			await plan().locator("[data-criteria-group='area:Behaviour']").waitFor({ timeout: 15_000 });

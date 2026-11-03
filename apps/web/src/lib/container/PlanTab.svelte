@@ -31,14 +31,14 @@
 		canEdit: boolean;
 		busy: boolean;
 		/** Set when the address asks for what holds the merge; a new value narrows the lists to it again. */
-		narrowed?: number | null;
+		narrowAsk?: number | null;
 		onanswer: () => void;
 		/** Resolves to whether it was skipped. */
 		onskip: (text: string, reason: string) => Promise<boolean>;
 		onrestore: (text: string) => void;
 	}
 
-	let { container, criteria, outline, columns, phone, canEdit, busy, narrowed = null, onanswer, onskip, onrestore }: Props = $props();
+	let { container, criteria, outline, columns, phone, canEdit, busy, narrowAsk = null, onanswer, onskip, onrestore }: Props = $props();
 
 	type Filter = "all" | "open" | "needs" | "done";
 	let filter = $state<Filter>("all");
@@ -96,7 +96,7 @@
 	}
 	// Arriving from "Review criteria": the open must-haves (every open criterion, in a spec that does not rank them).
 	$effect(() => {
-		if (narrowed === null) return;
+		if (narrowAsk === null) return;
 		filter = "open";
 		priority = summary.ranked ? "must" : "all";
 		tags = [];

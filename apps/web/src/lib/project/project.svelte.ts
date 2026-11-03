@@ -225,7 +225,7 @@ export class ProjectPage {
 		if (this.narrow) this.pane = "work";
 		this.big = false;
 		this.#criteriaAsked++;
-		void goto(projectCriteriaHref(this.base, this.slug), { noScroll: true });
+		void goto(projectCriteriaHref(this.base, this.slug), { reset: false, noScroll: true } as never);
 	};
 	/** The Changes tab on a worktree, when one is meant. */
 	async showGit(repo?: string) {
