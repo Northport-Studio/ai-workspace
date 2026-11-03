@@ -63,7 +63,7 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 		return { scope, runnerId, root: rootOf(scope.workspace.id, query) };
 	}
 
-	/** A path of the workspace root inside a restricted tab's folder needs that tab (`requireSheetPath`). */
+	/** A path of the workspace root inside a tab's folder needs that tab to be this workspace's (`requireSheetPath`). */
 	const sheetPath = (scope: Awaited<ReturnType<typeof open>>["scope"], query: { scope: string }, path: string, need: "view" | "edit") =>
 		query.scope === "workspace" ? requireSheetPath(deps.db, scope.auth.user.id, scope.workspace.id, path, need, scope.auth.apiKey) : Promise.resolve();
 	/** A listing of the workspace root without the folders of tabs this person may not open. */
@@ -249,9 +249,10 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 	 * A token to read the remote with: the caller's own GitHub connection, else the installation's. None at all is
 	 * not an error here: a public repository (and a test remote) is fetched without one.
 	 */
-	const readAuth = async (userId: string, orgId: string, fullName: string) => {
+	const readAuth = async (userId: string, orgId: string, fullName: string, url: string) => {
 		const token = (await githubUsers.token(userId).catch(() => null)) ?? (await repos.readToken(orgId, userId, fullName).catch(() => null));
-		return token ? { auth: { token } } : {};
+		// The fetch goes to the URL Yard stores, never to `origin`, which the box can point anywhere (`fetchArgs`).
+		return token ? { auth: { token, url } } : {};
 	};
 
 	/** The worktree with its base, for the actions that move it. */
@@ -259,7 +260,7 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 		const opened = await worktree(c, ws, query, need, readOnlyOk);
 		const base = await baseOf(opened.scope.workspace.id, query);
 		if (!base) throw new RequestError(404, "worktree_not_found", "This project has no such worktree.");
-		return { ...opened, base, auth: await readAuth(opened.scope.auth.user.id, opened.scope.workspace.orgId, opened.repoRow.fullName) };
+		return { ...opened, base, auth: await readAuth(opened.scope.auth.user.id, opened.scope.workspace.orgId, opened.repoRow.fullName, opened.repoRow.cloneUrl) };
 	}
 
 	v1.openapi(fetchRoute, async (c) => {

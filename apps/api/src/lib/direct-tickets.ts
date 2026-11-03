@@ -120,7 +120,7 @@ export class DirectTickets {
 		const access = await workspaceAccess(db, claimed.userId, claimed.workspaceId);
 		if (!access || access.workspace.runnerId !== runnerId) throw new RequestError(403, "ticket_refused", "This person no longer has access to that workspace here.");
 		if (claimed.purpose === "terminal" && !canEditWorkspace(access.role)) throw new RequestError(403, "ticket_refused", "Viewers do not get a terminal.");
-		// A file of the workspace root (the runner names it) in a restricted tab's folder needs that tab, as through the API.
+		// A file of the workspace root (the runner names it) in a tab's folder needs that tab to be this workspace's, as through the API.
 		if (claimed.purpose === "file" && path !== undefined) {
 			await requireSheetPath(db, claimed.userId, claimed.workspaceId, path, "view").catch(() => {
 				throw new RequestError(403, "ticket_refused", "This person may not open that file.");

@@ -119,6 +119,8 @@ beforeAll(async () => {
 	box = runner.test.runner.boxes.spec(runner.test.runner.account(wsId), project.slug);
 	releases.push(runner.test.runner.boxCli.hold(box));
 	mkdirSync(join(box.runDir, "cli"), { recursive: true });
+	// A terminal's session holds only while the terminal it names is open.
+	stack.api.deps.terminals.add({ id: "trm_test", workspaceId: wsId, container: project.slug, runnerId: "", title: "test", userId: alex.id, shared: false });
 	session = stack.api.deps.boxSessions.issue({ userId: alex.id, workspaceId: wsId, container: project.slug, kind: "terminal", ref: "trm_test", ttlMs: 30 * 60_000 });
 
 	const links = stack.api.deps.links;

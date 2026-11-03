@@ -1,5 +1,5 @@
 <script lang="ts">
-	/* The workspace's Uploads (`<base>/uploads`, `?sheet=<id>` for those of a restricted document of docs): the document is opened as on its doc page. */
+	/* The workspace's Uploads (`<base>/uploads`, `?sheet=<id>` for those of a document of docs kept apart): the document is opened as on its doc page. */
 	import { untrack } from "svelte";
 	import { page } from "$app/state";
 	import { Spinner } from "@yard/shared/ui";
@@ -13,7 +13,7 @@
 
 	const session = useSession();
 	const base = $derived(`/${page.params.org}/w/${page.params.workspace}`);
-	// The workspace's own document, or the restricted one the address names; one this person may not open is not found.
+	// The workspace's own document, or the one kept apart the address names; one that is not there is not found.
 	const home = $derived(session.sheets?.homeFor(page.url.searchParams.get("sheet")));
 	const missing = $derived(home === "missing");
 	const viewer = $derived(session.workspace?.role === "viewer" || session.sheetReadOnly);

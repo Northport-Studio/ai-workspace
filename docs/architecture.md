@@ -113,18 +113,14 @@ and `ctr:<workspaceId>:<slug>` for a project's canvas (`docIds` and
 its docs and library. Every other sheet is a `canvas_sheet` row and a
 document of its own, kept by the runner under `~/sheets/<id>/`: a canvas
 (`kind = canvas`), a document of docs kept apart from the workspace's
-(`kind = tab`: a restricted one, or a board's from before boards went, still
-to be merged by `lib/docs-merge.ts`) or an investigation from before
-investigations answered in a doc. A document is synced to its subscribers
-whole, and each sheet is a separate document. Who may open is set per
-sheet: a sheet restricted to some people (`canvas_sheet.access =
-restricted`, the list in `canvas_sheet_member`; never the workspace's own
-document) is opened only by those the hub lets in through `sheetAccess`
-(`apps/api/src/lib/workspace-scope.ts`: workspace owners always; everyone
-else needs a member row, and gets the lower of their workspace role and their
-role on the list), `DocRooms.recheck` drops or downgrades whoever has it open
-when that changes, and `GET /v1/workspaces/{ws}/sheets` lists only what the
-caller may see. A chat message beside a doc or sheet is told the page, item and canvas it
+(`kind = tab`: a board's from before boards went, or one that was restricted
+before restrictions went in #435, still to be merged by `lib/docs-merge.ts`)
+or an investigation from before investigations answered in a doc. A document
+is synced to its subscribers whole, and each sheet is a separate document.
+Every sheet is open to everyone with access to the workspace, with their
+workspace role (`sheetAccess` in `apps/api/src/lib/workspace-scope.ts`;
+there is no per-sheet list since migration `0109`), and
+`GET /v1/workspaces/{ws}/sheets` lists them all. A chat message beside a doc or sheet is told the page, item and canvas it
 was sent from (`ChatPlace`, `whereSection` in `lib/chat/prompt.ts`); with nothing selected it reads only
 the message, or, when the sender's account chose the whole workspace, every
 document that person may open (`otherTabs` in `lib/sheets.ts`). Canvas
@@ -331,8 +327,7 @@ note, upload or link added to it is made in the workspace's own document (the
 library, so uploads are in Uploads) and the canvas holds a `mirror` of it
 (`host.gathersInto`, `#gather` in `apps/web/src/lib/canvas/canvas.svelte.ts`);
 "From the workspace" mirrors library items that exist. Removing a mirror or
-deleting the canvas leaves the item. A restricted canvas keeps its blocks
-itself. It reaches a chat whole as a `canvas` thing (`contextCanvases: [{ sheetId }]`
+deleting the canvas leaves the item. It reaches a chat whole as a `canvas` thing (`contextCanvases: [{ sheetId }]`
 in older requests): the resolver follows each of its top-level blocks, mirrors
 as their sources as far as the sender may open them, archived blocks left out
 (see Kinds and context); `contextBlocks` into a canvas is refused.

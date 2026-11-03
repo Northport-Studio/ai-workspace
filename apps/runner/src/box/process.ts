@@ -1,10 +1,10 @@
-import { chownSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, chownSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { USER_HOME_DIR } from "../fs/layout.ts";
 import { ensureDir } from "../fs/ops.ts";
 import { safeRead, safeWrite } from "../fs/safe.ts";
-import type { BoxDriver, BoxMemory, BoxSpec, ExecHandle, ExecOptions } from "./driver.ts";
+import { type BoxDriver, type BoxMember, type BoxMemory, type BoxSpec, type ExecHandle, type ExecOptions, memberGitEnv, withSharedUmask } from "./driver.ts";
 import { KILLS_DIR } from "./kills.ts";
 import { OOM_DIR, parseCgroupMemory } from "./oom.ts";
 
@@ -72,12 +72,18 @@ export class ProcessDriver implements BoxDriver {
 		return hostPath;
 	}
 
+	memberDir(_spec: BoxSpec, member: BoxMember): string {
+		return member.dir;
+	}
+
 	async ensure(spec: BoxSpec): Promise<void> {
 		mkdirSync(spec.runDir, { recursive: true });
 		ensureDir(spec.home, USER_HOME_DIR, { uid: spec.uid, gid: spec.gid, chown: this.asWorkspaceUser });
 		if (this.asWorkspaceUser) {
 			try {
 				chownSync(spec.runDir, spec.uid, spec.gid);
+				// Shared with the workspace's members, as in a Docker box.
+				chmodSync(spec.runDir, 0o3770);
 			} catch {
 				// Not root after all: commands then run as this account, which owns the directory already.
 			}
@@ -96,9 +102,13 @@ export class ProcessDriver implements BoxDriver {
 
 	exec(spec: BoxSpec, argv: string[], options: ExecOptions = {}): ExecHandle {
 		const interactive = !!options.interactive;
-		const proc = Bun.spawn(this.asWorkspaceUser ? [...dropPrivileges(spec.uid, spec.gid), ...argv] : argv, {
+		// A member's command drops to their uid (with the workspace group) and gets their own `$HOME`.
+		const who = spec.member ? { uid: spec.member.uid, HOME: join(spec.member.dir, "home"), USER: spec.member.user, ...memberGitEnv() } : { uid: spec.uid, HOME: join(spec.home, USER_HOME_DIR), USER: spec.user };
+		const { uid, ...whoEnv } = who;
+		const command = withSharedUmask(argv);
+		const proc = Bun.spawn(this.asWorkspaceUser ? [...dropPrivileges(uid, spec.gid), ...command] : command, {
 			cwd: options.cwd ?? spec.workdir,
-			env: { PATH: process.env.PATH ?? "", LANG: "C.UTF-8", ...browserEnv(), ...this.oomEnv(spec), ...spec.env, HOME: join(spec.home, USER_HOME_DIR), USER: spec.user, ...options.env },
+			env: { PATH: process.env.PATH ?? "", LANG: "C.UTF-8", ...browserEnv(), ...this.oomEnv(spec), ...spec.env, ...whoEnv, ...options.env },
 			stdout: "pipe",
 			stderr: "pipe",
 			stdin: interactive || options.stdin !== undefined ? "pipe" : "ignore",

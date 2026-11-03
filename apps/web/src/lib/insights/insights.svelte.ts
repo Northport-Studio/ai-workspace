@@ -325,7 +325,7 @@ export class InsightsState {
 					const key = `${state.sheetId ?? ""}:${state.blockId}`;
 					if (state.closed) this.#chats.delete(key);
 					else {
-						// The notice has no text (its tab may be restricted): what the agent does is read from the list.
+						// The notice has no text (the workspace channel never carries any): what the agent does is read from the list.
 						const before = this.#chats.get(key);
 						this.#chats.set(key, { ...state, title: before?.title ?? null, caption: before?.caption ?? null, questions: before?.questions ?? [] });
 						this.#loadChatsSoon();

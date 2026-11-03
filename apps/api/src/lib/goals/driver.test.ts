@@ -104,6 +104,9 @@ beforeAll(async () => {
 		return result;
 	}) as never;
 	rooms.drop = () => {};
+	// Base branches on GitHub are base-branch.test.ts's: here there is no GitHub to make them on.
+	// biome-ignore lint/suspicious/noExplicitAny: a private step stubbed out
+	(t.deps.chats.goals as any).ensureBaseBranches = async () => {};
 	// A project as the containers make and start it: its row and its worktree; no box is started here.
 	let n = 0;
 	t.deps.containers.create = (async (_ws: unknown, creator: { id: string }, body: { title: string; instructions: string; repos: { base?: string }[] }) => {

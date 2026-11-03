@@ -1,4 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
+import { accessChanged } from "../lib/access-changed.ts";
 import { notFound, RequestError } from "@yard/shared";
 import { ApiKey, CreateApiKeyBody, CreatedApiKey, Ok, RotateApiKeyBody } from "@yard/shared/contract";
 import { and, desc, eq, isNull } from "drizzle-orm";
@@ -115,6 +116,8 @@ export function registerApiKeyRoutes(v1: App, deps: AppDeps): void {
 		const auth = requireAuth(c);
 		const row = await mine(auth.user.id, c.req.valid("param").id);
 		await db.update(apiKey).set({ revokedAt: new Date() }).where(eq(apiKey.id, row.id));
+		// A shell opened with it (`yard workspace shell`) ends now (`ws/terminal.ts`).
+		accessChanged(deps.broker, { userId: row.userId });
 		await audit(deps, c, { actorId: auth.user.id, action: "api_key.revoked", targetKind: "api_key", targetId: row.id });
 		return c.json({ ok: true as const }, 200);
 	});
@@ -148,6 +151,7 @@ export function registerApiKeyRoutes(v1: App, deps: AppDeps): void {
 		const scope = await requireOrgAdmin(c, params.org);
 		const row = await ofOrg(scope.org.id, params.id);
 		await db.update(apiKey).set({ revokedAt: new Date() }).where(eq(apiKey.id, row.id));
+		accessChanged(deps.broker, { userId: row.userId });
 		await audit(deps, c, { actorId: scope.auth.user.id, action: "api_key.revoked", targetKind: "api_key", targetId: row.id });
 		return c.json({ ok: true as const }, 200);
 	});

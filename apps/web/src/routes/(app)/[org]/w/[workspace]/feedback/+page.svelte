@@ -8,8 +8,10 @@
 	import { untrack } from "svelte";
 	import { replaceState } from "$app/navigation";
 	import { page } from "$app/state";
-	import { feedbackHeadline, feedbackRequestsText, feedbackRunnerLine } from "@yard/shared";
+	import { feedbackHeadline, feedbackRunnerLine } from "@yard/shared";
 	import { Banner, Button, Checkbox, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Icon, IconButton, Menu, MenuDivider, MenuItem, Modal, PageHeader, Segmented, Select, SelectionBar, Spinner, Status, Tag, TextArea, TextField, Toggle, contextMenuAt, type MenuPoint, type StatusTone } from "@yard/shared/ui";
+	import MakeFeedbackDialog from "#lib/feedback/MakeFeedbackDialog.svelte";
+	import { FeedbackMakeDialog } from "#lib/feedback/make-dialog.svelte.ts";
 	import { FeedbackInbox, type FeedbackEntry, type FeedbackSourceFilter, type FeedbackStateFilter } from "#lib/feedback/inbox.svelte.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import { projectStatus } from "#lib/workspace/project-groups.ts";
@@ -126,19 +128,41 @@
 
 	// ── Making something from an entry, or from the selected entries together ──
 	const base = $derived(`/${page.params.org}/w/${page.params.workspace}`);
-	/** What the composer's text holds: a project's instructions, or a prototype's request. Several entries are shortened evenly to fit. */
-	const MAX = { work: 20_000, prototype: 2000 } as const;
-	/** The entries as requests take them: Yard's own feedback names its page by path, so this site's domain goes in front. */
-	const requests = (entries: FeedbackEntry[]) => entries.map((e) => ({ ...e, host: e.source === "yard" ? page.url.host : null }));
 	const picked = $derived(inbox.selected);
 	/**
-	 * "Prototype", "Write spec" and "Start work": the work composer, the same as everywhere else, with the entries as its
-	 * text and as a chip. Nothing is made until it is sent there; what it makes is listed on the entries, and the inbox stays open.
+	 * "Prototype", "Write spec" and "New project": the start box in a dialog over the inbox, with the entries as its text
+	 * and as a chip. Nothing is made until it is sent there; what it makes is said in a toast with a link to it, listed on
+	 * the entries, and the inbox stays open for the next one.
 	 */
-	function make(entries: FeedbackEntry[], mode: "work" | "prototype", specFirst = false) {
-		const label = entries.length === 1 ? feedbackHeadline(entries[0]!) : `${entries.length} entries`;
-		session.work?.start({ mode, specFirst, text: feedbackRequestsText(requests(entries), MAX[mode]), feedback: { ids: entries.map((e) => e.id), label } });
+	let making = $state.raw<FeedbackMakeDialog | null>(null);
+	/** What had the focus when the dialog opened (the Make button, the selection bar): it gets it back. */
+	let makeFrom: HTMLElement | null = null;
+	function make(entries: FeedbackEntry[], mode: "work" | "prototype", specFirst = false, from?: HTMLElement | null) {
+		making?.dispose();
+		makeFrom = from ?? (document.activeElement as HTMLElement | null);
+		making = new FeedbackMakeDialog({
+			session,
+			entries,
+			mode,
+			specFirst,
+			host: page.url.host,
+			base,
+			onmade: () => void inbox.load(),
+			ondone: () => {
+				inbox.clearSelection();
+				closeMake();
+			},
+		});
 	}
+	function closeMake() {
+		making?.dispose();
+		making = null;
+		const back = makeFrom;
+		makeFrom = null;
+		requestAnimationFrame(() => back?.isConnected && back.focus());
+	}
+	// Leaving the page lets the dialog's draft go.
+	$effect(() => () => untrack(() => making)?.dispose());
 	// A project made from entries here is listed on them: the inbox loads again to show it.
 	$effect(() => {
 		if (session.work?.feedbackLinked) untrack(() => void inbox.load());
@@ -334,10 +358,11 @@
 
 {#if menu?.kind === "make"}
 	{@const entry = menu.entry}
+	{@const anchor = menu.anchor}
 	<Menu anchor={menu.anchor} placement="bottom-end" width={200} label={`Make from "${feedbackHeadline(entry)}"`} onclose={() => (menu = null)}>
-		<MenuItem onselect={() => make([entry], "prototype")}>{#snippet leading()}<Icon name="square-dashed" size={16} class="flex-none text-fg-muted" />{/snippet}Prototype</MenuItem>
-		<MenuItem onselect={() => make([entry], "work", true)}>{#snippet leading()}<Icon name="file" size={16} class="flex-none text-fg-muted" />{/snippet}Write spec</MenuItem>
-		<MenuItem onselect={() => make([entry], "work")}>{#snippet leading()}<Icon name="play" size={16} class="flex-none text-fg-muted" />{/snippet}New project</MenuItem>
+		<MenuItem onselect={() => make([entry], "prototype", false, anchor)}>{#snippet leading()}<Icon name="square-dashed" size={16} class="flex-none text-fg-muted" />{/snippet}Prototype</MenuItem>
+		<MenuItem onselect={() => make([entry], "work", true, anchor)}>{#snippet leading()}<Icon name="file" size={16} class="flex-none text-fg-muted" />{/snippet}Write spec</MenuItem>
+		<MenuItem onselect={() => make([entry], "work", false, anchor)}>{#snippet leading()}<Icon name="play" size={16} class="flex-none text-fg-muted" />{/snippet}New project</MenuItem>
 	</Menu>
 {:else if menu?.kind === "more"}
 	{@const entry = menu.entry}
@@ -348,6 +373,10 @@
 		<MenuDivider />
 		<MenuItem tone="danger" onselect={() => (deleting = entry)}>{#snippet leading()}<Icon name="trash" size={16} class="flex-none" />{/snippet}Delete…</MenuItem>
 	</Menu>
+{/if}
+
+{#if making}
+	<MakeFeedbackDialog dialog={making} onclose={closeMake} />
 {/if}
 
 {#if settingsOpen}

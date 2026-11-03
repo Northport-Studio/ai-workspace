@@ -83,6 +83,9 @@ interface SocketData {
 	stream: RunnerStreamHandle;
 	pending: TunnelFrame[];
 	ws: ServerWebSocket<WsData> | null;
+	/** Whose ticket opened it, for which workspace: it closes when they lose access (`onAccessChanged`). */
+	userId: string;
+	workspaceId: string;
 }
 
 function plain(status: number, text: string, extra: Record<string, string> = {}): Response {
@@ -121,6 +124,8 @@ export class Previews {
 	readonly base: ReturnType<typeof previewBase>;
 	private readonly key: Buffer;
 	private readonly access = new Map<string, number>();
+	/** Visitors' sockets open now, checked again when someone's access changes. */
+	private readonly sockets = new Set<SocketData>();
 	/** The WebSocket endpoint visitors' sockets are attached to (not matched by path: by host, in `fetch`). */
 	readonly route: WsRoute<SocketData>;
 
@@ -129,6 +134,7 @@ export class Previews {
 		masterKey: Buffer,
 	) {
 		this.base = previewBase(deps.env);
+		deps.terminalAccessChanged.push((change) => this.onAccessChanged(change));
 		this.key = createHmac("sha256", masterKey).update("yard-preview:v1").digest();
 		this.route = {
 			name: "preview",
@@ -136,6 +142,7 @@ export class Previews {
 			upgrade: () => plain(404, "not found"),
 			open: (ws, data) => {
 				data.ws = ws;
+				this.sockets.add(data);
 				for (const frame of data.pending.splice(0)) this.toVisitor(data, frame);
 			},
 			message: (ws, data, message) => {
@@ -144,6 +151,7 @@ export class Previews {
 				data.stream.write({ type: "ws.frame", stream: S, binary: typeof message !== "string", data: bytes.toString("base64") } satisfies TunnelFrame);
 			},
 			close: (_ws, data, code) => {
+				this.sockets.delete(data);
 				data.stream.write({ type: "ws.close", stream: S, code: code === 1000 || code >= 3000 ? code : 1000 } satisfies TunnelFrame);
 				data.stream.close();
 			},
@@ -152,6 +160,25 @@ export class Previews {
 
 	get enabled(): boolean {
 		return this.base !== null;
+	}
+
+	/**
+	 * Someone's access changed (`lib/access-changed.ts`): what was cached for them (or that workspace) is forgotten, so
+	 * their next request is checked at once, and an open socket (a dev server's hot reload) whose person no longer has
+	 * the workspace closes.
+	 */
+	async onAccessChanged(change: { userId?: string; workspaceId?: string; orgId?: string }): Promise<void> {
+		for (const key of [...this.access.keys()]) {
+			const [userId, workspaceId] = key.split(":");
+			if ((change.userId && userId === change.userId) || (change.workspaceId && workspaceId === change.workspaceId) || (!change.userId && !change.workspaceId)) this.access.delete(key);
+		}
+		for (const data of [...this.sockets]) {
+			if (change.userId && data.userId !== change.userId) continue;
+			if (change.workspaceId && !change.userId && data.workspaceId !== change.workspaceId) continue;
+			if (await workspaceAccess(this.deps.db, data.userId, data.workspaceId)) continue;
+			this.sockets.delete(data);
+			data.ws?.close(4403, "access_revoked");
+		}
 	}
 
 	// ---- addresses ----
@@ -324,7 +351,7 @@ export class Previews {
 			return page("The preview did not open", "The runner refused it. Try again in a moment.", 502);
 		}
 		const open: TunnelFrame = { type: "open", stream: S, host, method: req.method, path: `${url.pathname}${url.search}`, headers: this.forwardHeaders(req), remoteAddr: srv.requestIP(req)?.address ?? "" };
-		if (req.headers.get("upgrade")?.toLowerCase() === "websocket") return this.socket(req, srv, stream, { ...open, method: "GET", websocket: true });
+		if (req.headers.get("upgrade")?.toLowerCase() === "websocket") return this.socket(req, srv, stream, { ...open, method: "GET", websocket: true }, { userId: claims.sub, workspaceId: row.workspaceId });
 		return this.request(req, stream, open);
 	}
 
@@ -415,8 +442,8 @@ export class Previews {
 		return new Response(req.method === "HEAD" || [204, 304].includes(status) ? null : readable, { status, headers: this.responseHeaders(result.headers) });
 	}
 
-	private async socket(req: Request, srv: Server<WsData>, stream: RunnerStreamHandle, open: TunnelFrame): Promise<Response | undefined> {
-		const data: SocketData = { stream, pending: [], ws: null };
+	private async socket(req: Request, srv: Server<WsData>, stream: RunnerStreamHandle, open: TunnelFrame, who: { userId: string; workspaceId: string }): Promise<Response | undefined> {
+		const data: SocketData = { stream, pending: [], ws: null, ...who };
 		let settle: ((frame: Extract<TunnelFrame, { type: "response" | "ws.open" }> | null) => void) | null = null;
 		const answer = new Promise<Extract<TunnelFrame, { type: "response" | "ws.open" }> | null>((resolve) => (settle = resolve));
 		stream.onData((chunk) => {

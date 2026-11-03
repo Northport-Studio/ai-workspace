@@ -12,7 +12,9 @@ none of this: it opens privately through the API as a port preview
 Besides a project's preview, a workspace has **apps of its own**: the same
 configs, run from the workspace's own copy of each repository as it is on the
 base branch, under `<app>-<workspace>.<domain>`. They are on the workspace's
-**Apps** page ([Apps of the workspace](#apps-of-the-workspace)).
+**Apps** page ([Apps of the workspace](#apps-of-the-workspace)). The same
+apps can run again in **environments**, from a branch chosen per repository,
+with no project behind them ([Environments](#environments)).
 
 Hosting is a **feature of a runner**. It is turned on and configured in that
 runner's settings in Yard (Settings → Runners → the runner → **Hosting**),
@@ -302,7 +304,9 @@ verified domain or one still in its grace period:
 `<app>[-<port>]-<project>-<repo>.<domain>` for a project's preview, and
 `<app>[-<port>]-<workspace>.<domain>` for an app of the workspace itself
 (`<app>-<repo>-<workspace>` when two repositories of the workspace have an app
-of that name).
+of that name), and `<app>[-<port>]-<environment>-<workspace>.<domain>` for an
+app of one of its environments (`<app>-<repo>-<environment>-<workspace>` for
+twins).
 
 The domain should be a different registrable domain from Yard's own (or at
 least not a parent of the Yard cookie domain), so app code served from it can
@@ -716,6 +720,79 @@ network `yard-net-<workspace>`, the volumes, the database credentials
   a preview at its next start: a port's own `visibility` wins, then an app
   that says `public`, then this.
 
+## Environments
+
+Named sets of instances of the workspace's apps with no project behind them
+(roadmap (149), Hosting 7), for a staging copy or a branch pushed outside
+Yard. Made, changed and deleted on the Apps page or through
+`/v1/workspaces/{ws}/app-environments` (`apps/api/src/v1/app-environments.ts`,
+`apps/api/src/lib/apps/environments.ts`). The routes are not under
+`…/apps/environments`: the config routes `…/apps/{repo}/{name}` would match
+that too.
+
+```schema
+## app_environment | A named set of instances of a workspace's apps (apps/api/src/db/schema/apps.ts)
+id | text | pk | `apenv_…`
+org_id | text | not null, → org
+workspace_id | text | not null, → workspace | cascade
+name | text | not null | "Staging"
+slug | text | not null | `[a-z0-9-]{1,20}`, unique per workspace; goes in the addresses
+created_by | text | → user | set null
+created_at | timestamptz | not null, default now()
+updated_at | timestamptz | not null, default now()
+
+## app_environment_source | The branch an environment runs of one repository
+environment_id | text | pk, → app_environment | cascade
+repo_id | text | pk, → repo | cascade
+branch | text | | Never the base branch: no row means the base
+head_sha | text | | The commit its apps were last packed from
+gone_at | timestamptz | | Since when the branch is not on the remote
+```
+
+`hosted_instance`, `hosted_db_credential`, `public_host` and `app_env` have an
+`environment_id` (cascade). An environment's rows have it with `workspace_id`
+and no project; the workspace's own rows have neither, and their partial
+unique indexes say `environment_id is null`.
+
+- **Owner.** `AppsOwner` is a project, `{ workspace }` or
+  `{ workspace, environment }`. With an environment, `ProjectContext.key` (and
+  so the network `yard-net-<env>`, the volumes, the source's bucket key) is
+  the environment's id, `owned()` selects its rows, and the instance upsert
+  targets `hosted_instance_environment_app_uniq`.
+- **Config and env.** The workspace layer over the org defaults, as for the
+  workspace's own apps; it has no config layer of its own. Its env rows
+  (`app_env.scope` `environment`) are the layer over the workspace's, shown as
+  `layer: "environment"`.
+- **Source.** `container.sourceArchive` and `container.pathsExist` with
+  `slug: null` and a `branch` (runner 0.50.0, `ENVIRONMENTS_RUNNER_VERSION`)
+  use the tree of `refs/remotes/origin/<branch>` in the workspace's copy as it
+  was last fetched; the working copy is never staged or checked out. The name
+  is checked twice: by the contract (`GitBranchName`, `isGitBranchName`, a 400
+  before any runner call) and by the runner (`git check-ref-format
+  --branch`). No such branch: `branch_not_found`, which the API answers as
+  `409 branch_gone` and records in `gone_at`. An older runner blocks an
+  environment on another branch (`runner_update_required`); one on the base
+  branch runs as the workspace's own apps do.
+- **Follows its branch.** On the base branch it restarts with the
+  workspace's own apps (`Apps.followHead`, one environment at a time). On
+  another branch: after every successful fetch of the repository
+  (`Repos.synced`), `Apps.followBranches` asks the workspace's runner for the
+  heads as last fetched (`repo.branches` without auth) and restarts the
+  running apps of each environment whose branch moved from `head_sha`.
+  Stopped apps stay stopped, databases keep running. A branch that is gone
+  sets `gone_at` and restarts nothing. A start records `head_sha`.
+- **Changing a branch** (`PATCH …/{env}` with `sources`) restarts that
+  repository's running apps on the new branch.
+- **Delete** resets every instance without keeping data (containers,
+  volumes, database credentials, edge labels), removes the network, the
+  sealed secrets of its env rows and then the row, whose cascade takes the
+  rest. A runner that is offline refuses it while instances are left.
+- **Events.** `app.status` on the workspace's channel carries
+  `environmentId`; `app.environments` says the list changed. The sidebar's
+  running count includes environments.
+- **Limits.** 10 per workspace (`409 too_many_environments`); a slug in use
+  is `409 slug_taken`.
+
 ## Source and builds
 
 The API never builds anything. The **workspace's runner** makes the source:
@@ -858,16 +935,17 @@ be sent to sign-in, for a `public` one that it needs its own auth and CORS.
 | | `edge_usage` | org, month (`YYYY-MM`), bytes, requests |
 | | `org` | `public_readable_names`, `public_suspended_at`, `public_suspended_reason` |
 | | `app_config` | id `app_…`; scope org / workspace / container, the owner ids, repo, name, `spec` (an `AppSpec`), `disabled` |
-| | `app_env` | id `aen_…`; scope workspace / container, optional repo and app, name, value (null when secret), `secret` |
+| | `app_env` | id `aen_…`; scope workspace / container / environment, optional repo and app, name, value (null when secret), `secret` |
 | | `hosted_instance` | id `hin_…`; project (or `workspace_id` with no project: an app of the workspace itself), repo, app name, `runner_id`, subdomain, state, source sha, `urls` (one per public port), error, started by, last activity |
-| | `hosted_db_credential` | id `hdc_…`; per project (or workspace), repo and database app; sealed in `secret` (`app-db:<id>`) |
+| | `hosted_db_credential` | id `hdc_…`; per project (or workspace, or environment), repo and database app; sealed in `secret` (`app-db:<id>`) |
+| | `app_environment`, `app_environment_source` | id `apenv_…`; an environment of a workspace and the branch it runs per repository ([Environments](#environments)); `environment_id` on `hosted_instance`, `hosted_db_credential`, `public_host` and `app_env` |
 | | `workspace.apps_runner_id` | the runner a workspace's apps run on; null: chosen as above |
 | | `workspace.apps_domain`, `workspace.apps_preview_visibility` | the domain its apps are under (null: the runner's default), and who can open a preview started from now on |
 | Routes | `GET\|PUT /v1/orgs/{org}/runners/{id}/hosting`, `POST …/hosting/verify` | org admins; the same under `/v1/me/runners/{id}/…` (owner) and `/v1/admin/runners/{id}/…` (instance admins, official runners) |
 | | `PUT /v1/admin/runners/{id}/hosting/edge`, `POST /v1/admin/runners/{id}/hosting/domain/vouch` | instance admins |
 | | `GET /v1/admin/public-hosting`, `PUT …/limits`, `POST …/labels/{label}/suspend\|unsuspend`, `POST …/orgs/{org}/suspend\|unsuspend` | instance admins, audited (`apps/api/src/v1/public-hosting.ts`) |
 | | `POST …/hosting/domains`, `DELETE …/hosting/domains/{domain}` | another domain for a runner, and giving one up; under the same three prefixes |
-| | `/v1/containers/{id}/apps…`, `/v1/workspaces/{ws}/apps…` (incl. `settings`, `view`, `running` and the lifecycle of the workspace's own apps), `/v1/orgs/{org}/repos/{repo}/apps…`, `POST /v1/hosted/auth/ticket` | |
+| | `/v1/containers/{id}/apps…`, `/v1/workspaces/{ws}/apps…` (incl. `settings`, `view`, `running` and the lifecycle of the workspace's own apps), `/v1/workspaces/{ws}/app-environments…`, `/v1/orgs/{org}/repos/{repo}/apps…`, `POST /v1/hosted/auth/ticket` | |
 | Methods (API → runner) | `hosting.configure`, `edge.labels`, `app.start`, `app.restart`, `app.stop`, `app.reset`, `app.network.remove`, `app.status`, `app.logs`, `app.preflight`, `app.db.tables`, `app.db.rows`, `app.db.query` | `hostingMethods`, merged into the runner link's methods; also `container.sourceArchive`, `container.pathsExist` |
 | Methods (runner → API) | `auth.check`, `hosting.edgeTicket`, `tunnel.authorize` | `hostingApiMethods` |
 | Events (runner → API) | `app.status`, `app.log`, `hosting.state`, `edge.usage` | `hostingEvents` |
@@ -875,8 +953,8 @@ be sent to sign-in, for a `public` one that it needs its own auth and CORS.
 | Tunnel | `wss://edge.<edge domain>/__yard/tunnel`, subprotocol `yard-tunnel.<ticket>` | frames in `protocol/tunnel.ts` |
 | Docker names | `yard-proxy-<id>` (container and network), `yard-app-<instance>`, `yard-net-<project>`, `yard-vol-<project>-<repo>-<app>` | `hostedNames` |
 | Files on the runner | `<data>/hosting/` (proxy config, sources, logs, `hosting.json`: the last settings minus the edge key, and state, for the CLI) | |
-| UI | runner settings → **Hosting** (with "More domains"); admin runner settings → **Public edge**; **Admin → Public hosting**; the project's **Apps** tab ("Runs on"); the workspace's **Apps** page (its own apps, "Hosted on", Domain, Project previews, Environment); `/open-app` | the Hosters pages are gone; their old URLs redirect to Runners. The Apps tab of workspace settings moved to the Apps page |
-| Id prefixes | `hdm`, `phn`, `app`, `aen`, `hin`, `hdc` | |
+| UI | runner settings → **Hosting** (with "More domains"); admin runner settings → **Public edge**; **Admin → Public hosting**; the project's **Apps** tab ("Runs on"); the workspace's **Apps** page (its own apps under "Base branch", "Hosted on", Environments, Domain, Project previews, Environment); `/open-app` | the Hosters pages are gone; their old URLs redirect to Runners. The Apps tab of workspace settings moved to the Apps page |
+| Id prefixes | `hdm`, `phn`, `app`, `aen`, `hin`, `hdc`, `apenv` | |
 
 ## Migration from hosters
 
@@ -1057,8 +1135,10 @@ Open work is in the [roadmap](roadmap.md); out of scope for this design:
 - Hosting of customer apps by Yard itself (official runners running apps),
   and billing beyond the configurable caps.
 - The rest of the old plan: sleeping and waking, `compose`, dev servers with
-  file sync, Expo, branch environments, AI-drafted settings for several
-  repositories with prompt templates.
+  file sync, Expo, AI-drafted settings for several repositories with prompt
+  templates. Branch environments are built ([Environments](#environments));
+  their config layer of their own, pinning one to a commit or tag, promoting
+  a build from one to another and copying data between them are not.
 - Moving the runner's direct address behind the same Traefik. A direct
   address and hosting cannot share `:443`; `yard runner doctor` and
   `yard runner hosting doctor` report the clash.

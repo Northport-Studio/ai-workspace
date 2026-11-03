@@ -1,7 +1,7 @@
 <script lang="ts">
 	/*
 	 * A prototype's page (`<base>/prototypes/<block>`, `?screen=<id>` for one screen large, `?sheet=<id>` for one kept in a
-	 * restricted document of docs). That document is opened as on the doc page, with the composer's Refine mode for this prototype.
+	 * document of docs kept apart). That document is opened as on the doc page, with the composer's Refine mode for this prototype.
 	 */
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";

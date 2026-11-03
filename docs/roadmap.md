@@ -128,7 +128,7 @@ below (the number in brackets is how those checks refer to it).
 - **(147)** Hosting 5, the rest: `compose` apps, MongoDB and SQLite. Built: `database` apps (Postgres, MySQL, Redis) with a named volume, credentials sealed once (`hosted_db_credential`), bound by `databases`, reset with or without data, and a read-only data browser
 - **App env, the rest** ([hosting.md](hosting.md#where-settings-live)): links between apps of different repositories (`{{app.<repo>/<name>.url}}`; today a link reaches apps of the same repository); rotating or generating again a secret that exists; an editor for the org's `app:NAME` secrets; the Environment section for an org default's app (it has no instance to resolve against)
 - **(148)** Hosting 6: app settings drafted by an agent for several repositories at once, with prompt templates
-- **(149)** Hosting 7: branch environments
+- **(149)** Hosting 7, the rest ([hosting.md](hosting.md#environments)). Built: environments of a workspace, from a branch per repository, with addresses, network, data and env of their own, that follow their branch, on the Apps page. Open: a config layer of an environment's own; pinning one to a commit or tag and promoting a build between environments; copying data between them; environments from the `yard app` CLI and for agents; the data browser for an environment's database (as for the workspace's own); fetching a branch the workspace's copy has not seen yet when an environment starts (today it answers "branch gone" until the next fetch)
 - **The public edge, the rest:** more than one edge (or edges by region); custom domains on the edge (a customer's domain CNAME'd to `yrd.sh`); DNS providers other than Cloudflare for `dns01`; raw TCP/UDP through the edge; the runner's direct address behind the same Traefik, so a direct address and hosting can share `:443` (today the doctors only report the clash)
 - **Apps of the workspace, the rest** (the Apps page, [hosting.md](hosting.md#apps-of-the-workspace)): a domain of one customer runner used for apps hosted on another (only the edge proxies today, so the Apps page offers the hosting runner's domains and the edge's); a workspace app follows the base branch only when someone restarts it (no restart on merge); the data browser for a database of the workspace (the routes exist for projects only); live log lines for a workspace app (the page reads `…/logs?since=` every two seconds); a runner's "More domains" for an official runner; a domain a runner had before the list existed is served again until someone removes it there; the journey `e2e/apps-page.test.ts`.
 - **Operations for `yrd.sh`** (not code; [hosting.md](hosting.md#operations-tasks-not-code)): submit `yrd.sh` to the Public Suffix List; DNS for `yrd.sh`, `*.yrd.sh` and `edge.yrd.sh`; the edge runner's dns-01 wildcard certificate, then **Public edge** on
@@ -667,8 +667,6 @@ board (engineering, design, leads) and not only as a place to start agents.
 - The CLI sign-in page showing where the request came from (address, time),
   against device-code phishing.
 - Estimated cost for agents that report none (Codex), and AI budgets.
-- A terminal opened on a runner's own address stays open after its person
-  loses access (checked when it opens, as through the relay).
 - Copying objects between buckets reads each one whole into memory (a
   presigned PUT needs its length); files deleted during a move are not
   deleted in the new bucket.
@@ -708,9 +706,14 @@ service; they are listed so they are picked up where those exist.
 - **Runner writes as the workspace user** — drop privileges for canvas file
   writes instead of checking paths as root (see security.md). Needs root on
   Linux.
-- **Per-member agent uid** — run each turn under its own POSIX uid inside
-  the box so one member's agent credentials are never readable by another
-  member with a terminal in the same project. Needs root and Docker.
+- **Prove per-member uids on a Docker runner** — run
+  `sudo bun run scripts/check-runner-isolation.ts` on a Linux runner with
+  Docker: as member B, member A's turn environment, credential directory and
+  `yard` requests must fail with EACCES, and two members must edit one shared
+  file. Written without root or Docker; never run yet.
+- **Member homes on a workspace move** — `<home>.members/` (each member's
+  `$HOME` and dotfiles) is not in the workspace export or archive, so a
+  workspace moved to another runner starts with empty member homes.
 - **Live view** — stream a project's display (noVNC) into the app. Needs the
   Docker box image with its virtual display.
 - **Hosting and the public edge** — proving it needs a host with a public

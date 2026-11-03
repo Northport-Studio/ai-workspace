@@ -10,6 +10,9 @@ import { api, unwrap } from "#lib/api.ts";
 import { errorText } from "#lib/format/nav.ts";
 import { relativeTime } from "#lib/workspace/time.ts";
 
+/** Every kind, in the order the popover shows them. */
+export const ALL_BRANCH_KINDS: ProjectBranchKind[] = ["new", "from", "existing"];
+
 export type BranchChoice = { kind: "new" } | { kind: "from"; branch: string } | { kind: "existing"; branch: string };
 
 interface BranchList {
@@ -30,10 +33,29 @@ export class BranchChoices {
 	query = $state("");
 	readonly #lists = new SvelteMap<string, BranchList>();
 
-	constructor(private readonly workspaceId: () => string) {}
+	/**
+	 * `kinds`: what may be chosen now (a goal takes `new` and `existing` only). A choice of another kind reads as `new`
+	 * while it is not offered, so switching a draft to Goal resets a "from" choice and switching back brings it back.
+	 */
+	constructor(
+		private readonly workspaceId: () => string,
+		private readonly allowed: () => ProjectBranchKind[] = () => ALL_BRANCH_KINDS,
+	) {}
+
+	/** The kinds offered now. */
+	get kinds(): ProjectBranchKind[] {
+		return this.allowed();
+	}
 
 	of(repoId: string): BranchChoice {
-		return this.choices[repoId] ?? { kind: "new" };
+		const choice = this.choices[repoId];
+		return choice && this.allowed().includes(choice.kind) ? choice : { kind: "new" };
+	}
+
+	/** The branch the project's pull request goes into: the picked base for "from", else the workspace's branch. */
+	into(repoId: string, defaultBranch: string): string {
+		const choice = this.of(repoId);
+		return choice.kind === "from" && choice.branch ? choice.branch : defaultBranch;
 	}
 
 	/** What the repository's row says: `New branch from main`, `New branch from release/2.4`, `On feat/bulk-select`. */
@@ -46,7 +68,10 @@ export class BranchChoices {
 
 	/** A choice that still needs its branch: the project cannot be created until it has one. */
 	get unfinished(): string[] {
-		return Object.entries(this.choices).flatMap(([repoId, choice]) => (choice.kind !== "new" && !choice.branch ? [repoId] : []));
+		return Object.keys(this.choices).flatMap((repoId) => {
+			const choice = this.of(repoId);
+			return choice.kind !== "new" && !choice.branch ? [repoId] : [];
+		});
 	}
 
 	/** What the create request carries for the repository: nothing for the default, a `base`, or a `branch`. */

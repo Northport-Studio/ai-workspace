@@ -1,7 +1,7 @@
 <script lang="ts">
 	/*
-	 * One project: its chat on the left, with the head that says what it is and where it stands, and its work on the right
-	 * (`ProjectWork`), which Show the work toggles. The logic is `ProjectPage`; a finished project shows read-only as
+	 * One project: its work on the left (`ProjectWork`), which Show the work toggles, and its chat on the right, with the
+	 * head that says what it is and where it stands. The logic is `ProjectPage`; a finished project shows read-only as
 	 * `ClosedProject`.
 	 */
 	import { Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, IconButton, Icon, ImageLightbox, Menu, MenuItem, Modal, ProjectHeader, Segmented, Select, Spinner } from "@yard/shared/ui";
@@ -50,7 +50,7 @@
 		<ProjectHeader title={container.title} status={project.headStatus} attached={project.attachedCount} agents={project.agents} people={project.faces} big={project.big} phone={project.narrow} ontoggle={project.toggleBig} onattached={() => project.go("attached")} titleSlot={project.renaming ? nameField : undefined} onrename={project.canEdit ? () => (project.renaming = true) : undefined} menu={project.canEdit ? menu : undefined} />
 		{#if project.narrow}
 			<div class="flex flex-none items-center border-b border-line bg-bg px-4 py-2" data-project-pane-switch={project.pane}>
-				<Segmented label="Chat or work" items={[{ value: "chat", label: "Chat" }, { value: "work", label: "Work" }]} value={project.pane} onchange={(value) => (project.pane = value as "chat" | "work")} />
+				<Segmented label="Chat or work" items={[{ value: "work", label: "Work" }, { value: "chat", label: "Chat" }]} value={project.pane} onchange={(value) => (project.pane = value as "chat" | "work")} />
 			</div>
 		{/if}
 	{/if}
@@ -58,7 +58,7 @@
 
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="container" data-container={project.slug} data-container-status={container?.status} data-container-agent={container?.agentState} data-project-view={project.tab} data-project-form={container ? (project.specPage ? "spec" : "project") : undefined}>
 	{#if container}
-		<PageWithChat {session} side="left" pane={project.chatPane} {head} fill={project.chatFills} big={project.big} status={project.headStatus.label ? { label: project.headStatus.label, tone: project.headStatus.tone } : undefined} chips={project.askedChips} onremovechip={project.removeChip} {placeholder} oneditcontext={project.specPage ? undefined : () => (project.picking = true)}>
+		<PageWithChat {session} project pane={project.chatPane} {head} fill={project.chatFills} big={project.big} status={project.headStatus.label ? { label: project.headStatus.label, tone: project.headStatus.tone } : undefined} chips={project.askedChips} onremovechip={project.removeChip} {placeholder} oneditcontext={project.specPage ? undefined : () => (project.picking = true)}>
 			{#if project.narrow && project.pane === "work"}{@render head()}{/if}
 			<ProjectWork {project} />
 		</PageWithChat>

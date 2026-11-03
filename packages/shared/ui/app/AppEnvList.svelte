@@ -5,7 +5,7 @@
 		/** `database` and `link`: the app it points at. */
 		app: string | null;
 		/** `row`: the layer the value is in, and whether it is for every app, a repository or this app. */
-		layer: "workspace" | "project" | null;
+		layer: "workspace" | "project" | "environment" | null;
 		scope: "all" | "repo" | "app" | null;
 	}
 
@@ -35,7 +35,7 @@
 		if (source.kind === "database") return `Database ${source.app ?? ""}`.trim();
 		if (source.kind === "link") return `Link to ${source.app ?? "an app"}`;
 		if (source.kind === "spec") return "The app's config";
-		const layer = source.layer === "project" ? "Project" : "Workspace";
+		const layer = source.layer === "project" ? "Project" : source.layer === "environment" ? "Environment" : "Workspace";
 		return source.scope === "app" ? `${layer}, this app` : source.scope === "repo" ? `${layer}, this repository` : `${layer}, all apps`;
 	}
 </script>
@@ -51,7 +51,7 @@
 	interface Props {
 		vars: AppEnvListVar[];
 		/** The layer an edit is saved to: a value of this app's own there. */
-		layer: "workspace" | "project";
+		layer: "workspace" | "project" | "environment";
 		/** Other apps of the repository, for "Link to app". */
 		siblings?: string[];
 		draft?: AppEnvListDraft | null;
@@ -92,7 +92,7 @@
 	const editable = (v: AppEnvListVar) => !readOnly && v.source.kind !== "injected" && v.source.kind !== "database";
 	/** This app's own value in the layer being edited can be taken away again. */
 	const removable = (v: AppEnvListVar) => !readOnly && v.source.kind === "row" && v.source.scope === "app" && v.source.layer === layer;
-	const where = $derived(layer === "project" ? "this project" : "the workspace");
+	const where = $derived(layer === "project" ? "this project" : layer === "environment" ? "this environment" : "the workspace");
 </script>
 
 {#snippet editor(d: AppEnvListDraft)}

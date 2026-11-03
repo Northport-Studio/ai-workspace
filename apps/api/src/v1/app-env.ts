@@ -1,18 +1,29 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { RequestError } from "@yard/shared";
 import { AppEnvList, AppName, AppResolvedEnv, PutAppEnvBody, PutAppEnvVarBody } from "@yard/shared/contract";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { appEnv, repo, workspaceRepo } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { envSecretName, storedSecretRows } from "../lib/apps/env.ts";
-import { type AppEnvRow, envRows } from "../lib/apps/resolve.ts";
+import { AppEnvironments } from "../lib/apps/environments.ts";
+import { type AppEnvRow, envOwnerWhere, envRows } from "../lib/apps/resolve.ts";
 import { projectRepoBySlug, requireProject, workspaceRepoBySlug } from "../lib/apps/scope.ts";
 import { deleteCustomerSecret, putCustomerSecret } from "../lib/vault.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireWorkspace } from "../lib/workspace-scope.ts";
 
 const tags = ["apps"];
+
+/** Whose env layer: a project's (`containerId`), an environment's (`environmentId`), or the workspace's own (neither). */
+type Owner = { orgId: string; workspaceId: string; containerId: string | null; environmentId?: string | null };
+const scopeOf = (owner: Owner) => (owner.containerId ? ("container" as const) : owner.environmentId ? ("environment" as const) : ("workspace" as const));
+
+const EnvParam = z.object({ ws: z.string(), env: z.string() });
+const EnvApp = EnvParam.extend({ repo: z.string(), name: AppName });
+const envGet = createRoute({ method: "get", path: "/workspaces/{ws}/app-environments/{env}/env", tags, summary: "An environment's own env values for apps, which win over the workspace's for its apps only (secret values are never returned)", request: { params: EnvParam }, responses: { 200: jsonRes(AppEnvList), ...errorResponses } });
+const envPut = createRoute({ method: "put", path: "/workspaces/{ws}/app-environments/{env}/env", tags, summary: "Replace an environment's own env values for apps; a secret sent without a value keeps the stored one", request: { params: EnvParam, body: jsonBody(PutAppEnvBody) }, responses: { 200: jsonRes(AppEnvList), ...errorResponses } });
+const envAppEnv = createRoute({ method: "get", path: "/workspaces/{ws}/app-environments/{env}/apps/{repo}/{name}/env", tags, summary: "Every variable one app of an environment runs with, its source and status (the environment's values over the workspace's)", request: { params: EnvApp }, responses: { 200: jsonRes(AppResolvedEnv), ...errorResponses } });
 const wsGet = createRoute({ method: "get", path: "/workspaces/{ws}/apps/env", tags, summary: "The workspace's env values for apps (secret values are never returned)", request: { params: z.object({ ws: z.string() }) }, responses: { 200: jsonRes(AppEnvList), ...errorResponses } });
 const wsPut = createRoute({ method: "put", path: "/workspaces/{ws}/apps/env", tags, summary: "Replace the workspace's env values for apps; a secret sent without a value keeps the stored one", request: { params: z.object({ ws: z.string() }), body: jsonBody(PutAppEnvBody) }, responses: { 200: jsonRes(AppEnvList), ...errorResponses } });
 const ctrGet = createRoute({ method: "get", path: "/containers/{id}/apps/env", tags, summary: "The project's env values for apps (secret values are never returned)", request: { params: z.object({ id: z.string() }) }, responses: { 200: jsonRes(AppEnvList), ...errorResponses } });
@@ -21,6 +32,8 @@ const ctrPut = createRoute({ method: "put", path: "/containers/{id}/apps/env", t
 const VarName = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/, "letters, digits and _");
 const WsApp = z.object({ ws: z.string(), repo: z.string(), name: AppName });
 const CtrApp = z.object({ id: z.string(), repo: z.string(), name: AppName });
+const envVarPut = createRoute({ method: "put", path: "/workspaces/{ws}/app-environments/{env}/apps/{repo}/{name}/env/{var}", tags, summary: "Set one variable for one app in an environment's env: it wins over the workspace's for that environment at the next start", request: { params: EnvApp.extend({ var: VarName }), body: jsonBody(PutAppEnvVarBody) }, responses: { 200: jsonRes(AppResolvedEnv), ...errorResponses } });
+const envVarDelete = createRoute({ method: "delete", path: "/workspaces/{ws}/app-environments/{env}/apps/{repo}/{name}/env/{var}", tags, summary: "Remove one app's own value of a variable from an environment's env. 404 `env_not_found` when it has none.", request: { params: EnvApp.extend({ var: VarName }) }, responses: { 200: jsonRes(AppResolvedEnv), ...errorResponses } });
 const wsAppEnv = createRoute({ method: "get", path: "/workspaces/{ws}/apps/{repo}/{name}/env", tags, summary: "Every variable one app of the workspace runs with: its value (a secret's is never returned), where it comes from (injected, a database, a link to a sibling app, the app's own default, or a layer's env value) and whether it needs a value or links to an app that is not there", request: { params: WsApp }, responses: { 200: jsonRes(AppResolvedEnv), ...errorResponses } });
 const ctrAppEnv = createRoute({ method: "get", path: "/containers/{id}/apps/{repo}/{name}/env", tags, summary: "Every variable one app of a project runs with, its source and status (the project's values over the workspace's)", request: { params: CtrApp }, responses: { 200: jsonRes(AppResolvedEnv), ...errorResponses } });
 const wsVarPut = createRoute({ method: "put", path: "/workspaces/{ws}/apps/{repo}/{name}/env/{var}", tags, summary: "Set one variable for one app in the workspace's env: a value of that app's own, which wins over what it inherits at the next start", request: { params: WsApp.extend({ var: VarName }), body: jsonBody(PutAppEnvVarBody) }, responses: { 200: jsonRes(AppResolvedEnv), ...errorResponses } });
@@ -36,8 +49,8 @@ const ctrVarDelete = createRoute({ method: "delete", path: "/containers/{id}/app
 export function registerAppEnvRoutes(v1: App, deps: AppDeps): void {
 	const { db, apps } = deps;
 
-	const list = async (orgId: string, workspaceId: string, containerId: string | null) => {
-		const rows = await envRows(db, { workspaceId, containerId });
+	const list = async (orgId: string, workspaceId: string, containerId: string | null, environmentId: string | null = null) => {
+		const rows = await envRows(db, { workspaceId, containerId, environmentId });
 		const stored = await storedSecretRows(db, orgId, rows);
 		const slugs = new Map((await db.select({ id: repo.id, slug: repo.slug }).from(workspaceRepo).innerJoin(repo, eq(repo.id, workspaceRepo.repoId)).where(eq(workspaceRepo.workspaceId, workspaceId))).map((r) => [r.id, r.slug]));
 		const order = (r: AppEnvRow) => `${r.repoId ? slugs.get(r.repoId) : ""}\u0000${r.appName ?? ""}\u0000${r.name}`;
@@ -49,7 +62,7 @@ export function registerAppEnvRoutes(v1: App, deps: AppDeps): void {
 		};
 	};
 
-	const replace = async (owner: { orgId: string; workspaceId: string; containerId: string | null }, body: z.infer<typeof PutAppEnvBody>, userId: string) => {
+	const replace = async (owner: Owner, body: z.infer<typeof PutAppEnvBody>, userId: string) => {
 		const repos = new Map((await db.select({ id: repo.id, slug: repo.slug }).from(workspaceRepo).innerJoin(repo, eq(repo.id, workspaceRepo.repoId)).where(eq(workspaceRepo.workspaceId, owner.workspaceId))).map((r) => [r.slug, r.id]));
 		const existing = await envRows(db, owner);
 		const keyOf = (repoId: string | null, app: string | null, name: string) => `${repoId ?? ""}\u0000${app ?? ""}\u0000${name}`;
@@ -68,7 +81,7 @@ export function registerAppEnvRoutes(v1: App, deps: AppDeps): void {
 			const values = { value: entry.secret ? null : (entry.value ?? ""), secret: entry.secret, updatedBy: userId, updatedAt: new Date() };
 			const [row] = old
 				? await db.update(appEnv).set(values).where(eq(appEnv.id, old.id)).returning()
-				: await db.insert(appEnv).values({ scope: owner.containerId ? "container" : "workspace", orgId: owner.orgId, workspaceId: owner.workspaceId, containerId: owner.containerId, repoId: repoId ?? null, appName: entry.app, name: entry.name, ...values }).returning();
+				: await db.insert(appEnv).values({ scope: scopeOf(owner), orgId: owner.orgId, workspaceId: owner.workspaceId, containerId: owner.containerId, environmentId: owner.environmentId ?? null, repoId: repoId ?? null, appName: entry.app, name: entry.name, ...values }).returning();
 			// A new secret value comes sealed to the org vault (decision 22); plain only from a client older than the vault.
 			if (entry.secret) await putCustomerSecret(deps, "org", owner.orgId, envSecretName(row!.id), owner.orgId, { sealed: entry.sealed, value: entry.value });
 			if (!entry.secret && old?.secret) await deleteCustomerSecret(deps, "org", owner.orgId, envSecretName(old.id));
@@ -82,27 +95,27 @@ export function registerAppEnvRoutes(v1: App, deps: AppDeps): void {
 	};
 
 	/** The app's own row for a name in one layer (never a repository-wide or every-app one). */
-	const ownRow = async (owner: { workspaceId: string; containerId: string | null }, repoId: string, app: string, name: string) => {
+	const ownRow = async (owner: Omit<Owner, "orgId">, repoId: string, app: string, name: string) => {
 		const [found] = await db
 			.select()
 			.from(appEnv)
-			.where(and(owner.containerId ? and(eq(appEnv.scope, "container"), eq(appEnv.containerId, owner.containerId)) : and(eq(appEnv.scope, "workspace"), eq(appEnv.workspaceId, owner.workspaceId), isNull(appEnv.containerId)), eq(appEnv.repoId, repoId), eq(appEnv.appName, app), eq(appEnv.name, name)));
+			.where(and(envOwnerWhere(owner), eq(appEnv.repoId, repoId), eq(appEnv.appName, app), eq(appEnv.name, name)));
 		return found ?? null;
 	};
 
-	const setVar = async (owner: { orgId: string; workspaceId: string; containerId: string | null }, repoId: string, app: string, name: string, body: z.infer<typeof PutAppEnvVarBody>, userId: string) => {
+	const setVar = async (owner: Owner, repoId: string, app: string, name: string, body: z.infer<typeof PutAppEnvVarBody>, userId: string) => {
 		const old = await ownRow(owner, repoId, app, name);
 		if (body.value === null && !body.sealed && !(body.secret && old?.secret)) throw new RequestError(400, "invalid_env", `Give ${name} a value.`);
 		const values = { value: body.secret ? null : (body.value ?? ""), secret: body.secret, updatedBy: userId, updatedAt: new Date() };
 		const [row] = old
 			? await db.update(appEnv).set(values).where(eq(appEnv.id, old.id)).returning()
-			: await db.insert(appEnv).values({ scope: owner.containerId ? "container" : "workspace", orgId: owner.orgId, workspaceId: owner.workspaceId, containerId: owner.containerId, repoId, appName: app, name, ...values }).returning();
+			: await db.insert(appEnv).values({ scope: scopeOf(owner), orgId: owner.orgId, workspaceId: owner.workspaceId, containerId: owner.containerId, environmentId: owner.environmentId ?? null, repoId, appName: app, name, ...values }).returning();
 		if (body.secret) await putCustomerSecret(deps, "org", owner.orgId, envSecretName(row!.id), owner.orgId, { sealed: body.sealed, value: body.value });
 		if (!body.secret && old?.secret) await deleteCustomerSecret(deps, "org", owner.orgId, envSecretName(old.id));
 		apps.configChanged(owner.workspaceId, owner.containerId);
 	};
 
-	const removeVar = async (owner: { orgId: string; workspaceId: string; containerId: string | null }, repoId: string, app: string, name: string) => {
+	const removeVar = async (owner: Owner, repoId: string, app: string, name: string) => {
 		const old = await ownRow(owner, repoId, app, name);
 		if (!old) throw new RequestError(404, "env_not_found", `${app} has no value of its own for ${name} here.`);
 		await db.delete(appEnv).where(eq(appEnv.id, old.id));
@@ -174,5 +187,49 @@ export function registerAppEnvRoutes(v1: App, deps: AppDeps): void {
 		const { row, scope } = await requireProject(c, c.req.valid("param").id, "edit");
 		await replace({ orgId: scope.org.id, workspaceId: row.workspaceId, containerId: row.id }, c.req.valid("json"), scope.auth.user.id);
 		return c.json(await list(scope.org.id, row.workspaceId, row.id), 200);
+	});
+
+	// ---- an environment's own layer (docs/hosting.md, Environments) ----
+
+	const environments = new AppEnvironments(deps);
+	const envOwner = async (c: Parameters<typeof requireWorkspace>[0], ws: string, env: string, need: "view" | "edit") => {
+		const scope = await requireWorkspace(c, ws, need);
+		const environment = await environments.find(scope.workspace, env);
+		return { scope, environment, owner: { orgId: scope.org.id, workspaceId: scope.workspace.id, containerId: null, environmentId: environment.id } };
+	};
+
+	v1.openapi(envGet, async (c) => {
+		const p = c.req.valid("param");
+		const { scope, environment } = await envOwner(c, p.ws, p.env, "view");
+		return c.json(await list(scope.org.id, scope.workspace.id, null, environment.id), 200);
+	});
+
+	v1.openapi(envPut, async (c) => {
+		const p = c.req.valid("param");
+		const { scope, environment, owner } = await envOwner(c, p.ws, p.env, "edit");
+		await replace(owner, c.req.valid("json"), scope.auth.user.id);
+		return c.json(await list(scope.org.id, scope.workspace.id, null, environment.id), 200);
+	});
+
+	v1.openapi(envAppEnv, async (c) => {
+		const p = c.req.valid("param");
+		const { scope, environment } = await envOwner(c, p.ws, p.env, "view");
+		return c.json(await apps.envView({ workspace: scope.workspace, environment }, { repo: p.repo, name: p.name }), 200);
+	});
+
+	v1.openapi(envVarPut, async (c) => {
+		const p = c.req.valid("param");
+		const { scope, environment, owner } = await envOwner(c, p.ws, p.env, "edit");
+		const found = await workspaceRepoBySlug(c, scope.workspace.id, p.repo);
+		await setVar(owner, found.id, p.name, p.var, c.req.valid("json"), scope.auth.user.id);
+		return c.json(await apps.envView({ workspace: scope.workspace, environment }, { repo: p.repo, name: p.name }), 200);
+	});
+
+	v1.openapi(envVarDelete, async (c) => {
+		const p = c.req.valid("param");
+		const { scope, environment, owner } = await envOwner(c, p.ws, p.env, "edit");
+		const found = await workspaceRepoBySlug(c, scope.workspace.id, p.repo);
+		await removeVar(owner, found.id, p.name, p.var);
+		return c.json(await apps.envView({ workspace: scope.workspace, environment }, { repo: p.repo, name: p.name }), 200);
 	});
 }

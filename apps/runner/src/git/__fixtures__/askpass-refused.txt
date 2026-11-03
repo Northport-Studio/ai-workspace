@@ -1,0 +1,17 @@
+# Prompts askpass.sh must answer with nothing (YARD_GIT_HOST=github.com), one per line.
+# The first is what git 2.39 (the box image's) printed for remote http://github.com%2F@127.0.0.1:18765/o/r,
+# a username that decodes to "github.com/": git keeps it encoded in the prompt.
+Password for 'http://github.com%2F@127.0.0.1:18765':
+Password for 'https://github.com%2F@evil.example':
+Password for 'https://github.com/@evil.example':
+Password for 'https://x-access-token@github.com@evil.example':
+Password for 'https://evil@github.com':
+Password for 'https://x-access-token:x@github.com':
+Password for 'https://github.com:8443':
+Password for 'https://github.com/northport/hearth':
+Password for 'https://x-access-token@github.com/northport/hearth.git':
+Password for 'https://github.com%40evil.example':
+Password for 'http://github.com':
+Password for 'https://GITHUB.com.evil.example':
+Password for 'https://github.com ':
+Username for 'https://github.com/':

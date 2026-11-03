@@ -9,7 +9,7 @@ updated: 2026-11-01
 covers:
   - apps/web/src/routes/(app)/onboarding/**
   - apps/web/src/lib/onboarding/**
-  - apps/web/src/lib/state/default-context.ts
+  - apps/web/src/lib/format/default-context.ts
   - apps/web/src/lib/state/appearance.svelte.ts
   - apps/web/src/lib/account/AppearanceTab.svelte
   - apps/web/src/lib/account/AppearanceFields.svelte

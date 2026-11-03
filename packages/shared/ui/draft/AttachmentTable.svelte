@@ -20,6 +20,10 @@
 		sinceTone?: "ok" | "warn" | "danger" | "muted";
 		/** The origin has something newer: offers Update. */
 		update?: boolean;
+		/** Its address: the title is a link, so Ctrl-click or a middle click opens a tab of the browser; a plain click still calls `onopen`. */
+		href?: string;
+		/** A group it is listed in, under a heading with its count ("Docs"); the group's rows follow each other. */
+		group?: string;
 		/** Attributes of the row, for what finds it. */
 		data?: Record<string, string>;
 	}
@@ -50,6 +54,8 @@
 
 	let { rows, disabled = false, onopen, onupdate, onkept, actions, empty }: Props = $props();
 	const TONE = { ok: "text-ok-text", warn: "text-warn-text font-medium", danger: "text-danger-text", muted: "text-fg-muted" };
+	const groupCount = (group: string) => rows.filter((row) => row.group === group).length;
+	const startsGroup = (index: number) => !!rows[index]!.group && rows[index - 1]?.group !== rows[index]!.group;
 	const COLUMNS = "grid grid-cols-[minmax(0,1fr)_104px_96px_minmax(84px,auto)] items-center gap-x-3 px-4 max-sm:grid-cols-[minmax(0,1fr)_auto]";
 </script>
 
@@ -57,13 +63,24 @@
 	<div class={cx(COLUMNS, "min-h-9 bg-bg-subtle text-small font-semibold text-fg-muted max-sm:hidden")} role="presentation">
 		<span>Attached</span><span>Kept as</span><span>Since then</span><span></span>
 	</div>
-	{#each rows as row (row.key)}
+	{#each rows as row, index (row.key)}
 		{@const view = resourceView(row.ref, row.label)}
+		{#if startsGroup(index)}
+			<div class="flex min-h-9 items-center gap-2 border-t border-line bg-bg-subtle px-4 text-small font-semibold text-fg-muted first:border-t-0" role="presentation" data-attachment-group={row.group}>
+				<span>{row.group}</span><span class="font-normal">{groupCount(row.group!)}</span>
+			</div>
+		{/if}
 		<div class={cx(COLUMNS, "min-h-[41px] border-t border-line py-1 first:border-t-0 sm:[&:nth-child(2)]:border-t max-sm:py-2")} draggable={view.draggable} ondragstart={(event) => view.draggable && startResourceDrag(event, row.ref, view.label)} data-resource={view.key} data-resource-item={view.draggable ? JSON.stringify(resourceItem(row.ref, view.label)) : undefined} data-attachment-row={row.key} data-attachment-depth={row.depth ?? 0} role="group" aria-label={row.label} {...row.data}>
 			<span class="flex min-w-0 items-center gap-2" style="padding-left:{(row.depth ?? 0) * 20}px">
 				<Icon name={view.icon} size={16} class="flex-none text-fg-muted" />
 				<span class="flex min-w-0 flex-col">
-					{#if onopen && view.openable}
+					{#if row.href}
+						<a href={row.href} class="min-w-0 truncate text-left text-small font-medium text-fg no-underline hover:underline" data-attachment-open data-project-row-title onclick={(event) => {
+							if (!onopen || event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0) return;
+							event.preventDefault();
+							onopen(row);
+						}}>{row.label}</a>
+					{:else if onopen && view.openable}
 						<button type="button" class="min-w-0 truncate border-none bg-transparent p-0 text-left text-small font-medium text-fg hover:underline" data-attachment-open data-project-row-title onclick={() => onopen(row)}>{row.label}</button>
 					{:else}
 						<span class="min-w-0 truncate text-small font-medium" data-project-row-title>{row.label}</span>

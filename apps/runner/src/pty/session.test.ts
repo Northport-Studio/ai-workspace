@@ -1,11 +1,11 @@
-import { mkdirSync, mkdtempSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
 import type { PtyServerChunk } from "@yard/shared/protocol";
 import type { BoxSpec } from "../box/driver.ts";
 import { ProcessDriver } from "../box/process.ts";
-import { PtySession } from "./session.ts";
+import { PtyRegistry, PtySession } from "./session.ts";
 
 function setup() {
 	const base = mkdtempSync(join(tmpdir(), "yard-pty-"));
@@ -72,4 +72,42 @@ describe("pty session", () => {
 		session.write("exit\n");
 		await until(() => session.exited);
 	});
+});
+
+describe("closing a terminal on purpose", () => {
+	const alive = (pid: number) => {
+		try {
+			process.kill(pid, 0);
+			return true;
+		} catch {
+			return false;
+		}
+	};
+
+	test("ends what its shell left running, setsid and nohup included; the idle reaper's kill does not", async () => {
+		const { driver, spec, home } = setup();
+		const registry = new PtyRegistry();
+		const started = async (id: string) => {
+			const session = registry.open(id, driver, spec, home, 80, 24, () => {});
+			const seen: PtyServerChunk[] = [];
+			session.attach((c) => seen.push(c));
+			// Each writes its own pid: `setsid` forks when the job is already a group leader, so `$!` would name the wrong one.
+			session.write(`setsid sh -c 'echo $$ > ${id}.setsid; exec sleep 301' & nohup sh -c 'echo $$ > ${id}.nohup; exec sleep 302' >/dev/null 2>&1 &\n`);
+			const pid = (kind: string) => Number(readFileSync(join(home, `${id}.${kind}`), "utf8").trim() || "0");
+			await until(() => existsSync(join(home, `${id}.setsid`)) && existsSync(join(home, `${id}.nohup`)) && pid("setsid") > 0 && pid("nohup") > 0);
+			return { session, pids: [pid("setsid"), pid("nohup")] };
+		};
+
+		const closed = await started("t-close");
+		expect(closed.pids.every(alive)).toBe(true);
+		registry.close("t-close");
+		await until(() => !closed.pids.some(alive), 5000);
+
+		// The reaper (nobody attached for five minutes) only ends the shell, as before.
+		const reaped = await started("t-reap");
+		reaped.session.kill();
+		await until(() => reaped.session.exited, 5000);
+		expect(reaped.pids.every(alive)).toBe(true);
+		for (const pid of reaped.pids) process.kill(pid, "SIGKILL");
+	}, 20_000);
 });

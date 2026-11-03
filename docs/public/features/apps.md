@@ -5,7 +5,7 @@ description: Run a project's web front end, API or database on one of your runne
 section: How-to
 group: Run a project
 order: 16
-updated: 2026-11-02
+updated: 2026-11-03
 covers:
   - apps/api/src/lib/apps/**
   - apps/api/src/lib/hosting.ts
@@ -13,6 +13,7 @@ covers:
   - apps/api/src/v1/apps.ts
   - apps/api/src/v1/app-config.ts
   - apps/api/src/v1/app-env.ts
+  - apps/api/src/v1/app-environments.ts
   - apps/api/src/v1/app-proposals.ts
   - apps/api/src/v1/runners.ts
   - apps/api/src/v1/public-hosting.ts
@@ -32,6 +33,9 @@ DNS to set up per app.
 - The **Apps** page of the workspace (under **More** in the sidebar) runs the workspace's
   own apps, from its copy of each repository as it is on the base branch.
   Address: `<app>-<workspace>.<domain>`.
+- **Environments** on the same page run those apps again under a name, such
+  as a staging copy, from a branch you choose for each repository. No project
+  is started for them. Address: `<app>-<environment>-<workspace>.<domain>`.
 - The **Apps** view of a project runs a **preview** from the project's
   worktree as it is right now (uncommitted changes included). Address:
   `<app>-<project>-<repo>.<domain>`.
@@ -58,6 +62,15 @@ DNS to set up per app.
   edge's `yrd.sh`) reads **Proxied by** that runner, with a note that the
   extra hop can make the apps slower. **Open runner settings** opens the
   hosting runner's settings, where domains are added.
+- **Environments** lists the workspace's environments: each one's name, the
+  branch of each repository, and how many of its apps run. **New
+  environment** asks for a name and a branch per repository (the base branch
+  first, then the branches on the remote), and starts its apps unless you
+  untick **Start its apps now**. Click a row to list its apps, with the same
+  Start, Stop, Logs, Terminal and Reset as above; the number on a row opens
+  that app's env in this environment. The row's menu has **Rename**,
+  **Change branch** (running apps restart on the new one) and **Delete**.
+  See [Environments](#environments).
 - **Project previews** lists what open projects run, with a link to each
   project. **Who can open them** sets who can open a preview started from
   now on: **Team sign-in** or **Anyone with the link**. A port or an app that
@@ -68,6 +81,32 @@ A workspace app needs the workspace's runner on 0.24.0 or newer, and a second
 domain needs the hosting runner on 0.24.0 or newer. An older runner still
 runs project previews under its default domain, and Yard says which runner to
 update.
+
+## Environments
+
+An environment is a second (or third) copy of the workspace's apps, for a
+staging site or for a branch someone pushed, without starting a project.
+
+- **The same apps.** It runs the apps the workspace has, with their setup.
+  Only env values can differ: those set in an app's env from the
+  environment's row win over the workspace's, for that environment alone.
+- **Its own branch.** Each repository runs the branch you chose, as it was
+  last fetched from GitHub. When a fetch moves that branch, the
+  environment's running apps restart with it; stopped apps stay stopped. On
+  the base branch, it follows the base branch like the workspace's own apps.
+  A branch deleted on GitHub leaves the apps running on what they have, and
+  the row says **Branch gone** until you choose another.
+- **Its own addresses and data.** Its apps are at
+  `<app>-<environment>-<workspace>.<domain>`, on a network of their own,
+  with their own database volumes and credentials. Resetting or deleting an
+  environment never touches the workspace's own apps or another
+  environment.
+- **Delete** takes its apps down and removes their data and the
+  environment's env values.
+
+A workspace has at most 10 environments. An environment on another branch
+than the base needs the workspace's runner on 0.50.0 or newer; Yard says so
+on its row when the runner is older.
 
 ## Turn on hosting
 

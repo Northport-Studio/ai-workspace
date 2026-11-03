@@ -131,9 +131,10 @@ One `Sidebar`, a `Tabs` strip and a slim bottom bar are the only chrome.
 - `DraftBar` sits above whatever is being read. `OfflineBanner` and the over-seats banner are at the
   top of the work. Below 1150px the sidebar is a drawer from ☰; tabs scroll; a project's chat and work
   are a `Segmented` switch.
-- **Bottom bar**: the head commit, unsaved changes, Files, Git and Terminal on the left; Send feedback and
-  the runner's health on the right. Terminal and Git open as a panel under the work, which pushes it up.
-  On a phone the actions are behind **…**.
+- **Bottom bar**: the head commit, unsaved changes, Git and Terminal on the left; Send feedback and
+  the runner's health on the right. Terminal and Git open as a panel under the work, which pushes it up;
+  the bar's buttons switch between them. The panel's header names it ("Terminal" with the terminal tabs
+  and "+", or just "Git") and has its close button. On a phone the actions are behind **…**.
 - States: every page and panel has loading, empty, error and offline through `ViewState`.
 
 ## Home

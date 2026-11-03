@@ -10,8 +10,9 @@ import { stateFile, type StateFile } from "../state.ts";
 import { USER_HOME_DIR } from "../fs/layout.ts";
 import { boxHome } from "./docker.ts";
 import { type DockerSidecars, workspaceNetwork } from "./docker-sidecar.ts";
-import type { BoxDriver, BoxSpec } from "./driver.ts";
+import { asMember, type BoxDriver, type BoxMember, type BoxSpec } from "./driver.ts";
 import { type KillReason, recordKill } from "./kills.ts";
+import { membersDirOf } from "../posix/accounts.ts";
 
 const SEEN_RUNNING_MS = 10_000;
 /** How long after the runner stopped or removed a box its container ending counts as expected (`expectsEnd`). */
@@ -125,6 +126,10 @@ export class BoxManager {
 	kvmGid: number | null = null;
 	/** The org's quota ledger, when it has limits: a start that would pass one is refused before Docker is asked. */
 	quota?: QuotaLedger;
+	/** The workspace's member uids known here (`PosixAccounts.membersOf`): every box spec names them as its peers. */
+	members?: (workspaceId: string) => BoxMember[];
+	/** Runs once a box is up: the shared-files migration of a workspace made before member uids (`Runner.migrateShared`). */
+	afterStart?: (spec: BoxSpec) => Promise<void>;
 	/** The workspaces' Docker sidecars (Docker driver only). */
 	sidecars: DockerSidecars | undefined;
 
@@ -291,6 +296,8 @@ export class BoxManager {
 			home: account.home,
 			workdir: container ? join(account.home, container) : account.home,
 			runDir: join(orgRoot(this.config), "run", id),
+			membersDir: membersDirOf(account.home),
+			peers: this.members?.(account.workspaceId) ?? [],
 			gpu: this.gpuAvailable && (options.gpu ?? !!this.prefs.get().gpu[account.workspaceId]),
 			hostDisplay: this.config.shareHostDisplay && process.env.DISPLAY ? process.env.DISPLAY : undefined,
 			env: { YARD_WORKSPACE: account.workspaceId, ...(container ? { YARD_CONTAINER: container } : {}), ...cacheEnv(this.driver.name === "docker" ? boxHome(account) : join(account.home, USER_HOME_DIR)), ...limitsEnv(limits) },
@@ -304,7 +311,8 @@ export class BoxManager {
 
 	/** Makes sure the box is running. Concurrent callers share one start. `restart`: the runner starting a box it paused. */
 	async ensure(spec: BoxSpec, restart = false): Promise<BoxSpec> {
-		this.specs.set(spec.id, spec);
+		// Remembered as the box itself: whatever runs on it later (watchers, idle stops) runs as the workspace user.
+		this.specs.set(spec.id, asMember(spec, null));
 		this.lastUsed.set(spec.id, Date.now());
 		// Seen running a moment ago: asking Docker again before every command makes each one noticeably slower.
 		if (Date.now() - (this.seenRunning.get(spec.id) ?? 0) < SEEN_RUNNING_MS) return spec;
@@ -323,6 +331,7 @@ export class BoxManager {
 				// The sidecar (and the network the box joins) first; it holds the workspace's own ceilings, not a project's.
 				if (spec.docker && this.sidecars) await this.sidecars.ensure({ workspaceId: spec.workspaceId, gid: spec.gid, limits: limitsFor(this.effectiveLimitsOf(spec.workspaceId, null)) });
 				await this.driver.ensure(spec);
+				await this.afterStart?.(spec);
 				// Something needed it (a turn, a terminal): whoever stopped it, it runs now.
 				const was = this.prefs.get().stopped?.[spec.id];
 				if (was) this.prefs.update((v) => void delete v.stopped?.[spec.id]);
