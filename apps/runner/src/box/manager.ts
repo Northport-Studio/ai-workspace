@@ -511,26 +511,29 @@ export class BoxManager {
 	}
 
 	startIdleSweeper(): void {
+		if (this.config.boxIdleMinutes * 60_000 <= 0 || this.sweeper) return;
+		this.sweeper = setInterval(() => void this.sweepIdle().catch((err) => log.warn("box_sweep_failed", { error: String(err) })), 60_000);
+	}
+
+	/** One look of the idle sweeper: boxes unused past the idle time are stopped, unless a check still runs in them. */
+	async sweepIdle(now = Date.now()): Promise<void> {
 		const idleMs = this.config.boxIdleMinutes * 60_000;
-		if (idleMs <= 0 || this.sweeper) return;
-		this.sweeper = setInterval(async () => {
-			const now = Date.now();
-			// Many turns waiting: finished projects give their memory to the next ones sooner.
-			const busyIdle = this.busyIdle();
-			const limit = busyIdle === null ? idleMs : Math.min(idleMs, busyIdle * 60_000);
-			for (const [boxId, last] of this.lastUsed) {
-				if ((this.busy.get(boxId) ?? 0) > 0 || now - last < limit) continue;
-				if (!(await this.driver.running(boxId))) continue;
-				if (await this.workIn(boxId)) {
-					// Looked at again on the next sweep, a full idle period from now.
-					this.touch(boxId);
-					continue;
-				}
-				log.info("box_idle_stop", { boxId, busy: limit < idleMs || undefined });
-				await this.stop(boxId, { by: "system", reason: "idle_stop" }).catch((err) => log.warn("box_stop_failed", { boxId, error: String(err) }));
-				this.lastUsed.delete(boxId);
+		if (idleMs <= 0) return;
+		// Many turns waiting: finished projects give their memory to the next ones sooner.
+		const busyIdle = this.busyIdle();
+		const limit = busyIdle === null ? idleMs : Math.min(idleMs, busyIdle * 60_000);
+		for (const [boxId, last] of [...this.lastUsed]) {
+			if ((this.busy.get(boxId) ?? 0) > 0 || now - last < limit) continue;
+			if (!(await this.driver.running(boxId))) continue;
+			if (await this.workIn(boxId)) {
+				// Looked at again a full idle period from now.
+				this.touch(boxId);
+				continue;
 			}
-		}, 60_000);
+			log.info("box_idle_stop", { boxId, busy: limit < idleMs || undefined });
+			await this.stop(boxId, { by: "system", reason: "idle_stop" }).catch((err) => log.warn("box_stop_failed", { boxId, error: String(err) }));
+			this.lastUsed.delete(boxId);
+		}
 	}
 
 	stopSweeper(): void {

@@ -785,6 +785,33 @@ describe("load gate", () => {
 });
 
 describe("agent sign-in", () => {
+	test("a box with a live `yard run` check is neither paused under load nor stopped as idle", async () => {
+		const boxes = t.runner.boxes;
+		const spec = boxes.spec(t.runner.accounts.lookup(WS)!, null);
+		// A stand-in for the box's `yard run`: the command line is what matters, and it waits for its command.
+		const dir = mkdtempSync(join(tmpdir(), "yard-run-"));
+		writeFileSync(join(dir, "yard.ts"), 'const dash = process.argv.indexOf("--");\nawait Bun.spawn(process.argv.slice(dash + 1), { stdio: ["ignore", "ignore", "ignore"] }).exited;\n');
+		const started = turn({ turnId: "tbg_check", prompt: `@@bg bun ${join(dir, "yard.ts")} run -- sleep 47.5\n@@say Started.` });
+		await until(() => started.ended !== null, 15_000, "turn end");
+		const live = () => listTurnProcesses(t.runner.driver, spec, "tbg_check");
+		await until(async () => (await live()).some((p) => p.args.includes("sleep 47.5")), 10_000, "the check");
+		const grace = boxes.pauseGraceMs;
+		boxes.pauseGraceMs = 0;
+		try {
+			for (let i = 0; i < 3; i++) await boxes.balance("critical", { autoPauseIdleBoxes: true }, 0);
+			expect(await boxes.driver.running(spec.id)).toBe(true);
+			// Past the idle time (an hour from now): still running, and looked at again a full idle period later.
+			await boxes.sweepIdle(Date.now() + 3_600_000);
+			expect(await boxes.driver.running(spec.id)).toBe(true);
+			expect((await live()).some((p) => p.args.includes("sleep 47.5"))).toBe(true);
+		} finally {
+			boxes.pauseGraceMs = grace;
+			const check = (await live()).find((p) => p.args.includes("run -- sleep 47.5"));
+			if (check) await t.call("agent.background.stop", { workspaceId: WS, turnId: "tbg_check", pid: check.pid, by: "Alex Kim" });
+			await until(async () => !(await live()).length, 10_000, "the check stopped");
+		}
+	}, 60_000);
+
 	test("the URL is extracted, a wrong code can be retried, the right one yields a credential bundle and leaves nothing behind", async () => {
 		const s = openStream<AgentLoginEvent>("agent.login", { loginId: "login1", provider: "fake" });
 		await s.opened;

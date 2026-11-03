@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import type { Chat, ChatMessage } from "@yard/shared/contract";
+import type { Chat, ChatMessage, TestRun } from "@yard/shared/contract";
 import { runInBox } from "./box/driver.ts";
 import { listTaggedProcesses } from "./agent/background.ts";
 import type { TestRunner } from "./testing/harness.ts";
@@ -138,6 +138,44 @@ describe("kills that are not for memory", () => {
 		// It never got to `echo done`.
 		expect(logs[0]!.split("\n")).not.toContain("done");
 		expect((await chatOf(hannah, theirs)).messages.length).toBe(before);
+	}, 90_000);
+});
+
+describe("a check started with yard run in the background", () => {
+	test("outlives the shell that started it and the next turn, and its end is reported", async () => {
+		const yard = join(import.meta.dir, "..", "..", "..", "docker", "box", "yard.ts");
+		const r = runner.test.runner;
+		const spec = await r.boxes.ensure(r.boxes.spec(r.account(wsId), null));
+		const ended: TestRun[] = [];
+		stack.api.deps.testRuns.changed.push((ws, _containerId, _runs, run) => {
+			if (ws === wsId && run.state !== "running") ended.push(run);
+		});
+		try {
+			const mine = (await plainChat<Chat>(alex, wsId)).id;
+			await say(alex, mine, `@@bg bun ${yard} run -- sh -c 'sleep 4.5 && echo "ok 1 - outlived"'\n@@say Started the check.`);
+			await settled(alex, mine);
+			const tagged = async () => listTaggedProcesses(r.driver, spec);
+			await until(async () => (await tagged()).some((p) => p.args.includes("--supervise")), 10_000, "the supervisor");
+
+			// The agent's shell is ended (a CLI ending its background shells does this): `yard run` goes, the check does not.
+			const follower = (await tagged()).find((p) => p.args.includes(" run -- sh -c") && !p.args.includes("--supervise"))!;
+			process.kill(follower.pid, "SIGTERM");
+			await until(async () => !(await tagged()).some((p) => p.pid === follower.pid), 10_000, "the follower to go");
+			expect((await tagged()).some((p) => p.args.includes("--supervise"))).toBe(true);
+
+			// The next turn does not stop it either.
+			await say(alex, mine, "@@say Next.");
+			const after = await settled(alex, mine);
+			expect(after.messages.some((m) => m.role === "system" && m.text.startsWith("Stopped") && m.text.includes("outlived"))).toBe(false);
+			expect((await tagged()).some((p) => p.args.includes("--supervise"))).toBe(true);
+
+			// Followed while something holds the box, as a turn or terminal does: its end reaches the API.
+			releases.push(r.testRuns.hold(spec));
+			await until(async () => ended.some((run) => run.command.includes("outlived")), 20_000, "the check's end");
+			expect(ended.find((run) => run.command.includes("outlived"))).toMatchObject({ state: "passed", passed: 1, exitCode: 0 });
+		} finally {
+			stack.api.deps.testRuns.changed.pop();
+		}
 	}, 90_000);
 });
 
