@@ -17795,6 +17795,9 @@
 					},
 					"changed": {
 						"type": "boolean"
+					},
+					"removed": {
+						"type": "boolean"
 					}
 				},
 				"required": [
@@ -17999,6 +18002,17 @@
 							"null"
 						],
 						"maxLength": 20000
+					},
+					"name": {
+						"type": [
+							"string",
+							"null"
+						],
+						"minLength": 1,
+						"maxLength": 60
+					},
+					"removed": {
+						"type": "boolean"
 					}
 				}
 			},

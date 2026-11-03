@@ -10,12 +10,14 @@ export type CrewRuleRow = typeof crewRule.$inferSelect;
 type Skip = { name: string; why: "disabled" | "signed_out" | "out_of_usage" | "no_account" };
 
 /** What a project's change makes of a rule: the workspace's, with whatever the project set. */
-const withOverride = (rule: CrewRuleRow, over: typeof crewRuleOverride.$inferSelect | undefined): CrewRuleRow & { changed: boolean } => ({
+const withOverride = (rule: CrewRuleRow, over: typeof crewRuleOverride.$inferSelect | undefined): CrewRuleRow & { changed: boolean; removed: boolean } => ({
 	...rule,
+	name: over?.name ?? rule.name,
 	agentIds: over?.agentIds ?? rule.agentIds,
 	mode: over?.mode ?? rule.mode,
 	instructions: over?.instructions ?? rule.instructions,
 	changed: !!over,
+	removed: !!over?.removed,
 });
 
 /** What a turn's agent comes down to. `account` null: the scripted agent, which needs none. */
@@ -51,7 +53,7 @@ export const agentSlug = (name: string) => name.trim().toLowerCase().replace(/[^
 const named = (row: { id: string; name: string }, wanted: string) => row.id === wanted || row.name === wanted || agentSlug(row.name) === agentSlug(wanted);
 
 export const agentDto = ({ ...row }: WorkspaceAgentRow): WorkspaceAgentDto => row;
-export const ruleDto = ({ changed, ...row }: CrewRuleRow & { changed?: boolean }): CrewRuleDto => ({ ...row, ...(changed === undefined ? {} : { changed }) });
+export const ruleDto = ({ changed, removed, ...row }: CrewRuleRow & { changed?: boolean; removed?: boolean }): CrewRuleDto => ({ ...row, ...(changed === undefined ? {} : { changed }), ...(removed ? { removed } : {}) });
 
 /**
  * Who runs a turn, and on which account. `explicit choice > rule list (the project's change, then the workspace's) >
@@ -65,24 +67,33 @@ export class Crew {
 		return this.deps.db.select().from(workspaceAgent).where(eq(workspaceAgent.workspaceId, workspaceId)).orderBy(asc(workspaceAgent.position), asc(workspaceAgent.id));
 	}
 
-	async rules(workspaceId: string, containerId?: string | null): Promise<(CrewRuleRow & { changed: boolean })[]> {
+	/** The rules a project works with: the workspace's, with its changes. Rules it deleted are left out unless `withRemoved`. */
+	async rules(workspaceId: string, containerId?: string | null, options: { withRemoved?: boolean } = {}): Promise<(CrewRuleRow & { changed: boolean; removed: boolean })[]> {
 		const { db } = this.deps;
 		const rows = await db.select().from(crewRule).where(eq(crewRule.workspaceId, workspaceId)).orderBy(asc(crewRule.position), asc(crewRule.id));
 		const overrides = containerId ? await db.select().from(crewRuleOverride).where(eq(crewRuleOverride.containerId, containerId)) : [];
-		return rows.map((rule) => withOverride(rule, overrides.find((o) => o.ruleId === rule.id)));
+		const all = rows.map((rule) => withOverride(rule, overrides.find((o) => o.ruleId === rule.id)));
+		return options.withRemoved ? all : all.filter((rule) => !rule.removed);
 	}
 
-	/** A rule of the workspace by its id or name, with the project's change. */
-	async rule(workspaceId: string, wanted: string, containerId?: string | null): Promise<(CrewRuleRow & { changed: boolean }) | null> {
-		return (await this.rules(workspaceId, containerId)).find((r) => named(r, wanted)) ?? null;
+	/**
+	 * A rule of the workspace by its id or name, with the project's change. One the project deleted gives the default
+	 * rule: the work it would get goes there.
+	 */
+	async rule(workspaceId: string, wanted: string, containerId?: string | null): Promise<(CrewRuleRow & { changed: boolean; removed: boolean }) | null> {
+		const all = await this.rules(workspaceId, containerId, { withRemoved: true });
+		const found = all.find((r) => !r.removed && named(r, wanted)) ?? all.find((r) => named(r, wanted));
+		if (found?.removed) return all.find((r) => r.isDefault && !r.removed) ?? null;
+		return found ?? null;
 	}
 
 	async overview(workspaceId: string, containerId?: string | null): Promise<CrewOverview> {
 		const [ws] = await this.deps.db.select().from(workspace).where(eq(workspace.id, workspaceId));
 		if (!ws) throw new RequestError(404, "workspace_not_found");
 		const { crewNoOneLeft, agentsMayMessage, agentTurnLimit, delegateMaxChildren, delegateMaxDepth } = ws;
-		const rules = await this.rules(workspaceId, containerId);
-		return { rules: rules.map((r) => ruleDto(containerId ? r : { ...r, changed: undefined })), settings: { crewNoOneLeft, agentsMayMessage, agentTurnLimit, delegateMaxChildren, delegateMaxDepth } };
+		// A project's list keeps the rules it deleted, marked, so they are counted and Reset brings them back.
+		const rules = await this.rules(workspaceId, containerId, { withRemoved: true });
+		return { rules: rules.map((r) => ruleDto(containerId ? r : { ...r, changed: undefined, removed: undefined })), settings: { crewNoOneLeft, agentsMayMessage, agentTurnLimit, delegateMaxChildren, delegateMaxDepth } };
 	}
 
 	/** That these ids are agents of the workspace: a rule cannot name another workspace's. */

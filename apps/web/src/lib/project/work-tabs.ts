@@ -4,23 +4,23 @@ import { PROJECT_VIEW_ICON, PROJECT_VIEW_LABEL, PROJECT_VIEWS, type ProjectViewI
 export interface WorkFacts {
 	/** Writable worktrees. */
 	worktrees: number;
-	/** A report or screenshots: they lead Changes. */
+	/** A report or screenshots: they are on Overview. */
 	proof: boolean;
 	attached: number;
 	/** A spec or criteria: D1, a direct project has no Plan tab. */
 	plan: boolean;
 	prototypes: number;
-	docs: number;
 	sheets: number;
 }
 
 export function workTabIds(facts: WorkFacts): ProjectViewId[] {
 	const has: Record<ProjectViewId, boolean> = {
-		changes: facts.worktrees > 0 || facts.proof,
+		// Overview sums up what there is: a report, screenshots, a worktree's changes or a plan.
+		overview: facts.proof || facts.worktrees > 0 || facts.plan,
+		changes: facts.worktrees > 0,
 		attached: facts.attached > 0,
 		plan: facts.plan,
 		screens: facts.prototypes > 0,
-		docs: facts.docs > 0,
 		sheet: facts.sheets > 0,
 		files: true,
 		apps: true,

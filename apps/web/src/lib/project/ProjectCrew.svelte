@@ -1,14 +1,19 @@
 <script lang="ts">
 	/*
 	 * A project's Crew tab: the workspace's rules as draggable lists, what this project changed with Reset, what happens
-	 * when a list has nobody left, and who is running now with Steer and Pause.
+	 * when a list has nobody left, and who is running now with Steer and Pause. Each rule's ⋯ menu renames, edits,
+	 * duplicates or deletes it, for this project or the workspace.
 	 */
-	import { AgentLogo, Button, Icon, RuleCard, Select, Toggle, ViewState } from "@yard/shared/ui";
-	import type { CrewState } from "#lib/crew/crew.svelte.ts";
+	import { AgentLogo, Button, Icon, RuleCard, Select, Toggle, ViewState, type RuleCardAction } from "@yard/shared/ui";
+	import type { CrewRule, CrewState, RuleScope } from "#lib/crew/crew.svelte.ts";
+	import RuleDeleteDialog from "#lib/crew/RuleDeleteDialog.svelte";
+	import RuleEditor, { type RuleDraft } from "#lib/crew/RuleEditor.svelte";
 
 	interface Props {
 		crew: CrewState;
 		canEdit: boolean;
+		/** May change the workspace's own rules (an owner): otherwise only this project's. */
+		canOwn?: boolean;
 		/** Edit for the workspace: the settings' Agents tab. */
 		onedit: () => void;
 		/** Steer: the thread opens, its composer ready. */
@@ -16,7 +21,34 @@
 		onretry: () => void;
 	}
 
-	let { crew, canEdit, onedit, onsteer, onretry }: Props = $props();
+	let { crew, canEdit, canOwn = false, onedit, onsteer, onretry }: Props = $props();
+
+	/** The rule edited in place, and whether it opened for a rename (the name takes the focus). */
+	let editing = $state<{ id: string; rename: boolean } | null>(null);
+	let deleting = $state<CrewRule | null>(null);
+	const workspaceRefusal = $derived(canOwn ? null : "Only the workspace's owners change its rules.");
+	const DEFAULT_REASON = "The default rule takes the work no other rule does.";
+	function actionsOf(rule: CrewRule): RuleCardAction[] {
+		return [
+			{ id: "rename", label: "Rename", onselect: () => (editing = { id: rule.id, rename: true }) },
+			{ id: "edit", label: "Edit rule", onselect: () => (editing = { id: rule.id, rename: false }) },
+			...(canOwn ? [{ id: "duplicate", label: "Duplicate", onselect: () => void duplicate(rule.id) }] : []),
+			{ id: "delete", label: "Delete rule…", tone: "danger" as const, onselect: () => (deleting = rule), ...(rule.isDefault ? { disabledReason: DEFAULT_REASON } : {}) },
+		];
+	}
+	async function duplicate(id: string) {
+		const copy = await crew.duplicateRule(id);
+		if (copy) editing = { id: copy.id, rename: true };
+	}
+	async function save(rule: CrewRule, draft: RuleDraft, scope: RuleScope) {
+		const patch = { name: draft.name, instructions: draft.instructions || null, agentIds: draft.agentIds, mode: draft.mode };
+		if (await crew.updateRule(rule.id, patch, scope)) editing = null;
+	}
+	async function remove(scope: RuleScope) {
+		const rule = deleting;
+		if (!rule) return;
+		if (await crew.removeRule(rule.id, scope)) deleting = null;
+	}
 
 	const viewState = $derived(crew.error ? "error" : !crew.loaded ? "loading" : crew.rules.length === 0 ? "empty" : "ready");
 	const available = $derived(crew.agents.filter((agent) => agent.enabled).map((agent) => ({ id: agent.id, provider: agent.provider, label: agent.model ? `${agent.name}, ${agent.model}` : agent.name })));
@@ -53,8 +85,10 @@
 				{#if canEdit}<Button size="sm" onclick={onedit}><span data-crew-edit-workspace>Edit for the workspace</span></Button>{/if}
 			</header>
 			<div class="flex flex-col divide-y divide-line rounded-panel border border-line bg-surface" data-crew-rules>
-				{#each crew.rules as rule (rule.id)}
+				{#each crew.shown as rule (rule.id)}
 					<RuleCard
+						menu={canEdit && !editing ? actionsOf(rule) : []}
+						editing={editing?.id === rule.id}
 						name={rule.name}
 						instructions={rule.instructions}
 						agents={crew.agentsOf(rule).map((agent) => ({ id: agent.id, provider: agent.provider, label: agent.label }))}
@@ -66,6 +100,9 @@
 						onorder={canEdit ? (agentIds) => void crew.updateRule(rule.id, { agentIds }) : undefined}
 						onmode={canEdit ? (mode) => void crew.updateRule(rule.id, { mode }) : undefined}
 					>
+						{#snippet editor()}
+							<RuleEditor rule={{ name: rule.name, instructions: rule.instructions ?? "", agentIds: rule.agentIds, mode: rule.mode }} {available} scope="project" {workspaceRefusal} focusName={editing?.rename} busy={crew.busy} onsave={(draft, scope) => void save(rule, draft, scope)} oncancel={() => (editing = null)} />
+						{/snippet}
 						{#snippet actions()}
 							{#if rule.changed && canEdit}<button type="button" class="h-7 flex-none rounded-control border-none bg-transparent px-2 text-small font-medium text-fg-muted hover:bg-surface-hover hover:text-fg" data-rule-reset onclick={() => void crew.reset(rule.id)}>Reset</button>{/if}
 						{/snippet}
@@ -121,3 +158,7 @@
 		{/snippet}
 	</ViewState>
 </div>
+
+{#if deleting}
+	<RuleDeleteDialog name={deleting.name} {workspaceRefusal} busy={crew.busy} onconfirm={(scope) => void remove(scope)} oncancel={() => (deleting = null)} />
+{/if}

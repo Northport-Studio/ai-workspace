@@ -250,28 +250,17 @@ its own address (`?tab=plan`), so Back and Forward move between them, and
 the keys `1` to `4` go to the first four. After each name the tab says what
 it holds:
 
-- **Overview**: the report once the agent has written it (see
-  [the report](#the-report)), then **Screenshots** once there are pictures
-  (see [screenshots](#screenshots)), then the cards, in two columns when
-  there is room:
-  - **Spec**: the spec's goal. **Open the spec** shows the whole text beside
-    the page, to read and edit, with the plan under it.
-  - **Progress**: one bar for the whole plan, the steps done in green and in
-    progress in blue, and the steps around the current ones. **Show N more
-    steps** and **Plan and progress** open the Plan tab.
-  - **Criteria**: how many acceptance criteria are met (and skipped), with
-    each one. Not shown while the spec has none. When the spec gives its
-    criteria a priority (see [areas, priorities and tags](#criteria-marks)),
-    a tile for each priority with how many are met, a line saying whether
-    must-haves still hold the merge, **By area** with each area's count and
-    its open must-haves, then the open must-haves (or, once none is open,
-    what is **Still open**).
-  - **App**: the project's apps that were started, each with its address and
-    state. Not shown while none is started.
-  - **Changes**: the files the project changed, the most changed first.
-    **Review all N files** opens the Changes tab.
-  - **Git**: the branch, and the steps to the end: commit, push, open a pull
-    request, merge, each with where it stands.
+- **Overview**, the first tab once there is anything to sum up: the report
+  once the agent has written it (see [the report](#the-report)), then
+  **Screenshots** once there are pictures (see [screenshots](#screenshots)),
+  then short cards, in two columns when there is room:
+  - **Plan**: how many acceptance criteria are met, with a bar, and the
+    plan's steps. **Open Plan** opens the Plan tab.
+  - **Git changes**: each worktree's repository, `branch → base`, lines
+    added and removed, the files and commits, and its pull request.
+    **Open Changes** opens the Changes tab.
+  - **Attached** and **Crew**: what the project was given and who works on
+    it, each with a link to its tab.
 - **Plan** (`9/24 · 7 open`): the phases of the plan beside the acceptance
   criteria, under one filter (**Everything**, **Open**, **Needs you**,
   **Done**) and one search for both. A step that waits for you has
@@ -282,7 +271,8 @@ it holds:
   what holds up the merge, with each tag's open count. **Clear filters**
   undoes them all. An open criterion can be skipped from its `⋯` menu, see
   [skip a criterion](#skip-a-criterion).
-- **Changes** (`31 files`): where the branches are on the way to merged, the
+- **Changes** (`31 files`), only git (the report and pictures are on
+  Overview): where the branches are on the way to merged, the
   pull requests of the worktrees, then **Git** (each worktree's commits,
   changed files and diff, with commit, push and the other git actions) or
   **Review digest** (see [the review digest](review-digest.md); it is off
@@ -292,7 +282,7 @@ it holds:
 - **Apps** (`2 running`): the project's apps (see [Apps](apps.md)), and under
   them **Listening in the box**, every port something in the box listens on
   (see [Ports](ports.md)).
-- **Context** (`9`): what the agent works from (see
+- **Attached** (`9`): what the agent works from, linked docs in a **Docs** group (see
   [the project's context](#the-project-s-context)), what the project was
   linked to when started (**Linked**), its **Repositories** (with **Add a
   repository** and **Make writable**), and **Made by this project**: the
@@ -311,7 +301,9 @@ above the diff, and the Files tab opens its tree from **Files**.
 
 Addresses from before still work: `?tab=git` opens Changes, `?tab=ports`
 Apps, `?tab=progress` Plan, `?tab=spec` the spec, and `?tab=context`,
-`#context`, `#worktrees` and `#made` the Context tab.
+`?tab=docs`, `#context`, `#worktrees` and `#made` the Attached tab. There is
+no Docs tab: the docs linked to a project, the one it was started from first,
+are the **Docs** group of Attached.
 
 ### What opens in place {#opens-in-place}
 

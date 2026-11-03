@@ -3,7 +3,7 @@
 	import ConflictNotice from "./ConflictNotice.svelte";
 
 	/*
-	 * Changes: the report and pictures of done work, the numbered repositories, the branches of a stack, then what changed:
+	 * Changes, only git (the report and pictures are on Overview): the numbered repositories, the branches of a stack, then what changed:
 	 * the picker (Uncommitted when any, All changes, each commit), the files (Changed or All files), and proof first, then
 	 * the diff, with the commit box on Uncommitted. Everything comes from `ChangesSystem` and `WorktreeGit`.
 	 */
@@ -14,8 +14,6 @@
 	import { filesToResolve } from "#lib/code/resolve-files.ts";
 	import "#lib/code/highlight.css";
 	import { operationName } from "#lib/container/git-ladder.ts";
-	import ReportCard from "#lib/container/ReportCard.svelte";
-	import ScreenshotsCard from "#lib/container/ScreenshotsCard.svelte";
 	import ReviewSection from "#lib/review/ReviewSection.svelte";
 	import type { ProjectPage } from "./project.svelte.ts";
 
@@ -109,13 +107,6 @@
 </script>
 
 <div class="flex min-w-0 flex-col" data-changes-tab={project.digestShown ? "digest" : "git"} data-changes-selected={repo?.slug}>
-	{#if container.reportAt || project.screenshots.length}
-		<div class="flex min-w-0 flex-col gap-3 border-b border-line px-5 py-4 max-sm:px-4" data-changes-proof>
-			<ReportCard session={project.session} {container} base={project.base} />
-			<ScreenshotsCard paths={project.screenshots} srcOf={project.srcOf} hrefOf={project.shotHref} />
-		</div>
-	{/if}
-
 	{#if changes.cards.length > 1}
 		<RepoCards items={changes.cards} selected={repo?.linkId ?? null} readonly={readOnly} onselect={(id) => (changes.picked = id)} onreorder={(ids) => void changes.reorder(ids)} />
 	{/if}
