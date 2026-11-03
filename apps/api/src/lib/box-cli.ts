@@ -415,7 +415,7 @@ export class BoxCli {
 			}
 			case "worktrees.list": {
 				const dto = await containers.toDto(await projectOf(request.project));
-				return { project: dto.slug, worktrees: dto.repos.map((r) => ({ repo: r.slug, fullName: r.fullName, mode: r.worktreeRemoved ? "removed" : r.mode, branch: r.branch, dirty: r.dirty, commits: r.commits })) };
+				return { project: dto.slug, worktrees: dto.repos.map((r) => ({ repo: r.slug, fullName: r.fullName, mode: r.worktreeRemoved ? "removed" : r.mode, branch: r.branch, base: r.base, dirty: r.dirty, commits: r.commits })) };
 			}
 			case "docs.edit": {
 				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot propose an edit.");
@@ -440,7 +440,7 @@ export class BoxCli {
 				// Said straight away, not after the answer timeout: a read-only repository gets no worktree.
 				if (!request.readonly) await this.deps.repos.refuseReadOnly(ws.id, { repoId: mounted.id });
 				const [me] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, claims.userId));
-				const work = containers.attachRepos(row, me!, [{ repoId: mounted.id, mode: request.readonly ? "readonly" : "worktree" }]).then(async (next) => {
+				const work = containers.attachRepos(row, me!, [{ repoId: mounted.id, mode: request.readonly ? "readonly" : "worktree", ...(request.base ? { base: request.base } : {}) }]).then(async (next) => {
 					const dto = await containers.toDto(next);
 					const got = dto.repos.find((r) => r.repoId === mounted.id);
 					return { project: dto.slug, repo: request.repo, mode: got?.worktreeRemoved ? "removed" : (got?.mode ?? null), branch: got?.branch ?? null, path: `~/workspace/${dto.slug}/${request.repo}` };

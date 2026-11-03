@@ -64596,6 +64596,7 @@ export interface components {
                  * @enum {string}
                  */
                 mode: "worktree" | "readonly";
+                base?: string;
             }[];
         };
         StartContainerBody: {
