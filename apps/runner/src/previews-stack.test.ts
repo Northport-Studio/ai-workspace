@@ -9,6 +9,7 @@ import { bootStack, ORIGIN, type Person, type TestStack, until } from "./testing
  * Private previews end to end (docs/previews.md): a server in a project's box, opened at its preview host on the API
  * with a ticket and a host-only cookie, over the runner's link, WebSockets included.
  */
+let orgId: string;
 let stack: TestStack;
 let alex: Person;
 let mallory: Person;
@@ -48,7 +49,7 @@ beforeAll(async () => {
 	stack = await bootStack({ YARD_ENABLE_FAKE_AGENT: "1" });
 	alex = await stack.signUp("alex@northport.dev", "Alex K");
 	mallory = await stack.signUp("mallory@elsewhere.dev");
-	const orgId = (await alex.json<{ id: string }>("/v1/orgs", { json: { name: "Northport" } })).id;
+	orgId = (await alex.json<{ id: string }>("/v1/orgs", { json: { name: "Northport" } })).id;
 	runner = await stack.startRunner(alex, orgId);
 	ws = (await alex.json<{ id: string }>(`/v1/orgs/${orgId}/workspaces`, { json: { name: "Asset library", runnerId: runner.runnerId } })).id;
 	await until(async () => (await alex.json<{ status: string }>(`/v1/workspaces/${ws}`)).status === "ready", 10_000, "workspace");
@@ -161,5 +162,29 @@ describe("private previews of a project's box", () => {
 		expect((await big.text()).length).toBe(3 * 1024 * 1024);
 		const upload = await fetch(`${stack.url}/size`, { method: "POST", headers: { host, "x-yard-ticket": ticket }, body: new Uint8Array(2 * 1024 * 1024 + 7) });
 		expect(await upload.text()).toBe(String(2 * 1024 * 1024 + 7));
+	}, 60_000);
+
+	test("removed from the organization: an open preview socket closes, and the cookie is refused at once, not after the cache", async () => {
+		const hannah = await stack.signUp("hannah@northport.dev", "Hannah Lee");
+		const invite = await alex.json<{ url: string }>(`/v1/orgs/${orgId}/invites`, { json: { role: "member" } });
+		await hannah.json(`/v1/invites/${invite.url.split("/invite/")[1]}/accept`, { method: "POST", json: {} });
+		await alex.json(`/v1/workspaces/${ws}/share/members/${hannah.id}`, { method: "PUT", json: { role: "viewer" } });
+		const auth = new URL((await hannah.json<{ redirect: string }>("/v1/hosted/auth/ticket", { json: { url: `http://${host}/echo` } })).redirect);
+		const signed = await visit(`${auth.pathname}${auth.search}`);
+		const cookie = cookieOf(signed);
+		expect(cookie).toMatch(/^__yard_preview=/);
+		// Allowed now, and cached for 30 s.
+		expect((await visit("/echo", { cookie })).status).toBe(200);
+		const socket = new WebSocket(`${stack.url.replace("http", "ws")}/hmr`, { headers: { host, cookie }, protocols: ["vite-hmr"] } as never);
+		let closed = 0;
+		const messages: string[] = [];
+		socket.addEventListener("message", (event) => messages.push(String(event.data)));
+		socket.addEventListener("close", (event) => (closed = (event as CloseEvent).code));
+		await until(() => messages.length >= 1, 15_000, "the server's greeting");
+
+		await alex.request(`/v1/orgs/${orgId}/members/${hannah.id}`, { method: "DELETE" });
+		await until(() => closed !== 0, 1000, "the preview socket closed");
+		expect(closed).toBe(4403);
+		expect((await visit("/echo", { cookie })).status).toBe(401);
 	}, 60_000);
 });

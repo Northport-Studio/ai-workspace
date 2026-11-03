@@ -52,6 +52,8 @@ const idle = (chatId: string) => until(async () => !(await t.deps.chats.working(
 
 type Answer = { ok: true; data: Record<string, unknown> } | { ok: false; code: string; error: string };
 function box(turn: string | null, request: Record<string, unknown>, who: TestUser = alex): Promise<Answer> {
+	// A terminal's session holds only while its terminal is open.
+	if (!turn) t.deps.terminals.add({ id: "trm_1", workspaceId: wsId, container: null, runnerId, title: "test", userId: who.id, shared: false });
 	const session = t.deps.boxSessions.issue({ userId: who.id, workspaceId: wsId, container: null, kind: turn ? "turn" : "terminal", ref: turn ?? "trm_1", ttlMs: 60_000 });
 	// biome-ignore lint/suspicious/noExplicitAny: the private dispatcher, as `box.call` runs it
 	const run = (cli as any).run.bind(cli);

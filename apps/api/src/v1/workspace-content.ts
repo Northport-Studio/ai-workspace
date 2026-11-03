@@ -346,7 +346,7 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 		if (open.length >= MAX_TERMINALS) throw new RequestError(409, "too_many_terminals", "Close a terminal before opening another.");
 		// The prompt reads `alex@asset-library`: the person who opened the shell and the workspace, not the POSIX
 		// account and the container's id.
-		const record: TerminalRecord = { id: newId("trm"), workspaceId: scope.workspace.id, container, runnerId, title: terminalTitle(container ?? "workspace", open), userId: scope.auth.user.id, shared: true, user: slugify(scope.auth.user.name, 32) || "user", host: scope.workspace.slug.slice(0, 63) };
+		const record: TerminalRecord = { id: newId("trm"), workspaceId: scope.workspace.id, container, runnerId, title: terminalTitle(container ?? "workspace", open), userId: scope.auth.user.id, shared: true, user: slugify(scope.auth.user.name, 32) || "user", host: scope.workspace.slug.slice(0, 63), ...(scope.auth.apiKey ? { apiKeyId: scope.auth.apiKey.id } : {}) };
 		terminals.add(record);
 		return c.json({ id: record.id, container, title: record.title }, 200);
 	});

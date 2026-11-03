@@ -1,11 +1,11 @@
 import { canEditWorkspace, effectiveWorkspaceRole, notFound, type PersonalRunnerPolicy, RequestError, type OrgRole, type WorkspaceRole } from "@yard/shared";
 import { posix } from "node:path";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import type { Context } from "hono";
 import type { AppEnv } from "../app.ts";
 import type { AuthContext } from "../auth/session.ts";
 import type { Db } from "../db/client.ts";
-import { canvasSheet, org, orgMember, runner, workspace, workspaceMember } from "../db/schema/index.ts";
+import { canvasSheet, org, orgMember, runner, user, workspace, workspaceMember } from "../db/schema/index.ts";
 import { requireAuth } from "../middleware/auth.ts";
 import { type ApiKeyAuth, roleThroughKey } from "./api-keys.ts";
 import { noLicenseRefusal, seatLimited } from "./licenses.ts";
@@ -34,13 +34,17 @@ export interface WorkspaceScope {
 
 export type Need = "view" | "edit" | "own";
 
-/** A user's standing on a workspace, or null when they have none (not in the org, or no access here). */
+/**
+ * A user's standing on a workspace, or null when they have none (not in the org, or no access here). A disabled
+ * account has none anywhere: its shells end and its box sessions are refused (`accessChanged` on disabling).
+ */
 export async function workspaceAccess(db: Db, userId: string, workspaceId: string, key?: ApiKeyAuth): Promise<Omit<WorkspaceScope, "auth"> | null> {
 	const [row] = await db
 		.select({ workspace, org, orgRole: orgMember.role, runner })
 		.from(workspace)
 		.innerJoin(org, eq(org.id, workspace.orgId))
 		.innerJoin(orgMember, and(eq(orgMember.orgId, org.id), eq(orgMember.userId, userId)))
+		.innerJoin(user, and(eq(user.id, orgMember.userId), isNull(user.disabledAt)))
 		.leftJoin(runner, eq(runner.id, workspace.runnerId))
 		.where(eq(workspace.id, workspaceId));
 	if (!row) return null;
