@@ -5,7 +5,7 @@ description: Organization and workspace roles, the Share dialog, organization-wi
 section: How-to
 group: Work together
 order: 12
-updated: 2026-11-01
+updated: 2026-11-03
 covers:
   - packages/shared/src/roles.ts
   - apps/api/src/lib/workspace-scope.ts
@@ -98,10 +98,12 @@ workspace role allows. There are no restrictions on a single doc or sheet: what 
 the workspace's own, with its chats and links. To keep something from someone, keep it in another workspace.
 
 When someone loses access (removed from the organization, given a smaller
-role or signed out), what they had open stops updating at
-once: they are dropped from the canvases, chats and channels they may no
-longer see, and a terminal they opened ends if they can no longer edit the
-workspace.
+role, signed out, their account disabled, or their license or API key ended),
+what they had open stops updating at once: they are dropped from the
+canvases, chats and channels they may no longer see, a preview of a port they
+had open closes, and a terminal they opened ends, with everything it left
+running, if they can no longer edit the workspace. The Share dialog says it
+too: everyone with access sees every board, doc and chat.
 
 ## The Share dialog
 

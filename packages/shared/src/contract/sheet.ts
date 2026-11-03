@@ -1,14 +1,10 @@
 import { z } from "zod";
 
-/** Always `workspace`: restrictions on single sheets are gone. Stays until the web stops reading it. */
-export const SheetAccess = z.enum(["workspace", "restricted"]);
-export type SheetAccess = z.infer<typeof SheetAccess>;
-
 /**
  * `canvas`: a free-form canvas, given to a chat or to work whole as context (its blocks are not picked singly).
  * `investigation`: an investigation's record (one from before investigations answered in docs posted to it as a canvas).
- * `tab`: a document of docs kept apart from the workspace's own: a restricted one (the workspace's own document is open
- * to everyone in it), or a board's from before boards went that is still to be merged into the workspace's.
+ * `tab`: a document of docs kept apart from the workspace's own, from before boards went (or from before restrictions
+ * went), still to be merged into the workspace's. Every sheet is open to everyone in the workspace.
  */
 export const SheetKind = z.enum(["tab", "investigation", "canvas"]);
 export type SheetKind = z.infer<typeof SheetKind>;
@@ -60,8 +56,6 @@ export const Sheet = z
 		kind: SheetKind,
 		/** Set on an investigation tab, null on every other. */
 		investigation: SheetInvestigation.nullable(),
-		/** Always `workspace`: everything in a workspace is open to its members. */
-		access: SheetAccess,
 	})
 	.meta({ id: "Sheet" });
 export type Sheet = z.infer<typeof Sheet>;
@@ -71,7 +65,7 @@ export const SheetList = z.object({ sheets: z.array(Sheet) }).meta({ id: "SheetL
 
 /**
  * The workspace's docs and prototypes, as the sidebar and the overview pages list them. `sheetId` is the document each
- * is kept in: null for the workspace's own, a sheet of kind `tab` for a restricted one (or one still to be merged).
+ * is kept in: null for the workspace's own, a sheet of kind `tab` for one still to be merged into it.
  */
 export const Library = z
 	.object({

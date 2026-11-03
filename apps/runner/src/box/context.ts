@@ -10,6 +10,7 @@ import dockerfileGpu from "../../../../docker/box/Dockerfile.gpu" with { type: "
 import dockerfileDocker from "../../../../docker/box/Dockerfile.docker" with { type: "file" };
 import dockerd from "../../../../docker/box/yard-dockerd.sh" with { type: "file" };
 import askpass from "../../../../docker/box/askpass.sh" with { type: "file" };
+import gitAuth from "../../../../docker/box/yard-git-auth.py" with { type: "file" };
 import display from "../../../../docker/box/yard-display.sh" with { type: "file" };
 import oomHook from "../../../../docker/box/yard-oom.sh" with { type: "file" };
 import procs from "../../../../docker/box/yard-procs.sh" with { type: "file" };
@@ -32,6 +33,7 @@ const BOX_FILES: Record<string, string> = {
 	"Dockerfile.docker": dockerfileDocker,
 	"yard-dockerd.sh": dockerd,
 	"askpass.sh": askpass,
+	"yard-git-auth.py": gitAuth,
 	"yard-display.sh": display,
 	"yard-oom.sh": oomHook,
 	"yard-procs.sh": procs,
@@ -69,6 +71,7 @@ export async function materializeBoxContext(dir: string): Promise<string> {
  */
 const BOX_TOOLS: Record<string, number> = {
 	"askpass.sh": 0o755,
+	"yard-git-auth.py": 0o755,
 	"yard-display.sh": 0o755,
 	"yard-procs.sh": 0o755,
 	"yard-pty.py": 0o755,

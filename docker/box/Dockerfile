@@ -81,12 +81,12 @@ RUN npm install -g playwright-core
 # system default, which drops /opt/yard/bin. /usr/local/bin is on that
 # default, so the tools are linked there too.
 # `free` reports the box's own memory limit (its cgroup), not the machine's; it is found before /usr/bin/free.
-COPY yard-pty.py askpass.sh yard-display.sh yard-oom.sh yard-procs.sh yard-shot.ts yard-canvas.ts yard.ts yard-acp.ts yard-check.js free /opt/yard/
+COPY yard-pty.py askpass.sh yard-git-auth.py yard-display.sh yard-oom.sh yard-procs.sh yard-shot.ts yard-canvas.ts yard.ts yard-acp.ts yard-check.js free /opt/yard/
 # yard-acp resolves the ACP SDK from /opt/yard/node_modules: keep the version with apps/runner/package.json.
 ARG ACP_SDK_VERSION=2.2.0
 RUN npm install --prefix /opt/yard --no-save --no-package-lock @agentclientprotocol/sdk@${ACP_SDK_VERSION} \
     && chmod -R a+rX /opt/yard/node_modules
-RUN chmod 755 /opt/yard/yard-pty.py /opt/yard/askpass.sh /opt/yard/yard-display.sh /opt/yard/yard-procs.sh /opt/yard/free \
+RUN chmod 755 /opt/yard/yard-pty.py /opt/yard/askpass.sh /opt/yard/yard-git-auth.py /opt/yard/yard-display.sh /opt/yard/yard-procs.sh /opt/yard/free \
     && chmod 644 /opt/yard/yard-oom.sh \
     && ln -s /opt/yard/yard-oom.sh /etc/profile.d/yard-oom.sh \
     && mkdir -p /opt/yard/bin \

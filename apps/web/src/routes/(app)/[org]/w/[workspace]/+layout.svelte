@@ -18,7 +18,7 @@
 	import { CommandPalette } from "#lib/palette/palette.svelte.ts";
 	import PaletteHost from "#lib/palette/PaletteHost.svelte";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
-	import { BOTTOM_PANEL, chatDocks, NAV_SIDEBAR, navSidebarWidth } from "#lib/state/layout.svelte.ts";
+	import { BOTTOM_PANEL, CHAT_FLOAT, chatDocks, chatFloatWidth, NAV_SIDEBAR, navSidebarWidth } from "#lib/state/layout.svelte.ts";
 	import { fileDialog } from "#lib/files/file-dialog.svelte.ts";
 	import FileDialogHost from "#lib/files/FileDialogHost.svelte";
 	import { FilesPanelState } from "#lib/files/files-panel.svelte.ts";
@@ -223,6 +223,16 @@
 	const pageHasChat = $derived(place === "sheet" && !libraryOn && !!session?.chatCanvasId);
 	/** The row the page shares with the sidebar and the docked chat. */
 	let rowWidth = $state(0);
+	/**
+	 * A canvas tab (an investigation's too) has its chat as a box floating at the bottom right, over the canvas, so the
+	 * canvas keeps the whole row: the one page whose chat is not a column. A phone keeps its bar and sheet.
+	 */
+	const chatFloats = $derived(!!session && place === "sheet" && !libraryOn && !viewport.phone && (pageHasChat || !!session.chatPin) && !session.chatPin?.project);
+	/** The frame the floating box stands in. */
+	let frameWidth = $state(0);
+	let frameHeight = $state(0);
+	/** What the open box covers at the right of the canvas, which the canvas keeps its own controls clear of. */
+	const chatCover = $derived(chatFloats && layout && layout.chat !== "minimised" ? chatFloatWidth(rowWidth, frameWidth, layout.chatSize) + CHAT_FLOAT.gap : 0);
 	/** The sidebar's right edge is dragged to resize it; the layout keeps the width asked for and fits it to the window. */
 	const sidebarResize = $derived(layout ? { min: NAV_SIDEBAR.min, max: navSidebarWidth(rowWidth, NAV_SIDEBAR.max), onresize: (width: number) => layout.resizeSidebar(width), onend: () => layout.endSidebarResize(), onreset: () => layout.resetSidebarWidth() } : undefined);
 	/** "Show the quick start" in the workspace menu: a hidden guide is shown again, and its page opens. */
@@ -601,7 +611,7 @@
 						<div data-offline-banner><OfflineBanner runnerName={workspace.runner?.name ?? "of this workspace"} storage={workspace.storageConnected} /></div>
 					{/if}
 					{#if session.work?.barOpen && !settingUp && !embedded}<DraftHost draft={session.work} dropping={!!drag?.dragging} />{/if}
-					<div class={["relative flex min-h-0 min-w-0 flex-1", chatDocked ? "flex-row" : "flex-col"]} bind:this={workEl} data-content-frame>
+					<div class={["relative flex min-h-0 min-w-0 flex-1", chatDocked && !chatFloats ? "flex-row" : "flex-col"]} style={chatCover ? `--chat-cover:${chatCover}px` : undefined} bind:this={workEl} bind:clientWidth={frameWidth} bind:clientHeight={frameHeight} data-content-frame>
 						{#if drag?.dragging && session.canEdit && !session.work?.barOpen}<DraftDrop />{/if}
 						<div class={["relative min-h-0 min-w-0 flex-1 flex-col overflow-hidden", session.chatPin?.fill && !embedded ? "hidden" : "flex"]} data-content>
 							{#if workspace.status === "provisioning"}
@@ -625,12 +635,12 @@
 							{/if}
 						</div>
 						{#if !embedded && !settingUp && !libraryOn && (pageHasChat || session.chatPin || layout.chatAsked)}
-							<PageChat {session} {layout} {rowWidth} docked={chatDocked} has={pageHasChat || !!session.chatPin} place={chatPlace} pin={session.chatPin} prompt={place === "project" ? "Ask the project agent" : "Ask, or tell the agent what to do"} />
+							<PageChat {session} {layout} {rowWidth} {frameWidth} {frameHeight} floating={chatFloats} docked={chatDocked} has={pageHasChat || !!session.chatPin} place={chatPlace} pin={session.chatPin} prompt={place === "project" ? "Ask the project agent" : "Ask, or tell the agent what to do"} />
 						{/if}
 					</div>
 					{#if !settingUp && !embedded}
 						{#if layout.panel && (layout.panel === "git" || canTerminal)}
-							<TerminalPanel {session} panel={layout.panel} project={session.openContainerDto?.slug ?? null} phone={viewport.phone} {canTerminal} asked={layout.panelAsked} height={layout.panelHeight} minHeight={BOTTOM_PANEL.min} onpanel={(kind) => layout.openPanel(kind)} onclose={() => layout.closePanel()} onresize={(height) => layout.resizePanel(height)} onresizeend={() => layout.endPanelResize()} onresizereset={() => layout.resetPanelHeight()} />
+							<TerminalPanel {session} panel={layout.panel} project={session.openContainerDto?.slug ?? null} phone={viewport.phone} asked={layout.panelAsked} height={layout.panelHeight} minHeight={BOTTOM_PANEL.min} onclose={() => layout.closePanel()} onresize={(height) => layout.resizePanel(height)} onresizeend={() => layout.endPanelResize()} onresizereset={() => layout.resetPanelHeight()} />
 						{/if}
 						<WorkspaceFooter {session} {nav} {orgSlug} admin={orgAdmin} base={viewBase} {place} {canTerminal} appsRunning={runningApps.count} onfeedback={() => feedback.show({ orgId: session?.workspace?.orgId, workspaceId: session?.workspace?.id })} />
 					{/if}

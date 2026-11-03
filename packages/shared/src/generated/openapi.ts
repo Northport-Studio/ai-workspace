@@ -63802,8 +63802,6 @@ export interface components {
             /** @enum {string} */
             kind: "tab" | "investigation" | "canvas";
             investigation: components["schemas"]["SheetInvestigation"];
-            /** @enum {string} */
-            access: "workspace" | "restricted";
         };
         SheetInvestigation: {
             question: string;
@@ -66160,6 +66158,7 @@ export interface components {
             isDefault: boolean;
             position: number;
             changed?: boolean;
+            removed?: boolean;
         };
         CrewSettings: {
             /** @enum {string} */
@@ -66201,6 +66200,8 @@ export interface components {
             /** @enum {string|null} */
             mode?: "in_order" | "agent_picks" | null;
             instructions?: string | null;
+            name?: string | null;
+            removed?: boolean;
         };
         WorkspaceAgentList: {
             agents: components["schemas"]["WorkspaceAgent"][];
@@ -66364,6 +66365,7 @@ export interface components {
                  * @enum {string}
                  */
                 mode: "worktree" | "readonly";
+                base?: string;
             }[];
         };
         StartContainerBody: {

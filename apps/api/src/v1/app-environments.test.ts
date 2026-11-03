@@ -17,7 +17,7 @@ let wsId: string;
 let repoId: string;
 const calls: { method: string; params: Record<string, unknown> }[] = [];
 let branches: Record<string, string> = {};
-let version = "0.49.0";
+let version = "0.50.0";
 const restore: { mockRestore(): void }[] = [];
 
 beforeAll(async () => {
@@ -201,16 +201,16 @@ describe("app environments", () => {
 	});
 
 	test("an older runner cannot pack another branch than the base", async () => {
-		version = "0.48.0";
+		version = "0.49.1";
 		try {
 			const res = await alex.post(`${base()}/checkout/apps/atlas/web/restart`, {});
 			expect(res.status).toBe(409);
 			expect((await body(res)).code).toBe("hosting_unavailable");
-			expect((await body(await alex.get(`${base()}/checkout/view`))).blocked).toContain("0.49.0");
+			expect((await body(await alex.get(`${base()}/checkout/view`))).blocked).toContain("0.50.0");
 			// The same runner still runs an environment on the base branch.
 			expect((await alex.post(`${base()}/staging/apps/atlas/web/restart`, {})).status).toBe(200);
 		} finally {
-			version = "0.49.0";
+			version = "0.50.0";
 		}
 	});
 

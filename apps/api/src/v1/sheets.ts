@@ -80,7 +80,6 @@ export function registerSheetRoutes(v1: App, deps: AppDeps): void {
 		createdBy: row.createdBy ? (people.get(row.createdBy) ?? null) : null,
 		kind: row.kind,
 		investigation: sheetInvestigation(row),
-		access: "workspace",
 	});
 
 	/** What adding a sheet needs: a runner that keeps sheets, the `sheets` directory free, and room for one more. */
@@ -118,7 +117,7 @@ export function registerSheetRoutes(v1: App, deps: AppDeps): void {
 		await moveCanvasPins(deps, scope.workspace);
 		const rows = await visibleSheets(db, scope.auth.user.id, { workspaceId: scope.workspace.id, role: scope.role });
 		const people = await names(rows.map((r) => r.sheet.createdBy));
-		const first: z.infer<typeof Sheet> = { id: null, name: FIRST_SHEET_NAME, docId: docIds.workspace(scope.workspace.id), role: scope.role, canManage: false, createdBy: null, kind: "tab", investigation: null, access: "workspace" };
+		const first: z.infer<typeof Sheet> = { id: null, name: FIRST_SHEET_NAME, docId: docIds.workspace(scope.workspace.id), role: scope.role, canManage: false, createdBy: null, kind: "tab", investigation: null };
 		return c.json({ sheets: [first, ...rows.map((r) => toDto(r.sheet, r, people))] }, 200);
 	});
 

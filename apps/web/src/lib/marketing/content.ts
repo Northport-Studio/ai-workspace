@@ -57,12 +57,12 @@ export const HOW: { heading: string; steps: { title: string; body: string; shot?
 		{
 			title: "Agree on the plan",
 			body: "Turn on a spec in the set-up step, or ask for one from a doc. The agent drafts a goal, a plan and acceptance criteria under the project's Plan tab, and asks when something is missing. Edit it together until it says what you want.",
-			shot: { name: "spec", alt: "A project with its chat on the left and its Plan tab on the right: the goal and acceptance criteria in an editor, with Start work as the one next step." },
+			shot: { name: "spec", alt: "A project with its Plan tab on the left and its chat on the right: the goal and acceptance criteria in an editor, with Start work as the one next step." },
 		},
 		{
 			title: "The agent works in its own container",
-			body: "Start work and the agent implements it on its own branch, in a container on your runner. You follow it from the chat on the left and the work on the right, and when it is done its report says what changed and what it checked. Crew rules say which of your agents does what, and a project's web app, API or database can run as a hosted app you open from Yard.",
-			shot: { name: "report", alt: "A finished project: its chat on the left, and on the right its Changes tab with the agent's report, what changed, the checks and notes for the reviewer." },
+			body: "Start work and the agent implements it on its own branch, in a container on your runner. You follow it from the work on the left and the chat on the right, and when it is done its report says what changed and what it checked. Crew rules say which of your agents does what, and a project's web app, API or database can run as a hosted app you open from Yard.",
+			shot: { name: "report", alt: "A finished project: on the left its Changes tab with the agent's report, what changed, the checks and notes for the reviewer, and its chat on the right." },
 		},
 		{
 			title: "You review and push",

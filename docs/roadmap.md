@@ -666,8 +666,6 @@ board (engineering, design, leads) and not only as a place to start agents.
 - The CLI sign-in page showing where the request came from (address, time),
   against device-code phishing.
 - Estimated cost for agents that report none (Codex), and AI budgets.
-- A terminal opened on a runner's own address stays open after its person
-  loses access (checked when it opens, as through the relay).
 - Copying objects between buckets reads each one whole into memory (a
   presigned PUT needs its length); files deleted during a move are not
   deleted in the new bucket.
@@ -707,9 +705,14 @@ service; they are listed so they are picked up where those exist.
 - **Runner writes as the workspace user** — drop privileges for canvas file
   writes instead of checking paths as root (see security.md). Needs root on
   Linux.
-- **Per-member agent uid** — run each turn under its own POSIX uid inside
-  the box so one member's agent credentials are never readable by another
-  member with a terminal in the same project. Needs root and Docker.
+- **Prove per-member uids on a Docker runner** — run
+  `sudo bun run scripts/check-runner-isolation.ts` on a Linux runner with
+  Docker: as member B, member A's turn environment, credential directory and
+  `yard` requests must fail with EACCES, and two members must edit one shared
+  file. Written without root or Docker; never run yet.
+- **Member homes on a workspace move** — `<home>.members/` (each member's
+  `$HOME` and dotfiles) is not in the workspace export or archive, so a
+  workspace moved to another runner starts with empty member homes.
 - **Live view** — stream a project's display (noVNC) into the app. Needs the
   Docker box image with its virtual display.
 - **Hosting and the public edge** — proving it needs a host with a public

@@ -7,7 +7,7 @@
 		/** Panel height in px. */
 		height?: number;
 		onclose: () => void;
-		/** Header row content: the Terminal / Git tabs. */
+		/** Header row content: the panel's title and, for the terminal, its tabs. */
 		tabs?: Snippet;
 		children: Snippet;
 	}

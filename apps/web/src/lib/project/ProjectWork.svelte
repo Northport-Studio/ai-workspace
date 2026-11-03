@@ -16,6 +16,7 @@
 	import ProjectCrew from "./ProjectCrew.svelte";
 	import { openSettings } from "#lib/settings/tabs.ts";
 	import ProjectNextStep from "./ProjectNextStep.svelte";
+	import ProjectOverview from "./ProjectOverview.svelte";
 	import ProjectPlan from "./ProjectPlan.svelte";
 	import ProjectResources from "./ProjectResources.svelte";
 	import type { ProjectPage } from "./project.svelte.ts";
@@ -38,7 +39,9 @@
 	</div>
 	<!-- Room at the bottom for the next step, floating over it, whatever its state: nothing is hidden and nothing moves. -->
 	<div class={["min-h-0 min-w-0 flex-1 pb-[76px] max-sm:pb-[68px]", fills ? "flex flex-col overflow-hidden" : "overflow-y-auto overflow-x-hidden"]} data-scroll data-project-panel={tab} data-project-page>
-		{#if tab === "changes"}
+		{#if tab === "overview"}
+			<ProjectOverview {project} />
+		{:else if tab === "changes"}
 			<ProjectChanges {project} />
 		{:else if tab === "attached"}
 			<ProjectAttached {project} />
@@ -46,8 +49,6 @@
 			<ProjectPlan {project} />
 		{:else if tab === "screens"}
 			<div data-project-screens>{#if project.view}<ProjectScreens {project} canvas={project.view.canvas} />{/if}</div>
-		{:else if tab === "docs"}
-			<ProjectResources kind="doc" items={project.docItems.map((item) => ({ id: item.id, title: project.linkedTitle(item), href: project.linkedHref(item) }))} />
 		{:else if tab === "sheet"}
 			<ProjectResources kind="canvas" items={project.sheetItems} />
 		{:else if tab === "files"}
@@ -82,7 +83,7 @@
 				{/key}
 			</div>
 		{:else if tab === "crew"}
-			<ProjectCrew crew={project.crew} canEdit={project.session.canEdit} onedit={() => void openSettings("agents")} onsteer={(id) => project.showThread(id)} onretry={() => void project.crew.load()} />
+			<ProjectCrew crew={project.crew} canEdit={project.session.canEdit} canOwn={project.session.isOwner} onedit={() => void openSettings("agents")} onsteer={(id) => project.showThread(id)} onretry={() => void project.crew.load()} />
 		{/if}
 	</div>
 	{#if !(tab === "screens" && project.canImplement)}<ProjectNextStep {project} />{/if}

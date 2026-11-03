@@ -146,6 +146,8 @@ describe("a published port with a free name on the edge", () => {
 		const spec = r.boxes.spec(r.account(project.workspaceId), project.slug);
 		const release = r.boxCli.hold(spec);
 		mkdirSync(join(spec.runDir, "cli"), { recursive: true });
+		// A terminal's session holds only while the terminal it names is open.
+		stack.api.deps.terminals.add({ id: "trm_test", workspaceId: project.workspaceId, container: project.slug, runnerId: "", title: "test", userId: alex.id, shared: false });
 		const session = stack.api.deps.boxSessions.issue({ userId: alex.id, workspaceId: project.workspaceId, container: project.slug, kind: "terminal", ref: "trm_test", ttlMs: 60_000 });
 		const ask = async (name: string, request: Record<string, unknown>) => {
 			writeFileSync(join(spec.runDir, "cli", `${name}.json`), JSON.stringify({ session, request }));

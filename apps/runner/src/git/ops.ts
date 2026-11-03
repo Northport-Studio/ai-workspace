@@ -197,7 +197,7 @@ export class GitOps {
 
 	/** Refreshes `origin/*`. A worktree shares its clone's remote refs, so this is what every count against the base reads. */
 	async fetch(spec: BoxSpec, dir: string, options: Pick<GitOptions, "auth"> = {}): Promise<void> {
-		await this.git.run(spec, dir, ["fetch", "-q", "--prune", "origin"], { ...options, timeoutMs: 10 * 60_000 });
+		await this.git.run(spec, dir, fetchArgs(options), { ...options, timeoutMs: 10 * 60_000 });
 	}
 
 	/** Fetch, then fast-forward to the branch's upstream. Never merges: a branch that has diverged is left exactly as it was. */
@@ -275,7 +275,7 @@ export class GitOps {
 			if (before.branch !== branch) throw new RpcError("wrong_branch", `This checkout is on ${before.branch ?? "no branch"}, not ${branch}.`);
 			// Never under someone's hands: the next measure tries again.
 			if (before.dirty > 0 || before.operation) return { result: "busy", head: before.head, files: [], pushed: false };
-			await this.fetch(spec, dir, { auth: input.auth });
+			await this.fetch(spec, dir, { auth: { ...input.auth, url: input.auth.url ?? input.url } });
 			const target = (await this.git.run(spec, dir, ["rev-parse", "--verify", "-q", `${onto}^{commit}`])).stdout.trim();
 			const merged = await this.git.run(spec, dir, ["merge-base", "--is-ancestor", target, "HEAD"], { allowFail: true });
 			if (merged.code === 0) return { result: "up_to_date", head: before.head, files: [], pushed: false };
@@ -515,7 +515,7 @@ export class GitOps {
 
 	/** The remote's branches after a fetch, each with its last commit: newest first. */
 	async remoteBranchDetails(spec: BoxSpec, dir: string, options: Pick<GitOptions, "auth"> = {}): Promise<RemoteBranch[]> {
-		await this.git.run(spec, dir, ["fetch", "-q", "--prune", "origin"], { ...options, allowFail: true, timeoutMs: 5 * 60_000 });
+		await this.git.run(spec, dir, fetchArgs(options), { ...options, allowFail: true, timeoutMs: 5 * 60_000 });
 		const res = await this.git.run(spec, dir, ["for-each-ref", "--sort=-committerdate", "--format=%(refname:short)%09%(objectname:short)%09%(committerdate:iso-strict)%09%(subject)", "refs/remotes/origin"], { allowFail: true });
 		return parseRemoteBranches(res.stdout);
 	}
@@ -524,7 +524,7 @@ export class GitOps {
 	checkoutPrimary(spec: BoxSpec, dir: string, branch: string, options: Pick<GitOptions, "auth">): Promise<{ head: string | null }> {
 		return withLock(dir, async () => {
 			assertBranch(branch);
-			await this.git.run(spec, dir, ["fetch", "-q", "--prune", "origin"], { ...options, timeoutMs: 15 * 60_000 });
+			await this.git.run(spec, dir, fetchArgs(options), { ...options, timeoutMs: 15 * 60_000 });
 			const known = await this.git.run(spec, dir, ["rev-parse", "--verify", "-q", `refs/remotes/origin/${branch}`], { allowFail: true });
 			if (known.code !== 0) throw new RpcError("unknown_branch", `The repository has no branch called ${branch}.`);
 			await this.lockPrimary(spec, dir, false);
@@ -551,7 +551,7 @@ export class GitOps {
 				await this.git.run(spec, dir, ["config", "core.hooksPath", "/dev/null"]);
 			} else {
 				await this.git.run(spec, dir, ["remote", "set-url", "origin", url]);
-				await this.git.run(spec, dir, ["fetch", "-q", "--prune", "origin"], { ...options, timeoutMs: 15 * 60_000 });
+				await this.git.run(spec, dir, fetchArgs({ auth: options.auth ? { ...options.auth, url } : undefined }, url), { ...options, timeoutMs: 15 * 60_000 });
 			}
 			const symbolic = await this.git.run(spec, dir, ["symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"], { allowFail: true });
 			const defaultBranch = symbolic.code === 0 ? symbolic.stdout.trim().replace(/^origin\//, "") : ((await this.status(spec, dir)).branch ?? "main");
@@ -728,4 +728,17 @@ export function parseRemoteBranches(stdout: string): RemoteBranch[] {
 		.filter((parts) => parts.length >= 3)
 		.map(([ref, commit, date, ...subject]) => ({ name: ref!.trim().replace(/^origin\//, ""), commit: commit!.trim(), date: date!.trim(), subject: subject.join("\t").trim() }))
 		.filter((b) => b.name && b.name !== "HEAD" && b.name !== "origin");
+}
+
+/**
+ * The arguments of a fetch that refreshes `origin/*`. With a token it goes to the repository's URL as the API stores it
+ * (`auth.url`), with an explicit refspec, never to `origin`: the box owns `.git/config` and can point `origin` (or an
+ * `insteadOf`, or an included file) anywhere, and the token would follow. Without a token nothing can leak, so a
+ * public repository is still read from `origin` (or from `url` when the caller has it).
+ */
+export function fetchArgs(options: Pick<GitOptions, "auth">, url?: string): string[] {
+	const target = options.auth?.url ?? url;
+	if (options.auth && !target) throw new RpcError("remote_url_required", "An authenticated fetch needs the repository's URL; it never goes to origin.");
+	if (!target) return ["fetch", "-q", "--prune", "origin"];
+	return ["fetch", "-q", "--prune", "--", target, "+refs/heads/*:refs/remotes/origin/*"];
 }

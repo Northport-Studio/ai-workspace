@@ -95,6 +95,11 @@
 						<Select size="sm" class="[&>button]:bg-surface" value={share.share.orgAccess} options={ACCESS_OPTIONS} disabled={!canManage || dialog.accessBusy} onchange={setAccess} />
 					</ShareAccessRow>
 				</div>
+				<!-- Nothing inside a workspace is kept from its members: every board, tab, doc and chat is open to them. -->
+				<p class="m-0 text-small text-fg-muted" data-share-open-note>
+					Everyone here sees every board, doc and chat in this workspace. To keep something from someone, put it in another workspace.
+					<a class="text-accent-text underline underline-offset-2" href="/docs/features/sharing-and-roles#canvases-and-docs">How sharing works</a>
+				</p>
 			{/if}
 		</DialogBody>
 		<DialogFooter justify="between">

@@ -15,12 +15,12 @@ describe("workSections", () => {
 
 	test("groups the projects by what they wait for, in the prototype's order, and leaves empty groups out", () => {
 		const sections = workSections(entries, () => false, NOW);
-		expect(sections.map((s) => s.id)).toEqual(["needs_you", "working", "drafts"]);
-		expect(sections[1]!.items.map((i) => i.id)).toEqual(["run", "run2"]);
+		expect(sections.map((s) => s.id)).toEqual(["needs_you", "drafts", "working"]);
+		expect(sections[2]!.items.map((i) => i.id)).toEqual(["run", "run2"]);
 	});
 
 	test("each row has a second line and no status word at the right", () => {
-		const [needs, working] = workSections(entries, () => false, NOW);
+		const [needs, , working] = workSections(entries, () => false, NOW);
 		expect(needs!.items[0]!.detail).toBe("Answer the agent · Maja");
 		expect(working!.items[0]!.detail).toBe("Codex · 12m ago");
 		expect(working!.items[0]!.note).toBeUndefined();

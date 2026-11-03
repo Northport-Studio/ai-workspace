@@ -58,9 +58,9 @@
 	{/if}
 	{#if ontoggle && !phone}
 		{#if big}
-			<span class="flex flex-none" data-show-work><Button variant="secondary" size="sm" onclick={ontoggle}><Icon name="panel-right" size={16} />Show the work</Button></span>
+			<span class="flex flex-none" data-show-work><Button variant="secondary" size="sm" onclick={ontoggle}><Icon name="panel-left" size={16} />Show the work</Button></span>
 		{:else}
-			<span class="flex flex-none" data-hide-work><IconButton label="Big chat: put the work away" size={32} onclick={ontoggle}><Icon name="panel-right" size={16} /></IconButton></span>
+			<span class="flex flex-none" data-hide-work><IconButton label="Big chat: put the work away" size={32} onclick={ontoggle}><Icon name="panel-left" size={16} /></IconButton></span>
 		{/if}
 	{/if}
 	{#if menu}{@render menu()}{/if}

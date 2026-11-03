@@ -6,7 +6,7 @@ import type { AgentTerminalParams, ConflictActor, ConflictRecord, GitAuthor, Lin
 import { blockMetadata } from "./box/metadata-block.ts";
 import { DockerDriver } from "./box/docker.ts";
 import type { BoxDriver, BoxSpec } from "./box/driver.ts";
-import { runInBox } from "./box/driver.ts";
+import { asMember, boxCliEnv, runInBox } from "./box/driver.ts";
 import { BoxManager } from "./box/manager.ts";
 import { type BoxOom, OomWatcher } from "./box/oom.ts";
 import { MemoryHeadroom } from "./box/headroom.ts";
@@ -260,6 +260,10 @@ export class Runner {
 		const cgroup = new CgroupReader();
 		this.load = new LoadMonitor({ read: () => combine(this.hostSampler.load(), cgroup.sample()) });
 		this.accounts = new PosixAccounts(config, new PosixAllocator(stateFile(dirs.state, "posix", initialPosixState())), exec);
+		// Files the runner makes in a workspace stay writable to its group (its members), as everything a box makes does.
+		if (config.posixMode !== "off") process.umask(0o002);
+		this.boxes.members = (workspaceId) => this.accounts.membersOf(workspaceId);
+		this.boxes.afterStart = (spec) => this.migrateShared(spec);
 		const bundled = stateFile(dirs.state, "bundles", { heads: {} as Record<string, string> });
 		this.recovery = stateFile(dirs.state, "recovery", { held: {} as Record<string, string> });
 		this.git = new Git(this.driver);
@@ -451,6 +455,8 @@ export class Runner {
 
 		// A workspace still mapped here whose files are gone is said out loud once, instead of as a stream of refused writes.
 		for (const workspaceId of this.accounts.workspaceIds()) {
+			// A workspace made before member uids gets its own group and a shared home (its files follow in its box).
+			void this.accounts.upgradeWorkspace(workspaceId).catch((err) => log.warn("workspace_upgrade_failed", { workspaceId, error: String(err) }));
 			if (workspaceId === "ws_agentlogin") continue;
 			const account = this.accounts.lookup(workspaceId);
 			if (account && !existsSync(account.home)) log.error("workspace_home_missing", { workspaceId, home: account.home, note: "the account is mapped but its files are gone; check <dataDir>/archive and <dataDir>/trash before re-provisioning" });
@@ -475,6 +481,40 @@ export class Runner {
 		const vault = this.vault.forOrg(orgId);
 		if (!vault) throw vaultMissing(null);
 		return { ...params, request: { ...request, value: null, sealed: await sealSecret(vault, "org", orgId, request.value) } };
+	}
+
+	/** Shared-files migrations running, by workspace. */
+	private readonly migrations = new Map<string, Promise<void>>();
+
+	/**
+	 * Once per workspace made before member uids: its files move to the workspace's group, become writable to it
+	 * (`g=u`) and its directories setgid, so members working as their own uids keep every access the one workspace
+	 * user had. Runs inside the box as the workspace user (never on the host, where a planted link could be
+	 * followed), and in the background past a minute: a large home does not hold up the turn that started the box.
+	 */
+	private async migrateShared(spec: BoxSpec): Promise<void> {
+		if (spec.workspaceId === "ws_agentlogin" || !this.accounts.needsSharedMigration(spec.workspaceId)) return;
+		let running = this.migrations.get(spec.workspaceId);
+		if (!running) {
+			const script = 'cd "$1" || exit 1; chgrp -hR "$2" . 2>/dev/null; find . -xdev -type d -exec chmod g=u,g+s {} + 2>/dev/null; find . -xdev ! -type d ! -type l -exec chmod g=u {} + 2>/dev/null; exit 0';
+			const base = asMember(spec, null);
+			running = runInBox(this.driver, base, ["sh", "-c", script, "sh", this.driver.boxPath(base, base.home), String(base.gid)], { timeoutMs: 60 * 60_000, maxBytes: 64 * 1024 })
+				.then((res) => {
+					if (res.code !== 0) throw new Error(res.stderr.trim().slice(0, 300) || `exit ${res.code}`);
+					this.accounts.markShared(spec.workspaceId);
+					log.info("workspace_files_shared", { workspaceId: spec.workspaceId });
+				})
+				.catch((err) => log.warn("workspace_share_failed", { workspaceId: spec.workspaceId, error: String(err) }))
+				.finally(() => this.migrations.delete(spec.workspaceId));
+			this.migrations.set(spec.workspaceId, running);
+		}
+		await Promise.race([running, new Promise((r) => setTimeout(r, 60_000).unref?.())]);
+	}
+
+	/** The box spec a person's turn or terminal runs with: as their member uid, made the first time. Without a person, the workspace user. */
+	private async asPerson(spec: BoxSpec, userId: string | undefined): Promise<BoxSpec> {
+		if (!userId || spec.workspaceId === "ws_agentlogin") return spec;
+		return asMember(spec, await this.accounts.ensureMember(spec.workspaceId, userId, { workspaceLink: this.driver.boxPath(spec, spec.home) }));
 	}
 
 	/** The account for a provisioned workspace, or a typed error the API can show. */
@@ -675,6 +715,12 @@ export class Runner {
 		if (url.protocol !== "https:" && !(url.protocol === "file:" && this.config.driver === "process")) throw new RpcError("invalid_url", "the remote must use https");
 		if (url.username || url.password) throw new RpcError("invalid_url", "credentials do not belong in the remote url");
 		return url.toString();
+	}
+
+	/** A fetch's credentials with the URL they may be sent to checked like a push's (`remoteUrl`). */
+	private gitAuth<T extends { url?: string } | undefined>(auth: T): T {
+		if (!auth?.url) return auth;
+		return { ...auth, url: this.remoteUrl(auth.url) };
 	}
 
 	located(ref: RootRef): { account: WorkspaceAccount; root: string } {
@@ -905,7 +951,7 @@ export class Runner {
 		});
 		r.method("git.rebaseFollowUp", async (p) => {
 			const { account, root, spec } = await this.rooted(p.root);
-			const result = await this.gitOps.rebaseFollowUp(spec, root, { onto: p.onto, upstream: p.upstream, branch: p.branch, author: p.author, auth: p.auth, url: this.remoteUrl(p.url) });
+			const result = await this.gitOps.rebaseFollowUp(spec, root, { onto: p.onto, upstream: p.upstream, branch: p.branch, author: p.author, auth: { ...p.auth, url: this.remoteUrl(p.url) }, url: this.remoteUrl(p.url) });
 			this.gitMoved(account, p.root);
 			return result;
 		});
@@ -950,19 +996,19 @@ export class Runner {
 		});
 		r.method("git.fetch", async (p) => {
 			const { account, root, spec } = await this.rooted(p.root);
-			await this.gitOps.fetch(spec, root, { auth: p.auth });
+			await this.gitOps.fetch(spec, root, { auth: this.gitAuth(p.auth) });
 			this.gitMoved(account, p.root);
 			return { ok: true as const };
 		});
 		r.method("git.pull", async (p) => {
 			const { account, root, spec } = await this.rooted(p.root);
-			const result = await this.gitOps.pull(spec, root, { auth: p.auth });
+			const result = await this.gitOps.pull(spec, root, { auth: this.gitAuth(p.auth) });
 			this.gitMoved(account, p.root);
 			return result;
 		});
 		r.method("git.updateFromBase", async (p) => {
 			const { account, root, spec } = await this.rooted(p.root);
-			const result = await this.gitOps.updateFromBase(spec, root, p.base, p.author, { auth: p.auth });
+			const result = await this.gitOps.updateFromBase(spec, root, p.base, p.author, { auth: this.gitAuth(p.auth) });
 			this.gitMoved(account, p.root);
 			return result;
 		});
@@ -1166,7 +1212,7 @@ export class Runner {
 			const dir = repoDir(account, p.slug);
 			if (!existsSync(join(dir, ".git"))) throw new RpcError("repo_not_cloned", `${p.slug} is not cloned in this workspace yet.`);
 			const spec = await this.boxes.ensure(this.boxes.spec(account, null));
-			const details = await this.gitOps.remoteBranchDetails(spec, dir, { auth: p.auth });
+			const details = await this.gitOps.remoteBranchDetails(spec, dir, { auth: this.gitAuth(p.auth) });
 			return { branches: details.map((b) => b.name).sort(), current: (await this.gitOps.status(spec, dir)).branch ?? "", details };
 		});
 		r.method("repo.blobs", async (p) => {
@@ -1185,7 +1231,7 @@ export class Runner {
 			const dir = repoDir(account, p.slug);
 			if (!existsSync(join(dir, ".git"))) throw new RpcError("repo_not_cloned", `${p.slug} is not cloned in this workspace yet.`);
 			const spec = await this.boxes.ensure(this.boxes.spec(account, null));
-			const result = await this.gitOps.checkoutPrimary(spec, dir, p.branch, { auth: p.auth });
+			const result = await this.gitOps.checkoutPrimary(spec, dir, p.branch, { auth: this.gitAuth(p.auth) });
 			this.api.emit("git.changed", { workspaceId: p.workspaceId, container: null, repo: p.slug });
 			return result;
 		});
@@ -1596,14 +1642,16 @@ export class Runner {
 				return;
 			}
 			const account = this.account(p.workspaceId);
-			const spec = await this.boxes.ensure(this.boxes.spec(account, p.container ?? null));
-			const release = this.boxes.hold(spec.id, { kind: "cli", workspaceId: p.workspaceId, container: p.container ?? null });
-			// A new shell with a box session: the `yard` command in it is answered for as long as the shell lives.
 			const existing = this.ptys.get(p.terminalId);
 			const fresh = !existing || existing.exited;
+			// A new shell runs as the person who opened it (their member uid): nobody else's process in the box can read
+			// its environment (the box session, a GitHub token) or what it keeps in its run directory.
+			const spec = await this.boxes.ensure(fresh ? await this.asPerson(this.boxes.spec(account, p.container ?? null), p.member) : this.boxes.spec(account, p.container ?? null));
+			const release = this.boxes.hold(spec.id, { kind: "cli", workspaceId: p.workspaceId, container: p.container ?? null });
+			// A new shell with a box session: the `yard` command in it is answered for as long as the shell lives.
 			const releaseCli = fresh && p.boxSession ? this.boxWatch.hold(spec) : undefined;
 			// GitHub for `git` and `gh` in the shell, as of when it starts: its environment only.
-			const env = fresh ? { ...(p.boxSession ? { YARD_BOX_SESSION: p.boxSession, YARD_RUN_DIR: this.driver.runPath(spec) } : {}), ...gitToolingEnv(this.driver, p.github) } : undefined;
+			const env = fresh ? { ...(p.boxSession ? { YARD_BOX_SESSION: p.boxSession, ...boxCliEnv(this.driver, spec) } : {}), ...gitToolingEnv(this.driver, p.github) } : undefined;
 			const session = this.ptys.open(p.terminalId, this.driver, spec, spec.workdir, p.cols, p.rows, () => releaseCli?.(), p.user || p.host ? { user: p.user ?? spec.user, host: p.host ?? spec.hostname ?? "yard" } : undefined, env);
 			const detach = session.attach((chunk) => {
 				stream.write(chunk);
@@ -1699,9 +1747,11 @@ export class Runner {
 		if (container !== null && !isValidContainerSlug(container)) throw new RpcError("invalid_container", "invalid container");
 		if (p.loadPolicy) this.setLoadPolicy(p.loadPolicy);
 		// Only the spec now: the box starts (and is held) once the turn leaves the queue, so a waiting turn costs no container.
-		const spec = this.boxes.spec(account, container);
+		const base = this.boxes.spec(account, container);
 		let release = () => {};
 		const prepare = async (emit: (event: AgentEvent) => void) => {
+			// The agent runs as the member uid of the person whose credentials it carries.
+			const spec = await this.asPerson(base, p.member);
 			await this.boxes.ensure(spec);
 			this.runOwners.set(spec.runDir, account);
 			release = this.boxes.hold(spec.id, { kind: "turn", workspaceId: p.workspaceId, container, turnId: p.turnId });
@@ -1751,6 +1801,8 @@ export class Runner {
 			send(event);
 			if (event.type !== "done") return;
 			// What the turn left running is followed from now on, until it ends.
+			// The box as a whole, with every member known now: the turn's processes are looked for as its member too.
+			const spec = this.boxes.spec(account, container);
 			if (event.background?.length) this.background.watch(spec, [p.turnId], event.background);
 			this.testRuns.watch(spec);
 			// A home being archived or removed is left alone: reopening its canvas now would report it missing.

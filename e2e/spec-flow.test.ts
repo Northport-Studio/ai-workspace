@@ -112,7 +112,7 @@ const attachedCount = async () => (await alex.locator("[data-project-attached-co
 const contextTab = attachedCount;
 const nextStep = (page: Page) => page.locator("[data-view='container'] [data-spec-actions]");
 /** A tab of the page, by its address. */
-async function workTab(page: Page, tab: "changes" | "attached" | "plan" | "files") {
+async function workTab(page: Page, tab: "overview" | "changes" | "attached" | "plan" | "files") {
 	if ((await page.locator("[data-view='container']").getAttribute("data-project-view")) === tab) return;
 	await page.locator("[data-project-tabs] a", { hasText: `${tab[0]!.toUpperCase()}${tab.slice(1)}` }).click();
 	await page.locator(`[data-project-panel='${tab}']`).waitFor(T);
@@ -470,13 +470,16 @@ describe("a project from selection to merged pull request, then closed, reopened
 			expect(seen.steps!.length).toBeGreaterThanOrEqual(3);
 			await workTab(alex, "plan");
 			await until("every step of the plan is done", () => alex.locator("[data-project-panel='plan'] [data-progress-headline]").first().getAttribute("data-plan-steps"), (steps) => steps === `${total}/${total}`);
-			// The Changes tab: the file the agent wrote, and its report above it.
+			// The Changes tab: the file the agent wrote, and only git (the report is on Overview).
 			await workTab(alex, "changes");
 			await alex.locator("[data-worktree='atlas'] [data-file-path='yard-changes.md']").waitFor(T);
 			await until("additions on the worktree", () => containerOf(idA), (c) => (c.repos[0] as unknown as { additions: number }).additions > 0);
+			expect(await alex.locator("[data-project-panel='changes'] [data-project-card='report']").count()).toBe(0);
+			// Overview: the report, then the git summary of the worktree.
+			await workTab(alex, "overview");
 			await card(alex, "report").locator("[data-report-title]").waitFor(T);
 			expect(await card(alex, "report").locator("[data-report-body]").innerText()).toMatch(/Summary[\s\S]*What changed[\s\S]*atlas[\s\S]*Checks[\s\S]*For the reviewer/);
-			expect(await card(alex, "report").boundingBox().then((box) => box!.y)).toBeLessThan((await alex.locator("[data-worktree='atlas'] [data-git-diff]").boundingBox())!.y);
+			await alex.locator("[data-overview-card='git'] [data-overview-repo='atlas']").waitFor(T);
 			// Rewritten with a picture of the project's own (the agent updates it after a later turn): the card follows, and the picture opens in the lightbox.
 			{
 				const home = dirname([...new Glob(`**/${slugA}/spec.md`).scanSync({ cwd: e2e.stack.dataDir, absolute: true, dot: true })][0]!);
@@ -548,7 +551,8 @@ describe("a project from selection to merged pull request, then closed, reopened
 	test(
 		"the progress file edited in a terminal moves the project's row for everyone: the same count on the row, the card and the plan, amber when blocked",
 		journey("spec-progress-file", pages, async () => {
-			await workTab(alex, "changes");
+			// The Report card is on Overview.
+			await workTab(alex, "overview");
 			const spec = [...new Glob(`**/${slugA}/spec.md`).scanSync({ cwd: e2e.stack.dataDir, absolute: true, dot: true })][0]!;
 			const file = join(dirname(spec), ".yard", "progress.md");
 			const before = readFileSync(file, "utf8");
@@ -621,7 +625,8 @@ describe("a project from selection to merged pull request, then closed, reopened
 			expect(await bar.innerText()).toContain("atlas has commits that are not on GitHub yet. Push them, then open pull requests.");
 			expect(await specAction(alex, "Open PRs").isDisabled()).toBe(true);
 			expect(await alex.locator("[data-next-panel] [data-done-reasons]").innerText()).toContain("Open PRs: push first");
-			expect(await specAction(alex, "Close project").isEnabled()).toBe(true);
+			// Commits still to push: closing is not a step on the bar (the project menu still has it).
+			expect(await alex.locator("[data-next-floating] [data-next-action='close']").count()).toBe(0);
 			expect(await bar.locator("[data-primary]").innerText()).toBe("Push branch");
 			await specAction(alex, "Push branch").click();
 			await until("the push lands", () => containerOf(idA), (c) => c.repos[0]!.pushed, 60_000);
@@ -1443,7 +1448,7 @@ describe("a spec from the instructions alone, and the chat that opens when the a
 				}
 				// On the phone the switch shows the chat, with the turn in it.
 				await phone.locator("[data-project-pane-switch]").getByRole("tab", { name: "Chat" }).click();
-				await phone.locator(`[data-chat-side='left'] [data-sidebar='right'][data-chat-id='${created.chatId}'][data-chat-status='running']`).waitFor(T);
+				await phone.locator(`[data-chat-side='right'] [data-sidebar='right'][data-chat-id='${created.chatId}'][data-chat-status='running']`).waitFor(T);
 			} finally {
 				await phone.context().close();
 			}
@@ -1794,6 +1799,34 @@ describe("a project without a repository, and a project started from a finished 
 			await closedRow(hannah, plain.slug).waitFor(T);
 			expect(filesOf(`**/uploads/${plain.slug}/findings.md`).length).toBe(1);
 			expect(filesOf(`**/.archived/${plain.slug}/findings.md`).length).toBe(1);
+		}),
+		120_000,
+	);
+
+	test(
+		"with no repository and a criterion still open, the bar's one button is Review criteria, and Close project is not on it",
+		journey("spec-no-repo-open-criteria", pages, async () => {
+			const script = ["@@write spec.md", "# Open findings", "", "## Goal", "", "Write down what was found.", "", "## Acceptance criteria", "", "- [x] The findings are written down", "- [ ] A manual check of the sources", "@@end"];
+			const held = await createContainer("Open findings", `Open findings. Write down what was found.\n${script.join("\n")}`);
+			await until("the draft", () => containerOf(held.id), (c) => c.status === "draft" && c.agentState !== "running", 60_000);
+			await gotoProject(e2e, alex, held.slug);
+			await specEditor(alex).locator(".paper-doc h1").filter({ hasText: "Open findings" }).waitFor(T);
+			await specAction(alex, "Start work").click();
+			await alex.waitForSelector("[data-view='container'][data-container-status='done']", { timeout: 60_000 });
+
+			const bar = alex.locator("[data-done-bar='criteria-open']");
+			await bar.waitFor(T);
+			expect(await bar.locator("[data-next-head]").innerText()).toBe("1 of 2 met, 1 open");
+			expect(await bar.locator("[data-primary]").innerText()).toBe("Review criteria");
+			await openNextStep(alex);
+			const offered = await alex.locator("[data-next-floating] [data-next-action]").evaluateAll((els) => els.map((el) => el.getAttribute("data-next-action")));
+			expect(offered).toContain("criteria");
+			expect(offered).toContain("take-files");
+			expect(offered).not.toContain("close");
+			// Accepted as it is: closing is the next step again.
+			await alex.getByRole("button", { name: "Accept as is" }).click();
+			await alex.locator("[data-done-bar='no-repo']").waitFor(T);
+			expect(await alex.locator("[data-done-bar='no-repo'] [data-primary]").innerText()).toBe("Close project");
 		}),
 		120_000,
 	);

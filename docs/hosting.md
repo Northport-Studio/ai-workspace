@@ -764,7 +764,7 @@ unique indexes say `environment_id is null`.
   (`app_env.scope` `environment`) are the layer over the workspace's, shown as
   `layer: "environment"`.
 - **Source.** `container.sourceArchive` and `container.pathsExist` with
-  `slug: null` and a `branch` (runner 0.49.0, `ENVIRONMENTS_RUNNER_VERSION`)
+  `slug: null` and a `branch` (runner 0.50.0, `ENVIRONMENTS_RUNNER_VERSION`)
   use the tree of `refs/remotes/origin/<branch>` in the workspace's copy as it
   was last fetched; the working copy is never staged or checked out. The name
   is checked twice: by the contract (`GitBranchName`, `isGitBranchName`, a 400

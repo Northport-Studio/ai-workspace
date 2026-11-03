@@ -137,6 +137,8 @@ describe("check runs borrow memory (yard run --memory)", () => {
 		const spec = await r.boxes.ensure(r.boxes.spec(r.account(wsId), null));
 		releases.push(r.boxCli.hold(spec));
 		mkdirSync(join(spec.runDir, "cli"), { recursive: true });
+		// A terminal's session holds only while the terminal it names is open.
+		stack.api.deps.terminals.add({ id: "trm_test", workspaceId: wsId, container: null, runnerId: "", title: "test", userId: alex.id, shared: false });
 		const session = stack.api.deps.boxSessions.issue({ userId: alex.id, workspaceId: wsId, container: null, kind: "terminal", ref: "trm_test", ttlMs: 60_000 });
 		const cgroup = join(spec.runDir, "cgroup");
 		const proc = Bun.spawn(["bun", yard, "run", ...flags, "--", "cat", join(cgroup, "memory.max")], { env: { ...process.env, YARD_BOX_SESSION: session, YARD_RUN_DIR: spec.runDir }, stdout: "pipe", stderr: "pipe" });

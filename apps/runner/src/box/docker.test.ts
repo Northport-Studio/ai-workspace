@@ -3,11 +3,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
 import { effectiveLimits } from "@yard/shared";
-import { BOX_LAYOUT, BOX_PIDS_LIMIT, boxShape, buildExecArgs, buildRunArgs, dataDirNotOnHost, DockerDriver, hostPathMismatch, isWindowsPath, toBoxPath, boxBridge } from "./docker.ts";
-import { buildSidecarArgs, DockerSidecars, hasSysbox, sidecarName, sidecarPaths, workspaceNetwork } from "./docker-sidecar.ts";
+import { BOX_BRIDGE_PREFIX, BOX_LAYOUT, BOX_PIDS_LIMIT, boxPasswd, boxShape, buildExecArgs, buildJobArgs, buildRunArgs, dataDirNotOnHost, DockerDriver, hostPathMismatch, isWindowsPath, toBoxPath, boxBridge } from "./docker.ts";
+import { buildSidecarArgs, DockerSidecars, hasSysbox, sidecarName, sidecarPaths, workspaceBridge, workspaceNetwork } from "./docker-sidecar.ts";
 import { BoxManager, limitsEnv, lxcfsAvailable } from "./manager.ts";
 import { BOX_TOOLS_MARKER, boxContextHash } from "./context.ts";
 import type { BoxSpec } from "./driver.ts";
+
+/** Every command in a box starts with umask 002 (`withSharedUmask`). */
+const UMASK = ["sh", "-c", 'umask 002; exec "$@"', "sh"];
 
 const spec: BoxSpec = {
 	id: "ws-ws_1",
@@ -115,8 +118,8 @@ describe("docker run arguments on Windows", () => {
 		expect(shared).not.toContain("X11-unix");
 	});
 
-	test("the layout is unchanged, so Linux boxes are reused", () => {
-		expect(BOX_LAYOUT).toBe("5");
+	test("the layout is the one with member directories, so Linux boxes made before them are replaced once", () => {
+		expect(BOX_LAYOUT).toBe("6");
 	});
 });
 
@@ -152,6 +155,7 @@ describe("host paths inside a box on Windows", () => {
 			"-e",
 			"A=1",
 			"yard-ws-ws_1",
+			...UMASK,
 			"bun",
 			"/opt/yard/yard-shot.ts",
 			"-o",
@@ -164,7 +168,7 @@ describe("host paths inside a box on Windows", () => {
 
 	test("on Linux docker exec still gets host paths, which the host-path mount keeps valid", () => {
 		const args = buildExecArgs(spec, ["git", "-C", "/var/lib/yard/home/yws-1/repos/app", "status"], { cwd: "/var/lib/yard/home/yws-1/repos/app", env: { P: "/var/lib/yard/home/yws-1/x" } });
-		expect(args).toEqual(["exec", "-w", "/var/lib/yard/home/yws-1/repos/app", "-e", "P=/var/lib/yard/home/yws-1/x", "yard-ws-ws_1", "git", "-C", "/var/lib/yard/home/yws-1/repos/app", "status"]);
+		expect(args).toEqual(["exec", "-w", "/var/lib/yard/home/yws-1/repos/app", "-e", "P=/var/lib/yard/home/yws-1/x", "yard-ws-ws_1", ...UMASK, "git", "-C", "/var/lib/yard/home/yws-1/repos/app", "status"]);
 	});
 });
 
@@ -354,6 +358,11 @@ describe("Docker inside containers: a Sysbox sidecar per workspace", () => {
 			await Promise.all([sidecars.ensure({ workspaceId: "ws_1", gid: 61000, limits: {} }), sidecars.ensure({ workspaceId: "ws_1", gid: 61000, limits: {} })]);
 			const lines = calls.map((c) => c.slice(0, 3).join(" "));
 			expect(lines.indexOf("docker network create")).toBeLessThan(lines.indexOf("docker run -d"));
+			// Its bridge is a `yardb…` one, so the metadata rule (`-i yardb+`) covers boxes with Docker inside too.
+			const created = calls.find((c) => c.slice(0, 3).join(" ") === "docker network create")!;
+			expect(created).toContain(`com.docker.network.bridge.name=${workspaceBridge("ws_1")}`);
+			expect(workspaceBridge("ws_1")).toMatch(new RegExp(`^${BOX_BRIDGE_PREFIX}[0-9a-f]{10}$`));
+			expect(workspaceBridge("ws_1")).not.toBe(boxBridge("ws_1"));
 			// Two boxes starting at once share one start.
 			expect(lines.filter((l) => l === "docker run -d")).toHaveLength(1);
 			expect(calls.some((c) => c.includes("exec") && c.includes(sidecarName("ws_1")) && c.includes("version"))).toBe(true);
@@ -405,7 +414,60 @@ describe("free reports the box's cgroup limit", () => {
 describe("docker exec arguments", () => {
 	test("cwd, env and stdin are passed explicitly", () => {
 		const args = buildExecArgs(spec, ["git", "status"], { cwd: "/var/lib/yard/home/yws-1/canvas", env: { A: "1" }, stdin: "x" });
-		expect(args).toEqual(["exec", "-i", "-w", "/var/lib/yard/home/yws-1/canvas", "-e", "A=1", "yard-ws-ws_1", "git", "status"]);
+		expect(args).toEqual(["exec", "-i", "-w", "/var/lib/yard/home/yws-1/canvas", "-e", "A=1", "yard-ws-ws_1", ...UMASK, "git", "status"]);
+	});
+
+	test("a member's command runs as their uid with the workspace group, their own home, and paths in their directory translated", () => {
+		const member = { id: "usr_a", user: "ym-1-a", uid: 62005, dir: "/var/lib/yard/home/yws-1.members/ym-1-a" };
+		const withMembers = { ...spec, membersDir: "/var/lib/yard/home/yws-1.members", member };
+		const args = buildExecArgs(withMembers, ["tar", "-xzf", "/var/lib/yard/home/yws-1.members/ym-1-a/run/creds/t1.tgz"], { env: { CLAUDE_CONFIG_DIR: "/var/lib/yard/home/yws-1.members/ym-1-a/run/creds/t1" } });
+		const at = args.indexOf("-u");
+		expect(args.slice(at, at + 6)).toEqual(["-u", "62005:61000", "-e", "HOME=/home/members/ym-1-a/home", "-e", "USER=ym-1-a"]);
+		expect(args).toContain("GIT_CONFIG_VALUE_0=*");
+		expect(args).toContain("CLAUDE_CONFIG_DIR=/home/members/ym-1-a/run/creds/t1");
+		expect(args.slice(-8)).toEqual(["yard-ws-ws_1", ...UMASK, "tar", "-xzf", "/home/members/ym-1-a/run/creds/t1.tgz"]);
+		// Without a member: the box's own user, no -u.
+		expect(buildExecArgs({ ...withMembers, member: undefined }, ["id"])).not.toContain("-u");
+		// The member directories are mounted, and every member known is in the box's passwd.
+		expect(buildRunArgs(withMembers, "yard-box:latest").join(" ")).toContain("-v /var/lib/yard/home/yws-1.members:/home/members");
+		expect(boxPasswd({ ...withMembers, peers: [member] })).toContain("ym-1-a:x:62005:61000:Yard member:/home/members/ym-1-a/home:/bin/bash");
+	});
+});
+
+describe("git job arguments", () => {
+	const TOKEN = "ghs_secret_value";
+	const args = buildJobArgs(spec, "yard-box:latest", "/var/lib/yard/box-tools", "yard-job-abc", ["python3", "/opt/yard/yard-git-auth.py", "git", "fetch"], { cwd: "/var/lib/yard/home/yws-1/menu/atlas", env: { YARD_GIT_TOKEN: TOKEN, GIT_ASKPASS: "/opt/yard/askpass.sh" } });
+	const line = args.join(" ");
+
+	test("a container of its own, removed when done, as the box's user with every restriction", () => {
+		expect(args.slice(0, 4)).toEqual(["run", "--rm", "--name", "yard-job-abc"]);
+		expect(line).toContain("--user 62000:61000");
+		expect(line).toContain("--cap-drop ALL");
+		expect(line).toContain("--security-opt no-new-privileges");
+		expect(line).toContain("--network yard-box-ws_1");
+		expect(line).toContain("-w /var/lib/yard/home/yws-1/menu/atlas");
+		expect(line).not.toMatch(/--pid[ =]/);
+		expect(line).not.toContain("--privileged");
+	});
+
+	test("the token is named, never on the command line, and the run directory is not mounted", () => {
+		expect(line).not.toContain(TOKEN);
+		expect(args).toContain("YARD_GIT_TOKEN");
+		expect(line).not.toContain(":/run/yard");
+		expect(line).not.toContain("docker.sock");
+		expect(line).toContain("-v /var/lib/yard/box-tools:/opt/yard:ro");
+		// Run with the box's shared umask, so files git writes stay the group's.
+		expect(args.slice(-9)).toEqual(["yard-box:latest", "sh", "-c", 'umask 002; exec "$@"', "sh", "python3", "/opt/yard/yard-git-auth.py", "git", "fetch"]);
+	});
+
+	test("for a member, the job runs as their uid with their own $HOME, as their commands in the box do", () => {
+		const member = { id: "usr_alex", user: "ym-1-alex", uid: 62001 } as BoxSpec["member"];
+		const asAlex = buildJobArgs({ ...spec, member, membersDir: "/var/lib/yard/members/yws-1" }, "yard-box:latest", "/var/lib/yard/box-tools", "yard-job-def", ["git", "fetch"], { env: { YARD_GIT_TOKEN: TOKEN } }).join(" ");
+		expect(asAlex).toContain("--user 62001:61000");
+		expect(asAlex).toContain("HOME=/home/members/ym-1-alex/home");
+		expect(asAlex).toContain("USER=ym-1-alex");
+		expect(asAlex).toContain("-v /var/lib/yard/members/yws-1:/home/members");
+		expect(asAlex).not.toContain(TOKEN);
 	});
 });
 

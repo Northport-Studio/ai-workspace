@@ -33,7 +33,6 @@
 				<!-- Two changes to one file that could not be merged wait for someone to decide. -->
 				<FooterButton data={{ "data-footer-conflicts": "" }} label={conflictWord} dot="danger" active={place === "conflicts"} onclick={() => session.openConflict()} />
 			{/if}
-			<FooterButton data={{ "data-footer-files": "" }} label="Files" icon="folder" active={place === "files"} onclick={bar.goFiles} />
 			<FooterButton data={{ "data-footer-git": "" }} label="Git" icon="branch" active={panel === "git"} onclick={() => bar.layout.togglePanel("git")} />
 			{#if canTerminal}<FooterButton data={{ "data-footer-terminal": "" }} label="Terminal" icon="terminal" active={panel === "terminal"} onclick={() => bar.layout.togglePanel("terminal")} />{/if}
 		{/if}
@@ -52,7 +51,6 @@
 {#if open?.what === "more"}
 	<Menu anchor={open.anchor} placement="top-start" width={240} label="More" onclose={bar.close}>
 		<MenuItem onselect={() => bar.fromMore("history")}><span data-footer-item="history">History</span></MenuItem>
-		<MenuItem onselect={() => (bar.close(), bar.goFiles())}><span data-footer-item="files">Files</span></MenuItem>
 		<MenuItem onselect={() => (bar.close(), bar.layout.openPanel("git"))}><span data-footer-item="git">Git</span></MenuItem>
 		{#if canTerminal}<MenuItem onselect={() => (bar.close(), bar.layout.openPanel("terminal"))}><span data-footer-item="terminal">Terminal</span></MenuItem>{/if}
 		<MenuItem onselect={() => bar.fromMore("runner")}><span data-footer-item="runner">Runner</span></MenuItem>

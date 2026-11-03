@@ -110,7 +110,7 @@ export async function placeOfDoc(db: Db, userId: string, workspaceId: string, do
 }
 
 /**
- * Every document of docs this person may open (the workspace's own, and the restricted ones kept apart from it), and
+ * Every document of docs this person may open (the workspace's own, and the ones kept apart from it), and
  * the investigations from before docs, which posted to a sheet: not the canvases, which are given whole as context,
  * unless `canvases` (the whole workspace as context). Except the one whose document is `exceptDocId`.
  */

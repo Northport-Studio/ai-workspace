@@ -105,7 +105,7 @@ staging site or for a branch someone pushed, without starting a project.
   environment's env values.
 
 A workspace has at most 10 environments. An environment on another branch
-than the base needs the workspace's runner on 0.49.0 or newer; Yard says so
+than the base needs the workspace's runner on 0.50.0 or newer; Yard says so
 on its row when the runner is older.
 
 ## Turn on hosting

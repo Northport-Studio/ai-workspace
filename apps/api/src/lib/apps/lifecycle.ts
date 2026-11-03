@@ -43,7 +43,7 @@ const START_TIMEOUT_MS = 5 * 60_000;
 /** The first runner that packs a workspace's own copy of a repository (`slug` null) and serves more than one domain. */
 export const WORKSPACE_APPS_RUNNER_VERSION = "0.24.0";
 /** The first runner that packs a branch of the workspace's own copy other than the one it sits on, for an environment. */
-export const ENVIRONMENTS_RUNNER_VERSION = "0.49.0";
+export const ENVIRONMENTS_RUNNER_VERSION = "0.50.0";
 
 export interface AppTarget {
 	repo: string;

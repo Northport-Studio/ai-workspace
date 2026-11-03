@@ -1,5 +1,5 @@
 {
-  "id": "0dc19ce0-432f-4f5d-a5a9-9faef114e6b5",
+  "id": "21df4311-5c13-48b6-b9e4-5ea0970489a9",
   "prevId": "61ab5c97-4807-4912-9799-95ff60b66109",
   "version": "7",
   "dialect": "postgresql",
@@ -6011,6 +6011,19 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "removed": {
+          "name": "removed",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         }
       },
       "indexes": {},
@@ -7915,12 +7928,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "environment_id": {
-          "name": "environment_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "repo_id": {
           "name": "repo_id",
           "type": "text",
@@ -8043,41 +8050,7 @@
             }
           ],
           "isUnique": true,
-          "where": "\"public_host\".\"container_id\" is null and \"public_host\".\"environment_id\" is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "public_host_environment_app_uniq": {
-          "name": "public_host_environment_app_uniq",
-          "columns": [
-            {
-              "expression": "environment_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "repo_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "app_name",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "port",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"public_host\".\"environment_id\" is not null",
+          "where": "\"public_host\".\"container_id\" is null",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -8131,19 +8104,6 @@
           "tableTo": "workspace",
           "columnsFrom": [
             "workspace_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "public_host_environment_id_app_environment_id_fk": {
-          "name": "public_host_environment_id_app_environment_id_fk",
-          "tableFrom": "public_host",
-          "tableTo": "app_environment",
-          "columnsFrom": [
-            "environment_id"
           ],
           "columnsTo": [
             "id"
@@ -9045,12 +9005,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "environment_id": {
-          "name": "environment_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "repo_id": {
           "name": "repo_id",
           "type": "text",
@@ -9126,21 +9080,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "app_env_environment_idx": {
-          "name": "app_env_environment_idx",
-          "columns": [
-            {
-              "expression": "environment_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -9183,19 +9122,6 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "app_env_environment_id_app_environment_id_fk": {
-          "name": "app_env_environment_id_app_environment_id_fk",
-          "tableFrom": "app_env",
-          "tableTo": "app_environment",
-          "columnsFrom": [
-            "environment_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
         "app_env_repo_id_repo_id_fk": {
           "name": "app_env_repo_id_repo_id_fk",
           "tableFrom": "app_env",
@@ -9229,209 +9155,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.app_environment": {
-      "name": "app_environment",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "org_id": {
-          "name": "org_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "slug": {
-          "name": "slug",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "app_environment_slug_uniq": {
-          "name": "app_environment_slug_uniq",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "slug",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "app_environment_org_id_org_id_fk": {
-          "name": "app_environment_org_id_org_id_fk",
-          "tableFrom": "app_environment",
-          "tableTo": "org",
-          "columnsFrom": [
-            "org_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "app_environment_workspace_id_workspace_id_fk": {
-          "name": "app_environment_workspace_id_workspace_id_fk",
-          "tableFrom": "app_environment",
-          "tableTo": "workspace",
-          "columnsFrom": [
-            "workspace_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "app_environment_created_by_user_id_fk": {
-          "name": "app_environment_created_by_user_id_fk",
-          "tableFrom": "app_environment",
-          "tableTo": "user",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.app_environment_source": {
-      "name": "app_environment_source",
-      "schema": "",
-      "columns": {
-        "environment_id": {
-          "name": "environment_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "repo_id": {
-          "name": "repo_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "branch": {
-          "name": "branch",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "head_sha": {
-          "name": "head_sha",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "gone_at": {
-          "name": "gone_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "app_environment_source_environment_id_app_environment_id_fk": {
-          "name": "app_environment_source_environment_id_app_environment_id_fk",
-          "tableFrom": "app_environment_source",
-          "tableTo": "app_environment",
-          "columnsFrom": [
-            "environment_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "app_environment_source_repo_id_repo_id_fk": {
-          "name": "app_environment_source_repo_id_repo_id_fk",
-          "tableFrom": "app_environment_source",
-          "tableTo": "repo",
-          "columnsFrom": [
-            "repo_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "app_environment_source_environment_id_repo_id_pk": {
-          "name": "app_environment_source_environment_id_repo_id_pk",
-          "columns": [
-            "environment_id",
-            "repo_id"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.hosted_db_credential": {
       "name": "hosted_db_credential",
       "schema": "",
@@ -9456,12 +9179,6 @@
         },
         "workspace_id": {
           "name": "workspace_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "environment_id": {
-          "name": "environment_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -9537,35 +9254,7 @@
             }
           ],
           "isUnique": true,
-          "where": "\"hosted_db_credential\".\"container_id\" is null and \"hosted_db_credential\".\"environment_id\" is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "hosted_db_credential_environment_uniq": {
-          "name": "hosted_db_credential_environment_uniq",
-          "columns": [
-            {
-              "expression": "environment_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "repo_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "app_name",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"hosted_db_credential\".\"environment_id\" is not null",
+          "where": "\"hosted_db_credential\".\"container_id\" is null",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -9611,19 +9300,6 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "hosted_db_credential_environment_id_app_environment_id_fk": {
-          "name": "hosted_db_credential_environment_id_app_environment_id_fk",
-          "tableFrom": "hosted_db_credential",
-          "tableTo": "app_environment",
-          "columnsFrom": [
-            "environment_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
         "hosted_db_credential_repo_id_repo_id_fk": {
           "name": "hosted_db_credential_repo_id_repo_id_fk",
           "tableFrom": "hosted_db_credential",
@@ -9662,12 +9338,6 @@
         },
         "workspace_id": {
           "name": "workspace_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "environment_id": {
-          "name": "environment_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -9800,35 +9470,7 @@
             }
           ],
           "isUnique": true,
-          "where": "\"hosted_instance\".\"container_id\" is null and \"hosted_instance\".\"environment_id\" is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "hosted_instance_environment_app_uniq": {
-          "name": "hosted_instance_environment_app_uniq",
-          "columns": [
-            {
-              "expression": "environment_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "repo_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "app_name",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"hosted_instance\".\"environment_id\" is not null",
+          "where": "\"hosted_instance\".\"container_id\" is null",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -9869,19 +9511,6 @@
           "tableTo": "workspace",
           "columnsFrom": [
             "workspace_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "hosted_instance_environment_id_app_environment_id_fk": {
-          "name": "hosted_instance_environment_id_app_environment_id_fk",
-          "tableFrom": "hosted_instance",
-          "tableTo": "app_environment",
-          "columnsFrom": [
-            "environment_id"
           ],
           "columnsTo": [
             "id"
