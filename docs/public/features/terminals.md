@@ -5,7 +5,7 @@ description: Open a shell in a workspace or a project's container from a tab, an
 section: How-to
 group: Run a project
 order: 9
-updated: 2026-11-02
+updated: 2026-11-03
 covers:
   - apps/web/src/lib/terminal/**
   - apps/web/src/lib/terminal/TerminalPanel.svelte
@@ -50,6 +50,14 @@ your terminals and can open them to watch, but only you can type in a
 terminal you opened: what they type is ignored, and it never gets their
 GitHub access. Closing one closes it for them too. The last terminal has no **×**; its
 shell keeps running when you close the tab.
+
+Your shell runs as a user of your own in the container, with a home of your
+own: `~` holds your dotfiles and shell history, and `~/workspace` leads to
+the workspace. Files of the workspace are shared
+with everyone who works in it, but another person's shell or agent cannot
+read your shell's environment, your agent's sign-in or what your `yard`
+command sends. Code the workspace runs (a git hook, a package script) runs as
+whoever runs it, so only work in workspaces with people you trust with that.
 
 ## A chat's agent in a terminal
 
