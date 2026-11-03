@@ -4,7 +4,7 @@
  */
 import type { components } from "@yard/shared/client";
 import { api, unwrap } from "#lib/api.ts";
-import { errorText } from "#lib/state/nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 
 export type StepRun = components["schemas"]["ChatStepRun"];
 

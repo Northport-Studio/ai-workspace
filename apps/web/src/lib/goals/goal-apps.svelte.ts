@@ -8,7 +8,7 @@ import { DB_ENGINES } from "@yard/shared/protocol";
 import type { AppConfigDiffItem, AppRowUrl } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
 import { appsApi } from "#lib/apps/client.ts";
-import { errorText } from "#lib/state/nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 
 export type GoalAppsDto = components["schemas"]["GoalApps"];
 export type GoalAppProposalDto = components["schemas"]["GoalAppProposal"];

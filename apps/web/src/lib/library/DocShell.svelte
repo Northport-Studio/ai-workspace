@@ -13,7 +13,6 @@
 	import { projectGroup, projectStatus } from "#lib/workspace/project-groups.ts";
 	import BoardSpecPanel from "#lib/canvas/BoardSpecPanel.svelte";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
-	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import { SheetActions } from "#lib/canvas/sheet-actions.svelte.ts";
 	import type { LibraryState } from "./library.svelte.ts";
 	import type { DocChatsState } from "./doc-chats.svelte.ts";
@@ -22,7 +21,7 @@
 	import DocShareDialog from "./DocShareDialog.svelte";
 	import { shareRequest } from "#lib/workspace/home.svelte.ts";
 	import { DocShareState, sharedDocsOf } from "./doc-share.svelte.ts";
-	import { copyText } from "#lib/state/nav.ts";
+	import { copyText } from "#lib/format/nav.ts";
 	import LibraryPageFrame, { type LibraryFrame } from "./LibraryPageFrame.svelte";
 	import { activityText } from "@yard/shared/chat";
 	import { InvestigationBar } from "@yard/shared/ui";
@@ -34,9 +33,10 @@
 		library: LibraryState;
 		page: DocPageState;
 		chats: DocChatsState;
+		phone: boolean;
 	}
 
-	let { session, library, page, chats }: Props = $props();
+	let { session, library, page, chats, phone }: Props = $props();
 
 	// Another doc (one opened, or a new one) closes the file shown over the doc.
 	let lastDoc: string | null | undefined;
@@ -45,7 +45,6 @@
 		if (lastDoc !== undefined && id !== lastDoc) untrack(() => library.closeFile());
 		lastDoc = id;
 	});
-	const phone = $derived(viewport.phone);
 
 	// ── An investigation's doc: a bar under the header says how it stands, and offers what comes next ──
 	const investigation = $derived(investigationOfDoc(library.docId, session.sheets ?? null));
@@ -133,7 +132,7 @@
 	}
 </script>
 
-<LibraryPageFrame {session} {library} {chats} collapsible context={() => ({ docIds: library.docId ? [library.docId] : [] })} oninsert={library.current ? (id) => page.insert(id) : undefined} {cover} data={{ "data-library-shell": library.docId ?? "" }}>
+<LibraryPageFrame {session} {library} {phone} {chats} collapsible context={() => ({ docIds: library.docId ? [library.docId] : [] })} oninsert={library.current ? (id) => page.insert(id) : undefined} {cover} data={{ "data-library-shell": library.docId ?? "" }}>
 	{#snippet children(frame: LibraryFrame)}
 		{#if library.docId}
 			<DocPage

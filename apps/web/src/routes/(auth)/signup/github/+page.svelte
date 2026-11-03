@@ -4,7 +4,7 @@
 	import { page } from "$app/state";
 	import { Button, TextField } from "@yard/shared/ui";
 	import { auth, type GithubSignupPending } from "#lib/state/auth.svelte.ts";
-	import { safeNext, withNext } from "#lib/state/nav.ts";
+	import { safeNext, withNext } from "#lib/format/nav.ts";
 
 	let name = $state("");
 	let email = $state("");

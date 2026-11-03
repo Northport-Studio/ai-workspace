@@ -1,6 +1,6 @@
 import { api, unwrap } from "#lib/api.ts";
 import type { components } from "@yard/shared/client";
-import { errorText } from "#lib/state/nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 
 export type RunnerLoadSettings = components["schemas"]["RunnerLoadSettings"];
 export type RunnerQueue = components["schemas"]["RunnerQueue"];

@@ -1,6 +1,6 @@
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import type { components } from "@yard/shared/client";
-import { errorText } from "./nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 
 export type Repo = components["schemas"]["Repo"];
 export type GithubRepo = components["schemas"]["GithubRepo"];

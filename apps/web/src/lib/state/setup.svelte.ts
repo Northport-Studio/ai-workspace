@@ -2,10 +2,10 @@ import { slugify } from "@yard/shared";
 import { AgentAccountsState, type AgentProvider } from "./agent-accounts.svelte.ts";
 import { auth } from "./auth.svelte.ts";
 import { GithubState } from "./github.svelte.ts";
-import { copyText } from "./nav.ts";
+import { copyText } from "#lib/format/nav.ts";
 import { OrgState, type Invite, type InviteRole } from "./orgs.svelte.ts";
 import { type GithubRepo, ReposState } from "./repos.svelte.ts";
-import { retentionDays as toRetention } from "./retention.ts";
+import { retentionDays as toRetention } from "#lib/format/retention.ts";
 
 export const SETUP_STEPS = ["Organization", "GitHub", "Storage", "Models", "Invite team"];
 
@@ -16,7 +16,7 @@ export const STORAGE_OPTIONS = [
 ] as const;
 export type StorageChoice = (typeof STORAGE_OPTIONS)[number]["id"];
 
-export { RETENTION_OPTIONS } from "./retention.ts";
+export { RETENTION_OPTIONS } from "#lib/format/retention.ts";
 
 const GITHUB_STEP = 1;
 const MODELS_STEP = 3;

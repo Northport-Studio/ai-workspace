@@ -245,8 +245,9 @@ as on every page, the Files panel beside it when open.
 
 - Header, 60px: "Docs" small, with the doc icon, over the doc's title and
   the "Saved" pill ("Saving…", "Offline"). At the right, in order: "N
-  picked · Clear" while something is ticked, "Start work", "Add repo",
-  "Add reference", "Chat N" (only while the chat column is
+  picked · Clear" while something is ticked, "New project" (a plain button:
+  the sidebar has the page's way in), "Add repo", "Add reference" (their
+  icons alone beside the chat column, so the title keeps its room), "Chat N" (only while the chat column is
   hidden), the avatars, and ⋯ (Rename, Tick the whole doc, "Access…" on a
   restricted set of docs for whoever manages it, Collapse and Expand
   prototypes, Archive, Delete…). On a phone: the

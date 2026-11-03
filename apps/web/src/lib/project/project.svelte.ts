@@ -31,7 +31,7 @@ import { digestOptIn } from "#lib/review/digest-optin.svelte.ts";
 import { REVIEW_TABS, type ReviewTab } from "#lib/review/ReviewSection.svelte";
 import { ReviewDigestState } from "#lib/review/review-digest.svelte.ts";
 import { agentAtWork, type ContainerDto } from "#lib/state/containers.svelte.ts";
-import { errorText } from "#lib/state/nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 import { placeName } from "#lib/state/sheets.svelte.ts";
 import { viewport } from "#lib/state/viewport.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";

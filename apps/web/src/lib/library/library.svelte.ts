@@ -40,7 +40,7 @@ import { fragmentToMarkdown } from "@yard/shared/doc";
 import type { IconName } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
 import type { CanvasState } from "#lib/canvas/canvas.svelte.ts";
-import { errorText } from "#lib/state/nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 import { Picked } from "./picked.svelte.ts";
 
 export interface LibraryHost {

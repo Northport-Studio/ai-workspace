@@ -12,6 +12,7 @@
 	import { openLibraryScreen, type LibraryParts } from "#lib/library/screen.svelte.ts";
 	import PrototypePage from "#lib/prototypes/PrototypePage.svelte";
 	import { PrototypePageState } from "#lib/prototypes/prototype-page.svelte.ts";
+	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 
 	const session = useSession();
@@ -84,7 +85,7 @@
 {#if missing}
 	<div class="grid flex-1 place-items-center p-6 text-body text-fg-muted" data-prototype-state="missing">This prototype is not there, or you cannot open it.</div>
 {:else if parts && proto}
-	<PrototypePage {session} {parts} {proto} />
+	<PrototypePage {session} phone={viewport.phone} {parts} {proto} />
 {:else}
 	<div class="grid flex-1 place-items-center"><Spinner size={16} /></div>
 {/if}

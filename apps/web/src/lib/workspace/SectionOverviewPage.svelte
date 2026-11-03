@@ -9,15 +9,16 @@
 	import { page } from "$app/state";
 	import { Button, DialogFooter, Modal, NavItemMenu, SectionOverview, TextField, type IconName } from "@yard/shared/ui";
 	import { untrack } from "svelte";
-	import { useSession } from "#lib/state/workspace.svelte.ts";
+	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { canvasRows, docRows, prototypeRows, type OverviewRow } from "./overview-items.ts";
 	import { NavItemActions } from "./nav-items.svelte.ts";
 	import { tabHref } from "./places.ts";
 
 	interface Props {
 		kind: "docs" | "prototypes" | "canvases";
+		session: WorkspaceSession;
 	}
-	let { kind }: Props = $props();
+	let { kind, session }: Props = $props();
 
 	const COPY: Record<Props["kind"], { title: string; icon: IconName; lead: string; newLabel: string; empty: string }> = {
 		docs: { title: "Docs", icon: "file-text", lead: "Write things down with the agent: every doc of the workspace.", newLabel: "New doc", empty: "No docs yet. A doc is a page you and the agent write together." },
@@ -25,7 +26,6 @@
 		canvases: { title: "Canvases", icon: "grid", lead: "Free-form spaces of blocks you and the agent arrange: every canvas of the workspace.", newLabel: "New canvas", empty: "No canvases yet. A canvas is an open surface for blocks, notes and sketches." },
 	};
 
-	const session = useSession();
 	const base = $derived(`/${page.params.org}/w/${page.params.workspace}`);
 	const workspace = $derived(session.workspace!);
 	const copy = $derived(COPY[kind]);

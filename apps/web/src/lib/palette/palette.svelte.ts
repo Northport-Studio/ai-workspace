@@ -9,7 +9,7 @@ import { goto } from "$app/navigation";
 import { selectionRefs } from "#lib/workspace/context-ref.ts";
 import type { Block } from "@yard/shared/canvas";
 import { openConnectRepos } from "#lib/repos/connect.ts";
-import { ACCOUNT_SECTIONS, SETTINGS_SECTIONS } from "#lib/state/settings-sections.ts";
+import { ACCOUNT_SECTIONS, SETTINGS_SECTIONS } from "#lib/format/settings-sections.ts";
 import type { WorkspaceDto, WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { openOrgSettings } from "#lib/org-settings/tabs.ts";
 import { openSettings, SETTINGS_TABS } from "#lib/settings/tabs.ts";

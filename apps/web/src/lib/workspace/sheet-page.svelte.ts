@@ -379,6 +379,7 @@ export function sheetPage(props: () => SheetPageProps) {
 		get standalone() { return standalone; },
 		get view() { return view; },
 		get phone() { return viewport.phone; },
+		get narrow() { return viewport.narrow; },
 		get tabTitle() { return tab ? tabName(tab) : "Canvas"; },
 		get sections() { return sections; },
 		get folded() { return folded; },

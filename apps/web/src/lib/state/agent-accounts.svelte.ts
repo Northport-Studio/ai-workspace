@@ -4,7 +4,9 @@ import { hub } from "#lib/realtime/hub.ts";
 import { sealForMe } from "#lib/vault.ts";
 import type { components } from "@yard/shared/client";
 import { auth } from "./auth.svelte.ts";
-import { errorText } from "./nav.ts";
+import { errorText } from "#lib/format/nav.ts";
+import { API_KEY_HINT } from "#lib/format/agent-accounts.ts";
+export { API_KEY_HINT } from "#lib/format/agent-accounts.ts";
 
 export type AgentAccount = components["schemas"]["AgentAccount"];
 export type AgentLoginState = components["schemas"]["AgentLoginState"];
@@ -34,12 +36,6 @@ export function pickerModels(agent: Pick<CatalogAgent, "models" | "defaultModel"
 	const models = agent.models.map((m) => ({ id: m.id, label: m.name, hint: m.id === agent.defaultModel ? "Default" : undefined }));
 	return agent.defaultModel ? models : [{ id: "", label: "Default", hint: "Your plan's default" }, ...models];
 }
-
-export const API_KEY_HINT: Partial<Record<AgentProvider, string>> = {
-	claude: "An Anthropic API key (sk-ant-…). Usage is billed to that key's account.",
-	codex: "An OpenAI API key.",
-	cursor: "A Cursor API key.",
-};
 
 /** Why a typed key cannot be one, or null. The API checks the same; the key itself is never part of the message. */
 export function apiKeyProblem(key: string): string | null {

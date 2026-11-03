@@ -5,7 +5,7 @@
 	import { AgentLoginPanel, AuthShell, Banner, Button, Checkbox, Field, Card, Select, Skeleton, Spinner, Status, TextField } from "@yard/shared/ui";
 	import type { AgentProvider } from "#lib/state/agent-accounts.svelte.ts";
 	import { githubResultText } from "#lib/state/github.svelte.ts";
-	import { copyText, ROLE_LABEL } from "#lib/state/nav.ts";
+	import { copyText, ROLE_LABEL } from "#lib/format/nav.ts";
 	import { RETENTION_OPTIONS, SETUP_STEPS, SetupWizard, STORAGE_OPTIONS } from "#lib/state/setup.svelte.ts";
 	import type { InviteRole } from "#lib/state/orgs.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";

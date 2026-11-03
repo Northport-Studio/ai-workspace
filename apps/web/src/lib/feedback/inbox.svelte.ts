@@ -1,7 +1,7 @@
 import type { components } from "@yard/shared/client";
 import { api, unwrap } from "#lib/api.ts";
 import { API_URL } from "#lib/env.ts";
-import { copyText, errorText } from "#lib/state/nav.ts";
+import { copyText, errorText } from "#lib/format/nav.ts";
 import type { ToastAction } from "#lib/state/toasts.svelte.ts";
 import { countSources, fromSource, type FeedbackSourceFilter } from "./sources.ts";
 import { Selection } from "#lib/workspace/selection.svelte.ts";

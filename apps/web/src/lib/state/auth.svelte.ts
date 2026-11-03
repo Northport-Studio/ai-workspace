@@ -1,6 +1,6 @@
 import type { components } from "@yard/shared/client";
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
-import { errorText } from "./nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 import { passkeyErrorText, usePasskey } from "./webauthn.ts";
 
 export type User = components["schemas"]["User"];

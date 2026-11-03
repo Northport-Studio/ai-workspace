@@ -2,7 +2,7 @@ import type { ContextEntity } from "@yard/shared/contract";
 import type { components } from "@yard/shared/client";
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import type { ContainerInfo } from "#lib/canvas/host.ts";
-import { errorText } from "./nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 
 export { doneBar, prStage, type DoneAction, type DoneBar } from "#lib/container/done-bar.ts";
 export { workingCaption } from "#lib/container/working-steps.ts";

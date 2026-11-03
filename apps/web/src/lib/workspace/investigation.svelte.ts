@@ -5,7 +5,7 @@
  */
 import { goto } from "$app/navigation";
 import { api, unwrap } from "#lib/api.ts";
-import { errorText } from "#lib/state/nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 
 export type ContinueAs = "work" | "spec" | "prototype";

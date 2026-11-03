@@ -5,7 +5,7 @@
 	import { Button, Spinner } from "@yard/shared/ui";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { InviteState } from "#lib/state/invite.svelte.ts";
-	import { ROLE_LABEL, withEmail, withNext } from "#lib/state/nav.ts";
+	import { ROLE_LABEL, withEmail, withNext } from "#lib/format/nav.ts";
 
 	const invite = new InviteState();
 	const token = $derived(page.params.token ?? "");

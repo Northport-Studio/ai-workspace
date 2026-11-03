@@ -1,5 +1,5 @@
 import { api, unwrap } from "#lib/api.ts";
-import { errorText } from "#lib/state/nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 import { uploadAttachment } from "#lib/chat/composer-attachments.svelte.ts";
 
 interface Options {

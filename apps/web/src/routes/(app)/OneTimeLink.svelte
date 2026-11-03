@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Button } from "@yard/shared/ui";
-	import { copyText } from "#lib/state/nav.ts";
+	import { copyText } from "#lib/format/nav.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 
 	interface Props {

@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { Banner, Button, DnsRecordList, DomainStatus, Segmented, Select, SettingRow, SettingsSection, Status, TextField, Toggle } from "@yard/shared/ui";
 	import HostingDoctor from "./HostingDoctor.svelte";
-	import { behindDocs, type HostingBusy, type HostingDoctorReport, type HostingForm, hostingStateLines, LISTEN_EXAMPLE, listenHint, listenSuggestion, type ProxyFlavor, portTaken, proxyConfigStale, rememberCopiedUpstream, type RunnerHosting, type RunnerProxyConfig, type RunnerRouteCheck, TLS_OPTIONS } from "#lib/state/runner-hosting.svelte.ts";
+	import { behindDocs, hostingStateLines, LISTEN_EXAMPLE, listenHint, listenSuggestion, portTaken, proxyConfigStale, rememberCopiedUpstream, TLS_OPTIONS } from "#lib/format/runner-hosting.ts";
+	import type { HostingBusy, HostingDoctorReport, HostingForm, ProxyFlavor, RunnerHosting, RunnerProxyConfig, RunnerRouteCheck } from "#lib/state/runner-hosting.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 
 	interface Props {

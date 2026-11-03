@@ -1,7 +1,7 @@
 import type { components } from "@yard/shared/client";
 import { api, unwrap } from "#lib/api.ts";
 import { hub } from "#lib/realtime/hub.ts";
-import { errorText } from "./nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 import { toasts } from "./toasts.svelte.ts";
 
 export type NotificationDto = components["schemas"]["Notification"];

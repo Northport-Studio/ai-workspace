@@ -3,20 +3,24 @@
 	import { page } from "$app/state";
 	import { money, priceCents, VAT_NOTE, type PlanInterval } from "@yard/shared";
 	import { Banner, Button, Segmented, SettingsHeading, SettingsPanel, Status } from "@yard/shared/ui";
-	import { enterprisePlanOf, licenseLine, licensePlanOf, longDate, priceText } from "#lib/state/billing.svelte.ts";
-	import { ROLE_LABEL } from "#lib/state/nav.ts";
-	import { getOrgState } from "#lib/state/orgs.svelte.ts";
-	import { toasts } from "#lib/state/toasts.svelte.ts";
+	import { enterprisePlanOf, licenseLine, licensePlanOf, longDate, priceText } from "#lib/format/billing.ts";
+	import { ROLE_LABEL } from "#lib/format/nav.ts";
+	import type { OrgState } from "#lib/state/orgs.svelte.ts";
+	import { BillingSectionView } from "./billing-section.svelte.ts";
 
-	const orgState = getOrgState();
+	interface Props {
+		orgState: OrgState;
+	}
+
+	let { orgState }: Props = $props();
+
 	const org = $derived(orgState.org);
-	const bill = orgState.billing;
+	const bill = $derived(orgState.billing);
 	const b = $derived(bill.billing);
 
-	let interval = $state<PlanInterval>("month");
-	$effect(() => {
-		if (b?.enterprise?.interval) interval = b.enterprise.interval;
-	});
+	const view = new BillingSectionView(() => orgState);
+	const { cancelEnterprise } = view;
+	const interval = $derived(view.interval);
 
 	const licensePlan = $derived(b ? licensePlanOf(b.plans) : null);
 	const enterprisePlan = $derived(b ? enterprisePlanOf(b.plans) : null);
@@ -27,20 +31,6 @@
 	const unlicensed = $derived(b ? b.people.filter((p) => !p.licensed) : []);
 	const viaText = (p: NonNullable<typeof b>["people"][number]): string =>
 		p.role === "owner" && !p.via ? "Owner, edits for free" : p.free ? "Free license, given by an admin" : p.via === "own" ? "Own license" : p.via === "org" ? "License paid by an organization" : p.via === "enterprise" ? "Enterprise" : "Read-only: needs a license";
-
-	// Back from Stripe's checkout: the webhook makes the license within seconds.
-	$effect(() => {
-		if (page.url.searchParams.get("checkout") !== "done" || !org) return;
-		const id = org.id;
-		const timer = setTimeout(() => void bill.load(id), 2500);
-		return () => clearTimeout(timer);
-	});
-
-	async function cancelEnterprise() {
-		if (!org || !(await bill.cancelEnterprise(org.id))) return;
-		const ends = bill.billing?.enterprise?.endsAt;
-		toasts.show(ends ? `Enterprise ends on ${longDate(ends)}` : "Enterprise is cancelled");
-	}
 </script>
 
 {#if org}
@@ -59,7 +49,7 @@
 							{ value: "year", label: "Yearly, 2 months free" },
 						]}
 						value={interval}
-						onchange={(v) => (interval = v as PlanInterval)}
+						onchange={(v) => (view.interval = v as PlanInterval)}
 					/>
 				{/if}
 			{/snippet}

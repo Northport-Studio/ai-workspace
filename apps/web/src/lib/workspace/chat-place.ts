@@ -3,7 +3,7 @@
  * "Context: this project" in a project. One small table, so a page that narrows the chat to one thing (an opened
  * stat, a prototype) adds its words here and sets `session.chatFocus = { kind }` while it is open.
  */
-import type { ContextDefaults } from "#lib/state/default-context.ts";
+import type { ContextDefaults } from "#lib/format/default-context.ts";
 import type { WorkspacePlace } from "./places.ts";
 
 export interface ChatPlaceInput {

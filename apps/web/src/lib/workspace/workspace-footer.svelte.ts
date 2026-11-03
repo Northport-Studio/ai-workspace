@@ -10,7 +10,7 @@ import { agoText, LAG_AFTER_MS } from "#lib/realtime/health.svelte.ts";
 import { runnerSettingsUrl } from "#lib/runners/settings-param.ts";
 import { openSettings } from "#lib/settings/tabs.ts";
 import { CommitDiff } from "#lib/state/commit-diff.svelte.ts";
-import { errorText } from "#lib/state/nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 import { viewport } from "#lib/state/viewport.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import type { WorkspaceNav } from "./nav.svelte.ts";

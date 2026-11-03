@@ -12,7 +12,7 @@ import { HOTKEYS_DOCS } from "#lib/palette/palette.svelte.ts";
 import { openSettings } from "#lib/settings/tabs.ts";
 import { appearance } from "#lib/state/appearance.svelte.ts";
 import { auth } from "#lib/state/auth.svelte.ts";
-import { ROLE_LABEL } from "#lib/state/nav.ts";
+import { ROLE_LABEL } from "#lib/format/nav.ts";
 import { findOrgState } from "#lib/state/orgs.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { viewport } from "#lib/state/viewport.svelte.ts";

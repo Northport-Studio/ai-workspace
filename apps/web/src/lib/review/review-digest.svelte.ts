@@ -6,7 +6,7 @@
 import type { ReviewChange, ReviewGroup, ReviewState } from "@yard/shared/contract";
 import { setupChecklist } from "@yard/shared/review";
 import { api, unwrap } from "#lib/api.ts";
-import { errorText } from "#lib/state/nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 
 export type ReviewFilter = "all" | "readFirst" | "newCode" | "setup" | "tests" | "folded";
 

@@ -20,9 +20,11 @@
 		/** Recovering is under way. */
 		recovering: boolean;
 		onrecover: () => void;
+		phone: boolean;
+		narrow: boolean;
 	}
 
-	let { session, backHref, canRecover, recovering, onrecover }: Props = $props();
+	let { session, backHref, canRecover, recovering, onrecover, phone, narrow }: Props = $props();
 
 	const workspace = $derived(session.workspace!);
 	const hasSnapshot = $derived(session.snapshot !== null);
@@ -84,7 +86,7 @@
 				</EmptyState>
 			</div>
 		{:else if canvas}
-			{#key canvas}<WorkspaceCanvas {canvas} />{/key}
+			{#key canvas}<WorkspaceCanvas {canvas} {phone} {narrow} />{/key}
 		{:else}
 			<div class="grid h-full place-items-center"><Spinner size={18} /></div>
 		{/if}

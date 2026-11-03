@@ -3,7 +3,7 @@
 	import { page } from "$app/state";
 	import { Banner, Button, ResourceRow, ConfirmDialog, Icon, PageHeader, Spinner, Status, type StatusTone } from "@yard/shared/ui";
 	import { BucketsState, PROVIDER_LABEL } from "#lib/state/buckets.svelte.ts";
-	import { errorText } from "#lib/state/nav.ts";
+	import { errorText } from "#lib/format/nav.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { RunnersState } from "#lib/state/runners.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
