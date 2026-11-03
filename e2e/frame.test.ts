@@ -395,14 +395,25 @@ describe("the connection", () => {
 				expect(Number(await card.getAttribute("data-api-ms"))).toBeLessThan(2000);
 				expect(await page.locator("[data-footer-stale]").count()).toBe(0);
 				expect(await status.getAttribute("data-lagging")).toBeNull();
+				// The card opens upwards and grows at the top: its tabs sit under the content and keep their place on every tab.
+				const tabRow = card.locator("[data-health-tabs]");
+				const tabsY = async () => (await tabRow.boundingBox())!.y;
+				const firstY = await tabsY();
+				const panelBox = (await card.getByRole("tabpanel").boundingBox())!;
+				expect(firstY).toBeGreaterThanOrEqual(panelBox.y + panelBox.height - 1);
 				await card.getByRole("tab", { name: "Runner" }).click();
 				expect(await card.locator("[data-health-tab='runner']").innerText()).toMatch(/Runner\s+Online\s+Canvas and files\s+Editable/);
+				expect(Math.abs((await tabsY()) - firstY)).toBeLessThanOrEqual(1);
 				// The runner's machine says how busy it is with its next pong to the API.
 				await page.waitForSelector("[data-health-host] [data-meter='RAM']", { timeout: 20_000 });
 				expect(await card.locator("[data-health-host]").innerText()).toMatch(/RAM\s+[\d.]+ of [\d.]+ GB/);
+				// The meters made the card taller; the tabs stayed.
+				expect(Math.abs((await tabsY()) - firstY)).toBeLessThanOrEqual(1);
 				await card.getByRole("tab", { name: "Storage" }).click();
 				expect(await card.locator("[data-health-tab='storage']").innerText()).toMatch(/Storage\s+(Persisted|Not synced yet)\s+Last sync/);
+				expect(Math.abs((await tabsY()) - firstY)).toBeLessThanOrEqual(1);
 				await card.getByRole("tab", { name: "Connection" }).click();
+				expect(Math.abs((await tabsY()) - firstY)).toBeLessThanOrEqual(1);
 				expect(await tools(page).locator("[data-tool='add']").isDisabled()).toBe(false);
 
 				dropPongs = true;
