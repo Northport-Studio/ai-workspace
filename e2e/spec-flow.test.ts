@@ -621,7 +621,8 @@ describe("a project from selection to merged pull request, then closed, reopened
 			expect(await bar.innerText()).toContain("atlas has commits that are not on GitHub yet. Push them, then open pull requests.");
 			expect(await specAction(alex, "Open PRs").isDisabled()).toBe(true);
 			expect(await alex.locator("[data-next-panel] [data-done-reasons]").innerText()).toContain("Open PRs: push first");
-			expect(await specAction(alex, "Close project").isEnabled()).toBe(true);
+			// Commits still to push: closing is not a step on the bar (the project menu still has it).
+			expect(await alex.locator("[data-next-floating] [data-next-action='close']").count()).toBe(0);
 			expect(await bar.locator("[data-primary]").innerText()).toBe("Push branch");
 			await specAction(alex, "Push branch").click();
 			await until("the push lands", () => containerOf(idA), (c) => c.repos[0]!.pushed, 60_000);
@@ -1794,6 +1795,32 @@ describe("a project without a repository, and a project started from a finished 
 			await closedRow(hannah, plain.slug).waitFor(T);
 			expect(filesOf(`**/uploads/${plain.slug}/findings.md`).length).toBe(1);
 			expect(filesOf(`**/.archived/${plain.slug}/findings.md`).length).toBe(1);
+		}),
+		120_000,
+	);
+
+	test(
+		"with no repository and a criterion still open, the bar's one button is Review criteria, and Close project is not on it",
+		journey("spec-no-repo-open-criteria", pages, async () => {
+			const script = ["@@write spec.md", "# Open findings", "", "## Goal", "", "Write down what was found.", "", "## Acceptance criteria", "", "- [x] The findings are written down", "- [ ] The sources are linked", "@@end"];
+			const held = await createContainer("Open findings", `Open findings. Write down what was found.\n${script.join("\n")}`);
+			await until("the draft", () => containerOf(held.id), (c) => c.status === "draft" && c.agentState !== "running", 60_000);
+			await gotoProject(e2e, alex, held.slug);
+			await specEditor(alex).locator(".paper-doc h1").filter({ hasText: "Open findings" }).waitFor(T);
+			await specAction(alex, "Start work").click();
+			await alex.waitForSelector("[data-view='container'][data-container-status='done']", { timeout: 60_000 });
+
+			const bar = alex.locator("[data-done-bar='criteria-open']");
+			await bar.waitFor(T);
+			expect(await bar.locator("[data-next-head]").innerText()).toBe("1 of 2 met, 1 open");
+			expect(await bar.locator("[data-primary]").innerText()).toBe("Review criteria");
+			await openNextStep(alex);
+			expect((await alex.locator("[data-next-floating] [data-next-action]").allInnerTexts()).map((t) => t.trim())).toEqual(["Review criteria", "Take files into the workspace…"]);
+			expect(await alex.locator("[data-next-floating] [data-next-action='close']").count()).toBe(0);
+			// Accepted as it is: closing is the next step again.
+			await alex.getByRole("button", { name: "Accept as is" }).click();
+			await alex.locator("[data-done-bar='no-repo']").waitFor(T);
+			expect(await alex.locator("[data-done-bar='no-repo'] [data-primary]").innerText()).toBe("Close project");
 		}),
 		120_000,
 	);

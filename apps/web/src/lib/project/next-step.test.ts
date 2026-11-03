@@ -1,5 +1,6 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
+import { doneBar } from "#lib/container/done-bar.ts";
 import { nextStep, type NextStepFacts } from "./next-step.ts";
 
 const done = { kind: "review", head: "Ready", text: "Merge it", actions: [{ id: "merge", label: "Merge", primary: true }, { id: "close", label: "Close" }] } as unknown as NextStepFacts["done"];
@@ -43,5 +44,16 @@ describe("the next step", () => {
 		expect(nextStep(facts({ canEdit: false, working: true })).actions).toEqual([]);
 		expect(nextStep(facts({ canEdit: false })).actions).toEqual([]);
 		expect(nextStep(facts({ working: true })).where).toBe("project/a into main");
+	});
+
+	test("a done project with criteria open and nothing to ship: Review criteria is the one button, Close project is not offered", () => {
+		const container = { status: "done", agentState: "idle", error: null, repos: [], mergeQueue: null } as never;
+		const view = nextStep(facts({ status: "done", container, done: doneBar(container, { done: 7, total: 10 }) }));
+		expect(view.state).toBe("done");
+		expect(view.head).toBe("7 of 10 met, 3 open");
+		expect(primaries(view)).toEqual(["Review criteria"]);
+		expect(ids(view)).not.toContain("close");
+		// Accepted: closing is the next step again.
+		expect(primaries(nextStep(facts({ status: "done", container, done: doneBar(container, { done: 7, total: 10, accepted: true }) })))).toEqual(["Close project"]);
 	});
 });
