@@ -227,7 +227,7 @@
 	 * A canvas tab (an investigation's too) has its chat as a box floating at the bottom right, over the canvas, so the
 	 * canvas keeps the whole row: the one page whose chat is not a column. A phone keeps its bar and sheet.
 	 */
-	const chatFloats = $derived(!!session && place === "sheet" && !libraryOn && !viewport.phone && (pageHasChat || !!session.chatPin) && session.chatPin?.side !== "left");
+	const chatFloats = $derived(!!session && place === "sheet" && !libraryOn && !viewport.phone && (pageHasChat || !!session.chatPin) && !session.chatPin?.project);
 	/** The frame the floating box stands in. */
 	let frameWidth = $state(0);
 	let frameHeight = $state(0);
@@ -640,7 +640,7 @@
 					</div>
 					{#if !settingUp && !embedded}
 						{#if layout.panel && (layout.panel === "git" || canTerminal)}
-							<TerminalPanel {session} panel={layout.panel} project={session.openContainerDto?.slug ?? null} phone={viewport.phone} {canTerminal} asked={layout.panelAsked} height={layout.panelHeight} minHeight={BOTTOM_PANEL.min} onpanel={(kind) => layout.openPanel(kind)} onclose={() => layout.closePanel()} onresize={(height) => layout.resizePanel(height)} onresizeend={() => layout.endPanelResize()} onresizereset={() => layout.resetPanelHeight()} />
+							<TerminalPanel {session} panel={layout.panel} project={session.openContainerDto?.slug ?? null} phone={viewport.phone} asked={layout.panelAsked} height={layout.panelHeight} minHeight={BOTTOM_PANEL.min} onclose={() => layout.closePanel()} onresize={(height) => layout.resizePanel(height)} onresizeend={() => layout.endPanelResize()} onresizereset={() => layout.resetPanelHeight()} />
 						{/if}
 						<WorkspaceFooter {session} {nav} {orgSlug} admin={orgAdmin} base={viewBase} {place} {canTerminal} appsRunning={runningApps.count} onfeedback={() => feedback.show({ orgId: session?.workspace?.orgId, workspaceId: session?.workspace?.id })} />
 					{/if}

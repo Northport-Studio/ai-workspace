@@ -2,7 +2,7 @@
 import { describe, expect, test } from "bun:test";
 import { firstWorkTab, workTabCount, workTabIds } from "./work-tabs.ts";
 
-const none = { worktrees: 0, proof: false, attached: 0, plan: false, prototypes: 0, docs: 0, sheets: 0 };
+const none = { worktrees: 0, proof: false, attached: 0, plan: false, prototypes: 0, sheets: 0 };
 
 describe("the work tabs", () => {
 	test("Plan counts what holds the merge, Apps what runs, and neither shows 0", () => {
@@ -14,14 +14,20 @@ describe("the work tabs", () => {
 
 	test("appear for what exists", () => {
 		expect(workTabIds(none)).toEqual(["files", "apps", "crew"]);
-		expect(workTabIds({ ...none, worktrees: 1, attached: 2, plan: true, prototypes: 1, docs: 1, sheets: 1 })).toEqual(["changes", "attached", "plan", "screens", "docs", "sheet", "files", "apps", "crew"]);
+		expect(workTabIds({ ...none, worktrees: 1, attached: 2, plan: true, prototypes: 1, sheets: 1 })).toEqual(["overview", "changes", "attached", "plan", "screens", "sheet", "files", "apps", "crew"]);
 		expect(workTabIds({ ...none })).toEqual(["files", "apps", "crew"]);
-		expect(workTabIds({ ...none, proof: true })[0]).toBe("changes");
+	});
+
+	test("Overview leads whatever there is to sum up; Changes is only for a worktree", () => {
+		expect(workTabIds({ ...none, proof: true })).toEqual(["overview", "files", "apps", "crew"]);
+		expect(workTabIds({ ...none, plan: true }).slice(0, 2)).toEqual(["overview", "plan"]);
+		expect(workTabIds({ ...none, worktrees: 1 }).slice(0, 2)).toEqual(["overview", "changes"]);
+		expect(workTabIds({ ...none, attached: 1 })).toEqual(["attached", "files", "apps", "crew"]);
 	});
 
 	test("a spec to review opens on Plan, anything else on the first tab", () => {
-		expect(firstWorkTab(["changes", "plan", "files"], true)).toBe("plan");
-		expect(firstWorkTab(["changes", "plan", "files"], false)).toBe("changes");
+		expect(firstWorkTab(["overview", "changes", "plan", "files"], true)).toBe("plan");
+		expect(firstWorkTab(["overview", "changes", "plan", "files"], false)).toBe("overview");
 		expect(firstWorkTab([], false)).toBe("files");
 	});
 });

@@ -8,7 +8,7 @@
  * - any other `tab` has its docs, blocks and connectors copied into the workspace's document (what is
  *   there already is left as it is), what pointed at the tab is pointed at the workspace's document, and the tab is
  *   archived like a deleted one (its files kept in the workspace's history);
- * What was restricted is merged like the rest: everything in a workspace is open to its members.
+ * What was once kept to a few people is merged like the rest: everything in a workspace is open to its members.
  *
  * Runs when the workspace's sheets are read while its runner is online, once at a time per workspace. Safe to run
  * again after it stopped half way: nothing is copied twice and every step after the copy is idempotent.

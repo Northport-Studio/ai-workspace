@@ -249,7 +249,7 @@ export class DocChatsState {
 	// ── Which chats are this library's ─────────────────────────────────────
 
 	/**
-	 * The document of docs a chat belongs with: the workspace's own (null), or the restricted one that keeps its doc
+	 * The document of docs a chat belongs with: the workspace's own (null), or the one kept apart that keeps its doc
 	 * (`sheetId` of a doc's chat). An investigation's goes with its doc. Undefined for a chat of no docs (a canvas's).
 	 */
 	homeOf(chat: ChatSummaryDto): string | null | undefined {

@@ -209,7 +209,7 @@ export class DocRooms {
 	}
 
 	/**
-	 * Access to a document changed (a sheet was restricted, someone left its list): everyone in its room is asked
+	 * Access to a document changed (someone lost the workspace, or a role changed): everyone in its room is asked
 	 * again. Those who may no longer open it leave the room and their connection is told (`revoked`); for the rest
 	 * `canEdit` follows the answer at once, so a new viewer's next edit is already dropped.
 	 */

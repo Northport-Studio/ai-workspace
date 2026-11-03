@@ -129,7 +129,7 @@ export const canvasSheet = pgTable(
 		position: integer("position").notNull().default(0),
 		/**
 		 * `canvas`: a free-form canvas, given whole as context; it has none of the fields below. `tab`: a document of docs
-		 * kept apart from the workspace's own, because it was restricted or was a board's, still to be merged into the
+		 * kept apart from the workspace's own, because it was a board's (or restricted, before restrictions went), still to be merged into the
 		 * workspace's (`lib/docs-merge.ts`). `investigation`: a tab an agent posts what it found onto, answering `question` in the chat `chatId` (a chat bound
 		 * to this tab: `chat.sheet_id` with no `block_id`). `state` follows that chat's turns: `running` while one works,
 		 * `finished` when it ended with blocks on the tab, `failed` (with `error`) when it did not. `blocksPosted`: the

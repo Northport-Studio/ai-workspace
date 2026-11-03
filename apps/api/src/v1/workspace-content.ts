@@ -209,7 +209,7 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 		if (!path) throw new RequestError(400, "invalid_request", "path is required");
 		const container = containerOf(c.req.query("container"));
 		const ws = scope.workspace;
-		// A restricted tab's files (images on its canvas) are its own, from the runner and from storage alike.
+		// A tab's files (images on its canvas) need that tab to be this workspace's, from the runner and from storage alike.
 		if (!container) await requireSheetPath(db, scope.auth.user.id, ws.id, path, "view", scope.auth.apiKey);
 		const type = mimeFor(path);
 		// `download=1`: the person asked to save it, so even a picture or a PDF comes as an attachment.
@@ -315,7 +315,7 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 		const query = c.req.valid("query");
 		let path: string;
 		if (query.sheet) {
-			// A sheet's copy is served to whoever may open that sheet: a restricted one they are not on is a 404, like one that does not exist.
+			// A sheet's copy is served to whoever may open its workspace; a sheet that is not there is a 404.
 			const access = await sheetAccess(deps.db, scope.auth.user.id, query.sheet, scope.auth.apiKey);
 			if (!access || access.workspace.id !== scope.workspace.id) throw new RequestError(404, "sheet_not_found");
 			path = `files/sheets/${access.sheet.id}/.yard/snapshot.json`;
@@ -346,7 +346,7 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 		if (open.length >= MAX_TERMINALS) throw new RequestError(409, "too_many_terminals", "Close a terminal before opening another.");
 		// The prompt reads `alex@asset-library`: the person who opened the shell and the workspace, not the POSIX
 		// account and the container's id.
-		const record: TerminalRecord = { id: newId("trm"), workspaceId: scope.workspace.id, container, runnerId, title: terminalTitle(container ?? "workspace", open), userId: scope.auth.user.id, shared: true, user: slugify(scope.auth.user.name, 32) || "user", host: scope.workspace.slug.slice(0, 63) };
+		const record: TerminalRecord = { id: newId("trm"), workspaceId: scope.workspace.id, container, runnerId, title: terminalTitle(container ?? "workspace", open), userId: scope.auth.user.id, shared: true, user: slugify(scope.auth.user.name, 32) || "user", host: scope.workspace.slug.slice(0, 63), ...(scope.auth.apiKey ? { apiKeyId: scope.auth.apiKey.id } : {}) };
 		terminals.add(record);
 		return c.json({ id: record.id, container, title: record.title }, 200);
 	});

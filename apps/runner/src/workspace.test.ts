@@ -399,14 +399,23 @@ describe("history, files and terminals over HTTP", () => {
 			});
 			return { ws, seen };
 		};
+		// Alex has connected GitHub: the shell still gets none of it, only what a turn gets (here: no installation, so nothing).
+		const ownToken = stack.api.deps.githubUsers.token;
+		stack.api.deps.githubUsers.token = (async () => "ghp_alex_personal_token_0123456789") as never;
 		const owner = attach(alex);
-		await until(() => owner.ws.readyState === WebSocket.OPEN, 12_000, "the opener's socket");
-		owner.ws.send(JSON.stringify({ type: "input", data: "echo READY-$((1+1))\n" }));
-		await until(() => owner.seen.output.includes("READY-2"), 8000, "the shell");
+		try {
+			await until(() => owner.ws.readyState === WebSocket.OPEN, 12_000, "the opener's socket");
+			owner.ws.send(JSON.stringify({ type: "input", data: 'echo "READY-$((1+1)) GH-${#GH_TOKEN}-${#GITHUB_TOKEN}-${#YARD_GIT_TOKEN} $(env | grep -c ghp_alex)"\n' }));
+			await until(() => owner.seen.output.includes("READY-2"), 8000, "the shell");
+			expect(owner.seen.output).toContain("READY-2 GH-0-0-0 0");
+			expect(owner.seen.system).toContain("GitHub in this shell can only read");
+		} finally {
+			stack.api.deps.githubUsers.token = ownToken;
+		}
 
 		const minted = stack.api.deps.repos.terminalGithub;
-		let mintedFor: string[] = [];
-		stack.api.deps.repos.terminalGithub = async (orgId, userId, workspaceId) => ((mintedFor = [...mintedFor, userId]), minted.call(stack.api.deps.repos, orgId, userId, workspaceId));
+		let mintedFor = 0;
+		stack.api.deps.repos.terminalGithub = async (orgId, workspaceId) => (mintedFor++, minted.call(stack.api.deps.repos, orgId, workspaceId));
 		try {
 			const watcher = attach(hannah);
 			await until(() => watcher.ws.readyState === WebSocket.OPEN && watcher.seen.system.includes("watching"), 12_000, "the watcher's socket");
@@ -416,7 +425,7 @@ describe("history, files and terminals over HTTP", () => {
 			await until(() => watcher.seen.output.includes("FROM-ALEX-7"), 8000, "the watcher's output");
 			expect(owner.seen.output).not.toContain("TYPED-BY-HANNAH-5");
 			expect(watcher.seen.output).not.toContain("TYPED-BY-HANNAH-5");
-			expect(mintedFor).toEqual([]);
+			expect(mintedFor).toBe(0);
 			watcher.ws.close();
 		} finally {
 			stack.api.deps.repos.terminalGithub = minted;

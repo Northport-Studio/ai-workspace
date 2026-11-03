@@ -5,7 +5,7 @@ description: Open a shell in a workspace or a project's container from a tab, an
 section: How-to
 group: Run a project
 order: 9
-updated: 2026-11-02
+updated: 2026-11-03
 covers:
   - apps/web/src/lib/terminal/**
   - apps/web/src/lib/terminal/TerminalPanel.svelte
@@ -51,6 +51,14 @@ terminal you opened: what they type is ignored, and it never gets their
 GitHub access. Closing one closes it for them too. The last terminal has no **×**; its
 shell keeps running when you close the tab.
 
+Your shell runs as a user of your own in the container, with a home of your
+own: `~` holds your dotfiles and shell history, and `~/workspace` leads to
+the workspace. Files of the workspace are shared
+with everyone who works in it, but another person's shell or agent cannot
+read your shell's environment, your agent's sign-in or what your `yard`
+command sends. Code the workspace runs (a git hook, a package script) runs as
+whoever runs it, so only work in workspaces with people you trust with that.
+
 ## A chat's agent in a terminal
 
 In your own Claude Code or Codex chat the agent runs as its own CLI in a
@@ -92,11 +100,14 @@ paste keys fall back to the browser's own paste.
 ## Tools in a project terminal
 
 A project terminal has `yard`, `yard-canvas`, `yard-shot` and `yard-display`
-on its `PATH`. A terminal you opened can also read from GitHub as you:
-`git fetch origin` and `gh pr view` work for repositories you can read. Git
-only hands that access to GitHub itself, never to another host a repository
-is pointed at. The access is given to the
-terminal's process only and is never written to a file. See
+on its `PATH`. A terminal can read the workspace's repositories on GitHub
+with the Yard GitHub App's access, the same an agent gets: `git fetch origin`
+and `gh pr view` work, and nothing in it can push. Your own GitHub connection
+never enters the box, since everything in a workspace runs as one user and
+could read it. To push, run `yard git push` (Yard pushes the project's
+branches as you) or use Yard; open pull requests from Yard. Git only hands
+the App's access to GitHub itself, never to another host a repository is
+pointed at, and it is never written to a file. See
 [repositories and git](repositories-and-git.md).
 
 ## From your own computer

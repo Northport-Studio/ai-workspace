@@ -5,7 +5,7 @@ description: Start from one sentence, choose how much the agent decides on its o
 section: How-to
 group: Run a project
 order: 12
-updated: 2026-11-02
+updated: 2026-11-03
 covers:
   - packages/shared/src/contract/goal.ts
   - apps/api/src/v1/goals.ts
@@ -87,7 +87,10 @@ with **Keep this edit** and **Undo**, and as a card on the board.
 
 - **Context**: drag anything here; each thing says how it is kept.
 - **Repositories and base branches**: each project gets a worktree from these branches and
-  opens its pull requests into them. Yard creates a branch that does not exist yet.
+  opens its pull requests into them. Yard creates a branch that does not exist yet: when the goal's
+  agent adds a project, with your organization's GitHub App (it never acts on GitHub as you; without
+  the App on that repository, create the branch yourself or approve the project, which makes it with
+  your own GitHub).
 - **How it runs**: the review cap, projects at the same time, crew rules, how much it
   decides, what it always asks.
 - **How it is going**: its state, health, agent time and cost, and its latest iterations.

@@ -225,7 +225,6 @@ export function workspaceFooter(props: () => WorkspaceFooterProps) {
 		get lagText() { return lag ? LAG_TEXT[lag] : null; },
 		get synced() { return synced; },
 		get sizeWarning() { return session.runnerOnline && health.host?.memTotalBytes ? belowMinimum({ memBytes: health.host.memTotalBytes }) : null; },
-		goFiles: () => void goto(`${props().base}/files`),
 		goRunners: () => void goto(`/${orgSlug}/runners`),
 		limits: () => {
 			open = null;

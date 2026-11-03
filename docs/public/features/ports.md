@@ -5,7 +5,7 @@ description: Open what the agent or a terminal runs in a project's box, a dev se
 section: How-to
 group: Run a project
 order: 17
-updated: 2026-11-01
+updated: 2026-11-03
 covers:
   - apps/api/src/lib/previews.ts
   - apps/api/src/v1/previews.ts
@@ -95,7 +95,8 @@ opens that link and is not signed in is sent to Yard's sign-in first.
 Anyone who can see the project, viewers included, as for a team app. Each
 port has its own address (`<port>-<project>-<id>.<preview domain>`), and the
 sign-in for one port opens no other. Someone removed from the workspace
-loses access within half a minute.
+loses access at once: their next request is refused and an open connection
+(a dev server's hot reload) closes.
 
 ## When ports do not open
 

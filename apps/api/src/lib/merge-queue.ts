@@ -632,7 +632,7 @@ export class MergeQueue {
 			let merged = false;
 			for (const s of conflicting) {
 				const root = { workspaceId: ws.id, scope: "worktree" as const, container: row.slug, repo: s.repo.slug };
-				const result = await links.call(ws.runnerId, "git.updateFromBase", { root, base: s.link.base, author, auth: { token } }, { timeoutMs: 15 * 60_000 });
+				const result = await links.call(ws.runnerId, "git.updateFromBase", { root, base: s.link.base, author, auth: { token, url: s.repo.cloneUrl } }, { timeoutMs: 15 * 60_000 });
 				if (result.result === "conflict") stuck.push({ slug: s.repo.slug, branch: s.link.branch, base: s.link.base, files: result.files });
 				else merged ||= result.result === "merged";
 				if (result.renumbered?.length) await this.say(row, `Merge queue: ${renumberedLine(s.repo.slug, result.renumbered)}`);

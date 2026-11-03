@@ -1,7 +1,7 @@
 <script lang="ts">
 	/*
 	 * The workspace's canvases as tabs, on a strip along the bottom of a canvas (or a row of their own over a phone's tools), the workspace's own document
-	 * first: pick one, "+" for a new canvas, double-click to rename, and each tab's menu for its name, order and deleting. Who may open a canvas is its menu's "Access…".
+	 * first: pick one, "+" for a new canvas, double-click to rename, and each tab's menu for its name, order and deleting. Every canvas is open to everyone in the workspace.
 	 */
 	import { goto } from "$app/navigation";
 	import { ConfirmDialog } from "@yard/shared/ui";

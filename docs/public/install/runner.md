@@ -4,7 +4,7 @@ slug: install/runner
 description: Turn a server, a cloud VM or your own computer into a runner that hosts your organization's workspaces.
 section: Install
 order: 2
-updated: 2026-11-02
+updated: 2026-11-03
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/service.ts

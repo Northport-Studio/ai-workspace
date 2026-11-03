@@ -25,8 +25,9 @@
 		/** Small tags after a branch's name: `default`, `PR #176`, `in a project`. */
 		tags?: Record<string, string[]>;
 		/**
-		 * The kinds offered; all three when left out (the create-project dialog). The board's composer offers `new` and
-		 * `existing` only, as two cards in its own words, and says where the pull request goes under them itself.
+		 * The kinds offered, as cards in their own words; all three as a plain list when left out. The composer and the
+		 * create-project dialog offer all three as cards (a goal only `new` and `existing`), and say where the pull request
+		 * goes under them themselves.
 		 */
 		kinds?: ProjectBranchKind[];
 		loading?: boolean;
@@ -45,6 +46,7 @@
 		kinds
 			? [
 					{ value: "new" as const, label: `A new branch from ${defaultBranch}`, description: "The usual: a branch of its own." },
+					{ value: "from" as const, label: "A new branch from another one", description: "The project's own branch, starting from the branch you pick." },
 					{ value: "existing" as const, label: "An existing branch, as it is", description: "Pushes update that branch." },
 				].filter((option) => kinds.includes(option.value))
 			: [
@@ -53,8 +55,9 @@
 					{ value: "existing", label: "Work on existing branch…", description: "Its commits are in the worktree, and the project pushes to it." },
 				],
 	);
-	// The branch the workspace reads is worked on through a new branch: it cannot be checked out twice.
-	const listed = $derived(kind === "existing" ? branches.filter((name) => name !== defaultBranch) : branches);
+	// The branch the workspace reads is worked on through a new branch: it cannot be checked out twice, and starting
+	// "from" it is just `new`.
+	const listed = $derived(kind === "new" ? branches : branches.filter((name) => name !== defaultBranch));
 </script>
 
 <!-- The choices as radios (cards in the composer), and for the two that need one, the remote's branches to pick from. -->

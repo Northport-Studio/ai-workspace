@@ -7,7 +7,7 @@
 	import { untrack } from "svelte";
 	import { CanvasState, detachedCanvas } from "#lib/canvas/canvas.svelte.ts";
 	import { holdCanvas } from "#lib/library/canvas-hold.ts";
-	import { recordFeedbackLinks } from "#lib/feedback/made.ts";
+	import { makeOnLibrary } from "#lib/library/make-prototype.svelte.ts";
 	import SectionOverviewPage from "#lib/workspace/SectionOverviewPage.svelte";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 
@@ -39,23 +39,9 @@
 		if (request.links.length > 0 && state.blocks.length === 0) return;
 		untrack(() => {
 			session.prototypeRequest = null;
-			const sheetId = session.sheetId;
-			void state.prototypes.request(request.what, request.links, request.prefs ? { prefs: request.prefs } : undefined).then(async (made) => {
-				if (made) void listed(made.id);
-				const entryIds = request.feedbackEntryIds ?? [];
-				if (made && entryIds.length && !(await recordFeedbackLinks(entryIds, { kind: "prototype", id: made.id, sheetId, title: made.title }))) session.toast(`The prototype was made, but the feedback ${entryIds.length > 1 ? "entries" : "entry"} could not be told about it.`, "error");
-			});
+			void makeOnLibrary(session, state, request);
 		});
 	});
-
-	/** The list is read from the server: read it again until the new prototype is in it (its document reaches the server a moment later). */
-	async function listed(id: string) {
-		for (let tries = 0; tries < 10; tries++) {
-			await session.sheets?.loadLibrary();
-			if (session.sheets?.library.prototypes.some((proto) => proto.id === id)) return;
-			await new Promise((resolve) => setTimeout(resolve, 500));
-		}
-	}
 </script>
 
 <SectionOverviewPage kind="prototypes" {session} />

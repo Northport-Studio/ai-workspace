@@ -5,7 +5,7 @@ import { type E2E, startE2E, until } from "./harness.ts";
 import { gotoProject, journey, toast, openNextStep } from "./helpers.ts";
 
 /**
- * A project's page: chat on the left with its head, work tabs on the right, one next step, Show the work. Changes: the
+ * A project's page: work tabs on the left, chat on the right with its head, one next step, Show the work. Changes: the
  * commit picker, Changed and All files, the commit box, discard, revert; numbered repositories, drag to reorder,
  * follow-up worktrees; Files in Monaco, Terminal and Apps as tabs; the phone's switch; offline saved state.
  */
@@ -35,15 +35,33 @@ afterAll(() => e2e?.stop());
 
 describe("the project page", () => {
 	test(
-		"chat on the left with its head, the work on the right, Show the work toggles a big chat, one primary button",
+		"the work on the left, the chat on the right with its head, Show the work toggles a big chat, one primary button",
 		journey("project-frame", () => [alex], async () => {
 			await open();
-			const chat = alex.locator("[data-chat-side='left']");
+			const chat = alex.locator("[data-chat-side='right']");
 			await chat.waitFor(T);
 			const work = alex.locator("[data-project-work]");
 			await work.waitFor(T);
-			const [left, right] = [await chat.boundingBox(), await work.boundingBox()];
+			const [left, right] = [await work.boundingBox(), await chat.boundingBox()];
 			expect(left!.x + left!.width).toBeLessThanOrEqual(right!.x + 1);
+			// Its grip is its left edge, as on every page whose chat is a column at the right.
+			expect(await chat.locator("[data-chat-resize]").evaluateAll((els) => els.map((el) => el.getAttribute("data-chat-resize")))).toEqual(["left"]);
+			// Dragged left it widens, dragged right it narrows, double-clicked it goes back; the width is the one every right-hand chat keeps.
+			const width0 = Math.round(right!.width);
+			const grip = (await chat.locator("[data-chat-resize='left']").boundingBox())!;
+			const pull = async (from: number, to: number) => {
+				await alex.mouse.move(from, grip.y + 300);
+				await alex.mouse.down();
+				await alex.mouse.move(to, grip.y + 300, { steps: 5 });
+				await alex.mouse.up();
+			};
+			await pull(grip.x + 2, grip.x + 2 - 60);
+			expect(Math.round((await chat.boundingBox())!.width)).toBe(width0 + 60);
+			expect(await alex.evaluate(() => JSON.parse(localStorage.getItem("yard:frame") ?? "{}").chatSize)).toEqual({ dockWidth: width0 + 60 });
+			await pull(grip.x + 2 - 60, grip.x + 2 - 20);
+			expect(Math.round((await chat.boundingBox())!.width)).toBe(width0 + 20);
+			await chat.locator("[data-chat-resize='left']").dblclick();
+			expect(Math.round((await chat.boundingBox())!.width)).toBe(width0);
 			const head = chat.locator("[data-project-header]");
 			expect(await head.locator("[data-project-title]").innerText()).toBe("Bulk select for assets");
 			await head.locator("[data-status-pill]").waitFor(T);
@@ -74,6 +92,8 @@ describe("the project page", () => {
 			await shot(alex, "project-big-chat-1440");
 			await show.click();
 			await work.waitFor(T);
+			// The work comes back at the left of the chat.
+			expect((await work.boundingBox())!.x).toBeLessThan((await chat.boundingBox())!.x);
 			await shot(alex, "project-frame-1440");
 		}),
 		120_000,
@@ -250,7 +270,7 @@ describe("the project page", () => {
 				await phone.locator("[data-project-work]").waitFor(T);
 				await phone.screenshot({ path: join(SHOTS, "project-work-390.png") });
 				await pane.getByRole("tab", { name: "Chat" }).click();
-				await phone.locator("[data-chat-side='left']").waitFor(T);
+				await phone.locator("[data-chat-side='right']").waitFor(T);
 				await phone.locator("[data-project-work]").waitFor({ state: "hidden", ...T });
 				await phone.screenshot({ path: join(SHOTS, "project-chat-390.png") });
 				const over = await phone.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

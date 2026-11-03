@@ -34,8 +34,8 @@
 		/** How many blocks the "Context N" tab lists; the tab shows when `context` is given. */
 		contextCount?: number;
 		context?: Snippet;
-		/** The chat is the left of the page, with this head (a project). */
-		side?: "left";
+		/** A project's own chat: always there at the right of the page, with this head. */
+		project?: boolean;
 		head?: Snippet;
 		/** The chat takes the whole row. */
 		fill?: boolean;
@@ -45,10 +45,10 @@
 		children: Snippet;
 	}
 
-	let { session, title, mark, status, placeholder, sendLabel, single = false, chips, onremovechip, oneditcontext, ask, contextCount = 0, context, side, head, fill = false, big = false, pane, children }: Props = $props();
+	let { session, title, mark, status, placeholder, sendLabel, single = false, chips, onremovechip, oneditcontext, ask, contextCount = 0, context, project = false, head, fill = false, big = false, pane, children }: Props = $props();
 
 	$effect(() => {
-		const pin = { title, mark, status, placeholder, sendLabel, single, chips, onremovechip, oneditcontext, ask, context: context ? { count: contextCount, body: context } : undefined, side, head, fill, big, pane };
+		const pin = { title, mark, status, placeholder, sendLabel, single, chips, onremovechip, oneditcontext, ask, context: context ? { count: contextCount, body: context } : undefined, project, head, fill, big, pane };
 		untrack(() => (session.chatPin = pin));
 	});
 	onDestroy(() => (session.chatPin = null));

@@ -152,7 +152,7 @@ sheet over the page.
 ## Project chat and chats beside things
 
 There is no workspace chat. Anything you start from Home or the draft bar is a project, with
-its chat on the left of its page. A doc, a file, a sheet, a block and a goal each have a chat beside
+its chat on the right of its page. A doc, a file, a sheet, a block and a goal each have a chat beside
 them, about that thing. Old chats with no place of their own became projects, folded under
 **Earlier** until their next message.
 

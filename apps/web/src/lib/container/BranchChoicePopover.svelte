@@ -1,7 +1,8 @@
 <script lang="ts">
 	/*
 	 * Where a new project starts in one repository: a new branch (from the workspace's, or another), or an existing
-	 * one worked on as it is. Hung from a repository's chip in the work composer, or its row in the create dialog,
+	 * one worked on as it is. The kinds offered are `choices.kinds` (a goal: no "new branch from another"). The footer
+	 * says where the pull request goes: into the picked base for "from", else into the workspace's branch. Hung from a repository's chip in the work composer, or its row in the create dialog,
 	 * while `choices.open` names it.
 	 */
 	import { Icon, Popover, ProjectBranchChoice } from "@yard/shared/ui";
@@ -31,7 +32,7 @@
 				<span class="truncate font-mono text-small text-fg-muted">{mounted?.repo.fullName ?? ""}</span>
 			</div>
 			<ProjectBranchChoice
-				kinds={["new", "existing"]}
+				kinds={choices.kinds}
 				defaultBranch={mounted?.branch ?? "main"}
 				kind={choice.kind}
 				branch={choice.kind === "new" ? "" : choice.branch}
@@ -49,8 +50,19 @@
 				onpick={(name) => choices.pick(open.repoId, name)}
 			/>
 			{#if mounted}
-				<p class="m-0 flex gap-2 border-t border-line px-3 py-2 text-small text-fg-muted" data-request-branch-into>
-					<Icon name="merge" size={14} class="mt-0.5 flex-none" /><span>Either way, the pull request goes into <span class="font-mono text-fg">{mounted.branch || mounted.repo.defaultBranch}</span>, the main branch.</span>
+				{@const main = mounted.branch || mounted.repo.defaultBranch}
+				{@const into = choices.into(open.repoId, main)}
+				<p class="m-0 flex gap-2 border-t border-line px-3 py-2 text-small text-fg-muted" data-request-branch-into={into}>
+					<Icon name="merge" size={14} class="mt-0.5 flex-none" />
+					{#if choice.kind === "from"}
+						{#if choice.branch}
+							<span>The pull request goes into <span class="font-mono text-fg">{into}</span>, the branch it starts from.</span>
+						{:else}
+							<span>The pull request goes into the branch you pick.</span>
+						{/if}
+					{:else}
+						<span>The pull request goes into <span class="font-mono text-fg">{main}</span>, the main branch.</span>
+					{/if}
 				</p>
 			{/if}
 		</div>

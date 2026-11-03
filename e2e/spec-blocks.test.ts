@@ -290,7 +290,7 @@ describe("spec blocks", () => {
 			expect((await bar.locator("[data-next-action] button").allInnerTexts()).map((t) => t.trim())).toEqual(["Start work"]);
 			expect((await bar.locator("[data-next-text]").innerText()).trim()).toBe("Nothing is built until you start. The agent then works in the project's own files.");
 
-			// Its chat stays at the left; the Attached tab lists the repositories and the linked blocks.
+			// Its chat stays at the right; the Attached tab lists the repositories and the linked blocks.
 			await alex.locator("[data-chat-window][data-chat-pinned]").waitFor(T);
 			await alex.locator("[data-project-attached-count]").click();
 			await view.locator("[data-project-context]").waitFor(T);

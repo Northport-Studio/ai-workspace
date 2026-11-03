@@ -310,7 +310,7 @@ test(
 
 		// The chat: the switch shows it across the whole width; after a send it stays and shows the reply.
 		await p.locator("[data-project-pane-switch]").getByRole("tab", { name: "Chat" }).tap();
-		const sheet = p.locator("[data-chat-side='left']");
+		const sheet = p.locator("[data-chat-side='right']");
 		await sheet.waitFor(T);
 		expect((await boxOf(sheet)).width).toBe(PHONE.width);
 		await sheet.locator("textarea").fill("@@say Hello from the phone.");
@@ -341,7 +341,7 @@ test(
 		if (await drawer.count()) await p.keyboard.press("Escape");
 		await drawer.waitFor({ state: "detached", ...T });
 		await p.locator("[data-footer-more] button").tap();
-		expect(await p.locator("[data-footer-item]").evaluateAll((els) => els.map((el) => el.getAttribute("data-footer-item")))).toEqual(["history", "files", "git", "terminal", "runner", "feedback"]);
+		expect(await p.locator("[data-footer-item]").evaluateAll((els) => els.map((el) => el.getAttribute("data-footer-item")))).toEqual(["history", "git", "terminal", "runner", "feedback"]);
 		await p.locator("[data-footer-item='git']").tap();
 		await p.locator("[data-panel-sheet][data-panel='git']").waitFor(T);
 		await p.locator("[data-panel-sheet]").getByRole("button", { name: /^Close/ }).last().tap();

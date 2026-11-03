@@ -733,8 +733,8 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		waitFor: "[data-dialog='share'] [data-share-org-access]",
 		needsStack: true,
 		as: "alex",
-		// "Invite" in the top bar; on a phone it is at the foot of "Here now", behind the faces.
-		steps: [{ waitFor: "[data-bid]" }, { clickIfVisible: "button[data-presence]" }, { click: "[data-invite] button:visible, [data-presence-sheet] button:has-text('Invite people')" }],
+		// "People" in the sidebar's More menu; on a phone the sidebar is the drawer behind ☰.
+		steps: [{ clickIfVisible: "[data-sidebar-open]" }, { click: "[data-sidebar-more]:visible" }, { click: "[role='menu'][aria-label='More'] [role='menuitem']:has-text('People')" }],
 	},
 	{
 		id: "workspace-settings",

@@ -202,7 +202,7 @@ export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 		const current = await mountedRow(scope.workspace.id, id);
 		if (!current) throw new RequestError(404, "repo_not_found");
 		const token = await repos.readToken(scope.org.id, scope.auth.user.id, current.repo.fullName);
-		const found = await links.call(runnerId, "repo.branches", { workspaceId: scope.workspace.id, slug: current.repo.slug, auth: token ? { token } : undefined }, { timeoutMs: 6 * 60_000 });
+		const found = await links.call(runnerId, "repo.branches", { workspaceId: scope.workspace.id, slug: current.repo.slug, auth: token ? { token, url: current.repo.cloneUrl } : undefined }, { timeoutMs: 6 * 60_000 });
 		return c.json({ branches: found.branches, current: current.branch ?? current.repo.defaultBranch, details: found.details ?? [] }, 200);
 	});
 
@@ -226,7 +226,7 @@ export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 		const { branch } = c.req.valid("json");
 		const token = await repos.readToken(scope.org.id, scope.auth.user.id, current.repo.fullName);
 		// The runner refuses a name that is not a branch of the remote, so nothing is stored for one that does not exist.
-		const result = await links.call(runnerId, "repo.checkout", { workspaceId: scope.workspace.id, slug: current.repo.slug, branch, auth: token ? { token } : undefined }, { timeoutMs: 15 * 60_000 });
+		const result = await links.call(runnerId, "repo.checkout", { workspaceId: scope.workspace.id, slug: current.repo.slug, branch, auth: token ? { token, url: current.repo.cloneUrl } : undefined }, { timeoutMs: 15 * 60_000 });
 		await db.update(workspaceRepo).set({ branch: branch === current.repo.defaultBranch ? null : branch, head: result.head, status: "ready", error: null, errorAt: null, checkedAt: new Date() }).where(and(eq(workspaceRepo.workspaceId, scope.workspace.id), eq(workspaceRepo.repoId, id)));
 		deps.broker.publish(`ws:${scope.workspace.id}`, "git.changed", { workspaceId: scope.workspace.id, container: null, repo: current.repo.slug });
 		return c.json(describe((await mountedRow(scope.workspace.id, id))!, scope.workspace.runnerId), 200);

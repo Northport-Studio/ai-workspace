@@ -12,7 +12,7 @@ covers:
   - apps/web/src/lib/settings/GeneralTab.svelte
   - apps/web/src/lib/state/buckets.svelte.ts
   - apps/web/src/lib/state/storage.svelte.ts
-  - apps/web/src/lib/state/retention.ts
+  - apps/web/src/lib/format/retention.ts
   - apps/web/src/lib/workspace/NewWorkspaceDialog.svelte
   - apps/api/src/v1/buckets.ts
   - apps/api/src/v1/storage.ts

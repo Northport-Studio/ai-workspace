@@ -31,7 +31,6 @@
 		onrename: (id: string, name: string | null) => void;
 		onmove: (id: string, by: -1 | 1) => void;
 		ondelete: (id: string) => void;
-		/** "Access…": who may open the tab (offered to whoever may manage it). */
 		/** Blocks on the open tab, shown on it. */
 		count?: number;
 		/** "Find on all canvases", at the right end. */

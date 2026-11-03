@@ -117,9 +117,9 @@
 	</div>
 {/snippet}
 
-<div class="flex flex-col text-small" data-health-card data-api-ms={apiMs ?? undefined} data-runner-ms={runnerMs ?? undefined}>
-	<Tabs variant="underline" items={TABS} value={tab} label="Health" onchange={(value) => ontab(value as HealthTab)} />
-	<div class="flex min-h-[112px] flex-col gap-2 px-3 py-3" role="tabpanel" aria-label={TABS.find((item) => item.value === tab)?.label} data-health-tab={tab}>
+<!-- The tabs sit under the content: the card opens upwards from the footer and grows at the top, so the tabs keep their place under the pointer. -->
+<div class="flex max-h-[min(560px,calc(100vh-96px))] flex-col text-small" data-health-card data-api-ms={apiMs ?? undefined} data-runner-ms={runnerMs ?? undefined}>
+	<div class="flex min-h-[112px] flex-1 flex-col gap-2 overflow-y-auto px-3 py-3" role="tabpanel" aria-label={TABS.find((item) => item.value === tab)?.label} data-health-tab={tab}>
 		{#if tab === "connection"}
 			{@render row("This browser to the API", apiMs === null ? "No reply yet" : roundTripText(apiMs), roundTripTone(apiMs))}
 			{@render row("API to the runner", runnerMs === null ? "Unknown" : roundTripText(runnerMs), roundTripTone(runnerMs))}
@@ -202,4 +202,5 @@
 			</p>
 		{/if}
 	</div>
+	<Tabs variant="underline" edge="bottom" items={TABS} value={tab} label="Health" class="flex-none px-3" data-health-tabs onchange={(value) => ontab(value as HealthTab)} />
 </div>

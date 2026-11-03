@@ -111,7 +111,7 @@ export class Investigations {
 	}
 
 	/**
-	 * Where an investigation's doc is: the document that keeps it (the workspace's own, or a restricted one of docs: see
+	 * Where an investigation's doc is: the document that keeps it (the workspace's own, or one of docs kept apart: see
 	 * `lib/docs-merge.ts`), the doc's page id, and its file from the workspace home. Null when the doc is gone.
 	 */
 	private async docPlace(sheet: SheetRow): Promise<{ storeId: string; storeSheetId: string | null; docId: string; title: string; file: string } | null> {

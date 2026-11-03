@@ -13,13 +13,10 @@ export interface TerminalPanelProps {
 	project: string | null;
 	/** A phone: a sheet over the page instead of a panel under it. */
 	phone: boolean;
-	/** Terminals may be opened here; viewers only get Git. */
-	canTerminal: boolean;
 	/** The panel was opened just now, not put back with the page: its terminal takes the keyboard. */
 	asked: boolean;
 	height: number;
 	minHeight: number;
-	onpanel: (panel: "terminal" | "git") => void;
 	onclose: () => void;
 	onresize: (height: number) => void;
 	onresizeend: () => void;

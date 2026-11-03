@@ -114,13 +114,66 @@ describe("a push cannot be redirected", () => {
 		expect(await remoteHead()).toBe(await git(tree, "rev-parse", "HEAD"));
 	});
 
-	test("a fetch from an origin the box pointed elsewhere sends no token there", async () => {
+	test("an insteadOf in a file the repository's config includes is refused", async () => {
+		const included = join(tree, "..", "redirect.cfg");
+		writeFileSync(included, `[url "${evil}"]\n\tinsteadOf = file://\n`);
+		await git(tree, "config", "include.path", included);
+		try {
+			expect(await failure(push)).toBe("git_config_redirect");
+			expect(await failure(() => t.call("git.fetch", { root, auth: withUrl() }))).toBe("git_config_redirect");
+			expect(seen).toEqual([]);
+		} finally {
+			await git(tree, "config", "--unset-all", "include.path");
+		}
+	});
+
+	test("an insteadOf whose subsection holds a space is refused", async () => {
+		await git(tree, "config", `url.${evil}# x.insteadOf`, "file://");
+		try {
+			expect(await failure(push)).toBe("git_config_redirect");
+			expect(seen).toEqual([]);
+		} finally {
+			await git(tree, "config", "--remove-section", `url.${evil}# x`);
+		}
+	});
+});
+
+/** A fetch with a token goes to the URL Yard stores, whatever `origin` says: the box can point `origin` anywhere. */
+const withUrl = () => ({ ...auth, url: `file://${remote}` });
+
+describe("a fetch cannot be redirected", () => {
+	test("fetch, pull and update from the base reach the stored URL while origin points elsewhere; nothing reaches origin", async () => {
 		await git(tree, "remote", "set-url", "origin", `${evil}atlas.git`);
 		try {
-			await t.call("git.fetch", { root, auth }).catch(() => {});
-			expect(seen.filter((s) => s.authorization)).toEqual([]);
+			const seed = join(remote, "..", "seed");
+			writeFileSync(join(seed, "base.txt"), "from the base\n");
+			await git(seed, "add", "-A");
+			await git(seed, "commit", "-q", "-m", "base moves");
+			await git(seed, "push", "-q", "origin", "HEAD:main");
+			const tip = await git(seed, "rev-parse", "HEAD");
+			expect(await t.call("git.fetch", { root, auth: withUrl() })).toEqual({ ok: true });
+			expect(await git(tree, "rev-parse", "origin/main")).toBe(tip);
+			await t.call("git.pull", { root, auth: withUrl() });
+			const updated = await t.call("git.updateFromBase", { root, base: "origin/main", author: AUTHOR, auth: withUrl() });
+			expect(updated.result).toBe("merged");
+			expect(seen).toEqual([]);
 		} finally {
 			await git(tree, "remote", "set-url", "origin", `file://${remote}`);
 		}
+	});
+
+	test("a fetch with a token and no stored URL is refused, never sent to origin", async () => {
+		await git(tree, "remote", "set-url", "origin", `${evil}atlas.git`);
+		try {
+			expect(await failure(() => t.call("git.fetch", { root, auth }))).toBe("remote_url_required");
+			expect(seen).toEqual([]);
+		} finally {
+			await git(tree, "remote", "set-url", "origin", `file://${remote}`);
+		}
+	});
+
+	test("a stored URL that is not https is refused like a push's", async () => {
+		expect(await failure(() => t.call("git.fetch", { root, auth: { ...auth, url: `${evil}atlas.git` } }))).toBe("invalid_url");
+		expect(seen).toEqual([]);
 	});
 });

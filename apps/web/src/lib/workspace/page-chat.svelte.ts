@@ -51,9 +51,9 @@ export function pageChat(props: () => PageChatProps) {
 
 	// A page's fixed column that no longer fits (Insights below its width) is put away, not laid over the page: its button opens it.
 	// A floating box is neither: it opens and closes like any page's chat.
-	const sheetInstead = $derived(!floating && !docked && !!pin && pin.side !== "left");
+	const sheetInstead = $derived(!floating && !docked && !!pin && !pin.project);
 	// Where it fits it is part of the page, and cannot be put away.
-	const fixedColumn = $derived(!floating && docked && !!pin && pin.side !== "left");
+	const fixedColumn = $derived(!floating && docked && !!pin && !pin.project);
 	$effect(() => {
 		if (sheetInstead) untrack(() => layout.chat !== "minimised" && layout.setChat("minimised"));
 		else if (fixedColumn) untrack(() => layout.chat !== "open" && layout.setChat("open"));
