@@ -61,9 +61,10 @@ These are the workspace's kinds of things, side by side, held by the
 workspace itself: there are no boards. On a canvas the list is that canvas:
 **Find on this canvas** and **On this tab**, its blocks as a tree, with a link
 back to the Library. Under them, **From the Library** (folded at first) keeps
-the docs and prototypes at hand, to drag onto the canvas. **Customize sidebar** under the list hides a place of the
-rail or a kind of the Library and puts them in your order; hidden pages still
-open by their address. The button in the list's header (or `⌘\`/`Ctrl+\`, and
+the docs and prototypes at hand, to drag onto the canvas. **Customize sidebar** (in the Projects pane's filter menu) hides a
+chip of Resources (Docs, Prototypes, Sheets, Repos, Research) and puts them in
+your order; Recent always comes first, and a hidden kind's things still open by
+their address and show on the overview. The button in the list's header (or `⌘\`/`Ctrl+\`, and
 `⌘B`/`Ctrl+B`) hides the list, leaving the rail, and its right edge is dragged
 to make it wider. The keys `1` to `3` go to Home, Work and Monitors.
 
@@ -406,7 +407,9 @@ reloads. With the edge focused, `←` and `→` resize it by 16 pixels and
 
 Everything uploaded, pasted or dropped lands in the `uploads/` folder first.
 The workspace overview's **Files** card lists it first, with how many files
-it holds, and opens it in Files (the old Uploads page goes there too).
+it holds, and opens it in Files (the old Uploads page goes there too). Files
+dropped from your computer onto the card go into `uploads/` and are listed
+first.
 Nothing is filed for you:
 **Move to…** suggests the folder where similar files already are and the
 kind's own group, lists the folders, and makes a new one. Moving keeps a

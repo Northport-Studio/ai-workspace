@@ -46,7 +46,7 @@ Each has its check, with the command to run, under "Needs a manual check"
 below (the number in brackets is how those checks refer to it).
 
 - **Resources, what Phase 2 leaves open.** A repository file tab reads only; editing stays in a project's Files tab. Rows outside the sidebar drag through `resourceDrag` and `DragHandle` on their own markup, not yet through `ResourceRow`.
-- **One sidebar, what it leaves open.** The overview's Files card does not take files dropped from the computer (the Files page does); Pinned cards reorder by a drop of the card, with no keyboard way to move one; "Open all" on a group of references opens each in turn, so only the last stays on screen; `UploadsTable` and the `omitContext` / `declinedRepos` fields of `CreateContainerBody` are no longer used by the app and can go; the e2e stack's stand-in GitHub has no pull requests or issues, so dragging those rows is covered only through branches and pushes.
+- **One sidebar, what it leaves open.** Pinned cards reorder by a drop of the card, with no keyboard way to move one; "Open all" on a group of references opens each in turn, so only the last stays on screen; the e2e stack's stand-in GitHub has no pull requests or issues, so dragging those rows is covered only through branches and pushes.
 - **Box driver abstraction, Docker driver and the box image** (29)
 - **Object storage: presigning, org bucket config, uploads and runner sync** (33)
 - **Package the runner for servers and desktops** (34)
