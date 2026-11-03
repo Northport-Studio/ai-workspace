@@ -531,6 +531,11 @@ and returns the project to draft (to done when only work it left running in the
 box was stopped and its progress file says every step is done). If the agent stops before finishing, choose
 **Back to draft**, **Mark done** or **Resume**.
 
+An agent that ends its turn with must-haves open, no reason given for them, and
+a progress file that says neither blocked nor done is asked to carry on, up to
+twice in a row without ticking a criterion. After that the project reads
+**Stopped**, and the chat and a notification say it stopped early.
+
 What a project reads follows its agent, not only its stage. If you send the
 agent a message in a draft (after a Stop, for example), the project reads
 **Working** for as long as that turn runs, or **Working in background** while
@@ -748,7 +753,10 @@ settings under **General**, **Automation**. All of them are off at first.
   code, in any stage but setup (a Draft project worked on through chat
   too), its branches are pushed. Code changes are always
   committed first: anything the agent left uncommitted is committed as it
-  is, in the name of the person whose turn it was.
+  is, in the name of the person whose turn it was. Nothing is committed or
+  pushed while work the agent left running in the box still runs, or when it
+  stopped early with must-haves open; the chat says so, and the Git panel
+  still pushes by hand.
 - **Open pull requests automatically.** After the push, every repository
   that has no pull request yet gets one. This needs **Push automatically**,
   so turning it on turns that on too.

@@ -24,6 +24,10 @@ Still open from the rebuild:
 - Moving Claude, Codex or Cursor to ACP; ACP agents other than Grok, an ACP registry and `grok login`.
 - Box isolation, runners and permissions, since agents still run without approvals.
 
+### Agents that stop early: what is still open
+
+- Warn while a turn runs when `.yard/progress.md` has gone stale or many commits came with no criterion ticked. Today an agent is only caught when its turn ends (`stoppedEarly` in `apps/api/src/lib/containers.ts`).
+
 ### The component table: kept apart on purpose
 
 - `BranchChoicePopover` (`apps/web/src/lib/container`): a host, not a list. It reads the draft's `BranchChoices` and the workspace's sources and shows the kind of branch as radios (`ProjectBranchChoice`) over the list, which is `Picker`. Its three sites would otherwise each repeat that reading.
