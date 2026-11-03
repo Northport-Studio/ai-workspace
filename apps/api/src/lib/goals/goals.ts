@@ -497,7 +497,7 @@ export class Goals {
 			repos: row.repos.map((r) => ({ repoId: r.repoId, mode: "worktree", ...(r.branch ? { base: r.branch } : {}) })),
 			...(doc ? { linkedItems: [{ kind: "doc", id: doc.docId, label: doc.title }] } : {}),
 		});
-		const made = await containers.create(ws, actor, body, { instructionsAsSpec: true });
+		const made = await containers.create(ws, actor, body, { instructionsAsSpec: true, basesMade: true });
 		const [{ last } = { last: -1 }] = await db.select({ last: sql<number>`coalesce(max(${container.goalPosition}), -1)::int` }).from(container).where(eq(container.goalId, row.id));
 		const [placed] = await db.update(container).set({ goalId: row.id, goalPosition: last + 1 }).where(eq(container.id, made.id)).returning();
 		this.changed(row.workspaceId, row.id);

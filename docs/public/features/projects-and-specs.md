@@ -128,7 +128,7 @@ has:
   them to read-only. Under each worktree, its
   branch button chooses where the project works: **New branch from**
   the branch the workspace reads (the default), **New branch from…** another
-  branch, or **Work on existing branch…**, for a branch someone pushed: its
+  branch (its pull request then goes into that branch), or **Work on existing branch…**, for a branch someone pushed: its
   commits are in the worktree and the project pushes to it, with its pull
   request going to the workspace's branch. The lists show each branch's last
   commit and are read from GitHub when you open them;
