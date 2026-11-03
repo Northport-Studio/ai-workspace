@@ -496,7 +496,7 @@ export class Containers {
 
 	// ---- creating ----------------------------------------------------------------------
 
-	async create(ws: WorkspaceRow, creator: UserRef, body: z.infer<typeof CreateContainerBody>, opts: { /** spec.md starts as the instructions, the draft people see before the project starts (`yard project create`). */ instructionsAsSpec?: boolean } = {}): Promise<ContainerRow> {
+	async create(ws: WorkspaceRow, creator: UserRef, body: z.infer<typeof CreateContainerBody>, opts: { /** spec.md starts as the instructions, the draft people see before the project starts (`yard project create`). */ instructionsAsSpec?: boolean; /** The caller made each `base` on GitHub itself just now (a goal's base branches): not checked again. */ basesMade?: boolean } = {}): Promise<ContainerRow> {
 		const { db, rooms, chats, agents } = this.deps;
 		const runnerId = this.runnerOf(ws);
 		const start = body.start !== false;
@@ -519,7 +519,7 @@ export class Containers {
 			// An existing branch of the remote: worked on as it is, its pull request going back to the workspace's branch.
 			const branch = r.branch ? await this.branchToWorkOn(ws, creator, found.repo, found.branch ?? found.repo.defaultBranch, r.branch, mode) : undefined;
 			// Another branch to start a new one from: it must be on `origin`, and its pull request goes back into it.
-			const base = r.base && !pull ? await this.baseToStartFrom(ws, creator, found.repo, found.branch ?? found.repo.defaultBranch, r.base) : undefined;
+			const base = r.base && !pull ? (opts.basesMade ? r.base : await this.baseToStartFrom(ws, creator, found.repo, found.branch ?? found.repo.defaultBranch, r.base)) : undefined;
 			chosen.push({ repoId: r.repoId, mode, row: found.repo, from: pull?.base ?? base ?? found.branch ?? found.repo.defaultBranch, ...(pull ? { pull } : {}), ...(branch ? { branch } : {}) });
 		}
 
