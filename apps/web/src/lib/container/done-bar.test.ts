@@ -100,6 +100,10 @@ describe("the bar under a finished project's spec", () => {
 			...Object.values(AT).map((one) => project([one, repo({ slug: "design-system", commits: 2, pushed: true, pr: pr("open", "conflicting") })])),
 		];
 		for (const container of cases) {
+			// With criteria open, the one primary is never Close project.
+			const held = doneBar(container, open(1));
+			expect(held.actions.filter((action) => action.primary).length).toBe(1);
+			expect(held.actions.some((action) => action.id === "close")).toBe(false);
 			const bar = doneBar(container);
 			expect(bar.actions.filter((action) => action.primary).length).toBe(1);
 			// The next step can be pressed, except while GitHub is still deciding: then it waits and says so.
