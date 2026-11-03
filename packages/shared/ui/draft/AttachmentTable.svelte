@@ -20,6 +20,8 @@
 		sinceTone?: "ok" | "warn" | "danger" | "muted";
 		/** The origin has something newer: offers Update. */
 		update?: boolean;
+		/** Its address: the title is a link, so Ctrl-click or a middle click opens a tab of the browser; a plain click still calls `onopen`. */
+		href?: string;
 		/** A group it is listed in, under a heading with its count ("Docs"); the group's rows follow each other. */
 		group?: string;
 		/** Attributes of the row, for what finds it. */
@@ -72,7 +74,13 @@
 			<span class="flex min-w-0 items-center gap-2" style="padding-left:{(row.depth ?? 0) * 20}px">
 				<Icon name={view.icon} size={16} class="flex-none text-fg-muted" />
 				<span class="flex min-w-0 flex-col">
-					{#if onopen && view.openable}
+					{#if row.href}
+						<a href={row.href} class="min-w-0 truncate text-left text-small font-medium text-fg no-underline hover:underline" data-attachment-open data-project-row-title onclick={(event) => {
+							if (!onopen || event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0) return;
+							event.preventDefault();
+							onopen(row);
+						}}>{row.label}</a>
+					{:else if onopen && view.openable}
 						<button type="button" class="min-w-0 truncate border-none bg-transparent p-0 text-left text-small font-medium text-fg hover:underline" data-attachment-open data-project-row-title onclick={() => onopen(row)}>{row.label}</button>
 					{:else}
 						<span class="min-w-0 truncate text-small font-medium" data-project-row-title>{row.label}</span>
