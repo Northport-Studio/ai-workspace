@@ -1,10 +1,10 @@
 <script lang="ts">
-	/* Docs and Sheet: what the project has of them, each a reference that opens in its own tab and drags. */
+	/* Sheet: the board the project came from, each a reference that opens in its own tab and drags. */
 	import { EmptyState, ResourceRow } from "@yard/shared/ui";
 	import type { EntityRef } from "@yard/shared/entity";
 
 	interface Props {
-		kind: "doc" | "canvas";
+		kind: "canvas";
 		items: { id: string; title: string; href: string | null }[];
 	}
 

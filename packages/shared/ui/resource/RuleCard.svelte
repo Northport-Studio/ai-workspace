@@ -7,6 +7,16 @@
 	}
 
 	export type RuleCardMode = "in_order" | "agent_picks";
+
+	/** One action of a rule's ⋯ menu: Rename, Edit rule, Duplicate, Delete rule…. */
+	export interface RuleCardAction {
+		id: string;
+		label: string;
+		onselect: () => void;
+		tone?: "default" | "danger";
+		/** Why it cannot be done: the item is off and says so. */
+		disabledReason?: string;
+	}
 </script>
 
 <script lang="ts">
@@ -23,6 +33,7 @@
 	import AgentLogo from "./AgentLogo.svelte";
 	import Menu from "../controls/Menu.svelte";
 	import MenuItem from "../controls/MenuItem.svelte";
+	import IconButton from "../IconButton.svelte";
 
 	interface Props {
 		name: string;
@@ -42,9 +53,17 @@
 		actions?: Snippet;
 		/** The rule itself is dragged in the list of rules. */
 		dragHandle?: Snippet;
+		/** The rule's ⋯ menu; none, no menu. */
+		menu?: RuleCardAction[];
+		/** Drawn instead of the rule while `editing`: the rule edited in place. */
+		editor?: Snippet;
+		editing?: boolean;
+		/** Only the agents and how they pick, for a rule's editor: no name, tag, menu or instructions. */
+		bare?: boolean;
 	}
 
-	let { name, instructions, agents, available = [], mode, tag, changed = false, disabled = false, onorder, onmode, actions, dragHandle }: Props = $props();
+	let { name, instructions, agents, available = [], mode, tag, changed = false, disabled = false, onorder, onmode, actions, dragHandle, menu = [], editor, editing = false, bare = false }: Props = $props();
+	let menuAnchor = $state<HTMLElement | null>(null);
 
 	const MODES = [
 		{ value: "in_order", label: "In order" },
@@ -82,14 +101,22 @@
 	}
 </script>
 
-<section class="flex min-w-0 gap-2 px-3 py-2.5" aria-label={name} data-crew-rule={name} data-rule-changed={changed ? "" : undefined}>
+{#if editor && editing}
+<section class="flex min-w-0 flex-col px-3 py-3" aria-label="Edit {name}" data-crew-rule={name} data-rule-editing>{@render editor()}</section>
+{:else}
+<section class={cx("flex min-w-0 gap-2", !bare && "px-3 py-2.5")} aria-label={name} data-crew-rule={bare ? undefined : name} data-rule-changed={changed ? "" : undefined}>
 	{#if dragHandle}<span class="flex-none pt-0.5">{@render dragHandle()}</span>{/if}
 	<div class="flex min-w-0 flex-1 flex-col gap-1.5">
+		{#if !bare}
 		<div class="flex min-w-0 items-center gap-2">
 			<h3 class="m-0 min-w-0 flex-1 truncate text-small font-semibold text-fg">{name}</h3>
 			{#if actions}{@render actions()}{/if}
 			{#if tag}<span data-crew-changed={changed ? "" : undefined} data-rule-tag><Tag class={changed ? "border-warn bg-warn-bg text-warn-text" : ""}>{tag}</Tag></span>{/if}
+			{#if menu.length}
+				<span class="flex flex-none max-sm:[&_button]:size-11" data-rule-menu><IconButton label="Rule actions for {name}" size={28} variant="bare" {disabled} active={!!menuAnchor} onclick={(event: MouseEvent) => (menuAnchor = menuAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="dots" size={16} /></IconButton></span>
+			{/if}
 		</div>
+		{/if}
 		<div class="flex min-w-0 flex-wrap items-center gap-2">
 			<ol class="m-0 flex min-w-0 flex-1 list-none flex-wrap items-center gap-1.5 p-0" aria-label="Agents, in order" data-rule-agents>
 				{#each agents as agent, index (agent.id)}
@@ -124,9 +151,24 @@
 			{#if onmode}<span class="w-[132px] flex-none" data-rule-mode><Select label="How {name} picks" hideLabel full value={mode} options={MODES} {disabled} onchange={(value) => onmode(value as RuleCardMode)} /></span>
 			{:else}<span class="flex-none text-small text-fg-muted">{mode === "agent_picks" ? "Agent picks" : "In order"}</span>{/if}
 		</div>
-		{#if instructions}<p class="m-0 text-small text-fg-muted">{instructions}</p>{/if}
+		{#if instructions && !bare}<p class="m-0 text-small text-fg-muted">{instructions}</p>{/if}
 	</div>
 </section>
+
+{/if}
+
+{#if menuAnchor}
+	<Menu anchor={menuAnchor} placement="bottom-end" width={200} label="Rule actions for {name}" onclose={() => (menuAnchor = null)}>
+		{#each menu as item (item.id)}
+			<MenuItem tone={item.tone ?? "default"} disabled={!!item.disabledReason} onselect={() => ((menuAnchor = null), item.onselect())}>
+				<span class="flex min-w-0 flex-col" data-rule-action={item.id} title={item.disabledReason}>
+					<span class="truncate">{item.label}</span>
+					{#if item.disabledReason}<span class="text-small text-fg-muted">{item.disabledReason}</span>{/if}
+				</span>
+			</MenuItem>
+		{/each}
+	</Menu>
+{/if}
 
 {#if addAnchor}
 	<Menu anchor={addAnchor} placement="bottom-start" width={240} label="Add an agent to {name}" onclose={() => (addAnchor = null)}>

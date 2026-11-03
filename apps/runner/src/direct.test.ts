@@ -90,6 +90,22 @@ describe("direct runner domains", () => {
 		first.ws.close();
 	});
 
+	test("a terminal opened on the runner's own address ends when its person loses access", async () => {
+		await alex.json(`/v1/workspaces/${wsId}/share/members/${hannah.id}`, { method: "PUT", json: { role: "editor" } });
+		const term = await hannah.json<{ id: string }>(`/v1/workspaces/${wsId}/terminals`, { json: {} });
+		const { ticket } = (await (await ticketFor(hannah, { purpose: "terminal", terminalId: term.id })).json()) as { ticket: string };
+		const shell = await openDirect(term.id, ticket);
+		expect(shell.open).toBe(true);
+		let closed = false;
+		shell.ws.addEventListener("close", () => (closed = true));
+		shell.ws.send(JSON.stringify({ type: "input", data: "echo HERS-$((1+1))\n" }));
+		await until(() => shell.output().includes("HERS-2"), 8000, "terminal output");
+		await alex.json(`/v1/workspaces/${wsId}/share/members/${hannah.id}`, { method: "PUT", json: { role: "viewer" } });
+		await until(() => closed, 5000, "the direct terminal closed");
+		expect(stack.api.deps.terminals.get(term.id)).toBeUndefined();
+		await alex.json(`/v1/workspaces/${wsId}/share/members/${hannah.id}`, { method: "PUT", json: { role: "editor" } });
+	});
+
 	test("refused: another origin, a ticket for another terminal, a forged ticket", async () => {
 		const term = await alex.json<{ id: string }>(`/v1/workspaces/${wsId}/terminals`, { json: {} });
 		const fresh = async () => ((await (await ticketFor(alex, { purpose: "terminal", terminalId: term.id })).json()) as { ticket: string }).ticket;

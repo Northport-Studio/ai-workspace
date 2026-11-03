@@ -125,9 +125,27 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	z.object({ op: z.literal("docs.edit"), doc: z.string().trim().min(1).max(200), before: z.string().max(200_000), after: z.string().max(200_000) }),
 	/** `yard worktree order <repo>…`: the order they deploy and merge in, first first. */
 	z.object({ op: z.literal("worktrees.order"), project: Slug.optional(), repos: z.array(z.string().max(120)).min(1).max(30) }),
-	z.object({ op: z.literal("worktrees.add"), project: Slug.optional(), repo: RepoSlug, readonly: z.boolean().optional() }),
+	/** `yard worktree add <repo> [--base <branch>]`: a checkout the project does not have yet starts from `base` (its pull request going into it) instead of the workspace's branch. */
+	z.object({
+		op: z.literal("worktrees.add"),
+		project: Slug.optional(),
+		repo: RepoSlug,
+		readonly: z.boolean().optional(),
+		base: z
+			.string()
+			.trim()
+			.min(1)
+			.max(200)
+			.regex(/^(?!-)[A-Za-z0-9._/-]+$/, "Not a branch name.")
+			.optional(),
+	}),
 	/** Refreshes `origin/*` in a project's checkouts (one, or all of them): Yard fetches, the box needs no token. */
 	z.object({ op: z.literal("worktrees.fetch"), project: Slug.optional(), repo: RepoSlug.optional() }),
+	/**
+	 * Pushes a project's branches (`yard git push`), from a person's own terminal only: Yard pushes with their token to
+	 * the repository's stored URL. A terminal's shell holds no token that can push, and an agent's turn never pushes.
+	 */
+	z.object({ op: z.literal("git.push"), project: Slug.optional() }),
 	/** A project's apps on the runner that hosts them (`yard app …`). Without `app`, an action is for every app of the project. */
 	z.object({ op: z.literal("apps.list"), project: Slug.optional() }),
 	z.object({ op: z.enum(["apps.start", "apps.stop", "apps.restart"]), project: Slug.optional(), app: AppRef.optional() }),
@@ -276,7 +294,23 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 export type BoxCliOp = z.infer<typeof BoxCliOp>;
 
 /** What the box writes. `session` is `$YARD_BOX_SESSION`, handed to the turn or terminal the command runs in. */
-export const BoxCliRequest = z.object({ session: z.string().min(1).max(2048), request: BoxCliOp });
+/**
+ * What a request file proves itself with instead of the session, so the session never lies on disk in the box
+ * (`/run/yard/cli`), where any process of the workspace's uid can read it. `claims` is the session's public half; `mac`
+ * is HMAC-SHA256, keyed with the session's signature, of `<nonce>\n<sha256 of the request's JSON>`. The runner works
+ * out that digest from the file it read; the API rebuilds the session from `claims`, checks the MAC, and takes each
+ * nonce once, within ten minutes of its time (`BoxSessions.fromProof`). Read off a box, a proof is good for that one
+ * request only.
+ */
+export const BoxCliProof = z.object({
+	claims: z.string().min(1).max(2048),
+	nonce: z.string().regex(/^\d{13}-[0-9a-f]{32}$/),
+	mac: z.string().regex(/^[0-9a-f]{64}$/),
+});
+export type BoxCliProof = z.infer<typeof BoxCliProof>;
+
+/** A request file: the session itself (a `yard` from before proofs), or a proof of it. */
+export const BoxCliRequest = z.object({ session: z.string().min(1).max(2048).optional(), proof: BoxCliProof.optional(), request: BoxCliOp }).refine((r) => !!r.session !== !!r.proof, { message: "A request carries a session or a proof." });
 export type BoxCliRequest = z.infer<typeof BoxCliRequest>;
 
 export const BoxCliResult = z.union([z.object({ ok: z.literal(true), data: z.unknown() }), z.object({ ok: z.literal(false), code: z.string(), error: z.string() })]);

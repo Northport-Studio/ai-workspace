@@ -6,6 +6,7 @@ import type { BoxDriver, BoxMemory, BoxSpec } from "../box/driver.ts";
 import { runInBox } from "../box/driver.ts";
 import { log } from "../log.ts";
 import { type AgentAdapter, newParseState, type TurnRequest } from "./adapter.ts";
+import { recordKill } from "../box/kills.ts";
 import { listTurnProcesses, portsOf, readBoxPorts, roots, stopProcesses, toBackground, withPorts, yardRunWork } from "./background.ts";
 import { ADAPTERS } from "./adapters/index.ts";
 import { AgentSetup, type AgentSessionParams } from "./setup.ts";
@@ -383,7 +384,7 @@ export class TurnRunner {
 				try {
 					const left = await listTurnProcesses(this.deps.driver, spec, params.turnId);
 					const kept = new Set(keepRuns ? yardRunWork(left, params.turnId).map((p) => p.pid) : []);
-					if (cancelled) await stopProcesses(this.deps.driver, spec, left.filter((p) => !kept.has(p.pid)).map((p) => p.pid), this.deps.stopGraceMs);
+					if (cancelled) await stopProcesses(this.deps.driver, spec, left.filter((p) => !kept.has(p.pid)).map((p) => p.pid), this.deps.stopGraceMs, { reason: "turn_cancelled", by: "Yard", turnId: params.turnId });
 					// A server among them (it listens on a port) is named as one: the chat does not wait for it to end.
 					else if (left.length) background = withPorts(roots(left).map(toBackground), (await readBoxPorts(this.deps.driver, spec)) ?? []);
 				} catch (err) {
@@ -604,6 +605,7 @@ export class TurnRunner {
 			log.info("turn_background_cap", { turn: params.turnId, cli: cli?.pid ?? null });
 			if (!cli) return closeInput();
 			detached = true;
+			recordKill(spec, { reason: "background_cap", by: "Yard", turnId: params.turnId, pids: [cli.pid], box: false });
 			await runInBox(this.deps.driver, spec, ["kill", "-KILL", String(cli.pid)], { timeoutMs: 15_000 }).catch(() => null);
 		};
 		// Whether every background shell still running is a server. The CLI's children are its shells (and its own

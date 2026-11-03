@@ -7,7 +7,8 @@
  * Realtime, on the workspace's channel (`ws:<id>`): `app.status` without a
  * project updates one of the workspace's apps in place, with one the previews
  * are read again; `app.config` means a config, the runner or a domain
- * changed, so everything is read again.
+ * changed, so everything is read again. An environment's (`environmentId`)
+ * and `app.environments` go to the Environments section.
  */
 import type { AppInstance, ProjectPreview, ResolvedApp, WorkspaceApps, WorkspaceAppsDomain, WorkspaceAppsSettings } from "@yard/shared/contract";
 import { type AppLogLine, channels, DB_ENGINES } from "@yard/shared/protocol";
@@ -22,6 +23,7 @@ import { appsApi, type AppAction } from "./client.ts";
 import { AppEnvState } from "./app-env.svelte.ts";
 import { ConfigEditor } from "./config-editor.svelte.ts";
 import { EnvLayer } from "./env.svelte.ts";
+import { EnvironmentsState } from "./environments.svelte.ts";
 import { askToSetUpApps } from "./setup.ts";
 
 const REFRESH_MS = 250;
@@ -96,10 +98,13 @@ export class AppsPage {
 	#logTimer: ReturnType<typeof setInterval> | null = null;
 
 	readonly env: EnvLayer;
+	/** The workspace's environments: its apps again, from a branch per repository, with no project. */
+	readonly environments: EnvironmentsState;
 	#timer: ReturnType<typeof setTimeout> | null = null;
 	#seq = 0;
 
 	constructor(private readonly session: WorkspaceSession) {
+		this.environments = new EnvironmentsState(session);
 		this.env = new EnvLayer({ load: () => appsApi.workspaceEnv(this.#ws), save: (entries) => appsApi.putWorkspaceEnv(this.#ws, entries) });
 	}
 
@@ -115,17 +120,22 @@ export class AppsPage {
 	start(): () => void {
 		const off = hub.subscribe(channels.workspace(this.#ws), (event) => {
 			if (event.name === "app.status") {
-				const payload = event.payload as { containerId: string | null; repo: string; name: string; instance: AppInstance | null };
-				if (payload.containerId) this.refresh();
+				const payload = event.payload as { containerId: string | null; environmentId?: string | null; repo: string; name: string; instance: AppInstance | null };
+				if (payload.environmentId) this.environments.onEvent(event.name, payload);
+				else if (payload.containerId) this.refresh();
 				else this.#status(payload);
+			} else if (event.name === "app.environments") {
+				this.environments.onEvent(event.name, {});
 			} else if (event.name === "app.config") {
 				this.refresh();
 				if (this.env.loaded && !this.env.dirty) void this.env.load();
 			}
 		});
 		void this.load();
+		void this.environments.load();
 		return () => {
 			off();
+			this.environments.stop();
 			if (this.#timer) clearTimeout(this.#timer);
 			this.#timer = null;
 			this.closeLogs();

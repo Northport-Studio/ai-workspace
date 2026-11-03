@@ -1,7 +1,7 @@
 <script lang="ts">
 	/*
 	 * The context dialog's "Blocks": where blocks are picked from, and what is there. Left: the docs' libraries (the
-	 * workspace's own, and a restricted one kept apart), the canvases, and "Whole things" (the repositories, the
+	 * workspace's own, and one kept apart), the canvases, and "Whole things" (the repositories, the
 	 * monitors, the stats). Right: a library as the list of its items, a canvas as itself (its name,
 	 * its items, small and read-only: a click picks a block and a drag draws a box around several; an item it links is
 	 * picked as the workspace's own), or a whole thing as rows. The dialog's search and "Selected only" filter narrow the

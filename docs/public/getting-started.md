@@ -123,9 +123,9 @@ Tabs reopen where you left them, with the selection and unsent text, per person 
 Drag a row, tab or chip onto a chat, tab, the context box or a sidebar project to attach it; a target
 says what a drop will do.
 
-A project has its chat on the left and its work on the right: Changes, Attached, Plan, Screens,
-Docs, Canvas, Files, Apps, Terminal and Crew, each when it applies. One button says the next step.
-On a phone the sidebar is a drawer, tabs scroll, and a switch moves between chat and work.
+A project has its work on the left and its chat on the right. The work is Changes, Attached, Plan,
+Screens, Docs, Canvas, Files, Apps, Terminal and Crew, each when it applies. One button says the next
+step. On a phone the sidebar is a drawer, tabs scroll, and a switch moves between work and chat.
 
 **Invite** is under More → People and in a doc's header.
 

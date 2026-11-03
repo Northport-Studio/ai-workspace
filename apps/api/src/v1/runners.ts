@@ -1,4 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
+import { accessChanged } from "../lib/access-changed.ts";
 import { compareVersions, isOrgAdmin, RequestError, sha256Hex } from "@yard/shared";
 import { CreatedRunner, CreateRunnerBody, Ok, RetryFailedBody, RetryFailedResult, RotatedRunnerToken, Runner, RunnerEdgeBody, RunnerHosting, RunnerHostingBody, RunnerHostingDomainBody, RunnerProxyConfig, RunnerRouteCheck, RunnerHostingDoctor, RunnerHostingDoctorApply, RunnerHostingDoctorApplyBody, RunnerBusy, RunnerQueue, type RunnerBusyItem, type RunnerLoadSettings, RunnerUpdateResult, RestartRunnerBody, RunnerRestartResult, UpdateRunnerNowBody, SetRunnerDirectBody, UpdatePersonalRunnerBody, UpdateRunnerBody } from "@yard/shared/contract";
 import { BehindConfigError, behindConfig, diagnoseRoute, directProofMessage, isPrivateHost, PROXY_FLAVORS, sampleHost } from "@yard/shared/protocol";
@@ -793,7 +794,11 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		if (othersCanEdit !== undefined) await db.update(runner).set({ othersCanEdit }).where(eq(runner.id, row.id));
 		// Open editors follow: everyone's role on what this runner hosts just changed.
 		if (othersCanEdit !== undefined && othersCanEdit !== row.othersCanEdit) {
-			for (const ws of await db.select({ id: workspace.id }).from(workspace).where(eq(workspace.runnerId, row.id))) deps.broker.publish(`ws:${ws.id}`, "workspace.status", { workspaceId: ws.id, access: true });
+			for (const ws of await db.select({ id: workspace.id }).from(workspace).where(eq(workspace.runnerId, row.id))) {
+				deps.broker.publish(`ws:${ws.id}`, "workspace.status", { workspaceId: ws.id, access: true });
+				// Shells of people who may no longer edit there end (`ws/terminal.ts`).
+				accessChanged(deps.broker, { workspaceId: ws.id });
+			}
 		}
 		return c.json(await fresh(row.id, me), 200);
 	});

@@ -153,6 +153,9 @@ describe("the sidebar", () => {
 			expect(order.indexOf(asking.id)).toBeGreaterThanOrEqual(0);
 			expect(order.indexOf(asking.id)).toBeLessThan(order.indexOf(working.id));
 			expect(await list.locator("[data-nav-kind-section]:is([data-nav-kind-section='needs_you'], [data-nav-kind-section='working'], [data-nav-kind-section='pinned'])").count()).toBe(0);
+			// Drafts come right under what needs you, above what is working and ready.
+			const { containers } = await e2e.api<{ containers: { id: string; status: string }[] }>("alex", `/v1/workspaces/${ws()}/containers`);
+			for (const draft of containers.filter((c) => c.status === "draft" && order.includes(c.id))) expect(order.indexOf(draft.id)).toBeLessThan(order.indexOf(working.id));
 
 			// The filter menu: Mine, Closed projects, Customize.
 			await list.locator("[data-projects-filter] button").click();

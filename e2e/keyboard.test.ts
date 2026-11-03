@@ -100,7 +100,8 @@ test(
 		await page.waitForSelector("[data-view='container'][data-container-status='done']", { timeout: 120_000 });
 
 		// Review the changes in the Git view, from its link in the project's header, then push the branch.
-		await tabTo(page, "[data-project-tabs] a:has-text('Changes')", 200);
+		// The project opens on Overview: its Git card's Open Changes, or the Changes tab, whichever focus reaches first.
+		await tabTo(page, "[data-project-tabs] a:has-text('Changes'), [data-overview-open='changes']", 200);
 		await page.keyboard.press("Enter");
 		await page.waitForSelector("[data-project-panel='changes']", T);
 		await tabTo(page, "[data-spec-actions] button:text-is('Push branch')", 200);

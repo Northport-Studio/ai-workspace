@@ -10,9 +10,13 @@ import { stateFile, type StateFile } from "../state.ts";
 import { USER_HOME_DIR } from "../fs/layout.ts";
 import { boxHome } from "./docker.ts";
 import { type DockerSidecars, workspaceNetwork } from "./docker-sidecar.ts";
-import type { BoxDriver, BoxSpec } from "./driver.ts";
+import { asMember, type BoxDriver, type BoxMember, type BoxSpec } from "./driver.ts";
+import { type KillReason, recordKill } from "./kills.ts";
+import { membersDirOf } from "../posix/accounts.ts";
 
 const SEEN_RUNNING_MS = 10_000;
+/** How long after the runner stopped or removed a box its container ending counts as expected (`expectsEnd`). */
+const EXPECTED_END_MS = 2 * 60_000;
 /** A box used this recently is not paused under load: the chat it serves is most likely about to send its next turn. */
 const PAUSE_GRACE_MS = 60_000;
 
@@ -92,6 +96,13 @@ export class BoxManager {
 	private readonly starting = new Map<string, Promise<void>>();
 	private readonly specs = new Map<string, BoxSpec>();
 	private sweeper: ReturnType<typeof setInterval> | null = null;
+	/** Boxes the runner stopped or removed, and when: their containers ending is expected. */
+	private readonly expectedEnds = new Map<string, number>();
+	/**
+	 * Whether work still runs in a box although nothing holds it: a check (`yard run`) or a process a turn left, in the
+	 * moment between a turn letting go and its leftovers being watched. Such a box is not stopped for idleness or load.
+	 */
+	hasWork: (spec: BoxSpec) => Promise<boolean> = async () => false;
 	onStatus?: (spec: BoxSpec, running: boolean, info?: BoxStatusInfo) => void;
 	/** Called (on a later tick) when the last hold is released and nothing holds a box any more: a waiting update installs then. */
 	onIdle?: () => void;
@@ -115,6 +126,10 @@ export class BoxManager {
 	kvmGid: number | null = null;
 	/** The org's quota ledger, when it has limits: a start that would pass one is refused before Docker is asked. */
 	quota?: QuotaLedger;
+	/** The workspace's member uids known here (`PosixAccounts.membersOf`): every box spec names them as its peers. */
+	members?: (workspaceId: string) => BoxMember[];
+	/** Runs once a box is up: the shared-files migration of a workspace made before member uids (`Runner.migrateShared`). */
+	afterStart?: (spec: BoxSpec) => Promise<void>;
 	/** The workspaces' Docker sidecars (Docker driver only). */
 	sidecars: DockerSidecars | undefined;
 
@@ -236,7 +251,7 @@ export class BoxManager {
 			if (!isValidContainerSlug(slug)) continue;
 			const id = containerBoxId(workspaceId, slug);
 			if ((this.busy.get(id) ?? 0) > 0 || !(await this.driver.running(id).catch(() => false))) continue;
-			await this.stop(id, { by: "system" }).catch((err) => log.warn("box_stop_failed", { boxId: id, error: String(err) }));
+			await this.stop(id, { by: "system", reason: "box_replaced" }).catch((err) => log.warn("box_stop_failed", { boxId: id, error: String(err) }));
 		}
 	}
 
@@ -281,6 +296,8 @@ export class BoxManager {
 			home: account.home,
 			workdir: container ? join(account.home, container) : account.home,
 			runDir: join(orgRoot(this.config), "run", id),
+			membersDir: membersDirOf(account.home),
+			peers: this.members?.(account.workspaceId) ?? [],
 			gpu: this.gpuAvailable && (options.gpu ?? !!this.prefs.get().gpu[account.workspaceId]),
 			hostDisplay: this.config.shareHostDisplay && process.env.DISPLAY ? process.env.DISPLAY : undefined,
 			env: { YARD_WORKSPACE: account.workspaceId, ...(container ? { YARD_CONTAINER: container } : {}), ...cacheEnv(this.driver.name === "docker" ? boxHome(account) : join(account.home, USER_HOME_DIR)), ...limitsEnv(limits) },
@@ -294,7 +311,8 @@ export class BoxManager {
 
 	/** Makes sure the box is running. Concurrent callers share one start. `restart`: the runner starting a box it paused. */
 	async ensure(spec: BoxSpec, restart = false): Promise<BoxSpec> {
-		this.specs.set(spec.id, spec);
+		// Remembered as the box itself: whatever runs on it later (watchers, idle stops) runs as the workspace user.
+		this.specs.set(spec.id, asMember(spec, null));
 		this.lastUsed.set(spec.id, Date.now());
 		// Seen running a moment ago: asking Docker again before every command makes each one noticeably slower.
 		if (Date.now() - (this.seenRunning.get(spec.id) ?? 0) < SEEN_RUNNING_MS) return spec;
@@ -313,6 +331,7 @@ export class BoxManager {
 				// The sidecar (and the network the box joins) first; it holds the workspace's own ceilings, not a project's.
 				if (spec.docker && this.sidecars) await this.sidecars.ensure({ workspaceId: spec.workspaceId, gid: spec.gid, limits: limitsFor(this.effectiveLimitsOf(spec.workspaceId, null)) });
 				await this.driver.ensure(spec);
+				await this.afterStart?.(spec);
 				// Something needed it (a turn, a terminal): whoever stopped it, it runs now.
 				const was = this.prefs.get().stopped?.[spec.id];
 				if (was) this.prefs.update((v) => void delete v.stopped?.[spec.id]);
@@ -390,8 +409,9 @@ export class BoxManager {
 		this.recordStop(boxId, { by: "user", paused: false });
 	}
 
-	async stop(boxId: string, options: { by?: StoppedBy; paused?: boolean } = {}): Promise<void> {
+	async stop(boxId: string, options: { by?: StoppedBy; paused?: boolean; reason?: KillReason } = {}): Promise<void> {
 		this.seenRunning.delete(boxId);
+		this.ending(boxId, options.reason ?? (options.by === "user" ? "user_stopped" : options.paused ? "load_pause" : "workspace_stopped"), options.by === "user" ? "a person" : "Yard");
 		await this.driver.stop(boxId);
 		this.quota?.release(`box:${boxId}`);
 		const by = options.by ?? "system";
@@ -431,6 +451,7 @@ export class BoxManager {
 				const idle = [...this.lastUsed].filter(([id, last]) => (this.busy.get(id) ?? 0) === 0 && now - last >= this.pauseGraceMs && this.specs.has(id)).sort((a, b) => a[1] - b[1]);
 				for (const [boxId] of idle) {
 					if (!(await this.driver.running(boxId).catch(() => false))) continue;
+					if (await this.workIn(boxId)) continue;
 					log.info("box_load_pause", { boxId });
 					await this.stop(boxId, { by: "system", paused: true });
 					this.lastUsed.delete(boxId);
@@ -452,8 +473,33 @@ export class BoxManager {
 		}
 	}
 
+	/**
+	 * The runner is about to end a box's container: said in its kill ledger first (what still runs there reads it on
+	 * the way down), and remembered, so its container ending is not reported as unexpected (`expectsEnd`).
+	 */
+	private ending(boxId: string, reason: KillReason, by: string): void {
+		this.expectedEnds.set(boxId, Date.now());
+		const spec = this.specs.get(boxId);
+		if (spec) recordKill(spec, { reason, by, turnId: null, pids: [], box: true });
+	}
+
+	/** The box's container ended by itself (`BoxExitWatcher`): the next `ensure` starts it, without trusting a recent look. */
+	lost(boxId: string): void {
+		this.seenRunning.delete(boxId);
+	}
+
+	/** Whether the runner itself stopped or removed this box a moment ago: its container ending then is no news. */
+	expectsEnd(boxId: string, now = Date.now()): boolean {
+		const at = this.expectedEnds.get(boxId);
+		if (at === undefined) return false;
+		if (now - at <= EXPECTED_END_MS) return true;
+		this.expectedEnds.delete(boxId);
+		return false;
+	}
+
 	async remove(boxId: string): Promise<void> {
 		this.seenRunning.delete(boxId);
+		this.ending(boxId, "box_removed", "Yard");
 		await this.driver.remove(boxId);
 		this.quota?.release(`box:${boxId}`);
 		const spec = this.specs.get(boxId);
@@ -464,22 +510,39 @@ export class BoxManager {
 		this.busy.delete(boxId);
 	}
 
+	/** `hasWork` for a box this manager knows; an error reads as work (the box is left running, which costs nothing). */
+	private async workIn(boxId: string): Promise<boolean> {
+		const spec = this.specs.get(boxId);
+		if (!spec) return false;
+		const found = await this.hasWork(spec).catch(() => true);
+		if (found) log.info("box_stop_skipped_work", { boxId });
+		return found;
+	}
+
 	startIdleSweeper(): void {
+		if (this.config.boxIdleMinutes * 60_000 <= 0 || this.sweeper) return;
+		this.sweeper = setInterval(() => void this.sweepIdle().catch((err) => log.warn("box_sweep_failed", { error: String(err) })), 60_000);
+	}
+
+	/** One look of the idle sweeper: boxes unused past the idle time are stopped, unless a check still runs in them. */
+	async sweepIdle(now = Date.now()): Promise<void> {
 		const idleMs = this.config.boxIdleMinutes * 60_000;
-		if (idleMs <= 0 || this.sweeper) return;
-		this.sweeper = setInterval(async () => {
-			const now = Date.now();
-			// Many turns waiting: finished projects give their memory to the next ones sooner.
-			const busyIdle = this.busyIdle();
-			const limit = busyIdle === null ? idleMs : Math.min(idleMs, busyIdle * 60_000);
-			for (const [boxId, last] of this.lastUsed) {
-				if ((this.busy.get(boxId) ?? 0) > 0 || now - last < limit) continue;
-				if (!(await this.driver.running(boxId))) continue;
-				log.info("box_idle_stop", { boxId, busy: limit < idleMs || undefined });
-				await this.stop(boxId, { by: "system" }).catch((err) => log.warn("box_stop_failed", { boxId, error: String(err) }));
-				this.lastUsed.delete(boxId);
+		if (idleMs <= 0) return;
+		// Many turns waiting: finished projects give their memory to the next ones sooner.
+		const busyIdle = this.busyIdle();
+		const limit = busyIdle === null ? idleMs : Math.min(idleMs, busyIdle * 60_000);
+		for (const [boxId, last] of [...this.lastUsed]) {
+			if ((this.busy.get(boxId) ?? 0) > 0 || now - last < limit) continue;
+			if (!(await this.driver.running(boxId))) continue;
+			if (await this.workIn(boxId)) {
+				// Looked at again a full idle period from now.
+				this.touch(boxId);
+				continue;
 			}
-		}, 60_000);
+			log.info("box_idle_stop", { boxId, busy: limit < idleMs || undefined });
+			await this.stop(boxId, { by: "system", reason: "idle_stop" }).catch((err) => log.warn("box_stop_failed", { boxId, error: String(err) }));
+			this.lastUsed.delete(boxId);
+		}
 	}
 
 	stopSweeper(): void {

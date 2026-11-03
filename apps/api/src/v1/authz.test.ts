@@ -9,7 +9,7 @@
  * in `409 runner_offline`: that still proves it got past the gate.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { crewRule, workspaceAgent, canvasSheet, chat, comment, commentThread, container, cronMonitor, feedbackEntry, feedbackForm, fileConflict, flow, flowRun, githubInstallation, goal, goalChange, insightBoard, insightCard, insightSource, incidentDraft, incidentEvidence, monitorAlertChannel, monitorEnvironment, monitorEnvVar, monitorSource, notification, repo, statusSubscriber, workspace, workspaceMember, workspaceRepo, docEdit } from "../db/schema/index.ts";
+import { appEnvironment, crewRule, workspaceAgent, canvasSheet, chat, comment, commentThread, container, cronMonitor, feedbackEntry, feedbackForm, fileConflict, flow, flowRun, githubInstallation, goal, goalChange, insightBoard, insightCard, insightSource, incidentDraft, incidentEvidence, monitorAlertChannel, monitorEnvironment, monitorEnvVar, monitorSource, notification, repo, statusSubscriber, workspace, workspaceMember, workspaceRepo, docEdit } from "../db/schema/index.ts";
 import { EMPTY_ALERT_STATE } from "../db/schema/monitors.ts";
 import { DEFAULT_ALERT_SETTINGS, FlowStep } from "@yard/shared/contract";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
@@ -756,6 +756,26 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/workspaces/{ws}/apps/stop": { policy: "ws.edit", body: {} },
 	"POST /v1/workspaces/{ws}/apps/reset": { policy: "ws.edit", body: {} },
 	"GET /v1/workspaces/{ws}/apps/{repo}/{name}/logs": { policy: "ws.view" },
+	// App environments of a workspace (docs/hosting.md, Environments): viewers see them, editors make and run them.
+	"GET /v1/workspaces/{ws}/app-environments": { policy: "ws.view" },
+	"POST /v1/workspaces/{ws}/app-environments": { policy: "ws.edit", body: { name: "QA" } },
+	"PATCH /v1/workspaces/{ws}/app-environments/{env}": { policy: "ws.edit", body: { name: "Staging" } },
+	"DELETE /v1/workspaces/{ws}/app-environments/{env}": { policy: "ws.edit", skipAllowed: true },
+	"GET /v1/workspaces/{ws}/app-environments/{env}/view": { policy: "ws.view" },
+	"POST /v1/workspaces/{ws}/app-environments/{env}/apps/{repo}/{name}/start": { policy: "ws.edit", body: {} },
+	"POST /v1/workspaces/{ws}/app-environments/{env}/apps/{repo}/{name}/stop": { policy: "ws.edit", body: {} },
+	"POST /v1/workspaces/{ws}/app-environments/{env}/apps/{repo}/{name}/restart": { policy: "ws.edit", body: {} },
+	"POST /v1/workspaces/{ws}/app-environments/{env}/apps/{repo}/{name}/reset": { policy: "ws.edit", body: { keepData: true } },
+	"POST /v1/workspaces/{ws}/app-environments/{env}/apps/{repo}/{name}/terminal": { policy: "ws.edit" },
+	"POST /v1/workspaces/{ws}/app-environments/{env}/apps/start": { policy: "ws.edit", body: {} },
+	"POST /v1/workspaces/{ws}/app-environments/{env}/apps/stop": { policy: "ws.edit", body: {} },
+	"POST /v1/workspaces/{ws}/app-environments/{env}/apps/reset": { policy: "ws.edit", body: {} },
+	"GET /v1/workspaces/{ws}/app-environments/{env}/apps/{repo}/{name}/logs": { policy: "ws.view" },
+	"GET /v1/workspaces/{ws}/app-environments/{env}/env": { policy: "ws.view" },
+	"PUT /v1/workspaces/{ws}/app-environments/{env}/env": { policy: "ws.edit", body: { entries: [] } },
+	"GET /v1/workspaces/{ws}/app-environments/{env}/apps/{repo}/{name}/env": { policy: "ws.view" },
+	"PUT /v1/workspaces/{ws}/app-environments/{env}/apps/{repo}/{name}/env/{var}": { policy: "ws.edit", body: { value: "debug", secret: false } },
+	"DELETE /v1/workspaces/{ws}/app-environments/{env}/apps/{repo}/{name}/env/{var}": { policy: "ws.edit" },
 	// More than one hosting domain per runner.
 	"POST /v1/me/runners/{id}/hosting/domains": { policy: "mine", body: { domain: "more.my-pc.dev" } },
 	"DELETE /v1/me/runners/{id}/hosting/domains/{domain}": { policy: "mine" },
@@ -951,6 +971,7 @@ beforeAll(async () => {
 	});
 	const [gl] = await t.deps.db.insert(goal).values({ workspaceId: ids.ws!, slug: "build-my-own-discord", title: "Build my own Discord", statement: "Build my own Discord" }).returning();
 	ids["id@goals"] = gl!.id;
+	ids.env = (await t.deps.db.insert(appEnvironment).values({ orgId: ids.org!, workspaceId: ids.ws!, name: "Staging", slug: "staging" }).returning())[0]!.id;
 	ids.doc = "doc_shared01";
 	ids["stage@stages"] = "1";
 	ids["project@projects"] = (await t.deps.db.insert(container).values({ workspaceId: ids.ws!, slug: "goal-card", title: "A card", instructions: "The plan", status: "draft", agentState: "idle", unstarted: true, goalId: gl!.id, goalPosition: 0 }).returning())[0]!.id;

@@ -362,6 +362,8 @@ describe("apps in projects", () => {
 		const spec: BoxSpec = runner.test.runner.boxes.spec(runner.test.runner.account(wsId), projectA.slug);
 		releases.push(runner.test.runner.boxCli.hold(spec));
 		mkdirSync(join(spec.runDir, "cli"), { recursive: true });
+		// A terminal's session holds only while the terminal it names is open.
+		stack.api.deps.terminals.add({ id: "trm_test", workspaceId: wsId, container: projectA.slug, runnerId: "", title: "test", userId: alex.id, shared: false });
 		const session = sessions.issue({ userId: alex.id, workspaceId: wsId, container: projectA.slug, kind: "terminal", ref: "trm_test", ttlMs: 60_000 });
 		let n = 0;
 		const ask = async (request: unknown) => {

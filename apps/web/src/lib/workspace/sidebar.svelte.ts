@@ -30,7 +30,7 @@ import { openConnectRepos } from "#lib/repos/connect.ts";
 import { agentOf, needsYouRows } from "./place-lists.ts";
 import { tabHref, type WorkspacePlace } from "./places.ts";
 import { ProjectBulk } from "./project-bulk.svelte.ts";
-import { nextStep, projectGroup, projectStatus, type ProjectGroup } from "./project-groups.ts";
+import { nextStep, projectGroup, projectStatus, SIDEBAR_SECTIONS } from "./project-groups.ts";
 import { recordVisit } from "./recent.svelte.ts";
 import { Selection } from "./selection.svelte.ts";
 import { relativeTime } from "./time.ts";
@@ -40,8 +40,6 @@ const UNDRAGGABLE: ReadonlySet<string> = new Set(["view"]);
 /** What a row of these kinds stands for takes nothing dropped on it. */
 const NO_DROP: ReadonlySet<string> = new Set(["chat", "monitor", "app", "insight", "view", "file"]);
 const NEEDS_INPUT = { label: "Needs input", tone: "warn" } as const;
-/** Projects' one list: what waits for the person, then what is working, then what is ready. Drafts fold into the quiet line. */
-const ORDER: readonly ProjectGroup[] = ["needs_you", "running", "review"];
 /** Recent lists at most this many rows. */
 const RECENT_ROWS = 20;
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -316,19 +314,20 @@ export class SidebarState {
 	readonly needsYou = $derived(this.#projectEntries.filter((entry) => projectGroup(entry.container) === "needs_you").length + this.#waiting.length);
 
 	// ── The three panes ─────────────────────────────────────────────────
-	/** Projects: one list by state, and the drafts and earlier ones behind a quiet line. */
+	/** Projects: one list by state, and the earlier ones (made from old chats) behind a quiet line. */
 	readonly projectLists = $derived.by(() => {
 		const me = auth.user?.id ?? null;
 		const entries = this.mine ? this.#projectEntries.filter((entry) => entry.container.createdBy?.id === me) : this.#projectEntries;
 		const earlier = entries.filter((entry) => isEarlier(entry.container)).map((entry) => entry.row);
 		const current = entries.filter((entry) => !isEarlier(entry.container));
+		// One list in the order of the sidebar's sections: what needs you (and what else waits for you), then drafts (a
+		// draft waits for someone to review its spec and start it, so it is not buried), then working, then ready.
 		const items: NavDoc[] = [];
-		for (const group of ORDER) {
+		for (const { group } of SIDEBAR_SECTIONS) {
 			items.push(...current.filter((entry) => projectGroup(entry.container) === group).map((entry) => entry.row));
 			if (group === "needs_you") items.push(...this.#waiting);
 		}
-		const drafts = current.filter((entry) => projectGroup(entry.container) === "drafts").map((entry) => entry.row);
-		return { items, drafts, earlier };
+		return { items, earlier };
 	});
 
 	/** Every row of a kind of Resources, before the filter. */
@@ -379,15 +378,15 @@ export class SidebarState {
 			folded: tree.paneFolded("workspace"),
 			sections: [{ id: "workspace", label: "Workspace", headless: true, items: [{ id: "overview", title: "Overview", href: base, icon: "home", kind: "view", current: place === "home", ...(pins ? { mark: { icon: "pin" as const, label: `${plural(pins, "pinned item")}` }, count: pins } : {}) }] }],
 		};
-		const { items, drafts, earlier } = this.projectLists;
-		const quiet = [drafts.length ? plural(drafts.length, "draft") : "", earlier.length ? `${earlier.length} earlier` : ""].filter(Boolean).join(" · ");
+		const { items, earlier } = this.projectLists;
+		const quiet = earlier.length ? `${earlier.length} earlier` : "";
 		const projects: NavPane = {
 			id: "projects",
 			label: "Projects",
 			folded: tree.paneFolded("projects"),
 			size: tree.panes.sizes.projects,
 			sections: [{ id: "projects", label: "Projects", headless: true, items, empty: this.mine ? "None of your projects is open" : "No open projects" }],
-			...(quiet ? { quiet: { label: quiet, open: tree.panes.quietOpen, ontoggle: () => tree.toggleQuiet(), sections: [...(drafts.length ? [{ id: "drafts" as const, label: "Drafts", headless: true, items: drafts }] : []), ...(earlier.length ? [{ id: "earlier" as const, label: "Earlier", headless: true, items: earlier }] : [])] } } : {}),
+			...(quiet ? { quiet: { label: quiet, open: tree.panes.quietOpen, ontoggle: () => tree.toggleQuiet(), sections: [{ id: "earlier" as const, label: "Earlier", headless: true, items: earlier }] } } : {}),
 			links: [{ id: "closed", label: "Closed projects", href: `${base}/projects?closed=1` }],
 		};
 		const kinds = this.kinds;

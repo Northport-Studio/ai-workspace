@@ -40,8 +40,9 @@ export default [
 			drawer: { control: "boolean", label: "Drawer" },
 			viewer: { control: "boolean", label: "Viewer (no New project)" },
 			runner: { control: "select", options: ["connected", "offline"] },
+			selected: { control: "boolean", label: "Projects selected (⌘-click)" },
 		},
-		args: { folded: "none", canvas: false, goals: true, drawer: false, viewer: false, runner: "connected" },
+		args: { folded: "none", canvas: false, goals: true, drawer: false, viewer: false, runner: "connected", selected: false },
 		presets: {
 			"Three panes": {},
 			"Resources folded": { folded: "resources" },
@@ -49,6 +50,7 @@ export default [
 			Drawer: { drawer: true },
 			Viewer: { viewer: true, goals: false },
 			"Runner offline": { runner: "offline" },
+			Selected: { selected: true },
 		},
 	}),
 	defineStory({

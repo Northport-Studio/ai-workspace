@@ -17,7 +17,7 @@ const T = { timeout: 20_000 };
 const pages = () => [alex];
 const base = () => e2e.path("/:org/w/:workspace");
 const workHost = () => alex.locator("[data-pane-host]").filter({ has: alex.locator("[data-project-work]") });
-const chatHost = () => alex.locator("[data-chat-side='left'] [data-pane-host]");
+const chatHost = () => alex.locator("[data-chat-side='right'] [data-pane-host]");
 const overlay = () => alex.locator("[data-pane-overlay]");
 const gotoTab = async (tab: string, slug = host.slug) => {
 	await alex.goto(`${e2e.baseUrl}${base()}/c/${slug}?tab=${tab}`, { waitUntil: "domcontentloaded" });
@@ -42,7 +42,7 @@ describe("references open in place", () => {
 		journey("pane-chat-file", pages, async () => {
 			await gotoTab("changes", e2e.seeded.container!.slug);
 			const address = alex.url();
-			const link = alex.locator("[data-chat-side='left'] a[data-file-link]").first();
+			const link = alex.locator("[data-chat-side='right'] a[data-file-link]").first();
 			await link.waitFor(T);
 			await link.click();
 			await chatHost().locator("[data-pane-overlay] [data-pane-file]").waitFor(T);
@@ -72,7 +72,7 @@ describe("references open in place", () => {
 			expect(await frame.locator("[data-sidebar='left']").count()).toBe(0);
 			// No new tab, the chat still there, the view underneath still mounted.
 			expect(await alex.locator("[data-tab-strip] [role='tab']").count()).toBe(tabs);
-			await alex.locator("[data-chat-side='left']").getByRole("textbox").first().waitFor(T);
+			await alex.locator("[data-chat-side='right']").getByRole("textbox").first().waitFor(T);
 			expect(await panel.count()).toBe(1);
 			// The doc has the pane to itself: its toolbar clear of its title.
 			expect(await frame.getByText("New chat on").count()).toBe(0);
@@ -113,8 +113,11 @@ describe("references open in place", () => {
 	test(
 		"Ctrl-click still opens a new tab of the browser; on Home a link is followed as ever",
 		journey("pane-ctrl", pages, async () => {
-			await gotoTab("docs");
-			const row = alex.locator("[data-project-resources='doc'] a").first();
+			// Linked docs are a Docs group on Attached; an old ?tab=docs address lands there.
+			await alex.goto(`${e2e.baseUrl}${base()}/c/${host.slug}?tab=docs`, { waitUntil: "domcontentloaded" });
+			await alex.locator("[data-project-panel='attached'] [data-attachment-group='Docs']").waitFor(T);
+			await keepShot(alex, "attached-docs");
+			const row = alex.locator("[data-attached-doc] [data-attachment-open]").first();
 			await row.waitFor(T);
 			const [opened] = await Promise.all([alex.context().waitForEvent("page"), row.click({ modifiers: ["Control"] })]);
 			await opened.close();
@@ -134,7 +137,7 @@ describe("references open in place", () => {
 		"two panes open at once: Esc goes back in the one last opened in; a commit opens over the work",
 		journey("pane-two", pages, async () => {
 			await gotoTab("changes", e2e.seeded.container!.slug);
-			await alex.locator("[data-chat-side='left'] a[data-file-link]").first().click();
+			await alex.locator("[data-chat-side='right'] a[data-file-link]").first().click();
 			await chatHost().locator("[data-pane-overlay]").waitFor(T);
 			// No page lists a commit as a link yet: one in the work, as a reply or a report would write it.
 			await alex.locator("[data-project-panel='changes']").evaluate((el, href) => {
@@ -172,8 +175,8 @@ describe("references open in place", () => {
 		journey("pane-phone", pages, async () => {
 			await alex.setViewportSize({ width: 390, height: 844 });
 			try {
-				await gotoTab("docs");
-				await alex.locator("[data-project-resources='doc'] a").first().click();
+				await gotoTab("attached");
+				await alex.locator("[data-attached-doc] [data-attachment-open]").first().click();
 				await overlay().locator("[data-pane-frame]").waitFor(T);
 				await alex.frameLocator("[data-pane-frame]").locator("[data-doc-page]").waitFor(T);
 				const box = (await overlay().boundingBox())!;

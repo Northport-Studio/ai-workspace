@@ -496,7 +496,7 @@ export class Containers {
 
 	// ---- creating ----------------------------------------------------------------------
 
-	async create(ws: WorkspaceRow, creator: UserRef, body: z.infer<typeof CreateContainerBody>, opts: { /** spec.md starts as the instructions, the draft people see before the project starts (`yard project create`). */ instructionsAsSpec?: boolean } = {}): Promise<ContainerRow> {
+	async create(ws: WorkspaceRow, creator: UserRef, body: z.infer<typeof CreateContainerBody>, opts: { /** spec.md starts as the instructions, the draft people see before the project starts (`yard project create`). */ instructionsAsSpec?: boolean; /** The caller made each `base` on GitHub itself just now (a goal's base branches): not checked again. */ basesMade?: boolean; /** Asked from a box (`yard project create`, `yard goal project add`): GitHub is read with the installation's token only, never the person's (`repos.boxReadToken`). */ fromBox?: boolean } = {}): Promise<ContainerRow> {
 		const { db, rooms, chats, agents } = this.deps;
 		const runnerId = this.runnerOf(ws);
 		const start = body.start !== false;
@@ -515,10 +515,12 @@ export class Containers {
 			// request goes back to it. One made from a pull request works on that pull request's own branch.
 			// A read-only repository is only ever checked out for reading.
 			const mode = found.readOnly ? ("readonly" as const) : r.mode;
-			const pull = r.pull ? await this.pullToWorkOn(ws, creator, found.repo, found.branch ?? found.repo.defaultBranch, r.pull, mode) : undefined;
+			const pull = r.pull ? await this.pullToWorkOn(ws, creator, found.repo, found.branch ?? found.repo.defaultBranch, r.pull, mode, opts.fromBox) : undefined;
 			// An existing branch of the remote: worked on as it is, its pull request going back to the workspace's branch.
-			const branch = r.branch ? await this.branchToWorkOn(ws, creator, found.repo, found.branch ?? found.repo.defaultBranch, r.branch, mode) : undefined;
-			chosen.push({ repoId: r.repoId, mode, row: found.repo, from: pull?.base ?? r.base ?? found.branch ?? found.repo.defaultBranch, ...(pull ? { pull } : {}), ...(branch ? { branch } : {}) });
+			const branch = r.branch ? await this.branchToWorkOn(ws, creator, found.repo, found.branch ?? found.repo.defaultBranch, r.branch, mode, opts.fromBox) : undefined;
+			// Another branch to start a new one from: it must be on `origin`, and its pull request goes back into it.
+			const base = r.base && !pull ? (opts.basesMade ? r.base : await this.baseToStartFrom(ws, creator, found.repo, found.branch ?? found.repo.defaultBranch, r.base, opts.fromBox)) : undefined;
+			chosen.push({ repoId: r.repoId, mode, row: found.repo, from: pull?.base ?? base ?? found.branch ?? found.repo.defaultBranch, ...(pull ? { pull } : {}), ...(branch ? { branch } : {}) });
 		}
 
 		// What the project is made from, resolved like any context (`resolveContext`): the selected blocks of the sheet it
@@ -602,7 +604,7 @@ export class Containers {
 		if (body.fromChat) await chats.specCreated(ws.id, body.fromChat, row!.id).catch((err) => console.error(JSON.stringify({ tag: "spec_created_mark_failed", error: String(err) })));
 		// Messages sent while it is set up wait for its worktrees: the first turn always has them.
 		chats.holdForSetup(saved.id);
-		void this.provision(saved, ws, creator, { plan: resolved.plan, attachments: body.attachments, choice: body, sheet: place.sheetId, start, spec: spec?.markdown ?? (opts.instructionsAsSpec ? instructions : undefined), naming: { context: named, keepTitle: !!body.title || !!spec?.title } });
+		void this.provision(saved, ws, creator, { plan: resolved.plan, attachments: body.attachments, choice: body, sheet: place.sheetId, start, spec: spec?.markdown ?? (opts.instructionsAsSpec ? instructions : undefined), naming: { context: named, keepTitle: !!body.title || !!spec?.title }, fromBox: opts.fromBox });
 		return saved;
 	}
 
@@ -611,10 +613,10 @@ export class Containers {
 	 * `origin`), and its branch not checked out anywhere else in the workspace, since git checks a branch out in one
 	 * place only. The refusal names the project that has it.
 	 */
-	private async pullToWorkOn(ws: WorkspaceRow, actor: UserRef, r: typeof repo.$inferSelect, workspaceBranch: string, number: number, mode: "worktree" | "readonly"): Promise<Awaited<ReturnType<typeof getPull>>> {
+	private async pullToWorkOn(ws: WorkspaceRow, actor: UserRef, r: typeof repo.$inferSelect, workspaceBranch: string, number: number, mode: "worktree" | "readonly", fromBox = false): Promise<Awaited<ReturnType<typeof getPull>>> {
 		const { env, repos } = this.deps;
 		if (mode !== "worktree") throw new RequestError(400, "pr_needs_worktree", "A project works on a pull request in a worktree, not a read-only checkout.");
-		const token = await repos.readToken(ws.orgId, actor.id, r.fullName);
+		const token = fromBox ? await repos.boxReadToken(ws.orgId, r.fullName) : await repos.readToken(ws.orgId, actor.id, r.fullName);
 		if (!token) throw new RequestError(412, "github_not_connected", `Yard cannot read ${r.fullName} on GitHub for you. Connect GitHub under Account first.`);
 		const pull = await getPull(env, token, r.fullName, number);
 		if (pull.state !== "open") throw new RequestError(409, "pr_not_open", `${r.fullName}#${number} is ${pull.state}. Only an open pull request can start a project.`);
@@ -654,28 +656,44 @@ export class Containers {
 	 * workspace reads the repository at, not checked out by another project, and on `origin` now (asked of the runner,
 	 * which fetches first).
 	 */
-	private async branchToWorkOn(ws: WorkspaceRow, actor: UserRef, r: typeof repo.$inferSelect, workspaceBranch: string, branch: string, mode: "worktree" | "readonly"): Promise<string> {
+	private async branchToWorkOn(ws: WorkspaceRow, actor: UserRef, r: typeof repo.$inferSelect, workspaceBranch: string, branch: string, mode: "worktree" | "readonly", fromBox = false): Promise<string> {
 		const { links, repos } = this.deps;
 		if (mode !== "worktree") throw new RequestError(400, "branch_needs_worktree", "A project works on an existing branch in a worktree, not a read-only checkout.");
 		if (branch === workspaceBranch) throw new RequestError(409, "branch_checked_out", `${branch} is the branch the workspace reads ${r.fullName} at. Start a new branch from it instead, or switch the repository block to another branch first.`);
 		const other = await this.branchHolder(ws.id, r.id, branch);
 		if (other) throw new RequestError(409, "branch_in_use", `“${other.title}” already works on ${branch} of ${r.fullName}. A branch can be checked out in one project only: open that project, or close it first.`);
-		const token = await repos.readToken(ws.orgId, actor.id, r.fullName);
+		const token = fromBox ? await repos.boxReadToken(ws.orgId, r.fullName) : await repos.readToken(ws.orgId, actor.id, r.fullName);
 		const runnerId = this.runnerOf(ws);
 		if (!links.isOnline(runnerId)) throw new RequestError(409, "runner_offline", "The workspace's runner is offline, so the branch cannot be checked. Try again once it is back.");
-		const found = await links.call(runnerId, "repo.branches", { workspaceId: ws.id, slug: r.slug, auth: token ? { token } : undefined }, { timeoutMs: 6 * 60_000 });
+		const found = await links.call(runnerId, "repo.branches", { workspaceId: ws.id, slug: r.slug, auth: token ? { token, url: r.cloneUrl } : undefined }, { timeoutMs: 6 * 60_000 });
 		if (!found.branches.includes(branch)) throw new RequestError(404, "branch_not_found", `${r.fullName} has no branch called ${branch} on GitHub.`);
 		return branch;
 	}
 
+	/**
+	 * A branch a project's new branch starts from instead of the workspace's: on `origin` now (asked of the runner, which
+	 * fetches first). The workspace's own branch needs no check.
+	 */
+	private async baseToStartFrom(ws: WorkspaceRow, actor: UserRef, r: typeof repo.$inferSelect, workspaceBranch: string, base: string, fromBox = false): Promise<string> {
+		if (base === workspaceBranch) return base;
+		const { links, repos } = this.deps;
+		// Asked from a box: the installation's token only. The fetch goes to the stored URL, never to `origin`.
+		const token = fromBox ? await repos.boxReadToken(ws.orgId, r.fullName) : await repos.readToken(ws.orgId, actor.id, r.fullName);
+		const runnerId = this.runnerOf(ws);
+		if (!links.isOnline(runnerId)) throw new RequestError(409, "runner_offline", "The workspace's runner is offline, so the branch cannot be checked. Try again once it is back.");
+		const found = await links.call(runnerId, "repo.branches", { workspaceId: ws.id, slug: r.slug, auth: token ? { token, url: r.cloneUrl } : undefined }, { timeoutMs: 6 * 60_000 });
+		if (!found.branches.includes(base)) throw new RequestError(404, "branch_not_found", `No branch ${base} on ${r.fullName} to start from.`);
+		return base;
+	}
+
 	/** Builds the container on the runner, names it, then asks the agent for the spec (unless it is not to start). Runs in the background. */
-	private async provision(row: ContainerRow, ws: WorkspaceRow, creator: UserRef, input: { /** Made from an old chat: when, to put back if setting it up fails. */ convertedAt?: Date | null; /** What it is made from (`projectContextOf`): its blocks, files and manifest. */ plan: ProjectPlan; attachments: string[]; choice: AgentChoice; sheet?: string | null; start?: boolean; /** The Markdown `spec.md` starts with (a project made from a spec block). */ spec?: string; naming?: { context: NameInput["context"]; keepTitle: boolean } }): Promise<void> {
+	private async provision(row: ContainerRow, ws: WorkspaceRow, creator: UserRef, input: { /** Made from an old chat: when, to put back if setting it up fails. */ convertedAt?: Date | null; /** What it is made from (`projectContextOf`): its blocks, files and manifest. */ plan: ProjectPlan; attachments: string[]; choice: AgentChoice; sheet?: string | null; start?: boolean; /** The Markdown `spec.md` starts with (a project made from a spec block). */ spec?: string; naming?: { context: NameInput["context"]; keepTitle: boolean }; fromBox?: boolean }): Promise<void> {
 		const { links, repos, chats } = this.deps;
 		try {
 			const runnerId = this.runnerOf(ws);
 			const rows = await this.repoRows(row.id);
 			// Branch from what is on GitHub now, not from whenever the clone was last fetched.
-			for (const { repo: r } of rows) await repos.sync(ws, r, creator.id);
+			for (const { repo: r } of rows) await repos.sync(ws, r, creator.id, { fromBox: input.fromBox });
 			// The plan is applied by the runner as it makes the project. An older runner reads the blocks of the sheet it was made
 			// on (`blockIds`) and is sent the blocks of other sheets one sheet at a time; it copies no other files.
 			const planned = compareVersions(links.version(runnerId) ?? "0.0.0", MIN_PLAN_VERSION) >= 0;
@@ -1391,9 +1409,10 @@ export class Containers {
 	 * Checks repositories out in a project that exists: a repository it does not have yet (a worktree on
 	 * `ctr/<slug>` or a read-only checkout), a read-only one made writable, or one removed after its pull request
 	 * merged (checked out again on its branch). The rows change only when the runner managed it, so the git surfaces
-	 * never list a checkout that is not there.
+	 * never list a checkout that is not there. `base`: a new checkout starts from that branch of `origin` (its pull
+	 * request going into it) instead of the workspace's; refused for a repository the project already has.
 	 */
-	async attachRepos(row: ContainerRow, actor: UserRef, wanted: { repoId: string; mode: "worktree" | "readonly" }[]): Promise<ContainerRow> {
+	async attachRepos(row: ContainerRow, actor: UserRef, wanted: { repoId: string; mode: "worktree" | "readonly"; base?: string }[], opts: { /** `yard worktree add`: the installation's token only (`repos.boxReadToken`). */ fromBox?: boolean } = {}): Promise<ContainerRow> {
 		const { db, links, repos, broker } = this.deps;
 		if (row.closedAt || row.deletedAt || row.status === "creating") throw new RequestError(409, "invalid_transition", "Repositories can be added once the project is set up and while it is open.");
 		const ws = await this.workspaceOf(row);
@@ -1404,13 +1423,23 @@ export class Containers {
 		const promoted: { repoId: string; branch: string }[] = [];
 		const restored: string[] = [];
 		const touched: (typeof mounted)[number]["repo"][] = [];
+		// Each chosen base is checked before anything changes, so a wrong one leaves the project as it was.
+		const bases = new Map<string, string>();
+		for (const w of wanted) {
+			if (!w.base) continue;
+			const found = mounted.find((m) => m.repo.id === w.repoId);
+			if (!found) throw new RequestError(404, "repo_not_found", "That repository is not mounted in this workspace.");
+			const have = existing.find((e) => e.repo.id === w.repoId);
+			if (have) throw new RequestError(409, "base_fixed", `${found.repo.slug} is already checked out on ${have.link.branch}; its base cannot change here.`);
+			bases.set(w.repoId, await this.baseToStartFrom(ws, actor, found.repo, found.branch ?? found.repo.defaultBranch, w.base, opts.fromBox));
+		}
 		for (const w of wanted) {
 			const found = mounted.find((m) => m.repo.id === w.repoId);
 			if (!found) throw new RequestError(404, "repo_not_found", "That repository is not mounted in this workspace.");
 			if (found.status === "error") throw new RequestError(409, "repo_not_ready", `${found.repo.fullName} could not be cloned; fix it in the workspace first.`);
 			if (found.readOnly && w.mode === "worktree") throw readOnlyError(found.repo.fullName);
-			const from = found.branch ?? found.repo.defaultBranch;
 			const have = existing.find((e) => e.repo.id === w.repoId);
+			const from = bases.get(w.repoId) ?? found.branch ?? found.repo.defaultBranch;
 			if (!have) {
 				await db.insert(containerRepo).values({ containerId: row.id, repoId: w.repoId, mode: w.mode, branch: w.mode === "worktree" ? containerBranch(row.slug) : from, base: `origin/${from}` });
 				inserted.push(w.repoId);
@@ -1426,7 +1455,7 @@ export class Containers {
 		if (!touched.length) return row;
 		try {
 			// Clones one that is still cloning, and branches from what is on GitHub now.
-			for (const r of touched) await repos.sync(ws, r, actor.id);
+			for (const r of touched) await repos.sync(ws, r, actor.id, { fromBox: opts.fromBox });
 			const rows = (await this.repoRows(row.id)).filter(({ repo: r }) => touched.some((t) => t.id === r.id));
 			await links.call(runnerId, "container.attachRepos", { workspaceId: ws.id, slug: row.slug, repos: rows.map(({ link, repo: r }) => ({ slug: r.slug, mode: link.mode, branch: link.branch, base: link.base })) }, { timeoutMs: 15 * 60_000 });
 		} catch (err) {

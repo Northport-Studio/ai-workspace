@@ -173,6 +173,7 @@
 		testEnded("test:3", "stopped", { passed: 42 }),
 		testEnded("test:4", "timed_out", { passed: 97 }),
 		testEnded("test:5", "oom", { passed: 61, exitCode: 137 }),
+		testEnded("test:6", "killed", { passed: 61, exitCode: 137, cause: "killed by a signal from inside the box (not memory, not Yard)" }),
 	];
 	// Failed runs checked on the base branch (`yard tests base`): all there before, one new, still checking, no result, not checked.
 	// The last two offer "Check on main" (again, after no result).

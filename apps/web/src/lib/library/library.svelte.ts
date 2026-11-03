@@ -1,7 +1,7 @@
 /**
  * The workspace's docs on screen: its docs, the doc that is open, its library grouped by kind for the side nav, what is
  * ticked for the composer and the file opened in the main pane. Built on the canvas state (`CanvasState`) of the
- * document that keeps them (the workspace's own, or a restricted one kept apart), which keeps it in sync and uploads
+ * document that keeps them (the workspace's own, or one kept apart), which keeps it in sync and uploads
  * files; this adds the docs and the filing the canvas had no use for (`@yard/shared/canvas` docs.ts).
  */
 import { untrack } from "svelte";
@@ -48,7 +48,7 @@ export interface LibraryHost {
 	userId: string;
 	/**
 	 * The document that keeps these docs: null for the workspace's own, else a document of docs kept apart from it (a
-	 * restricted sheet of kind `tab`). Its name, as the pages say it.
+	 * sheet of kind `tab` kept apart). Its name, as the pages say it.
 	 */
 	homeId: () => string | null;
 	homeName: () => string;

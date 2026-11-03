@@ -31,7 +31,8 @@
 		const file = id ? project.attachedFiles.find((one) => one.id === id) : null;
 		if (file) return project.peekFile(file.path);
 		if (row.key.startsWith("link:")) {
-			const item = project.linkedItems.find((one) => row.key === `link:${one.kind}:${one.id}`);
+			// A doc opens as the Docs tab opened it; the project's own source doc is not among its links.
+			const item = project.linkedItems.find((one) => row.key === `link:${one.kind}:${one.id}`) ?? (row.ref.kind === "doc" ? { kind: "doc" as const, id: row.ref.id } : undefined);
 			const href = item && project.linkedHref(item);
 			if (href && !project.workPane.openHref(href, row.label)) void goto(href);
 			return;

@@ -63,6 +63,8 @@
 		layout?: "auto" | "rail" | "strip";
 		/** Each tab's id is `<idPrefix>-tab-<value>`, for its panel's `aria-labelledby`. */
 		idPrefix?: string;
+		/** `underline`: which side of the tabs the content is on. `bottom` puts the line and the marker on the tabs' top edge, for tabs under their content (a popover that opens upwards). */
+		edge?: "top" | "bottom";
 		/** Before a tab's label, instead of its icon: an avatar. */
 		lead?: Snippet<[TabsItem]>;
 		/** After a tab's label: a badge, a status. */
@@ -76,7 +78,7 @@
 		[attr: `data-${string}`]: unknown;
 	}
 
-	let { items, value, variant = "pill", label, onchange, onclose, onadd, onmove, layout, idPrefix, lead, end, card, before, after, class: klass = "", ...rest }: Props = $props();
+	let { items, value, variant = "pill", label, onchange, onclose, onadd, onmove, layout, idPrefix, edge = "top", lead, end, card, before, after, class: klass = "", ...rest }: Props = $props();
 
 	/** The tab the pointer rests on, and where its card hangs from. */
 	let resting = $state.raw<{ item: TabsItem; anchor: HTMLElement } | null>(null);
@@ -173,6 +175,9 @@
 		auto: { base: "max-sm:-mb-px max-sm:h-10 max-sm:flex-none max-sm:border-b-2 max-sm:px-2.5 sm:min-h-9 sm:w-full sm:rounded-control sm:px-2.5 sm:py-1.5", on: "font-semibold max-sm:border-accent-text max-sm:text-fg sm:bg-accent sm:text-accent-contrast", off: "text-fg-muted hover:text-fg max-sm:border-transparent sm:hover:bg-surface-hover" },
 	};
 	const COUNT_ON = { rail: "text-accent-contrast", strip: "text-fg-muted", auto: "text-fg-muted sm:text-accent-contrast" };
+	/** Underline tabs under their content: the line and the marker on the top edge. */
+	const UNDER_BOTTOM = { list: "items-stretch gap-4 overflow-x-auto border-t border-line", tab: "-mt-px h-9 border-t-2" };
+	const under = $derived(!layout && variant === "underline" && edge === "bottom");
 	/** `aria-controls` only names the panel once it is on the page. */
 	let hasPanel = $state(false);
 	$effect(() => {
@@ -182,14 +187,14 @@
 </script>
 
 {#snippet bar()}
-<div {...rest} bind:this={list} role="tablist" aria-label={label} aria-orientation={layout === "auto" ? undefined : variant === "rail" && layout !== "strip" ? "vertical" : "horizontal"} class={cx("flex min-w-0", layout ? LAYOUT_LIST[layout] : LIST[variant], klass)} data-tabs={variant}>
+<div {...rest} bind:this={list} role="tablist" aria-label={label} aria-orientation={layout === "auto" ? undefined : variant === "rail" && layout !== "strip" ? "vertical" : "horizontal"} class={cx("flex min-w-0", layout ? LAYOUT_LIST[layout] : under ? UNDER_BOTTOM.list : LIST[variant], klass)} data-tabs={variant}>
 	{#each shown as item, i (item.value)}
 		{@const on = item.value === value}
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
 		<div
 			class={cx(
 				"group flex min-w-0 flex-none items-center gap-1 whitespace-nowrap text-small font-medium transition-colors duration-150",
-				layout ? LAYOUT_TAB[layout].base : TAB[variant],
+				layout ? LAYOUT_TAB[layout].base : under ? UNDER_BOTTOM.tab : TAB[variant],
 				layout ? (on ? LAYOUT_TAB[layout].on : LAYOUT_TAB[layout].off) : on ? ON[variant] : "text-fg-muted hover:text-fg",
 				!layout && !on && (variant === "underline" || variant === "chat") && "border-transparent",
 				!layout && !on && variant !== "underline" && "hover:bg-surface-hover",

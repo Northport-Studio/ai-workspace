@@ -1312,13 +1312,13 @@ export class WorkspaceSession {
 		get sheets() {
 			return container ? undefined : (session.sheets?.items ?? []).map((sheet) => ({ id: sheet.id, name: tabName(sheet), docId: sheet.docId, canEdit: sheet.role !== "viewer" }));
 		},
-		// A canvas open to the whole workspace keeps what is added to it in the workspace's library, and links it.
+		// A canvas keeps what is added to it in the workspace's library, and links it: every canvas is the whole workspace's.
 		gathersInto: container
 			? undefined
 			: (docId: string) => {
 					const id = parseDocId(docId)?.sheet;
 					const sheet = id ? session.sheets?.byId(id) : undefined;
-					return sheet?.kind === "canvas" && sheet.access !== "restricted" ? docIds.workspace(session.#id) : null;
+					return sheet?.kind === "canvas" ? docIds.workspace(session.#id) : null;
 				},
 		get showHidden() {
 			return !container && session.showHidden;

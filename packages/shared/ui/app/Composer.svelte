@@ -256,6 +256,8 @@
 		note?: string;
 		/** The request is being sent: the primary button spins. */
 		sending?: boolean;
+		/** It can be started with nothing typed: what it sends is given another way (the Feedback dialog's "One per entry"). */
+		ready?: boolean;
 		/** Nothing can be started, and why (a viewer, the runner offline). */
 		blocked?: string | null;
 		/** The line under the toolbar: where the branches go. */
@@ -336,6 +338,7 @@
 		onempty,
 		note,
 		sending = false,
+		ready = false,
 		blocked = null,
 		line,
 		head,
@@ -461,7 +464,7 @@
 	const uploading = $derived(attachments.some((file) => file.progress !== undefined && file.progress < 1 && !file.error));
 	const hasContent = $derived(value.trim().length > 0 || attachments.length > failed);
 	// The work variant may start from its context alone (Ask about a doc, Refine with the comments made).
-	const canSend = $derived(!disabled && !blocked && !sending && !uploading && (hasContent || (work && (mode === "refine" || (mode === "ask" && chips.length > 0)))));
+	const canSend = $derived(!disabled && !blocked && !sending && !uploading && (hasContent || (work && ready) || (work && (mode === "refine" || (mode === "ask" && chips.length > 0)))));
 
 	// Grow with the content from `rows` up to the cap (MAX_ROWS, or `maxHeight`), then scroll.
 	const cap = $derived(Math.max(LINE + PAD, Math.round(maxHeight ?? MAX_ROWS * LINE + PAD)));

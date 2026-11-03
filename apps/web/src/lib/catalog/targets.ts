@@ -732,8 +732,8 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		waitFor: "[data-dialog='share'] [data-share-org-access]",
 		needsStack: true,
 		as: "alex",
-		// "Invite" in the top bar; on a phone it is at the foot of "Here now", behind the faces.
-		steps: [{ waitFor: "[data-bid]" }, { clickIfVisible: "button[data-presence]" }, { click: "[data-invite] button:visible, [data-presence-sheet] button:has-text('Invite people')" }],
+		// "People" in the sidebar's More menu; on a phone the sidebar is the drawer behind ☰.
+		steps: [{ clickIfVisible: "[data-sidebar-open]" }, { click: "[data-sidebar-more]:visible" }, { click: "[role='menu'][aria-label='More'] [role='menuitem']:has-text('People')" }],
 	},
 	{
 		id: "workspace-settings",
@@ -1594,7 +1594,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	},
 	// An investigation's tab: a block is selected on the board, "Investigate" in the request field asks the scripted agent,
 	// and the tab it opens has the bar over the canvas ("Finished", with the three ways on), the blocks the agent posted and
-	// its own chat at the right (a sheet on a phone) ending in the "Suggested next step" card.
+	// its own chat as the canvas's box floating at the bottom right (a sheet on a phone) ending in the "Suggested next step" card.
 	{
 		id: "workspace-investigation",
 		path: "/:org/w/:workspace",
@@ -1804,6 +1804,26 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	},
 	// The one top bar's Settings menu, opening on the page's own scope; the runner pill's card with its load and the other runners.
 	{ id: "org-settings-menu", only: "desktop", path: "/:org", waitFor: "[data-nav-panel='settings'] [data-settings-entries='org']", needsStack: true, as: "alex", steps: [{ waitFor: "[data-page='workspaces'] h1" }, { click: "[data-top-nav] [data-settings-menu]" }] },
+	// A canvas tab's chat: a box floating at the bottom right, over the canvas, which keeps the whole row (an investigation's tab, as it opens).
+	{
+		id: "canvas-chat-floating",
+		only: "desktop",
+		path: "/:org/w/:workspace",
+		waitFor: "[data-content-frame] > [data-chat-window='open'][data-chat-floating] [data-chat-composer-area]",
+		needsStack: true,
+		as: "alex",
+		steps: [
+			{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" },
+			{ clickIfVisible: "[data-board-view='canvas'][aria-checked='false']" },
+			{ click: "[data-canvas-layer] > [data-bid]:has(.paper-doc)" },
+			{ clickIfVisible: "[data-request-open]" },
+			{ click: "[data-board-request] [data-composer-mode='investigate']" },
+			{ fill: ["[data-board-request] [data-composer-text]", "Why is sign-in slow for large teams?"] },
+			{ click: "[data-board-request] [data-composer-submit]" },
+			{ waitFor: "[data-view='canvas'][data-investigation] [data-investigation-bar='finished']" },
+			{ gone: "[aria-live='polite'] > [role='status']" },
+		],
+	},
 ];
 
 /** The workspace's Apps page, answered from the demo data: its own apps and previews, its settings, and the sidebar's count. */

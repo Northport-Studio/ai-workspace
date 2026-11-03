@@ -25,8 +25,8 @@ describe("view tabs", () => {
 	test("the address names the tab; Files may name a worktree; anything else is the first it has", () => {
 		expect(projectViewHref(BASE, "bulk", "files", "repo:atlas")).toBe(`${BASE}/c/bulk?tab=files&root=repo%3Aatlas`);
 		expect(projectViewHref(BASE, "bulk", null, "repo:atlas")).toBe(`${BASE}/c/bulk`);
-		for (const id of ["changes", "attached", "plan", "screens", "docs", "sheet", "files", "apps", "crew"]) expect(projectViewOf(new URLSearchParams(`tab=${id}`))).toBe(id as never);
-		for (const query of ["", "tab=nope", "tab=page", "tab=overview"]) expect(projectViewOf(new URLSearchParams(query))).toBeNull();
+		for (const id of ["overview", "changes", "attached", "plan", "screens", "sheet", "files", "apps", "crew"]) expect(projectViewOf(new URLSearchParams(`tab=${id}`))).toBe(id as never);
+		for (const query of ["", "tab=nope", "tab=page"]) expect(projectViewOf(new URLSearchParams(query))).toBeNull();
 	});
 
 	test("the names from before the tabs show the tab that has that now", () => {
@@ -36,6 +36,7 @@ describe("view tabs", () => {
 		expect(projectViewOf(new URLSearchParams("tab=spec"))).toBe("plan");
 		expect(projectViewOf(new URLSearchParams("tab=canvas"))).toBe("attached");
 		expect(projectViewOf(new URLSearchParams("tab=context"))).toBe("attached");
+		expect(projectViewOf(new URLSearchParams("tab=docs"))).toBe("attached");
 	});
 
 	test("an old address is rewritten to its tab", () => {
@@ -46,7 +47,8 @@ describe("view tabs", () => {
 		expect(projectRedirect(new URLSearchParams("tab=ports"))).toEqual({ tab: "apps" });
 		expect(projectRedirect(new URLSearchParams("tab=page"))).toEqual({ tab: null });
 		expect(projectRedirect(new URLSearchParams("tab=canvas&board"))).toEqual({ tab: "attached" });
-		for (const query of ["", "tab=files", "tab=plan", "tab=changes", "tab=apps", "tab=attached"]) expect(projectRedirect(new URLSearchParams(query))).toBeNull();
+		expect(projectRedirect(new URLSearchParams("tab=docs"))).toEqual({ tab: "attached" });
+		for (const query of ["", "tab=overview", "tab=files", "tab=plan", "tab=changes", "tab=apps", "tab=attached"]) expect(projectRedirect(new URLSearchParams(query))).toBeNull();
 	});
 
 	test("a section is on its tab: the spec on Plan, the rest on Attached", () => {

@@ -34,7 +34,7 @@ import { contextFields, sendContext, type SendContext } from "#lib/chat/send-con
 import { appendDictated, Dictation } from "#lib/chat/dictation.svelte.ts";
 import { ComposerAttachments, type ComposerFile } from "#lib/chat/composer-attachments.svelte.ts";
 import { sourcesOf } from "#lib/code/sources.svelte.ts";
-import { BranchChoices } from "#lib/container/branch-choice.svelte.ts";
+import { ALL_BRANCH_KINDS, BranchChoices } from "#lib/container/branch-choice.svelte.ts";
 import type { ContainerDto, CreateContainerInput } from "#lib/state/containers.svelte.ts";
 import type { CreateGoalBody } from "#lib/state/goals.svelte.ts";
 import { errorText } from "#lib/format/nav.ts";
@@ -99,7 +99,7 @@ export interface WorkSend {
  * what a page leaves out is done the workspace's way.
  */
 export interface WorkPlace {
-	/** The document that keeps the docs on screen: null for the workspace's own (and on a canvas), else a restricted one kept apart. */
+	/** The document that keeps the docs on screen: null for the workspace's own (and on a canvas), else one kept apart. */
 	homeId: string | null;
 	/** The doc on screen: its own "Start work" adds it (`addDoc`). */
 	doc?: { id: string; title: string; repos: () => WorkRef[] } | null;
@@ -110,8 +110,13 @@ export interface WorkPlace {
 	mentions?: () => (ComposerRef & { ref: WorkRef })[];
 	/** Ask in the page's chat column. */
 	ask?: (send: WorkSend) => Promise<boolean>;
-	/** Make the prototype on the page's canvas. */
-	prototype?: (send: WorkSend) => Promise<boolean>;
+	/** Make the prototype on the page's canvas, or (with `takesFeedback`) wherever the page makes it, from `order`. */
+	prototype?: (send: WorkSend, order: PrototypeOrder) => Promise<boolean>;
+	/**
+	 * The page lists what it makes on the feedback entries itself (the Feedback page's Make dialog): a prototype from
+	 * feedback goes to `prototype` instead of the Prototypes page.
+	 */
+	takesFeedback?: boolean;
 	/** A prototype's page with a round open: Refine, and its chip ("Round 24 · 6 comments"). */
 	refine?: { chip: () => string; send: (text: string, attachments: string[]) => Promise<boolean> } | null;
 	/** A project was made from here: the page shows it (a tab of its chat column). */
@@ -126,6 +131,21 @@ interface Saved {
 	refs: WorkRef[];
 	feedback?: WorkFeedback | null;
 	queued?: boolean;
+}
+
+/** A prototype as the workspace's prototype library makes it (`session.prototypeRequest`, `makeLibraryPrototype`). */
+export interface PrototypeOrder {
+	what: string;
+	links: string[];
+	prefs?: import("#lib/canvas/prototype-blocks.svelte.ts").PrototypeRun["prefs"];
+	/** The feedback entries it was asked for from: each then lists it. */
+	feedbackEntryIds?: string[];
+}
+
+/** One request of `sendEach`: its own words and the entries it is made from. */
+export interface WorkSendItem {
+	text: string;
+	feedback: WorkFeedback | null;
 }
 
 /** The feedback entries a draft was started from: what it makes is listed on each. */
@@ -199,7 +219,8 @@ export class WorkDraft {
 		this.agent = workspaceAgent(session);
 		void this.agent.load();
 		this.dictation = new Dictation(() => session.workspace?.orgId ?? null);
-		this.branchChoices = new BranchChoices(() => workspace.id);
+		// A goal builds on a branch it is given (`repos[].branch`): it cannot start a new branch from another one.
+		this.branchChoices = new BranchChoices(() => workspace.id, () => (this.mode === "goal" ? ["new", "existing"] : ALL_BRANCH_KINDS));
 		if (options.persist !== false) this.#restore();
 		this.#stop = $effect.root(() => {
 			$effect(() => {
@@ -433,6 +454,7 @@ export class WorkDraft {
 	branchLabel(repoId: string): string {
 		const choice = this.branchChoices.of(repoId);
 		if (choice.kind === "new") return `new from ${this.#worktreeRepo(repoId)?.branch ?? "main"}`;
+		if (choice.kind === "from") return choice.branch ? `new from ${choice.branch}` : "pick a branch";
 		return choice.branch || "pick a branch";
 	}
 
@@ -516,7 +538,7 @@ export class WorkDraft {
 
 	/**
 	 * The document a request from here starts from (its blocks): the one on screen while the draft lends a
-	 * page (a canvas, or a restricted document of docs), else the workspace's own (null).
+	 * page (a canvas, or a document of docs kept apart), else the workspace's own (null).
 	 */
 	get #sheetId(): string | null {
 		return this.place ? this.session.sheetId : null;
@@ -660,15 +682,55 @@ export class WorkDraft {
 		}
 	}
 
-	async #route(message: WorkSend): Promise<boolean> {
+	/**
+	 * One project or prototype per item, one after another, each with the item's words and entries and everything else
+	 * the draft holds (the mode, Write spec, the model, the chips, the files). Only Work and Prototype. Answers the items
+	 * that could not be made; the draft is reset once all were.
+	 */
+	async sendEach(items: WorkSendItem[], progress?: (done: number) => void): Promise<{ failed: WorkSendItem[]; error: string | null }> {
+		if (this.busy || this.#uploading || this.blocked || (this.mode !== "work" && this.mode !== "prototype")) return { failed: items, error: this.blocked };
+		this.busy = true;
+		const base = this.#message;
+		const failed: WorkSendItem[] = [];
+		let error: string | null = null;
+		try {
+			for (const [index, item] of items.entries()) {
+				progress?.(index);
+				try {
+					if (!(await this.#route({ ...base, text: item.text.trim() }, item.feedback))) failed.push(item);
+				} catch (err) {
+					error ??= errorText(err);
+					failed.push(item);
+				}
+			}
+			progress?.(items.length);
+			if (failed.length === 0) this.reset();
+			return { failed, error };
+		} finally {
+			this.busy = false;
+		}
+	}
+
+	/** A prototype's request as the library takes it: the words with what the chips name, its blocks and Specify. */
+	prototypeOrder(message: WorkSend, feedback: WorkFeedback | null = this.feedback): PrototypeOrder {
+		const prefs = message.prefs;
+		return {
+			what: this.#withNames(message.text),
+			links: message.blocks.map((block) => block.blockId),
+			prefs: { ...(prefs.kind ? { kind: prefs.kind } : {}), ...(prefs.directions ? { directions: prefs.directions } : {}), ...(prefs.look ? { look: prefs.look } : {}), ...(prefs.also.length ? { also: prefs.also } : {}) } as never,
+			...(feedback ? { feedbackEntryIds: feedback.ids } : {}),
+		};
+	}
+
+	async #route(message: WorkSend, feedback: WorkFeedback | null = this.feedback): Promise<boolean> {
 		const place = this.place;
 		switch (this.mode) {
 			case "ask":
 				if (place?.ask) return place.ask(message);
 				// There is no workspace chat: a conversation with no place of its own is a project.
-				return this.#project(message);
+				return this.#project(message, feedback);
 			case "work":
-				return this.#project(message);
+				return this.#project(message, feedback);
 			case "goal":
 				return this.#goal(message);
 			case "prototype":
@@ -679,8 +741,9 @@ export class WorkDraft {
 				// A prototype is made in the prototype library, never on a canvas: a doc's page makes it in its own library
 				// and places it in the doc; anywhere else the Prototypes page makes it and lists it (from feedback, it lists
 				// it on the entries too).
-				if (place?.prototype && !this.feedback) return place.prototype(message);
-				this.session.prototypeRequest = { what: this.#withNames(message.text), links: message.blocks.map((block) => block.blockId), prefs: { ...(message.prefs.kind ? { kind: message.prefs.kind } : {}), ...(message.prefs.directions ? { directions: message.prefs.directions } : {}), ...(message.prefs.look ? { look: message.prefs.look } : {}), ...(message.prefs.also.length ? { also: message.prefs.also } : {}) } as never, ...(this.feedback ? { feedbackEntryIds: this.feedback.ids } : {}) };
+				// A page that lists what it makes on the entries itself (the Feedback page's dialog) makes it there.
+				if (place?.prototype && (!feedback || place.takesFeedback)) return place.prototype(message, this.prototypeOrder(message, feedback));
+				this.session.prototypeRequest = this.prototypeOrder(message, feedback);
 				await goto(`${this.#base}/prototypes`);
 				return true;
 			case "investigate":
@@ -700,7 +763,7 @@ export class WorkDraft {
 		return named.length ? `${text}\n\nContext: ${named.map((ref) => `${ref.kind} "${ref.label}"`).join(", ")}` : text;
 	}
 
-	async #project(message: WorkSend): Promise<boolean> {
+	async #project(message: WorkSend, feedback: WorkFeedback | null = this.feedback): Promise<boolean> {
 		if (!message.text && !this.context.length && !this.empty) return false;
 		const session = this.session;
 		// Everything in the context is linked to the project. The page on screen only gives the document whose selected
@@ -731,8 +794,8 @@ export class WorkDraft {
 		const container = await session.containerState!.create(body);
 		if (!container) throw new Error(session.containerState!.error ?? "The project could not be created.");
 		await this.projectMade(container);
-		const feedback = this.feedback;
-		if (feedback) void this.#linkFeedback(feedback.ids, container.id);
+		// Awaited, so a page that reloads its entries once this resolves (the Feedback dialog) lists the project.
+		if (feedback) await this.#linkFeedback(feedback.ids, container.id);
 		if (this.place?.onproject) this.place.onproject(container);
 		else if (feedback && container.flow === "direct" && session.view === "feedback") {
 			// "Start work" from the inbox: it stays open, to go on with the next entry; the entry lists the project.
@@ -760,8 +823,8 @@ export class WorkDraft {
 		const repos = this.repoList
 			.filter((repo) => repo.mode === "worktree")
 			.map((repo) => {
-				const choice = this.branchChoices.body(repo.repoId);
-				const branch = choice.branch ?? choice.base;
+				// Only an existing branch: a goal has no "new branch from" (its choices offer none).
+				const { branch } = this.branchChoices.body(repo.repoId);
 				return { repoId: repo.repoId, ...(branch ? { branch } : {}) };
 			});
 		const body: CreateGoalBody = {

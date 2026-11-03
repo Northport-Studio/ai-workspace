@@ -12,6 +12,9 @@ export type CrewSettings = components["schemas"]["CrewSettings"];
 export type BoundAccount = components["schemas"]["BoundAccount"];
 export type ChatSummary = components["schemas"]["ChatSummary"];
 
+/** Where a change to a rule goes: this project only, or the whole workspace. */
+export type RuleScope = "project" | "workspace";
+
 export interface CrewDeps {
 	workspaceId: string;
 	/** A project's crew: its overrides are what is read and changed. */
@@ -50,6 +53,8 @@ export class CrewState {
 	}
 
 	readonly changedCount = $derived(this.rules.filter((rule) => rule.changed).length);
+	/** The rules as the list draws them: not those this project deleted (they are counted as changed, and Reset brings them back). */
+	readonly shown = $derived(this.rules.filter((rule) => !rule.removed));
 
 	agentsOf(rule: Pick<CrewRule, "agentIds">): RuleAgent[] {
 		return rule.agentIds.flatMap((id) => {
@@ -110,24 +115,42 @@ export class CrewState {
 	}
 
 	// ── The rules ──
-	addRule(name: string, agentIds: string[]): Promise<boolean> {
-		return this.#run(() => unwrap(api.POST("/v1/workspaces/{ws}/crew/rules", { params: this.#ws, body: { name, agentIds } })));
+	addRule(name: string, agentIds: string[], more: { instructions?: string | null; mode?: CrewRule["mode"] } = {}): Promise<boolean> {
+		return this.#run(() => unwrap(api.POST("/v1/workspaces/{ws}/crew/rules", { params: this.#ws, body: { name, agentIds, ...(more.instructions ? { instructions: more.instructions } : {}), ...(more.mode ? { mode: more.mode } : {}) } })));
 	}
 
-	removeRule(id: string): Promise<boolean> {
-		return this.#run(() => unwrap(api.DELETE("/v1/crew-rules/{id}", { params: { path: { id } } })));
+	/** Deletes a rule: in a project with `project`, for that project only (Reset brings it back); else for the whole workspace. */
+	removeRule(id: string, scope: RuleScope = "workspace"): Promise<boolean> {
+		const container = this.#container;
+		if (scope === "project" && container) return this.#run(() => unwrap(api.PUT("/v1/containers/{id}/crew/{rule}", { params: { path: { id: container, rule: id } }, body: { removed: true } })), "Deleted in this project");
+		return this.#run(() => unwrap(api.DELETE("/v1/crew-rules/{id}", { params: { path: { id } } })), "Deleted in the workspace");
+	}
+
+	/** A copy of a rule in the workspace, "<name> copy", with its agents, mode and instructions as this list shows them. */
+	async duplicateRule(id: string): Promise<CrewRule | null> {
+		const rule = this.rules.find((one) => one.id === id);
+		if (!rule) return null;
+		const name = `${rule.name} copy`.slice(0, 60);
+		const ok = await this.addRule(name, rule.agentIds, { instructions: rule.instructions, mode: rule.mode });
+		return ok ? (this.rules.filter((one) => one.name === name).at(-1) ?? null) : null;
 	}
 
 	orderRules(ids: string[]): Promise<boolean> {
 		return this.#run(() => unwrap(api.PUT("/v1/workspaces/{ws}/crew/rules/order", { params: this.#ws, body: { ids } })));
 	}
 
-	/** In a project, changes it for that project; in the workspace, for everyone. */
-	updateRule(id: string, patch: { agentIds?: string[]; mode?: CrewRule["mode"]; instructions?: string | null; name?: string }): Promise<boolean> {
+	/** In a project, changes it for that project unless `scope` is `workspace`; in the workspace, for everyone. */
+	updateRule(id: string, patch: { agentIds?: string[]; mode?: CrewRule["mode"]; instructions?: string | null; name?: string }, scope: RuleScope = "project"): Promise<boolean> {
 		const container = this.#container;
-		if (!container) return this.#run(() => unwrap(api.PATCH("/v1/crew-rules/{id}", { params: { path: { id } }, body: patch })));
-		const { name: _name, ...override } = patch;
-		return this.#run(() => unwrap(api.PUT("/v1/containers/{id}/crew/{rule}", { params: { path: { id: container, rule: id } }, body: override })));
+		if (!container || scope === "workspace") {
+			// Saved for the workspace from a project that changed the rule: what was saved is what this project sees too.
+			const changedHere = !!container && !!this.rules.find((one) => one.id === id)?.changed;
+			return this.#run(async () => {
+				await unwrap(api.PATCH("/v1/crew-rules/{id}", { params: { path: { id } }, body: patch }));
+				if (changedHere) await unwrap(api.DELETE("/v1/containers/{id}/crew/{rule}", { params: { path: { id: container!, rule: id } } }));
+			});
+		}
+		return this.#run(() => unwrap(api.PUT("/v1/containers/{id}/crew/{rule}", { params: { path: { id: container, rule: id } }, body: patch })));
 	}
 
 	/** The project's change to one rule, or to all it changed. */

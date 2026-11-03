@@ -29,6 +29,10 @@ export interface StartComposerOptions {
 	sending?: boolean;
 	/** Why sending is held, instead of the draft's reason. */
 	blocked?: string | null;
+	/** The primary button's word, instead of what the mode says ("Making 2 of 5…"). */
+	startLabel?: string;
+	/** It can be started with nothing typed (the Feedback dialog's "One per entry"). */
+	ready?: boolean;
 }
 
 export function startComposer(get: () => StartComposerOptions): { props: ComponentProps<typeof Composer> } {
@@ -145,7 +149,10 @@ export function startComposer(get: () => StartComposerOptions): { props: Compone
 		},
 		onmode: (mode: WorkMode) => (draft().mode = mode),
 		get startLabel() {
-			return plain() && !draft().specFirst ? "Start" : undefined;
+			return get().startLabel ?? (plain() && !draft().specFirst ? "Start" : undefined);
+		},
+		get ready() {
+			return get().ready ?? false;
 		},
 		get onempty() {
 			return plain() ? () => void draft().createEmpty() : undefined;

@@ -64,7 +64,7 @@ export function registerCrewRoutes(v1: App, deps: AppDeps): void {
 	};
 	/** Another workspace's rule, named on this project's route, reads as not there. */
 	const projectRule = async (workspaceId: string, containerId: string, ruleId: string) => {
-		const found = (await crew.rules(workspaceId, containerId)).find((r) => r.id === ruleId);
+		const found = (await crew.rules(workspaceId, containerId, { withRemoved: true })).find((r) => r.id === ruleId);
 		if (!found) throw new RequestError(404, "crew_rule_not_found");
 		return found;
 	};
@@ -175,11 +175,22 @@ export function registerCrewRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(setOverride, async (c) => {
 		const { id, rule } = c.req.valid("param");
 		const row = await projectOf(c, id, "edit");
-		await projectRule(row.workspaceId, row.id, rule);
 		const body = c.req.valid("json");
 		if (body.agentIds) await crew.requireAgents(row.workspaceId, body.agentIds);
-		const values = { agentIds: body.agentIds ?? null, mode: body.mode ?? null, instructions: body.instructions ?? null };
-		await db.insert(crewRuleOverride).values({ containerId: row.id, ruleId: rule, ...values }).onConflictDoUpdate({ target: [crewRuleOverride.containerId, crewRuleOverride.ruleId], set: values });
+		const found = await projectRule(row.workspaceId, row.id, rule);
+		if (body.removed && found.isDefault) throw new RequestError(409, "crew_rule_default", "The default rule takes the work no other rule does: it cannot be deleted.");
+		// Only what the body names changes: a rename keeps the project's agents, and a reorder keeps its name.
+		const values = {
+			...("agentIds" in body ? { agentIds: body.agentIds ?? null } : {}),
+			...("mode" in body ? { mode: body.mode ?? null } : {}),
+			...("instructions" in body ? { instructions: body.instructions ?? null } : {}),
+			...("name" in body ? { name: body.name?.trim() || null } : {}),
+			...("removed" in body ? { removed: !!body.removed } : {}),
+		};
+		await db
+			.insert(crewRuleOverride)
+			.values({ containerId: row.id, ruleId: rule, ...values })
+			.onConflictDoUpdate({ target: [crewRuleOverride.containerId, crewRuleOverride.ruleId], set: Object.keys(values).length ? values : { removed: sql`${crewRuleOverride.removed}` } });
 		return c.json(ruleDto(await projectRule(row.workspaceId, row.id, rule)), 200);
 	});
 

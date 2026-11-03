@@ -5,7 +5,7 @@ description: How far a slow test run is while it goes: tests done of the total, 
 section: How-to
 group: Run a project
 order: 20
-updated: 2026-11-01
+updated: 2026-11-03
 covers:
   - packages/shared/src/tests/progress.ts
   - packages/shared/src/tests/progress-text.ts
@@ -41,9 +41,12 @@ the tool is recognised from what it prints, not from a config.
 - **A run that went quiet**: after 3 minutes without any output the row says
   `No output for 4 min`. The mark goes when output comes again.
 - **A run that ended** keeps its result in the list: `118 passed in 14 min`,
-  `3 of 118 failed in 14 min`, `Stopped after 6 min`, `Timed out after 30 min`
-  or `Killed for memory after 6 min`, until the agent's next reply, which
-  reports it. The list then leaves the bottom of the chat.
+  `3 of 118 failed in 14 min`, `Stopped after 6 min`, `Timed out after 30 min`,
+  `Killed for memory after 6 min` (only when the container's memory was the
+  cause) or `Killed after 6 min` with what killed it (a signal from inside
+  the container, its task limit), until the agent's next reply, which
+  reports it. A run Yard stopped says why (`Stopped after 6 min: stopped by
+  Yard: …`). The list then leaves the bottom of the chat.
 - **A failed run and the base branch**: once `yard tests base` ran it
   again on the base branch ([test baselines](test-baselines.md#base)), the
   row says what it found ("All 14 fail on main@a1b2c3d too", "2 new, 12 also
@@ -70,6 +73,13 @@ Yard reads it. The output and the exit code stay the command's own. Agents
 are told to start slow tests this way, in the foreground or in the
 background. `--timeout <minutes>` stops a run that hangs (exit code 124), and
 `--memory` borrows memory for it ([agents](agents.md)).
+
+The command does not run under the `yard run` the agent started: it runs on
+its own, and `yard run` follows its output and ends with its exit code. When
+the agent's shell is ended (its turn ended, or its tool timed out), `yard run`
+goes with it but the check goes on, and Yard shows how it ends; a new turn
+does not stop it. Ctrl-C, a stop from the chat or `--timeout` ends it. In a
+terminal, `yard run` runs the command in the foreground as before.
 
 A command under `yard run` does not see the markers an agent CLI sets
 (`CLAUDECODE`, `AI_AGENT` and the like). bun, Jest and Vitest print only

@@ -263,7 +263,12 @@ export const RULES: readonly Rule[] = [
 		run: ["connections", "chat", "chat-people", "spec-flow", "agent-terminal"],
 	},
 	{
-		why: "apps: a project's Apps tab, the workspace's Apps page (its apps, domain and project previews), the team-app sign-in page, and their API",
+		why: "a workspace's app environments: their section on the Apps page, its row, and their API",
+		paths: ["apps/web/src/lib/apps/environments.svelte.ts", "packages/shared/ui/app/EnvironmentRow.svelte", "apps/api/src/v1/app-environments.ts", "apps/api/src/lib/apps/environments.ts", "e2e/stand-in-runner.ts"],
+		run: ["app-environments", "apps-page"],
+	},
+	{
+		why: "apps: a project's Apps tab, the workspace's Apps page (its apps, domain, environments and project previews), the team-app sign-in page, and their API",
 		paths: [
 			"apps/web/src/lib/apps/**",
 			"apps/web/src/routes/(app)/*/w/*/apps/**",
@@ -278,7 +283,7 @@ export const RULES: readonly Rule[] = [
 			"apps/api/src/v1/app-env.ts",
 			"apps/api/src/lib/apps/**",
 		],
-		run: ["apps", "apps-page", "settings"],
+		run: ["apps", "apps-page", "app-environments", "settings"],
 	},
 	{
 		why: "private previews of ports in a project's box (docs/previews.md): the Ports view, the chat's Open buttons and their API; the path itself is covered by apps/runner/src/previews-stack.test.ts",
@@ -336,8 +341,8 @@ export const RULES: readonly Rule[] = [
 	{ why: "comments on blocks and in the spec pane", paths: ["apps/web/src/lib/comments/**", "packages/shared/ui/comments/**", "apps/api/src/v1/comments.ts"], run: ["canvas", "spec-flow"] },
 	{ why: "the Feedback button in the headers", paths: ["apps/web/src/lib/feedback/**", "packages/shared/ui/app/FeedbackDialog.svelte"], run: ["smoke", "workspace", "feedback"] },
 	{
-		why: "a workspace's Feedback page, its hosted form, what is made from an entry or from several selected ones (Prototype, Write spec, Start work, and the links they keep), and Admin, Feedback, where Yard's in-app feedback is sent to a workspace",
-		paths: ["apps/web/src/routes/(app)/*/w/*/feedback/**", "apps/web/src/routes/(app)/admin/feedback/**", "apps/web/src/lib/feedback/{inbox.svelte.ts,made.ts}", "apps/web/src/lib/catalog/feedback-demo.ts", "apps/api/src/v1/feedback-inbox.ts", "apps/api/src/lib/feedback-inbox.ts", "apps/api/src/lib/feedback-form-page.ts", "apps/api/src/db/schema/feedback.ts"],
+		why: "a workspace's Feedback page, its hosted form, what is made from an entry or from several selected ones in the Make dialog (Prototype, Write spec, New project, one or one per entry, and the links they keep), and Admin, Feedback, where Yard's in-app feedback is sent to a workspace",
+		paths: ["apps/web/src/routes/(app)/*/w/*/feedback/**", "apps/web/src/routes/(app)/admin/feedback/**", "apps/web/src/lib/feedback/{inbox.svelte.ts,made.ts,make-dialog.svelte.ts,MakeFeedbackDialog.svelte}", "apps/web/src/lib/library/make-prototype.svelte.ts", "apps/web/src/lib/catalog/feedback-demo.ts", "apps/api/src/v1/feedback-inbox.ts", "apps/api/src/lib/feedback-inbox.ts", "apps/api/src/lib/feedback-form-page.ts", "apps/api/src/db/schema/feedback.ts"],
 		run: ["feedback"],
 	},
 	{

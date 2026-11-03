@@ -5,7 +5,7 @@ description: Connect Claude Code, Codex, Cursor or Grok with your own account, s
 section: How-to
 group: Run a project
 order: 7
-updated: 2026-11-02
+updated: 2026-11-03
 covers:
   - apps/web/src/routes/(app)/account/agents/**
   - apps/web/src/lib/org-settings/ModelsSection.svelte
@@ -22,6 +22,8 @@ covers:
   - apps/api/src/lib/chat/prompt.ts
   - docker/box/yard-oom.sh
   - apps/runner/src/box/oom.ts
+  - apps/runner/src/box/kills.ts
+  - apps/runner/src/box/exits.ts
   - apps/runner/src/box/headroom.ts
   - apps/runner/src/container/deps-cache.ts
   - apps/web/src/lib/settings/ResourcesTab.svelte
@@ -101,7 +103,13 @@ workspace's setting decides whether it asks you or waits. **Agent picks** lets
 the lead agent choose, only from the list. An agent's and a rule's instructions
 reach every turn, also in a terminal. A project can change a rule for itself in
 its **Crew** tab, which then reads **Changed for this project**, with **Reset
-to the workspace**.
+to the workspace**. Each rule's `⋯` menu there has **Rename**, **Edit rule**
+(its name, what it is for, its agents in order, for **This project** or **The
+workspace**), **Duplicate** (a copy in the workspace) and **Delete rule…**,
+which asks whether to delete it **Only in this project** (Reset brings it
+back) or **In the whole workspace**. Work a deleted rule would get goes to the
+default rule, which cannot be deleted. Changing the workspace's own rules
+needs a workspace owner.
 
 Your account is never used for someone else's turn, and theirs never for yours.
 
@@ -224,6 +232,36 @@ latest. It is raised only when the runner has the extra memory free, plus
 1 GB, and is not under heavy load; otherwise the command runs at the normal
 limit and says why. The command always runs, and `yard run` ends with its
 exit code.
+
+## When a command is killed for another reason
+
+Exit code 137 means a process was ended with SIGKILL, and memory is only one
+of the reasons. Whatever ended a command, its own output says which, so the
+agent does not guess:
+
+- **The container's task limit.** A container may run 8,192 processes and
+  threads at once. Past that nothing new can start, and test runners or
+  Chromium's tabs crash:
+  ``yard: `bun run check` failed: the box reached its limit of 8192 processes and threads, so some could not start. Run fewer test files at once.``
+- **Yard stopped it**, and why: an earlier session left it running when a
+  new turn started, someone stopped it from the chat, the agent's turn was
+  stopped, or the container was stopped (idle, paused under load, replaced
+  for new settings):
+  ``yard: `bun test ./e2e` was stopped by Yard: an earlier session left it running, and a new turn started in this box.``
+- **A signal from inside the container**, when none of the above explains an
+  exit 137: a tool's own time-out or a `kill -9`. It was not memory and not
+  Yard.
+
+When a container itself ends without Yard stopping it (the machine ran out
+of memory, Docker restarted), the chat of the turn running there says
+**The box stopped unexpectedly**, with what Docker reports.
+
+Checks started with `yard run` are not tied to the shell that started them:
+when the agent's shell is ended (at the end of its turn, or by its own
+time-out), the check goes on, Yard shows how it ends, and a new turn does
+not stop it. Ctrl-C, a stop from the chat or `--timeout` ends it. A run
+killed with SIGKILL reads **Out of memory** only when the container's memory
+was the cause; otherwise it reads **Killed**, with the cause.
 
 The **Resources** tab of the workspace settings shows each container's peak
 memory and how many
@@ -359,8 +397,10 @@ each one under the agent's last reply, with a **Stop** button for each.
   chat line says why when Yard knows: **the runner stopped answering for
   35 s**, **the runner restarted** (**after it was killed for memory** when
   it was), or **the box ran out of memory**; otherwise **the runner lost its
-  connection**. The agent that carries on is told which of its commands
-  were stopped; checks started with `yard run` keep running.
+  connection**, or **the box stopped unexpectedly** when its container ended
+  without Yard stopping it. The agent that carries on is told which of its
+  commands were stopped; checks started with `yard run` keep running, and a
+  new session never stops them either.
 - Claude Code keeps its own background shells (`run_in_background`) open in
   the same turn; the project shows the same background state, and the agent
   continues in its own session when they finish (for up to 6 hours, after

@@ -3,8 +3,7 @@
  * own. What a block draws of it is one line (`BlockChatState`): whether its agent works, and what it is doing now.
  * Read per tab (`GET /v1/workspaces/{ws}/block-chats?sheet=`) while the tab holds such a block, and kept live by
  * `block-chat.changed` on the workspace channel. That notice says how a block's agent stands but carries no text (the
- * tab may be restricted): the caption, title and questions are read again from the list, which only holds tabs this
- * person may open. "Open its log" shows the chat itself in the chat panel (`host.openBlockLog`).
+ * workspace channel never does): the caption, title and questions are read again from the list. "Open its log" shows the chat itself in the chat panel (`host.openBlockLog`).
  */
 import { untrack } from "svelte";
 import { SvelteMap } from "svelte/reactivity";

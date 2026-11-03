@@ -1,4 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
+import { accessChanged } from "../lib/access-changed.ts";
 import { notFound, randomToken, RequestError, sha256Hex } from "@yard/shared";
 import { CliLoginPoll, CliLoginRequest, CliLoginStart, CliLoginStartBody, Ok } from "@yard/shared/contract";
 import { and, eq, isNull, lt } from "drizzle-orm";
@@ -122,6 +123,7 @@ export function registerCliLoginRoutes(v1: App, deps: AppDeps): void {
 		const auth = requireAuth(c);
 		if (!auth.apiKey) throw new RequestError(400, "invalid_request", "Sign out of the app from the app; this signs out the CLI's API key.");
 		await db.update(apiKey).set({ revokedAt: new Date() }).where(eq(apiKey.id, auth.apiKey.id));
+		accessChanged(deps.broker, { userId: auth.user.id });
 		return c.json({ ok: true as const }, 200);
 	});
 }

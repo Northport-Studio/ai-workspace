@@ -30,7 +30,7 @@ const orgCount = createRoute({ method: "get", path: "/orgs/{org}/doc-shares", ta
 /**
  * View-only links to docs, for people outside the organization (docs/public/features/sharing-and-roles.md → Share a
  * doc outside the organization). Anyone who may open the doc sees whether it is shared; the link itself, and making,
- * resetting or ending it, are for people who may edit the workspace, and on a doc kept apart (a restricted document)
+ * resetting or ending it, are for people who may edit the workspace, and on a doc kept apart (a document of docs of its own)
  * for those who may change its access. The page the link opens is `lib/doc-share/page.ts`.
  */
 export function registerDocShareRoutes(v1: App, deps: AppDeps): void {

@@ -53,7 +53,8 @@ describe("sheets", () => {
 			expect(await menu.locator("[data-add='group'], [data-add='tree']").count()).toBe(0);
 			await alex.keyboard.press("Escape");
 
-			await alex.locator(SYNCED).click({ position: { x: 700, y: 400 } });
+			// Left of the chat box, which floats over the right of the canvas.
+			await alex.locator(SYNCED).click({ position: { x: 400, y: 300 } });
 			await paste("A note about uploads");
 			await paste("https://northport.dev/limits");
 			const blocks = alex.locator(`${SYNCED} [data-bid]`);

@@ -59,6 +59,25 @@ async function settled(page: Page, url: string): Promise<void> {
 	);
 }
 
+/**
+ * Tabs per colour scheme: five, unless the box cannot start that many (`pids.max - pids.current`, which counts threads
+ * and every other run side by side). Past the limit Chromium's tabs crash ("Target crashed"); a tab with its renderer
+ * takes about 150 tasks.
+ */
+function tabsPerScheme(): number {
+	try {
+		const max = Number(readFileSync("/sys/fs/cgroup/pids.max", "utf8").trim());
+		const used = Number(readFileSync("/sys/fs/cgroup/pids.current", "utf8").trim()) || 0;
+		if (!Number.isFinite(max)) return 5;
+		// The browser itself takes about 1,300 before its first tab.
+		const tabs = Math.max(1, Math.min(5, Math.floor((max - used - 1_300) / 150 / 2)));
+		if (tabs < 5) console.log(`The box has ${max - used} of its ${max} tasks free: ${tabs} tab(s) per colour scheme instead of 5.`);
+		return tabs;
+	} catch {
+		return 5;
+	}
+}
+
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
 const problems: string[] = [];
 try {
@@ -104,7 +123,8 @@ try {
 		}
 		await page.close();
 	};
-	await Promise.all((["light", "dark"] as const).flatMap((colorScheme) => Array.from({ length: 5 }, () => worker(colorScheme))));
+	const tabs = tabsPerScheme();
+	await Promise.all((["light", "dark"] as const).flatMap((colorScheme) => Array.from({ length: tabs }, () => worker(colorScheme))));
 } finally {
 	await browser.close();
 	server?.kill();

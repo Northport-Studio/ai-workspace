@@ -20,9 +20,10 @@ export interface TestRunLike {
 	lastLine: string | null;
 	startedAt: string;
 	lastReportAt: string | null;
-	state: "running" | "passed" | "failed" | "stopped" | "timed_out" | "oom";
+	state: "running" | "passed" | "failed" | "stopped" | "timed_out" | "oom" | "killed";
 	endedAt: string | null;
 	exitCode: number | null;
+	cause?: string | null;
 	/** The same command run on the base branch (`yard tests base`). */
 	base?: TestRunBaseLike;
 }
@@ -52,7 +53,7 @@ export function isTestCommand(command: string): boolean {
  * `bun /opt/yard/yard.ts run --memory 8g -- bun run e2e` as the command it runs: `bun run e2e`. Also behind the shell
  * an agent's tool started it with (`bash -c yard run -- bun run e2e`).
  */
-export const withoutYardRun = (command: string): string => command.replace(/^(?:(?:ba|da|z)?sh\s+-l?c\s+)?(?:bun\s+)?\S*\byard(?:\.ts)?\s+run\b.*?\s--\s+/, "");
+export const withoutYardRun = (command: string): string => command.replace(/^(?:(?:ba|da|z)?sh\s+-l?c\s+)?(?:\S*\bbun\s+)?\S*\byard(?:\.ts)?\s+run\b.*?\s--\s+/, "");
 
 /** The command a wrapper runs: `yard run [--memory 8g] -- <command>`, `sh -c '<command>'`, `timeout 600 <command>`. */
 export function unwrapCommand(command: string): string {
@@ -182,11 +183,13 @@ export function testRunResult(run: TestRunLike, now = Date.now()): string {
 			if (!counted || run.failed === 0) return `Failed after ${took}${run.exitCode !== null ? ` (exit code ${run.exitCode})` : ""}${counted && finished ? `, ${run.passed} passed` : ""}`;
 			return `${run.failed} of ${ran}${unitWord(run.unit, ran)} failed in ${took}`;
 		case "stopped":
-			return `Stopped after ${took}${far}`;
+			return `Stopped after ${took}${far}${run.cause ? `: ${run.cause}` : ""}`;
 		case "timed_out":
 			return `Timed out after ${took}${far}`;
 		case "oom":
 			return `Killed for memory after ${took}${far}`;
+		case "killed":
+			return `Killed after ${took}${far}${run.cause ? `: ${run.cause}` : ""}`;
 	}
 }
 
@@ -209,7 +212,7 @@ export function testRunBaseText(run: Pick<TestRunLike, "state" | "failures" | "b
 /** The word next to a run's status colour. */
 export function testRunStateWord(run: Pick<TestRunLike, "state" | "failed">): string {
 	if (run.state === "running") return run.failed ? "Failed" : "Running";
-	return { passed: "Passed", failed: "Failed", stopped: "Stopped", timed_out: "Timed out", oom: "Out of memory" }[run.state];
+	return { passed: "Passed", failed: "Failed", stopped: "Stopped", timed_out: "Timed out", oom: "Out of memory", killed: "Killed" }[run.state];
 }
 
 /** A failure as one line: `tests/a.spec.ts › math > adds`; the file alone when the name is not known yet. */

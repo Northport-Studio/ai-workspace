@@ -102,6 +102,82 @@ describe("agents and rules", () => {
 	);
 
 	test(
+		"a rule's ⋯ menu renames it for this project, edits it for the workspace, duplicates it, and deletes it here or everywhere",
+		journey("crew-rule-menu", pages, async () => {
+			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}/c/${e2e.seeded.container!.slug}?tab=crew`, { waitUntil: "domcontentloaded" });
+			const panel = alex.locator("[data-project-crew]");
+			const rule = (name: string) => panel.locator(`[data-crew-rule='${name}']`);
+			const menuOf = async (name: string) => {
+				await rule(name).getByRole("button", { name: `Rule actions for ${name}` }).click();
+				return alex.getByRole("menu", { name: `Rule actions for ${name}` });
+			};
+			await rule("Research").waitFor(T);
+			const research = (await crew()).rules.find((one) => one.name === "Research")!.id;
+			const workspaceRules = () => e2e.api<{ rules: { id: string; name: string; instructions: string | null }[] }>("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/crew`);
+
+			// The menu: Rename, Edit rule, Duplicate, Delete rule…; Escape closes it back to the button.
+			const menu = await menuOf("Research");
+			expect((await menu.locator("[data-rule-action]").evaluateAll((els) => els.map((el) => el.getAttribute("data-rule-action"))))).toEqual(["rename", "edit", "duplicate", "delete"]);
+			await keepShot(alex, "crew-rule-menu");
+			await alex.keyboard.press("Escape");
+			await menu.waitFor({ state: "detached", ...T });
+
+			// Rename, for this project: the workspace keeps its name, the rule says Changed for this project.
+			await (await menuOf("Research")).getByRole("menuitem", { name: "Rename" }).click();
+			const editor = panel.locator("[data-rule-editor]");
+			await editor.waitFor(T);
+			expect(await editor.locator("[data-rule-scope]").getAttribute("data-rule-scope")).toBe("project");
+			await editor.getByLabel("Name", { exact: true }).fill("Research here");
+			await keepShot(alex, "crew-rule-edit");
+			await editor.locator("[data-rule-save] button").click();
+			await rule("Research here").locator("[data-crew-changed]").waitFor(T);
+			expect((await workspaceRules()).rules.find((one) => one.id === research)!.name).toBe("Research");
+
+			// Edit rule, for the workspace: what it is for changes everywhere.
+			await (await menuOf("Research here")).getByRole("menuitem", { name: "Edit rule" }).click();
+			await editor.getByRole("radio", { name: "The workspace" }).click();
+			// Saved for the workspace, the whole rule as the editor holds it goes there: its name too.
+			await editor.getByLabel("Name", { exact: true }).fill("Research");
+			await editor.getByLabel("What it is for", { exact: true }).fill("Reading around before a change.");
+			await editor.locator("[data-rule-save] button").click();
+			await until("the workspace's rule changed", workspaceRules, (r) => r.rules.find((one) => one.id === research)?.instructions === "Reading around before a change.");
+
+			// Saved for the workspace, this project's own change to it is gone: it reads as the workspace has it.
+			await rule("Research").locator("[data-crew-changed]").waitFor({ state: "detached", ...T });
+			// Duplicate: a copy in the workspace, opened for its name.
+			await rule("Research").waitFor(T);
+			await (await menuOf("Research")).getByRole("menuitem", { name: "Duplicate" }).click();
+			await until("the copy is there", workspaceRules, (r) => r.rules.some((one) => one.name === "Research copy" && one.instructions === "Reading around before a change."));
+			await panel.locator("[data-rule-editor]").waitFor(T);
+			await editor.getByRole("button", { name: "Cancel" }).click();
+
+			// Delete only in this project: gone from the list, kept by the workspace, back with Reset.
+			await (await menuOf("Research copy")).getByRole("menuitem", { name: "Delete rule…" }).click();
+			const dialog = alex.getByRole("dialog");
+			await dialog.getByText("Delete the rule “Research copy”?").waitFor(T);
+			expect(await dialog.getByRole("radio", { name: /Only in this project/ }).isChecked()).toBe(true);
+			await keepShot(alex, "crew-rule-delete");
+			await dialog.getByRole("button", { name: "Delete rule" }).click();
+			await rule("Research copy").waitFor({ state: "detached", ...T });
+			expect((await workspaceRules()).rules.some((one) => one.name === "Research copy")).toBe(true);
+			await panel.locator("[data-crew-reset]").click();
+			await rule("Research copy").waitFor(T);
+
+			// Delete in the whole workspace.
+			await (await menuOf("Research copy")).getByRole("menuitem", { name: "Delete rule…" }).click();
+			await dialog.getByRole("radio", { name: /In the whole workspace/ }).click();
+			await dialog.getByRole("button", { name: "Delete rule" }).click();
+			await until("the workspace deleted it", workspaceRules, (r) => !r.rules.some((one) => one.name === "Research copy"));
+
+			// The default rule cannot be deleted.
+			const fallback = (await crew()).rules.find((one) => (one as { isDefault?: boolean }).isDefault)!;
+			const fallbackMenu = await menuOf(fallback.name);
+			expect(await fallbackMenu.getByRole("menuitem", { name: /Delete rule…/ }).isDisabled()).toBe(true);
+			await alex.keyboard.press("Escape");
+		}),
+	);
+
+	test(
 		"a member with no account bound sees one prompt to bind one, and it goes once bound",
 		journey("crew-bind", pages, async () => {
 			await alex.goto(e2e.baseUrl + e2e.path("/:org/w/:workspace"), { waitUntil: "domcontentloaded" });
