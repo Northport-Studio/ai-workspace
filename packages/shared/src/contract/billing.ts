@@ -40,6 +40,8 @@ const Person = z.object({
 	/** May edit here: owners (always), and anyone holding a license that counts in this organization. */
 	licensed: z.boolean(),
 	via: LicenseVia.nullable(),
+	/** The license was given for free by an instance admin: nothing is billed for it. */
+	free: z.boolean(),
 });
 
 /**

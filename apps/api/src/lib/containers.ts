@@ -13,11 +13,11 @@ import { entitiesOfBody, placeFieldsOf } from "./chat/entities/of-body.ts";
 import { trackGiven } from "./container-attachments.ts";
 import { mergeManifest, projectContextOf } from "./project-plan.ts";
 import { resolveContext } from "@yard/shared/entity";
-import { and, asc, count, eq, inArray, isNull, isNotNull, desc, ne, sql } from "drizzle-orm";
+import { and, asc, count, eq, gte, inArray, isNull, isNotNull, desc, ne, sql } from "drizzle-orm";
 import type { z } from "zod";
 import type * as Y from "yjs";
 import type { CreateContainerBody } from "@yard/shared/contract";
-import { appConfig, chat, chatMessage, container, containerCheck, containerCriterion, containerRepo, org, repo, user, workspace, workspaceRepo, type CommitShas } from "../db/schema/index.ts";
+import { appConfig, chat, chatMessage, container, containerCheck, containerCriterion, containerRepo, org, repo, user, workspace, workspaceRepo, type CommitShas, notification } from "../db/schema/index.ts";
 import { type CriterionLine, criteriaLines, setCriterion, tickByText, ticksToReapply } from "./criteria.ts";
 import { readOnlyError } from "./repos.ts";
 import type { AppDeps } from "../deps.ts";
@@ -2541,6 +2541,7 @@ export class Containers {
 	 */
 	async sweepRetention(now = new Date()): Promise<number> {
 		const { db, links } = this.deps;
+		await this.warnRetention(now);
 		const due = await db
 			.select({ c: container, days: workspace.closedProjectRetentionDays, runnerId: workspace.runnerId })
 			.from(container)
@@ -2567,11 +2568,41 @@ export class Containers {
 		return deleted;
 	}
 
+	/**
+	 * Whoever started a closed project hears a day ahead that it is about to be deleted, once for each time it was
+	 * closed. A project that is overdue already (a retention just shortened) gets no notice: it goes on this sweep.
+	 */
+	private async warnRetention(now: Date): Promise<void> {
+		const { db } = this.deps;
+		const soon = await db
+			.select({ c: container })
+			.from(container)
+			.innerJoin(workspace, eq(workspace.id, container.workspaceId))
+			.where(
+				and(
+					isNotNull(workspace.closedProjectRetentionDays),
+					eq(workspace.status, "ready"),
+					isNull(container.deletedAt),
+					isNotNull(container.closedAt),
+					sql`${container.closedAt} > ${now.toISOString()}::timestamptz - make_interval(days => ${workspace.closedProjectRetentionDays})`,
+					sql`${container.closedAt} <= ${now.toISOString()}::timestamptz - make_interval(days => ${workspace.closedProjectRetentionDays} - 1)`,
+				),
+			);
+		for (const { c } of soon) {
+			const subject = subjects.retention(c.id);
+			const [told] = await db.select({ id: notification.id }).from(notification).where(and(eq(notification.subject, subject), gte(notification.createdAt, c.closedAt!))).limit(1);
+			const who = c.startedBy ?? c.createdBy;
+			if (told || !who) continue;
+			await notify(this.deps, { userId: who, workspaceId: c.workspaceId, kind: "needs_input", title: `“${c.title}” will be deleted within a day`, body: "It was closed and this workspace deletes closed projects after a set time. Reopen it to keep it.", href: await this.href(c), subject });
+		}
+	}
+
 	/** Brings a closed container back: its directory and its worktrees (from their branches). */
 	async reopen(row: ContainerRow, actor: UserRef): Promise<ContainerRow> {
 		const { db, links, rooms } = this.deps;
 		if (!row.closedAt) return row;
 		// From an old chat, never set up: its next message makes its directory.
+		await settle(this.deps, subjects.retention(row.id));
 		if (row.convertedAt) return this.set(row.id, { closedAt: null });
 		const ws = await this.workspaceOf(row);
 		const runnerId = this.runnerOf(ws);

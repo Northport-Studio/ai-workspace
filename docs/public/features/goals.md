@@ -98,4 +98,5 @@ with **Keep this edit** and **Undo**, and as a card on the board.
 New work pauses at the review cap, and at most the set number of projects run at once. After
 three iterations that change nothing, it stops and says so, with **Try again**. Pausing
 stops its projects after the step they are on; its apps keep running. Its menu closes or
-deletes the goal; its projects stay either way.
+deletes the goal; its projects stay either way. A closed goal's goal.md stays on its goal's page
+and, like an open goal's, is not listed under Docs.

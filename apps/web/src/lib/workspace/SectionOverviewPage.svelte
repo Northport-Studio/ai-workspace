@@ -7,7 +7,7 @@
 	 */
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { NavItemMenu, SectionOverview, type IconName } from "@yard/shared/ui";
+	import { Button, DialogFooter, Modal, NavItemMenu, SectionOverview, TextField, type IconName } from "@yard/shared/ui";
 	import { untrack } from "svelte";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import { canvasRows, docRows, prototypeRows, type OverviewRow } from "./overview-items.ts";
@@ -33,6 +33,14 @@
 	const rows = $derived<OverviewRow[]>(kind === "docs" ? docRows(session, base) : kind === "prototypes" ? prototypeRows(session, base) : canvasRows(session, base));
 	const byId = $derived(new Map(rows.map((row) => [row.card.id, row])));
 	let query = $state("");
+	/** The card whose Rename was chosen: a card has no field to type in, so a small dialog asks for the name. */
+	let renaming = $state.raw<{ row: OverviewRow; title: string } | null>(null);
+
+	function saveRename() {
+		const title = renaming?.title.trim();
+		if (renaming && title && title !== renaming.row.nav.title) items.rename(renaming.row.nav, title);
+		if (title) renaming = null;
+	}
 
 	$effect(() => {
 		kind;
@@ -74,8 +82,21 @@
 	{#snippet itemMenu({ item, anchor, point, onclose })}
 		{@const row = byId.get(item.id)}
 		{#if row}
-			{@const model = items.menu(row.nav)}
+			{@const model = items.menu(row.nav, () => (renaming = { row, title: row.nav.untitled ? "" : row.nav.title }))}
 			<NavItemMenu {anchor} {point} href={row.nav.href} title={row.nav.title} icon={row.nav.icon} {onclose} {...model} />
 		{/if}
 	{/snippet}
 </SectionOverview>
+
+{#if renaming}
+	<Modal width={420} label="Rename" onclose={() => (renaming = null)}>
+		<div class="flex flex-col gap-[14px] p-[20px]" data-dialog="overview-rename">
+			<h2 class="m-0 text-body font-semibold">Rename</h2>
+			<TextField value={renaming.title} name="overview-rename" label="Name" autofocus oninput={(title) => renaming && (renaming = { ...renaming, title })} onenter={saveRename} />
+			<DialogFooter>
+				<Button variant="ghost" onclick={() => (renaming = null)}>Cancel</Button>
+				<Button variant="primary" disabled={!renaming.title.trim()} onclick={saveRename}>Rename</Button>
+			</DialogFooter>
+		</div>
+	</Modal>
+{/if}

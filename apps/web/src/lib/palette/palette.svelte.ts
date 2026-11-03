@@ -106,7 +106,7 @@ export class CommandPalette {
 			commands.push({ id: `goal:${goal.id}`, section: "Goals", title: goal.title || "Untitled goal", hint: "goal", keywords: "goal", run: () => void goto(goalHref(base, goal.id)) });
 		}
 		const library = session.sheets?.library;
-		const goalDocs = goalDocIds(session.goals?.items);
+		const goalDocs = goalDocIds(session.goals?.ownDocs);
 		for (const doc of library?.docs ?? []) {
 			if (!doc.archived && !goalDocs.has(doc.id)) commands.push({ id: `doc:${doc.id}`, section: "Docs", title: doc.title || "Untitled", hint: "doc", keywords: "doc document page", run: () => void goto(libraryHref(base, doc.sheetId, { doc: doc.id })) });
 		}

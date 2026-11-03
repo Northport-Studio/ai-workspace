@@ -100,7 +100,7 @@ export function registerWorkspaceRoutes(v1: App, deps: AppDeps): void {
 		} else storageBucketId = (await deps.storage.defaultBucketRow(scope.org.id))?.id ?? null;
 		const [row] = await db
 			.insert(workspace)
-			.values({ orgId: scope.org.id, runnerId: target.id, name: body.name, slug: await workspaces.freeSlug(scope.org.id, body.name), useGpu: !!body.useGpu && gpu, createdBy: scope.auth.user.id, storageBucketId })
+			.values({ orgId: scope.org.id, runnerId: target.id, name: body.name, slug: await workspaces.freeSlug(scope.org.id, body.name), useGpu: !!body.useGpu && gpu, createdBy: scope.auth.user.id, storageBucketId, closedProjectRetentionDays: body.closedProjectRetentionDays })
 			.returning();
 		await deps.crew.seed(row!.id, scope.org.id);
 		void workspaces.provision(row!);

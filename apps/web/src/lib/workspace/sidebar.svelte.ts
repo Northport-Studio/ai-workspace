@@ -396,7 +396,7 @@ export class SidebarState {
 		const session = this.#session;
 		const base = this.#base();
 		const { docs, prototypes, research, canvases } = this.sections;
-		const goalDocs = goalDocIds(session.goals?.items);
+		const goalDocs = goalDocIds(session.goals?.ownDocs);
 		const needle = this.query.trim().toLowerCase();
 		const mark = (rows: NavDoc[], kind: string) => rows.map((row) => (this.#pinnedKeys.has(`${kind}:${row.id}`) ? { ...row, pinned: true } : row));
 		const place = this.#place();

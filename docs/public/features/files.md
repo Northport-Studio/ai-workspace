@@ -5,7 +5,7 @@ description: Upload files, preview them on a canvas, browse the workspace's file
 section: How-to
 group: Plan in docs
 order: 3
-updated: 2026-11-01
+updated: 2026-11-02
 covers:
   - apps/web/src/lib/files/**
   - apps/web/src/lib/uploads.ts
@@ -235,4 +235,5 @@ Anything that reads as Markdown has **Export**, with **Markdown (.md)** and
 with your unsaved edits), a doc or a note with its references written as their
 names. **PDF** opens your browser's print dialog on the rendered page alone,
 black on white with its pictures; choose **Save as PDF** there. The PDF is
-made in your browser: nothing is sent anywhere.
+made in your browser: nothing is sent anywhere. A file too large for its
+preview is read in full first, so the PDF holds all of it.

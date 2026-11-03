@@ -15,7 +15,7 @@
 	import { appearance } from "#lib/state/appearance.svelte.ts";
 	import { findOrgState } from "#lib/state/orgs.svelte.ts";
 	import { orgSettingsUrl } from "#lib/org-settings/tabs.ts";
-	import { formatKeys, KEYS } from "#lib/hotkeys.svelte.ts";
+	import { formatKeys, hotkeys, KEYS } from "#lib/hotkeys.svelte.ts";
 	import { HOTKEYS_DOCS } from "#lib/palette/palette.svelte.ts";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { ROLE_LABEL } from "#lib/state/nav.ts";
@@ -160,6 +160,8 @@
 		// "Runners · 2" in a phone's account panel, and the runners of the Settings menu: read when either opens.
 		if ((accountOpen || nav.menu === "settings") && org?.id) void nav.runners.load();
 	});
+
+	$effect(() => hotkeys.register([{ keys: KEYS.settingsMenu, label: "Open the Settings menu", group: "General", when: () => !phone, run: () => nav.toggle("settings", true) }]));
 
 	async function signOut() {
 		if (await auth.signOut()) await goto("/signin");
