@@ -130,7 +130,9 @@ has:
   the branch the workspace reads (the default), **New branch from…** another
   branch (its pull request then goes into that branch), or **Work on existing branch…**, for a branch someone pushed: its
   commits are in the worktree and the project pushes to it, with its pull
-  request going to the workspace's branch. The lists show each branch's last
+  request going to the workspace's branch, or **Read-only reference**: the
+  project only reads it, at the workspace's branch or one you pick, with no
+  branch and no pull request of its own. The lists show each branch's last
   commit and are read from GitHub when you open them;
 - from a spec block, where there is no instructions field, the agent and
   model at the foot, and **Write spec** or **Start work**.

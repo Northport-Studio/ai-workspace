@@ -5,9 +5,10 @@
 	export interface DraftRepoRow {
 		id: string;
 		name: string;
-		/** "Worktree from main"; empty while it is not ticked. */
+		/** "Worktree from main", "Read-only at fix/x"; empty while it is not ticked. */
 		detail: string;
 		ticked: boolean;
+		/** Marked read-only in the workspace: its branch button offers only the branch it reads. */
 		readOnly?: boolean;
 	}
 
@@ -88,7 +89,7 @@
 								<Checkbox checked={repo.ticked} size={18} label="Work in {repo.name}" onchange={(on) => onrepo(repo.id, on)} />
 								<span class="min-w-0 flex-1 truncate font-mono text-small">{repo.name}</span>
 								{#if repo.ticked && repo.detail}
-									{#if onbranch && !repo.readOnly}
+									{#if onbranch}
 										<button type="button" class="flex-none rounded-control border-none bg-transparent px-1 py-0.5 text-small text-fg-muted hover:bg-surface-hover hover:text-fg" data-draft-branch onclick={(event) => onbranch(repo.id, event.currentTarget)}>{repo.detail}</button>
 									{:else}
 										<span class="flex-none text-small text-fg-muted">{repo.detail}</span>

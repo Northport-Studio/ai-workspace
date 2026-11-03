@@ -249,7 +249,9 @@ export class DraftSystem extends WorkDraft {
 			const ticked = this.repoTicks[mounted.repo.id] ?? named.has(mounted.repo.id);
 			const choice = this.branchChoices.of(mounted.repo.id);
 			const from = mounted.branch ?? mounted.repo.defaultBranch;
-			const detail = mounted.readOnly ? "Read-only" : choice.kind === "existing" ? (choice.branch ? `On ${choice.branch}` : "Pick a branch") : `Worktree from ${choice.kind === "from" ? choice.branch : from}`;
+			// A repository the workspace marks read-only is only ever read: its choice is the branch it reads.
+			const detail =
+				choice.kind === "readonly" ? (choice.branch && choice.branch !== from ? `Read-only at ${choice.branch}` : "Read-only") : choice.kind === "existing" ? (choice.branch ? `On ${choice.branch}` : "Pick a branch") : `Worktree from ${choice.kind === "from" ? choice.branch : from}`;
 			return { id: mounted.repo.id, name: mounted.repo.fullName.split("/").pop() ?? mounted.repo.fullName, detail, ticked, readOnly: mounted.readOnly };
 		});
 	}
