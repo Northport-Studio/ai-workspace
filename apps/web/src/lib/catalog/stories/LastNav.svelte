@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Icon, IconButton, ListRow, NavItemMenu, Sidebar, type ListItem, type NavDoc, type NavItemMenuArgs, type NavItemTarget, type NavKindSection, type NavList } from "@yard/shared/ui";
 
-	let { view: start = "projects", canvas = false, goals = true, drawer = false, viewer = false, runner = "connected" }: { view?: "projects" | "resources"; canvas?: boolean; goals?: boolean; drawer?: boolean; viewer?: boolean; runner?: string } = $props();
+	let { view: start = "projects", canvas = false, goals = true, drawer = false, viewer = false, runner = "connected", selected = false }: { view?: "projects" | "resources"; canvas?: boolean; goals?: boolean; drawer?: boolean; viewer?: boolean; runner?: string; selected?: boolean } = $props();
 
 	// svelte-ignore state_referenced_locally
 	let view = $state(start);
@@ -14,7 +14,9 @@
 	let navWidth = $state(272);
 	let folded = $state<Record<string, boolean>>({ drafts: true });
 
-	const row = (id: string, title: string, icon: NavDoc["icon"], extra: Partial<NavDoc> = {}): NavDoc => ({ id, title, href: `#${id}`, icon, current: current === id, menu: true, ...extra });
+	/** Picked with ⌘/Ctrl-click for a bulk action: the open project and one more, each with its check. */
+	const picked = $derived(selected ? new Set([current, "c4"]) : new Set<string>());
+	const row = (id: string, title: string, icon: NavDoc["icon"], extra: Partial<NavDoc> = {}): NavDoc => ({ id, title, href: `#${id}`, icon, current: current === id, selected: extra.kind === "project" && picked.has(id), menu: true, ...extra });
 	const child = (id: string, title: string, icon: NavDoc["icon"], extra: Partial<NavDoc> = {}): NavDoc => row(id, title, icon, { depth: 1, menu: false, kind: "view", ...extra });
 	const section = (id: NavKindSection["id"], label: string, items: NavDoc[], extra: Partial<NavKindSection> = {}): NavKindSection => ({ id, label, items, folded: !!folded[id], ...extra });
 
