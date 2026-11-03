@@ -39,7 +39,7 @@ import type { ContainerDto, CreateContainerInput } from "#lib/state/containers.s
 import type { CreateGoalBody } from "#lib/state/goals.svelte.ts";
 import { errorText } from "#lib/format/nav.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
-import { projectRepos } from "./request-repos.ts";
+import { isRepoChip, projectRepos, readRefs } from "./request-repos.ts";
 
 const storage = {
 	get(key: string): string | null {
@@ -497,18 +497,11 @@ export class WorkDraft {
 	 */
 	#readContext(context: WorkRef[]): WorkRef[] {
 		if (!this.#reads) return context;
-		return context.map((ref) => {
-			if (ref.kind !== "repo") return ref;
-			const repoId = ref.repoId ?? ref.id;
+		const picked = (repoId: string) => {
 			const choice = this.branchChoices.of(repoId);
-			if (choice.kind !== "readonly" || !choice.branch) return ref;
-			const main = this.#mountedRepo(repoId)?.branch;
-			if (choice.branch === main) {
-				const { ref: _at, ...plain } = ref;
-				return plain;
-			}
-			return { ...ref, ref: { type: "branch" as const, name: choice.branch } };
-		});
+			return choice.kind === "readonly" ? choice.branch : "";
+		};
+		return readRefs(context, picked, (repoId) => this.#mountedRepo(repoId)?.branch);
 	}
 
 	get chips(): ComposerChip[] {
@@ -518,7 +511,7 @@ export class WorkDraft {
 			// A repository (or something in one) keeps its branch picker wherever it came from: a pin, a drop or the picker.
 			// Reading, only a repository's own chip has it: the branch is what is read of the whole repository.
 			const repoId = ref.repoId ?? (ref.kind === "repo" ? ref.id : undefined);
-			const picks = !!repoId && (!reads || ref.kind === "repo") && this.branchKinds(repoId).length > 0 && !!this.#mountedRepo(repoId);
+			const picks = !!repoId && (!reads || isRepoChip(ref)) && this.branchKinds(repoId).length > 0 && !!this.#mountedRepo(repoId);
 			const branch = picks ? { branch: { label: this.branchLabel(repoId!), open: open === repoId, reading: reads } } : {};
 			return { id: refKey(ref), label: ref.label || "Untitled", icon: REF_ICON[ref.kind], kind: ref.kind === "repo" ? "repo" : undefined, ...branch };
 		};
@@ -920,6 +913,7 @@ export class WorkDraft {
 }
 
 const FEEDBACK_CHIP = "feedback";
+
 
 const REF_ICON: Record<WorkRef["kind"], ComposerChip["icon"]> = {
 	goal: "target",

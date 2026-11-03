@@ -726,7 +726,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			await branchButton.click();
 			const choice = page.locator("[data-project-branch-choice]");
 			await choice.waitFor({ timeout: 5000 });
-			expect(await choice.locator("[data-branch-kind]").allInnerTexts()).toEqual([expect.stringContaining("A new branch from main"), expect.stringContaining("A new branch from another one"), expect.stringContaining("An existing branch, as it is")]);
+			expect(await choice.locator("[data-branch-kind]").allInnerTexts()).toEqual([expect.stringContaining("A new branch from main"), expect.stringContaining("A new branch from another one"), expect.stringContaining("An existing branch, as it is"), expect.stringContaining("Read-only reference")]);
 			expect(await choice.getAttribute("data-project-branch-choice")).toBe("existing");
 			// The list is read from the remote, newest first, each with its last commit; the workspace's own branch is not offered.
 			await until("the branches with their last commits", () => choice.locator("[data-branch]").allInnerTexts(), (rows) => rows.some((r) => r.includes("fix/login-loop") && r.includes("· fixed")) && !rows.some((r) => r.startsWith("main")), 20_000);
@@ -873,6 +873,15 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			const asking = new URL(page.url()).pathname.split("/").pop()!;
 			const askMade = await until("it reads fix/login-loop", async () => containerOf((await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${asking}`)).id) as Promise<Made>, (c) => c.repos[0]?.branch === "fix/login-loop", 60_000);
 			expect(askMade.repos[0]!.mode).toBe("readonly");
+			// The question is asked of the repository at that branch.
+			const askChat = (askMade as Made & { chatId: string }).chatId;
+			const asked = await until(
+				"the question is in its chat",
+				async () => (await e2e.api<{ messages: { role: string; context?: unknown[] }[] }>("alex", `/v1/chats/${askChat}`)).messages.find((m) => m.role === "user"),
+				(m) => !!m,
+				30_000,
+			);
+			expect(asked!.context).toContainEqual(expect.objectContaining({ type: "repo-branch", title: "northport/atlas@fix/login-loop" }));
 			await e2e.api("alex", `/v1/containers/${askMade.id}?force=true`, { method: "DELETE" });
 			await page.context().close();
 		}),

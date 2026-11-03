@@ -105,4 +105,30 @@ describe("a request's repositories", () => {
 		);
 		expect(repos).toEqual([{ repoId: "r1", mode: "readonly" }, { repoId: "r2", mode: "readonly", branch: "release/2.4" }, { repoId: "r3", mode: "readonly", branch: "fix/x" }]);
 	});
+
+	test("Ask reads a repository at the branch picked on its chip: the repository at that ref", async () => {
+		const { readRefs } = await import("../workspace/request-repos.ts");
+		const picked: Record<string, string> = { r1: "fix/login", r2: "main", r3: "fix/x" };
+		const refs = readRefs(
+			[
+				{ kind: "repo", id: "r1", repoId: "r1", label: "atlas" },
+				{ kind: "repo", id: "r2", repoId: "r2", label: "web@feat/a", ref: { type: "branch", name: "feat/a" } },
+				{ kind: "block", id: "b1", repoId: "r3", blockType: "repo", label: "api" },
+				{ kind: "repo", id: "r4", repoId: "r4", label: "docs@feat/b", ref: { type: "branch", name: "feat/b" } },
+				{ kind: "doc", id: "d1", label: "Plan" },
+			],
+			(id) => picked[id] ?? "",
+			() => "main",
+		);
+		expect(refs).toEqual([
+			{ kind: "repo", id: "r1", repoId: "r1", label: "atlas@fix/login", ref: { type: "branch", name: "fix/login" } },
+			// Picked back to the workspace's branch: the repository as it is.
+			{ kind: "repo", id: "r2", repoId: "r2", label: "web" },
+			{ kind: "block", id: "b1", repoId: "r3", blockType: "repo", label: "api" },
+			{ kind: "repo", id: "r3", repoId: "r3", label: "api@fix/x", ref: { type: "branch", name: "fix/x" } },
+			// Nothing picked: the branch it came in at stays.
+			{ kind: "repo", id: "r4", repoId: "r4", label: "docs@feat/b", ref: { type: "branch", name: "feat/b" } },
+			{ kind: "doc", id: "d1", label: "Plan" },
+		]);
+	});
 });
