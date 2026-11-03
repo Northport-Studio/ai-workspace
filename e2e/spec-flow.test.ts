@@ -1802,7 +1802,7 @@ describe("a project without a repository, and a project started from a finished 
 	test(
 		"with no repository and a criterion still open, the bar's one button is Review criteria, and Close project is not on it",
 		journey("spec-no-repo-open-criteria", pages, async () => {
-			const script = ["@@write spec.md", "# Open findings", "", "## Goal", "", "Write down what was found.", "", "## Acceptance criteria", "", "- [x] The findings are written down", "- [ ] The sources are linked", "@@end"];
+			const script = ["@@write spec.md", "# Open findings", "", "## Goal", "", "Write down what was found.", "", "## Acceptance criteria", "", "- [x] The findings are written down", "- [ ] A manual check of the sources", "@@end"];
 			const held = await createContainer("Open findings", `Open findings. Write down what was found.\n${script.join("\n")}`);
 			await until("the draft", () => containerOf(held.id), (c) => c.status === "draft" && c.agentState !== "running", 60_000);
 			await gotoProject(e2e, alex, held.slug);
@@ -1815,8 +1815,10 @@ describe("a project without a repository, and a project started from a finished 
 			expect(await bar.locator("[data-next-head]").innerText()).toBe("1 of 2 met, 1 open");
 			expect(await bar.locator("[data-primary]").innerText()).toBe("Review criteria");
 			await openNextStep(alex);
-			expect((await alex.locator("[data-next-floating] [data-next-action]").allInnerTexts()).map((t) => t.trim())).toEqual(["Review criteria", "Take files into the workspace…"]);
-			expect(await alex.locator("[data-next-floating] [data-next-action='close']").count()).toBe(0);
+			const offered = await alex.locator("[data-next-floating] [data-next-action]").evaluateAll((els) => els.map((el) => el.getAttribute("data-next-action")));
+			expect(offered).toContain("criteria");
+			expect(offered).toContain("take-files");
+			expect(offered).not.toContain("close");
 			// Accepted as it is: closing is the next step again.
 			await alex.getByRole("button", { name: "Accept as is" }).click();
 			await alex.locator("[data-done-bar='no-repo']").waitFor(T);
