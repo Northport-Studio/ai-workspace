@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { addOnCanvas, type E2E, startE2E, until } from "./harness.ts";
-import { nextButton, barOf, boardRequest, byId, journey, keepShot, openCanvas, requestFromBoard, selectionOf, showProjects, specTab, TOP, WIDE } from "./helpers.ts";
+import { barOf, boardRequest, byId, journey, keepShot, openCanvas, requestFromBoard, selectionOf, showProjects, specTab, TOP, WIDE } from "./helpers.ts";
 
 /**
  * Specs as blocks on a board, and the ways from context to work that start there:
@@ -326,8 +326,10 @@ describe("spec blocks", () => {
 			await view.locator("[data-project-panel='plan'] [data-spec-editor]").waitFor(T);
 			await keepShot(alex, "impl-project-done");
 
-			// Finish: the project leaves for "Done".
-			await nextButton(alex, "Close project").click();
+			// Finish: the project leaves for "Done". Its work is not on GitHub, so the bar does not offer closing: the project menu does.
+			expect(await alex.locator("[data-next-floating] [data-next-action='close']").count()).toBe(0);
+			await alex.locator("[data-project-more] button").click();
+			await alex.getByRole("menu", { name: "Project menu" }).locator("[data-project-command='close']").click();
 			const confirm = alex.locator("[role='dialog']").filter({ hasText: "Close project" });
 			await confirm.getByRole("button", { name: "Close project" }).click();
 			// Its work is not on GitHub: closing asks once more.
