@@ -71,7 +71,20 @@ export async function listTurnProcesses(driver: BoxDriver, spec: BoxSpec, turnId
  */
 export function roots(processes: TaggedProcess[]): TaggedProcess[] {
 	const pids = new Set(processes.map((p) => `${p.turn}:${p.pid}`));
-	return processes.filter((p) => !pids.has(`${p.turn}:${p.ppid}`));
+	const top = processes.filter((p) => !pids.has(`${p.turn}:${p.ppid}`));
+	// A check's `yard run` runs its command under a supervisor of its own (`--supervise`), outside its caller's tree, and
+	// only follows it (`--follower <pid>`): the check is the supervisor, and what stops it. The follower, and the shells
+	// above it, are not listed again.
+	const followers = new Set(processes.flatMap((p) => {
+		const m = / run --supervise \S+ (?:.* )?--follower (\d+)(?: |$)/.exec(p.args);
+		return m ? [`${p.turn}:${m[1]}`] : [];
+	}));
+	if (!followers.size) return top;
+	const hidden = new Set<string>();
+	for (const key of followers) {
+		for (let p = processes.find((q) => `${q.turn}:${q.pid}` === key); p; p = processes.find((q) => q.turn === p!.turn && q.pid === p!.ppid)) hidden.add(`${p.turn}:${p.pid}`);
+	}
+	return top.filter((p) => !hidden.has(`${p.turn}:${p.pid}`));
 }
 
 /** A tagged process as the API and the chat see it. A command run through `yard run` reads as the command itself. */
