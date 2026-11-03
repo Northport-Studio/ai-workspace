@@ -344,6 +344,7 @@ export class ProjectPage {
 		since: this.since,
 		blocks: this.linkedBlocks.map((block) => ({ id: block.id, type: block.type, title: this.titleOf(block), sub: this.rowSub(block), ...(block.localEdit ? { edited: true } : {}) })),
 		links: this.linkedItems.map((item) => ({ item, title: this.linkedTitle(item), closed: item.kind === "project" ? this.#projectWord(item.id) : "" })),
+		sourceDoc: this.sourceDocExtra ? { id: this.sourceDocExtra, title: this.linkedTitle({ kind: "doc", id: this.sourceDocExtra }) } : null,
 	}));
 	#projectWord = (id: string): string => {
 		const found = this.containers.items.find((other) => other.id === id);

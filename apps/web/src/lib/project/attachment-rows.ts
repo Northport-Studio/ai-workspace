@@ -10,6 +10,8 @@ interface Input {
 	files: readonly ContainerAttachment[];
 	since: AttachmentsSince | null;
 	links: readonly { item: LinkedItemRef; title: string; closed: string }[];
+	/** The doc the project was started from, when it is not among `links`: listed first in the Docs group. */
+	sourceDoc?: { id: string; title: string } | null;
 	/** Blocks it links from a board: copied into it, and an edit there can be sent back. */
 	blocks?: readonly { id: string; type: string; title: string; sub?: string; sheetId?: string | null; edited?: boolean }[];
 }
@@ -43,7 +45,23 @@ const KEPT_OPTIONS = [
 	{ value: "link", label: KEPT_AS_WORDS.link },
 ];
 
-export function attachmentRows({ context, files, since, links, blocks = [] }: Input): AttachmentTableRow[] {
+/** The group the linked docs are drawn in, after what was given. */
+export const DOCS_GROUP = "Docs";
+
+const docRow = (id: string, title: string, sub?: string, since = ""): AttachmentTableRow => ({
+	key: `link:doc:${id}`,
+	ref: { kind: "doc", id, label: title },
+	label: title,
+	...(sub ? { sub } : {}),
+	group: DOCS_GROUP,
+	keptAs: KEPT_AS_WORDS.link,
+	keptValue: "link",
+	since,
+	sinceTone: "muted",
+	data: { "data-linked-item": `doc:${id}`, "data-attached-doc": id },
+});
+
+export function attachmentRows({ context, files, since, links, blocks = [], sourceDoc = null }: Input): AttachmentTableRow[] {
 	const given = context.filter((entry) => !entry.key.startsWith("block:") && entry.files.length > 0);
 	const keys = new Set(given.map((entry) => entry.key));
 	const under = new Map<string | null, typeof given>();
@@ -69,6 +87,9 @@ export function attachmentRows({ context, files, since, links, blocks = [] }: In
 		}
 	};
 	walk(null, 0);
+	// Linked docs, the project's own first: one group, where the Docs tab used to list them.
+	if (sourceDoc && !links.some(({ item }) => item.kind === "doc" && item.id === sourceDoc.id)) rows.push(docRow(sourceDoc.id, sourceDoc.title, "Started from it"));
+	for (const { item, title, closed } of links) if (item.kind === "doc") rows.push(docRow(item.id, title, undefined, closed));
 	for (const file of files) {
 		const kept = file.keptAs === "commit" && file.pinnedRef ? `At ${file.pinnedRef.slice(0, 7)}` : KEPT_AS_WORDS[file.keptAs];
 		rows.push({
@@ -84,6 +105,7 @@ export function attachmentRows({ context, files, since, links, blocks = [] }: In
 		});
 	}
 	for (const { item, title, closed } of links) {
+		if (item.kind === "doc") continue;
 		const kind = item.kind === "research" ? "research" : item.kind;
 		rows.push({ key: `link:${item.kind}:${item.id}`, ref: { kind, id: item.id, label: title }, label: title, keptAs: KEPT_AS_WORDS.link, keptValue: "link", since: closed, sinceTone: closed === "Closed" ? "muted" : closed ? "ok" : "muted", data: { "data-linked-item": `${item.kind}:${item.id}` } });
 	}
