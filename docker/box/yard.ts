@@ -821,8 +821,9 @@ if (!session || !runDir) {
 
 /** Leaves a request for the runner and waits for Yard's answer. */
 async function ask(request: Record<string, unknown>, waitMs = 60_000, soft = false): Promise<{ ok: boolean; data?: any; code?: string; error?: string }> {
-	const dir = join(runDir, "cli");
-	mkdirSync(dir, { recursive: true });
+	// A member's requests (they carry the box session) go to their own run directory, which no one else can read.
+	const dir = process.env.YARD_CLI_DIR || join(runDir, "cli");
+	mkdirSync(dir, { recursive: true, mode: 0o700 });
 	const id = `${Date.now()}-${randomBytes(6).toString("hex")}`;
 	// Written aside, then renamed: the runner never reads half a request.
 	const tmp = join(dir, `.${id}.tmp`);
