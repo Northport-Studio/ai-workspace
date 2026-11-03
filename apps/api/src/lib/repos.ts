@@ -277,12 +277,11 @@ export class Repos {
 	}
 
 	/**
-	 * GitHub access for a terminal's shell: the token of the person who opened it, when they have connected GitHub,
-	 * else what a turn gets. Only ever handed to a shell its opener uses (`ws/terminal.ts`).
+	 * GitHub access for a terminal's shell: what a turn gets (the installation's read-only token for the mounted
+	 * repositories), never its opener's own. Every process of the workspace runs as one uid and can read a shell's
+	 * environment; pushing goes through Yard with the person's token (`yard git push`, `git.push`).
 	 */
-	async terminalGithub(orgId: string, userId: string, workspaceId: string): Promise<{ token: string } | undefined> {
-		const own = await this.deps.githubUsers.token(userId).catch(() => null);
-		if (own) return { token: own };
+	async terminalGithub(orgId: string, workspaceId: string): Promise<{ token: string } | undefined> {
 		return this.turnGithub(orgId, workspaceId);
 	}
 

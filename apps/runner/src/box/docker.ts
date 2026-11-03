@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { chownSync, mkdirSync } from "node:fs";
 import { safeMkdir, safeWrite } from "../fs/safe.ts";
 import { tmpdir } from "node:os";
@@ -194,6 +194,60 @@ export function buildRunArgs(spec: BoxSpec, image: string, owner?: string, org?:
 	return args;
 }
 
+/**
+ * A git job (`ExecOptions.isolated`): `docker run --rm` of the box's image as the box's user, with the box's files and
+ * network, the runner's own tools read-only at `/opt/yard` (an older image may lack one), and nothing else: no run
+ * directory (sign-ins, sessions), no Docker socket, its own process namespace. A process in the box cannot see it,
+ * so the token in its environment stays out of `/proc` there. Variables are named here and their values handed to the
+ * `docker` process's own environment, so a token is never on a command line either.
+ */
+export function buildJobArgs(spec: BoxSpec, image: string, tools: string, name: string, argv: string[], options: ExecOptions = {}): string[] {
+	const args = [
+		"run",
+		"--rm",
+		"--name",
+		name,
+		"--user",
+		`${spec.uid}:${spec.gid}`,
+		"--cap-drop",
+		"ALL",
+		"--security-opt",
+		"no-new-privileges",
+		"--pids-limit",
+		"256",
+		"--label",
+		`yard.job=${spec.id}`,
+		"--label",
+		`yard.workspace=${spec.workspaceId}`,
+		"-e",
+		`HOME=${boxHome(spec)}`,
+		"-e",
+		`USER=${spec.user}`,
+		"-w",
+		options.cwd ?? spec.workdir,
+		"-v",
+		`${hostJoin(spec, spec.home, USER_HOME_DIR)}:${boxHome(spec)}`,
+		"-v",
+		`${spec.home}:${boxWorkspace(spec)}`,
+		"-v",
+		`${spec.home}:${spec.home}`,
+		"-v",
+		`${hostJoin(spec, spec.runDir, "etc", "passwd")}:/etc/passwd:ro`,
+		"-v",
+		`${hostJoin(spec, spec.runDir, "etc", "group")}:/etc/group:ro`,
+		"-v",
+		`${tools}:/opt/yard:ro`,
+		"--tmpfs",
+		"/tmp:exec,mode=1777",
+		"--network",
+		spec.docker ? spec.docker.network : boxNetwork(spec.workspaceId),
+	];
+	if (options.interactive || options.stdin !== undefined) args.push("-i");
+	for (const key of Object.keys(options.env ?? {})) args.push("-e", key);
+	args.push(image, ...argv);
+	return args;
+}
+
 export function buildExecArgs(spec: BoxSpec, argv: string[], options: ExecOptions = {}): string[] {
 	const args = ["exec"];
 	if (options.interactive || options.stdin !== undefined) args.push("-i");
@@ -370,6 +424,8 @@ export class DockerDriver implements BoxDriver {
 	}
 
 	exec(spec: BoxSpec, argv: string[], options: ExecOptions = {}): ExecHandle {
+		// Windows paths are translated for `docker exec` only; a job there runs in the box as before.
+		if (options.isolated && !isWindowsPath(spec.home)) return this.job(spec, argv, options);
 		const interactive = !!options.interactive;
 		const proc = Bun.spawn(["docker", ...buildExecArgs(spec, argv, options)], {
 			stdout: "pipe",
@@ -388,6 +444,52 @@ export class DockerDriver implements BoxDriver {
 			closeStdin: interactive ? () => void proc.stdin?.end() : undefined,
 			exited: proc.exited,
 			kill: (signal) => proc.kill(signal),
+		};
+	}
+
+	/** A git job (`buildJobArgs`). Killing it removes its container, which a killed `docker run` client would leave running. */
+	private job(spec: BoxSpec, argv: string[], options: ExecOptions): ExecHandle {
+		const name = `yard-job-${randomBytes(6).toString("hex")}`;
+		let proc: ReturnType<typeof Bun.spawn> | null = null;
+		const started = (async () => {
+			this.toolsCopy ??= materializeBoxTools(join(this.dataDir || tmpdir(), "box-tools"));
+			const tools = await this.toolsCopy;
+			proc = Bun.spawn(["docker", ...buildJobArgs(spec, this.image, tools, name, argv, options)], {
+				env: { ...process.env, ...(options.env ?? {}) },
+				stdout: "pipe",
+				stderr: "pipe",
+				stdin: options.stdin !== undefined ? "pipe" : "ignore",
+			});
+			if (options.stdin !== undefined && proc.stdin && typeof proc.stdin !== "number") {
+				proc.stdin.write(options.stdin);
+				void proc.stdin.end();
+			}
+			return proc;
+		})();
+		const stream = (pick: "stdout" | "stderr") =>
+			new ReadableStream<Uint8Array>({
+				async start(controller) {
+					try {
+						const reader = ((await started)[pick] as ReadableStream<Uint8Array>).getReader();
+						for (;;) {
+							const { done, value } = await reader.read();
+							if (done) break;
+							controller.enqueue(value);
+						}
+					} catch {
+						// The job could not start: `exited` says so.
+					}
+					controller.close();
+				},
+			});
+		return {
+			stdout: stream("stdout"),
+			stderr: stream("stderr"),
+			exited: started.then((p) => p.exited).catch(() => 127),
+			kill: (signal) => {
+				(proc as { kill(signal?: number): void } | null)?.kill(signal);
+				void this.exec0(["docker", "rm", "-f", name]);
+			},
 		};
 	}
 

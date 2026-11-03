@@ -23,6 +23,8 @@ export interface TerminalRecord {
 	 * runner (`agent-<chatId>`), which `pty.open` only ever attaches to. The chat ends it, not the terminal panel.
 	 */
 	agent?: { chatId: string; ptyId: string };
+	/** Its opener was told, on the first attach, that the shell's GitHub token can only read (`ws/terminal.ts`). */
+	told?: boolean;
 }
 
 /** The id the runner gives a sign-in's CLI among its terminals. `pty.open` only ever attaches to it. */

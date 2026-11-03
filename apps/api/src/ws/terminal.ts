@@ -179,9 +179,16 @@ export function terminalRoute(deps: AppDeps): WsRoute<TerminalData> {
 			if (!set) sockets.set(data.terminalId, (set = new Set()));
 			set.add({ socket: ws, userId: data.userId });
 			try {
-				// `git` and `gh` in the shell reach GitHub as the person who opened the terminal (a shell that is
-				// already running keeps what it started with). Someone watching never causes a token to be minted.
-				const github = data.appInstanceId || data.viewOnly || data.login || data.agent ? undefined : await deps.repos.terminalGithub(data.orgId, data.openedBy, data.workspaceId).catch(() => undefined);
+				// `git` and `gh` in the shell read the mounted repositories with the installation's token, never the
+				// opener's own: every process of the workspace shares one uid and could read it. Pushing goes through Yard
+				// (`yard git push`). A shell that is already running keeps what it started with; a watcher mints nothing.
+				const shell = !(data.appInstanceId || data.viewOnly || data.login || data.agent);
+				const github = shell ? await deps.repos.terminalGithub(data.orgId, data.workspaceId).catch(() => undefined) : undefined;
+				const record = deps.terminals.get(data.terminalId);
+				if (shell && record && !record.told) {
+					record.told = true;
+					ws.send(JSON.stringify({ type: "system", message: "GitHub in this shell can only read. Push with yard git push, or from Yard; open pull requests from Yard." }));
+				}
 				if (data.viewOnly) ws.send(JSON.stringify({ type: "system", message: data.agent ? "You are watching this agent's terminal. Only the chat's owner can type in it." : "You are watching this terminal. Only the person who opened it can type in it." }));
 				const stream = data.login
 					? // The runner attaches to the sign-in's CLI by this id and never starts a shell for it.

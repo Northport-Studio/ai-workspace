@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
 import { effectiveLimits } from "@yard/shared";
-import { BOX_LAYOUT, BOX_PIDS_LIMIT, boxShape, buildExecArgs, buildRunArgs, dataDirNotOnHost, DockerDriver, hostPathMismatch, isWindowsPath, toBoxPath, boxBridge } from "./docker.ts";
+import { BOX_LAYOUT, BOX_PIDS_LIMIT, boxShape, buildExecArgs, buildJobArgs, buildRunArgs, dataDirNotOnHost, DockerDriver, hostPathMismatch, isWindowsPath, toBoxPath, boxBridge } from "./docker.ts";
 import { buildSidecarArgs, DockerSidecars, hasSysbox, sidecarName, sidecarPaths, workspaceNetwork } from "./docker-sidecar.ts";
 import { BoxManager, limitsEnv, lxcfsAvailable } from "./manager.ts";
 import { BOX_TOOLS_MARKER, boxContextHash } from "./context.ts";
@@ -406,6 +406,32 @@ describe("docker exec arguments", () => {
 	test("cwd, env and stdin are passed explicitly", () => {
 		const args = buildExecArgs(spec, ["git", "status"], { cwd: "/var/lib/yard/home/yws-1/canvas", env: { A: "1" }, stdin: "x" });
 		expect(args).toEqual(["exec", "-i", "-w", "/var/lib/yard/home/yws-1/canvas", "-e", "A=1", "yard-ws-ws_1", "git", "status"]);
+	});
+});
+
+describe("git job arguments", () => {
+	const TOKEN = "ghs_secret_value";
+	const args = buildJobArgs(spec, "yard-box:latest", "/var/lib/yard/box-tools", "yard-job-abc", ["python3", "/opt/yard/yard-git-auth.py", "git", "fetch"], { cwd: "/var/lib/yard/home/yws-1/menu/atlas", env: { YARD_GIT_TOKEN: TOKEN, GIT_ASKPASS: "/opt/yard/askpass.sh" } });
+	const line = args.join(" ");
+
+	test("a container of its own, removed when done, as the box's user with every restriction", () => {
+		expect(args.slice(0, 4)).toEqual(["run", "--rm", "--name", "yard-job-abc"]);
+		expect(line).toContain("--user 62000:61000");
+		expect(line).toContain("--cap-drop ALL");
+		expect(line).toContain("--security-opt no-new-privileges");
+		expect(line).toContain("--network yard-box-ws_1");
+		expect(line).toContain("-w /var/lib/yard/home/yws-1/menu/atlas");
+		expect(line).not.toMatch(/--pid[ =]/);
+		expect(line).not.toContain("--privileged");
+	});
+
+	test("the token is named, never on the command line, and the run directory is not mounted", () => {
+		expect(line).not.toContain(TOKEN);
+		expect(args).toContain("YARD_GIT_TOKEN");
+		expect(line).not.toContain(":/run/yard");
+		expect(line).not.toContain("docker.sock");
+		expect(line).toContain("-v /var/lib/yard/box-tools:/opt/yard:ro");
+		expect(args.slice(-5)).toEqual(["yard-box:latest", "python3", "/opt/yard/yard-git-auth.py", "git", "fetch"]);
 	});
 });
 

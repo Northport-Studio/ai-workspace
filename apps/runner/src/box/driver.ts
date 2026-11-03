@@ -46,6 +46,12 @@ export interface ExecOptions {
 	stdin?: string;
 	/** Keep stdin open for interactive use. */
 	interactive?: boolean;
+	/**
+	 * Run in a container of its own (a git job), not in the box: the box's user, files and network, but its own process
+	 * namespace and no run directory, so nothing in the box can read the command's environment (a token) from `/proc`.
+	 * The process driver has no namespaces and runs it in place.
+	 */
+	isolated?: boolean;
 }
 
 export interface ExecHandle {

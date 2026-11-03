@@ -5,7 +5,7 @@
  */
 import { z } from "zod";
 import { defineMethod, RunnerCapabilities } from "./link.ts";
-import { BoxCliOp, BoxCliResult } from "./box-cli.ts";
+import { BoxCliOp, BoxCliProof, BoxCliResult } from "./box-cli.ts";
 import { ProjectProgress } from "../contract/agent.ts";
 import { ContextManifestEntry } from "../contract/context.ts";
 import { FlowRunResult, FlowStep, InsightResult, InsightSslMode, StepResult } from "../contract/monitors.ts";
@@ -951,7 +951,11 @@ export const apiMethods = {
 	 * filled in by the runner from the box it found the request in, never read from the request; `session` is the box
 	 * session the API handed to that turn or terminal. The API answers for that person only, in that workspace only.
 	 */
-	"box.call": defineMethod(z.object({ workspaceId: z.string(), container: z.string().nullable(), session: z.string().max(2048), request: BoxCliOp }), BoxCliResult),
+	/** `proof` (with the digest of the request's JSON as the box wrote it) stands in for `session`: see `BoxCliProof`. */
+	"box.call": defineMethod(
+		z.object({ workspaceId: z.string(), container: z.string().nullable(), session: z.string().max(2048).optional(), proof: BoxCliProof.extend({ digest: z.string().regex(/^[0-9a-f]{64}$/) }).optional(), request: BoxCliOp }),
+		BoxCliResult,
+	),
 	"agent.credentials": defineMethod(
 		z
 			.object({

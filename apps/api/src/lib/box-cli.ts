@@ -96,11 +96,19 @@ export class BoxCli {
 		return claims;
 	}
 
-	private async run(runnerId: string, params: { workspaceId: string; container: string | null; session: string; request: BoxCliOp }): Promise<unknown> {
-		const { db, boxSessions, containers } = this.deps;
+	private async run(runnerId: string, params: { workspaceId: string; container: string | null; session?: string; proof?: { claims: string; nonce: string; mac: string; digest: string }; request: BoxCliOp }): Promise<unknown> {
+		const { db, boxSessions, containers, terminals } = this.deps;
 		const notHere = () => new RequestError(404, "not_found", "Yard does not know this box's session. Run the command in a Yard terminal or agent turn.");
-		const claims = boxSessions.verify(params.session) ?? (await this.stillRunning(params.session, params.workspaceId));
+		// A `yard` of now writes a proof, never the session itself (`BoxCliProof`); an older one the session.
+		const session = params.proof ? boxSessions.fromProof(params.proof) : (params.session ?? null);
+		if (!session) throw notHere();
+		const claims = boxSessions.verify(session) ?? (await this.stillRunning(session, params.workspaceId));
 		if (!claims || claims.workspaceId !== params.workspaceId) throw notHere();
+		// A terminal's session lives as long as its terminal: once that ends, a copy read off the box is no use.
+		if (claims.kind === "terminal") {
+			const open = terminals.get(claims.ref);
+			if (!open || open.userId !== claims.userId || open.workspaceId !== claims.workspaceId) throw new RequestError(401, "session_expired", "This terminal has ended, and its Yard session with it. Open a new terminal.");
+		}
 		// A session from a project's box works only there; one from the workspace's box only in the workspace's box.
 		if ((claims.container ?? null) !== (params.container ?? null)) throw notHere();
 		const access = await workspaceAccess(db, claims.userId, params.workspaceId);
@@ -676,6 +684,16 @@ export class BoxCli {
 				});
 				await this.deps.limiter.record(`box-feedback:${claims.ref}`);
 				return { id: row.id };
+			}
+			case "git.push": {
+				// A person pushes, after looking at the change; a turn's session is the agent's (decision 24).
+				if (claims.kind !== "terminal") throw new RequestError(403, "push_needs_person", "An agent's turn cannot push: a person pushes from Yard, or with yard git push in their own terminal, after reviewing the change.");
+				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot push.");
+				const row = await projectOf(request.project);
+				const [me] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, claims.userId));
+				if (!me) throw notHere();
+				const pushed = await containers.toDto(await containers.push(row, me));
+				return { project: pushed.slug, repos: pushed.repos.filter((r) => r.mode === "worktree" && !r.worktreeRemoved).map((r) => ({ repo: r.slug, branch: r.branch })) };
 			}
 			case "worktrees.fetch": {
 				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot fetch into a worktree.");

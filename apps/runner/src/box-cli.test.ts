@@ -29,7 +29,12 @@ let atlasId: string;
 const releases: (() => void)[] = [];
 
 const sessions = () => stack.api.deps.boxSessions;
-const session = (userId: string, workspaceId: string, container: string | null, ttlMs = 60_000) => sessions().issue({ userId, workspaceId, container, kind: "terminal", ref: "trm_test", ttlMs });
+/** A terminal's session, with the terminal it names open: a terminal's session holds only while its terminal does. */
+const session = (userId: string, workspaceId: string, container: string | null, ttlMs = 60_000) => {
+	const ref = `trm_${userId}_${workspaceId}_${container ?? "ws"}`;
+	stack.api.deps.terminals.add({ id: ref, workspaceId, container, runnerId: runner.runnerId, title: "test", userId, shared: false });
+	return sessions().issue({ userId, workspaceId, container, kind: "terminal", ref, ttlMs });
+};
 /** A box's spec, with the relay answering it, as while a terminal with a box session is open there. */
 function boxOf(workspaceId: string, container: string | null): BoxSpec {
 	const spec = runner.test.runner.boxes.spec(runner.test.runner.account(workspaceId), container);
@@ -96,7 +101,7 @@ describe("the yard command in a box", () => {
 		expect((await container(project.id)).repos).toEqual([expect.objectContaining({ slug: "atlas", mode: "worktree" })]);
 		expect(await ask(box, { session: mine, request: { op: "worktrees.list" } })).toMatchObject({ ok: true, data: { project: project.slug, worktrees: [{ repo: "atlas", mode: "worktree" }] } });
 
-		// `yard worktree fetch`: Yard fetches with the person's GitHub, so the box needs no token to see what is new on main.
+		// `yard worktree fetch`: Yard fetches (with the installation's token, never the person's), so the box needs none.
 		const before = await git(join(home, project.slug, "atlas"), "rev-parse", "origin/main");
 		const seed = mkdtempSync(join(tmpdir(), "yard-box-fetch-"));
 		await git(seed, "clone", "-q", await gh.git("northport/atlas", "rev-parse", "--absolute-git-dir"), "atlas");
@@ -127,6 +132,52 @@ describe("the yard command in a box", () => {
 		expect(await git(join(home, project.slug, "atlas"), "branch", "--show-current")).toBe(`ctr/${project.slug}`);
 		expect(await ask(box, { session: mine, request: { op: "worktrees.list" } })).toMatchObject({ ok: true, data: { worktrees: [{ repo: "atlas", mode: "worktree" }] } });
 	}, 90_000);
+
+	test("yard git push: Yard pushes with the person's GitHub from their own terminal; a viewer and an agent's turn are refused", async () => {
+		const box = boxOf(wsA, project.slug);
+		const tree = join(runner.test.runner.account(wsA).home, project.slug, "atlas");
+		writeFileSync(join(tree, "PUSHED.md"), "pushed from a terminal\n");
+		await git(tree, "add", "-A");
+		await git(tree, "-c", "user.name=Alex", "-c", "user.email=alex@northport.dev", "commit", "-q", "-m", "Push me");
+		const head = await git(tree, "rev-parse", "HEAD");
+		const pushed = await ask(box, { session: session(alex.id, wsA, project.slug), request: { op: "git.push" } }, 60_000);
+		expect(pushed).toMatchObject({ ok: true, data: { project: project.slug, repos: [{ repo: "atlas", branch: `ctr/${project.slug}` }] } });
+		expect(await gh.git("northport/atlas", "rev-parse", `ctr/${project.slug}`)).toBe(head);
+		// Hannah may only view the workspace.
+		expect(await ask(box, { session: session(hannah.id, wsA, project.slug), request: { op: "git.push" } })).toMatchObject({ ok: false, code: "forbidden" });
+		// An agent's turn never pushes, even for someone who could (decision 24).
+		const turn = sessions().issue({ userId: alex.id, workspaceId: wsA, container: project.slug, kind: "turn", ref: "turn_push", ttlMs: 60_000 });
+		expect(await ask(box, { session: turn, request: { op: "git.push" } })).toMatchObject({ ok: false, code: "push_needs_person" });
+	}, 90_000);
+
+	test("a terminal's session is refused once its terminal has ended", async () => {
+		const box = boxOf(wsA, project.slug);
+		const mine = session(alex.id, wsA, project.slug);
+		expect(await ask(box, { session: mine, request: { op: "whoami" } })).toMatchObject({ ok: true });
+		stack.api.deps.terminals.remove(`trm_${alex.id}_${wsA}_${project.slug}`);
+		expect(await ask(box, { session: mine, request: { op: "whoami" } })).toMatchObject({ ok: false, code: "session_expired" });
+	});
+
+	test("the real command writes a proof of its session, never the session, and a proof is good once", async () => {
+		const runDir = mkdtempSync(join(tmpdir(), "yard-proof-"));
+		const mine = session(alex.id, wsA, project.slug);
+		const [claims, signature] = mine.split(".");
+		// A run directory no relay answers: the request file stays there to be read.
+		const proc = Bun.spawn(["bun", join(import.meta.dir, "..", "..", "..", "docker", "box", "yard.ts"), "whoami", "--json"], { env: { ...process.env, YARD_BOX_SESSION: mine, YARD_RUN_DIR: runDir }, stdout: "pipe" });
+		const written = () => (existsSync(join(runDir, "cli")) ? readdirSync(join(runDir, "cli")).filter((n) => n.endsWith(".json") && !n.startsWith(".")) : []);
+		await until(() => written().length > 0, 15_000, "the request file");
+		const raw = readFileSync(join(runDir, "cli", written()[0]!), "utf8");
+		proc.kill();
+		expect(raw).not.toContain(signature!);
+		expect(JSON.parse(raw)).toMatchObject({ proof: { claims }, request: { op: "whoami" } });
+		expect(JSON.parse(raw).session).toBeUndefined();
+		// Answered for Alex once; the same file again (read off the box and replayed) is not.
+		const box = boxOf(wsA, project.slug);
+		expect(await ask(box, raw)).toMatchObject({ ok: true, data: { user: "Alex K" } });
+		expect(await ask(box, raw)).toMatchObject({ ok: false, code: "not_found" });
+		// Nor is the proof with another request.
+		expect(await ask(box, { ...JSON.parse(raw), request: { op: "projects.list" } })).toMatchObject({ ok: false, code: "not_found" });
+	}, 30_000);
 
 	test("the real command, run with the session and run directory a terminal gets", async () => {
 		const box = boxOf(wsA, project.slug);

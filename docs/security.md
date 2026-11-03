@@ -91,15 +91,19 @@ integration keys or app and monitor secrets.
 - Never returned by the API after they are saved (bucket secret keys and
   tokens are write-only).
 - GitHub tokens reach a runner for one git command, through that command's
-  environment. Agent credentials reach a runner for one turn and are removed
+  environment. On a Docker runner that command runs as a job of its own (the
+  box's user, files and network, its own process namespace, no run
+  directory), so nothing in the box can read the token from `/proc`. Agent credentials reach a runner for one turn and are removed
   after it. Neither is written to the workspace.
 - An agent turn gets an installation token that can only read the
   repositories mounted in the workspace (`contents: read`), or none; never a
   person's own token, since what a turn reads can steer it (decision 24).
-  A terminal's shell gets the token of the person who opened it, else the
-  same read-only one, and only that person types in it or causes it to be
-  minted: other editors may watch a shared terminal, view-only. The token is
-  in that process's environment only (`YARD_GIT_TOKEN` answered by
+  A terminal's shell gets the same read-only token, never its opener's own
+  (decision 26): every process of the workspace shares one uid and could
+  read it. Pushing from a terminal is `yard git push`, which Yard does with
+  the person's token; a turn's session cannot push. Only the opener types in
+  a terminal or causes a token to be minted: other editors may watch a shared
+  terminal, view-only. The token is in that process's environment only (`YARD_GIT_TOKEN` answered by
   `GIT_ASKPASS`; a shell also gets `GH_TOKEN` and `GITHUB_TOKEN`, an agent
   turn does not and its `gh` config directory is empty), never in a file or
   in git's config, scrubbed from the runner's log and from what the turn
@@ -137,15 +141,20 @@ integration keys or app and monitor secrets.
   Connecting a GitHub account is bound to the browser that started it by a
   ten-minute `HttpOnly` cookie holding a hash of the OAuth state.
 - Box sessions, for the `yard` command inside a box, are put in an agent
-  turn's or a terminal's environment, never in a file. Each one is signed,
-  expires (6 h for a turn, 12 h for a terminal) and names one person, one
-  workspace and one project. The API accepts one only as `box.call` from the
-  runner hosting that workspace, for that workspace and project, and re-checks
-  the person's access on every call. Only a fixed list of operations exists
-  (`packages/shared/src/protocol/box-cli.ts`). Read off a box, a session is no
-  use anywhere else. Inside the workspace it is as visible as a running
-  turn's credentials (see "One uid per workspace" below). A terminal's
-  session acts as the person who opened it; nobody else gets one for it.
+  turn's or a terminal's environment, never in a file: a request file in
+  `/run/yard/cli` carries a proof instead (the session's public half, a
+  nonce, and an HMAC keyed with its signature over the nonce and the
+  request's digest), which the API takes once, within ten minutes. Each
+  session is signed, expires (6 h for a turn, 12 h for a terminal) and names
+  one person, one workspace and one project; a terminal's holds only while
+  its terminal is open. The API accepts one only as `box.call` from the
+  runner hosting that workspace, for that workspace and project, and
+  re-checks the person's access on every call. Only a fixed list of
+  operations exists (`packages/shared/src/protocol/box-cli.ts`). Read off a
+  box, a session is no use anywhere else. Inside the workspace a running
+  turn's or terminal's environment is still readable by the workspace's uid
+  (see "One uid per workspace" below). A terminal's session acts as the
+  person who opened it; nobody else gets one for it.
 - Integration keys (Mistral, …) are called from a runner holding the vault,
   never from the API. A person's key serves only them; an organization's
   serves only its members, and only when the request names that organization.
@@ -337,10 +346,16 @@ shares, status pages and the feedback form still refuse every frame.
 ## Known limits
 
 - **One uid per workspace.** Everyone with edit access to a workspace can
-  open a terminal in any of its containers, and so can read another
-  member's agent credentials while that member's turn is running there
-  (they sit in the box's run directory for the length of the turn). Share
-  edit access to a workspace only with people you would share that with.
+  open a terminal in any of its containers, and every process there (a
+  member's shell, an agent's turn, an agent steered by what it read) runs as
+  the workspace's one uid. While another member's turn or terminal runs in
+  the same box, such a process can read its agent sign-in (in the box's run
+  directory for the length of the turn), agent API keys and box session
+  (from `/proc/<pid>/environ`). No person's own GitHub token is in a box any
+  more (decision 26), and git commands with a token run as jobs of their own.
+  One uid per member inside the box closes the rest; it is a follow-up
+  ("One uid per member inside boxes"). Until then, share edit access to a
+  workspace only with people you would share agent sign-ins with.
 - **Restricted tabs are not a boundary inside the box.** An editor's shell
   (and an agent's turn) runs as the workspace's one uid and can read every
   `sheets/<id>/` folder; a symlink planted in the workspace can also lead the

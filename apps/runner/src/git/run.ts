@@ -151,7 +151,8 @@ export class Git {
 
 	async run(spec: BoxSpec, cwd: string, args: string[], options: GitOptions = {}): Promise<RunResult> {
 		const { argv, env } = this.command(args, options);
-		const result = await runInBox(this.driver, spec, argv, { cwd, env, stdin: options.stdin, timeoutMs: options.timeoutMs ?? 120_000, maxBytes: options.maxBytes });
+		// With a token, git runs as a job of its own (`isolated`): nothing in the box can read the token from `/proc`.
+		const result = await runInBox(this.driver, spec, argv, { cwd, env, stdin: options.stdin, timeoutMs: options.timeoutMs ?? 120_000, maxBytes: options.maxBytes, isolated: !!options.auth });
 		const refused = options.auth ? authRefusal(result) : null;
 		if (refused) throw refused;
 		if (result.code !== 0 && !options.allowFail) throw new GitError(args, result);
@@ -161,6 +162,6 @@ export class Git {
 	/** Like `run`, with the output as a stream (a binary archive), for the caller to read and wait on. */
 	stream(spec: BoxSpec, cwd: string, args: string[], options: Omit<GitOptions, "stdin" | "maxBytes" | "allowFail"> = {}): ExecHandle {
 		const { argv, env } = this.command(args, options);
-		return this.driver.exec(spec, argv, { cwd, env });
+		return this.driver.exec(spec, argv, { cwd, env, isolated: !!options.auth });
 	}
 }

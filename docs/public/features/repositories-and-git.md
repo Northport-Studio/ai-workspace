@@ -5,7 +5,7 @@ description: Connect GitHub repositories to your organization, add them to a wor
 section: How-to
 group: Run a project
 order: 5
-updated: 2026-11-02
+updated: 2026-11-03
 covers:
   - apps/web/src/lib/repos/**
   - apps/web/src/lib/canvas/repo-menu.svelte.ts
@@ -366,9 +366,13 @@ which can only read the repositories in the workspace: agents never get your
 own GitHub connection, so they cannot push, and they have no `gh` access to
 manage pull requests. Pushes happen from Yard, as you, to the repository's
 own address on GitHub; a push from a checkout whose git settings point
-elsewhere (`insteadOf`, a push URL, a proxy) is refused. In a terminal you
-opened, your connection works, `gh` (for example `gh pr view`) too. The token
-is only in that process's environment, never in a file.
+elsewhere (`insteadOf`, a push URL, a proxy) is refused, and fetches go to the
+repository's own address too, whatever `origin` says. A terminal gets the same
+read-only access as an agent, never your own connection: `git fetch` and
+`gh pr view` work, and `yard git push` pushes the project's branches as you,
+through Yard. The token is only in that process's environment, never in a
+file. What an agent asks Yard to do on GitHub (fetch, add a checkout, create a
+project or a goal's branch) uses the GitHub App, never your connection.
 
 A project's Changes tab also lets you change which repositories it has. A
 read-only checkout has **Make writable**, which puts it on the project's

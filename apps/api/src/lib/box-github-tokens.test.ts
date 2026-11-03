@@ -45,6 +45,7 @@ let repoId: string;
 let cli: BoxCli;
 
 function call(container: string | null, request: Record<string, unknown>): Promise<unknown> {
+	t.deps.terminals.add({ id: "term-1", workspaceId: wsId, container, runnerId, title: "test", userId: alex.id, shared: false });
 	const session = t.deps.boxSessions.issue({ userId: alex.id, workspaceId: wsId, container, kind: "terminal", ref: "term-1", ttlMs: 60_000 });
 	// biome-ignore lint/suspicious/noExplicitAny: the private dispatcher, as `box.call` runs it
 	return (cli as any).run(runnerId, { workspaceId: wsId, container, session, request: BoxCliOp.parse(request) });

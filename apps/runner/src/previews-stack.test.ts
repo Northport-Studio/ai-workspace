@@ -144,6 +144,8 @@ describe("private previews of a project's box", () => {
 		const spec = r.boxes.spec(r.account(ws), project.slug);
 		releaseCli = r.boxCli.hold(spec);
 		mkdirSync(join(spec.runDir, "cli"), { recursive: true });
+		// A terminal's session holds only while the terminal it names is open.
+		stack.api.deps.terminals.add({ id: "trm_test", workspaceId: ws, container: project.slug, runnerId: "", title: "test", userId: alex.id, shared: false });
 		const session = stack.api.deps.boxSessions.issue({ userId: alex.id, workspaceId: ws, container: project.slug, kind: "terminal", ref: "trm_test", ttlMs: 60_000 });
 		writeFileSync(join(spec.runDir, "cli", "p1.json"), JSON.stringify({ session, request: { op: "previews.list" } }));
 		const result = join(spec.runDir, "cli", "p1.result.json");
