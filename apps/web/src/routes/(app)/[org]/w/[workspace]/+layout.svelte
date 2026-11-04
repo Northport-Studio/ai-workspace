@@ -27,6 +27,8 @@
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { closeSettings, openSettings, parseSettingsTab, PROJECT_PARAM, SETTINGS_PARAM } from "#lib/settings/tabs.ts";
+	import { setupView } from "#lib/workspace/setup-state.ts";
+	import WorkspaceSetupState from "#lib/workspace/WorkspaceSetupState.svelte";
 	import { contextDefaults, projectChatReads } from "#lib/format/default-context.ts";
 	import { preferences } from "#lib/state/preferences.svelte.ts";
 	import { provideSession, WorkspaceSession, type WorkspaceDto } from "#lib/state/workspace.svelte.ts";
@@ -136,6 +138,20 @@
 	const layout = $derived(session?.layout ?? null);
 	// While the workspace is being set up there is nothing to list or chat with: the setup message stands alone.
 	const settingUp = $derived(workspace?.status === "provisioning");
+	// The clock the setup screen reads to say it takes longer than usual: ticks only while there is one.
+	let setupNow = $state(Date.now());
+	$effect(() => {
+		if (!settingUp) return;
+		setupNow = Date.now();
+		const timer = setInterval(() => (setupNow = Date.now()), 15_000);
+		return () => clearInterval(timer);
+	});
+	const setup = $derived(
+		workspace && session
+			? setupView({ status: workspace.status, error: workspace.error, updatedAt: workspace.updatedAt, runnerName: workspace.runner?.name ?? null, runnerOnline: session.runnerOnline, isOwner: session.isOwner }, setupNow)
+			: null,
+	);
+	let confirmReset = $state(false);
 	const viewBase = $derived(`/${orgSlug}/w/${slug}`);
 	const containerSlug = $derived(page.params.container);
 	// The place on screen. The Monitors view and everything under it (a flow's editor, a run, an insight board) is one place.
@@ -604,22 +620,8 @@
 					{/if}
 					<div class={["relative flex min-h-0 min-w-0 flex-1", chatDocked && !chatFloats ? "flex-row" : "flex-col"]} style={chatCover ? `--chat-cover:${chatCover}px` : undefined} bind:this={workEl} bind:clientWidth={frameWidth} bind:clientHeight={frameHeight} data-content-frame>
 						<div class={["relative min-h-0 min-w-0 flex-1 flex-col overflow-hidden", session.chatPin?.fill && !embedded ? "hidden" : "flex"]} data-content>
-							{#if workspace.status === "provisioning"}
-								<div class="grid h-full place-items-center p-6">
-									<div class="flex max-w-[400px] flex-col items-center gap-3 text-center" data-workspace-state="provisioning">
-										<Spinner size={20} />
-										<p class="m-0 text-body text-fg">Setting up the workspace on <span class="font-mono text-small">{workspace.runner?.name ?? "its runner"}</span></p>
-										<p class="m-0 text-body text-fg-muted">The workspace opens as soon as it is ready.</p>
-									</div>
-								</div>
-							{:else if workspace.status === "error"}
-								<div class="grid h-full place-items-center p-6">
-									<div class="flex max-w-[440px] flex-col items-center gap-3 text-center" data-workspace-state="error">
-										<h1 class="m-0 text-h3 font-bold">This workspace could not be set up</h1>
-										<p class="m-0 break-words text-body text-fg-muted">{workspace.error ?? "The runner reported a failure while creating it."}</p>
-										{#if session.isOwner}<Button variant="primary" loading={session.retrying} onclick={() => session!.retry()}>Retry setup</Button>{/if}
-									</div>
-								</div>
+							{#if setup}
+								<WorkspaceSetupState view={setup} retrying={session.retrying} resetting={session.resetting} onretry={() => session!.retry()} onreset={() => (confirmReset = true)} onsettings={() => void openSettings("general")} />
 							{:else}
 								{@render children()}
 							{/if}
@@ -672,6 +674,19 @@
 				</svelte:boundary>
 			{/if}
 			<ContainerDialogs {session} />
+			{#if confirmReset}
+				<ConfirmDialog
+					title="Reset workspace files?"
+					body={`${workspace?.runner?.name ?? "The runner"} moves what is left of this workspace's files to its trash (kept for a day) and starts them again empty. Its repositories, projects, canvas and settings are kept: repositories are cloned again and projects set up again.`}
+					confirmLabel="Reset files"
+					tone="danger"
+					busy={session?.resetting ?? false}
+					onconfirm={async () => {
+						if (await session!.resetFiles()) confirmReset = false;
+					}}
+					oncancel={() => (confirmReset = false)}
+				/>
+			{/if}
 			{#if confirmDelete?.current}
 				{@const ask = confirmDelete.current}
 				<ConfirmDialog title={ask.title} body={ask.body} confirmLabel={ask.confirmLabel} tone="danger" busy={ask.busy} onconfirm={ask.confirm} oncancel={ask.cancel} />

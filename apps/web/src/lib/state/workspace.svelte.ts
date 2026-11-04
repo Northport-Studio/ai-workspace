@@ -960,7 +960,29 @@ export class WorkspaceSession {
 		this.#apply(ws);
 	}
 
-	/** Tries provisioning again after it failed. */
+	/** "Reset workspace files" is being asked for. */
+	resetting = $state(false);
+
+	/**
+	 * Starts the workspace's files again on its runner (owners, a failed or stuck workspace): the old files go to the
+	 * runner's trash, repositories are cloned again and projects' boxes made again. True when it went through.
+	 */
+	async resetFiles(): Promise<boolean> {
+		if (!this.workspace) return false;
+		this.resetting = true;
+		try {
+			this.#apply(await unwrap(api.POST("/v1/workspaces/{ws}/reset-files", { params: { path: { ws: this.workspace.id } } })));
+			this.toast("The workspace's files were started again. Repositories are being cloned.");
+			return true;
+		} catch (err) {
+			this.toast(errorText(err), "error");
+			return false;
+		} finally {
+			this.resetting = false;
+		}
+	}
+
+	/** Tries provisioning again after it failed, or when setup takes longer than usual. */
 	async retry(): Promise<void> {
 		if (!this.workspace) return;
 		this.retrying = true;

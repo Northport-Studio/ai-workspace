@@ -330,6 +330,12 @@ export const runnerMethods = {
 	"workspace.unarchive": defineMethod(z.object({ workspaceId: z.string(), orgId: z.string() }), z.object({ restored: z.boolean() })),
 	/** Brings back a workspace whose home vanished while it stayed mapped: the runner's newest archived copy, else an empty home. `backupExpected`: a bucket copy exists, so a recreated home uploads nothing until `workspace.restore` refilled it. */
 	"workspace.recover": defineMethod(z.object({ workspaceId: z.string(), orgId: z.string(), backupExpected: z.boolean() }), z.object({ source: z.enum(["present", "archive", "empty"]) })),
+	/**
+	 * Starts a workspace's files again: whatever is left of its home moves to `<dataDir>/trash` (never deleted), and an
+	 * empty home is provisioned for the same account. `trashed`: where the old home went, null when there was none.
+	 * The API then syncs its repositories and remakes its projects. Since 0.51.0.
+	 */
+	"workspace.resetFiles": defineMethod(z.object({ workspaceId: z.string(), orgId: z.string() }), z.object({ trashed: z.string().nullable() })),
 	/** Every workspace that has a home on this runner, so the API can tell it which ones have since moved away. */
 	"workspace.list": defineMethod(Empty, z.object({ workspaceIds: z.array(z.string()) })),
 	"workspace.status": defineMethod(z.object({ workspaceId: z.string() }), z.object({ provisioned: z.boolean(), account: WorkspaceAccount.nullable(), homeMissing: z.boolean().default(false) })),

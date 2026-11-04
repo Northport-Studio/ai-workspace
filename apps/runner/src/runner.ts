@@ -1,6 +1,6 @@
 import { isGitBranchName, isValidContainerSlug, SCREENSHOTS_DIR } from "@yard/shared";
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
-import { dirname, join, posix } from "node:path";
+import { dirname, join, posix, resolve } from "node:path";
 import type { AgentEvent, AgentLoginEvent, TestRun } from "@yard/shared/contract";
 import type { AgentTerminalParams, ConflictActor, ConflictRecord, GitAuthor, LinkPreviousExit, LoadPolicy, RootRef, SealTarget, WorkspaceAccount } from "@yard/shared/protocol";
 import { blockMetadata } from "./box/metadata-block.ts";
@@ -484,7 +484,19 @@ export class Runner {
 			void this.accounts.upgradeWorkspace(workspaceId).catch((err) => log.warn("workspace_upgrade_failed", { workspaceId, error: String(err) }));
 			if (workspaceId === "ws_agentlogin") continue;
 			const account = this.accounts.lookup(workspaceId);
-			if (account && !existsSync(account.home)) log.error("workspace_home_missing", { workspaceId, home: account.home, note: "the account is mapped but its files are gone; check <dataDir>/archive and <dataDir>/trash before re-provisioning" });
+			if (account && !existsSync(account.home)) {
+				// A home under another folder than the configured one: the home root changed (a new `yard runner up` answer),
+				// and the files may well still be in the old one.
+				const movedFrom = resolve(dirname(account.home)) !== resolve(config.homeRoot) ? dirname(account.home) : null;
+				log.error("workspace_home_missing", {
+					workspaceId,
+					home: account.home,
+					...(movedFrom ? { oldHomeRoot: movedFrom, homeRoot: config.homeRoot } : {}),
+					note: movedFrom
+						? `the account is mapped to a home under ${movedFrom}, but this runner's home root is now ${config.homeRoot}; set it back (yard runner config) or move the files, before resetting the workspace's files in the app`
+						: "the account is mapped but its files are gone; check <dataDir>/archive and <dataDir>/trash, or reset the workspace's files from its setup page in the app",
+				});
+			}
 		}
 		// No workspace mapped, but workspace files on the machine: this data directory was reset, copied or swapped.
 		if (!this.accounts.workspaceIds().some((id) => id !== "ws_agentlogin")) {
@@ -1156,6 +1168,26 @@ export class Runner {
 			if (p.backupExpected) this.recovery.update((s) => void (s.held[p.workspaceId] = new Date().toISOString()));
 			log.warn("workspace_home_recreated", { workspaceId: p.workspaceId, held: p.backupExpected });
 			return { source: "empty" as const };
+		});
+		r.method("workspace.resetFiles", async (p) => {
+			// Looked at before the account is ensured, which makes a home of its own.
+			const mapped = this.accounts.lookup(p.workspaceId);
+			const hadHome = !!mapped && existsSync(mapped.home);
+			const account = mapped ?? (await this.accounts.ensureWorkspace({ workspaceId: p.workspaceId, orgId: p.orgId }));
+			this.sync.forget(p.workspaceId);
+			await this.docs.closeWorkspace(p.workspaceId);
+			await this.removeBoxes(p.workspaceId);
+			// Never deleted: what was left moves to the trash, which housekeeping empties after its grace period.
+			let trashed: string | null = null;
+			if (hadHome && existsSync(account.home)) {
+				trashed = join(paths(this.config).trash, `${account.user}-reset-${Date.now()}`);
+				renameSync(account.home, trashed);
+			}
+			// An empty home for the same account: provisioning lets an existing home through, and fills it.
+			mkdirSync(account.home, { recursive: true });
+			await provisionWorkspace({ accounts: this.accounts, boxes: this.boxes, gitOps: this.gitOps, owner: (a) => this.owner(a) }, { workspaceId: p.workspaceId, orgId: p.orgId });
+			log.warn("workspace_files_reset", { workspaceId: p.workspaceId, trashed });
+			return { trashed };
 		});
 		r.method("workspace.archive", async (p) => {
 			const account = this.account(p.workspaceId);
