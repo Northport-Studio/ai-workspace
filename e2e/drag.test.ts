@@ -247,6 +247,9 @@ describe("resources and dragging", () => {
 			const p = page;
 			await p.locator("[data-sidebar='left']").first().waitFor(T);
 			await openDoc(p);
+			// The doc's tab is kept (double-clicked), so the project opened below does not take its place: Alt+A uses it at the end.
+			await p.locator("[data-tab-strip] [data-tab^='doc:']").first().dblclick();
+			await p.locator("[data-tab-strip] [data-tab^='doc:']:not([data-tab-preview])").first().waitFor(T);
 			const body = p.locator("[data-doc-page] [data-doc-body] .paper-doc");
 			const text = body.locator("p, h1, h2").filter({ hasText: /\w{3}/ }).first();
 			await text.waitFor(T);
