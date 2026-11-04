@@ -16,7 +16,7 @@ export { default as ChatRail } from "./app/ChatRail.svelte";
 export { default as ChatTurnRail, type ChatTurn } from "./app/ChatTurnRail.svelte";
 export { default as ChatHead, CHAT_SCOPE_ICONS, CHAT_SCOPE_TAGS, type ChatRoomKind } from "./app/ChatHead.svelte";
 export { chatTabState, type ChatTab } from "./app/chat-tab.ts";
-export { default as Composer, type PlaceAttachables, type PlaceRoom, type ComposerUsage, type ComposerAttachment, type ComposerAttachFind, type ComposerAttachItem, type ComposerAttachSource, type ComposerChip, type QueuedMessage, type WorkTargetOption } from "./app/Composer.svelte";
+export { default as Composer, type PlaceAttachables, type PlaceRoom, type ComposerUsage, type ComposerAttachment, type ComposerAttachFind, type ComposerAttachItem, type ComposerAttachSource, type ComposerChip, type QueuedMessage } from "./app/Composer.svelte";
 export { default as LinkedWorkBand, type LinkedWork } from "./app/LinkedWorkBand.svelte";
 export { CONTEXT_ITEM, contextItem, itemOfWorkRef, refsOfContext, refsOfItem, PREF_ALSO, PREF_DIRECTIONS, PREF_KINDS, PREF_LOOKS, refKey, refsOfDrop, setRefDrag, workRefOfItem, specFirstLine, WORK_MODES, workAction, type ComposerPrefs, type WorkMode, type WorkRef, type WorkRepoRef } from "./app/composer/work.ts";
 export { default as InvestigationBar } from "./app/InvestigationBar.svelte";

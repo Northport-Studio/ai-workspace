@@ -152,7 +152,8 @@ export function startComposer(get: () => StartComposerOptions): { props: Compone
 			return get().startLabel ?? (plain() && !draft().specFirst ? "Start" : undefined);
 		},
 		get ready() {
-			return get().ready ?? false;
+			// From a spec block the spec is the request: it can be started with nothing typed.
+			return get().ready ?? (draft().mode === "work" && !!draft().origin?.specBlockId);
 		},
 		get onempty() {
 			return plain() ? () => void draft().createEmpty() : undefined;

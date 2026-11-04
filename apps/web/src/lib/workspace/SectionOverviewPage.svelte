@@ -7,7 +7,7 @@
 	 */
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { Button, DialogFooter, Modal, NavItemMenu, SectionOverview, TextField, type IconName } from "@yard/shared/ui";
+	import { ConfirmDialog, NavItemMenu, SectionOverview, TextField, type IconName } from "@yard/shared/ui";
 	import { untrack } from "svelte";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { canvasRows, docRows, prototypeRows, type OverviewRow } from "./overview-items.ts";
@@ -89,14 +89,7 @@
 </SectionOverview>
 
 {#if renaming}
-	<Modal width={420} label="Rename" onclose={() => (renaming = null)}>
-		<div class="flex flex-col gap-[14px] p-[20px]" data-dialog="overview-rename">
-			<h2 class="m-0 text-body font-semibold">Rename</h2>
-			<TextField value={renaming.title} name="overview-rename" label="Name" autofocus oninput={(title) => renaming && (renaming = { ...renaming, title })} onenter={saveRename} />
-			<DialogFooter>
-				<Button variant="ghost" onclick={() => (renaming = null)}>Cancel</Button>
-				<Button variant="primary" disabled={!renaming.title.trim()} onclick={saveRename}>Rename</Button>
-			</DialogFooter>
-		</div>
-	</Modal>
+	<ConfirmDialog title="Rename" body="The new name shows in the sidebar, in its tab and on its page." confirmLabel="Rename" confirmDisabled={!renaming.title.trim()} onconfirm={saveRename} oncancel={() => (renaming = null)} data-dialog="overview-rename">
+		<TextField value={renaming.title} name="overview-rename" label="Name" autofocus oninput={(title) => renaming && (renaming = { ...renaming, title })} onenter={saveRename} />
+	</ConfirmDialog>
 {/if}

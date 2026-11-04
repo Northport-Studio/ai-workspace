@@ -63,7 +63,6 @@
 
 	export type { ComposerAttachFind, ComposerAttachItem, ComposerAttachSource } from "./composer/ComposerAttachMenu.svelte";
 	export type { ComposerChip } from "./composer/ComposerChips.svelte";
-	export type { WorkTargetOption } from "./composer/WorkTarget.svelte";
 
 	/** Said under the work composer in Goal mode. */
 	export const GOAL_LINE = "The pinned repository is where the goal builds. With none pinned, the goal agent asks for one once the stack is decided, or offers to create a monorepo.";
@@ -78,9 +77,9 @@
 	 *   names the place, anything dropped is attached and a line under it says what the chat reads. The rings of what
 	 *   the chat used and the model come before Send, with Queue, Steer and Stop while an agent works.
 	 * - `start` starts something: the modes (Ask, Work, Prototype, Investigate, and Refine on an open prototype round),
-	 *   where the project is made, "Create a spec first", the prototype's Specify, and a primary button whose word follows
+	 *   "Create a spec first", the prototype's Specify, and a primary button whose word follows
 	 *   the mode. ⌘↵ sends. `head` and `banner` are the caller's rows over it (a title, "not in context").
-	 *   Goal mode adds "Always asks, also on autopilot" over the modes, the autonomy in place of the target, and a
+	 *   Goal mode adds "Always asks, also on autopilot" over the modes, the autonomy at the end of the row, and a
 	 *   Specify with the board the goal is made on and its agent.
 	 * - `question` is what goes with an answer to an agent's question: a small field, its files and what was dragged in.
 	 * - `comment` is a comment on anything, in a `field`, `inline` or `row` layout.
@@ -110,7 +109,6 @@
 	import GoalAlwaysAsk, { type GoalAlwaysAskItem } from "./composer/GoalAlwaysAsk.svelte";
 	import GoalAutonomy, { type GoalAutonomyValue } from "./composer/GoalAutonomy.svelte";
 	import Segmented from "../controls/Segmented.svelte";
-	import WorkTarget, { type WorkTargetOption } from "./composer/WorkTarget.svelte";
 	import { specFirstLine, workAction, type ComposerPrefs, type WorkMode } from "./composer/work.ts";
 
 	type CommentProps = ComponentProps<typeof CommentField>;
@@ -236,8 +234,6 @@
 		onmode?: (mode: WorkMode) => void;
 		specFirst?: boolean;
 		onspecfirst?: (on: boolean) => void;
-		/** Where the project is made: "New project in <board>". */
-		target?: { value: string | null; options: WorkTargetOption[]; onchange: (id: string) => void } | null;
 		/** Refine on a prototype's page: "Round 24 · 6 comments". */
 		roundChip?: string;
 		/** Prototype mode's "Specify": the run's preferences. */
@@ -327,7 +323,6 @@
 		onmode,
 		specFirst = false,
 		onspecfirst,
-		target = null,
 		roundChip,
 		specify = null,
 		alwaysAsk = [],
@@ -727,12 +722,6 @@
 			<!-- The goal's prefs: the board it and goal.md are made on, and its agent. -->
 			<div class="mx-2.5 mt-1.5 flex flex-col gap-2 rounded-control border border-line bg-bg p-2.5" data-composer-goal-specify>
 				<span class="text-small font-semibold text-fg">For this goal</span>
-				{#if target}
-					<div class="flex items-center gap-2">
-						<span class="w-[86px] flex-none text-small text-fg-muted">Made on</span>
-						<WorkTarget value={target.value} options={target.options} onchange={target.onchange} {disabled} />
-					</div>
-				{/if}
 				{#if modelLabel !== undefined && onpickmodel}
 					<div class="flex items-center gap-2">
 						<span class="w-[86px] flex-none text-small text-fg-muted">Agent</span>
@@ -752,8 +741,7 @@
 			<div class="flex flex-wrap items-center gap-2 px-2.5 pt-2" data-composer-work-row>
 				<Segmented role="radio" size="lg" variant="raised" label="What to start" data-composer-modes items={WORK_MODES.filter((item) => modes.includes(item.value)).map((item) => ({ value: item.value, label: item.label, icon: item.icon, data: { "data-composer-mode": item.value } }))} value={mode} onchange={(next) => onmode?.(next as WorkMode)} {disabled} />
 				<span class="flex-1"></span>
-				{#if mode === "goal" && onautonomy}<GoalAutonomy value={autonomy} onchange={onautonomy} {disabled} />
-				{:else if target && (mode === "work" || mode === "prototype" || mode === "investigate")}<WorkTarget value={target.value} options={target.options} onchange={target.onchange} {disabled} />{/if}
+				{#if mode === "goal" && onautonomy}<GoalAutonomy value={autonomy} onchange={onautonomy} {disabled} />{/if}
 			</div>
 		{/if}
 
