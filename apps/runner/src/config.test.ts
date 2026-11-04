@@ -21,6 +21,16 @@ describe("runner config", () => {
 		expect(hostingListen(loadConfig({ RUNNER_DATA_DIR: dataDir, RUNNER_HOSTING_LISTEN: "127.0.0.1:7443" }).hosting, "127.0.0.1:8443")).toEqual({ listen: "127.0.0.1:7443", from: "env" });
 	});
 
+	test("the folder for workspaces: RUNNER_HOME_ROOT, else the one saved by --home-root, else <data dir>/home", () => {
+		const dataDir = tmp();
+		expect(loadConfig({ RUNNER_DATA_DIR: dataDir }).homeRoot).toBe(join(dataDir, "home"));
+		updatePersistedConfig(dataDir, { homeRoot: "/srv/workspaces", windowsTools: { bash: "b", sh: "s", coreutils: "c", python: "p", tar: "t" } });
+		const saved = loadConfig({ RUNNER_DATA_DIR: dataDir });
+		expect(saved.homeRoot).toBe("/srv/workspaces");
+		expect(saved.windowsTools?.python).toBe("p");
+		expect(loadConfig({ RUNNER_DATA_DIR: dataDir, RUNNER_HOME_ROOT: "/elsewhere" }).homeRoot).toBe("/elsewhere");
+	});
+
 	test("the process driver refuses to start without the explicit unsafe flag", () => {
 		const dataDir = tmp();
 		expect(() => loadConfig({ RUNNER_DATA_DIR: dataDir, RUNNER_DRIVER: "process" })).toThrow(/no isolation/);

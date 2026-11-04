@@ -97,6 +97,8 @@ export interface RunnerConfig {
 	quota: { boxes?: number; apps?: number; cpu?: number; memoryMb?: number };
 	/** Workspace homes live here, one directory per workspace POSIX user. */
 	homeRoot: string;
+	/** Windows direct mode: Git Bash, its Unix tools, Python and tar, found at setup. Null elsewhere. */
+	windowsTools: import("./windows/tools.ts").WindowsTools | null;
 	driver: z.infer<typeof Driver>;
 	/** `direct`: no containers, chosen (and confirmed) at install. The driver is then `process`. */
 	mode: RunnerMode;
@@ -194,7 +196,8 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
 		dataDir,
 		...(orgDir !== dataDir ? { orgId: PRIMARY_ORG, orgDir } : {}),
 		quota: quotaFromEnv(env),
-		homeRoot: resolve(env.RUNNER_HOME_ROOT ?? join(orgDir, "home")),
+		homeRoot: resolve(env.RUNNER_HOME_ROOT ?? persisted?.homeRoot ?? join(orgDir, "home")),
+		windowsTools: persisted?.windowsTools ?? null,
 		driver,
 		mode: direct ? "direct" : "docker",
 		posixMode: PosixMode.parse(env.RUNNER_POSIX_MODE ?? defaultPosixMode(driver, direct)),

@@ -3,6 +3,9 @@ import { accessSync, chmodSync, closeSync, constants, existsSync, openSync, read
 import { homedir, hostname, userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { materializeBoxContext } from "./box/context.ts";
+import { actionBlock, defaultWindowsHomeRoot, homeRootProblem, missingToolsBlock, windowsDirectWarning } from "./windows/setup.ts";
+import { findWindowsTools } from "./windows/tools.ts";
+import { writeToolLaunchers } from "./windows/launchers.ts";
 import { DOCKER_SIDECAR_IMAGE } from "./box/docker-sidecar.ts";
 import { ensureBoxImage, ensureDockerSidecarImage, looksRemote } from "./box/image.ts";
 import { detectCapabilities } from "./capabilities.ts";
@@ -61,7 +64,7 @@ import { RUNNER_VERSION } from "./version.ts";
 const USAGE = `yard ${RUNNER_VERSION}
 
 Usage:
-  yard runner up [--token <token>] [--api <url>] [--mode docker|direct] [--service | --no-service]
+  yard runner up [--token <token>] [--api <url>] [--mode docker|direct] [--home-root <folder>] [--service | --no-service]
                  [--install-docker | --no-install-docker] [--wait <seconds>] [--yes] [--verbose]
                                                   Set up this machine step by step, enrol, and start the runner.
                                                   Asks for what is missing; run it again to carry on after a failure.
@@ -78,7 +81,7 @@ Usage:
   yard runner service logs [-f] [-n <lines>]      Show (or follow) the service's log
   yard runner list [--json]                       Every runner service on this machine, with its data directory and state
   yard runner config show [--json]                This runner's settings and where each comes from
-  yard runner config set token|mode|api|data-dir <value> [--no-restart]
+  yard runner config set token|mode|api|data-dir|home-root <value> [--no-restart]
                                                   Change one setting; the service is restarted and followed until online
   yard runner direct set --listen <host:port> [--cert <file> --key <file>]
                                                   Serve browsers on this runner's own address (an org admin sets the URL on the Runners page)
@@ -355,7 +358,9 @@ function askSecret(question: string): string | null {
 	}
 }
 
-const DIRECT_WARNING = (posixUsers: boolean) => `
+const DIRECT_WARNING = (posixUsers: boolean) => (process.platform === "win32" ? windowsDirectWarning(accountName()) : POSIX_DIRECT_WARNING(posixUsers));
+
+const POSIX_DIRECT_WARNING = (posixUsers: boolean) => `
   Direct mode is NOT containerized.
 
   Agents, terminals and everything a repository runs become ordinary
@@ -417,7 +422,8 @@ async function chooseMode(config: RunnerConfig): Promise<boolean> {
 
 /** Direct mode has no box image: the machine itself must have what the image would bring. */
 async function setupDirect(config: RunnerConfig): Promise<boolean> {
-	const present = async (tool: string) => (await hostExec(process.platform === "win32" ? ["where", tool] : ["sh", "-c", `command -v ${tool}`])).code === 0;
+	if (process.platform === "win32") return setupDirectWindows(config);
+	const present = async (tool: string) => (await hostExec(["sh", "-c", `command -v ${tool}`])).code === 0;
 	const missing: string[] = [];
 	for (const tool of ["git", "python3", "bash", "tar"]) if (!(await present(tool))) missing.push(tool);
 	if (missing.length) {
@@ -430,8 +436,74 @@ async function setupDirect(config: RunnerConfig): Promise<boolean> {
 	// Workspace users run these helpers, so they must be able to reach them; git runs the credential helper directly.
 	chmodSync(dir, 0o755);
 	for (const script of ["askpass.sh", "yard-display.sh", "yard-pty.py"]) chmodSync(join(dir, script), 0o755);
+	writeToolLaunchers(dir, { platform: process.platform, runner: compiled ? process.execPath : null });
 	say(stepLine("Docker", "skipped", "not needed in direct mode"));
 	say(stepLine("Box image", "done", `none in direct mode: git, python3, bash and tar found; ${agents.length ? `agent CLIs: ${agents.join(", ")}` : "no agent CLI found (claude, codex, cursor-agent): install one before running agents here"}`));
+	return true;
+}
+
+/**
+ * Windows: Git for Windows brings bash, sh and the Unix tools; Python 3 and tar are looked for where they are
+ * installed, not on Path (Git only puts git.exe there, and `python3` is usually the Microsoft Store stub).
+ */
+async function setupDirectWindows(config: RunnerConfig): Promise<boolean> {
+	const run = async (argv: string[]) => {
+		const res = await hostExec(argv, { timeoutMs: 15_000 });
+		return { code: res.code, stdout: res.stdout };
+	};
+	const where = async (tool: string) => (await run(["where", tool])).code === 0;
+	const found = await findWindowsTools({ env: process.env, exists: existsSync, run });
+	const git = await where("git");
+	if (!found.tools || !git) {
+		const missing = [...found.missing];
+		if (!git && !missing.some((m) => m.tool === "Git for Windows")) missing.unshift({ tool: "Git for Windows", why: "git itself (git.exe is not on Path)", install: ["Install it again with the default options, so git.exe is on Path:", "  winget install --id Git.Git -e"] });
+		failStep("Box image", `direct mode on Windows needs: ${missing.map((m) => m.tool).join(", ")}`, [], `install ${missing.map((m) => m.tool).join(" and ")} (see above), then run "${upCommand}" in a new PowerShell window`);
+		fail(missingToolsBlock(missing, upCommand));
+		return false;
+	}
+	updatePersistedConfig(config.dataDir, { windowsTools: found.tools });
+	const agents: string[] = [];
+	for (const tool of ["claude", "codex", "cursor-agent"]) if (await where(tool)) agents.push(tool);
+	const dir = await materializeBoxContext(directToolsDir(config.dataDir));
+	writeToolLaunchers(dir, { platform: "win32", runner: compiled ? process.execPath : null, sh: found.tools.sh });
+	say(stepLine("Docker", "skipped", "not needed in direct mode"));
+	say(stepLine("Box image", "done", `none in direct mode: Git Bash (${found.tools.bash}), Python (${found.tools.python}) and tar found`));
+	if (agents.length) say(detailLine(`agent CLIs: ${agents.join(", ")}`));
+	else
+		fail(
+			actionBlock("install an agent CLI", [
+				"No agent CLI (claude, codex, cursor-agent) was found on Path. Agents cannot run here until one is.",
+				"Claude Code, in PowerShell:",
+				"  irm https://claude.ai/install.ps1 | iex",
+				"Codex (needs Node.js):",
+				"  npm install -g @openai/codex",
+				`Then restart the runner: ${upCommand}`,
+			]),
+		);
+	return true;
+}
+
+/**
+ * Where workspace homes go: `--home-root`, else the saved choice. On Windows' first direct `up` it is asked, with a
+ * short default (worktrees add their own depth under the 260-character path limit).
+ */
+function chooseHomeRoot(config: RunnerConfig, tty: boolean): boolean {
+	const given = arg("home-root");
+	const saved = loadPersistedConfig(config.dataDir)?.homeRoot;
+	let dir = given;
+	if (!dir && !saved && !process.env.RUNNER_HOME_ROOT && config.mode === "direct" && process.platform === "win32") {
+		const fallback = defaultWindowsHomeRoot(process.env);
+		dir = (tty ? ask(prompt("Folder for workspaces", `Enter for ${fallback}`)) : null) || fallback;
+	}
+	if (!dir) return true;
+	const problem = homeRootProblem(dir);
+	if (problem) {
+		failStep("Mode", problem, [], `${upCommand} --home-root <folder>`);
+		return false;
+	}
+	const target = resolve(dir);
+	if (target !== saved) updatePersistedConfig(config.dataDir, { homeRoot: target });
+	if (process.env.RUNNER_HOME_ROOT && resolve(process.env.RUNNER_HOME_ROOT) !== target) fail(`! RUNNER_HOME_ROOT=${process.env.RUNNER_HOME_ROOT} is set in this shell and wins over --home-root.`);
 	return true;
 }
 
@@ -649,7 +721,7 @@ async function waitForOtherRunner(dataDir: string, holder: number, token: string
 /** The service manager that started this process, or null when a person did (a terminal, a script). */
 function startedBy(): ServiceManager | null {
 	const flagged = process.env.YARD_SERVICE;
-	if (flagged === "launchd" || flagged === "systemd") return flagged;
+	if (flagged === "launchd" || flagged === "systemd" || flagged === "schtasks") return flagged;
 	// Services installed before YARD_SERVICE existed: launchd names the job in the environment.
 	const job = process.env.XPC_SERVICE_NAME;
 	if (job === serviceLabel || job?.startsWith(`${serviceLabel}.`)) return "launchd";
@@ -880,7 +952,8 @@ async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: str
  */
 function sayPathNotice(): void {
 	const notice = compiled ? pathNotice(dirname(process.execPath), { exe: process.execPath }) : null;
-	if (notice) fail(`\n${notice}`);
+	// Framed: a plain line here was lost among the setup's step lines.
+	if (notice) fail(actionBlock("add yard to your PATH", notice.split("\n")));
 }
 
 /** The path and version of another `yard` that the shell finds before this one, or null. */
@@ -1036,7 +1109,7 @@ async function followService(config: RunnerConfig, inst: ServiceInstance, from: 
 	const d = dataDirFlag(config.dataDir);
 	const waitSeconds = Math.max(5, Number(arg("wait") ?? 90) || 90);
 	say(stepLine("Online", "waiting", "waiting for the runner to connect"));
-	const argv = serviceManager(t) === "systemd" ? logsCommand(config.dataDir, t, { follow: true, since: from.since }, inst) : ["tail", "-c", `+${from.logOffset + 1}`, "-F", logFile(config.dataDir)];
+	const argv = serviceManager(t) === "systemd" ? logsCommand(config.dataDir, t, { follow: true, since: from.since }, inst) : serviceManager(t) === "schtasks" ? logsCommand(config.dataDir, t, { follow: true, lines: 0 }, inst) : ["tail", "-c", `+${from.logOffset + 1}`, "-F", logFile(config.dataDir)];
 	// The runner's own lines since the restart: shown only when it does not come online (or with --verbose).
 	const seen: string[] = [];
 	let follower: ReturnType<typeof Bun.spawn> | null = null;
@@ -1573,7 +1646,7 @@ async function up(): Promise<number> {
 	}
 	const user = accountName();
 	say(headerLine({ version: RUNNER_VERSION, exe: compiled ? process.execPath : null, user, host: hostname().split(".")[0] ?? "", home: homedir() }));
-	if (process.platform === "win32") say("Windows support is experimental: Linux boxes run through Docker Desktop.");
+	if (process.platform === "win32") say("Windows support is experimental. Docker mode runs Linux boxes through Docker Desktop; direct mode (--mode direct) runs agents as Windows programs on this PC.");
 	// The install script has said both already.
 	if (!fromInstaller()) {
 		sayPathNotice();
@@ -1659,6 +1732,7 @@ async function up(): Promise<number> {
 
 	// 3. Mode
 	if (!(await chooseMode(loadConfig()))) return 1;
+	if (!chooseHomeRoot(loadConfig(), tty)) return 1;
 	let config = loadConfig();
 	say(stepLine("Mode", "done", config.mode === "direct" ? `direct: no containers${config.posixMode === "host" ? ", one POSIX user per workspace" : ", everything runs as this account"}` : `docker: one container per workspace${config.posixMode === "host" ? ", one POSIX user per workspace" : ""}`));
 
@@ -1812,6 +1886,31 @@ async function configCommand(): Promise<number> {
 		if (!(await setup(next, false))) return 1;
 		save({ mode });
 		say(`mode set to ${mode}.`);
+		return apply();
+	}
+
+	if (key === "home-root") {
+		if (!value) {
+			fail(`usage: yard runner config set home-root <folder>${d}`);
+			return 1;
+		}
+		const problem = homeRootProblem(value);
+		if (problem) {
+			fail(problem);
+			return 1;
+		}
+		const target = resolve(value);
+		if (target === config.homeRoot) {
+			say(`workspaces are already kept in ${target}.`);
+			return 0;
+		}
+		const busy = await runningWorkspaces(config);
+		if (busy.length) {
+			fail(`workspaces are running on this runner: ${busy.join(", ")}. Stop them first (in Yard, or: yard runner service stop${d}).`);
+			return 1;
+		}
+		save({ homeRoot: target });
+		say(`new workspaces go to ${target}. Workspaces already in ${config.homeRoot} are not moved: move their folders there yourself while the runner is stopped.`);
 		return apply();
 	}
 
