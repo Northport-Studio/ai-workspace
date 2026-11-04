@@ -10,6 +10,7 @@
  * process (one per box and port, closed when idle) whose every connection is such a relay, so keep-alive reuses one
  * relay for many requests.
  */
+import { windowsProcesses } from "../windows/procs.ts";
 import type { Socket, TCPSocketListener } from "bun";
 import type { BoxPort } from "@yard/shared/contract";
 import { HOP_HEADERS, TUNNEL_WS_MESSAGE_BYTES, type TunnelFrame } from "@yard/shared/protocol";
@@ -148,9 +149,9 @@ print(json.dumps(sorted(out.values(), key=lambda p: p["port"])))
 
 /** The ports something in the box listens on. */
 export async function listBoxPorts(driver: BoxDriver, spec: BoxSpec): Promise<BoxPort[]> {
-	// Windows (direct mode): no /proc, and a process's environment (`YARD_BOX`) cannot be read from outside it, so a
-	// port cannot be tied to a workspace. None are listed rather than every port on the PC.
-	if (driver.name === "process" && process.platform === "win32") return [];
+	// Windows (direct mode): no /proc, and a process's environment (`YARD_BOX`) cannot be read from outside it. The
+	// runner tracks what each box started by process tree, and Get-NetTCPConnection says who listens (`windows/procs.ts`).
+	if (driver.name === "process" && process.platform === "win32") return windowsProcesses.ports(spec.id);
 	const argv = ["python3", "-c", PORTS, ...(driver.name === "process" ? [spec.id] : [])];
 	const res = await runInBox(driver, spec, argv, { timeoutMs: 15_000, maxBytes: 1024 * 1024 });
 	if (res.code !== 0) throw new Error(res.stderr.trim().split("\n").at(-1) || `the port listing exited with ${res.code}`);

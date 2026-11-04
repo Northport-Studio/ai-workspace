@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { serviceDataDir } from "../service.ts";
 import { launcherFiles } from "./launchers.ts";
 import { actionBlock, homeRootProblem, missingToolsBlock, windowsDirectWarning } from "./setup.ts";
-import { launcherDataDir, parseSchtasksQuery, taskLauncher, taskXml } from "./task.ts";
+import { launcherDataDir, parseSchtasksQuery, stopLauncherArgv, supportsHeadless, taskLauncher, taskXml } from "./task.ts";
 import { findWindowsTools, gitRoots, isStoreStub, toMsysPath, type WindowsToolsProbe } from "./tools.ts";
 
 const ENV = { ProgramFiles: "C:\\Program Files", LOCALAPPDATA: "C:\\Users\\hen\\AppData\\Local", SystemRoot: "C:\\Windows" };
@@ -126,6 +126,23 @@ describe("the logon task", () => {
 		expect(text).toContain("<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>");
 		expect(text).toContain("<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>");
 		expect(text).toContain("&quot;C:\\Users\\hen\\AppData\\Local\\Yard\\tasks\\yard-runner.cmd&quot;");
+	});
+
+	test("no console window on Windows 10 1809 and later: the launcher runs under conhost --headless", () => {
+		const headless = taskXml({ user: "PC\\hen", launcher: "C:\\t\\yard-runner.cmd", description: "d", headless: true });
+		expect(headless).toContain("<Command>%SystemRoot%\\System32\\conhost.exe</Command>");
+		expect(headless).toContain("<Arguments>--headless %SystemRoot%\\System32\\cmd.exe /d /c &quot;C:\\t\\yard-runner.cmd&quot;</Arguments>");
+		expect(supportsHeadless("10.0.22631")).toBe(true);
+		expect(supportsHeadless("10.0.17763")).toBe(true);
+		expect(supportsHeadless("10.0.17134")).toBe(false);
+		expect(supportsHeadless("6.3.9600")).toBe(false);
+	});
+
+	test("stopping ends the launcher's tree by its command line, quoting the path for PowerShell", () => {
+		const argv = stopLauncherArgv("C:\\Users\\o'neil\\AppData\\Local\\Yard\\tasks\\yard-runner.cmd");
+		expect(argv.slice(0, 4)).toEqual(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command"]);
+		expect(argv[4]).toContain("Contains('C:\\Users\\o''neil\\AppData\\Local\\Yard\\tasks\\yard-runner.cmd')");
+		expect(argv[4]).toContain("taskkill.exe /T /F /PID");
 	});
 
 	test("schtasks /Query output", () => {

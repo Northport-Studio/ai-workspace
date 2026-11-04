@@ -4,9 +4,11 @@
  * window there and `yard-shot screen` would have nothing to capture.
  *
  * The task runs a small `.cmd` launcher in `%LOCALAPPDATA%\Yard\tasks`, which sets the runner's environment, starts
- * `yard runner start` and starts it again when it exits, except on a clean stop (0) or a refused token (78). Its console
- * window stays open while the runner runs (closing it stops the runner); the task is "Running" for as long, so
- * `schtasks /End` stops it. The runner's output goes to `<dataDir>\logs\runner.log`.
+ * `yard runner start` and starts it again when it exits, except on a clean stop (0) or a refused token (78). On Windows
+ * 10 1809 and later it runs under `conhost --headless`: no console window at all (the runner's output goes to
+ * `<dataDir>\logs\runner.log`, `yard runner service logs` follows it). Older builds get a console window, and closing
+ * it stops the runner. Stopping ends the task and then the launcher's whole process tree (`stopLauncherArgv`), since
+ * `schtasks /End` ends only the task's own process.
  */
 import { win32 } from "node:path";
 
@@ -55,9 +57,10 @@ export function launcherDataDir(text: string): string | null {
  * The task's XML (Task Scheduler schema 1.2): at logon of this user, in their interactive session, without admin
  * rights; on battery too; no time limit; one instance. `schtasks /Create /XML` wants it in UTF-16.
  */
-export function taskXml(options: { user: string; launcher: string; description: string }): string {
-	const comspec = "%SystemRoot%\\System32\\cmd.exe";
-	const args = `/d /c "${options.launcher}"`;
+export function taskXml(options: { user: string; launcher: string; description: string; headless?: boolean }): string {
+	const cmd = `%SystemRoot%\\System32\\cmd.exe /d /c "${options.launcher}"`;
+	// `conhost --headless` (Windows 10 1809+) gives the console programs a console without a window.
+	const [comspec, args] = options.headless ? ["%SystemRoot%\\System32\\conhost.exe", `--headless ${cmd}`] : ["%SystemRoot%\\System32\\cmd.exe", `/d /c "${options.launcher}"`];
 	return `<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
@@ -96,6 +99,22 @@ export function taskXml(options: { user: string; launcher: string; description: 
   </Actions>
 </Task>
 `;
+}
+
+/** Windows 10 1809 (build 17763) and later have `conhost --headless`. `release` is `os.release()`, e.g. `10.0.22631`. */
+export function supportsHeadless(release: string): boolean {
+	const [major, , build] = release.split(".").map(Number);
+	return (major ?? 0) > 10 || ((major ?? 0) === 10 && (build ?? 0) >= 17763);
+}
+
+/**
+ * Ends the launcher (found by its command line) and everything under it: the runner, and the restart loop that would
+ * otherwise start it again. Run after `schtasks /End`.
+ */
+export function stopLauncherArgv(launcher: string): string[] {
+	const needle = launcher.replace(/'/g, "''");
+	const script = `Get-CimInstance Win32_Process -Filter "Name = 'cmd.exe'" | Where-Object { $_.CommandLine -and $_.CommandLine.Contains('${needle}') } | ForEach-Object { taskkill.exe /T /F /PID $_.ProcessId | Out-Null }; exit 0`;
+	return ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script];
 }
 
 /** UTF-16LE with a byte-order mark, as `schtasks /XML` reads it. */

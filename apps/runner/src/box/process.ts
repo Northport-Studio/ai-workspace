@@ -8,6 +8,7 @@ import { type BoxDriver, type BoxMember, type BoxMemory, type BoxSpec, type Exec
 import { KILLS_DIR } from "./kills.ts";
 import { compiled } from "../compiled.ts";
 import { launcherDir } from "../windows/launchers.ts";
+import { windowsProcesses } from "../windows/procs.ts";
 import { killTreeArgv, type WindowsBoxContext, windowsBoxEnv, windowsCommand } from "../windows/exec.ts";
 import { OOM_DIR, parseCgroupMemory } from "./oom.ts";
 
@@ -171,6 +172,8 @@ export class ProcessDriver implements BoxDriver {
 			// GUI programs an agent starts (a game) must show their windows; the runner's console stays its own.
 			windowsHide: false,
 		});
+		// What it and everything below it belong to: Windows cannot read the YARD_TURN/YARD_BOX tags from outside it.
+		windowsProcesses.register(proc.pid, { box: env.YARD_BOX || spec.id, turn: env.YARD_TURN ?? "" });
 		if (options.stdin !== undefined && proc.stdin) {
 			proc.stdin.write(options.stdin);
 			if (!interactive) void proc.stdin.end();

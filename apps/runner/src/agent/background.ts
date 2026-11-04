@@ -6,6 +6,10 @@ import { asMember, runInBox } from "../box/driver.ts";
 import { type KillRecord, recordKill } from "../box/kills.ts";
 import { listBoxPorts } from "../box/port-proxy.ts";
 import { log } from "../log.ts";
+import { windowsProcesses, windowsSignalArgv } from "../windows/procs.ts";
+
+/** A Windows runner in direct mode, where processes are tracked by the runner rather than read from `/proc`. */
+const onWindows = (driver: BoxDriver) => process.platform === "win32" && driver.name === "process";
 
 /**
  * Processes an agent turn left behind. Every process a turn starts inherits `YARD_TURN` and `YARD_BOX` from the
@@ -64,6 +68,8 @@ function identities(spec: BoxSpec): { as: string | undefined; spec: BoxSpec }[] 
 
 /** Every process in the box that carries its tags, of any turn and any uid. Null when the helper could not run (the box is gone, or a hiccup). */
 export async function readTaggedProcesses(driver: BoxDriver, spec: BoxSpec): Promise<TaggedProcess[] | null> {
+	// Windows (direct mode): no /proc; the runner tracks what it started, by process tree (`windows/procs.ts`).
+	if (onWindows(driver)) return windowsProcesses.tagged(spec.id).catch(() => null);
 	const looks = await Promise.all(
 		identities(spec).map(async (who) => {
 			const res = await runInBox(driver, who.spec, ["sh", posix.join(driver.toolsDir, "yard-procs.sh"), spec.id], { timeoutMs: 15_000, maxBytes: 4 * 1024 * 1024 }).catch(() => null);
@@ -170,7 +176,9 @@ export function signalTargets(targets: TaggedProcess[]): string[] {
 }
 
 const signalAs = (driver: BoxDriver, spec: BoxSpec, sig: "TERM" | "KILL", targets: string[]) =>
-	targets.length ? runInBox(driver, spec, ["sh", "-c", `for t; do kill -${sig} "$t" 2>/dev/null; done; exit 0`, "sh", ...targets], { timeoutMs: 15_000 }) : Promise.resolve(null);
+	onWindows(driver)
+		? Promise.all(windowsSignalArgv(sig, targets).map((argv) => Bun.spawn(argv, { stdout: "ignore", stderr: "ignore", windowsHide: true }).exited)).then(() => null)
+		: targets.length ? runInBox(driver, spec, ["sh", "-c", `for t; do kill -${sig} "$t" 2>/dev/null; done; exit 0`, "sh", ...targets], { timeoutMs: 15_000 }) : Promise.resolve(null);
 
 /** Signals each process as the uid it runs as (only that uid may: a box has no capabilities). */
 async function signal(driver: BoxDriver, spec: BoxSpec, sig: "TERM" | "KILL", processes: TaggedProcess[], targets: (group: TaggedProcess[]) => string[]): Promise<void> {

@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { homedir, userInfo } from "node:os";
+import { homedir, release, userInfo } from "node:os";
 import { basename, join, resolve } from "node:path";
 import type { HostExec } from "./exec.ts";
-import { launcherDataDir, parseSchtasksQuery, taskDir, taskLauncher, taskName, taskXml, utf16 } from "./windows/task.ts";
+import { launcherDataDir, parseSchtasksQuery, stopLauncherArgv, supportsHeadless, taskDir, taskLauncher, taskName, taskXml, utf16 } from "./windows/task.ts";
 
 /**
  * Keeps the runner running across logins and reboots: a launchd job on
@@ -436,9 +436,10 @@ export async function installService(env: ServiceEnv, exec: HostExec, t: Service
 		writeFileSync(file, taskLauncher(env.argv, envPairs(env, t, "schtasks", inst), logFile(env.dataDir), EXIT_CONFIG));
 		const xmlFile = file.replace(/\.cmd$/, ".xml");
 		const user = process.env.USERDOMAIN && t.user ? `${process.env.USERDOMAIN}\\${t.user}` : (t.user ?? "");
-		writeFileSync(xmlFile, utf16(taskXml({ user, launcher: file, description: `Yard runner${inst.isDefault ? "" : ` (${env.dataDir})`}: starts at logon, in this desktop session.` })));
+		writeFileSync(xmlFile, utf16(taskXml({ user, launcher: file, description: `Yard runner${inst.isDefault ? "" : ` (${env.dataDir})`}: starts at logon, in this desktop session.`, headless: supportsHeadless(release()) })));
 		// Replace a running one so the new settings take.
 		await exec(["schtasks", "/End", "/TN", taskName(inst.unit)]);
+		await exec(stopLauncherArgv(file));
 		const created = await exec(["schtasks", "/Create", "/TN", taskName(inst.unit), "/XML", xmlFile, "/F"]);
 		if (created.code !== 0) throw new Error(`schtasks /Create failed: ${created.stderr.trim() || created.stdout.trim()}`);
 		const run = await exec(["schtasks", "/Run", "/TN", taskName(inst.unit)]);
@@ -457,6 +458,7 @@ export async function uninstallService(exec: HostExec, t: ServiceTarget = curren
 		await exec([...systemctl(t), "disable", "--now", inst.unit], managerEnv(t));
 	} else if (t.platform === "win32") {
 		await exec(["schtasks", "/End", "/TN", taskName(inst.unit)]);
+		await exec(stopLauncherArgv(file));
 		await exec(["schtasks", "/Delete", "/TN", taskName(inst.unit), "/F"]);
 		rmSync(file.replace(/\.cmd$/, ".xml"), { force: true });
 	}
@@ -566,8 +568,10 @@ export function controlCommands(action: ServiceAction, loaded: boolean, t: Servi
 	if (serviceManager(t) === "systemd") return [[...systemctl(t), action, inst.unit]];
 	if (serviceManager(t) === "schtasks") {
 		const end = ["schtasks", "/End", "/TN", taskName(inst.unit)];
+		// /End ends the task's own process only: the launcher's loop and the runner under it are ended by command line.
+		const tree = stopLauncherArgv(serviceFile(t, inst));
 		const run = ["schtasks", "/Run", "/TN", taskName(inst.unit)];
-		return action === "stop" ? [end] : action === "start" ? [run] : [end, run];
+		return action === "stop" ? [end, tree] : action === "start" ? [run] : [end, tree, run];
 	}
 	const job = `${domain(t)}/${inst.label}`;
 	if (action === "stop") return loaded ? [["launchctl", "bootout", job]] : [];
