@@ -5,7 +5,7 @@ description: Start work or a spec from the work composer, review the spec on its
 section: How-to
 group: Run a project
 order: 6
-updated: 2026-11-03
+updated: 2026-11-04
 covers:
   - apps/web/src/lib/container/**
   - apps/web/src/lib/workspace/ProjectsList.svelte
@@ -679,7 +679,10 @@ on:
 
 **Review criteria** on the bar, the number on the **Plan** tab and **See all
 on the Plan tab** on the card lead to the same place: the Plan tab, showing only
-what holds up the merge.
+what holds up the merge. Above the criteria it says how many hold up the merge
+and offers **Continue working** and **Accept as is** there too, so you can
+decide next to the criteria themselves. The arrow beside **Review criteria** on
+the bar offers both as well.
 
 Until one of them is chosen, **Merge PRs** and **Queue for merge** wait and
 say why. Queueing several projects at once queues the ones that are ready; the
