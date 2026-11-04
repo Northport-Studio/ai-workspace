@@ -20,7 +20,7 @@ import { registerNavDropTargets } from "./drop-targets.ts";
 import { goalDocIds } from "./goal-docs.ts";
 import { investigationHref, investigationOf } from "./investigations.ts";
 import type { AttachTarget } from "./nav-attach.ts";
-import { NavBulk, type BulkSection } from "./nav-bulk.svelte.ts";
+import { counting, NavBulk, type BulkSection } from "./nav-bulk.svelte.ts";
 import { prototypeProjects } from "#lib/prototypes/projects.ts";
 import { goalRow, NavItemActions, projectRow, prototypeHref, prototypeRows } from "./nav-items.svelte.ts";
 import { NavTree, type PaneId, type ResourceChip } from "./nav-tree.svelte.ts";
@@ -29,11 +29,13 @@ import { newDoc } from "./new-doc.ts";
 import { openConnectRepos } from "#lib/repos/connect.ts";
 import { agentOf, needsYouRows } from "./place-lists.ts";
 import { tabHref, type WorkspacePlace } from "./places.ts";
-import { ProjectBulk } from "./project-bulk.svelte.ts";
+import { bulkActions, ProjectBulk } from "./project-bulk.svelte.ts";
 import { nextStep, projectGroup, projectStatus, SIDEBAR_SECTIONS } from "./project-groups.ts";
 import { recordVisit } from "./recent.svelte.ts";
 import { Selection } from "./selection.svelte.ts";
 import { relativeTime } from "./time.ts";
+import { actsOnSelection } from "./selection-menu.ts";
+import type { SelectionAction } from "@yard/shared/ui";
 
 /** Rows that stand for no item of the workspace: not dragged, nothing dropped on them. */
 const UNDRAGGABLE: ReadonlySet<string> = new Set(["view"]);
@@ -450,6 +452,43 @@ export class SidebarState {
 	readonly rowsPicked = $derived(this.rows.ordered(this.rowsOrder.map((item) => item.id)).map((id) => this.rowsOrder.find((item) => item.id === id)!).filter(Boolean));
 	readonly selecting = $derived(!this.picking ? null : this.picked.length ? ("projects" as const) : this.rowsPicked.length ? this.rowsSection : null);
 
+	/**
+	 * The selection's menu for a row's right-click or ⋯, when the row is one of two or more selected: the selection
+	 * bar's actions, and what they do. Null keeps the row's own menu (outside the selection, one selected, a viewer).
+	 */
+	selectionMenu(item: NavDoc, section: NavKindSection["id"] | null | undefined): SelectionMenuModel | null {
+		if (!section || section === "projects" || item.kind === "project") {
+			const picked = this.picked;
+			const actions = this.#session.canEdit ? bulkActions(picked) : [];
+			if (!actsOnSelection(item.id, { ids: picked.map((container) => container.id), actionable: actions.length > 0 })) return null;
+			const n = picked.length;
+			return {
+				count: n,
+				text: `${n} projects selected`,
+				label: `Actions for ${n} selected projects`,
+				actions,
+				running: this.bulk.running ?? (this.#session.containerState?.busy?.startsWith("queue:") ? "queue" : null),
+				onaction: (id) => this.bulk.ask(id, picked),
+				onclear: () => this.selection.clear(),
+			};
+		}
+		const rowsSection = this.rowsSection;
+		if (section !== rowsSection || !rowsSection) return null;
+		const rows = this.rowsPicked;
+		const actions = this.rowsBulk.actions(rowsSection, rows);
+		if (!actsOnSelection(item.id, { ids: rows.map((row) => row.id), actionable: actions.length > 0 })) return null;
+		const said = counting(rowsSection, rows.length);
+		return {
+			count: rows.length,
+			text: `${said} selected`,
+			label: `Actions for ${said} selected`,
+			actions,
+			running: this.rowsBulk.running,
+			onaction: (id) => this.rowsBulk.ask(id, rowsSection, rows),
+			onclear: () => this.rows.clear(),
+		};
+	}
+
 	select(item: NavDoc, how: NavSelectHow, section: NavKindSection["id"] | null): void {
 		if (how === "pick") this.picking = true;
 		if (!section || section === "projects" || item.kind === "project") {
@@ -517,3 +556,14 @@ export class SidebarState {
 const SIDEBAR = Symbol("yard.sidebar-state");
 export const provideSidebar = (get: () => SidebarState | null): void => void setContext(SIDEBAR, get);
 export const useSidebar = (): (() => SidebarState | null) => getContext<(() => SidebarState | null) | undefined>(SIDEBAR) ?? (() => null);
+
+/** What `BulkMenu` is drawn with for a row of a selection (`Sidebar.selectionMenu`). */
+export interface SelectionMenuModel {
+	count: number;
+	text: string;
+	label: string;
+	actions: SelectionAction[];
+	running: string | null;
+	onaction: (id: string) => void;
+	onclear: () => void;
+}

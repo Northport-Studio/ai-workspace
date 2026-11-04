@@ -7,7 +7,7 @@
 	 * ⌘/Ctrl- and Shift-click select several; a bar under them acts on them at once (queue, push, open PRs, start, stop, close).
 	 */
 	import { untrack } from "svelte";
-	import { allPrsMerged, Button, Icon, Menu, MenuDivider, MenuItem, ProjectStateCard, SelectionBar, Sheet, ResourceRow, SidebarContainerRow, Status, worktreePrs, type IconName, type MenuPoint, type StatusTone, EmptyState } from "@yard/shared/ui";
+	import { allPrsMerged, Button, Icon, Menu, MenuDivider, MenuItem, ProjectStateCard, SelectionBar, Sheet, ResourceRow, BulkMenu, SidebarContainerRow, Status, worktreePrs, type IconName, type MenuPoint, type StatusTone, EmptyState } from "@yard/shared/ui";
 	import { queueCaption } from "#lib/container/merge-queue.ts";
 	import { openSettings } from "#lib/settings/tabs.ts";
 	import { copyText } from "#lib/format/nav.ts";
@@ -21,6 +21,7 @@
 	import ProjectBulkDialogs from "./ProjectBulkDialogs.svelte";
 	import { bulkActions, ProjectBulk, queueable } from "./project-bulk.svelte.ts";
 	import { relativeTime } from "./time.ts";
+	import { actsOnSelection } from "./selection-menu.ts";
 
 	interface Props {
 		session: WorkspaceSession;
@@ -319,7 +320,10 @@
 	{/if}
 </div>
 
-{#if menu}
+{#if menu && canEdit && actsOnSelection(menu.container.id, { ids: picked.map((container) => container.id), actionable: bulkActions(picked).length > 0 })}
+	<!-- A row of a selection of several: what the selection bar does, where the pointer is. -->
+	<BulkMenu anchor={menu.anchor} point={menu.point} count={picked.length} text={`${picked.length} projects selected`} label={`Actions for ${picked.length} selected projects`} actions={bulkActions(picked)} running={bulk.running ?? (store?.busy?.startsWith("queue:") ? "queue" : null)} onaction={(id) => bulk.ask(id, picked)} onclear={() => selection.clear()} onclose={() => (menu = null)} />
+{:else if menu}
 	{@const target = menu.container}
 	<Menu anchor={menu.anchor} point={menu.point} placement="bottom-end" width={228} label={`Actions for ${target.title}`} onclose={() => (menu = null)}>
 		<MenuItem onselect={() => session.openContainer(target.id, target.slug)}>Open project</MenuItem>
