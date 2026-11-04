@@ -964,8 +964,8 @@ The runner creates these Docker networks (bridge driver):
 | --- | --- | --- |
 | `yard-net-<project\|workspace\|environment>` | owner with hosted apps | its last app is reset or its project deleted (`app.network.remove`), or a prune finds no app container on it |
 | `yard-proxy-<id>` | runner with hosting | never by the runner |
-| `yard-box-<workspace>` | workspace with boxes | never by the runner |
-| `yard-ws-<workspace>` | workspace with a Docker sidecar | the workspace is reset or deleted |
+| `yard-box-<workspace>` | workspace with boxes | the workspace leaves the runner (`workspace.archive`) |
+| `yard-ws-<workspace>` | workspace with a Docker sidecar | the workspace leaves the runner (`workspace.archive`) |
 
 Docker gives every new network a subnet from its default address pools: about 30 on a
 stock daemon (172.17–172.31 as `/16`s, 192.168.0.0/16 as `/20`s). When they are used up,
