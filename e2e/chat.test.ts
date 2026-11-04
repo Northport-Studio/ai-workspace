@@ -681,6 +681,64 @@ describe("a chat", () => {
 			await alex.keyboard.press("Escape");
 			await card.waitFor({ state: "detached", ...T });
 			expect(await chip.evaluate((el) => el === document.activeElement)).toBe(true);
+
+			// A reply's references are chips: a block of this canvas (named by its type), one that is gone, a web address.
+			const bid = (await alex.locator(`${TOP}:has-text('Bulk select')`).first().getAttribute("data-bid"))!;
+			await send(alex, `@@say Put it in [[block:${bid}]](Bulk select), not [[block:blk_gone00000000000000000000]](Old sketch); see [[link:https://example.com/notes]](the notes).`);
+			await status(alex, "idle");
+			const reply = alex.locator(`${SIDEBAR} [data-chat-message='agent']`).last();
+			const block = reply.locator(`.mention-chip[data-mention-kind='block'][data-mention-key='block:${bid}']`);
+			await block.waitFor(T);
+			expect(await block.getAttribute("aria-label")).toBe("Note: Bulk select");
+			expect(await reply.locator(".mention-chip[data-mention-missing]").innerText()).toBe("Old sketch");
+			// Resting on the block's chip: its card says what and where it is, with Open.
+			await block.hover();
+			const blockCard = alex.locator("[data-mention-peek='ready']");
+			await blockCard.waitFor(T);
+			expect(await blockCard.innerText()).toContain("Bulk select in the asset library");
+			expect(await blockCard.innerText()).toContain("Note");
+			// The chip names its card; and only one card is open at a time: the file's card closes the block's.
+			expect(await block.getAttribute("aria-describedby")).toBe(await blockCard.getAttribute("id"));
+			await chip.hover();
+			await alex.locator("[data-file-peek]").waitFor(T);
+			await blockCard.waitFor({ state: "detached", ...T });
+			await block.hover();
+			await blockCard.waitFor(T);
+			await alex.locator("[data-file-peek]").waitFor({ state: "detached", ...T });
+			// The pointer can go onto the card; Open there brings the block into view and closes the card.
+			await blockCard.hover();
+			await alex.waitForTimeout(300);
+			expect(await blockCard.count()).toBe(1);
+			await blockCard.locator("[data-mention-peek-open]").click();
+			await blockCard.waitFor({ state: "detached", ...T });
+			expect(new URL(alex.url()).pathname).toBe(board);
+			// A web address opens in a new tab.
+			const link = reply.locator(".mention-chip[data-mention-kind='url']");
+			expect(await link.getAttribute("target")).toBe("_blank");
+			expect(await link.getAttribute("href")).toBe("https://example.com/notes");
+			// On a phone a tap on a chip shows its card instead of opening it.
+			// A touch screen as wide as a desktop, so the chat is open beside the canvas.
+			const touch = await alex.context().browser()!.newContext({ isMobile: true, hasTouch: true, viewport: { width: 1440, height: 900 }, storageState: await alex.context().storageState() });
+			try {
+				const phone = await touch.newPage();
+				await phone.goto(alex.url(), { waitUntil: "domcontentloaded" });
+				const phoneChip = phone.locator("[data-chat-bubble] .mention-chip[data-mention-kind='file']", { hasText: "brief.txt" }).last();
+				await phoneChip.waitFor(T);
+				const before = phone.url();
+				await phoneChip.tap();
+				const phoneCard = phone.locator("[data-file-peek]");
+				await phoneCard.waitFor(T);
+				expect(phone.url()).toBe(before);
+				const box = (await phoneCard.boundingBox())!;
+				expect(box.x).toBeGreaterThanOrEqual(0);
+				expect(box.x + box.width).toBeLessThanOrEqual(1440);
+			} finally {
+				await touch.close();
+			}
+			// The file chip opens the file.
+			await chip.click();
+			await alex.waitForURL(/[?&]path=/, T);
+			expect(decodeURIComponent(alex.url())).toContain("brief.txt");
 			await reopenProject(alex);
 		}),
 		90_000,

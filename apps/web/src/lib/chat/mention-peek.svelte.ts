@@ -28,6 +28,8 @@ export interface MentionHost {
 	/** Where the chip's link goes; null: a click asks `open`. */
 	href(ref: EntityRef): string | null;
 	open(ref: EntityRef): void;
+	/** A block's type when the reference does not say it (a reply's `[[block:…]]`), so its chip says what it is. */
+	blockType?(id: string): string | null;
 }
 
 let seq = 0;
@@ -57,7 +59,9 @@ export class MentionPeeks {
 	constructor(readonly host: MentionHost) {}
 
 	/** The chip's props for a reference: its link, and the reference itself for the card. */
-	chip(ref: EntityRef, extra: Partial<MentionChipProps> = {}): MentionChipProps {
+	chip(given: EntityRef, extra: Partial<MentionChipProps> = {}): MentionChipProps {
+		const type = given.kind === "block" && !given.blockType ? this.host.blockType?.(given.id) : null;
+		const ref = type ? { ...given, blockType: type } : given;
 		return mentionChipOf(ref, { href: this.host.href(ref), ref, ...extra });
 	}
 
@@ -211,6 +215,9 @@ export function mentionHost(options: MentionHostOptions): MentionHost {
 				default:
 					return { ...own, state: "ready" };
 			}
+		},
+		blockType(id) {
+			return options.project() ? null : (session.canvasBlocks?.find((one) => one.block.id === id)?.block.type ?? null);
 		},
 		href(ref) {
 			if (ref.kind === "doc") return docHref(ref.id);

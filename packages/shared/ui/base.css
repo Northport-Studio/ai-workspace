@@ -232,12 +232,12 @@
 	.mention-chip[data-mention-missing] > svg {
 		color: var(--danger-text);
 	}
-	.mention-chip[data-mention-hue="1"] { background: color-mix(in srgb, var(--avatar-1) 55%, var(--surface)); }
-	.mention-chip[data-mention-hue="2"] { background: color-mix(in srgb, var(--avatar-2) 55%, var(--surface)); }
-	.mention-chip[data-mention-hue="3"] { background: color-mix(in srgb, var(--avatar-3) 55%, var(--surface)); }
-	.mention-chip[data-mention-hue="4"] { background: color-mix(in srgb, var(--avatar-4) 55%, var(--surface)); }
-	.mention-chip[data-mention-hue="5"] { background: color-mix(in srgb, var(--avatar-5) 55%, var(--surface)); }
-	.mention-chip[data-mention-hue="6"] { background: color-mix(in srgb, var(--avatar-6) 55%, var(--surface)); }
+	.mention-chip[data-mention-hue="1"] { background: color-mix(in srgb, var(--avatar-1) 35%, var(--surface)); }
+	.mention-chip[data-mention-hue="2"] { background: color-mix(in srgb, var(--avatar-2) 35%, var(--surface)); }
+	.mention-chip[data-mention-hue="3"] { background: color-mix(in srgb, var(--avatar-3) 35%, var(--surface)); }
+	.mention-chip[data-mention-hue="4"] { background: color-mix(in srgb, var(--avatar-4) 35%, var(--surface)); }
+	.mention-chip[data-mention-hue="5"] { background: color-mix(in srgb, var(--avatar-5) 35%, var(--surface)); }
+	.mention-chip[data-mention-hue="6"] { background: color-mix(in srgb, var(--avatar-6) 35%, var(--surface)); }
 
 	/* In an editor the chip is a decoration around the link's text: the glyph comes from `--gh-icon`, the link inside keeps the chip's look. */
 	.gh-pill-editor::before {
