@@ -3,7 +3,7 @@ import { Glob } from "bun";
 import { writeFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { gotoProject, journey, keepShot, openCanvas, openNextStep } from "./helpers.ts";
+import { gotoProject, journey, keepShot, openCanvas, openNextStep, toast } from "./helpers.ts";
 
 /**
  * Acceptance criteria with areas, priorities and tags (`### Area`, `(must)`, `(should)`, `(nice)`, `#tag` in spec.md):
@@ -17,7 +17,7 @@ interface Ctr {
 	slug: string;
 	status: string;
 	agentState: string;
-	criteria: { done: number; total: number; breakdown: { priorities: Record<"must" | "should" | "nice", { done: number; total: number }> } | null };
+	criteria: { done: number; total: number; acceptedAt?: string | null; breakdown: { priorities: Record<"must" | "should" | "nice", { done: number; total: number }> } | null };
 }
 let e2e: E2E;
 let alex: Page;
@@ -86,7 +86,13 @@ describe("criteria with areas, priorities and tags", () => {
 
 			// The address "Review criteria" leads to: only what holds the merge, and the tab counts it. Filters can be cleared.
 			await gotoProject(e2e, alex, made.slug, "?tab=plan&criteria=must-open");
-			await plan().locator("[data-plan-must-note]").filter({ hasText: "These hold up the merge." }).waitFor({ timeout: 15_000 });
+			// It says what holds the merge once, and offers the two ways on right there, not only behind the bar's "…".
+			const holding = plan().locator("[data-plan-holding='2'][data-plan-must-note]");
+			await holding.filter({ hasText: "2 must-haves hold up the merge." }).waitFor({ timeout: 15_000 });
+			expect(await holding.getAttribute("role")).toBe("group");
+			expect(await holding.getAttribute("aria-label")).toBe("Open criteria");
+			expect(await holding.getByRole("button").allInnerTexts()).toEqual(["Continue working", "Accept as is"]);
+			expect(await plan().getByText("hold up the merge", { exact: false }).count()).toBe(1);
 			expect(await plan().locator("[data-criterion]").count()).toBe(2);
 			expect(await plan().locator("[data-criterion-priority-row='must']").count()).toBe(2);
 			expect(await alex.locator("[data-project-tabs]").getByRole("tab", { name: /Plan/ }).innerText()).toContain("2");
@@ -137,6 +143,14 @@ describe("criteria with areas, priorities and tags", () => {
 			await plan().locator("[data-plan-filter]").evaluate((el) => el.scrollIntoView({ block: "start" }));
 			await keepShot(alex, "criteria-plan-must");
 			await plan().locator("[data-plan-clear]").click();
+
+			// Accept as is, from the page "Review criteria" leads to: the strip goes and the bar no longer waits on the criteria.
+			await gotoProject(e2e, alex, made.slug, "?tab=plan&criteria=must-open");
+			await plan().locator("[data-plan-holding]").getByRole("button", { name: "Accept as is" }).click();
+			await toast(alex, "Accepted as it is, merging is open").waitFor({ timeout: 15_000 });
+			await until("the strip goes", () => plan().locator("[data-plan-holding]").count(), (n) => n === 0, 15_000);
+			expect((await containerOf(made.id)).criteria.acceptedAt).not.toBeNull();
+			await until("the bar moves on", () => alex.locator("[data-done-bar]").first().getAttribute("data-done-bar"), (kind) => !!kind && kind !== "criteria-open", 15_000);
 
 			// A person checks the two must-haves and ticks them: only the nice-to-haves are open, and they hold nothing up.
 			const ticked = (await Bun.file(file).text()).replace("- [ ] Select all covers", "- [x] Select all covers").replace("- [ ] Partial failures", "- [x] Partial failures");
