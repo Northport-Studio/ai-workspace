@@ -5,7 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import { materializeBoxContext } from "./box/context.ts";
 import { compiled } from "./compiled.ts";
 import { actionBlock, defaultWindowsHomeRoot, homeRootProblem, missingToolsBlock, windowsDirectWarning } from "./windows/setup.ts";
-import { findWindowsTools } from "./windows/tools.ts";
+import { ensureWindowsTools } from "./windows/resolve.ts";
 import { writeToolLaunchers } from "./windows/launchers.ts";
 import { DOCKER_SIDECAR_IMAGE } from "./box/docker-sidecar.ts";
 import { ensureBoxImage, ensureDockerSidecarImage, looksRemote } from "./box/image.ts";
@@ -446,13 +446,20 @@ async function setupDirect(config: RunnerConfig): Promise<boolean> {
  * Windows: Git for Windows brings bash, sh and the Unix tools; Python 3 and tar are looked for where they are
  * installed, not on Path (Git only puts git.exe there, and `python3` is usually the Microsoft Store stub).
  */
-async function setupDirectWindows(config: RunnerConfig): Promise<boolean> {
+/** How Windows tools are looked for on this PC: `where`, `py -3 -c …` and file checks. */
+function hostWindowsProbe() {
 	const run = async (argv: string[]) => {
 		const res = await hostExec(argv, { timeoutMs: 15_000 });
 		return { code: res.code, stdout: res.stdout };
 	};
+	return { env: process.env, exists: existsSync, run };
+}
+
+async function setupDirectWindows(config: RunnerConfig): Promise<boolean> {
+	const { run } = hostWindowsProbe();
 	const where = async (tool: string) => (await run(["where", tool])).code === 0;
-	const found = await findWindowsTools({ env: process.env, exists: existsSync, run });
+	// Found again on every `up`: tools saved by an earlier setup may have moved.
+	const found = await ensureWindowsTools({ ...config, windowsTools: null }, { probe: hostWindowsProbe(), save: updatePersistedConfig });
 	const git = await where("git");
 	if (!found.tools || !git) {
 		const missing = [...found.missing];
@@ -461,7 +468,7 @@ async function setupDirectWindows(config: RunnerConfig): Promise<boolean> {
 		fail(missingToolsBlock(missing, upCommand));
 		return false;
 	}
-	updatePersistedConfig(config.dataDir, { windowsTools: found.tools });
+	config.windowsTools = found.tools;
 	const terminals = await ensurePywinpty(config, found.tools.python);
 	const agents: string[] = [];
 	for (const tool of ["claude", "codex", "cursor-agent"]) if (await where(tool)) agents.push(tool);
@@ -824,6 +831,16 @@ async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: str
 	writeRuntimeStatus(config.dataDir, runtime);
 	// The first start under the per-org layout moves the single-org state to `orgs/default` (backup kept).
 	await adoptOrgLayout(config, hostExec);
+	// Direct mode on Windows: the tools `up` saved, or found now (a config without them, Git moved since). Without them
+	// every command would be a bare `sh -c …`, which PowerShell cannot start.
+	if (process.platform === "win32" && config.mode === "direct") {
+		const found = await ensureWindowsTools(config, { probe: hostWindowsProbe(), save: updatePersistedConfig });
+		if (!found.tools) {
+			fail(`direct mode on Windows needs: ${found.missing.map((m) => m.tool).join(", ")}`);
+			fail(missingToolsBlock(found.missing, upCommand));
+			return configExit();
+		}
+	}
 	const runner = new Runner(config);
 	runner.previousExit = previousExit;
 	log.info("runner_starting", { version: RUNNER_VERSION, api: config.apiUrl, mode: config.mode, posixMode: config.posixMode, dataDir: config.dataDir });
