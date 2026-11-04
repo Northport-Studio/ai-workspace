@@ -328,7 +328,7 @@
 			<div id="{uid}-list" role="listbox" aria-label={label} aria-multiselectable={multi || undefined} aria-busy={loading || undefined} class="flex max-h-[min(296px,45vh)] flex-col gap-0.5 overflow-y-auto overscroll-contain p-1">
 				{#each groups as [group, list] (group)}
 					{#if group}
-						<span class="flex items-center gap-2 px-2 pb-0.5 pt-2 text-small font-medium text-fg-muted" data-picker-group={group}>
+						<span class="flex flex-none items-center gap-2 px-2 pb-0.5 pt-2 text-small font-medium text-fg-muted" data-picker-group={group}>
 							<span class="min-w-0 flex-1 truncate">{group}</span>
 							{#if groupAside}{@render groupAside(group)}{/if}
 						</span>
@@ -347,7 +347,7 @@
 							aria-selected={highlighting ? active : on}
 							disabled={item.disabled || busyId !== null}
 							title={item.wrap ? item.label : undefined}
-							class={cx("flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-control border-none px-2 py-1 text-left text-small text-fg transition-colors duration-150", active ? "bg-surface-hover" : on ? "bg-surface-active" : "bg-transparent hover:bg-surface-hover", item.disabled && "cursor-default opacity-50", busyId !== null && !busy && "opacity-50")}
+							class={cx("flex min-h-8 w-full flex-none cursor-pointer items-center gap-2 rounded-control border-none px-2 py-1 text-left text-small text-fg transition-colors duration-150", active ? "bg-surface-hover" : on ? "bg-surface-active" : "bg-transparent hover:bg-surface-hover", item.disabled && "cursor-default opacity-50", busyId !== null && !busy && "opacity-50")}
 							onmousedown={keepFocus}
 							onpointermove={() => {
 								if (highlighting && !active) onactive?.(item.value);

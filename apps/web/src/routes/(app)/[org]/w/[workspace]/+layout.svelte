@@ -36,9 +36,7 @@
 	import { shareRequest } from "#lib/workspace/home.svelte.ts";
 	import { PeopleCount } from "#lib/workspace/people.svelte.ts";
 	import { RunningApps } from "#lib/apps/running.svelte.ts";
-	import { WorkspaceNav } from "#lib/workspace/nav.svelte.ts";
-	import NewWorkspaceDialog from "#lib/workspace/NewWorkspaceDialog.svelte";
-	import { PROVIDER_LABEL } from "#lib/state/buckets.svelte.ts";
+	import { getOrgNav, WorkspaceNav } from "#lib/workspace/nav.svelte.ts";
 	import { feedback } from "#lib/feedback/feedback.svelte.ts";
 	import PageChat from "#lib/workspace/PageChat.svelte";
 	import SettingsDialog from "#lib/workspace/SettingsDialog.svelte";
@@ -348,10 +346,13 @@
 	});
 
 	// The header's switchers: the person's organizations, and this organization's workspaces (kept live while a workspace is open).
-	const nav = new WorkspaceNav(
-		() => org.org?.id,
-		() => orgSlug,
-	);
+	// The organisation layout's own: its New workspace dialog is the one this page opens too.
+	const nav =
+		getOrgNav() ??
+		new WorkspaceNav(
+			() => org.org?.id,
+			() => orgSlug,
+		);
 	const palette = new CommandPalette({
 		session: () => session,
 		orgSlug: () => orgSlug,
@@ -365,9 +366,6 @@
 	});
 	$effect(() => {
 		if (org.org?.id) return nav.workspaces.watch();
-	});
-	$effect(() => {
-		if (nav.newOpen && org.org?.id) return nav.runners.watch();
 	});
 	const orgAdmin = $derived(isOrgAdmin(org.org?.role));
 
@@ -496,11 +494,6 @@
 	// Read-only for lack of a license: a strip at the top of the work area.
 	const readOnly = $derived(readOnlyText(org.billing.billing, org.org?.name ?? orgSlug));
 	const offline = $derived(!!workspace && workspace.status === "ready" && !session?.runnerOnline);
-
-	async function createWorkspace(name: string, runnerId: string, useGpu: boolean, storageBucketId: string | null) {
-		const href = await nav.create(name, runnerId, useGpu, storageBucketId);
-		if (href) await goto(href);
-	}
 
 	function saved(ws: WorkspaceDto) {
 		// The same page under the new address; it has no `?settings=`, so going there closes the dialog too.
@@ -704,9 +697,6 @@
 				{/key}
 			{/if}
 			<PaletteHost {palette} />
-			{#if nav.newOpen}
-				<NewWorkspaceDialog runners={nav.runners.runners} loaded={nav.runners.loaded} runnersHref="/{orgSlug}/runners" buckets={nav.buckets.choices.map((b) => ({ ...b, provider: PROVIDER_LABEL[b.provider] }))} busy={nav.creating} error={nav.createError} oncreate={createWorkspace} onclose={() => (nav.newOpen = false)} />
-			{/if}
 		{/if}
 	{/key}
 </div>

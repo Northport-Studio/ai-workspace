@@ -159,7 +159,7 @@ describe("the doc page", () => {
 				await dialog.locator("[data-file-dialog-foot]").waitFor(T);
 			};
 			const closeFile = async () => {
-				await dialog.locator("[data-file-dialog-close] button").click();
+				await dialog.locator("[data-window-close] button").click();
 				await dialog.waitFor({ state: "detached", ...T });
 			};
 

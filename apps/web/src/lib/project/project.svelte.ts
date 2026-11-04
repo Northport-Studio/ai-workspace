@@ -284,6 +284,24 @@ export class ProjectPage {
 		else this.session.toast(this.containers.error ?? "The criterion could not be skipped.", "error");
 		return ok;
 	}
+	/** Open criteria that hold up the merge: 0 when none do, they were accepted, or the project is not done. */
+	readonly holding = $derived(this.container ? openCriteria(this.container) : 0);
+	/** "Continue working" on what holds the merge: the agent starts again with the open criteria as its focus. */
+	async continueOnCriteria(): Promise<boolean> {
+		if (!this.container) return false;
+		const ok = await this.containers.start(this.container.id, { focus: "open-criteria" });
+		if (ok) this.session.toast("The agent is working on the open criteria");
+		else this.session.toast(this.containers.error ?? "The agent could not be started.", "error");
+		return ok;
+	}
+	/** "Accept as is": merging no longer waits for the open criteria; nothing is ticked. */
+	async acceptCriteria(): Promise<boolean> {
+		if (!this.container) return false;
+		const ok = await this.containers.acceptCriteria(this.container.id);
+		if (ok) this.session.toast("Accepted as it is, merging is open");
+		else this.session.toast(this.containers.error ?? "The project could not be accepted.", "error");
+		return ok;
+	}
 	async restoreCriterion(text: string) {
 		if (!this.container) return;
 		if (await this.containers.restoreCriterion(this.container.id, text)) this.session.toast("Criterion restored");

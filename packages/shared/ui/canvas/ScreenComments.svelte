@@ -13,6 +13,7 @@
 	import type { CommentAttachmentChip, CommentItem, CommentMention } from "../comments/comment-item.ts";
 	import Icon from "../Icon.svelte";
 	import IconButton from "../IconButton.svelte";
+	import Sheet from "../app/Sheet.svelte";
 
 	interface Props {
 		/** "A · Page", "Comment 1", "New comment". */
@@ -83,23 +84,10 @@
 	}
 </script>
 
-{#if sheet}
-	<button type="button" class="fixed inset-0 z-40 border-none bg-scrim p-0" aria-label="Close comments" onclick={onclose}></button>
-{/if}
-<div
-	role="dialog"
-	tabindex="-1"
-	aria-label={`Comments on ${title}`}
-	class={sheet
-		? "fixed inset-x-0 bottom-0 z-50 flex max-h-[70vh] flex-col gap-2 rounded-t-panel border border-b-0 border-line-strong bg-surface px-3 pb-[calc(12px+var(--safe-bottom,0px))] pt-2 shadow-overlay"
-		: "absolute z-30 flex max-h-[420px] w-[340px] max-w-[calc(100vw-32px)] flex-col gap-2 rounded-panel border border-line-strong bg-surface p-2.5 shadow-overlay"}
-	{style}
-	data-screen-comments
->
-	{#if sheet}<span class="mx-auto h-1 w-10 flex-none rounded-full bg-line-strong" aria-hidden="true"></span>{/if}
+{#snippet content()}
 	<span class="flex flex-none items-center gap-2 text-small">
 		<span class="min-w-0 flex-1 truncate font-semibold text-fg">{title}</span>
-		<IconButton label="Close" size={sheet ? 36 : 24} onclick={onclose}><Icon name="close" size={12} /></IconButton>
+		<IconButton label="Close" size={sheet ? 44 : 24} onclick={onclose}><Icon name="close" size={12} /></IconButton>
 	</span>
 	{#if comments.length}
 		<CommentList variant="pins" {comments} onreply={canEdit && onreply ? (id) => onreply(id) : undefined} onedit={canEdit && onedit ? (id) => onedit(id) : undefined} ondelete={canEdit ? ondelete : undefined} editing={editingId} {editor} />
@@ -135,7 +123,25 @@
 			/>
 		</div>
 	{/if}
-</div>
+{/snippet}
+
+{#if sheet}
+	<!-- A phone: a bottom sheet over a dimmed page, as every one (focus stays inside, Escape and a tap above close it). -->
+	<Sheet title={`Comments on ${title}`} bare placement="bottom" {onclose} data={{ "data-screen-comments": "" }}>
+		<div class="flex min-h-0 flex-col gap-2 overflow-y-auto px-3 pb-3 pt-2">{@render content()}</div>
+	</Sheet>
+{:else}
+	<div
+		role="dialog"
+		tabindex="-1"
+		aria-label={`Comments on ${title}`}
+		class="absolute z-30 flex max-h-[420px] w-[340px] max-w-[calc(100vw-32px)] flex-col gap-2 rounded-panel border border-line-strong bg-surface p-2.5 shadow-overlay"
+		{style}
+		data-screen-comments
+	>
+		{@render content()}
+	</div>
+{/if}
 
 {#snippet editor(_comment: CommentItem)}
 	{#if editing}

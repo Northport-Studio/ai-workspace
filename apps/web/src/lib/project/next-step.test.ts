@@ -53,6 +53,7 @@ describe("the next step", () => {
 		expect(view.head).toBe("7 of 10 met, 3 open");
 		expect(primaries(view)).toEqual(["Review criteria"]);
 		expect(ids(view)).not.toContain("close");
+		expect(view.actions.find((action) => action.id === "criteria")!.more!.map((item) => item.label)).toEqual(["Continue working", "Accept as is"]);
 		// Accepted: closing is the next step again.
 		expect(primaries(nextStep(facts({ status: "done", container, done: doneBar(container, { done: 7, total: 10, accepted: true }) })))).toEqual(["Close project"]);
 	});

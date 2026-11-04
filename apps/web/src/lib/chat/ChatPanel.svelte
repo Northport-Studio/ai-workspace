@@ -38,6 +38,7 @@
 	import MessageActions from "#lib/chat/MessageActions.svelte";
 	import { chatFilesOf, fileHref } from "#lib/chat/file-links.svelte.ts";
 	import { FilePeek } from "#lib/chat/file-peek.svelte.ts";
+	import { MentionPeeks, mentionHost } from "#lib/chat/mention-peek.svelte.ts";
 	import { chatRelativePath } from "#lib/chat/file-refs.ts";
 	import { githubLinksOf } from "#lib/github/links.svelte.ts";
 	import { usePeekLayer } from "#lib/github/peek-layer.ts";
@@ -390,6 +391,14 @@
 		const current = peek;
 		return () => current?.dispose();
 	});
+	// Mentions in messages (docs, blocks, repositories, monitors, people) show a card on hover; a file's shows the file card.
+	const mentions = $derived(new MentionPeeks(mentionHost({ session, workspaceId: workspace.id, base: filesBase, project: () => scopeContainer?.slug ?? null })));
+	$effect(() => {
+		const current = mentions;
+		return () => current.hide();
+	});
+	/** Who `@Name` may name in this chat besides those who wrote in it: the people here now. */
+	const mentionPeople = $derived(session.people.map((person) => ({ id: person.userId, name: person.name })));
 	// Links to the workspace's repositories on GitHub show as chips with a card on hover.
 	const github = $derived(githubLinksOf(workspace.id));
 	$effect(() => {
@@ -833,7 +842,7 @@
 	<div class="flex min-h-0 flex-1 flex-col" inert={!!chat?.openSubagent || chat?.completedOpen}>
 	{#key chat}
 		{#if chat}
-		<ChatFeed together={togetherProps} {chat} {me} intro={shownRoom.intro} docs={!!doc} filed={doc ? filed : undefined} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek} {github} {githubPlace} {canStartNow} {limitHref} {memoryHref} canStopSubagents={blocked === null} runnerOnline={session.runnerOnline} testRuns={scopeContainer?.testRuns ?? []} {checkBase} {previews} {publishHrefs} images={imageActions} onsignin={(provider, accountId) => provider && actionsState.signIn(provider as AgentProvider, accountId ?? undefined)} {signedIn}>
+		<ChatFeed together={togetherProps} {chat} {me} intro={shownRoom.intro} docs={!!doc} filed={doc ? filed : undefined} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek} {github} {mentions} people={mentionPeople} {githubPlace} {canStartNow} {limitHref} {memoryHref} canStopSubagents={blocked === null} runnerOnline={session.runnerOnline} testRuns={scopeContainer?.testRuns ?? []} {checkBase} {previews} {publishHrefs} images={imageActions} onsignin={(provider, accountId) => provider && actionsState.signIn(provider as AgentProvider, accountId ?? undefined)} {signedIn}>
 			{#snippet actions(message)}{#if doc}<NextStepCards {message} canAct={session.canEdit} />{:else}<MessageActions {message} state={actionsState} {canAct} />{/if}{/snippet}
 			{#snippet after(message)}
 				<!-- A goal's agent changed the plan in this turn: the change, with Undo. -->

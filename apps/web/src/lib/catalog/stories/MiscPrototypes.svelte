@@ -1,6 +1,6 @@
 <script lang="ts">
 	type PreviewFit = "width" | "whole" | "actual";
-	import { type CommentItem, PrototypeBlock, PrototypeForm, PrototypeHeader, PrototypeChangeLog, PrototypeRoundRail, type RailRound, PrototypeProgress, PrototypeProjectStrip, PrototypeScreenCard, PrototypeScreenView, ScreenComments, type PrototypeCard, type PrototypeTile, type ScreenPin } from "@yard/shared/ui";
+	import { type CommentItem, PrototypeBlock, PrototypeHeader, PrototypeChangeLog, PrototypeRoundRail, type RailRound, PrototypeProgress, PrototypeProjectStrip, PrototypeScreenCard, PrototypeScreenView, ScreenComments, type PrototypeCard, type PrototypeTile, type ScreenPin } from "@yard/shared/ui";
 
 	let {
 		kind = "PrototypeBlock",
@@ -11,7 +11,6 @@
 		what = "",
 		from = "",
 		phone = false,
-		withBlocks = false,
 		stage = "In review",
 		making = false,
 		badge = "Reworked",
@@ -40,7 +39,6 @@
 		what?: string;
 		from?: string;
 		phone?: boolean;
-		withBlocks?: boolean;
 		stage?: string;
 		making?: boolean;
 		badge?: string;
@@ -197,10 +195,6 @@
 {:else if kind === "PrototypeChangeLog"}
 	<div class="w-[640px] max-w-full">
 		<PrototypeChangeLog round={24} changed={logState === "untouched only" ? [] : CHANGED} untouched={logState === "changed only" ? [] : UNTOUCHED} />
-	</div>
-{:else if kind === "PrototypeForm"}
-	<div class="w-[400px] max-w-full">
-		<PrototypeForm {what} {from} {phone} blocks={withBlocks ? ["Bulk select in the asset library", "Support thread #4471"] : undefined} onwhat={noop} onfrom={noop} onphone={noop} onsubmit={say("make the prototype")} />
 	</div>
 {:else if kind === "PrototypeHeader"}
 	<div class={phone ? "w-[390px] max-w-full rounded-panel border border-line" : "w-[720px] max-w-full"}>

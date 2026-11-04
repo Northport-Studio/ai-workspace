@@ -516,7 +516,7 @@ export class Hosting {
 					proxy,
 					quota: this.o.quota,
 					org: this.o.org,
-					networkLabels: proxy.names ? { "yard.runner": proxy.names.id } : undefined,
+					networkLabels: proxy.names ? { "yard.runner": proxy.names.id, ...(this.o.org ? { "yard.org": this.o.org } : {}) } : undefined,
 					limits: this.o.local.appLimits,
 					emitStatus: (st: HostedInstanceStatus) => this.emit("app.status", st),
 					probe: this.o.probe,
@@ -532,7 +532,11 @@ export class Hosting {
 					},
 				});
 				this.db ??= new DbBrowser(this.docker);
-				if (first || !before?.enabled) await this.apps.reconcile();
+				if (first || !before?.enabled) {
+					await this.apps.reconcile();
+					// Networks left by apps that stopped, or by a reset while this runner was offline, free their subnets.
+					await this.apps.sweepNetworks().catch((err) => log.warn("hosting_network_sweep_failed", { error: String(err) }));
+				}
 				// The proxy is new, recreated or adopted, or the runner restarted: every running app's network is joined again.
 				await this.checkJoins();
 			}
@@ -619,6 +623,7 @@ export class Hosting {
 			return;
 		}
 		await this.checkJoins();
+		await this.apps?.sweepNetworks().catch((err) => log.warn("hosting_network_sweep_failed", { error: String(err) }));
 	}
 
 	private listenHost(): string {

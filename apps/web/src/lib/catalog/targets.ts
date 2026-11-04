@@ -1259,10 +1259,10 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		steps: [...finishedWithoutRepo("Pricing survey"), { click: "[data-done-action='close']" }],
 	},
 	{
-		// A finished project starts the next one: "Start a new project…" under its done bar, with what it linked.
+		// A finished project starts the next one: "Start a new project…" under its done bar, Home's composer with what it linked.
 		id: "project-done-new-project",
 		path: "/:org/w/:workspace",
-		waitFor: "[data-dialog='create-spec'] [data-spec-from]",
+		waitFor: "[data-view='home'] [data-composer='start'] [data-composer-spec-first='on']",
 		needsStack: true,
 		as: "alex",
 		steps: [...finishedWithoutRepo("Churn study"), { click: "[data-done-new-project]" }],
@@ -1355,11 +1355,11 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 			{ waitFor: "[data-sidebar='right'] [data-chat-action-kind='spec']" },
 		],
 	},
-	// "Write spec…" on that card: the dialog opens with the agent's instructions, its repository ticked and its files attached.
+	// "Write spec…" on that card: the work composer, with the agent's instructions, its repository and its files.
 	{
 		id: "workspace-chat-spec-dialog",
 		path: "/:org/w/:workspace",
-		waitFor: "[data-dialog='create-spec'] textarea",
+		waitFor: "[data-composer='start'] [data-composer-chip]",
 		needsStack: true,
 		as: "alex",
 		steps: [

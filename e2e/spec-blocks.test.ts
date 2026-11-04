@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { addOnCanvas, type E2E, startE2E, until } from "./harness.ts";
-import { barOf, boardRequest, byId, journey, keepShot, openCanvas, requestFromBoard, selectionOf, showProjects, specTab, TOP, WIDE } from "./helpers.ts";
+import { barOf, boardRequest, byId, requestComposer, journey, keepShot, openCanvas, requestFromBoard, selectionOf, showProjects, specTab, TOP, WIDE } from "./helpers.ts";
 
 /**
  * Specs as blocks on a board, and the ways from context to work that start there:
@@ -140,11 +140,13 @@ describe("spec blocks", () => {
 		"Write spec makes a project whose spec starts as the block's text and opens its page; the block shows the project's status and opens it, and an edit in either place shows in the other",
 		journey("spec-project", () => [alex], async () => {
 			await panel(alex).getByRole("button", { name: "Write spec" }).click();
-			// A confirmation: the linked blocks and the repositories, with their defaults filled in. Nothing else is asked.
-			const dialog = alex.locator("[data-dialog='create-spec'][data-spec-mode='block']");
-			await dialog.waitFor(T);
-			expect(await dialog.locator("[data-spec-instructions]").count()).toBe(0);
-			await dialog.getByRole("button", { name: "Write spec" }).click();
+			// No dialog: the work composer, with the spec and the blocks it is about as chips and "Create a spec first" on. Nothing needs writing.
+			const composer = requestComposer(alex);
+			await composer.waitFor(T);
+			expect(await alex.locator("[data-dialog='create-spec']").count()).toBe(0);
+			await composer.locator(`[data-composer-chip='block:${specId}']`).waitFor(T);
+			await composer.locator("[data-composer-spec-first='on']").waitFor(T);
+			await composer.locator("[data-composer-submit]").click();
 			const made = await until("the project", containers, (list) => list.some((c) => c.specBlockId === specId), 30_000);
 			const project = made.find((c) => c.specBlockId === specId)!;
 			expect(project.title).toBe("Add bulk select to the asset library");
@@ -269,9 +271,9 @@ describe("spec blocks", () => {
 			await alex.keyboard.type("[ ] Rows line up");
 			const known = new Set((await containers()).map((c) => c.id));
 			await panel(alex).getByRole("button", { name: "Write spec" }).click();
-			const dialog = alex.locator("[data-dialog='create-spec'][data-spec-mode='block']");
-			await dialog.waitFor(T);
-			await dialog.getByRole("button", { name: "Write spec" }).click();
+			const composer = requestComposer(alex);
+			await composer.locator("[data-composer-spec-first='on']").waitFor(T);
+			await composer.locator("[data-composer-submit]").click();
 			const project = (await until("the project", containers, (list) => list.some((c) => !known.has(c.id) && c.specBlockId === emptySpec), 30_000)).find((c) => c.specBlockId === emptySpec)!;
 			await until("the spec is ready for review", containers, (list) => list.find((c) => c.id === project.id)?.status === "draft", 90_000);
 			// "Write spec" opens the project's page by itself.

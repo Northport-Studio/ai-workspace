@@ -50,7 +50,6 @@ export { default as StatBlock, type StatAnswer, type StatProposal } from "./canv
 export { default as PrototypeBlock, type PrototypeTile } from "./canvas/PrototypeBlock.svelte";
 export { default as PrototypeRoundRail, type RailRound } from "./canvas/PrototypeRoundRail.svelte";
 export type { ScreenChangeKind } from "./canvas/screen-change.ts";
-export { default as PrototypeForm } from "./canvas/PrototypeForm.svelte";
 export { default as StatForm, STAT_SHOW_AS, type StatShowAs } from "./canvas/StatForm.svelte";
 export { default as PrototypeChangeLog } from "./canvas/PrototypeChangeLog.svelte";
 export { default as PrototypeHeader, type PrototypeStage, type PrototypeUsedIn } from "./canvas/PrototypeHeader.svelte";

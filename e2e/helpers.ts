@@ -144,6 +144,9 @@ export async function newProject(page: Page): Promise<void> {
 	await page.locator("[data-view='home'] [data-composer='start']").first().waitFor({ timeout: 20_000 });
 }
 
+/** The work composer a project request lands in ("Write spec" on a spec block, a spec card, "New project from this"): Home's, the dock or the board's bar. */
+export const requestComposer = (page: Page) => page.locator("[data-view='home'] [data-composer='start'], [data-work-dock='open'] [data-composer='start'], [data-board-request] [data-composer='start']").first();
+
 /** The work composer of the board's bar: shown while blocks are selected (or after "R"). */
 export const boardRequest = (page: Page) => page.locator("[data-board-request] [data-composer='start']");
 
