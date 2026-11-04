@@ -559,8 +559,13 @@ as `.md` or as a PDF (see [Files](files.md#export)). It holds:
 - the **checks** it ran and how they ended, and what it could not check;
 - what the **reviewer** should look at: a decision it took, a risk, a
   migration, something left open.
-- the **follow-ups**: work it found and left out on purpose (a decision to
-  take, a case it did not handle, a next step), one item each.
+- the **follow-ups**: more work an agent can take on next, which it left out
+  of this project on purpose (an extension, a case it did not handle, a
+  refactor, tests it could write), one item each, written as a task for an
+  agent. Checks it could not run (by hand, on a real device) are listed
+  under the checks, and what a person has to decide or do (a review, a
+  deploy, a secret to set) under what the reviewer should look at: never as
+  follow-ups.
 
 The **Report** card on the project's page shows it as it reads, above the
 other cards, with when it was written. A long report is folded to its start;
