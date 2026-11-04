@@ -3,8 +3,8 @@ import { chownSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import type { HostExec } from "../exec.ts";
 import { log } from "../log.ts";
+import { createNetwork } from "../net-pool.ts";
 import { RpcError } from "../rpc.ts";
-import { createYardNetwork } from "../docker-networks.ts";
 
 /**
  * "Docker inside containers": one Docker sidecar per workspace, run under the Sysbox runtime. Sysbox gives the
@@ -139,11 +139,13 @@ export class DockerSidecars {
 			}
 		}
 		if ((await this.exec(["docker", "network", "inspect", network])).code !== 0) {
-			await createYardNetwork((args) => this.exec(["docker", ...args]), network, {
-				labels: { "yard.workspace": workspaceId, ...(this.owner ? { "yard.runner": this.owner } : {}) },
-				bridgeName: workspaceBridge(workspaceId),
-				failure: (stderr) => new RpcError("docker_network_failed", `could not create the workspace's network: ${stderr}`),
-			});
+			let made: { code: number; stderr: string };
+			try {
+				made = await createNetwork((args) => this.exec(["docker", ...args]), network, ["--driver", "bridge", "-o", `com.docker.network.bridge.name=${workspaceBridge(workspaceId)}`, "--label", `yard.workspace=${workspaceId}`, ...(this.owner ? ["--label", `yard.runner=${this.owner}`] : [])]);
+			} catch (err) {
+				throw new RpcError("docker_network_failed", `could not create the workspace's network: ${err instanceof Error ? err.message : String(err)}`);
+			}
+			if (made.code !== 0 && !/already exists/i.test(made.stderr)) throw new RpcError("docker_network_failed", `could not create the workspace's network: ${made.stderr.trim()}`);
 		}
 		const name = sidecarName(workspaceId);
 		const state = await this.exec(["docker", "inspect", "-f", "{{.State.Running}}", name]);

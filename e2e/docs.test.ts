@@ -311,7 +311,7 @@ describe("docs", () => {
 			expect(await dialog.locator("[data-file-dialog-fact='open-now']").innerText()).toContain("Doc “Main”");
 			await dialog.locator("[data-file-use='doc'] button").click();
 			await until("placed once more", () => placed("dropped-from-computer.md").count(), (n) => n === dropped + 1);
-			await dialog.locator("[data-file-dialog-close] button").click();
+			await dialog.locator("[data-window-close] button").click();
 			await dialog.waitFor({ state: "detached", ...T });
 		}),
 	);
@@ -407,7 +407,7 @@ describe("docs", () => {
 			expect(await alex.locator("[data-doc-page]").count()).toBe(1);
 			// "Use it:" offers the open doc.
 			await dialog.locator("[data-file-use='doc']").waitFor(T);
-			await dialog.locator("[data-file-dialog-close] button").click();
+			await dialog.locator("[data-window-close] button").click();
 			await dialog.waitFor({ state: "detached", ...T });
 			expect(await alex.locator("[data-picked-count]").count()).toBe(0);
 			// The doc row's ⋯ menu ticks it by hand: the whole doc is picked, and it is in the composer's context.

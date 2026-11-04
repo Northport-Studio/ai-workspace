@@ -1116,7 +1116,6 @@ their own workspace's part of it under Settings → Resources.
 | `RUNNER_HOUSEKEEPING_PING_URL` | unset | the ping URL of a cron monitor: `POST`ed after each hourly housekeeping run (and the one at connect), `<url>/fail` when the run threw. A ping that fails is one `heartbeat_failed` warning and nothing else |
 | `RUNNER_KEEP_AWAKE` | on | macOS: keep the machine from idle-sleeping while the runner runs |
 | `RUNNER_AUTO_UPDATE` | off | install newer builds without being asked, between jobs |
-| `RUNNER_NETWORK_POOL` | `10.213.0.0/16` | where Yard's Docker networks get a `/24` once Docker's own address pools are full (an IPv4 range from `/16` to `/22`; `off`: no fallback). See [Docker networks and address pools](hosting.md#docker-networks-and-address-pools) |
 | `RUNNER_API_URL`, `RUNNER_TOKEN` | — | the enrolment, for a runner configured only by its environment (the compose install); they override a saved one |
 | `RUNNER_HOSTING_*` | see [Hosting](#hosting) | the machine-local hosting settings |
 
@@ -1344,6 +1343,25 @@ own. On a machine where another proxy holds 80 and 443 (Coolify's
 `RUNNER_HOSTING_LISTEN`) to a free address and use the edge or that proxy in
 front:
 [hosting.md](hosting.md#runner-behind-coolify-or-another-proxy).
+
+**Network addresses.** Every Docker network the runner makes (a project's
+`yard-net-<project>`, the proxy's, a workspace's `yard-box-<workspace>` and
+`yard-ws-<workspace>`) gets a subnet of its own range, not one of Docker's
+default pools (about 31 per daemon, after which `docker network create`
+fails with "all predefined address pools have been fully subnetted").
+`RUNNER_NETWORK_POOL` is the range (default `10.213.0.0/16`) and
+`RUNNER_NETWORK_PREFIX` the size of each subnet (default `24`, 20 to 28);
+`RUNNER_NETWORK_POOL=docker` passes no `--subnet`, as before. A subnet used by
+another Docker network or on one of the host's routes (`/proc/net/route`) is
+skipped. Change the range when the machine's LAN or a VPN it does not route
+uses it; a wrong value stops the runner at start-up. A project's network is
+removed when its last app stops, and the runner sweeps its own project
+networks that no app is on (labels `yard.hosting=1`, `yard.runner=<id>` and,
+with several orgs, `yard.org`) at start and on the health check, and once more
+before giving up when no address is left. The error then says so plainly
+("The runner has no network addresses left for this project…"), and the
+hosting doctor's `network-pool` check shows how full the range is. Code:
+`apps/runner/src/net-pool.ts`.
 
 **Several runners on one server.** Paste the token, start the runner, nothing
 else. Each runner has its own proxy, `yard-proxy-<id>`, and network of the

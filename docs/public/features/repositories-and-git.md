@@ -230,6 +230,22 @@ line under the composer says "Pick the branch for …, or go back to a new
 branch." With **Goal** chosen there is no "new branch from another one": a goal
 builds on the workspace's branch or on an existing one.
 
+A fourth choice, **Read-only reference**, makes no branch at all: the project
+gets a copy of the repository to read, at `main` or at a branch you pick from the
+same list, with no branch of its own and no pull request in it. The chip then
+reads `read-only` (or `read-only at release/2.4`), and the popover says "Read
+only: the project makes no branch and no pull request in this repository." Any
+branch on GitHub can be read, even the workspace's own or one another project
+works on. A repository the workspace marks read-only offers only this choice, so
+you can still pick the branch it is read at.
+
+With **Ask** (or **Investigate**) chosen, each repository chip names the branch
+the agent reads, `main` by default, or the branch the chip came in at (dropped
+from a branch row, or named by a doc). Click it for **Which branch to read** and
+pick another from the list: the question is answered from that branch. An Ask
+that becomes a project checks its repositories out read-only, at the branch
+picked.
+
 A repository added to a project later can start from another branch too:
 `yard worktree add <repo> --base <branch>` in the project's box. A branch that
 is not on GitHub is refused, and nothing is created.
@@ -243,7 +259,8 @@ show on the block. From then on:
 
 - New projects only read it. The **Write spec** dialog shows it as
   read-only and cannot switch it to a worktree, and repositories the
-  context names are checked out read-only.
+  context names are checked out read-only. Its chip in the work composer
+  still picks the branch it is read at.
 - No worktree of it is made: adding one from a project (or `yard worktree
   add` in a box) is refused, and a checkout an agent makes by hand is not
   adopted.

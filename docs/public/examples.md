@@ -5,9 +5,9 @@ description: Ways teams use Yard, each with a prompt you can copy into the start
 section: How-to
 group: Examples and tips
 order: 1
-updated: 2026-11-02
+updated: 2026-11-04
 covers:
-  - apps/web/src/lib/container/CreateSpecDialog.svelte
+  - apps/web/src/lib/workspace/StartBox.svelte
   - apps/web/src/lib/chat/**
   - packages/shared/ui/app/Composer.svelte
 ---

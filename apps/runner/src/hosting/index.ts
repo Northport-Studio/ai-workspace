@@ -138,8 +138,6 @@ export interface HostingOptions {
 	boxes?: BoxPorts;
 	/** Tests: how often published ports are checked for a process that ended. */
 	publishedSweepMs?: number;
-	/** How often unused project networks are pruned (`Apps.startNetworkPrune`); 6 hours when not set. For tests. */
-	networkPruneMs?: number;
 	/** Tests: a stand-in Docker, proxy, health probe and source fetcher, and ports. */
 	docker?: Docker;
 	proxy?: (dir: string, docker: Docker) => HostingProxy;
@@ -518,7 +516,7 @@ export class Hosting {
 					proxy,
 					quota: this.o.quota,
 					org: this.o.org,
-					networkLabels: proxy.names ? { "yard.runner": proxy.names.id } : undefined,
+					networkLabels: proxy.names ? { "yard.runner": proxy.names.id, ...(this.o.org ? { "yard.org": this.o.org } : {}) } : undefined,
 					limits: this.o.local.appLimits,
 					emitStatus: (st: HostedInstanceStatus) => this.emit("app.status", st),
 					probe: this.o.probe,
@@ -531,15 +529,16 @@ export class Hosting {
 						leave: async (network) => {
 							if (this.self) await this.docker.run(["network", "disconnect", "-f", network, this.self.id]);
 						},
-						self: () => this.self?.name ?? null,
 					},
 				});
 				this.db ??= new DbBrowser(this.docker);
-				if (first || !before?.enabled) await this.apps.reconcile();
+				if (first || !before?.enabled) {
+					await this.apps.reconcile();
+					// Networks left by apps that stopped, or by a reset while this runner was offline, free their subnets.
+					await this.apps.sweepNetworks().catch((err) => log.warn("hosting_network_sweep_failed", { error: String(err) }));
+				}
 				// The proxy is new, recreated or adopted, or the runner restarted: every running app's network is joined again.
 				await this.checkJoins();
-				// Project networks no app uses any more: now, every 6 hours, and when Docker's address pools are full.
-				this.apps.startNetworkPrune(this.o.networkPruneMs);
 			}
 			const ports = [this.listen, ...(s.tls === "http01" ? [`${this.listenHost()}:80`] : []), ...(settings.edge?.mode === "tunnel" ? [`127.0.0.1:${this.o.local.tunnelPort}`] : [])];
 			this.update({ proxy: (await proxy.running()) ? "up" : "down", ports, certificate: s.tls === "manual" ? "manual" : s.tls === "off" ? (settings.edge?.mode === "proxy" ? "self-signed" : "none") : "acme" });
@@ -624,6 +623,7 @@ export class Hosting {
 			return;
 		}
 		await this.checkJoins();
+		await this.apps?.sweepNetworks().catch((err) => log.warn("hosting_network_sweep_failed", { error: String(err) }));
 	}
 
 	private listenHost(): string {

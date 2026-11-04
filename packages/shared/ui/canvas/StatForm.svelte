@@ -16,8 +16,8 @@
 	import TextArea from "../TextArea.svelte";
 
 	interface Props {
-		/** "Add a stat", or "Change the question" for one that exists. */
-		heading?: string;
+		/** "Add a stat", or "Change the question" for one that exists; null when the dialog around it has the title. */
+		heading?: string | null;
 		/** The workspace's databases. */
 		sources: { id: string; name: string }[];
 		/** The databases are still being read. */
@@ -62,7 +62,7 @@
 		if (ready && !busy) onsubmit();
 	}}
 >
-	<h2 class="m-0 text-body font-semibold text-fg">{heading}</h2>
+	{#if heading}<h2 class="m-0 text-body font-semibold text-fg">{heading}</h2>{/if}
 
 	{#if loading}
 		<p class="m-0 text-small text-fg-muted" role="status">Reading the databases.</p>

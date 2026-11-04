@@ -432,7 +432,7 @@ export const RULES: readonly Rule[] = [
 	{ why: "taking files into a project", paths: ["apps/web/src/lib/container/TakeFilesDialog.svelte", "apps/web/src/lib/container/take-files.svelte.ts", "apps/web/src/lib/files/take-blocks.ts"], run: ["files", "spec-flow", "groups"] },
 	{ why: "what opens in place over a pane", paths: ["apps/web/src/lib/workspace/pane.svelte.ts", "apps/web/src/lib/workspace/pane-ref.ts", "apps/web/src/lib/workspace/PaneHost.svelte", "apps/web/src/lib/workspace/PaneContent.svelte", "packages/shared/ui/resource/PaneOverlay.svelte", "apps/web/src/lib/state/commit-diff.svelte.ts"], run: ["pane-overlay", "project-work"] },
 	{ why: "a project's page: its system, tabs, next step and Changes", paths: ["apps/web/src/lib/project/**", "packages/shared/ui/container/{NextStepBar,RepoCard,RepoCards,BranchesPanel,ProofChecks,ProjectHeader,CommitPicker,CommitBox}.svelte", "apps/web/src/routes/(app)/[org]/w/[workspace]/c/[container]/**", "apps/web/src/lib/code/git.svelte.ts"], run: ["project-work", "project-page", "spec-flow", "code", "merge-queue", "conflicts"] },
-	{ why: "the spec", paths: ["apps/web/src/lib/container/SpecPane.svelte", "apps/web/src/lib/container/CreateSpecDialog.svelte", "apps/web/src/lib/container/spec-refs.svelte.ts", "packages/shared/ui/container/Spec*.svelte", "packages/shared/ui/container/PlanCard.svelte", "packages/shared/ui/container/CriteriaProgress.svelte", "packages/shared/ui/container/OpenCriteriaCard.svelte", "apps/web/src/lib/container/progress.ts"], run: ["spec-flow", "frame", "background"] },
+	{ why: "the spec", paths: ["apps/web/src/lib/container/SpecPane.svelte", "apps/web/src/lib/container/spec-refs.svelte.ts", "packages/shared/ui/container/Spec*.svelte", "packages/shared/ui/container/PlanCard.svelte", "packages/shared/ui/container/CriteriaProgress.svelte", "packages/shared/ui/container/OpenCriteriaCard.svelte", "apps/web/src/lib/container/progress.ts"], run: ["spec-flow", "frame", "background"] },
 	{
 		why: "terminals",
 		paths: ["apps/web/src/lib/terminal/**", "packages/shared/ui/container/TerminalFrame.svelte", "apps/api/src/lib/terminals.ts", "apps/runner/src/pty/**", "apps/runner/src/direct/**", "apps/api/src/lib/direct-tickets.ts", "docker/box/yard-pty.py", "apps/api/src/lib/box-cli.ts", "docker/box/yard.ts"],
@@ -566,7 +566,7 @@ export const RULES: readonly Rule[] = [
 	{
 		why: "prototypes: the gallery block, the review, comments, Refine, and what a spec or a project takes from one",
 		paths: [
-			"packages/shared/ui/canvas/{PrototypeBlock,PrototypeChangeLog,PrototypeForm,PrototypePreview,PrototypeRoundRail,ZoomImage}.svelte",
+			"packages/shared/ui/canvas/{PrototypeBlock,PrototypeChangeLog,PrototypePreview,PrototypeRoundRail,ZoomImage}.svelte",
 			"packages/shared/ui/canvas/screen-change.ts",
 			"packages/shared/ui/canvas/zoom-view.ts",
 			"packages/shared/src/canvas/prototype.ts",

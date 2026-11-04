@@ -4,7 +4,6 @@ import { dirname, join, posix } from "node:path";
 import type { AgentEvent, AgentLoginEvent, TestRun } from "@yard/shared/contract";
 import type { AgentTerminalParams, ConflictActor, ConflictRecord, GitAuthor, LinkPreviousExit, LoadPolicy, RootRef, SealTarget, WorkspaceAccount } from "@yard/shared/protocol";
 import { blockMetadata } from "./box/metadata-block.ts";
-import { setNetworkPool } from "./docker-networks.ts";
 import { DockerDriver } from "./box/docker.ts";
 import type { BoxDriver, BoxSpec } from "./box/driver.ts";
 import { asMember, boxCliEnv, runInBox } from "./box/driver.ts";
@@ -69,6 +68,7 @@ import { runHousekeeping } from "./trash.ts";
 import { LoopLag } from "./loop-lag.ts";
 import { ReviewDigester } from "./review/digest.ts";
 import { runAtCommit, runSuite } from "./tests/run.ts";
+import { setNetworkPool } from "./net-pool.ts";
 import { provisionWorkspace } from "./workspace/provision.ts";
 import { restoreWorkspace } from "./workspace/restore.ts";
 import { exportWorkspace, importWorkspace, manifestOf } from "./workspace/transfer.ts";
@@ -239,6 +239,8 @@ export class Runner {
 	) {
 		const exec = options.exec ?? hostExec;
 		this.exec = exec;
+		// One Docker daemon per machine: every network this process makes takes its subnet from the same pool.
+		if (config.networkPool) setNetworkPool(config.networkPool);
 		const dirs = paths(config);
 		for (const dir of [config.homeRoot, dirs.state, dirs.run, dirs.archive, dirs.trash]) mkdirSync(dir, { recursive: true });
 
@@ -254,7 +256,6 @@ export class Runner {
 					});
 		// Boxes never reach the cloud metadata address (the machine's credentials); the first session sets it up.
 		if (config.driver === "docker" && config.blockMetadata !== false && !config.secondary) void blockMetadata(exec);
-		if (config.networkPool !== undefined) setNetworkPool(config.networkPool);
 		this.boxes = new BoxManager(config, this.driver);
 		this.quota = new QuotaLedger(config.orgId ?? "default", config.quota);
 		this.boxes.quota = this.quota;

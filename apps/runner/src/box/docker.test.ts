@@ -361,6 +361,8 @@ describe("Docker inside containers: a Sysbox sidecar per workspace", () => {
 			// Its bridge is a `yardb…` one, so the metadata rule (`-i yardb+`) covers boxes with Docker inside too.
 			const created = calls.find((c) => c.slice(0, 3).join(" ") === "docker network create")!;
 			expect(created).toContain(`com.docker.network.bridge.name=${workspaceBridge("ws_1")}`);
+			// A subnet of the runner's pool, never one of Docker's default pools.
+			expect(created[created.indexOf("--subnet") + 1]).toMatch(/^10\.213\.\d+\.0\/24$/);
 			expect(workspaceBridge("ws_1")).toMatch(new RegExp(`^${BOX_BRIDGE_PREFIX}[0-9a-f]{10}$`));
 			expect(workspaceBridge("ws_1")).not.toBe(boxBridge("ws_1"));
 			// Two boxes starting at once share one start.
@@ -374,46 +376,6 @@ describe("Docker inside containers: a Sysbox sidecar per workspace", () => {
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
-	});
-
-	test("full address pools: box and sidecar networks get a /24 of the runner's pool and keep their yardb… bridge", async () => {
-		const dir = mkdtempSync(join(tmpdir(), "yard-pools-"));
-		const calls: string[][] = [];
-		const exec = async (argv: string[]) => {
-			calls.push(argv);
-			const line = argv.join(" ");
-			if (line.startsWith("docker network ls -q")) return { code: 0, stdout: "n1\n", stderr: "" };
-			if (line.startsWith("docker network inspect --format {{range")) return { code: 0, stdout: "10.213.0.0/24 \n", stderr: "" };
-			if (line.startsWith("docker network inspect")) return { code: 1, stdout: "", stderr: "no such network" };
-			if (line.startsWith("docker network create") && !argv.includes("--subnet")) return { code: 1, stdout: "", stderr: "Error response from daemon: all predefined address pools have been fully subnetted" };
-			if (line.startsWith("docker inspect")) return { code: 0, stdout: "true", stderr: "" };
-			return { code: 0, stdout: "", stderr: "" };
-		};
-		try {
-			const driver = new DockerDriver("yard-box:latest", exec, "inst_1");
-			await (driver as unknown as { ensureBoxNetwork(ws: string): Promise<void> }).ensureBoxNetwork("ws_1");
-			const box = calls.filter((c) => c.slice(0, 3).join(" ") === "docker network create").at(-1)!;
-			expect(box).toEqual(expect.arrayContaining(["--subnet", "10.213.1.0/24", `com.docker.network.bridge.name=${boxBridge("ws_1")}`, "yard.workspace=ws_1"]));
-			expect(box.at(-1)).toBe("yard-box-ws_1");
-
-			calls.length = 0;
-			await new DockerSidecars(exec, dir, "yard-docker:latest", "inst_1", 1_000).ensure({ workspaceId: "ws_1", gid: 61000, limits: {} });
-			const ws = calls.filter((c) => c.slice(0, 3).join(" ") === "docker network create").at(-1)!;
-			expect(ws).toEqual(expect.arrayContaining(["--subnet", "10.213.1.0/24", `com.docker.network.bridge.name=${workspaceBridge("ws_1")}`]));
-			expect(ws.at(-1)).toBe(workspaceNetwork("ws_1"));
-		} finally {
-			rmSync(dir, { recursive: true, force: true });
-		}
-	});
-
-	test("a workspace that leaves the runner takes its box network with it", async () => {
-		const calls: string[][] = [];
-		const driver = new DockerDriver("yard-box:latest", async (argv) => {
-			calls.push(argv);
-			return { code: 1, stdout: "", stderr: "Error response from daemon: network yard-box-ws_1 not found" };
-		});
-		await driver.removeWorkspaceNetwork("ws_1");
-		expect(calls).toEqual([["docker", "network", "rm", "yard-box-ws_1"]]);
 	});
 
 	test("Sysbox is found in docker info's runtimes, nothing else counts", () => {
@@ -757,5 +719,35 @@ describe("a box whose image is older than the runner gets the runner's tools", (
 		// Its workspace network is looked up (and made when missing) before it starts.
 		expect(res.calls.map((c) => c[1]).filter((c) => c !== "network")).toEqual(["inspect", "run", "inspect", "exec", "cp"]);
 		expect(res.calls.some((c) => c[1] === "network" && c.includes("yard-box-ws_1"))).toBe(true);
+	});
+});
+
+describe("box networks", () => {
+	const driverWith = (boxesLeft: string) => {
+		const calls: string[][] = [];
+		const exec = async (argv: string[]) => {
+			calls.push(argv);
+			const line = argv.join(" ");
+			if (line.startsWith("docker inspect -f {{index .Config.Labels \"yard.runner\"}}")) return { code: 0, stdout: "owner\n", stderr: "" };
+			if (line.startsWith("docker inspect -f {{index .Config.Labels \"yard.workspace\"}}")) return { code: 0, stdout: "ws_1\n", stderr: "" };
+			if (line.startsWith("docker ps -a -q")) return { code: 0, stdout: boxesLeft, stderr: "" };
+			if (line.startsWith("docker network ls")) return { code: 0, stdout: "", stderr: "" };
+			if (line.startsWith("docker network inspect")) return { code: 1, stdout: "", stderr: "no such network" };
+			return { code: 0, stdout: "", stderr: "" };
+		};
+		return { calls, driver: new DockerDriver("yard-box:latest", exec, "owner", () => null) };
+	};
+
+	test("removing a workspace's last box removes its box network", async () => {
+		const { calls, driver } = driverWith("");
+		await driver.remove("box_1");
+		expect(calls.some((c) => c.join(" ") === "docker ps -a -q --filter label=yard.box --filter label=yard.workspace=ws_1")).toBe(true);
+		expect(calls.at(-1)!.join(" ")).toBe("docker network rm yard-box-ws_1");
+	});
+
+	test("a box of the workspace left (even stopped) keeps the network", async () => {
+		const { calls, driver } = driverWith("abc123\n");
+		await driver.remove("box_1");
+		expect(calls.some((c) => c.slice(0, 3).join(" ") === "docker network rm")).toBe(false);
 	});
 });

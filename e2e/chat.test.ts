@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page, Route } from "@playwright/test";
 import { type E2E, startE2E, until, type Who } from "./harness.ts";
-import { journey, keepShot, setRole, TOP, userId, viaPalette } from "./helpers.ts";
+import { journey, keepShot, requestComposer, setRole, TOP, userId, viaPalette } from "./helpers.ts";
 
 /**
  * The chat of a project and of a canvas, and the notifications menu, with the
@@ -626,12 +626,119 @@ describe("a chat", () => {
 			await scopeIs("workspace");
 
 			await alex.click(`${SIDEBAR} button[aria-label='Send']`);
-			await alex.waitForSelector(`${SIDEBAR} >> text=/^Attached: .*notes\\.txt/`, T);
+			// What it was sent with is a chip under the bubble, in the Files group.
+			await alex.locator(`${SIDEBAR} [data-message-mentions] [data-mention-kind='file']`, { hasText: "notes.txt" }).last().waitFor(T);
 			await status(alex, "idle");
 			const sent = (await chatState()).messages.filter((m) => m.role === "user").pop()!;
 			expect(sent.text).toBe("a draft that must survive");
 			expect(sent.attachments.length).toBe(1);
 			expect(sent.attachments[0]).toMatch(/notes.*\.txt$/);
+			await reopenProject(alex);
+		}),
+		90_000,
+	);
+
+	test(
+		"a sent @file is a chip in the text, what the message was sent with is a grouped row, and a chip shows a card on hover",
+		journey("chat-mentions", pages, async () => {
+			await toBoard(alex);
+			await alex.setInputFiles(`${SIDEBAR} input[type='file']`, { name: "brief.txt", mimeType: "text/plain", buffer: Buffer.from("First line of the brief\nsecond line\n") });
+			await alex.waitForSelector(`${SIDEBAR} [aria-label='Remove brief.txt']`, T);
+			await alex.waitForSelector(`${SIDEBAR} [role='progressbar']`, { state: "detached", ...T });
+			await alex.fill(`${SIDEBAR} textarea`, "Read @brief.txt and ask me@example.com");
+			await alex.click(`${SIDEBAR} button[aria-label='Send']`);
+			const bubble = alex.locator(`${SIDEBAR} [data-chat-message='user']`, { hasText: "Read" }).last();
+			// The @file is a chip inside the words; an email address stays text.
+			const chip = bubble.locator("[data-chat-bubble] .mention-chip[data-mention-kind='file']", { hasText: "brief.txt" });
+			await chip.waitFor(T);
+			expect(await chip.getAttribute("aria-label")).toBe("File: brief.txt");
+			expect(await bubble.locator("[data-chat-bubble]").innerText()).toContain("ask me@example.com");
+			expect(await bubble.locator("[data-chat-bubble] .mention-chip").count()).toBe(1);
+			// The file is not repeated in the row; the canvas the message was sent from is, in its own group.
+			await status(alex, "idle");
+			const sent = (await chatState()).messages.filter((m) => m.role === "user").pop()!;
+			const row = bubble.locator("[data-message-mentions]");
+			// The file comes back in the context too: still one chip. The canvas the message was sent from is the row's.
+			expect(sent.context.map((c) => c.title)).toContain("Planning");
+			await row.waitFor(T);
+			expect(await row.locator("[data-mention-kind='file']").count()).toBe(0);
+			expect(await row.locator(".mention-chip").count()).toBe(1);
+			expect(await row.locator(".mention-chip").innerText()).toBe("Planning");
+			// Resting on the chip shows a card: the file's first line when the chat can open it, else what it is.
+			await chip.hover();
+			const card = alex.locator("[data-file-peek], [data-mention-peek]").first();
+			await card.waitFor(T);
+			await until("the card names the file", () => card.innerText(), (t) => /brief\.txt|First line of the brief/.test(t));
+			await keepShot(alex, "chat-mentions-card");
+			// Leaving the chip (and not entering the card) closes it.
+			await alex.mouse.move(2, 2);
+			await card.waitFor({ state: "detached", ...T });
+			// Keyboard: focus opens it, Escape closes it and focus stays on the chip.
+			await chip.focus();
+			await alex.keyboard.press("Shift+Tab");
+			await alex.keyboard.press("Tab");
+			await card.waitFor(T);
+			await alex.keyboard.press("Escape");
+			await card.waitFor({ state: "detached", ...T });
+			expect(await chip.evaluate((el) => el === document.activeElement)).toBe(true);
+
+			// A reply's references are chips: a block of this canvas (named by its type), one that is gone, a web address.
+			const bid = (await alex.locator(`${TOP}:has-text('Bulk select')`).first().getAttribute("data-bid"))!;
+			await send(alex, `@@say Put it in [[block:${bid}]](Bulk select), not [[block:blk_gone00000000000000000000]](Old sketch); see [[link:https://example.com/notes]](the notes).`);
+			await status(alex, "idle");
+			const reply = alex.locator(`${SIDEBAR} [data-chat-message='agent']`).last();
+			const block = reply.locator(`.mention-chip[data-mention-kind='block'][data-mention-key='block:${bid}']`);
+			await block.waitFor(T);
+			expect(await block.getAttribute("aria-label")).toBe("Note: Bulk select");
+			expect(await reply.locator(".mention-chip[data-mention-missing]").innerText()).toBe("Old sketch");
+			// Resting on the block's chip: its card says what and where it is, with Open.
+			await block.hover();
+			const blockCard = alex.locator("[data-mention-peek='ready']");
+			await blockCard.waitFor(T);
+			expect(await blockCard.innerText()).toContain("Bulk select in the asset library");
+			expect(await blockCard.innerText()).toContain("Note");
+			// The chip names its card; and only one card is open at a time: the file's card closes the block's.
+			expect(await block.getAttribute("aria-describedby")).toBe(await blockCard.getAttribute("id"));
+			await chip.hover();
+			await alex.locator("[data-file-peek]").waitFor(T);
+			await blockCard.waitFor({ state: "detached", ...T });
+			await block.hover();
+			await blockCard.waitFor(T);
+			await alex.locator("[data-file-peek]").waitFor({ state: "detached", ...T });
+			// The pointer can go onto the card; Open there brings the block into view and closes the card.
+			await blockCard.hover();
+			await alex.waitForTimeout(300);
+			expect(await blockCard.count()).toBe(1);
+			await blockCard.locator("[data-mention-peek-open]").click();
+			await blockCard.waitFor({ state: "detached", ...T });
+			expect(new URL(alex.url()).pathname).toBe(board);
+			// A web address opens in a new tab.
+			const link = reply.locator(".mention-chip[data-mention-kind='url']");
+			expect(await link.getAttribute("target")).toBe("_blank");
+			expect(await link.getAttribute("href")).toBe("https://example.com/notes");
+			// On a phone a tap on a chip shows its card instead of opening it.
+			// A touch screen as wide as a desktop, so the chat is open beside the canvas.
+			const touch = await alex.context().browser()!.newContext({ isMobile: true, hasTouch: true, viewport: { width: 1440, height: 900 }, storageState: await alex.context().storageState() });
+			try {
+				const phone = await touch.newPage();
+				await phone.goto(alex.url(), { waitUntil: "domcontentloaded" });
+				const phoneChip = phone.locator("[data-chat-bubble] .mention-chip[data-mention-kind='file']", { hasText: "brief.txt" }).last();
+				await phoneChip.waitFor(T);
+				const before = phone.url();
+				await phoneChip.tap();
+				const phoneCard = phone.locator("[data-file-peek]");
+				await phoneCard.waitFor(T);
+				expect(phone.url()).toBe(before);
+				const box = (await phoneCard.boundingBox())!;
+				expect(box.x).toBeGreaterThanOrEqual(0);
+				expect(box.x + box.width).toBeLessThanOrEqual(1440);
+			} finally {
+				await touch.close();
+			}
+			// The file chip opens the file.
+			await chip.click();
+			await alex.waitForURL(/[?&]path=/, T);
+			expect(decodeURIComponent(alex.url())).toContain("brief.txt");
 			await reopenProject(alex);
 		}),
 		90_000,
@@ -894,26 +1001,27 @@ describe("a chat", () => {
 			await alex.locator(`${TOP}[data-bid="${other}"]`).click({ position: { x: 40, y: 12 } });
 			const bar = alex.locator("[data-canvas-selection-bar]");
 			await until("one block selected", () => bar.locator("[data-selection-count]").innerText().catch(() => ""), (t) => t.trim() === "1 selected");
-			const selection = await bar.innerText();
+			// What is selected: the bar also holds the work composer, which a card fills.
+			const selected = () => bar.locator("[data-selection-count]").innerText();
+			const selection = await selected();
 			await first.locator(`[data-chat-action-item='${a}']`).click();
-			expect(await bar.innerText()).toBe(selection);
+			expect(await selected()).toBe(selection);
 
-			// Create spec… on card 1: its own blocks, the selection unchanged.
+			// Write spec… on card 1: the work composer with its own blocks as chips, the selection unchanged.
 			await first.getByRole("button", { name: "Write spec…" }).click();
-			const dialog = alex.locator("[role='dialog'][aria-label='Write spec']");
-			await dialog.locator("[data-spec-context='proposal']").waitFor(T);
-			expect(await dialog.innerText()).toContain("Context from the agent's proposal");
-			expect(await dialog.locator("button[aria-label^='Remove ']").count()).toBe(2);
+			const composer = requestComposer(alex);
+			await composer.locator(`[data-composer-chip='block:${a}']`).waitFor(T);
+			await composer.locator(`[data-composer-chip='block:${b}']`).waitFor(T);
+			await composer.locator("[data-composer-spec-first='on']").waitFor(T);
 			expect(await first.locator("[data-chat-action-error]").innerText()).toContain("`blk_gone` is not on the workspace canvas");
-			expect(await bar.innerText()).toBe(selection);
+			expect(await selected()).toBe(selection);
 
 			// Another window of the same chat sees the card change without a reload.
 			const watcher = await (await e2e.context("alex")).newPage();
 			try {
 				await watcher.goto(`${e2e.baseUrl}${board}`, { waitUntil: "domcontentloaded" });
 				await watcher.locator("[data-chat-action-kind='spec']").nth(-2).waitFor(T);
-				// The dialog's text field is the work composer: its button starts it ("Start with a spec").
-				await dialog.locator("[data-composer-submit]").click();
+				await composer.locator("[data-composer-submit]").click();
 				await alex.waitForURL(/\/c\/fix-the-chat-cards[^/?]*(\?.*)?$/, T);
 				const watched = watcher.locator("[data-chat-action-kind='spec']");
 				await watched.nth(-2).locator("[data-chat-action-state='created']").waitFor(T);
@@ -934,14 +1042,13 @@ describe("a chat", () => {
 			expect(await second.locator("[data-chat-action-state='offer']").count()).toBe(1);
 			expect(await second.getByRole("button", { name: "Write spec…" }).count()).toBe(1);
 
-			// Create again… opens the same dialog; a second project is counted on card 1 only.
+			// Create again… fills the work composer the same way; a second project is counted on card 1 only.
 			await alex.waitForSelector("[data-canvas][data-sync='synced'] [data-bid] .paper-doc", T);
 			await first.getByRole("button", { name: "Create again…" }).click();
-			await dialog.locator("[data-spec-context='proposal']").waitFor(T);
-			expect(await dialog.locator("button[aria-label^='Remove ']").count()).toBe(2);
-			await dialog.locator("textarea").fill("Fix the chat cards again. Second try.");
-			// The dialog's text field is the work composer: its button starts it ("Start with a spec").
-			await dialog.locator("[data-composer-submit]").click();
+			const again = requestComposer(alex);
+			await again.locator(`[data-composer-chip='block:${a}']`).waitFor(T);
+			await again.locator("[data-composer-text]").fill("Fix the chat cards again. Second try.");
+			await again.locator("[data-composer-submit]").click();
 			await alex.waitForURL(/\/c\/fix-the-chat-cards-again[^/?]*(\?.*)?$/, T);
 			await alex.goto(`${e2e.baseUrl}${board}`, { waitUntil: "domcontentloaded" });
 			await alex.waitForSelector(`${SIDEBAR} textarea`, T);

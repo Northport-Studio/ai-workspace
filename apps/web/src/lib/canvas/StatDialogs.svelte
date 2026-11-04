@@ -4,7 +4,8 @@
 	 * phone), "Change the question", a block's "Show as" and "Refresh" menus, and "Connect a database".
 	 */
 	import { untrack } from "svelte";
-	import { Menu, MenuItem, Modal, Popover, StatForm, STAT_SHOW_AS } from "@yard/shared/ui";
+	import { Menu, MenuItem, StatForm, STAT_SHOW_AS } from "@yard/shared/ui";
+	import StatFormHost from "./StatFormHost.svelte";
 	import MonitorDialogs from "#lib/monitors/MonitorDialogs.svelte";
 	import { monitorsOf } from "#lib/monitors/store.svelte.ts";
 	import { MonitorsViewState } from "#lib/monitors/view.svelte.ts";
@@ -50,7 +51,7 @@
 {#snippet fields()}
 	{#if form}
 		<StatForm
-			heading={form.blockId ? "Change the question" : "Add a stat"}
+			heading={anchor ? (form.blockId ? "Change the question" : "Add a stat") : null}
 			sources={stats.sources.map((source) => ({ id: source.id, name: source.name }))}
 			loading={!stats.sourcesLoaded}
 			sourceId={form.sourceId}
@@ -69,15 +70,7 @@
 {/snippet}
 
 {#if form && !stats.connecting}
-	{#if anchor}
-		<Popover {anchor} placement="bottom-start" width={366} padding={12} gap={10} label="Add a stat" onclose={close}>
-			<div class="p-1" data-add-stat>{@render fields()}</div>
-		</Popover>
-	{:else}
-		<Modal width={420} label={form.blockId ? "Change the question" : "Add a stat"} sheet onclose={() => stats.closeForm()} data-add-stat-dialog="">
-			<div class="p-5" data-add-stat>{@render fields()}</div>
-		</Modal>
-	{/if}
+	<StatFormHost {anchor} label={form.blockId ? "Change the question" : "Add a stat"} onclose={anchor ? close : () => stats.closeForm()}>{@render fields()}</StatFormHost>
 {/if}
 
 {#if stats.menu && menuBlock}

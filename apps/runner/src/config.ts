@@ -3,9 +3,9 @@ import { isAbsolute, join, resolve } from "node:path";
 import { z } from "zod";
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { inContainer } from "./data-dir-mount.ts";
-import { parseNetworkPool } from "./docker-networks.ts";
 import { migrateOldHostingConfig } from "./hosting/migrate.ts";
 import { layoutRoot, PRIMARY_ORG } from "./layout.ts";
+import { type NetworkPool, parseNetworkPool } from "./net-pool.ts";
 import { loadPersistedConfig, RunnerMode, tokenHash } from "./persist.ts";
 
 /** Root on a Unix host: real accounts and /var/lib are available. */
@@ -96,6 +96,8 @@ export interface RunnerConfig {
 	secondary?: boolean;
 	/** Per-org limits for this process's org; a field left out is unlimited. */
 	quota: { boxes?: number; apps?: number; cpu?: number; memoryMb?: number };
+	/** Where the runner's Docker networks get their subnets (`RUNNER_NETWORK_POOL`, `RUNNER_NETWORK_PREFIX`); default 10.213.0.0/16 in /24s. */
+	networkPool?: NetworkPool;
 	/** Workspace homes live here, one directory per workspace POSIX user. */
 	homeRoot: string;
 	driver: z.infer<typeof Driver>;
@@ -143,8 +145,6 @@ export interface RunnerConfig {
 	hosting: HostingLocal;
 	/** Drop traffic from box networks to the cloud metadata address (`box/metadata-block.ts`). On unless `RUNNER_BLOCK_METADATA=0`. */
 	blockMetadata?: boolean;
-	/** Where Yard's networks get a /24 when Docker's own pools are full (`docker-networks.ts`); null: off. `RUNNER_NETWORK_POOL`. */
-	networkPool?: string | null;
 }
 
 export interface HostingLocal {
@@ -197,6 +197,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
 		dataDir,
 		...(orgDir !== dataDir ? { orgId: PRIMARY_ORG, orgDir } : {}),
 		quota: quotaFromEnv(env),
+		networkPool: parseNetworkPool(env.RUNNER_NETWORK_POOL, env.RUNNER_NETWORK_PREFIX),
 		homeRoot: resolve(env.RUNNER_HOME_ROOT ?? join(orgDir, "home")),
 		driver,
 		mode: direct ? "direct" : "docker",
@@ -222,7 +223,6 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
 		housekeepingPingUrl: env.RUNNER_HOUSEKEEPING_PING_URL?.trim() || null,
 		keepAwake: env.RUNNER_KEEP_AWAKE === undefined ? true : flag(env.RUNNER_KEEP_AWAKE),
 		blockMetadata: env.RUNNER_BLOCK_METADATA === undefined ? true : flag(env.RUNNER_BLOCK_METADATA),
-		networkPool: parseNetworkPool(env.RUNNER_NETWORK_POOL),
 		autoUpdate: flag(env.RUNNER_AUTO_UPDATE),
 		composeFile: composeFileVersion(env, inContainer()),
 		directListen: env.RUNNER_DIRECT_LISTEN ?? persisted?.direct?.listen ?? null,

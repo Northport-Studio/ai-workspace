@@ -5,7 +5,7 @@ description: Run a project's web front end, API or database on one of your runne
 section: How-to
 group: Run a project
 order: 16
-updated: 2026-11-04
+updated: 2026-11-03
 covers:
   - apps/api/src/lib/apps/**
   - apps/api/src/lib/hosting.ts
@@ -186,14 +186,6 @@ link to open each:
   `https://<app>-<port>-<project>-<repo>.<domain>` when an app has several.
   With free subdomains on, it also has a name on `yrd.sh` that stays the same
   across restarts. Each URL says whether it is on your domain or on yrd.sh.
-
-A start that fails with `docker_network_pool_exhausted` means Docker on the
-runner has no address range left for the project's network. The runner first
-removes networks no app uses and then falls back to a range of its own
-(`RUNNER_NETWORK_POOL`, see [Connect a runner](../install/runner.md)), so this
-only happens when that range is full too or turned off. Set
-`RUNNER_NETWORK_POOL` to a free private range, or add `default-address-pools`
-to Docker's `daemon.json` on the runner's machine, then start the app again.
 
 An app is **team** by default, on yrd.sh too: opening its URL asks for a Yard
 sign-in, and only people who can see the project get in. A port can be made

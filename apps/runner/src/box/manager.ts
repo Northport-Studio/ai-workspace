@@ -431,12 +431,10 @@ export class BoxManager {
 		await this.sidecars.stop(workspaceId).catch((err) => log.warn("docker_sidecar_stop_failed", { workspaceId, error: String(err) }));
 	}
 
-	/** A workspace removed from this runner: its sidecar, networks and Docker data go too. */
+	/** A workspace removed from this runner: its sidecar, network and Docker data go too. */
 	async removeDocker(workspaceId: string): Promise<void> {
 		if (this.prefs.get().docker?.[workspaceId]) this.prefs.update((v) => void delete v.docker?.[workspaceId]);
 		await this.sidecars?.remove(workspaceId).catch((err) => log.warn("docker_sidecar_remove_failed", { workspaceId, error: String(err) }));
-		// Its box network too, so networks of workspaces that left do not use up Docker's address pools.
-		await this.driver.removeWorkspaceNetwork?.(workspaceId).catch((err) => log.warn("box_network_remove_failed", { workspaceId, error: String(err) }));
 	}
 
 	/**

@@ -31,7 +31,7 @@
 	 * The page inside it is `children`, given the frame's state.
 	 */
 	import type { Snippet } from "svelte";
-	import { AvatarStack, Icon, IconButton, ResizeHandle } from "@yard/shared/ui";
+	import { AvatarStack, Icon, IconButton, ResizeHandle, Sheet } from "@yard/shared/ui";
 	import { formatKeys, hotkeys, KEYS } from "#lib/hotkeys.svelte.ts";
 	import { DOC_PANEL, docPanelWidth } from "#lib/format/layout.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
@@ -148,8 +148,9 @@
 			/>
 		</div>
 	{:else if phone && chatsOpen}
-		<div class="fixed inset-0 z-50 flex flex-col bg-surface pt-[var(--safe-top)]" data-phone-chats-open>
+		<!-- A phone's chats: the whole screen, as every phone sheet (focus stays inside, Escape closes it). -->
+		<Sheet title="Chats" bare data={{ "data-phone-chats-open": "" }} onclose={() => (chatsOpen = false)}>
 			<ChatPanel {session} doc={{ library, chats, onask: ask }} onclose={() => (chatsOpen = false)} />
-		</div>
+		</Sheet>
 	{/if}
 </div>

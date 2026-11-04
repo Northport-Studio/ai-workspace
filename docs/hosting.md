@@ -951,47 +951,10 @@ be sent to sign-in, for a `public` one that it needs its own auth and CORS.
 | Events (runner → API) | `app.status`, `app.log`, `hosting.state`, `edge.usage` | `hostingEvents` |
 | Link | `/ws/runner`, protocol 3 | `RunnerCapabilities.hosting = { docker, maxApps }`; an older runner has no hosting |
 | Tunnel | `wss://edge.<edge domain>/__yard/tunnel`, subprotocol `yard-tunnel.<ticket>` | frames in `protocol/tunnel.ts` |
-| Docker names | `yard-proxy-<id>` (container and network), `yard-app-<instance>`, `yard-net-<project>`, `yard-vol-<project>-<repo>-<app>` | `hostedNames` |
+| Docker names | `yard-proxy-<id>` (container and network), `yard-app-<instance>`, `yard-net-<project>`, `yard-vol-<project>-<repo>-<app>`; for boxes `yard-box-<workspace>` and, with Docker inside containers, `yard-ws-<workspace>` | `hostedNames`; every network gets a subnet of `RUNNER_NETWORK_POOL` (`apps/runner/src/net-pool.ts`, 10.213.0.0/16 in /24s by default). A project's network goes when its last app stops, on reset, and in the runner's sweep (start and health check) of its networks no app is on; a box network goes with the workspace's last box |
 | Files on the runner | `<data>/hosting/` (proxy config, sources, logs, `hosting.json`: the last settings minus the edge key, and state, for the CLI) | |
 | UI | runner settings → **Hosting** (with "More domains"); admin runner settings → **Public edge**; **Admin → Public hosting**; the project's **Apps** tab ("Runs on"); the workspace's **Apps** page (its own apps under "Base branch", "Hosted on", Environments, Domain, Project previews, Environment); `/open-app` | the Hosters pages are gone; their old URLs redirect to Runners. The Apps tab of workspace settings moved to the Apps page |
 | Id prefixes | `hdm`, `phn`, `app`, `aen`, `hin`, `hdc`, `apenv` | |
-
-### Docker networks and address pools
-
-The runner creates these Docker networks (bridge driver):
-
-| Network | One per | Removed when |
-| --- | --- | --- |
-| `yard-net-<project\|workspace\|environment>` | owner with hosted apps | its last app is reset or its project deleted (`app.network.remove`), or a prune finds no app container on it |
-| `yard-proxy-<id>` | runner with hosting | never by the runner |
-| `yard-box-<workspace>` | workspace with boxes | the workspace leaves the runner (`workspace.archive`) |
-| `yard-ws-<workspace>` | workspace with a Docker sidecar | the workspace leaves the runner (`workspace.archive`) |
-
-Docker gives every new network a subnet from its default address pools: about 30 on a
-stock daemon (172.17–172.31 as `/16`s, 192.168.0.0/16 as `/20`s). When they are used up,
-`docker network create` answers "all predefined address pools have been fully subnetted".
-All four kinds are created by `createYardNetwork` (`apps/runner/src/docker-networks.ts`):
-
-1. Docker picks the subnet, as before.
-2. When its pools are full, the runner prunes its unused project networks and asks again.
-3. Still full: the network gets the first free `/24` of `RUNNER_NETWORK_POOL` (default
-   `10.213.0.0/16`, 256 networks) with `--subnet`, skipping any range another network
-   holds, and the next one when Docker answers "Pool overlaps". Box and sidecar networks
-   keep their `yardb…` bridge name, so the metadata rule still covers them.
-4. Nothing free (or `RUNNER_NETWORK_POOL=off`): the start fails with
-   `docker_network_pool_exhausted: Docker has no free address range …`, naming the fixes.
-
-The prune runs when hosting starts, every 6 hours and on step 2. It removes only
-`yard-net-*` networks labelled `yard.hosting=1` and with this runner's `yard.runner`
-label (and its org's `yard.org`, for an org sharing the process) that no app container,
-running or stopped, is on, after the proxy and the runner leave them; never a network of
-an app that is starting. A pruned network is created again by the app's next start. Each
-prune logs `docker_networks_pruned`.
-
-Set `RUNNER_NETWORK_POOL` to another private range when the machine's own network or a
-VPN uses `10.213.0.0/16`. To give Docker itself more room, set `default-address-pools`
-in the daemon's `daemon.json` (for example `{"base": "10.200.0.0/14", "size": 24}`) and
-restart Docker; the runner never changes the daemon's configuration.
 
 ## Migration from hosters
 

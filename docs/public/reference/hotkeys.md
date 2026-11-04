@@ -4,7 +4,7 @@ slug: reference/hotkeys
 description: Every keyboard shortcut in Yard, in a workspace, on a canvas, in notes and specs, in chat, in files and in terminals.
 section: Reference
 order: 3
-updated: 2026-11-03
+updated: 2026-11-04
 covers:
   - apps/web/src/lib/hotkeys.svelte.ts
   - apps/web/src/lib/hotkey-match.ts
@@ -13,7 +13,7 @@ covers:
   - apps/web/src/lib/editor/RichEditor.svelte
   - packages/shared/src/doc/schema.ts
   - apps/web/src/lib/code/FileWorkbench.svelte
-  - apps/web/src/lib/container/CreateSpecDialog.svelte
+  - apps/web/src/lib/workspace/StartBox.svelte
   - packages/shared/ui/app/Composer.svelte
   - apps/web/src/lib/terminal/session.svelte.ts
   - apps/web/src/lib/workspace/views.svelte.ts
@@ -135,7 +135,7 @@ a quote and ` ``` ` for code.
 | `Shift+Enter` | A new line in the message. |
 | `←` `→` `↑` `↓` | On a resize handle of the chat window (its top edge, left edge or top-left corner): resize it by 20 pixels. |
 | `⌘/Ctrl+Enter` | In a work composer (**Start work**, Home, a canvas): start the work. `Enter` is a new line there. |
-| `⌘/Ctrl+Enter` | In the **Write spec** or **Start work** dialog: create the project. `Enter` is a new line there. |
+| `⌘/Ctrl+Enter` | In the work composer (Home's, or a board's): start what it is set to, such as a project. `Enter` is a new line there. |
 | `⌘/Ctrl+Enter` | In the note under the agent's questions: send the answers. `Enter` is a new line there. |
 
 ## In files

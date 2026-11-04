@@ -162,7 +162,7 @@
 					{#if flow}
 						<section class="flex min-w-0 flex-col overflow-hidden rounded-panel border border-line" aria-label="Steps" data-draft-steps>
 							<header class="flex min-h-12 items-center gap-2 border-b border-line bg-bg-subtle px-3 py-1.5">
-								<h2 class="m-0 flex-1 text-body font-semibold">Steps <span class="font-normal text-fg-muted">{flow.steps.length}</span></h2>
+								<h3 class="m-0 flex-1 text-body font-semibold">Steps <span class="font-normal text-fg-muted">{flow.steps.length}</span></h3>
 								{#if canEdit}<Button variant="secondary" size="sm" onclick={editSteps}>Edit steps</Button>{/if}
 							</header>
 							<div class="flex flex-col gap-2 p-3">
@@ -174,19 +174,19 @@
 							</div>
 						</section>
 						<section class="flex min-w-0 flex-col gap-1 rounded-panel border border-line p-3" aria-label="Schedule" data-draft-schedule>
-							<h2 class="m-0 text-body font-semibold">Schedule</h2>
+							<h3 class="m-0 text-body font-semibold">Schedule</h3>
 							<p class="m-0 text-small text-fg">{scheduleLabel(flow.schedule)}{env ? `, in the environment ${env.name}` : ", without an environment"}.</p>
 							<p class="m-0 text-small text-fg-muted">{flow.alerts.enabled ? `Once it is on, it alerts after ${flow.alerts.failThreshold} failed ${flow.alerts.failThreshold === 1 ? "run" : "runs"}.` : "Alerts are off."}</p>
 						</section>
 					{:else if cron}
 						<section class="flex min-w-0 flex-col gap-1 rounded-panel border border-line p-3" aria-label="Schedule" data-draft-schedule>
-							<h2 class="m-0 text-body font-semibold">Schedule</h2>
+							<h3 class="m-0 text-body font-semibold">Schedule</h3>
 							<p class="m-0 text-small text-fg">{cronLine(cron)}.</p>
 							<p class="m-0 text-small text-fg-muted">Once it is on it has a ping URL: your job calls it when it runs, and you hear about it when a ping is late.</p>
 						</section>
 					{:else if ownEnv}
 						<section class="flex min-w-0 flex-col gap-1 rounded-panel border border-line p-3" aria-label="Variables" data-draft-variables>
-							<h2 class="m-0 text-body font-semibold">Variables <span class="font-normal text-fg-muted">{ownEnv.vars.length}</span></h2>
+							<h3 class="m-0 text-body font-semibold">Variables <span class="font-normal text-fg-muted">{ownEnv.vars.length}</span></h3>
 							<ul class="m-0 flex list-none flex-col gap-1 p-0 text-small">
 								{#each ownEnv.vars as v (v.name)}
 									<li class="flex min-w-0 flex-wrap gap-x-3"><span class="font-mono font-medium text-fg">{v.name}</span><span class="min-w-0 break-all text-fg-muted">{v.set ? (v.secret ? "Secret, set" : v.value) : v.secret ? "Secret, not set" : "Not set"}</span></li>
@@ -199,7 +199,7 @@
 					<LinkedFilesPanel {store} {kind} {id} sources={monitor.sources} {canEdit} toast={(text, tone) => session.toast(text, tone)} />
 					{#if steps.length || waiting.length}
 						<section class="flex min-w-0 flex-col gap-2" aria-label="This run" data-draft-run={run?.status ?? "running"}>
-							<h2 class="m-0 flex items-center gap-2 text-body font-semibold">This run{#if run}{@const verdict = runStatus(run.status)}<Status label={verdict.label} tone={verdict.tone} />{/if}</h2>
+							<h3 class="m-0 flex items-center gap-2 text-body font-semibold">This run{#if run}{@const verdict = runStatus(run.status)}<Status label={verdict.label} tone={verdict.tone} />{/if}</h3>
 							<RunTimeline {steps} {waiting} />
 						</section>
 					{/if}

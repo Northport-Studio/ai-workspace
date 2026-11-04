@@ -17,7 +17,7 @@ const select = (options: string[], label?: string): ArgType => ({ control: "sele
 const open: ArgType = { control: "action", target: "open", label: "Open" };
 const presetsOf = (key: string, values: string[]): Record<string, Args> => Object.fromEntries(values.map((v) => [v, { [key]: v }]));
 
-const messageVariants = ["assistant", "user", "other author", "markdown", "image", "gallery", "table", "log", "git line", "memory kill", "via terminal"];
+const messageVariants = ["assistant", "user", "mentions", "references", "other author", "markdown", "image", "gallery", "table", "log", "git line", "memory kill", "via terminal"];
 const pillKinds = ["file", "pull", "issue", "commit", "repo"];
 const pillStates = ["none", "open", "merged", "draft", "closed"];
 const healthScenarios = ["healthy", "lagging", "runner offline", "not synced", "small machine", "busy", "at CPU limit"];
@@ -108,6 +108,27 @@ export default [
 		argTypes: { status: select(["ready", "loading", "binary", "error"]), name: { control: "text" } },
 		args: { status: "ready", name: "BulkActionBar.tsx" },
 		presets: presetsOf("status", ["ready", "loading", "binary", "error"]),
+	}),
+	chat({
+		component: "MentionChip",
+		note: "a mention in a chat message: a file (a file link), a person in their avatar's hue, a doc, a block, a repository, a monitor, and a block that is gone",
+		argTypes: {},
+		args: {},
+		presets: { "Every kind": {} },
+	}),
+	chat({
+		component: "MessageMentions",
+		note: "what a person's message was sent with, under its bubble: chips grouped by kind (labelled at two or more groups); past six, “+N more” shows the rest",
+		argTypes: { variant: select(["grouped", "many", "one group"], "Row") },
+		args: { variant: "grouped" },
+		presets: presetsOf("variant", ["grouped", "many", "one group"]),
+	}),
+	chat({
+		component: "MentionPeek",
+		note: "the card a mention chip shows while the pointer rests on it or it has focus: a doc with its first lines, a failing flow, loading, and a block that is gone",
+		argTypes: { variant: select(["doc", "monitor"], "Kind"), status: select(["ready", "loading", "missing"]) },
+		args: { variant: "doc", status: "ready" },
+		presets: { Doc: {}, Monitor: { variant: "monitor" }, Loading: { status: "loading" }, Missing: { status: "missing" } },
 	}),
 	chat({
 		component: "GithubPeek",

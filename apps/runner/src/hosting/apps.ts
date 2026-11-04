@@ -27,9 +27,9 @@ import { createHash } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { log } from "../log.ts";
-import { pruneYardNetworks, registerNetworkPruner } from "../docker-networks.ts";
 import { writeFileAtomic } from "../persist.ts";
 import { RpcError } from "../rpc.ts";
+import { NetworkPoolExhausted } from "../net-pool.ts";
 import { type Docker, type DockerStream, ensureNetwork, envArgs, imageExists, inspectContainer, removeContainer } from "./docker.ts";
 import type { AppLogs } from "./logs.ts";
 import { extractTar, fetchSource, missingPaths, readTar, requiredPaths } from "./preflight.ts";
@@ -130,7 +130,7 @@ export interface AppsOptions {
 	 * A runner in a container is not on the host's bridges: it joins a project's network to probe its apps, and leaves
 	 * it before the network is removed. Absent on a runner that runs on the host.
 	 */
-	runnerNetwork?: { join(network: string): Promise<void>; leave(network: string): Promise<void>; /** The runner's own container name. */ self?(): string | null };
+	runnerNetwork?: { join(network: string): Promise<void>; leave(network: string): Promise<void> };
 	/** Labels for the project networks this runner creates (`yard.runner=<id>`), so a runner's networks can be told apart. */
 	networkLabels?: Record<string, string>;
 	/** What one app container may use; `DEFAULT_APP_LIMITS` when not set (`RUNNER_APP_MEMORY`, `_CPUS`, `_PIDS`). */
@@ -162,16 +162,11 @@ export function appIsolationArgs(app: Pick<HostedAppRequest["app"], "kind" | "po
 
 class Superseded extends Error {}
 
-/** How often unused project networks are pruned. */
-export const NETWORK_PRUNE_MS = 6 * 60 * 60 * 1000;
-
 export class Apps {
 	private readonly live = new Map<string, Live>();
 	private readonly chains = new Map<string, Promise<unknown>>();
 	private persisted: Persisted;
 	private readonly stateFile: string;
-	private pruneTimer: ReturnType<typeof setInterval> | null = null;
-	private unregisterPruner: (() => void) | null = null;
 
 	constructor(private readonly o: AppsOptions) {
 		this.stateFile = join(o.dir, "state.json");
@@ -346,7 +341,13 @@ export class Apps {
 		}
 
 		this.set(id, "starting");
-		await ensureNetwork(this.o.docker, req.network, { ...this.o.networkLabels, ...(this.o.org ? { "yard.org": this.o.org } : {}) });
+		try {
+			await ensureNetwork(this.o.docker, req.network, this.o.networkLabels, { onExhausted: async () => void (await this.sweepNetworks()) });
+		} catch (err) {
+			// Docker's own words ("all predefined address pools…") say nothing to the person starting an app.
+			if (err instanceof NetworkPoolExhausted) throw new RpcError("network_pool_exhausted", err.message);
+			throw err;
+		}
 		if (this.o.proxy && req.hosts.length) await this.o.proxy.join(req.network);
 		await this.o.runnerNetwork?.join(req.network);
 		this.guard(id, gen);
@@ -539,7 +540,80 @@ export class Apps {
 			this.o.logs.push(id, "system", "stopped");
 			this.o.quota?.release(`app:${id}`);
 			this.set(id, "stopped");
+			// The project's network goes with its last running app, so its subnet is free for another project.
+			const network = this.live.get(id)?.request?.network ?? this.persisted.instances[id]?.network;
+			if (network) await this.releaseNetwork(network);
 		});
+	}
+
+	/** Networks an instance of this process is starting or running on: never removed from under it. */
+	private busyNetworks(): Set<string> {
+		const busy = new Set<string>();
+		for (const l of this.live.values()) if (l.request && l.state !== "stopped") busy.add(l.request.network);
+		return busy;
+	}
+
+	/** Whether any app (or its build) is on a network, from `network inspect`'s containers. */
+	private static hasApps(containers: Record<string, { Name?: string }> | null | undefined): boolean {
+		return Object.values(containers ?? {}).some((c) => /^yard-(app|build)-/.test(c?.Name ?? ""));
+	}
+
+	/** Removes a project network that no app is on any more. Never fails the caller: the sweep tries again later. */
+	private async releaseNetwork(network: string): Promise<boolean> {
+		if (!network.startsWith("yard-net-") || this.busyNetworks().has(network)) return false;
+		const r = await this.o.docker.run(["network", "inspect", network]);
+		if (r.code !== 0) return false;
+		try {
+			const [n] = JSON.parse(r.stdout) as { Containers?: Record<string, { Name?: string }> }[];
+			if (Apps.hasApps(n?.Containers)) return false;
+			await this.removeNetwork(network);
+			log.info("hosting_network_removed", { network });
+			return true;
+		} catch (err) {
+			log.warn("hosting_network_remove_failed", { network, error: err instanceof Error ? err.message : String(err) });
+			return false;
+		}
+	}
+
+	private sweeping: Promise<string[]> | null = null;
+
+	/**
+	 * Removes this runner's project networks (`yard-net-*`, labelled `yard.hosting=1` and this runner's `yard.runner`,
+	 * and this org's `yard.org` when the process serves several) that no app is on: networks left by stopped apps, a
+	 * reset the runner missed while offline, a project removed. Run at start, on the health check, and when no address
+	 * is left. Without a runner label it does nothing: whose networks they are could not be told. Answers the removed.
+	 */
+	sweepNetworks(): Promise<string[]> {
+		this.sweeping ??= this.sweep().finally(() => (this.sweeping = null));
+		return this.sweeping;
+	}
+
+	private async sweep(): Promise<string[]> {
+		const runner = this.o.networkLabels?.["yard.runner"];
+		if (!runner) return [];
+		const ls = await this.o.docker.run(["network", "ls", "-q", "--filter", "label=yard.hosting=1", "--filter", `label=yard.runner=${runner}`]);
+		const ids = ls.code === 0 ? ls.stdout.split("\n").map((l) => l.trim()).filter(Boolean) : [];
+		if (!ids.length) return [];
+		const removed: string[] = [];
+		for (const id of ids) {
+			// One at a time: a network removed in between makes a joint inspect fail as a whole.
+			const r = await this.o.docker.run(["network", "inspect", id]);
+			if (r.code !== 0) continue;
+			let n: { Name?: string; Labels?: Record<string, string> | null; Containers?: Record<string, { Name?: string }> | null } | undefined;
+			try {
+				[n] = JSON.parse(r.stdout);
+			} catch {
+				continue;
+			}
+			const name = n?.Name ?? "";
+			const org = n?.Labels?.["yard.org"];
+			// The proxy's own network carries the same labels: only project networks go.
+			if (!name.startsWith("yard-net-") || (this.o.org ? org !== this.o.org : org !== undefined)) continue;
+			if (Apps.hasApps(n?.Containers)) continue;
+			if (await this.releaseNetwork(name)) removed.push(name);
+		}
+		if (removed.length) log.info("hosting_networks_swept", { removed });
+		return removed;
 	}
 
 	/** `app.reset`: container, image, log, state, and the volumes named unless the data is kept. */
@@ -646,48 +720,8 @@ export class Apps {
 		return { failed };
 	}
 
-	/** Networks of apps on their way up: a prune leaves them, though no container is on them yet. */
-	private startingNetworks(): Set<string> {
-		const out = new Set<string>();
-		for (const l of this.live.values()) if (l.request && ["pending", "fetching", "building", "starting"].includes(l.state)) out.add(l.request.network);
-		return out;
-	}
-
-	/**
-	 * Removes this runner's project networks that no app container (running or stopped) is on, after the proxy and the
-	 * runner leave them (`docker-networks.ts`). A stopped app's network goes too: its next start creates it again.
-	 */
-	pruneNetworks(): Promise<string[]> {
-		const org = this.o.org;
-		return pruneYardNetworks((args) => this.o.docker.run(args), {
-			labels: { "yard.hosting": "1", ...this.o.networkLabels },
-			// An org's own networks are labelled with it; a runner without orgs leaves those of orgs alone.
-			owned: (labels) => (org ? labels["yard.org"] === org : !labels["yard.org"]),
-			keep: () => this.startingNetworks(),
-			ignore: (container) => container.startsWith("yard-proxy-") || container === this.o.runnerNetwork?.self?.(),
-			remove: (network) => this.removeNetwork(network),
-		});
-	}
-
-	/** Prunes now and every `everyMs`, and when Docker's address pools are full (`createYardNetwork`). */
-	startNetworkPrune(everyMs = NETWORK_PRUNE_MS): void {
-		if (this.pruneTimer) return;
-		const prune = () => this.pruneNetworks().catch((err) => {
-			log.warn("docker_network_prune_failed", { error: err instanceof Error ? err.message : String(err) });
-			return [];
-		});
-		this.unregisterPruner = registerNetworkPruner(prune);
-		void prune();
-		this.pruneTimer = setInterval(() => void prune(), everyMs);
-		this.pruneTimer.unref?.();
-	}
-
 	/** Stops following logs (the containers keep running). */
 	close(): void {
-		if (this.pruneTimer) clearInterval(this.pruneTimer);
-		this.pruneTimer = null;
-		this.unregisterPruner?.();
-		this.unregisterPruner = null;
 		for (const l of this.live.values()) {
 			l.gen++;
 			for (const s of l.streams) s.stop();

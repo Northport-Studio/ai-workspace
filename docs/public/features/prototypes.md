@@ -5,7 +5,7 @@ description: Have the agent mock a change on your product's own pages, review th
 section: How-to
 group: Plan in docs
 order: 23
-updated: 2026-11-03
+updated: 2026-11-04
 covers:
   - apps/web/src/lib/prototypes/stage.ts
   - apps/web/src/lib/prototypes/projects.ts
@@ -24,7 +24,6 @@ covers:
   - packages/shared/ui/canvas/PrototypeBlock.svelte
   - packages/shared/ui/canvas/PrototypeChangeLog.svelte
   - packages/shared/ui/canvas/PrototypeRoundRail.svelte
-  - packages/shared/ui/canvas/PrototypeForm.svelte
   - packages/shared/ui/canvas/PrototypeScreenView.svelte
   - packages/shared/src/canvas/prototype.ts
   - docker/box/yard-canvas.ts
@@ -47,17 +46,14 @@ There are three ways.
 - Ask in the chat: "prototype bulk select on the assets page".
 - From a finished [investigation](investigations.md): **Build prototype**.
 
-**Add**, then **Prototype** opens a small form:
+**Add**, then **Prototype** opens the work composer in **Prototype** mode,
+with the blocks you selected as its context. Write the change in plain words,
+and name the page it starts from (an address of a running app, or a path in a
+repository). **Specify** sets, for this run only, the platform (web app,
+mobile, tablet), how many directions and which states to show.
 
-| Field | What to write |
-| --- | --- |
-| What to mock | The change, in plain words. |
-| The page it starts from | Optional. An address of a running app, or a path in a repository. |
-| Also at phone size | Every screen is also rendered at 390 by 844. |
-
-Press **Make the prototype**. The block appears at once and says
-**Working**, with what the agent is doing right now. The blocks you selected
-are its context.
+Press **Build prototype**. The prototype is made in the Prototypes library and
+its block says **Working**, with what the agent is doing right now.
 
 ## What the agent does
 
