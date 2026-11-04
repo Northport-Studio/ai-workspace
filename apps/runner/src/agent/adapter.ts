@@ -66,6 +66,8 @@ export interface AgentAdapter {
 	 * (`__fixtures__/interactive-first-run.txt`), so nothing has to be typed into them blindly.
 	 */
 	firstRun?: string[];
+	/** `firstRun` also runs before every headless turn, because it writes settings a turn needs too (Claude Code's hooks). */
+	firstRunEveryTurn?: boolean;
 	/**
 	 * Where a session's transcript is, under the chat's transcript folder (`linkSessions`): a glob of the session files,
 	 * and a pattern whose one group is the session id in a file's name.

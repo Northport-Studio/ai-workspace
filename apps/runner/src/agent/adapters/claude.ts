@@ -311,14 +311,20 @@ export function claudeScreenReply(screen: ScreenRow[]): ScreenBlock | null {
 	return { rows, head: start >= 0 };
 }
 
+/** The hook that denies a Bash command running Python which rewrites files (`docker/box/yard-edit-guard.ts`). */
+export const EDIT_GUARD = "bun /opt/yard/yard-edit-guard.ts";
+
 /**
  * The settings that answer Claude Code's first-run screens (`__fixtures__/interactive-first-run.txt`): the theme and
  * the bypass-permissions warning in `settings.json`, onboarding and the folder's trust in `.claude.json`. Merged into
  * what the account's config dir already has. Run in the box with the config dir and the working directory appended.
+ * Also the edit guard, a `PreToolUse` hook on Bash, added once beside the account's own hooks; so this runs before
+ * every headless turn too (`firstRunEveryTurn`).
  */
 const CLAUDE_FIRST_RUN = `
 import json, os, sys
 d, cwd = sys.argv[1], sys.argv[2]
+GUARD = ${JSON.stringify(EDIT_GUARD)}
 def merge(name, change):
     path = os.path.join(d, name)
     try:
@@ -330,6 +336,15 @@ def merge(name, change):
 def settings(s):
     s.setdefault("theme", "dark")
     s["skipDangerousModePermissionPrompt"] = True
+    hooks = s.get("hooks")
+    if not isinstance(hooks, dict): hooks = s["hooks"] = {}
+    pre = hooks.get("PreToolUse")
+    if not isinstance(pre, list): pre = hooks["PreToolUse"] = []
+    def guards(e):
+        inner = e.get("hooks") if isinstance(e, dict) else None
+        return isinstance(inner, list) and any(isinstance(h, dict) and h.get("command") == GUARD for h in inner)
+    if not any(guards(e) for e in pre):
+        pre.append({"matcher": "Bash", "hooks": [{"type": "command", "command": GUARD}]})
 def state(s):
     s["hasCompletedOnboarding"] = True
     projects = s.setdefault("projects", {})
@@ -491,6 +506,8 @@ export const claude: AgentAdapter = {
 	},
 
 	firstRun: ["python3", "-c", CLAUDE_FIRST_RUN],
+
+	firstRunEveryTurn: true,
 
 	transcriptFiles: { glob: "projects/*/*.jsonl", id: /^([0-9a-f-]{36})\.jsonl$/i },
 
