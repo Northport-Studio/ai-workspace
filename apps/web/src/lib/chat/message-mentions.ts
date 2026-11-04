@@ -6,7 +6,8 @@ import { fileMentionKey, groupMentions, mentionSegments, refOfFile, type Mention
 import type { ChatContextRef } from "@yard/shared/contract";
 import type { EntityRef } from "@yard/shared/entity";
 import type { Reference } from "@yard/shared/doc";
-import { mentionChipOf, personChip, type ChatMessagePart, type MentionChipGroup, type MentionChipProps } from "@yard/shared/ui";
+import type { ChatMessagePart, MentionChipGroup } from "@yard/shared/ui";
+import { mentionChipOf, personChip, type MentionChipProps } from "@yard/shared/ui/mention-chip.ts";
 
 export interface MessageMentionOptions {
 	people?: readonly MentionPerson[];
