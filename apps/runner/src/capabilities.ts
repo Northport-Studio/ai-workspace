@@ -58,7 +58,8 @@ export async function detectCapabilities(config: Pick<RunnerConfig, "driver" | "
 		memBytes: totalmem(),
 		docker: docker.code === 0 && docker.stdout ? docker.stdout : null,
 		gpu,
-		display: !!(process.env.DISPLAY || process.env.WAYLAND_DISPLAY),
+		// Windows: a signed-in desktop session has a SESSIONNAME (`Console`, `RDP-Tcp#…`); a service in session 0 has none.
+		display: process.platform === "win32" ? !!process.env.SESSIONNAME : !!(process.env.DISPLAY || process.env.WAYLAND_DISPLAY),
 		driver: config.driver,
 		posixMode: config.posixMode,
 		sandboxedDocker,

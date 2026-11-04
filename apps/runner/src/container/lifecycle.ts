@@ -571,14 +571,16 @@ export async function scanWorktrees(deps: Pick<ContainerDeps, "boxes" | "gitOps"
 	assertSlug(slug);
 	const spec = await deps.boxes.ensure(deps.boxes.spec(account, null));
 	const dir = containerDir(account, slug);
-	const prefixes = [...new Set([dir, deps.boxes.driver.boxPath(spec, dir)])].map((p) => `${p.replace(/\/+$/, "")}/`);
+	// git prints `C:/…` on Windows where the runner has `C:\…`, in any letter case: compared with `/` and case-folded there.
+	const norm = (p: string) => (process.platform === "win32" ? p.replace(/\\/g, "/").toLowerCase() : p);
+	const prefixes = [...new Set([dir, deps.boxes.driver.boxPath(spec, dir)])].map((p) => `${norm(p).replace(/\/+$/, "")}/`);
 	const out = [];
 	for (const repo of safeList(account.home, "repos")) {
 		if (!isValidRepoSlug(repo)) continue;
 		const primary = repoDir(account, repo);
 		if (!existsSync(join(primary, ".git"))) continue;
 		for (const entry of await deps.gitOps.listWorktrees(spec, primary)) {
-			const prefix = prefixes.find((p) => entry.path.startsWith(p));
+			const prefix = prefixes.find((p) => norm(entry.path).startsWith(p));
 			const name = prefix ? entry.path.slice(prefix.length) : "";
 			if (!name || name.includes("/") || !isValidRepoSlug(name)) continue;
 			let at = name;

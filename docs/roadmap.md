@@ -931,6 +931,52 @@ each with the command to run.
   list; a repository marked read-only shows its lock, is read-only in the
   Create spec dialog, and `yard worktree add` of it is refused in a box.
 
+### Windows direct mode — to check on a Windows 11 PC
+
+Built and unit-tested on Linux with Windows paths and a stand-in `winpty`
+(`apps/runner/src/windows/*.test.ts`, `yard-shot` over CDP with
+`YARD_SHOT_CDP=1`); nothing here has run on Windows yet. On a Windows 11 PC
+with Git for Windows, Python 3 (python.org), Claude Code and Godot 4,
+write each result under its step:
+
+1. Without Git: `yard runner up --mode direct` stops at Box image with an
+   ACTION NEEDED block naming Git for Windows, its page and `winget`. With
+   only the Store `python3`: it names Python 3.
+2. With everything installed: the Windows warning, `direct` typed, the
+   folder question (try `D:\yard`), "Box image done" with the Git Bash and
+   Python paths, `terminals: ConPTY (pywinpty)`, the runner online in Yard
+   as `Windows · … · direct · not containerized`. `yard runner config show`
+   lists `workspaces D:\yard (saved)`.
+3. `schtasks /Query /TN \Yard\yard-runner /V /FO LIST` shows the task; sign
+   out and in: the runner is online again, with no console window (it runs
+   under `conhost --headless`). `yard runner service stop` ends it: no
+   `yard.exe` and no `cmd.exe` of the launcher left in Task Manager.
+   `--no-service` skips the task.
+   Check `BUN_BE_BUN=1` makes `yard.exe` act as Bun (`yard-shot` runs).
+4. A project: its `ctr/…` worktree is created under `D:\yard`, a Claude Code
+   turn edits and commits, the commit shows in the Git panel and Yard
+   pushes it; a private repository fetches without a prompt (askpass.cmd).
+   Check that `GIT_CONFIG_GLOBAL=/dev/null` and `core.hooksPath=/dev/null`
+   work under Git for Windows; if not, use `NUL` there.
+5. In the agent's shell: `yard whoami`, `yard repo list`,
+   `yard worktree add <repo>`, `yard-canvas list`.
+6. Ask the agent to run the Godot project: its window opens on the desktop;
+   `yard-shot screen -o s.png` and `yard-shot screen --window "<title>" -o
+   w.png` show in Screenshots (check a Vulkan window is not black, and the
+   fallback warning when it was). Stop the turn: Godot closes too.
+7. `yard-shot url https://example.com -o u.png` with Edge.
+8. Ask the agent to start a dev server and `godot` in the background and
+   end its turn: the chat lists both as background work, the server's port
+   shows under the project's ports and opens, Stop ends each (Godot closes),
+   and a port another program of the PC listens on is not listed. An
+   intermediate process that exits at once (`cmd /c start …`) may lose its
+   child: write down if it does.
+9. A terminal in the project: Git Bash in the worktree, resizing, Ctrl-C to
+   a running `ping -t`. Delete `<dataDir>\pylib`: the terminal says how to
+   install pywinpty.
+10. Start the runner from an SSH session (no desktop): `yard-shot screen`
+   says to start it at logon.
+
 ### Round of 2026-10-04 — a machine with Docker and an NVIDIA GPU
 
 A Windows 11 workstation (Docker Desktop 29.8.1 on the WSL 2 back end, an

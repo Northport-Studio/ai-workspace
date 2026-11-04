@@ -164,7 +164,7 @@ export interface RuntimeStatus {
 	startedAt: string;
 	version: string;
 	/** `launchd` / `systemd` when the background service started it; null in a terminal. */
-	service: "launchd" | "systemd" | null;
+	service: "launchd" | "systemd" | "schtasks" | null;
 	apiUrl: string | null;
 	connected: boolean;
 	runnerId: string | null;

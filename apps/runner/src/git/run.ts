@@ -1,4 +1,5 @@
 import { posix } from "node:path";
+import { askpassPath } from "./tooling-env.ts";
 import type { GitAuthor } from "@yard/shared/protocol";
 import type { BoxDriver, BoxSpec, ExecHandle, RunResult } from "../box/driver.ts";
 import { runInBox } from "../box/driver.ts";
@@ -111,7 +112,7 @@ export class Git {
 		};
 		if (options.auth) {
 			redact(options.auth.token);
-			env.GIT_ASKPASS = posix.join(this.driver.toolsDir, "askpass.sh");
+			env.GIT_ASKPASS = askpassPath(this.driver);
 			env.YARD_GIT_TOKEN = options.auth.token;
 			env.YARD_GIT_HOST = options.auth.host ?? "";
 			// The box user's `~/.gitconfig` is box-writable too: an authenticated call reads only the repository's
@@ -136,6 +137,8 @@ export class Git {
 			"safe.directory=*",
 			"-c",
 			"core.quotepath=false",
+			// Windows: worktrees under a workspace home go past 260 characters quickly.
+			...(process.platform === "win32" ? ["-c", "core.longpaths=true"] : []),
 			// With a token in the environment, nothing from the repository may run: no hooks, no fsmonitor daemon,
 			// and only the transports Yard uses.
 			// No redirect may take the request (and the token) to another host than the one asked.

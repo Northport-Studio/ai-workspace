@@ -295,10 +295,10 @@ the assertion off. If you download
 the archive with a browser instead of the script, macOS quarantines it:
 `xattr -d com.apple.quarantine yard-runner` before running it.
 
-**Windows notes.** Boxes are Linux containers under Docker Desktop (WSL 2).
-The build exists and `yard runner up` runs, but workspaces have not been
-exercised on Windows yet; running Windows programs for screenshots needs
-Windows containers, which is future work.
+**Windows notes.** In Docker mode boxes are Linux containers under Docker
+Desktop (WSL 2). To run Windows programs (a game, a desktop app) and take
+screenshots of them, use [direct mode on Windows](#direct-mode-on-windows)
+instead: no Docker, agents run on the PC itself.
 
 **Linux servers.** As root, `yard runner up` creates one POSIX user per
 workspace (`host` mode) and installs a system-wide systemd unit. As an
@@ -498,6 +498,92 @@ the question in scripts).
 
 The choice is saved in `config.json`; `yard runner up --mode docker`
 switches back.
+
+In direct mode the setup writes launchers for `yard`, `yard-canvas`,
+`yard-shot`, `yard-acp` and `yard-display` into `<dataDir>/tools/bin`, which
+the process driver puts first on every command's `PATH` (as `/opt/yard/bin`
+is in a box). A compiled runner is Bun itself: the launchers, and the
+runner's own `bun <tool>.ts` calls when Bun is not installed, run the
+runner's executable with `BUN_BE_BUN=1`.
+
+### Direct mode on Windows
+
+`yard runner up --mode direct` on Windows 10 or 11 (no Docker, no WSL) runs
+workspaces as Windows programs as the person's own account. The code is in
+`apps/runner/src/windows/`.
+
+- **Prerequisites.** Git for Windows (its `bash`, `sh` and `usr\bin` Unix
+  tools run the runner's scripts), a real Python 3 and an agent CLI.
+  `findWindowsTools` looks for Git under `%ProgramFiles%\Git`,
+  `%LOCALAPPDATA%\Programs\Git` and above `where git`, and for Python with
+  `py -3`, `python`, `python3`, skipping the Microsoft Store stub under
+  `WindowsApps`. What it finds is saved in `config.json` as `windowsTools`.
+  What is missing is printed as an **ACTION NEEDED** block with a download
+  page and a `winget` command. It installs `pywinpty` into `<dataDir>\pylib`
+  for terminals.
+- **Warning.** The Windows text says agents run as the person's account
+  with their files, network, devices, screen and keyboard in reach, reuse
+  sign-ins, and have no per-workspace limits; the person types `direct`.
+- **Workspace folder.** `--home-root <folder>` (or the question on the first
+  direct `up`, default `%USERPROFILE%\yard`) is saved as `homeRoot` in
+  `config.json`; `RUNNER_HOME_ROOT` wins over it and is carried into the
+  service. `yard runner config set home-root <folder>` changes it for new
+  workspaces (existing ones are not moved).
+- **Logon task, not a service.** `yard runner up` registers `\Yard\<unit>`
+  in Task Scheduler: at logon of this user, `InteractiveToken`, no admin
+  rights, no time limit. It runs `%LOCALAPPDATA%\Yard\tasks\<unit>.cmd`,
+  which sets the runner's environment, appends its output to
+  `<dataDir>\logs\runner.log` and starts it again after a crash (not after
+  exit 0 or 78). On Windows 10 1809 and later the task starts it under
+  `conhost --headless`, so there is no console window. A Windows service
+  would run in session 0, which has no desktop. `yard runner service
+  status|start|stop|logs` use `schtasks` and PowerShell's `Get-Content`;
+  `stop` also ends the launcher's process tree by its command line, since
+  `schtasks /End` ends only the task's own process.
+- **Commands** (`windows/exec.ts`). Every box command gets a Windows
+  environment: `SystemRoot`, `PATHEXT` and the other variables programs need,
+  `USERPROFILE`/`HOME`/`APPDATA`/`LOCALAPPDATA`/`TEMP` inside the workspace
+  home (each workspace keeps its own agent sign-in), and `PATH` with the
+  launchers, Git Bash, its Unix tools and Python first. `sh`, `bash` and
+  `python3` are the programs setup found; an npm `.cmd` shim runs as
+  `node <script>`, any other batch file through `cmd.exe /d /s /c` with every
+  argument escaped. Arguments to Git Bash and its tools that are drive paths
+  become `/c/…`. There is no umask wrapper and no `setpriv`. Stopping a
+  command runs `taskkill /T /F`, so what it started (a game) ends with it.
+- **Files and links.** `safe.ts` reaches directories by path on Windows (no
+  directory file descriptors, no `O_NOFOLLOW`); the jail still resolves every
+  component. The member `~/workspace` link and an agent's session links are
+  directory junctions, which need neither admin rights nor Developer Mode.
+- **Git.** `GIT_ASKPASS` is `tools\bin\askpass.cmd`, which runs
+  `askpass.sh` with Git's `sh`; `yard-git-auth.py` waits for git instead of
+  `exec`ing it; the runner's git calls set `core.longpaths=true`; worktree
+  paths git prints as `C:/…` are matched case-insensitively. Reference
+  clones are not made read-only.
+- **Screens.** `yard-shot screen` captures the desktop (`--monitor <n>` one
+  monitor, `--window "<title>"` one window, with `PrintWindow` and the screen
+  under it as a fallback for GPU windows) through PowerShell
+  (`yard-shot-windows.ps1`). Without a desktop session it says to start the
+  runner at logon. `yard-shot url|file|dir` start Chrome or Edge with a
+  debugging port and connect over CDP (`YARD_SHOT_CDP=1` takes that path on
+  any machine). `yard-display` only prints a note. The runner reports
+  `display` when it has a `SESSIONNAME`, and the agent prompt has a Windows
+  block (Git Bash, windows on the real screen, `yard-shot --window`, Godot).
+- **Terminals.** `yard-pty.py` hands over to `yard-conpty.py`, which runs
+  the shell (Git's `bash -l`) on a ConPTY through `pywinpty`; sizes arrive
+  in a plain file instead of a FIFO. Without `pywinpty` the terminal says how
+  to install it.
+- **Processes and ports** (`windows/procs.ts`). Windows cannot read another
+  process's environment, so `YARD_TURN`/`YARD_BOX` tags are kept by the
+  runner: every process the driver starts is registered with its box and
+  turn, and one PowerShell listing (`Win32_Process`, `Get-NetTCPConnection
+  -State Listen`, cached 1.5 s) attributes every descendant by parent pid.
+  A process keeps its tags while it lives (by pid and start time), so work
+  that outlives its shell stays the turn's; a reused pid does not inherit
+  them. Background work, its Stop (`taskkill /PID`, then `/T /F`) and a
+  workspace's ports use it. Limit: a process orphaned before any listing saw
+  it cannot be tied to a workspace.
+- **Not available:** hosted apps (Docker), per-workspace limits and usage,
+  and isolation between workspaces.
 
 ### Updating
 

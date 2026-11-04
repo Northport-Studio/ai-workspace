@@ -4,7 +4,7 @@ slug: reference/cli
 description: Every yard command and flag, for signing in, working with workspaces, running a runner and hosting apps on it.
 section: Reference
 order: 2
-updated: 2026-11-03
+updated: 2026-11-04
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/cli/*.ts
@@ -120,7 +120,7 @@ without `runner` (`yard up`, `yard start`, …) and under the older name
 | `yard runner status` | The saved settings, whether the runner is running and connected, every organization it serves with its state (`connected`, `connecting`, `failed` and why), and whether a newer build exists (JSON). |
 | `yard runner list` | Every runner service on this machine, with its data directory and state. Takes `--json`. |
 | `yard runner config show` | The runner's settings and where each one comes from. Takes `--json`. |
-| `yard runner config set token\|mode\|api\|data-dir <value>` | Change one setting. The service is restarted and followed until it is online; `--no-restart` only saves it. |
+| `yard runner config set token\|mode\|api\|data-dir\|home-root <value>` | Change one setting (`home-root`: the folder for new workspaces). The service is restarted and followed until it is online; `--no-restart` only saves it. |
 | `yard runner add-org <org-id> <token>` | Let this runner serve another organization too (a **multi runner machine**). It starts within seconds, with no restart. Run again for an organization already added, it checks the new and the saved token with Yard: a rotated token is updated, a removed runner is replaced and its directory released, a runner that still works only with `--replace`. A token Yard refuses, or no answer from Yard, changes nothing. |
 | `yard runner remove-org <org-id>` | Stop serving an organization. Its data stays under `<data-dir>/orgs/<org-id>`. |
 | `yard runner org-layout rollback` | Restore the state taken before the per-organization data layout. Stop the runner first, then start the previous version. |
@@ -141,6 +141,7 @@ own service. `up` and `start` never run two runners on one data directory.
 | `--api <url>` | The API to connect to, with `--token`. Default: `https://api.useyard.app`. |
 | `--token <token>` | The runner's token, from **Register runner** on the Runners page. |
 | `--mode docker` or `--mode direct` | How workspaces run: in a container each (default), or as processes on the machine (discouraged). Saved for later runs. |
+| `--home-root <folder>` | The folder for workspaces (default `<data dir>/home`; on Windows in direct mode the first run asks, Enter for `%USERPROFILE%\yard`). Saved for later runs. |
 | `--yes` | Skip the confirmation for direct mode. |
 | `--service` or `--no-service` | Install and start the background service instead of running in this terminal, or do not. Without either, it asks. |
 | `--install-docker` or `--no-install-docker` | Install Docker when it is missing (Linux), or do not. Without either, it asks. |
@@ -167,8 +168,9 @@ own service. `up` and `start` never run two runners on one data directory.
 
 ### yard runner service
 
-The background service: launchd on macOS, systemd on Linux. There is no
-service on Windows.
+The background service: launchd on macOS, systemd on Linux, and on Windows
+a Scheduled Task that starts the runner when you sign in (in your desktop
+session, so a direct-mode runner can open windows and take screenshots).
 
 | Command | What it does |
 | --- | --- |
@@ -334,8 +336,9 @@ adds new repositories to the workspace in Yard: the box cannot.
 Next to `yard`, `yard-shot` takes screenshots: `yard-shot url <url>` (http
 and https only), `yard-shot file <file.html>` and `yard-shot dir <folder>
 [--path /page.html]` (a local file or folder, served on 127.0.0.1 inside the
-box for the picture), and `yard-shot screen` (the virtual display); each
-with `-o <file.png>`.
+box for the picture), and `yard-shot screen` (the virtual display; on a
+Windows runner in direct mode the PC's desktop, `--monitor <n>` one monitor
+and `--window "<part of the title>"` one window); each with `-o <file.png>`.
 
 Agents are asked to tick each criterion with `yard criteria tick` as soon as
 it is verified, and to run the checks that verify it with `yard check`, so

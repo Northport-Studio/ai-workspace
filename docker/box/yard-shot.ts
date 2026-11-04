@@ -6,20 +6,26 @@
  *   yard-shot url <url> [--viewport 1440x900] [--full-page] [--wait <ms>] -o <file.png>
  *   yard-shot file <file.html> [--viewport …] [--full-page] [--wait <ms>] -o <file.png>
  *   yard-shot dir <folder> [--path /index.html] [--viewport …] [--full-page] [--wait <ms>] -o <file.png>
- *   yard-shot screen -o <file.png>
+ *   yard-shot screen [--window <title>] [--monitor <n>] -o <file.png>
  *
  * `url` renders the page in headless Chromium (http and https only: never
  * `file://`). `file` and `dir` serve a local file's folder, or a folder, on
  * 127.0.0.1 inside the box for as long as the picture takes, so relative
  * scripts, styles and images load as they would from a server. `screen` grabs the virtual
- * display (start one with `yard-display`). Prints one line of JSON:
+ * display (start one with `yard-display`); on a Windows runner (direct mode) it
+ * grabs the PC's own desktop, one monitor (`--monitor 2`) or one window by part
+ * of its title (`--window "My Game"`). Prints one line of JSON:
  * `{ ok, path, width, height, warnings: [] }`. Warnings name things worth
  * fixing before showing the result to anyone: a blank page, content wider
  * than the viewport, errors in the browser console.
  */
 import { existsSync, mkdirSync, readFileSync, statfsSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
-import { basename, dirname, resolve, sep } from "node:path";
+import { basename, delimiter, dirname, join, resolve, sep } from "node:path";
+
+const WINDOWS = process.platform === "win32";
+/** Start the browser here and connect over CDP: always on Windows; `YARD_SHOT_CDP=1` tries that path anywhere. */
+const CDP = WINDOWS || process.env.YARD_SHOT_CDP === "1";
 
 const args = process.argv.slice(2);
 const mode = args[0];
@@ -42,7 +48,7 @@ function pngSize(file: string): { width: number; height: number } {
 }
 
 if (!["url", "file", "dir", "screen"].includes(mode) || !out)
-	fail("usage: yard-shot url <url> | file <file.html> | dir <folder> [--path /index.html]  [--viewport WxH] [--full-page] [--wait ms] -o <file.png> | yard-shot screen -o <file.png>");
+	fail("usage: yard-shot url <url> | file <file.html> | dir <folder> [--path /index.html]  [--viewport WxH] [--full-page] [--wait ms] -o <file.png> | yard-shot screen [--window <title>] [--monitor <n>] -o <file.png>");
 const target = resolve(out);
 mkdirSync(dirname(target), { recursive: true });
 const warnings: string[] = [];
@@ -79,6 +85,49 @@ function serveFolder(root: string) {
 	});
 }
 
+/** Chrome or Edge as installed on a Windows PC (Edge comes with Windows 10 and 11). */
+function windowsBrowser(): string | undefined {
+	const bases = [process.env.ProgramFiles, process.env["ProgramFiles(x86)"], process.env.ProgramW6432].filter(Boolean) as string[];
+	const candidates = bases.flatMap((base) => [join(base, "Google", "Chrome", "Application", "chrome.exe"), join(base, "Microsoft", "Edge", "Application", "msedge.exe")]);
+	return candidates.find((file) => existsSync(file));
+}
+
+/**
+ * Windows: Bun cannot drive Playwright's pipe to the browser there (`chromium.launch` times out), so the browser is
+ * started here with a debugging port and Playwright connects to it over CDP. Closing the returned browser ends it.
+ */
+async function launchOverCdp(chromium: typeof import("playwright-core").chromium, executable: string | undefined) {
+	if (!executable) throw new Error("no Chrome, Edge or Chromium found: install Chrome or Edge, or set CHROMIUM_PATH");
+	const profile = join(process.env.TEMP ?? process.env.TMP ?? dirname(target), `yard-shot-${process.pid}-${Date.now()}`);
+	const proc = Bun.spawn([executable, "--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check", "--disable-extensions", ...(WINDOWS ? [] : ["--no-sandbox"]), "about:blank"], { stdout: "ignore", stderr: "pipe" });
+	// Chromium prints `DevTools listening on ws://127.0.0.1:<port>/devtools/browser/<id>` once it is ready.
+	const endpoint = await new Promise<string>(async (done, failed) => {
+		const timer = setTimeout(() => failed(new Error("the browser did not open its debugging port within 30 s")), 30_000);
+		let seen = "";
+		for await (const chunk of proc.stderr as ReadableStream<Uint8Array>) {
+			seen += new TextDecoder().decode(chunk);
+			const m = seen.match(/DevTools listening on (ws:\/\/\S+)/);
+			if (m) {
+				clearTimeout(timer);
+				return done(m[1]!);
+			}
+		}
+		clearTimeout(timer);
+		failed(new Error(seen.trim().split("\n").at(-1) || "the browser exited"));
+	});
+	const browser = await chromium.connectOverCDP(endpoint);
+	const close = browser.close.bind(browser);
+	browser.close = async () => {
+		await close().catch(() => {});
+		proc.kill();
+		await proc.exited;
+		try {
+			(await import("node:fs")).rmSync(profile, { recursive: true, force: true });
+		} catch {}
+	};
+	return browser;
+}
+
 /** Renders `url` in headless Chromium into `target`, with the page's warnings. `ticketed`: ask Yard for a team app's sign-in. */
 async function shoot(url: string, ticketed: boolean, label = url) {
 	const [w, h] = (flag("--viewport") ?? "1440x900").split("x").map(Number);
@@ -89,13 +138,15 @@ async function shoot(url: string, ticketed: boolean, label = url) {
 	try {
 		({ chromium } = await import("playwright-core"));
 	} catch {
-		const roots = [...(process.env.NODE_PATH ?? "").split(":"), "/usr/lib/node_modules", "/usr/local/lib/node_modules"].filter(Boolean);
+		const roots = [...(process.env.NODE_PATH ?? "").split(delimiter), "/usr/lib/node_modules", "/usr/local/lib/node_modules", ...(WINDOWS && process.env.ProgramFiles ? [join(process.env.ProgramFiles, "nodejs", "node_modules")] : [])].filter(Boolean);
 		const found = roots.map((r) => resolve(r, "playwright-core")).find((p) => existsSync(p));
-		if (!found) fail("playwright-core is not installed in this box");
+		if (!found) fail(WINDOWS ? "playwright-core is not installed: npm install -g playwright-core, then set NODE_PATH to the folder `npm root -g` prints" : "playwright-core is not installed in this box");
 		({ chromium } = createRequire(import.meta.url)(found));
 	}
-	const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || process.env.CHROMIUM_PATH || undefined;
-	const browser = await chromium.launch({ headless: true, executablePath, args: [...(smallShm() ? ["--disable-dev-shm-usage"] : []), "--no-sandbox"] }).catch((err: Error) => fail(`could not start the browser: ${err.message.split("\n")[0]}`));
+	const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || process.env.CHROMIUM_PATH || (WINDOWS ? windowsBrowser() : undefined);
+	const browser = CDP
+		? await launchOverCdp(chromium, executablePath).catch((err: Error) => fail(`could not start the browser: ${err.message.split("\n")[0]}`))
+		: await chromium.launch({ headless: true, executablePath, args: [...(smallShm() ? ["--disable-dev-shm-usage"] : []), "--no-sandbox"] }).catch((err: Error) => fail(`could not start the browser: ${err.message.split("\n")[0]}`));
 	try {
 		const page = await browser.newPage({ viewport: { width: w!, height: h! } });
 		// A `team` app of this project needs a Yard sign-in: in a Yard box, `yard app ticket` gives a short-lived one,
@@ -166,6 +217,21 @@ if (mode === "url") {
 	} finally {
 		server.stop(true);
 	}
+} else if (WINDOWS) {
+	// The PC's own desktop: PowerShell with System.Drawing (`yard-shot-windows.ps1`), as the person running the runner.
+	const script = readFileSync(join(import.meta.dir, "yard-shot-windows.ps1"), "utf8");
+	const encoded = Buffer.from(script, "utf16le").toString("base64");
+	const grab = Bun.spawnSync(["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded], {
+		env: { ...process.env, YARD_SHOT_OUT: target, YARD_SHOT_WINDOW: flag("--window") ?? "", YARD_SHOT_MONITOR: flag("--monitor") ?? "" },
+		stdout: "pipe",
+		stderr: "pipe",
+	});
+	if (grab.exitCode !== 0) fail(grab.stderr.toString().trim().split("\n").at(-1)?.trim() || `could not capture the screen (exit ${grab.exitCode})`);
+	const said = grab.stdout.toString();
+	if (/^blank=1/m.test(said)) warnings.push(flag("--window") ? "The window is one flat colour: it may not have drawn yet." : "The screen is one flat colour: nothing has drawn on it yet, or it is locked.");
+	if (/^fallback=1/m.test(said)) warnings.push("The window could not be read directly (a GPU window): this is what the screen shows where it is, so anything on top of it is in the picture too.");
+	const title = said.match(/^title=(.*)$/m)?.[1]?.trim();
+	if (title) console.error(`yard-shot: captured the window "${title}"`);
 } else {
 	const display = Bun.spawnSync(["sh", `${import.meta.dir}/yard-display.sh`]);
 	const name = display.stdout.toString().trim();

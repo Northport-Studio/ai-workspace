@@ -144,11 +144,17 @@ function platformSteps(platform: Platform, result: CreatedRunner): RegisterStep[
 		];
 	if (platform === "windows")
 		return [
-			{ id: "docker", title: "Install and start Docker Desktop", link: { href: DOCKER_DOCS, label: "Get Docker Desktop" } },
+			{
+				id: "docker",
+				title: "Install and start Docker Desktop",
+				link: { href: DOCKER_DOCS, label: "Get Docker Desktop" },
+				note: "Or run workspaces directly on this PC (direct mode, for a game or a desktop app): no Docker, but Git for Windows, Python 3 and an agent CLI such as Claude Code. Agents then run as your Windows account.",
+			},
 			{
 				id: "install",
 				title: "Run in PowerShell",
 				code: { text: result.installCommandWindows, kind: "command", copyLabel: "Copy command", copied: "Command copied" },
+				body: "It asks how to run workspaces: answer 2 for direct mode. Install Git or Python first, and open a new PowerShell window afterwards so it finds them.",
 				note: "Windows support is experimental.",
 			},
 			wait,

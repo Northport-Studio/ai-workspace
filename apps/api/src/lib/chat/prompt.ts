@@ -202,6 +202,8 @@ export interface PromptEnvironment {
 	runnerKind: "official" | "official-pro" | "org" | "personal";
 	/** `process`: the runner's direct mode, without a box (tests, and machines installed that way). */
 	driver: "docker" | "process";
+	/** The runner's operating system (`process.platform`): `win32` with the process driver is a Windows PC in direct mode. */
+	os?: string;
 	/** The box has the GPU attached. */
 	gpu: boolean;
 	/** The runner's machine has a GPU (attached to boxes only when the workspace turns it on). */
@@ -378,6 +380,13 @@ const ACTIONS = `If you are asked for something you cannot do here — a capabil
 - "connect" offers to connect what is missing: { "kind": "connect", "target": "agent" | "github" | "storage" | "runner" | "integration", "label": "Connect GitHub", "integration": "luma" (only for "integration") }. Use it when the missing piece is a connection the person can make, e.g. GitHub for a private repository, storage for backups.
 Offer at most two actions, and only when they help.`;
 
+/** A Windows PC in direct mode: what is different from a box, for programs with windows above all (a game). */
+const WINDOWS_DIRECT = [
+	"This runner is a Windows PC in direct mode: you run as an ordinary Windows program, as the person's own account, without a box. Your shell is Git Bash (bash with the Unix tools of Git for Windows); Windows programs (`.exe`, `.cmd`) run from it too. There is no `sudo` and no package manager of Yard's; the installed tools are whatever this PC has.",
+	"There is no virtual display: a program that opens a window (a game, an editor) opens it on the person's real screen, in front of them. Ignore `DISPLAY=$(yard-display)` here. Look at what you started with `yard-shot screen -o <file.png>` (the whole desktop; `--monitor 2` for one monitor) or `yard-shot screen --window \"<part of its title>\" -o <file.png>` (that window alone), and close every program you started before you finish.",
+	"For a Godot project: `godot --path <project folder>` runs it with its window; `godot --headless --path <project folder> --import` imports its assets and `--headless` with a test runner's arguments runs tests without a window. Use the Godot executable the person has (`where godot`, or the path they give).",
+].join(" ");
+
 /**
  * What the box is, and what the agent does when it cannot do something there: fix it in user space, point to a
  * Yard setting, or offer feedback marked as an environment gap. Never advice that needs the runner's machine.
@@ -392,7 +401,9 @@ function environmentSection(env: PromptEnvironment = STANDARD_BOX): string {
 	const box =
 		env.driver === "docker"
 			? "You run in a Debian (bookworm) box as the workspace's own user: there is no root and no `sudo`, and `apt-get install` does not work. Its tool set is fixed: git, git-lfs, Python 3 with pip and venv, build-essential, Node 22 with npm and npx, Bun, Chromium, ImageMagick, jq, ripgrep, PostgreSQL, Redis and the agent CLIs. The display is a virtual one (Xvfb), not a screen. For a database, \`yard pg start\` runs a Postgres server of this box's own and prints its \`DATABASE_URL\` (\`yard pg url\` prints it again, \`yard pg reset\` empties it, \`yard pg stop\` stops it); for Redis (a cache, a queue), \`yard redis start\` does the same and prints its \`REDIS_URL\` (\`yard redis url|reset|stop\`). Use those instead of looking for a hosted service or Docker."
-			: "This runner runs agents directly on its machine, without a box, as the workspace's own user: there is no root and no `sudo`, and the installed tools are whatever that machine has.";
+			: env.os === "win32"
+				? WINDOWS_DIRECT
+				: "This runner runs agents directly on its machine, without a box, as the workspace's own user: there is no root and no `sudo`, and the installed tools are whatever that machine has.";
 	// Whether a person can open what runs here: only through hosted apps.
 	const hosting =
 		env.hosting === undefined

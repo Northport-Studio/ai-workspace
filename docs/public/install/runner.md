@@ -4,7 +4,7 @@ slug: install/runner
 description: Turn a server, a cloud VM or your own computer into a runner that hosts your organization's workspaces.
 section: Install
 order: 2
-updated: 2026-11-03
+updated: 2026-11-04
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/net-pool.ts
@@ -29,6 +29,9 @@ covers:
   - apps/runner/src/orgs.ts
   - apps/runner/src/org-sessions.ts
   - apps/runner/src/data-dir-owner.ts
+  - apps/runner/src/windows/setup.ts
+  - apps/runner/src/windows/tools.ts
+  - apps/runner/src/windows/task.ts
   - apps/web/src/lib/runners/RunnerSetupSteps.svelte
   - apps/web/src/lib/runners/register-steps.ts
   - docker-compose.runner.yml
@@ -65,7 +68,7 @@ choice is remembered in your browser.
 | | |
 | --- | --- |
 | System | macOS, Linux (Ubuntu or Debian recommended) or Windows (experimental) |
-| Docker | Docker Desktop (macOS, Windows) or Docker Engine 24 or newer (Linux), running. On Linux the installer offers to install it. |
+| Docker | Docker Desktop (macOS, Windows) or Docker Engine 24 or newer (Linux), running. On Linux the installer offers to install it. Not needed in [direct mode](#windows-direct). |
 | Account | Your own user account is enough. As root on Linux, each workspace also gets its own system user. |
 | CPU and memory | Depends on how many agents work at the same time: see [Sizing](#sizing) |
 | Disk | Room for your repositories and their checkouts, plus about 4 GB for the workspace image |
@@ -213,6 +216,7 @@ Script options, after `sh -s --`:
 | `--dir <path>` | Where to put `yard` (default: `~/.yard/bin`, or `/usr/local/bin` as root). |
 | `--data-dir <path>` | Where the runner keeps its data (or set `YARD_DATA_DIR`). A new or empty directory, or one a runner already uses. |
 | `--mode docker` or `--mode direct` | Choose the mode up front instead of being asked. |
+| `--home-root <folder>` | Where workspaces are kept (default: `<data dir>/home`). Change it later with `yard runner config set home-root <folder>`. |
 | `--install-docker` | Linux, as root: install Docker Engine without asking when it is missing. For unattended installs. |
 | `--no-install-docker` | Never offer to install Docker. |
 | `--yes` | Take the defaults without asking: add `yard`'s folder to `PATH` in your shell's profile, and with `--mode direct` skip the confirmation. |
@@ -239,9 +243,52 @@ In PowerShell, with Docker Desktop running:
 $env:YARD_TOKEN = "<token>"; irm https://api.useyard.app/install.ps1 | iex
 ```
 
-Workspaces run as Linux containers under Docker Desktop. There is no
-background service on Windows: the runner runs in that PowerShell window.
-Windows support is experimental.
+Workspaces run as Linux containers under Docker Desktop. Windows support
+is experimental.
+
+When the install folder is not on your `Path` yet, the setup prints an
+**ACTION NEEDED** block with the two PowerShell lines that add it: run them,
+or `yard` is only found in that window.
+
+### Windows without Docker: direct mode {#windows-direct}
+
+To work on something that needs Windows itself (a game, a desktop app), the
+runner can run workspaces directly on the PC: agents are ordinary Windows
+programs, the windows they open appear on your screen, and `yard-shot
+screen` takes pictures of the desktop or of one window.
+
+**It is not containerized.** Agents run as **your Windows account**: they can
+read and change your files, use your network and devices, see your screen
+and send it keys and clicks, and reuse sign-ins they find. Workspaces are not
+separated from each other and have no memory or CPU limits. The setup says
+all of this and asks you to type `direct`. Use it on a PC where you are the
+only person with workspaces.
+
+Install these first, then open a **new** PowerShell window so it finds them:
+
+| What | How |
+| --- | --- |
+| Git for Windows | `winget install --id Git.Git -e`, or [git-scm.com](https://git-scm.com/download/win). Keep the default folder: the runner uses its `bash`, `sh` and Unix tools. |
+| Python 3 | `winget install --id Python.Python.3.12 -e`, or [python.org](https://www.python.org/downloads/windows/). The `python3` that opens the Microsoft Store does not count. |
+| An agent CLI | Claude Code: `irm https://claude.ai/install.ps1 \| iex`; Codex: `npm install -g @openai/codex` |
+
+Then run the installer and answer `2` at the mode question (or run
+`yard runner up --mode direct` afterwards). The setup finds Git Bash and
+Python where they are installed (they need not be on `Path`), installs
+`pywinpty` for terminals, asks for a folder for workspaces (Enter for
+`%USERPROFILE%\yard`; keep it short, Windows paths stop at 260 characters),
+and registers a Scheduled Task that starts the runner when you sign in. It
+runs in your desktop session without a window of its own (on Windows 10
+before version 1809 it has a console window, and closing it stops the
+runner); `yard runner service logs` shows its output. It is not a Windows
+service on purpose: a service
+has no desktop, so games could not open windows and screenshots would be
+empty. `--no-service` runs it in the PowerShell window instead.
+
+Not available in direct mode on Windows: hosted apps (they need Docker),
+and per-workspace limits and usage numbers. A workspace's ports and its
+agents' background work are found by process: a program counts as the
+workspace's when it was started from there.
 
 ### A machine that already has yard
 

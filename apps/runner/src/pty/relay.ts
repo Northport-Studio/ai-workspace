@@ -1,3 +1,4 @@
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { PtyServerChunk } from "@yard/shared/protocol";
 import { type BoxDriver, type BoxSpec, runInBox } from "../box/driver.ts";
@@ -82,6 +83,11 @@ export class PtyResizer {
 			while (this.pending && this.alive()) {
 				const { cols, rows } = this.pending;
 				this.pending = null;
+				// Windows (direct mode): no FIFOs. The ConPTY relay reads a plain file whenever it changes; writing one never blocks.
+				if (process.platform === "win32" && this.driver.name === "process") {
+					writeFileSync(this.fifo, `${cols} ${rows}\n`);
+					continue;
+				}
 				// The relay holds the FIFO open for reading and writing, so this write returns at once; the test and the
 				// timeout cover a relay that has not created it yet or has gone.
 				const res = await runInBox(this.driver, this.spec, ["sh", "-c", '[ -p "$1" ] && printf "%s %s\\n" "$2" "$3" > "$1"', "sh", this.fifo, String(cols), String(rows)], { timeoutMs: 5_000 });

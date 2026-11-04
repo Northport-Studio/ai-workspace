@@ -482,6 +482,8 @@ export class GitOps {
 	 * the mode back on purpose: this stops accidents, it is not a wall.
 	 */
 	private async lockPrimary(spec: BoxSpec, dir: string, locked: boolean): Promise<void> {
+		// Windows (direct mode): a read-only attribute would stop git itself (worktrees, fetches) from writing there.
+		if (process.platform === "win32") return;
 		const mode = locked ? "a-w" : "u+w";
 		await this.git.exec(spec, dir, ["sh", "-c", `find . -path ./.git -prune -o -exec chmod ${mode} {} + 2>/dev/null; exit 0`]);
 	}
