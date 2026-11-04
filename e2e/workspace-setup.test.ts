@@ -119,4 +119,39 @@ describe("workspace setup screen", () => {
 		}),
 		90_000,
 	);
+
+	test(
+		"a project whose setup failed says why in its bar, its terminal and its chat, never that it is still being set up",
+		journey("project-setup-failed", () => [alex], async () => {
+			const project = e2e.seeded.container!;
+			const reason = "Cloning northport/atlas: northport/atlas uses Git LFS, and git-lfs is not installed on the runner's machine.";
+			await e2e.api("alex", `/v1/test/containers/setup-state?container=${project.id}&error=${encodeURIComponent(reason)}`, { method: "POST" });
+			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}/c/${project.slug}`, { waitUntil: "domcontentloaded" });
+			const bar = alex.locator("[data-next-step][data-setup-failed]");
+			await bar.waitFor(T);
+			expect(await bar.innerText()).toContain("Setup failed");
+			expect(await bar.innerText()).toContain("git-lfs is not installed");
+			expect(await bar.innerText()).not.toContain("writing the spec");
+			expect(await bar.getByRole("button", { name: "Retry setup" }).count()).toBe(1);
+
+			const chatBanner = alex.locator("[data-chat-setup-failed]");
+			await chatBanner.waitFor(T);
+			expect(await chatBanner.innerText()).toContain(reason);
+			expect(await chatBanner.getByRole("button", { name: "Retry setup" }).count()).toBe(1);
+
+			if (!(await alex.locator("[data-panel='terminal']").count())) await alex.locator("[data-footer-terminal]").click();
+			const terminal = alex.locator("[data-terminal-setup-failed]");
+			await terminal.waitFor(T);
+			expect(await terminal.innerText()).toContain(`Setup failed: ${reason}`);
+			expect(await alex.locator("[data-panel='terminal']").innerText()).not.toContain("still being set up");
+			await keepShot(alex, "project-setup-failed");
+
+			// Retry sets it up again: the failure leaves the bar, the chat and the terminal.
+			await bar.getByRole("button", { name: "Retry setup" }).click();
+			await alex.locator("[data-next-step][data-setup-failed]").waitFor({ state: "detached", timeout: 30_000 });
+			await chatBanner.waitFor({ state: "detached", ...T });
+			expect(await alex.locator("[data-terminal-setup-failed]").count()).toBe(0);
+		}),
+		90_000,
+	);
 });

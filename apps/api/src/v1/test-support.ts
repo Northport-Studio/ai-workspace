@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import type { App } from "../app.ts";
-import { repo, workspace, workspaceRepo } from "../db/schema/index.ts";
+import { container, repo, workspace, workspaceRepo } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 
 /**
@@ -20,6 +20,14 @@ export function registerTestSupportRoutes(v1: App, deps: AppDeps): void {
 		const ago = Number(c.req.query("ago") ?? 0) * 1000;
 		const [row] = await deps.db.update(workspace).set({ status, error: c.req.query("error") ?? null, updatedAt: new Date(Date.now() - ago) }).where(eq(workspace.id, id)).returning();
 		if (row) deps.workspaces.announce(row);
+		return c.json({ ok: !!row });
+	});
+	// A project whose setup failed (`error` set), or back to a draft (`error` empty): the failed-setup journeys.
+	v1.post("/test/containers/setup-state", async (c) => {
+		const id = c.req.query("container") ?? "";
+		const error = c.req.query("error") || null;
+		const [row] = await deps.db.update(container).set(error ? { status: "creating", agentState: "error", error } : { status: "draft", agentState: "idle", error: null }).where(eq(container.id, id)).returning();
+		if (row) deps.containers.announceRow(row);
 		return c.json({ ok: !!row });
 	});
 	// Puts a mounted repository in a clone state: `cloning` (with `percent`, as a running clone), `error` or `ready`.

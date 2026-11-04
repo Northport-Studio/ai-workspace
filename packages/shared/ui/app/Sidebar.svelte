@@ -73,7 +73,8 @@
 		/** A row that acts rather than goes somewhere. */
 		onselect?: () => void;
 		/** Drawn in place of the icon, with its word as the name: a project's Working, Ready, Needs you. */
-		status?: { label: string; tone: StatusTone; spin?: boolean };
+		/** `title`: why, when it needs saying ("Setup failed" and its reason): its tooltip and accessible name. */
+		status?: { label: string; tone: StatusTone; spin?: boolean; title?: string };
 		/** Indents it under the row it belongs to. */
 		depth?: number;
 		/** Shows a chevron at the right: pointing down while it is unfolded. */
@@ -719,7 +720,7 @@
 				ondragend={endDrag}
 			>
 				{#if doc.status}
-					<span class={cx("flex flex-none", doc.detail && "self-start pt-2", doc.current && "[&_*]:text-accent-contrast!")} data-nav-status={doc.status.tone}><DragIcon size={16} draggable={!!onitemdrag && (rowdraggable?.(doc) ?? true)}><Status label={doc.status.label} tone={doc.status.tone} variant="icon" spin={doc.status.spin} /></DragIcon></span>
+					<span class={cx("flex flex-none", doc.detail && "self-start pt-2", doc.current && "[&_*]:text-accent-contrast!")} data-nav-status={doc.status.tone}><DragIcon size={16} draggable={!!onitemdrag && (rowdraggable?.(doc) ?? true)}><Status label={doc.status.label} tone={doc.status.tone} variant="icon" spin={doc.status.spin} title={doc.status.title} /></DragIcon></span>
 				{:else}
 					<span class={cx("flex flex-none", doc.detail && "self-start mt-2", aside(doc.current))}><DragIcon icon={doc.archived ? "archive" : doc.icon} size={16} draggable={!!onitemdrag && (rowdraggable?.(doc) ?? true)} /></span>
 				{/if}

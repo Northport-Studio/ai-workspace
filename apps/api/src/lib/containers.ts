@@ -247,6 +247,20 @@ export function carryOnMessage(open: OpenCriterion[]): string {
 const canonical = (value: unknown): string => JSON.stringify(value, (_key, item: unknown) => (item && typeof item === "object" && !Array.isArray(item) ? Object.fromEntries(Object.entries(item as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b))) : item));
 
 /**
+ * A project's setup failure as a person reads it: the step that failed, then why. Causes Yard knows are said in plain
+ * words with what to do; anything else keeps the runner's own message.
+ */
+export function setupErrorText(step: string, err: unknown): string {
+	const code = (err as { code?: string } | null)?.code;
+	const message = err instanceof Error ? err.message : String(err);
+	if (code === "home_missing" || /files are missing on its runner/i.test(message)) return `${step}: this workspace's files are missing on its runner. Reset them from the workspace's page (Reset workspace files), then retry.`;
+	if (code === "runner_offline" || /runner is offline|runner disconnected/i.test(message)) return `${step}: the runner went offline. Retry once it is back.`;
+	if (code === "agent_not_connected" || /(claude|codex|cursor-agent)(\.exe)?['"]?: (command )?not found|no agent cli/i.test(message)) return `${step}: no agent CLI is installed on the runner's machine. Install Claude Code or Codex there (yard runner doctor --fix), then retry.`;
+	if (/git-lfs|smudge filter lfs/i.test(message) && !/uses Git LFS, and git-lfs is not installed/.test(message)) return `${step}: Git LFS is missing on the runner's machine. Install git-lfs there (git lfs install), then retry.`;
+	return `${step}: ${message}`;
+}
+
+/**
  * Task containers: an isolated directory, box and set of worktrees per task,
  * with a spec the agent drafts and then implements, or (`direct`) with no
  * spec, worked on as soon as it is set up. This class owns the
@@ -708,11 +722,20 @@ export class Containers {
 	/** Builds the container on the runner, names it, then asks the agent for the spec (unless it is not to start). Runs in the background. */
 	private async provision(row: ContainerRow, ws: WorkspaceRow, creator: UserRef, input: { /** Made from an old chat: when, to put back if setting it up fails. */ convertedAt?: Date | null; /** What it is made from (`projectContextOf`): its blocks, files and manifest. */ plan: ProjectPlan; attachments: string[]; choice: AgentChoice; sheet?: string | null; start?: boolean; /** The Markdown `spec.md` starts with (a project made from a spec block). */ spec?: string; naming?: { context: NameInput["context"]; keepTitle: boolean }; fromBox?: boolean }): Promise<void> {
 		const { links, repos, chats } = this.deps;
+		// What setup is doing, so a failure says where it failed ("Cloning northport/game: …").
+		let step = "Setting up";
 		try {
 			const runnerId = this.runnerOf(ws);
 			const rows = await this.repoRows(row.id);
 			// Branch from what is on GitHub now, not from whenever the clone was last fetched.
-			for (const { repo: r } of rows) await repos.sync(ws, r, creator.id, { fromBox: input.fromBox });
+			for (const { repo: r } of rows) {
+				step = `Cloning ${r.fullName}`;
+				await repos.sync(ws, r, creator.id, { fromBox: input.fromBox });
+				// A clone that failed fails setup here, with its own reason, rather than later as a worktree git cannot make.
+				const [mount] = await this.deps.db.select({ status: workspaceRepo.status, error: workspaceRepo.error }).from(workspaceRepo).where(and(eq(workspaceRepo.workspaceId, ws.id), eq(workspaceRepo.repoId, r.id)));
+				if (mount?.status === "error") throw new Error(mount.error ?? "the clone failed");
+			}
+			step = rows.length ? `Creating the worktree${rows.length === 1 ? "" : "s"} for ${rows.map(({ repo: r }) => r.fullName).join(", ")}` : "Creating the project on the runner";
 			// The plan is applied by the runner as it makes the project. An older runner reads the blocks of the sheet it was made
 			// on (`blockIds`) and is sent the blocks of other sheets one sheet at a time; it copies no other files.
 			const planned = compareVersions(links.version(runnerId) ?? "0.0.0", MIN_PLAN_VERSION) >= 0;
@@ -732,6 +755,7 @@ export class Containers {
 						.catch((err) => console.error(JSON.stringify({ tag: "elsewhere_link_failed", container: row.id, sheet: group.sheet, error: String(err) })));
 				}
 			await this.set(row.id, { error: null });
+			step = "Starting the agent";
 			// Named before the agent's first turn, so its first commit is on the branch's final name already.
 			if (input.naming) await this.autoName(row, ws, creator, { ...input.naming, choice: input.choice });
 			const chatRow = await chats.ensure(ws.id, row.id, creator.id);
@@ -758,9 +782,9 @@ export class Containers {
 				await chats.send(chatRow, creator, { text: row.instructions, attachments: input.attachments, ...input.choice }, "spec-draft");
 			}
 		} catch (err) {
-			const message = err instanceof Error ? err.message : String(err);
+			const message = setupErrorText(step, err);
 			await this.set(row.id, { agentState: "error", error: message.slice(0, 300), ...(input.convertedAt ? { status: "draft" as const, unstarted: true, convertedAt: input.convertedAt } : {}) }).catch(() => {});
-			console.error(JSON.stringify({ tag: "container_create_failed", containerId: row.id, error: message }));
+			console.error(JSON.stringify({ tag: "container_create_failed", containerId: row.id, step, error: err instanceof Error ? err.message : String(err) }));
 		} finally {
 			// Set up, or failed: what people sent meanwhile runs now (after a failure it fails as any turn would, and says why).
 			await chats.releaseSetup(row.id).catch((err) => console.error(JSON.stringify({ tag: "setup_release_failed", containerId: row.id, error: String(err) })));

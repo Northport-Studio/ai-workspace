@@ -12,7 +12,7 @@
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { openSettings, projectResourcesUrl, settingsUrl } from "#lib/settings/tabs.ts";
-	import { Banner, ChatForkConfirm, ChatList, ChatOwnerNote, ChatRail, ChatHead, EditProposalCard, ChatTerminalBanner, Composer, ConfirmDialog, FiledCard, FilingRulesDialog, Icon, IconButton, Menu, MenuItem, PlanChangeCard, Popover, Spinner, Status, type ComposerChip, type ComposerCommand } from "@yard/shared/ui";
+	import { Banner, Button, ChatForkConfirm, ChatList, ChatOwnerNote, ChatRail, ChatHead, EditProposalCard, ChatTerminalBanner, Composer, ConfirmDialog, FiledCard, FilingRulesDialog, Icon, IconButton, Menu, MenuItem, PlanChangeCard, Popover, Spinner, Status, type ComposerChip, type ComposerCommand } from "@yard/shared/ui";
 	import { agentName, workspaceAgent } from "#lib/chat/agent-choice.svelte.ts";
 	import AgentPickerPopover from "#lib/chat/AgentPickerPopover.svelte";
 	import { chatCommands } from "#lib/chat/composer-commands.ts";
@@ -351,6 +351,10 @@
 	const scopeReady = $derived(!scopeContainer || scopeContainer.status !== "creating" || scopeContainer.agentState === "running" || scopeContainer.agentState === "awaiting_input");
 	/** The project is still being set up (no agent at work yet): what is sent waits for its worktrees, and the composer says so. */
 	const settingUp = $derived(!!scopeContainer && !scopeReady && !scopeContainer.error);
+	/** Its setup failed: the chat says why under its header, with Retry. */
+	const setupFailed = $derived(!!scopeContainer && scopeContainer.status === "creating" && scopeContainer.agentState === "error");
+	const retryingSetup = $derived(!!scopeContainer && !!session.containerState?.isBusy(scopeContainer.id, "retry"));
+	const retrySetup = () => (scopeContainer ? session.containerState?.retry(scopeContainer.id) : undefined);
 	const files = $derived(scope && (!scopeContainer || !scopeReady) ? null : chatFilesOf(workspace.id, scopeContainer?.slug ?? null));
 	const worktrees = $derived((scopeContainer?.repos ?? []).filter((repo) => repo.mode === "worktree" && !repo.worktreeRemoved).map((repo) => repo.slug).join("\n"));
 	$effect(() => {
@@ -805,6 +809,18 @@
 	</ChatHead>
 	{/if}
 	</div>
+
+	{#if setupFailed && scopeContainer}
+		<!-- The header's "Setup failed" says that it failed; this says why, and offers to try again. -->
+		<div class="flex-none border-b border-line px-[12px] py-[8px]" data-chat-setup-failed>
+			<Banner tone="red">
+				<span class="break-words">Setup failed: {scopeContainer.error ?? "the project could not be set up."}</span>
+				{#snippet action()}
+					{#if canAct}<Button variant="secondary" size="sm" loading={retryingSetup} onclick={() => void retrySetup()}>Retry setup</Button>{/if}
+				{/snippet}
+			</Banner>
+		</div>
+	{/if}
 
 	{#if !doc && !log && !pin?.single && (tabList.length > 1 || (canAct && tabList.length > 0))}
 		<div class={pin?.head ? "flex flex-none items-center border-b border-line [&>*:first-child]:min-w-0 [&>*:first-child]:flex-1" : "flex-none"} bind:clientHeight={tabsHeight}>
