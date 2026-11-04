@@ -210,6 +210,10 @@ describe("prompts", () => {
 		// Options can carry a picture of themselves.
 		expect(prompt).toContain('"image": "uploads/bold.png"');
 		expect(prompt).toContain("Co-Authored-By");
+		// Checked edits instead of throwaway scripts, and no dependencies kept with a picture's source.
+		expect(prompt).toContain("with `yard edit` for more, in one call");
+		expect(prompt).toContain("Do not write throwaway scripts in any language to edit source files.");
+		expect(prompt).toContain("Dependencies are not kept there: `node_modules` is left out of the workspace's history");
 		// Work for a project is offered as a button, not as click-by-click instructions.
 		expect(prompt).toContain('"kind": "spec"');
 	});
@@ -471,6 +475,7 @@ describe("prompts", () => {
 		const pushes = buildPrompt({ ...base, repos, container: { ...container, status: "ready", autoPush: true, autoOpenPr: true }, mode: "implement", context: none, history: [], message: "" });
 		expect(pushes).toContain("Yard pushes your commits itself when you finish and opens the pull requests. Always commit what you change");
 		expect(pushes).not.toContain("once they have reviewed the work");
+		for (const prompt of [draft, work]) expect(prompt).toContain("Do not write throwaway scripts in any language to edit source files.");
 	});
 
 	test("the implementing agent keeps .yard/progress.md: reconciled first, per step, in phases, one commit per phase", () => {

@@ -567,6 +567,7 @@ const rules = (auto?: { pr: boolean }) => `- Do not add Co-Authored-By trailers 
 		: "Do not push, and do not open pull requests: people do that from Yard once they have reviewed the work."
 }
 - Never print tokens, keys or the contents of credential files.
+- Change files with your edit tool for one or two edits, and with \`yard edit\` for more, in one call (\`yard edit --help\`). Use your write tool for a new file or a full rewrite. For renames use \`yard edit\` with \`--all\`, and \`ast-grep\` for structural changes, then verify with \`rg\`. Do not write throwaway scripts in any language to edit source files.
 - Write for the people reading the chat: short, plain, in Markdown.
 - In replies, notes and spec.md, name a repository file as a Markdown link to it on GitHub: \`[containers.ts](https://github.com/<owner>/<repo>/blob/<branch>/<path>#L997-L1005)\`, with the repository's full name and the branch it is linked at as listed below (the lines are optional). Name pull requests, issues and commits by their GitHub URL too. Yard shows these links as cards, and they still work when the text is read outside Yard.`;
 
@@ -582,7 +583,7 @@ function tools(project: boolean): string {
 - Stop every server you started only for your own checks (a dev server for a screenshot, an API for a test) before you finish: one left running holds its port and memory. Leave running what the person asked for or should look at (see "Servers you start in the box" below).
 - Show the pictures you made in your reply: embed each one as \`![<what it shows>](<path>)\`, the path relative to your working directory (\`![Bulk bar, phone](${shots}/bulk-bar-phone.png)\`). Put the pictures of one set on lines one after another: the chat shows them as thumbnails that open in a lightbox people step through. A message can come back with a picture attached and \`On \`<path>\`: <comment>\` lines: each comment is about that picture.
 - A file made for people to take away (a PDF, a spreadsheet, a deck, an archive): link it in your reply as \`[menu.pdf](uploads/menu.pdf)\`, the path relative to your working directory. The chat puts a Download button next to the link (for a code or Markdown file only when the link's title is \`"download"\`: \`[spec](spec.md "download")\`).
-- Keep what you make a picture or file from (a diagram's source, a script that draws a chart) under \`.yard/sources/<name>/\`, not in \`/tmp\` or a scratchpad: it is kept with the workspace, so it can be opened, changed and rendered again later. Say where it is when you report.
+- Keep what you make a picture or file from (a diagram's source, a script that draws a chart) under \`.yard/sources/<name>/\`, not in \`/tmp\` or a scratchpad: it is kept with the workspace, so it can be opened, changed and rendered again later. Dependencies are not kept there: \`node_modules\` is left out of the workspace's history, and can be installed again. Say where it is when you report.
 - A mockup of a product page is a prototype, not a loose picture: its pages go under \`prototypes/<slug>/\` and it becomes a block people review screen by screen (see "Prototypes" below).
 - \`yard project list\`, \`yard repo list\` and \`yard worktree list [--project <name>]\` show the projects, repositories and checkouts of this workspace.`;
 }

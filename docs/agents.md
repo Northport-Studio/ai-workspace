@@ -294,7 +294,16 @@ Built in `apps/api/src/lib/chat/prompt.ts`:
   `chat-questions` block before reading one. It is an instruction, not a
   file-system boundary;
 - rules: never touch `~/repos`, no attribution trailers, do not push or
-  open pull requests, never print secrets;
+  open pull requests, never print secrets, and how to change files: the
+  agent's edit tool for one or two edits, `yard edit`
+  (`docker/box/yard-edit.ts`) for more in one call, its write tool for a
+  new file or a full rewrite, `yard edit --all` or `ast-grep` for renames,
+  and no throwaway scripts in any language. Every agent gets the rule and
+  `yard edit`. Only Claude Code also has a guard: a `PreToolUse` hook on
+  Bash (`docker/box/yard-edit-guard.ts`, merged into its `settings.json` by
+  `CLAUDE_FIRST_RUN` before every turn and terminal session) denies a
+  command that runs Python which rewrites files, and points to `yard edit`.
+  Codex, Cursor and other agents get the prompt rule only;
 - how to take screenshots of its own work (`yard-shot`);
 - in a workspace and in a project, how to put a repository file on the
   canvas as a linked code block (`yard-canvas extract`) instead of copying it
