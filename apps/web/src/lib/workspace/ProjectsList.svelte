@@ -322,7 +322,7 @@
 
 {#if menu && canEdit && actsOnSelection(menu.container.id, { ids: picked.map((container) => container.id), actionable: bulkActions(picked).length > 0 })}
 	<!-- A row of a selection of several: what the selection bar does, where the pointer is. -->
-	<BulkMenu anchor={menu.anchor} point={menu.point} count={picked.length} text={`${picked.length} projects selected`} label={`Actions for ${picked.length} selected projects`} actions={bulkActions(picked)} running={bulk.running ?? (store?.busy?.startsWith("queue:") ? "queue" : null)} onaction={(id) => bulk.ask(id, picked)} onclear={() => selection.clear()} onclose={() => (menu = null)} />
+	<BulkMenu anchor={menu.anchor} point={menu.point} count={picked.length} text={`${picked.length} projects selected`} label={`Actions for ${picked.length} selected projects`} actions={bulkActions(picked)} running={bulk.running ?? (store?.busy?.startsWith("queue:") ? "queue" : null)} onaction={(id) => bulk.ask(id, picked)} ondeselect={() => menu && selection.toggle(menu.container.id)} onclear={() => selection.clear()} onclose={() => (menu = null)} />
 {:else if menu}
 	{@const target = menu.container}
 	<Menu anchor={menu.anchor} point={menu.point} placement="bottom-end" width={228} label={`Actions for ${target.title}`} onclose={() => (menu = null)}>

@@ -232,7 +232,7 @@
 	{@const bulk = sidebar.selectionMenu(item, section)}
 	{#if bulk}
 		<!-- A row of a selection of several: what the selection bar does, where the pointer is. -->
-		<BulkMenu {anchor} {point} count={bulk.count} text={bulk.text} label={bulk.label} actions={bulk.actions} running={bulk.running} onaction={(id) => bulk.onaction(id)} onclear={bulk.onclear} onclose={closeMenu} />
+		<BulkMenu {anchor} {point} count={bulk.count} text={bulk.text} label={bulk.label} actions={bulk.actions} running={bulk.running} onaction={(id) => bulk.onaction(id)} ondeselect={select} onclear={bulk.onclear} onclose={closeMenu} />
 	{:else}
 		{@const model = sidebar.items.menu(item, rename)}
 		{@const goal = item.kind === "goal" && canEdit ? { onarchive: () => sidebar.rowsBulk.ask("close", "goals", [item]), ondelete: () => sidebar.rowsBulk.ask("delete", "goals", [item]) } : {}}

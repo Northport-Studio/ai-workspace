@@ -3,7 +3,8 @@
 	 * The right-click (or ⋯) menu of a row that is part of a selection of several: the same actions as the selection
 	 * bar (`SelectionBar`), with the same labels and in the same order, so the selection can be acted on where the
 	 * pointer is. A head says how many are selected; destructive actions come after a divider, in red; "Clear
-	 * selection" ends it. Every item closes the menu; while an action runs, the actions wait.
+	 * selection" ends it, after "Deselect" (this row only) when it is given:
+	 * a touch screen has no ⌘/Ctrl-click to take one row out. Every item closes the menu; while an action runs, the actions wait.
 	 */
 	import type { MenuPoint } from "./context-menu.ts";
 	import Menu from "./Menu.svelte";
@@ -27,12 +28,14 @@
 		running?: string | null;
 		width?: number;
 		onaction: (id: string, anchor: HTMLElement) => void;
+		/** "Deselect": takes the row the menu opened on out of the selection. Left out, there is none. */
+		ondeselect?: () => void;
 		/** "Clear selection": left out, there is none. */
 		onclear?: () => void;
 		onclose: () => void;
 	}
 
-	let { anchor, point, count, text, label, actions, running = null, width = 240, onaction, onclear, onclose }: Props = $props();
+	let { anchor, point, count, text, label, actions, running = null, width = 240, onaction, ondeselect, onclear, onclose }: Props = $props();
 
 	const plain = $derived(actions.filter((action) => !action.danger));
 	const danger = $derived(actions.filter((action) => action.danger));
@@ -51,8 +54,9 @@
 		{#if plain.length}<MenuDivider />{/if}
 		{#each danger as action (action.id)}{@render item(action)}{/each}
 	{/if}
-	{#if onclear}
+	{#if ondeselect || onclear}
 		<MenuDivider />
-		<MenuItem onselect={onclear}><span data-selection-menu-clear>Clear selection</span></MenuItem>
+		{#if ondeselect}<MenuItem onselect={ondeselect}><span data-selection-menu-deselect>Deselect</span></MenuItem>{/if}
+		{#if onclear}<MenuItem onselect={onclear}><span data-selection-menu-clear>Clear selection</span></MenuItem>{/if}
 	{/if}
 </Menu>
