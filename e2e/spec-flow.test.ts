@@ -966,7 +966,12 @@ describe("the other ways a project can go", () => {
 				new MutationObserver(sample).observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
 				setInterval(sample, 10);
 			}, created.slug);
-			await card.getByRole("button", { name: "Continue working" }).click();
+			// From the bar's Review criteria: the Plan tab offers Continue working beside the open criterion itself.
+			await nextButton(alex, "Review criteria").click();
+			const strip = alex.locator("[data-plan-tab] [data-plan-holding='1']");
+			await strip.filter({ hasText: "1 criterion holds up the merge." }).waitFor(T);
+			await strip.getByRole("button", { name: "Continue working" }).click();
+			await toast(alex, "The agent is working on the open criteria").waitFor(T);
 			await alex.waitForSelector("[data-sidebar='right'] [data-chat-message='user'] >> text=Work on the acceptance criteria that are still open", T);
 			await until("done again, still with it open", () => containerOf(created.id), (c) => c.status === "done" && c.agentState !== "running" && c.criteria.done === 2, 60_000);
 			expect(await listOf(alex).evaluate(() => [...(window as unknown as { __labels: Set<string> }).__labels])).toContain("Working");
