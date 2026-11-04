@@ -9,7 +9,8 @@ import { ensureWindowsTools } from "./windows/resolve.ts";
 import { writeToolLaunchers } from "./windows/launchers.ts";
 import { DOCKER_SIDECAR_IMAGE } from "./box/docker-sidecar.ts";
 import { ensureBoxImage, ensureDockerSidecarImage, looksRemote } from "./box/image.ts";
-import { detectCapabilities } from "./capabilities.ts";
+import { detectCapabilities, detectTools } from "./capabilities.ts";
+import { missingToolsAction, toolChecks, toolLines } from "./setup-tools.ts";
 import { defaultDataDir, directToolsDir, isRoot, isYardDataDir, loadConfig, orgRoot, type RunnerConfig, validateDataDir } from "./config.ts";
 import { configView, envWinsNotice, formatConfigView, isConfigKey, CONFIG_KEYS, setToken, type TokenCheck } from "./config-command.ts";
 import { type DockerGroup, dockerGroup, dockerPlan, dockerProblem, yes } from "./docker-install.ts";
@@ -97,6 +98,7 @@ Usage:
   yard runner org-layout rollback                 Restore the state taken before the per-org layout (stop the runner first,
                                                   then start the previous version)
   yard runner doctor                              Check this machine can host workspaces
+  yard runner doctor --fix                        Check git, git-lfs and an agent CLI (direct mode), and offer to install what is missing
   yard runner status                              Show the saved configuration
   yard runner adopt-data-dir --yes                Let the next runner to connect claim this data directory (it belonged to another runner)
   yard runner adopt-data-dir --org <id> --yes     The same for one added org's directory (<data-dir>/orgs/<id>)
@@ -430,16 +432,14 @@ async function setupDirect(config: RunnerConfig): Promise<boolean> {
 		failStep("Box image", `direct mode needs these on this machine: ${missing.join(", ")}`, [], `install ${missing.join(", ")}, then run "${upCommand}"`);
 		return false;
 	}
-	const agents: string[] = [];
-	for (const tool of ["claude", "codex", "cursor-agent"]) if (await present(tool)) agents.push(tool);
 	const dir = await materializeBoxContext(directToolsDir(config.dataDir));
 	// Workspace users run these helpers, so they must be able to reach them; git runs the credential helper directly.
 	chmodSync(dir, 0o755);
 	for (const script of ["askpass.sh", "yard-display.sh", "yard-pty.py"]) chmodSync(join(dir, script), 0o755);
 	writeToolLaunchers(dir, { platform: process.platform, runner: compiled ? process.execPath : null });
 	say(stepLine("Docker", "skipped", "not needed in direct mode"));
-	say(stepLine("Box image", "done", `none in direct mode: git, python3, bash and tar found; ${agents.length ? `agent CLIs: ${agents.join(", ")}` : "no agent CLI found (claude, codex, cursor-agent): install one before running agents here"}`));
-	return true;
+	say(stepLine("Box image", "done", "none in direct mode: git, python3, bash and tar found"));
+	return toolsStep(upCommand);
 }
 
 /**
@@ -470,27 +470,80 @@ async function setupDirectWindows(config: RunnerConfig): Promise<boolean> {
 	}
 	config.windowsTools = found.tools;
 	const terminals = await ensurePywinpty(config, found.tools.python);
-	const agents: string[] = [];
-	for (const tool of ["claude", "codex", "cursor-agent"]) if (await where(tool)) agents.push(tool);
 	const dir = await materializeBoxContext(directToolsDir(config.dataDir));
 	writeToolLaunchers(dir, { platform: "win32", runner: compiled ? process.execPath : null, sh: found.tools.sh });
 	say(stepLine("Docker", "skipped", "not needed in direct mode"));
 	say(stepLine("Box image", "done", `none in direct mode: Git Bash (${found.tools.bash}), Python (${found.tools.python}) and tar found`));
-	if (agents.length) say(detailLine(`agent CLIs: ${agents.join(", ")}`));
 	say(detailLine(terminals ? "terminals: ConPTY (pywinpty)" : "terminals: not available (pywinpty could not be installed; agents still run)"));
 	if (!terminals) fail(actionBlock("terminals need pywinpty", ["Terminals in Yard need the pywinpty package and it could not be installed (no network?).", "On this PC, run:", `  "${found.tools.python}" -m pip install --target "${join(config.dataDir, "pylib")}" pywinpty`, "Agents run without it."]));
-	else
-		fail(
-			actionBlock("install an agent CLI", [
-				"No agent CLI (claude, codex, cursor-agent) was found on Path. Agents cannot run here until one is.",
-				"Claude Code, in PowerShell:",
-				"  irm https://claude.ai/install.ps1 | iex",
-				"Codex (needs Node.js):",
-				"  npm install -g @openai/codex",
-				`Then restart the runner: ${upCommand}`,
-			]),
-		);
-	return true;
+	// git, git-lfs and an agent CLI: each missing one offered to install; the agent block only when none was found.
+	return toolsStep(upCommand);
+}
+
+/**
+ * Windows: a program installed a moment ago (winget, the Claude Code installer) is on the user's or machine's Path in
+ * the registry, not yet on this process's. Read them again so it is found without a new window. Elsewhere: the
+ * folders installers put programs in that a fresh shell may not have yet.
+ */
+async function refreshPath(): Promise<void> {
+	if (process.platform === "win32") {
+		const res = await hostExec(["powershell.exe", "-NoProfile", "-Command", "[Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')"], { timeoutMs: 15_000 }).catch(() => null);
+		const fresh = res?.code === 0 ? res.stdout.trim() : "";
+		if (fresh) process.env.PATH = `${fresh};${process.env.PATH ?? process.env.Path ?? ""}`;
+		return;
+	}
+	const extra = [join(homedir(), ".local", "bin"), "/opt/homebrew/bin", "/usr/local/bin"].filter((dir) => existsSync(dir) && !(process.env.PATH ?? "").split(":").includes(dir));
+	if (extra.length) process.env.PATH = `${process.env.PATH ?? ""}:${extra.join(":")}`;
+}
+
+/** Runs an install command the person said yes to, its output going straight to their terminal. */
+async function runInstall(command: string): Promise<boolean> {
+	say(`  running: ${command}`);
+	const argv = process.platform === "win32" ? ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", command] : ["sh", "-c", command];
+	try {
+		const proc = Bun.spawn(argv, { stdin: "inherit", stdout: "inherit", stderr: "inherit" });
+		return (await proc.exited) === 0;
+	} catch (err) {
+		fail(`  could not run it: ${err instanceof Error ? err.message : err}`);
+		return false;
+	}
+}
+
+/**
+ * The machine's tools for direct mode, as lines under the setup's step: git (required), git-lfs and an agent CLI. In a
+ * terminal each missing one is offered to install (Enter for yes) with this platform's command, then everything is
+ * checked again. What is still missing is said once, in an ACTION NEEDED block with the commands. False when a
+ * required tool is still missing.
+ */
+async function toolsStep(then: string, options: { offer?: boolean } = {}): Promise<boolean> {
+	const detect = async () => toolChecks(await detectTools(), process.platform);
+	let checks = await detect();
+	say(detailLine("tools on this machine:"));
+	for (const line of toolLines(checks)) say(detailLine(`  ${line}`));
+	const offer = (options.offer ?? true) && hasTerminal() && !has("yes");
+	if (offer && checks.some((c) => !c.ok)) {
+		let installed = false;
+		for (const check of checks.filter((c) => !c.ok)) {
+			for (const choice of check.install) {
+				if (!choice.runnable) continue;
+				const answer = ask(yesNoPrompt(`Install ${choice.label} now (${choice.command})?`));
+				if (answer === null) break;
+				if (answer !== "" && !/^y/i.test(answer)) continue;
+				if (await runInstall(choice.command)) installed = true;
+				else fail(`  ${choice.label} did not install; the command is in the block below`);
+				break;
+			}
+		}
+		if (installed) {
+			await refreshPath();
+			checks = await detect();
+			say(detailLine("checked again:"));
+			for (const line of toolLines(checks)) say(detailLine(`  ${line}`));
+		}
+	}
+	const block = missingToolsAction(checks, then);
+	if (block) fail(block);
+	return !checks.some((c) => c.required && !c.ok);
 }
 
 /**
@@ -2086,6 +2139,15 @@ async function main(): Promise<number> {
 		}
 		case "doctor": {
 			const config = loadConfig();
+			// `--fix`: the tools check of the setup, with its offers to install what is missing, on a runner set up already.
+			if (has("fix")) {
+				if (config.mode !== "direct") {
+					say("Docker mode: the box image brings git, git-lfs and the agent CLIs. Rebuild it with: yard runner up --rebuild");
+					return 0;
+				}
+				const ok = await toolsStep(`restart the runner so it uses them: yard runner service restart${dataDirFlag(config.dataDir)}`);
+				return ok ? 0 : 1;
+			}
 			const image = config.driver === "docker" ? await hostExec(["docker", "image", "inspect", "--format", "{{.Id}}", config.boxImage]) : null;
 			say(
 				JSON.stringify(

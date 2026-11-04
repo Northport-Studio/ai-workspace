@@ -61,3 +61,20 @@ export function runnerUpdateNotice(runner: Runner, latest: string | null | undef
 	if (runner.updatePending) return `Updates to ${latest} when idle`;
 	return `${kind === "major" ? "New major version" : "Update available"}: ${runner.version} to ${latest}${runner.online ? "" : ". Run yard update on it"}`;
 }
+
+
+/**
+ * What a direct-mode runner is missing from its machine (`capabilities.tools`), each with what goes wrong and the
+ * command that installs it there. Empty when it has everything, or does not say (Docker mode, an older runner).
+ */
+export function runnerToolProblems(capabilities: { os?: string; tools?: { git: string | null; gitLfs: string | null; agents: string[] } | null } | null | undefined): { text: string; command: string }[] {
+	const tools = capabilities?.tools;
+	if (!tools) return [];
+	const windows = capabilities?.os === "win32";
+	const mac = capabilities?.os === "darwin";
+	const out: { text: string; command: string }[] = [];
+	if (!tools.git) out.push({ text: "No git: repositories cannot be cloned", command: windows ? "winget install --id Git.Git -e" : mac ? "xcode-select --install" : "sudo apt-get install -y git" });
+	if (!tools.gitLfs) out.push({ text: "No git-lfs: repositories that use Git LFS get pointer files instead of their files", command: windows ? "winget install --id GitHub.GitLFS -e; git lfs install" : mac ? "brew install git-lfs && git lfs install" : "sudo apt-get install -y git-lfs && git lfs install" });
+	if (!tools.agents.length) out.push({ text: "No agent CLI: agents cannot run on this runner", command: windows ? "irm https://claude.ai/install.ps1 | iex" : "curl -fsSL https://claude.ai/install.sh | bash" });
+	return out;
+}

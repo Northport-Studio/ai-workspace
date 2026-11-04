@@ -1,7 +1,7 @@
 <script lang="ts">
 	/* A runner at a glance: its status, what runs and waits, its machine's load, its version, and removing it. */
 	import { Banner, Button, Meter, SettingRow, SettingsSection, StatTile, Toggle } from "@yard/shared/ui";
-	import { DEFAULT_AGENT_CONCURRENCY, runnerSpec } from "#lib/format/runners.ts";
+	import { DEFAULT_AGENT_CONCURRENCY, runnerSpec, runnerToolProblems } from "#lib/format/runners.ts";
 	import type { Runner } from "#lib/state/runners.svelte.ts";
 	import type { RunnerQueue } from "../load.svelte.ts";
 	import { diskUse, loadUse } from "./glance.ts";
@@ -39,6 +39,7 @@
 	const cpu = $derived(loadUse(host?.cpuPercent, runner.load.cpuThreshold));
 	const memory = $derived(loadUse(host?.memPercent, runner.load.memoryThreshold));
 	const disk = $derived(diskUse(host));
+	const toolProblems = $derived(runnerToolProblems(runner.capabilities));
 	const verifiedDomain = $derived(runner.hosting.domainStatus === "verified" ? runner.hosting.domain : null);
 </script>
 
@@ -46,6 +47,20 @@
 	<SettingRow label="Status" description={runnerSpec(runner)} value={runner.online ? "Online" : "Offline"} />
 	{#if runner.capabilities?.dataDirProblem}
 		<div data-runner-settings-problem><Banner tone="red">{runner.capabilities.dataDirProblem}</Banner></div>
+	{/if}
+	{#if toolProblems.length}
+		<div class="flex min-w-0 flex-col gap-[10px] rounded-panel border border-line bg-surface px-4 py-3" data-runner-tools>
+			<p class="m-0 text-small font-medium text-fg">Missing on this machine</p>
+			{#each toolProblems as problem (problem.text)}
+				<div class="flex min-w-0 flex-col gap-[6px]" data-runner-tool-problem>
+					<p class="m-0 text-small text-fg-muted">{problem.text}. On the machine, run (then yard runner service restart):</p>
+					<div class="flex min-w-0 items-center gap-[8px]">
+						<code class="min-w-0 flex-1 overflow-x-auto whitespace-pre rounded-control bg-surface-hover px-[10px] py-[6px] font-mono text-small text-fg">{problem.command}</code>
+						{#if oncopy}<Button variant="secondary" size="sm" onclick={() => oncopy(problem.command)}>Copy</Button>{/if}
+					</div>
+				</div>
+			{/each}
+		</div>
 	{/if}
 	<div class="grid grid-cols-3 gap-[8px] max-sm:grid-cols-1" data-runner-glance>
 		<StatTile label="Agents" value={host ? `${host.runningTurns} of ${limit}` : `– of ${limit}`} detail={host ? "running now" : runner.online ? "not reported yet" : "not reported while it is offline"} stale={!host} />

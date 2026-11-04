@@ -27,7 +27,7 @@ export type RunnerTools = NonNullable<RunnerCapabilities["tools"]>;
  * The tools a direct-mode runner needs from its machine: git and git-lfs (a version line each, null when missing) and
  * the agent CLIs on PATH. `which` is `Bun.which`, which also finds `.exe`/`.cmd` on Windows.
  */
-export async function detectTools(run: typeof capture = capture, which: (tool: string) => string | null = (tool) => Bun.which(tool), terminals = true): Promise<RunnerTools> {
+export async function detectTools(run: typeof capture = capture, which: (tool: string) => string | null = (tool) => Bun.which(tool, { PATH: process.env.PATH ?? process.env.Path ?? "" }), terminals = true): Promise<RunnerTools> {
 	const git = await run(["git", "--version"]);
 	const lfs = git.code === 0 ? await run(["git", "lfs", "version"]) : { code: 1, stdout: "" };
 	const line = (res: { code: number; stdout: string }) => (res.code === 0 && res.stdout ? (res.stdout.split("\n")[0] ?? "").slice(0, 200) : null);
