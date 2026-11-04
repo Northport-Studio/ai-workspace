@@ -284,6 +284,8 @@ export class ProjectPage {
 		else this.session.toast(this.containers.error ?? "The criterion could not be skipped.", "error");
 		return ok;
 	}
+	/** Open criteria that hold up the merge: 0 when none do, they were accepted, or the project is not done. */
+	readonly holding = $derived(this.container ? openCriteria(this.container) : 0);
 	/** "Continue working" on what holds the merge: the agent starts again with the open criteria as its focus. */
 	async continueOnCriteria(): Promise<boolean> {
 		if (!this.container) return false;
