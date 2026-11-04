@@ -1231,3 +1231,150 @@ describe("app container isolation", () => {
 		expect(appIsolationArgs({ kind: "static", ports: [{ port: 8080 } as never] })).not.toContain("--cap-add");
 	});
 });
+
+// ---------------------------------------------------------------- project networks and their addresses
+
+describe("project networks and the address pool", () => {
+	const db = (instanceId: string, project: string) =>
+		request({ instanceId, network: `yard-net-${project.replace(/_/g, "-")}`, source: null, hosts: [], env: {}, secretNames: [], volumes: [], db: { user: "app", password: "pw-123456", database: "app" }, app: { kind: "database", engine: "postgres", name: "db", workdir: null, ports: [], containerId: project } });
+	const stateOf = (api: FakeApi, id: string) => api.events.filter((e) => e.name === "app.status" && e.payload.instanceId === id).at(-1)?.payload;
+	const running = (api: FakeApi, id: string) => until(() => stateOf(api, id)?.state === "running", 5000, `${id} running`);
+	/** This runner's id, from the label on the proxy's network. */
+	const runnerOf = (docker: FakeDocker) => [...docker.nets.entries()].find(([n]) => n.startsWith("yard-proxy-"))![1].labels["yard.runner"]!;
+
+	async function setup(docker = new FakeDocker({ networks: true, defaultPools: 3 }), dir?: string) {
+		const api = fakeApi();
+		const h = hostingWith(docker, api, dir);
+		expect((await h.call("hosting.configure", settings())).result).toMatchObject({ proxy: "up" });
+		return { api, docker, ...h };
+	}
+
+	test("40 projects each start a database: every start succeeds, each network a /24 of the pool, none shared", async () => {
+		// Docker's own pools would have run out after 3 networks here.
+		const { api, docker, hosting, call } = await setup();
+		try {
+			for (let i = 0; i < 40; i++) expect((await call("app.start", db(`hin_db${i}`, `ctr_p${i}`))).ok).toBe(true);
+			for (let i = 0; i < 40; i++) await running(api, `hin_db${i}`);
+			const subnets = Array.from({ length: 40 }, (_, i) => docker.subnetOf(`yard-net-ctr-p${i}`));
+			for (const s of subnets) expect(s).toMatch(/^10\.213\.\d{1,3}\.0\/24$/);
+			expect(new Set(subnets).size).toBe(40);
+			// The proxy's network is one of the pool's too, so no create used Docker's default pools.
+			expect(docker.calls.filter((c) => c[0] === "network" && c[1] === "create").every((c) => c.includes("--subnet"))).toBe(true);
+		} finally {
+			hosting.stop();
+		}
+	});
+
+	test("networks that are already there (by hand, another runner) are not overlapped", async () => {
+		const docker = new FakeDocker({ networks: true });
+		docker.addNetwork("someone-elses", "10.213.0.0/20");
+		const { api, hosting, call } = await setup(docker);
+		try {
+			await call("app.start", db("hin_a", "ctr_a"));
+			await running(api, "hin_a");
+			expect(docker.subnetOf("yard-net-ctr-a")).toBe("10.213.17.0/24");
+			expect(docker.subnetOf(`yard-proxy-${runnerOf(docker)}`)).toBe("10.213.16.0/24");
+		} finally {
+			hosting.stop();
+		}
+	});
+
+	test("a network from before the update is used as it is, never recreated while an app runs on it", async () => {
+		const docker = new FakeDocker({ networks: true });
+		docker.addNetwork("yard-net-ctr-old", null, { "yard.hosting": "1" });
+		const before = docker.subnetOf("yard-net-ctr-old");
+		const { api, hosting, call } = await setup(docker);
+		try {
+			await call("app.start", db("hin_old", "ctr_old"));
+			await running(api, "hin_old");
+			expect(docker.count((c) => c[0] === "network" && (c[1] === "create" || c[1] === "rm") && c.includes("yard-net-ctr-old"))).toBe(0);
+			expect(docker.subnetOf("yard-net-ctr-old")).toBe(before);
+		} finally {
+			hosting.stop();
+		}
+	});
+
+	test("the last app of a project stopping removes its network; started again, the network and its routes come back", async () => {
+		const { api, docker, hosting, call, dir } = await setup();
+		try {
+			await call("app.start", request({ instanceId: "hin_w", network: "yard-net-ctr-w" }));
+			await call("app.start", db("hin_wdb", "ctr_w"));
+			await running(api, "hin_w");
+			await running(api, "hin_wdb");
+			// One of two stops: the network stays for the other.
+			await call("app.stop", { instanceId: "hin_wdb" });
+			expect(docker.subnetOf("yard-net-ctr-w")).not.toBeNull();
+			await call("app.stop", { instanceId: "hin_w" });
+			expect(docker.subnetOf("yard-net-ctr-w")).toBeNull();
+			// The proxy left it first, or Docker would have refused.
+			expect(docker.calls.some((c) => c[0] === "network" && c[1] === "disconnect" && c.includes("yard-net-ctr-w"))).toBe(true);
+
+			const joins = docker.count((c) => c[0] === "network" && c[1] === "connect" && c[2] === "yard-net-ctr-w");
+			await call("app.start", request({ instanceId: "hin_w", network: "yard-net-ctr-w" }));
+			await until(() => docker.count((c) => c[0] === "run" && c.includes("yard-app-hin-w")) === 2 && stateOf(api, "hin_w")?.state === "running", 5000, "running again");
+			expect(docker.subnetOf("yard-net-ctr-w")).toMatch(/^10\.213\./);
+			expect(docker.count((c) => c[0] === "network" && c[1] === "connect" && c[2] === "yard-net-ctr-w")).toBe(joins + 1);
+			expect(readFileSync(join(dir, "proxy", "dynamic", "app-hin-w.yml"), "utf8")).toContain("web-p1-atlas.preview.test");
+		} finally {
+			hosting.stop();
+		}
+	});
+
+	test("on start, this runner's networks with no app go; one with an app, another runner's or another org's stay", async () => {
+		const first = await setup(new FakeDocker({ networks: true }));
+		const { docker, dir } = first;
+		const runner = runnerOf(docker);
+		first.hosting.stop();
+		const mine = { "yard.hosting": "1", "yard.runner": runner };
+		docker.addNetwork("yard-net-ctr-orphan", null, mine);
+		docker.addNetwork("yard-net-ctr-live", null, mine);
+		docker.plant("yard-app-hin-live");
+		docker.networks.set("yard-app-hin-live", "yard-net-ctr-live");
+		docker.addNetwork("yard-net-ctr-theirs", null, { "yard.hosting": "1", "yard.runner": "someone-else" });
+		docker.addNetwork("yard-net-ctr-org2", null, { ...mine, "yard.org": "org_2" });
+		docker.addNetwork("yard-net-ctr-unlabelled", null);
+
+		const second = await setup(docker, dir);
+		try {
+			expect(docker.subnetOf("yard-net-ctr-orphan")).toBeNull();
+			for (const kept of ["yard-net-ctr-live", "yard-net-ctr-theirs", "yard-net-ctr-org2", "yard-net-ctr-unlabelled", `yard-proxy-${runner}`]) expect(docker.subnetOf(kept)).not.toBeNull();
+		} finally {
+			second.hosting.stop();
+		}
+	});
+
+	test("a create that finds no address sweeps once and tries again", async () => {
+		const { api, docker, hosting, call } = await setup();
+		try {
+			docker.addNetwork("yard-net-ctr-gone", "10.213.200.0/24", { "yard.hosting": "1", "yard.runner": runnerOf(docker) });
+			let refused = 0;
+			docker.handler = (args) => {
+				if (args[0] === "network" && args[1] === "create" && args.includes("yard-net-ctr-new") && docker.subnetOf("yard-net-ctr-gone")) {
+					refused++;
+					return { code: 1, stdout: "", stderr: "Error response from daemon: all predefined address pools have been fully subnetted" };
+				}
+				return null;
+			};
+			await call("app.start", db("hin_new", "ctr_new"));
+			await running(api, "hin_new");
+			expect(refused).toBe(1);
+			expect(docker.subnetOf("yard-net-ctr-gone")).toBeNull();
+		} finally {
+			hosting.stop();
+		}
+	});
+
+	test("no address left at all: the instance says so plainly, not in Docker's words", async () => {
+		const { api, docker, hosting, call } = await setup();
+		try {
+			docker.handler = (args) => (args[0] === "network" && args[1] === "create" ? { code: 1, stdout: "", stderr: "Error response from daemon: all predefined address pools have been fully subnetted" } : null);
+			expect((await call("app.start", db("hin_full", "ctr_full"))).ok).toBe(true);
+			await until(() => stateOf(api, "hin_full")?.state === "error", 5000, "the error");
+			const error = String(stateOf(api, "hin_full")!.error);
+			expect(error).toMatch(/^The runner has no network addresses left for this project \(\d+ networks in use\)\. Stop apps of finished projects, or widen RUNNER_NETWORK_POOL on the runner\.$/);
+			expect(error).not.toContain("predefined");
+		} finally {
+			hosting.stop();
+		}
+	});
+});
