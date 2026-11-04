@@ -894,9 +894,11 @@ describe("a chat", () => {
 			await alex.locator(`${TOP}[data-bid="${other}"]`).click({ position: { x: 40, y: 12 } });
 			const bar = alex.locator("[data-canvas-selection-bar]");
 			await until("one block selected", () => bar.locator("[data-selection-count]").innerText().catch(() => ""), (t) => t.trim() === "1 selected");
-			const selection = await bar.innerText();
+			// What is selected: the bar also holds the work composer, which a card fills.
+			const selected = () => bar.locator("[data-selection-count]").innerText();
+			const selection = await selected();
 			await first.locator(`[data-chat-action-item='${a}']`).click();
-			expect(await bar.innerText()).toBe(selection);
+			expect(await selected()).toBe(selection);
 
 			// Write spec… on card 1: the work composer with its own blocks as chips, the selection unchanged.
 			await first.getByRole("button", { name: "Write spec…" }).click();
@@ -905,7 +907,7 @@ describe("a chat", () => {
 			await composer.locator(`[data-composer-chip='block:${b}']`).waitFor(T);
 			await composer.locator("[data-composer-spec-first='on']").waitFor(T);
 			expect(await first.locator("[data-chat-action-error]").innerText()).toContain("`blk_gone` is not on the workspace canvas");
-			expect(await bar.innerText()).toBe(selection);
+			expect(await selected()).toBe(selection);
 
 			// Another window of the same chat sees the card change without a reload.
 			const watcher = await (await e2e.context("alex")).newPage();

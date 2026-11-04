@@ -4,14 +4,14 @@
 	 * asked for it, or a sheet over the page when there is none (a phone, the canvas menu, a stat that exists).
 	 */
 	import type { Snippet } from "svelte";
-	import { Modal, Popover } from "@yard/shared/ui";
+	import { DialogHeader, Modal, Popover } from "@yard/shared/ui";
 
 	interface Props {
 		/** The button the form hangs from; null: a dialog. */
 		anchor: HTMLElement | null;
 		label: string;
 		onclose: () => void;
-		/** The `StatForm`. */
+		/** The `StatForm`; it brings its own heading only when it hangs from a button (`heading={null}` in a dialog, which has this one). */
 		children: Snippet;
 	}
 
@@ -24,6 +24,7 @@
 	</Popover>
 {:else}
 	<Modal width={420} {label} sheet {onclose} data-add-stat-dialog="">
-		<div class="p-5" data-add-stat>{@render children()}</div>
+		<DialogHeader title={label} />
+		<div class="px-5 pt-1.5 pb-5" data-add-stat>{@render children()}</div>
 	</Modal>
 {/if}

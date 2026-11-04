@@ -5,7 +5,7 @@
 	 */
 	import type { ResolvedApp } from "@yard/shared/contract";
 	import { DB_ENGINES } from "@yard/shared/protocol";
-	import { AppRow, Banner, Button, Checkbox, DbTableView, EmptyState, EnvEditor, LogView, Modal, PaperPane, Segmented, Spinner, Status, Tag, type AppRowUrl } from "@yard/shared/ui";
+	import { AppRow, Banner, Button, Checkbox, ConfirmDialog, DbTableView, EmptyState, EnvEditor, LogView, PaperPane, Segmented, Spinner, Status, Tag, type AppRowUrl } from "@yard/shared/ui";
 	import type { AppsView } from "./apps.svelte.ts";
 	import ConfigDialog from "./ConfigDialog.svelte";
 
@@ -241,20 +241,21 @@
 
 {#if view.resetting}
 	{@const target = view.resetting}
-	<Modal width={460} label="Reset apps" onclose={() => !view.allBusy && (view.resetting = null)}>
-		<div class="flex flex-col gap-[10px] p-[20px]" data-dialog="apps-reset">
-			<h2 class="m-0 text-body font-semibold">{target === "all" ? "Reset all apps?" : `Reset ${target.name}?`}</h2>
-			<p class="m-0 text-body text-fg">Removes the containers, images and logs on the runner. Databases lose their data and credentials, unless you keep them, and free subdomains are given up. The config stays.</p>
-			<div class="flex items-center gap-[9px] text-body text-fg" data-keep-data>
-				<Checkbox checked={view.keepData} label="Keep data" onchange={(checked) => (view.keepData = checked)} />
-				<button type="button" class="min-h-6 border-none bg-transparent p-0 text-left text-inherit" onclick={() => (view.keepData = !view.keepData)}>Keep data (database volumes and credentials)</button>
-			</div>
+	<ConfirmDialog
+		title={target === "all" ? "Reset all apps?" : `Reset ${target.name}?`}
+		body="Removes the containers, images and logs on the runner. Databases lose their data and credentials, unless you keep them, and free subdomains are given up. The config stays."
+		confirmLabel="Reset"
+		tone="danger"
+		busy={view.allBusy === "reset" || (target !== "all" && view.busy.get(`${target.repo}/${target.name}`) === "reset")}
+		onconfirm={() => void view.confirmReset()}
+		oncancel={() => (view.resetting = null)}
+		data-dialog="apps-reset"
+	>
+		<div class="flex items-center gap-[9px] text-body text-fg" data-keep-data>
+			<Checkbox checked={view.keepData} label="Keep data" onchange={(checked) => (view.keepData = checked)} />
+			<button type="button" class="min-h-6 border-none bg-transparent p-0 text-left text-inherit" onclick={() => (view.keepData = !view.keepData)}>Keep data (database volumes and credentials)</button>
 		</div>
-		<div class="flex justify-end gap-[8px] border-t border-line px-[20px] py-[12px]">
-			<Button variant="ghost" size="sm" onclick={() => (view.resetting = null)}>Cancel</Button>
-			<Button variant="danger" size="sm" class="!px-[14px]" loading={view.allBusy === "reset" || (target !== "all" && view.busy.get(`${target.repo}/${target.name}`) === "reset")} onclick={() => void view.confirmReset()}>Reset</Button>
-		</div>
-	</Modal>
+	</ConfirmDialog>
 {/if}
 
 {#if view.editor}

@@ -11,8 +11,8 @@
 	interface Props {
 		/** What the window shows, in one line: the file's or picture's name, the note's title. Names the window. */
 		title: string;
-		/** A quieter second line: where it is (`uploads/`, `northport/atlas · main`). Monospaced. */
-		subtitle?: string;
+		/** A quieter second line: where it is (`uploads/`, `northport/atlas · main`), monospaced; or a line of its own (a commit's author, time and counts). */
+		subtitle?: string | Snippet;
 		/** An icon before the title (a file, an image). */
 		icon?: IconName;
 		/** A kind label before the title, in sentence case: Note, Repository. */
@@ -58,7 +58,8 @@
 	{#if tag}<Tag>{tag}</Tag>{/if}
 	<div class="flex min-w-0 flex-1 flex-col">
 		<h2 {id} class={cx("m-0 truncate text-body font-semibold text-fg", monoTitle && "font-mono")} title={title} {...titleData}>{title}</h2>
-		{#if subtitle}<span class="truncate font-mono text-small text-fg-muted" title={subtitle} {...subtitleData}>{subtitle}</span>{/if}
+		{#if typeof subtitle === "string"}<span class="truncate font-mono text-small text-fg-muted" title={subtitle} {...subtitleData}>{subtitle}</span>
+		{:else if subtitle}<div class="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5 text-small text-fg-muted" {...subtitleData}>{@render subtitle()}</div>{/if}
 	</div>
 	{#if tools}{@render tools()}{/if}
 	{#if onclose}

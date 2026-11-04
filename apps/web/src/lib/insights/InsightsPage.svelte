@@ -162,6 +162,7 @@
 	{@const form = page.form}
 	<StatFormHost anchor={null} label="Add a stat" onclose={() => !form.busy && (page.form = null)}>
 		<StatForm
+			heading={null}
 			sources={page.sources.map((source) => ({ id: source.id, name: source.name }))}
 			loading={!page.sourcesLoaded}
 			sourceId={form.sourceId}

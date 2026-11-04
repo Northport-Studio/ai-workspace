@@ -16,7 +16,7 @@
 	let { runnerName, lastSynced, storage }: Props = $props();
 </script>
 
-<Banner tone="amber" strip data-offline-banner="">
+<Banner tone="amber" strip>
 	Runner <span class="font-mono">{runnerName}</span> is offline, so this workspace is read-only.{#if lastSynced}&nbsp;Last synced {lastSynced}.{/if}
 	{#if storage === true}
 		Images and files come from that copy.

@@ -51,7 +51,7 @@
 {#snippet fields()}
 	{#if form}
 		<StatForm
-			heading={form.blockId ? "Change the question" : "Add a stat"}
+			heading={anchor ? (form.blockId ? "Change the question" : "Add a stat") : null}
 			sources={stats.sources.map((source) => ({ id: source.id, name: source.name }))}
 			loading={!stats.sourcesLoaded}
 			sourceId={form.sourceId}

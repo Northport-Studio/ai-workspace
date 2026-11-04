@@ -406,7 +406,8 @@ export class WorkspaceSession {
 			refs.push({ kind: "repo", id: source.repoId, repoId: source.repoId, label: source.repo.split("/").pop() ?? source.repo, ...(at ? { ref: at } : {}) });
 		}
 		work.reset();
-		work.setRefs(refs);
+		// One by one: a branch or pull request chip sets where its repository's worktree starts.
+		for (const ref of refs) work.add(ref);
 		if (request.attachments?.length) work.files.addPaths(request.attachments.map((path) => ({ name: path.split("/").pop() || path, path })));
 		const local = request.from ? request.blocks.filter((chip) => chip.local).map((chip) => chip.id) : [];
 		const children = request.blocks.flatMap((chip) => chip.children ?? []);
