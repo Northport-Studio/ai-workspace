@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { addOnCanvas, type E2E, startE2E, until } from "./harness.ts";
-import { byId, grip, journey, keepShot, navSection, openCanvas, openDoc, toast } from "./helpers.ts";
+import { byId, grip, journey, requestComposer, keepShot, navSection, openCanvas, openDoc, toast } from "./helpers.ts";
 
 /**
  * Every chat is in one place's room. The workspace's own chat has a stone band; a project's page has its project's
@@ -107,9 +107,9 @@ describe("chat rooms on the canvas", () => {
 			await specPanel.waitFor(T);
 			const specId = (await page.locator("[data-spec-pane]").getAttribute("data-spec-pane"))!;
 			await specPanel.getByRole("button", { name: "Write spec" }).click();
-			const dialog = page.locator("[data-dialog='create-spec']");
-			await dialog.waitFor(T);
-			await dialog.getByRole("button", { name: "Write spec" }).click();
+			const composer = requestComposer(page);
+			await composer.locator("[data-composer-spec-first='on']").waitFor(T);
+			await composer.locator("[data-composer-submit]").click();
 			const made = await until("the project", containers, (list) => list.some((c) => c.specBlockId === specId), 30_000);
 			const project = made.find((c) => c.specBlockId === specId)!;
 			await page.waitForURL(new RegExp(`/c/${project.slug}`), T);

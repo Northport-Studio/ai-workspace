@@ -6,7 +6,7 @@ import { $, Glob } from "bun";
 import type { Locator, Page } from "@playwright/test";
 import { openCanvasDoc, type OpenCanvasDoc } from "../apps/web/scripts/canvas-doc.ts";
 import { type E2E, snapshotFailure, startE2E, until, addOnCanvas, blockAction, blockActionNames } from "./harness.ts";
-import { blockWith, boardRequest, boxOf, byId, CANVAS_READY, drag, grip, idOf, journey, layout, openCanvas, posOf, projectForm, projectPage, rememberCanvas, selectionOf, setRole, specTab, toast, topCount, viewOf, WIDE, barOf, workMode } from "./helpers.ts";
+import { blockWith, boardRequest, requestComposer, boxOf, byId, CANVAS_READY, drag, grip, idOf, journey, layout, openCanvas, posOf, projectForm, projectPage, rememberCanvas, selectionOf, setRole, specTab, toast, topCount, viewOf, WIDE, barOf, workMode } from "./helpers.ts";
 
 /**
  * Groups, projects without a frame on the canvas (linked into from a block's
@@ -674,15 +674,15 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			expect(await fork.locator("[data-repo-ref-blocked]").innerText()).toContain("From a fork");
 			expect(await fork.getByRole("button", { name: "New project from this" }).isDisabled()).toBe(true);
 
-			// New project from this, to fix its conflicts: the dialog says which branch, and the project works on it.
+			// New project from this, to fix its conflicts: the work composer has the repository at the pull request and the words, and the project works on it.
 			await row.getByRole("button", { name: "New project from this" }).click();
 			expect(await row.getByRole("group", { name: "What the new project is for" }).getByRole("button").allInnerTexts()).toEqual(["Work on it", "Fix conflicts", "Fix review comments / CI", "Review", "Only check it out"]);
 			await row.locator("[data-repo-ref-intent='conflicts']").click();
-			const create = page.locator("[data-dialog='create-spec']");
-			await create.waitFor({ timeout: 5000 });
-			expect(await create.locator("[data-spec-source='pull']").innerText()).toContain("fix/login-loop");
-			expect(await create.locator("textarea").first().inputValue()).toContain("merge conflicts of pull request #901");
-			await create.locator("[data-spec-idle]").click();
+			const create = requestComposer(page);
+			await create.waitFor({ timeout: 10_000 });
+			await create.locator("[data-composer-chip$='@pr:901']").waitFor({ timeout: 10_000 });
+			expect(await create.locator("[data-composer-text]").inputValue()).toContain("merge conflicts of pull request #901");
+			await create.locator("[data-composer-empty]").click();
 			// Not started, it is set up first (its worktree on the pull request's branch) and then opened.
 			await until("the project opened", () => page.url(), (url) => url.includes("/c/"), 45_000);
 			const slug = new URL(page.url()).pathname.split("/").pop()!;
@@ -707,22 +707,21 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			const again = await openPulls();
 			await again.locator("[data-repo-ref='pr:901']").getByRole("button", { name: "New project from this" }).click();
 			await again.locator("[data-repo-ref='pr:901'] [data-repo-ref-intent='work']").click();
-			await create.waitFor({ timeout: 5000 });
-			await create.locator("[data-spec-idle]").click();
-			await until("refused with the first project's name", () => create.innerText(), (t) => t.includes(`“${made.title}” already works on fix/login-loop`), 20_000);
-			await create.getByRole("button", { name: "Cancel" }).click();
+			await create.waitFor({ timeout: 10_000 });
+			await create.locator("[data-composer-empty]").click();
+			await toast(page, `“${made.title}” already works on fix/login-loop`).waitFor({ timeout: 20_000 });
 			await e2e.api("alex", `/v1/containers/${made.id}?force=true`, { method: "DELETE" });
 
-			// From the branch itself: the dialog works on that existing branch, which its branch button says and can change.
+			// From the branch itself: the composer's repository chip works on that existing branch, which its branch button says and can change.
 			await byId(page, ids.repo).locator("[data-repo-action='branches']").click();
 			await branches.waitFor({ timeout: 5000 });
 			const branchRow = branches.locator("[data-repo-ref='branch:fix/login-loop']");
 			await branchRow.waitFor({ timeout: 20_000 });
 			await branchRow.getByRole("button", { name: "New project from this" }).click();
 			await branchRow.locator("[data-repo-ref-intent='review']").click();
-			await create.waitFor({ timeout: 5000 });
-			const branchButton = create.locator(`[data-repo-branch='${atlas.id}']`);
-			expect((await branchButton.innerText()).trim()).toBe("On fix/login-loop");
+			await create.waitFor({ timeout: 10_000 });
+			const branchButton = create.locator(`[data-composer-chip^='repo:${atlas.id}'] [data-composer-chip-branch]`);
+			expect((await branchButton.innerText()).trim()).toBe("fix/login-loop");
 			await branchButton.click();
 			const choice = page.locator("[data-project-branch-choice]");
 			await choice.waitFor({ timeout: 5000 });
@@ -732,19 +731,18 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			await until("the branches with their last commits", () => choice.locator("[data-branch]").allInnerTexts(), (rows) => rows.some((r) => r.includes("fix/login-loop") && r.includes("· fixed")) && !rows.some((r) => r.startsWith("main")), 20_000);
 			// A new branch from it instead: the branch picked so far stays, and the row says so.
 			await choice.locator("[data-branch-kind='from'] input").check();
-			await until("the button starts from it", () => branchButton.innerText(), (t) => t.trim() === "New branch from fix/login-loop");
+			await until("the button starts from it", () => branchButton.innerText(), (t) => t.trim() === "new from fix/login-loop");
 			// Another kind, and back.
 			await choice.locator("[data-branch-kind='new'] input").click();
-			await until("the button follows", () => branchButton.innerText(), (t) => t.trim() === "New branch from main");
+			await until("the button follows", () => branchButton.innerText(), (t) => t.trim() === "new from main");
 			await branchButton.click();
 			await choice.waitFor({ timeout: 5000 });
 			await choice.locator("[data-branch-kind='existing'] input").check();
 			await choice.locator("[data-branch='fix/login-loop']").click();
-			await until("back on the existing branch", () => branchButton.innerText(), (t) => t.trim() === "On fix/login-loop");
+			await until("back on the existing branch", () => branchButton.innerText(), (t) => t.trim() === "fix/login-loop");
 			// No instructions and not started: an empty project, on the branch as it is, with its commit.
-			await create.locator("textarea").first().fill("");
-			expect((await create.locator("[data-spec-idle]").innerText()).trim()).toBe("Create empty project");
-			await create.locator("[data-spec-idle]").click();
+			await create.locator("[data-composer-text]").fill("");
+			await create.locator("[data-composer-empty]").click();
 			await until("the empty project opened", () => page.url(), (url) => url.includes("/c/"), 45_000);
 			const emptySlug = new URL(page.url()).pathname.split("/").pop()!;
 			const onBranch = await until("its worktree is on fix/login-loop", async () => containerOf((await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${emptySlug}`)).id) as Promise<Made>, (c) => c.status === "draft" && c.repos[0]?.branch === "fix/login-loop", 60_000);

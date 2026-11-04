@@ -546,7 +546,7 @@
 			</div>
 		{/if}
 		<!-- A prototype's review covers the board (its own footer has the next step), and "New prototype" hangs from the Add button. -->
-		<BoardPrototypes {canvas} {phone} />
+		<BoardPrototypes {canvas} />
 	</div>
 
 	{#if docked && request && requestShown && !openSpec && !canvas.prototypes.opened && !canvas.expanded}

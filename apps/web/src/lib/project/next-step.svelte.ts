@@ -278,12 +278,11 @@ export class NextStepSystem {
 		void openSettings("general");
 	}
 
-	/** "Start a new project…": the Create spec dialog, from this project, with the blocks it linked from the workspace. */
+	/** "Start a new project…": Home's composer, with the blocks this project linked from the workspace. */
 	newProject(): void {
 		const canvas = this.deps.view()?.canvas ?? null;
 		const linked = canvas ? canvas.topLevel.filter((block) => contextual(block) && !!block.origin) : [];
 		this.session.createSpec(linked, this.container.slug);
-		if (this.session.specRequest) this.session.specRequest = { ...this.session.specRequest, linked: true };
 	}
 
 	// ── Signing in ──────────────────────────────────────────────────────

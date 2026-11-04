@@ -4,7 +4,7 @@ import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { type E2E, startE2E, until, blockActionNames } from "./harness.ts";
-import { nextButton, openNextStep, boardRequest, boxOf, byId, CANVAS_READY, caretToEnd, closeProjectSpec, gotoProject, journey, newProject, openCanvas, openProjectSpec, projectForm, projectPage, requestFromBoard, setRole, specTab, startFrom, toast, toWorkspaceCanvas, workMode } from "./helpers.ts";
+import { nextButton, openNextStep, boardRequest, boxOf, byId, CANVAS_READY, caretToEnd, closeProjectSpec, gotoProject, journey, newProject, openCanvas, openProjectSpec, projectForm, projectPage, requestComposer, requestFromBoard, setRole, specTab, startFrom, toast, toWorkspaceCanvas, workMode } from "./helpers.ts";
 
 /**
  * A project (a "container" in code, routes and the API) from start to
@@ -1869,19 +1869,17 @@ describe("a project without a repository, and a project started from a finished 
 			await showContext(alex);
 			await contextRow(alex, brief).waitFor(T);
 			expect(await stage(alex, source.slug)).toBe("Done");
-			const dialog = alex.locator("[role='dialog'][aria-label='Write spec']");
+			const composer = requestComposer(alex);
 
 			// A project's page has no board and no selection bar.
 			expect(await alex.locator("[data-view='container'] :is([data-canvas], [data-project-selection-bar])").count()).toBe(0);
 
-			// The done bar's "Start a new project…" opens the dialog with the blocks this project linked from the workspace.
+			// The done bar's "Start a new project…" opens the work composer with the blocks this project linked from the workspace.
 			await nextButton(alex, "Start a new project…").click();
-			await dialog.locator(`[data-spec-from='${source.slug}']`).waitFor(T);
-			expect(await dialog.innerText()).toContain("Context linked from the workspace");
-			expect(await dialog.locator("button[aria-label^='Remove ']").count()).toBe(1);
-			await dialog.locator("textarea").fill("Next step project. Build on the findings.");
-			// The dialog's text field is the work composer: its button starts it ("Start with a spec").
-			await dialog.locator("[data-composer-submit]").click();
+			await composer.locator(`[data-composer-chip='block:${brief}']`).waitFor(T);
+			await composer.locator("[data-composer-spec-first='on']").waitFor(T);
+			await composer.locator("[data-composer-text]").fill("Next step project. Build on the findings.");
+			await composer.locator("[data-composer-submit]").click();
 			await alex.waitForURL(/\/c\/next-step-project[^/?]*$/, T);
 			const next = await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${new URL(alex.url()).pathname.split("/").pop()!}`);
 			expect(next.links).toEqual([brief]);

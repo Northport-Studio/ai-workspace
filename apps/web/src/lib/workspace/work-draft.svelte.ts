@@ -155,8 +155,30 @@ export interface WorkFeedback {
 	label: string;
 }
 
+/**
+ * Where a draft was started from, when that must reach the project it makes: the agent's spec card (it says once the
+ * project exists), a spec block (the project is made from it), a project's canvas (its own blocks are copied to the
+ * workspace first). Set by `session.createSpec`, `writeSpec`, `projectFrom` and `proposeSpec`; cleared with the draft.
+ */
+export interface WorkOrigin {
+	/** The chat message and index of the agent's spec action. */
+	fromChat?: import("#lib/state/workspace.svelte.ts").SpecSource;
+	/** "Write spec" / "Start work" on a spec block: the spec is that block. */
+	specBlockId?: string;
+	/** The tab the request's blocks are on (the spec block's), when it is not the first: the project is made from there. */
+	sheetId?: string;
+	/** The selection was on this project's canvas: these of its blocks are copied to the workspace canvas first. */
+	syncFrom?: { id: string; title: string; blockIds: string[] };
+	/** Blocks linked besides the chips: what was inside a group made on a project's canvas. */
+	blockIds?: string[];
+	/** The name of a project made with nothing written: the pull request's or branch's. */
+	title?: string;
+}
+
 export class WorkDraft {
 	text = $state("");
+	/** See `WorkOrigin`. */
+	origin = $state.raw<WorkOrigin | null>(null);
 	mode = $state<WorkMode>("work");
 	/** Work mode: the project writes its spec before any code. */
 	specFirst = $state(false);
@@ -609,11 +631,13 @@ export class WorkDraft {
 		if (this.busy || this.#uploading || this.blocked) return false;
 		if (this.empty) return true;
 		const files = this.attachments.some((item) => !!item.path);
-		return !!this.text.trim() || files || this.mode === "refine" || (this.mode === "ask" && this.context.length > 0);
+		// A spec block is the request itself: nothing more needs writing.
+		return !!this.text.trim() || files || (this.mode === "work" && !!this.origin?.specBlockId) || this.mode === "refine" || (this.mode === "ask" && this.context.length > 0);
 	}
 
 	reset(): void {
 		this.text = "";
+		this.origin = null;
 		this.refs = [];
 		this.feedback = null;
 		this.attachments = [];
@@ -763,7 +787,8 @@ export class WorkDraft {
 			return [{ kind, id: kind === "file" ? (ref.path ?? ref.id) : ref.id, label: ref.label.slice(0, 200) }];
 		});
 		const body: CreateContainerInput = {
-			instructions: this.#withNames(message.text || (this.empty ? "" : "Work from the context.")).slice(0, 20_000),
+			// From a spec block, nothing written: the spec is the request.
+			instructions: this.#withNames(message.text || (this.empty || this.origin?.specBlockId ? "" : "Work from the context.")).slice(0, 20_000),
 			// Docs, blocks of any tab and files are given as themselves: the project gets their files and what they depend on.
 			...contextFields(message.given),
 			start: !this.empty,
@@ -776,8 +801,22 @@ export class WorkDraft {
 			attachments: message.attachments,
 			...(this.agent.body as Pick<CreateContainerInput, "provider" | "model" | "effort">),
 		};
+		const origin = this.origin;
+		if (origin) {
+			// Blocks made on another project's canvas are copied to the workspace canvas first, under the same ids.
+			if (origin.syncFrom?.blockIds.length && !(await session.containerState!.syncBack(origin.syncFrom.id, origin.syncFrom.blockIds)))
+				throw new Error(`The blocks made in "${origin.syncFrom.title}" could not be copied to the workspace canvas. ${session.containerState!.error ?? ""}`.trim());
+			if (origin.blockIds?.length) body.blockIds = [...new Set([...body.blockIds, ...origin.blockIds])];
+			if (origin.specBlockId) body.specBlockId = origin.specBlockId;
+			if (origin.sheetId && !body.sheetId) body.sheetId = origin.sheetId;
+			if (origin.fromChat) body.fromChat = origin.fromChat;
+			if (origin.title && !message.text && this.empty) body.title = origin.title;
+		}
 		const container = await session.containerState!.create(body);
 		if (!container) throw new Error(session.containerState!.error ?? "The project could not be created.");
+		this.origin = null;
+		// Proposed on a chat's spec card: that card (and only that one) says it was created.
+		if (origin?.fromChat) session.specCreated(origin.fromChat, container);
 		// Awaited, so a page that reloads its entries once this resolves (the Feedback dialog) lists the project.
 		if (feedback) await this.#linkFeedback(feedback.ids, container.id);
 		if (this.place?.onproject) this.place.onproject(container);

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page, Route } from "@playwright/test";
 import { type E2E, startE2E, until, type Who } from "./harness.ts";
-import { journey, keepShot, setRole, TOP, userId, viaPalette } from "./helpers.ts";
+import { journey, keepShot, requestComposer, setRole, TOP, userId, viaPalette } from "./helpers.ts";
 
 /**
  * The chat of a project and of a canvas, and the notifications menu, with the
@@ -898,12 +898,12 @@ describe("a chat", () => {
 			await first.locator(`[data-chat-action-item='${a}']`).click();
 			expect(await bar.innerText()).toBe(selection);
 
-			// Create spec… on card 1: its own blocks, the selection unchanged.
+			// Write spec… on card 1: the work composer with its own blocks as chips, the selection unchanged.
 			await first.getByRole("button", { name: "Write spec…" }).click();
-			const dialog = alex.locator("[role='dialog'][aria-label='Write spec']");
-			await dialog.locator("[data-spec-context='proposal']").waitFor(T);
-			expect(await dialog.innerText()).toContain("Context from the agent's proposal");
-			expect(await dialog.locator("button[aria-label^='Remove ']").count()).toBe(2);
+			const composer = requestComposer(alex);
+			await composer.locator(`[data-composer-chip='block:${a}']`).waitFor(T);
+			await composer.locator(`[data-composer-chip='block:${b}']`).waitFor(T);
+			await composer.locator("[data-composer-spec-first='on']").waitFor(T);
 			expect(await first.locator("[data-chat-action-error]").innerText()).toContain("`blk_gone` is not on the workspace canvas");
 			expect(await bar.innerText()).toBe(selection);
 
@@ -912,8 +912,7 @@ describe("a chat", () => {
 			try {
 				await watcher.goto(`${e2e.baseUrl}${board}`, { waitUntil: "domcontentloaded" });
 				await watcher.locator("[data-chat-action-kind='spec']").nth(-2).waitFor(T);
-				// The dialog's text field is the work composer: its button starts it ("Start with a spec").
-				await dialog.locator("[data-composer-submit]").click();
+				await composer.locator("[data-composer-submit]").click();
 				await alex.waitForURL(/\/c\/fix-the-chat-cards[^/?]*(\?.*)?$/, T);
 				const watched = watcher.locator("[data-chat-action-kind='spec']");
 				await watched.nth(-2).locator("[data-chat-action-state='created']").waitFor(T);
@@ -934,14 +933,13 @@ describe("a chat", () => {
 			expect(await second.locator("[data-chat-action-state='offer']").count()).toBe(1);
 			expect(await second.getByRole("button", { name: "Write spec…" }).count()).toBe(1);
 
-			// Create again… opens the same dialog; a second project is counted on card 1 only.
+			// Create again… fills the work composer the same way; a second project is counted on card 1 only.
 			await alex.waitForSelector("[data-canvas][data-sync='synced'] [data-bid] .paper-doc", T);
 			await first.getByRole("button", { name: "Create again…" }).click();
-			await dialog.locator("[data-spec-context='proposal']").waitFor(T);
-			expect(await dialog.locator("button[aria-label^='Remove ']").count()).toBe(2);
-			await dialog.locator("textarea").fill("Fix the chat cards again. Second try.");
-			// The dialog's text field is the work composer: its button starts it ("Start with a spec").
-			await dialog.locator("[data-composer-submit]").click();
+			const again = requestComposer(alex);
+			await again.locator(`[data-composer-chip='block:${a}']`).waitFor(T);
+			await again.locator("[data-composer-text]").fill("Fix the chat cards again. Second try.");
+			await again.locator("[data-composer-submit]").click();
 			await alex.waitForURL(/\/c\/fix-the-chat-cards-again[^/?]*(\?.*)?$/, T);
 			await alex.goto(`${e2e.baseUrl}${board}`, { waitUntil: "domcontentloaded" });
 			await alex.waitForSelector(`${SIDEBAR} textarea`, T);
