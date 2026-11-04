@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
 import type { AgentEvent } from "@yard/shared/contract";
-import { newParseState } from "../adapter.ts";
+import { describeTool, newParseState } from "../adapter.ts";
 import { ADAPTERS } from "./index.ts";
 
 const parseFixture = (provider: "claude" | "codex" | "cursor", file: string = provider, state = newParseState()): AgentEvent[] =>
@@ -307,6 +307,14 @@ describe("agent adapters", () => {
 			expect(ADAPTERS.codex.interactiveArgv!(request)).toEqual(["codex", "--model", "sonnet", "--dangerously-bypass-approvals-and-sandbox", "--disable", "daemon_auto_start", "-c", 'model_reasoning_effort="high"', "resume", "abc"]);
 			expect(ADAPTERS.codex.interactiveArgv!({ credsDir: null, toolsDir: "/t" })).toEqual(["codex", "--dangerously-bypass-approvals-and-sandbox", "--disable", "daemon_auto_start"]);
 			expect(ADAPTERS.cursor.interactiveArgv).toBeUndefined();
+		});
+
+		test("a yard edit call is an edit step named after its files, from Claude's Bash and Codex's bash -lc alike", () => {
+			const one = "yard edit <<'EOF'\n<<<<edit apps/web/src/a.ts\nold\n====edit\nnew\n>>>>edit\n<<<<edit apps/web/src/a.ts\nx\n====edit\ny\n>>>>edit\nEOF";
+			expect(describeTool("Bash", { command: one })).toEqual({ kind: "edit", label: "Edited a.ts", detail: "apps/web/src/a.ts" });
+			const many = "cd app && yard edit <<'EOF'\n<<<<edit a.ts\no\n====edit\nn\n>>>>edit\n<<<<edit --all src/**/*.ts\no\n====edit\nn\n>>>>edit\nEOF";
+			expect(describeTool("command_execution", { command: `bash -lc '${many}'` })).toEqual({ kind: "edit", label: "Edited 2 files", detail: "a.ts" });
+			expect(describeTool("Bash", { command: "echo yard edit" })).toMatchObject({ kind: "run" });
 		});
 
 		test("the edit guard denies a Bash call in a headless bypassPermissions turn (captured from the real CLI)", () => {

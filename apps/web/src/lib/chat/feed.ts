@@ -131,6 +131,47 @@ export interface ShapedStep {
 	thread?: string;
 	/** An edit that put questions into a doc (```question fences): how many. */
 	asked?: number;
+	/** What an edit replaced, per file: shown as removed and added lines instead of the raw input. */
+	changes?: EditChange[];
+}
+
+export interface EditChange {
+	file: string;
+	old: string;
+	new: string;
+}
+
+/** The blocks of a `yard edit` command (`docker/box/yard-edit.ts`), read for display only; [] for any other command. */
+function yardEditChanges(command: string): EditChange[] {
+	const inner = /^\s*(?:ba)?sh\s+-l?c\s+'([\s\S]*)'\s*$/.exec(command)?.[1] ?? command;
+	if (!/^\s*(?:cd\s+\S+\s*&&\s*)?yard\s+edit\b/.test(inner)) return [];
+	return [...inner.matchAll(/^<<<<edit\s+(?:--all\s+)?(.+?)[ \t]*\n([\s\S]*?)\n====edit\n([\s\S]*?)\n?>>>>edit$/gm)].map((m) => ({ file: m[1]!, old: m[2]!, new: m[3]! }));
+}
+
+/**
+ * What an edit step changed, from its input: an edit tool's `old_string`/`new_string` (or a list of them), a write
+ * tool's `content`, or the blocks of a `yard edit` command. Null when it says none of these.
+ */
+export function editChanges(input: string): EditChange[] | null {
+	let value: unknown = input;
+	try {
+		value = JSON.parse(input);
+	} catch {
+		// Not JSON: a command line as it was run (Codex's).
+	}
+	if (typeof value === "string") return yardEditChanges(value).length ? yardEditChanges(value) : null;
+	if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+	const i = value as Record<string, unknown>;
+	const file = field(i, ["file_path", "path", "notebook_path"]) ?? "";
+	const pair = (e: Record<string, unknown>): EditChange | null => {
+		const old = field(e, ["old_string", "old_str", "oldText"]);
+		const next = typeof e.new_string === "string" ? e.new_string : typeof e.new_str === "string" ? e.new_str : typeof e.newText === "string" ? e.newText : undefined;
+		return old !== undefined && next !== undefined ? { file, old, new: next } : null;
+	};
+	const changes = Array.isArray(i.edits) ? i.edits.flatMap((e) => (e && typeof e === "object" ? (pair(e as Record<string, unknown>) ?? []) : [])) : [pair(i)].filter((c): c is EditChange => !!c);
+	if (!changes.length && typeof i.content === "string" && file) changes.push({ file, old: "", new: i.content });
+	if (!changes.length && typeof i.command === "string") changes.push(...yardEditChanges(i.command));
+	return changes.length ? changes : null;
 }
 
 /**
@@ -142,6 +183,8 @@ export function shapeStep<T extends { kind: string; label: string; detail?: stri
 	// The agent asked in a doc: "Asked in the doc · Open questions · 2".
 	const asked = step.kind === "edit" && step.input ? askedInEdit(step.input) : null;
 	if (asked) return { ...step, label: "Asked in the doc", detail: `${asked.section || "this doc"} · ${asked.count}`, asked: asked.count };
+	const changes = step.kind === "edit" && step.input ? editChanges(step.input) : null;
+	if (changes) return { ...step, changes };
 	if (step.kind === "run" && step.detail) {
 		const { folder, commands } = splitCommand(step.detail);
 		if (commands.length === 0) return step;

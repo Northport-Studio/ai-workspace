@@ -94,6 +94,25 @@
 		{ id: "s8", kind: "other", label: "Updated the plan" },
 		{ id: "s8b", kind: "edit", label: "Asked in the doc", detail: "Open questions · 2", asked: 2, input: '{\n  "file_path": "docs/rethinking-the-board.md"\n}' },
 		{
+			id: "s8c",
+			kind: "edit",
+			label: "Edited",
+			detail: "apps/web/src/lib/chat/feed.ts",
+			input: '{\n  "file_path": "apps/web/src/lib/chat/feed.ts",\n  "old_string": "const limit = 20;",\n  "new_string": "const limit = 50;\\nconst step = 10;"\n}',
+			changes: [{ file: "apps/web/src/lib/chat/feed.ts", old: "const limit = 20;", new: "const limit = 50;\nconst step = 10;" }],
+		},
+		{
+			id: "s8d",
+			kind: "edit",
+			label: "Edited 2 files",
+			detail: "apps/api/src/v1/apps.ts",
+			input: "yard edit <<'EOF'\n<<<<edit apps/api/src/v1/apps.ts\nreturn c.json(app);\n====edit\nreturn c.json(app, 201);\n>>>>edit\n<<<<edit --all apps/web/src/**/*.ts\ncreateApp(\n====edit\naddApp(\n>>>>edit\nEOF",
+			changes: [
+				{ file: "apps/api/src/v1/apps.ts", old: "return c.json(app);", new: "return c.json(app, 201);" },
+				{ file: "apps/web/src/**/*.ts", old: "createApp(", new: "addApp(" },
+			],
+		},
+		{
 			id: "s10",
 			kind: "run",
 			label: "Ran 2 commands",

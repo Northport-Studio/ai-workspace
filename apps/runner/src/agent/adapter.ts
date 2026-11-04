@@ -191,6 +191,17 @@ export function toolOutput(result: unknown): string | undefined {
 const short = (text: string, max = 80) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 const base = (path: unknown) => (typeof path === "string" ? (path.split("/").pop() ?? path) : "");
 
+/**
+ * The files a `yard edit` command names (`docker/box/yard-edit.ts`), or null for any other command. A command Codex
+ * wraps as `bash -lc '…'` is read inside the quotes.
+ */
+export function yardEditFiles(command: string): string[] | null {
+	const inner = /^\s*(?:ba)?sh\s+-l?c\s+'([\s\S]*)'\s*$/.exec(command)?.[1] ?? command;
+	if (!/^\s*(?:cd\s+\S+\s*&&\s*)?yard\s+edit\b/.test(inner)) return null;
+	const files = [...inner.matchAll(/^<<<<edit\s+(?:--all\s+)?(.+?)\s*$/gm)].map((m) => m[1]!);
+	return [...new Set(files)];
+}
+
 /** A human label for a tool call, shared by the adapters whose tools look alike. */
 export function describeTool(name: string, input: Record<string, unknown> | undefined): { kind: ToolKind; label: string; detail?: string } {
 	const i = input ?? {};
@@ -198,6 +209,8 @@ export function describeTool(name: string, input: Record<string, unknown> | unde
 	if (n === "read" || n === "notebookread") return { kind: "read", label: `Read ${base(i.file_path ?? i.path)}`, detail: String(i.file_path ?? i.path ?? "") };
 	if (n === "write") return { kind: "edit", label: `Wrote ${base(i.file_path ?? i.path)}`, detail: String(i.file_path ?? i.path ?? "") };
 	if (n === "edit" || n === "multiedit" || n === "notebookedit" || n === "apply_patch") return { kind: "edit", label: `Edited ${base(i.file_path ?? i.path)}`, detail: String(i.file_path ?? i.path ?? "") };
+	const edited = n === "bash" || n === "shell" || n === "command_execution" ? yardEditFiles(String(i.command ?? i.cmd ?? "")) : null;
+	if (edited) return { kind: "edit", label: edited.length === 1 ? `Edited ${base(edited[0])}` : `Edited ${edited.length} files`, detail: edited[0] ?? "" };
 	if (n === "bash" || n === "shell" || n === "command_execution") return { kind: "run", label: `Ran ${short(String(i.command ?? i.cmd ?? ""), 60)}`, detail: String(i.command ?? i.cmd ?? "") };
 	if (n === "grep" || n === "glob" || n === "websearch" || n === "search") return { kind: "search", label: `Searched ${short(String(i.pattern ?? i.query ?? ""), 50)}` };
 	if (n === "todowrite" || n === "update_plan") return { kind: "other", label: "Updated the plan" };
