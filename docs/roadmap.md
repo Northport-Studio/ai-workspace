@@ -337,6 +337,24 @@ The sidebar of places, Home with the work composer, the context picker, investig
 - **Cost** is shown in US dollars, as `agent_usage` keeps it; turns whose CLI reports no cost count as zero.
 - **The goal block** is not listed under a board's "On this tab".
 
+### Checked edits for agents, the rest
+
+Built: `yard edit` (`docker/box/yard-edit.ts`), the prompt rule, Claude Code's edit guard
+(`docker/box/yard-edit-guard.ts`), edits as removed and added lines in chat, and `node_modules` out of the history
+repos.
+
+- **Measure it.** Compare throwaway scripts, edit-tool calls and `yard edit` calls in session logs against the
+  ~2,300 scripts and 98 Edit calls counted before, to decide whether the guard stays, widens or goes.
+- **Other agents and languages.** Codex and Cursor get the prompt rule only; a Node script that rewrites files, or
+  Python run through `bash -c "…"` or written in an earlier call, passes the guard.
+- **Older runners.** The prompt names `yard edit` for every runner; one older than 0.40.0 has no such command in its
+  boxes until it updates (the agent then sees `yard`'s own error and edits another way).
+- **History already committed.** `node_modules` leaves the index of a history repo, not its past commits: a `.git`
+  that holds them does not shrink without a cleanup someone approves. Existing `node_modules` folders under
+  `.yard/sources/` stay on disk until someone removes them.
+- **Other dependency folders** (`.venv`, `__pycache__`) under `.yard/sources/` are still committed.
+- **Regular expressions** in `yard edit`, if a real need shows up.
+
 ## From the product owner, 2026-10-04
 
 Asked for in one list; not built yet unless said. Bugs from the same list
