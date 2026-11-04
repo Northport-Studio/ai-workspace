@@ -118,6 +118,8 @@ export interface BoxDriver {
 	memory(spec: BoxSpec): Promise<BoxMemory | null>;
 	/** Changes a box's memory limit in place (`512m`), running or not, without restarting it. False when that cannot be done here. */
 	setMemory(spec: BoxSpec, memory: string): Promise<boolean>;
+	/** A workspace left this runner: its box network goes, once no box is on it. Drivers without one leave it out. */
+	removeWorkspaceNetwork?(workspaceId: string): Promise<void>;
 }
 
 export interface RunResult {

@@ -376,6 +376,46 @@ describe("Docker inside containers: a Sysbox sidecar per workspace", () => {
 		}
 	});
 
+	test("full address pools: box and sidecar networks get a /24 of the runner's pool and keep their yardb… bridge", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "yard-pools-"));
+		const calls: string[][] = [];
+		const exec = async (argv: string[]) => {
+			calls.push(argv);
+			const line = argv.join(" ");
+			if (line.startsWith("docker network ls -q")) return { code: 0, stdout: "n1\n", stderr: "" };
+			if (line.startsWith("docker network inspect --format {{range")) return { code: 0, stdout: "10.213.0.0/24 \n", stderr: "" };
+			if (line.startsWith("docker network inspect")) return { code: 1, stdout: "", stderr: "no such network" };
+			if (line.startsWith("docker network create") && !argv.includes("--subnet")) return { code: 1, stdout: "", stderr: "Error response from daemon: all predefined address pools have been fully subnetted" };
+			if (line.startsWith("docker inspect")) return { code: 0, stdout: "true", stderr: "" };
+			return { code: 0, stdout: "", stderr: "" };
+		};
+		try {
+			const driver = new DockerDriver("yard-box:latest", exec, "inst_1");
+			await (driver as unknown as { ensureBoxNetwork(ws: string): Promise<void> }).ensureBoxNetwork("ws_1");
+			const box = calls.filter((c) => c.slice(0, 3).join(" ") === "docker network create").at(-1)!;
+			expect(box).toEqual(expect.arrayContaining(["--subnet", "10.213.1.0/24", `com.docker.network.bridge.name=${boxBridge("ws_1")}`, "yard.workspace=ws_1"]));
+			expect(box.at(-1)).toBe("yard-box-ws_1");
+
+			calls.length = 0;
+			await new DockerSidecars(exec, dir, "yard-docker:latest", "inst_1", 1_000).ensure({ workspaceId: "ws_1", gid: 61000, limits: {} });
+			const ws = calls.filter((c) => c.slice(0, 3).join(" ") === "docker network create").at(-1)!;
+			expect(ws).toEqual(expect.arrayContaining(["--subnet", "10.213.1.0/24", `com.docker.network.bridge.name=${workspaceBridge("ws_1")}`]));
+			expect(ws.at(-1)).toBe(workspaceNetwork("ws_1"));
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	test("a workspace that leaves the runner takes its box network with it", async () => {
+		const calls: string[][] = [];
+		const driver = new DockerDriver("yard-box:latest", async (argv) => {
+			calls.push(argv);
+			return { code: 1, stdout: "", stderr: "Error response from daemon: network yard-box-ws_1 not found" };
+		});
+		await driver.removeWorkspaceNetwork("ws_1");
+		expect(calls).toEqual([["docker", "network", "rm", "yard-box-ws_1"]]);
+	});
+
 	test("Sysbox is found in docker info's runtimes, nothing else counts", () => {
 		expect(hasSysbox('{"io.containerd.runc.v2":{"path":"runc"},"runc":{"path":"runc"},"sysbox-runc":{"path":"/usr/bin/sysbox-runc"}}')).toBe(true);
 		expect(hasSysbox('{"runc":{"path":"runc"},"nvidia":{"path":"nvidia-container-runtime"}}')).toBe(false);

@@ -465,6 +465,13 @@ export class DockerDriver implements BoxDriver {
 		await createYardNetwork((args) => this.exec0(["docker", ...args]), name, { labels, bridgeName: boxBridge(workspaceId), failure: (stderr) => new Error(`could not create the box network ${name}: ${stderr}`) });
 	}
 
+	/** Removes the workspace's box network (`boxNetwork`); one that is gone already is fine, one still in use stays. */
+	async removeWorkspaceNetwork(workspaceId: string): Promise<void> {
+		const name = boxNetwork(workspaceId);
+		const r = await this.exec0(["docker", "network", "rm", name]);
+		if (r.code !== 0 && !/not found|no such network/i.test(r.stderr)) log.warn("box_network_remove_failed", { workspaceId, network: name, error: r.stderr.trim().slice(0, 300) });
+	}
+
 	/** Whether a box made from image `id` runs the image boxes are made from now. When that cannot be told, it does. */
 	private async isCurrentImage(id: string): Promise<boolean> {
 		const current = await this.exec0(["docker", "image", "inspect", "-f", "{{.Id}}", this.image]);
