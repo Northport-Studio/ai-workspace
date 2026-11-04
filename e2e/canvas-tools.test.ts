@@ -166,7 +166,7 @@ describe("canvas tools", () => {
 			await until("the press reached the canvas", () => selectionOf(alex), (ids) => ids.length === 0);
 			expect(await pane(alex).count()).toBe(1);
 			expect(await boxOf(alex.locator("[data-canvas-area]"))).toEqual(canvasBox);
-			await pane(alex).locator("[data-expand-close]").click();
+			await pane(alex).locator("[data-window-close] button").click();
 			await until("Close closed it", () => pane(alex).count(), (n) => n === 0);
 
 			// Esc closes it too.

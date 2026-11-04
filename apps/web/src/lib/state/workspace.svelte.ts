@@ -419,6 +419,7 @@ export class WorkspaceSession {
 			...(request.from && local.length ? { syncFrom: { id: request.from.id, title: request.from.title, blockIds: local } } : {}),
 			...(children.length ? { blockIds: children } : {}),
 			...(title ? { title } : {}),
+			...(source?.pull ? { pull: { repoId: source.repoId, number: source.pull.number } } : {}),
 		};
 		work.start({ mode: "work", specFirst: request.flow !== "direct", text: request.instructions ?? "" });
 		if (request.unresolved?.length) this.toast(`Not found, so not in the context: ${request.unresolved.join(", ")}.`, "error");

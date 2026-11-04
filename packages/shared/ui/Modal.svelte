@@ -28,6 +28,8 @@
 		modal?: boolean;
 		minWidth?: number;
 		minHeight?: number;
+		/** `top`: hangs near the top of the window instead of in its middle (the command palette, whose list grows downward). */
+		align?: "center" | "top";
 		/** Clicking the scrim or pressing Escape calls this. Omit to make the dialog modal-only. */
 		onclose?: () => void;
 		children: Snippet;
@@ -35,7 +37,7 @@
 		[data: `data-${string}`]: string | undefined;
 	}
 
-	let { width = 520, height, sheet = false, draggable = false, resizable = false, modal = true, minWidth = 320, minHeight = 200, label, onclose, children, ...data }: Props = $props();
+	let { width = 520, height, sheet = false, draggable = false, resizable = false, modal = true, minWidth = 320, minHeight = 200, align = "center", label, onclose, children, ...data }: Props = $props();
 
 	const uid = $props.id();
 	const title = $state<DialogTitle>({ id: `${uid}-title`, present: false });
@@ -86,7 +88,9 @@
 			window.removeEventListener("resize", onResize);
 			unsubscribe();
 			entry.release();
-			previous?.focus?.();
+			// Focus goes back where it was, unless what was done in the dialog moved it somewhere else already.
+			const active = document.activeElement;
+			if (!active || active === document.body || panel?.contains(active)) previous?.focus?.();
 		};
 	});
 
@@ -161,7 +165,8 @@
 <div
 	use:portal={true}
 	class={[
-		"fixed inset-0 flex items-center justify-center p-6",
+		"fixed inset-0 flex justify-center p-6",
+		align === "top" ? "items-start px-3 pt-3 min-[640px]:pt-[12vh]" : "items-center",
 		modal ? "bg-scrim" : "pointer-events-none",
 		sheet && "max-sm:p-0",
 	]}
@@ -179,6 +184,7 @@
 		tabindex="-1"
 		class={[
 			"flex max-h-full w-full flex-col rounded-panel border border-line bg-surface text-fg shadow-overlay outline-none",
+			align === "top" && "h-fit",
 			placed ? "box-border" : "box-content",
 			!modal && "pointer-events-auto",
 			sheet && "max-sm:box-border max-sm:!h-full max-sm:!max-w-none max-sm:rounded-none max-sm:border-0",

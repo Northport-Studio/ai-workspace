@@ -45,6 +45,7 @@
 	import Menu from "../controls/Menu.svelte";
 	import MenuItem from "../controls/MenuItem.svelte";
 	import Segmented from "../controls/Segmented.svelte";
+	import WindowHeader from "../controls/WindowHeader.svelte";
 
 	interface Props {
 		name: string;
@@ -93,29 +94,25 @@
 <Modal label={name} width={860} height={760} sheet {onclose} data-file-dialog={location}>
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div class="flex min-h-0 flex-1 flex-col" onkeydown={keydown}>
-		<header class="flex flex-none items-center gap-2 border-b border-line py-2 pl-4 pr-2 max-sm:flex-wrap" data-window-handle>
-			<Icon name="file" size={18} class="flex-none text-fg-muted" />
-			<div class="flex min-w-0 flex-1 flex-col">
-				<h2 class="m-0 truncate text-body font-semibold" data-file-dialog-name>{name}</h2>
-				<span class="truncate font-mono text-small text-fg-muted" data-file-dialog-where>{location}{kind ? ` · ${kind}` : ""}</span>
-			</div>
-			{#if onmode}
-				<span class="flex flex-none" data-file-dialog-mode={mode}>
-					<Segmented label="Preview or edit" items={[{ value: "preview", label: "Preview" }, { value: "edit", label: "Edit" }]} value={mode} onchange={(value) => onmode(value as "preview" | "edit")} />
-				</span>
-			{/if}
-			{#if dirty}<span class="inline-flex flex-none items-center gap-1 text-small font-medium text-warn-text" data-file-dialog-unsaved><span class="size-1.5 rounded-full bg-warn-text"></span>Unsaved</span>{/if}
-			{#if onsave}
-				<Button size="sm" variant="secondary" class="flex-none" loading={saving} disabled={!dirty} label="Save (⌘S)" onclick={onsave}>
-					{#if !saving}<Icon name="check" size={14} />{/if}Save<Kbd>⌘S</Kbd>
-				</Button>
-			{/if}
-			{#if onbeside}<span class="flex flex-none" data-file-dialog-beside><IconButton label="Open beside" onclick={onbeside}><Icon name="panel-right" size={16} /></IconButton></span>{/if}
-			{#if more.length && onmore}
-				<span class="flex flex-none" bind:this={moreButton} data-file-dialog-more><IconButton label="More" active={menuOpen} onclick={() => (menuOpen = !menuOpen)}><Icon name="dots" size={16} /></IconButton></span>
-			{/if}
-			<span class="flex flex-none" data-file-dialog-close><IconButton label="Close" onclick={onclose}><Icon name="close" size={16} /></IconButton></span>
-		</header>
+		<WindowHeader icon="file" title={name} subtitle="{location}{kind ? ` · ${kind}` : ''}" titleData={{ "data-file-dialog-name": "" }} subtitleData={{ "data-file-dialog-where": "" }} {onclose}>
+			{#snippet tools()}
+				{#if onmode}
+					<span class="flex flex-none" data-file-dialog-mode={mode}>
+						<Segmented label="Preview or edit" items={[{ value: "preview", label: "Preview" }, { value: "edit", label: "Edit" }]} value={mode} onchange={(value) => onmode(value as "preview" | "edit")} />
+					</span>
+				{/if}
+				{#if dirty}<span class="inline-flex flex-none items-center gap-1 text-small font-medium text-warn-text" data-file-dialog-unsaved><span class="size-1.5 rounded-full bg-warn-text"></span>Unsaved</span>{/if}
+				{#if onsave}
+					<Button size="sm" variant="secondary" class="flex-none" loading={saving} disabled={!dirty} label="Save (⌘S)" onclick={onsave}>
+						{#if !saving}<Icon name="check" size={14} />{/if}Save<Kbd>⌘S</Kbd>
+					</Button>
+				{/if}
+				{#if onbeside}<span class="flex flex-none" data-file-dialog-beside><IconButton label="Open beside" onclick={onbeside}><Icon name="panel-right" size={16} /></IconButton></span>{/if}
+				{#if more.length && onmore}
+					<span class="flex flex-none" bind:this={moreButton} data-file-dialog-more><IconButton label="More" active={menuOpen} onclick={() => (menuOpen = !menuOpen)}><Icon name="dots" size={16} /></IconButton></span>
+				{/if}
+			{/snippet}
+		</WindowHeader>
 
 		<div class="flex min-h-0 flex-1 max-sm:flex-col">
 			<div class="relative flex min-h-0 min-w-0 flex-1 flex-col" data-file-dialog-body>{@render children()}</div>

@@ -1,9 +1,8 @@
 <script lang="ts">
 	import type { Snippet } from "svelte";
 	import { cx } from "../cx.ts";
-	import Icon from "../Icon.svelte";
 	import Modal from "../Modal.svelte";
-	import Tag from "../Tag.svelte";
+	import WindowHeader from "../controls/WindowHeader.svelte";
 
 	interface Props {
 		/** Kind label in sentence case: Note, Image, File, Repository. */
@@ -39,26 +38,8 @@
 		)}
 	>
 		<!-- `--expand-edge-*`: room the page asks for at the top corners (buttons of its own that lie over them). Only the full variant reaches them. -->
-		<div
-			data-window-handle
-			class={cx("flex flex-none items-center gap-2.5 border-b border-line", variant === "overlay" && "cursor-grab active:cursor-grabbing", variant === "full" ? "py-2" : "py-3")}
-			style={variant === "full" ? "padding-left:calc(12px + var(--expand-edge-left, 0px));padding-right:calc(12px + var(--expand-edge-right, 0px))" : "padding-left:16px;padding-right:16px"}
-		>
-			<Tag>{kind}</Tag>
-			<span class="min-w-0 flex-1 truncate text-body font-semibold">{title}</span>
-			{#if tools}{@render tools()}{/if}
-			<button
-				type="button"
-				title="Close (Esc)"
-				data-expand-close
-				class={cx(
-					"flex flex-none items-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 font-medium text-fg transition-colors duration-150 hover:bg-surface-hover",
-					variant === "full" ? "h-11 text-body" : "h-8 text-small",
-				)}
-				onclick={() => oncollapse()}
-			>
-				<Icon name="close" size={16} />Close
-			</button>
+		<div class={variant === "overlay" ? "contents [&_[data-window-handle]]:cursor-grab [&_[data-window-handle]]:active:cursor-grabbing" : "contents"} data-expand-head>
+			<WindowHeader tag={kind} {title} size={variant === "full" ? "lg" : "md"} insetLeft={variant === "full" ? "var(--expand-edge-left, 0px)" : undefined} insetRight={variant === "full" ? "var(--expand-edge-right, 0px)" : undefined} {tools} onclose={() => oncollapse()} />
 		</div>
 		<div class="flex min-h-0 flex-1 flex-col">{@render children()}</div>
 	</div>

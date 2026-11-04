@@ -173,6 +173,8 @@ export interface WorkOrigin {
 	blockIds?: string[];
 	/** The name of a project made with nothing written: the pull request's or branch's. */
 	title?: string;
+	/** "New project from this" on a pull request: that repository's worktree works on the pull request's own branch. */
+	pull?: { repoId: string; number: number };
 }
 
 export class WorkDraft {
@@ -811,6 +813,9 @@ export class WorkDraft {
 			if (origin.sheetId && !body.sheetId) body.sheetId = origin.sheetId;
 			if (origin.fromChat) body.fromChat = origin.fromChat;
 			if (origin.title && !message.text && this.empty) body.title = origin.title;
+			// A pull request's repository works on its own branch, which the API finds from the number.
+			const pull = origin.pull;
+			if (pull) body.repos = [...(body.repos ?? []).filter((repo) => repo.repoId !== pull.repoId), { repoId: pull.repoId, mode: "worktree", pull: pull.number }];
 		}
 		const container = await session.containerState!.create(body);
 		if (!container) throw new Error(session.containerState!.error ?? "The project could not be created.");

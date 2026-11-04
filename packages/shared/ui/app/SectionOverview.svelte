@@ -123,4 +123,5 @@
 	</div>
 </div>
 
-{#if menu && itemMenu}{@render itemMenu({ item: menu.item, anchor: menu.anchor, point: menu.point, onclose: () => (menu = null) })}{/if}
+<!-- Read once: a snippet's arguments are read lazily, and an item chosen in the menu (Rename) clears \`menu\` while it is still drawn. -->
+{#if menu && itemMenu}{@const open = menu}{@render itemMenu({ item: open.item, anchor: open.anchor, point: open.point, onclose: () => (menu = null) })}{/if}
