@@ -1,7 +1,7 @@
 /**
  * What the workspace's one sidebar lists, in three panes: Workspace (the overview), Projects (one list, by what they wait
- * for) and Resources (docs, prototypes, sheets, repositories and research, filtered by a chip), each kept live from the
- * session. Pane folds, sizes and the chip are remembered per workspace in this browser. The sidebar component draws them.
+ * for) and Resources (folders of Recent, docs, prototypes, sheets, repositories and research), each kept live from the
+ * session. Pane folds, sizes and folder folds are remembered per workspace in this browser. The sidebar component draws them.
  */
 import { getContext, setContext } from "svelte";
 import { goto } from "$app/navigation";
@@ -23,7 +23,7 @@ import type { AttachTarget } from "./nav-attach.ts";
 import { NavBulk, type BulkSection } from "./nav-bulk.svelte.ts";
 import { prototypeProjects } from "#lib/prototypes/projects.ts";
 import { goalRow, NavItemActions, projectRow, prototypeHref, prototypeRows } from "./nav-items.svelte.ts";
-import { NavTree, type PaneId, type ResourceChip } from "./nav-tree.svelte.ts";
+import { NavTree, type NavItemId, type PaneId } from "./nav-tree.svelte.ts";
 import { listFor } from "./recent.ts";
 import { newDoc } from "./new-doc.ts";
 import { openConnectRepos } from "#lib/repos/connect.ts";
@@ -42,6 +42,10 @@ const NO_DROP: ReadonlySet<string> = new Set(["chat", "monitor", "app", "insight
 const NEEDS_INPUT = { label: "Needs input", tone: "warn" } as const;
 /** Recent lists at most this many rows. */
 const RECENT_ROWS = 20;
+/** A folder of Resources lists this many rows (and the one on screen) before "Show all". */
+const FOLDER_ROWS = 8;
+const FOLDER_LABEL: Record<NavItemId, string> = { docs: "Docs", prototypes: "Prototypes", canvases: "Sheets", repos: "Repos", research: "Research" };
+const FOLDER_EMPTY: Record<NavItemId, string> = { docs: "No docs yet", prototypes: "No prototypes yet", canvases: "No sheets yet", repos: "No repositories yet", research: "No research yet" };
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** The second line of a project's row: where it works, and where it stands. */
@@ -342,7 +346,7 @@ export class SidebarState {
 			canvases,
 			repos: this.repoRows,
 			research: mark(research, "research"),
-		} satisfies Record<Exclude<ResourceChip, "recent">, NavDoc[]>;
+		} satisfies Record<NavItemId, NavDoc[]>;
 	});
 
 	/** Recent: what this person opened last in this workspace, every kind mixed; filled up from the newest of each kind. */
@@ -361,11 +365,24 @@ export class SidebarState {
 		return rows;
 	});
 
-	readonly chip = $derived.by<ResourceChip>(() => {
-		const chip = this.tree.panes.chip;
-		if (chip !== "recent" && (this.tree.isHidden(chip) || (chip === "research" && !this.kinds.research.length))) return "recent";
-		return chip;
-	});
+	/** The folders of Resources in the person's order, without the hidden ones (and Research while it holds nothing). */
+	readonly folders = $derived.by<NavItemId[]>(() =>
+		this.tree
+			.sorted((Object.keys(FOLDER_LABEL) as NavItemId[]).map((id) => ({ id })))
+			.map(({ id }) => id)
+			.filter((id) => !this.tree.isHidden(id) && (id !== "research" || this.kinds.research.length > 0)),
+	);
+
+	/** The "+" of a folder: what it makes. */
+	#folderAdd(id: NavItemId): Pick<NavKindSection, "onadd" | "addLabel"> {
+		const session = this.#session;
+		const base = this.#base();
+		if (id === "docs" && session.canEdit && session.sheets?.loaded) return { onadd: () => void newDoc(session, base), addLabel: "New doc" };
+		if (id === "canvases" && session.canEdit && session.sheets) return { onadd: () => void this.newCanvas(), addLabel: "New sheet" };
+		if (id === "prototypes" && session.canEdit && session.work) return { onadd: () => session.work?.start({ mode: "prototype" }), addLabel: "New prototype" };
+		if (id === "repos" && session.canEdit) return { onadd: () => void openConnectRepos(), addLabel: "Connect a repository" };
+		return {};
+	}
 
 	readonly panes = $derived.by<NavPane[]>(() => {
 		const tree = this.tree;
@@ -390,26 +407,35 @@ export class SidebarState {
 			links: [{ id: "closed", label: "Closed projects", href: `${base}/projects?closed=1` }],
 		};
 		const kinds = this.kinds;
-		const chip = this.chip;
 		const needle = this.query.trim().toLowerCase();
-		const shown = (chip === "recent" ? this.#recent : kinds[chip]).filter((item) => !needle || item.title.toLowerCase().includes(needle));
-		const labels: Record<Exclude<ResourceChip, "recent">, string> = { docs: "Docs", prototypes: "Prototypes", canvases: "Sheets", repos: "Repos", research: "Research" };
-		const chips = tree
-			.sorted((Object.keys(labels) as Exclude<ResourceChip, "recent">[]).map((id) => ({ id })))
-			.filter(({ id }) => !tree.isHidden(id) && (id !== "research" || kinds.research.length > 0))
-			.map(({ id }) => ({ id, label: labels[id], count: kinds[id].filter((row) => !row.archived).length, active: chip === id }));
-		const empty: Record<ResourceChip, string> = { recent: "Nothing opened yet", docs: "No docs yet", prototypes: "No prototypes yet", canvases: "No sheets yet", repos: "No repositories yet", research: "No research yet" };
+		// Folders, file-tree style: Recent first, then each kind in the person's order. A filter looks in every kind
+		// folder at once and shows the ones with a match unfolded.
+		const folder = (id: NavItemId): NavKindSection => ({
+			id,
+			label: FOLDER_LABEL[id],
+			folder: true,
+			items: kinds[id],
+			total: kinds[id].filter((row) => !row.archived).length,
+			folded: tree.folded(id),
+			limit: FOLDER_ROWS,
+			empty: FOLDER_EMPTY[id],
+			...this.#folderAdd(id),
+			...(id === "prototypes" && kinds.prototypes.length > 0 ? { more: { label: "All prototypes", href: `${base}/prototypes` } } : {}),
+		});
+		const sections: NavKindSection[] = needle
+			? this.folders
+					.map((id) => ({ id, items: kinds[id].filter((item) => item.title.toLowerCase().includes(needle)) }))
+					.filter(({ items }) => items.length > 0)
+					.map(({ id, items }) => ({ id, label: FOLDER_LABEL[id], folder: true, items, folded: false }))
+			: [{ id: "recent", label: "Recent", folder: true, icon: "history", items: this.#recent, total: 0, folded: tree.folded("recent"), empty: "Nothing opened yet" }, ...this.folders.map(folder)];
 		const resources: NavPane = {
 			id: "resources",
 			label: "Resources",
 			folded: tree.paneFolded("resources"),
 			size: tree.panes.sizes.resources,
-			chips: [{ id: "recent", label: "Recent", active: chip === "recent" }, ...chips],
-			onchip: (id) => tree.setChip(id as ResourceChip),
 			filter: { placeholder: "Filter resources", value: this.query, open: this.filtering || !!this.query, oninput: (value) => ((this.filtering = true), (this.query = value)) },
-			sections: [{ id: chip, label: chip === "recent" ? "Recent" : labels[chip], headless: true, items: shown, empty: needle ? "Nothing matches" : empty[chip] }],
-			...(chip === "repos" && this.#session.canEdit ? { links: [{ id: "connect", label: "Connect a repository", icon: "plus" as const, onselect: () => void openConnectRepos() }] } : {}),
-			...(chip === "prototypes" && !needle ? { links: [{ id: "all-prototypes", label: "All prototypes", href: `${base}/prototypes` }] } : {}),
+			sections,
+			...(needle ? { empty: "Nothing matches" } : {}),
 			outline: true,
 		};
 		const once = (rows: NavDoc[]) => rows.filter((row, at) => rows.findIndex((other) => other.id === row.id) === at);
@@ -492,9 +518,9 @@ export class SidebarState {
 	/** The section of the item on screen unfolds, once. */
 	reveal(): void {
 		const { docs, prototypes, research, canvases } = this.sections;
-		const lists = { docs, prototypes, research, canvases } as const;
+		const lists = { docs, prototypes, research, canvases, repos: this.repoRows } as const;
 		let found: [NavKindSection["id"], string] | null = null;
-		for (const kind of ["docs", "prototypes", "research", "canvases"] as const) {
+		for (const kind of ["docs", "prototypes", "research", "canvases", "repos"] as const) {
 			const row = lists[kind].find((item) => item.current);
 			if (row) found = [kind, row.id];
 		}

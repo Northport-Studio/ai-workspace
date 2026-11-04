@@ -171,7 +171,7 @@ export class OverviewState {
 		const rowOf = (row: NavDoc, detail?: string): ResourceCardRow => ({ key: row.id, title: row.title, ...(detail ? { detail } : {}), icon: row.icon, href: row.href, ...(row.ref || row.kind ? { ref: row.ref ?? ({ kind: (row.kind === "canvas" ? "canvas" : row.kind ?? "doc") as WorkRef["kind"], id: row.id, label: row.title } satisfies WorkRef) } : {}), ...(row.mono ? { mono: true } : {}) });
 		const fact = (row: NavDoc, label: string) => row.card?.facts?.find((one) => one.label === label)?.value;
 		const showDocs = () => {
-			sidebar.tree.setChip("docs");
+			sidebar.tree.fold("docs", false);
 			sidebar.tree.foldPane("resources", false);
 		};
 		const docs = live(kinds.docs);

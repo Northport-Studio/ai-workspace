@@ -774,11 +774,11 @@ describe("redesign criteria: keyboard", () => {
 			await page.waitForSelector("[data-view='canvas'][data-sheet='first'] [data-canvas][data-sync='synced'] [data-bid]", { state: "attached", timeout: 30_000 });
 			await showProjects(page, "sidebar");
 
-			// The sidebar: search, its panes' headers, a chip of Resources, and its foot.
+			// The sidebar: search, its panes' headers, a folder of Resources, and its foot.
 			const sidebar = page.locator("[data-sidebar='left']").first();
 			await tabTo(page, sidebar.locator("[data-sidebar-search] button"), "sidebar: search");
 			for (const pane of ["workspace", "projects", "resources"]) await tabTo(page, sidebar.locator(`[data-pane-fold='${pane}']`), `sidebar: ${pane}`);
-			await tabTo(page, sidebar.locator("[data-place-list-chip='docs']"), "sidebar: a chip of Resources");
+			await tabTo(page, sidebar.locator("[data-nav-section-fold='docs']"), "sidebar: a folder of Resources");
 			await tabTo(page, sidebar.locator("[data-sidebar-foot] button").first(), "sidebar: its foot");
 			// The board's top row: a tab, and "New tab".
 			await tabTo(page, tabs(page).getByRole("tab").first(), "board row: a tab");

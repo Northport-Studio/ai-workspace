@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { findInFiles, journey, keepShot, openDoc, openDock, openFilesPage, newDocFromSidebar, resourcesChip } from "./helpers.ts";
+import { findInFiles, journey, keepShot, openDoc, openDock, openFilesPage, newDocFromSidebar, resourcesFolder } from "./helpers.ts";
 
 /**
  * Chats belong to the doc they were started on: a question from a doc's composer makes a chat stored with that doc,
@@ -107,7 +107,7 @@ describe("chats per doc", () => {
 	test(
 		"a turn that filed things shows the board's rules it followed, and Link it in <doc> places the write-up in the doc, marked New",
 		journey("doc-chats-filed", () => [alex], async () => {
-			await resourcesChip(alex, "docs");
+			await resourcesFolder(alex, "docs");
 			await alex.locator("[data-sidebar='left'] [data-nav-doc]").filter({ hasText: "Main" }).first().locator("a").click();
 			await until("Main is open", () => alex.locator("[data-doc-crumb]").innerText(), (title) => title === "Main");
 			await ask(
@@ -312,7 +312,7 @@ describe("chats per doc", () => {
 	test(
 		"a chat tab closed with × stays closed after a reload and a trip to another doc, and opens again from All chats by doc",
 		journey("doc-chats-closed", () => [alex], async () => {
-			await resourcesChip(alex, "docs");
+			await resourcesFolder(alex, "docs");
 			const main = alex.locator("[data-sidebar='left'] [data-nav-doc]").filter({ hasText: "Main" }).first().locator("a").first();
 			const other = alex.locator("[data-sidebar='left'] [data-nav-doc]").filter({ hasNotText: "Main" }).first().locator("a").first();
 			await alex.locator("[data-doc-chats] [data-chat-new-tab]").click();

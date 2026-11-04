@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Locator, Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, setRole } from "./helpers.ts";
+import { journey, resourcesFolder, setRole } from "./helpers.ts";
 
 /**
  * The context box above New project: it shows while anything is dragged, even empty, and takes the drop; what is in it
@@ -37,15 +37,15 @@ async function drag(page: Page, from: Locator, to: () => Locator): Promise<void>
 	await page.evaluate(() => window.dispatchEvent(new DragEvent("dragend")));
 }
 
-/** The first row of a Resources chip (the doc, the repository), dropped into the context box: its key. */
+/** The first row of a Resources folder (the doc, the repository), dropped into the context box: its key. */
 async function gather(page: Page, chip: "docs" | "repos" = "docs"): Promise<string> {
-	await sidebar(page).locator(`[data-place-list-chip='${chip}']`).click();
+	await resourcesFolder(page, chip);
 	const row = sidebar(page).locator(`[data-sidebar-pane='resources'] [data-nav-kind-section='${chip}'] [data-nav-doc]`).first();
 	await row.waitFor(T);
 	const key = `${chip === "docs" ? "doc" : "repo"}:${await row.getAttribute("data-nav-doc")}`;
 	await drag(page, row.locator("a").first(), () => sidebar(page).locator("[data-drop-target='context']"));
 	await box(page).locator(`[data-context-chip='${key}']`).waitFor(T);
-	await sidebar(page).locator("[data-place-list-chip='docs']").click();
+	await resourcesFolder(page, "docs");
 	return key;
 }
 
@@ -66,7 +66,7 @@ describe("the context box", () => {
 		"it shows while something is dragged, even empty, and takes the drop as a chip",
 		journey("context-box-drop", () => [alex], async () => {
 			expect(await box(alex).count()).toBe(0);
-			await sidebar(alex).locator("[data-place-list-chip='docs']").click();
+			await resourcesFolder(alex, "docs");
 			const row = docRows(alex).first();
 			await row.waitFor(T);
 			const dataTransfer = await alex.evaluateHandle(() => new DataTransfer());
@@ -152,7 +152,7 @@ describe("the context box", () => {
 			await drag(alex, box(alex).locator("[data-context-grip]"), () => grid);
 			for (const key of [one, two]) await alex.locator(`[data-pinned-card='${key}']`).waitFor(T);
 			// Expand into N: the group gives way to its references.
-			await sidebar(alex).locator("[data-place-list-chip='docs']").click();
+			await resourcesFolder(alex, "docs");
 			await docRows(alex).and(alex.locator(`[data-nav-doc='${made}']`)).locator("a").first().click();
 			await group.locator("[data-refgroup-expand]").click();
 			await until("the group is gone", () => alex.locator("[data-doc-body] [data-refgroup]").count(), (n) => n === 0);
@@ -171,7 +171,7 @@ describe("the context box", () => {
 		journey("context-box-viewer", () => [alex], async () => {
 			await setRole(e2e, "hannah", "viewer");
 			const viewer = await e2e.open("hannah", "/:org/w/:workspace", WIDE, { docs: true });
-			await sidebar(viewer).locator("[data-place-list-chip='docs']").click();
+			await resourcesFolder(viewer, "docs");
 			const row = docRows(viewer).first();
 			await row.waitFor(T);
 			const dataTransfer = await viewer.evaluateHandle(() => new DataTransfer());
