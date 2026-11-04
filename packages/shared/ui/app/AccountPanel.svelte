@@ -20,9 +20,8 @@
 </script>
 
 <script lang="ts">
-	import { portal } from "../anchor.ts";
 	import Avatar from "../Avatar.svelte";
-	import { floating } from "../controls/floating.ts";
+	import Popover from "../controls/Popover.svelte";
 	import { cx } from "../cx.ts";
 	import Icon from "../Icon.svelte";
 	import Sheet from "./Sheet.svelte";
@@ -186,17 +185,10 @@
 		<div bind:this={panel} class="flex min-h-0 flex-1 flex-col overflow-y-auto" role="presentation" onkeydown={keydown}>{@render content()}</div>
 	</Sheet>
 {:else if open}
-	<div
-		bind:this={panel}
-		use:portal
-		use:floating={{ anchor: trigger, placement: asRow ? "top-start" : "bottom-end", gap: 8, onoutside: () => close(false), onescape: () => close() }}
-		role="dialog"
-		aria-label="Account"
-		tabindex="-1"
-		class="z-[70] flex max-h-[calc(100dvh-72px)] w-[360px] max-w-[calc(100vw-16px)] flex-col overflow-y-auto rounded-panel border border-line bg-surface text-fg shadow-overlay"
-		data-account-panel
-		onkeydown={keydown}
-	>
+	<Popover anchor={trigger} placement={asRow ? "top-start" : "bottom-end"} gap={8} width={360} padding={0} label="Account" onclose={() => close(false)}>
+		<!-- svelte-ignore a11y_no_static_element_interactions -->
+		<div bind:this={panel} class="flex max-h-[calc(100dvh-72px)] flex-col overflow-y-auto" data-account-panel onkeydown={keydown}>
 		{@render content()}
-	</div>
+		</div>
+	</Popover>
 {/if}

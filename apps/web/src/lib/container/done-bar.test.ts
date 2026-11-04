@@ -229,9 +229,11 @@ describe("the bar under a finished project's spec", () => {
 	test("open criteria hold the merge back until someone continues or accepts; push and open PRs stay", () => {
 		const ready = project([AT.merge!]);
 		const held = doneBar(ready, open(1));
-		expect(road(ready, 1)).toBe("criteria-open: Review criteria* | (Push branch) | (Merge PRs and finish)");
+		expect(road(ready, 1)).toBe("criteria-open: Review criteria* [Continue working, Accept as is] | (Push branch) | (Merge PRs and finish)");
 		// The next step is to see them: the one button leads to the criteria, not to closing the project.
 		expect(held.actions.filter((action) => action.primary).map((action) => action.id)).toEqual(["criteria"]);
+		// Both ways on are offered beside it, so they need no detour through the Plan tab or the "…".
+		expect(held.actions[0]!.more!.map((item) => item.id)).toEqual(["continue", "accept"]);
 		expect(held.actions.find((action) => action.id === "merge-close")!.reason).toBe("Merge PRs: 1 criterion is still open: continue working or accept it first.");
 		expect(held.text).toContain("atlas #7 can be merged, but 1 criterion is still open");
 		expect(doneBar(ready, open(3)).actions.find((action) => action.id === "merge-close")!.reason).toContain("3 criteria are still open");
@@ -287,10 +289,10 @@ describe("Close project at the end of the road", () => {
 	});
 
 	test("with criteria open, an end step leads to the criteria instead, and Close project is not on the bar", () => {
-		expect(road(ENDS["no-repo"]!, 3)).toBe("criteria-open: Review criteria* | Take files into the workspace…");
-		expect(road(ENDS["no-commits"]!, 1)).toBe("criteria-open: Review criteria* | Take files into the workspace…");
-		expect(road(ENDS.merged!, 1)).toBe("criteria-open: Review criteria* | View merged PRs");
-		expect(road(ENDS["closed-pr"]!, 1)).toBe("criteria-open: Review criteria* | Take files into the workspace…");
+		expect(road(ENDS["no-repo"]!, 3)).toBe("criteria-open: Review criteria* [Continue working, Accept as is] | Take files into the workspace…");
+		expect(road(ENDS["no-commits"]!, 1)).toBe("criteria-open: Review criteria* [Continue working, Accept as is] | Take files into the workspace…");
+		expect(road(ENDS.merged!, 1)).toBe("criteria-open: Review criteria* [Continue working, Accept as is] | View merged PRs");
+		expect(road(ENDS["closed-pr"]!, 1)).toBe("criteria-open: Review criteria* [Continue working, Accept as is] | Take files into the workspace…");
 		const bar = doneBar(ENDS["no-repo"]!, open(3));
 		expect(bar.head).toBe("7 of 10 met, 3 open");
 		expect(bar.text).toBe("3 criteria are still open in the spec. Continue working on them, or accept the project as it is, before closing it. No repository is attached, so there is nothing to push. What was made is in this project's files.");
@@ -299,6 +301,8 @@ describe("Close project at the end of the road", () => {
 			const held = doneBar(end, open(2));
 			expect(hasClose(held)).toBe(false);
 			expect(held.actions.filter((action) => action.primary).map((action) => action.id)).toEqual(["criteria"]);
+		// Both ways on are offered beside it, so they need no detour through the Plan tab or the "…".
+		expect(held.actions[0]!.more!.map((item) => item.id)).toEqual(["continue", "accept"]);
 		}
 	});
 

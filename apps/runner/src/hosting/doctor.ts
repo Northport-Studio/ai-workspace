@@ -2,7 +2,7 @@
  * The hosting doctor (docs/public/install/behind-proxy.md): read only. It works out what deployment mode this runner
  * is in, checks whether the proxy in front can reach the runner's listen address, and proposes a change as a diff.
  * It writes nothing and imports nothing that writes: the only commands it runs are `ps`, `container inspect`,
- * `network inspect`, `version` and `exec … wget|curl` (a GET to the runner's own `/.well-known/yard-runner`). The
+ * `network ls`, `network inspect`, `version` and `exec … wget|curl` (a GET to the runner's own `/.well-known/yard-runner`). The
  * change itself is `doctor-apply.ts`, on request. Everything outside is injected (`DoctorEnv`) so tests fake it.
  */
 import { createHash } from "node:crypto";
@@ -22,6 +22,7 @@ import {
 } from "@yard/shared/protocol";
 import { type ContainerInfo, type Docker, type DockerProbe, inspectContainer, portOwner, type PortOwner } from "./docker.ts";
 import { unifiedDiff } from "./doctor-diff.ts";
+import { type NetworkPool, networkPool, poolUsage, usedSubnets } from "../net-pool.ts";
 
 export interface DoctorEnv {
 	docker: Docker;
@@ -37,6 +38,10 @@ export interface DoctorEnv {
 	firewall: () => Promise<{ status: "ok" | "warn" | "skipped"; reason: string }>;
 	/** One request to a sample host through the proxy, as a visitor would make it (from this machine). */
 	probe: (host: string) => Promise<RouteProbe>;
+	/** The range networks get their subnets from; the runner's own (`RUNNER_NETWORK_POOL`) when not given. */
+	networkPool?: NetworkPool;
+	/** The host's routes; read from `/proc/net/route` when not given. */
+	routes?: string[];
 	/** The hosting in effect now. */
 	hosting: () => { enabled: boolean; domain: string | null; tls: string; listen: string; listenFrom: "env" | "machine" | "yard" | "default"; ownProxy: string };
 }
@@ -235,6 +240,18 @@ export async function runDoctor(env: DoctorEnv): Promise<DoctorRun> {
 		const d = diagnoseRoute(h.domain, await env.probe(host), reachCause ? { cause: reachCause, doctorHint: "Apply the doctor's proposal, then test the route again." } : null);
 		route = { ok: d.ok, cause: d.cause, host, message: d.message, fix: d.fix };
 		add("route", d.ok ? "ok" : "fail", "Wildcard route end to end", `${host}: ${d.message}`);
+	}
+
+	// Addresses for project networks: each takes a subnet of the pool (`net-pool.ts`). Only `network ls` and `inspect`.
+	const pool = env.networkPool ?? networkPool();
+	if (!docker.ok) add("network-pool", "skipped", "Addresses for app networks", `needs Docker: ${docker.reason}.`);
+	else if (pool === "docker") {
+		const { networks } = await usedSubnets((args) => env.docker.run(args));
+		add("network-pool", "warn", "Addresses for app networks", `RUNNER_NETWORK_POOL=docker: networks take Docker's default pools, about 31 per machine (${networks} networks now). Unset it to give each a /24 of 10.213.0.0/16.`);
+	} else {
+		const u = await poolUsage((args) => env.docker.run(args), pool, env.routes);
+		const share = u.used / u.size;
+		add("network-pool", share > 0.8 ? "warn" : "ok", "Addresses for app networks", `${u.used} of ${u.size} subnets of ${pool.cidr} in use (/${pool.prefix} each)${share > 0.8 ? ": stop apps of finished projects, or widen RUNNER_NETWORK_POOL" : ""}.`);
 	}
 
 	// Proposal: only when a better listen address or upstream was found.

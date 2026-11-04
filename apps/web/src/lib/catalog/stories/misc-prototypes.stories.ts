@@ -39,17 +39,6 @@ export default [
 		presets: { Both: {}, "Changed only": { logState: "changed only" }, "Untouched only": { logState: "untouched only" } },
 	}),
 	defineStory({
-		component: "PrototypeForm",
-		title: "PrototypeForm",
-		section,
-		note: "what a prototype starts from: what to mock, the page it starts from, and whether a phone size is wanted; from a selection it names the blocks it is made from",
-		render: MiscPrototypes,
-		surface: "canvas",
-		argTypes: { what: { control: "text" }, from: { control: "text" }, phone: { control: "boolean" }, withBlocks: { control: "boolean", label: "From blocks" } },
-		args: { kind: "PrototypeForm", what: "", from: "", phone: false, withBlocks: false },
-		presets: { Empty: {}, Filled: { what: "Selecting several assets and deleting them at once", from: "app.northport.dev/assets", phone: true, withBlocks: true } },
-	}),
-	defineStory({
 		component: "PrototypeHeader",
 		title: "PrototypeHeader",
 		section,

@@ -210,6 +210,7 @@ export class NextStepSystem {
 		const repo = target ? this.pr.worktrees.find((item) => item.slug === target) : undefined;
 		if (action === "continue") void this.continueWork();
 		else if (action === "criteria") this.deps.oncriteria();
+		else if (action === "accept") void this.act(() => containers.acceptCriteria(container.id), "Accepted as it is, merging is open");
 		else if (action === "finish") this.finishing = target ?? null;
 		else if (action === "resolve" && repo) void this.resolve(repo);
 		else if (action === "git") this.deps.ongit(target);
@@ -278,12 +279,11 @@ export class NextStepSystem {
 		void openSettings("general");
 	}
 
-	/** "Start a new project…": the Create spec dialog, from this project, with the blocks it linked from the workspace. */
+	/** "Start a new project…": Home's composer, with the blocks this project linked from the workspace. */
 	newProject(): void {
 		const canvas = this.deps.view()?.canvas ?? null;
 		const linked = canvas ? canvas.topLevel.filter((block) => contextual(block) && !!block.origin) : [];
 		this.session.createSpec(linked, this.container.slug);
-		if (this.session.specRequest) this.session.specRequest = { ...this.session.specRequest, linked: true };
 	}
 
 	// ── Signing in ──────────────────────────────────────────────────────

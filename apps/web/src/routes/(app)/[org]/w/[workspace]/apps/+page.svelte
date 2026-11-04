@@ -6,7 +6,7 @@
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { AppEnvList, AppRow, Banner, Button, Checkbox, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, DomainOptionRow, EmptyState, EnvEditor, EnvironmentRow, Icon, IconButton, LogView, Menu, MenuItem, Modal, Select, Spinner, PageHeader, TextField } from "@yard/shared/ui";
+	import { AppEnvList, AppRow, Banner, Button, Checkbox, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, DomainOptionRow, EmptyState, EnvEditor, EnvironmentRow, Icon, IconButton, LogView, Menu, MenuItem, Modal, Select, Spinner, PageHeader, TextField, WindowHeader } from "@yard/shared/ui";
 	import { AppsPage, appRunsFrom, appSummary } from "#lib/apps/apps-page.svelte.ts";
 	import ConfigDialog from "#lib/apps/ConfigDialog.svelte";
 	import { runnerSettingsUrl } from "#lib/runners/settings-param.ts";
@@ -413,16 +413,15 @@
 
 {#if envs.logsOf}
 	<Modal width={820} height={560} sheet label="Logs of {envs.logsOf.name} in {envs.logsOf.envName}" onclose={() => envs.closeLogs()}>
+		<WindowHeader icon="list" title="Logs of {envs.logsOf.name}" subtitle="{envs.logsOf.envName}: {envs.logsOf.repo}/{envs.logsOf.name}" onclose={() => envs.closeLogs()} />
 		<div class="flex min-h-0 flex-1 flex-col" data-dialog="environment-app-logs">
 			<LogView
 				class="min-h-0 flex-1"
-				title="{envs.logsOf.envName}: {envs.logsOf.repo}/{envs.logsOf.name}"
 				lines={envs.logLines}
 				loading={envs.logsLoading}
 				error={envs.logsError}
 				live={!!envLogsApp?.instance && envLogsApp.instance.state !== "stopped" && envLogsApp.instance.state !== "error"}
 				oncopy={() => void envs.copyLogs()}
-				onclose={() => envs.closeLogs()}
 			/>
 		</div>
 	</Modal>
@@ -431,6 +430,7 @@
 {#if envs.terminalOf}
 	{@const ref = envs.terminalOf}
 	<Modal width={820} height={560} sheet label="Terminal of {ref.name} in {ref.envName}" onclose={() => (envs.terminalOf = null)}>
+		<WindowHeader icon="terminal" title="Terminal of {ref.name}" subtitle="{ref.envName}: {ref.repo}/{ref.name}" onclose={() => (envs.terminalOf = null)} />
 		<div class="flex min-h-0 flex-1 flex-col" data-dialog="environment-app-terminal">
 			<Terminal workspaceId={workspace.id} container={null} terminalId={() => envs.terminalId(ref)} active />
 		</div>
@@ -458,16 +458,15 @@
 
 {#if apps.logsOf}
 	<Modal width={820} height={560} sheet label="Logs of {apps.logsOf.name}" onclose={() => apps.closeLogs()}>
+		<WindowHeader icon="list" title="Logs of {apps.logsOf.name}" subtitle="{apps.logsOf.repo}/{apps.logsOf.name}" onclose={() => apps.closeLogs()} />
 		<div class="flex min-h-0 flex-1 flex-col" data-dialog="app-logs">
 			<LogView
 				class="min-h-0 flex-1"
-				title="{apps.logsOf.repo}/{apps.logsOf.name}"
 				lines={apps.logLines}
 				loading={apps.logsLoading}
 				error={apps.logsError}
 				live={!!logsApp?.instance && logsApp.instance.state !== "stopped" && logsApp.instance.state !== "error"}
 				oncopy={() => void apps.copyLogs()}
-				onclose={() => apps.closeLogs()}
 			/>
 		</div>
 	</Modal>
@@ -476,6 +475,7 @@
 {#if apps.terminalOf}
 	{@const ref = apps.terminalOf}
 	<Modal width={820} height={560} sheet label="Terminal of {ref.name}" onclose={() => apps.closeTerminal()}>
+		<WindowHeader icon="terminal" title="Terminal of {ref.name}" subtitle="{ref.repo}/{ref.name}" onclose={() => apps.closeTerminal()} />
 		<div class="flex min-h-0 flex-1 flex-col" data-dialog="app-terminal">
 			<Terminal workspaceId={workspace.id} container={null} terminalId={() => apps.terminalId(ref)} active />
 		</div>

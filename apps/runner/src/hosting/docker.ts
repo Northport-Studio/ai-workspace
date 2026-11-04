@@ -12,6 +12,8 @@
  * the JSON shapes read below are the documented `docker inspect` and
  * `docker version --format '{{json .}}'` ones, read defensively.
  */
+import { type CreateNetworkOptions, createNetwork } from "../net-pool.ts";
+
 export interface DockerResult {
 	code: number;
 	stdout: string;
@@ -227,11 +229,15 @@ export async function imageExists(docker: Docker, image: string): Promise<boolea
 	return (await docker.run(["image", "inspect", "--format", "{{.Id}}", image], { timeoutMs: 15_000 })).code === 0;
 }
 
-/** Creates a bridge network unless it exists. */
-export async function ensureNetwork(docker: Docker, name: string, labels: Record<string, string> = {}): Promise<void> {
+/**
+ * Creates a bridge network unless it exists, with a subnet of the runner's pool (`net-pool.ts`). A network that
+ * exists is used as it is, whatever its subnet. No address left: `NetworkPoolExhausted`, after `onExhausted` had one
+ * chance to free some.
+ */
+export async function ensureNetwork(docker: Docker, name: string, labels: Record<string, string> = {}, options: CreateNetworkOptions = {}): Promise<void> {
 	if ((await docker.run(["network", "inspect", "--format", "{{.Id}}", name])).code === 0) return;
 	const extra = Object.entries(labels).flatMap(([k, v]) => ["--label", `${k}=${v}`]);
-	const r = await docker.run(["network", "create", "--driver", "bridge", "--label", "yard.hosting=1", ...extra, name]);
+	const r = await createNetwork((args) => docker.run(args), name, ["--driver", "bridge", "--label", "yard.hosting=1", ...extra], options);
 	// Another start may have created it in between.
 	if (r.code !== 0 && !/already exists/i.test(r.stderr)) throw new Error(`docker network create ${name}: ${r.stderr.trim()}`);
 }

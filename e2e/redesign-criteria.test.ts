@@ -3,7 +3,7 @@ import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { openCanvasDoc } from "../apps/web/scripts/canvas-doc.ts";
 import { addOnCanvas, type E2E, startE2E, until } from "./harness.ts";
-import { byId, journey, navSection, openCanvas, requestFromBoard, selectionOf, showProjects, toWorkspaceCanvas, TOP, WIDE } from "./helpers.ts";
+import { byId, journey, navSection, requestComposer, openCanvas, requestFromBoard, selectionOf, showProjects, toWorkspaceCanvas, TOP, WIDE } from "./helpers.ts";
 
 /**
  * The acceptance criteria of the context-first redesign that no other journey checks in a browser. Each test is
@@ -93,12 +93,12 @@ async function addSpec(page: Page, title: string): Promise<string> {
 	return id;
 }
 
-/** "Write spec" in the opened spec, confirmed: the project made from that block. */
+/** "Write spec" in the opened spec, sent from the work composer: the project made from that block. */
 async function writeSpec(page: Page, blockId: string): Promise<Ctr> {
 	await specPanel(page).getByRole("button", { name: "Write spec" }).click();
-	const dialog = page.locator("[data-dialog='create-spec'][data-spec-mode='block']");
-	await dialog.waitFor(T);
-	await dialog.getByRole("button", { name: "Write spec" }).click();
+	const composer = requestComposer(page);
+	await composer.locator("[data-composer-spec-first='on']").waitFor(T);
+	await composer.locator("[data-composer-submit]").click();
 	const made = await until("the project of the spec", containers, (list) => list.some((c) => c.specBlockId === blockId), 30_000);
 	return made.find((c) => c.specBlockId === blockId)!;
 }

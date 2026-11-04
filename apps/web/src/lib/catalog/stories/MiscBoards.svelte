@@ -62,10 +62,6 @@
 		{ id: "b", name: "competitor-board.png", thumb: SHOT },
 		{ id: "c", name: "walkthrough.mov", error: "Too large: 212 MB, 50 MB max" },
 	];
-	const TARGETS = [
-		{ id: "dev", label: "New project in Development" },
-		{ id: "mkt", label: "New project in Marketing" },
-	];
 	let text = $state("");
 	let pickedMode = $state<WorkMode>("work");
 	let spec = $state(true);
@@ -152,7 +148,6 @@
 			onmode={(m) => (pickedMode = m)}
 			specFirst={spec}
 			onspecfirst={(on) => (spec = on)}
-			target={{ value: "dev", options: TARGETS, onchange: (id) => (note = `target ${id}`) }}
 			{alwaysAsk}
 			onalwaysask={(items) => (alwaysAsk = items)}
 			{autonomy}

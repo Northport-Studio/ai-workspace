@@ -5,7 +5,7 @@ description: Get better results from Yard's agents and keep a canvas easy to wor
 section: How-to
 group: Examples and tips
 order: 2
-updated: 2026-11-02
+updated: 2026-11-04
 covers:
   - apps/web/src/lib/canvas/canvas.svelte.ts
   - apps/web/src/lib/container/**
@@ -43,7 +43,9 @@ Nothing goes with a message unless you select it. Pin the blocks you reach
 for every time (the product brief, conventions, the design system) to your
 sidebar: the work composer offers them as one **Pinned** chip, and you
 leave out the ones a message does not need. Keep pins few: a pin that is
-not always relevant is noise.
+not always relevant is noise. A pin whose doc or block was archived or
+deleted is neither counted nor offered: it waits, muted, in the Pinned
+section of the workspace overview until you unpin it.
 
 ## Frame by piece of work
 

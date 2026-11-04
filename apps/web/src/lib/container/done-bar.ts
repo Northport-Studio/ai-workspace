@@ -13,7 +13,7 @@ type ContainerRepoDto = components["schemas"]["ContainerRepo"];
 
 /** One thing the bar under a finished project's spec offers. */
 export interface DoneAction {
-	id: "continue" | "finish" | "git" | "push" | "resolve" | "prs" | "merge" | "merge-close" | "view-prs" | "take-files" | "close" | "queue" | "queued" | "dequeue" | "queue-retry" | "queue-pause" | "queue-resume" | "criteria";
+	id: "continue" | "finish" | "git" | "push" | "resolve" | "prs" | "merge" | "merge-close" | "view-prs" | "take-files" | "close" | "queue" | "queued" | "dequeue" | "queue-retry" | "queue-pause" | "queue-resume" | "criteria" | "accept";
 	label: string;
 	/** The step that comes next: drawn as the bar's main button. */
 	primary?: boolean;
@@ -138,6 +138,9 @@ function readyForReview(bar: DoneBar, criteria: ContainerStatusCriteria | null):
 	return { ...bar, text: `Every must-have is met; ${shouldWords}. They do not hold up merging; the pull request lists them. ${bar.text}` };
 }
 
+/** What holds the merge, and the two ways on from it: the agent works on them, or the project is accepted as it is. */
+const REVIEW_CRITERIA: DoneAction = { id: "criteria", label: "Review criteria", primary: true, more: [{ id: "continue", label: "Continue working" }, { id: "accept", label: "Accept as is" }] };
+
 /** The end of the road: nothing left to push or merge. Only here is "Close project" offered on the bar. */
 const END_KINDS = new Set<DoneBar["kind"]>(["no-repo", "no-commits", "merged"]);
 
@@ -152,7 +155,7 @@ function criteriaFirst(bar: DoneBar, openCriteria: number, criteria: ContainerSt
 		kind: "criteria-open",
 		head: criteriaLabel(criteria),
 		text: `${count.charAt(0).toUpperCase()}${count.slice(1)} in the spec. Continue working on ${openCriteria === 1 ? "it" : "them"}, or accept the project as it is, before closing it. ${bar.kind === "merged" ? "The branches are merged." : bar.text}`,
-		actions: [{ id: "criteria", label: "Review criteria", primary: true }, ...bar.actions.filter((action) => action.id !== "close")],
+		actions: [{ ...REVIEW_CRITERIA }, ...bar.actions.filter((action) => action.id !== "close")],
 	};
 }
 
@@ -271,7 +274,7 @@ function ladder(container: ContainerDto, openCriteria: number, criteria: Contain
 			head: ranked ? "Must-haves open" : "Criteria open",
 			text: `${prNames(open)} can be merged, but ${count} in the spec. Continue working on ${openCriteria === 1 ? "it" : "them"}, or accept the project as it is, before merging.`,
 			actions: [
-				{ id: "criteria", label: "Review criteria", primary: true },
+				{ ...REVIEW_CRITERIA },
 				{ id: "push", label: "Push branch", reason: ON_GITHUB },
 				{ id: "merge-close", label: "Merge PRs and finish", reason: `Merge PRs: ${count}: continue working or accept ${openCriteria === 1 ? "it" : "them"} first.` },
 			],

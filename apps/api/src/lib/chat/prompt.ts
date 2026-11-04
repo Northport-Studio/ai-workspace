@@ -1056,7 +1056,7 @@ function containerLayout(input: PromptInput): string {
 	const readonly = input.repos.filter((r) => r.mode === "readonly");
 	const lines = [
 		...worktrees.map((r) => `- ${r.slug}/ — a worktree of ${r.fullName} on branch \`${r.branch}\`. Your code changes go here.${linkAt(r)}`),
-		...readonly.map((r) => `- ${r.slug}/ — ${r.fullName}, checked out for reading only. Do not change it.${r.readOnly ? READ_ONLY : ""}${linkAt(r)}`),
+		...readonly.map((r) => `- ${r.slug}/ — ${r.fullName}, checked out for reading only${r.branch ? ` at branch \`${r.branch}\`` : ""}. Do not change it.${r.readOnly ? READ_ONLY : ""}${linkAt(r)}`),
 	];
 	return `# Where you are
 
