@@ -190,7 +190,7 @@ link to open each:
 A start that fails with `docker_network_pool_exhausted` means Docker on the
 runner has no address range left for the project's network. The runner first
 removes networks no app uses and then falls back to a range of its own
-(`RUNNER_NETWORK_POOL`, see [Connect a runner](/docs/install/runner)), so this
+(`RUNNER_NETWORK_POOL`, see [Connect a runner](../install/runner.md)), so this
 only happens when that range is full too or turned off. Set
 `RUNNER_NETWORK_POOL` to a free private range, or add `default-address-pools`
 to Docker's `daemon.json` on the runner's machine, then start the app again.
