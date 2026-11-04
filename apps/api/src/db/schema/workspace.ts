@@ -88,6 +88,8 @@ export const workspace = pgTable(
 		archivedAt: ts("archived_at"),
 		/** When its canvas context pins were moved into the sidebar Pinned lists of its people (`lib/pins-migration.ts`); null: not yet. */
 		canvasPinsMovedAt: ts("canvas_pins_moved_at"),
+		/** When pins naming its merged board tabs were pointed at its own document (`repairPins` in `lib/docs-merge.ts`); null: not yet. */
+		pinsRepointedAt: ts("pins_repointed_at"),
 		/** "Hide this guide" on the Quick start page; null shows it until every step is done. */
 		quickStartHiddenAt: ts("quick_start_hidden_at"),
 		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),

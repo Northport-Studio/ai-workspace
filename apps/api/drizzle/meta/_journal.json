@@ -806,6 +806,13 @@
       "when": 1793732147162,
       "tag": "0114_long_amphibian",
       "breakpoints": true
+    },
+    {
+      "idx": 115,
+      "version": "7",
+      "when": 1793756558039,
+      "tag": "0115_illegal_moira_mactaggert",
+      "breakpoints": true
     }
   ]
 }
