@@ -537,6 +537,8 @@ export interface ChatSessionSeen {
 	agentId: string | null;
 	sessionId: string | null;
 	seq: number;
+	/** The plan's phase (`.yard/progress.md`'s `current_phase`) the session started in: a new phase starts a new session. */
+	phase?: number | null;
 }
 
 /** A `chat.background` entry: the process as the chat shows it, and the kind of turn (and person) that left it. */

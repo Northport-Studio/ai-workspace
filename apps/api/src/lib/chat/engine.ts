@@ -192,6 +192,8 @@ const LOST_CONNECTION = "The runner lost its connection";
 const RESUME_MESSAGE = "Your previous turn was cut off before it finished (the runner lost its connection, or the workspace moved to another runner). Carry on where you left off: check git status in the worktrees and your todo list, finish what is left, and do not redo finished work.";
 
 interface LiveTurn {
+	/** The plan's phase when the turn started (`ProjectProgress.currentPhase`), kept with the CLI session it runs in. */
+	phase?: number | null;
 	/** A process in this turn's box was killed for memory while it ran (`box.oom`). */
 	boxOom?: boolean;
 	/** The box's container ended under this turn without the runner stopping it (`box.exited`). */
@@ -426,9 +428,12 @@ export function chatNotice(row: Pick<ChatRow, "id" | "containerId" | "blockId">,
  * it runs on the provider and account that session belongs to. A runner too old to keep them gets neither: every turn
  * is a fresh session there, as before (the prompt carries the conversation either way).
  */
-export function cliSessionParams(row: Pick<ChatRow, "id" | "cliSession"> & { cliSessions?: ChatRow["cliSessions"] }, agent: Pick<ResolvedAgent, "provider" | "accountId" | "agentId">, runnerVersion: string | null): { chatId?: string; resume?: string } {
+export function cliSessionParams(row: Pick<ChatRow, "id" | "cliSession"> & { cliSessions?: ChatRow["cliSessions"] }, agent: Pick<ResolvedAgent, "provider" | "accountId" | "agentId">, runnerVersion: string | null, phase: number | null = null): { chatId?: string; resume?: string } {
 	if (!runnerVersion || compareVersions(runnerVersion, MIN_CLI_SESSION_VERSION) < 0) return {};
 	const seen = row.cliSessions?.[agentKey(agent)];
+	// A new phase of the plan starts a fresh session: every turn re-reads the whole session, and the work so far is in
+	// `.yard/progress.md` and the chat the prompt carries, not in the earlier phase's reads and command output.
+	if (seen && phase != null && seen.phase != null && seen.phase !== phase) return { chatId: row.id };
 	if (seen) return { chatId: row.id, ...(seen.sessionId ? { resume: seen.sessionId } : {}) };
 	// Another agent's session is its own. A chat from before sessions were kept per agent has just the one.
 	if (row.cliSessions && Object.keys(row.cliSessions).length) return { chatId: row.id };
@@ -1586,7 +1591,7 @@ export class ChatEngine {
 				loadPolicy: limit ? loadPolicyOf(limit) : undefined,
 				mode: "chat",
 				keepBackground: await this.keepBackground(row),
-				...cliSessionParams(row, turn.agent, version),
+				...cliSessionParams(row, turn.agent, version, (turn.phase = ctr?.progress?.currentPhase ?? null)),
 				terminalId: ptyId,
 				cols: size.cols,
 				rows: size.rows,
@@ -2382,7 +2387,7 @@ export class ChatEngine {
 			// `git fetch` in the turn: read-only on the mounted repositories, never the sender's own token (a turn can be
 			// steered by what it reads; pushing goes through Yard). In the process's environment only.
 			const github = await this.deps.repos.turnGithub(ws.orgId, ws.id).catch(() => undefined);
-			const params: AgentTurnParams = { github, workspaceId: ws.id, container: ctr?.slug, turnId: turn.turnId, provider: turn.agent.provider, model: turn.agent.model ?? undefined, effort: turn.agent.effort ?? undefined, prompt, ...(await agents.turnSecrets(turn.agent, sender.id, ws.orgId, ws.runnerId ?? "")), author, member: sender.id, boxSession: this.deps.boxSessions.issue({ userId: turn.userId, workspaceId: ws.id, container: ctr?.slug ?? null, kind: "turn", ref: turn.turnId, ttlMs: BOX_SESSION_TTL.turn }), concurrency: limit?.agentConcurrency ?? undefined, loadPolicy: limit ? loadPolicyOf(limit) : undefined, mode: item.mode, supersedes: item.resumesTurnId ?? undefined, keepBackground: await this.keepBackground(row), ...(turn.agent.discoverModels ? { discoverModels: true } : {}), ...cliSessionParams(row, turn.agent, links.version(ws.runnerId)) };
+			const params: AgentTurnParams = { github, workspaceId: ws.id, container: ctr?.slug, turnId: turn.turnId, provider: turn.agent.provider, model: turn.agent.model ?? undefined, effort: turn.agent.effort ?? undefined, prompt, ...(await agents.turnSecrets(turn.agent, sender.id, ws.orgId, ws.runnerId ?? "")), author, member: sender.id, boxSession: this.deps.boxSessions.issue({ userId: turn.userId, workspaceId: ws.id, container: ctr?.slug ?? null, kind: "turn", ref: turn.turnId, ttlMs: BOX_SESSION_TTL.turn }), concurrency: limit?.agentConcurrency ?? undefined, loadPolicy: limit ? loadPolicyOf(limit) : undefined, mode: item.mode, supersedes: item.resumesTurnId ?? undefined, keepBackground: await this.keepBackground(row), ...(turn.agent.discoverModels ? { discoverModels: true } : {}), ...cliSessionParams(row, turn.agent, links.version(ws.runnerId), (turn.phase = ctr?.progress?.currentPhase ?? null)) };
 			Object.assign(turn, { runnerId: ws.runnerId, runnerVersion: links.version(ws.runnerId), params });
 			const stream = await links.openStream(ws.runnerId, "agent.turn", params, { timeoutMs: 60_000 });
 			turn.stream = stream;
@@ -2429,7 +2434,7 @@ export class ChatEngine {
 		const fresh = await this.byId(turn.chat.id);
 		if (!fresh) return;
 		const key = agentKey(agent);
-		const entry: ChatSessionSeen = { provider: agent.provider, accountId: agent.accountId ?? null, agentId: agent.agentId ?? null, sessionId: fresh.cliSessions?.[key]?.sessionId ?? (fresh.cliSession?.provider === agent.provider && fresh.cliSession?.accountId === (agent.accountId ?? null) ? fresh.cliSession.sessionId : null), seq: fresh.nextSeq - 1 };
+		const entry: ChatSessionSeen = { provider: agent.provider, accountId: agent.accountId ?? null, agentId: agent.agentId ?? null, sessionId: fresh.cliSessions?.[key]?.sessionId ?? (fresh.cliSession?.provider === agent.provider && fresh.cliSession?.accountId === (agent.accountId ?? null) ? fresh.cliSession.sessionId : null), seq: fresh.nextSeq - 1, phase: fresh.cliSessions?.[key]?.phase ?? null };
 		const next = { ...fresh.cliSessions, [key]: entry };
 		turn.chat.cliSessions = next;
 		await this.deps.db.update(chat).set({ cliSessions: next }).where(eq(chat.id, turn.chat.id));
@@ -2726,9 +2731,9 @@ export class ChatEngine {
 		const kept = turn.chat.cliSession;
 		const key = agentKey(turn.agent);
 		const had = turn.chat.cliSessions?.[key];
-		if (kept && kept.provider === next.provider && kept.accountId === next.accountId && kept.sessionId === next.sessionId && had?.sessionId === sessionId) return;
+		if (kept && kept.provider === next.provider && kept.accountId === next.accountId && kept.sessionId === next.sessionId && had?.sessionId === sessionId && had.phase !== undefined) return;
 		turn.chat.cliSession = next;
-		const cliSessions = { ...(await this.byId(turn.chat.id))?.cliSessions, [key]: { provider: next.provider, accountId: next.accountId, agentId: turn.agent.agentId ?? null, sessionId, seq: had?.seq ?? 0 } };
+		const cliSessions = { ...(await this.byId(turn.chat.id))?.cliSessions, [key]: { provider: next.provider, accountId: next.accountId, agentId: turn.agent.agentId ?? null, sessionId, seq: had?.seq ?? 0, phase: had?.sessionId === sessionId ? (had.phase ?? turn.phase ?? null) : (turn.phase ?? null) } };
 		turn.chat.cliSessions = cliSessions;
 		await this.deps.db.update(chat).set({ cliSession: next, cliSessions }).where(eq(chat.id, turn.chat.id)).catch((err) => console.error(JSON.stringify({ tag: "chat_cli_session_failed", chatId: turn.chat.id, error: String(err) })));
 	}

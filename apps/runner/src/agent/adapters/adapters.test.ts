@@ -212,6 +212,20 @@ describe("agent adapters", () => {
 		expect(ADAPTERS.codex.argv(request).slice(0, 4)).toEqual(["codex", "exec", "resume", "abc"]);
 	});
 
+	test("Claude compacts its context at 200k unless the runner sets its own window", () => {
+		const request = { credsDir: "/run/yard/creds/t1", toolsDir: "/opt/yard" };
+		const before = process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW;
+		try {
+			delete process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW;
+			expect(ADAPTERS.claude.env(request).CLAUDE_CODE_AUTO_COMPACT_WINDOW).toBe("200000");
+			process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW = "400000";
+			expect(ADAPTERS.claude.env(request).CLAUDE_CODE_AUTO_COMPACT_WINDOW).toBe("400000");
+		} finally {
+			if (before === undefined) delete process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW;
+			else process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW = before;
+		}
+	});
+
 	test("an API key reaches each CLI through the variable it reads, and only when there is one", () => {
 		const request = { credsDir: "/run/yard/creds/t1", toolsDir: "/opt/yard", apiKey: "sk-test-key" };
 		expect(ADAPTERS.claude.env(request).ANTHROPIC_API_KEY).toBe("sk-test-key");
