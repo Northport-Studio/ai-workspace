@@ -3,6 +3,7 @@
 		Avatar,
 		AvatarStack,
 		Button,
+		ConfirmDialog,
 		Checkbox,
 		DialogHeader,
 		Icon,
@@ -58,14 +59,5 @@
 	</Modal>
 {/each}
 {#if modal}
-	<Modal label="Example dialog" width={460} onclose={() => (modal = false)}>
-		<div class="flex flex-col gap-2 p-5">
-			<span class="text-h3 font-semibold">Delete project "Billing banner copy"?</span>
-			<span class="text-body text-fg">Its worktrees and project shell are removed. Linked blocks stay on the workspace canvas.</span>
-		</div>
-		<div class="flex justify-end gap-2 border-t border-line px-5 py-3">
-			<Button variant="ghost" onclick={() => (modal = false)}>Cancel</Button>
-			<Button variant="danger" onclick={() => (modal = false)}>Delete project</Button>
-		</div>
-	</Modal>
+	<ConfirmDialog title={'Delete project "Billing banner copy"?'} body="Its worktrees and project shell are removed. Linked blocks stay on the workspace canvas." confirmLabel="Delete project" tone="danger" onconfirm={() => (modal = false)} oncancel={() => (modal = false)} />
 {/if}

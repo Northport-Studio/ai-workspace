@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from "svelte";
 	import { cx } from "../cx.ts";
+	import { trapTab } from "../dialog-stack.ts";
 	import Modal from "../Modal.svelte";
 	import WindowHeader from "../controls/WindowHeader.svelte";
 
@@ -21,6 +22,8 @@
 		[data: `data-${string}`]: string | undefined;
 	}
 
+	/** The full variant is the whole view on a narrow screen: Tab stays inside it, as in every full-screen view. */
+	let shell = $state<HTMLDivElement>();
 	let { kind, title, oncollapse, variant = "overlay", tools, children, ...data }: Props = $props();
 </script>
 
@@ -32,6 +35,8 @@
 		aria-label={variant === "full" ? `${kind}: ${title}` : undefined}
 		data-nodrag="1"
 		data-expand-variant={variant}
+		bind:this={shell}
+		onkeydown={(event) => variant === "full" && shell && trapTab(event, shell)}
 		class={cx(
 			"flex min-h-0 min-w-0 flex-col overflow-hidden bg-surface",
 			variant === "overlay" ? "h-full w-full" : "absolute inset-0 z-40",
