@@ -4,6 +4,7 @@
 	import { Banner, Button, Select, SettingsSection, Spinner, Status, Tag, EmptyState } from "@yard/shared/ui";
 	import { openConnectRepos } from "#lib/repos/connect.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+	import { repoChoice } from "#lib/code/repo-choice.ts";
 	import { WorkspaceRepositories } from "./repositories.svelte.ts";
 
 	interface Props {
@@ -35,11 +36,16 @@
 	{:else}
 		<ul class="m-0 flex list-none flex-col p-0" data-repositories>
 			{#each list.repos as entry (entry.repo.id)}
-				<li class="flex min-h-11 items-center gap-3 border-b border-line py-2 last:border-b-0" data-repository={entry.repo.fullName}>
-					<span class="min-w-0 flex-1 truncate font-mono text-small text-fg">{entry.repo.fullName}</span>
-					<Tag>{entry.branch || entry.repo.defaultBranch}</Tag>
-					{#if entry.status === "error"}<Status variant="plain" label="Could not be cloned" tone="danger" title={entry.error ?? undefined} />
-					{:else if entry.status !== "ready"}<Status variant="plain" label="Cloning" tone="info" />{/if}
+				{@const choice = repoChoice(entry)}
+				<li class="flex min-h-11 flex-col justify-center gap-1 border-b border-line py-2 last:border-b-0" data-repository={entry.repo.fullName}>
+					<div class="flex min-w-0 items-center gap-3">
+						<span class="min-w-0 flex-1 truncate font-mono text-small text-fg">{entry.repo.fullName}</span>
+						<Tag>{entry.branch || entry.repo.defaultBranch}</Tag>
+						{#if choice.note && choice.tone}<Status variant="plain" label={choice.note} tone={choice.tone} title={choice.reason ?? undefined} />{/if}
+					</div>
+					{#if choice.reason && choice.tone !== "info"}
+						<p class="m-0 text-small break-words text-fg-muted" data-repository-reason>{choice.reason}</p>
+					{/if}
 				</li>
 			{/each}
 		</ul>

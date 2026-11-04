@@ -65053,6 +65053,11 @@ export interface components {
             /** @enum {string} */
             state: "cloning" | "fetching" | "ready" | "error" | "offline";
             error: string | null;
+            progress?: {
+                /** @enum {string} */
+                phase: "receiving" | "resolving" | "checkout" | "lfs";
+                percent: number;
+            } | null;
             errorAt: string | null;
             checkedAt: string | null;
             head: string | null;

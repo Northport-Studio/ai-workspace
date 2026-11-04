@@ -1,6 +1,6 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { App } from "../app.ts";
-import { workspace } from "../db/schema/index.ts";
+import { repo, workspace, workspaceRepo } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 
 /**
@@ -21,5 +21,17 @@ export function registerTestSupportRoutes(v1: App, deps: AppDeps): void {
 		const [row] = await deps.db.update(workspace).set({ status, error: c.req.query("error") ?? null, updatedAt: new Date(Date.now() - ago) }).where(eq(workspace.id, id)).returning();
 		if (row) deps.workspaces.announce(row);
 		return c.json({ ok: !!row });
+	});
+	// Puts a mounted repository in a clone state: `cloning` (with `percent`, as a running clone), `error` or `ready`.
+	v1.post("/test/workspaces/repo-state", async (c) => {
+		const id = c.req.query("workspace") ?? "";
+		const slug = c.req.query("repo") ?? "";
+		const status = (["cloning", "ready", "error"] as const).find((s) => s === c.req.query("status")) ?? "ready";
+		const [r] = await deps.db.select({ id: repo.id }).from(repo).innerJoin(workspaceRepo, eq(workspaceRepo.repoId, repo.id)).where(and(eq(workspaceRepo.workspaceId, id), eq(repo.slug, slug)));
+		if (!r) return c.json({ ok: false });
+		await deps.db.update(workspaceRepo).set({ status, error: c.req.query("error") || null, syncingAt: status === "cloning" ? new Date() : null }).where(and(eq(workspaceRepo.workspaceId, id), eq(workspaceRepo.repoId, r.id)));
+		if (status === "cloning" && c.req.query("percent")) deps.repos.noteProgress(id, slug, { phase: "receiving", percent: Number(c.req.query("percent")) });
+		deps.broker.publish(`ws:${id}`, "git.changed", { workspaceId: id, container: null, repo: slug });
+		return c.json({ ok: true });
 	});
 }

@@ -17,6 +17,7 @@
 	import { libraryDocsProps } from "#lib/library/nav-props.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import ContextBlocksPane from "./ContextBlocksPane.svelte";
+	import { repoChoice } from "#lib/code/repo-choice.ts";
 	import { CATEGORIES, choiceKey, ContextChoice, countsOf, filterItems, withChosen, type CatalogCategory, type CatalogItem } from "./context-dialog.svelte.ts";
 	import { goalDocIds } from "./goal-docs.ts";
 	import { investigationOf } from "./investigations.ts";
@@ -109,7 +110,11 @@
 			if (item) items.push({ category: "research", ref: { kind: "research", id: item.sheetId, label: item.title || "Research project" } });
 		}
 		for (const container of session.containers) items.push({ category: "projects", ref: { kind: "project", id: container.id, label: container.title || container.slug }, kind: container.agentState === "running" ? "Running" : undefined });
-		for (const mounted of sources.repos) items.push({ category: "repositories", ref: { kind: "repo", id: mounted.repo.id, repoId: mounted.repo.id, label: mounted.repo.fullName.split("/").pop() ?? mounted.repo.fullName }, where: mounted.repo.fullName });
+		// Its clone state, where it is not ready: "Cloning 45%", "Could not be cloned" (a project leaves a failed one out).
+		for (const mounted of sources.repos) {
+			const choice = repoChoice(mounted);
+			items.push({ category: "repositories", ref: { kind: "repo", id: mounted.repo.id, repoId: mounted.repo.id, label: mounted.repo.fullName.split("/").pop() ?? mounted.repo.fullName }, where: choice.tone === "danger" ? `${mounted.repo.fullName}: ${choice.reason}` : mounted.repo.fullName, kind: choice.note ?? undefined });
+		}
 		for (const entry of session.blockIndex.contextual) items.push({ category: "blocks", ref: { kind: "block", id: entry.block.id, label: entry.title, sheetId: entry.sheet.id, blockType: entry.block.type }, where: entry.tab, kind: entry.block.type });
 		for (const path of files.paths) items.push({ category: "files", ref: { kind: "file", id: path, path, label: path.split("/").pop() ?? path }, where: path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : undefined });
 		return withChosen(items, choice.chosen);

@@ -12452,6 +12452,32 @@
 							"null"
 						]
 					},
+					"progress": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"phase": {
+								"type": "string",
+								"enum": [
+									"receiving",
+									"resolving",
+									"checkout",
+									"lfs"
+								]
+							},
+							"percent": {
+								"type": "integer",
+								"minimum": 0,
+								"maximum": 100
+							}
+						},
+						"required": [
+							"phase",
+							"percent"
+						]
+					},
 					"errorAt": {
 						"type": [
 							"string",

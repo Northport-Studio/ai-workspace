@@ -504,13 +504,14 @@ export class Containers {
 		// needs no agent yet: whoever starts it is asked then.
 		if (start) await agents.resolve(creator.id, body, await agents.defaultsFor(ws));
 
-		const mounted = await db.select({ repo, status: workspaceRepo.status, branch: workspaceRepo.branch, readOnly: workspaceRepo.readOnly }).from(workspaceRepo).innerJoin(repo, eq(repo.id, workspaceRepo.repoId)).where(eq(workspaceRepo.workspaceId, ws.id));
+		const mounted = await db.select({ repo, status: workspaceRepo.status, error: workspaceRepo.error, branch: workspaceRepo.branch, readOnly: workspaceRepo.readOnly }).from(workspaceRepo).innerJoin(repo, eq(repo.id, workspaceRepo.repoId)).where(eq(workspaceRepo.workspaceId, ws.id));
 		type Chosen = { repoId: string; mode: "worktree" | "readonly"; row: (typeof mounted)[number]["repo"]; from: string; pull?: Awaited<ReturnType<typeof getPull>>; branch?: string };
 		const chosen: Chosen[] = [];
 		for (const r of body.repos) {
 			const found = mounted.find((m) => m.repo.id === r.repoId);
 			if (!found) throw new RequestError(404, "repo_not_found", "That repository is not mounted in this workspace.");
-			if (found.status !== "ready") throw new RequestError(409, "repo_not_ready", `${found.repo.fullName} is still being cloned.`);
+			if (found.status === "error") throw new RequestError(409, "repo_not_ready", `${found.repo.fullName} could not be cloned${found.error ? `: ${found.error}` : ""}. Fetch it again in Settings → Repositories.`);
+			if (found.status !== "ready") throw new RequestError(409, "repo_not_ready", `${found.repo.fullName} is still being cloned. It can be chosen once the clone has finished (Settings → Repositories shows how far it is).`);
 			// A project starts from the branch the workspace reads the repository at (or the one asked for), and its pull
 			// request goes back to it. One made from a pull request works on that pull request's own branch.
 			// A read-only repository is only ever checked out for reading.

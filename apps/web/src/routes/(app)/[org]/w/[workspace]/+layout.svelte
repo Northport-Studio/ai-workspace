@@ -48,6 +48,7 @@
 	import WorkspaceFooter from "#lib/workspace/WorkspaceFooter.svelte";
 	import TerminalPanel from "#lib/terminal/TerminalPanel.svelte";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
+	import { repoChoice } from "#lib/code/repo-choice.ts";
 	import DragLayer from "#lib/workspace/DragLayer.svelte";
 	import { provideDrag } from "#lib/workspace/drag-context.ts";
 	import { DragSystem } from "#lib/workspace/drag.svelte.ts";
@@ -152,6 +153,10 @@
 			: null,
 	);
 	let confirmReset = $state(false);
+	// Repositories whose clone runs: a strip says so (with how far it is) until they are ready.
+	const repoSources = $derived(workspace && !settingUp ? sourcesOf(workspace.id) : null);
+	$effect(() => repoSources?.use());
+	const cloning = $derived((repoSources?.repos ?? []).filter((mounted) => repoChoice(mounted).tone === "info" && mounted.state !== "offline"));
 	const viewBase = $derived(`/${orgSlug}/w/${slug}`);
 	const containerSlug = $derived(page.params.container);
 	// The place on screen. The Monitors view and everything under it (a flow's editor, a run, an insight board) is one place.
@@ -614,6 +619,15 @@
 					{/if}
 					{#if readOnly}
 						<OverSeatsStrip headline={readOnly.headline} detail={readOnly.detail} planHref="/account/license" actionLabel="Get a license" />
+					{/if}
+					{#if cloning.length && !offline}
+						<button type="button" class="flex min-h-9 w-full cursor-pointer items-center gap-2 border-0 border-b border-line bg-surface px-4 py-1 text-left text-small text-fg-muted hover:bg-surface-hover" data-cloning-strip onclick={() => void openSettings("repositories")}>
+							<Spinner size={12} />
+							<span class="min-w-0 truncate">
+								{#each cloning as mounted, i (mounted.repo.id)}{i ? " · " : ""}<span class="font-mono text-fg">{mounted.repo.fullName}</span> {repoChoice(mounted).note}{/each}
+							</span>
+							<span class="ml-auto flex-none">Projects can use {cloning.length === 1 ? "it" : "them"} once cloned</span>
+						</button>
 					{/if}
 					{#if offline}
 						<div data-offline-banner><OfflineBanner runnerName={workspace.runner?.name ?? "of this workspace"} storage={workspace.storageConnected} /></div>

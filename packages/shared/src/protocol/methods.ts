@@ -490,7 +490,8 @@ export const runnerMethods = {
 	),
 	"repo.ensure": defineMethod(
 		z.object({ workspaceId: z.string(), slug: z.string(), url: z.string(), auth: GitAuth.optional(), /** Stay on this branch instead of the remote's default. */ branch: z.string().optional() }),
-		z.object({ defaultBranch: z.string(), head: z.string().nullable() }),
+		/** `warning`: the clone is usable but incomplete, e.g. its Git LFS files were not downloaded. Since 0.51.0. */
+		z.object({ defaultBranch: z.string(), head: z.string().nullable(), warning: z.string().max(400).nullable().optional() }),
 	),
 	/** Remote branches of a primary clone, and the one it is checked out at. */
 	"repo.branches": defineMethod(
@@ -1021,6 +1022,8 @@ export const runnerEvents = {
 	"runner.load": z.object({ state: LoadState, cpuPercent: z.number().nullable(), memPercent: z.number().nullable(), running: z.number().int(), queued: z.number().int() }),
 	"fs.changed": z.object({ workspaceId: z.string(), container: z.string().nullable(), paths: z.array(z.string()) }),
 	"git.changed": z.object({ workspaceId: z.string(), container: z.string().nullable(), repo: z.string().nullable() }),
+	/** How far a primary clone is (`repo.ensure`): git's phase and percent, at most every two seconds. Since 0.51.0. */
+	"repo.progress": z.object({ workspaceId: z.string(), repo: z.string(), phase: z.enum(["receiving", "resolving", "checkout", "lfs"]), percent: z.number().int().min(0).max(100) }),
 	"canvas.dirty": z.object({ workspaceId: z.string(), container: z.string().nullable(), sheet: z.string().nullable().default(null), changes: z.array(z.string()), blocks: z.number().int() }),
 	/** A document changed on the runner (a file was edited on disk). Base64 Yjs update. */
 	"doc.update": z.object({ workspaceId: z.string(), container: z.string().nullable(), sheet: z.string().nullable().default(null), update: z.string() }),

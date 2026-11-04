@@ -38,7 +38,7 @@ import { safeMkdir, safeRead, safeReadText, safeWrite, safeWriteStream } from ".
 import { ARCHIVED_DIR, archivedSheetPath, isValidRepoSlug, repoDir, resolveRoot, sheetPath, USER_HOME_DIR, WORKSPACE_EXCLUDE } from "./fs/layout.ts";
 import { ensureDir, listDir, listFiles, movePath, transferPath, type Owner, readFile, removePath, statPath, writeFile } from "./fs/ops.ts";
 import { isRepoPath } from "./git/blobs.ts";
-import { assertBranch, GitOps, YARD_AUTHOR } from "./git/ops.ts";
+import { assertBranch, type CloneProgress, GitOps, YARD_AUTHOR } from "./git/ops.ts";
 import { Git } from "./git/run.ts";
 import { gitToolingEnv } from "./git/tooling-env.ts";
 import { loadDevice } from "./device.ts";
@@ -1266,7 +1266,8 @@ export class Runner {
 			// https for real hosts; file:// only exists so tests can clone local fixtures.
 			if (url.protocol !== "https:" && !(url.protocol === "file:" && this.config.driver === "process")) throw new RpcError("invalid_url", "repository urls must use https");
 			const spec = await this.boxes.ensure(this.boxes.spec(account, null));
-			const result = await this.gitOps.ensurePrimary(spec, repoDir(account, p.slug), p.url, { auth: p.auth, branch: p.branch });
+			const onProgress = (progress: CloneProgress) => this.api.emit("repo.progress", { workspaceId: p.workspaceId, repo: p.slug, ...progress });
+			const result = await this.gitOps.ensurePrimary(spec, repoDir(account, p.slug), p.url, { auth: p.auth, branch: p.branch, onProgress });
 			this.api.emit("git.changed", { workspaceId: p.workspaceId, container: null, repo: p.slug });
 			return result;
 		});

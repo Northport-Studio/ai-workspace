@@ -182,11 +182,32 @@ export const boxCliEnv = (driver: Pick<BoxDriver, "runPath" | "memberDir">, spec
 export const withSharedUmask = (argv: string[]): string[] => ["sh", "-c", 'umask 002; exec "$@"', "sh", ...argv];
 
 /** Runs a command to completion and collects its output (capped). */
-export async function runInBox(driver: BoxDriver, spec: BoxSpec, argv: string[], options: ExecOptions & { maxBytes?: number; timeoutMs?: number } = {}): Promise<RunResult> {
+export async function runInBox(driver: BoxDriver, spec: BoxSpec, argv: string[], options: ExecOptions & { maxBytes?: number; timeoutMs?: number; onStderr?: (text: string) => void } = {}): Promise<RunResult> {
 	const cap = options.maxBytes ?? 8 * 1024 * 1024;
 	const handle = driver.exec(spec, argv, options);
 	const timer = options.timeoutMs ? setTimeout(() => handle.kill(), options.timeoutMs) : null;
-	const [out, err, code] = await Promise.all([drain(handle.stdout, cap), drain(handle.stderr, cap), handle.exited]);
+	// `onStderr` sees stderr as it comes (git's progress lines), while it is collected as usual.
+	let stderr = handle.stderr;
+	let watching: Promise<void> = Promise.resolve();
+	if (options.onStderr) {
+		const [kept, watched] = handle.stderr.tee();
+		stderr = kept;
+		const listener = options.onStderr;
+		watching = (async () => {
+			const decoder = new TextDecoder();
+			const reader = watched.getReader();
+			for (;;) {
+				const { done, value } = await reader.read();
+				if (done) break;
+				try {
+					listener(decoder.decode(value, { stream: true }));
+				} catch {
+					// A listener's failure never fails the command.
+				}
+			}
+		})().catch(() => {});
+	}
+	const [out, err, code] = await Promise.all([drain(handle.stdout, cap), drain(stderr, cap), handle.exited, watching]);
 	if (timer) clearTimeout(timer);
 	return { code, stdout: out.text, stderr: err.text, truncated: out.truncated || err.truncated };
 }

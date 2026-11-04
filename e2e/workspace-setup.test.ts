@@ -80,4 +80,43 @@ describe("workspace setup screen", () => {
 		}),
 		60_000,
 	);
+
+	test(
+		"a repository that is still cloning, or failed to clone: the frame, the repository menu and Settings say so",
+		journey("clone-state", () => [alex], async () => {
+			const repoState = (status: "cloning" | "ready" | "error", extra = "") => e2e.api("alex", `/v1/test/workspaces/repo-state?workspace=${workspaceId}&repo=atlas&status=${status}${extra}`, { method: "POST" });
+			await repoState("cloning", "&percent=45");
+			await alex.goto(e2e.baseUrl + e2e.path("/:org/w/:workspace"), { waitUntil: "domcontentloaded" });
+			const strip = alex.locator("[data-cloning-strip]");
+			await strip.waitFor(T);
+			expect(await strip.innerText()).toContain("Cloning 45%");
+			await keepShot(alex, "workspace-cloning-strip");
+
+			// The new project's repository menu: the cloning one is there, says how far it is, and cannot be picked.
+			// The board's request bar shows with a block selected.
+			await alex.locator("[data-note-head]").first().click();
+			const request = alex.locator("[data-board-request]");
+			await request.waitFor(T);
+			await request.locator("[data-composer-attach]").click();
+			await alex.locator("[data-attach-from='repo']").click();
+			const state = alex.locator("[data-work-repo-state]").first();
+			await state.waitFor(T);
+			expect(await state.innerText()).toBe("Cloning 45%");
+			expect(await alex.getByRole("menuitem").filter({ has: state }).isDisabled()).toBe(true);
+			await keepShot(alex, "workspace-repo-menu-cloning");
+			await alex.keyboard.press("Escape");
+
+			// Failed: no strip; Settings → Repositories gives the reason.
+			await repoState("error", `&error=${encodeURIComponent("northport/atlas uses Git LFS, and git-lfs is not installed on the runner's machine.")}`);
+			await strip.waitFor({ state: "detached", ...T });
+			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}?settings=repositories`, { waitUntil: "domcontentloaded" });
+			const row = alex.locator("[data-repository='northport/atlas']");
+			await row.waitFor(T);
+			expect(await row.innerText()).toContain("Could not be cloned");
+			expect(await row.locator("[data-repository-reason]").innerText()).toContain("git-lfs");
+			await keepShot(alex, "workspace-repo-settings-failed");
+			await repoState("ready");
+		}),
+		90_000,
+	);
 });

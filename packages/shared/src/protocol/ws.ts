@@ -48,6 +48,8 @@ export const ServerEventName = z.enum([
 	"presence",
 	"fs.changed",
 	"git.changed",
+	/** On a workspace's channel: how far a repository's clone is, `{ workspaceId, repo, phase, percent }`. */
+	"repo.progress",
 	"canvas.dirty",
 	"history.changed",
 	"notification",

@@ -18,6 +18,8 @@ export interface GitOptions {
 	maxBytes?: number;
 	/** Do not throw on a non-zero exit. */
 	allowFail?: boolean;
+	/** Sees stderr as it comes: git's `--progress` lines. */
+	onStderr?: (text: string) => void;
 	/** More environment for this one command (`GIT_INDEX_FILE`). */
 	env?: Record<string, string>;
 }
@@ -81,7 +83,13 @@ export class GitError extends RpcError {
 		public readonly args: string[],
 		public readonly result: RunResult,
 	) {
-		const output = (result.stderr || result.stdout).trim();
+		// `--progress` lines rewrite themselves with `\r`: only what each line ended as is kept.
+		const output = (result.stderr || result.stdout)
+			.split("\n")
+			.map((line) => line.split("\r").filter((part) => part.trim()).pop() ?? "")
+			.filter((line) => line.trim())
+			.join("\n")
+			.trim();
 		const workflow = workflowRefusal(output);
 		super(workflow ? "github_workflow_permission" : "git_failed", workflow ?? `git ${args[0]} failed: ${output.split("\n").slice(-3).join(" ").slice(0, 400)}`);
 	}
@@ -155,7 +163,7 @@ export class Git {
 	async run(spec: BoxSpec, cwd: string, args: string[], options: GitOptions = {}): Promise<RunResult> {
 		const { argv, env } = this.command(args, options);
 		// With a token, git runs as a job of its own (`isolated`): nothing in the box can read the token from `/proc`.
-		const result = await runInBox(this.driver, spec, argv, { cwd, env, stdin: options.stdin, timeoutMs: options.timeoutMs ?? 120_000, maxBytes: options.maxBytes, isolated: !!options.auth });
+		const result = await runInBox(this.driver, spec, argv, { cwd, env, stdin: options.stdin, timeoutMs: options.timeoutMs ?? 120_000, maxBytes: options.maxBytes, isolated: !!options.auth, onStderr: options.onStderr });
 		const refused = options.auth ? authRefusal(result) : null;
 		if (refused) throw refused;
 		if (result.code !== 0 && !options.allowFail) throw new GitError(args, result);
