@@ -1116,6 +1116,7 @@ their own workspace's part of it under Settings → Resources.
 | `RUNNER_HOUSEKEEPING_PING_URL` | unset | the ping URL of a cron monitor: `POST`ed after each hourly housekeeping run (and the one at connect), `<url>/fail` when the run threw. A ping that fails is one `heartbeat_failed` warning and nothing else |
 | `RUNNER_KEEP_AWAKE` | on | macOS: keep the machine from idle-sleeping while the runner runs |
 | `RUNNER_AUTO_UPDATE` | off | install newer builds without being asked, between jobs |
+| `RUNNER_NETWORK_POOL` | `10.213.0.0/16` | where Yard's Docker networks get a `/24` once Docker's own address pools are full (an IPv4 range from `/16` to `/22`; `off`: no fallback). See [Docker networks and address pools](hosting.md#docker-networks-and-address-pools) |
 | `RUNNER_API_URL`, `RUNNER_TOKEN` | — | the enrolment, for a runner configured only by its environment (the compose install); they override a saved one |
 | `RUNNER_HOSTING_*` | see [Hosting](#hosting) | the machine-local hosting settings |
 

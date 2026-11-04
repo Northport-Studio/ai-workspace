@@ -4,7 +4,7 @@ slug: install/runner
 description: Turn a server, a cloud VM or your own computer into a runner that hosts your organization's workspaces.
 section: Install
 order: 2
-updated: 2026-11-03
+updated: 2026-11-04
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/service.ts
@@ -1111,4 +1111,5 @@ update them first.
 | `RUNNER_HOUSEKEEPING_PING_URL` | unset | The ping URL of a cron monitor. The runner calls it after each hourly clean-up of deleted and archived files, and `<url>/fail` when the clean-up failed. |
 | `RUNNER_KEEP_AWAKE` | on | macOS: keep the machine from idle sleep. `0` turns it off. |
 | `RUNNER_AUTO_UPDATE` | off | Install newer builds by itself, between jobs. |
+| `RUNNER_NETWORK_POOL` | `10.213.0.0/16` | Where the runner's Docker networks get a `/24` once Docker's own address pools are full. Set another private range from `/16` to `/22` if the machine's network or a VPN uses this one; `off` turns the fallback off. |
 | `RUNNER_HOSTING_LISTEN`, `RUNNER_HOSTING_CERT`, `RUNNER_HOSTING_KEY`, `RUNNER_HOSTING_ACME_EMAIL`, `RUNNER_HOSTING_DNS_TOKEN_FILE`, `RUNNER_HOSTING_WEB_URL`, `RUNNER_HOSTING_TUNNEL_PORT` | see [Hosting](#hosting) | The machine's hosting settings, as `yard runner hosting set` saves them. |
