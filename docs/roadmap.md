@@ -39,6 +39,7 @@ Still open from the rebuild:
 - `SheetTabs` and `CanvasTabs`: a tab of the old canvas strip is renamed in place and has a menu; they go with `?canvas=1`, not worth a `Tabs` setting first.
 - `ComposerChips`: the composer's context row (group popover, "+", drop hint); each chip in it is a `ResourceChip`.
 - `githubPillHtml`: chat replies are HTML strings, which cannot mount `ResourceChip`.
+- `mentionChipHtml` and `MentionChip`: a mention inside a chat message, the same markup from a string (replies) and from a component (a person's message); `ResourceChip` is a block-level chip with drag and remove, too heavy inside a line of text.
 
 ### Built, with a manual check still open
 
@@ -415,9 +416,18 @@ and workspace logos and read-only repositories were done in that round.
 - **A homepage header that stays** — `MarketingNav` is `sticky`; find what
   stops it staying at the top of the homepage (a scrolling parent) and fix
   it.
-- **Context in sent messages** — instead of "context: a.png, owner/repo"
-  above the message: the media as a horizontal strip, and a context chip
-  with a hover card listing everything that was sent.
+- **Context in sent messages, the rest** — mentions are chips now (`@file`
+  and `@Name` in the text, `[[block:…]]` and the other references in
+  replies), what a message was sent with is a chip row grouped by kind, and
+  a chip shows a card on hover (`MentionChip`, `MessageMentions`,
+  `MentionPeek`, `apps/web/src/lib/chat/mention-peek.svelte.ts`). Still
+  open: pictures sent with a message as a horizontal strip of thumbnails;
+  the blocks of a project's own canvas are not held by the chat panel, so
+  their card has no preview and a deleted one is not marked missing (only
+  the workspace canvas's are); the chat composer does not offer `@Name`
+  (only the comment field does), so a person pill appears only when the
+  name is typed; replies in a subagent's thread draw references as their
+  label.
 - **One health status in the canvas footer** — replaces "API … ms ·
   runner … ms": one indicator whose card has tabs (runner, latencies,
   more). Same as "One health indicator…" (126).

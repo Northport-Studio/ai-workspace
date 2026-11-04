@@ -218,3 +218,39 @@ describe("files to download", () => {
 		expect(html).toContain('data-workspace-file="" target="_blank" rel="noopener noreferrer">the menu</a><a href="https://api.test/file?path=uploads%2Fmenu.pdf&amp;download=1"');
 	});
 });
+
+describe("reference chips", () => {
+	const chip = (ref: { kind: string; target: string; title: string }) => ({ key: `${ref.kind}:${ref.target}`, kind: ref.kind === "link" ? "url" : ref.kind, kindLabel: "Note", icon: "note" as const, label: ref.title || ref.target, href: ref.kind === "link" ? ref.target : null, external: ref.kind === "link" });
+
+	test("block, file, image and link references become [data-mention] chips with the option", () => {
+		const html = renderMarkdown("See [[block:blk_1]](Launch plan), [[file:a.ts]](a.ts), [[image:x.png]](shot) and [[link:https://example.com]](Example).", { referenceChip: chip });
+		expect((html.match(/data-mention /g) ?? []).length).toBe(4);
+		expect(html).toContain('data-mention-key="block:blk_1"');
+		expect(html).toContain('aria-label="Note: Launch plan"');
+		expect(html).toContain('href="https://example.com"');
+		expect(html).toContain('<span class="mention-chip-text">Launch plan</span>');
+	});
+
+	test("without the option a reference reads as its label", () => {
+		const html = renderMarkdown("See [[block:blk_1]](Launch plan).");
+		expect(html).not.toContain("data-mention");
+		expect(html).toContain("See Launch plan.");
+	});
+
+	test("code and repository references are left to the GitHub chip", () => {
+		const html = renderMarkdown("[[repo:ai-workspace]](ai-workspace)", { referenceChip: chip });
+		expect(html).not.toContain("data-mention");
+		expect(html).toContain("ai-workspace");
+	});
+
+	test("a reference the caller has no chip for stays its label", () => {
+		const html = renderMarkdown("[[block:blk_2]](Gone)", { referenceChip: () => null });
+		expect(html).not.toContain("data-mention");
+		expect(html).toContain("Gone");
+	});
+
+	test("labels are escaped", () => {
+		const html = renderMarkdown('[[block:blk_3]](<img src=x onerror="1">)', { referenceChip: chip });
+		expect(html).not.toContain("<img src=x");
+	});
+});
