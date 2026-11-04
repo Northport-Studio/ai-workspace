@@ -227,11 +227,13 @@ const RETRY_MS = [50, 100, 200, 400, 800];
  *
  * POSIX: one `rename`, atomic, through the opened parent directory.
  *
- * Windows: `rename` first. Bun's `renameSync` on Windows has been seen to fail with ENOENT and a destination of the
- * source's folder joined with the whole absolute target (`…\info\C:\…\info\exclude`), so when it fails the file is
- * copied over the target instead. That is not atomic, which costs nothing there: the runner and the workspace's
- * programs run as the same account on Windows (see the top of this file). A target another process holds open is
- * retried for about 1.5 s before it fails with a message that names it.
+ * Windows: `rename` first. Windows refuses to rename over a file another program has open (git, an editor, a virus
+ * scan: EPERM, EBUSY or EACCES), so when it fails the file is copied over the target instead, retried for about 1.5 s
+ * while the target is busy, and then fails with a message that names the target. A copy is not atomic, which costs
+ * nothing there: the runner and the workspace's programs run as the same account on Windows (see the top of this file).
+ *
+ * (The `ENOENT … rename '…\info\.yard-tmp-…' -> '…\info\C:\…\info\exclude'` of runners before 0.50.2 was not this:
+ * `withEntryUnder` took the name after the last `/`, which a Windows path does not have. It uses `basename` since.)
  */
 export function replaceWith(tmp: string, target: string, io: ReplaceIo = defaultReplaceIo()): void {
 	try {

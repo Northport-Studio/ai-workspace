@@ -16,7 +16,7 @@ afterEach(() => {
 
 const leftovers = (dir: string) => readdirSync(dir).filter((n) => n.startsWith(".yard-tmp-"));
 
-/** Real files, with `rename` failing as Bun's does on Windows: ENOENT and the target joined onto the source's folder. */
+/** Real files, with `rename` failing as it can on Windows. */
 function windowsIo(overrides: Partial<ReplaceIo> = {}): ReplaceIo & { slept: number[] } {
 	const slept: number[] = [];
 	return {
