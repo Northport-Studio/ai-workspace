@@ -72,7 +72,7 @@ export { default as FiledCard } from "./app/FiledCard.svelte";
 export { default as ProjectStateCard, type ProjectState, type ProjectStateStep } from "./app/ProjectStateCard.svelte";
 export { default as ContextTray, type ContextTrayItem } from "./app/ContextTray.svelte";
 export { default as OverviewTiles, type OverviewTile } from "./app/OverviewTiles.svelte";
-export { default as PinnedGrid, type PinnedCard } from "./app/PinnedGrid.svelte";
+export { default as PinnedGrid, type MissingPinCard, type PinnedCard } from "./app/PinnedGrid.svelte";
 export { default as ResourceCards, type ResourceCard, type ResourceCardRow } from "./app/ResourceCards.svelte";
 export { default as Sidebar, type NavDoc, type NavCard, type NavKindSection, type NavPane, type NavItemMenuArgs, type NavSelectHow } from "./app/Sidebar.svelte";
 export { default as SectionOverview, type OverviewItem } from "./app/SectionOverview.svelte";
