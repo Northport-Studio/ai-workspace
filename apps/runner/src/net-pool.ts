@@ -157,6 +157,15 @@ const popcount = (v: number) => {
 	return n;
 };
 
+/** How many subnets of the pool are taken (by a Docker network or a host route), of how many. Read only. */
+export async function poolUsage(run: DockerRun, pool: Exclude<NetworkPool, "docker">, routes: string[] = hostRoutes()): Promise<{ used: number; size: number; networks: number }> {
+	const { subnets, networks } = await usedSubnets(run);
+	const taken = [...subnets, ...routes].map(parseCidr).filter((c): c is Cidr => c !== null);
+	let used = 0;
+	for (const c of candidates(pool)) if (taken.some((t) => overlaps(c, t))) used++;
+	return { used, size: poolSize(pool), networks };
+}
+
 // ---------------------------------------------------------------- the pool in effect
 
 let current: NetworkPool = DEFAULT_NETWORK_POOL;
