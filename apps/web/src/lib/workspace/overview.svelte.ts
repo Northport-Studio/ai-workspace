@@ -3,12 +3,11 @@
  * and a card per kind of resource with its newest rows, its repositories and its files (the `uploads/` folder first).
  * The rows are the sidebar's own (`SidebarState`), so the two always agree.
  */
-import { refKey, type NavDoc, type OverviewTile, type PinnedCard, type ResourceCard, type ResourceCardRow, type WorkRef } from "@yard/shared/ui";
+import { refKey, type NavDoc, type MissingPinCard, type OverviewTile, type PinnedCard, type ResourceCard, type ResourceCardRow, type WorkRef } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
 import { uploadFile } from "#lib/uploads.ts";
 import { RepoData } from "#lib/repos/repo-data.svelte.ts";
 import { refOfPin } from "#lib/state/pins.ts";
-import { preferences } from "#lib/state/preferences.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { projectGroup, projectStatus } from "./project-groups.ts";
 import type { SidebarState } from "./sidebar.svelte.ts";
@@ -134,14 +133,20 @@ export class OverviewState {
 	readonly pinned = $derived.by<PinnedCard[]>(() => {
 		const sidebar = this.sidebar();
 		if (!sidebar) return [];
-		const pins = preferences.value.pins?.[this.session.workspace!.id] ?? [];
-		return sidebar.pinnedRows.flatMap((row) => {
-			const ref = row.ref ?? pins.map(refOfPin).find((pin) => pin.kind === (row.kind ?? "doc") && pin.id === row.id);
-			if (!ref) return [];
+		return sidebar.resolvedPins.live.map(({ pin, row }) => {
+			const ref = row.ref ?? refOfPin(pin);
 			const container = ref.kind === "project" ? this.session.containers.find((one) => one.id === ref.id) : undefined;
-			return [{ key: refKey(ref), title: ref.kind === "repo" && ref.ref ? (ref.label?.startsWith("#") ? ref.label : ref.ref.type === "pr" || (ref.ref.type as string) === "issue" ? `#${ref.ref.number ?? ref.ref.name}` : ref.ref.name) : row.title, detail: pinnedDetail(row, ref, container ? projectStatus(container).label : undefined), icon: this.#iconOf(row, ref), href: row.href, ref }];
+			return { key: refKey(ref), title: ref.kind === "repo" && ref.ref ? (ref.label?.startsWith("#") ? ref.label : ref.ref.type === "pr" || (ref.ref.type as string) === "issue" ? `#${ref.ref.number ?? ref.ref.name}` : ref.ref.name) : row.title, detail: pinnedDetail(row, ref, container ? projectStatus(container).label : undefined), icon: this.#iconOf(row, ref), href: row.href, ref };
 		});
 	});
+
+	/** Pins whose target is archived or gone: a muted card each, to be unpinned. */
+	readonly missingPinned = $derived.by<MissingPinCard[]>(() =>
+		(this.sidebar()?.missingPins ?? []).map(({ pin, reason }) => {
+			const ref = refOfPin(pin);
+			return { key: refKey(ref), title: pin.label || pin.path || "Untitled", detail: reason === "archived" ? "Archived" : "Can't be found", ref };
+		}),
+	);
 
 	#iconOf(row: NavDoc, ref: WorkRef): PinnedCard["icon"] {
 		if (ref.kind === "repo" && ref.ref) return ref.ref.type === "pr" ? "pull-request" : ref.ref.type === "commit" ? "commit" : (ref.ref.type as string) === "issue" ? "issue" : "branch";
@@ -158,7 +163,7 @@ export class OverviewState {
 		else if (taken.length > 1) this.session.toast(`Pinned ${taken.length}`);
 	}
 
-	unpin(card: PinnedCard): void {
+	unpin(card: PinnedCard | MissingPinCard): void {
 		this.session.pins.unpin(card.ref);
 	}
 

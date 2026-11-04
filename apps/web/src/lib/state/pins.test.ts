@@ -1,6 +1,7 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
-import { addPin, canPin, movePin, pinKey, refOfPin, refPinKey, removePin } from "./pins.ts";
+import type { NavPin } from "@yard/shared/contract";
+import { addPin, blockHome, canPin, movePin, pinKey, refOfPin, refPinKey, removePin, resolvePins, type PinTarget } from "./pins.ts";
 
 const doc = { kind: "doc", id: "d1", label: "Doc" } as const;
 const proto = { kind: "prototype", id: "p1", label: "Proto", sheetId: null } as const;
@@ -50,5 +51,68 @@ describe("pins", () => {
 	test("unpinnable kinds", () => {
 		expect(canPin({ kind: "chat" })).toBe(false);
 		expect(addPin([], { kind: "chat", id: "c", label: "c" })).toEqual([]);
+	});
+});
+
+describe("resolvePins", () => {
+	const docPin: NavPin = { kind: "doc", id: "d1", label: "Doc", sheetId: "old-tab" };
+	const blockPin: NavPin = { kind: "block", id: "b1", label: "Note", sheetId: "old-tab", blockType: "note" };
+	const archived: NavPin = { kind: "prototype", id: "p1", label: "Proto", sheetId: null };
+	const gone: NavPin = { kind: "doc", id: "d-gone", label: "Gone" };
+	const filePin: NavPin = { kind: "file", id: "a.png", path: "a.png", label: "a.png" };
+	const library: Record<string, { sheetId: string | null; archived?: boolean }> = { d1: { sheetId: null }, p1: { sheetId: null, archived: true } };
+	const find = (pin: NavPin): PinTarget<string> => {
+		if (pin.kind === "block") {
+			const home = blockHome(pin, false, true);
+			return home === "pending" || "missing" in home ? home : { row: `block:${pin.id}`, sheetId: home.sheetId };
+		}
+		if (pin.kind === "file") return { row: `file:${pin.path}` };
+		const row = library[pin.id];
+		if (!row) return { missing: "gone" };
+		if (row.archived) return { missing: "archived" };
+		return { row: `${pin.kind}:${pin.id}`, sheetId: row.sheetId };
+	};
+
+	test("a doc pinned on a merged board tab resolves to the doc's home", () => {
+		const { live, corrected } = resolvePins([docPin], find);
+		expect(live).toEqual([{ pin: { ...docPin, sheetId: null }, row: "doc:d1" }]);
+		expect(corrected).toEqual([{ ...docPin, sheetId: null }]);
+	});
+	test("a block pinned on a merged board tab resolves to the workspace's document", () => {
+		const { live, corrected } = resolvePins([blockPin], find);
+		expect(live[0]!.pin.sheetId).toBeNull();
+		expect(corrected?.[0]?.sheetId).toBeNull();
+	});
+	test("archived and deleted targets are missing, not live", () => {
+		const { live, missing } = resolvePins([archived, gone, filePin], find);
+		expect(live.map((entry) => entry.row)).toEqual(["file:a.png"]);
+		expect(missing).toEqual([
+			{ pin: archived, reason: "archived" },
+			{ pin: gone, reason: "gone" },
+		]);
+	});
+	test("order is kept, and nothing is corrected when every pin names its document", () => {
+		const right: NavPin = { ...docPin, sheetId: null };
+		const { live, corrected } = resolvePins([filePin, right], find);
+		expect(live.map((entry) => entry.row)).toEqual(["file:a.png", "doc:d1"]);
+		expect(corrected).toBeNull();
+	});
+	test("a pin whose list is not read yet is neither live nor missing", () => {
+		const { live, missing, corrected } = resolvePins([docPin], () => "pending");
+		expect([live, missing, corrected]).toEqual([[], [], null]);
+	});
+});
+
+describe("blockHome", () => {
+	test("the document the pin names, while it is there", () => {
+		expect(blockHome({ sheetId: "s1" }, true, false)).toEqual({ sheetId: "s1" });
+	});
+	test("the workspace's document when the named one is gone and it has the block", () => {
+		expect(blockHome({ sheetId: "s1" }, false, true)).toEqual({ sheetId: null });
+	});
+	test("gone when neither has it, pending while the sheets are not read", () => {
+		expect(blockHome({ sheetId: "s1" }, false, false)).toEqual({ missing: "gone" });
+		expect(blockHome({ sheetId: "s1" }, false, undefined)).toEqual({ missing: "gone" });
+		expect(blockHome({ sheetId: "s1" }, undefined, true)).toBe("pending");
 	});
 });

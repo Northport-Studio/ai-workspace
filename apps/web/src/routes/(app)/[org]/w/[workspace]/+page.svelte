@@ -167,7 +167,7 @@
 					<span class="flex-1"></span>
 					{#if session.canEdit}<span class="text-small text-accent-text max-sm:hidden">Drag anything here to pin it</span>{/if}
 				</div>
-				<PinnedGrid items={overview.pinned} canEdit={session.canEdit} onnavigate={(href) => void goto(href)} ondrop={(refs, at) => overview.pin(refs, at)} onunpin={(card) => overview.unpin(card)} />
+				<PinnedGrid items={overview.pinned} missing={overview.missingPinned} canEdit={session.canEdit} onnavigate={(href) => void goto(href)} ondrop={(refs, at) => overview.pin(refs, at)} onunpin={(card) => overview.unpin(card)} />
 			</section>
 			<section class="flex flex-col gap-3" aria-labelledby="overview-resources" data-overview-section="resources">
 				<h2 id="overview-resources" class="m-0 text-h3 font-bold">Resources</h2>

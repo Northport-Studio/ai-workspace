@@ -23,7 +23,6 @@ import { investigationHref } from "./investigations.ts";
 import { untrack } from "svelte";
 import { goto } from "$app/navigation";
 import { pendingGoalPlacement } from "#lib/canvas/goal-placement.svelte.ts";
-import { refOfPin } from "#lib/state/pins.ts";
 import { refKey, type ComposerChip, type ComposerPrefs, type ComposerRef, type GoalAlwaysAskItem, type GoalAutonomyValue, type ProjectBranchKind, type WorkMode, type WorkRef } from "@yard/shared/ui";
 import { DEFAULT_ALWAYS_ASK } from "@yard/shared/contract";
 import { api, unwrap } from "#lib/api.ts";
@@ -427,7 +426,7 @@ export class WorkDraft {
 	get sidebarPins(): WorkRef[] {
 		const out = new Set(this.excludedSidebar);
 		const have = new Set(this.refs.map(refKey));
-		return this.session.pins.list.map(refOfPin).filter((ref) => !out.has(refKey(ref)) && !have.has(refKey(ref)));
+		return this.session.pins.live.filter((ref) => !out.has(refKey(ref)) && !have.has(refKey(ref)));
 	}
 
 	/** Every ref the message reads. */

@@ -3,7 +3,7 @@
  * for) and Resources (docs, prototypes, sheets, repositories and research, filtered by a chip), each kept live from the
  * session. Pane folds, sizes and the chip are remembered per workspace in this browser. The sidebar component draws them.
  */
-import { getContext, setContext } from "svelte";
+import { getContext, setContext, untrack } from "svelte";
 import { goto } from "$app/navigation";
 import { page } from "$app/state";
 import { acceptedBy, dropTargetOf, itemOfWorkRef, refFieldsOfItem, workRefOfItem, type NavDoc, type NavKindSection, type NavPane, type NavSelectHow, type WorkRef } from "@yard/shared/ui";
@@ -13,7 +13,7 @@ import { sharedDocsOf } from "#lib/library/doc-share.svelte.ts";
 import { sourcesOf } from "#lib/code/sources.svelte.ts";
 import { auth } from "#lib/state/auth.svelte.ts";
 import type { ContainerDto } from "#lib/state/containers.svelte.ts";
-import { pinKey, refOfPin } from "#lib/state/pins.ts";
+import { blockHome, pinKey, refOfPin, resolvePins, type PinTarget, type ResolvedPins } from "#lib/state/pins.ts";
 import { preferences } from "#lib/state/preferences.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { registerNavDropTargets } from "./drop-targets.ts";
@@ -100,7 +100,17 @@ export class SidebarState {
 
 	/** What keeps the lists live while the sidebar is on screen. Called from a component's effect. */
 	use(): () => void {
-		const stops = [this.#sharedDocs.use(), this.#sources.use(), this.#session.attention.start()];
+		const pins = this.#session.pins;
+		const stops = [this.#sharedDocs.use(), this.#sources.use(), this.#session.attention.start(), pins.resolveWith(() => this.resolvedPins)];
+		// A pin found in another document than it names (its board tab was merged) is stored with that document, once.
+		stops.push(
+			$effect.root(() => {
+				$effect(() => {
+					const corrected = this.resolvedPins.corrected;
+					untrack(() => pins.heal(corrected));
+				});
+			}),
+		);
 		return () => stops.forEach((stop) => stop?.());
 	}
 
@@ -256,34 +266,66 @@ export class SidebarState {
 		return this.repoFacts(repoId);
 	}
 
-	/** The person's pins as rows; a pin whose target is gone is left out. */
-	readonly pinnedRows = $derived.by<NavDoc[]>(() => {
+	/**
+	 * The person's pins, read once for every place that shows or counts them (`resolvePins`): the live ones as rows, the
+	 * archived or gone ones apart (the overview shows them to be unpinned), and those whose list is not read yet in neither.
+	 */
+	readonly resolvedPins = $derived.by<ResolvedPins<NavDoc>>(() => {
 		const { docs, prototypes, research } = this.sections;
 		const base = this.#base();
-		const sheets = this.#session.sheets;
+		const session = this.#session;
+		const sheets = session.sheets;
 		const projects = this.#projectEntries.map((entry) => entry.row);
-		const rows: NavDoc[] = [];
-		for (const pin of this.#pinList) {
-			if (pin.kind === "repo") {
-				const row = this.repoRows.find((item) => item.id === pin.id);
-				if (row) {
+		const sheetsRead = !!sheets?.loaded;
+		const libraryRead = !!sheets?.libraryLoaded;
+		const found = (row: NavDoc | undefined, read: boolean): PinTarget<NavDoc> => (row ? (row.archived ? { missing: "archived" } : { row }) : read ? { missing: "gone" } : "pending");
+		return resolvePins<NavDoc>(this.#pinList, (pin) => {
+			switch (pin.kind) {
+				case "repo": {
+					const row = this.repoRows.find((item) => item.id === pin.id);
+					if (!row) return this.#sources.loaded ? { missing: "gone" } : "pending";
 					const at = pin.ref ? `@${pin.ref.type}:${pin.ref.number ?? pin.ref.name}` : "";
-					rows.push({ ...row, id: `${row.id}${at}`, pinned: true, ref: refOfPin(pin), ...(pin.ref ? { note: { label: pin.ref.type === "pr" ? `#${pin.ref.number ?? pin.ref.name}` : pin.ref.name } } : {}) });
+					return { row: { ...row, id: `${row.id}${at}`, pinned: true, ref: refOfPin(pin), ...(pin.ref ? { note: { label: pin.ref.type === "pr" ? `#${pin.ref.number ?? pin.ref.name}` : pin.ref.name } } : {}) } };
 				}
-				continue;
+				case "doc":
+				case "prototype": {
+					const row = (pin.kind === "doc" ? docs : prototypes).find((item) => item.id === pin.id);
+					const target = found(row && { ...row, pinned: true, children: undefined }, libraryRead);
+					// A doc is wherever the library keeps it, whichever document the pin names (a board tab merged since).
+					return typeof target === "object" && "row" in target && pin.sheetId !== undefined ? { ...target, sheetId: row!.sheetId ?? null } : target;
+				}
+				case "research": {
+					const row = research.find((item) => item.id === pin.id);
+					return found(row && { ...row, pinned: true, children: undefined }, sheetsRead);
+				}
+				case "project": {
+					const row = projects.find((item) => item.id === pin.id);
+					return found(row && { ...row, pinned: true, children: undefined }, !!session.containerState?.loaded);
+				}
+				case "file":
+					return pin.path ? { row: { id: `file:${pin.path}`, title: pin.label || pin.path.split("/").pop() || pin.path, href: `${base}/files?path=${encodeURIComponent(pin.path)}`, icon: "file", kind: "file", mono: true, pinned: true, menu: true, ref: refOfPin(pin) } } : { missing: "gone" };
+				case "block": {
+					const home = blockHome(pin, sheetsRead ? !!sheets?.byId(pin.sheetId ?? null) : undefined, this.#workspaceHasBlock(pin.id));
+					if (home === "pending" || "missing" in home) return home;
+					const at = { ...pin, sheetId: home.sheetId };
+					return { row: { id: `block:${pin.id}`, title: pin.label || "Block", href: tabHref(base, home.sheetId), icon: "square-dashed", kind: "block", pinned: true, menu: true, ref: refOfPin(at) }, sheetId: home.sheetId };
+				}
+				default:
+					return { missing: "gone" };
 			}
-			const list = pin.kind === "doc" ? docs : pin.kind === "prototype" ? prototypes : pin.kind === "project" ? projects : pin.kind === "research" ? research : null;
-			if (list) {
-				const row = list.find((item) => item.id === pin.id);
-				if (row && !row.archived) rows.push({ ...row, pinned: true, children: undefined });
-			} else if (pin.kind === "file" && pin.path) {
-				rows.push({ id: `file:${pin.path}`, title: pin.label || pin.path.split("/").pop() || pin.path, href: `${base}/files?path=${encodeURIComponent(pin.path)}`, icon: "file", kind: "file", mono: true, pinned: true, menu: true, ref: refOfPin(pin) });
-			} else if (pin.kind === "block" && sheets?.byId(pin.sheetId ?? null)) {
-				rows.push({ id: `block:${pin.id}`, title: pin.label || "Block", href: tabHref(base, pin.sheetId ?? null), icon: "square-dashed", kind: "block", pinned: true, menu: true, ref: refOfPin(pin) });
-			}
-		}
-		return rows;
+		});
 	});
+
+	/** Whether the workspace's own document has a block, as far as this tab has seen it; undefined when it has not. */
+	#workspaceHasBlock(id: string): boolean | undefined {
+		const blocks = this.#session.canvasBlocks;
+		return blocks ? blocks.some((entry) => entry.block.id === id) : undefined;
+	}
+
+	/** The live pins as rows, in the order pinned. */
+	readonly pinnedRows = $derived(this.resolvedPins.live.map((entry) => entry.row));
+	/** Pins whose target is archived or gone. */
+	readonly missingPins = $derived(this.resolvedPins.missing);
 
 	// ── Goals ───────────────────────────────────────────────────────────
 	readonly goalRows = $derived.by<NavDoc[]>(() => {
@@ -371,7 +413,7 @@ export class SidebarState {
 		const tree = this.tree;
 		const base = this.#base();
 		const place = this.#place();
-		const pins = this.#pinList.length;
+		const pins = this.pinnedRows.length;
 		const workspace: NavPane = {
 			id: "workspace",
 			label: "Workspace",

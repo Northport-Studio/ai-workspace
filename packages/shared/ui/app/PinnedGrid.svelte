@@ -13,6 +13,15 @@
 		href: string;
 		ref: WorkRef;
 	}
+
+	/** A pin whose target is archived or not there any more: shown muted, only to be unpinned. */
+	export interface MissingPinCard {
+		key: string;
+		title: string;
+		/** "Archived", "Can't be found". */
+		detail: string;
+		ref: WorkRef;
+	}
 </script>
 
 <script lang="ts">
@@ -29,15 +38,17 @@
 
 	interface Props {
 		items: PinnedCard[];
+		/** Pins whose target is archived or gone, after the cards. They are not counted anywhere else. */
+		missing?: MissingPinCard[];
 		/** Pins may be added and moved: the drop cell is there. */
 		canEdit?: boolean;
 		onnavigate: (href: string) => void;
 		/** Refs dropped at `at` (an index among the cards): pinned there, or moved there when already pinned. */
 		ondrop?: (refs: WorkRef[], at: number) => void;
-		onunpin?: (card: PinnedCard) => void;
+		onunpin?: (card: PinnedCard | MissingPinCard) => void;
 	}
 
-	let { items, canEdit = false, onnavigate, ondrop, onunpin }: Props = $props();
+	let { items, missing = [], canEdit = false, onnavigate, ondrop, onunpin }: Props = $props();
 
 	/** Where a drop would go, while something that carries refs is over the grid. */
 	let dropAt = $state<number | null>(null);
@@ -122,6 +133,24 @@
 			{/if}
 		</div>
 	{/each}
+	{#each missing as card (card.key)}
+		<div class="flex min-w-0 items-start gap-2 rounded-panel border border-dashed border-line bg-transparent px-3 py-3 text-fg-muted" data-pinned-missing={card.key} role="group" aria-label={`${card.title}: ${card.detail}`}>
+			<Icon name="pin" size={16} class="mt-0.5 flex-none" />
+			<span class="flex min-w-0 flex-1 flex-col">
+				<span class="truncate text-body" title={card.title}>{card.title}</span>
+				<span class="truncate text-small" data-pinned-detail>{card.detail}</span>
+			</span>
+			{#if onunpin}
+				<button
+					type="button"
+					class="flex-none rounded-control border-none bg-transparent px-2 py-1 text-small text-fg-muted hover:bg-surface-hover hover:text-fg"
+					aria-label={`Unpin ${card.title}`}
+					data-pinned-missing-unpin={card.key}
+					onclick={() => onunpin?.(card)}
+				>Unpin</button>
+			{/if}
+		</div>
+	{/each}
 	{#if canEdit && ondrop}
 		<div
 			class={["flex min-h-[60px] items-center justify-center gap-2 rounded-panel border border-dashed px-3 text-small", dropAt === items.length ? "border-accent-text bg-accent-subtle text-accent-text" : "border-line-strong text-fg-muted"]}
@@ -129,7 +158,7 @@
 		>
 			<Icon name="pin" size={14} class="flex-none" />Drop anything here to pin it
 		</div>
-	{:else if !items.length}
+	{:else if !items.length && !missing.length}
 		<p class="m-0 text-small text-fg-muted" data-pinned-empty>Nothing pinned yet</p>
 	{/if}
 </div>
