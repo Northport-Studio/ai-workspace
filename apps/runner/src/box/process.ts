@@ -40,6 +40,8 @@ export interface ProcessDriverOptions {
 	 * are translated for Windows (`windows/exec.ts`); there is no umask and no `setpriv`.
 	 */
 	windows?: WindowsBoxContext;
+	/** The platform it runs on; tests pass `win32` to check what a Windows runner does. */
+	platform?: NodeJS.Platform;
 }
 
 /** The stand-in cgroup of `fakeMemory`, under a box's run directory. */
@@ -65,6 +67,7 @@ export class ProcessDriver implements BoxDriver {
 	private readonly asWorkspaceUser: boolean;
 	private readonly fakeMemory: boolean;
 	private readonly windows: WindowsBoxContext | null;
+	private readonly platform: NodeJS.Platform;
 	private readonly binDir: string | null;
 	private readonly live = new Set<string>();
 
@@ -74,6 +77,7 @@ export class ProcessDriver implements BoxDriver {
 		this.asWorkspaceUser = !!options.asWorkspaceUser;
 		this.fakeMemory = !!options.fakeMemory;
 		this.windows = options.windows ?? null;
+		this.platform = options.platform ?? process.platform;
 		// Direct mode: the launchers `up` wrote (`yard`, `yard-canvas`, `yard-shot`, …) come first on every command's PATH,
 		// as `/opt/yard/bin` does in a box. Tests run the tools from the checkout and have none.
 		this.binDir = options.toolsDir && existsSync(launcherDir(options.toolsDir)) ? launcherDir(options.toolsDir) : null;
@@ -117,6 +121,8 @@ export class ProcessDriver implements BoxDriver {
 
 	exec(spec: BoxSpec, argv: string[], options: ExecOptions = {}): ExecHandle {
 		if (this.windows) return this.execWindows(this.windows, spec, argv, options);
+		// The POSIX path wraps every command in `sh -c`, which Windows does not have (PowerShell has no `sh` on Path).
+		if (this.platform === "win32") throw new Error("this runner has no Windows tools (Git Bash, Python, tar) set up: run \"yard runner up\" again");
 		const interactive = !!options.interactive;
 		// A member's command drops to their uid (with the workspace group) and gets their own `$HOME`.
 		const who = spec.member ? { uid: spec.member.uid, HOME: join(spec.member.dir, "home"), USER: spec.member.user, ...memberGitEnv() } : { uid: spec.uid, HOME: join(spec.home, USER_HOME_DIR), USER: spec.user };

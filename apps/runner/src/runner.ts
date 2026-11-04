@@ -12,6 +12,7 @@ import { type BoxOom, OomWatcher } from "./box/oom.ts";
 import { type BoxExited, BoxExitWatcher } from "./box/exits.ts";
 import { MemoryHeadroom } from "./box/headroom.ts";
 import { ProcessDriver } from "./box/process.ts";
+import { windowsDriverContext } from "./windows/resolve.ts";
 import { detectCapabilities } from "./capabilities.ts";
 import { DOCKER_SIDECAR_IMAGE, DockerSidecars } from "./box/docker-sidecar.ts";
 import { HostSampler } from "./host-stats.ts";
@@ -255,10 +256,8 @@ export class Runner {
 						// A runner installed in direct mode has no checkout next to it: `up` unpacks the helpers into the data directory.
 						toolsDir: config.mode === "direct" ? directToolsDir(config.dataDir) : undefined,
 						// Direct mode on Windows: commands are translated for Windows with the tools setup found.
-						windows:
-							process.platform === "win32" && config.mode === "direct" && config.windowsTools
-								? { tools: config.windowsTools, toolsDir: directToolsDir(config.dataDir), runner: compiled ? process.execPath : null, host: process.env }
-								: undefined,
+						// Direct mode on Windows always gets its context: without the tools it throws rather than run `sh -c …`.
+						windows: windowsDriverContext(config, { toolsDir: directToolsDir(config.dataDir), runner: compiled ? process.execPath : null, host: process.env }),
 					});
 		// Boxes never reach the cloud metadata address (the machine's credentials); the first session sets it up.
 		if (config.driver === "docker" && config.blockMetadata !== false && !config.secondary) void blockMetadata(exec);

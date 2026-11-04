@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { closeSync, constants, existsSync, fstatSync, ftruncateSync, lstatSync, mkdirSync, openSync, readdirSync, readlinkSync, readSync, realpathSync, renameSync, rmdirSync, rmSync, type Stats, writeSync } from "node:fs";
+import { closeSync, constants, copyFileSync, existsSync, fstatSync, ftruncateSync, lstatSync, mkdirSync, openSync, readdirSync, readlinkSync, readSync, realpathSync, renameSync, rmdirSync, rmSync, type Stats, writeSync } from "node:fs";
 import { basename, dirname, join, sep } from "node:path";
 import { log } from "../log.ts";
 import { RpcError } from "../rpc.ts";
@@ -200,6 +200,69 @@ export function safeMkdir(root: string, relPath: string): string {
 	return assertUnderRoot(root, relPath);
 }
 
+/** How `replaceWith` moves and copies files; tests replace them to act out Windows. */
+export interface ReplaceIo {
+	platform: NodeJS.Platform;
+	rename: (from: string, to: string) => void;
+	copy: (from: string, to: string) => void;
+	remove: (path: string) => void;
+	sleep: (ms: number) => void;
+}
+
+const defaultReplaceIo = (): ReplaceIo => ({
+	platform: process.platform,
+	rename: renameSync,
+	copy: copyFileSync,
+	remove: (path) => rmSync(path, { force: true }),
+	sleep: (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms),
+});
+
+/** Windows codes for a file another process has open (git, an editor, an antivirus scan): worth a short retry. */
+const BUSY = new Set(["EPERM", "EBUSY", "EACCES"]);
+const RETRY_MS = [50, 100, 200, 400, 800];
+
+/**
+ * Puts the finished temporary file `tmp` in place of `target` (both in the same, already verified directory) and never
+ * leaves `tmp` behind.
+ *
+ * POSIX: one `rename`, atomic, through the opened parent directory.
+ *
+ * Windows: `rename` first. Windows refuses to rename over a file another program has open (git, an editor, a virus
+ * scan: EPERM, EBUSY or EACCES), so when it fails the file is copied over the target instead, retried for about 1.5 s
+ * while the target is busy, and then fails with a message that names the target. A copy is not atomic, which costs
+ * nothing there: the runner and the workspace's programs run as the same account on Windows (see the top of this file).
+ *
+ * (The `ENOENT … rename '…\info\.yard-tmp-…' -> '…\info\C:\…\info\exclude'` of runners before 0.50.2 was not this:
+ * `withEntryUnder` took the name after the last `/`, which a Windows path does not have. It uses `basename` since.)
+ */
+export function replaceWith(tmp: string, target: string, io: ReplaceIo = defaultReplaceIo()): void {
+	try {
+		io.rename(tmp, target);
+		return;
+	} catch (err) {
+		if (io.platform !== "win32") {
+			io.remove(tmp);
+			throw err;
+		}
+	}
+	try {
+		for (let attempt = 0; ; attempt++) {
+			try {
+				io.copy(tmp, target);
+				return;
+			} catch (err) {
+				const code = (err as { code?: string }).code ?? "";
+				if (!BUSY.has(code) || attempt >= RETRY_MS.length) {
+					throw Object.assign(new Error(`${code ? `${code}: ` : ""}could not replace ${target}${BUSY.has(code) ? " (another program has it open; close it and try again)" : `: ${(err as Error).message}`}`), { code });
+				}
+				io.sleep(RETRY_MS[attempt]!);
+			}
+		}
+	} finally {
+		io.remove(tmp);
+	}
+}
+
 /** Writes a file under `root`, replacing whatever has that name. Returns its path. */
 export function safeWrite(root: string, relPath: string, data: string | Uint8Array, mode = 0o664): string {
 	const abs = assertEntryUnderRoot(root, relPath);
@@ -219,12 +282,7 @@ export function safeWrite(root: string, relPath: string, data: string | Uint8Arr
 			throw err;
 		}
 		closeSync(fd);
-		try {
-			renameSync(tmp, join(parent.path, name));
-		} catch (err) {
-			rmSync(tmp, { force: true });
-			throw err;
-		}
+		replaceWith(tmp, join(parent.path, name));
 	});
 	return abs;
 }
@@ -281,7 +339,7 @@ export async function safeWriteStream(root: string, relPath: string, chunks: Asy
 		} finally {
 			closeSync(fd);
 		}
-		renameSync(tmp, join(parent.path, name));
+		replaceWith(tmp, join(parent.path, name));
 	} catch (err) {
 		rmSync(tmp, { force: true });
 		throw err;
