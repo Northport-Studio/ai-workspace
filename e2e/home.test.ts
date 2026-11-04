@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Locator, Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { navSection, boardRequest, byId, journey, moreItem, openCanvas, openProjectsPage, selectionOf, showProjects, sidebarView, TOP, WIDE, workMode } from "./helpers.ts";
+import { navSection, boardRequest, byId, journey, moreItem, openCanvas, openProjectsPage, selectionOf, showProjects, TOP, WIDE, workMode } from "./helpers.ts";
 
 /**
- * Home: where a workspace opens for a browser that has not been here, with the work composer first
- * ("What needs doing?").
+ * Home: the workspace overview, where a workspace opens for a browser that has not been here: the workspace's name
+ * and the work composer ("What needs doing?") first.
  *
  * The guide ("Getting started, one of each") is Home while it is open: ten rows in three groups, done from what the
  * workspace holds, only the first open row primary; a row's button opens its thing, an "Ask for something" row brings
@@ -100,7 +100,9 @@ describe("Home", () => {
 			alex = await e2e.open("alex", "/:org/w/:workspace", WIDE, { places: true });
 			await alex.waitForURL(atHome, T);
 			await field(alex).waitFor(T);
-			expect((await alex.locator("[data-view='home'] h1").innerText()).trim()).toBe("What needs doing?");
+			expect((await alex.locator("[data-overview-head] [data-overview-name]").innerText()).trim()).not.toBe("");
+			expect(await alex.locator("[data-view='home'] h1").count()).toBe(1);
+			expect(await alex.locator("[data-overview-composer] :is([placeholder='What needs doing?'], [aria-placeholder='What needs doing?'], [data-placeholder='What needs doing?'])").count()).toBeGreaterThan(0);
 			expect(await alex.locator("[data-getting-started]").count()).toBe(0);
 			// What it starts as and the spec switch are there from the first look.
 			expect(await field(alex).locator("[data-composer-modes]").count()).toBe(1);
@@ -221,10 +223,10 @@ describe("Home", () => {
 			const running = await e2e.api<{ sheetId: string; docId: string }>("alex", `/v1/workspaces/${ws}/investigations`, { json: { question: "Why is the list slow?\n@@sleep 40000" } });
 			await until("the project's agent is at work", async () => (await containers()).find((c) => c.id === works.id)?.agentState ?? null, (state) => state === "running", 90_000);
 			await toHome(alex);
-			// Home picks up what waits; the sidebar groups the projects by it.
+			// Home picks up what waits; the sidebar's one list of projects says it: needs you in the warning colour, working with a turning icon.
 			const pickUp = alex.locator("[data-home-section='pick-up']");
 			const tree = await navSection(alex, "projects");
-			const inGroup = (group: string, id: string) => tree.locator(`[data-nav-kind-section='${group}'] [data-nav-doc='${id}'][data-nav-kind='project']`);
+			const inGroup = (group: "needs_you" | "working", id: string) => tree.locator(`[data-nav-kind-section='projects'] [data-nav-doc='${id}'][data-nav-kind='project']:has(${group === "needs_you" ? "[data-nav-status='warn']" : "[data-nav-status] .animate-spin"})`);
 			// The agent's question.
 			const answer = pickUp.locator(`[data-home-row='${asks.slug}']`);
 			await answer.waitFor(T);
@@ -245,7 +247,7 @@ describe("Home", () => {
 			await answer.locator("a").first().click();
 			await alex.waitForURL(new RegExp(`/c/${asks.slug}`), T);
 
-			// Once nothing runs any more the Working group goes; what needs you is still listed.
+			// Once nothing runs any more the icon stops turning; what needs you is still listed.
 			await toHome(alex);
 			await inGroup("working", works.id).waitFor({ state: "detached", timeout: 120_000 });
 			await answer.waitFor();
@@ -334,7 +336,7 @@ describe("Home", () => {
 		"a doc dragged from the sidebar onto Context for this work lands as a chip in its foot",
 		journey("home-context-drag", () => [alex], async () => {
 			await toHome(alex);
-			const resources = await sidebarView(alex, "resources");
+			const resources = await navSection(alex, "docs");
 			const docRow = resources.locator("[data-nav-doc][data-nav-kind='doc'] a").first();
 			await docRow.waitFor(T);
 			const docId = (await docRow.locator("xpath=ancestor::*[@data-nav-doc][1]").getAttribute("data-nav-doc"))!;
@@ -468,7 +470,8 @@ describe("the sidebar", () => {
 			// A project is a row of Work's list, under the group of what it waits for.
 			const tree = await navSection(alex, "projects");
 			const projectRow = (id: string) => tree.locator(`[data-nav-doc='${id}'][data-nav-kind='project']`);
-			const needsYou = tree.locator("[data-nav-kind-section='needs_you'] [data-nav-kind='project']");
+			// Needs you: the rows in the warning colour, first in Projects' one list.
+			const needsYou = tree.locator("[data-nav-kind-section='projects'] [data-nav-kind='project']:has([data-nav-status='warn'])");
 			const answer = async (id: string) => {
 				const { chatId } = await e2e.api<{ chatId: string }>("alex", `/v1/containers/${id}`);
 				await e2e.api("alex", `/v1/chats/${chatId}/messages`, { json: { text: "The first one.", provider: "fake" } });
@@ -480,7 +483,8 @@ describe("the sidebar", () => {
 			const asks = await e2e.api<Ctr>("alex", `/v1/workspaces/${ws}/containers`, { json: { instructions: "Rename the import\n@@ask Which name? | load | read", start: true, flow: "direct", blockIds: [], repos: [] } });
 			await projectRow(asks.id).waitFor(T);
 			await until("the agent asked", async () => (await containers()).find((c) => c.id === asks.id)?.agentState ?? null, (state) => state === "awaiting_input", 90_000);
-			await tree.locator(`[data-nav-kind-section='needs_you'] [data-nav-doc='${asks.id}']`).waitFor(T);
+			await tree.locator(`[data-nav-kind-section='projects'] [data-nav-doc='${asks.id}'] [data-nav-status='warn']`).waitFor(T);
+			expect(await tree.locator("[data-nav-kind-section='projects'] [data-nav-doc]").first().getAttribute("data-nav-doc")).toBe(asks.id);
 			expect(await projectRow(asks.id).locator("[data-nav-detail]").innerText()).toContain("Answer the agent");
 			// Answered, nothing waits any more.
 			await answer(asks.id);

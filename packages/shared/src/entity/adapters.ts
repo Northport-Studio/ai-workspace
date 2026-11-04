@@ -12,7 +12,7 @@ export const isEntityKind = (value: unknown): value is EntityKind => typeof valu
 /** The kinds whose id is a path, as a `file`'s is. */
 const FILE_KINDS = new Set<string>(["file", "file-lines", "upload"]);
 /** The kinds that are a repository at a ref. */
-const REPO_REF_KINDS = new Set<string>(["repo-branch", "repo-pr", "repo-commit"]);
+const REPO_REF_KINDS = new Set<string>(["repo-branch", "repo-pr", "repo-issue", "repo-commit"]);
 
 /** What a pin, a `WorkRef` and a legacy drag payload have in common. */
 export interface FlatRef {
@@ -28,13 +28,13 @@ export interface FlatRef {
 	/** A workspace file's path, or a file's path in `repoId`. */
 	path?: string;
 	/** A branch, pull request or commit of `repoId`: a moving reference, resolved when it is read. */
-	ref?: { type: "branch" | "pr" | "commit"; name: string; number?: number };
+	ref?: { type: "branch" | "pr" | "commit" | "issue"; name: string; number?: number };
 }
 
 export function entityOfFlat(flat: FlatRef): EntityRef | null {
 	let given: string = flat.kind;
 	// A ref in a repository is its own kind; a repo with a ref is a branch or pull request.
-	if (given === "repo" && flat.ref) given = flat.ref.type === "pr" ? "repo-pr" : flat.ref.type === "commit" ? "repo-commit" : "repo-branch";
+	if (given === "repo" && flat.ref) given = flat.ref.type === "pr" ? "repo-pr" : flat.ref.type === "issue" ? "repo-issue" : flat.ref.type === "commit" ? "repo-commit" : "repo-branch";
 	if (!isEntityKind(given)) return null;
 	const kind = canonicalKind(given);
 	const isFile = FILE_KINDS.has(kind);
@@ -106,6 +106,11 @@ export function referenceOfEntity(ref: EntityRef, slugOf: (repoId: string) => st
 			const slug = ref.repo && slugOf(ref.repo.repoId);
 			const number = ref.repo?.ref?.number;
 			return slug && number ? { kind: "pr", target: `${slug}::${number}`, title } : null;
+		}
+		case "repo-issue": {
+			const slug = ref.repo && slugOf(ref.repo.repoId);
+			const number = ref.repo?.ref?.number;
+			return slug && number ? { kind: "issue", target: `${slug}::${number}`, title } : null;
 		}
 		case "url":
 			return { kind: "link", target: ref.id, title };

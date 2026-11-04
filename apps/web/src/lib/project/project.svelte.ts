@@ -352,11 +352,10 @@ export class ProjectPage {
 		if (found) return projectStatus(found).label;
 		return this.containers.closed.some((other) => other.id === id) ? "Closed" : "";
 	};
-	/** Add to a new draft: everything in the table, and the bar comes up. */
-	addAllToDraft() {
+	/** Add all to context: everything in the table goes in the context box, to start another project with. */
+	addAllToContext() {
 		const refs = this.attachmentRows.flatMap((row) => workRefOf(row.ref, row.label));
-		this.session.work?.collect(refs);
-		if (refs.length) this.session.toast(`Added ${plural(refs.length, "thing")} to the draft.`);
+		this.session.work?.gather(refs);
 	}
 
 	readonly attachments = new ProjectAttachments({ toast: (text, tone) => this.session.toast(text, tone), refresh: (id) => this.containers.refresh(id) });

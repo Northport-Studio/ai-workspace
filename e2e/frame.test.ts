@@ -4,7 +4,7 @@ import { appendFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Page } from "@playwright/test";
 import { addOnCanvas, type E2E, startE2E, until } from "./harness.ts";
-import { navSection, CANVAS_READY, journey, openDoc, openProjectsPage, showProjects, sidebarView, toast, viaPalette } from "./helpers.ts";
+import { navSection, CANVAS_READY, journey, openDoc, openProjectsPage, showProjects, sidebarView, toast, viaPalette, openFilesPage } from "./helpers.ts";
 
 /**
  * The workspace frame's quick ways around: the sidebar's switcher (organization, workspace) with the runner in it, the
@@ -826,10 +826,8 @@ describe("a steady frame", () => {
 					expect(await viewTabs()).toEqual([]);
 					await frame();
 				}
-				// Files is a row of Resources.
-				const resources = await sidebarView(page, "resources");
-				await resources.locator("[data-nav-doc='files'] a").click();
-				await page.locator("[data-view='files']").waitFor(T);
+				// Files opens from the palette (its uploads/ folder is the overview's Files card).
+				await openFilesPage(page);
 				expect(await viewTabs()).toEqual([]);
 				// "People" opens the share dialog.
 				await more(page, "people");

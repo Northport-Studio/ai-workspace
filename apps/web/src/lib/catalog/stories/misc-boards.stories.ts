@@ -66,17 +66,6 @@ export default [
 		presets: { "Can change": {}, "Read-only": { canChange: false, answerAge: "yesterday" } },
 	}),
 	defineStory({
-		component: "UploadsTable",
-		title: "UploadsTable",
-		section,
-		note: "a board's Uploads by day: name and kind, where it came from and where it is used, Move to… and Delete; a moved row is dimmed and says where it went",
-		render: MiscBoards,
-		surface: "deep",
-		argTypes: { moved: { control: "boolean", label: "A row moved" } },
-		args: { kind: "UploadsTable", moved: false },
-		presets: { Default: {}, "A row moved": { moved: true } },
-	}),
-	defineStory({
 		component: "FiledCard",
 		title: "FiledCard",
 		section,

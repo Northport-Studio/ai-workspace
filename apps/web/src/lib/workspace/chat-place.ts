@@ -27,7 +27,6 @@ export const CHAT_FOCUS: Record<string, string> = {
 
 const PLACE: Record<WorkspacePlace, string> = {
 	sheet: "what you select",
-	uploads: "what you tick",
 	prototype: "this prototype",
 	project: "this project",
 	files: "what you select",

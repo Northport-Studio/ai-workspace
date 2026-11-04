@@ -135,11 +135,15 @@ describe("the project a prototype is in", () => {
 			const strip = alex.locator(`[data-prototype-page='${quietId}'] [data-project-strip='none']`);
 			await strip.waitFor(T);
 			await strip.getByRole("button", { name: "New project" }).click();
-			// The draft's set-up opens with the prototype attached.
-			const setup = alex.locator("[data-draft-setup]");
-			await setup.waitFor(T);
-			expect(await alex.locator("[data-draft-attached]").getAttribute("data-draft-attached")).not.toBe("0");
-			await alex.locator("[data-draft-discard] button").click();
+			// Home's composer, with the prototype as a chip there and in your context.
+			const composer = alex.locator("[data-view='home'] [data-overview-composer] [data-composer='start']").first();
+			await composer.waitFor(T);
+			await composer.locator(`[data-composer-chip='prototype:${quietId}']`).waitFor(T);
+			const context = alex.locator("[data-sidebar='left'] [data-context-box]");
+			await context.locator(`[data-context-chip='prototype:${quietId}']`).waitFor(T);
+			await context.locator("[data-context-head]").click();
+			await alex.locator("[data-context-action='clear']").click();
+			await context.waitFor({ state: "detached", ...T });
 		}),
 		60_000,
 	);
@@ -169,7 +173,7 @@ describe("the project a prototype is in", () => {
 			// Ctrl-click selects both, and the selection bar is under them.
 			await row.locator("a").click({ modifiers: ["Control"] });
 			await projectRow(second.id).locator("a").click({ modifiers: ["Control"] });
-			await sidebar().locator("[data-place-list='work'] [data-selection-bar='2']").waitFor(T);
+			await sidebar().locator("[data-selection-bar='2']").waitFor(T);
 			expect(await row.getAttribute("data-selected")).toBe("");
 			expect(alex.url()).not.toContain("/c/");
 			await keepShot(alex, "work-rows-selected");

@@ -86,9 +86,9 @@ works in it; Yard says which workspace still has it.
 
 ## Reading a file at a branch or worktree
 
-Under **Resources**, **Repositories** is the whole tree of each repository, and the filter above it looks through every file. A file opens in a tab, read only. The picker at its top right reads it at another branch or in a project's worktree.
+Under **Resources**, the **Repos** chip lists the repositories, each with the branch the workspace reads. Hovering one shows its branch, open pull requests and last push to its default branch. Clicking it opens its page on **Overview**: its open pull requests, its recent pushes to the default branch, its open issues and its branches, each with a tab of its own (**Pull requests**, **Branches**, **Issues**, **Pushes to main**), and **Files** for its tree. Every pull request, branch, issue and push there is a context item: drag it into the context box, onto a project, a doc or the composer, pin it, or use its buttons. A file opens in a tab, read only. The picker at its top right reads it at another branch or in a project's worktree.
 
-Select lines and a menu offers **Ask**, **Start a project from this**, **Attach to a project or draft** and **Copy a reference**. Its chip is the selection: drag it onto a chat, a tab, the draft or a project in the sidebar. Selected text in a doc offers the same.
+Select lines and a menu offers **Ask**, **Start a project from this**, **Attach to a project or your context** and **Copy a reference**. Its chip is the selection: drag it onto a chat, a tab, the context box or a project in the sidebar. Selected text in a doc offers the same.
 
 ## Adding a repository to a canvas
 

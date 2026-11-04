@@ -9,7 +9,7 @@
 	import { openSettings } from "#lib/settings/tabs.ts";
 	import type { WorkspaceSession } from "#lib/chat/panel-env.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
-	import { entityOfRef } from "#lib/workspace/draft.svelte.ts";
+	import { entityOfRef } from "#lib/workspace/context-ref.ts";
 	import GoalApps from "./GoalApps.svelte";
 	import { agentTime, goalCost, goalState, ITERATION_OUTCOME, ITERATION_REASON, iterationLabel, setByLine, type GoalDto } from "./goal-page.ts";
 	import { GoalSettingsState, KEPT_WORDS, reposNote } from "./goal-settings.svelte.ts";

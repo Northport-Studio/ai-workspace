@@ -1,6 +1,8 @@
 import { defineStory } from "../story.ts";
 import LastBoardList from "./LastBoardList.svelte";
 import LastNav from "./LastNav.svelte";
+import ContextTrayStory from "./ContextTrayStory.svelte";
+import OverviewStory from "./OverviewStory.svelte";
 import LastStats from "./LastStats.svelte";
 
 const statStates = ["number", "graph", "bars", "table", "funnel", "customers", "working", "proposal", "proposal over answer", "editing", "error", "error over answer", "missing", "loading", "empty"];
@@ -27,12 +29,12 @@ export default [
 		component: "Sidebar",
 		title: "Sidebar",
 		section: "navigation",
-		note: "the one sidebar of a workspace: the switcher and search, New project, Projects or Resources, the Goals row, the list (the open project unfolded into its worktrees, files, report.md and output), and More and the account at its foot; resized by its right edge, a drawer on a phone",
+		note: "the one sidebar of a workspace: the switcher and search, the context box and New project, then three panes (Workspace, Projects, Resources) that fold to their headers and resize by the edge between them, and Goals, More in workspace and the account at its foot; resized by its right edge, a drawer on a phone",
 		render: LastNav,
 		surface: "deep",
 		frame: { height: 780 },
 		argTypes: {
-			view: { control: "select", options: ["projects", "resources"] },
+			folded: { control: "select", options: ["none", "workspace", "projects", "resources"], label: "Folded pane" },
 			canvas: { control: "boolean", label: "A canvas open" },
 			goals: { control: "boolean", label: "Has goals" },
 			drawer: { control: "boolean", label: "Drawer" },
@@ -40,16 +42,60 @@ export default [
 			runner: { control: "select", options: ["connected", "offline"] },
 			selected: { control: "boolean", label: "Projects selected (⌘-click)" },
 		},
-		args: { view: "projects", canvas: false, goals: true, drawer: false, viewer: false, runner: "connected", selected: false },
+		args: { folded: "none", canvas: false, goals: true, drawer: false, viewer: false, runner: "connected", selected: false },
 		presets: {
-			Projects: {},
-			Resources: { view: "resources" },
-			"A canvas open": { view: "resources", canvas: true },
+			"Three panes": {},
+			"Resources folded": { folded: "resources" },
+			"A canvas open": { canvas: true },
 			Drawer: { drawer: true },
 			Viewer: { viewer: true, goals: false },
 			"Runner offline": { runner: "offline" },
 			Selected: { selected: true },
 		},
+	}),
+	defineStory({
+		component: "ContextTray",
+		title: "ContextTray",
+		section: "navigation",
+		note: "the context box above New project: what was gathered from anywhere as chips; its header opens the menu (remove, start a project, attach, pin all, clear), its grip drags it all as one group; while anything is dragged it takes the drop, even empty",
+		render: ContextTrayStory,
+		surface: "deep",
+		argTypes: { count: { control: "number", min: 0, max: 3, step: 1, label: "Things in it" }, dragging: { control: "boolean", label: "A drag is on" } },
+		args: { count: 3, dragging: false },
+		presets: { "Three things": {}, "Empty, a drag is on": { count: 0, dragging: true }, "A drag is on": { dragging: true } },
+	}),
+	defineStory({
+		component: "OverviewTiles",
+		title: "OverviewTiles",
+		section: "navigation",
+		note: "the workspace overview's counts: a tile per state of its projects and its goals, each a link",
+		render: OverviewStory,
+		surface: "deep",
+		argTypes: { empty: { control: "boolean", label: "Nothing waits" } },
+		args: { part: "tiles", empty: false },
+		presets: { Default: {}, "Nothing waits": { empty: true } },
+	}),
+	defineStory({
+		component: "PinnedGrid",
+		title: "PinnedGrid",
+		section: "navigation",
+		note: "the overview's Pinned: a card per pin (open, unpin from its menu, drag it on) and a last cell that takes drops; anything dropped anywhere on it is pinned where the pointer is",
+		render: OverviewStory,
+		surface: "deep",
+		argTypes: { empty: { control: "boolean", label: "Nothing pinned" }, canEdit: { control: "boolean", label: "Can edit" } },
+		args: { part: "pinned", empty: false, canEdit: true },
+		presets: { Default: {}, "Nothing pinned": { empty: true }, Viewer: { canEdit: false } },
+	}),
+	defineStory({
+		component: "ResourceCards",
+		title: "ResourceCards",
+		section: "navigation",
+		note: "the overview's Resources: a card per kind with its count, newest rows (each a drag source) and All; Files lists the uploads/ folder first",
+		render: OverviewStory,
+		surface: "deep",
+		argTypes: { empty: { control: "boolean", label: "Empty workspace" } },
+		args: { part: "cards", empty: false },
+		presets: { Default: {}, "Empty workspace": { empty: true } },
 	}),
 	defineStory({
 		component: "BoardList",

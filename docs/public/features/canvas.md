@@ -15,7 +15,6 @@ covers:
   - packages/shared/ui/app/Composer.svelte
   - packages/shared/ui/app/composer/**
   - packages/shared/ui/app/LinkedWorkBand.svelte
-  - packages/shared/ui/app/UploadsTable.svelte
   - packages/shared/ui/resource/Picker.svelte
   - packages/shared/ui/app/FilingRulesDialog.svelte
   - packages/shared/ui/app/FiledCard.svelte
@@ -61,9 +60,10 @@ These are the workspace's kinds of things, side by side, held by the
 workspace itself: there are no boards. On a canvas the list is that canvas:
 **Find on this canvas** and **On this tab**, its blocks as a tree, with a link
 back to the Library. Under them, **From the Library** (folded at first) keeps
-the docs and prototypes at hand, to drag onto the canvas. **Customize sidebar** under the list hides a place of the
-rail or a kind of the Library and puts them in your order; hidden pages still
-open by their address. The button in the list's header (or `⌘\`/`Ctrl+\`, and
+the docs and prototypes at hand, to drag onto the canvas. **Customize sidebar** (in the Projects pane's filter menu) hides a
+chip of Resources (Docs, Prototypes, Sheets, Repos, Research) and puts them in
+your order; Recent always comes first, and a hidden kind's things still open by
+their address and show on the overview. The button in the list's header (or `⌘\`/`Ctrl+\`, and
 `⌘B`/`Ctrl+B`) hides the list, leaving the rail, and its right edge is dragged
 to make it wider. The keys `1` to `3` go to Home, Work and Monitors.
 
@@ -89,10 +89,13 @@ or a project to add it as context. A project's row in the sidebar takes docs,
 prototypes, blocks, files and repositories; what it does not take (another
 project, for one) is refused, and a note says why.
 
-**Pinned** lists what you pinned from a row's menu or by dragging it there
-(docs, prototypes, projects, research, repositories, blocks, files), in your
-order. A repository pinned at another branch is a row of its own with the
-branch. Every row can be unpinned from its menu. Pins are yours; the work
+**Pinned**, on the workspace overview (the sidebar's **Overview** row, which
+shows how many you pinned), lists what you pinned from a row's menu or by
+dragging it onto Pinned (docs, prototypes, projects, research, repositories,
+pull requests, branches, issues, pushes, blocks, files), in your order: a card
+dropped among the others goes where you drop it. A repository pinned at
+another branch is a card of its own with the branch. Every card can be
+unpinned from its menu. Pins are yours; the work
 composer offers them as one **Pinned** chip you can unselect per message.
 Blocks that were pinned on a canvas for the agent's context before canvas
 pins went were moved here, for everyone who may open their tab.
@@ -137,7 +140,7 @@ handle to move it: a line shows where it lands, between blocks or between the
 cards of a Cards block. Drag a card to reorder it. A block on its own
 (a picture, a file…) dragged onto a Cards block, by itself or by its handle,
 becomes one of its cards. A file dropped from your computer onto the doc is
-uploaded into **Uploads** and placed where it was dropped; dropped onto a
+uploaded into the `uploads/` folder and placed where it was dropped; dropped onto a
 Cards block, it becomes a card there. A block dragged in from another tab
 of the canvas is written in as a link card to it, since it cannot show on
 this doc.
@@ -401,10 +404,12 @@ reloads. With the edge focused, `←` and `→` resize it by 16 pixels and
 
 ## Uploads and folders {#uploads}
 
-Everything uploaded, pasted or dropped lands in **Uploads** first (the
-`uploads` folder of the Files panel). The Uploads page lists it newest
-on top, by day, with where it came from ("Composer, asking on Launch",
-"Dropped on the side") and where it is used. Nothing is filed for you:
+Everything uploaded, pasted or dropped lands in the `uploads/` folder first.
+The workspace overview's **Files** card lists it first, with how many files
+it holds, and opens it in Files (the old Uploads page goes there too). Files
+dropped from your computer onto the card go into `uploads/` and are listed
+first.
+Nothing is filed for you:
 **Move to…** suggests the folder where similar files already are and the
 kind's own group, lists the folders, and makes a new one. Moving keeps a
 block's id, so every doc and chat that uses it keeps working; on the runner

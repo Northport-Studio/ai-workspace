@@ -4,6 +4,7 @@
  */
 import { goto } from "$app/navigation";
 import { page } from "$app/state";
+import { untrack } from "svelte";
 import type { AccountPanelLink, ContextOrg, IconName, NavMenuAction, SidebarCustomizeItem } from "@yard/shared/ui";
 import { accountUrl, openAccount } from "#lib/account/tabs.ts";
 import { formatKeys, KEYS } from "#lib/hotkeys.svelte.ts";
@@ -17,9 +18,15 @@ import { findOrgState } from "#lib/state/orgs.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { viewport } from "#lib/state/viewport.svelte.ts";
 import type { WorkspaceNav } from "./nav.svelte.ts";
-import { HIDEABLE } from "./nav-tree.svelte.ts";
+import { HIDEABLE, type NavItemId } from "./nav-tree.svelte.ts";
+
+const CHIP_LABEL: Record<NavItemId, string> = { docs: "Docs", prototypes: "Prototypes", canvases: "Sheets", repos: "Repos", research: "Research" };
+const CHIP_ICON: Record<NavItemId, IconName> = { docs: "file-text", prototypes: "square-dashed", canvases: "grid", repos: "repo", research: "search" };
 import type { WorkspacePlace } from "./places.ts";
 import type { SidebarState } from "./sidebar.svelte.ts";
+import { ContextTrayState } from "./context-tray.svelte.ts";
+import { RepoData } from "#lib/repos/repo-data.svelte.ts";
+import { relativeTime } from "./time.ts";
 
 export interface SidebarHostProps {
 	session: WorkspaceSession;
@@ -42,6 +49,8 @@ export interface SidebarHostProps {
 	onquickstart?: () => void;
 	onclose?: () => void;
 	onnavigate: (href: string) => void;
+	/** Something is being dragged in the workspace: the context box takes drops. */
+	dragging?: boolean;
 }
 
 /** Call while the component starts: the effects run for as long as it is there. */
@@ -60,6 +69,23 @@ export function sidebarHost(props: () => SidebarHostProps) {
 	const onpeople = () => props().onpeople();
 	const onclose = () => props().onclose?.();
 	const onnavigate = (href: string) => props().onnavigate(href);
+	// The hover card of a repository row: its open pull requests and its last push to the default branch, read once each.
+	const repoData = new RepoData(() => props().session.workspace!.id);
+	$effect(() => {
+		const current = props().sidebar;
+		current.repoFacts = (repoId: string) => {
+			const mount = current.mountedRepos.find((repo) => repo.id === repoId);
+			const pulls = repoData.pullsOf(repoId);
+			const pushed = mount ? repoData.pushesOf(mount.slug, mount.main).items[0]?.date : undefined;
+			return [...(pulls.loaded && !pulls.error ? [{ label: "Open pull requests", value: String(pulls.items.length) }] : []), ...(pushed && mount ? [{ label: `Last push to ${mount.main}`, value: relativeTime(pushed) }] : [])];
+		};
+		for (const mount of current.mountedRepos)
+			untrack(() => {
+				void repoData.loadPulls(mount.id);
+				void repoData.loadPushes(mount.slug, mount.main);
+			});
+	});
+	const context = new ContextTrayState(() => props().session, () => props().sidebar, () => props().base, onnavigate);
 
 	const workspace = $derived(session.workspace!);
 	const phone = $derived(viewport.phone);
@@ -141,11 +167,13 @@ export function sidebarHost(props: () => SidebarHostProps) {
 
 	// ── Projects' filter menu ───────────────────────────────────────────
 	let filterAnchor = $state<HTMLElement | null>(null);
+	let addAnchor = $state<HTMLElement | null>(null);
 	let customizing = $state(false);
 	const customizable = $derived<SidebarCustomizeItem[]>(
 		sidebar.tree
-			.sorted(HIDEABLE.map((id) => ({ id, label: { pinned: "Pinned", docs: "Docs", uploads: "Uploads", repos: "Repositories", prototypes: "Prototypes", research: "Research", canvases: "Sheets" }[id], icon: { pinned: "pin", docs: "file-text", uploads: "upload", repos: "repo", prototypes: "square-dashed", research: "search", canvases: "grid" }[id] as IconName })))
-			.map((entry) => ({ ...entry, group: "content" as const, hidden: sidebar.tree.isHidden(entry.id) })),
+			// The chips of Resources, in the person's order (the labels the chips show).
+			.sorted(HIDEABLE.map((id) => ({ id, label: CHIP_LABEL[id], icon: CHIP_ICON[id] })))
+			.map((entry) => ({ ...entry, hidden: sidebar.tree.isHidden(entry.id) })),
 	);
 
 	// ── Goals ───────────────────────────────────────────────────────────
@@ -191,6 +219,8 @@ export function sidebarHost(props: () => SidebarHostProps) {
 		get moreAnchor() { return moreAnchor; },
 		set moreAnchor(value) { moreAnchor = value; },
 		get moreRows() { return moreRows; },
+		get addAnchor() { return addAnchor; },
+		set addAnchor(value) { addAnchor = value; },
 		get filterAnchor() { return filterAnchor; },
 		set filterAnchor(value) { filterAnchor = value; },
 		get customizing() { return customizing; },
@@ -205,6 +235,7 @@ export function sidebarHost(props: () => SidebarHostProps) {
 		previewOrg: (id: string) => void nav.previewOrg(auth.orgs.find((a) => a.id === id) ?? null),
 		openSettings: (tab: Parameters<typeof openSettings>[0]) => void openSettings(tab),
 		openProfile: () => void openAccount("profile"),
+		context,
 		moreRow, goalsRow, signOut,
 	};
 }

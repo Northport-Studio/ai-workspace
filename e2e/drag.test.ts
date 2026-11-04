@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Locator, Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, navSection, openDoc, sidebarView, toast } from "./helpers.ts";
+import { journey, navSection, openDoc, resourcesChip, sidebarView, toast } from "./helpers.ts";
 
 /**
- * Resources and the one drag behaviour: the repositories as a tree with a filter, a file at a branch or worktree in a
+ * Resources and the one drag behaviour: the repositories as rows with a filter, a file at a branch or worktree in a
  * tab, what selected lines and text offer, and samples of the matrix of what drags onto what, with the words a target
  * says and the reasons it refuses.
  */
@@ -48,6 +48,16 @@ async function drag(p: Page, from: Locator, to: Locator, drop = true): Promise<{
 	return seen;
 }
 
+/** The context box (above New project): waits until it holds something when `filled`, then empties it from its menu. */
+async function clearContext(p: Page, filled = false): Promise<void> {
+	const box = p.locator("[data-sidebar='left'] [data-context-box]");
+	if (filled) await box.locator("[data-context-chip]").first().waitFor(T);
+	if (!(await box.count())) return;
+	await box.locator("[data-context-head]").click();
+	await p.locator("[data-context-action='clear']").click();
+	await box.waitFor({ state: "detached", ...T });
+}
+
 /** Selects the lines of a Monaco editor by dragging over them. */
 async function selectLines(p: Page, from: number, to: number): Promise<void> {
 	await p.locator("[data-file-body] [data-code-editor][data-ready='true'] .view-line").first().waitFor(T);
@@ -64,31 +74,38 @@ async function selectLines(p: Page, from: number, to: number): Promise<void> {
 
 describe("resources and dragging", () => {
 	test(
-		"Repositories is a full tree with a filter, and a file opens in a tab at a branch or a worktree",
+		"Repositories lists each repository with its branch and a filter; its page opens on the overview with its files a tab away, and a file opens in a tab at a branch or a worktree",
 		journey("drag-resources", () => [page], async () => {
 			page = await e2e.open("alex", "/:org/w/:workspace", WIDE);
 			const p = page;
 			await p.locator("[data-sidebar='left']").first().waitFor(T);
 			const list = await sidebarView(p, "resources");
-			for (const kind of ["docs", "uploads", "repos", "canvases"]) await list.locator(`[data-nav-kind-section='${kind}']`).waitFor(T);
-			const repos = list.locator("[data-nav-kind-section='repos']");
+			for (const kind of ["docs", "repos", "canvases"]) await list.locator(`[data-place-list-chip='${kind}']`).waitFor(T);
+			const repos = await resourcesChip(p, "repos");
 			const atlas = repos.locator("[data-nav-kind='repo']").filter({ hasText: "atlas" }).first();
 			await atlas.waitFor(T);
-			await atlas.locator("a").first().click();
-			const file = repos.locator("[data-nav-kind='file']").first();
-			await file.waitFor(T);
+			// A repository is one row: its branch beside it, no files under it.
+			await atlas.locator("[data-nav-branch]").waitFor(T);
+			expect(await atlas.locator("[data-nav-unfolds]").count()).toBe(0);
 
-			// A filter looks through every file and shows what matches.
-			const readme = repos.locator("[data-nav-kind='file']", { hasText: "README" }).first();
-			await list.getByPlaceholder("Filter resources").fill("readme");
-			await readme.waitFor(T);
-			await until("only what matches", () => repos.locator("[data-nav-kind='file']").allInnerTexts(), (rows) => rows.length > 0 && rows.every((row) => /readme/i.test(row)));
-			await list.getByPlaceholder("Filter resources").fill("no such file at all");
-			await until("nothing left", () => repos.locator("[data-nav-kind='file']").count(), (n) => n === 0);
-			await list.getByPlaceholder("Filter resources").fill("readme");
+			// The filter narrows the list by name.
+			await list.locator("[data-resources-search] button").first().click();
+			const filter = list.getByPlaceholder("Filter resources");
+			await filter.fill("atl");
+			await until("only what matches", () => repos.locator("[data-nav-kind='repo']").allInnerTexts(), (rows) => rows.length > 0 && rows.every((row) => /atl/i.test(row)));
+			await filter.fill("no such repository at all");
+			await until("nothing left", () => repos.locator("[data-nav-kind='repo']").count(), (n) => n === 0);
+			await filter.fill("");
+
+			// Its page opens on the overview; the files are the Files tab, README among them.
+			await atlas.locator("a").first().click();
+			await p.locator("[data-repo-tab='overview'][aria-selected='true']").waitFor(T);
+			await p.locator("[data-repo-overview]").waitFor(T);
+			await p.locator("[data-repo-tab='files']").first().click();
+			await p.locator("[data-repo-files] [role='treeitem']", { hasText: "README" }).first().waitFor(T);
 
 			// It opens in a tab, in Monaco, at the branch the workspace reads.
-			await readme.locator("a").first().click();
+			await p.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}/repos/atlas/file?path=README.md`);
 			await p.locator("[data-view='repo-file']").waitFor(T);
 			await p.locator("[data-tab-strip] [data-tab^='repo-file:'][data-tab-active]").waitFor(T);
 			await p.locator("[data-file-body] .monaco-editor").waitFor(T);
@@ -124,7 +141,8 @@ describe("resources and dragging", () => {
 			await menu.waitFor(T);
 			for (const part of ["[data-selection-ask]", "[data-selection-start]", "[data-selection-attach]", "[data-selection-copy]"]) await menu.locator(part).waitFor(T);
 			await menu.locator("[data-selection-attach]").click();
-			await menu.locator("[data-selection-target='draft']").waitFor(T);
+			await menu.locator("[data-selection-target='context']").waitFor(T);
+			expect((await menu.locator("[data-selection-targets] [data-selection-target]").first().innerText()).trim()).toBe("Your context");
 			await menu.locator(`[data-selection-target='${project().id}']`).waitFor(T);
 
 			// Ask opens a chat on what it is about: a project of its own, with the question and the lines.
@@ -156,7 +174,7 @@ describe("resources and dragging", () => {
 	);
 
 	test(
-		"samples of the matrix: rows, tabs, a branch and a message on a chat, the draft and a project; refusals say why",
+		"samples of the matrix: rows, tabs, a branch and a message on a chat, your context and a project; refusals say why",
 		journey("drag-matrix", () => [page], async () => {
 			const p = page;
 			const base = `${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`;
@@ -187,9 +205,9 @@ describe("resources and dragging", () => {
 			// A file goes with the message, as a file.
 			await box.getByText("README.md").first().waitFor(T);
 
-			// A doc's row on the chat, and a project's row on the draft.
+			// A doc's row on the chat, and a chip on your context.
 			await p.locator("[data-sidebar='left']").first().waitFor(T);
-			const docs = await sidebarView(p, "resources");
+			const docs = await navSection(p, "docs");
 			const docRow = docs.locator("[data-nav-doc][data-nav-kind='doc']").first();
 			await docRow.waitFor(T);
 			await docRow.locator("a").first().dragTo(box);
@@ -199,16 +217,14 @@ describe("resources and dragging", () => {
 			const projects = await navSection(p, "projects");
 			const row = projects.locator(`[data-nav-doc='${project().id}']`);
 			await row.waitFor(T);
-			// A chip of the composer drags as what it is, onto the draft bar's place.
+			// A chip of the composer drags as what it is, onto the context box (there while anything is dragged).
 			const chip = p.locator("[data-content-frame] [data-composer-chip]").last();
-			const onDraft = await drag(p, chip, p.locator("[data-draft-drop]"));
-			expect(onDraft.words).toContain("Drop to start a draft");
-			// The bar comes up over the page with it, and the page stays; set aside again for what follows.
-			const bar = p.locator("[data-draft-bar]");
-			await bar.waitFor(T);
-			await bar.locator("[data-resource]").first().waitFor(T);
-			await bar.locator("[data-draft-discard] button").click();
-			await bar.waitFor({ state: "detached", ...T });
+			const address = p.url();
+			const onContext = await drag(p, chip, p.locator("[data-sidebar='left'] [data-drop-target='context']"));
+			expect(onContext.words).toContain("Drop to add to your context");
+			// The box holds it, and the page stays; emptied again for what follows.
+			await clearContext(p, true);
+			expect(p.url()).toBe(address);
 
 			// A refusal says why, on a tab that takes nothing and on a thing dropped on itself.
 			const moreTab = p.locator("[data-tab-strip] [data-tab='page:history']");
@@ -231,6 +247,9 @@ describe("resources and dragging", () => {
 			const p = page;
 			await p.locator("[data-sidebar='left']").first().waitFor(T);
 			await openDoc(p);
+			// The doc's tab is kept (double-clicked), so the project opened below does not take its place: Alt+A uses it at the end.
+			await p.locator("[data-tab-strip] [data-tab^='doc:']").first().dblclick();
+			await p.locator("[data-tab-strip] [data-tab^='doc:']:not([data-tab-preview])").first().waitFor(T);
 			const body = p.locator("[data-doc-page] [data-doc-body] .paper-doc");
 			const text = body.locator("p, h1, h2").filter({ hasText: /\w{3}/ }).first();
 			await text.waitFor(T);
@@ -268,12 +287,11 @@ describe("resources and dragging", () => {
 			// The keyboard: Alt+A on a focused tab attaches it, no dialog asked.
 			await p.locator("[data-tab-strip] [data-tab^='doc:'] a").first().focus();
 			await p.keyboard.press("Alt+a");
-			const target = p.locator("[data-attach-target='draft']");
+			const target = p.locator("[data-attach-target='context']");
 			await target.waitFor(T);
 			await target.click();
-			await p.locator("[data-draft-bar] [data-resource]").first().waitFor(T);
 			expect(await p.getByRole("alertdialog").count()).toBe(0);
-			await p.locator("[data-draft-discard] button").click();
+			await clearContext(p, true);
 		}),
 		120_000,
 	);
@@ -318,16 +336,16 @@ describe("resources and dragging", () => {
 			await until("the project has the doc", () => e2e.api<{ context?: { key: string }[] }>("alex", `/v1/containers/${project().id}`), (c) => !!c.context?.some((entry) => entry.key.includes(docId)), 20_000);
 			expect(await p.getByRole("alertdialog").count()).toBe(0);
 
-			// On a doc: a file of a repository is a reference in its text.
-			await doc.locator("a").first().click();
+			// On a doc: a file of a repository (its tab, kept open) is a reference in its text.
+			await p.goto(`${base}/repos/atlas/file?path=README.md`);
+			await p.locator("[data-view='repo-file']").waitFor(T);
+			const file = p.locator("[data-tab-strip] [data-tab='repo-file:atlas:README.md']");
+			await file.dblclick();
+			await p.locator("[data-tab-strip] [data-tab='repo-file:atlas:README.md']:not([data-tab-preview])").waitFor(T);
+			await (await navSection(p, "docs")).locator(`[data-nav-doc='${docId}'] a`).first().click();
 			const body = p.locator("[data-doc-page] [data-doc-body]");
 			await body.locator(".paper-doc").waitFor(T);
-			const list = await sidebarView(p, "resources");
-			const repo = list.locator("[data-nav-kind='repo']").first();
-			await repo.locator("a").first().click();
-			const file = list.locator("[data-nav-kind='file']", { hasText: "README" }).first();
-			await file.waitFor(T);
-			const onDoc = await drag(p, file.locator("a").first(), body.locator(".paper-doc > :first-child"));
+			const onDoc = await drag(p, file, body.locator(".paper-doc > :first-child"));
 			expect(onDoc.words).toContain("Drop to reference in this doc");
 			await until("it is in the doc", () => body.innerText(), (text) => text.includes("README"), 15_000);
 
@@ -345,7 +363,7 @@ describe("resources and dragging", () => {
 	);
 
 	test(
-		"the matrix: each kind of thing, from where it really is, on a chat, a tab, the draft and a sidebar project; a few by a real drag",
+		"the matrix: each kind of thing, from where it really is, on a chat, a tab, your context and a sidebar project; a few by a real drag",
 		journey("drag-whole-matrix", () => [page], async () => {
 			page = await e2e.open("alex", "/:org/w/:workspace", WIDE, { docs: true });
 			const p = page;
@@ -372,13 +390,9 @@ describe("resources and dragging", () => {
 			const docs = await navSection(p, "docs");
 			const docRow = docs.locator("[data-nav-kind='doc'] a").first();
 			items.doc = await carried(docRow);
-			const list = await sidebarView(p, "resources");
+			const list = await resourcesChip(p, "repos");
 			const atlas = list.locator("[data-nav-kind='repo']", { hasText: "atlas" }).first();
 			items.repository = await carried(atlas.locator("a").first());
-			await atlas.locator("a").first().click();
-			const file = list.locator("[data-nav-kind='file']").first();
-			await file.waitFor(T);
-			items.file = await carried(file.locator("a").first());
 			items.tab = await carried(p.locator(`[data-tab-strip] [data-tab='project:${project().slug}'] a`).first());
 			const chat = p.locator("[data-content-frame] [data-field='box']").last();
 			const message = p.locator("[data-chat-message='user'], [data-chat-message='agent']").first();
@@ -397,9 +411,12 @@ describe("resources and dragging", () => {
 			await commit.waitFor(T);
 			items.commit = await carried(commit);
 			items.branch = { type: "repo-branch", id: "main", label: "main", source: { repoId: repo.id } };
-			// An upload, from the Uploads page.
-			await p.goto(`${base}/uploads`);
-			await p.locator("[data-uploads-page]").waitFor(T);
+			// A file of a repository: a row of the Files tab of its page (a repository no longer unfolds in the sidebar).
+			await p.goto(`${base}/repos/atlas?tab=files`);
+			const fileRow = p.locator("[data-repo-files] [draggable='true']", { hasText: "README" }).first();
+			await fileRow.waitFor(T);
+			items.file = await carried(fileRow);
+			// An upload (the uploads folder of the workspace's files).
 			items.upload = { type: "upload", id: "uploads/sketch.png", label: "sketch.png", source: { path: "uploads/sketch.png" } };
 			// Selected words and lines, as the selection menu makes them.
 			items.text = { type: "text", id: "selection:5", label: "words", source: {}, data: { text: "> words" } };
@@ -412,7 +429,7 @@ describe("resources and dragging", () => {
 			const targets: Record<string, Locator> = {
 				chat,
 				tab: p.locator(`[data-tab-strip] [data-tab='project:${project().slug}']`),
-				draft: p.locator("[data-draft-drop]"),
+				context: p.locator("[data-sidebar='left'] [data-drop-target='context']"),
 				"sidebar project": sideProjects.locator(`[data-nav-doc='${other.id}']`),
 			};
 			await p.goto(`${base}/c/${other.slug}`);
@@ -432,7 +449,7 @@ describe("resources and dragging", () => {
 			for (const [name, item] of Object.entries(items)) {
 				for (const [where, target] of Object.entries(targets)) {
 					// A project does not go on itself, and one project does not go in another: refused, with the reason.
-					if (name === "project" || (name === "tab" && where !== "chat" && where !== "draft")) {
+					if (name === "project" || (name === "tab" && where !== "chat" && where !== "context")) {
 						if (where === "tab" || where === "sidebar project") continue;
 					}
 					const dataTransfer = await p.evaluateHandle((one) => {
@@ -449,24 +466,29 @@ describe("resources and dragging", () => {
 					const state = await layer.getAttribute("data-drop-layer");
 					const words = (await layer.innerText()).trim();
 					expect({ name, where, state, words: words.startsWith("Drop to") }).toEqual({ name, where, state: "takes", words: true });
+					// The pointer moves on before it lets go, as a hand would: a sidebar row held long enough would open its project.
+					await target.first().dispatchEvent("dragleave", { dataTransfer });
 					await p.evaluate(() => window.dispatchEvent(new DragEvent("dragend")));
 					await layer.waitFor({ state: "detached", ...T });
 				}
 			}
 			await source.evaluate((el) => el.remove());
 
-			// By a real drag: a doc's row on the chat, a file's row on the chat, a doc's row on a tab.
+			// By a real drag: a doc's row on the chat, a file's tab on the chat.
 			const chips = () => p.locator("[data-content-frame] [data-composer-chip]").count();
 			const before = await chips();
 			const again = await navSection(p, "docs");
 			await again.locator("[data-nav-kind='doc'] a").first().dragTo(chat);
 			await until("the doc is a chip", chips, (n) => n === before + 1);
-			const files = await sidebarView(p, "resources");
-			const fileRow = files.locator("[data-nav-kind='file']").first();
-			if (!(await fileRow.count())) await files.locator("[data-nav-kind='repo']", { hasText: "atlas" }).first().locator("a").first().click();
-			await fileRow.waitFor(T);
-			await fileRow.locator("a").first().dragTo(chat);
-			await chat.getByText((await fileRow.innerText()).trim()).first().waitFor(T);
+			await p.goto(`${base}/repos/atlas/file?path=README.md`);
+			await p.locator("[data-view='repo-file']").waitFor(T);
+			const fileTab = p.locator("[data-tab-strip] [data-tab='repo-file:atlas:README.md']");
+			await fileTab.dblclick();
+			await p.locator("[data-tab-strip] [data-tab='repo-file:atlas:README.md']:not([data-tab-preview])").waitFor(T);
+			await p.goto(`${base}/c/${project().slug}`);
+			await chat.waitFor(T);
+			await fileTab.dragTo(chat);
+			await chat.getByText("README.md").first().waitFor(T);
 			expect(await p.getByRole("alertdialog").count()).toBe(0);
 		}),
 		240_000,
@@ -513,7 +535,7 @@ describe("resources and dragging", () => {
 			await message.waitFor(T);
 			await message.focus();
 			await p.keyboard.press("Alt+a");
-			await p.locator("[data-attach-target='draft']").waitFor(T);
+			await p.locator("[data-attach-target='context']").waitFor(T);
 			await p.keyboard.press("Escape");
 			const chip = p.locator("[data-content-frame] [data-composer-chip][data-resource-item]").first();
 			if (!(await chip.count())) {
@@ -522,7 +544,7 @@ describe("resources and dragging", () => {
 			}
 			await chip.focus();
 			await p.keyboard.press("Alt+a");
-			await p.locator("[data-attach-target='draft']").waitFor(T);
+			await p.locator("[data-attach-target='context']").waitFor(T);
 			await p.keyboard.press("Escape");
 
 			await openDoc(p);

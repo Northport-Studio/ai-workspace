@@ -7,14 +7,12 @@
 		FiledCard,
 		FilingRulesDialog,
 		LinkedWorkBand,
-		UploadsTable,
 		type ComposerAttachment,
 		type ComposerChip,
 		type ComposerPrefs,
 		type GoalAlwaysAskItem,
 		type GoalAutonomyValue,
 		type DocEmbedData,
-		type UploadRow,
 		type WorkMode,
 	} from "@yard/shared/ui";
 
@@ -32,7 +30,6 @@
 		answerAge = "just now",
 		canChange = true,
 		tone = "info",
-		moved = false,
 	}: {
 		kind?: string;
 		open?: boolean;
@@ -47,7 +44,6 @@
 		answerAge?: string;
 		canChange?: boolean;
 		tone?: string;
-		moved?: boolean;
 	} = $props();
 
 	let note = $state("");
@@ -122,25 +118,11 @@
 		],
 	};
 
-	// UploadsTable
-	const ROWS: UploadRow[] = $derived([
-		{ id: "u1", name: "interview-sam.m4a", kind: "M4A", icon: "file", detail: "M4A · 18 MB · transcribed", cameFrom: "Composer, asking on Launch", usedIn: "Chat · Questions", moved: null },
-		{ id: "u2", name: "competitor-board.png", kind: "PNG", icon: "image", thumb: SHOT, detail: "PNG · 1.4 MB", cameFrom: "Composer, asking on Launch", usedIn: "Not used yet", moved: null },
-		{ id: "u3", name: "pricing-tiers.csv", kind: "CSV", icon: "file", detail: "CSV · 12 KB", cameFrom: "Dropped on the side", usedIn: "Doc · Pricing", moved: moved ? "In Files" : null },
-	]);
-	let selected = $state.raw<ReadonlySet<string>>(new Set(["u1"]));
-	const toggle = (id: string) => {
-		const next = new Set(selected);
-		if (!next.delete(id)) next.add(id);
-		selected = next;
-	};
-
 	// Overlays: opened from the controls' action, closed by their own dismiss
 	let shown = $state(false);
 	$effect(() => {
 		shown = open;
 	});
-	let anchor = $state<HTMLElement | null>(null);
 
 </script>
 
@@ -199,10 +181,6 @@
 {:else if kind === "DocAnswered"}
 	<div class="w-full max-w-[720px]">
 		<p class="m-0 border-l-[3px] border-accent-text pl-3.5 text-body text-fg">Files move into the doc as linked blocks.<DocAnswered age={answerAge} onchange={canChange ? say("change the pick") : undefined} /></p>
-	</div>
-{:else if kind === "UploadsTable"}
-	<div class="w-full max-w-[860px] bg-bg">
-		<UploadsTable days={[{ day: "Today", rows: ROWS }]} {selected} ontoggle={toggle} onmove={(id, el) => ((anchor = el), (note = `move ${id}`), (shown = true))} ondelete={(id) => (note = `delete ${id}`)} />
 	</div>
 {:else if kind === "FiledCard"}
 	<div class="w-[380px]">

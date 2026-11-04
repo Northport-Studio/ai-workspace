@@ -1,7 +1,7 @@
 <script lang="ts">
 	/*
 	 * An edit an agent proposes to a doc: nothing changes in the doc until someone accepts. What goes and what comes in
-	 * its place, Accept, Undo and Add to draft. Stateless: the state comes in, what happens goes out.
+	 * its place, Accept, Undo and Add to context. Stateless: the state comes in, what happens goes out.
 	 */
 	import Button from "../Button.svelte";
 	import Icon from "../Icon.svelte";
@@ -36,7 +36,7 @@
 		<div class="flex flex-wrap items-center gap-1 border-t border-line px-3 py-2">
 			{#if state === "proposed"}<span data-edit-accept><Button variant="secondary" size="sm" disabled={busy} onclick={onaccept}>Accept</Button></span>{/if}
 			{#if state !== "undone"}<span data-edit-undo><Button variant="ghost" size="sm" disabled={busy} onclick={onundo}>Undo</Button></span>{/if}
-			{#if ondraft}<span data-edit-draft><Button variant="ghost" size="sm" disabled={busy} onclick={ondraft}><Icon name="paperclip" size={14} />Add to draft</Button></span>{/if}
+			{#if ondraft}<span data-edit-draft><Button variant="ghost" size="sm" disabled={busy} onclick={ondraft}><Icon name="paperclip" size={14} />Add to context</Button></span>{/if}
 		</div>
 	{/if}
 </div>

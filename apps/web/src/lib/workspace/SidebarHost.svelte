@@ -4,7 +4,7 @@
 	 * `sidebar-host.svelte.ts`; this draws the switcher, More, the account and its bell, and the
 	 * bars and dialogs of what is selected.
 	 */
-	import { AccountPanel, ConfirmDialog, ContextSwitcher, Icon, IconButton, Menu, MenuDivider, MenuItem, NavItemMenu, SelectionBar, Sidebar, SidebarCustomizeDialog, type NavItemMenuArgs } from "@yard/shared/ui";
+	import { AccountPanel, ConfirmDialog, ContextTray, ContextSwitcher, Icon, IconButton, Menu, MenuDivider, MenuItem, NavItemMenu, SelectionBar, Sidebar, SidebarCustomizeDialog, type NavItemMenuArgs } from "@yard/shared/ui";
 	import NotificationsMenu from "./NotificationsMenu.svelte";
 	import ProjectBulkDialogs from "./ProjectBulkDialogs.svelte";
 	import { bulkActions } from "./project-bulk.svelte.ts";
@@ -44,6 +44,20 @@
 	/>
 {/snippet}
 
+{#snippet contextSnippet()}
+	<ContextTray
+		items={host.context.items}
+		dragging={!!props.dragging}
+		roomy={phone}
+		onremove={(key) => host.context.remove(key)}
+		onstart={() => host.context.start()}
+		onattach={(anchor) => (host.context.attachAt = anchor)}
+		onpinall={() => host.context.pinAll()}
+		onclear={() => host.context.clear()}
+		ongroupdrag={(event) => host.context.groupDrag(event)}
+	/>
+{/snippet}
+
 {#snippet goalsSnippet()}
 	<button type="button" class={["flex h-9 w-full items-center gap-2 rounded-control border-none px-2 text-left text-small font-medium text-fg hover:bg-surface-hover max-sm:h-11", host.onGoal ? "bg-surface-hover" : "bg-transparent"]} data-goals-row aria-haspopup={sidebar.goalRows.length > 1 ? "menu" : undefined} onclick={host.goalsRow}>
 		<Icon name="target" size={16} class="flex-none" /><span class="min-w-0 flex-1 truncate">Goals</span>
@@ -52,16 +66,21 @@
 	</button>
 {/snippet}
 
-{#snippet listActions()}
-	{#if sidebar.view === "projects"}
-		<span class="flex" data-projects-filter><IconButton label="Filter projects" size={phone ? 44 : 28} active={sidebar.mine} onclick={(event: MouseEvent) => (host.filterAnchor = host.filterAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="sliders" size={14} /></IconButton></span>
-	{/if}
+{#snippet projectsActions()}
+	<span class="flex" data-projects-filter><IconButton label="Filter projects" size={phone ? 44 : 24} active={sidebar.mine} onclick={(event: MouseEvent) => (host.filterAnchor = host.filterAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="sliders" size={14} /></IconButton></span>
+	{#if canEdit && onnew && session.work}<span class="flex" data-projects-new><IconButton label="New project" size={phone ? 44 : 24} onclick={onnew}><Icon name="plus" size={14} /></IconButton></span>{/if}
+{/snippet}
+
+{#snippet resourcesActions()}
+	<span class="flex" data-resources-search><IconButton label="Filter resources" shortcut="/" size={phone ? 44 : 24} active={sidebar.filtering || !!sidebar.query} onclick={() => ((sidebar.filtering = !sidebar.filtering), sidebar.filtering || (sidebar.query = ""))}><Icon name="search" size={14} /></IconButton></span>
+	{#if sidebar.newResource.length}<span class="flex" data-place-list-add><IconButton label="New resource" size={phone ? 44 : 24} onclick={(event: MouseEvent) => (host.addAnchor = host.addAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="plus" size={14} /></IconButton></span>{/if}
 {/snippet}
 
 {#snippet moreSnippet()}
 	<button type="button" class={["flex h-9 w-full items-center gap-2.5 rounded-control border-none px-2 text-left text-small font-medium text-fg max-sm:h-11", moreAnchor ? "bg-surface-active" : "bg-transparent hover:bg-surface-hover"]} aria-haspopup="menu" aria-expanded={!!moreAnchor} data-sidebar-more onclick={(event) => (host.moreAnchor = moreAnchor ? null : (event.currentTarget as HTMLElement))}>
-		<Icon name="dots" size={16} class="flex-none" /><span class="min-w-0 flex-1 truncate">More</span>
+		<Icon name="grid" size={16} class="flex-none" /><span class="min-w-0 flex-1 truncate">More in workspace</span>
 		{#if session.monitorsNav?.note?.tone === "danger"}<span class="size-2 flex-none rounded-full bg-danger" role="img" aria-label={session.monitorsNav.note.label}></span>{/if}
+		<Icon name={moreAnchor ? "chevron-down" : "chevron-up"} size={14} class="flex-none text-fg-muted" />
 	</button>
 {/snippet}
 
@@ -101,16 +120,16 @@
 	switcher={switcher}
 	{onsearch}
 	searchKeys={host.searchKeys}
+	context={canEdit && session.work ? contextSnippet : undefined}
 	onnew={canEdit && session.work ? onnew : undefined}
 	newKeys="Ctrl J"
-	view={sidebar.view}
-	onview={(view) => sidebar.setView(view)}
-	goals={sidebar.view === "projects" && sidebar.goalRows.length ? goalsSnippet : undefined}
-	{listActions}
+	goals={sidebar.goalRows.length ? goalsSnippet : undefined}
 	selection={selectionBar}
 	more={moreSnippet}
 	account={accountSnippet}
-	list={sidebar.list}
+	panes={sidebar.panes.map((pane) => ({ ...pane, actions: pane.id === "projects" ? projectsActions : pane.id === "resources" ? resourcesActions : undefined }))}
+	onpanefold={(id) => sidebar.foldPane(id)}
+	onpaneresize={(sizes) => sidebar.tree.sizePanes(sizes)}
 	onkindfold={(kind) => sidebar.tree.fold(kind)}
 	{itemMenu}
 	selectable={["project", "pinned", "goals", "docs", "prototypes", "repos", "canvases"]}
@@ -149,7 +168,7 @@
 {/if}
 
 {#if moreAnchor}
-	<Menu anchor={moreAnchor} placement="top-start" width={248} label="More" onclose={() => (host.moreAnchor = null)}>
+	<Menu anchor={moreAnchor} placement="top-start" width={248} label="More in workspace" onclose={() => (host.moreAnchor = null)}>
 		{#each host.moreRows as group, at (at)}
 			{#if at > 0}<MenuDivider />{/if}
 			{#each group as row (row.id)}
@@ -158,6 +177,30 @@
 					<span class="flex min-w-0 items-baseline gap-2" data-more-item={row.id} data-current={row.current ? "" : undefined}><span class="min-w-0 flex-1 truncate">{row.label}</span>{#if row.aside}<span class="flex-none text-small text-fg-muted">{row.aside}</span>{/if}</span>
 				</MenuItem>
 			{/each}
+		{/each}
+	</Menu>
+{/if}
+
+{#if host.addAnchor}
+	<Menu anchor={host.addAnchor} placement="bottom-end" width={220} label="New resource" onclose={() => (host.addAnchor = null)}>
+		{#each sidebar.newResource as entry (entry.id)}
+			<MenuItem onselect={() => ((host.addAnchor = null), entry.onselect())}>
+				{#snippet leading()}<Icon name={entry.icon} size={14} />{/snippet}
+				<span data-new-resource={entry.id}>{entry.label}</span>
+			</MenuItem>
+		{/each}
+	</Menu>
+{/if}
+
+{#if host.context.attachAt}
+	<Menu anchor={host.context.attachAt} placement="right-start" width={280} label="Attach to a project or doc" onclose={() => (host.context.attachAt = null)}>
+		{#each host.context.targets as target (target.id)}
+			<MenuItem onselect={() => void host.context.attach(target)}>
+				{#snippet leading()}<Icon name={target.icon} size={16} class="flex-none text-fg-muted" />{/snippet}
+				<span class="truncate" data-context-attach-target={target.id}>{target.title}</span>
+			</MenuItem>
+		{:else}
+			<p class="m-0 px-3 py-2 text-small text-fg-muted">No open projects or docs</p>
 		{/each}
 	</Menu>
 {/if}

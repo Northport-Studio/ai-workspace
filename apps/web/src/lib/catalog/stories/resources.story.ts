@@ -14,7 +14,6 @@ import TabsStory from "./TabsStory.svelte";
 import UsagePopoverStory from "./UsagePopoverStory.svelte";
 import RuleCardStory from "./RuleCardStory.svelte";
 import AttachmentTableStory from "./AttachmentTableStory.svelte";
-import DraftStory from "./DraftStory.svelte";
 import { EditProposalCard } from "@yard/shared/ui";
 import ImplementDialogStory from "./ImplementDialogStory.svelte";
 import ViewStateStory from "./ViewStateStory.svelte";
@@ -190,34 +189,6 @@ export default [
 		presets: { Low: { value: 12 }, Half: { value: 62 }, "Near the limit": { value: 85 }, Full: { value: 98 }, "No data": { value: null } },
 	}),
 	defineStory({
-		component: "DraftBar",
-		title: "DraftBar",
-		section,
-		note: "the draft over whatever is being read: its name, what was dropped in, Collect and Set up; takes drops anywhere on it",
-		render: DraftStory,
-		argTypes: { dropping: { control: "boolean" } },
-		args: { dropping: false, part: "bar" },
-		presets: { "At rest": {}, "A drag is on": { dropping: true } },
-	}),
-	defineStory({
-		component: "DraftCollect",
-		title: "DraftCollect",
-		section,
-		note: "what a draft holds: nested under what brought it, each with why and a tick, and what was left out",
-		render: DraftStory,
-		argTypes: {},
-		args: { part: "collect" },
-	}),
-	defineStory({
-		component: "DraftSetup",
-		title: "DraftSetup",
-		section,
-		note: "the draft's second step: repositories, crew rules, the directory, what it starts as, Start and Create empty",
-		render: DraftStory,
-		argTypes: {},
-		args: { part: "setup" },
-	}),
-	defineStory({
 		component: "ImplementDialog",
 		title: "ImplementDialog",
 		section,
@@ -230,7 +201,7 @@ export default [
 		component: "EditProposalCard",
 		title: "EditProposalCard",
 		section,
-		note: "an edit an agent proposes to a doc: nothing changes until someone accepts; Accept, Undo, Add to draft",
+		note: "an edit an agent proposes to a doc: nothing changes until someone accepts; Accept, Undo, Add to context",
 		render: EditProposalCard,
 		argTypes: { state: { control: "select", options: ["proposed", "accepted", "undone"] } },
 		args: { title: "Edit to this doc", before: "about 200 MB", after: "about 180 MB, measured over 30 days", state: "proposed" },

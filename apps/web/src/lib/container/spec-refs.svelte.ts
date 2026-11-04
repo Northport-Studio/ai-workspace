@@ -130,13 +130,15 @@ export class SpecReferences implements EditorReferences {
 			case "research":
 				return { kind: ref.kind, title, label: ref.kind === "research" ? "Research project" : ref.kind[0]!.toUpperCase() + ref.kind.slice(1), meta: ref.target };
 			case "branch":
+			case "issue":
 			case "pr": {
 				const at = ref.target.indexOf("::");
 				const slug = ref.target.slice(0, at);
 				const name = ref.target.slice(at + 2);
 				const known = this.host.container().repos.some((repo) => repo.slug === slug) || !!this.#repoBlock(slug);
-				const meta = ref.kind === "pr" ? `${slug}#${name}` : `${slug}@${name}`;
-				return known ? { kind: ref.kind, title, label: ref.kind === "pr" ? "Pull request" : "Branch", meta } : { kind: ref.kind, title, label: ref.kind === "pr" ? "Pull request" : "Branch", meta: `${meta}, not attached to this project`, missing: true };
+				const meta = ref.kind === "branch" ? `${slug}@${name}` : `${slug}#${name}`;
+				const label = ref.kind === "pr" ? "Pull request" : ref.kind === "issue" ? "Issue" : "Branch";
+				return known ? { kind: ref.kind, title, label, meta } : { kind: ref.kind, title, label, meta: `${meta}, not attached to this project`, missing: true };
 			}
 		}
 	}
@@ -190,6 +192,7 @@ export class SpecReferences implements EditorReferences {
 			case "research":
 				return canvas.host.toast("Open it from the sidebar: it is not on this project's canvas.");
 			case "branch":
+			case "issue":
 			case "pr": {
 				const slug = ref.target.slice(0, ref.target.indexOf("::"));
 				const attached = this.host.container().repos.find((repo) => repo.slug === slug);

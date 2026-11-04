@@ -4,8 +4,8 @@ import { type E2E, startE2E, until } from "./harness.ts";
 import { journey, keepShot, openDoc, sidebarView } from "./helpers.ts";
 
 /**
- * A doc in a tab: Share and Invite in its header, a chat beside it while a draft stays open, and an edit an agent
- * proposes arriving as a card: nothing changes until Accept, Undo takes it back, Add to draft keeps it for later.
+ * A doc in a tab: Share and Invite in its header, a chat beside it while the context holds something, and an edit an
+ * agent proposes arriving as a card: nothing changes until Accept, Undo takes it back, Add to context keeps it for later.
  */
 let e2e: E2E;
 let alex: Page;
@@ -20,7 +20,7 @@ afterAll(() => e2e?.stop());
 
 describe("a doc", () => {
 	test(
-		"Share and Invite are in its header; an edit arrives with Accept, Undo and Add to draft, and the chat stays beside it with a draft open",
+		"Share and Invite are in its header; an edit arrives with Accept, Undo and Add to context, and the chat stays beside it with the context filled",
 		journey("doc-edits", () => [alex], async () => {
 			await sidebarView(alex, "resources");
 			await openDoc(alex, "Main");
@@ -42,9 +42,11 @@ describe("a doc", () => {
 			expect(await card.getAttribute("data-edit-proposal")).toBe("proposed");
 			expect(await alex.locator(BODY).innerText()).not.toContain("A line the agent proposes.");
 
-			// Add to draft keeps the chat beside the doc.
+			// Add to context puts it in the context box and keeps the chat beside the doc.
+			const context = alex.locator("[data-sidebar='left'] [data-context-box]");
+			expect((await card.locator("[data-edit-draft]").innerText()).trim()).toBe("Add to context");
 			await card.locator("[data-edit-draft] button").click();
-			await alex.locator("[data-draft-bar]").waitFor(T);
+			await context.locator("[data-context-chip]").first().waitFor(T);
 			await alex.locator("[data-doc-chats]").waitFor(T);
 			await keepShot(alex, "draft-bar-edit");
 
@@ -54,7 +56,9 @@ describe("a doc", () => {
 			await until("it says so", () => card.getAttribute("data-edit-proposal"), (state) => state === "accepted");
 			await card.locator("[data-edit-undo] button").click();
 			await until("it is out again", () => alex.locator(BODY).innerText(), (text) => !text.includes("A line the agent proposes."), 30_000);
-			await alex.locator("[data-draft-discard] button").click();
+			await context.locator("[data-context-head]").click();
+			await alex.locator("[data-context-action='clear']").click();
+			await context.waitFor({ state: "detached", ...T });
 		}),
 	);
 });

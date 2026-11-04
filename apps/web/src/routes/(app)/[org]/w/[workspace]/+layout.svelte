@@ -30,6 +30,7 @@
 	import { contextDefaults, projectChatReads } from "#lib/format/default-context.ts";
 	import { preferences } from "#lib/state/preferences.svelte.ts";
 	import { provideSession, WorkspaceSession, type WorkspaceDto } from "#lib/state/workspace.svelte.ts";
+	import { WorkDraft } from "#lib/workspace/work-draft.svelte.ts";
 	import { chatPlaceLabel } from "#lib/workspace/chat-place.ts";
 	import { homeHref, placeOf } from "#lib/workspace/places.ts";
 	import { shareRequest } from "#lib/workspace/home.svelte.ts";
@@ -49,17 +50,14 @@
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import DragLayer from "#lib/workspace/DragLayer.svelte";
 	import { provideDrag } from "#lib/workspace/drag-context.ts";
-	import DraftDrop from "#lib/workspace/DraftDrop.svelte";
 	import { DragSystem } from "#lib/workspace/drag.svelte.ts";
-	import { SidebarState } from "#lib/workspace/sidebar.svelte.ts";
+	import { SidebarState, provideSidebar } from "#lib/workspace/sidebar.svelte.ts";
 	import { tabCard } from "#lib/workspace/tab-card.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { OpenTabs } from "#lib/workspace/tabs.svelte.ts";
 	import { followPaneFrame, isPaneFrame } from "#lib/workspace/pane.svelte.ts";
 	import { projectStatus } from "#lib/workspace/project-groups.ts";
 	import { presenceWhere } from "#lib/workspace/top-bar.ts";
-	import { DraftSystem } from "#lib/workspace/draft.svelte.ts";
-	import DraftHost from "#lib/workspace/DraftHost.svelte";
 	import ArchivedWorkspace from "#lib/archived/ArchivedWorkspace.svelte";
 	import RecoverDialog from "#lib/workspace/RecoverDialog.svelte";
 	import { RecoverFlow } from "#lib/workspace/recover.svelte.ts";
@@ -215,7 +213,7 @@
 	});
 
 	/** A doc's page and its kin have their chats as a column of their own: no other chat beside them. */
-	const libraryOn = $derived((place === "sheet" || place === "uploads" || place === "prototype") && !!session?.library);
+	const libraryOn = $derived((place === "sheet" || place === "prototype") && !!session?.library);
 	/**
 	 * A sheet keeps its chat beside it; a page that pins one (a project, an investigation, Insights) has that. The
 	 * workspace's own canvas has none: the workspace has no chat of its own any more.
@@ -276,7 +274,7 @@
 	$effect(() => {
 		const current = session;
 		if (!current || !ready) return;
-		const draft = untrack(() => new DraftSystem(current));
+		const draft = untrack(() => new WorkDraft(current));
 		current.work = draft;
 		return () => {
 			draft.dispose();
@@ -378,6 +376,7 @@
 		const current = session;
 		return current && workspaceId ? untrack(() => new SidebarState(current, () => viewBase, () => place, async (href) => go(href))) : null;
 	});
+	provideSidebar(() => sidebar);
 	/** A page opened in a pane: only the page, and what is clicked in it opens in that pane. */
 	const embedded = isPaneFrame();
 	$effect(() => (embedded ? followPaneFrame(() => viewBase) : undefined));
@@ -460,7 +459,6 @@
 		return current && workspaceId ? untrack(() => new DragSystem(current, () => sidebar, () => viewBase, async (href) => go(href))) : null;
 	});
 	$effect(() => drag?.use());
-	$effect(() => sidebar?.readFilterFiles());
 	// The pages under this layout are made once per layout: what they read of the drag follows it.
 	provideDrag({ offer: (offer) => drag?.offer(offer), closeSelection: () => drag?.closeSelection() });
 	const tabItems = $derived<TabsItem[]>([
@@ -583,6 +581,7 @@
 					onquickstart={showQuickStart}
 					onclose={variant === "drawer" ? () => (layout!.drawer = false) : undefined}
 					onnavigate={(href) => void go(href)}
+					dragging={!!drag?.dragging && session?.canEdit}
 				/>
 			{/snippet}
 
@@ -610,9 +609,7 @@
 					{#if offline}
 						<div data-offline-banner><OfflineBanner runnerName={workspace.runner?.name ?? "of this workspace"} storage={workspace.storageConnected} /></div>
 					{/if}
-					{#if session.work?.barOpen && !settingUp && !embedded}<DraftHost draft={session.work} dropping={!!drag?.dragging} />{/if}
 					<div class={["relative flex min-h-0 min-w-0 flex-1", chatDocked && !chatFloats ? "flex-row" : "flex-col"]} style={chatCover ? `--chat-cover:${chatCover}px` : undefined} bind:this={workEl} bind:clientWidth={frameWidth} bind:clientHeight={frameHeight} data-content-frame>
-						{#if drag?.dragging && session.canEdit && !session.work?.barOpen}<DraftDrop />{/if}
 						<div class={["relative min-h-0 min-w-0 flex-1 flex-col overflow-hidden", session.chatPin?.fill && !embedded ? "hidden" : "flex"]} data-content>
 							{#if workspace.status === "provisioning"}
 								<div class="grid h-full place-items-center p-6">

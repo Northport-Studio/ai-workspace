@@ -1,18 +1,21 @@
 <script lang="ts">
-	import { Icon, IconButton, ListRow, NavItemMenu, Sidebar, type ListItem, type NavDoc, type NavItemMenuArgs, type NavItemTarget, type NavKindSection, type NavList } from "@yard/shared/ui";
+	import { Icon, IconButton, ListRow, NavItemMenu, Sidebar, type ListItem, type NavDoc, type NavItemMenuArgs, type NavItemTarget, type NavKindSection, type NavPane } from "@yard/shared/ui";
 
-	let { view: start = "projects", canvas = false, goals = true, drawer = false, viewer = false, runner = "connected", selected = false }: { view?: "projects" | "resources"; canvas?: boolean; goals?: boolean; drawer?: boolean; viewer?: boolean; runner?: string; selected?: boolean } = $props();
+	let { folded: startFolded = "none", canvas = false, goals = true, drawer = false, viewer = false, runner = "connected", selected = false }: { folded?: string; canvas?: boolean; goals?: boolean; drawer?: boolean; viewer?: boolean; runner?: string; selected?: boolean } = $props();
 
 	// svelte-ignore state_referenced_locally
-	let view = $state(start);
+	let panesFolded = $state<string[]>(startFolded === "none" ? [] : [startFolded]);
 	$effect(() => {
-		view = start;
+		panesFolded = startFolded === "none" ? [] : [startFolded];
 	});
+	let sizes = $state<Partial<Record<NavPane["id"], number>>>({});
+	let chip = $state("recent");
+	let quietOpen = $state(false);
 	let current = $state("c2");
 	let navNote = $state("nothing yet");
 	/** The width the list was dragged to. */
 	let navWidth = $state(272);
-	let folded = $state<Record<string, boolean>>({ drafts: true });
+	let folded = $state<Record<string, boolean>>({});
 
 	/** Picked with ⌘/Ctrl-click for a bulk action: the open project and one more, each with its check. */
 	const picked = $derived(selected ? new Set([current, "c4"]) : new Set<string>());
@@ -20,42 +23,44 @@
 	const child = (id: string, title: string, icon: NavDoc["icon"], extra: Partial<NavDoc> = {}): NavDoc => row(id, title, icon, { depth: 1, menu: false, kind: "view", ...extra });
 	const section = (id: NavKindSection["id"], label: string, items: NavDoc[], extra: Partial<NavKindSection> = {}): NavKindSection => ({ id, label, items, folded: !!folded[id], ...extra });
 
-	const projects = $derived<NavList>({
-		id: "work",
-		title: "Projects",
-		sections: [
-			section("needs_you", "Needs you", [row("c1", "Publish a box port on a hosting runner", "layers", { kind: "project", status: { label: "Needs you", tone: "warn" }, detail: "Answer the agent · Maja" })]),
-			section("working", "Working", [
-				row("c2", "Consolidate duplicate components", "layers", {
-					kind: "project",
-					status: { label: "Working", tone: "info", spin: true },
-					detail: "Codex · 12 min",
-				}),
-				row("c3", "Add Qwen Code and opencode agents", "layers", { kind: "project", status: { label: "Working", tone: "info", spin: true }, detail: "Claude · 3 min" }),
-			]),
-			section("ready", "Ready", [row("c4", "Auto-delete closed projects", "layers", { kind: "project", status: { label: "Ready", tone: "ok" }, detail: "Checks passed" })]),
-			section("drafts", "Drafts", [row("c5", "Billing export", "layers", { kind: "project", detail: "Draft" })]),
-		],
-		links: [{ id: "closed", label: "Closed projects", href: "#closed" }],
+	const projectRows = $derived([
+		row("c1", "Publish a box port on a hosting runner", "layers", { kind: "project", status: { label: "Needs you", tone: "warn" }, note: { label: "2 questions", tone: "warn" } }),
+		row("c2", "Consolidate duplicate components", "layers", { kind: "project", status: { label: "Working", tone: "info", spin: true } }),
+		row("c3", "Add Qwen Code and opencode agents", "layers", { kind: "project", status: { label: "Working", tone: "info", spin: true } }),
+		row("c4", "Auto-delete closed projects", "layers", { kind: "project", status: { label: "Ready", tone: "ok" } }),
+	]);
+	const resourceRows = $derived<Record<string, NavDoc[]>>({
+		recent: [row("d1", "Pricing notes", "file-text"), row("p1", "Goals, re-imagined", "square-dashed", { kind: "prototype", dot: "warn" }), row("r1", "atlas", "repo", { kind: "repo", mono: true, branch: "main" }), row("v1", "Launch", "grid", { kind: "canvas" })],
+		docs: [row("d1", "Pricing notes", "file-text"), row("d2", "Onboarding checklist", "file-text", { chats: 2 }), row("d3", "Runner hosting FAQ", "file-text")],
+		prototypes: [row("p1", "Goals, re-imagined", "square-dashed", { kind: "prototype", dot: "warn" }), row("p2", "One top bar everywhere", "square-dashed", { kind: "prototype", mark: { icon: "layers", label: "In a project" } })],
+		canvases: [row("v1", "Launch", "grid", { kind: "canvas" })],
+		repos: [row("r1", "atlas", "repo", { kind: "repo", mono: true, branch: "main" }), row("r2", "atlas-docs", "repo", { kind: "repo", mono: true, branch: "release/2.4" })],
 	});
-	const resources = $derived<NavList>({
-		id: "library",
-		title: "Resources",
-		addLabel: "New",
-		addMenu: [
-			{ id: "doc", label: "New doc", icon: "file-text", onselect: () => (navNote = "new doc") },
-			{ id: "canvas", label: "New sheet", icon: "grid", onselect: () => (navNote = "new sheet") },
-		],
-		sections: [
-			section("pinned", "Pinned", [row("d4", "Launch plan", "file-text", { pinned: true })]),
-			section("docs", "Docs", [row("d1", "Pricing notes", "file-text"), row("d2", "Onboarding checklist", "file-text", { chats: 2 }), row("d3", "Runner hosting FAQ", "file-text")]),
-			section("uploads", "Uploads", [row("u1", "All uploads", "upload", { kind: "view", menu: false }), row("u2", "Workspace files", "folder", { kind: "view", menu: false })]),
-			section("repos", "Repositories", [row("r1", "northport/atlas", "repo", { kind: "view", menu: false, mono: true })]),
-			section("canvases", "Sheets", [row("v1", "Launch", "grid", { kind: "canvas" })]),
-			section("prototypes", "Prototypes", [row("p1", "Goals, re-imagined", "square-dashed", { kind: "prototype", dot: "warn" }), row("p2", "One top bar everywhere", "square-dashed", { kind: "prototype", mark: { icon: "layers", label: "In a project" } })], { more: { label: "All prototypes", href: "#prototypes" } }),
-			section("research", "Research", [row("i1", "How do teams undo?", "search", { kind: "research" })]),
-		],
-	});
+	const panes = $derived<NavPane[]>([
+		{ id: "workspace", label: "Workspace", folded: panesFolded.includes("workspace"), sections: [section("workspace", "Workspace", [row("overview", "Overview", "home", { kind: "view", menu: false, mark: { icon: "pin", label: "7 pinned" }, count: 7 })], { headless: true })] },
+		{
+			id: "projects",
+			label: "Projects",
+			folded: panesFolded.includes("projects"),
+			size: sizes.projects,
+			actions: projectsActions,
+			sections: [section("projects", "Projects", projectRows, { headless: true })],
+			quiet: { label: "1 draft · 3 earlier", open: quietOpen, ontoggle: () => (quietOpen = !quietOpen), sections: [section("drafts", "Drafts", [row("c5", "Billing export", "layers", { kind: "project" })], { headless: true })] },
+			links: [{ id: "closed", label: "Closed projects", href: "#closed" }],
+		},
+		{
+			id: "resources",
+			label: "Resources",
+			folded: panesFolded.includes("resources"),
+			size: sizes.resources,
+			actions: resourcesActions,
+			chips: [{ id: "recent", label: "Recent" }, { id: "docs", label: "Docs", count: 3 }, { id: "prototypes", label: "Prototypes", count: 2 }, { id: "canvases", label: "Sheets", count: 1 }, { id: "repos", label: "Repos", count: 2 }].map((one) => ({ ...one, active: one.id === chip })),
+			onchip: (id) => (chip = id),
+			sections: [section(chip as NavKindSection["id"], "Resources", resourceRows[chip] ?? [], { headless: true })],
+			...(chip === "repos" ? { links: [{ id: "connect", label: "Connect a repository", icon: "plus" as const, onselect: () => (navNote = "connect") }] } : {}),
+			outline: true,
+		},
+	]);
 
 	// NavItemMenu
 	const TARGETS: NavItemTarget[] = [
@@ -74,14 +79,14 @@
 <div class={["flex h-[740px] items-stretch border border-line", drawer && "w-[340px]"]} data-nav-note={navNote}>
 	<Sidebar
 		variant={drawer ? "drawer" : "beside"}
-		{view}
-		onview={(next) => (view = next)}
 		onsearch={() => (navNote = "search")}
 		searchKeys="Ctrl K"
 		onnew={viewer ? undefined : () => (navNote = "new project")}
 		newKeys="Ctrl J"
 		goals={goals ? goalsRow : undefined}
-		list={view === "projects" ? projects : resources}
+		{panes}
+		onpanefold={(id) => (panesFolded = panesFolded.includes(id) ? panesFolded.filter((other) => other !== id) : [...panesFolded, id])}
+		onpaneresize={(next) => ((sizes = next ?? {}), (navNote = next ? `sizes ${JSON.stringify(next)}` : "sizes reset"))}
 		onnavigate={(href) => (current = href.slice(1))}
 		itemMenu={navItemMenu}
 		onitemrename={(item, title) => (navNote = `rename ${item.id}: ${title}`)}
@@ -90,7 +95,7 @@
 		onclose={drawer ? () => (navNote = "close") : undefined}
 		width={navWidth}
 		resize={{ min: 200, max: 480, onresize: (width) => (navWidth = width), onend: () => (navNote = `width ${navWidth}`), onreset: () => (navWidth = 272) }}
-		outline={view === "resources" && canvas ? tree : undefined}
+		outline={canvas ? tree : undefined}
 		outlineCount={5}
 		outlineFolded={!!folded.outline}
 	>
@@ -101,16 +106,9 @@
 				<Icon name="chevron-down" size={14} class="flex-none text-fg-muted" />
 			</button>
 		{/snippet}
-		{#snippet listActions()}
-			{#if view === "projects"}
-				<IconButton label="Filter projects" size={28} onclick={() => (navNote = "filter")}><Icon name="sliders" size={14} /></IconButton>
-			{:else}
-				<button type="button" class="h-7 rounded-control border-none bg-warn-bg px-2 text-small font-medium text-warn-text" onclick={() => (navNote = "save")}>3 unsaved</button>
-			{/if}
-		{/snippet}
 		{#snippet more()}
 			<button type="button" class="flex h-9 w-full items-center gap-2.5 rounded-control border-none bg-transparent px-2 text-left text-small font-medium text-fg hover:bg-surface-hover" aria-haspopup="menu" onclick={() => (navNote = "more")}>
-				<Icon name="dots" size={16} class="flex-none" /><span class="min-w-0 flex-1 truncate">More</span>
+				<Icon name="grid" size={16} class="flex-none" /><span class="min-w-0 flex-1 truncate">More in workspace</span>
 			</button>
 		{/snippet}
 		{#snippet account()}
@@ -123,6 +121,16 @@
 		{/snippet}
 	</Sidebar>
 </div>
+
+{#snippet projectsActions()}
+	<IconButton label="Filter projects" size={24} onclick={() => (navNote = "filter")}><Icon name="sliders" size={14} /></IconButton>
+	<IconButton label="New project" size={24} onclick={() => (navNote = "new project")}><Icon name="plus" size={14} /></IconButton>
+{/snippet}
+
+{#snippet resourcesActions()}
+	<IconButton label="Filter resources" size={24} onclick={() => (navNote = "filter resources")}><Icon name="search" size={14} /></IconButton>
+	<IconButton label="New resource" size={24} onclick={() => (navNote = "new resource")}><Icon name="plus" size={14} /></IconButton>
+{/snippet}
 
 {#snippet goalsRow()}
 	<button type="button" class="flex h-8 w-full items-center gap-2 rounded-control border-none bg-transparent px-2 text-left text-small font-medium text-fg hover:bg-surface-hover" onclick={() => (navNote = "goals")}>

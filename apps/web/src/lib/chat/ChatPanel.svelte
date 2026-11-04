@@ -640,10 +640,10 @@
 		const id = chat?.id;
 		if (id) return untrack(() => docEdits.follow(id));
 	});
-	/** Add to draft: the doc, and the words proposed, go along with whatever comes of the draft. */
-	function addEditToDraft(edit: DocEditDto) {
+	/** Add to context: the doc, and the words proposed, go in the context box, to start a project with. */
+	function addEditToContext(edit: DocEditDto) {
 		const title = session.sheets?.library.docs.find((one) => one.id === edit.docId)?.title ?? "Doc";
-		session.work?.collect([{ kind: "doc", id: edit.docId, label: title }], [{ label: `Edit to ${title}`, text: `An edit proposed to ${title}:\n\n${edit.after}` }]);
+		session.work?.gather([{ kind: "doc", id: edit.docId, label: title }], [{ label: `Edit to ${title}`, text: `An edit proposed to ${title}:\n\n${edit.after}` }]);
 	}
 
 	// ── Agents working together ──
@@ -779,7 +779,7 @@
 	<!-- The band says whose room this is and holds the panel's buttons. It does not move the panel. -->
 	<div class="flex-none" bind:clientHeight={headHeight}>
 	{#if doc}
-		<ChatHead kind={room.kind} tag={room.tag} name={room.name} path={room.path} placeId={room.id} subtitle={session.work?.barOpen ? "Separate from your draft" : room.subtitle} live={!!chat?.running}>
+		<ChatHead kind={room.kind} tag={room.tag} name={room.name} path={room.path} placeId={room.id} subtitle={room.subtitle} live={!!chat?.running}>
 			{#snippet actions()}
 				{@render chatActions()}
 				{#if onclose}<IconButton label="Close chats" onclick={onclose}><Icon name="close" size={20} /></IconButton>{/if}
@@ -845,7 +845,7 @@
 			{/snippet}
 			{#snippet notice()}
 				{#each docEdits.edits as edit (edit.id)}
-					<EditProposalCard title={doc?.library.docId === edit.docId ? "Edit to this doc" : `Edit to ${session.sheets?.library.docs.find((one) => one.id === edit.docId)?.title ?? "a doc"}`} before={edit.before} after={edit.after} state={edit.state} busy={docEdits.busy === edit.id} canEdit={session.canEdit} onaccept={() => void docEdits.accept(edit.id)} onundo={() => void docEdits.undo(edit.id)} ondraft={session.work ? () => addEditToDraft(edit) : undefined} />
+					<EditProposalCard title={doc?.library.docId === edit.docId ? "Edit to this doc" : `Edit to ${session.sheets?.library.docs.find((one) => one.id === edit.docId)?.title ?? "a doc"}`} before={edit.before} after={edit.after} state={edit.state} busy={docEdits.busy === edit.id} canEdit={session.canEdit} onaccept={() => void docEdits.accept(edit.id)} onundo={() => void docEdits.undo(edit.id)} ondraft={session.work ? () => addEditToContext(edit) : undefined} />
 				{/each}
 				{#if chat?.problem?.code === "agent_not_connected"}
 					<ConnectAgentCard state={actionsState} ready={agentReady} agentName={readyName} draft={chat.draft} sending={actionsState.sendingNow} error={actionsState.sendNowError} onsend={() => void actionsState.sendNow(chat, agent.choice)} ondismiss={() => actionsState.dismissNow(chat)} />

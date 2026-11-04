@@ -4,7 +4,7 @@
 	let { about = "these 2 lines" }: { about?: string } = $props();
 	let open = $state(false);
 	const close = () => (open = false);
-	const targets = [{ id: "draft", label: "A new draft", icon: "plus" as const }, { id: "p1", label: "Resumable uploads" }];
+	const targets = [{ id: "context", label: "Your context", icon: "paperclip" as const }, { id: "p1", label: "Resumable uploads" }];
 </script>
 
 <div class="relative h-[320px] w-full max-w-md overflow-hidden" style="transform:translateZ(0)">

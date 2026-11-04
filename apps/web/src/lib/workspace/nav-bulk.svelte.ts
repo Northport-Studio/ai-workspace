@@ -72,6 +72,8 @@ export function navBulkActions(section: BulkSection, rows: NavDoc[], facts: Bulk
 }
 
 const NOUN: Record<BulkSection, [string, string]> = {
+	workspace: ["item", "items"],
+	quiet: ["project", "projects"],
 	needs_you: ["item", "items"],
 	uploads: ["upload", "uploads"],
 	earlier: ["project", "projects"],

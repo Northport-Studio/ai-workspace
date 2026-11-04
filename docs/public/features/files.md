@@ -5,7 +5,7 @@ description: Upload files, preview them on a canvas, browse the workspace's file
 section: How-to
 group: Plan in docs
 order: 3
-updated: 2026-11-02
+updated: 2026-11-03
 covers:
   - apps/web/src/lib/files/**
   - apps/web/src/lib/uploads.ts
@@ -87,7 +87,7 @@ open the page at that file. On a project's page Files is the project's
   `repos/`, `.yard/`) has no Delete.
 - Drag a file row (of the workspace or of a repository) to use it
   elsewhere:
-  - onto the [draft bar](canvas.md#start-work) to add it as
+  - onto the context box above **New project** to add it to your
     context;
   - onto a chat's message box: it goes with the next message as an
     attachment, so the agent reads it;

@@ -6,7 +6,8 @@ import { journey, keepShot } from "./helpers.ts";
 
 /**
  * A project's Screens tab: one screen large or all of them, comments as a pin, a dragged area and selected words, all
- * sent by Refine, and Implement giving the same project a worktree. A prototype in no project opens the draft's set-up.
+ * sent by Refine, and Implement giving the same project a worktree. A prototype in no project: Implement adds
+ * it to your context and goes to Home's composer.
  */
 let e2e: E2E;
 let alex: Page;
@@ -133,16 +134,22 @@ describe("the Screens tab", () => {
 	);
 
 	test(
-		"a prototype in no project: Implement opens the draft's set-up with the screens attached",
+		"a prototype in no project: Implement adds it to your context and goes to Home's composer with it, focused",
 		journey("screens-setup", () => [alex], async () => {
 			await alex.goto(`${base}/prototypes/${quietId}`, { waitUntil: "domcontentloaded" });
 			await alex.locator("[data-tab-strip] [data-tab-active]").waitFor(T);
 			await alex.getByRole("button", { name: "Implement" }).first().click();
-			await alex.locator("[data-draft-bar='setup']").waitFor(T);
-			await alex.locator("[data-draft-setup]").waitFor(T);
-			await alex.locator("[data-draft-bar] [data-resource]").first().waitFor(T);
-			expect(await alex.locator("[data-draft-attached]").getAttribute("data-draft-attached")).not.toBe("0");
-			await alex.locator("[data-draft-discard] button").click();
+			const composer = alex.locator("[data-view='home'] [data-overview-composer] [data-composer='start']").first();
+			await composer.waitFor(T);
+			await composer.locator(`[data-composer-chip='prototype:${quietId}']`).waitFor(T);
+			await composer.locator("[data-composer-spec-first='off']").waitFor(T);
+			await until("the composer has the focus", () => alex.evaluate(() => !!document.activeElement?.closest("[data-overview-composer]")), (on) => on);
+			const context = alex.locator("[data-sidebar='left'] [data-context-box]");
+			await context.locator(`[data-context-chip='prototype:${quietId}']`).waitFor(T);
+			// Emptied again: the context box's Clear.
+			await context.locator("[data-context-head]").click();
+			await alex.locator("[data-context-action='clear']").click();
+			await context.waitFor({ state: "detached", ...T });
 		}),
 	);
 });
