@@ -210,6 +210,7 @@ export class NextStepSystem {
 		const repo = target ? this.pr.worktrees.find((item) => item.slug === target) : undefined;
 		if (action === "continue") void this.continueWork();
 		else if (action === "criteria") this.deps.oncriteria();
+		else if (action === "accept") void this.act(() => containers.acceptCriteria(container.id), "Accepted as it is, merging is open");
 		else if (action === "finish") this.finishing = target ?? null;
 		else if (action === "resolve" && repo) void this.resolve(repo);
 		else if (action === "git") this.deps.ongit(target);
