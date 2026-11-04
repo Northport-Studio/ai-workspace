@@ -79,7 +79,7 @@ describe("chats per doc", () => {
 			await alex.keyboard.press("Escape");
 			await alex.locator("[aria-label='All chats by doc']").click();
 			// Counted on the doc's row in the sidebar.
-			await until("the doc's row counts its chat", () => alex.locator(`[data-sidebar='left'] [data-nav-doc='${docId}'] [data-nav-doc-chats]`).innerText(), (n) => n.trim() === "1");
+			await until("the doc's row counts its chat", () => alex.locator(`[data-sidebar='left'] [data-nav-doc='${docId}'] [data-nav-doc-chats] >> nth=0`).innerText(), (n) => n.trim() === "1");
 			// Opened from the doc page's "All chats by doc": it is the panel's open tab.
 			if (!(await alex.locator("[data-chat-history]").count())) await alex.locator("[aria-label='All chats by doc']").click();
 			await alex.locator(`[data-chat-history] [data-history-chat='${chat!.id}']`).click();
