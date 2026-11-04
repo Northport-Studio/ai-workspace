@@ -6,14 +6,22 @@ because a plain pipe gives programs no terminal. Bytes from our stdin go to
 the terminal, bytes from the terminal go to our stdout. Window size changes
 arrive as "COLS ROWS\n" lines on the FIFO named by YARD_PTY_RESIZE_FIFO.
 """
+import os
+import sys
+
+if os.name == "nt":
+    # A Windows runner (direct mode) has no pty module: the same relay over ConPTY.
+    import runpy
+
+    runpy.run_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), "yard-conpty.py"), run_name="__main__")
+    sys.exit(0)
+
 import errno
 import fcntl
-import os
 import pty
 import select
 import signal
 import struct
-import sys
 import termios
 
 

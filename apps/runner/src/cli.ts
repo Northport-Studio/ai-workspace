@@ -462,6 +462,7 @@ async function setupDirectWindows(config: RunnerConfig): Promise<boolean> {
 		return false;
 	}
 	updatePersistedConfig(config.dataDir, { windowsTools: found.tools });
+	const terminals = await ensurePywinpty(config, found.tools.python);
 	const agents: string[] = [];
 	for (const tool of ["claude", "codex", "cursor-agent"]) if (await where(tool)) agents.push(tool);
 	const dir = await materializeBoxContext(directToolsDir(config.dataDir));
@@ -469,6 +470,8 @@ async function setupDirectWindows(config: RunnerConfig): Promise<boolean> {
 	say(stepLine("Docker", "skipped", "not needed in direct mode"));
 	say(stepLine("Box image", "done", `none in direct mode: Git Bash (${found.tools.bash}), Python (${found.tools.python}) and tar found`));
 	if (agents.length) say(detailLine(`agent CLIs: ${agents.join(", ")}`));
+	say(detailLine(terminals ? "terminals: ConPTY (pywinpty)" : "terminals: not available (pywinpty could not be installed; agents still run)"));
+	if (!terminals) fail(actionBlock("terminals need pywinpty", ["Terminals in Yard need the pywinpty package and it could not be installed (no network?).", "On this PC, run:", `  "${found.tools.python}" -m pip install --target "${join(config.dataDir, "pylib")}" pywinpty`, "Agents run without it."]));
 	else
 		fail(
 			actionBlock("install an agent CLI", [
@@ -481,6 +484,20 @@ async function setupDirectWindows(config: RunnerConfig): Promise<boolean> {
 			]),
 		);
 	return true;
+}
+
+/**
+ * Terminals on Windows run through ConPTY, which Python reaches with the pywinpty package: installed once into
+ * `<dataDir>/pylib` (not the user's site-packages, which a workspace's own APPDATA would hide). True when it is there.
+ */
+async function ensurePywinpty(config: RunnerConfig, python: string): Promise<boolean> {
+	const target = join(config.dataDir, "pylib");
+	const check = () => hostExec([python, "-c", `import sys; sys.path.insert(0, ${JSON.stringify(target)}); import winpty`], { timeoutMs: 30_000 });
+	if ((await check()).code === 0) return true;
+	say(detailLine("installing pywinpty for terminals…"));
+	const res = await hostExec([python, "-m", "pip", "install", "--disable-pip-version-check", "--quiet", "--upgrade", "--target", target, "pywinpty"], { timeoutMs: 5 * 60_000 });
+	if (res.code !== 0) return false;
+	return (await check()).code === 0;
 }
 
 /**

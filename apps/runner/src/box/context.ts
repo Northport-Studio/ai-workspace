@@ -18,6 +18,8 @@ import freeTool from "../../../../docker/box/free" with { type: "file" };
 import pty from "../../../../docker/box/yard-pty.py" with { type: "file" };
 // Direct mode on Windows only: `yard-shot screen` there (no virtual display).
 import shotWindows from "../../../../docker/box/yard-shot-windows.ps1" with { type: "file" };
+// Direct mode on Windows only: terminals over ConPTY (`yard-pty.py` hands over to it there).
+import conpty from "../../../../docker/box/yard-conpty.py" with { type: "file" };
 // @ts-expect-error TypeScript resolves this as a module; Bun embeds it as a file and gives back its path.
 import shot from "../../../../docker/box/yard-shot.ts" with { type: "file" };
 // @ts-expect-error As above.
@@ -42,6 +44,7 @@ const BOX_FILES: Record<string, string> = {
 	free: freeTool,
 	"yard-pty.py": pty,
 	"yard-shot-windows.ps1": shotWindows,
+	"yard-conpty.py": conpty,
 	"yard-shot.ts": shot as string,
 	"yard-canvas.ts": canvasTool as string,
 	"yard.ts": yardTool as string,
