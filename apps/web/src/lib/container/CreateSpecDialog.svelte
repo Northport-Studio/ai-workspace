@@ -20,6 +20,7 @@
 	import StartBox from "#lib/workspace/StartBox.svelte";
 	import { WorkDraft } from "#lib/workspace/work-draft.svelte.ts";
 	import BranchChoicePopover from "./BranchChoicePopover.svelte";
+	import { projectRepos } from "#lib/workspace/request-repos.ts";
 
 	interface Props {
 		session: WorkspaceSession;
@@ -130,12 +131,12 @@
 		if (source) return (source.pull ? source.pull.title : source.branch).slice(0, 80);
 		const picked = repos.flatMap((repo) => {
 			const choice = branchChoices.of(repo.id);
-			return repo.checked && repo.mode === "worktree" && !repo.disabled && choice.kind !== "new" && choice.branch ? [choice.branch] : [];
+			return repo.checked && repo.mode === "worktree" && !repo.disabled && (choice.kind === "from" || choice.kind === "existing") && choice.branch ? [choice.branch] : [];
 		});
 		return picked.length === 1 ? picked[0]!.slice(0, 80) : undefined;
 	});
 	/** How many repositories get a worktree, so a branch of their own. */
-	const worktrees = $derived(repos.filter((repo) => repo.checked && repo.mode === "worktree" && !repo.disabled).length);
+	const worktrees = $derived(repos.filter((repo) => repo.checked && repo.mode === "worktree" && !repo.disabled && branchChoices.of(repo.id).kind !== "readonly").length);
 	const ready = $derived(new Set(sources.repos.filter((mounted) => mounted.status === "ready").map((mounted) => mounted.repo.id)));
 
 	// The repositories a spec action named are ticked once, when the mounted list is first known.
@@ -213,7 +214,8 @@
 				// From a pull request: its own branch. Otherwise the branch chosen on the row: a new one (from the workspace's
 				// branch, or from another), or an existing one worked on as it is.
 				if (source?.pull && source.repoId === repoId) return [{ repoId, mode, pull: source.pull.number }];
-				return [{ repoId, mode, ...(mode === "worktree" ? branchChoices.body(repoId) : {}) }];
+				// A read-only reference chosen for a worktree is a read-only checkout, at the branch it reads.
+				return projectRepos([{ repoId, mode }], (id) => branchChoices.body(id));
 			}),
 			attachments: draft.files.paths,
 			...(fromChat ? { fromChat } : {}),
