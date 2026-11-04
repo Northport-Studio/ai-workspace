@@ -47,6 +47,10 @@ def main() -> None:
         found = sorted({name.lower() for name in res.stdout.decode("utf-8", "replace").split("\0") if name and keys.fullmatch(name.lower())})
         if found:
             refuse("refused: " + ", ".join(found))
+    if os.name == "nt":
+        # Windows (direct mode) has no exec: execvp would start git as a new process and exit at once, and the runner
+        # would lose git's exit code and output. Wait for it instead.
+        sys.exit(subprocess.run(argv).returncode)
     os.execvp("git", argv)
 
 

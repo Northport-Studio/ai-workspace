@@ -15,7 +15,8 @@ import { toMsysPath } from "./tools.ts";
  */
 export const LAUNCHED_TOOLS = ["yard", "yard-canvas", "yard-shot", "yard-acp"] as const;
 
-export const launcherDir = (toolsDir: string) => join(toolsDir, "bin");
+/** `<toolsDir>/bin`, joined the way the folder is written (a Windows path is joined with `\` on any host). */
+export const launcherDir = (toolsDir: string) => (/^[A-Za-z]:[\\/]|^\\\\/.test(toolsDir) ? win32.join(toolsDir, "bin") : join(toolsDir, "bin"));
 
 export interface LauncherOptions {
 	platform: NodeJS.Platform;
@@ -50,6 +51,8 @@ export function launcherFiles(toolsDir: string, options: LauncherOptions): Recor
 		const note = "yard-display: this is a Windows runner; programs open their windows on the PC's own desktop. Look at them with: yard-shot screen [--window <title>]";
 		files["yard-display"] = { text: `#!/bin/sh\necho "${note}" >&2\nexit 0\n`, mode: 0o755 };
 		files["yard-display.cmd"] = { text: `@echo off\r\necho ${note} 1>&2\r\nexit /b 0\r\n`, mode: 0o644 };
+		// git's GIT_ASKPASS: a program Windows can start, which runs `askpass.sh` with Git Bash's sh.
+		if (options.sh) files["askpass.cmd"] = { text: `@echo off\r\n"${options.sh}" "${toMsysPath(win32.join(toolsDir, "askpass.sh"))}" %*\r\n`, mode: 0o644 };
 	} else files["yard-display"] = { text: `#!/bin/sh\nexec sh ${q(join(toolsDir, "yard-display.sh"))} "$@"\n`, mode: 0o755 };
 	return files;
 }

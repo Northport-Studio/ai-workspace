@@ -502,11 +502,20 @@ async function follow(dir: string, flags: string[], command: string[]): Promise<
 	}
 	// `sh` starts the supervisor in the background and exits at once: its parent is then the box's init, so nothing
 	// that ends this process's tree (by walking its children) reaches the check. `detached` gives it its own session.
-	const launcher = spawn("sh", ["-c", 'exec 0</dev/null 1>/dev/null 2>&1; "$@" & exit 0', "sh", process.execPath, script, "run", "--supervise", dir, ...flags, "--", ...command], { stdio: "ignore", detached: true });
-	await new Promise((done) => {
-		launcher.once("exit", done);
-		launcher.once("error", done);
-	});
+	const supervise = [script, "run", "--supervise", dir, ...flags, "--", ...command];
+	if (process.platform === "win32") {
+		// Windows (a direct-mode runner): no sh in between. `detached` gives the supervisor a process of its own that
+		// outlives this one; its windows (a game the command starts) stay visible.
+		const child = spawn(process.execPath, supervise, { stdio: "ignore", detached: true, windowsHide: false });
+		child.once("error", () => {});
+		child.unref();
+	} else {
+		const launcher = spawn("sh", ["-c", 'exec 0</dev/null 1>/dev/null 2>&1; "$@" & exit 0', "sh", process.execPath, ...supervise], { stdio: "ignore", detached: true });
+		await new Promise((done) => {
+			launcher.once("exit", done);
+			launcher.once("error", done);
+		});
+	}
 	let pid: number | null = null;
 	const metaBy = Date.now() + 15_000;
 	while (pid === null) {

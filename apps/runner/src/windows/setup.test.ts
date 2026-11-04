@@ -94,6 +94,7 @@ describe("tool launchers", () => {
 		expect(files["yard-canvas"]).toBeDefined();
 		// No virtual display on Windows: nothing on stdout, a note on stderr.
 		expect(files["yard-display"]!.text).toContain(">&2");
+		expect(launcherFiles("C:\\t", { platform: "win32", runner: null, sh: "C:\\Git\\bin\\sh.exe" })["askpass.cmd"]!.text).toBe('@echo off\r\n"C:\\Git\\bin\\sh.exe" "/c/t/askpass.sh" %*\r\n');
 	});
 
 	test("Linux from a checkout: bun from PATH, yard-display runs the script", () => {
