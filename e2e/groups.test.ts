@@ -713,6 +713,10 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			await e2e.api("alex", `/v1/containers/${made.id}?force=true`, { method: "DELETE" });
 
 			// From the branch itself: the composer's repository chip works on that existing branch, which its branch button says and can change.
+			// (The request took the page to Home's composer: back to the board.)
+			await page.goto(canvasUrl);
+			await page.waitForSelector(CANVAS_READY, { timeout: 20_000 });
+			await makeRoom(page);
 			await byId(page, ids.repo).locator("[data-repo-action='branches']").click();
 			await branches.waitFor({ timeout: 5000 });
 			const branchRow = branches.locator("[data-repo-ref='branch:fix/login-loop']");

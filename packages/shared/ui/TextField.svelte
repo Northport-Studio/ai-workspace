@@ -64,7 +64,11 @@
 
 	function keydown(event: KeyboardEvent) {
 		onkeydown?.(event);
-		if (event.key === "Enter" && !event.defaultPrevented) onenter?.();
+		// Taken here: the rest of the key must not reach what has the focus once `onenter` closed the dialog this field is in.
+		if (event.key === "Enter" && !event.defaultPrevented && onenter) {
+			event.preventDefault();
+			onenter();
+		}
 	}
 </script>
 

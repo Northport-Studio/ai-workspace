@@ -123,5 +123,8 @@
 	</div>
 </div>
 
-<!-- Read once: a snippet's arguments are read lazily, and an item chosen in the menu (Rename) clears \`menu\` while it is still drawn. -->
-{#if menu && itemMenu}{@const open = menu}{@render itemMenu({ item: open.item, anchor: open.anchor, point: open.point, onclose: () => (menu = null) })}{/if}
+<!-- An each of one: its item keeps its value while it is taken away. A snippet's arguments are read lazily, and an item
+chosen in the menu (Rename) clears \`menu\` while the menu is still drawn. -->
+{#if itemMenu}
+	{#each menu ? [menu] : [] as open (open)}{@render itemMenu({ item: open.item, anchor: open.anchor, point: open.point, onclose: () => (menu = null) })}{/each}
+{/if}
