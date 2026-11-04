@@ -21,6 +21,16 @@ export class FakeDocker implements Docker {
 		if (o.running ?? true) this.running.add(name);
 	}
 	handler: (args: string[]) => DockerResult | null = () => null;
+	/**
+	 * Off by default: every network "exists". On, networks are tracked: `network create` makes one, with its
+	 * `--subnet` or, while `poolFull` is off, one of Docker's own; `network rm` removes it.
+	 */
+	trackNetworks = false;
+	/** Docker's default address pools are used up: `network create` without `--subnet` fails as the daemon does. */
+	poolFull = false;
+	/** Tracked networks and their subnets. */
+	nets = new Map<string, { subnet: string; labels: Record<string, string> }>();
+	private nextDefault = 17;
 
 	async run(args: string[], options: { env?: Record<string, string> } = {}): Promise<DockerResult> {
 		this.calls.push(args);
@@ -30,7 +40,16 @@ export class FakeDocker implements Docker {
 		const ok = (stdout = "") => ({ code: 0, stdout, stderr: "" });
 		const [cmd, sub] = args;
 		if (cmd === "version") return ok('{"Client":{"Version":"27.0"},"Server":{"Version":"27.0"}}');
+		if (cmd === "network" && this.trackNetworks) {
+			const tracked = this.trackedNetwork(args);
+			if (tracked) return tracked;
+		}
 		if (cmd === "network" && sub === "inspect") return args.includes("--format") ? ok("id") : ok(JSON.stringify([{ IPAM: { Config: [{ Subnet: "172.30.0.0/16", Gateway: "127.0.0.1" }] } }]));
+		if (cmd === "ps" && this.trackNetworks && args.some((a) => a.startsWith("network="))) {
+			const network = args.find((a) => a.startsWith("network="))!.slice("network=".length);
+			const names = new Set([...this.specs.keys(), ...this.planted.keys(), ...this.running]);
+			return ok([...names].filter((n) => this.networks.get(n) === network || this.connected.get(n)?.has(network)).join("\n"));
+		}
 		if (cmd === "container" && sub === "inspect") {
 			const name = args[2]!;
 			const planted = this.planted.get(name);
@@ -74,6 +93,10 @@ export class FakeDocker implements Docker {
 			this.connected.set(container, set);
 			return ok();
 		}
+		if (cmd === "network" && sub === "disconnect") {
+			this.connected.get(args.at(-1)!)?.delete(args.at(-2)!);
+			return ok();
+		}
 		if (cmd === "rm") {
 			const name = args.at(-1)!;
 			this.running.delete(name);
@@ -87,6 +110,48 @@ export class FakeDocker implements Docker {
 			return ok();
 		}
 		return ok();
+	}
+
+	private trackedNetwork(args: string[]): DockerResult | null {
+		const ok = (stdout = "") => ({ code: 0, stdout, stderr: "" });
+		const sub = args[1];
+		if (sub === "inspect" && args.includes("--format") && args[args.indexOf("--format") + 1] === "{{.Id}}") {
+			const name = args.at(-1)!;
+			return this.nets.has(name) ? ok("id") : { code: 1, stdout: "", stderr: `Error response from daemon: network ${name} not found` };
+		}
+		if (sub === "inspect" && args.includes("--format")) {
+			const names = args.slice(args.indexOf("--format") + 2);
+			return ok(names.map((n) => `${this.nets.get(n)?.subnet ?? ""} `).join("\n"));
+		}
+		if (sub === "ls" && args.includes("-q")) return ok([...this.nets.keys()].join("\n"));
+		if (sub === "ls") {
+			const filters = args.filter((_, i) => args[i - 1] === "--filter");
+			const lines = [...this.nets.entries()]
+				.filter(([name, n]) => filters.every((f) => (f.startsWith("name=") ? name.includes(f.slice(5)) : f.startsWith("label=") ? `${f.slice(6).split("=")[0]}=${n.labels[f.slice(6).split("=")[0]!]}` === f.slice(6) : true)))
+				.map(([name, n]) => `${name}\t${Object.entries(n.labels).map(([k, v]) => `${k}=${v}`).join(",")}`);
+			return ok(lines.join("\n"));
+		}
+		if (sub === "create") {
+			const name = args.at(-1)!;
+			if (this.nets.has(name)) return { code: 1, stdout: "", stderr: `Error response from daemon: network with name ${name} already exists` };
+			const labels: Record<string, string> = {};
+			for (let i = 0; i < args.length - 1; i++) if (args[i] === "--label") labels[args[i + 1]!.split("=")[0]!] = args[i + 1]!.slice(args[i + 1]!.indexOf("=") + 1);
+			const subnet = args.includes("--subnet") ? args[args.indexOf("--subnet") + 1]! : null;
+			if (subnet) {
+				if ([...this.nets.values()].some((n) => n.subnet === subnet)) return { code: 1, stdout: "", stderr: "Error response from daemon: invalid pool request: Pool overlaps with other one on this address space" };
+				this.nets.set(name, { subnet, labels });
+				return ok("net-id\n");
+			}
+			if (this.poolFull) return { code: 1, stdout: "", stderr: "Error response from daemon: all predefined address pools have been fully subnetted" };
+			this.nets.set(name, { subnet: `172.${this.nextDefault++}.0.0/16`, labels });
+			return ok("net-id\n");
+		}
+		if (sub === "rm") {
+			const name = args.at(-1)!;
+			if (!this.nets.delete(name)) return { code: 1, stdout: "", stderr: `Error response from daemon: network ${name} not found` };
+			return ok();
+		}
+		return null;
 	}
 
 	stream(args: string[], onLine: (line: string, from: "stdout" | "stderr") => void): DockerStream {

@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { chmodSync, chownSync, mkdirSync } from "node:fs";
 import { safeMkdir, safeOverwrite } from "../fs/safe.ts";
+import { createYardNetwork } from "../docker-networks.ts";
 import { tmpdir } from "node:os";
 import { dirname, join, win32 } from "node:path";
 import type { HostExec } from "../exec.ts";
@@ -459,10 +460,9 @@ export class DockerDriver implements BoxDriver {
 	private async ensureBoxNetwork(workspaceId: string): Promise<void> {
 		const name = boxNetwork(workspaceId);
 		if ((await this.exec0(["docker", "network", "inspect", "--format", "{{.Id}}", name])).code === 0) return;
-		const labels = ["--label", "yard.box-network=1", "--label", `yard.workspace=${workspaceId}`, ...(this.owner ? ["--label", `yard.runner=${this.owner}`] : []), ...(this.org ? ["--label", `yard.org=${this.org}`] : [])];
-		const made = await this.exec0(["docker", "network", "create", "--driver", "bridge", "-o", `com.docker.network.bridge.name=${boxBridge(workspaceId)}`, ...labels, name]);
-		// Another start may have made it in between.
-		if (made.code !== 0 && !/already exists/i.test(made.stderr)) throw new Error(`could not create the box network ${name}: ${made.stderr.trim()}`);
+		const labels: Record<string, string> = { "yard.box-network": "1", "yard.workspace": workspaceId, ...(this.owner ? { "yard.runner": this.owner } : {}), ...(this.org ? { "yard.org": this.org } : {}) };
+		// Another start may have made it in between; full address pools fall back to `RUNNER_NETWORK_POOL`.
+		await createYardNetwork((args) => this.exec0(["docker", ...args]), name, { labels, bridgeName: boxBridge(workspaceId), failure: (stderr) => new Error(`could not create the box network ${name}: ${stderr}`) });
 	}
 
 	/** Whether a box made from image `id` runs the image boxes are made from now. When that cannot be told, it does. */

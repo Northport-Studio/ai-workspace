@@ -3,6 +3,7 @@ import { isAbsolute, join, resolve } from "node:path";
 import { z } from "zod";
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { inContainer } from "./data-dir-mount.ts";
+import { parseNetworkPool } from "./docker-networks.ts";
 import { migrateOldHostingConfig } from "./hosting/migrate.ts";
 import { layoutRoot, PRIMARY_ORG } from "./layout.ts";
 import { loadPersistedConfig, RunnerMode, tokenHash } from "./persist.ts";
@@ -142,6 +143,8 @@ export interface RunnerConfig {
 	hosting: HostingLocal;
 	/** Drop traffic from box networks to the cloud metadata address (`box/metadata-block.ts`). On unless `RUNNER_BLOCK_METADATA=0`. */
 	blockMetadata?: boolean;
+	/** Where Yard's networks get a /24 when Docker's own pools are full (`docker-networks.ts`); null: off. `RUNNER_NETWORK_POOL`. */
+	networkPool?: string | null;
 }
 
 export interface HostingLocal {
@@ -219,6 +222,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
 		housekeepingPingUrl: env.RUNNER_HOUSEKEEPING_PING_URL?.trim() || null,
 		keepAwake: env.RUNNER_KEEP_AWAKE === undefined ? true : flag(env.RUNNER_KEEP_AWAKE),
 		blockMetadata: env.RUNNER_BLOCK_METADATA === undefined ? true : flag(env.RUNNER_BLOCK_METADATA),
+		networkPool: parseNetworkPool(env.RUNNER_NETWORK_POOL),
 		autoUpdate: flag(env.RUNNER_AUTO_UPDATE),
 		composeFile: composeFileVersion(env, inContainer()),
 		directListen: env.RUNNER_DIRECT_LISTEN ?? persisted?.direct?.listen ?? null,
