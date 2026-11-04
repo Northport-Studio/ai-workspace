@@ -311,7 +311,7 @@ export class Runner {
 			},
 			chown: (path, account) => this.accounts.chownTree(path, account),
 			// A sheet is part of the workspace's history repo: committed from the home (one lock for the repo), restored on its own directory only.
-			commit: async (ref, dir, message, author) => this.gitOps.commitAll(await this.boxFor(ref), ref.sheet ? this.account(ref.workspaceId).home : dir, message, author),
+			commit: async (ref, dir, message, author) => this.commitHistory(await this.boxFor(ref), ref.sheet ? this.account(ref.workspaceId).home : dir, message, author),
 			restore: async (ref, dir, sha, author) => (ref.sheet ? this.gitOps.restorePathTo(await this.boxFor(ref), this.account(ref.workspaceId).home, sha, sheetPath(ref.sheet), author) : this.gitOps.restoreTo(await this.boxFor(ref), dir, sha, author)),
 			head: async (ref, dir) => this.gitOps.head(await this.boxFor(ref), dir),
 			emitUpdate: (ref, update) => this.api.emit("doc.update", { ...ref, update }),
@@ -567,6 +567,17 @@ export class Runner {
 
 	/** Workspaces whose history repo is known to track `sheets/` (homes made before sheets existed get the new exclude list once). */
 	private readonly sheetsTracked = new Set<string>();
+	/** History repos already told to leave `node_modules` out, this process. */
+	private readonly dependenciesExcluded = new Set<string>();
+
+	/** A commit of a history repo (a workspace's or a project's own), never of a worktree: dependencies stay out of it. */
+	private async commitHistory(spec: BoxSpec, dir: string, message: string, author: GitAuthor): Promise<string | null> {
+		if (!this.dependenciesExcluded.has(dir)) {
+			await this.gitOps.excludeDependencies(spec, dir);
+			this.dependenciesExcluded.add(dir);
+		}
+		return this.gitOps.commitAll(spec, dir, message, author);
+	}
 
 	/**
 	 * A sheet's directory, `~/sheets/<id>`, made on first use. The id was checked by `DocRef`. The history repo of a
@@ -594,7 +605,7 @@ export class Runner {
 		const to = archivedSheetPath(sheet);
 		if (statPath(account.home, to) !== null) removePath(account.home, to);
 		movePath(account.home, from, to, this.owner(account));
-		const head = await this.gitOps.commitAll(await this.boxFor({ workspaceId, container: null }), account.home, "Delete sheet", author);
+		const head = await this.commitHistory(await this.boxFor({ workspaceId, container: null }), account.home, "Delete sheet", author);
 		if (head) this.committed(account, { workspaceId, scope: "workspace" }, head);
 	}
 
@@ -900,7 +911,7 @@ export class Runner {
 		r.method("git.commit", async (p) => {
 			const { account, root, spec } = await this.rooted(p.root);
 			// A half-done merge is not committed from the Git tab by accident: it is finished or aborted on purpose.
-			const sha = await this.gitOps.commitAll(spec, root, p.message, p.author ?? YARD_AUTHOR, { refuseMidOperation: p.root.scope === "worktree" });
+			const sha = p.root.scope === "worktree" ? await this.gitOps.commitAll(spec, root, p.message, p.author ?? YARD_AUTHOR, { refuseMidOperation: true }) : await this.commitHistory(spec, root, p.message, p.author ?? YARD_AUTHOR);
 			if (sha) this.committed(account, p.root, sha);
 			return { sha };
 		});
