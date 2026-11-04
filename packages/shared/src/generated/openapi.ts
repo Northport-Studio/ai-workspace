@@ -24639,6 +24639,99 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/workspaces/{ws}/repos/{id}/issues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Open issues of a mounted repository (pull requests left out), newest first; `unavailable` without a GitHub connection */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    ws: string;
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RepoIssues"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/workspaces/{ws}/repos/{id}/branch": {
         parameters: {
             query?: never;
@@ -25795,6 +25888,8 @@ export interface paths {
                     container?: string;
                     repo?: string;
                     base?: string;
+                    /** @description A branch of the remote to read instead of the checked-out one (`origin/<ref>`): a repository's pushes to its default branch */
+                    ref?: string;
                 };
                 header?: never;
                 path: {
@@ -55839,102 +55934,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/workspaces/{ws}/context/expand": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** What dropped things bring along: each thing they reference, nested, with why it came, and what was left out and why */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    ws: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["ContextExpandBody"];
-                };
-            };
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ContextExpandResult"];
-                    };
-                };
-                /** @description Invalid request */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorBody"];
-                    };
-                };
-                /** @description Not signed in */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorBody"];
-                    };
-                };
-                /** @description Not allowed */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorBody"];
-                    };
-                };
-                /** @description Not found */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorBody"];
-                    };
-                };
-                /** @description Conflict */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorBody"];
-                    };
-                };
-                /** @description Too many attempts */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorBody"];
-                    };
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/workspaces/{ws}/doc-edits": {
         parameters: {
             query?: never;
@@ -62294,7 +62293,7 @@ export interface components {
             repoId?: string;
             ref?: {
                 /** @enum {string} */
-                type: "branch" | "pr" | "commit";
+                type: "branch" | "pr" | "commit" | "issue";
                 name: string;
                 number?: number;
             };
@@ -63917,7 +63916,7 @@ export interface components {
         };
         ContextEntity: {
             /** @enum {string} */
-            kind: "doc" | "prototype" | "project" | "research" | "canvas" | "block" | "file" | "repo" | "repo-branch" | "repo-pr" | "repo-commit" | "chat" | "monitor" | "stat" | "goal" | "url" | "file-lines" | "upload" | "branch" | "commit" | "message";
+            kind: "doc" | "prototype" | "project" | "research" | "canvas" | "block" | "file" | "repo" | "repo-branch" | "repo-pr" | "repo-issue" | "repo-commit" | "chat" | "monitor" | "stat" | "goal" | "url" | "file-lines" | "upload" | "branch" | "commit" | "message";
             id: string;
             label?: string;
             blockType?: string;
@@ -63930,7 +63929,7 @@ export interface components {
                 repoId: string;
                 ref?: {
                     /** @enum {string} */
-                    type: "branch" | "pr" | "commit";
+                    type: "branch" | "pr" | "commit" | "issue";
                     name: string;
                     number?: number;
                 };
@@ -64987,6 +64986,21 @@ export interface components {
             mergeable: "mergeable" | "conflicting" | "unknown";
             /** @enum {string|null} */
             checks: "success" | "failure" | "pending" | null;
+            updatedAt: string;
+        };
+        RepoIssues: {
+            issues: components["schemas"]["RepoIssue"][];
+            unavailable?: boolean;
+        };
+        RepoIssue: {
+            number: number;
+            title: string;
+            url: string;
+            author: string | null;
+            labels: {
+                name: string;
+                color: string;
+            }[];
             updatedAt: string;
         };
         SetRepoBranchBody: {
@@ -66273,8 +66287,6 @@ export interface components {
             linkedItems?: components["schemas"]["ProjectLink"][];
             context?: components["schemas"]["ContextEntity"][];
             contextPaths?: components["schemas"]["ContextPath"][];
-            omitContext?: string[];
-            declinedRepos?: string[];
             /** @default [] */
             repos: {
                 repoId: string;
@@ -68425,30 +68437,6 @@ export interface components {
         };
         AskConflictAgentResult: {
             chatId: string;
-        };
-        ContextExpandResult: {
-            items: components["schemas"]["ContextExpandItem"][];
-            leftOut: {
-                key: string;
-                ref: components["schemas"]["ContextEntity"];
-                /** @enum {string} */
-                reason: "budget" | "depth" | "missing" | "no access";
-                via: string | null;
-                why: string;
-            }[];
-        };
-        ContextExpandItem: {
-            key: string;
-            ref: components["schemas"]["ContextEntity"];
-            kind: string;
-            title: string;
-            depth: number;
-            via: string | null;
-            why: string;
-            files: string[];
-        };
-        ContextExpandBody: {
-            entities: components["schemas"]["ContextEntity"][];
         };
         DocEditList: {
             edits: components["schemas"]["DocEdit"][];

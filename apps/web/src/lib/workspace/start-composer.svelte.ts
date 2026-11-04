@@ -8,11 +8,10 @@ import type { Composer, WorkMode } from "@yard/shared/ui";
 import { dragKinds, refsOfDrop } from "@yard/shared/ui";
 import { workCommands } from "#lib/chat/composer-commands.ts";
 import { chatFilesOf } from "#lib/chat/file-links.svelte.ts";
-import type { DraftSystem } from "./draft.svelte.ts";
 import type { WorkDraft } from "./work-draft.svelte.ts";
 
 export interface StartComposerOptions {
-	draft: WorkDraft & Partial<Pick<DraftSystem, "createEmpty">>;
+	draft: WorkDraft;
 	placeholder?: string;
 	autofocus?: boolean;
 	/** On the page itself (Home, a sheet's bar): ⌘J focuses it. */
@@ -49,7 +48,7 @@ export function startComposer(get: () => StartComposerOptions): { props: Compone
 	// A repository chip's popover goes with its chip.
 	$effect(() => {
 		const current = draft();
-		if (current.branchChoices.open && !current.barOpen && !current.chips.some((chip) => chip.branch?.open || chip.group?.some((member) => member.branch?.open))) current.branchChoices.open = null;
+		if (current.branchChoices.open && !current.chips.some((chip) => chip.branch?.open || chip.group?.some((member) => member.branch?.open))) current.branchChoices.open = null;
 	});
 	$effect(() => draft().seedPinnedBranches());
 
@@ -156,8 +155,7 @@ export function startComposer(get: () => StartComposerOptions): { props: Compone
 			return get().ready ?? false;
 		},
 		get onempty() {
-			const empty = draft().createEmpty;
-			return plain() && empty ? () => void empty.call(draft()) : undefined;
+			return plain() ? () => void draft().createEmpty() : undefined;
 		},
 		get note() {
 			return undefined;

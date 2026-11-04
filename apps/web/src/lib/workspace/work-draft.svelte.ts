@@ -342,6 +342,19 @@ export class WorkDraft {
 		this.#preselect(ref);
 	}
 
+	/**
+	 * The context box: what was dropped on it, added from anywhere ("Add to context"). Refs become chips, words are quoted
+	 * into the text, files from the computer are attached. Says so unless `quiet`.
+	 */
+	gather(refs: readonly WorkRef[], quotes: readonly { label: string; text: string }[] = [], files: readonly File[] = [], quiet = false): void {
+		for (const ref of refs) this.add(ref);
+		const said = quotes.map((quote) => quote.text.trim()).filter(Boolean);
+		if (said.length) this.text = [this.text.trim(), ...said.map((text) => text.split("\n").map((line) => `> ${line}`).join("\n"))].filter(Boolean).join("\n\n");
+		if (files.length) this.attach([...files]);
+		const count = refs.length + said.length + files.length;
+		if (!quiet && count) this.session.toast(count === 1 ? "Added to your context" : `${count} added to your context`);
+	}
+
 	/** A pinned branch or pull request is where its repository starts, until the person picks another. Run from an effect. */
 	seedPinnedBranches(): void {
 		for (const ref of this.sidebarPins) {
@@ -576,27 +589,20 @@ export class WorkDraft {
 	/** Making it with nothing said is what is asked (Create empty). */
 	protected empty = false;
 
-	/** What the draft's set-up adds to the project it makes. */
-	protected projectFields(): Partial<CreateContainerInput> {
-		return {};
-	}
-
-	/** After its project was made, before the page moves to it. */
-	protected async projectMade(_container: ContainerDto): Promise<void> {}
-
-	/** Repositories the person said no to: the API leaves them out even when the context names them. */
-	protected get declinedRepos(): string[] {
-		return [];
-	}
-
-	/** The repositories it starts in: those the context names; the set-up can say otherwise. */
+	/** The repositories it starts in: those the context names. */
 	protected get repoList(): { repoId: string; mode: "worktree" | "readonly" }[] {
 		return this.contextRepos;
 	}
 
-	/** The draft bar is open: it holds the popovers that hang from a repository. */
-	get barOpen(): boolean {
-		return false;
+	/** Create empty: the project and its worktrees, and no agent turn until the first message. */
+	async createEmpty(): Promise<boolean> {
+		this.mode = "work";
+		this.empty = true;
+		try {
+			return await this.send();
+		} finally {
+			this.empty = false;
+		}
 	}
 
 	get canSend(): boolean {
@@ -767,14 +773,11 @@ export class WorkDraft {
 			...(sourceDoc ? { docId: sourceDoc.id } : {}),
 			...(linkedItems.length ? { linkedItems } : {}),
 			repos: projectRepos(this.repoList, (repoId) => this.branchChoices.body(repoId)),
-			...(this.declinedRepos.length ? { declinedRepos: this.declinedRepos } : {}),
 			attachments: message.attachments,
 			...(this.agent.body as Pick<CreateContainerInput, "provider" | "model" | "effort">),
-			...this.projectFields(),
 		};
 		const container = await session.containerState!.create(body);
 		if (!container) throw new Error(session.containerState!.error ?? "The project could not be created.");
-		await this.projectMade(container);
 		// Awaited, so a page that reloads its entries once this resolves (the Feedback dialog) lists the project.
 		if (feedback) await this.#linkFeedback(feedback.ids, container.id);
 		if (this.place?.onproject) this.place.onproject(container);

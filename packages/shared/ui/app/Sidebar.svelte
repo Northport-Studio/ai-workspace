@@ -82,11 +82,15 @@
 		children?: NavDoc[];
 		/** Its title is a path, a branch or a hash: the mono font. */
 		mono?: boolean;
+		/** The branch a repository is read at, at the right in the secondary colour. */
+		branch?: string;
 	}
 
 	/** A section of the list: the rows of one kind or one state, under a heading that folds them. */
 	export interface NavKindSection {
-		id: "uploads" | "earlier" | "docs" | "prototypes" | "projects" | "research" | "canvases" | "pinned" | "repos" | "goals" | "needs_you" | "recent" | "working" | "ready" | "drafts" | "monitors" | "apps" | "insights" | "outline" | "unread" | "files" | "sources" | "states" | "chats" | "library";
+		/** No heading: its rows only (a pane's one list). */
+		headless?: boolean;
+		id: "workspace" | "quiet" | "uploads" | "earlier" | "docs" | "prototypes" | "projects" | "research" | "canvases" | "pinned" | "repos" | "goals" | "needs_you" | "recent" | "working" | "ready" | "drafts" | "monitors" | "apps" | "insights" | "outline" | "unread" | "files" | "sources" | "states" | "chats" | "library";
 		label: string;
 		/** Its rows. */
 		items: NavDoc[];
@@ -114,29 +118,28 @@
 		footer?: Snippet;
 	}
 
-	/** What the sidebar lists: Projects (`work`) or Resources (`library`). */
-	export interface NavList {
-		/** Which of the two. */
-		id: string;
-		title: string;
-		/** A link back, before the title (a canvas: back to Library). */
-		back?: { label: string; href: string };
-		/** "+" in the header: one action… */
-		onadd?: () => void;
-		addLabel?: string;
-		/** …or a menu of them (Library: new doc, prototype, canvas, goal). */
-		addMenu?: { id: string; label: string; icon: IconName; onselect: () => void }[];
-		/** A field that filters the rows: the host filters, the field only reports what is typed. */
-		filter?: { placeholder: string; value: string; oninput: (value: string) => void };
-		/** Chips under the header (All / Mine, the kinds of the library); `onchip` gets the id pressed. */
+	/** One pane of the sidebar, VS Code style: a header that folds it, and its own scrolling body. */
+	export interface NavPane {
+		id: "workspace" | "projects" | "resources";
+		label: string;
+		folded: boolean;
+		/** Share of the height the open panes split (Projects and Resources); the Workspace pane is as tall as its rows. */
+		size?: number;
+		/** Header icons at the right: filter, search, "+". */
+		actions?: Snippet;
+		/** Chips that filter its one list (Resources). */
 		chips?: { id: string; label: string; count?: number; active?: boolean }[];
 		onchip?: (id: string) => void;
+		/** A field that filters the rows, shown while `open`. */
+		filter?: { placeholder: string; value: string; open: boolean; oninput: (value: string) => void };
 		sections: NavKindSection[];
-		/** Sections drawn after the open canvas's outline: the Library's rows, to drag onto the canvas. */
+		/** A quiet line under the list that unfolds more rows: "4 drafts · 9 earlier". */
+		quiet?: { label: string; open: boolean; ontoggle: () => void; sections: NavKindSection[] };
+		/** The open canvas's outline and the rows under it (`outline`, `after`) are drawn in this pane. */
+		outline?: boolean;
 		after?: NavKindSection[];
-		/** Links under the sections: "Closed projects". */
-		links?: { id: string; label: string; href: string }[];
-		/** Said when it has no sections at all. */
+		/** Links under the list: "Closed projects", "Connect a repository". */
+		links?: { id: string; label: string; href?: string; icon?: IconName; onselect?: () => void }[];
 		empty?: string;
 	}
 
@@ -162,8 +165,9 @@
 
 <script lang="ts">
 	/*
-	 * The one sidebar of a workspace: the switcher and search, New project, Projects or Resources, the Goals row, the list
-	 * and at its foot More and the account. Every row keeps its hover card, ⋯ menu, rename, selection of several, drag
+	 * The one sidebar of a workspace: the switcher and search, the context box and New project, three panes (Workspace,
+	 * Projects, Resources: each folds to its header, the edges between them resize), and at its foot Goals, More in
+	 * workspace and the account. Every row keeps its hover card, ⋯ menu, rename, selection of several, drag
 	 * into the composer, drop onto Pinned and hold-to-attach. Beside the page, or a `drawer` on a phone (roomier rows).
 	 */
 	import type { Snippet } from "svelte";
@@ -187,22 +191,23 @@
 		searchKeys?: string;
 		/** New project. Left out for viewers. */
 		onnew?: () => void;
+		/** Above New project: the context box (`ContextTray`). */
+		context?: Snippet;
 		newKeys?: string;
-		/** Which list shows, and the switch between them. */
-		view: "projects" | "resources";
-		onview: (view: "projects" | "resources") => void;
 		/** Over More at the foot, when the workspace has goals. */
 		goals?: Snippet;
-		/** At the right of the list's first line: Projects' filter menu, Resources' unsaved and conflicts. */
-		listActions?: Snippet;
 		/** At the foot: More. */
 		more: Snippet;
 		/** At the foot: the account and its bell. */
 		account: Snippet;
 		/** Over the foot: the bar of what is selected in the list. */
 		selection?: Snippet;
-		/** The list of the current place. */
-		list: NavList;
+		/** Workspace, Projects and Resources. */
+		panes: NavPane[];
+		/** A pane's header was pressed: fold it or unfold it. */
+		onpanefold?: (id: NavPane["id"]) => void;
+		/** The edge between two panes was dragged: the shares of the open panes, or null to give the defaults back. */
+		onpaneresize?: (sizes: Partial<Record<NavPane["id"], number>> | null) => void;
 		/** A section's header was pressed: fold it or unfold it. */
 		onkindfold?: (kind: NavKindSection["id"]) => void;
 		/** A row's ⋯ menu, drawn by the host (`NavItemMenu`) while it is open. */
@@ -246,18 +251,18 @@
 	let {
 		variant = "beside",
 		switcher,
+		context,
 		onsearch,
 		searchKeys,
 		onnew,
 		newKeys,
-		view,
-		onview,
 		goals,
-		listActions,
 		more,
 		account,
 		selection,
-		list,
+		panes,
+		onpanefold,
+		onpaneresize,
 		onkindfold,
 		itemMenu,
 		onitemrename,
@@ -280,8 +285,6 @@
 	}: Props = $props();
 
 	const roomy = $derived(variant !== "beside");
-	/** The "+" menu of the list's header, while open. */
-	let addAnchor = $state<HTMLElement | null>(null);
 
 	const row = $derived(roomy ? "min-h-11" : "min-h-7");
 	/** The row whose ⋯ menu is open, and the button it hangs from. */
@@ -421,13 +424,58 @@
 	/** A section that takes pins: Pinned, and the Files place's pinned files. */
 	const pinsOf = (section: NavKindSection) => section.pins ?? section.id === "pinned";
 
-	/** "/" in the list (not in a field) goes to its filter. */
-	function listKey(event: KeyboardEvent) {
-		if (event.key !== "/" || !list.filter) return;
+	/** "/" in a pane's list (not in a field) goes to its filter. */
+	function listKey(event: KeyboardEvent, pane: NavPane) {
+		if (event.key !== "/" || !pane.filter) return;
 		const target = event.target as HTMLElement | null;
 		if (target?.closest("input, textarea, [contenteditable='true']")) return;
 		event.preventDefault();
-		(event.currentTarget as HTMLElement).closest("[data-place-list]")?.querySelector<HTMLInputElement>("[data-place-list-filter]")?.focus();
+		if (!pane.filter.open) return pane.filter.oninput(pane.filter.value);
+		(event.currentTarget as HTMLElement).querySelector<HTMLInputElement>("[data-place-list-filter]")?.focus();
+	}
+
+	// ── Resizing the panes by the edges between them ─────────────────────
+	let panesEl = $state<HTMLElement>();
+	const PANE_MIN = 64;
+	/** The two panes whose edge is being dragged, their heights then, and where the pointer went down. */
+	let splitting = $state<{ a: NavPane["id"]; b: NavPane["id"]; y: number; ha: number; hb: number } | null>(null);
+	const resizable = $derived(variant === "beside" && !!onpaneresize);
+	const paneHeight = (id: NavPane["id"]) => panesEl?.querySelector<HTMLElement>(`[data-sidebar-pane="${id}"]`)?.getBoundingClientRect().height ?? 0;
+
+	/** Gives `a` `by` pixels more (less when negative) at the cost of `b`, and says every open pane's share. */
+	function split(a: NavPane["id"], b: NavPane["id"], ha: number, hb: number, by: number) {
+		const total = ha + hb;
+		const nextA = Math.max(PANE_MIN, Math.min(total - PANE_MIN, ha + by));
+		const heights: Partial<Record<NavPane["id"], number>> = {};
+		for (const pane of panes) if (pane.id !== "workspace" && !pane.folded) heights[pane.id] = pane.id === a ? nextA : pane.id === b ? total - nextA : paneHeight(pane.id);
+		const sum = Object.values(heights).reduce((all, h) => all + (h ?? 0), 0) || 1;
+		const sizes: Partial<Record<NavPane["id"], number>> = {};
+		for (const [id, h] of Object.entries(heights)) sizes[id as NavPane["id"]] = Math.round(((h ?? 0) / sum) * 1000) / 1000;
+		onpaneresize?.(sizes);
+	}
+
+	function splitDown(event: PointerEvent, a: NavPane["id"], b: NavPane["id"]) {
+		if (event.button !== 0) return;
+		event.preventDefault();
+		(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+		splitting = { a, b, y: event.clientY, ha: paneHeight(a), hb: paneHeight(b) };
+	}
+
+	function splitMove(event: PointerEvent) {
+		if (splitting) split(splitting.a, splitting.b, splitting.ha, splitting.hb, event.clientY - splitting.y);
+	}
+
+	function splitUp() {
+		splitting = null;
+	}
+
+	/** The arrows move the edge the way they point. */
+	function splitKey(event: KeyboardEvent, a: NavPane["id"], b: NavPane["id"]) {
+		const by = event.key === "ArrowDown" ? NUDGE : event.key === "ArrowUp" ? -NUDGE : 0;
+		if (event.key === "Home") return (event.preventDefault(), onpaneresize?.(null));
+		if (!by) return;
+		event.preventDefault();
+		split(a, b, paneHeight(a), paneHeight(b), by);
 	}
 
 	function go(event: MouseEvent, href: string) {
@@ -452,7 +500,7 @@
 
 	// ── Dropping refs: into Pinned, or held over a row to attach ─────────
 	/** How many rows Pinned lists, for the line under its last row. */
-	const pinnedCount = $derived(list.sections.find((section) => pinsOf(section))?.items.filter((item) => !item.archived).length ?? 0);
+	const pinnedCount = $derived(panes.flatMap((pane) => pane.sections).find((section) => pinsOf(section))?.items.filter((item) => !item.archived).length ?? 0);
 	/** The row a ref is held over, and whether it has been held long enough to attach. */
 	let hover = $state<{ id: string; armed: boolean } | null>(null);
 
@@ -557,6 +605,7 @@
 		onpindrop(ref, at ?? undefined);
 	}
 
+	const PANE_HEAD = "flex min-w-0 flex-1 items-center gap-1 self-stretch rounded-control border-none bg-transparent px-1 text-left text-small font-semibold uppercase tracking-wide text-fg-muted hover:text-fg"; // tokens-allow: pane headers in caps (Workspace, Projects, Resources), as the approved prototype draws them, VS Code style
 	const DOT: Record<StatusTone, string> = { ok: "bg-ok", warn: "bg-warn", danger: "bg-danger", info: "bg-info", neutral: "bg-fg-muted" };
 	const TONE: Record<StatusTone, string> = { ok: "text-ok-text", warn: "text-warn-text", danger: "text-danger-text", info: "text-info-text", neutral: "text-fg-muted" };
 	const LINK = "flex min-w-0 flex-1 items-center gap-2 rounded-control px-2 text-body no-underline";
@@ -670,6 +719,7 @@
 				{#if doc.note}<span class={["flex-none text-small font-normal", aside(doc.current, TONE[doc.note.tone ?? "neutral"])]} data-nav-note>{doc.note.label}</span>{/if}
 				{#if doc.running && !doc.status}<Spinner size={10} tone={doc.current ? "current" : "accent"} class="flex-none" />{/if}
 				{#if doc.count}<span class={["flex-none text-small font-normal", aside(doc.current)]} data-nav-doc-count>{doc.count}</span>{/if}
+				{#if doc.branch}<span class={["flex min-w-0 max-w-[45%] flex-none items-center gap-1 text-small font-normal", aside(doc.current)]} title="Read at {doc.branch}" data-nav-branch={doc.branch}><Icon name="branch" size={12} class="flex-none" /><span class="truncate font-mono">{doc.branch}</span></span>{/if}
 				{#if doc.dot}<span class={["size-2 flex-none rounded-full", DOT[doc.dot]]} aria-hidden="true" data-nav-dot={doc.dot}></span>{/if}
 				{#if doc.chats}<span class={["flex-none text-small font-normal", aside(doc.current)]} title="{doc.chats} {doc.chats === 1 ? 'chat' : 'chats'}" data-nav-doc-chats>{doc.chats}</span>{/if}
 				{#if doc.unfolds}<span class={cx("flex flex-none", doc.detail && "self-start pt-2", aside(doc.current))} data-nav-unfolds={doc.unfolds}><Icon name={doc.unfolds === "open" ? "chevron-down" : "chevron-right"} size={14} /></span>{/if}
@@ -703,7 +753,7 @@
 	{@const shown = archivedOpen.has(section.id) || archived.some((item) => item.current)}
 	{@const pinnedHere = pinsOf(section)}
 	<section
-		class={["group/section flex flex-none flex-col gap-px rounded-control pt-3 first:pt-1", pinnedHere && pinAt !== null && "bg-accent-subtle"]}
+		class={["group/section flex flex-none flex-col gap-px rounded-control", section.headless ? "" : "pt-3 first:pt-1", pinnedHere && pinAt !== null && "bg-accent-subtle"]}
 		aria-label={section.label}
 		data-sidebar-section={section.id}
 		data-nav-kind-section={section.id}
@@ -713,6 +763,7 @@
 		ondragleave={pinnedHere ? (event) => !(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null) && (pinAt = null) : undefined}
 		ondrop={pinnedHere ? dropPinned : undefined}
 	>
+		{#if !section.headless}
 		<div class={["flex items-center gap-1 pr-1", row]}>
 			{#if section.href}
 				<!-- The chevron folds; the heading is a link to the section's overview page. -->
@@ -747,6 +798,7 @@
 			{/if}
 			{#if section.onadd}<span class="flex" data-nav-kind-add={section.id}><IconButton label={section.addLabel ?? `New ${section.label}`} size={roomy ? 44 : 28} onclick={section.onadd}><Icon name="plus" size={16} /></IconButton></span>{/if}
 		</div>
+		{/if}
 		{#if !section.folded}
 			{#each live as item, index (item.id)}{@render docRow(item, pinnedHere ? index : null, section.id)}{/each}
 			{#if archived.length}
@@ -775,96 +827,142 @@
 	class={["frame-stone box-border flex min-h-0 flex-col overflow-hidden bg-bg text-fg", variant === "beside" ? "relative max-w-[calc(100vw-24px)] flex-none" : "h-full min-w-0 flex-1"]}
 	style:width={variant === "beside" ? `${width}px` : undefined}
 	data-projects-panel={variant === "beside" ? "open" : "drawer"}
-	data-place-list={list.id}
 >
 	<div class="flex h-14 flex-none items-center gap-1 pl-2 pr-1.5" data-sidebar-head>
 		<div class="min-w-0 flex-1">{@render switcher()}</div>
 		<span class="flex" data-top-search data-sidebar-search><IconButton label="Search" shortcut={searchKeys} size={roomy ? 44 : 32} onclick={onsearch}><Icon name="search" size={18} /></IconButton></span>
 		{#if onclose}<span class="flex" data-sidebar-toggle><IconButton label="Close" size={44} onclick={onclose}><Icon name="close" size={20} /></IconButton></span>{/if}
 	</div>
+	{#if context}{@render context()}{/if}
 	{#if onnew}
 		<button type="button" class={["mx-3 mb-2 flex flex-none items-center gap-2 rounded-control border border-line-strong bg-transparent px-3 text-left text-body font-medium text-fg transition-colors duration-150 hover:bg-surface-hover", roomy ? "h-11" : "h-10"]} aria-keyshortcuts="Control+J Meta+J" data-new-project onclick={onnew}>
 			<Icon name="plus" size={16} class="flex-none" /><span class="min-w-0 flex-1 truncate">New project</span>
 			{#if newKeys}<kbd class="flex-none border-none bg-transparent p-0 font-mono text-small font-normal text-fg-muted">{newKeys}</kbd>{/if}
 		</button>
 	{/if}
-	<div class="mx-3 mb-1 grid flex-none grid-cols-2 gap-1 rounded-control border border-line p-0.5" role="group" aria-label="What the sidebar lists" data-sidebar-switch={view}>
-		{#each [{ id: "projects" as const, label: "Projects", icon: "layers" as const }, { id: "resources" as const, label: "Resources", icon: "folder" as const }] as option (option.id)}
-			<button type="button" class={["flex min-w-0 items-center justify-center gap-1.5 rounded-control border-none text-small font-medium transition-colors duration-150", roomy ? "h-11" : "h-8", view === option.id ? "bg-surface-active text-fg" : "bg-transparent text-fg-muted hover:text-fg"]} aria-pressed={view === option.id} data-sidebar-view={option.id} onclick={() => onview(option.id)}>
-				<Icon name={option.icon} size={14} class="flex-none" />{option.label}
-			</button>
-		{/each}
-	</div>
-	{#if list.filter || list.chips?.length}
-		<div class="flex flex-none flex-col gap-2 px-3 pt-1">
-			{#if list.filter}
-				{@const filter = list.filter}
-				<label class={["flex items-center gap-2 rounded-control border border-line bg-bg px-2 text-small text-fg-muted focus-within:border-focus", roomy ? "h-11" : "h-8"]}>
-					<Icon name="search" size={14} class="flex-none" />
-					<input
-						class="min-w-0 flex-1 border-none bg-transparent p-0 text-small text-fg outline-none placeholder:text-fg-muted"
-						type="search"
-						placeholder={filter.placeholder}
-						aria-label={filter.placeholder}
-						value={filter.value}
-						data-place-list-filter
-						oninput={(event) => filter.oninput((event.currentTarget as HTMLInputElement).value)}
-						onkeydown={(event) => event.key === "Escape" && filter.value && (event.preventDefault(), filter.oninput(""))}
-					/>
-					<kbd class="flex-none rounded-control border border-line px-1 font-sans text-small leading-4">/</kbd>
-				</label>
+	<!-- Beside the page the open panes share the height, each scrolling; in a phone's drawer they stack and scroll as one. -->
+	<div class={["flex min-h-0 flex-1 flex-col border-t border-line", roomy && "overflow-y-auto overflow-x-hidden"]} data-sidebar-panes bind:this={panesEl}>
+		{#each panes as pane, index (pane.id)}
+			{@const flexible = pane.id !== "workspace" && !pane.folded && !roomy}
+			{@const before = flexible ? panes.slice(0, index).findLast((other) => other.id !== "workspace" && !other.folded) : undefined}
+			{#if before && resizable}
+				<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+				<div
+					role="separator"
+					aria-orientation="horizontal"
+					aria-label="Resize {before.label} and {pane.label}"
+					tabindex="0"
+					title="Drag to resize, double-click to reset"
+					class={["relative z-10 -my-[3px] h-[5px] flex-none cursor-ns-resize touch-none select-none transition-colors duration-150 hover:bg-accent focus-visible:bg-accent focus-visible:-outline-offset-2", splitting?.b === pane.id && "bg-accent"]}
+					data-pane-resize="{before.id}:{pane.id}"
+					onpointerdown={(event) => splitDown(event, before.id, pane.id)}
+					onpointermove={splitMove}
+					onpointerup={splitUp}
+					onpointercancel={splitUp}
+					onlostpointercapture={splitUp}
+					ondblclick={() => onpaneresize?.(null)}
+					onkeydown={(event) => splitKey(event, before.id, pane.id)}
+				></div>
 			{/if}
-			{#if list.chips?.length}
-				<div class="flex flex-wrap gap-1" role="group" aria-label="Show" data-place-list-chips>
-					{#each list.chips as chip (chip.id)}
-						<button
-							type="button"
-							class={["rounded-full border px-2.5 text-small", roomy ? "h-11" : "h-7", chip.active ? "border-accent bg-accent-subtle font-semibold text-fg" : "border-line bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg"]}
-							aria-pressed={!!chip.active}
-							data-place-list-chip={chip.id}
-							onclick={() => list.onchip?.(chip.id)}
-						>{chip.label}{#if chip.count !== undefined}<span class="ml-1 font-normal">{chip.count}</span>{/if}</button>
-					{/each}
-				</div>
-			{/if}
-		</div>
-	{/if}
-	<!-- svelte-ignore a11y_no_static_element_interactions -->
-	<div class="relative flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-3 pb-2" data-nav-scroll onkeydown={listKey}>
-		{#if listActions || list.addMenu?.length || list.onadd}
-			<div class="absolute right-3 top-1 z-10 flex items-center gap-0.5" data-place-list-actions>
-				{#if listActions}{@render listActions()}{/if}
-				{#if list.addMenu?.length}
-					<span class="flex" data-place-list-add><IconButton label={list.addLabel ?? "New"} size={roomy ? 44 : 28} onclick={(event: MouseEvent) => (addAnchor = addAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="plus" size={16} /></IconButton></span>
-				{:else if list.onadd}
-					<span class="flex" data-place-list-add><IconButton label={list.addLabel ?? "New"} size={roomy ? 44 : 28} onclick={list.onadd}><Icon name="plus" size={16} /></IconButton></span>
-				{/if}
-			</div>
-		{/if}
-		<div class="contents [&>section:first-of-type>div:first-child]:pr-9">{#each list.sections as section (section.id)}{@render kindSection(section)}{/each}</div>
-		{#if outline}
-			<section class="flex flex-none flex-col gap-px" aria-label="On this tab" data-sidebar-section="outline" data-nav-kind-section="outline" data-folded={outlineFolded ? "" : undefined}>
-				<div class={["flex items-center gap-1 pr-1", row]}>
-					<button type="button" class={["flex min-w-0 flex-1 items-center gap-1.5 self-stretch rounded-control border-none bg-transparent pl-0 pr-2 text-left text-small font-semibold text-fg-muted hover:bg-surface-hover hover:text-fg", !onkindfold && "pointer-events-none"]} aria-expanded={!outlineFolded} data-nav-section-fold="outline" onclick={() => onkindfold?.("outline")}>
-						<span class={["grid flex-none place-items-center", roomy ? "w-8" : "w-5"]}><Icon name={outlineFolded ? "chevron-right" : "chevron-down"} size={14} /></span>
-						<h3 class="m-0 min-w-0 flex-1 truncate text-small font-semibold">On this tab</h3>
-						{#if outlineCount !== undefined}<span class="flex-none font-normal" data-nav-count>{outlineCount}</span>{/if}
+			<section
+				class={["flex min-h-0 flex-col", index > 0 && "border-t border-line"]}
+				style:flex={flexible ? `${pane.size ?? 1} 1 0px` : "none"}
+				aria-label={pane.label}
+				data-sidebar-pane={pane.id}
+				data-folded={pane.folded ? "" : undefined}
+				data-place-list={pane.id === "projects" ? "work" : pane.id === "resources" ? "library" : pane.id}
+			>
+				<div class={["flex flex-none items-center gap-0.5 pl-1.5 pr-1.5", roomy ? "h-11" : "h-8"]} data-pane-head={pane.id}>
+					<button
+						type="button"
+						class={PANE_HEAD}
+						aria-expanded={!pane.folded}
+						data-pane-fold={pane.id}
+						onclick={() => onpanefold?.(pane.id)}
+					>
+						<Icon name={pane.folded ? "chevron-right" : "chevron-down"} size={14} class="flex-none" />
+						<h2 class="m-0 min-w-0 flex-1 truncate text-small font-semibold">{pane.label}</h2>
 					</button>
+					{#if pane.actions}<div class="flex flex-none items-center gap-0.5" data-pane-actions={pane.id}>{@render pane.actions()}</div>{/if}
 				</div>
-				{#if !outlineFolded}{@render outline()}{/if}
+				{#if !pane.folded}
+					<!-- svelte-ignore a11y_no_static_element_interactions -->
+					<div class={["flex min-h-0 flex-col overflow-x-hidden px-3 pb-2", flexible ? "flex-1 overflow-y-auto" : ""]} data-nav-scroll data-pane-body={pane.id} onkeydown={(event) => listKey(event, pane)}>
+						{#if pane.chips?.length}
+							<div class="flex flex-none flex-wrap gap-1 pb-1.5" role="group" aria-label="Show" data-place-list-chips>
+								{#each pane.chips as chip (chip.id)}
+									<button
+										type="button"
+										class={["rounded-full border px-2.5 text-small", roomy ? "h-11" : "h-6", chip.active ? "border-accent bg-accent-subtle font-semibold text-fg" : "border-line bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg"]}
+										aria-pressed={!!chip.active}
+										data-place-list-chip={chip.id}
+										onclick={() => pane.onchip?.(chip.id)}
+									>{chip.label}{#if chip.count !== undefined}<span class="ml-1 font-normal">{chip.count}</span>{/if}</button>
+								{/each}
+							</div>
+						{/if}
+						{#if pane.filter?.open}
+							{@const filter = pane.filter}
+							<label class={["mb-1.5 flex flex-none items-center gap-2 rounded-control border border-line bg-bg px-2 text-small text-fg-muted focus-within:border-focus", roomy ? "h-11" : "h-8"]}>
+								<Icon name="search" size={14} class="flex-none" />
+								<!-- svelte-ignore a11y_autofocus -->
+								<input
+									class="min-w-0 flex-1 border-none bg-transparent p-0 text-small text-fg outline-none placeholder:text-fg-muted"
+									type="search"
+									placeholder={filter.placeholder}
+									aria-label={filter.placeholder}
+									value={filter.value}
+									autofocus
+									data-place-list-filter
+									oninput={(event) => filter.oninput((event.currentTarget as HTMLInputElement).value)}
+									onkeydown={(event) => event.key === "Escape" && filter.value && (event.preventDefault(), filter.oninput(""))}
+								/>
+								<kbd class="flex-none rounded-control border border-line px-1 font-sans text-small leading-4">/</kbd>
+							</label>
+						{/if}
+						{#each pane.sections as section (section.id)}{@render kindSection(section)}{/each}
+						{#if pane.quiet}
+							{@const quiet = pane.quiet}
+							<button type="button" class={["flex flex-none items-center gap-2 rounded-control border-none bg-transparent pl-2 pr-2 text-left text-small text-fg-muted hover:bg-surface-hover hover:text-fg", row]} aria-expanded={quiet.open} data-pane-quiet={pane.id} onclick={quiet.ontoggle}>
+								<Icon name="layers" size={14} class="flex-none" />
+								<span class="min-w-0 flex-1 truncate">{quiet.label}</span>
+								<Icon name={quiet.open ? "chevron-down" : "chevron-right"} size={14} class="flex-none" />
+							</button>
+							{#if quiet.open}{#each quiet.sections as section (section.id)}{@render kindSection(section)}{/each}{/if}
+						{/if}
+						{#if pane.outline && outline}
+							<section class="flex flex-none flex-col gap-px pt-2" aria-label="On this tab" data-sidebar-section="outline" data-nav-kind-section="outline" data-folded={outlineFolded ? "" : undefined}>
+								<div class={["flex items-center gap-1 pr-1", row]}>
+									<button type="button" class={["flex min-w-0 flex-1 items-center gap-1.5 self-stretch rounded-control border-none bg-transparent pl-0 pr-2 text-left text-small font-semibold text-fg-muted hover:bg-surface-hover hover:text-fg", !onkindfold && "pointer-events-none"]} aria-expanded={!outlineFolded} data-nav-section-fold="outline" onclick={() => onkindfold?.("outline")}>
+										<span class={["grid flex-none place-items-center", roomy ? "w-8" : "w-5"]}><Icon name={outlineFolded ? "chevron-right" : "chevron-down"} size={14} /></span>
+										<h3 class="m-0 min-w-0 flex-1 truncate text-small font-semibold">On this tab</h3>
+										{#if outlineCount !== undefined}<span class="flex-none font-normal" data-nav-count>{outlineCount}</span>{/if}
+									</button>
+								</div>
+								{#if !outlineFolded}{@render outline()}{/if}
+							</section>
+						{/if}
+						{#each pane.after ?? [] as section (section.id)}{@render kindSection(section)}{/each}
+						{#if !pane.sections.some((section) => section.items.length) && !pane.quiet && pane.empty}
+							<p class="m-0 px-2 py-2 text-small text-fg-muted" data-place-list-empty>{pane.empty}</p>
+						{/if}
+						{#if pane.links?.length}
+							<div class="flex flex-none flex-col pt-1">
+								{#each pane.links as link (link.id)}
+									{#if link.href}
+										<a href={link.href} class={["flex items-center gap-2 rounded-control text-small text-accent-text no-underline hover:bg-surface-hover", row, "pl-2"]} data-place-list-link={link.id} onclick={(event) => go(event, link.href!)}>{#if link.icon}<Icon name={link.icon} size={14} class="flex-none" />{/if}{link.label}</a>
+									{:else}
+										<button type="button" class={["flex items-center gap-2 rounded-control border-none bg-transparent text-left text-small text-fg-muted hover:bg-surface-hover hover:text-fg", row, "pl-2"]} data-place-list-link={link.id} onclick={() => link.onselect?.()}>{#if link.icon}<Icon name={link.icon} size={14} class="flex-none" />{/if}{link.label}</button>
+									{/if}
+								{/each}
+							</div>
+						{/if}
+					</div>
+				{/if}
 			</section>
-		{/if}
-		{#each list.after ?? [] as section (section.id)}{@render kindSection(section)}{/each}
-		{#if !list.sections.length && !outline && list.empty}
-			<p class="m-0 px-2 py-2 text-small text-fg-muted" data-place-list-empty>{list.empty}</p>
-		{/if}
-		{#if list.links?.length}
-			<div class="flex flex-col pt-1">
-				{#each list.links as link (link.id)}
-					<a href={link.href} class={["flex items-center rounded-control text-small text-accent-text no-underline hover:bg-surface-hover", row, "pl-2"]} data-place-list-link={link.id} onclick={(event) => go(event, link.href)}>{link.label}</a>
-				{/each}
-			</div>
-		{/if}
+		{/each}
+		{#if roomy && selecting}<div class="h-40 flex-none" aria-hidden="true"></div>{/if}
+		{#if !panes.some((pane) => pane.id !== "workspace" && !pane.folded)}<div class="flex-1" aria-hidden="true"></div>{/if}
 	</div>
 	{#if selection}{@render selection()}{/if}
 	<div class="flex flex-none flex-col gap-0.5 border-t border-line px-3 py-2" data-sidebar-foot>
@@ -900,17 +998,6 @@
 <div class={["flex min-h-0", variant === "beside" ? "flex-none" : "h-full w-full flex-col"]} data-sidebar="left" data-workspace-nav="open" data-workspace-sidebar="open">
 	{@render panel()}
 </div>
-
-{#if addAnchor && list.addMenu}
-	<Menu anchor={addAnchor} label={list.addLabel ?? "New"} onclose={() => (addAnchor = null)}>
-		{#each list.addMenu as entry (entry.id)}
-			<MenuItem onselect={() => ((addAnchor = null), entry.onselect())}>
-				{#snippet leading()}<Icon name={entry.icon} size={14} />{/snippet}
-				{entry.label}
-			</MenuItem>
-		{/each}
-	</Menu>
-{/if}
 
 {#if itemOpen && itemMenu}
 	{@const { item, anchor, point, section } = itemOpen ?? itemLast.open!}

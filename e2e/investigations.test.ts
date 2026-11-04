@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, keepShot, navSection, startFrom, WIDE } from "./helpers.ts";
+import { journey, keepShot, navSection, startFrom, WIDE, resourcesChip } from "./helpers.ts";
 
 /**
  * An investigation, from a question to what it leads to: "Investigate" in the work composer adds a doc to the board
@@ -94,7 +94,7 @@ describe("investigations", () => {
 			await row.waitFor(T);
 			expect((await row.innerText()).trim()).toStartWith("Investigate: ");
 			// Research stays readable under Resources, as the frame says.
-			await alex.locator("[data-sidebar='left'] [data-nav-kind-section='research']").waitFor(T);
+			await resourcesChip(alex, "research");
 			await keepShot(alex, "impl-investigation-finished");
 		}),
 		240_000,

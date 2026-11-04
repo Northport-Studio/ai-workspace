@@ -1,9 +1,10 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import "#lib/testing/runes.ts";
-import type { NavTree as NavTreeType } from "./nav-tree.svelte.ts";
+import type { NavTree as NavTreeType, paneStateOf as paneStateOfType } from "./nav-tree.svelte.ts";
 
 let NavTree: typeof NavTreeType;
+let paneStateOf: typeof paneStateOfType;
 const store = new Map<string, string>();
 beforeAll(async () => {
 	(globalThis as { localStorage?: unknown }).localStorage = {
@@ -11,7 +12,7 @@ beforeAll(async () => {
 		setItem: (key: string, value: string) => void store.set(key, value),
 		removeItem: (key: string) => void store.delete(key),
 	};
-	({ NavTree } = await import("./nav-tree.svelte.ts"));
+	({ NavTree, paneStateOf } = await import("./nav-tree.svelte.ts"));
 });
 beforeEach(() => store.clear());
 
@@ -26,7 +27,7 @@ describe("NavTree hidden rows", () => {
 		expect(tree.isHidden("repos")).toBe(true);
 		tree.setHidden("repos", false);
 		expect(tree.isHidden("repos")).toBe(false);
-		tree.setHidden("uploads", true);
+		tree.setHidden("research", true);
 		tree.setHidden("docs", true);
 		tree.showAll();
 		expect(tree.hidden.size).toBe(0);
@@ -43,9 +44,6 @@ describe("NavTree hidden rows", () => {
 		expect([...new NavTree("ws1").hidden]).toEqual(["repos"]);
 	});
 
-	test("Work's drafts start folded", () => {
-		expect(new NavTree("ws1").folded("drafts")).toBe(true);
-	});
 
 	test("a hidden section is not revealed", () => {
 		const tree = new NavTree("ws1");
@@ -93,15 +91,27 @@ describe("NavTree", () => {
 		expect(new NavTree("ws2").folded("prototypes")).toBe(false);
 	});
 
-	test("the Pinned section can be hidden and folded", () => {
+	test("the panes keep their folds, sizes, chip and quiet line, per workspace", () => {
 		const tree = new NavTree("ws1");
-		tree.setHidden("pinned", true);
-		tree.fold("pinned");
+		expect(tree.panes).toEqual({ folded: [], sizes: {}, chip: "recent", quietOpen: false });
+		tree.foldPane("resources");
+		tree.sizePanes({ projects: 0.7, resources: 0.3 });
+		tree.setChip("repos");
+		tree.toggleQuiet();
 		const again = new NavTree("ws1");
-		expect(again.isHidden("pinned")).toBe(true);
-		expect(again.folded("pinned")).toBe(true);
-		again.showAll();
-		expect(again.isHidden("pinned")).toBe(false);
+		expect(again.paneFolded("resources")).toBe(true);
+		expect(again.panes.sizes).toEqual({ projects: 0.7, resources: 0.3 });
+		expect(again.panes.chip).toBe("repos");
+		expect(again.panes.quietOpen).toBe(true);
+		again.foldPane("resources");
+		again.sizePanes(null);
+		expect(new NavTree("ws1").paneFolded("resources")).toBe(false);
+		expect(new NavTree("ws1").panes.sizes).toEqual({});
+		expect(new NavTree("ws2").panes.chip).toBe("recent");
+	});
+
+	test("stored pane state that makes no sense is dropped", () => {
+		expect(paneStateOf({ folded: ["projects", "nope"], sizes: { projects: 4, resources: 0.4 }, chip: "uploads", quietOpen: "yes" })).toEqual({ folded: ["projects"], sizes: { resources: 0.4 }, chip: "recent", quietOpen: false });
 	});
 
 	test("an older tree's board folds are ignored", () => {

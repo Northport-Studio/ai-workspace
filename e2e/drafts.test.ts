@@ -1,11 +1,13 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, keepShot, navSection, sidebarView } from "./helpers.ts";
+import { journey, keepShot, navSection } from "./helpers.ts";
 
 /**
- * The draft bar over any page: things dropped in, what they bring along with why and a tick, Set up, Start and Create
- * empty, surviving a reload; and the Attached tab with Kept as, Since then, Update and Add to a new draft.
+ * Your context (the box above New project, the workspace draft's refs): anything dropped on it from any page is added
+ * there and the page stays; it survives going elsewhere and a reload; "Start a project with it" brings Home's composer
+ * with it as chips, and Create empty makes the project with it. The Attached tab: Kept as, Since then, Update and Add all
+ * to context.
  */
 let e2e: E2E;
 let alex: Page;
@@ -14,19 +16,29 @@ const pages = () => [alex];
 const ws = () => e2e.seeded.workspace!.id;
 const base = () => `${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`;
 const put = (path: string, content: string) => e2e.api("alex", `/v1/workspaces/${ws()}/fs/file?scope=workspace&path=${encodeURIComponent(path)}`, { method: "PUT", json: { content } });
+const contextBox = () => alex.locator("[data-sidebar='left'] [data-context-box]");
 
-async function dropOnDraft(from: ReturnType<Page["locator"]>, to: ReturnType<Page["locator"]>): Promise<string> {
+async function dropOnContext(from: ReturnType<Page["locator"]>): Promise<string> {
 	const dataTransfer = await alex.evaluateHandle(() => new DataTransfer());
 	await from.dispatchEvent("dragstart", { dataTransfer });
+	const to = alex.locator("[data-sidebar='left'] [data-drop-target='context']");
 	await to.waitFor(T);
 	await to.dispatchEvent("dragenter", { dataTransfer });
 	await to.dispatchEvent("dragover", { dataTransfer });
 	const layer = alex.locator("[data-drop-layer]");
-	await layer.waitFor({ timeout: 5_000 });
-	const words = (await layer.innerText()).trim();
+	await layer.first().waitFor({ timeout: 5_000 });
+	const words = (await layer.allInnerTexts()).join(" ").trim();
 	await to.dispatchEvent("drop", { dataTransfer });
 	await alex.evaluate(() => window.dispatchEvent(new DragEvent("dragend")));
 	return words;
+}
+
+/** Empties the context box from its menu, when it holds anything. */
+async function clearContext(): Promise<void> {
+	if (!(await contextBox().count())) return;
+	await contextBox().locator("[data-context-head]").click();
+	await alex.locator("[data-context-action='clear']").click();
+	await contextBox().waitFor({ state: "detached", ...T });
 }
 
 beforeAll(async () => {
@@ -35,67 +47,50 @@ beforeAll(async () => {
 }, 240_000);
 afterAll(() => e2e?.stop());
 
-describe("the draft", () => {
+describe("your context", () => {
 	test(
-		"anything dropped starts it over the page, it survives a reload, Collect ticks, Set up, and Create empty makes the project",
+		"anything dropped on the context box is added over the page, it survives a reload, and Start a project with it brings Home's composer with it, where Create empty makes the project",
 		journey("draft-bar", pages, async () => {
 			await alex.goto(`${base()}/history`, { waitUntil: "domcontentloaded" });
-			await sidebarView(alex, "resources");
-			const row = alex.locator("[data-sidebar='left'] [data-nav-doc][data-nav-kind='doc']", { hasText: "Main" }).first();
+			const docs = await navSection(alex, "docs");
+			const row = docs.locator("[data-nav-doc][data-nav-kind='doc']", { hasText: "Main" }).first();
 			await row.waitFor(T);
+			const docId = (await row.getAttribute("data-nav-doc"))!;
 			const address = alex.url();
+			await clearContext();
 
-			// A drag shows where; a drop brings the bar, and the page stays.
-			const words = await dropOnDraft(row.locator("a").first(), alex.locator("[data-draft-drop]"));
-			expect(words).toContain("Drop to start a draft");
-			const bar = alex.locator("[data-draft-bar='collect']");
-			await bar.waitFor(T);
-			await bar.locator("[data-resource^='doc:']").first().waitFor(T);
+			// A drag shows where; a drop adds it to the box, and the page stays.
+			const words = await dropOnContext(row.locator("a").first());
+			expect(words).toContain("Drop to add to your context");
+			await contextBox().locator(`[data-context-chip='doc:${docId}']`).waitFor(T);
+			expect(await contextBox().getAttribute("data-context-box")).toBe("1");
 			expect(alex.url()).toBe(address);
-			await alex.locator("[data-draft-title]").fill("Resumable uploads");
 			await keepShot(alex, "draft-bar");
 
 			// Tabs and a reload keep it.
 			await alex.goto(`${base()}/git`, { waitUntil: "domcontentloaded" });
-			await bar.waitFor(T);
+			await contextBox().locator(`[data-context-chip='doc:${docId}']`).waitFor(T);
 			await alex.reload({ waitUntil: "domcontentloaded" });
-			await bar.waitFor(T);
-			expect(await alex.locator("[data-draft-title]").inputValue()).toBe("Resumable uploads");
+			await contextBox().locator(`[data-context-chip='doc:${docId}']`).waitFor(T);
 
-			// Collect: what came, why, and a tick.
-			await bar.locator("[data-draft-continue] button").click();
-			const list = alex.locator("[data-draft-collect]");
-			await list.waitFor(T);
-			const item = list.locator("[data-draft-item^='doc:']").first();
-			await item.waitFor(T);
-			expect(await item.locator("[data-draft-why]").innerText()).toBe("You dropped this");
-			await item.getByRole("checkbox").click();
-			await until("it is unticked", () => item.getAttribute("data-draft-ticked"), (on) => on === "false");
-			await keepShot(alex, "draft-deps");
-			await item.getByRole("checkbox").click();
-			await until("it is ticked again", () => item.getAttribute("data-draft-ticked"), (on) => on === "true");
-
-			// Set up: repositories, rules, the directory and what it starts as.
-			await list.locator("[data-draft-collect-continue] button").click();
-			const setup = alex.locator("[data-draft-setup]");
-			await setup.waitFor(T);
-			await setup.locator("[data-draft-repo='atlas']").waitFor(T);
-			await setup.locator("[data-draft-rule]").first().waitFor(T);
-			expect(await setup.locator("[data-draft-directory]").innerText()).toContain("resumable-uploads/");
-			await setup.locator("[data-draft-repo='atlas']").getByRole("checkbox").click();
-			await until("the repository is ticked", () => setup.locator("[data-draft-repo='atlas']").getAttribute("data-draft-ticked"), (on) => on === "true");
-			await setup.locator("[data-draft-about]").fill("Big files should survive a dropped connection.");
+			// Its menu: Start a project with it goes to Home's composer, with the doc as a chip.
+			await contextBox().locator("[data-context-head]").click();
+			await alex.locator(`[data-context-row='doc:${docId}']`).waitFor(T);
+			await alex.locator("[data-context-action='start']").click();
+			const box = alex.locator("[data-view='home'] [data-composer='start']").first();
+			await box.waitFor(T);
+			await box.locator(`[data-composer-chip='doc:${docId}']`).waitFor(T);
+			await box.locator("[data-composer-text]").fill("Resumable uploads: big files should survive a dropped connection.");
 			await keepShot(alex, "multi-new");
 
-			// Create empty: the project, no turn, and the bar is gone.
-			await setup.locator("[data-draft-empty-project] button").click();
-			await alex.waitForURL(/\/c\/resumable-uploads/, T);
-			await alex.locator("[data-draft-bar]").waitFor({ state: "detached", ...T });
-			const list2 = await e2e.api<{ containers: { slug: string; unstarted?: boolean; repos: { fullName: string }[]; context: { title: string }[] }[] }>("alex", `/v1/workspaces/${ws()}/containers`);
-			const made = list2.containers.find((one) => one.slug.startsWith("resumable-uploads"))!;
-			expect(made.unstarted).toBe(true);
-			expect(made.repos.some((repo) => repo.fullName.endsWith("atlas"))).toBe(true);
-			expect(made.context.some((entry) => entry.title === "Main")).toBe(true);
+			// Create empty: the project, no turn, with the doc in its context.
+			const before = new Set((await e2e.api<{ containers: { id: string }[] }>("alex", `/v1/workspaces/${ws()}/containers`)).containers.map((one) => one.id));
+			await box.locator("[data-composer-empty]").click();
+			await alex.waitForURL(/\/c\//, T);
+			type Made = { id: string; unstarted?: boolean; context: { title: string }[] };
+			const made = await until("the project is made", async () => (await e2e.api<{ containers: Made[] }>("alex", `/v1/workspaces/${ws()}/containers`)).containers.find((one) => !before.has(one.id)) ?? null, (one) => !!one, 20_000);
+			expect(made!.unstarted).toBe(true);
+			expect(made!.context.some((entry) => entry.title === "Main")).toBe(true);
 		}),
 	);
 
@@ -125,7 +120,7 @@ describe("the draft", () => {
 
 describe("Attached", () => {
 	test(
-		"a file kept live says what happened since; Update takes the new one; everything goes to a new draft; what is kept is listed",
+		"a file kept live says what happened since; Update takes the new one; everything goes to your context; what is kept is listed",
 		journey("attached", pages, async () => {
 			const container = e2e.seeded.container!;
 			await put("uploads/limits.md", "about 200 MB\n");
@@ -146,10 +141,12 @@ describe("Attached", () => {
 			await row.locator("[data-attachment-update] button").click();
 			await until("it is the same again", () => row.locator("[data-attachment-since]").getAttribute("data-attachment-since"), (word) => word === "Same", 20_000);
 
-			// Add to a new draft.
-			await alex.locator("[data-attached-to-draft] button").click();
-			await alex.locator("[data-draft-bar='collect'] [data-resource]").first().waitFor(T);
-			await alex.locator("[data-draft-discard] button").click();
+			// Add all to context: the attached files go to the context box.
+			await clearContext();
+			await alex.locator("[data-attached-to-context] button").click();
+			await contextBox().locator("[data-context-chip]").first().waitFor(T);
+			expect(Number(await contextBox().getAttribute("data-context-box"))).toBeGreaterThan(0);
+			await clearContext();
 			await navSection(alex, "projects");
 		}),
 	);

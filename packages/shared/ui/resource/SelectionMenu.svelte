@@ -1,7 +1,7 @@
 <script lang="ts" module>
 	import type { IconName } from "../icons.ts";
 
-	/** Where a selection can be attached: a draft, or a project. */
+	/** Where a selection can be attached: your context, or a project. */
 	export interface SelectionMenuTarget {
 		id: string;
 		label: string;
@@ -66,7 +66,7 @@
 	/>
 	<button type="button" class={ROW} data-selection-start onclick={onstart}><Icon name="layers" size={16} class="flex-none" />Start a project from this</button>
 	<button type="button" class={ROW} aria-expanded={unfolded} data-selection-attach onclick={() => (unfolded = !unfolded)}>
-		<Icon name="paperclip" size={16} class="flex-none" /><span class="min-w-0 flex-1 truncate">Attach to a project or draft</span><Icon name={unfolded ? "chevron-down" : "chevron-right"} size={14} class="flex-none" />
+		<Icon name="paperclip" size={16} class="flex-none" /><span class="min-w-0 flex-1 truncate">Attach to a project or your context</span><Icon name={unfolded ? "chevron-down" : "chevron-right"} size={14} class="flex-none" />
 	</button>
 	{#if unfolded}
 		<div class="flex max-h-[200px] flex-col gap-0.5 overflow-y-auto pl-6" data-selection-targets>

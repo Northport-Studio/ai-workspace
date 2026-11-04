@@ -315,15 +315,29 @@ export async function openProjectsPage(page: Page): Promise<void> {
 	await viaPalette(page, "Go to projects");
 }
 
-/** Which list the sidebar shows: the switch under New project. */
+/**
+ * A pane of the sidebar, unfolded: Projects (`[data-place-list='work']`) or Resources (`[data-place-list='library']`).
+ * Both are always there; a folded one is opened by its header.
+ */
 export async function sidebarView(page: Page, view: "projects" | "resources"): Promise<Locator> {
 	await showProjects(page, "sidebar");
 	const sidebar = page.locator("[data-sidebar='left']").first();
-	const place = view === "projects" ? "work" : "library";
-	if (!(await sidebar.locator(`[data-place-list='${place}']`).count())) await sidebar.locator(`[data-sidebar-view='${view}']`).click();
-	const list = sidebar.locator(`[data-place-list='${place}']`);
-	await list.waitFor({ timeout: 20_000 });
-	return list;
+	const pane = sidebar.locator(`[data-sidebar-pane='${view}']`);
+	await pane.waitFor({ timeout: 20_000 });
+	const fold = pane.locator(`[data-pane-fold='${view}']`).first();
+	if ((await fold.getAttribute("aria-expanded")) === "false") await fold.click();
+	await pane.locator(`[data-pane-body='${view}']`).waitFor({ timeout: 20_000 });
+	return pane;
+}
+
+/** A chip of Resources ("recent", "docs", "prototypes", "canvases", "repos", "research"), picked: its one list. */
+export async function resourcesChip(page: Page, chip: "recent" | "docs" | "prototypes" | "canvases" | "repos" | "research"): Promise<Locator> {
+	const list = await sidebarView(page, "resources");
+	const button = list.locator(`[data-place-list-chip='${chip}']`).first();
+	if ((await button.getAttribute("aria-pressed")) !== "true") await button.click();
+	const box = list.locator(`[data-nav-kind-section='${chip}']`);
+	await box.waitFor({ timeout: 20_000 });
+	return box;
 }
 
 /** A new doc from the sidebar: Resources' "+" menu, New doc. */
@@ -334,36 +348,27 @@ export async function newDocFromSidebar(page: Page): Promise<void> {
 }
 
 /**
- * A kind of Resources ("docs", "prototypes", "canvases"), unfolded, or the open projects ("projects", every group
- * unfolded). Its rows are `[data-nav-doc]`.
+ * A kind of Resources ("docs", "prototypes", "canvases"), its chip picked, or the open projects ("projects", with the
+ * drafts and earlier ones behind the quiet line shown too). Its rows are `[data-nav-doc]`.
  */
 export async function navSection(page: Page, section: "docs" | "prototypes" | "projects" | "canvases"): Promise<Locator> {
 	if (section === "projects") {
 		const list = await sidebarView(page, "projects");
-		for (const fold of await list.locator("[data-nav-kind-section][data-folded] [data-nav-section-fold]").all()) await fold.click();
+		const quiet = list.locator("[data-pane-quiet='projects']");
+		if ((await quiet.count()) && (await quiet.getAttribute("aria-expanded")) === "false") await quiet.click();
 		return list;
 	}
-	const list = await sidebarView(page, "resources");
-	const box = list.locator(`[data-nav-kind-section='${section}']`);
-	await box.waitFor({ timeout: 20_000 });
-	if ((await box.getAttribute("data-folded")) !== null) await box.locator(`[data-nav-section-fold='${section}']`).first().click();
-	await list.locator(`[data-nav-kind-section='${section}']:not([data-folded])`).waitFor({ timeout: 10_000 });
-	return box;
+	return resourcesChip(page, section);
 }
 
 /**
- * The workspace's Files page (`<base>/files`), from Resources in the sidebar, and its tree. A page of its own, so this
+ * The workspace's Files page (`<base>/files`), from the palette (in the app, no reload), and its tree. A page of its own, so this
  * leaves the page it was called on (the draft stays). Rows are `[data-file-row='<path>'] [role='treeitem']`; a file deeper
  * down is found with `findInFiles`.
  */
 export async function openFilesPage(page: Page): Promise<Locator> {
 	const tree = page.locator("[data-view='files'] [data-workbench-tree]").first();
-	if (!(await tree.count())) {
-		const list = await sidebarView(page, "resources");
-		const row = list.locator("[data-nav-doc='files'] a");
-		await row.click();
-		if ((page.viewportSize()?.width ?? 1440) < 900) await page.locator("[data-projects-drawer]").waitFor({ state: "detached", timeout: 20_000 });
-	}
+	if (!(await tree.count())) await viaPalette(page, "Go to files");
 	await tree.locator("[role='treeitem']").first().waitFor({ timeout: 20_000 });
 	return tree;
 }

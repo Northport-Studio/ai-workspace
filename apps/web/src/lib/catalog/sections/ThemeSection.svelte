@@ -30,8 +30,7 @@
 		type ChatTab,
 		type ComposerChip,
 		type DocEmbedData,
-		type NavKindSection,
-		type NavList,
+		type NavPane,
 		type PresencePerson,
 		type WorkMode,
 	} from "@yard/shared/ui";
@@ -124,23 +123,29 @@
 	let query = $state("");
 
 	// ── Sidebar: the sections and rows SidebarHost builds ──
-	const kinds: NavKindSection[] = [
+	const panes: NavPane[] = [
+		{ id: "workspace", label: "Workspace", folded: false, sections: [{ id: "workspace", label: "Workspace", headless: true, items: [{ id: "overview", title: "Overview", href: "#overview", icon: "home", kind: "view", mark: { icon: "pin", label: "3 pinned" }, count: 3 }] }] },
+		{ id: "projects", label: "Projects", folded: false, sections: [{ id: "projects", label: "Projects", headless: true, items: [{ id: "c1", title: "Fix invite emails", href: "#c1", icon: "layers", kind: "project", status: { label: "Working", tone: "info", spin: true } }] }], quiet: { label: "2 drafts · 4 earlier", open: false, ontoggle: noop, sections: [] } },
 		{
-			id: "docs",
-			label: "Docs",
-			addLabel: "New doc",
-			onadd: noop,
-			items: [
-				{ id: "d0", title: "Main", href: "#d0", icon: "file-text" },
-				{ id: "d1", title: "Bulk select", href: "#d1", icon: "file-text", current: true, chats: 2 },
-				{ id: "d2", title: "Launch plan", href: "#d2", icon: "file-text" },
-				{ id: "d3", title: "UI rules", href: "#d3", icon: "file-text" },
+			id: "resources",
+			label: "Resources",
+			folded: false,
+			chips: [{ id: "recent", label: "Recent" }, { id: "docs", label: "Docs", count: 4, active: true }, { id: "prototypes", label: "Prototypes", count: 1 }],
+			sections: [
+				{
+					id: "docs",
+					label: "Docs",
+					headless: true,
+					items: [
+						{ id: "d0", title: "Main", href: "#d0", icon: "file-text" },
+						{ id: "d1", title: "Bulk select", href: "#d1", icon: "file-text", current: true, chats: 2 },
+						{ id: "d2", title: "Launch plan", href: "#d2", icon: "file-text" },
+						{ id: "d3", title: "UI rules", href: "#d3", icon: "file-text" },
+					],
+				},
 			],
 		},
-		{ id: "prototypes", label: "Prototypes", addLabel: "New prototype", onadd: noop, items: [{ id: "p1", title: "Bulk bar", href: "#p1", icon: "monitor", kind: "prototype" }] },
-		{ id: "research", label: "Research", addLabel: "New research", onadd: noop, folded: true, items: [{ id: "r1", title: "How do teams undo?", href: "#r1", icon: "search", kind: "research" }] },
 	];
-	const list: NavList = { id: "library", title: "Library", sections: kinds };
 
 	// ── Doc bar ──
 	const avatars = [
@@ -175,9 +180,9 @@
 			<div class={["theme-" + scheme, "relative flex h-[900px] w-[1440px] flex-none flex-col overflow-hidden bg-bg text-fg"]} data-theme={scheme} data-page="workspace" data-theme-sample={scheme}>
 
 				<div class="relative flex min-h-0 flex-1" data-workspace-row>
-					<Sidebar view="resources" onview={noop} onsearch={noop} searchKeys="Ctrl K" onnew={noop} newKeys="Ctrl J" {list} onkindfold={noop} onnavigate={noop}>
+					<Sidebar onsearch={noop} searchKeys="Ctrl K" onnew={noop} newKeys="Ctrl J" {panes} onkindfold={noop} onnavigate={noop}>
 						{#snippet switcher()}<span class="flex h-9 min-w-0 items-center gap-2 px-2 text-body font-semibold"><span class="size-2 flex-none rounded-full bg-ok" aria-hidden="true"></span><span class="truncate">Asset library</span></span>{/snippet}
-						{#snippet more()}<span class="flex h-9 items-center gap-2.5 px-2 text-small font-medium"><Icon name="dots" size={16} class="flex-none" />More</span>{/snippet}
+						{#snippet more()}<span class="flex h-9 items-center gap-2.5 px-2 text-small font-medium"><Icon name="grid" size={16} class="flex-none" />More in workspace</span>{/snippet}
 						{#snippet account()}<span class="flex h-9 items-center gap-2.5 px-2 text-small font-medium"><Icon name="user" size={16} class="flex-none" />Hannah Weber</span>{/snippet}
 					</Sidebar>
 

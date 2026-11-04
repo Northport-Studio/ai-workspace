@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { boxOf, drag, grip, navSection, dock, journey, keepShot, openCanvas, openDoc, openDock, sidebarView, TOP, newDocFromSidebar, viaPalette } from "./helpers.ts";
+import { boxOf, drag, grip, navSection, dock, journey, keepShot, openCanvas, openDoc, openDock, resourcesChip, TOP, newDocFromSidebar, viaPalette } from "./helpers.ts";
 
 /**
  * The doc page and what hangs off it: the header (the repository selector, whose choices stay on the doc, "Add
@@ -141,7 +141,7 @@ describe("the doc page", () => {
 	test(
 		"the file dialog offers Attach to chat, Attach to composer and Add to this doc only while each is open, and each one works",
 		journey("doc-page-file-uses", () => [alex], async () => {
-			// A file of the workspace opens in the file dialog from where it is placed (a doc) or from Uploads. Dropped on
+			// A file of the workspace opens in the file dialog from where it is placed (a doc). Dropped on
 			// the doc, before its second heading, it is an upload placed there, clear of the Start work dock.
 			await alex.evaluate(() => {
 				const dt = new DataTransfer();
@@ -174,13 +174,11 @@ describe("the doc page", () => {
 			await until("placed in the doc again", () => placed.count(), (n) => n === 2);
 			if (await dialog.count()) await closeFile();
 
-			// Away from the doc (its row on the Uploads page) nothing offers Add to this doc.
+			// The upload is a file of the uploads folder (the Uploads page, where its row opened the dialog away from a
+			// doc, went: its address opens that folder on the Files page).
 			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/uploads")}`);
-			const row = alex.locator("[data-upload-row]", { hasText: "use-me.md" }).first();
-			await openFile(row.getByRole("button", { name: /^use-me\.md/ }));
-			expect(await uses()).not.toContain("doc");
-			expect(await uses()).not.toContain("composer");
-			await closeFile();
+			await alex.waitForURL((url) => url.pathname.endsWith("/files") && url.searchParams.get("dir") === "uploads", T);
+			await alex.locator("[data-view='files'] [data-workbench-tree] [data-file-row^='uploads/'][data-file-row$='use-me.md']").first().waitFor(T);
 			await alex.goBack();
 			await alex.waitForSelector(DOC_READY, T);
 		}),
@@ -273,7 +271,7 @@ describe("the doc page", () => {
 	);
 
 	test(
-		"a doc row and a file row dragged onto the start box each become a context chip",
+		"a doc row and a repository row dragged onto the start box each become a context chip",
 		journey("doc-page-drag", () => [alex], async () => {
 			await openDock(alex);
 			const zone = dock(alex);
@@ -283,15 +281,14 @@ describe("the doc page", () => {
 			await row.locator("a").first().dragTo(zone);
 			await until("the dragged doc is a chip", chipIds, (ids) => ids.includes(`doc:${docId}`));
 
-			// A file row of a repository in Resources, dragged the same way.
-			const list = await sidebarView(alex, "resources");
-			const repos = list.locator("[data-nav-kind-section='repos']");
-			await repos.locator("[data-nav-kind='repo']").filter({ hasText: "atlas" }).first().locator("a").first().click();
-			const fileRow = repos.locator("[data-nav-kind='file']").first();
-			await fileRow.waitFor(T);
+			// A repository's row in Resources (the Repos chip; a repository no longer unfolds into its files), dragged the same way.
+			const repos = await resourcesChip(alex, "repos");
+			const repoRow = repos.locator("[data-nav-kind='repo']").filter({ hasText: "atlas" }).first();
+			await repoRow.waitFor(T);
+			expect(await repoRow.locator("[data-nav-unfolds]").count()).toBe(0);
 			const before = (await chipIds()).length;
-			await fileRow.locator("a").first().dragTo(zone);
-			await until("the dragged file is a chip", chipIds, (now) => now.length === before + 1);
+			await repoRow.locator("a").first().dragTo(zone);
+			await until("the dragged repository is a chip", chipIds, (now) => now.length === before + 1 && now.some((id) => id.startsWith("repo:")));
 			await keepShot(alex, "doc-page-drag");
 			await closeDock();
 		}),

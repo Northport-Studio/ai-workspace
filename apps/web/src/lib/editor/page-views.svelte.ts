@@ -17,6 +17,7 @@ import type { EditorFiles } from "./attachments.svelte.ts";
 import type { CanvasPreviewState } from "#lib/canvas/canvas-preview.svelte.ts";
 import CanvasEmbedView from "./CanvasEmbedView.svelte";
 import CardsView from "./CardsView.svelte";
+import RefGroupView from "./RefGroupView.svelte";
 import EmbedView from "./EmbedView.svelte";
 import { ReferenceNodeView, type EditorReferences } from "./references.svelte.ts";
 
@@ -72,6 +73,11 @@ export interface EditorPage {
 	answered?(question: DocQuestion, answer: string): void;
 }
 
+/** A reference inside a group of them is a compact row. */
+const inGroup = (view: EditorView, getPos: () => number | undefined): boolean => {
+	const pos = getPos();
+	return pos !== undefined && view.state.doc.resolve(pos).parent.type.name === "refgroup";
+};
 const isEmbed = (node: PmNode) => node.type.name === "reference" && node.attrs.kind === "block" && typeof node.attrs.target === "string";
 
 class EmbedNodeView implements NodeView {
@@ -536,6 +542,75 @@ export function cardsPosOf(view: EditorView, element: Element): number | null {
 	return found;
 }
 
+/** A group of references (the context box dropped as one): its head, then the references as rows. */
+class RefGroupNodeView implements NodeView {
+	readonly dom: HTMLElement;
+	readonly contentDOM: HTMLElement;
+	#node: PmNode;
+	#props = $state<{ title: string; count: number; onexpand?: () => void; onopenall?: () => void }>({ title: "Context", count: 0 });
+	readonly #head: Record<string, unknown>;
+
+	constructor(node: PmNode, view: EditorView, getPos: () => number | undefined, references: () => EditorReferences | null) {
+		this.#node = node;
+		this.dom = document.createElement("div");
+		this.dom.className = "doc-refgroup";
+		this.dom.dataset.refgroup = "";
+		const head = document.createElement("div");
+		head.contentEditable = "false";
+		this.dom.append(head);
+		this.contentDOM = document.createElement("div");
+		this.contentDOM.className = "doc-refgroup-rows";
+		this.dom.append(this.contentDOM);
+		this.#props.onexpand = view.editable
+			? () => {
+					const pos = getPos();
+					if (pos === undefined) return;
+					// The group gives way to its references, each a card of its own, where it was.
+					view.dispatch(view.state.tr.replaceWith(pos, pos + this.#node.nodeSize, this.#node.content));
+				}
+			: undefined;
+		this.#props.onopenall = () => void this.#openAll(references);
+		this.#draw();
+		this.#head = mount(RefGroupView, { target: head, props: this.#props });
+	}
+
+	#draw(): void {
+		this.#props.title = String(this.#node.attrs.title || "Context");
+		this.#props.count = this.#node.childCount;
+	}
+
+	/** Opens each reference in turn: every one becomes a tab, the last stays on screen. */
+	async #openAll(references: () => EditorReferences | null): Promise<void> {
+		const refs = references();
+		if (!refs) return;
+		const all: Reference[] = [];
+		this.#node.forEach((child) => {
+			const ref = referenceOf(child);
+			if (ref) all.push(ref);
+		});
+		for (const ref of all) {
+			refs.open(ref);
+			await new Promise((done) => setTimeout(done, 120));
+		}
+	}
+
+	update(node: PmNode): boolean {
+		if (node.type.name !== "refgroup") return false;
+		this.#node = node;
+		this.#draw();
+		return true;
+	}
+
+	// The head is not the editor's; the references inside are.
+	ignoreMutation(mutation: MutationRecord | { type: "selection"; target: Node }): boolean {
+		return mutation.type !== "selection" && !this.contentDOM.contains(mutation.target);
+	}
+
+	destroy(): void {
+		void unmount(this.#head);
+	}
+}
+
 class CardsNodeView implements NodeView {
 	readonly dom: HTMLElement;
 	readonly contentDOM: HTMLElement;
@@ -675,8 +750,9 @@ export const pageViews = (page: () => EditorPage | null, references: () => Edito
 										? new CanvasNodeView(node, view, getPos as () => number | undefined, page, references)
 										: isTyped(node) && page()?.card
 										? new TypedNodeView(node, page, references)
-										: new ReferenceNodeView(node, references, files, false),
+										: new ReferenceNodeView(node, references, files, inGroup(view, getPos as () => number | undefined)),
 							cards: (node) => new CardsNodeView(node),
+							refgroup: (node, view, getPos) => new RefGroupNodeView(node, view, getPos as () => number | undefined, references),
 							question: (node, view, getPos) => new QuestionNodeView(node, view, getPos as () => number | undefined, page),
 							decisions: (node, view, getPos) => new DecisionsNodeView(node, view, getPos as () => number | undefined),
 						},

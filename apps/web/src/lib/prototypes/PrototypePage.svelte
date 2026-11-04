@@ -38,9 +38,8 @@
 	const work = $derived(session.work);
 	function compose() {
 		if (!work) return;
-		// Implement: the draft's set-up opens with the screens attached.
-		work.collect([{ kind: "prototype", id: proto.blockId, label: proto.title || "Prototype", sheetId: library.host.homeId() }]);
-		work.openSetup();
+		// Implement: the prototype goes in the context, and the overview's composer takes the focus.
+		work.start({ mode: "work", specFirst: false, refs: [{ kind: "prototype", id: proto.blockId, label: proto.title || "Prototype", sheetId: library.host.homeId() }] });
 	}
 
 	function back() {

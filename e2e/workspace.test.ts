@@ -448,7 +448,7 @@ describe("the workspace frame", () => {
 				const list = await boxOf(sidebar);
 				expect({ x: list.x, width: list.width }).toEqual({ x: open.x, width: open.width });
 				await sidebar.locator("[data-place-list='work']").waitFor(T);
-				expect(await sidebar.locator("[data-sidebar-view='projects']").getAttribute("aria-pressed")).toBe("true");
+				expect(await sidebar.locator("[data-pane-fold='projects']").getAttribute("aria-expanded")).toBe("true");
 				// The files too.
 				await page.goto(`${e2e.baseUrl}/${org}/w/${slug}/files`, { waitUntil: "domcontentloaded" });
 				await page.locator("[data-view='files']").waitFor(T);

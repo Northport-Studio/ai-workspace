@@ -10,7 +10,7 @@ import { answerPrototypeQuestions, navSection, journey, keepShot, openDock, open
  * picture and a click adds a numbered pin at that spot that is still there after a reload, and a field under the
  * picture comments on the whole screen. The page has no composer of its own: "Start work" opens the work composer, whose
  * Refine mode (picked while a round is open) makes the next round from the kept screens' comments and leaves out the screens
- * that are not kept; placed in a doc, the prototype shows only its kept screens; Write spec opens the spec dialog.
+ * that are not kept; placed in a doc, the prototype shows only its kept screens; Write spec goes to Home's composer with it in the context and a spec first.
  */
 let e2e: E2E;
 let alex: Page;
@@ -51,7 +51,7 @@ describe("prototype page", () => {
 			// The sidebar shows where the page is: this prototype is the open row, and no doc is.
 			await until("the prototype is the open row", () => tree.locator(`[data-nav-doc='${id}']`).getAttribute("data-current"), (open) => open === "");
 			expect(await alex.locator("[data-sidebar='left'] [data-nav-doc][data-nav-kind='doc'][data-current]").count()).toBe(0);
-			// No composer docked on the page: "Implement" opens the draft's set-up; Refine is a button of its own.
+			// No composer docked on the page: "Implement" adds it to your context and goes to Home's composer; Refine is a button of its own.
 			expect(await alex.locator(`${PAGE} [data-composer='start']`).count()).toBe(0);
 			await alex.locator(`${PAGE} [data-start-work]`).waitFor(T);
 			expect(await alex.locator("[data-round-switcher]").innerText()).toMatch(/Round \d+\s+of \d+/);
@@ -204,8 +204,7 @@ describe("prototype page", () => {
 		"placed in a doc it follows the latest round and shows only the kept screens",
 		journey("prototype-page-in-doc", () => [alex], async () => {
 			await alex.locator(`${PAGE} button:has-text('Insert into')`).click();
-			await alex.locator("[data-sidebar='left'] [data-nav-doc]").filter({ hasText: "Main" }).first().locator("a").click();
-			await alex.waitForSelector(DOC_READY, T);
+			await openDoc(alex, "Main");
 			const embed = alex.locator(`${DOC_READY} [data-doc-embed='prototype']`);
 			await embed.waitFor(T);
 			expect(await embed.innerText()).toMatch(/round 2 · \d+ screens?/);
@@ -213,14 +212,21 @@ describe("prototype page", () => {
 		}),
 	);
 	test(
-		"Write spec opens the new-project dialog and makes a project that writes the spec",
+		"Write spec goes to Home's composer with the prototype in the context and a spec first, and makes a project that writes the spec",
 		journey("prototype-page-write-spec", () => [alex], async () => {
 			await alex.goto(protoUrl.split("?")[0]!);
 			await alex.locator(`${PAGE} [data-screen-card]`).first().waitFor(T);
+			const id = (await alex.locator(PAGE).first().getAttribute("data-prototype-page"))!;
 			await alex.locator(`${PAGE} button:has-text('Write spec')`).click();
-			const create = alex.locator("[role='dialog'][aria-label='Write spec']");
+			// No dialog: Home (the overview), its composer focused, the prototype a chip there and in the context box, "Create a spec first" on.
+			const create = alex.locator("[data-view='home'] [data-overview-composer] [data-composer='start']").first();
 			await create.waitFor(T);
-			await create.locator("textarea").first().fill("Bulk select, from these screens.");
+			expect(await alex.locator("[role='dialog'][aria-label='Write spec'], [data-dialog='create-spec']").count()).toBe(0);
+			await create.locator(`[data-composer-chip='prototype:${id}']`).waitFor(T);
+			await create.locator("[data-composer-spec-first='on']").waitFor(T);
+			await until("the composer has the focus", () => alex.evaluate(() => !!document.activeElement?.closest("[data-overview-composer]")), (on) => on);
+			await alex.locator(`[data-sidebar='left'] [data-context-box] [data-context-chip='prototype:${id}']`).waitFor(T);
+			await create.locator("[data-composer-text]").fill("Bulk select, from these screens.");
 			await create.locator("[data-composer-submit]").click();
 			await alex.waitForURL(/\/c\/[^/?]+$/, { timeout: 30_000 });
 			const slug = new URL(alex.url()).pathname.split("/c/")[1]!;

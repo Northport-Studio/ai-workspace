@@ -1,24 +1,31 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, openDoc } from "./helpers.ts";
+import { journey, openDoc, toast } from "./helpers.ts";
 
 /**
- * Uploads (a board's page, `b/<board>/uploads`): everything uploaded, pasted or dropped on the board lands there first,
- * newest on top, by day, with where it came from and where it is used. (A work composer's attachments are the
- * message's, not the board's.) "Move to…" suggests the kind's folder, makes a new folder, and keeps the block's id, so a doc
- * that placed it still shows it; "Not moved yet" hides what was moved.
+ * Uploads: everything uploaded, pasted or dropped lands in the workspace's `uploads/` folder first. The Uploads page
+ * went: its address (and a board's old `b/<board>/uploads`) opens that folder on the Files page (`files?dir=uploads`),
+ * and the overview's Files card lists the folder. A file there is placed in the doc it was dropped on, and is deleted
+ * from its row's menu on the Files page.
  */
 let e2e: E2E;
 let alex: Page;
 
 const T = { timeout: 20_000 };
 const DOC_READY = "[data-doc-page] [data-doc-body] .paper-doc";
+const tree = () => alex.locator("[data-view='files'] [data-workbench-tree]").first();
+/** A row of the uploads folder on the Files page, by the file's name. */
+const uploadRow = (name: string) => tree().locator(`[data-file-row^='uploads/'][data-file-row$='${name}']`).first();
 
-/** The workspace's Uploads page, by its address. */
+/** The old Uploads address: the uploads folder on the Files page, with its files shown. */
 async function openUploads(): Promise<void> {
 	await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}/uploads`);
-	await alex.locator("[data-uploads-page]").waitFor(T);
+	await alex.waitForURL((url) => url.pathname.endsWith("/files") && url.searchParams.get("dir") === "uploads", T);
+	await tree().locator("[role='treeitem']").first().waitFor(T);
+	expect(await alex.locator("[data-uploads-page]").count()).toBe(0);
+	const folder = tree().locator("[data-file-row='uploads'] [role='treeitem']").first();
+	if ((await tree().locator("[data-file-row^='uploads/']").count()) === 0 && (await folder.getAttribute("aria-expanded")) === "false") await folder.click();
 }
 
 beforeAll(async () => {
@@ -32,9 +39,9 @@ afterAll(() => e2e?.stop());
 
 describe("uploads", () => {
 	test(
-		"files dropped on the doc land in Uploads, newest first under Today, saying where they came from and where they are used; Move to… files them and the doc still shows them",
+		"files dropped on the doc or on the overview's Files card land in the uploads folder, which the old Uploads address and the card open; the doc shows them where they were dropped",
 		journey("uploads-move", () => [alex], async () => {
-			// Two files dropped on the doc: both are in Uploads, placed in the doc where they were dropped.
+			// Two files dropped on the doc: both are in uploads/, placed in the doc where they were dropped.
 			await alex.locator(DOC_READY).waitFor(T);
 			await alex.evaluate(() => {
 				const dt = new DataTransfer();
@@ -44,57 +51,48 @@ describe("uploads", () => {
 				const rect = target.getBoundingClientRect();
 				for (const type of ["dragenter", "dragover", "drop"]) target.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true, clientX: rect.left + 10, clientY: rect.top + 4 }));
 			});
+			for (const name of ["interview-notes.md", "pricing-tiers.csv"]) await alex.locator(`${DOC_READY} [data-doc-embed]`, { hasText: name }).first().waitFor(T);
 			await openUploads();
-			await until("both are listed", () => alex.locator("[data-upload-row]").count(), (n) => n >= 2);
-			expect(await alex.locator("[data-upload-day]").first().innerText()).toBe("Today");
-			const names = await alex.locator("[data-upload-row]").evaluateAll((els) => els.map((el) => el.querySelector("span.truncate")?.textContent?.trim()));
-			expect(names).toContain("pricing-tiers.csv");
-			const row = alex.locator("[data-upload-row]", { hasText: "pricing-tiers.csv" });
-			expect(await row.locator("[data-came-from]").innerText()).toBe("Dropped on Main");
-			await until("it is used in Main", () => row.locator("[data-used-in]").innerText(), (t) => t.includes("Main"));
-			const id = await row.getAttribute("data-upload-row");
+			await uploadRow("interview-notes.md").waitFor(T);
+			await uploadRow("pricing-tiers.csv").waitFor(T);
 
-			// Move to…: the kind's folder is suggested; a new folder is made by moving into it.
-			await row.locator("[data-move-row]").click();
-			await alex.locator("[data-move-to]").waitFor(T);
-			expect(await alex.locator("[data-move-to]").innerText()).toContain("Moving keeps every doc and chat that uses them working");
-			expect(await alex.locator("[data-move-option='group:files']").count()).toBeGreaterThan(0);
-			await alex.locator("[data-new-folder]").click();
-			await alex.locator("[data-move-to] input[aria-label='New folder']").fill("research/pricing");
-			await alex.keyboard.press("Enter");
-			await until("the row says where it went", () => row.locator("[data-moved-to]").innerText().catch(() => ""), (t) => t === "In Research › pricing");
-			// Not moved yet hides it.
-			await alex.locator("[data-uploads-not-moved]").click();
-			await until("moved rows are hidden", () => alex.locator(`[data-upload-row='${id}']`).count(), (n) => n === 0);
-			await alex.locator("[data-uploads-not-moved]").click();
-
-			// The block kept its id: it can still be placed and opened from a doc.
-			await alex.locator("[data-sidebar='left'] [data-nav-doc]").filter({ hasText: "Main" }).first().locator("a").click();
-			await alex.waitForSelector(DOC_READY, T);
-			await alex.evaluate((blockId) => {
+			// The overview's Files card: the uploads folder, counting them, opens the same place.
+			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`);
+			const card = alex.locator("[data-overview] [data-resource-card='files']");
+			const folder = card.locator("[data-resource-card-row='uploads/']");
+			await until("the card counts the uploads", () => folder.innerText().catch(() => ""), (text) => /· [2-9]/.test(text));
+			// A file from the computer dropped on the card goes into uploads/ too, and the card lists it first.
+			await alex.evaluate(() => {
 				const dt = new DataTransfer();
-				dt.setData("application/x-yard-item", JSON.stringify([{ type: "block", id: blockId!, label: "Block", source: {} }]));
-				const target = document.querySelector("[data-doc-body] .paper-doc > :first-child")!;
-				const rect = target.getBoundingClientRect();
-				for (const type of ["dragenter", "dragover", "drop"]) target.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true, clientX: rect.left + 10, clientY: rect.top + 4 }));
-			}, id);
-			await alex.locator(`${DOC_READY} [data-embed='${id}']`).waitFor(T);
+				dt.items.add(new File(["kick-off\n"], "kickoff-notes.txt", { type: "text/plain" }));
+				const target = document.querySelector("[data-overview] [data-resource-card='files']")!;
+				for (const type of ["dragenter", "dragover", "drop"]) target.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true }));
+			});
+			await card.locator("[data-resource-card-row^='uploads/'][data-resource-card-row$='kickoff-notes.txt']").waitFor(T);
+			await until("the card counts it", () => folder.innerText().catch(() => ""), (text) => /· [3-9]/.test(text));
+			await folder.locator("a").first().click();
+			await alex.waitForURL((url) => url.pathname.endsWith("/files") && url.searchParams.get("dir") === "uploads", T);
+
+			// The doc still shows them.
+			await openDoc(alex, "Main");
+			await alex.locator(`${DOC_READY} [data-doc-embed]`, { hasText: "pricing-tiers.csv" }).first().waitFor(T);
 		}),
 	);
 
 	test(
-		"Delete asks first, takes the row off the board, and the toast's Undo brings it back",
+		"Delete in an upload's row menu asks first and takes the file away",
 		journey("uploads-delete", () => [alex], async () => {
 			await openUploads();
-			const row = alex.locator("[data-upload-row]", { hasText: "interview-notes.md" });
-			const id = await row.getAttribute("data-upload-row");
-			await row.locator("[data-delete-row]").click();
-			const dialog = alex.getByRole("dialog", { name: 'Delete "interview-notes.md"?' });
+			const row = uploadRow("interview-notes.md");
+			await row.waitFor(T);
+			await row.locator("[role='treeitem']").click({ button: "right" });
+			await alex.locator("[data-menu-delete] [role='menuitem']").click();
+			const dialog = alex.getByRole("dialog").filter({ hasText: /Delete .*interview-notes\.md\?/ });
 			await dialog.waitFor(T);
-			await dialog.getByRole("button", { name: "Delete" }).click();
-			await until("the row is gone", () => alex.locator(`[data-upload-row='${id}']`).count(), (n) => n === 0);
-			await alex.getByRole("button", { name: "Undo" }).click();
-			await alex.locator(`[data-upload-row='${id}']`).waitFor(T);
+			await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+			await toast(alex, /Deleted .*interview-notes\.md/).waitFor(T);
+			await row.waitFor({ state: "detached", ...T });
+			await uploadRow("pricing-tiers.csv").waitFor(T);
 		}),
 	);
 });

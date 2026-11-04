@@ -100,6 +100,21 @@ import { BlockId, BlockPath, DocId } from "../canvas/model.ts";
  *               A fence named `cards` with any other line in it stays a
  *               code block.
  *
+ * A group of references of any kind (the context box dropped as one, `refgroup`):
+ *
+ *   refgroup    A header with its title and count, then a row per reference,
+ *               written as a fenced block whose lines are references:
+ *
+ *               ```refs
+ *               [[pr:atlas::445]](#445 Right-click context menu)
+ *               [[repo:atlas]](northport/atlas)
+ *               [[doc:doc_a]](Release notes)
+ *               ```
+ *
+ *               A fence named `refs` with any other line in it stays a code
+ *               block. It is a snapshot: nothing keeps it in step with what
+ *               it was dropped from.
+ *
  * The agent asks in a doc (`question.ts`):
  *
  *   question    A question of the agent's, with its options, written as a
@@ -163,7 +178,7 @@ export function isWebUrl(value: unknown): value is string {
  * `project`, `prototype`, `canvas` and `research` point at a workspace object by its id; `branch` is `<repo>::<branch>`
  * and `pr` is `<repo>::<number>`: a moving reference, resolved against the repository when it is read.
  */
-export const REFERENCE_KINDS = ["image", "file", "link", "block", "repo", "code", "doc", "project", "prototype", "canvas", "research", "branch", "pr"] as const;
+export const REFERENCE_KINDS = ["image", "file", "link", "block", "repo", "code", "doc", "project", "prototype", "canvas", "research", "branch", "pr", "issue"] as const;
 export type ReferenceKind = (typeof REFERENCE_KINDS)[number];
 /** The two nodes a reference can be: a card of its own, or a chip in the text. */
 export const REFERENCE_TYPES = ["reference", "mention"] as const;
@@ -258,6 +273,7 @@ export function isReferenceTarget(kind: unknown, target: unknown): target is str
 		case "branch":
 			return parseRepoRef(target) !== null;
 		case "pr":
+		case "issue":
 			return /^[a-z0-9][a-z0-9._-]{0,63}::[1-9]\d{0,8}$/.test(String(target));
 		default:
 			return false;
@@ -380,6 +396,19 @@ const Cards = Node.create({
 	isolating: true,
 	parseHTML: () => [{ tag: "div[data-cards]" }],
 	renderHTML: ({ HTMLAttributes }) => ["div", mergeAttributes(HTMLAttributes, { "data-cards": "" }), 0],
+});
+
+/** References of any kind as one group (see above): only references inside, in their order. */
+const RefGroup = Node.create({
+	name: "refgroup",
+	group: "attachment",
+	content: "reference*",
+	selectable: true,
+	draggable: false,
+	isolating: true,
+	addAttributes: () => ({ title: { default: "Context", parseHTML: (element: Attributed) => element.getAttribute("data-title") || "Context", renderHTML: (attrs: Record<string, unknown>) => ({ "data-title": attrs.title }) } }),
+	parseHTML: () => [{ tag: "div[data-refgroup]" }],
+	renderHTML: ({ HTMLAttributes }) => ["div", mergeAttributes(HTMLAttributes, { "data-refgroup": "" }), 0],
 });
 
 const questionAttributes = () => ({ id: text("id", "data-id"), chat: text("chat", "data-chat"), of: text("of", "data-of"), question: text("question", "data-text"), options: text("options", "data-options") });
@@ -537,6 +566,7 @@ export const docExtensions = (): Extensions => [
 	ReferenceCard,
 	Mention,
 	Cards,
+	RefGroup,
 	Question,
 	Answered,
 	Decisions,

@@ -22,7 +22,7 @@ const transfer = createRoute({ method: "post", path: "/workspaces/{ws}/fs/transf
 const remove = createRoute({ method: "post", path: "/workspaces/{ws}/fs/remove", tags, summary: "Delete files and folders under a root", request: { params: WsParam, query: FsQuery, body: jsonBody(RemovePathsBody) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const grep = createRoute({ method: "get", path: "/workspaces/{ws}/fs/grep", tags, summary: "Search file contents", request: { params: WsParam, query: FsQuery.extend({ q: z.string().min(1).max(200) }) }, responses: { 200: jsonRes(GrepResult), ...errorResponses } });
 const status = createRoute({ method: "get", path: "/workspaces/{ws}/git/status", tags, summary: "Branch, head and uncommitted changes", request: { params: WsParam, query: FsQuery }, responses: { 200: jsonRes(GitStatusDto), ...errorResponses } });
-const commits = createRoute({ method: "get", path: "/workspaces/{ws}/git/commits", tags, summary: "Commits on this branch", request: { params: WsParam, query: FsQuery.extend({ base: z.string().max(200).optional() }) }, responses: { 200: jsonRes(z.object({ commits: z.array(GitCommitDto) })), ...errorResponses } });
+const commits = createRoute({ method: "get", path: "/workspaces/{ws}/git/commits", tags, summary: "Commits on this branch", request: { params: WsParam, query: FsQuery.extend({ base: z.string().max(200).optional(), ref: z.string().max(200).optional().describe("A branch of the remote to read instead of the checked-out one (`origin/<ref>`): a repository's pushes to its default branch") }) }, responses: { 200: jsonRes(z.object({ commits: z.array(GitCommitDto) })), ...errorResponses } });
 const DiffTarget = z.string().regex(/^(uncommitted|(?:base|committed):[A-Za-z0-9._/-]{1,200}|[0-9a-f]{7,64}|(range|between):[0-9a-f]{7,64}\.\.[0-9a-f]{7,64})$/);
 const diffFiles = createRoute({ method: "get", path: "/workspaces/{ws}/git/diff-files", tags, summary: "Changed files for a diff target", request: { params: WsParam, query: FsQuery.extend({ target: DiffTarget }) }, responses: { 200: jsonRes(z.object({ files: z.array(GitFileChangeDto) })), ...errorResponses } });
 const diff = createRoute({ method: "get", path: "/workspaces/{ws}/git/diff", tags, summary: "Unified diff", request: { params: WsParam, query: FsQuery.extend({ target: DiffTarget, path: z.string().max(1000).optional() }) }, responses: { 200: jsonRes(GitDiff), ...errorResponses } });
@@ -165,10 +165,14 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 	});
 
 	v1.openapi(commits, async (c) => {
-		const { base, ...query } = c.req.valid("query");
+		const { base, ref, ...query } = c.req.valid("query");
 		const { runnerId, root } = await open(c, c.req.valid("param").ws, query, "view");
-		if (base && !/^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(base)) throw new RequestError(400, "invalid_ref", "Invalid base.");
-		return c.json(await links.call(runnerId, "git.log", { root, limit: 100, range: base ? `${base}..HEAD` : undefined }), 200);
+		const name = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/;
+		if (base && !name.test(base)) throw new RequestError(400, "invalid_ref", "Invalid base.");
+		if (ref && (!name.test(ref) || ref.includes(".."))) throw new RequestError(400, "invalid_ref", "Invalid ref.");
+		// `ref`: the remote's branch, whatever the workspace has checked out (a repository's pushes to its default branch).
+		const tip = ref ? `origin/${ref}` : "HEAD";
+		return c.json(await links.call(runnerId, "git.log", { root, limit: 100, range: base ? `${base}..${tip}` : ref ? tip : undefined }), 200);
 	});
 
 	v1.openapi(diffFiles, async (c) => {

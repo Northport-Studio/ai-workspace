@@ -9,14 +9,41 @@ import type { NavKindSection } from "@yard/shared/ui";
 export type NavGroup = NavKindSection["id"];
 
 const KEY = "yard:sidebar-tree";
-const KINDS: readonly NavGroup[] = ["pinned", "goals", "docs", "prototypes", "research", "canvases", "repos", "needs_you", "recent", "working", "ready", "drafts", "monitors", "apps", "insights", "outline", "unread", "files", "sources", "states", "chats", "library"];
-/** Folded until the person unfolds them: Work's drafts, and the Library's rows under a canvas's outline. */
-const FOLDED_FIRST: readonly NavGroup[] = ["drafts", "library"];
+const KINDS: readonly NavGroup[] = ["goals", "docs", "prototypes", "research", "canvases", "repos", "recent", "monitors", "apps", "insights", "outline", "unread", "files", "sources", "states", "chats", "library"];
+/** Folded until the person unfolds them: the Library's rows under a canvas's outline. */
+const FOLDED_FIRST: readonly NavGroup[] = ["library"];
 const HIDDEN_KEY = "yard:sidebar-hidden";
 const ORDER_KEY = "yard:sidebar-order";
 
-/** What a person can hide: Pinned and the kinds of Resources. */
-export const HIDEABLE = ["pinned", "docs", "uploads", "repos", "prototypes", "research", "canvases"] as const;
+/** What a person can hide: the chips of Resources. */
+export const HIDEABLE = ["docs", "prototypes", "canvases", "repos", "research"] as const;
+
+const PANES_KEY = "yard:sidebar-panes";
+export type PaneId = "workspace" | "projects" | "resources";
+export const PANE_IDS: readonly PaneId[] = ["workspace", "projects", "resources"];
+/** The chip Resources lists by: the rows last opened, or one kind. */
+export type ResourceChip = "recent" | NavItemId;
+
+/** The panes in this browser, per workspace: which are folded, the share of each open pane, the chip, the quiet line. */
+export interface PaneState {
+	folded: PaneId[];
+	sizes: Partial<Record<PaneId, number>>;
+	chip: ResourceChip;
+	quietOpen: boolean;
+}
+
+/** Reads what was stored, keeping only what still makes sense. */
+export function paneStateOf(raw: unknown): PaneState {
+	const stored = raw && typeof raw === "object" ? (raw as Partial<PaneState>) : {};
+	const folded = Array.isArray(stored.folded) ? stored.folded.filter((id): id is PaneId => PANE_IDS.includes(id as PaneId)) : [];
+	const sizes: Partial<Record<PaneId, number>> = {};
+	for (const id of PANE_IDS) {
+		const size = stored.sizes?.[id];
+		if (typeof size === "number" && Number.isFinite(size) && size > 0 && size <= 1) sizes[id] = size;
+	}
+	const chip = stored.chip === "recent" || HIDEABLE.includes(stored.chip as NavItemId) ? (stored.chip as ResourceChip) : "recent";
+	return { folded, sizes, chip, quietOpen: stored.quietOpen === true };
+}
 
 /** What a person can put in another order. */
 const ORDERABLE: readonly string[] = HIDEABLE;
@@ -50,7 +77,11 @@ export class NavTree {
 	/** The order the person gave their rows: ids, first to last. A row not listed keeps its default place after those. */
 	order = $state.raw<readonly string[]>([]);
 
+	/** Workspace, Projects and Resources: folds, sizes, the Resources chip and Projects' quiet line. */
+	panes = $state.raw<PaneState>(paneStateOf(null));
+
 	#key: string;
+	#panesKey: string;
 	#hiddenKey: string;
 	#orderKey: string;
 	/** What `reveal` last saw on screen: it unfolds only when that changes. */
@@ -59,6 +90,8 @@ export class NavTree {
 	/** `workspace`: the workspace's id, so each one keeps its own tree. */
 	constructor(workspace: string) {
 		this.#key = `${KEY}:${workspace}`;
+		this.#panesKey = `${PANES_KEY}:${workspace}`;
+		this.panes = paneStateOf(read(this.#panesKey));
 		this.#hiddenKey = `${HIDDEN_KEY}:${workspace}`;
 		this.#orderKey = `${ORDER_KEY}:${workspace}`;
 		const order = read(this.#orderKey);
@@ -76,6 +109,38 @@ export class NavTree {
 		} catch {
 			// Not remembered, then.
 		}
+	}
+
+	#setPanes(next: PaneState): void {
+		this.panes = next;
+		try {
+			localStorage.setItem(this.#panesKey, JSON.stringify(next));
+		} catch {
+			// Kept for this page's life only.
+		}
+	}
+
+	paneFolded(id: PaneId): boolean {
+		return this.panes.folded.includes(id);
+	}
+
+	/** Folds a pane to its header, or unfolds it. */
+	foldPane(id: PaneId, folded = !this.paneFolded(id)): void {
+		if (folded === this.paneFolded(id)) return;
+		this.#setPanes({ ...this.panes, folded: folded ? [...this.panes.folded, id] : this.panes.folded.filter((other) => other !== id) });
+	}
+
+	/** The shares of the open panes after their edge was dragged; null gives the defaults back. */
+	sizePanes(sizes: Partial<Record<PaneId, number>> | null): void {
+		this.#setPanes({ ...this.panes, sizes: sizes ? paneStateOf({ sizes }).sizes : {} });
+	}
+
+	setChip(chip: ResourceChip): void {
+		if (chip !== this.panes.chip) this.#setPanes({ ...this.panes, chip });
+	}
+
+	toggleQuiet(): void {
+		this.#setPanes({ ...this.panes, quietOpen: !this.panes.quietOpen });
 	}
 
 	/** Hidden by the person; a section that cannot be hidden (Work, once a section) never is. */

@@ -171,7 +171,7 @@ export class NavItemActions {
 	/** The docs on screen when they are those of `home` on the doc page (it has the chat column), else null. */
 	#screen(home: string | null): LibraryScreen | null {
 		const screen = this.session.library;
-		return screen && !screen.away && !screen.onUploads && screen.library.host.homeId() === home ? screen : null;
+		return screen && !screen.away && screen.library.host.homeId() === home ? screen : null;
 	}
 
 	/** The docs on screen, on any of their pages, when they are those of `home`. */
@@ -246,7 +246,7 @@ export class NavItemActions {
 	/** "@<title> " at the end of the open chat composer: the doc chat column on a doc page, else the workspace chat while it is open. */
 	#mentionTarget(): { draft: string; set: (value: string) => void } | null {
 		const screen = this.session.library;
-		if (screen && !screen.away && !screen.onUploads) {
+		if (screen && !screen.away) {
 			const tab = screen.chats.activeTab;
 			if (!tab) return { draft: screen.chats.draft, set: (value) => (screen.chats.draft = value) };
 			if (tab.kind === "chat") {
@@ -267,7 +267,7 @@ export class NavItemActions {
 		const name = library.host.homeName();
 		return library.active
 			.filter((doc) => doc.id !== item.id)
-			.map((doc): NavItemTarget => ({ id: doc.id, title: doc.title || "Untitled", kind: "doc", icon: "file-text", group: doc.id === library.docId && !screen.away && !screen.onUploads ? "Open now" : name }))
+			.map((doc): NavItemTarget => ({ id: doc.id, title: doc.title || "Untitled", kind: "doc", icon: "file-text", group: doc.id === library.docId && !screen.away ? "Open now" : name }))
 			.sort((a, b) => (a.group === "Open now" ? -1 : b.group === "Open now" ? 1 : 0));
 	}
 
@@ -353,6 +353,42 @@ export class NavItemActions {
 		if (!screen) return;
 		if (source.kind === "file") return this.#fileToDoc(screen, source, target.id);
 		this.#reference(source.kind === "doc" ? (session.sheets?.homeOfDoc(source.id) ?? null) : (source.sheetId ?? home), item, target.id);
+	}
+
+	/**
+	 * The context box dropped on a doc's row: one group of its references at the end of the doc, as they are now (a
+	 * snapshot), the same group a drop into the doc makes.
+	 */
+	async attachGroup(target: WorkRef, refs: readonly WorkRef[]): Promise<void> {
+		const { session } = this;
+		if (!session.canEdit || target.kind !== "doc" || !refs.length) return;
+		const home = session.sheets?.homeOfDoc(target.id) ?? null;
+		const screen = await this.#open(home, this.#libraryHref(home, { doc: target.id })).then((open) => (open ? when(() => (open.library.readOnly ? null : open)) : null));
+		if (!screen) return;
+		const rows = refs.flatMap((ref) => {
+			const dragged = itemOfWorkRef(ref);
+			const node = docNodeOf({ ...dragged, data: { ...dragged.data, ...(ref.ref ? { ref: ref.ref } : {}) } }, { sheetId: screen.library.host.homeId(), slugOf: (repoId) => this.#repoOf(repoId)?.slug });
+			return node?.node === "reference" ? [node.attrs as unknown as Reference] : [];
+		});
+		if (!rows.length) return void session.toast("Nothing in your context can be referenced in a doc.", "error");
+		const title = screen.library.docs.find((doc) => doc.id === target.id)?.title || "Untitled";
+		const placed = screen.library.canvas.editLibrary((doc, origin) => {
+			const group = new Y.XmlElement("refgroup");
+			group.setAttribute("title", "Context");
+			group.insert(
+				0,
+				rows.map((ref) => {
+					const card = new Y.XmlElement("reference");
+					card.setAttribute("kind", ref.kind);
+					card.setAttribute("target", ref.target);
+					card.setAttribute("title", ref.title ?? "");
+					return card;
+				}),
+			);
+			const page = pageFragment(doc, target.id);
+			doc.transact(() => page.insert(page.length, [group]), origin);
+		}, "reference");
+		if (placed) session.toast(`Referenced your context (${rows.length}) in "${title}"`);
 	}
 
 	/** The repository a dropped repository file is in, by its directory name; undefined for a workspace file or one that is not mounted. */

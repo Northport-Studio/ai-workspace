@@ -484,7 +484,8 @@
 								"enum": [
 									"branch",
 									"pr",
-									"commit"
+									"commit",
+									"issue"
 								]
 							},
 							"name": {
@@ -7824,6 +7825,7 @@
 							"repo",
 							"repo-branch",
 							"repo-pr",
+							"repo-issue",
 							"repo-commit",
 							"chat",
 							"monitor",
@@ -7889,7 +7891,8 @@
 										"enum": [
 											"branch",
 											"pr",
-											"commit"
+											"commit",
+											"issue"
 										]
 									},
 									"name": {
@@ -12574,6 +12577,72 @@
 					"fork",
 					"mergeable",
 					"checks",
+					"updatedAt"
+				]
+			},
+			"RepoIssues": {
+				"type": "object",
+				"properties": {
+					"issues": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/RepoIssue"
+						}
+					},
+					"unavailable": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"issues"
+				]
+			},
+			"RepoIssue": {
+				"type": "object",
+				"properties": {
+					"number": {
+						"type": "integer"
+					},
+					"title": {
+						"type": "string"
+					},
+					"url": {
+						"type": "string"
+					},
+					"author": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"labels": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"name": {
+									"type": "string"
+								},
+								"color": {
+									"type": "string"
+								}
+							},
+							"required": [
+								"name",
+								"color"
+							]
+						}
+					},
+					"updatedAt": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"number",
+					"title",
+					"url",
+					"author",
+					"labels",
 					"updatedAt"
 				]
 			},
@@ -18340,21 +18409,6 @@
 							"$ref": "#/components/schemas/ContextPath"
 						},
 						"maxItems": 100
-					},
-					"omitContext": {
-						"type": "array",
-						"items": {
-							"type": "string",
-							"maxLength": 700
-						},
-						"maxItems": 500
-					},
-					"declinedRepos": {
-						"type": "array",
-						"items": {
-							"type": "string"
-						},
-						"maxItems": 200
 					},
 					"repos": {
 						"type": "array",
@@ -27927,121 +27981,6 @@
 				},
 				"required": [
 					"chatId"
-				]
-			},
-			"ContextExpandResult": {
-				"type": "object",
-				"properties": {
-					"items": {
-						"type": "array",
-						"items": {
-							"$ref": "#/components/schemas/ContextExpandItem"
-						}
-					},
-					"leftOut": {
-						"type": "array",
-						"items": {
-							"type": "object",
-							"properties": {
-								"key": {
-									"type": "string"
-								},
-								"ref": {
-									"$ref": "#/components/schemas/ContextEntity"
-								},
-								"reason": {
-									"type": "string",
-									"enum": [
-										"budget",
-										"depth",
-										"missing",
-										"no access"
-									]
-								},
-								"via": {
-									"type": [
-										"string",
-										"null"
-									]
-								},
-								"why": {
-									"type": "string"
-								}
-							},
-							"required": [
-								"key",
-								"ref",
-								"reason",
-								"via",
-								"why"
-							]
-						}
-					}
-				},
-				"required": [
-					"items",
-					"leftOut"
-				]
-			},
-			"ContextExpandItem": {
-				"type": "object",
-				"properties": {
-					"key": {
-						"type": "string"
-					},
-					"ref": {
-						"$ref": "#/components/schemas/ContextEntity"
-					},
-					"kind": {
-						"type": "string"
-					},
-					"title": {
-						"type": "string"
-					},
-					"depth": {
-						"type": "integer"
-					},
-					"via": {
-						"type": [
-							"string",
-							"null"
-						]
-					},
-					"why": {
-						"type": "string"
-					},
-					"files": {
-						"type": "array",
-						"items": {
-							"type": "string"
-						}
-					}
-				},
-				"required": [
-					"key",
-					"ref",
-					"kind",
-					"title",
-					"depth",
-					"via",
-					"why",
-					"files"
-				]
-			},
-			"ContextExpandBody": {
-				"type": "object",
-				"properties": {
-					"entities": {
-						"type": "array",
-						"items": {
-							"$ref": "#/components/schemas/ContextEntity"
-						},
-						"minItems": 1,
-						"maxItems": 100
-					}
-				},
-				"required": [
-					"entities"
 				]
 			},
 			"DocEditList": {
@@ -57359,6 +57298,104 @@
 				}
 			}
 		},
+		"/v1/workspaces/{ws}/repos/{id}/issues": {
+			"get": {
+				"tags": [
+					"repositories"
+				],
+				"summary": "Open issues of a mounted repository (pull requests left out), newest first; `unavailable` without a GitHub connection",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/RepoIssues"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/v1/workspaces/{ws}/repos/{id}/branch": {
 			"put": {
 				"tags": [
@@ -58790,6 +58827,17 @@
 						},
 						"required": false,
 						"name": "base",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"maxLength": 200,
+							"description": "A branch of the remote to read instead of the checked-out one (`origin/<ref>`): a repository's pushes to its default branch"
+						},
+						"required": false,
+						"description": "A branch of the remote to read instead of the checked-out one (`origin/<ref>`): a repository's pushes to its default branch",
+						"name": "ref",
 						"in": "query"
 					}
 				],
@@ -92148,106 +92196,6 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/AskConflictAgentResult"
-								}
-							}
-						}
-					},
-					"400": {
-						"description": "Invalid request",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"401": {
-						"description": "Not signed in",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"403": {
-						"description": "Not allowed",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"404": {
-						"description": "Not found",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"409": {
-						"description": "Conflict",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"429": {
-						"description": "Too many attempts",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					}
-				}
-			}
-		},
-		"/v1/workspaces/{ws}/context/expand": {
-			"post": {
-				"tags": [
-					"Context"
-				],
-				"summary": "What dropped things bring along: each thing they reference, nested, with why it came, and what was left out and why",
-				"parameters": [
-					{
-						"schema": {
-							"type": "string"
-						},
-						"required": true,
-						"name": "ws",
-						"in": "path"
-					}
-				],
-				"requestBody": {
-					"required": true,
-					"content": {
-						"application/json": {
-							"schema": {
-								"$ref": "#/components/schemas/ContextExpandBody"
-							}
-						}
-					}
-				},
-				"responses": {
-					"200": {
-						"description": "OK",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ContextExpandResult"
 								}
 							}
 						}
