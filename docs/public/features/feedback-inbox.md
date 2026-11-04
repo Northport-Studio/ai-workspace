@@ -5,7 +5,7 @@ description: Collect feedback for your own product in a workspace, through a hos
 section: How-to
 group: Work together
 order: 18
-updated: 2026-11-03
+updated: 2026-11-04
 covers:
   - apps/api/src/v1/feedback-inbox.ts
   - apps/api/src/lib/feedback-inbox.ts
@@ -212,8 +212,8 @@ and **Archived**.
 
 ## Follow-ups of closed projects {#follow-ups}
 
-When an agent finishes a project, its report can list **Follow-ups**: work
-it left out on purpose. While the project is open they are on its page,
+When an agent finishes a project, its report can list **Follow-ups**: more work
+an agent can take on, which it left out on purpose. While the project is open they are on its page,
 where you can start one as a new project or have the agent continue it.
 
 When you close the project, each follow-up still listed in its report

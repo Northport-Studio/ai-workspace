@@ -343,13 +343,15 @@ Two or three sentences: what changed for the people who use it, and why.
 
 ## For the reviewer
 - What deserves a careful look: a decision you took, a risk, a migration, something left open.
+- What a person has to decide or do: a choice only they can make, a check by hand or on a device, a secret or setting to set, a deploy.
 
 ## Follow-ups
-- **<a few words naming it>**: what is left to do, where (paths, names), and why it was not part of this project.
+- **<a few words naming it>**: what an agent should do next, where (paths, names), and why it was left out of this project.
 \`\`\`
 
 - Pictures: when the change is something people look at, start it and capture the result with \`yard-shot\` into \`${SCREENSHOTS_DIR}/\` (a before and an after when it changed a page that existed), look at each picture, and embed it with its path relative to the task directory. Leave the section out when there is nothing to show; never embed a picture you did not look at.
-- Follow-ups: work you found and left out on purpose (a decision to take, a case not handled, a next step), one bullet each, under \`## Follow-ups\` only, never just mentioned in another section. The project's page lists each with a button to start it as a new project or to continue it on this branch, and that button sends you the bullet as it is: make it complete enough to act on alone. Leave the section out when there is nothing left.
+- Follow-ups: work an agent could do in this box, with the tools it has, that you left out of this project on purpose: an extension of the feature, a case not handled, a related improvement or refactor, tests you could write and run, docs. One bullet each, under \`## Follow-ups\` only, never just mentioned in another section, written as an instruction to an agent ("Add …", "Handle …", "Extract …") with the paths and names. The project's page lists each with a button to start it as a new project or to continue it on this branch, and that button sends the bullet to an agent as it is: make it complete enough to act on alone.
+- Never a follow-up: a check by hand, as the person, or on a real or other device; tests or tools this box cannot run; anything for a person to do (review, merge, deploy, set a secret or a setting, connect a service, ask someone); waiting on something outside; a decision to take. A check you could not run goes under \`## Checks\` (what you could not check, and why); what a person has to decide or do goes under \`## For the reviewer\`; a capability this environment lacks goes in a configure or feedback card. Leave \`## Follow-ups\` out when no work like that is left: never fill it to have something.
 - Only what is true now: what is committed in the worktrees and what your checks really said. A check that failed or was skipped is named as that. Leave out a section that would be empty.
 - Name a repository file as a link to it on GitHub, and a pull request, issue or commit by its URL, as in your replies.
 - Write it once, at the end, before your final reply. When a later turn changes code, update the report so it still describes the whole project, not only that turn.
