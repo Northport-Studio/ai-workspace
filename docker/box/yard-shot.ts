@@ -13,13 +13,17 @@
  * 127.0.0.1 inside the box for as long as the picture takes, so relative
  * scripts, styles and images load as they would from a server. `screen` grabs the virtual
  * display (start one with `yard-display`). Prints one line of JSON:
- * `{ ok, path, width, height, warnings: [] }`. Warnings name things worth
+ * `{ ok, path, width, height, view?, warnings: [] }`. `view` is a copy at most
+ * 720 px wide, outside the task directory, for the agent to look at: a model reads a
+ * picture's pixels as tokens, and this copy costs about a quarter of the full one.
+ * Warnings name things worth
  * fixing before showing the result to anyone: a blank page, content wider
  * than the viewport, errors in the browser console.
  */
 import { existsSync, mkdirSync, readFileSync, statfsSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
-import { basename, dirname, resolve, sep } from "node:path";
+import { tmpdir } from "node:os";
+import { basename, dirname, join, resolve, sep } from "node:path";
 
 const args = process.argv.slice(2);
 const mode = args[0];
@@ -177,4 +181,17 @@ if (mode === "url") {
 	if (spread.exitCode === 0 && Number(spread.stdout.toString().trim()) === 0) warnings.push("The display is blank: nothing has drawn on it yet.");
 }
 
-console.log(JSON.stringify({ ok: true, path: target, ...pngSize(target), warnings }));
+/** A copy of the picture at most `VIEW_WIDTH` wide for the agent to read, or nothing when it is that small already. */
+const VIEW_WIDTH = 720;
+function viewCopy(size: { width?: number }): string | undefined {
+	if (!size.width || size.width <= VIEW_WIDTH) return undefined;
+	const dir = join(tmpdir(), "yard-shot");
+	mkdirSync(dir, { recursive: true });
+	const view = join(dir, `${Date.now().toString(36)}-${basename(target)}`);
+	const made = Bun.spawnSync(["convert", target, "-resize", `${VIEW_WIDTH}x`, view]);
+	return made.exitCode === 0 ? view : undefined;
+}
+
+const size = pngSize(target);
+const view = viewCopy(size);
+console.log(JSON.stringify({ ok: true, path: target, ...size, ...(view ? { view } : {}), warnings }));
