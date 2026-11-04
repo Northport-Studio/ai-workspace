@@ -108,7 +108,8 @@ export class PosixAccounts {
 			if (!lstatSync(path, { throwIfNoEntry: false })) {
 				mkdirSync(path, { mode: 0o700 });
 				// A new home gets `~/workspace`, where the workspace is in every box: made before the member owns the directory.
-				if (sub === "home" && options.workspaceLink) symlinkSync(options.workspaceLink, join(path, "workspace"));
+				// A junction on Windows: a symbolic link there needs admin rights or Developer Mode.
+				if (sub === "home" && options.workspaceLink) symlinkSync(options.workspaceLink, join(path, "workspace"), process.platform === "win32" ? "junction" : undefined);
 				if (mode !== "off") {
 					if (sub === "home" && options.workspaceLink) lchownSync(join(path, "workspace"), uid, account.gid);
 					lchownSync(path, uid, account.gid);

@@ -6,6 +6,9 @@ import { ensureDir } from "../fs/ops.ts";
 import { safeRead, safeWrite } from "../fs/safe.ts";
 import { type BoxDriver, type BoxMember, type BoxMemory, type BoxSpec, type ExecHandle, type ExecOptions, memberGitEnv, withSharedUmask } from "./driver.ts";
 import { KILLS_DIR } from "./kills.ts";
+import { compiled } from "../compiled.ts";
+import { launcherDir } from "../windows/launchers.ts";
+import { killTreeArgv, type WindowsBoxContext, windowsBoxEnv, windowsCommand } from "../windows/exec.ts";
 import { OOM_DIR, parseCgroupMemory } from "./oom.ts";
 
 /**
@@ -31,6 +34,11 @@ export interface ProcessDriverOptions {
 	 * that raises its `oom_kill` count looks to the runner like the kernel ending a process for memory.
 	 */
 	fakeMemory?: boolean;
+	/**
+	 * Direct mode on Windows: where Git Bash, Python and the launchers are. Commands then get a Windows environment and
+	 * are translated for Windows (`windows/exec.ts`); there is no umask and no `setpriv`.
+	 */
+	windows?: WindowsBoxContext;
 }
 
 /** The stand-in cgroup of `fakeMemory`, under a box's run directory. */
@@ -55,6 +63,8 @@ export class ProcessDriver implements BoxDriver {
 	readonly toolsDir: string;
 	private readonly asWorkspaceUser: boolean;
 	private readonly fakeMemory: boolean;
+	private readonly windows: WindowsBoxContext | null;
+	private readonly binDir: string | null;
 	private readonly live = new Set<string>();
 
 	constructor(unsafeNoIsolation: boolean, options: ProcessDriverOptions = {}) {
@@ -62,6 +72,10 @@ export class ProcessDriver implements BoxDriver {
 		this.toolsDir = options.toolsDir ?? join(fileURLToPath(new URL(".", import.meta.url)), "..", "..", "..", "..", "docker", "box");
 		this.asWorkspaceUser = !!options.asWorkspaceUser;
 		this.fakeMemory = !!options.fakeMemory;
+		this.windows = options.windows ?? null;
+		// Direct mode: the launchers `up` wrote (`yard`, `yard-canvas`, `yard-shot`, …) come first on every command's PATH,
+		// as `/opt/yard/bin` does in a box. Tests run the tools from the checkout and have none.
+		this.binDir = options.toolsDir && existsSync(launcherDir(options.toolsDir)) ? launcherDir(options.toolsDir) : null;
 	}
 
 	runPath(spec: BoxSpec): string {
@@ -101,14 +115,15 @@ export class ProcessDriver implements BoxDriver {
 	}
 
 	exec(spec: BoxSpec, argv: string[], options: ExecOptions = {}): ExecHandle {
+		if (this.windows) return this.execWindows(this.windows, spec, argv, options);
 		const interactive = !!options.interactive;
 		// A member's command drops to their uid (with the workspace group) and gets their own `$HOME`.
 		const who = spec.member ? { uid: spec.member.uid, HOME: join(spec.member.dir, "home"), USER: spec.member.user, ...memberGitEnv() } : { uid: spec.uid, HOME: join(spec.home, USER_HOME_DIR), USER: spec.user };
 		const { uid, ...whoEnv } = who;
-		const command = withSharedUmask(argv);
+		const command = withSharedUmask(this.withBun(argv));
 		const proc = Bun.spawn(this.asWorkspaceUser ? [...dropPrivileges(uid, spec.gid), ...command] : command, {
 			cwd: options.cwd ?? spec.workdir,
-			env: { PATH: process.env.PATH ?? "", LANG: "C.UTF-8", ...browserEnv(), ...this.oomEnv(spec), ...spec.env, ...whoEnv, ...options.env },
+			env: { PATH: this.binDir ? `${this.binDir}:${process.env.PATH ?? ""}` : (process.env.PATH ?? ""), LANG: "C.UTF-8", ...browserEnv(), ...this.oomEnv(spec), ...spec.env, ...whoEnv, ...options.env },
 			stdout: "pipe",
 			stderr: "pipe",
 			stdin: interactive || options.stdin !== undefined ? "pipe" : "ignore",
@@ -125,6 +140,57 @@ export class ProcessDriver implements BoxDriver {
 			closeStdin: interactive ? () => void proc.stdin?.end() : undefined,
 			exited: proc.exited,
 			kill: (signal) => proc.kill(signal),
+		};
+	}
+
+	/**
+	 * `bun <tool>.ts` (yard-shot, yard-acp, yard-check) on a direct-mode machine without Bun: the compiled runner is Bun,
+	 * and runs it with `BUN_BE_BUN=1`.
+	 */
+	private withBun(argv: string[]): string[] {
+		if (argv[0] !== "bun" || !this.binDir || !compiled || Bun.which("bun")) return argv;
+		return ["env", "BUN_BE_BUN=1", process.execPath, ...argv.slice(1)];
+	}
+
+	/** Windows: no umask wrapper, no `setpriv`; a Windows environment with the workspace's home; kills end the whole tree. */
+	private execWindows(ctx: WindowsBoxContext, spec: BoxSpec, argv: string[], options: ExecOptions): ExecHandle {
+		const interactive = !!options.interactive;
+		const home = spec.member ? join(spec.member.dir, "home") : join(spec.home, USER_HOME_DIR);
+		const base = windowsBoxEnv(ctx, home, { mkdirs: true });
+		const env: Record<string, string> = { ...base, LANG: "C.UTF-8", ...browserEnv(), ...spec.env, USER: spec.member?.user ?? spec.user, ...(spec.member ? memberGitEnv() : {}), ...options.env };
+		// The box's own PATH additions (none today) go before the Windows one rather than replacing it.
+		if (spec.env.PATH || options.env?.PATH) env.PATH = [options.env?.PATH, spec.env.PATH, base.PATH].filter(Boolean).join(";");
+		const command = windowsCommand(argv, ctx, env);
+		const proc = Bun.spawn(command.argv, {
+			cwd: options.cwd ?? spec.workdir,
+			env: { ...env, ...command.env },
+			stdout: "pipe",
+			stderr: "pipe",
+			stdin: interactive || options.stdin !== undefined ? "pipe" : "ignore",
+			windowsVerbatimArguments: command.verbatim,
+			// GUI programs an agent starts (a game) must show their windows; the runner's console stays its own.
+			windowsHide: false,
+		});
+		if (options.stdin !== undefined && proc.stdin) {
+			proc.stdin.write(options.stdin);
+			if (!interactive) void proc.stdin.end();
+		}
+		const killTree = () => {
+			// TerminateProcess on the direct child alone would leave what it started (the agent's own children, a game) running.
+			try {
+				Bun.spawnSync(killTreeArgv(proc.pid), { stdout: "ignore", stderr: "ignore" });
+			} catch {
+				proc.kill();
+			}
+		};
+		return {
+			stdout: proc.stdout as ReadableStream<Uint8Array>,
+			stderr: proc.stderr as ReadableStream<Uint8Array>,
+			write: interactive ? (data) => void proc.stdin?.write(data) : undefined,
+			drain: interactive ? async () => void (await proc.stdin?.flush()) : undefined,
+			closeStdin: interactive ? () => void proc.stdin?.end() : undefined,
+			exited: proc.exited,
+			kill: () => killTree(),
 		};
 	}
 

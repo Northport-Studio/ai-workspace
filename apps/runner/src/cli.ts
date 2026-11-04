@@ -3,6 +3,7 @@ import { accessSync, chmodSync, closeSync, constants, existsSync, openSync, read
 import { homedir, hostname, userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { materializeBoxContext } from "./box/context.ts";
+import { compiled } from "./compiled.ts";
 import { actionBlock, defaultWindowsHomeRoot, homeRootProblem, missingToolsBlock, windowsDirectWarning } from "./windows/setup.ts";
 import { findWindowsTools } from "./windows/tools.ts";
 import { writeToolLaunchers } from "./windows/launchers.ts";
@@ -141,7 +142,6 @@ function arg(name: string): string | undefined {
 const has = (name: string) => process.argv.includes(`--${name}`);
 
 /** True inside a `bun build --compile` binary: the sources live in the embedded filesystem. */
-const compiled = import.meta.url.includes("/$bunfs/");
 /** What a service should run to get this same program. */
 const selfArgv = () => [...(compiled ? [process.execPath] : [process.execPath, import.meta.path]), "runner"];
 

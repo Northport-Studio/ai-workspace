@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { closeSync, constants, existsSync, fstatSync, ftruncateSync, lstatSync, mkdirSync, openSync, readdirSync, readlinkSync, readSync, realpathSync, renameSync, rmdirSync, rmSync, type Stats, writeSync } from "node:fs";
-import { dirname, join, sep } from "node:path";
+import { basename, dirname, join, sep } from "node:path";
 import { log } from "../log.ts";
 import { RpcError } from "../rpc.ts";
 import { assertChildOfRoot, assertEntryUnderRoot, assertUnderRoot } from "./jail.ts";
@@ -30,6 +30,19 @@ const MAX_READ = 16 * 1024 * 1024;
 const PROC_FD = existsSync("/proc/self/fd") ? "/proc/self/fd" : null;
 
 const escape = (why: string) => new RpcError("invalid_path", why);
+
+/**
+ * Windows (direct mode) cannot open a directory as a file descriptor and has no `O_NOFOLLOW`: a directory there is
+ * checked by the jail and `lstat`, and reached by its path. The runner and the workspace's programs run as the same
+ * account on Windows anyway (there is no workspace user to defend against), so this loses no separation it had.
+ */
+const WINDOWS = process.platform === "win32";
+
+function openedDirByPath(abs: string): Opened {
+	const stat = lstatSync(abs);
+	if (stat.isSymbolicLink() || !stat.isDirectory()) throw Object.assign(new Error(`ENOTDIR: not a directory, open '${abs}'`), { code: "ENOTDIR" });
+	return { fd: -1, stat, path: abs, close: () => {} };
+}
 
 function insideRoot(root: string, path: string): boolean {
 	const real = realpathSync(root);
@@ -85,6 +98,7 @@ export function openUnder(root: string, relPath: string): Opened {
 /** Opens a directory under `root` (the root itself for "") the same way. Throws as `openUnder`, ENOTDIR for a file. */
 export function openDirUnder(root: string, relPath: string): Opened {
 	const abs = assertUnderRoot(root, relPath);
+	if (WINDOWS) return openedDirByPath(abs);
 	const fd = openSync(abs, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
 	try {
 		const stat = fstatSync(fd);
@@ -102,6 +116,13 @@ export function openDirUnder(root: string, relPath: string): Opened {
  */
 export function openChildDir(parent: Opened, name: string): Opened | null {
 	const abs = join(parent.path, name);
+	if (WINDOWS) {
+		try {
+			return openedDirByPath(abs);
+		} catch {
+			return null;
+		}
+	}
 	let fd: number;
 	try {
 		fd = openSync(abs, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
@@ -128,7 +149,7 @@ export function openChildDir(parent: Opened, name: string): Opened | null {
  */
 export function withEntryUnder<T>(root: string, relPath: string, fn: (parent: Opened, name: string) => T): T {
 	const abs = assertEntryUnderRoot(root, relPath);
-	const name = abs.slice(abs.lastIndexOf("/") + 1);
+	const name = basename(abs);
 	const real = realpathSync(root);
 	const parentRel = dirname(abs) === real ? "" : dirname(abs).slice(real.length + 1);
 	const parent = openDirUnder(root, parentRel);
@@ -244,7 +265,7 @@ export function safeOverwrite(root: string, relPath: string, data: string, mode 
 export async function safeWriteStream(root: string, relPath: string, chunks: AsyncIterable<Uint8Array>, mode = 0o664): Promise<number> {
 	const abs = assertEntryUnderRoot(root, relPath);
 	mkdirSync(dirname(abs), { recursive: true });
-	const name = abs.slice(abs.lastIndexOf("/") + 1);
+	const name = basename(abs);
 	const real = realpathSync(root);
 	const parent = openDirUnder(root, dirname(abs) === real ? "" : dirname(abs).slice(real.length + 1));
 	const tmp = join(parent.path, `.yard-tmp-${randomBytes(8).toString("hex")}`);

@@ -148,6 +148,9 @@ print(json.dumps(sorted(out.values(), key=lambda p: p["port"])))
 
 /** The ports something in the box listens on. */
 export async function listBoxPorts(driver: BoxDriver, spec: BoxSpec): Promise<BoxPort[]> {
+	// Windows (direct mode): no /proc, and a process's environment (`YARD_BOX`) cannot be read from outside it, so a
+	// port cannot be tied to a workspace. None are listed rather than every port on the PC.
+	if (driver.name === "process" && process.platform === "win32") return [];
 	const argv = ["python3", "-c", PORTS, ...(driver.name === "process" ? [spec.id] : [])];
 	const res = await runInBox(driver, spec, argv, { timeoutMs: 15_000, maxBytes: 1024 * 1024 });
 	if (res.code !== 0) throw new Error(res.stderr.trim().split("\n").at(-1) || `the port listing exited with ${res.code}`);

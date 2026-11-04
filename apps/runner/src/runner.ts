@@ -28,6 +28,7 @@ import { forgetOrigin, originOf, recordOrigin, updateOriginBase } from "./confli
 import { decide, digest } from "./conflicts/reconcile.ts";
 import { ConflictStore } from "./conflicts/store.ts";
 import { DocStore } from "./doc/store.ts";
+import { compiled } from "./compiled.ts";
 import { directToolsDir, orgRoot, paths, type RunnerConfig } from "./config.ts";
 import { QuotaLedger } from "./quota.ts";
 import { hostExec, type HostExec } from "./exec.ts";
@@ -250,6 +251,11 @@ export class Runner {
 						fakeMemory: config.enableFakeAgent && config.mode !== "direct",
 						// A runner installed in direct mode has no checkout next to it: `up` unpacks the helpers into the data directory.
 						toolsDir: config.mode === "direct" ? directToolsDir(config.dataDir) : undefined,
+						// Direct mode on Windows: commands are translated for Windows with the tools setup found.
+						windows:
+							process.platform === "win32" && config.mode === "direct" && config.windowsTools
+								? { tools: config.windowsTools, toolsDir: directToolsDir(config.dataDir), runner: compiled ? process.execPath : null, host: process.env }
+								: undefined,
 					});
 		// Boxes never reach the cloud metadata address (the machine's credentials); the first session sets it up.
 		if (config.driver === "docker" && config.blockMetadata !== false && !config.secondary) void blockMetadata(exec);
