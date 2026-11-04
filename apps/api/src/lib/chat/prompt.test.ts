@@ -622,6 +622,19 @@ describe("prompts", () => {
 		expect(prompt({ driver: "process", kvmOnRunner: false })).not.toContain("Android emulator");
 	});
 
+	test("a Windows PC in direct mode: Git Bash, windows on the real screen, yard-shot of the desktop or one window, Godot", () => {
+		const env = { runnerKind: "personal" as const, driver: "process" as const, gpu: false, gpuOnRunner: false, canManageWorkspace: true };
+		const windows = buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x", environment: { ...env, os: "win32" } });
+		expect(windows).toContain("This runner is a Windows PC in direct mode");
+		expect(windows).toContain("Your shell is Git Bash");
+		expect(windows).toContain('yard-shot screen --window "<part of its title>"');
+		expect(windows).toContain("godot --path <project folder>");
+		expect(windows).not.toContain("Debian (bookworm)");
+		const linux = buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x", environment: { ...env, os: "linux" } });
+		expect(linux).not.toContain("Windows PC");
+		expect(linux).toContain("runs agents directly on its machine");
+	});
+
 	test("the box's CPUs, memory and /dev/shm are stated, with heavy checks one at a time under 8 GB", () => {
 		const container = { slug: "bulk-select", title: "Bulk select", status: "ready" as const, instructions: "Add bulk select.", spec: "# Bulk select\n\n- [ ] Works" };
 		const env = { runnerKind: "org" as const, driver: "docker" as const, gpu: false, gpuOnRunner: false, canManageWorkspace: true, project: true };

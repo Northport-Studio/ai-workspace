@@ -33,3 +33,7 @@ declare module "*.scm" {
 	const text: string;
 	export default text;
 }
+declare module "*.ps1" {
+	const path: string;
+	export default path;
+}
