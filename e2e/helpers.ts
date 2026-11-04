@@ -333,13 +333,19 @@ export async function sidebarView(page: Page, view: "projects" | "resources"): P
 	return pane;
 }
 
-/** A chip of Resources ("recent", "docs", "prototypes", "canvases", "repos", "research"), picked: its one list. */
-export async function resourcesChip(page: Page, chip: "recent" | "docs" | "prototypes" | "canvases" | "repos" | "research"): Promise<Locator> {
+/**
+ * A folder of Resources ("recent", "docs", "prototypes", "canvases", "repos", "research"), unfolded with every row
+ * shown (its "Show all" pressed). Its rows are `[data-nav-doc]`.
+ */
+export async function resourcesFolder(page: Page, folder: "recent" | "docs" | "prototypes" | "canvases" | "repos" | "research"): Promise<Locator> {
 	const list = await sidebarView(page, "resources");
-	const button = list.locator(`[data-place-list-chip='${chip}']`).first();
-	if ((await button.getAttribute("aria-pressed")) !== "true") await button.click();
-	const box = list.locator(`[data-nav-kind-section='${chip}']`);
-	await box.waitFor({ timeout: 20_000 });
+	const fold = list.locator(`[data-nav-section-fold='${folder}']`).first();
+	await fold.waitFor({ timeout: 20_000 });
+	if ((await fold.getAttribute("aria-expanded")) === "false") await fold.click();
+	const box = list.locator(`[data-nav-kind-section='${folder}']`);
+	await box.locator(`[data-nav-folder-rows='${folder}']`).waitFor({ timeout: 20_000 });
+	const all = box.locator(`[data-nav-show-all='${folder}'][aria-expanded='false']`);
+	if (await all.count()) await all.click();
 	return box;
 }
 
@@ -351,7 +357,7 @@ export async function newDocFromSidebar(page: Page): Promise<void> {
 }
 
 /**
- * A kind of Resources ("docs", "prototypes", "canvases"), its chip picked, or the open projects ("projects", with the
+ * A folder of Resources ("docs", "prototypes", "canvases"), unfolded, or the open projects ("projects", with the
  * drafts and earlier ones behind the quiet line shown too). Its rows are `[data-nav-doc]`.
  */
 export async function navSection(page: Page, section: "docs" | "prototypes" | "projects" | "canvases"): Promise<Locator> {
@@ -361,7 +367,7 @@ export async function navSection(page: Page, section: "docs" | "prototypes" | "p
 		if ((await quiet.count()) && (await quiet.getAttribute("aria-expanded")) === "false") await quiet.click();
 		return list;
 	}
-	return resourcesChip(page, section);
+	return resourcesFolder(page, section);
 }
 
 /**

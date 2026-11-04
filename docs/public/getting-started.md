@@ -4,7 +4,7 @@ slug: getting-started
 description: Sign up, set up an organization, invite your team and open your first workspace in Yard.
 section: Start
 order: 1
-updated: 2026-11-03
+updated: 2026-11-04
 covers:
   - apps/web/src/routes/(auth)/**
   - apps/web/src/routes/(app)/setup/**
@@ -111,9 +111,13 @@ it, or write in it.
   - **Projects** is one list: what needs you, then what is working, then what is ready. Drafts
     and older projects are behind one line ("2 drafts · 4 earlier"), and **Closed projects** is
     under the list.
-  - **Resources** lists one kind at a time by its chips: **Recent** (what you opened lately),
-    **Docs**, **Prototypes**, **Sheets** and **Repos**, and **Research** when there is some. A
-    repository shows the branch the workspace reads; clicking it opens its page.
+  - **Resources** is a tree of folders: **Recent** (what you opened lately, open at first), then
+    **Docs**, **Prototypes**, **Sheets** and **Repos**, and **Research** when there is some, each
+    with its count. Click a folder to unfold its rows under it, as many as you like at once; a long
+    folder shows its first rows and **Show all**, and hovering a folder offers **+** to make a new
+    one (or connect a repository). Opening something unfolds its folder, the search icon filters
+    every folder at once, and this browser remembers which folders are open. A repository shows the
+    branch the workspace reads; clicking it opens its page.
 - **Goals** sits above **More in workspace** when the workspace has goals, with how many run.
 - **More in workspace** holds People, Monitors, Insights, Apps, Feedback, History, Terminal,
   Manage repositories and Settings.

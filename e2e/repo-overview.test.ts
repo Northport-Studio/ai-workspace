@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Locator, Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey } from "./helpers.ts";
+import { journey, resourcesFolder } from "./helpers.ts";
 
 /**
  * A repository's page: it opens on its Overview (pull requests, pushes to the default branch, issues, branches), its tabs
@@ -39,7 +39,7 @@ describe("a repository's page", () => {
 	test(
 		"it opens on its Overview from the sidebar, with its git lists, and its tabs hold each list and the files",
 		journey("repo-overview-tabs", () => [alex], async () => {
-			await sidebar(alex).locator("[data-place-list-chip='repos']").click();
+			await resourcesFolder(alex, "repos");
 			await sidebar(alex).locator("[data-nav-kind-section='repos'] [data-nav-kind='repo'] a").first().click();
 			await alex.locator("[data-view='repo'] [data-repo-tab='overview'][aria-selected='true']").waitFor(T);
 			for (const card of ["pulls", "pushes", "issues", "branches"]) await alex.locator(`[data-repo-overview] [data-repo-card='${card}']`).waitFor(T);

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Locator, Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, navSection, openDoc, resourcesChip, sidebarView, toast } from "./helpers.ts";
+import { journey, navSection, openDoc, resourcesFolder, sidebarView, toast } from "./helpers.ts";
 
 /**
  * Resources and the one drag behaviour: the repositories as rows with a filter, a file at a branch or worktree in a
@@ -80,8 +80,8 @@ describe("resources and dragging", () => {
 			const p = page;
 			await p.locator("[data-sidebar='left']").first().waitFor(T);
 			const list = await sidebarView(p, "resources");
-			for (const kind of ["docs", "repos", "canvases"]) await list.locator(`[data-place-list-chip='${kind}']`).waitFor(T);
-			const repos = await resourcesChip(p, "repos");
+			for (const kind of ["docs", "repos", "canvases"]) await list.locator(`[data-nav-folder='${kind}']`).waitFor(T);
+			const repos = await resourcesFolder(p, "repos");
 			const atlas = repos.locator("[data-nav-kind='repo']").filter({ hasText: "atlas" }).first();
 			await atlas.waitFor(T);
 			// A repository is one row: its branch beside it, no files under it.
@@ -390,7 +390,7 @@ describe("resources and dragging", () => {
 			const docs = await navSection(p, "docs");
 			const docRow = docs.locator("[data-nav-kind='doc'] a").first();
 			items.doc = await carried(docRow);
-			const list = await resourcesChip(p, "repos");
+			const list = await resourcesFolder(p, "repos");
 			const atlas = list.locator("[data-nav-kind='repo']", { hasText: "atlas" }).first();
 			items.repository = await carried(atlas.locator("a").first());
 			items.tab = await carried(p.locator(`[data-tab-strip] [data-tab='project:${project().slug}'] a`).first());
