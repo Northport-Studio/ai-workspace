@@ -315,7 +315,8 @@ describe("canvas tools", () => {
 			const canvasAddress = alex.url();
 			await field.locator("[data-composer-submit]").click();
 			await alex.waitForURL(/\/c\/[^/]+/, { timeout: 30_000 });
-			const context = alex.getByText(/^Context: /).first();
+			// What it was asked with is a row of chips under the message.
+			const context = alex.locator("[data-message-mentions]").first();
 			await context.waitFor({ timeout: 30_000 });
 			expect(await context.innerText()).toContain("Bulk select in the asset library");
 			expect(await context.innerText()).toContain("Support thread #4471");

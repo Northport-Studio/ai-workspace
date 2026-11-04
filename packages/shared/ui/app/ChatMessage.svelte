@@ -57,7 +57,7 @@
 				{#if authorId}<Avatar name={author} seed={authorId} size={16} />{/if}{author}
 			</span>
 		{/if}
-		<div class="max-w-[88%] whitespace-pre-wrap break-words rounded-panel bg-surface-hover px-3 py-2 text-body text-fg">{#if parts}{#each parts as part, i (i)}{#if "chip" in part}<MentionChip chip={part.chip} />{:else}{part.text}{/if}{/each}{:else}{text}{/if}</div>
+		<div class="max-w-[88%] whitespace-pre-wrap break-words rounded-panel bg-surface-hover px-3 py-2 text-body text-fg" data-chat-bubble>{#if parts}{#each parts as part, i (i)}{#if "chip" in part}<MentionChip chip={part.chip} />{:else}{part.text}{/if}{/each}{:else}{text}{/if}</div>
 		{#if via === "terminal"}
 			<span class="flex items-center gap-1 pr-0.5 text-small text-fg-muted" data-chat-via="terminal"><Icon name="terminal" size={14} />Typed in the terminal</span>
 		{/if}

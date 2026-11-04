@@ -48,6 +48,11 @@ describe("mentionSegments", () => {
 		expect(mentionSegments("@Annabel", { people: [{ id: "u1", name: "Ann" }] })).toEqual([{ kind: "text", text: "@Annabel" }]);
 	});
 
+	test("an upload is named by the name people see", () => {
+		const path = `${HOME}/.yard/attachments/jknh2wdf-notes.txt`;
+		expect(mentionSegments("read @notes.txt", { files: [path] })[1]).toEqual({ kind: "file", text: "@notes.txt", path, name: "notes.txt" });
+	});
+
 	test("no mentions known: the text as one piece", () => {
 		expect(mentionSegments("hi @x", {})).toEqual([{ kind: "text", text: "hi @x" }]);
 		expect(mentionSegments("", {})).toEqual([]);
@@ -77,6 +82,10 @@ describe("groupMentions", () => {
 
 	test("a block keeps its type and sheet", () => {
 		expect(refOfContext({ id: "blk_9", type: "prototype", title: "Home", sheetId: "sht_1" })).toEqual({ kind: "block", id: "blk_9", label: "Home", blockType: "prototype", scope: { sheetId: "sht_1" } });
+	});
+
+	test("a file in the context is named by its file name", () => {
+		expect(refOfContext({ id: ".yard/attachments/qv2wfy69-brief.txt", type: "file", title: ".yard/attachments/qv2wfy69-brief.txt" })).toMatchObject({ kind: "file", label: "brief.txt" });
 	});
 
 	test("an upload's random prefix is left out of its name", () => {

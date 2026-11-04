@@ -430,7 +430,7 @@
 	let pressedWith = "mouse";
 
 	/** Only one card at a time: the one about to show hides the others. */
-	function only(which: "file" | "github" | "mention") {
+	function only(which: "file" | "github" | "mention" | "none") {
 		if (which !== "file" && peek?.anchor) peek.hide();
 		if (which !== "github" && github?.anchor) github.hide();
 		if (which !== "mention" && mentions?.anchor) mentions.hide();
@@ -485,6 +485,13 @@
 
 	/** Enter or Space on a chip that is not a link opens it, as a button does. */
 	function chipKeys(event: KeyboardEvent) {
+		// With a card open, Escape closes only the card: focus stays where it is, and the chat stays open.
+		if (event.key === "Escape" && (mentions?.anchor || peek?.anchor || github?.anchor)) {
+			event.stopPropagation();
+			event.preventDefault();
+			only("none");
+			return;
+		}
 		if (event.key !== "Enter" && event.key !== " ") return;
 		const chip = mentionChip(event);
 		if (!chip || chip.hasAttribute("href")) return;

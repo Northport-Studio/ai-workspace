@@ -30,9 +30,12 @@ export function mentionFileName(path: string): string {
 	return /(^|\/)(\.yard\/attachments|uploads)\//.test(path) ? name.replace(/^[a-z0-9]{8}-(?=.)/, "") : name;
 }
 
-/** Every way a path may be written after `@`: itself and each tail of it that starts after a `/`. */
+/** Every way a path may be written after `@`: itself, each tail of it that starts after a `/`, and an upload's shown name. */
 function tailsOf(path: string): string[] {
 	const out = [path];
+	// An upload is named by the name people see, without its random prefix.
+	const shown = mentionFileName(path);
+	if (!path.endsWith(`/${shown}`) && shown !== path) out.push(shown);
 	for (let i = path.indexOf("/"); i >= 0; i = path.indexOf("/", i + 1)) if (i + 1 < path.length) out.push(path.slice(i + 1));
 	return out;
 }
@@ -137,6 +140,8 @@ export function refOfContext(ref: ChatContextRef): EntityRef {
 	const scope = ref.sheetId !== undefined ? { scope: { sheetId: ref.sheetId } } : {};
 	if (ref.id.startsWith("blk_")) return { kind: "block", id: ref.id, label: ref.title, blockType: ref.type, ...scope };
 	if (MONITOR_TYPES.has(ref.type)) return { kind: "monitor", id: ref.id, label: ref.title, blockType: ref.type };
+	// A file is named as people know it, not by its path.
+	if (ref.type === "file" || ref.type === "upload") return { kind: ref.type, id: ref.id, label: mentionFileName(ref.title || ref.id), ...scope };
 	if (KINDS.has(ref.type)) return { kind: ref.type as EntityKind, id: ref.id, label: ref.title, ...scope };
 	return { kind: "block", id: ref.id, label: ref.title, blockType: ref.type, ...scope };
 }

@@ -5,7 +5,7 @@ description: Talk to the workspace agent and project agents, each chat in the ro
 section: How-to
 group: Run a project
 order: 8
-updated: 2026-11-03
+updated: 2026-11-04
 covers:
   - apps/web/src/lib/chat/**
   - apps/web/src/lib/chat/ChatPanel.svelte
@@ -18,6 +18,10 @@ covers:
   - packages/shared/ui/app/composer/ComposerAttachMenu.svelte
   - packages/shared/ui/app/composer/ComposerChips.svelte
   - packages/shared/ui/resource/ResourceChip.svelte
+  - packages/shared/ui/app/MentionChip.svelte
+  - packages/shared/ui/app/MentionPeek.svelte
+  - packages/shared/ui/app/MessageMentions.svelte
+  - packages/shared/src/chat/mentions.ts
   - apps/web/src/lib/chat/ChatTabStrip.svelte
   - packages/shared/ui/app/ChatForkConfirm.svelte
   - packages/shared/ui/app/ChatMessage.svelte
@@ -506,6 +510,24 @@ changed lines). A file chip opens the file in Yard, in the project's
 worktree when it has one; hold ⌘ or Ctrl to open it on GitHub instead. The
 same chips appear in notes and specs, where the link stays an ordinary
 Markdown link.
+
+## Mentions in messages {#mentions}
+
+What a message names is drawn as a highlighted chip. In your own messages an
+`@file` you picked or attached becomes a file chip, and `@Name` of someone in
+the chat a pill in the colour of their avatar; an email address or an `@word`
+that names nothing stays text. Under the message, what it was sent with
+(docs, blocks, repositories, monitors, files) is a row of chips grouped by
+kind; past six, **+N more** shows the rest. A file already named in the text
+is not repeated there. In a reply, a reference to a block, a doc, a
+prototype, a file, a picture or a web address is a chip too; a block that was
+deleted shows as missing.
+
+Resting on a chip, or reaching it with Tab, shows a card: what it is, where it
+lives, a short preview (a doc's first lines, a monitor's last run, a
+repository's default branch) and **Open**. A file's chip shows the file's
+first lines, as file links do. Escape closes the card and leaves the chat
+open. On a phone, a tap on a chip shows its card; tap **Open** to go there.
 
 If your agent account was signed out, the reply says so with **Sign in
 again**, which opens the sign-in dialog right on the chat's page for that
