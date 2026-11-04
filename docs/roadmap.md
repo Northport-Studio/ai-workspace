@@ -938,10 +938,10 @@ write each result under its step:
    as `Windows · … · direct · not containerized`. `yard runner config show`
    lists `workspaces D:\yard (saved)`.
 3. `schtasks /Query /TN \Yard\yard-runner /V /FO LIST` shows the task; sign
-   out and in: the runner is online again with its console window open.
-   `yard runner service stop` ends it (check no `yard.exe` is left in Task
-   Manager; if one is, `schtasks /End` does not end the tree and the stop
-   needs a `taskkill /T` of the runner's pid). `--no-service` skips the task.
+   out and in: the runner is online again, with no console window (it runs
+   under `conhost --headless`). `yard runner service stop` ends it: no
+   `yard.exe` and no `cmd.exe` of the launcher left in Task Manager.
+   `--no-service` skips the task.
    Check `BUN_BE_BUN=1` makes `yard.exe` act as Bun (`yard-shot` runs).
 4. A project: its `ctr/…` worktree is created under `D:\yard`, a Claude Code
    turn edits and commits, the commit shows in the Git panel and Yard
@@ -955,10 +955,16 @@ write each result under its step:
    w.png` show in Screenshots (check a Vulkan window is not black, and the
    fallback warning when it was). Stop the turn: Godot closes too.
 7. `yard-shot url https://example.com -o u.png` with Edge.
-8. A terminal in the project: Git Bash in the worktree, resizing, Ctrl-C to
+8. Ask the agent to start a dev server and `godot` in the background and
+   end its turn: the chat lists both as background work, the server's port
+   shows under the project's ports and opens, Stop ends each (Godot closes),
+   and a port another program of the PC listens on is not listed. An
+   intermediate process that exits at once (`cmd /c start …`) may lose its
+   child: write down if it does.
+9. A terminal in the project: Git Bash in the worktree, resizing, Ctrl-C to
    a running `ping -t`. Delete `<dataDir>\pylib`: the terminal says how to
    install pywinpty.
-9. Start the runner from an SSH session (no desktop): `yard-shot screen`
+10. Start the runner from an SSH session (no desktop): `yard-shot screen`
    says to start it at logon.
 
 ### Round of 2026-10-04 — a machine with Docker and an NVIDIA GPU

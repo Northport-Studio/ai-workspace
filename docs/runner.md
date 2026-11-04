@@ -534,9 +534,12 @@ workspaces as Windows programs as the person's own account. The code is in
   rights, no time limit. It runs `%LOCALAPPDATA%\Yard\tasks\<unit>.cmd`,
   which sets the runner's environment, appends its output to
   `<dataDir>\logs\runner.log` and starts it again after a crash (not after
-  exit 0 or 78). A Windows service would run in session 0, which has no
-  desktop. `yard runner service status|start|stop|logs` use `schtasks` and
-  PowerShell's `Get-Content`.
+  exit 0 or 78). On Windows 10 1809 and later the task starts it under
+  `conhost --headless`, so there is no console window. A Windows service
+  would run in session 0, which has no desktop. `yard runner service
+  status|start|stop|logs` use `schtasks` and PowerShell's `Get-Content`;
+  `stop` also ends the launcher's process tree by its command line, since
+  `schtasks /End` ends only the task's own process.
 - **Commands** (`windows/exec.ts`). Every box command gets a Windows
   environment: `SystemRoot`, `PATHEXT` and the other variables programs need,
   `USERPROFILE`/`HOME`/`APPDATA`/`LOCALAPPDATA`/`TEMP` inside the workspace
@@ -569,9 +572,18 @@ workspaces as Windows programs as the person's own account. The code is in
   the shell (Git's `bash -l`) on a ConPTY through `pywinpty`; sizes arrive
   in a plain file instead of a FIFO. Without `pywinpty` the terminal says how
   to install it.
+- **Processes and ports** (`windows/procs.ts`). Windows cannot read another
+  process's environment, so `YARD_TURN`/`YARD_BOX` tags are kept by the
+  runner: every process the driver starts is registered with its box and
+  turn, and one PowerShell listing (`Win32_Process`, `Get-NetTCPConnection
+  -State Listen`, cached 1.5 s) attributes every descendant by parent pid.
+  A process keeps its tags while it lives (by pid and start time), so work
+  that outlives its shell stays the turn's; a reused pid does not inherit
+  them. Background work, its Stop (`taskkill /PID`, then `/T /F`) and a
+  workspace's ports use it. Limit: a process orphaned before any listing saw
+  it cannot be tied to a workspace.
 - **Not available:** hosted apps (Docker), per-workspace limits and usage,
-  the port list of a workspace (no way to tie a port to a workspace), and
-  isolation between workspaces.
+  and isolation between workspaces.
 
 ### Updating
 

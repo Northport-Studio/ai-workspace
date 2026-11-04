@@ -277,13 +277,17 @@ Python where they are installed (they need not be on `Path`), installs
 `pywinpty` for terminals, asks for a folder for workspaces (Enter for
 `%USERPROFILE%\yard`; keep it short, Windows paths stop at 260 characters),
 and registers a Scheduled Task that starts the runner when you sign in. It
-runs in your desktop session, in a console window of its own: closing that
-window stops the runner. It is not a Windows service on purpose: a service
+runs in your desktop session without a window of its own (on Windows 10
+before version 1809 it has a console window, and closing it stops the
+runner); `yard runner service logs` shows its output. It is not a Windows
+service on purpose: a service
 has no desktop, so games could not open windows and screenshots would be
 empty. `--no-service` runs it in the PowerShell window instead.
 
 Not available in direct mode on Windows: hosted apps (they need Docker),
-per-workspace limits and usage numbers, and the port list of a workspace.
+and per-workspace limits and usage numbers. A workspace's ports and its
+agents' background work are found by process: a program counts as the
+workspace's when it was started from there.
 
 ### A machine that already has yard
 
