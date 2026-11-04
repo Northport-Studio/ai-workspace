@@ -52,8 +52,8 @@
 					expanded={step.cardExpanded("criteria")}
 					ontoggle={step.cardToggle("criteria")}
 					onreview={() => project.showCriteria()}
-					oncontinue={() => void step.continueWork()}
-					onaccept={() => void step.act(() => project.containers.acceptCriteria(container.id), "Accepted as it is, merging is open")}
+					oncontinue={() => void project.continueOnCriteria()}
+					onaccept={() => void project.acceptCriteria()}
 				/>
 			{/if}
 		</div>
