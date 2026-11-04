@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey } from "./helpers.ts";
+import { journey, resourcesFolder } from "./helpers.ts";
 
 /**
  * The sidebar's three panes, Workspace, Projects and Resources: each folds to its header (and stays folded across a
@@ -71,43 +71,51 @@ describe("the sidebar's panes", () => {
 	);
 
 	test(
-		"Resources lists one kind at a time by its chips, Recent first; the chip holds after a reload",
-		journey("sidebar-panes-chips", () => [alex], async () => {
-			const chips = await pane(alex, "resources").locator("[data-place-list-chip]").evaluateAll((all) => all.map((el) => el.getAttribute("data-place-list-chip")));
-			expect(chips.slice(0, 5)).toEqual(["recent", "docs", "prototypes", "canvases", "repos"]);
-			expect(await pane(alex, "resources").locator("[data-place-list-chip='recent']").getAttribute("aria-pressed")).toBe("true");
-			await pane(alex, "resources").locator("[data-nav-kind-section='recent'] [data-nav-doc]").first().waitFor(T);
-			await pane(alex, "resources").locator("[data-place-list-chip='docs']").click();
-			await pane(alex, "resources").locator("[data-nav-kind-section='docs'] [data-nav-doc]").first().waitFor(T);
-			expect(await pane(alex, "resources").locator("[data-nav-kind-section]").count()).toBe(1);
-			// Search opens the filter field.
-			await pane(alex, "resources").locator("[data-resources-search] button").click();
-			await pane(alex, "resources").locator("[data-place-list-filter]").fill("zzz-nothing");
-			await pane(alex, "resources").locator("[data-nav-empty]").waitFor(T);
-			await pane(alex, "resources").locator("[data-place-list-filter]").fill("");
+		"Resources is folders, Recent first and open, the kinds folded; a folder unfolds its rows in place with its count and \"+\", the filter looks in every folder, and folds hold after a reload",
+		journey("sidebar-panes-folders", () => [alex], async () => {
+			const resources = pane(alex, "resources");
+			const folders = () => resources.locator("[data-nav-folder]").evaluateAll((all) => all.map((el) => el.getAttribute("data-nav-folder")));
+			expect((await folders()).slice(0, 5)).toEqual(["recent", "docs", "prototypes", "canvases", "repos"]);
+			expect(await resources.locator("[data-nav-section-fold='recent']").getAttribute("aria-expanded")).toBe("true");
+			await resources.locator("[data-nav-folder-rows='recent'] [data-nav-doc]").first().waitFor(T);
+			expect(await resources.locator("[data-nav-section-fold='docs']").getAttribute("aria-expanded")).toBe("false");
+			expect(Number(await resources.locator("[data-nav-folder='docs'] [data-nav-count]").innerText())).toBeGreaterThan(0);
+			await resources.locator("[data-nav-section-fold='docs']").click();
+			await resources.locator("[data-nav-folder-rows='docs'] [data-nav-doc]").first().waitFor(T);
+			await resources.locator("[data-nav-folder='docs'] [data-nav-kind-add='docs']").waitFor(T);
+			// The filter looks in every kind folder, unfolded, and says when nothing matches.
+			await resources.locator("[data-resources-search] button").click();
+			const title = (await resources.locator("[data-nav-folder-rows='docs'] [data-nav-doc] a").first().innerText()).trim();
+			await resources.locator("[data-place-list-filter]").fill(title.slice(0, 6));
+			await resources.locator("[data-nav-folder-rows='docs'] [data-nav-doc]").first().waitFor(T);
+			expect(await resources.locator("[data-nav-folder='recent']").count()).toBe(0);
+			await resources.locator("[data-place-list-filter]").fill("zzz-nothing");
+			await resources.locator("[data-place-list-empty]").waitFor(T);
+			await resources.locator("[data-place-list-filter]").fill("");
 			await alex.reload({ waitUntil: "domcontentloaded" });
-			await pane(alex, "resources").locator("[data-nav-kind-section='docs']").waitFor(T);
-			await pane(alex, "resources").locator("[data-place-list-chip='recent']").click();
+			await resources.locator("[data-nav-folder-rows='docs']").waitFor(T);
+			await resources.locator("[data-nav-section-fold='docs']").click();
+			await resources.locator("[data-nav-folder-rows='docs']").waitFor({ state: "detached", ...T });
 		}),
 	);
 
 	test(
-		"Customize sidebar hides a chip and puts the chips in another order, and Show all brings them back",
+		"Customize sidebar hides a folder and puts the folders in another order, and Show all brings them back",
 		journey("sidebar-panes-customize", () => [alex], async () => {
-			const chips = () => pane(alex, "resources").locator("[data-place-list-chip]").evaluateAll((all) => all.map((el) => el.getAttribute("data-place-list-chip")));
+			const folders = () => pane(alex, "resources").locator("[data-nav-folder]").evaluateAll((all) => all.map((el) => el.getAttribute("data-nav-folder")));
 			await pane(alex, "projects").locator("[data-projects-filter] button").click();
 			await alex.locator("[data-sidebar-customize]").click();
 			const dialog = alex.getByRole("dialog", { name: "Customize sidebar" });
 			await dialog.waitFor(T);
 			await dialog.locator("[data-customize-row='canvases']").getByRole("switch").click();
-			await until("Sheets has no chip", chips, (ids) => !ids.includes("canvases"));
+			await until("Sheets has no folder", folders, (ids) => !ids.includes("canvases"));
 			// Up past Sheets (hidden), then past Prototypes.
 			await dialog.getByRole("button", { name: "Move Repos up" }).click();
 			await dialog.getByRole("button", { name: "Move Repos up" }).click();
-			await until("Repos comes before Prototypes", chips, (ids) => ids.indexOf("repos") >= 0 && ids.indexOf("repos") < ids.indexOf("prototypes"));
-			expect((await chips())[0]).toBe("recent");
+			await until("Repos comes before Prototypes", folders, (ids) => ids.indexOf("repos") >= 0 && ids.indexOf("repos") < ids.indexOf("prototypes"));
+			expect((await folders())[0]).toBe("recent");
 			await dialog.getByRole("button", { name: "Show all", exact: true }).click();
-			await until("Sheets is back", chips, (ids) => ids.includes("canvases"));
+			await until("Sheets is back", folders, (ids) => ids.includes("canvases"));
 			await dialog.getByRole("button", { name: "Done", exact: true }).click();
 		}),
 	);
@@ -115,7 +123,7 @@ describe("the sidebar's panes", () => {
 	test(
 		"a repository row does not unfold, shows its branch, has its card, and opens its overview",
 		journey("sidebar-panes-repo", () => [alex], async () => {
-			await pane(alex, "resources").locator("[data-place-list-chip='repos']").click();
+			await resourcesFolder(alex, "repos");
 			const row = pane(alex, "resources").locator("[data-nav-kind-section='repos'] [data-nav-kind='repo']").first();
 			await row.waitFor(T);
 			expect(await row.locator("[data-nav-unfolds]").count()).toBe(0);
@@ -128,7 +136,7 @@ describe("the sidebar's panes", () => {
 			await row.locator("a").first().click();
 			await alex.locator("[data-view='repo'] [data-repo-tab='overview'][aria-selected='true']").waitFor(T);
 			await pane(alex, "resources").locator("[data-nav-kind-section='repos'] [data-nav-kind='repo'][data-current]").waitFor(T);
-			await pane(alex, "resources").locator("[data-place-list-chip='recent']").click();
+			await pane(alex, "resources").locator("[data-nav-section-fold='repos']").click();
 		}),
 	);
 

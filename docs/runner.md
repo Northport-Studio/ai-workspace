@@ -1430,6 +1430,25 @@ own. On a machine where another proxy holds 80 and 443 (Coolify's
 front:
 [hosting.md](hosting.md#runner-behind-coolify-or-another-proxy).
 
+**Network addresses.** Every Docker network the runner makes (a project's
+`yard-net-<project>`, the proxy's, a workspace's `yard-box-<workspace>` and
+`yard-ws-<workspace>`) gets a subnet of its own range, not one of Docker's
+default pools (about 31 per daemon, after which `docker network create`
+fails with "all predefined address pools have been fully subnetted").
+`RUNNER_NETWORK_POOL` is the range (default `10.213.0.0/16`) and
+`RUNNER_NETWORK_PREFIX` the size of each subnet (default `24`, 20 to 28);
+`RUNNER_NETWORK_POOL=docker` passes no `--subnet`, as before. A subnet used by
+another Docker network or on one of the host's routes (`/proc/net/route`) is
+skipped. Change the range when the machine's LAN or a VPN it does not route
+uses it; a wrong value stops the runner at start-up. A project's network is
+removed when its last app stops, and the runner sweeps its own project
+networks that no app is on (labels `yard.hosting=1`, `yard.runner=<id>` and,
+with several orgs, `yard.org`) at start and on the health check, and once more
+before giving up when no address is left. The error then says so plainly
+("The runner has no network addresses left for this project…"), and the
+hosting doctor's `network-pool` check shows how full the range is. Code:
+`apps/runner/src/net-pool.ts`.
+
 **Several runners on one server.** Paste the token, start the runner, nothing
 else. Each runner has its own proxy, `yard-proxy-<id>`, and network of the
 same name; starting one never touches another's.

@@ -47,7 +47,10 @@ describe("a steady sidebar", () => {
 			const project = e2e.seeded.container!;
 
 			await alex.goto(`${e2e.baseUrl}${base}/canvases/${sheet.id}`, { waitUntil: "domcontentloaded" });
+			// Recent folded: it reorders as pages are visited, which is not what this journey watches.
+			const recent = alex.locator("[data-sidebar='left'] [data-nav-section-fold='recent']");
 			const list = await navSection(alex, "docs");
+			if ((await recent.getAttribute("aria-expanded")) === "true") await recent.click();
 			await list.locator("[data-nav-doc]").nth(20).waitFor(T);
 
 			const scroller = await alex.locator("[data-pane-body='resources']").elementHandle();
@@ -81,7 +84,7 @@ describe("a steady sidebar", () => {
 				}, href);
 				await alex.locator(ready).first().waitFor(T);
 				await alex.waitForTimeout(400);
-				const state = await alex.evaluate(([bar, scroll]) => ({ sameBar: bar === document.querySelector("[data-sidebar='left']"), sameScroll: scroll === document.querySelector("[data-pane-body='resources']"), top: (scroll as HTMLElement).scrollTop, view: document.querySelector("[data-place-list-chip='docs']")?.getAttribute("aria-pressed") }), [sidebar, scroller] as const);
+				const state = await alex.evaluate(([bar, scroll]) => ({ sameBar: bar === document.querySelector("[data-sidebar='left']"), sameScroll: scroll === document.querySelector("[data-pane-body='resources']"), top: (scroll as HTMLElement).scrollTop, view: document.querySelector("[data-nav-section-fold='docs']")?.getAttribute("aria-expanded") }), [sidebar, scroller] as const);
 				expect({ at: name, ...state }).toEqual({ at: name, sameBar: true, sameScroll: true, top: 240, view: "true" });
 			}
 			expect(await alex.evaluate(() => (window as unknown as { lostRows: string[] }).lostRows)).toEqual([]);

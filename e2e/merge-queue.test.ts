@@ -62,6 +62,12 @@ describe("the merge queue", () => {
 			await bar.waitFor(T);
 			expect(await bar.getAttribute("data-selection-bar")).toBe("2");
 			expect(await row(first.slug).getAttribute("data-selected")).toBe("true");
+			// A right-click on a picked row offers the bar's actions where the pointer is.
+			await row(second.slug).locator("button").first().click({ button: "right" });
+			const menu = alex.locator("[data-selection-menu='2']");
+			expect(await menu.locator("[data-bulk-action='queue']").innerText(T)).toBe("Queue 2 for merge");
+			await alex.keyboard.press("Escape");
+			await menu.waitFor({ state: "detached", ...T });
 
 			await bar.locator("[data-queue-selected]").click();
 			const dialog = alex.locator("[role='dialog']").filter({ has: alex.locator("[data-queue-dialog]") });

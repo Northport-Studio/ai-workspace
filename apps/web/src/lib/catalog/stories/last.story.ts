@@ -29,7 +29,7 @@ export default [
 		component: "Sidebar",
 		title: "Sidebar",
 		section: "navigation",
-		note: "the one sidebar of a workspace: the switcher and search, the context box and New project, then three panes (Workspace, Projects, Resources) that fold to their headers and resize by the edge between them, and Goals, More in workspace and the account at its foot; resized by its right edge, a drawer on a phone",
+		note: "the one sidebar of a workspace: the switcher and search, the context box and New project, then three panes (Workspace, Projects, Resources: folders of Recent, Docs, Prototypes, Sheets and Repos that unfold in place) that fold to their headers and resize by the edge between them, and Goals, More in workspace and the account at its foot; resized by its right edge, a drawer on a phone",
 		render: LastNav,
 		surface: "deep",
 		frame: { height: 780 },

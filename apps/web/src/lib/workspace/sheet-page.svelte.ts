@@ -5,7 +5,7 @@
 import { untrack } from "svelte";
 import { goto } from "$app/navigation";
 import { page } from "$app/state";
-import { ancestorsOf, boardOutline, docIds } from "@yard/shared/canvas";
+import { ancestorsOf, boardOutline, contextual, docIds } from "@yard/shared/canvas";
 import type { BoardView } from "@yard/shared/ui";
 import { boardViews } from "#lib/canvas/board-view.svelte.ts";
 import { CanvasState, detachedCanvas } from "#lib/canvas/canvas.svelte.ts";
@@ -14,7 +14,7 @@ import { activityText } from "@yard/shared/chat";
 import { CONTINUE, investigationUi, type ContinueAs } from "#lib/workspace/investigation.svelte.ts";
 import { investigationHref, investigationOf } from "#lib/workspace/investigations.ts";
 import { hotkeys } from "#lib/hotkeys.svelte.ts";
-import { selectionRefs } from "#lib/workspace/context-ref.ts";
+import { blockRef, selectionRefs } from "#lib/workspace/context-ref.ts";
 import { tabName } from "#lib/state/sheets.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { viewport } from "#lib/state/viewport.svelte.ts";
@@ -90,7 +90,22 @@ export function sheetPage(props: () => SheetPageProps) {
 		canvas = state;
 		const release = untrack(() => {
 			session.setView("canvas");
-			return session.bindCanvas({ select: (ids) => state.select(ids), titleOf: (block) => state.titleOf(block), block: (id) => state.byId.get(id), blocks: () => state.blocks, addNote: () => void state.addNote(), addStat: (at) => state.stats.ask(at), startPrototype: (ids) => state.prototypes.start(ids), addPrototype: (at) => state.prototypes.add(at) });
+			// "Prototype" on a selection and Add → Prototype: the work composer in Prototype mode, with the selection as its context.
+			const refsOf = (ids: string[]) =>
+				ids.flatMap((id) => {
+					const block = state.byId.get(id);
+					return block && contextual(block) && block.type !== "prototype" ? [blockRef(block, session.sheetId, state.titleOf(block))] : [];
+				});
+			return session.bindCanvas({
+				select: (ids) => state.select(ids),
+				titleOf: (block) => state.titleOf(block),
+				block: (id) => state.byId.get(id),
+				blocks: () => state.blocks,
+				addNote: () => void state.addNote(),
+				addStat: (at) => state.stats.ask(at),
+				startPrototype: (ids) => session.work?.start({ mode: "prototype", refs: refsOf(ids) }),
+				addPrototype: () => session.work?.start({ mode: "prototype" }),
+			});
 		});
 		return () => {
 			release();
@@ -298,7 +313,7 @@ export function sheetPage(props: () => SheetPageProps) {
 		});
 	});
 
-	// The work composer over the canvas: the selection is in its context. A prototype is never made on a canvas: it goes to the Prototypes page. "R" opens it with nothing selected.
+	// The work composer over the canvas: the selection is in its context. A prototype is made in the prototype library (the Prototypes page), not on this canvas. "R" opens it with nothing selected.
 	$effect(() => {
 		const work = session.work;
 		const state = canvas;

@@ -5,7 +5,7 @@ description: Connect GitHub repositories to your organization, add them to a wor
 section: How-to
 group: Run a project
 order: 5
-updated: 2026-11-03
+updated: 2026-11-04
 covers:
   - apps/web/src/lib/repos/**
   - apps/web/src/lib/canvas/repo-menu.svelte.ts
@@ -86,7 +86,7 @@ works in it; Yard says which workspace still has it.
 
 ## Reading a file at a branch or worktree
 
-Under **Resources**, the **Repos** chip lists the repositories, each with the branch the workspace reads. Hovering one shows its branch, open pull requests and last push to its default branch. Clicking it opens its page on **Overview**: its open pull requests, its recent pushes to the default branch, its open issues and its branches, each with a tab of its own (**Pull requests**, **Branches**, **Issues**, **Pushes to main**), and **Files** for its tree. Every pull request, branch, issue and push there is a context item: drag it into the context box, onto a project, a doc or the composer, pin it, or use its buttons. A file opens in a tab, read only. The picker at its top right reads it at another branch or in a project's worktree.
+Under **Resources**, the **Repos** folder lists the repositories, each with the branch the workspace reads. Hovering one shows its branch, open pull requests and last push to its default branch. Clicking it opens its page on **Overview**: its open pull requests, its recent pushes to the default branch, its open issues and its branches, each with a tab of its own (**Pull requests**, **Branches**, **Issues**, **Pushes to main**), and **Files** for its tree. Every pull request, branch, issue and push there is a context item: drag it into the context box, onto a project, a doc or the composer, pin it, or use its buttons. A file opens in a tab, read only. The picker at its top right reads it at another branch or in a project's worktree.
 
 Select lines and a menu offers **Ask**, **Start a project from this**, **Attach to a project or your context** and **Copy a reference**. Its chip is the selection: drag it onto a chat, a tab, the context box or a project in the sidebar. Selected text in a doc offers the same.
 
@@ -230,6 +230,22 @@ line under the composer says "Pick the branch for …, or go back to a new
 branch." With **Goal** chosen there is no "new branch from another one": a goal
 builds on the workspace's branch or on an existing one.
 
+A fourth choice, **Read-only reference**, makes no branch at all: the project
+gets a copy of the repository to read, at `main` or at a branch you pick from the
+same list, with no branch of its own and no pull request in it. The chip then
+reads `read-only` (or `read-only at release/2.4`), and the popover says "Read
+only: the project makes no branch and no pull request in this repository." Any
+branch on GitHub can be read, even the workspace's own or one another project
+works on. A repository the workspace marks read-only offers only this choice, so
+you can still pick the branch it is read at.
+
+With **Ask** (or **Investigate**) chosen, each repository chip names the branch
+the agent reads, `main` by default, or the branch the chip came in at (dropped
+from a branch row, or named by a doc). Click it for **Which branch to read** and
+pick another from the list: the question is answered from that branch. An Ask
+that becomes a project checks its repositories out read-only, at the branch
+picked.
+
 A repository added to a project later can start from another branch too:
 `yard worktree add <repo> --base <branch>` in the project's box. A branch that
 is not on GitHub is refused, and nothing is created.
@@ -243,7 +259,8 @@ show on the block. From then on:
 
 - New projects only read it. The **Write spec** dialog shows it as
   read-only and cannot switch it to a worktree, and repositories the
-  context names are checked out read-only.
+  context names are checked out read-only. Its chip in the work composer
+  still picks the branch it is read at.
 - No worktree of it is made: adding one from a project (or `yard worktree
   add` in a box) is refused, and a checkout an agent makes by hand is not
   adopted.

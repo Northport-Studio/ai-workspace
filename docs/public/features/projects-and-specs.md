@@ -5,7 +5,7 @@ description: Start work or a spec from the work composer, review the spec on its
 section: How-to
 group: Run a project
 order: 6
-updated: 2026-11-03
+updated: 2026-11-04
 covers:
   - apps/web/src/lib/container/**
   - apps/web/src/lib/workspace/ProjectsList.svelte
@@ -62,6 +62,12 @@ that is not all of them:
 
 Each runs on the projects one after the other; the message after it says how
 many went through and why one did not.
+
+Right-click one of the selected projects, or press its **⋯**, and the same
+actions open there, under how many are selected, with **Deselect** (that
+project only) and **Clear selection** last. A project outside the selection
+keeps its own menu. The other sections of the sidebar (docs, canvases,
+prototypes, goals, pinned) do the same with their own actions.
 
 On a phone, the sidebar is a drawer, behind **☰**.
 
@@ -130,7 +136,9 @@ has:
   the branch the workspace reads (the default), **New branch from…** another
   branch (its pull request then goes into that branch), or **Work on existing branch…**, for a branch someone pushed: its
   commits are in the worktree and the project pushes to it, with its pull
-  request going to the workspace's branch. The lists show each branch's last
+  request going to the workspace's branch, or **Read-only reference**: the
+  project only reads it, at the workspace's branch or one you pick, with no
+  branch and no pull request of its own. The lists show each branch's last
   commit and are read from GitHub when you open them;
 - from a spec block, where there is no instructions field, the agent and
   model at the foot, and **Write spec** or **Start work**.
@@ -551,8 +559,13 @@ as `.md` or as a PDF (see [Files](files.md#export)). It holds:
 - the **checks** it ran and how they ended, and what it could not check;
 - what the **reviewer** should look at: a decision it took, a risk, a
   migration, something left open.
-- the **follow-ups**: work it found and left out on purpose (a decision to
-  take, a case it did not handle, a next step), one item each.
+- the **follow-ups**: more work an agent can take on next, which it left out
+  of this project on purpose (an extension, a case it did not handle, a
+  refactor, tests it could write), one item each, written as a task for an
+  agent. Checks it could not run (by hand, on a real device) are listed
+  under the checks, and what a person has to decide or do (a review, a
+  deploy, a secret to set) under what the reviewer should look at: never as
+  follow-ups.
 
 The **Report** card on the project's page shows it as it reads, above the
 other cards, with when it was written. A long report is folded to its start;
@@ -679,7 +692,10 @@ on:
 
 **Review criteria** on the bar, the number on the **Plan** tab and **See all
 on the Plan tab** on the card lead to the same place: the Plan tab, showing only
-what holds up the merge.
+what holds up the merge. Above the criteria it says how many hold up the merge
+and offers **Continue working** and **Accept as is** there too, so you can
+decide next to the criteria themselves. The arrow beside **Review criteria** on
+the bar offers both as well.
 
 Until one of them is chosen, **Merge PRs** and **Queue for merge** wait and
 say why. Queueing several projects at once queues the ones that are ready; the

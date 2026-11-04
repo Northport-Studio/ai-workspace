@@ -69,6 +69,7 @@ import { runHousekeeping } from "./trash.ts";
 import { LoopLag } from "./loop-lag.ts";
 import { ReviewDigester } from "./review/digest.ts";
 import { runAtCommit, runSuite } from "./tests/run.ts";
+import { setNetworkPool } from "./net-pool.ts";
 import { provisionWorkspace } from "./workspace/provision.ts";
 import { restoreWorkspace } from "./workspace/restore.ts";
 import { exportWorkspace, importWorkspace, manifestOf } from "./workspace/transfer.ts";
@@ -239,6 +240,8 @@ export class Runner {
 	) {
 		const exec = options.exec ?? hostExec;
 		this.exec = exec;
+		// One Docker daemon per machine: every network this process makes takes its subnet from the same pool.
+		if (config.networkPool) setNetworkPool(config.networkPool);
 		const dirs = paths(config);
 		for (const dir of [config.homeRoot, dirs.state, dirs.run, dirs.archive, dirs.trash]) mkdirSync(dir, { recursive: true });
 

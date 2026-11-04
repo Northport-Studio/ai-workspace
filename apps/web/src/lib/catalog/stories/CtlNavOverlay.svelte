@@ -89,7 +89,6 @@
 			onmode={(m) => (currentMode = m)}
 			specFirst={spec}
 			onspecfirst={(on) => (spec = on)}
-			target={{ value: "dev", options: [{ id: "dev", label: "New project in Development" }, { id: "mkt", label: "New project in Marketing" }], onchange: (id) => (note = `target ${id}`) }}
 			{chips}
 			onremovechip={(id) => (chips = chips.filter((chip) => chip.id !== id))}
 			onaddchip={() => (note = "add context")}

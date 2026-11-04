@@ -116,6 +116,15 @@
 		addLabel?: string;
 		/** Drawn under the rows: what can be done with the rows selected in this section. */
 		footer?: Snippet;
+		/**
+		 * A folder of Resources: its header is a row (chevron, icon, name, count, "+" on hover) and its rows hang under it
+		 * behind a guide line, file-tree style.
+		 */
+		folder?: boolean;
+		/** A folder's icon; a folder (open or shut) when left out. */
+		icon?: IconName;
+		/** Lists only this many rows (and the one on screen) behind "Show all", which unfolds the rest in place. */
+		limit?: number;
 	}
 
 	/** One pane of the sidebar, VS Code style: a header that folds it, and its own scrolling body. */
@@ -154,6 +163,8 @@
 		rename?: () => void;
 		/** Selects the row or takes it out of the selection, as a long press does; absent when it cannot be selected. */
 		select?: () => void;
+		/** The section the row is listed in (a row can be listed in more than one): its selection is that section's. */
+		section?: NavKindSection["id"] | null;
 	}
 
 	/**
@@ -302,6 +313,15 @@
 	let renamingDoc = $state<string | null>(null);
 	/** Sections whose archived rows are unfolded. */
 	let archivedOpen = $state.raw<ReadonlySet<string>>(new Set());
+	/** Folders whose rows past their `limit` are unfolded. */
+	let allOpen = $state.raw<ReadonlySet<string>>(new Set());
+	function toggleAll(section: string) {
+		const next = new Set(allOpen);
+		if (!next.delete(section)) next.add(section);
+		allOpen = next;
+	}
+	/** The rows a section lists before "Show all": the first `limit`, and the one on screen wherever it is. */
+	const limited = (section: NavKindSection, live: NavDoc[]) => (section.limit === undefined || allOpen.has(section.id) || live.length <= section.limit ? live : live.filter((item, at) => at < section.limit! || item.current));
 
 	// ── Resizing by the right edge ──────────────────────────────────────
 	const NUDGE = 16;
@@ -753,7 +773,7 @@
 	{@const shown = archivedOpen.has(section.id) || archived.some((item) => item.current)}
 	{@const pinnedHere = pinsOf(section)}
 	<section
-		class={["group/section flex flex-none flex-col gap-px rounded-control", section.headless ? "" : "pt-3 first:pt-1", pinnedHere && pinAt !== null && "bg-accent-subtle"]}
+		class={["group/section flex flex-none flex-col gap-px rounded-control", section.headless || section.folder ? "" : "pt-3 first:pt-1", pinnedHere && pinAt !== null && "bg-accent-subtle"]}
 		aria-label={section.label}
 		data-sidebar-section={section.id}
 		data-nav-kind-section={section.id}
@@ -763,7 +783,25 @@
 		ondragleave={pinnedHere ? (event) => !(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null) && (pinAt = null) : undefined}
 		ondrop={pinnedHere ? dropPinned : undefined}
 	>
-		{#if !section.headless}
+		{#if section.folder}
+		<!-- A folder: the whole header row folds it, its "+" shows on hover. -->
+		<div class={["group/folder flex items-center rounded-control text-fg hover:bg-surface-hover", row]} data-nav-folder={section.id} data-open={section.folded ? undefined : ""}>
+			<button
+				type="button"
+				class={["flex min-w-0 flex-1 items-center gap-1.5 self-stretch rounded-control border-none bg-transparent pl-0 pr-2 text-left text-small text-inherit", !onkindfold && "pointer-events-none"]}
+				aria-expanded={!section.folded}
+				data-nav-section-fold={section.id}
+				onclick={() => onkindfold?.(section.id)}
+			>
+				<span class={["grid flex-none place-items-center text-fg-muted", roomy ? "w-8" : "w-5"]}><Icon name={section.folded ? "chevron-right" : "chevron-down"} size={14} /></span>
+				<Icon name={section.icon ?? (section.folded ? "folder" : "folder-open")} size={16} class="flex-none text-fg-muted" />
+				<h3 class="m-0 min-w-0 flex-1 truncate text-small font-medium">{section.label}</h3>
+				{#if section.dot}<span class={["size-1.5 flex-none rounded-full", DOT[section.dot]]} aria-hidden="true" data-nav-section-dot={section.dot}></span>{/if}
+				{#if section.total ?? live.length}<span class="flex-none font-normal text-fg-muted" data-nav-count>{section.total ?? live.length}</span>{/if}
+			</button>
+			{#if section.onadd}<span class={["mr-1 flex", !roomy && "opacity-0 focus-within:opacity-100 group-hover/folder:opacity-100 [@media(hover:none)]:opacity-100"]} data-nav-kind-add={section.id}><IconButton label={section.addLabel ?? `New ${section.label}`} size={roomy ? 44 : 24} onclick={section.onadd}><Icon name="plus" size={14} /></IconButton></span>{/if}
+		</div>
+		{:else if !section.headless}
 		<div class={["flex items-center gap-1 pr-1", row]}>
 			{#if section.href}
 				<!-- The chevron folds; the heading is a link to the section's overview page. -->
@@ -800,7 +838,15 @@
 		</div>
 		{/if}
 		{#if !section.folded}
-			{#each live as item, index (item.id)}{@render docRow(item, pinnedHere ? index : null, section.id)}{/each}
+		{@const listed = limited(section, live)}
+		<div class={["flex flex-col gap-px", section.folder && ["border-l border-line pl-1", roomy ? "ml-4" : "ml-2.5"]]} data-nav-folder-rows={section.folder ? section.id : undefined}>
+			{#each listed as item, index (item.id)}{@render docRow(item, pinnedHere ? index : null, section.id)}{/each}
+			{#if listed.length < live.length || (section.limit !== undefined && allOpen.has(section.id) && live.length > section.limit)}
+				<button type="button" class={["flex items-center gap-2 rounded-control border-none bg-transparent pr-2 text-left text-small text-fg-muted hover:bg-surface-hover hover:text-fg", row, "pl-2"]} aria-expanded={listed.length === live.length} data-nav-show-all={section.id} onclick={() => toggleAll(section.id)}>
+					<Icon name={listed.length < live.length ? "dots" : "chevron-up"} size={14} class="flex-none" />
+					<span class="min-w-0 flex-1 truncate">{listed.length < live.length ? `Show all ${live.length}` : "Show fewer"}</span>
+				</button>
+			{/if}
 			{#if archived.length}
 				<button type="button" class={["flex items-center gap-2 rounded-control border-none bg-transparent pr-2 text-left text-small text-fg-muted hover:bg-surface-hover", row, "pl-2"]} aria-expanded={shown} data-nav-archived={section.id} onclick={() => toggleArchived(section.id)}>
 					<Icon name={shown ? "chevron-down" : "chevron-right"} size={14} class="flex-none" />
@@ -816,6 +862,7 @@
 				<a href={section.more.href} class={["flex items-center rounded-control text-small text-accent-text no-underline hover:bg-surface-hover", row, "pl-2"]} data-nav-section-more={section.id} onclick={(event) => go(event, section.more!.href)}>{section.more.label}</a>
 			{/if}
 			{#if section.footer}{@render section.footer()}{/if}
+		</div>
 		{/if}
 	</section>
 {/snippet}
@@ -1001,5 +1048,5 @@
 
 {#if itemOpen && itemMenu}
 	{@const { item, anchor, point, section } = itemOpen ?? itemLast.open!}
-	{@render itemMenu({ item, anchor, point, onclose: () => (itemOpen = null), rename: onitemrename ? () => (renamingDoc = item.id) : undefined, select: canSelect(item, section) ? () => onitemselect?.(item, "pick", section) : undefined })}
+	{@render itemMenu({ item, anchor, point, onclose: () => (itemOpen = null), rename: onitemrename ? () => (renamingDoc = item.id) : undefined, select: canSelect(item, section) ? () => onitemselect?.(item, "pick", section) : undefined, section })}
 {/if}

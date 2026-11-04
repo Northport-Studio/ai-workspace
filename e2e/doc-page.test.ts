@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { boxOf, drag, grip, navSection, dock, journey, keepShot, openCanvas, openDoc, openDock, resourcesChip, TOP, newDocFromSidebar, viaPalette } from "./helpers.ts";
+import { boxOf, drag, grip, navSection, dock, journey, keepShot, openCanvas, openDoc, openDock, resourcesFolder, TOP, newDocFromSidebar, viaPalette } from "./helpers.ts";
 
 /**
  * The doc page and what hangs off it: the header (the repository selector, whose choices stay on the doc, "Add
@@ -159,7 +159,7 @@ describe("the doc page", () => {
 				await dialog.locator("[data-file-dialog-foot]").waitFor(T);
 			};
 			const closeFile = async () => {
-				await dialog.locator("[data-file-dialog-close] button").click();
+				await dialog.locator("[data-window-close] button").click();
 				await dialog.waitFor({ state: "detached", ...T });
 			};
 
@@ -282,7 +282,7 @@ describe("the doc page", () => {
 			await until("the dragged doc is a chip", chipIds, (ids) => ids.includes(`doc:${docId}`));
 
 			// A repository's row in Resources (the Repos chip; a repository no longer unfolds into its files), dragged the same way.
-			const repos = await resourcesChip(alex, "repos");
+			const repos = await resourcesFolder(alex, "repos");
 			const repoRow = repos.locator("[data-nav-kind='repo']").filter({ hasText: "atlas" }).first();
 			await repoRow.waitFor(T);
 			expect(await repoRow.locator("[data-nav-unfolds]").count()).toBe(0);

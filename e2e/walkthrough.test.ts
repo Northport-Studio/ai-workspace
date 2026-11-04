@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E } from "./harness.ts";
-import { journey, sidebarView } from "./helpers.ts";
+import { journey, resourcesFolder, sidebarView } from "./helpers.ts";
 
 /**
  * The spec's table of where every existing feature went, walked as a person would: everything from the sidebar, its
@@ -74,12 +74,9 @@ describe("every feature has a place in the new frame", () => {
 			await p.waitForURL(/\/projects\?closed=1/, T);
 			await notLost(p);
 
-			// Resources: a chip each for docs, repositories and sheets, each its list; New doc and New sheet in its + menu.
+			// Resources: a folder each for docs, repositories and sheets, each unfolding its rows; New doc and New sheet in its + menu.
 			const resources = await sidebarView(p, "resources");
-			for (const kind of ["docs", "repos", "canvases", "recent"]) {
-				await resources.locator(`[data-place-list-chip='${kind}']`).click();
-				await resources.locator(`[data-nav-kind-section='${kind}']`).waitFor(T);
-			}
+			for (const kind of ["docs", "repos", "canvases", "recent"] as const) await resourcesFolder(p, kind);
 			await resources.locator("[data-place-list-add] button").first().click();
 			await p.getByRole("menuitem", { name: "New doc" }).waitFor(T);
 			await p.getByRole("menuitem", { name: "New sheet" }).waitFor(T);

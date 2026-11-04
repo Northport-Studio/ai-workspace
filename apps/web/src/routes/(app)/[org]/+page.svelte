@@ -1,15 +1,10 @@
 <script lang="ts">
-	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { Banner, Button, ResourceRow, ConfirmDialog, Icon, PageHeader, Spinner, Status, type StatusTone } from "@yard/shared/ui";
-	import { BucketsState, PROVIDER_LABEL } from "#lib/state/buckets.svelte.ts";
-	import { errorText } from "#lib/format/nav.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
-	import { RunnersState } from "#lib/state/runners.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
-	import { handOver, type WorkspaceDto } from "#lib/state/workspace.svelte.ts";
+	import type { WorkspaceDto } from "#lib/state/workspace.svelte.ts";
 	import { WorkspacesState } from "#lib/state/workspaces.svelte.ts";
-	import NewWorkspaceDialog from "#lib/workspace/NewWorkspaceDialog.svelte";
 	import RecoverDialog from "#lib/workspace/RecoverDialog.svelte";
 	import { RecoverFlow } from "#lib/workspace/recover.svelte.ts";
 	import { getOrgNav } from "#lib/workspace/nav.svelte.ts";
@@ -20,12 +15,7 @@
 	const org = getOrgState();
 	const base = $derived(`/${page.params.org ?? ""}`);
 	const list = new WorkspacesState(() => org.org?.id);
-	const runners = new RunnersState(() => org.org?.id);
-	const buckets = new BucketsState(() => (org.org ? { kind: "org", orgId: org.org.id } : null));
 
-	let newOpen = $state(false);
-	let creating = $state(false);
-	let createError = $state<string | null>(null);
 	let showArchived = $state(false);
 	let deleting = $state<WorkspaceDto | null>(null);
 	let deleteBusy = $state(false);
@@ -44,36 +34,13 @@
 		return list.watch();
 	});
 
-	// Runner state only matters while the dialog is open.
-	$effect(() => {
-		if (!newOpen || !org.org?.id) return;
-		return runners.watch();
-	});
-
 	$effect(() => {
 		if (showArchived && org.org?.id) void list.loadArchived();
 	});
 
+	/** "Create workspace": the organisation's one New workspace dialog (its layout shows it). */
 	function openNew() {
-		createError = null;
-		newOpen = true;
-		void buckets.load();
-	}
-
-	async function create(name: string, runnerId: string, useGpu: boolean, storageBucketId: string | null) {
-		creating = true;
-		createError = null;
-		try {
-			const created = await list.create(name, runnerId, useGpu, storageBucketId);
-			newOpen = false;
-			handOver(page.params.org ?? "", created);
-			// The workspace page shows the setup progress and opens the canvas when it is done.
-			await goto(`${base}/w/${created.slug}`);
-		} catch (err) {
-			createError = errorText(err);
-		} finally {
-			creating = false;
-		}
+		nav?.openNew();
 	}
 
 	async function confirmDelete() {
@@ -288,9 +255,6 @@
 	</footer>
 </div>
 
-{#if newOpen}
-	<NewWorkspaceDialog runners={runners.runners} loaded={runners.loaded} runnersHref="{base}/runners" buckets={buckets.choices.map((b) => ({ ...b, provider: PROVIDER_LABEL[b.provider] }))} busy={creating} error={createError} oncreate={create} onclose={() => (newOpen = false)} />
-{/if}
 
 {#if recover.target}
 	<RecoverDialog

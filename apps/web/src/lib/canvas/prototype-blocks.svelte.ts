@@ -72,16 +72,14 @@ const PROTOTYPE_HEIGHT = 420;
 
 type PrototypeBlock = BlockOf<"prototype">;
 
-/** "New prototype": what to mock, the page it starts from, and the blocks it is made from. */
-export interface PrototypeFormState {
-	at: Point | undefined;
+/** A new prototype: what to mock, the page it starts from, and the blocks it is made from. Asked for in the work composer's Prototype mode. */
+interface PrototypeOrder {
+	at?: Point;
 	/** The blocks it is made from (a selection): they are its context and get connected to it. */
 	links: string[];
 	what: string;
 	from: string;
 	phone: boolean;
-	busy: boolean;
-	error: string | null;
 }
 
 /** What a prototype block draws (`PrototypeBlock`'s props). */
@@ -115,8 +113,6 @@ function askError(err: unknown): string {
 }
 
 export class PrototypeBlocks {
-	/** "New prototype" is open. */
-	form = $state.raw<PrototypeFormState | null>(null);
 	/** The prototype whose review is open. */
 	openId = $state<string | null>(null);
 	/** The screen shown large in the review; null: its grid. */
@@ -220,48 +216,19 @@ export class PrototypeBlocks {
 
 	// ── Starting one ───────────────────────────────────────────────────────
 
-	/** "Prototype" on a selection: the form, with those blocks as what it is made from. */
-	start(blockIds: string[]): void {
-		if (this.canvas.readOnly) return this.canvas.refused();
-		const links = blockIds.flatMap((id) => this.canvas.byId.get(id) ?? []).filter((block) => contextual(block) && block.type !== "prototype");
-		this.form = { at: undefined, links: links.map((block) => block.id), what: "", from: "", phone: false, busy: false, error: null };
-	}
-
-	/** "Add", then "Prototype". */
-	add(at?: Point): void {
-		if (this.canvas.readOnly) return this.canvas.refused();
-		this.form = { at, links: [], what: "", from: "", phone: false, busy: false, error: null };
-	}
-
-	setForm(change: Partial<Pick<PrototypeFormState, "what" | "from" | "phone">>): void {
-		if (this.form) this.form = { ...this.form, ...change, error: null };
-	}
-
-	closeForm(): void {
-		if (!this.form?.busy) this.form = null;
-	}
-
-	/** The titles of the blocks the form's prototype is made from. */
-	get formBlocks(): string[] {
-		return (this.form?.links ?? []).flatMap((id) => this.canvas.byId.get(id) ?? []).map((block) => this.canvas.titleOf(block) || "Untitled");
-	}
-
-	/** The request field's "Build prototype": the same as filling the form and pressing "Make the prototype". */
+	/** The work composer's "Build prototype" (Prototype mode), made in a prototype library. */
 	async request(what: string, blockIds: string[], run?: PrototypeRun): Promise<{ id: string; title: string } | null> {
 		if (this.canvas.readOnly) return (this.canvas.refused(), null);
 		const links = blockIds.flatMap((id) => this.canvas.byId.get(id) ?? []).filter((block) => contextual(block) && block.type !== "prototype");
-		this.form = { at: undefined, links: links.map((block) => block.id), what, from: "", phone: false, busy: false, error: null };
-		return this.submit(run);
+		return this.#make({ links: links.map((block) => block.id), what, from: "", phone: false }, run);
 	}
 
 	/**
-	 * "Make the prototype": the block appears at once, working, connected by thin lines to what it is made from; then
-	 * its own chat gets the request as its first message.
+	 * The block appears at once, working, connected by thin lines to what it is made from; then its own chat gets the
+	 * request as its first message.
 	 */
-	async submit(run?: PrototypeRun): Promise<{ id: string; title: string } | null> {
-		const form = this.form;
+	async #make(form: PrototypeOrder, run?: PrototypeRun): Promise<{ id: string; title: string } | null> {
 		const canvas = this.canvas;
-		if (!form || form.busy) return null;
 		const what = form.what.trim();
 		if (what.length < 3) return null;
 		const links = form.links.flatMap((id) => canvas.byId.get(id) ?? []);
@@ -282,7 +249,6 @@ export class PrototypeBlocks {
 			for (const other of links) connectBlocks(doc, id, other.id, { by, byId }, origin);
 		}, "add prototype");
 		if (!made) return null;
-		this.form = null;
 		canvas.select([id]);
 		canvas.revealBlock(id);
 		const text = prototypeRequestMessage({ what, from, phone: form.phone, blocks: links.map((block) => canvas.titleOf(block) || "Untitled"), attachments: (run?.attachments?.length ?? 0) + (run?.context?.filter((ref) => ref.kind === "doc").length ?? 0) }, run?.prefs);

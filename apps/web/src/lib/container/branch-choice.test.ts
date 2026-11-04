@@ -16,7 +16,7 @@ beforeAll(async () => {
 	({ BranchChoices } = await import("./branch-choice.svelte.ts"));
 });
 
-const make = (kinds?: () => ("new" | "from" | "existing")[]) => new BranchChoices(() => "ws_1", kinds);
+const make = (kinds?: (repoId?: string) => ("new" | "from" | "existing" | "readonly")[]) => new BranchChoices(() => "ws_1", kinds);
 
 describe("BranchChoices", () => {
 	test("a new branch from the workspace's is the default and asks for nothing", () => {
@@ -78,5 +78,30 @@ describe("BranchChoices", () => {
 		expect(choices.of("repo_a")).toEqual({ kind: "from", branch: "feat/x" });
 		choices.setKind("repo_a", "new");
 		expect(choices.of("repo_a")).toEqual({ kind: "new" });
+	});
+
+	test("a read-only checkout asks for no branch, reads the workspace's, and has no pull request", () => {
+		const choices = make();
+		choices.set("repo_a", { kind: "readonly", branch: "" });
+		expect(choices.label("repo_a", "main")).toBe("Read-only");
+		expect(choices.unfinished).toEqual([]);
+		expect(choices.body("repo_a")).toEqual({ mode: "readonly" });
+		expect(choices.into("repo_a", "main")).toBeNull();
+		expect(choices.reads("repo_a", "main")).toBe("main");
+		choices.pick("repo_a", "release/2.4");
+		expect(choices.label("repo_a", "main")).toBe("Read-only at release/2.4");
+		expect(choices.body("repo_a")).toEqual({ mode: "readonly", branch: "release/2.4" });
+		expect(choices.reads("repo_a", "main")).toBe("release/2.4");
+		// The workspace's branch picked reads as the default.
+		choices.pick("repo_a", "main");
+		expect(choices.label("repo_a", "main")).toBe("Read-only");
+	});
+
+	test("where only reading is offered (Ask, a read-only repository), read-only is the default", () => {
+		const choices = make((repoId) => (repoId === "repo_ro" ? ["readonly"] : ["new", "from", "existing", "readonly"]));
+		expect(choices.of("repo_ro")).toEqual({ kind: "readonly", branch: "" });
+		expect(choices.kindsOf("repo_ro")).toEqual(["readonly"]);
+		expect(choices.of("repo_a")).toEqual({ kind: "new" });
+		expect(choices.body("repo_ro")).toEqual({ mode: "readonly" });
 	});
 });

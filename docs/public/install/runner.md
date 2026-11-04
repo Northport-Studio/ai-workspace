@@ -7,6 +7,7 @@ order: 2
 updated: 2026-11-04
 covers:
   - apps/runner/src/cli.ts
+  - apps/runner/src/net-pool.ts
   - apps/runner/src/service.ts
   - apps/runner/src/docker-install.ts
   - apps/runner/src/setup-steps.ts
@@ -1045,6 +1046,7 @@ Mode: coolify — runner runs in a container; proxy is coolify-proxy (Coolify) o
 | `yard-proxy-<id>` and the port lines | The proxy runs, where it listens and why, and that nothing else holds the port; another container holding it is named. |
 | `tls` | `off` is a reminder that an https proxy has to be in front. |
 | `tunnel to the edge` | With a free subdomain on yrd.sh in Tunnel mode: connected or not. |
+| `Addresses for app networks` | How many subnets of `RUNNER_NETWORK_POOL` are in use; `!` above 80%, or when the pool is `docker`. |
 
 The exit code is non-zero when a line is `✗`. When the proxy cannot reach
 the runner, the doctor proposes a change (a new listen address and the
@@ -1083,6 +1085,32 @@ Then either turn on **Free subdomain on yrd.sh** in **Tunnel** mode (no open
 port and no certificate on the server), or keep a domain of your own with TLS
 mode **off** and let the other proxy serve https for `<domain>` and
 `*.<domain>` and pass requests on to that address.
+
+### Network addresses {#network-pool}
+
+Each project's apps get a Docker network of their own (`yard-net-<project>`),
+and each workspace's boxes one too (`yard-box-<workspace>`). The runner gives
+each a small subnet, a `/24`, from `10.213.0.0/16`: room for 256 networks.
+It skips any subnet another Docker network or one of the machine's routes
+already uses. A project's network is removed when its last app stops, and the
+runner removes its own networks that no app is on when it starts and
+regularly after that.
+
+Change the range when `10.213.0.0/16` is used on your network (a LAN or a
+VPN the machine does not route itself), or when you need more networks:
+
+```yaml
+environment:
+  RUNNER_NETWORK_POOL: 10.88.0.0/16   # the range networks are taken from
+  RUNNER_NETWORK_PREFIX: "25"         # the size of each, /20 to /28 (default 24)
+```
+
+`RUNNER_NETWORK_POOL=docker` leaves the choice to Docker, as runners did
+before: each network then takes one of Docker's default pools, about 31 per
+machine. When no address is left, an app's start fails with "The runner has
+no network addresses left for this project": stop the apps of finished
+projects, or widen the range. Networks that already exist keep their
+addresses.
 
 ### Behind Coolify or Traefik {#behind-coolify}
 

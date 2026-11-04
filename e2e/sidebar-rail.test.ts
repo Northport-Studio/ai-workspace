@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, setRole, sidebarView } from "./helpers.ts";
+import { journey, resourcesFolder, setRole, sidebarView } from "./helpers.ts";
 
 /**
  * The one sidebar: the switcher and search, New project, the Workspace, Projects and Resources panes (Resources' chip
@@ -42,22 +42,20 @@ describe("the sidebar", () => {
 	);
 
 	test(
-		"Projects and Resources are both shown; Resources' chips pick its one list, and the chip holds across a reload",
+		"Projects and Resources are both shown; Resources' folders unfold side by side, and their folds hold across a reload",
 		journey("sidebar-switch", () => [alex], async () => {
 			await sidebarView(alex, "projects");
 			const resources = await sidebarView(alex, "resources");
 			await sidebar(alex).locator("[data-place-list='work']").waitFor(T);
 			await resources.locator("[data-nav-kind-section='recent']").waitFor(T);
-			for (const kind of ["docs", "repos", "canvases"]) {
-				await resources.locator(`[data-place-list-chip='${kind}']`).click();
-				await resources.locator(`[data-nav-kind-section='${kind}']`).waitFor(T);
-				expect(await resources.locator("[data-nav-kind-section]").count()).toBe(1);
-			}
+			for (const kind of ["docs", "repos", "canvases"] as const) await resourcesFolder(alex, kind);
+			for (const kind of ["recent", "docs", "repos", "canvases"]) await resources.locator(`[data-nav-folder-rows='${kind}']`).waitFor(T);
 			await alex.reload({ waitUntil: "domcontentloaded" });
-			await sidebar(alex).locator("[data-place-list='library'] [data-nav-kind-section='canvases']").waitFor(T);
+			await sidebar(alex).locator("[data-place-list='library'] [data-nav-folder-rows='canvases']").waitFor(T);
 			await sidebar(alex).locator("[data-place-list='work']").waitFor(T);
-			await resources.locator("[data-place-list-chip='recent']").click();
-			await resources.locator("[data-nav-kind-section='recent']").waitFor(T);
+			// Folded again for the journeys after this one.
+			for (const kind of ["docs", "repos", "canvases"]) await resources.locator(`[data-nav-section-fold='${kind}']`).click();
+			await until("the folders are folded", () => resources.locator("[data-nav-folder-rows]").count(), (n) => n === 1);
 		}),
 	);
 

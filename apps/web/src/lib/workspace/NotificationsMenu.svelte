@@ -1,7 +1,5 @@
 <script lang="ts">
-	import { Icon, NotificationsPanel, Sheet } from "@yard/shared/ui";
-	import { portal } from "@yard/shared/ui/anchor.ts";
-	import { floating } from "@yard/shared/ui/controls/floating.ts";
+	import { Icon, NotificationsPanel, Popover, Sheet } from "@yard/shared/ui";
 	import { notificationsMenu } from "./notifications-menu.svelte.ts";
 
 	const menu = notificationsMenu();
@@ -46,14 +44,9 @@
 		{@render panel(true)}
 	</Sheet>
 {:else if menu.open}
-	<div
-		use:portal
-		use:floating={{ anchor, placement: menu.width >= 640 && anchor?.closest("[data-sidebar]") ? "top-start" : "bottom-end", gap: 8, onoutside: () => (menu.open = false), onescape: () => (menu.open = false) }}
-		role="dialog"
-		aria-label="Notifications"
-		tabindex="-1"
-		class="z-[70] flex max-h-[min(640px,calc(100dvh-72px))] w-[440px] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-panel border border-line bg-surface text-fg shadow-overlay"
-	>
-		{@render panel(false)}
-	</div>
+	<Popover {anchor} placement={menu.width >= 640 && anchor?.closest("[data-sidebar]") ? "top-start" : "bottom-end"} gap={8} width={440} padding={0} label="Notifications" onclose={() => (menu.open = false)}>
+		<div class="flex max-h-[min(640px,calc(100dvh-72px))] flex-col overflow-hidden">
+			{@render panel(false)}
+		</div>
+	</Popover>
 {/if}

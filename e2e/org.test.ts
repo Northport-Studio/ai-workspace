@@ -378,7 +378,7 @@ describe("organization", () => {
 			old = true;
 			await row.getByRole("button", { name: "Update", exact: true }).click();
 			await dialog.waitFor(T);
-			expect(await dialog.locator("[data-runner-update-body]").innerText()).toContain("This runner (v0.26.0) can't say what is running");
+			expect(await dialog.locator("[data-confirm-body]").innerText()).toContain("This runner (v0.26.0) can't say what is running");
 			expect(await dialog.locator("[data-runner-busy-list]").count()).toBe(0);
 			expect(await dialog.locator("button:has-text('Update when idle')").count()).toBe(0);
 			await keepShot(page, "runner-update-dialog-old");

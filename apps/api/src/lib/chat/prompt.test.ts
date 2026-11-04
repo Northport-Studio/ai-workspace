@@ -430,7 +430,7 @@ describe("prompts", () => {
 		const draft = buildPrompt({ ...base, repos, container, mode: "spec-draft", context: none, history: [], message: "Add bulk select." });
 		expect(draft).toContain("<instructions>\nAdd bulk select.\n</instructions>");
 		expect(draft).toContain("atlas/ — a worktree of northport/atlas on branch `ctr/bulk-select`");
-		expect(draft).toContain("design-system/ — northport/design-system, checked out for reading only");
+		expect(draft).toContain("design-system/ — northport/design-system, checked out for reading only at branch `main`. Do not change it.");
 		expect(draft).not.toContain("<message>");
 
 		const work = buildPrompt({ ...base, repos, container: { ...container, status: "ready", spec: "# Bulk select\n\n- [ ] Works" }, mode: "implement", context: none, history: [], message: "" });
@@ -551,14 +551,23 @@ describe("prompts", () => {
 		expect(work).toContain("![The bulk bar with three assets selected](.yard/screenshots/report-bulk-bar.png)");
 		expect(work).toContain("never embed a picture you did not look at");
 		// Work left for later goes in its own section, which the project page turns into buttons.
-		expect(work).toContain("## Follow-ups\n- **<a few words naming it>**");
+		expect(work).toContain("## Follow-ups\n- **<a few words naming it>**: what an agent should do next, where (paths, names)");
 		expect(work).toContain("under `## Follow-ups` only, never just mentioned in another section");
+		// Follow-ups are work an agent can pick up, never checks by hand or steps for a person.
+		expect(work).toContain("- Follow-ups: work an agent could do in this box, with the tools it has, that you left out of this project on purpose");
+		expect(work).toContain("written as an instruction to an agent");
+		expect(work).toContain("- Never a follow-up: a check by hand, as the person, or on a real or other device; tests or tools this box cannot run; anything for a person to do (review, merge, deploy, set a secret or a setting, connect a service, ask someone)");
+		expect(work).toContain("A check you could not run goes under `## Checks`");
+		expect(work).toContain("what a person has to decide or do goes under `## For the reviewer`");
+		expect(work).toContain("Leave `## Follow-ups` out when no work like that is left: never fill it to have something.");
+		expect(work).toContain("- What a person has to decide or do: a choice only they can make, a check by hand or on a device");
 		expect(work).toContain("When everything is done, write the report (`.yard/report.md`, above), then finish with a short summary");
 		// Without a spec too: the report is about the work, not the spec.
 		expect(buildPrompt({ ...base, repos, container: { ...container, spec: "" }, mode: "implement", context: none, history: [], message: "" })).toContain("# Report");
 		const followUp = buildPrompt({ ...base, repos, container: { ...container, status: "done" }, mode: "chat", context: none, history: [], message: "Also add Undo." });
 		expect(followUp).toContain("bring `.yard/report.md` up to date before you finish (write it when there is none)");
 		expect(followUp).toContain("# Report");
+		expect(followUp).toContain("- Never a follow-up: a check by hand, as the person, or on a real or other device");
 		// A draft has nothing to report, and neither has the workspace's own chat.
 		expect(buildPrompt({ ...base, repos, container: { ...container, status: "draft" }, mode: "chat", context: none, history: [], message: "x" })).not.toContain(".yard/report.md");
 		expect(buildPrompt({ ...base, repos, mode: "chat", context: none, history: [], message: "x" })).not.toContain(".yard/report.md");

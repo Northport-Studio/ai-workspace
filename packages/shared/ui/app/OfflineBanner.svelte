@@ -1,5 +1,5 @@
 <script lang="ts">
-	import Icon from "../Icon.svelte";
+	import Banner from "../controls/Banner.svelte";
 
 	interface Props {
 		runnerName: string;
@@ -16,14 +16,11 @@
 	let { runnerName, lastSynced, storage }: Props = $props();
 </script>
 
-<div role="status" class="flex flex-none items-center gap-[8px] border-b border-warn bg-warn-bg px-[14px] py-[7px] text-small text-warn-text">
-	<Icon name="alert" size={16} class="flex-none" />
-	<span class="min-w-0">
-		Runner <span class="font-mono text-small">{runnerName}</span> is offline, so this workspace is read-only.{#if lastSynced}&nbsp;Last synced {lastSynced}.{/if}
-		{#if storage === true}
-			Images and files come from that copy.
-		{:else if storage === false}
-			No storage is connected, so images and files cannot be shown, and the workspace cannot be moved, until the runner is back.
-		{/if}
-	</span>
-</div>
+<Banner tone="amber" strip>
+	Runner <span class="font-mono">{runnerName}</span> is offline, so this workspace is read-only.{#if lastSynced}&nbsp;Last synced {lastSynced}.{/if}
+	{#if storage === true}
+		Images and files come from that copy.
+	{:else if storage === false}
+		No storage is connected, so images and files cannot be shown, and the workspace cannot be moved, until the runner is back.
+	{/if}
+</Banner>

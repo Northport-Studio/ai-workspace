@@ -24,12 +24,12 @@ const ws = () => e2e.seeded.workspace!.id;
 const file = (path: string) => e2e.api<{ content: string }>("alex", `/v1/workspaces/${ws()}/fs/file?scope=workspace&path=${encodeURIComponent(path)}`);
 /** The file the doc "Main" is kept in (`docs/<id prefix>-main.md`), from the workspace's index of docs. */
 const mainFile = async () => (JSON.parse((await file(".yard/docs.json")).content) as { title: string; file: string }[]).find((d) => d.title === "Main")!.file;
-/** The workspace's docs in the sidebar (the archived ones are behind "Archived"). */
-const docRows = () => alex.locator("[data-sidebar='left'] [data-nav-doc][data-nav-kind='doc']:not([data-archived])");
+/** The workspace's docs in the sidebar's Docs folder (the archived ones are behind "Archived"; Recent lists some again). */
+const docRows = () => alex.locator("[data-sidebar='left'] [data-nav-folder-rows='docs'] [data-nav-doc][data-nav-kind='doc']:not([data-archived])");
 const titleOf = (el: Element) => el.querySelector("span.truncate, span[class*='truncate']")?.textContent?.trim() ?? "";
 const docTitles = () => docRows().evaluateAll((els) => els.map((el) => el.querySelector("span.truncate, span[class*='truncate']")?.textContent?.trim() ?? ""));
 /** A doc's row in the sidebar, by its title. */
-const navDoc = (title: string) => alex.locator("[data-sidebar='left'] [data-nav-doc][data-nav-kind='doc']").filter({ hasText: title }).first();
+const navDoc = (title: string) => alex.locator("[data-sidebar='left'] [data-nav-folder-rows='docs'] [data-nav-doc][data-nav-kind='doc']").filter({ hasText: title }).first();
 /** Opens a doc from its row in the sidebar. */
 const openNavDoc = (title: string) => navDoc(title).locator("a").first().click();
 /** Writes a file into the workspace home through the API. */
@@ -311,7 +311,7 @@ describe("docs", () => {
 			expect(await dialog.locator("[data-file-dialog-fact='open-now']").innerText()).toContain("Doc “Main”");
 			await dialog.locator("[data-file-use='doc'] button").click();
 			await until("placed once more", () => placed("dropped-from-computer.md").count(), (n) => n === dropped + 1);
-			await dialog.locator("[data-file-dialog-close] button").click();
+			await dialog.locator("[data-window-close] button").click();
 			await dialog.waitFor({ state: "detached", ...T });
 		}),
 	);
@@ -407,7 +407,7 @@ describe("docs", () => {
 			expect(await alex.locator("[data-doc-page]").count()).toBe(1);
 			// "Use it:" offers the open doc.
 			await dialog.locator("[data-file-use='doc']").waitFor(T);
-			await dialog.locator("[data-file-dialog-close] button").click();
+			await dialog.locator("[data-window-close] button").click();
 			await dialog.waitFor({ state: "detached", ...T });
 			expect(await alex.locator("[data-picked-count]").count()).toBe(0);
 			// The doc row's ⋯ menu ticks it by hand: the whole doc is picked, and it is in the composer's context.

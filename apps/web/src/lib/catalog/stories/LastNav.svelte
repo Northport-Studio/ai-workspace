@@ -9,13 +9,13 @@
 		panesFolded = startFolded === "none" ? [] : [startFolded];
 	});
 	let sizes = $state<Partial<Record<NavPane["id"], number>>>({});
-	let chip = $state("recent");
 	let quietOpen = $state(false);
 	let current = $state("c2");
 	let navNote = $state("nothing yet");
 	/** The width the list was dragged to. */
 	let navWidth = $state(272);
-	let folded = $state<Record<string, boolean>>({});
+	/** Folded sections: Resources' kind folders start folded, Docs is open to show a folder's rows. */
+	let folded = $state<Record<string, boolean>>({ prototypes: true, canvases: true, repos: true });
 
 	/** Picked with ⌘/Ctrl-click for a bulk action: the open project and one more, each with its check. */
 	const picked = $derived(selected ? new Set([current, "c4"]) : new Set<string>());
@@ -31,7 +31,7 @@
 	]);
 	const resourceRows = $derived<Record<string, NavDoc[]>>({
 		recent: [row("d1", "Pricing notes", "file-text"), row("p1", "Goals, re-imagined", "square-dashed", { kind: "prototype", dot: "warn" }), row("r1", "atlas", "repo", { kind: "repo", mono: true, branch: "main" }), row("v1", "Launch", "grid", { kind: "canvas" })],
-		docs: [row("d1", "Pricing notes", "file-text"), row("d2", "Onboarding checklist", "file-text", { chats: 2 }), row("d3", "Runner hosting FAQ", "file-text")],
+		docs: [row("d1", "Pricing notes", "file-text"), row("d2", "Onboarding checklist", "file-text", { chats: 2 }), row("d3", "Runner hosting FAQ", "file-text"), ...["Release notes 2.4", "Support macros", "Hiring plan", "Brand voice", "Q3 retro", "API changelog"].map((title, at) => row(`d${at + 4}`, title, "file-text"))],
 		prototypes: [row("p1", "Goals, re-imagined", "square-dashed", { kind: "prototype", dot: "warn" }), row("p2", "One top bar everywhere", "square-dashed", { kind: "prototype", mark: { icon: "layers", label: "In a project" } })],
 		canvases: [row("v1", "Launch", "grid", { kind: "canvas" })],
 		repos: [row("r1", "atlas", "repo", { kind: "repo", mono: true, branch: "main" }), row("r2", "atlas-docs", "repo", { kind: "repo", mono: true, branch: "release/2.4" })],
@@ -54,10 +54,13 @@
 			folded: panesFolded.includes("resources"),
 			size: sizes.resources,
 			actions: resourcesActions,
-			chips: [{ id: "recent", label: "Recent" }, { id: "docs", label: "Docs", count: 3 }, { id: "prototypes", label: "Prototypes", count: 2 }, { id: "canvases", label: "Sheets", count: 1 }, { id: "repos", label: "Repos", count: 2 }].map((one) => ({ ...one, active: one.id === chip })),
-			onchip: (id) => (chip = id),
-			sections: [section(chip as NavKindSection["id"], "Resources", resourceRows[chip] ?? [], { headless: true })],
-			...(chip === "repos" ? { links: [{ id: "connect", label: "Connect a repository", icon: "plus" as const, onselect: () => (navNote = "connect") }] } : {}),
+			sections: [
+				section("recent", "Recent", resourceRows.recent!, { folder: true, icon: "history", total: 0 }),
+				section("docs", "Docs", resourceRows.docs!, { folder: true, limit: 8, onadd: () => (navNote = "new doc"), addLabel: "New doc" }),
+				section("prototypes", "Prototypes", resourceRows.prototypes!, { folder: true, limit: 8, more: { label: "All prototypes", href: "#prototypes" } }),
+				section("canvases", "Sheets", resourceRows.canvases!, { folder: true, limit: 8, onadd: () => (navNote = "new sheet"), addLabel: "New sheet" }),
+				section("repos", "Repos", resourceRows.repos!, { folder: true, limit: 8, onadd: () => (navNote = "connect"), addLabel: "Connect a repository" }),
+			],
 			outline: true,
 		},
 	]);

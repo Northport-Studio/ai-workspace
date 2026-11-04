@@ -39,6 +39,7 @@ Still open from the rebuild:
 - `SheetTabs` and `CanvasTabs`: a tab of the old canvas strip is renamed in place and has a menu; they go with `?canvas=1`, not worth a `Tabs` setting first.
 - `ComposerChips`: the composer's context row (group popover, "+", drop hint); each chip in it is a `ResourceChip`.
 - `githubPillHtml`: chat replies are HTML strings, which cannot mount `ResourceChip`.
+- `mentionChipHtml` and `MentionChip`: a mention inside a chat message, the same markup from a string (replies) and from a component (a person's message); `ResourceChip` is a block-level chip with drag and remove, too heavy inside a line of text.
 
 ### Built, with a manual check still open
 
@@ -46,7 +47,7 @@ Each has its check, with the command to run, under "Needs a manual check"
 below (the number in brackets is how those checks refer to it).
 
 - **Resources, what Phase 2 leaves open.** A repository file tab reads only; editing stays in a project's Files tab. Rows outside the sidebar drag through `resourceDrag` and `DragHandle` on their own markup, not yet through `ResourceRow`.
-- **One sidebar, what it leaves open.** Pinned cards reorder by a drop of the card, with no keyboard way to move one; "Open all" on a group of references opens each in turn, so only the last stays on screen; the e2e stack's stand-in GitHub has no pull requests or issues, so dragging those rows is covered only through branches and pushes.
+- **One sidebar, what it leaves open.** Pinned cards reorder by a drop of the card, with no keyboard way to move one; "Open all" on a group of references opens each in turn, so only the last stays on screen; the e2e stack's stand-in GitHub has no pull requests or issues, so dragging those rows is covered only through branches and pushes. Resources' folders: "Show all" in a long folder lasts until the page reloads, the folders have no arrow-key tree navigation (Tab and Enter only), and a row cannot be dragged from one folder into another (there are no sub-folders yet).
 - **Box driver abstraction, Docker driver and the box image** (29)
 - **Object storage: presigning, org bucket config, uploads and runner sync** (33)
 - **Package the runner for servers and desktops** (34)
@@ -245,7 +246,7 @@ The sidebar of places, Home with the work composer, the context picker, investig
 - The work composer, "Build prototype": the prototype block is made by the browser on the open tab (the first tab of the first board from Home), so only context blocks of that tab are joined to it; blocks picked from other tabs, files attached to the request and the model chosen in the composer do not reach it. Making it through the API, as an investigation's "Build prototype" does (`POST /v1/investigations/{id}/continue`), would carry them.
 - The work composer asks for text: there is no "work from the context only" as the Write spec dialog has.
 - Item menus: a right-click opens the ⋯ menu of sidebar rows, overview cards, projects, apps, stats and feedback entries (`contextMenuAt` in `packages/shared/ui/controls/context-menu.ts`). Still open: a prototype and an investigation cannot be archived, only deleted or left as they are, while a doc can; the page-level ⋯ menus (a monitor's, a goal's, a project's) and the file tree still open beside their button or row, not at the pointer.
-- `CreateSpecDialog` is kept for a project from a pull request or branch, the agent's spec card in a chat, and "Write spec" on a spec block (its confirmation); it writes in the work composer now. Each could go straight to the spec page once the work composer can carry a pull request, a branch and a spec block.
+- `CreateSpecDialog` is gone: a project from a pull request or branch, the agent's spec card in a chat and "Write spec" on a spec block all fill the work composer, which carries the pull request, the branch and the spec block (`WorkDraft.origin`).
 - Comments on a canvas block or a spec live in the database, not in the block's metadata file, so an agent given the block does not read its threads or what they attach (a prototype's screen comments it does). Write the open threads, with their attachments, into the block's context as a file Yard generates, as it does for a stat.
 
 ### Prototypes, the rest
@@ -415,9 +416,18 @@ and workspace logos and read-only repositories were done in that round.
 - **A homepage header that stays** — `MarketingNav` is `sticky`; find what
   stops it staying at the top of the homepage (a scrolling parent) and fix
   it.
-- **Context in sent messages** — instead of "context: a.png, owner/repo"
-  above the message: the media as a horizontal strip, and a context chip
-  with a hover card listing everything that was sent.
+- **Context in sent messages, the rest** — mentions are chips now (`@file`
+  and `@Name` in the text, `[[block:…]]` and the other references in
+  replies), what a message was sent with is a chip row grouped by kind, and
+  a chip shows a card on hover (`MentionChip`, `MessageMentions`,
+  `MentionPeek`, `apps/web/src/lib/chat/mention-peek.svelte.ts`). Still
+  open: pictures sent with a message as a horizontal strip of thumbnails;
+  the blocks of a project's own canvas are not held by the chat panel, so
+  their card has no preview and a deleted one is not marked missing (only
+  the workspace canvas's are); the chat composer does not offer `@Name`
+  (only the comment field does), so a person pill appears only when the
+  name is typed; replies in a subagent's thread draw references as their
+  label.
 - **One health status in the canvas footer** — replaces "API … ms ·
   runner … ms": one indicator whose card has tabs (runner, latencies,
   more). Same as "One health indicator…" (126).
