@@ -144,6 +144,22 @@ describe("criteria with areas, priorities and tags", () => {
 			await keepShot(alex, "criteria-plan-must");
 			await plan().locator("[data-plan-clear]").click();
 
+			// On a phone the strip's buttons are full width and tall enough to tap, and nothing is wider than the screen.
+			await alex.setViewportSize({ width: 390, height: 844 });
+			await gotoProject(e2e, alex, made.slug, "?tab=plan&criteria=must-open");
+			const phoneStrip = plan().locator("[data-plan-holding]");
+			await phoneStrip.getByRole("button", { name: "Accept as is" }).waitFor({ timeout: 15_000 });
+			const actions = await phoneStrip.locator("[data-plan-holding-actions]").boundingBox();
+			for (const name of ["Continue working", "Accept as is"]) {
+				const box = (await phoneStrip.getByRole("button", { name }).boundingBox())!;
+				expect(box.height).toBeGreaterThanOrEqual(44);
+				expect(Math.abs(box.width - actions!.width)).toBeLessThan(2);
+			}
+			expect(await alex.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+			await phoneStrip.scrollIntoViewIfNeeded();
+			await keepShot(alex, "criteria-holding-phone");
+			await alex.setViewportSize({ width: 1440, height: 900 });
+
 			// Accept as is, from the page "Review criteria" leads to: the strip goes and the bar no longer waits on the criteria.
 			await gotoProject(e2e, alex, made.slug, "?tab=plan&criteria=must-open");
 			await plan().locator("[data-plan-holding]").getByRole("button", { name: "Accept as is" }).click();

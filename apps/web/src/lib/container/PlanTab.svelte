@@ -199,7 +199,7 @@
 								<span><b class="font-semibold">{holdingWords(holding, statusCriteria(container))} {holding === 1 ? "holds" : "hold"} up the merge.</b> Continue working to let the agent take {holding === 1 ? "it" : "them"} on, or accept the project as it is.</span>
 							</p>
 							{#if canEdit && oncontinue && onaccept}
-								<div class={["flex gap-2 pl-6", phone ? "flex-col pl-0" : "flex-wrap"]} data-plan-holding-actions>
+								<div class={["flex gap-2", phone ? "flex-col" : "flex-wrap pl-6"]} data-plan-holding-actions>
 									<Button variant="secondary" size={phone ? "lg" : "sm"} class={phone ? "w-full" : ""} loading={continuing} disabled={acting} onclick={() => oncontinue()}>Continue working</Button>
 									<Button variant="secondary" size={phone ? "lg" : "sm"} class={phone ? "w-full" : ""} loading={accepting} disabled={acting} onclick={() => onaccept()}>Accept as is</Button>
 								</div>
