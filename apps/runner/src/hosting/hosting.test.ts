@@ -19,6 +19,7 @@ import { appAlias } from "./apps.ts";
 import { DbBrowser, checkReadQuery, parseCsv, parseMysqlXml, redisRows } from "./db.ts";
 import { type Docker, dockerAvailable, parsePublishedPorts, parseSs, portHolder, portOwner } from "./docker.ts";
 import { FakeDocker } from "../testing/fake-docker.ts";
+import { DEFAULT_NETWORK_POOL, setNetworkPool } from "../docker-networks.ts";
 import { appIsolationArgs } from "./apps.ts";
 import { Hosting, type HostingOptions } from "./index.ts";
 import { ForwardAuth } from "./auth.ts";
@@ -1229,5 +1230,73 @@ describe("app container isolation", () => {
 		const args = appIsolationArgs({ kind: "service", ports: [{ port: 80 } as never] }, { memory: "512m", cpus: "0.5", pids: 256 });
 		expect(args).toEqual(["--cap-drop", "ALL", "--cap-add", "NET_BIND_SERVICE", "--pids-limit", "256", "--memory", "512m", "--memory-swap", "512m", "--cpus", "0.5"]);
 		expect(appIsolationArgs({ kind: "static", ports: [{ port: 8080 } as never] })).not.toContain("--cap-add");
+	});
+});
+
+describe("Docker's address pools are full", () => {
+	let api: FakeApi;
+	let docker: FakeDocker;
+	let hosting: Hosting;
+	let call: ReturnType<typeof rpc>;
+
+	beforeAll(async () => {
+		api = fakeApi();
+		docker = new FakeDocker();
+		docker.trackNetworks = true;
+		({ hosting, call } = hostingWith(docker, api, undefined, { networkPruneMs: 50 }));
+		expect((await call("hosting.configure", settings())).result).toMatchObject({ enabled: true, proxy: "up" });
+		docker.poolFull = true;
+	});
+	afterAll(() => {
+		setNetworkPool(DEFAULT_NETWORK_POOL);
+		hosting.stop();
+	});
+	const state = (id: string) => api.events.filter((e) => e.name === "app.status" && e.payload.instanceId === id).at(-1)?.payload;
+
+	test("an app starts on a /24 of the runner's pool", async () => {
+		expect((await call("app.start", request({ instanceId: "hin_full1", network: "yard-net-ctr-full1" }))).ok).toBe(true);
+		await until(() => state("hin_full1")?.state === "running", 5000, "running");
+		const create = docker.calls.filter((c) => c[0] === "network" && c[1] === "create" && c.at(-1) === "yard-net-ctr-full1");
+		expect(create.at(-1)).toEqual(expect.arrayContaining(["--subnet", "10.213.0.0/24", "--label", "yard.hosting=1"]));
+		expect(docker.nets.get("yard-net-ctr-full1")?.subnet).toBe("10.213.0.0/24");
+	});
+
+	test("a stopped app's network is pruned once nothing is on it, and made again when it starts", async () => {
+		// A stopped container still holds its network.
+		await call("app.stop", { instanceId: "hin_full1" });
+		await Bun.sleep(200);
+		expect(docker.nets.has("yard-net-ctr-full1")).toBe(true);
+		// Reset removes the container: the next prune removes the network, after the proxy leaves it.
+		await call("app.reset", { instanceId: "hin_full1", volumes: [], keepData: false });
+		await until(() => !docker.nets.has("yard-net-ctr-full1"), 5000, "the network to be pruned");
+		expect(docker.calls.some((c) => c[0] === "network" && c[1] === "disconnect" && c.includes("yard-net-ctr-full1") && c.some((a) => a.startsWith("yard-proxy-")))).toBe(true);
+		// The proxy's own network is never pruned.
+		expect([...docker.nets.keys()].some((n) => n.startsWith("yard-proxy-"))).toBe(true);
+
+		const joins = () => docker.calls.filter((c) => c[0] === "network" && c[1] === "connect" && c[2] === "yard-net-ctr-full1").length;
+		const before = joins();
+		expect((await call("app.start", request({ instanceId: "hin_full1", network: "yard-net-ctr-full1" }))).ok).toBe(true);
+		await until(() => state("hin_full1")?.state === "running", 5000, "running again");
+		expect(docker.nets.has("yard-net-ctr-full1")).toBe(true);
+		// The proxy joined it again, so its routes reach the app.
+		expect(joins()).toBeGreaterThan(before);
+	});
+
+	test("a network the runner did not make is never pruned", async () => {
+		docker.nets.set("yard-net-someone-else", { subnet: "10.99.0.0/24", labels: { "yard.hosting": "1", "yard.runner": "another" } });
+		docker.nets.set("bridge", { subnet: "172.17.0.0/16", labels: {} });
+		await Bun.sleep(200);
+		expect(docker.nets.has("yard-net-someone-else")).toBe(true);
+		expect(docker.nets.has("bridge")).toBe(true);
+	});
+
+	test("with the pool off, the app's error names the code and the fix", async () => {
+		setNetworkPool(null);
+		expect((await call("app.start", request({ instanceId: "hin_full2", network: "yard-net-ctr-full2" }))).ok).toBe(true);
+		await until(() => state("hin_full2")?.state === "error", 5000, "an error");
+		const error = String(state("hin_full2")?.error);
+		expect(error).toStartWith("docker_network_pool_exhausted: Docker has no free address range for the network yard-net-ctr-full2");
+		expect(error).toContain("RUNNER_NETWORK_POOL");
+		expect(error).toContain("default-address-pools");
 	});
 });
