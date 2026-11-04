@@ -3,7 +3,7 @@ import { accessSync, chmodSync, closeSync, constants, existsSync, openSync, read
 import { homedir, hostname, userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { materializeBoxContext } from "./box/context.ts";
-import { compiled } from "./compiled.ts";
+import { checkoutRoot, compiled } from "./compiled.ts";
 import { actionBlock, defaultWindowsHomeRoot, homeRootProblem, missingToolsBlock, windowsDirectWarning } from "./windows/setup.ts";
 import { ensureWindowsTools } from "./windows/resolve.ts";
 import { writeToolLaunchers } from "./windows/launchers.ts";
@@ -59,7 +59,7 @@ import {
 	uninstallService,
 	userBusEnv,
 } from "./service.ts";
-import { type AvailableUpdate, checkForUpdate, installUpdate, pathNotice, shadowingYard, shadowWarning, updateNotice } from "./update.ts";
+import { type AvailableUpdate, checkForUpdate, checkoutUpdateCommands, checkoutUpdateLine, installUpdate, pathNotice, shadowingYard, shadowWarning, updateNotice } from "./update.ts";
 import { RUNNER_VERSION } from "./version.ts";
 
 const USAGE = `yard ${RUNNER_VERSION}
@@ -922,7 +922,7 @@ async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: str
 		};
 		// Asked for by an admin in the app.
 		runner.selfUpdate = async (force = false) => {
-			if (!compiled) throw new RpcError("update_unavailable", "This runner runs from a checkout. Update the checkout: git pull && bun install.");
+			if (!compiled) throw new RpcError("update_unavailable", `This runner runs from a checkout. Update it on its machine: ${checkoutUpdateLine(checkoutRoot ?? ".")}, then restart the runner (or run: yard update --pull).`);
 			if (installing || state.outcome === "updated") throw new RpcError("update_in_progress", "An update is already being installed.");
 			// Asked to anyway (the person saw what stops): the turns are carried on by the API once the runner is back.
 			if (!force && runner.boxes.anyBusy()) throw new RpcError("runner_busy", "A command or an agent turn is running on this runner. Try again when it is idle.");
@@ -956,7 +956,7 @@ async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: str
 				if (!update) return;
 				if (noticed !== update.latest) {
 					noticed = update.latest;
-					log.warn("update_available", { current: update.current, latest: update.latest, kind: update.kind, run: "yard update" });
+					log.warn("update_available", { current: update.current, latest: update.latest, kind: update.kind, run: compiled ? "yard update" : `${checkoutUpdateLine(checkoutRoot ?? ".")} (or: yard update --pull), then restart the runner` });
 				}
 				// Only between jobs: a terminal or an agent turn is never cut off for an update.
 				if (!config.autoUpdate || !compiled || installing || state.outcome === "updated" || runner.boxes.anyBusy()) return;
@@ -1020,13 +1020,10 @@ async function update(config: RunnerConfig): Promise<number> {
 	const same = available.latest === available.current;
 	if (has("check")) {
 		// `--check --force` only reports: nothing is downloaded.
-		say(same ? `yard ${RUNNER_VERSION} is up to date (yard update --force installs it again)` : updateNotice(available));
+		say(same ? `yard ${RUNNER_VERSION} is up to date (yard update --force installs it again)` : updateNotice(available, checkoutRoot));
 		return 0;
 	}
-	if (!compiled) {
-		say(`${same ? `${available.latest} cannot be reinstalled` : `${available.latest} is available`}, but this runner runs from a checkout: update the checkout instead (git pull && bun install).`);
-		return 1;
-	}
+	if (!compiled) return updateCheckout(available, same);
 	say(same ? `reinstalling ${available.latest}…` : `updating ${available.current} → ${available.latest}…`);
 	try {
 		await installUpdate(available, process.execPath, hostExec);
@@ -1041,6 +1038,50 @@ async function update(config: RunnerConfig): Promise<number> {
 	for (const r of restarted) say(r.restarted ? `service ${serviceName(r.instance, t)} restarted (${r.instance.dataDir}) ✓` : `could not restart ${serviceName(r.instance, t)} (${r.instance.dataDir}): yard runner service status${dataDirFlag(r.instance.dataDir)}`);
 	if (!restarted.length) say("restart the runner to use it (stop the running one, then: yard runner start)");
 	sayPathNotice();
+	return 0;
+}
+
+/**
+ * `yard update` on a checkout: it runs as `bun`, so there is no executable to swap. Without `--pull` it prints the
+ * commands that update it, with the checkout's folder; with `--pull` it runs them (a clean tree, a fast-forward only)
+ * and restarts the services as `yard update` does for a build.
+ */
+async function updateCheckout(available: AvailableUpdate, same: boolean): Promise<number> {
+	const root = checkoutRoot ?? process.cwd();
+	const commands = checkoutUpdateCommands(root);
+	if (!has("pull")) {
+		say(`${same ? `${available.latest} cannot be reinstalled` : `${available.latest} is available`}, but this runner runs from a checkout (${root}), so yard update cannot swap it.`);
+		say("Update the checkout with:");
+		for (const line of commands) say(`  ${line}`);
+		say("then restart the runner. Or run: yard update --pull (does the same and restarts the runner's service)");
+		return 1;
+	}
+	const git = (args: string[]) => hostExec(["git", "-C", root, ...args], { timeoutMs: 5 * 60_000 });
+	const status = await git(["status", "--porcelain", "--untracked-files=no"]);
+	if (status.code !== 0) {
+		fail(`could not read the checkout at ${root}: ${status.stderr.trim() || "git status failed"}`);
+		return 1;
+	}
+	if (status.stdout.trim()) {
+		fail(`the checkout at ${root} has changes; commit or stash them first, nothing was pulled:\n${status.stdout.trimEnd()}`);
+		return 1;
+	}
+	say(`pulling ${root}…`);
+	const pull = await git(["pull", "--ff-only"]);
+	if (pull.code !== 0) {
+		fail(`git pull --ff-only failed (is the branch ahead of or diverged from its upstream?): ${pull.stderr.trim()}`);
+		return 1;
+	}
+	say("bun install…");
+	const install = await hostExec([process.execPath, "install"], { cwd: root, timeoutMs: 10 * 60_000 });
+	if (install.code !== 0) {
+		fail(`bun install failed: ${install.stderr.trim()}`);
+		return 1;
+	}
+	const t = currentTarget();
+	const restarted = await restartAllServices(hostExec, t);
+	for (const r of restarted) say(r.restarted ? `service ${serviceName(r.instance, t)} restarted (${r.instance.dataDir}) ✓` : `could not restart ${serviceName(r.instance, t)} (${r.instance.dataDir}): yard runner service status${dataDirFlag(r.instance.dataDir)}`);
+	if (!restarted.length) say("updated; restart the runner to use it (stop the running one, then start it again)");
 	return 0;
 }
 
@@ -1775,7 +1816,7 @@ async function up(): Promise<number> {
 	if (!(await setup(config, has("rebuild")))) return 1;
 	config = loadConfig();
 	const available = await checkForUpdate(config.apiUrl!, { timeoutMs: 4_000 }).catch(() => null);
-	if (available) say(updateNotice(available));
+	if (available) say(updateNotice(available, checkoutRoot));
 
 	// 6, 7. Service, and online
 	if (asService) return service(config, { guided: true });
@@ -2103,7 +2144,7 @@ async function main(): Promise<number> {
 					2,
 				),
 			);
-			if (available) say(updateNotice(available));
+			if (available) say(updateNotice(available, checkoutRoot));
 			return 0;
 		}
 		case "adopt-data-dir": {

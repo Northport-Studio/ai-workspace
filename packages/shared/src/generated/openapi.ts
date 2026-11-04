@@ -62788,6 +62788,15 @@ export interface components {
                     };
                 };
                 composeFile?: number | null;
+                /** @enum {string} */
+                install?: "build" | "checkout";
+                checkoutRoot?: string | null;
+                tools?: {
+                    git: string | null;
+                    gitLfs: string | null;
+                    agents: string[];
+                    terminals: boolean;
+                };
             } | null;
             version: string | null;
             lastSeenAt: string | null;
@@ -68981,6 +68990,15 @@ export interface components {
                     };
                 };
                 composeFile?: number | null;
+                /** @enum {string} */
+                install?: "build" | "checkout";
+                checkoutRoot?: string | null;
+                tools?: {
+                    git: string | null;
+                    gitLfs: string | null;
+                    agents: string[];
+                    terminals: boolean;
+                };
             } | null;
             version: string | null;
             lastSeenAt: string | null;

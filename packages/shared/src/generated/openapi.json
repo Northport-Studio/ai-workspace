@@ -2653,6 +2653,56 @@
 									"null"
 								],
 								"minimum": 0
+							},
+							"install": {
+								"type": "string",
+								"enum": [
+									"build",
+									"checkout"
+								]
+							},
+							"checkoutRoot": {
+								"type": [
+									"string",
+									"null"
+								],
+								"maxLength": 1000
+							},
+							"tools": {
+								"type": "object",
+								"properties": {
+									"git": {
+										"type": [
+											"string",
+											"null"
+										],
+										"maxLength": 200
+									},
+									"gitLfs": {
+										"type": [
+											"string",
+											"null"
+										],
+										"maxLength": 200
+									},
+									"agents": {
+										"type": "array",
+										"items": {
+											"type": "string",
+											"maxLength": 40
+										},
+										"maxItems": 10
+									},
+									"terminals": {
+										"type": "boolean"
+									}
+								},
+								"required": [
+									"git",
+									"gitLfs",
+									"agents",
+									"terminals"
+								]
 							}
 						},
 						"required": [
@@ -30248,6 +30298,56 @@
 									"null"
 								],
 								"minimum": 0
+							},
+							"install": {
+								"type": "string",
+								"enum": [
+									"build",
+									"checkout"
+								]
+							},
+							"checkoutRoot": {
+								"type": [
+									"string",
+									"null"
+								],
+								"maxLength": 1000
+							},
+							"tools": {
+								"type": "object",
+								"properties": {
+									"git": {
+										"type": [
+											"string",
+											"null"
+										],
+										"maxLength": 200
+									},
+									"gitLfs": {
+										"type": [
+											"string",
+											"null"
+										],
+										"maxLength": 200
+									},
+									"agents": {
+										"type": "array",
+										"items": {
+											"type": "string",
+											"maxLength": 40
+										},
+										"maxItems": 10
+									},
+									"terminals": {
+										"type": "boolean"
+									}
+								},
+								"required": [
+									"git",
+									"gitLfs",
+									"agents",
+									"terminals"
+								]
 							}
 						},
 						"required": [

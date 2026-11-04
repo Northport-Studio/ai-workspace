@@ -255,6 +255,7 @@ export class RunnersState {
 				return "confirm";
 			}
 			this.error = err instanceof ApiRequestError && err.code === "runner_update_unsupported" ? "This runner predates updates from the app. Run yard update on its machine once." : errorText(err);
+			// runner_update_manual's message carries the command to run on the machine; the dialog shows it with Copy too.
 			return null;
 		}
 	}

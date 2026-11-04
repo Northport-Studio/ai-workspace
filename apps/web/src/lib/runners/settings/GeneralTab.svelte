@@ -17,6 +17,9 @@
 		/** "Update now" is offered (an online runner behind the newest build). */
 		canUpdate?: boolean;
 		updateBusy?: boolean;
+		/** It cannot update itself (a Windows build before 0.50.2, a checkout): what to run on its machine instead. */
+		manualUpdate?: { text: string; command: string } | null;
+		oncopy?: (text: string) => void;
 		onupdate?: () => void;
 		/** "Cancel update", while an update waits for the runner to be idle. */
 		oncancelupdate?: () => void;
@@ -27,7 +30,7 @@
 		onqueue?: () => void;
 	}
 
-	let { runner, queue, canManage, updateNotice = null, canUpdate = false, updateBusy = false, onupdate, oncancelupdate, accessBusy = false, onotherscanedit, onremove, onqueue }: Props = $props();
+	let { runner, queue, canManage, updateNotice = null, canUpdate = false, updateBusy = false, manualUpdate = null, oncopy, onupdate, oncancelupdate, accessBusy = false, onotherscanedit, onremove, onqueue }: Props = $props();
 
 	const host = $derived(queue?.host ?? null);
 	const limit = $derived(runner.agentConcurrency ?? DEFAULT_AGENT_CONCURRENCY);
@@ -94,6 +97,15 @@
 				<span data-runner-update><Button variant="primary" size="sm" loading={updateBusy} onclick={onupdate}>Update now</Button></span>
 			{/if}
 		</SettingRow>
+		{#if manualUpdate}
+			<div class="flex min-w-0 flex-col gap-[8px] rounded-panel border border-line bg-surface px-4 py-3" data-runner-manual-update>
+				<p class="m-0 text-small text-fg-muted">{manualUpdate.text}</p>
+				<div class="flex min-w-0 items-center gap-[8px]">
+					<code class="min-w-0 flex-1 overflow-x-auto whitespace-pre rounded-control bg-surface-hover px-[10px] py-[6px] font-mono text-small text-fg">{manualUpdate.command}</code>
+					{#if oncopy}<Button variant="secondary" size="sm" onclick={() => oncopy(manualUpdate.command)}>Copy</Button>{/if}
+				</div>
+			</div>
+		{/if}
 	</SettingsSection>
 
 	<SettingsSection title="Remove runner">
