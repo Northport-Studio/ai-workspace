@@ -25,6 +25,15 @@ export const workspace = pgTable(
 		defaultAgent: text("default_agent"),
 		defaultModel: text("default_model"),
 		defaultEffort: text("default_effort"),
+		/** At the end of a rule's list, with everyone out of usage: `ask` holds the message until a person chooses, `wait` starts it by itself at the reset. */
+		crewNoOneLeft: text("crew_no_one_left", { enum: ["ask", "wait"] }).notNull().default("ask"),
+		agentsMayMessage: boolean("agents_may_message").notNull().default(true),
+		/** How many agent-to-agent messages a chat runs after a person's last message. */
+		agentTurnLimit: integer("agent_turn_limit").notNull().default(4),
+		/** Children at once per turn. */
+		delegateMaxChildren: integer("delegate_max_children").notNull().default(5),
+		/** 1: a child cannot delegate. */
+		delegateMaxDepth: integer("delegate_max_depth").notNull().default(1),
 		useGpu: boolean("use_gpu").notNull().default(false),
 		/** "Docker inside containers": the boxes reach a Docker sidecar of this workspace's own (Sysbox, on runners that have it). */
 		useDocker: boolean("use_docker").notNull().default(false),
@@ -79,6 +88,8 @@ export const workspace = pgTable(
 		archivedAt: ts("archived_at"),
 		/** When its canvas context pins were moved into the sidebar Pinned lists of its people (`lib/pins-migration.ts`); null: not yet. */
 		canvasPinsMovedAt: ts("canvas_pins_moved_at"),
+		/** When pins naming its merged board tabs were pointed at its own document (`repairPins` in `lib/docs-merge.ts`); null: not yet. */
+		pinsRepointedAt: ts("pins_repointed_at"),
 		/** "Hide this guide" on the Quick start page; null shows it until every step is done. */
 		quickStartHiddenAt: ts("quick_start_hidden_at"),
 		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
@@ -116,15 +127,12 @@ export const canvasSheet = pgTable(
 			.notNull()
 			.references(() => workspace.id, { onDelete: "cascade" }),
 		name: text("name").notNull(),
-		/** `restricted`: only workspace owners and the people in `canvas_sheet_member` may open it. */
-		access: text("access", { enum: ["workspace", "restricted"] }).notNull().default("workspace"),
 		/** Order in the workspace's lists. */
 		position: integer("position").notNull().default(0),
 		/**
 		 * `canvas`: a free-form canvas, given whole as context; it has none of the fields below. `tab`: a document of docs
-		 * kept apart from the workspace's own, because it is restricted (docs cannot be restricted inside the workspace's
-		 * document), or because it is a board's from before boards went and is still to be merged into the workspace's
-		 * (`lib/docs-merge.ts`). `investigation`: a tab an agent posts what it found onto, answering `question` in the chat `chatId` (a chat bound
+		 * kept apart from the workspace's own, because it was a board's (or restricted, before restrictions went), still to be merged into the
+		 * workspace's (`lib/docs-merge.ts`). `investigation`: a tab an agent posts what it found onto, answering `question` in the chat `chatId` (a chat bound
 		 * to this tab: `chat.sheet_id` with no `block_id`). `state` follows that chat's turns: `running` while one works,
 		 * `finished` when it ended with blocks on the tab, `failed` (with `error`) when it did not. `blocksPosted`: the
 		 * blocks on the tab when its last turn ended.
@@ -152,18 +160,3 @@ export const canvasSheet = pgTable(
 	(t) => [index("canvas_sheet_workspace_idx").on(t.workspaceId, t.position)],
 );
 
-/** Who may open a restricted sheet (a canvas, or the tab holding docs), and whether they may change it. */
-export const canvasSheetMember = pgTable(
-	"canvas_sheet_member",
-	{
-		sheetId: text("sheet_id")
-			.notNull()
-			.references(() => canvasSheet.id, { onDelete: "cascade" }),
-		userId: text("user_id")
-			.notNull()
-			.references(() => user.id, { onDelete: "cascade" }),
-		role: text("role", { enum: ["editor", "viewer"] }).notNull(),
-		createdAt: createdAt(),
-	},
-	(t) => [primaryKey({ columns: [t.sheetId, t.userId] })],
-);

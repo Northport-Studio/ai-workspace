@@ -10,10 +10,10 @@
  * verified one every 24 hours, and after 3 failures in a row it goes back to
  * `pending` with a 7-day grace period, during which its routes stay.
  */
-import { RequestError } from "@yard/shared";
+import { RequestError, APP_HOME_HREF, orgRunnersHref } from "@yard/shared";
 import type { DnsRecord, HostingDomainStatus } from "@yard/shared/contract";
 import { and, eq, inArray, isNotNull, ne, or, sql } from "drizzle-orm";
-import { hostingDomain, orgMember, runner } from "../db/schema/index.ts";
+import { hostingDomain, org, orgMember, runner } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import type { Env } from "../env.ts";
 import { notify, settle, subjects } from "./notify.ts";
@@ -208,6 +208,7 @@ export class HostingDomains {
 		const { db } = this.deps;
 		const people = r.scope === "personal" && r.ownerId ? [r.ownerId] : r.orgId ? (await db.select({ id: orgMember.userId }).from(orgMember).where(and(eq(orgMember.orgId, r.orgId), inArray(orgMember.role, ["owner", "admin"])))).map((m) => m.id) : [];
 		const until = row.graceUntil?.toISOString().slice(0, 10) ?? "";
+		const [owner] = r.orgId ? await db.select({ slug: org.slug }).from(org).where(eq(org.id, r.orgId)) : [];
 		for (const userId of people) {
 			await notify(this.deps, {
 				userId,
@@ -215,7 +216,7 @@ export class HostingDomains {
 				kind: "error",
 				title: `${row.domain} lost its verification`,
 				body: `The TXT record ${VERIFY_PREFIX}.${row.domain} was not found 3 days in a row. Apps on the runner ${r.name} keep their URLs until ${until}; add the record again to keep them.`,
-				href: "/settings/runners",
+				href: owner ? orgRunnersHref(owner.slug) : APP_HOME_HREF,
 				subject: subjects.domain(row.id),
 			}).catch(() => {});
 		}

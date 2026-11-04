@@ -20,6 +20,9 @@ const box = (component: string, note: string, rest: { argTypes: Record<string, A
 	defineStory({ component, title: component, section, note, surface, render: CanvasBoxStory, ...rest, args: { kind: component, ...rest.args } });
 const picker = (component: string, note: string, rest: { argTypes: Record<string, ArgType>; args: Args; presets?: Record<string, Args> }) =>
 	defineStory({ component, title: component, section, note, surface, render: CanvasPickerStory, ...rest, args: { kind: component, ...rest.args } });
+/** Lists drawn by `Picker`, one story each. */
+const pickerList = (list: string, note: string, rest: { argTypes: Record<string, ArgType>; args: Args; presets?: Record<string, Args> }) =>
+	defineStory({ component: "Picker", title: `Picker: ${list}`, section, note, surface, render: CanvasPickerStory, ...rest, args: { kind: list, ...rest.args } });
 const chrome = (component: string, note: string, rest: { argTypes: Record<string, ArgType>; args: Args; presets?: Record<string, Args>; surface?: "canvas" | "paper" | "dark" | "deep" }) =>
 	defineStory({ component, title: component, section, note, surface, render: CanvasChromeStory, ...rest, args: { kind: component, ...rest.args } });
 
@@ -44,20 +47,6 @@ export default [
 			File: {},
 			Link: { attachment: "link", title: "Support thread #4471", meta: "support.northport.dev/t/4471" },
 			Compact: { title: "a-very-long-file-name-for-an-export-2026-10-02.pdf", meta: "PDF, 2.4 MB", compact: true, width: 230 },
-		},
-	}),
-	block("ReferenceCard", "a reference in a spec: image, note, code, file, link, repository, one whose block is gone; as a chip inside a sentence; compact", {
-		argTypes: { refKind: sel("image", "note", "code", "file", "link", "repo", "block", "context"), title: text(), label: text(), meta: text(), missing: bool(), compact: bool(), inline: bool(), loaded: bool("Picture loaded"), brokenImage: bool("Picture fails"), width: num(200, 400, 20) },
-		args: { refKind: "note", title: "Open questions", label: "Note", meta: "on this canvas", missing: false, compact: false, inline: false, loaded: false, brokenImage: false, width: 320 },
-		presets: {
-			Note: {},
-			Image: { refKind: "image", title: "Sketch of the grid", label: "Image", meta: "uploads/hannah-sketch.png", loaded: true },
-			"Image fails": { refKind: "image", title: "a-picture-that-does-not-load.png", label: "Image", meta: "uploads/gone.png", brokenImage: true },
-			Code: { refKind: "code", title: "BulkActionBar.tsx", label: "Code", meta: "atlas, lines 1 to 14" },
-			Repository: { refKind: "repo", title: "northport/atlas", label: "Repository", meta: "ctr/bulk-select" },
-			Missing: { refKind: "block", title: "Old pricing notes", label: "Block", meta: "no longer on this canvas", missing: true },
-			Inline: { refKind: "repo", title: "northport/atlas", inline: true },
-			Compact: { refKind: "context", title: "UI rules", label: "Group", meta: "3 blocks", compact: true, width: 220 },
 		},
 	}),
 	block("ImageBlock", "placeholder, uploading with progress, loaded, custom height, filling a resized block (scaled to fit)", {
@@ -133,11 +122,6 @@ export default [
 			"JSON, filling": { content: "json", width: 300, fill: true },
 		},
 	}),
-	block("ViewSwitch", "the tabs in the top right of a file that has a rendered view; arrow keys switch", {
-		argTypes: { view: sel("preview", "raw") },
-		args: { view: "preview" },
-		presets: { Preview: {}, Raw: { view: "raw" } },
-	}),
 	block("JsonTree", "a JSON document as a tree: fold a node, filter keys and values, Expand all, Collapse all; a long array is paged", {
 		argTypes: { source: sel("package.json", "long array"), depth: num(0, 4, 1, "Open levels (0 = default)") },
 		args: { source: "package.json", depth: 0 },
@@ -147,11 +131,6 @@ export default [
 		argTypes: { title: text(), count: num(0, 99), log: sel("several", "done", "none"), wrap: bool(), width: num(200, 400, 10), height: num(60, 240, 10) },
 		args: { title: "Bulk select in the asset library", count: 12, log: "several", wrap: false, width: 290, height: 130 },
 		presets: { Lines: {}, Wrapped: { wrap: true, width: 250, height: 150 }, Done: { title: "Billing banner copy", count: 1, log: "done" }, Empty: { title: "Deleted container", count: 0, log: "none" } },
-	}),
-	block("TreeBlock", "branches coloured per top-level branch, a folded branch with its count, nodes that open what they link to; zoomed out; empty", {
-		argTypes: { title: text(), depth: num(0, 3, 1, "Zoomed-out depth (0 = full)"), empty: bool() },
-		args: { title: "Launch plan", depth: 0, empty: false },
-		presets: { Full: {}, "Zoomed out": { depth: 2 }, Empty: { title: "Empty", empty: true } },
 	}),
 	block("SetupBlock", "the repository placeholder older canvases still hold: options, loading, empty, adding (busy), a pick that failed", {
 		argTypes: { title: text(), state: sel("options", "loading", "empty", "busy", "error") },
@@ -223,11 +202,6 @@ export default [
 		args: { state: "open" },
 		presets: by("state", ["open", "resolved", "viewer"]),
 	}),
-	box("CommentComposer", "the one comment field: grows with its text, ⌘↵ sends, Esc cancels, a pasted or dropped file attaches with its progress, @ offers people; the field with buttons under it, and the inline box of a popover", {
-		argTypes: { variant: sel("field", "inline"), attachments: sel("none", "uploading", "failed", "attached"), text: text("Text") },
-		args: { variant: "field", attachments: "none", text: "" },
-		presets: { Field: {}, Inline: { variant: "inline" }, Uploading: { attachments: "uploading", text: "The header in this sketch" }, Failed: { attachments: "failed", variant: "inline" }, Attached: { attachments: "attached", text: "See the plan" } },
-	}),
 	box("CommentList", "comments in order: a thread (Delete on your own), a prototype screen's numbered pins with replies and attachments, a review's rows (sent, used, Edit and Delete)", {
 		argTypes: { variant: sel("thread", "pins", "review") },
 		args: { variant: "thread" },
@@ -238,29 +212,29 @@ export default [
 		args: { canvas: true },
 		presets: { Canvas: {}, Plain: { canvas: false } },
 	}),
-	box("AttachmentChips", "a comment's files, docs and blocks: links once saved; the draft's with progress, an error with Retry, and remove", {
-		argTypes: { state: sel("saved", "draft") },
-		args: { state: "saved" },
-		presets: by("state", ["saved", "draft"]),
-	}),
 
 	// ── Pickers and lists ───────────────────────────────────────────────────
-	picker("BranchPicker", "a repository's branch list: searchable (try “feat”, arrow keys), short, checking one out, loading, could not be read, no match", {
+	pickerList("branches", "a repository's branch list: searchable (try “feat”, arrow keys), short, checking one out, loading, could not be read, no match", {
 		argTypes: { state: sel("list", "with details", "checking out", "loading", "error", "no match"), size: sel("long", "short"), searchable: bool() },
 		args: { state: "list", size: "long", searchable: true },
 		presets: { List: {}, "With details": { state: "with details" }, Short: { size: "short", searchable: false }, "Checking out": { state: "checking out", size: "short" }, Loading: { state: "loading" }, Error: { state: "error" }, "No match": { state: "no match" } },
+	}),
+	picker("PickerNameForm", "naming something new from inside a picker's list: a repository, a folder; busy, and with a way out", {
+		argTypes: { busy: bool(), cancel: bool("Cancel button"), hint: text() },
+		args: { busy: false, cancel: true, hint: "A new private repository on GitHub, added to this board." },
+		presets: { Default: {}, Busy: { busy: true }, Plain: { cancel: false, hint: "" } },
 	}),
 	picker("RepoRefList", "the repo block's Pull requests and Branches windows: each row starts a new project with an intent; a fork's pull request cannot; loading, could not be read", {
 		argTypes: { noun: sel("pull requests", "branches"), state: sel("rows", "loading", "error", "empty") },
 		args: { noun: "pull requests", state: "rows" },
 		presets: { "Pull requests": {}, Branches: { noun: "branches" }, Loading: { state: "loading" }, Error: { state: "error" }, Empty: { state: "empty" } },
 	}),
-	picker("ReferencePicker", "what “Reference a block…”, “Mention a repository…” and @ open: type to filter, arrows move, Enter picks; a row being linked; without its own search; nothing matching; a doc's Code from a repository opened into a repository's files, then a file's lines (the row above the search, or Backspace, goes back)", {
+	pickerList("references", "what “Reference a block…”, “Mention a repository…” and @ open: type to filter, arrows move, Enter picks; a row being linked; without its own search; nothing matching; a doc's Code from a repository opened into a repository's files, then a file's lines (the row above the search, or Backspace, goes back)", {
 		argTypes: { state: sel("list", "linking", "no search", "nothing matching", "repository files", "lines") },
 		args: { state: "list" },
 		presets: by("state", ["list", "linking", "no search", "nothing matching", "repository files", "lines"]),
 	}),
-	picker("RepoPicker", "the toolbar's repository menu: search (try “docs”), on-canvas marker, adding, create open, loading, nothing connected", {
+	pickerList("repositories", "the toolbar's repository menu: search (try “docs”), on-canvas marker, adding, create open, loading, nothing connected", {
 		argTypes: { state: sel("list", "adding", "create failed", "loading", "nothing connected") },
 		args: { state: "list" },
 		presets: by("state", ["list", "adding", "create failed", "loading", "nothing connected"]),
@@ -285,19 +259,9 @@ export default [
 		presets: { Default: {}, "Menu closed": { state: "menu closed" }, "Menu open": { state: "menu open" }, "Read-only": { state: "read-only" }, "Upload primary": { state: "upload primary" }, Vertical: { vertical: true }, "Vertical, settings": { vertical: true, state: "settings open" } },
 		surface,
 	}),
-	chrome("CanvasSettings", "the toolbar's settings popover: grid, snapping to blocks and to the grid, and how close a dragged block must come to a note to merge", {
-		argTypes: {},
-		args: {},
-		surface,
-	}),
 	chrome("ShortcutSheet", "? on the board: every shortcut the page has, by group", {
 		argTypes: { open },
 		args: { open: false },
-	}),
-	chrome("OrganizeDialog", "Organize on the board: by type or by proximity with an island distance; before and after at the same scale; Apply names how many blocks move", {
-		argTypes: { open, mode: sel("type", "proximity") },
-		args: { open: false, mode: "type" },
-		presets: { "By type": {}, "By proximity": { mode: "proximity" } },
 	}),
 	chrome("ArchivedList", "the toolbar's “Archived (N)” popover: blocks archived once their projects were done, with Restore; a viewer's list has no Restore; empty", {
 		argTypes: { content: sel("two", "one", "empty"), viewer: bool("Viewer (no Restore)") },
@@ -309,12 +273,6 @@ export default [
 		argTypes: { variant: { control: "select", options: ["stack", "row", "strip", "float"] }, count: num(1, 9), large: bool("Large (phone)"), running: bool("An action running") },
 		args: { variant: "stack", count: 2, large: false, running: false },
 		presets: { Stack: {}, Row: { variant: "row" }, Strip: { variant: "strip" }, "Strip, phone": { variant: "strip", large: true }, Float: { variant: "float" }, Running: { running: true } },
-	}),
-	chrome("ModeSwitch", "Select V / Hand H; arrow keys switch", {
-		argTypes: { mode: sel("select", "hand") },
-		args: { mode: "select" },
-		presets: by("mode", ["select", "hand"]),
-		surface,
 	}),
 	chrome("ZoomControl", "− / percent (resets) / + / Fit", {
 		argTypes: {},
@@ -348,11 +306,6 @@ export default [
 		args: { wrap: false, highlighted: true },
 		presets: { Plain: {}, Wrapped: { wrap: true } },
 	}),
-	chrome("HighlightComposer", "with a line range, and with no lines selected", {
-		argTypes: { lines: bool("Lines selected") },
-		args: { lines: true },
-		presets: { "Line range": {}, "No lines": { lines: false } },
-	}),
 	chrome("HighlightCard", "dir / file / lines, with and without a note; a label that opens its target; read-only", {
 		argTypes: { cardKind: sel("dir", "file", "lines"), label: text(), note: text(), readonly: bool(), opens: bool("Label opens target") },
 		args: { cardKind: "file", label: "users/BulkActionBar.tsx", note: "Reuse this bar", readonly: false, opens: true },
@@ -368,12 +321,6 @@ export default [
 		argTypes: { title: text(), hint: text(), tone: sel("landing", "idle") },
 		args: { title: "Open questions", hint: "Release to put it on the canvas", tone: "landing" },
 		presets: { Landing: {}, Idle: { title: "support.northport.dev/t/4471", hint: "Drag it outside the group to take it out", tone: "idle" } },
-		surface,
-	}),
-	chrome("EdgeLayer", "repository to extracted file; a connector with a label (yard-canvas connect)", {
-		argTypes: { link: bool("Connector"), label: text() },
-		args: { link: true, label: "depends on" },
-		presets: { "Source only": { link: false }, Connector: {} },
 		surface,
 	}),
 	chrome("Marquee", "selection rectangle", {

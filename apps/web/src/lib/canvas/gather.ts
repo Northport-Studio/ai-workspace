@@ -4,12 +4,12 @@
  * that stand for something running (a repository, a project, a monitor, a stat) are placed by their own tiles.
  */
 import { type Block, fileGroupOf, FILE_GROUP_LABELS, FILE_GROUPS } from "@yard/shared/canvas";
-import type { ReferenceCardKind, ReferencePickerItem } from "@yard/shared/ui";
+import type { ReferenceKind, ReferenceOptionRow } from "@yard/shared/ui";
 
-const KIND: Partial<Record<Block["type"], ReferenceCardKind>> = { note: "note", tree: "note", image: "image", file: "file", link: "link", code: "code", prototype: "prototype" };
+const KIND: Partial<Record<Block["type"], ReferenceKind>> = { note: "note", tree: "note", image: "image", file: "file", link: "link", code: "code", prototype: "prototype" };
 
 /** The library's items that can be linked, by group (Uploads first, as the library lists them), newest first in each; `query` narrows by title. */
-export function gatherOptions(blocks: readonly Block[], titleOf: (block: Block) => string, linked: ReadonlySet<string>, query = ""): ReferencePickerItem[] {
+export function gatherOptions(blocks: readonly Block[], titleOf: (block: Block) => string, linked: ReadonlySet<string>, query = ""): ReferenceOptionRow[] {
 	const q = query.trim().toLowerCase();
 	const order = (block: Block) => FILE_GROUPS.indexOf(fileGroupOf(block)!);
 	return blocks

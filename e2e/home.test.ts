@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Locator, Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { navSection, boardRequest, byId, journey, openCanvas, openProjectsPage, selectionOf, showProjects, TOP, WIDE, workMode } from "./helpers.ts";
+import { navSection, boardRequest, byId, journey, moreItem, openCanvas, openProjectsPage, selectionOf, showProjects, TOP, WIDE, workMode } from "./helpers.ts";
 
 /**
- * Home: where a workspace opens for a browser that has not been here, with the work composer first
- * ("What do you want to work on?").
+ * Home: the workspace overview, where a workspace opens for a browser that has not been here: the workspace's name
+ * and the work composer ("What needs doing?") first.
  *
  * The guide ("Getting started, one of each") is Home while it is open: ten rows in three groups, done from what the
  * workspace holds, only the first open row primary; a row's button opens its thing, an "Ask for something" row brings
@@ -35,8 +35,10 @@ type Guide = { steps: Record<string, boolean>; done: number; total: number; hidd
 const containers = async () => (await e2e.api<{ containers: Ctr[] }>("alex", `/v1/workspaces/${ws}/containers`)).containers;
 const sheets = async () => (await e2e.api<{ sheets: Sheet[] }>("alex", `/v1/workspaces/${ws}/sheets`)).sheets;
 const guide = async () => (await e2e.api<{ quickStart: Guide }>("alex", `/v1/workspaces/${ws}`)).quickStart;
-const homeUrl = () => `${e2e.baseUrl}${e2e.path("/:org/w/:workspace/home")}`;
-const field = (page: Page) => page.locator("[data-view='home'] [data-composer='work']").first();
+const homePath = () => e2e.path("/:org/w/:workspace");
+const atHome = (url: URL) => url.pathname === homePath();
+const homeUrl = () => `${e2e.baseUrl}${e2e.path("/:org/w/:workspace?home")}`;
+const field = (page: Page) => page.locator("[data-view='home'] [data-composer='start']").first();
 /** Picks what should come back: a mode of the composer (a spec is Work with "Create a spec first"). */
 const kind = (target: Locator, value: "work" | "spec" | "prototype" | "investigate") => workMode(target, value);
 const submit = (target: Locator) => target.locator("[data-composer-submit]");
@@ -73,92 +75,17 @@ describe("the guide on Home", () => {
 	let page: Page;
 
 	test(
-		"while the guide is open Home is the guide: ten rows in three groups, N of 10, done rows without a button and only the first open row primary",
-		journey("home-guide", () => [page], async () => {
+		"a workspace's first run on Home: a machine, an agent and repositories, each done or with its one button; Not now leaves the start box",
+		journey("first-run", () => [page], async () => {
 			await e2e.api("alex", `/v1/workspaces/${ws}/quick-start`, { method: "PUT", json: { hidden: false } });
-			// The guide's old address leads to Home.
-			page = await e2e.open("alex", "/:org/w/:workspace/start", WIDE);
-			await page.waitForURL(/\/home$/, T);
-			const shown = page.locator("[data-view='home'] [data-getting-started]");
-			await shown.waitFor(T);
-			// The composer is not there until it is asked for: Home is the guide.
-			expect(await page.locator("[data-view='home'] [data-composer]").count()).toBe(0);
-			expect(await page.locator("[data-home-section]").count()).toBe(0);
-			const rows = shown.locator("[data-quick-start-row]");
-			await until("ten rows", () => rows.count(), (n) => n === 10, 20_000);
-			expect(await rows.evaluateAll((els) => els.map((el) => el.getAttribute("data-quick-start-row")))).toEqual(["repo", "context", "invite", "work", "spec", "prototype", "investigate", "monitor", "numbers", "app"]);
-			const groups = await shown.locator("[data-quick-start-group]").evaluateAll((els) => els.map((el) => ({ id: el.getAttribute("data-quick-start-group"), rows: [...el.querySelectorAll("[data-quick-start-row]")].map((row) => row.getAttribute("data-quick-start-row")) })));
-			expect(groups).toEqual([
-				{ id: "bring", rows: ["repo", "context", "invite"] },
-				{ id: "ask", rows: ["work", "spec", "prototype", "investigate"] },
-				{ id: "keep", rows: ["monitor", "numbers", "app"] },
-			]);
-			// What is done is what the workspace holds, as the API counts it.
-			const now = await guide();
-			expect(now.total).toBe(10);
-			expect(now.steps.repo).toBe(true);
-			expect(now.steps.context).toBe(true);
-			expect(now.steps.investigate).toBe(false);
-			await until("the count", () => shown.getAttribute("data-quick-start"), (value) => value === `${now.done}/10`, 15_000);
-			expect((await shown.locator("[data-quick-start-count]").innerText()).trim()).toBe(`${now.done} of 10 done`);
-			const state = await rows.evaluateAll((els) => els.map((el) => ({ step: el.getAttribute("data-quick-start-row")!, done: el.hasAttribute("data-done"), primary: el.hasAttribute("data-primary"), buttons: el.querySelectorAll("button, a[href]").length })));
-			for (const row of state) expect({ step: row.step, done: row.done, buttons: row.buttons }).toEqual({ step: row.step, done: !!now.steps[row.step], buttons: now.steps[row.step] ? 0 : 1 });
-			// One primary button: the first row that is still open.
-			const firstOpen = state.find((row) => !row.done)!.step;
-			expect(state.filter((row) => row.primary).map((row) => row.step)).toEqual([firstOpen]);
-			expect(await page.getByRole("dialog").count()).toBe(0);
-		}),
-		90_000,
-	);
-
-	test(
-		"a row's button opens its thing: Add an app goes to Apps, Add a check opens the one dialog, and an Ask row brings the composer up with its mode chosen",
-		journey("home-guide-rows", () => [page], async () => {
-			const shown = page.locator("[data-view='home'] [data-getting-started]");
-			// "Host an app": the Apps page.
-			await shown.locator("[data-quick-start-row='app']").getByRole("button").click();
-			await page.waitForURL(/\/apps$/, T);
-			await page.goBack();
-			await shown.waitFor(T);
-			// "Add a monitor": the dialog that writes a check by hand, over the guide.
-			await shown.locator("[data-quick-start-row='monitor']").getByRole("button").click();
-			await page.locator("[data-monitor-dialog='hand']").waitFor(T);
-			await page.locator("[data-monitor-dialog='hand']").getByRole("button", { name: "Cancel" }).click();
-			await page.locator("[data-monitor-dialog='hand']").waitFor({ state: "detached", ...T });
-			// "Investigate": the work composer over the guide, with that mode chosen and its word on the button.
-			await shown.locator("[data-quick-start-row='investigate']").getByRole("button").click();
-			const ask = page.locator("[data-view='home'] [data-home-ask] [data-composer='work']");
-			await ask.waitFor(T);
-			expect(await modeNow(ask)).toBe("investigate");
-			expect(await label(ask)).toBe("Investigate");
-			await shown.waitFor();
-			// Another row changes the mode of the same composer.
-			await shown.locator("[data-quick-start-row='prototype']").getByRole("button").click();
-			await until("the mode follows", () => modeNow(ask), (value) => value === "prototype");
-			expect(await label(ask)).toBe("Build prototype");
-			// Escape in it puts it away again.
-			await ask.locator("[data-composer-text]").focus();
-			await page.keyboard.press("Escape");
-			await page.locator("[data-home-ask]").waitFor({ state: "detached", ...T });
-		}),
-		90_000,
-	);
-
-	test(
-		"Hide the guide leaves Home with the composer; the workspace menu brings the guide back",
-		journey("home-guide-hide", () => [page], async () => {
-			await page.locator("[data-quick-start-hide] button").click();
-			await page.locator("[data-getting-started]").waitFor({ state: "detached", ...T });
-			await field(page).waitFor(T);
-			expect(await page.locator("[data-home-ask]").count()).toBe(0);
-			expect(new URL(page.url()).pathname.endsWith("/home")).toBe(true);
-			expect((await guide()).hiddenAt).not.toBeNull();
-			// "Show the quick start" in the switcher, under the workspaces.
-			await page.locator("[data-context-switcher]").click();
-			await page.locator("[data-nav-panel='context'] [data-nav-action='quick-start']").click();
-			await page.locator("[data-view='home'] [data-getting-started]").waitFor(T);
-			await until("the guide is shown again", async () => (await guide()).hiddenAt, (at) => at === null);
-			// Hidden for the journeys that follow.
+			page = await e2e.open("alex", "/:org/w/:workspace", WIDE, { places: true });
+			const shown = page.locator("[data-view='home'] [data-first-run]");
+			if ((await shown.count()) > 0) {
+				for (const row of ["machine", "agent", "repos"]) await shown.locator(`[data-first-run-row='${row}']`).waitFor(T);
+				await page.locator("[data-first-run-later] button").click();
+				await shown.waitFor({ state: "detached", ...T });
+			}
+			await page.locator("[data-view='home'] [data-composer='start']").waitFor(T);
 			await e2e.api("alex", `/v1/workspaces/${ws}/quick-start`, { method: "PUT", json: { hidden: true } });
 			await page.close();
 		}),
@@ -168,34 +95,40 @@ describe("the guide on Home", () => {
 
 describe("Home", () => {
 	test(
-		"a browser that has not been here opens the workspace on Home, and later on the place it was last",
+		"a browser opens the workspace on Home; the places it visited stay open as tabs",
 		journey("home-first-place", () => [alex], async () => {
 			alex = await e2e.open("alex", "/:org/w/:workspace", WIDE, { places: true });
-			await alex.waitForURL(/\/home$/, T);
+			await alex.waitForURL(atHome, T);
 			await field(alex).waitFor(T);
-			expect((await alex.locator("[data-view='home'] h1").innerText()).trim()).toBe("What do you want to work on?");
+			expect((await alex.locator("[data-overview-head] [data-overview-name]").innerText()).trim()).not.toBe("");
+			expect(await alex.locator("[data-view='home'] h1").count()).toBe(1);
+			expect(await alex.locator("[data-overview-composer] :is([placeholder='What needs doing?'], [aria-placeholder='What needs doing?'], [data-placeholder='What needs doing?'])").count()).toBeGreaterThan(0);
 			expect(await alex.locator("[data-getting-started]").count()).toBe(0);
-			expect(await alex.locator("[data-sidebar='left'] [data-sidebar-nav='home']").first().getAttribute("aria-current")).toBe("page");
-			// The modes are Ask, Work, Goal, Prototype and Investigate, Work chosen with "Create a spec first" off.
-			expect(await field(alex).locator("[data-composer-mode]").evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-mode")))).toEqual(["ask", "work", "goal", "prototype", "investigate"]);
+			// What it starts as and the spec switch are there from the first look.
+			expect(await field(alex).locator("[data-composer-modes]").count()).toBe(1);
 			expect(await modeNow(field(alex))).toBe("work");
 			expect(await field(alex).locator("[data-composer-spec-first]").getAttribute("data-composer-spec-first")).toBe("off");
-			expect(await label(field(alex))).toBe("Start work");
+			expect(await label(field(alex))).toBe("Start");
 			expect(await submit(field(alex)).isDisabled()).toBe(true);
-			// The place visited last is where the bare address opens next time.
+			// The bare address is Home each time; the place visited is its tab, still open, and it reopens there.
+			const tab = (name: string) => alex.locator("[data-tab-strip] [data-tab]", { hasText: name }).first();
 			await openProjectsPage(alex);
 			await alex.locator("[data-view='projects'] [data-projects-list]").waitFor(T);
-			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`);
+			await alex.goto(`${e2e.baseUrl}${homePath()}`);
+			await field(alex).waitFor(T);
+			await tab("Projects").click();
 			await alex.waitForURL(/\/projects$/, T);
-			// A canvas too: the bare address opens the canvas that was open.
-			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}?sheet=${research}`);
+			// A canvas too: its tab stays open and opens it.
+			await alex.goto(`${e2e.baseUrl}${homePath()}?sheet=${research}`);
 			await alex.locator(`[data-view='canvas'][data-sheet='${research}']`).waitFor(T);
-			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`);
+			await alex.goto(`${e2e.baseUrl}${homePath()}`);
+			await field(alex).waitFor(T);
+			await tab("Research").click();
 			await alex.locator(`[data-view='canvas'][data-sheet='${research}']`).waitFor(T);
 			// "New project" on the Projects page goes to Home.
 			await openProjectsPage(alex);
 			await alex.locator("[data-view='projects'] [data-new-project] button").click();
-			await alex.waitForURL(/\/home$/, T);
+			await alex.waitForURL(atHome, T);
 		}),
 		90_000,
 	);
@@ -215,7 +148,7 @@ describe("Home", () => {
 			const had = (await containers()).length;
 			// What the agent is given as context is what it says back.
 			await field(alex).locator("[data-composer-text]").fill("Tidy the asset list\n@@context");
-			expect(await label(field(alex))).toBe("Start work");
+			expect(await label(field(alex))).toBe("Start");
 			await submit(field(alex)).click();
 			const project = await projectOnPage(alex);
 			await noDialog(alex);
@@ -264,11 +197,11 @@ describe("Home", () => {
 			// Investigate: a new doc, an investigation with the question that answers in it.
 			await toHome(alex);
 			await kind(field(alex), "investigate");
-			expect(await label(field(alex))).toBe("Investigate");
+			expect(await label(field(alex))).toBe("Research project");
 			await field(alex).locator("[data-composer-text]").fill("Where are assets deleted?");
 			await submit(field(alex)).click();
-			await alex.waitForURL(/[?&]doc=doc_/, { timeout: 30_000 });
-			const docId = new URL(alex.url()).searchParams.get("doc")!;
+			await alex.waitForURL(/\/docs\/doc_/, { timeout: 30_000 });
+			const docId = /\/docs\/(doc_[^/?]+)/.exec(alex.url())![1]!;
 			await noDialog(alex);
 			const made = (await until("its record", sheets, (list) => list.some((sheet) => sheet.investigation?.docId === docId))).find((sheet) => sheet.investigation?.docId === docId)!;
 			expect(made.kind).toBe("investigation");
@@ -280,7 +213,7 @@ describe("Home", () => {
 	);
 
 	test(
-		"Needs you and In progress: a question to answer, work to review, a working project and a running investigation, each with its action; then nothing running",
+		"Pick up and the sidebar's groups: a question to answer, work to review, a working project and a running investigation, each opening its place; then nothing running",
 		journey("home-rows", () => [alex], async () => {
 			const start = (instructions: string) => e2e.api<Ctr>("alex", `/v1/workspaces/${ws}/containers`, { json: { instructions, start: true, flow: "direct", blockIds: [], repos: [] } });
 			const asks = await start("Rename the export\n@@ask Which format? | CSV | JSON");
@@ -290,45 +223,33 @@ describe("Home", () => {
 			const running = await e2e.api<{ sheetId: string; docId: string }>("alex", `/v1/workspaces/${ws}/investigations`, { json: { question: "Why is the list slow?\n@@sleep 40000" } });
 			await until("the project's agent is at work", async () => (await containers()).find((c) => c.id === works.id)?.agentState ?? null, (state) => state === "running", 90_000);
 			await toHome(alex);
-			const needs = alex.locator("[data-home-section='needs-you']");
-			const progress = alex.locator("[data-home-section='in-progress']");
-			// The agent's question, with "Answer".
-			const answer = needs.locator(`[data-home-row='${asks.slug}']`);
+			// Home picks up what waits; the sidebar's one list of projects says it: needs you in the warning colour, working with a turning icon.
+			const pickUp = alex.locator("[data-home-section='pick-up']");
+			const tree = await navSection(alex, "projects");
+			const inGroup = (group: "needs_you" | "working", id: string) => tree.locator(`[data-nav-kind-section='projects'] [data-nav-doc='${id}'][data-nav-kind='project']:has(${group === "needs_you" ? "[data-nav-status='warn']" : "[data-nav-status] .animate-spin"})`);
+			// The agent's question.
+			const answer = pickUp.locator(`[data-home-row='${asks.slug}']`);
 			await answer.waitFor(T);
-			expect(await answer.getAttribute("data-home-action")).toBe("answer");
-			expect((await answer.locator("[data-work-action]").innerText()).trim()).toBe("Answer");
-			expect((await answer.locator("[data-work-detail]").innerText()).trim()).toBe("The agent asks a question");
+			expect((await answer.locator("[data-home-note]").innerText()).trim()).toBe("Waits for your answer");
+			await inGroup("needs_you", asks.id).waitFor(T);
+			expect(await inGroup("needs_you", asks.id).locator("[data-nav-detail]").innerText()).toContain("Answer the agent");
 			// Finished work waits for a review: the project made from Home earlier.
-			const review = needs.locator("[data-home-row][data-home-action='review']").first();
-			await review.waitFor(T);
-			expect((await review.locator("[data-work-action]").innerText()).trim()).toBe("Review");
-			expect(Number(await needs.locator("[data-home-count]").innerText())).toBe(await needs.locator("[data-home-row]").count());
-			// What is under way: the project, and the investigation with the board it posts to.
-			const open = progress.locator(`[data-home-row='${works.slug}']`);
-			await open.waitFor(T);
-			expect(await open.getAttribute("data-home-action")).toBe("open");
-			expect((await open.locator("[data-work-action]").innerText()).trim()).toBe("Open");
-			const investigation = progress.locator(`[data-home-investigation='${running.sheetId}']`);
-			await investigation.waitFor(T);
-			const line = (await investigation.innerText()).replace(/\s+/g, " ");
-			expect(line).toContain("Why is the list slow?");
-			expect(line).toContain("Investigating");
-			expect(line).toContain("Answers in its own doc");
-			// The questions come first under "Needs you".
-			expect(await needs.locator("[data-home-row]").first().getAttribute("data-home-action")).toBe("answer");
-
-			// "Open" on the investigation goes to its doc; "Answer" to the project.
-			await investigation.locator("[data-work-action]").getByRole("link").or(investigation.locator("[data-work-action] button")).first().click();
-			await alex.waitForURL(new RegExp(`[?&]doc=${running.docId}`), T);
-			await toHome(alex);
-			await answer.locator("[data-work-action]").getByRole("link").or(answer.locator("[data-work-action] button")).first().click();
+			await until("something to review", () => pickUp.locator("[data-home-note]").allInnerTexts(), (notes) => notes.some((note) => note.trim() === "Ready to review"));
+			// The questions come first.
+			expect((await pickUp.locator("[data-home-note]").first().innerText()).trim()).toBe("Waits for your answer");
+			// What is under way: the project.
+			await inGroup("working", works.id).waitFor(T);
+			// The running investigation is a doc of its own, which opens.
+			const made = (await sheets()).find((sheet) => sheet.investigation?.docId === running.docId)!;
+			expect(made.investigation?.question).toContain("Why is the list slow?");
+			expect(made.investigation?.state).toBe("running");
+			// Its row goes to the project.
+			await answer.locator("a").first().click();
 			await alex.waitForURL(new RegExp(`/c/${asks.slug}`), T);
 
-			// Once nothing runs any more, "In progress" says so; what needs you is still listed.
+			// Once nothing runs any more the icon stops turning; what needs you is still listed.
 			await toHome(alex);
-			await progress.locator("[data-home-state='empty']").waitFor({ timeout: 120_000 });
-			expect((await progress.locator("[data-home-state='empty']").innerText()).trim()).toBe("Nothing is running right now.");
-			expect(await progress.locator("[data-home-row], [data-home-investigation]").count()).toBe(0);
+			await inGroup("working", works.id).waitFor({ state: "detached", timeout: 120_000 });
 			await answer.waitFor();
 		}),
 		300_000,
@@ -407,6 +328,29 @@ describe("Home", () => {
 			// Removed again, for the journeys that follow.
 			for (const key of [`project:${one}`, `repo:${repo}`]) await field(alex).locator(`[data-composer-chip='${key}'] button[aria-label^='Remove ']`).click();
 			await until("only the pins again", chips, (ids) => ids.join() === "pinned");
+		}),
+		120_000,
+	);
+
+	test(
+		"a doc dragged from the sidebar onto Context for this work lands as a chip in its foot",
+		journey("home-context-drag", () => [alex], async () => {
+			await toHome(alex);
+			const resources = await navSection(alex, "docs");
+			const docRow = resources.locator("[data-nav-doc][data-nav-kind='doc'] a").first();
+			await docRow.waitFor(T);
+			const docId = (await docRow.locator("xpath=ancestor::*[@data-nav-doc][1]").getAttribute("data-nav-doc"))!;
+			await field(alex).locator("[data-composer-chip-add]").click();
+			const dialog = alex.locator("[data-dialog='context-selector']");
+			await dialog.waitFor(T);
+			const dataTransfer = await alex.evaluateHandle(() => new DataTransfer());
+			await docRow.dispatchEvent("dragstart", { dataTransfer });
+			await dialog.dispatchEvent("dragover", { dataTransfer });
+			await dialog.dispatchEvent("drop", { dataTransfer });
+			await alex.evaluate(() => window.dispatchEvent(new DragEvent("dragend")));
+			await until("the doc is a chip in the foot", () => dialog.locator("[data-picker-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-picker-chip")!)), (keys) => keys.join() === `doc:${docId}`);
+			await alex.keyboard.press("Escape");
+			await dialog.waitFor({ state: "hidden", ...T });
 		}),
 		120_000,
 	);
@@ -501,34 +445,33 @@ describe("the work composer on a board", () => {
 });
 
 describe("the sidebar", () => {
-	const place = (page: Page, id: string) => page.locator(`[data-sidebar='left'] [data-rail-place='${id}']`).first();
-	const badge = (page: Page, id: string, kind: string) => place(page, id).locator(`[data-rail-badge='${kind}']`);
+	const closeMore = (page: Page) => page.keyboard.press("Escape");
+	/** More's row of monitors: what it says beside its name. */
+	const monitorsNote = async (page: Page) => {
+		const text = (await (await moreItem(page, "monitors")).innerText()).replace(/\s+/g, " ").trim();
+		await closeMore(page);
+		return text;
+	};
 
 	test(
-		"every place of the rail opens its page and is marked there; a project that asks is under Needs you in Work's list and counted on Home's badge, and Live is marked while a monitor fails",
+		"every place under More opens its page and is marked there; a project that asks is under Needs you in the sidebar, and Monitors says while a monitor fails",
 		journey("home-sidebar", () => [alex], async () => {
 			await toHome(alex);
 			await showProjects(alex, "sidebar");
-			// The rail: Home, Work, Library, Chats, Files, Live, Feedback; Monitors, Insights and Apps are one place, Live.
-			expect(await alex.locator("[data-sidebar='left'] [data-rail-place]").evaluateAll((rows) => rows.map((row) => row.getAttribute("data-rail-place")))).toEqual(["home", "work", "library", "chats", "files", "live", "feedback"]);
-			// Each place opens its page, and is the one marked as the page there; its list is the one beside the rail.
-			const places: [string, string][] = [
-				["live", "[data-view='monitors']"],
-				["work", "[data-view='projects']"],
-				["files", "[data-view='files']"],
-				["home", "[data-view='home']"],
-			];
-			for (const [id, view] of places) {
-				await place(alex, id).click();
+			// More holds the places; each opens its page and is the one marked there.
+			for (const [id, view] of [["monitors", "[data-view='monitors']"], ["insights", "[data-view='insights']"], ["apps", "[data-view='apps']"], ["feedback", "[data-view='feedback']"]] as const) {
+				await (await moreItem(alex, id)).click();
 				await alex.locator(view).first().waitFor(T);
-				await until(`${id} is marked as the open place`, () => alex.locator("[data-sidebar='left'] [data-rail-place][aria-current='page']").evaluateAll((rows) => rows.map((row) => row.getAttribute("data-rail-place"))), (marked) => marked.length === 1 && marked[0] === id, 15_000);
-				await alex.locator(`[data-place-list='${id}']`).waitFor(T);
+				await until(`${id} is marked as the open place`, async () => (await moreItem(alex, id)).getAttribute("data-current"), (current) => current === "");
+				await closeMore(alex);
 			}
+			await toHome(alex);
 
 			// A project is a row of Work's list, under the group of what it waits for.
 			const tree = await navSection(alex, "projects");
 			const projectRow = (id: string) => tree.locator(`[data-nav-doc='${id}'][data-nav-kind='project']`);
-			const needsYou = tree.locator("[data-nav-kind-section='needs_you'] [data-nav-kind='project']");
+			// Needs you: the rows in the warning colour, first in Projects' one list.
+			const needsYou = tree.locator("[data-nav-kind-section='projects'] [data-nav-kind='project']:has([data-nav-status='warn'])");
 			const answer = async (id: string) => {
 				const { chatId } = await e2e.api<{ chatId: string }>("alex", `/v1/containers/${id}`);
 				await e2e.api("alex", `/v1/chats/${chatId}/messages`, { json: { text: "The first one.", provider: "fake" } });
@@ -540,15 +483,15 @@ describe("the sidebar", () => {
 			const asks = await e2e.api<Ctr>("alex", `/v1/workspaces/${ws}/containers`, { json: { instructions: "Rename the import\n@@ask Which name? | load | read", start: true, flow: "direct", blockIds: [], repos: [] } });
 			await projectRow(asks.id).waitFor(T);
 			await until("the agent asked", async () => (await containers()).find((c) => c.id === asks.id)?.agentState ?? null, (state) => state === "awaiting_input", 90_000);
-			await tree.locator(`[data-nav-kind-section='needs_you'] [data-nav-doc='${asks.id}']`).waitFor(T);
+			await tree.locator(`[data-nav-kind-section='projects'] [data-nav-doc='${asks.id}'] [data-nav-status='warn']`).waitFor(T);
+			expect(await tree.locator("[data-nav-kind-section='projects'] [data-nav-doc]").first().getAttribute("data-nav-doc")).toBe(asks.id);
 			expect(await projectRow(asks.id).locator("[data-nav-detail]").innerText()).toContain("Answer the agent");
-			await until("Home's badge", async () => ((await badge(alex, "home", "warn").count()) ? (await badge(alex, "home", "warn").innerText()).trim() : ""), (text) => text === "1", 20_000);
 			// Answered, nothing waits any more.
 			await answer(asks.id);
 			await until("the row no longer asks", () => needsYou.count(), (n) => n === 0, 20_000);
 
-			// No check is live yet: Live has no mark.
-			await until("Live's mark", () => badge(alex, "live", "mark").count(), (n) => n === 0, 20_000);
+			// No check is live yet: Monitors does not say failing.
+			expect(await monitorsNote(alex)).not.toContain("failing");
 			// A live flow whose last run failed.
 			const flow = await e2e.api<{ id: string; liveAt: string | null }>("alex", `/v1/workspaces/${ws}/monitors/flows`, {
 				json: { name: "API is up", active: true, steps: [{ id: "s1", name: "Health", method: "GET", url: "http://127.0.0.1:9/health", timeoutMs: 2000 }] },
@@ -556,14 +499,12 @@ describe("the sidebar", () => {
 			if (!flow.liveAt) await e2e.api("alex", `/v1/monitors/flows/${flow.id}/turn-on`, { json: {} });
 			await e2e.api("alex", `/v1/monitors/flows/${flow.id}/run`, { json: {} }).catch(() => {});
 			await until("the flow's run failed", async () => (await e2e.api<{ flows: { id: string; lastRun: { status: string } | null }[] }>("alex", `/v1/workspaces/${ws}/monitors/flows`)).flows.find((f) => f.id === flow.id)?.lastRun?.status ?? null, (state) => state === "failed", 30_000);
-			await until("Live's mark", () => badge(alex, "live", "mark").count(), (n) => n === 1, 20_000);
-			expect(await place(alex, "live").getAttribute("aria-label")).toBe("Live, 1 failing");
-			// Live's list puts it first, failing.
-			await place(alex, "live").click();
-			await alex.locator(`[data-place-list='live'] [data-nav-kind-section='monitors'] [data-nav-doc='${flow.id}'] [data-nav-note]`).filter({ hasText: "failing" }).waitFor(T);
+			await alex.goto(`${e2e.baseUrl}${homePath()}/monitors`);
+			await alex.locator("[data-view='monitors']").waitFor(T);
+			await until("More says it fails", () => monitorsNote(alex), (text) => text.includes("1 failing"), 20_000);
 			// Paused, it is not a check that fails any more.
 			await e2e.api("alex", `/v1/monitors/flows/${flow.id}`, { method: "PATCH", json: { active: false } });
-			await until("Live's mark", () => badge(alex, "live", "mark").count(), (n) => n === 0, 20_000);
+			await until("More no longer says so", () => monitorsNote(alex), (text) => !text.includes("failing"), 20_000);
 		}),
 		240_000,
 	);

@@ -1,111 +1,99 @@
-// @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
+// @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test`
 import { describe, expect, test } from "bun:test";
-import type { GoalDto } from "#lib/state/goals.svelte.ts";
-import { goalStatus, waitingWords } from "#lib/state/goals.svelte.ts";
-import { goalState, goalStep, iterationLabel, nextBar, tabCounts } from "./goal-page.ts";
+import { dropAction, otherCard, projectCard, reviewNote, waitingCards, type GoalProjectCardDto } from "./board-cards.ts";
+import { alsoRunning, goalHref, goalNotice } from "./goal-page.ts";
 
-/** A goal as the API gives it, in the decisions phase with nothing waiting. */
-function goal(over: Partial<GoalDto> = {}): GoalDto {
-	return {
-		id: "gol_x",
-		workspaceId: "ws_x",
-		slug: "discord",
-		title: "Build my own Discord",
-		statement: "Build my own Discord",
-		autonomy: "ask",
-		alwaysAsk: [],
-		phase: "decisions",
-		state: "running",
-		pausedAt: null,
-		pausedBy: null,
-		chatId: "cht_x",
-		docId: "doc_x",
-		repos: [],
-		health: null,
-		healthText: null,
-		healthAt: null,
-		designRound: 0,
-		designKeptAt: null,
-		createdBy: null,
-		createdAt: "2026-10-19T10:00:00Z",
-		updatedAt: "2026-10-19T10:00:00Z",
-		closedAt: null,
-		stages: [],
-		changes: [],
-		usage: { agentMs: 0, costUsd: 0, turns: 0 },
-		criteria: { met: 0, total: 0 },
-		openQuestion: null,
-		needsYou: false,
-		appChanges: 0,
-		decisions: { total: 58, decided: 41, open: 3, limits: 6, readiness: 41 / 52, confidence: "Good", sections: [], assumed: [], openRows: [], limitRows: [] },
-		waiting: [],
-		lastCheck: null,
-		iteration: null,
-		iterations: [],
-		waitingFor: null,
-		stalls: 0,
-		readyToMerge: null,
-		...over,
-	} as GoalDto;
-}
+const project = (over: Partial<GoalProjectCardDto> = {}): GoalProjectCardDto => ({
+	kind: "project",
+	id: "ctr_1",
+	slug: "uploads",
+	title: "Resumable uploads",
+	status: "draft",
+	agentState: "idle",
+	position: 0,
+	research: false,
+	reason: null,
+	blocked: null,
+	blockedReason: null,
+	deferred: false,
+	approvedBy: null,
+	latestScreenshot: null,
+	criteria: { done: 0, total: 3 },
+	...over,
+});
+const ids = (card: { actions: { id: string }[] }) => card.actions.map((action) => action.id);
 
-const stage = (index: number, state: GoalDto["stages"][number]["state"], over: Partial<GoalDto["stages"][number]> = {}) =>
-	({ id: `gst_${index}`, index, title: `Stage ${index}`, state, criteria: [{ text: "a" }, { text: "b" }], criteriaDone: 0, containerId: null, containerSlug: null, containerTitle: null, branch: null, tag: null, commit: null, doneAt: null, pausedAtStep: null, stepsDone: null, stepsTotal: null, currentStep: null, ...over }) as GoalDto["stages"][number];
+describe("a project's card", () => {
+	test("a plan to approve has Approve plan, Edit plan and Not now", () => {
+		const card = projectCard(project({ reason: "plan" }), "forYou", { plan: ["Signed links"] });
+		expect(card.label).toBe("New project");
+		expect(card.list?.lines).toEqual(["Signed links"]);
+		expect(ids(card)).toEqual(["approve-plan", "edit-plan", "not-now"]);
+	});
 
-const iteration = (index: number, over: Partial<NonNullable<GoalDto["iteration"]>> = {}) => ({ id: `git_${index}`, index, reason: "continue", detail: null, phase: "build", summary: null, startedAt: "2026-10-19T10:00:00Z", endedAt: null, outcome: null, running: true, ...over }) as NonNullable<GoalDto["iteration"]>;
+	test("ready to merge has Approve, See report and Send back, and says where it goes", () => {
+		const card = projectCard(project({ reason: "ready", status: "done" }), "forYou", { into: "goal/assets" });
+		expect(card.mono).toBe("Into goal/assets");
+		expect(ids(card)).toEqual(["merge", "see-report", "send-back"]);
+	});
 
-describe("a goal's iterations and what it waits for", () => {
-	test("a stage ready to merge: Merge, and Open the project", () => {
-		const g = goal({ phase: "build", readyToMerge: 2, waitingFor: "merge", stages: [stage(1, "done"), stage(2, "building", { containerId: "ctr_2", containerSlug: "stage-2" })] });
-		expect(nextBar(g)).toMatchObject({ tone: "warn", label: "Stage 2 is ready to merge", actions: [{ id: "open-project" }, { id: "merge", primary: true }] });
-		expect(waitingWords(g)).toBe("Stage 2 is ready to merge");
-		expect(goalStatus(g)).toEqual({ label: "Stage 2 is ready to merge", tone: "warning" });
+	test("a project with no account is a review card that says so", () => {
+		const card = projectCard(project({ reason: "no_account", blocked: "no_account", blockedReason: "Nobody has an account." }), "forYou");
+		expect(card.body).toBe("Nobody has an account.");
+		expect(ids(card)).toContain("connect");
 	});
-	test("a stage's agent asking something: Open the project", () => {
-		const g = goal({ phase: "build", waitingFor: "stage-question", stages: [stage(1, "building", { containerId: "ctr_1", containerSlug: "stage-1" })] });
-		expect(nextBar(g)).toMatchObject({ label: "Stage 1's agent asks something", actions: [{ id: "open-project", primary: true }] });
-		expect(goalStatus(g).label).toBe("Stage 1's agent asks something");
+
+	test("a project with no repository is research, and one that waits asks for help", () => {
+		expect(projectCard(project({ research: true, status: "ready" }), "working").label).toBe("Research");
+		expect(projectCard(project({ status: "ready", agentState: "awaiting_input" }), "working").label).toBe("Asks for help");
 	});
-	test("stuck after three iterations that changed nothing: Try again", () => {
-		const g = goal({ state: "error", stalls: 3, waitingFor: "stuck" });
-		expect(nextBar(g)).toMatchObject({ label: "Stuck after 3 tries", actions: [{ id: "retry", label: "Try again", primary: true }] });
-		expect(goalStatus(g)).toEqual({ label: "Stuck after 3 tries", tone: "danger" });
-	});
-	test("met: the next bar says so", () => {
-		expect(nextBar(goal({ phase: "met", state: "done", waitingFor: "met" }))).toMatchObject({ tone: "ok", label: "Goal met", actions: [] });
-	});
-	test("at work: the head line, the sidebar and the block name the iteration", () => {
-		const g = goal({ phase: "build", decisions: null, iteration: iteration(7), stages: [stage(1, "building")] });
-		expect(iterationLabel(g)).toBe("Iteration 7");
-		expect(goalStatus(g)).toEqual({ label: "Iteration 7", tone: "info" });
-		expect(iterationLabel(goal())).toBeNull();
+
+	test("Next up says why it waits, and a card put off can come back", () => {
+		expect(ids(projectCard(project({ deferred: true }), "nextUp"))).toEqual(["bring-back"]);
+		expect(projectCard(project({ approvedBy: { id: "u", name: "Alex" } }), "nextUp").body).toContain("Alex");
 	});
 });
 
-describe("a goal's next bar", () => {
-	test("open decisions: Decide all for me", () => {
-		expect(nextBar(goal())).toMatchObject({ tone: "warn", label: "3 open decisions", actions: [{ id: "decide-all" }] });
+describe("other cards", () => {
+	test("a decision, a doc edit and an app change have their buttons", () => {
+		expect(ids(otherCard({ kind: "decision", id: "d", section: "Scale", key: "Users", value: "40", why: "" }, null))).toEqual(["yes", "no", "talk"]);
+		const edit = otherCard({ kind: "doc_edit", id: "e", docId: "doc", chatId: "c", before: "", after: "Keep it free", createdAt: "" }, "doc");
+		expect(edit.label).toBe("Goal doc edit");
+		expect(ids(edit)).toEqual(["keep", "undo"]);
+		expect(ids(otherCard({ kind: "app", id: "a", chatId: "c", messageId: "m", index: 0, containerId: null, repo: "r", name: "web", change: "add", why: null, lines: [], secrets: [] }, null))).toEqual(["apply", "reject"]);
 	});
-	test("a design round to review: Open the screens and Keep this design", () => {
-		expect(nextBar(goal({ phase: "design", designRound: 2 }))).toMatchObject({ label: "Review the design", actions: [{ id: "open-screens" }, { id: "keep-design", primary: true }] });
+
+	test("the agent's question is a card, the other waits are cards of their own already", () => {
+		const cards = waitingCards({ waiting: [{ kind: "question", title: "Which?", detail: "" }, { kind: "merge", title: "Ready", detail: "" }] });
+		expect(cards.map((card) => card.label)).toEqual(["Question"]);
 	});
-	test("app changes to approve come before anything else but a pause", () => {
-		const g = goal({ phase: "build", appChanges: 2, stages: [stage(1, "done", { tag: "stage-1" }), stage(2, "building")] });
-		expect(nextBar(g)).toMatchObject({ label: "2 app changes to approve", text: "Stage 2 waits until they are applied.", actions: [{ id: "review-apps" }] });
+});
+
+describe("a drop is the card's button", () => {
+	test("the same action as the buttons, or nothing", () => {
+		expect(dropAction(project({ reason: "plan" }), "forYou", "working")).toBe("approve-plan");
+		expect(dropAction(project({ reason: "plan" }), "forYou", "nextUp")).toBe("not-now");
+		expect(dropAction(project({ reason: "ready" }), "forYou", "done")).toBe("merge");
+		expect(dropAction(project({ deferred: true }), "nextUp", "forYou")).toBe("bring-back");
+		expect(dropAction(project(), "working", "done")).toBeNull();
+		expect(dropAction(project(), "done", "nextUp")).toBeNull();
+		expect(dropAction(project(), "working", "working")).toBe("move");
+		expect(dropAction({ kind: "doc_edit", id: "e", docId: "d", chatId: "c", before: "", after: "", createdAt: "" }, "forYou", "done")).toBe("keep");
+		expect(dropAction({ kind: "decision", id: "d", section: "", key: "", value: "", why: "" }, "forYou", "done")).toBeNull();
 	});
-	test("building: the stage, its step, and the last checkpoint to run", () => {
-		const g = goal({ phase: "build", decisions: null, stages: [stage(1, "done", { tag: "stage-1" }), stage(2, "building", { currentStep: "Message list with infinite scroll", stepsDone: 17, stepsTotal: 31 })] });
-		expect(nextBar(g)).toMatchObject({ tone: "info", label: "Building stage 2", text: "Message list with infinite scroll · step 18 of 31", aside: "Run stage 1 from stage-1 at any time" });
-		expect(goalState(g).label).toBe("Building stage 2");
-		expect(goalStep(g)).toBe(3);
+});
+
+describe("the page's words", () => {
+	test("the review cap, the address of a tab, and what else runs", () => {
+		expect(reviewNote({ reviewCount: 4, reviewCap: 8 })).toBe("4 of 8, then work pauses");
+		expect(goalHref("/o/w/x", "gol_1")).toBe("/o/w/x/g/gol_1");
+		expect(goalHref("/o/w/x", "gol_1", "doc")).toBe("/o/w/x/g/gol_1?tab=doc");
+		expect(alsoRunning([{ id: "a", title: "A", state: "running" }, { id: "b", title: "B", state: "paused" }, { id: "c", title: "C", state: "waiting" }], "a")).toEqual(["C"]);
 	});
-	test("paused: since when, by whom, after which step, and Resume", () => {
-		const g = goal({ phase: "build", state: "paused", pausedAt: "2026-10-19T14:20:00Z", pausedBy: { id: "usr_h", name: "Henrik" }, appChanges: 2, stages: [stage(2, "paused", { pausedAtStep: 18 })] });
-		const bar = nextBar(g)!;
-		expect(bar).toMatchObject({ tone: "neutral", label: "Paused", actions: [{ id: "resume", primary: true }] });
-		expect(bar.text).toContain("by Henrik, after stage 2 step 18. Its apps keep running; nothing is lost.");
-	});
-	test("tab counts", () => {
-		expect(tabCounts(goal({ designRound: 2, appChanges: 2, stages: [stage(1, "done"), stage(2, "building")] }), 5)).toEqual({ decisions: { text: "41 of 52", warn: "3 open" }, design: { text: "round 2" }, stages: { text: "1 of 2" }, apps: { text: "5", warn: "2 changed" } });
+
+	test("the notice says what holds the goal up beyond a card", () => {
+		expect(goalNotice({ state: "running", waitingFor: "stuck", stalls: 3, decisions: null })?.action?.id).toBe("retry");
+		expect(goalNotice({ state: "error", waitingFor: null, stalls: 0, decisions: null })?.action?.id).toBe("retry");
+		expect(goalNotice({ state: "running", waitingFor: null, stalls: 0, decisions: null })).toBeNull();
 	});
 });

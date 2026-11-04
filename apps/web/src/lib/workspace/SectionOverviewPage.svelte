@@ -7,17 +7,18 @@
 	 */
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { NavItemMenu, SectionOverview, type IconName } from "@yard/shared/ui";
+	import { ConfirmDialog, NavItemMenu, SectionOverview, TextField, type IconName } from "@yard/shared/ui";
 	import { untrack } from "svelte";
-	import { useSession } from "#lib/state/workspace.svelte.ts";
+	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { canvasRows, docRows, prototypeRows, type OverviewRow } from "./overview-items.ts";
 	import { NavItemActions } from "./nav-items.svelte.ts";
 	import { tabHref } from "./places.ts";
 
 	interface Props {
 		kind: "docs" | "prototypes" | "canvases";
+		session: WorkspaceSession;
 	}
-	let { kind }: Props = $props();
+	let { kind, session }: Props = $props();
 
 	const COPY: Record<Props["kind"], { title: string; icon: IconName; lead: string; newLabel: string; empty: string }> = {
 		docs: { title: "Docs", icon: "file-text", lead: "Write things down with the agent: every doc of the workspace.", newLabel: "New doc", empty: "No docs yet. A doc is a page you and the agent write together." },
@@ -25,7 +26,6 @@
 		canvases: { title: "Canvases", icon: "grid", lead: "Free-form spaces of blocks you and the agent arrange: every canvas of the workspace.", newLabel: "New canvas", empty: "No canvases yet. A canvas is an open surface for blocks, notes and sketches." },
 	};
 
-	const session = useSession();
 	const base = $derived(`/${page.params.org}/w/${page.params.workspace}`);
 	const workspace = $derived(session.workspace!);
 	const copy = $derived(COPY[kind]);
@@ -33,6 +33,14 @@
 	const rows = $derived<OverviewRow[]>(kind === "docs" ? docRows(session, base) : kind === "prototypes" ? prototypeRows(session, base) : canvasRows(session, base));
 	const byId = $derived(new Map(rows.map((row) => [row.card.id, row])));
 	let query = $state("");
+	/** The card whose Rename was chosen: a card has no field to type in, so a small dialog asks for the name. */
+	let renaming = $state.raw<{ row: OverviewRow; title: string } | null>(null);
+
+	function saveRename() {
+		const title = renaming?.title.trim();
+		if (renaming && title && title !== renaming.row.nav.title) items.rename(renaming.row.nav, title);
+		if (title) renaming = null;
+	}
 
 	$effect(() => {
 		kind;
@@ -74,8 +82,14 @@
 	{#snippet itemMenu({ item, anchor, point, onclose })}
 		{@const row = byId.get(item.id)}
 		{#if row}
-			{@const model = items.menu(row.nav)}
+			{@const model = items.menu(row.nav, () => (renaming = { row, title: row.nav.untitled ? "" : row.nav.title }))}
 			<NavItemMenu {anchor} {point} href={row.nav.href} title={row.nav.title} icon={row.nav.icon} {onclose} {...model} />
 		{/if}
 	{/snippet}
 </SectionOverview>
+
+{#if renaming}
+	<ConfirmDialog title="Rename" body="The new name shows in the sidebar, in its tab and on its page." confirmLabel="Rename" confirmDisabled={!renaming.title.trim()} onconfirm={saveRename} oncancel={() => (renaming = null)} data-dialog="overview-rename">
+		<TextField value={renaming.title} name="overview-rename" label="Name" autofocus oninput={(title) => renaming && (renaming = { ...renaming, title })} onenter={saveRename} />
+	</ConfirmDialog>
+{/if}

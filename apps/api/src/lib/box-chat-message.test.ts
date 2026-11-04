@@ -52,7 +52,7 @@ afterAll(() => t.close());
 describe("chat scope", () => {
 	test("old rows read their scope from their columns", () => {
 		const row = { blockId: null, sheetId: null, containerId: null, scope: null, docId: null };
-		expect(chatScopeOf(row)).toEqual({ scope: "workspace", id: null });
+		expect(chatScopeOf(row)).toEqual({ scope: "project", id: null });
 		expect(chatScopeOf({ ...row, containerId: "ctr_1" })).toEqual({ scope: "project", id: "ctr_1" });
 		expect(chatScopeOf({ ...row, blockId: "blk_1", sheetId: "sht_1" })).toEqual({ scope: "prototype", id: "blk_1" });
 		expect(chatScopeOf({ ...row, sheetId: "sht_1" })).toEqual({ scope: "investigation", id: "sht_1" });
@@ -80,13 +80,11 @@ describe("yard chat message", () => {
 	});
 
 	test("a message to a woken chat is queued, marked with the chat it came from", async () => {
-		const [workspaceChat] = [await t.deps.chats.ensure(wsId, null, alex.id)];
 		const [canvasChat] = await t.deps.db.select().from(chat).where(and(eq(chat.workspaceId, wsId), eq(chat.scope, "canvas")));
 		const answer = await call("turn-2", { op: "chat.message", to: canvasChat!.id, text: "Please split the tab." });
 		expect(answer).toMatchObject({ ok: true });
 		const queued = await t.deps.db.select().from(chatQueue).where(eq(chatQueue.chatId, canvasChat!.id));
-		expect(queued).toEqual([expect.objectContaining({ text: "Please split the tab.", fromChat: expect.objectContaining({ scope: "workspace" }) })]);
-		expect(workspaceChat).toBeTruthy();
+		expect(queued).toEqual([expect.objectContaining({ text: "Please split the tab.", fromChat: expect.objectContaining({ scope: "project" }) })]);
 	});
 
 	test("another person's own chat, an unknown chat and a read-only member are refused", async () => {

@@ -1,13 +1,13 @@
 import type { components } from "@yard/shared/client";
 import { api, unwrap } from "#lib/api.ts";
-import { errorText } from "./nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 import { sealForOrg, withSealed } from "#lib/vault.ts";
 
 export type StorageBucket = components["schemas"]["StorageBucket"];
 export type WorkspaceStorage = components["schemas"]["WorkspaceStorage"];
 export type BucketDraft = components["schemas"]["CreateStorageBucketBody"] & { secretAccessKey: string };
 
-export const PROVIDER_LABEL: Record<StorageBucket["provider"], string> = { r2: "Cloudflare R2", s3: "Amazon S3", gcs: "Google Cloud Storage", s3c: "S3-compatible" };
+export { PROVIDER_LABEL } from "#lib/format/buckets.ts";
 
 const emptyDraft = (): BucketDraft => ({ name: "", provider: "r2", endpoint: "", region: "", bucket: "", accessKeyId: "", secretAccessKey: "", isDefault: false, acceptsNew: true });
 

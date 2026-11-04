@@ -5,7 +5,7 @@ description: Upload files, preview them on a canvas, browse the workspace's file
 section: How-to
 group: Plan in docs
 order: 3
-updated: 2026-10-27
+updated: 2026-11-03
 covers:
   - apps/web/src/lib/files/**
   - apps/web/src/lib/uploads.ts
@@ -87,7 +87,7 @@ open the page at that file. On a project's page Files is the project's
   `repos/`, `.yard/`) has no Delete.
 - Drag a file row (of the workspace or of a repository) to use it
   elsewhere:
-  - onto the [Start work composer](canvas.md#start-work) to add it as
+  - onto the context box above **New project** to add it to your
     context;
   - onto a chat's message box: it goes with the next message as an
     attachment, so the agent reads it;
@@ -116,9 +116,9 @@ phone it takes the whole screen.
 - The body is the file, in the same editor as the Files page.
 - At the side: **Where** (the workspace and the file's folder, or
   "atlas repository · read-only"), **Edited**, **Referenced in** and **Open
-  now** (the doc, the chat and the Start work composer that are open).
+  now** (the doc, the chat and the draft that are open).
 - The foot, **Use it:**, offers only what is open: **Attach to chat** (the
-  chat shown, by name), **Attach to composer** (the Start work composer) and
+  chat shown, by name), **Attach to composer** (the draft) and
   **Add to this doc** (places the file in the doc on screen; a repository's
   file is copied into `uploads/` first). Then **Copy path** and **Download**.
 
@@ -182,7 +182,7 @@ buttons, the wheel, a pinch, or **+** and **−**), move, and see at **1:1**.
 
 If someone else, or an agent, changed the same file meanwhile, Yard merges
 the two. When the changes clash, the file keeps its current version and the
-clash waits for review; the footer shows a conflicts count.
+clash waits for review; the Resources header shows a conflicts count.
 
 Some files cannot be edited here:
 
@@ -228,11 +228,12 @@ Anything that reads as Markdown has **Export**, with **Markdown (.md)** and
 | A doc | the doc's **…** menu |
 | A Markdown file of the workspace or a project | the bar over the file, next to Preview and Source |
 | A Markdown file of a repository | the line over the file, on the Files page and the repository's page |
-| A Markdown file or a note opened from a canvas or the library | the footer of the expanded view |
+| A Markdown file or a note opened from a canvas or the library | the foot of the expanded view |
 | A project's report | the Report card's heading |
 
 **Markdown (.md)** saves the text: a file as it is on disk (in the editor,
 with your unsaved edits), a doc or a note with its references written as their
 names. **PDF** opens your browser's print dialog on the rendered page alone,
 black on white with its pictures; choose **Save as PDF** there. The PDF is
-made in your browser: nothing is sent anywhere.
+made in your browser: nothing is sent anywhere. A file too large for its
+preview is read in full first, so the PDF holds all of it.

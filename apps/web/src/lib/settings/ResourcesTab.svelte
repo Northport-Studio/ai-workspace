@@ -8,9 +8,9 @@
 	import { bytes, cores, percent } from "./format.ts";
 	import type { ResourcesState } from "./resources.svelte.ts";
 	import type { RunnerSettings } from "./runner.svelte.ts";
-	import { retriedText, type RunnerQueueState } from "#lib/runners/load.svelte.ts";
+	import type { RunnerQueueState } from "#lib/runners/load.svelte.ts";
+	import { retryQueue } from "#lib/runners/update.ts";
 	import RunnerQueueList from "#lib/runners/RunnerQueueList.svelte";
-	import { toasts } from "#lib/state/toasts.svelte.ts";
 
 	interface Props {
 		session: WorkspaceSession;
@@ -39,12 +39,6 @@
 			void tick().then(() => projectsList?.querySelector<HTMLElement>(`[data-project-limits="${CSS.escape(slug)}"]`)?.scrollIntoView({ block: "center" }));
 		});
 	});
-
-	async function retryAll() {
-		const result = await queue?.retryAll();
-		if (result) toasts.show(retriedText(result));
-		else if (queue?.error) toasts.show(queue.error, "error");
-	}
 
 	// Read while this tab is on screen; the model stops by itself when the window is hidden or the runner is away.
 	$effect(() => untrack(() => resources.watch()));
@@ -223,6 +217,6 @@
 
 {#if queue}
 	<SettingsSection title="Agent queue" description="This workspace's agent turns on its runner: running, waiting for a slot or for the runner's load, waiting for an account's AI usage, or failed. The runner's admins set when turns wait.">
-		<RunnerQueueList queue={queue.queue} loading={queue.loading} error={queue.error} retrying={queue.retrying} onrefresh={() => void queue?.load()} onretryall={session.canEdit ? () => void retryAll() : undefined} />
+		<RunnerQueueList queue={queue.queue} loading={queue.loading} error={queue.error} retrying={queue.retrying} onrefresh={() => void queue?.load()} onretryall={session.canEdit ? () => void retryQueue(queue) : undefined} />
 	</SettingsSection>
 {/if}

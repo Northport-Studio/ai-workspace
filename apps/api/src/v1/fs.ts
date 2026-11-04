@@ -1,7 +1,7 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { isValidContainerSlug, RequestError } from "@yard/shared";
+import { isValidContainerSlug, mainWorktreeSlug, RequestError } from "@yard/shared";
 import { BlockPath } from "@yard/shared/canvas";
-import { CommitBody, DiscardBody, FileContent, FileList, FsQuery, GitAbortResult, GitCommitDto, GitConflicts, GitDiff, GitFileChangeDto, GitPullResult, GitStatusDto, GitUpdateResult, GrepResult, MergePrBody, Ok, OpenPrBody, PullRequest, PullRequestState, RemovePathsBody, TransferBody, TransferResult, WriteFileBody, WriteFileResult } from "@yard/shared/contract";
+import { CommitBody, GitFileAtRef, DiscardBody, FileContent, FileList, FsQuery, GitAbortResult, GitCommitDto, GitConflicts, GitDiff, GitFileChangeDto, GitPullResult, GitStatusDto, GitUpdateResult, GrepResult, MergePrBody, Ok, OpenPrBody, PullRequest, PullRequestState, RemovePathsBody, TransferBody, TransferResult, WriteFileBody, WriteFileResult } from "@yard/shared/contract";
 import type { RootRef } from "@yard/shared/protocol";
 import { and, eq } from "drizzle-orm";
 import type { App } from "../app.ts";
@@ -22,10 +22,12 @@ const transfer = createRoute({ method: "post", path: "/workspaces/{ws}/fs/transf
 const remove = createRoute({ method: "post", path: "/workspaces/{ws}/fs/remove", tags, summary: "Delete files and folders under a root", request: { params: WsParam, query: FsQuery, body: jsonBody(RemovePathsBody) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const grep = createRoute({ method: "get", path: "/workspaces/{ws}/fs/grep", tags, summary: "Search file contents", request: { params: WsParam, query: FsQuery.extend({ q: z.string().min(1).max(200) }) }, responses: { 200: jsonRes(GrepResult), ...errorResponses } });
 const status = createRoute({ method: "get", path: "/workspaces/{ws}/git/status", tags, summary: "Branch, head and uncommitted changes", request: { params: WsParam, query: FsQuery }, responses: { 200: jsonRes(GitStatusDto), ...errorResponses } });
-const commits = createRoute({ method: "get", path: "/workspaces/{ws}/git/commits", tags, summary: "Commits on this branch", request: { params: WsParam, query: FsQuery.extend({ base: z.string().max(200).optional() }) }, responses: { 200: jsonRes(z.object({ commits: z.array(GitCommitDto) })), ...errorResponses } });
-const DiffTarget = z.string().regex(/^(uncommitted|base:[A-Za-z0-9._/-]{1,200}|[0-9a-f]{7,64}|(range|between):[0-9a-f]{7,64}\.\.[0-9a-f]{7,64})$/);
+const commits = createRoute({ method: "get", path: "/workspaces/{ws}/git/commits", tags, summary: "Commits on this branch", request: { params: WsParam, query: FsQuery.extend({ base: z.string().max(200).optional(), ref: z.string().max(200).optional().describe("A branch of the remote to read instead of the checked-out one (`origin/<ref>`): a repository's pushes to its default branch") }) }, responses: { 200: jsonRes(z.object({ commits: z.array(GitCommitDto) })), ...errorResponses } });
+const DiffTarget = z.string().regex(/^(uncommitted|(?:base|committed):[A-Za-z0-9._/-]{1,200}|[0-9a-f]{7,64}|(range|between):[0-9a-f]{7,64}\.\.[0-9a-f]{7,64})$/);
 const diffFiles = createRoute({ method: "get", path: "/workspaces/{ws}/git/diff-files", tags, summary: "Changed files for a diff target", request: { params: WsParam, query: FsQuery.extend({ target: DiffTarget }) }, responses: { 200: jsonRes(z.object({ files: z.array(GitFileChangeDto) })), ...errorResponses } });
 const diff = createRoute({ method: "get", path: "/workspaces/{ws}/git/diff", tags, summary: "Unified diff", request: { params: WsParam, query: FsQuery.extend({ target: DiffTarget, path: z.string().max(1000).optional() }) }, responses: { 200: jsonRes(GitDiff), ...errorResponses } });
+const showFile = createRoute({ method: "get", path: "/workspaces/{ws}/git/show", tags, summary: "A file as it is at a branch or commit", request: { params: WsParam, query: FsQuery.extend({ ref: z.string().min(1).max(300), path: z.string().min(1).max(1000) }) }, responses: { 200: jsonRes(GitFileAtRef), ...errorResponses } });
+const revertCommit = createRoute({ method: "post", path: "/workspaces/{ws}/git/revert", tags, summary: "Revert a commit with a new commit, as the caller", request: { params: WsParam, query: FsQuery, body: jsonBody(z.object({ sha: z.string().regex(/^[0-9a-f]{7,64}$/) })) }, responses: { 200: jsonRes(z.object({ sha: z.string() })), ...errorResponses } });
 const commit = createRoute({ method: "post", path: "/workspaces/{ws}/git/commit", tags, summary: "Commit everything, as the caller", request: { params: WsParam, query: FsQuery, body: jsonBody(CommitBody) }, responses: { 200: jsonRes(z.object({ sha: z.string().nullable() })), ...errorResponses } });
 const discard = createRoute({ method: "post", path: "/workspaces/{ws}/git/discard", tags, summary: "Discard uncommitted changes", request: { params: WsParam, query: FsQuery, body: jsonBody(DiscardBody) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const push = createRoute({ method: "post", path: "/workspaces/{ws}/git/push", tags, summary: "Push the branch with the caller's GitHub token", request: { params: WsParam, query: FsQuery }, responses: { 200: jsonRes(z.object({ branch: z.string() })), ...errorResponses } });
@@ -61,7 +63,7 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 		return { scope, runnerId, root: rootOf(scope.workspace.id, query) };
 	}
 
-	/** A path of the workspace root inside a restricted tab's folder needs that tab (`requireSheetPath`). */
+	/** A path of the workspace root inside a tab's folder needs that tab to be this workspace's (`requireSheetPath`). */
 	const sheetPath = (scope: Awaited<ReturnType<typeof open>>["scope"], query: { scope: string }, path: string, need: "view" | "edit") =>
 		query.scope === "workspace" ? requireSheetPath(deps.db, scope.auth.user.id, scope.workspace.id, path, need, scope.auth.apiKey) : Promise.resolve();
 	/** A listing of the workspace root without the folders of tabs this person may not open. */
@@ -163,10 +165,14 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 	});
 
 	v1.openapi(commits, async (c) => {
-		const { base, ...query } = c.req.valid("query");
+		const { base, ref, ...query } = c.req.valid("query");
 		const { runnerId, root } = await open(c, c.req.valid("param").ws, query, "view");
-		if (base && !/^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(base)) throw new RequestError(400, "invalid_ref", "Invalid base.");
-		return c.json(await links.call(runnerId, "git.log", { root, limit: 100, range: base ? `${base}..HEAD` : undefined }), 200);
+		const name = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/;
+		if (base && !name.test(base)) throw new RequestError(400, "invalid_ref", "Invalid base.");
+		if (ref && (!name.test(ref) || ref.includes(".."))) throw new RequestError(400, "invalid_ref", "Invalid ref.");
+		// `ref`: the remote's branch, whatever the workspace has checked out (a repository's pushes to its default branch).
+		const tip = ref ? `origin/${ref}` : "HEAD";
+		return c.json(await links.call(runnerId, "git.log", { root, limit: 100, range: base ? `${base}..${tip}` : ref ? tip : undefined }), 200);
 	});
 
 	v1.openapi(diffFiles, async (c) => {
@@ -179,6 +185,19 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 		const { target, path, ...query } = c.req.valid("query");
 		const { runnerId, root } = await open(c, c.req.valid("param").ws, query, "view");
 		return c.json(await links.call(runnerId, "git.diff", { root, target, path }, { timeoutMs: 60_000 }), 200);
+	});
+
+	v1.openapi(showFile, async (c) => {
+		const { ref, path, ...query } = c.req.valid("query");
+		const { runnerId, root } = await open(c, c.req.valid("param").ws, query, "view");
+		return c.json(await links.call(runnerId, "git.show", { root, ref, path }, { timeoutMs: 60_000 }), 200);
+	});
+
+	v1.openapi(revertCommit, async (c) => {
+		const query = c.req.valid("query");
+		const { scope, runnerId, root } = await open(c, c.req.valid("param").ws, query, "edit");
+		const author = await githubUsers.author(scope.auth.user);
+		return c.json(await links.call(runnerId, "git.revert", { root, sha: c.req.valid("json").sha, author }, { timeoutMs: 60_000 }), 200);
 	});
 
 	v1.openapi(commit, async (c) => {
@@ -203,7 +222,7 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 			.from(containerRepo)
 			.innerJoin(repo, eq(repo.id, containerRepo.repoId))
 			.innerJoin(container, eq(container.id, containerRepo.containerId))
-			.where(and(eq(container.workspaceId, workspaceId), eq(container.slug, query.container), eq(repo.slug, query.repo)));
+			.where(and(eq(container.workspaceId, workspaceId), eq(container.slug, query.container), eq(repo.slug, mainWorktreeSlug(query.repo)), eq(containerRepo.dir, mainWorktreeSlug(query.repo) === query.repo ? "" : query.repo)));
 		return row?.base ?? null;
 	}
 
@@ -216,7 +235,7 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 	async function worktree(c: Parameters<typeof requireWorkspace>[0], ws: string, query: z.infer<typeof FsQuery>, need: Need, readOnlyOk = false) {
 		if (query.scope !== "worktree") throw new RequestError(400, "invalid_request", "This action applies to a project worktree.");
 		const opened = await open(c, ws, query, need, readOnlyOk);
-		const repoRow = await repos.mounted(opened.scope.workspace.id, query.repo!);
+		const repoRow = await repos.mounted(opened.scope.workspace.id, mainWorktreeSlug(query.repo!));
 		return { ...opened, repoRow };
 	}
 
@@ -234,9 +253,10 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 	 * A token to read the remote with: the caller's own GitHub connection, else the installation's. None at all is
 	 * not an error here: a public repository (and a test remote) is fetched without one.
 	 */
-	const readAuth = async (userId: string, orgId: string, fullName: string) => {
+	const readAuth = async (userId: string, orgId: string, fullName: string, url: string) => {
 		const token = (await githubUsers.token(userId).catch(() => null)) ?? (await repos.readToken(orgId, userId, fullName).catch(() => null));
-		return token ? { auth: { token } } : {};
+		// The fetch goes to the URL Yard stores, never to `origin`, which the box can point anywhere (`fetchArgs`).
+		return token ? { auth: { token, url } } : {};
 	};
 
 	/** The worktree with its base, for the actions that move it. */
@@ -244,7 +264,7 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 		const opened = await worktree(c, ws, query, need, readOnlyOk);
 		const base = await baseOf(opened.scope.workspace.id, query);
 		if (!base) throw new RequestError(404, "worktree_not_found", "This project has no such worktree.");
-		return { ...opened, base, auth: await readAuth(opened.scope.auth.user.id, opened.scope.workspace.orgId, opened.repoRow.fullName) };
+		return { ...opened, base, auth: await readAuth(opened.scope.auth.user.id, opened.scope.workspace.orgId, opened.repoRow.fullName, opened.repoRow.cloneUrl) };
 	}
 
 	v1.openapi(fetchRoute, async (c) => {

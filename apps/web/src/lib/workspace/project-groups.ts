@@ -1,4 +1,4 @@
-import type { StatusTone } from "@yard/shared/ui";
+import type { NavKindSection, StatusTone } from "@yard/shared/ui";
 import { containerStatusInfo, worktreePrs } from "@yard/shared/ui/app/container-status.ts";
 import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 import { statusShip } from "#lib/container/progress.ts";
@@ -14,6 +14,16 @@ export const GROUP_ORDER: ProjectGroup[] = ["needs_you", "drafts", "review", "ru
 export const GROUP_HEADING: Record<ProjectGroup, string> = { needs_you: "Needs you", review: "Ready for review", running: "Running", drafts: "Drafts" };
 /** The same groups as the sidebar's tree heads them: short, without counts. */
 export const SIDEBAR_HEADING: Record<ProjectGroup, string> = { needs_you: "Needs you", review: "Ready", running: "Working", drafts: "Drafts" };
+/**
+ * The sections of the sidebar's Projects list, top to bottom: what needs you, then drafts (a draft waits for someone
+ * to review its spec and start it, so it is not buried under the work in progress), then working, then ready.
+ */
+export const SIDEBAR_SECTIONS: readonly { id: NavKindSection["id"]; group: ProjectGroup; label: string }[] = [
+	{ id: "needs_you", group: "needs_you", label: "Needs you" },
+	{ id: "drafts", group: "drafts", label: "Drafts" },
+	{ id: "working", group: "running", label: "Working" },
+	{ id: "ready", group: "review", label: "Ready" },
+];
 
 /** `repos`, when given, lets a done project read where its branches stand, and "Merged" once its pull requests are all merged. */
 type ProjectLike = Pick<ContainerDto, "status" | "agentState" | "flow" | "criteria"> & { repos?: ContainerDto["repos"] };
@@ -30,6 +40,8 @@ export function projectStatus(container: ProjectLike): { label: string; tone: St
 }
 
 export function projectGroup(container: ProjectLike): ProjectGroup {
+	// At any stage: a finished project reads Done, but its agent asked something all the same.
+	if (container.agentState === "awaiting_input") return "needs_you";
 	const { kind } = projectStatus(container);
 	if (kind === "needs_input" || kind === "setup_failed" || kind === "error") return "needs_you";
 	if (kind === "done" || kind === "done_open" || kind === "merged") return "review";
@@ -39,6 +51,7 @@ export function projectGroup(container: ProjectLike): ProjectGroup {
 
 /** The one next step, starting with a verb, as a row says it ("Answer the agent", "Review changes"). */
 export function nextStep(container: ProjectLike): string {
+	if (container.agentState === "awaiting_input") return "Answer the agent";
 	const { kind } = projectStatus(container);
 	switch (kind) {
 		case "needs_input":

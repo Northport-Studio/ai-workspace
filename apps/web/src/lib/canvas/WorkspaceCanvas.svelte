@@ -2,7 +2,6 @@
 	import { EmptyState } from "@yard/shared/ui";
 	import { tick, untrack, type Snippet } from "svelte";
 	import { fade } from "svelte/transition";
-	import { organizeSummary } from "@yard/shared/canvas";
 	import {
 		AddMenu,
 		ArchivedList,
@@ -16,11 +15,9 @@
 		Select,
 		TextField,
 		CanvasOfflinePill,
-		CanvasSettings,
 		CanvasToolbar,
 		ConfirmDialog,
 		
-		EdgeLayer,
 		Icon,
 		LostViewPill,
 		Marquee,
@@ -28,17 +25,19 @@
 		Menu,
 		MenuDivider,
 		MenuItem,
-		ModeSwitch,
-		OrganizeDialog,
+		Segmented, CANVAS_MODE_ITEMS, type CanvasMode,
 		Popover,
 		PresenceCursor,
-		RepoPicker,
+		Picker,
+		PickerNameForm,
+		REPO_CONNECT,
+		repoActions,
+		repoRows,
 		ShortcutSheet,
 		Spinner,
 		UploadDropzone,
 		ZoomControl,
 		type ArchivedItem,
-		type OrganizeDistanceChoice,
 	} from "@yard/shared/ui";
 	import { takeDialogBody } from "#lib/files/take-blocks.ts";
 	import CanvasBlock from "./CanvasBlock.svelte";
@@ -54,14 +53,18 @@
 	import { snapGuides } from "./aids.svelte.ts";
 	import { canvasGestures, UNDO_KEYS, REDO_KEYS } from "./gestures.ts";
 	import { CanvasToolbarState, type AddKind } from "./toolbar.svelte.ts";
+	import { canvasSettings } from "./aids.svelte.ts";
 	import LinkDialog from "./LinkDialog.svelte";
 	import GatherDialog from "./GatherDialog.svelte";
 	import { RepoMenuState } from "./repo-menu.svelte.ts";
 	import { MONITOR_KINDS } from "./monitor-blocks.svelte.ts";
-	import { viewport } from "#lib/state/viewport.svelte.ts";
 
 	interface Props {
 		canvas: CanvasState;
+		/** The window is a phone's. */
+		phone: boolean;
+		/** The window is narrow: sidebars and panels lie over the page. */
+		narrow: boolean;
 		/** A project's page brings its own selection bar (and what goes above it); it is placed where the workspace's goes. */
 		bar?: Snippet;
 		/** After the tools in the toolbar row: a project's title and menu. */
@@ -86,7 +89,10 @@
 		onrequestopen?: () => void;
 	}
 
-	let { canvas, bar, heading, tabs, end, list, notice, toolsRight = false, request, requestOpen = false, onrequestopen }: Props = $props();
+	let { canvas, phone, narrow, bar, heading, tabs, end, list, notice, toolsRight = false, request, requestOpen = false, onrequestopen }: Props = $props();
+	let rowWidth = $state(0);
+	/** A head at the left of a short row (a canvas beside the chat column): Select and Hand give their words up, so its name keeps the room. */
+	const rowTight = $derived(toolsRight && rowWidth > 0 && rowWidth < 900);
 
 	/** Who `@` offers in a block's comments: the members, read the first time its comments open. */
 	const people = $derived(new CommentPeople(canvas.host.loadMembers ? () => canvas.host.loadMembers!() : undefined));
@@ -111,8 +117,8 @@
 	/** A canvas narrower than this (a project's, beside its spec) has no room for a panel with margins either. */
 	const OVERLAY_MIN = 480;
 	/** The workspace's selection bar on a narrow board: docked as a strip under the board instead of floating over it. */
-	const docked = $derived(viewport.narrow && !canvas.host.container);
-	const overlay = $derived(!viewport.narrow && (width === 0 || width >= OVERLAY_MIN));
+	const docked = $derived(narrow && !canvas.host.container);
+	const overlay = $derived(!narrow && (width === 0 || width >= OVERLAY_MIN));
 
 	
 	const plural = (n: number) => `${n} ${n === 1 ? "block" : "blocks"}`;
@@ -136,7 +142,7 @@
 	$effect(() => toolbar.listen());
 	/** The toolbar's Add button, which the repository menu hangs from. */
 	const repoAnchor = $derived(toolbar.anchor);
-	const settings = $derived(toolbar.settings);
+	const settings = $derived(canvasSettings());
 	/** Guides a drag or a resize lines up with, in canvas px. Read in a derived of its own: one does not track state it created itself. */
 	const snap = $derived(snapGuides(canvas));
 	const guides = $derived(snap.guides);
@@ -155,8 +161,6 @@
 		{ kind: "upload", label: "Upload files…", command: "upload", keys: KEYS.upload },
 		{ kind: "link", label: "Link…", command: "add-link" },
 		{ kind: "repo", label: "Repository…", command: "add-repo", keys: KEYS.connectRepo, divider: true },
-		{ kind: "group", label: "Frame", command: "add-group", keys: KEYS.group },
-		{ kind: "tree", label: "Tree", command: "add-tree" },
 		{ kind: "spec", label: "Spec", command: "add-spec" },
 		// The workspace's monitors, behind a divider: each asks which one (or a name for a new one) before its block goes on.
 		{ kind: "flow", label: "Flow…", command: "add-flow", divider: true },
@@ -175,8 +179,6 @@
 	function addHere(kind: AddKind) {
 		const at = canvas.addAt ?? undefined;
 		if (kind === "note") canvas.addNote(at);
-		else if (kind === "group") canvas.addGroup(at);
-		else if (kind === "tree") canvas.addTree(at);
 		else if (kind === "spec") canvas.specs.add({ at });
 		else if (kind === "flow" || kind === "cron" || kind === "insight" || kind === "environment") canvas.monitors.ask(kind, at);
 		else if (kind === "link") canvas.linkDialogOpen = true;
@@ -256,15 +258,12 @@
 	const SPEC_PANEL = SPEC_PANEL_WIDTH;
 	/** "Show on sheet" for what is selected, when there is another sheet this person may change. */
 	const sheetActions = $derived([
-		// Several blocks go into a new frame, as Ctrl+G puts them.
-		...(!canvas.readOnly && canvas.groupableSelection.length >= 2 ? [{ id: "frame", label: "Frame" }] : []),
 		...(!canvas.readOnly && canvas.selection.size > 0 && canvas.otherSheets.length > 0 ? [{ id: "show-on-sheet", label: "Show on sheet", menu: true, expanded: !!canvas.sheetMenu }] : []),
 		// Only repositories are selected: the agent can draft monitors from them.
 		...(!canvas.readOnly && canvas.host.addMonitor && selected.length > 0 && selected.every((block) => block.type === "repo") ? [{ id: "draft-monitors", label: "Draft monitors", title: "The agent drafts flows, cron monitors and environments from these repositories" }] : []),
 	]);
 	function selectionAction(id: string, anchor: HTMLElement) {
-		if (id === "frame") canvas.groupSelection();
-		else if (id === "show-on-sheet") canvas.openSheetMenu([...canvas.selection], anchor);
+		if (id === "show-on-sheet") canvas.openSheetMenu([...canvas.selection], anchor);
 		else if (id === "draft-monitors") canvas.host.addMonitor?.(undefined, selected.flatMap((block) => (block.type === "repo" ? [block.repoId] : [])));
 	}
 	// The request field comes up once the press that selected a block is over: appearing under the pointer mid-press, it
@@ -294,14 +293,6 @@
 	}
 	/** With nothing selected a spec, a project and a chat message start from the instructions alone. */
 	const summary = $derived(selected.length ? selected.map((block) => canvas.titleOf(block)).join(", ") : "Start from instructions alone");
-
-	// ── Organize ────────────────────────────────────────────────────────
-	const DISTANCES: OrganizeDistanceChoice[] = [
-		{ value: 60, label: "Close" },
-		{ value: 120, label: "Near" },
-		{ value: 240, label: "Far" },
-	];
-	const plan = $derived(canvas.organizePlan);
 
 	// ── Where the bar along the bottom goes ─────────────────────────────
 	/** The selection bar sits at the bottom of the board, just above the bottom bar, centred in the room the chat panel leaves. */
@@ -391,21 +382,21 @@
 >
 	<!-- One toolbar row above the board: the view tabs, the pointer mode, the tools, a project's heading, what the board says about itself, zoom. -->
 	<!-- On a phone: the view tabs and Select and Hand as icons, Add, and "…" for the rest (Fit and 100% too; a pinch zooms). It never clips. -->
-	<div class={["flex flex-none items-center gap-1 border-b border-line bg-bg px-2", viewport.phone ? "h-14 overflow-hidden" : "h-12 overflow-x-auto"]} data-canvas-topbar data-view-row data-no-clip={viewport.phone ? "canvas toolbar" : undefined} data-tap-region={viewport.phone ? "canvas toolbar" : undefined}>
+	<div class={["flex flex-none items-center gap-1 border-b border-line bg-bg px-2", phone ? "h-14 overflow-hidden" : "h-12 overflow-x-auto"]} bind:clientWidth={rowWidth} data-canvas-topbar data-view-row data-no-clip={phone ? "canvas toolbar" : undefined} data-tap-region={phone ? "canvas toolbar" : undefined}>
 		{#if tabs}
 			<!-- Where the row is short of room (a project's six views on a phone) the tabs scroll sideways; the tools never do. -->
-			<div class={["flex min-w-[88px] shrink overflow-x-auto", toolsRight && "h-full self-stretch"]} data-view-row-tabs>{@render tabs()}</div>
+			<div class={["flex shrink overflow-x-auto", toolsRight ? "min-w-[180px]" : "min-w-[88px]", toolsRight && "h-full self-stretch"]} data-view-row-tabs>{@render tabs()}</div>
 			{#if toolsRight}<span class="min-w-2 flex-1"></span>{:else}<span class="mx-1 h-6 w-px flex-none bg-line" aria-hidden="true"></span>{/if}
 		{/if}
 		<!-- Select and Hand are for the canvas: a list has no use for them. -->
 		{#if !list}
 			<div class="flex flex-none" data-canvas-mode-switch>
-				<ModeSwitch mode={canvas.mode} compact={viewport.phone} class={viewport.phone ? "border-none bg-transparent p-0" : ""} onchange={(mode) => canvas.setMode(mode)} />
+				<Segmented role="radio" variant="raised" label="Cursor mode" items={CANVAS_MODE_ITEMS} value={canvas.mode} compact={phone || rowTight} class={phone ? "border-none bg-transparent p-0" : ""} onchange={(mode) => canvas.setMode(mode as CanvasMode)} />
 			</div>
 			<span class="mx-1 h-6 w-px flex-none bg-line" aria-hidden="true"></span>
 		{/if}
 		<div class="flex flex-none" data-canvas-toolbar>
-			<CanvasToolbar tools={viewport.phone ? toolbar.phoneTools : toolbar.tools} large={viewport.phone} ontool={(id) => toolbar.tool(id)} class="border-none bg-transparent p-0" />
+			<CanvasToolbar tools={phone ? toolbar.phoneTools : toolbar.tools} large={phone} ontool={(id) => toolbar.tool(id)} class="border-none bg-transparent p-0" />
 		</div>
 		{#if heading}<div class="flex flex-none">{@render heading()}</div>{/if}
 		{#if !toolsRight || !tabs}<span class="min-w-2 flex-1"></span>{/if}
@@ -416,7 +407,7 @@
 		{/if}
 		{#if end}<div class="flex flex-none" data-view-row-end>{@render end()}</div>{/if}
 		<!-- A phone zooms with a pinch, and "…" has Fit and 100%. -->
-		{#if !viewport.phone && !list}
+		{#if !phone && !list}
 			<div class="flex flex-none" data-canvas-zoom>
 				<ZoomControl zoom={canvas.viewport.zoom} onzoomin={() => canvas.zoomIn()} onzoomout={() => canvas.zoomOut()} onreset={() => canvas.resetZoom()} onfit={() => canvas.fit()} />
 			</div>
@@ -438,7 +429,6 @@
 				class="absolute left-0 top-0 h-px w-px origin-top-left"
 				style="transform:translate({canvas.viewport.x}px,{canvas.viewport.y}px) scale({canvas.viewport.zoom})"
 			>
-				<EdgeLayer edges={canvas.edges} />
 				{#each canvas.visible as block (block.id)}
 					<CanvasBlock {canvas} {block} />
 				{/each}
@@ -561,7 +551,7 @@
 
 	{#if docked && request && requestShown && !openSpec && !canvas.prototypes.opened && !canvas.expanded}
 		<!-- A narrow board: the request field is a strip across the bottom, right above the chat bar, never a card over the board. -->
-		{#if viewport.phone && !requestOpen && onrequestopen}
+		{#if phone && !requestOpen && onrequestopen}
 			<!-- A phone: one line, so the board keeps its height; the field opens from it. -->
 			<div class="relative z-20 flex-none border-t border-line bg-surface px-3 py-1.5" data-canvas-selection-bar="docked" data-board-request="closed">
 				<SelectionBar
@@ -607,13 +597,13 @@
 {#snippet requestBar()}
 	<!-- Only the field and the two pills take the pointer: the row the pills stand in is as wide as the field, and a block under its empty part must stay clickable. -->
 	<div class="pointer-events-none flex w-full flex-col gap-1" data-board-request>
-		{#if selected.length > 0 && moreEntries.length > 0 && !canvas.readOnly}
+		{#if selected.length > 0 && !canvas.readOnly}
 			<SelectionBar
 				variant="float"
 				class="[&>*]:pointer-events-auto"
 				label="Selected blocks"
 				count={selected.length}
-				actions={[{ id: "more", label: "More", menu: true, expanded: moreAnchor !== null, data: { "data-selection-more": "" } }]}
+				actions={moreEntries.length > 0 ? [{ id: "more", label: "More", menu: true, expanded: moreAnchor !== null, data: { "data-selection-more": "" } }] : []}
 				onaction={(_, anchor) => (moreAnchor = moreAnchor ? null : anchor)}
 			/>
 		{/if}
@@ -645,7 +635,7 @@
 {#if toolbar.addOpen && toolbar.anchor}
 	<!-- One menu for everything a board can hold: a tile each, with one sentence on what it is. -->
 	<Popover anchor={toolbar.anchor} placement="bottom-start" width={400} padding={0} maxHeight={640} label="Add to the canvas" onclose={() => (toolbar.addOpen = false)}>
-		<AddMenu tiles={toolbar.tiles} extras={toolbar.extras} disabled={canvas.readOnly} onadd={(id) => toolbar.add(id as AddKind)} />
+		<AddMenu tiles={toolbar.tiles} disabled={canvas.readOnly} onadd={(id) => toolbar.add(id as AddKind)} />
 	</Popover>
 {/if}
 
@@ -702,36 +692,12 @@
 			<MenuItem disabled={canvas.readOnly} onselect={() => addHere(entry.kind)}><span class="flex w-full justify-between gap-[12px]" data-canvas-command={entry.command}>{entry.label}{#if entry.keys}<kbd aria-hidden="true" class="font-mono text-small text-fg-muted">{formatKeys(entry.keys)}</kbd>{/if}</span></MenuItem>
 		{/each}
 		<MenuDivider />
-		<MenuItem disabled={canvas.readOnly || canvas.topLevel.length === 0} onselect={() => canvas.openOrganize()}><span data-canvas-command="organize">Organize…</span></MenuItem>
-		<MenuDivider />
 		<MenuItem disabled={canvas.readOnly || !canvas.history.undo} onselect={() => canvas.undo()}><span class="flex w-full justify-between gap-[12px]" data-canvas-command="undo">{canvas.history.undo ? `Undo ${canvas.history.undo}` : "Undo"}<kbd class="font-mono text-small text-fg-muted">{UNDO_KEYS}</kbd></span></MenuItem>
 		<MenuItem disabled={canvas.readOnly || !canvas.history.redo} onselect={() => canvas.redo()}><span class="flex w-full justify-between gap-[12px]" data-canvas-command="redo">{canvas.history.redo ? `Redo ${canvas.history.redo}` : "Redo"}<kbd class="font-mono text-small text-fg-muted">{REDO_KEYS}</kbd></span></MenuItem>
 		<MenuDivider />
 		<MenuItem disabled={canvas.topLevel.length === 0} onselect={() => canvas.selectAll()}><span data-canvas-command="select-all">Select all</span></MenuItem>
 		<MenuItem onselect={() => canvas.fit()}><span data-canvas-command="fit">Fit to screen</span></MenuItem>
 	</Menu>
-{/if}
-
-{#if canvas.pendingOrganize && plan}
-	<OrganizeDialog
-		mode={canvas.pendingOrganize.mode}
-		distance={canvas.pendingOrganize.distance}
-		distances={DISTANCES}
-		summary={organizeSummary(plan, canvas.pendingOrganize.mode)}
-		before={plan.before}
-		after={plan.after}
-		moves={plan.moves.length}
-		onmode={(mode) => canvas.setOrganize({ mode })}
-		ondistance={(distance) => canvas.setOrganize({ distance })}
-		onapply={() => canvas.applyOrganize()}
-		oncancel={() => canvas.cancelOrganize()}
-	/>
-{/if}
-
-{#if toolbar.settingsOpen && toolbar.anchor}
-	<Popover anchor={toolbar.anchor} placement="bottom-end" width={280} label="Canvas settings" onclose={() => (toolbar.settingsOpen = false)}>
-		<CanvasSettings value={settings} onchange={(change) => toolbar.setSettings(change)} />
-	</Popover>
 {/if}
 
 {#if hotkeys.sheetOpen}
@@ -748,27 +714,42 @@
 
 {#if repoMenu.open}
 	<Popover anchor={repoAnchor} placement="bottom-start" width={420} padding={0} gap={10} label="Add a repository" onclose={() => repoMenu.close()}>
-		<RepoPicker
-			items={repoMenu.items}
+		<Picker
+			inline
+			search
+			label="Repositories"
+			items={repoRows(repoMenu.items)}
 			query={repoMenu.query}
+			placeholder="Search repositories…"
 			loading={repoMenu.loading}
+			loadingText="Loading repositories…"
+			count
 			activeId={repoMenu.activeId}
 			busyId={repoMenu.busyId}
 			error={repoMenu.error}
-			canCreate={repoMenu.canCreate}
-			creating={repoMenu.creating}
-			newName={repoMenu.newName}
-			createBusy={repoMenu.createBusy}
-			canConnect={repoMenu.canConnect}
+			empty={repoMenu.query.trim() ? `No repository matches “${repoMenu.query.trim()}”.` : "No repositories are connected to this organization yet."}
+			actions={repoActions({ canCreate: repoMenu.canCreate, creating: repoMenu.creating, canConnect: repoMenu.canConnect, query: repoMenu.query, none: repoMenu.items.length === 0 })}
 			onquery={(value) => repoMenu.setQuery(value)}
 			onactive={(id) => repoMenu.setActive(id)}
-			onpick={(id) => void fromRepoMenu(repoMenu.pick(id))}
-			oncreateopen={() => repoMenu.openCreate()}
-			oncreateclose={() => repoMenu.closeCreate()}
-			onnewname={(value) => (repoMenu.newName = value)}
-			oncreate={() => void fromRepoMenu(repoMenu.create())}
-			onconnect={() => void repoMenu.connect()}
-		/>
+			onchange={(id) => void fromRepoMenu(repoMenu.pick(id))}
+			onaction={(id) => (id === REPO_CONNECT ? void repoMenu.connect() : repoMenu.openCreate())}
+		>
+			{#snippet emptyContent()}
+				{#if repoMenu.canConnect}
+					<div class="flex flex-col items-start gap-2 px-3.5 py-4 text-small text-fg-muted">
+						<span>No repositories are connected to this organization yet. Connect one from GitHub to add it here.</span>
+						<span data-repo-connect-empty><Button onclick={() => void repoMenu.connect()}><Icon name="github" size={16} />Connect a repository</Button></span>
+					</div>
+				{:else}
+					<span class="px-3 py-3 text-small text-fg-muted">No repositories are connected to this organization yet.</span>
+				{/if}
+			{/snippet}
+			{#snippet footer()}
+				{#if repoMenu.canCreate && repoMenu.creating}
+					<PickerNameForm label="Name of the new repository" value={repoMenu.newName} placeholder="new-repo-name" submit="Create" mono busy={repoMenu.createBusy} hint="A new private repository on GitHub, added to this board." cancelButton oninput={(value) => (repoMenu.newName = value)} onsubmit={() => void fromRepoMenu(repoMenu.create())} oncancel={() => repoMenu.closeCreate()} />
+				{/if}
+			{/snippet}
+		</Picker>
 	</Popover>
 {/if}
 
@@ -833,7 +814,7 @@
 				{/each}
 			{/if}
 		{:else if canvas.projects.every((project) => project.closed)}
-			<span class="px-2 py-2 text-small text-fg-muted" data-project-menu-empty>No project yet. Select blocks and press “Start work”, or make one from a spec block.</span>
+			<span class="px-2 py-2 text-small text-fg-muted" data-project-menu-empty>No project yet. Select blocks and press “New project”, or make one from a spec block.</span>
 		{:else}
 			{#if choices.link.length}
 				<span class="px-2 pb-1 pt-1.5 text-small font-medium text-fg-muted">Link {menuWhat} into</span>

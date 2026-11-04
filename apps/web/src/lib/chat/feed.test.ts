@@ -1,6 +1,6 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
-import { activitySummary, completedAgents, mergeLiveText, shapeStep, splitCommand } from "./feed.ts";
+import { activeTurn, activitySummary, chatTurns, completedAgents, mergeLiveText, shapeStep, splitCommand } from "./feed.ts";
 
 describe("mergeLiveText", () => {
 	test("skips the pieces the fresh copy already has and appends the rest", () => {
@@ -97,5 +97,40 @@ describe("completedAgents", () => {
 		expect(completedAgents(of("running", "completed", "completed", "failed"))).toEqual({ count: 3, label: "View 3 completed agents", tally: "2 done, 1 failed" });
 		expect(completedAgents(of("stopped"))).toEqual({ count: 1, label: "View 1 completed agent", tally: "1 stopped" });
 		expect(completedAgents(of("running"))).toBeNull();
+	});
+});
+
+describe("chatTurns", () => {
+	const base = { attachments: [] as string[], createdAt: "2026-11-02T09:12:00" };
+	test("one per person's message, labelled with its first line of words", () => {
+		const turns = chatTurns([
+			{ ...base, id: "a", role: "user", text: "\n  \nFirst line\nSecond" },
+			{ ...base, id: "b", role: "agent", text: "A reply" },
+			{ ...base, id: "c", role: "system", text: "A line" },
+		]);
+		expect(turns).toEqual([{ id: "a", label: "First line", time: "09:12", author: undefined }]);
+	});
+	test("a message with only files is labelled with their names, without the upload prefix", () => {
+		const [turn] = chatTurns([{ ...base, id: "a", role: "user", text: "", attachments: [".yard/attachments/jknh2wdf-notes.txt", "uploads/abcd1234-chart.png"] }]);
+		expect(turn!.label).toBe("notes.txt, chart.png");
+	});
+	test("a long line is cut, and authors are named only with several writers", () => {
+		const alex = { id: "u1", name: "Alex" };
+		const sam = { id: "u2", name: "Sam" };
+		expect(chatTurns([{ ...base, id: "a", role: "user", text: "x".repeat(200), author: alex }], "u1")[0]).toMatchObject({ author: undefined, label: `${"x".repeat(79)}…` });
+		const both = chatTurns([{ ...base, id: "a", role: "user", text: "One", author: alex }, { ...base, id: "b", role: "user", text: "Two", author: sam }], "u1");
+		expect(both.map((turn) => turn.author)).toEqual(["You", "Sam"]);
+	});
+});
+
+describe("activeTurn", () => {
+	// A view 300 high starting at 1000: the reading line is at 1100.
+	test("the last turn past the reading line", () => {
+		expect(activeTurn([0, 500, 1100, 1101], 1000, 300, false)).toBe(2);
+	});
+	test("the first when none has passed it, the last at the end, none without turns", () => {
+		expect(activeTurn([2000, 3000], 1000, 300, false)).toBe(0);
+		expect(activeTurn([0, 500, 5000], 1000, 300, true)).toBe(2);
+		expect(activeTurn([], 0, 300, false)).toBe(-1);
 	});
 });

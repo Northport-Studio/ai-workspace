@@ -396,7 +396,7 @@ describe("linked files", () => {
 			for (let i = 0; i < 300 && (await json<{ status: string }>(await alex.get(`/v1/chats/${chatId}`))).status === "running"; i++) await Bun.sleep(10);
 			return prompt;
 		};
-		const { id: chatId } = await json<{ id: string }>(await alex.get(`/v1/workspaces/${wsId}/chat`));
+		const { id: chatId } = await json<{ id: string }>(await alex.get(`/v1/workspaces/${wsId}/chat?canvas=${sheetId}`));
 		try {
 			// A monitor of another workspace, or none at all, is refused.
 			expect((await alex.post(`/v1/chats/${chatId}/messages`, { text: "check it", monitorIds: ["flw_someoneelses"] })).status).toBe(404);
@@ -412,7 +412,7 @@ describe("linked files", () => {
 			expect(file).not.toContain(SECRET);
 			expect(prompt).not.toContain(SECRET);
 			const asked = (await t.deps.db.select().from(chatMessage).where(eq(chatMessage.chatId, chatId))).find((m) => m.text === "Does this flow still hold?")!;
-			expect(asked.meta.context).toEqual([{ id: ids.draft, type: "flow", title: "Checkout" }]);
+			expect(asked.meta.context?.filter((c: { type: string }) => c.type !== "canvas")).toEqual([{ id: ids.draft, type: "flow", title: "Checkout" }]);
 			expect(asked.meta.monitorIds).toEqual([ids.draft]);
 
 			// Draft monitors: the message is one sentence with the person's line; the instructions are in the prompt.

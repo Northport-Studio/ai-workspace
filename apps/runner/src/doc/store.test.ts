@@ -337,14 +337,10 @@ describe("yard-canvas size and group", () => {
 			expect((await ask("s2", { op: "size", target: short.id, w: 99999 })).ok).toBe(false);
 			expect((await ask("s3", { op: "size", target: "canvas/none.md", w: 300 })).error).toContain("nothing on this canvas");
 
-			expect((await ask("g1", { op: "group", title: "Design", targets: ["canvas/short.md", "canvas/missing.md"] })).error).toContain("canvas/missing.md");
-			expect(notes().every((b) => !b.parent)).toBe(true);
-			const grouped = await ask("g2", { op: "group", title: "Design", targets: ["canvas/short.md", design.id] });
-			expect(grouped).toMatchObject({ ok: true, moved: 2 });
-			const group = readBlocks(entry.doc).find((b) => b.id === grouped.blockId)!;
-			expect(group).toMatchObject({ type: "context", title: "Design", by: "Agent" });
-			expect(notes().every((b) => b.parent === group.id)).toBe(true);
-			expect((await ask("g3", { op: "group", title: "x", targets: [short.id], into: short.id })).error).toContain("not a group");
+			// The other canvas tools went: a group, a connector, a layout and a tree are not requests any more.
+			for (const [name, body] of Object.entries({ g1: { op: "group", title: "Design", targets: [short.id] }, c1: { op: "connect", from: short.id, to: design.id }, l1: { op: "layout", layout: "grid" }, t1: { op: "tree", source: "outline.md" } })) {
+				expect(await ask(name, body)).toEqual({ ok: false, error: "not a valid request" });
+			}
 		} finally {
 			await t.stop();
 		}
@@ -413,28 +409,6 @@ describe("agent layout keeps blocks apart", () => {
 		}
 	});
 
-	test("group: the new group covers no block beside it, and the blocks left out keep their places", async () => {
-		const c = await canvas("ws_layoutgroup000000000000000");
-		try {
-			for (const name of ["n1", "n2", "n3", "n4", "n5"]) c.note(name, `# ${name}\n\nA line about ${name}.\n`);
-			await c.rescan();
-			// n1 and n4 apart, n2 between them: a group at n1's corner would cover n2.
-			const result = await c.ask({ op: "group", title: "Two", targets: ["canvas/n1.md", "canvas/n4.md", "canvas/n5.md"] });
-			expect(result).toMatchObject({ ok: true, moved: 3 });
-			const group = getBlock(c.entry.doc, result.blockId)!;
-			expect({ x: group.x, y: group.y, w: group.w, h: group.h }).toEqual({ x: result.x, y: result.y, w: result.w, h: result.h });
-			expect(crowded(c.boxes(), 20)).toEqual([]);
-			const before = positions(c.boxes(), [result.blockId]);
-			// A second group beside the first.
-			const second = await c.ask({ op: "group", title: "Rest", targets: ["canvas/n2.md", "canvas/n3.md"] });
-			expect(second.ok).toBe(true);
-			expect(crowded(c.boxes(), 20)).toEqual([]);
-			expect(positions(c.boxes(), [second.blockId]).filter((b) => before.some((o) => o.id === b.id))).toEqual(before.filter((o) => !["canvas/n2.md", "canvas/n3.md"].some((f) => c.byFile(f).id === o.id)));
-		} finally {
-			await c.t.stop();
-		}
-	});
-
 	test("a note an agent extends grows clear of the block below it", async () => {
 		const c = await canvas("ws_layoutgrow0000000000000000");
 		try {
@@ -454,7 +428,7 @@ describe("agent layout keeps blocks apart", () => {
 		}
 	});
 
-	test("the screenshot's scenario: notes, widened, then four topic groups leave nothing overlapping", async () => {
+	test("the screenshot's scenario: notes, widened, leave nothing overlapping", async () => {
 		const c = await canvas("ws_layoutscenario000000000000");
 		try {
 			const topics = ["Workspace UX", "Canvas", "Runner", "Agents"];
@@ -470,19 +444,13 @@ describe("agent layout keeps blocks apart", () => {
 			for (const group of files) expect((await c.ask({ op: "size", target: group[0], w: 520 })).ok).toBe(true);
 			const widened = c.boxes().map((b) => ({ ...b, title: (getBlock(c.entry.doc, b.id) as { title?: string }).title ?? "" }));
 			expect(crowded(widened)).toEqual([]);
-			for (const [t, topic] of topics.entries()) expect((await c.ask({ op: "group", title: topic, targets: files[t] })).ok).toBe(true);
-			const boxes = c.boxes();
-			expect(boxes.length).toBe(4);
-			expect(crowded(boxes, 20)).toEqual([]);
-			// For a picture of the result: YARD_LAYOUT_OUT=<file.json>.
-			if (process.env.YARD_LAYOUT_OUT) write(process.env.YARD_LAYOUT_OUT, JSON.stringify({ widened, grouped: boxes.map((b) => ({ ...b, title: (getBlock(c.entry.doc, b.id) as { title?: string }).title ?? "" })) }));
 		} finally {
 			await c.t.stop();
 		}
 	});
 });
 
-describe("yard-canvas move, connect and layout", () => {
+describe("yard-canvas move", () => {
 	const { mkdirSync: mkdir, writeFileSync: write, readFileSync: read } = require("node:fs") as typeof import("node:fs");
 	const TOOL = join(import.meta.dir, "..", "..", "..", "..", "docker", "box", "yard-canvas.ts");
 
@@ -524,7 +492,7 @@ describe("yard-canvas move, connect and layout", () => {
 		return out;
 	};
 
-	test("ten notes an agent writes in a row never overlap, placed freely or by a grid layout", async () => {
+	test("ten notes an agent writes in a row never overlap", async () => {
 		const c = await canvas("ws_layoutten00000000000000000");
 		try {
 			for (let i = 0; i < 10; i++) {
@@ -533,24 +501,12 @@ describe("yard-canvas move, connect and layout", () => {
 			}
 			expect(c.boxes()).toHaveLength(10);
 			expect(overlapping(c.boxes())).toEqual([]);
-			expect((await c.ask({ op: "layout", layout: "grid" })).ok).toBe(true);
-			expect(overlapping(c.boxes())).toEqual([]);
-			for (let i = 0; i < 10; i++) {
-				c.note(`grid-${i}`, `# Grid ${i}\n\nAdded after the layout.\n`);
-				await c.rescan();
-			}
-			expect(c.boxes()).toHaveLength(20);
-			expect(overlapping(c.boxes())).toEqual([]);
-			for (const layout of ["column", "radial"] as const) {
-				expect((await c.ask({ op: "layout", layout })).ok).toBe(true);
-				expect(overlapping(c.boxes())).toEqual([]);
-			}
 		} finally {
 			await c.t.stop();
 		}
 	});
 
-	test("move puts a block at a place, or next to it when that is taken; connect stores a connector with its label", async () => {
+	test("move puts a block at a place, or next to it when that is taken", async () => {
 		const c = await canvas("ws_layoutmove0000000000000000");
 		try {
 			c.note("a", "# A\n\nOne.\n");
@@ -564,104 +520,10 @@ describe("yard-canvas move, connect and layout", () => {
 			expect(overlapping(c.boxes())).toEqual([]);
 			expect((await c.ask({ op: "move", target: "canvas/none.md", x: 0, y: 0 })).ok).toBe(false);
 
-			const linked = await c.ask({ op: "connect", from: "canvas/a.md", to: b.id, label: "explains" });
-			expect(linked).toMatchObject({ ok: true });
-			expect(readEdges(c.entry.doc)).toEqual([expect.objectContaining({ id: linked.edgeId, from: a.id, to: b.id, label: "explains", by: "Agent" })]);
-			// Once per pair: connecting again (either way round) changes the label.
-			expect((await c.ask({ op: "connect", from: b.id, to: a.id, label: "is explained by" })).edgeId).toBe(linked.edgeId);
-			expect(readEdges(c.entry.doc).map((e) => e.label)).toEqual(["is explained by"]);
-			expect((await c.ask({ op: "connect", from: a.id, to: a.id })).ok).toBe(false);
-			// Written beside the blocks, and gone with either block.
-			c.t.runner.docs.materialize(c.entry);
-			expect(JSON.parse(read(join(c.home, ".yard", "canvas", "edges.json"), "utf8"))).toEqual([expect.objectContaining({ from: a.id, to: b.id, label: "is explained by" })]);
-			deleteBlocks(c.entry.doc, [b.id]);
-			expect(readEdges(c.entry.doc)).toEqual([]);
-			c.t.runner.docs.materialize(c.entry);
-			expect(JSON.parse(read(join(c.home, ".yard", "canvas", "edges.json"), "utf8"))).toEqual([]);
 		} finally {
 			await c.t.stop();
 		}
 	});
-
-	test("layout tree: from the connectors out of a root, or from the groups, with the connectors drawn", async () => {
-		const c = await canvas("ws_layouttree0000000000000000");
-		try {
-			for (const name of ["root", "left", "right", "leaf"]) c.note(name, `# ${name}\n\nA part of the plan.\n`);
-			await c.rescan();
-			const id = (name: string) => c.byFile(`canvas/${name}.md`).id;
-			for (const [from, to] of [["root", "left"], ["root", "right"], ["left", "leaf"]]) expect((await c.ask({ op: "connect", from: `canvas/${from}.md`, to: `canvas/${to}.md` })).ok).toBe(true);
-			const tree = await c.ask({ op: "layout", layout: "tree", root: "canvas/root.md" });
-			expect(tree).toMatchObject({ ok: true, moved: 4, layout: "tree" });
-			const at = (name: string) => getBlock(c.entry.doc, id(name))!;
-			// Columns by depth, children below one another, the parent beside the middle of its children.
-			expect(at("left").x).toBe(at("right").x);
-			expect(at("left").x).toBeGreaterThan(at("root").x + at("root").w);
-			expect(at("leaf").x).toBeGreaterThan(at("left").x + at("left").w);
-			expect(at("right").y).not.toBe(at("left").y);
-			const [upper, lower] = [at("left"), at("right")].sort((p, q) => p.y - q.y);
-			expect(at("root").y).toBeGreaterThanOrEqual(upper!.y);
-			expect(at("root").y).toBeLessThanOrEqual(lower!.y);
-			expect(overlapping(c.boxes())).toEqual([]);
-			expect(readSettings(c.entry.doc).layout).toBe("tree");
-			c.t.runner.docs.materialize(c.entry);
-			expect(JSON.parse(read(join(c.home, ".yard", "canvas", "settings.json"), "utf8"))).toEqual({ layout: "tree" });
-			expect((await c.ask({ op: "layout", layout: "tree", root: "canvas/nothing.md" })).ok).toBe(false);
-
-			// From groups: no connectors, two groups; their members come out and hang off them.
-			const g = await canvas("ws_layouttreegroups0000000000");
-			try {
-				for (const name of ["a1", "a2", "b1"]) g.note(name, `# ${name}\n\nText.\n`);
-				await g.rescan();
-				const ga = await g.ask({ op: "group", title: "A", targets: ["canvas/a1.md", "canvas/a2.md"] });
-				const gb = await g.ask({ op: "group", title: "B", targets: ["canvas/b1.md"] });
-				const result = await g.ask({ op: "layout", layout: "tree" });
-				expect(result).toMatchObject({ ok: true, connected: 3 });
-				expect(readBlocks(g.entry.doc).filter((b) => b.parent)).toEqual([]);
-				expect(readEdges(g.entry.doc).map((e) => `${e.from}>${e.to}`).sort()).toEqual([`${ga.blockId}>${g.byFile("canvas/a1.md").id}`, `${ga.blockId}>${g.byFile("canvas/a2.md").id}`, `${gb.blockId}>${g.byFile("canvas/b1.md").id}`].sort());
-				expect(overlapping(g.boxes())).toEqual([]);
-			} finally {
-				await g.t.stop();
-			}
-		} finally {
-			await c.t.stop();
-		}
-	});
-
-	test("yard-canvas tree outline.md makes a tree block whose nodes link to blocks; made again, it updates it and keeps folds", async () => {
-		const c = await canvas("ws_layouttreeblock00000000000");
-		try {
-			c.note("brief", "# Brief\n\nWhat we build.\n");
-			await c.rescan();
-			const brief = c.byFile("canvas/brief.md");
-			const outline = (extra: string) => ["# Plan", "## Design", `- The brief: [[block:${brief.id}]](brief)`, "- Notes in `canvas/brief.md`", "## Build", "- API", "  - Routes", extra].join("\n");
-			write(join(c.home, "plan.md"), outline(""));
-			const [made] = await c.tool("tree", "plan.md");
-			expect(made).toMatchObject({ ok: true, existing: false, nodes: 6 });
-			const tree = getBlock(c.entry.doc, made.blockId)!;
-			expect(tree).toMatchObject({ type: "tree", title: "Plan", source: "plan.md", by: "Agent" });
-			if (tree.type !== "tree") throw new Error("not a tree");
-			expect(tree.nodes.map((n) => n.title)).toEqual(["Design", "Build"]);
-			expect(tree.nodes[0]!.children.map((n) => n.link)).toEqual([{ block: brief.id }, { path: "canvas/brief.md" }]);
-			expect(overlapping(c.boxes())).toEqual([]);
-
-			// Someone folds "Build"; the agent edits the outline and makes the tree again: same block, fold kept.
-			updateBlockIn(c.entry.doc, tree.id, { nodes: tree.nodes.map((n) => (n.title === "Build" ? { ...n, collapsed: true } : n)) });
-			write(join(c.home, "plan.md"), outline("- Web"));
-			const [again] = await c.tool("tree", "plan.md", "--title", "Launch plan");
-			expect(again).toMatchObject({ ok: true, existing: true, blockId: tree.id, nodes: 7 });
-			const updated = getBlock(c.entry.doc, tree.id)!;
-			expect(updated).toMatchObject({ title: "Launch plan" });
-			if (updated.type !== "tree") throw new Error("not a tree");
-			expect(updated.nodes[1]).toMatchObject({ title: "Build", collapsed: true });
-			expect(readBlocks(c.entry.doc).filter((b) => b.type === "tree")).toHaveLength(1);
-
-			expect((await c.tool("tree", "missing.md"))[0]).toMatchObject({ ok: false });
-			write(join(c.home, "empty.md"), "Just prose.\n");
-			expect((await c.tool("tree", "empty.md"))[0]).toMatchObject({ ok: false });
-		} finally {
-			await c.t.stop();
-		}
-	}, 30_000);
 
 	test("yard-canvas monitor puts a flow, cron monitor, insight board or environment on the canvas once; malformed ids are refused", async () => {
 		const c = await canvas("ws_monitorblock00000000000000");
@@ -711,7 +573,7 @@ describe("yard-canvas move, connect and layout", () => {
 		}
 	}, 30_000);
 
-	test("the box's yard-canvas runs move, connect, layout and list against the runner", async () => {
+	test("the box's yard-canvas runs move and list against the runner; the removed tools are refused by usage", async () => {
 		const c = await canvas("ws_layouttool0000000000000000");
 		try {
 			c.note("one", "# One\n\nFirst.\n");
@@ -719,15 +581,9 @@ describe("yard-canvas move, connect and layout", () => {
 			await c.rescan();
 			const [moved] = await c.tool("move", "canvas/one.md", "-300", "40");
 			expect(moved).toMatchObject({ ok: true, x: -300, y: 40 });
-			const [linked] = await c.tool("connect", "canvas/one.md", "canvas/two.md", "--label", "then");
-			expect(linked).toMatchObject({ ok: true });
-			const [laid] = await c.tool("layout", "column");
-			expect(laid).toMatchObject({ ok: true, moved: 2, layout: "column" });
-			expect((await c.tool("layout", "sideways"))[0]).toMatchObject({ ok: false });
 			c.t.runner.docs.materialize(c.entry);
 			const listed = await c.tool("list");
 			expect(listed.filter((l) => l.type === "note")).toHaveLength(2);
-			expect(listed.filter((l) => l.type === "edge")).toEqual([expect.objectContaining({ from: c.byFile("canvas/one.md").id, to: c.byFile("canvas/two.md").id, label: "then" })]);
 		} finally {
 			await c.t.stop();
 		}
@@ -769,7 +625,7 @@ describe("yard-canvas on a document that keeps docs", () => {
 			expect(await c.ask({ op: "move", target: note.id, x: 400, y: 40 })).toMatchObject({ ok: true });
 			expect(await c.ask({ op: "file", target: note.id, folder: "Research" })).toMatchObject({ ok: false });
 			addDoc(c.entry.doc, { title: "Editors compared" });
-			for (const req of [{ op: "size", target: note.id, w: 400 }, { op: "move", target: note.id, x: 0, y: 0 }, { op: "connect", from: note.id, to: note.id }, { op: "layout", layout: "grid" }]) {
+			for (const req of [{ op: "size", target: note.id, w: 400 }, { op: "move", target: note.id, x: 0, y: 0 }]) {
 				expect(await c.ask(req)).toEqual({ ok: false, error: "the docs have no canvas: use file/place" });
 			}
 			// What does not lay out a canvas still works.

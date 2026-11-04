@@ -17,6 +17,7 @@ import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { relativeTime } from "#lib/workspace/time.ts";
 import type { CanvasProject } from "#lib/canvas/host.ts";
 import { NavItemActions } from "#lib/workspace/nav-items.svelte.ts";
+import { wordsOfPage } from "./page-words.ts";
 import { prototypeProjects } from "./projects.ts";
 import { prototypeStage } from "./stage.ts";
 
@@ -63,7 +64,11 @@ export class PrototypePageState {
 	/** The pin open on the screen shown large (a comment id). */
 	pin = $state<string | null>(null);
 	/** A pin being placed: where it goes, before its comment is saved. */
-	newPin = $state.raw<{ x: number; y: number } | null>(null);
+	newPin = $state.raw<{ x: number; y: number; w?: number; h?: number } | null>(null);
+	/** Words of the screen a comment being written is about. */
+	quote = $state<string | null>(null);
+	/** The words of the page of the screen on show. */
+	words = $state.raw<string[]>([]);
 	/** The text in the comments field. */
 	draft = $state("");
 	/** The text in the field under a screen shown large: a comment on the whole screen. */
@@ -249,7 +254,7 @@ export class PrototypePageState {
 			pin: n,
 			author: c.author,
 			when: age(c.at),
-			text: c.text,
+			text: c.quote ? `“${c.quote}” ${c.text}` : c.text,
 			agent: c.agent,
 			state: commentState(c),
 			editable: this.#mine(c),
@@ -275,11 +280,11 @@ export class PrototypePageState {
 
 	/** A comment's attachments as its chips: a file opens from Files, a doc on its page. */
 	#shown(list: readonly CommentAttachment[] | undefined): CommentAttachmentChip[] {
-		return attachmentChips(list, (a) => this.#label(a), (a) => (a.kind === "file" ? this.session.fileUrl(a.path) : a.kind === "doc" ? this.library?.host.href({ doc: a.id }) : undefined));
+		return attachmentChips(list, (a) => this.#label(a), (a) => (a.kind === "file" ? this.canvas.host.fileUrl(a.path) : a.kind === "doc" ? this.library?.host.href({ doc: a.id }) : undefined));
 	}
 
 	pins(screenId: string): ScreenPin[] {
-		return this.threads(screenId).flatMap((c, i) => (c.x !== undefined && c.y !== undefined ? [{ id: c.id, n: i + 1, x: c.x, y: c.y }] : []));
+		return this.threads(screenId).flatMap((c, i) => (c.x !== undefined && c.y !== undefined ? [{ id: c.id, n: i + 1, x: c.x, y: c.y, ...(c.w && c.h ? { w: c.w, h: c.h } : {}) }] : []));
 	}
 
 	/** What a round did to a screen, compared with the round before it. */
@@ -300,8 +305,9 @@ export class PrototypePageState {
 			return {
 				id: screen.id,
 				name: screen.name,
-				src: this.session.fileUrl(screen.image),
+				src: this.canvas.host.fileUrl(screen.image),
 				badge: making ? (sent ? null : "Carried over") : this.#badge(block, screen, round),
+				capture: !!screen.capture,
 				reworking: sent ? sent : null,
 				comments: making ? 0 : this.threads(screen.id, round).length,
 				kept: isKept(screen),
@@ -504,6 +510,7 @@ export class PrototypePageState {
 		this.commentsOf = null;
 		this.pin = null;
 		this.newPin = null;
+		this.quote = null;
 		this.replyTo = null;
 		this.draft = "";
 		this.#pinFiles.clear();
@@ -524,7 +531,7 @@ export class PrototypePageState {
 
 	#find(to: AttachTarget): ComposerAttachFind {
 		const sheet = this.#sheet;
-		const found = attachables({ kind: "workspace", id: null }, {
+		const found = attachables({ kind: "project", id: null }, {
 			docs: this.library?.docs ?? [],
 			blocks: { entries: this.canvas.blocks.filter((b) => b.id !== this.blockId).map((block) => ({ block, title: this.canvas.titleOf(block) })), sheetId: sheet.id, sheetName: sheet.name },
 			canvases: [],
@@ -584,6 +591,33 @@ export class PrototypePageState {
 		this.newPin = { x: Math.min(1, Math.max(0, x)), y: Math.min(1, Math.max(0, y)) };
 	}
 
+	/** The picture was dragged over: a comment on that area. */
+	placeArea(x: number, y: number, w: number, h: number): void {
+		if (!this.canComment) return;
+		this.closePopovers();
+		this.newPin = { x, y, w, h };
+	}
+
+	/** Words of the screen were selected: a comment on them. */
+	placeQuote(screenId: string, quote: string): void {
+		if (!this.canComment) return;
+		this.closePopovers();
+		this.quote = quote.slice(0, 1000);
+		this.commentsOf = screenId;
+	}
+
+	/** The words of a screen's page, read to be selected. No page, or one that cannot be read: there are none to select. */
+	async readWords(screen: { page?: string | null } | null): Promise<void> {
+		this.words = [];
+		if (!screen?.page) return;
+		try {
+			const res = await fetch(this.canvas.host.fileUrl(screen.page), { credentials: "include" });
+			if (res.ok) this.words = wordsOfPage(await res.text());
+		} catch {
+			// Pins and areas still work.
+		}
+	}
+
 	reply(commentId: string | null): void {
 		this.replyTo = commentId;
 	}
@@ -596,7 +630,7 @@ export class PrototypePageState {
 		const prototypes = this.canvas.prototypes;
 		const pin = this.newPin;
 		if (pin) {
-			const id = prototypes.addComment(this.blockId, { screen: screenId, text, x: pin.x, y: pin.y, attachments });
+			const id = prototypes.addComment(this.blockId, { screen: screenId, text, x: pin.x, y: pin.y, ...(pin.w && pin.h ? { w: pin.w, h: pin.h } : {}), attachments });
 			if (!id) return;
 			this.newPin = null;
 			this.pin = id;
@@ -606,7 +640,9 @@ export class PrototypePageState {
 			return;
 		}
 		const replyTo = this.replyTo ?? undefined;
-		if (prototypes.addComment(this.blockId, { screen: screenId, text, replyTo, attachments })) {
+		const quote = this.quote ?? undefined;
+		if (prototypes.addComment(this.blockId, { screen: screenId, text, replyTo, quote, attachments })) {
+			this.quote = null;
 			this.draft = "";
 			this.#pinFiles.clear();
 			if (!this.pin) this.replyTo = null;
@@ -667,7 +703,7 @@ export class PrototypePageState {
 	}
 
 	get thumbs(): ScreenThumb[] {
-		return this.screensOf(this.pictureRound).map((s) => ({ id: s.id, name: s.name, src: this.session.fileUrl(s.image), kept: isKept(s) }));
+		return this.screensOf(this.pictureRound).map((s) => ({ id: s.id, name: s.name, src: this.canvas.host.fileUrl(s.image), kept: isKept(s) }));
 	}
 
 	openScreen(screenId: string | null): void {
@@ -688,6 +724,6 @@ export class PrototypePageState {
 
 	/** The static page of a screen, from Files. */
 	pageHref(screen: PrototypeScreen): string | undefined {
-		return screen.page ? this.session.fileUrl(screen.page) : undefined;
+		return screen.page ? this.canvas.host.fileUrl(screen.page) : undefined;
 	}
 }

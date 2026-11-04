@@ -9,7 +9,7 @@
 	 */
 	import { untrack } from "svelte";
 	import type { Highlight } from "@yard/shared/canvas";
-	import { Banner, Button, cx, HighlightCard, HighlightComposer, Icon, RepoTree, Segmented, Skeleton, Spinner, type IconName } from "@yard/shared/ui";
+	import { Banner, Button, cx, HighlightCard, Composer, Icon, RepoTree, Segmented, Skeleton, Spinner, type IconName } from "@yard/shared/ui";
 	import { useFiles } from "#lib/files/context.ts";
 	import FileMenu from "#lib/files/FileMenu.svelte";
 	import CodeEditor from "./CodeEditor.svelte";
@@ -260,7 +260,12 @@
 				{#if readOnly}
 					<div class="flex-none border-t border-line px-[14px] py-[9px] text-small text-fg-muted">Read-only: highlights cannot be changed here.</div>
 				{:else}
-					<HighlightComposer rangeLabel={explorer.targetLabel} note={explorer.note} buttonLabel={explorer.targetAction} onnote={(value) => (explorer.note = value)} onadd={() => explorer.add()} />
+					<div class="border-t border-line px-[14px] py-2">
+						<Composer variant="comment" layout="row" value={explorer.note} placeholder="Note (optional)" ariaLabel="Note" rows={1} maxRows={1} enterSends canSend oninput={(value) => (explorer.note = value)} onsend={() => explorer.add()}>
+							{#snippet leading()}<span class="whitespace-nowrap font-mono text-small text-fg">{explorer.targetLabel}</span>{/snippet}
+							{#snippet actions()}<Button variant="primary" onclick={() => explorer.add()}>{explorer.targetAction}</Button>{/snippet}
+						</Composer>
+					</div>
 				{/if}
 			</div>
 		{/if}

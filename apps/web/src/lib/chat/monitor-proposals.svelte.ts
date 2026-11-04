@@ -3,9 +3,9 @@
  * agent proposes. Nothing exists until the person presses Create; what was created or skipped comes back on the
  * message (`monitorsCreated`, `monitorsSkipped`), so a card says so after a reload and for everyone watching.
  */
-import type { ChatActionButton, ChatActionItem } from "@yard/shared/ui";
+import type { ChatActionButton, ChatActionItem } from "./ActionCard.svelte";
 import { api, unwrap } from "#lib/api.ts";
-import { errorText } from "#lib/state/nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 import type { ChatMessageDto } from "./chat.svelte.ts";
 
 export type MonitorAction = Extract<ChatMessageDto["actions"][number], { kind: "monitor" }>;

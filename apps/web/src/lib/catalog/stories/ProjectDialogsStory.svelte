@@ -8,10 +8,12 @@
 		skipped = 0,
 		waitForChecks = true,
 		busy = false,
-	}: { kind?: string; open?: boolean; count?: number; skipped?: number; waitForChecks?: boolean; busy?: boolean } = $props();
+		heldCount = 0,
+	}: { kind?: string; open?: boolean; count?: number; skipped?: number; waitForChecks?: boolean; busy?: boolean; heldCount?: number } = $props();
+	const held = $derived(Array.from({ length: heldCount }, (_, i) => ({ title: `Held project ${i + 1}`, count: `${i + 2} must-haves open`, href: `#held-${i + 1}` })));
 
 	const TITLES = ["Checkout: pay with saved cards", "Search results load as you scroll", "Fix the order email's totals", "Dark mode for the admin pages", "Retry webhook deliveries"];
-	const titles = $derived(TITLES.slice(0, Math.max(1, count)));
+	const titles = $derived(heldCount > 0 && count === 0 ? [] : TITLES.slice(0, Math.max(1, count)));
 
 	let shown = $state(false);
 	let last = $state("");
@@ -31,6 +33,7 @@
 		<QueueMergeDialog
 			{titles}
 			{skipped}
+			{held}
 			{waitForChecks}
 			{busy}
 			onconfirm={({ method, closeAfter }) => ((last = `queue ${titles.length}, ${method}${closeAfter ? ", then close" : ""}`), (shown = false))}

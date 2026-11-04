@@ -121,7 +121,7 @@ without `runner` (`yard up`, `yard start`, …) and under the older name
 | `yard runner status` | The saved settings, whether the runner is running and connected, every organization it serves with its state (`connected`, `connecting`, `failed` and why), and whether a newer build exists (JSON). |
 | `yard runner list` | Every runner service on this machine, with its data directory and state. Takes `--json`. |
 | `yard runner config show` | The runner's settings and where each one comes from. Takes `--json`. |
-| `yard runner config set token\|mode\|api\|data-dir <value>` | Change one setting. The service is restarted and followed until it is online; `--no-restart` only saves it. |
+| `yard runner config set token\|mode\|api\|data-dir\|home-root <value>` | Change one setting (`home-root`: the folder for new workspaces). The service is restarted and followed until it is online; `--no-restart` only saves it. |
 | `yard runner add-org <org-id> <token>` | Let this runner serve another organization too (a **multi runner machine**). It starts within seconds, with no restart. Run again for an organization already added, it checks the new and the saved token with Yard: a rotated token is updated, a removed runner is replaced and its directory released, a runner that still works only with `--replace`. A token Yard refuses, or no answer from Yard, changes nothing. |
 | `yard runner remove-org <org-id>` | Stop serving an organization. Its data stays under `<data-dir>/orgs/<org-id>`. |
 | `yard runner org-layout rollback` | Restore the state taken before the per-organization data layout. Stop the runner first, then start the previous version. |
@@ -142,6 +142,7 @@ own service. `up` and `start` never run two runners on one data directory.
 | `--api <url>` | The API to connect to, with `--token`. Default: `https://api.useyard.app`. |
 | `--token <token>` | The runner's token, from **Register runner** on the Runners page. |
 | `--mode docker` or `--mode direct` | How workspaces run: in a container each (default), or as processes on the machine (discouraged). Saved for later runs. |
+| `--home-root <folder>` | The folder for workspaces (default `<data dir>/home`; on Windows in direct mode the first run asks, Enter for `%USERPROFILE%\yard`). Saved for later runs. |
 | `--yes` | Skip the confirmation for direct mode. |
 | `--service` or `--no-service` | Install and start the background service instead of running in this terminal, or do not. Without either, it asks. |
 | `--install-docker` or `--no-install-docker` | Install Docker when it is missing (Linux), or do not. Without either, it asks. |
@@ -168,8 +169,9 @@ own service. `up` and `start` never run two runners on one data directory.
 
 ### yard runner service
 
-The background service: launchd on macOS, systemd on Linux. There is no
-service on Windows.
+The background service: launchd on macOS, systemd on Linux, and on Windows
+a Scheduled Task that starts the runner when you sign in (in your desktop
+session, so a direct-mode runner can open windows and take screenshots).
 
 | Command | What it does |
 | --- | --- |
@@ -272,13 +274,19 @@ everything it can do needs edit access to the workspace anyway.
 | `yard project create --title "<title>" [--instructions <file>\|-] [--repo <repo>[@<branch>]]… [--base <branch>] [--attach <path>]…` | Create a follow-up project, set up but not started. The instructions (a file, or `-` for stdin) are its spec draft: its spec.md holds them from the start, and it starts only when someone sends a message or changes spec.md. Without them the project is empty. Each repository gets a new `ctr/…` branch from `<base>`, by default the workspace's main branch of the repository (its default branch unless someone picked another), fetched first, so work merged since is in it; `--repo <repo>@<branch>` works on that existing branch as it is instead. `--repo` defaults to the calling project's repositories, and its linked blocks go with it; `--attach` adds a file (a path relative to `~/workspace`). It prints the new project's name and URL, and the calling project's chat links to it. Needs edit access; at most three per turn or terminal. |
 | `yard project message <project> (--file <path>\|-) [--no-wake]` | From a project's box: send a message to another open project's agent. It appears in that project's chat, marked "From <project>" with a link back, and starts its agent on it (after its current turn when it is busy). `--no-wake` only delivers it; a project not started yet only gets it, and is not started by it; the message also goes on that project's canvas as a note, so its agent reads it in full when it starts. A turn that was itself started by a project message can answer, but its messages never wake the other agent. The sending chat gets a "Message sent to …" line. Needs edit access; at most ten per turn or terminal. |
 | `yard chat list` | The chats you may write to: id, what each is about, status. |
-| `yard chat message <chat\|canvas:<id>\|doc:<id>\|project:<slug>\|workspace> (--file <path>\|-) [--no-wake]` | Send a message to another chat of the workspace (a doc's, a canvas's, the workspace chat or a project's). It is shown there as from this chat and starts that chat's agent on it; `--no-wake` only delivers it. |
+| `yard chat message <chat\|canvas:<id>\|doc:<id>\|project:<slug>> (--file <path>\|-) [--no-wake]` | Send a message to another chat of the workspace (a doc's, a canvas's or a project's). It is shown there as from this chat and starts that chat's agent on it; `--no-wake` only delivers it. |
+| `yard goal show \| iteration` | A goal's agent: the goal with its decisions and projects, or the iteration this turn is and why it started. |
+| `yard goal project add "<title>" --plan <file>` | A draft project with that plan as its spec, last on the goal's board. It starts once it is approved. |
+| `yard goal section "<heading>"`, `yard goal update --health <h> --text "<text>"`, `yard goal repo <repo> [--branch <branch>]`, `yard goal met` | Record a section added to goal.md, the goal's health, a repository it builds in, and that the goal is met. |
+| `yard crew run <rule> "<task>" [--agent <name>] [--role <role>] [--wait] [--key <key>]`, `yard crew status`, `yard crew cancel` | Hand part of the work to a crew rule: a child chat that gets only its task, within the workspace's limits. |
 | `yard preview [<port>]` | The ports something in this project's box listens on, each with its private address, or the address of one port. People who can see the project open it signed in to Yard; a dev server on `127.0.0.1` works too, hot reload included. |
+| `yard preview publish <port> [--public] [--label <name>] [--domain <domain>] [--until process\|box\|manual]`, `yard preview unpublish <port>` | Give a port an address of its own on this box's runner, for the team or, with `--public`, for anyone, or take it away. Agents do this only when a person asks. |
 | `yard canvas create "<title>" [--doc <doc id or title>] [--after "<heading>"]` | From the workspace's box: make a canvas of the workspace, listed under **Canvases**, and print its id, its directory, `~/workspace/sheets/<id>`, where the `yard-canvas` commands work, and its address. With `--doc` it is also placed in that doc of the workspace as `[[canvas:<id>]](title)`, at the end of the section `--after` names, or at the end of the doc. Needs edit access to the workspace; at most ten per turn or terminal. |
 | `yard project note <project> --title "<title>" (--file <path>\|-)` | From a project's box: put a Markdown note on another open project's canvas, ending with a line naming the sending project. It appears as `canvas/<name>.md` in that project, placed where it covers nothing; nothing is posted in its chat. Needs edit access; at most ten per turn or terminal. |
 | `yard worktree list [--project <name>]` | A project's checkouts: repository, worktree or read-only, branch. |
-| `yard worktree add <repo> [--readonly] [--project <name>]` | Check a repository out in the project as a worktree on its branch, or make a read-only checkout writable. Yard's Git view, Git panel and agents see it at once. |
-| `yard worktree fetch [<repo>] [--project <name>]` | Refresh `origin/*` in a project's checkouts (one, or all of them) and print how far each is ahead of and behind its base. Yard fetches with your GitHub connection, so it works without a token in the box. |
+| `yard worktree add <repo> [--base <branch>] [--readonly] [--project <name>]` | Check a repository out in the project as a worktree on its branch, or make a read-only checkout writable. With `--base`, a repository the project does not have yet starts from that branch instead of the workspace's, and its pull request goes into it. Yard's Git view, Git panel and agents see it at once. |
+| `yard worktree fetch [<repo>] [--project <name>]` | Refresh `origin/*` in a project's checkouts (one, or all of them) and print how far each is ahead of and behind its base. Yard fetches with the GitHub App's read-only access, so it works without a token in the box. |
+| `yard git push [--project <name>]` | From your own terminal: Yard pushes the project's branches with your GitHub connection (the shell itself can only read). Refused in an agent's turn and for viewers. |
 | `yard app list` | The project's apps: state, hosted URLs, and "not on this branch". |
 | `yard app start\|stop\|restart [<repo>/<app>\|--all]` | Start (with what it depends on), stop, or restart one app, or all of them. |
 | `yard app reset [<repo>/<app>\|--all] [--keep-data]` | Remove an app's container, image and logs; its data too, unless `--keep-data`. |
@@ -291,7 +299,7 @@ everything it can do needs edit access to the workspace anyway.
 | `yard criteria [--project <name>]` | The spec's acceptance criteria, numbered, with a tick on the ticked ones and the commits each stored tick was verified on; the `Open:` reason under an open one; each one's priority, area and tags when the spec has them (`(must · Behaviour · #e2e)`); the count, with the open must-haves (only they hold up the merge); and the last `yard check`. `--json` gives each item's `priority`, `area` and `tags`. |
 | `yard criteria tick <n> [--note "<how>"]` | Tick criterion `n` in spec.md. Yard keeps the tick with the `HEAD` of each worktree in the project's directory (and the note), so it survives the runner losing its copy of spec.md, and the project's counts change at once. |
 | `yard criteria open <n> "<reason>"` | Untick criterion `n` and put the reason under it (`- Open: …`). A tick Yard kept for it no longer holds. |
-| `yard spec status [--project <name>]` | The project's stage (`Draft`, `Working`, `Done`) and how many criteria are ticked, e.g. `Draft · 5/5 criteria ticked`, with `(done when this turn ends)` when an agent asked for Done. `--json` prints `{ ok, data: { status, label, criteria, pending } }`. |
+| `yard spec status [--project <name>]` | The project's state (`Draft`, `Working`, `Done`) and how many criteria are ticked, e.g. `Draft · 5/5 criteria ticked`, with `(done when this turn ends)` when an agent asked for Done. `--json` prints `{ ok, data: { status, label, criteria, pending } }`. |
 | `yard spec status done [--project <name>]` | Mark the project done. Refused while criteria that hold the merge are open (every open one, or the open must-haves of a spec that ranks its criteria) and nobody accepted them as is (it names them), while the project is set up or its spec written, and for a member who can only read the workspace. From an agent's turn it is applied when that turn ends without an error, a stop or a question, and no worktree is removed. From a person's terminal it is **Mark done**, at once. Only `done` can be set. |
 | `yard check -- <command…>` | Run a check (`yard check -- bun run check`), print its output as it comes, and keep its exit code, duration, the last 4 kB of its output and the worktrees' commits in Yard. It exits with the command's own exit code. One argument after `--` is run by the shell. |
 | `yard tests config show <repo>` | How Yard runs the repository's tests: the commands, their output formats and the setup, with the latest baseline. |
@@ -330,8 +338,9 @@ adds new repositories to the workspace in Yard: the box cannot.
 Next to `yard`, `yard-shot` takes screenshots: `yard-shot url <url>` (http
 and https only), `yard-shot file <file.html>` and `yard-shot dir <folder>
 [--path /page.html]` (a local file or folder, served on 127.0.0.1 inside the
-box for the picture), and `yard-shot screen` (the virtual display); each
-with `-o <file.png>`.
+box for the picture), and `yard-shot screen` (the virtual display; on a
+Windows runner in direct mode the PC's desktop, `--monitor <n>` one monitor
+and `--window "<part of the title>"` one window); each with `-o <file.png>`.
 
 Agents are asked to tick each criterion with `yard criteria tick` as soon as
 it is verified, and to run the checks that verify it with `yard check`, so

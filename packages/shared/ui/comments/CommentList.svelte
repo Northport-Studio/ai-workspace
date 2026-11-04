@@ -12,7 +12,7 @@
 	import Avatar from "../Avatar.svelte";
 	import Icon from "../Icon.svelte";
 	import { cx } from "../cx.ts";
-	import AttachmentChips from "./AttachmentChips.svelte";
+	import CommentAttachments from "./CommentAttachments.svelte";
 	import type { CommentItem } from "./comment-item.ts";
 
 	interface Props {
@@ -47,7 +47,7 @@
 						{#if c.removable && ondelete}<button type="button" class="ml-auto min-h-6 rounded-control border-none bg-transparent px-1.5 text-small text-fg-muted hover:bg-surface-hover hover:text-danger-text" onclick={() => ondelete(c.id)}>Delete</button>{/if}
 					</span>
 					{#if editing === c.id && editor}{@render editor(c)}{:else if c.text}<p class="m-0 whitespace-pre-wrap break-words text-body text-fg">{c.text}</p>{/if}
-					{#if c.attachments.length}<div class="pt-1"><AttachmentChips items={c.attachments} /></div>{/if}
+					{#if c.attachments.length}<div class="pt-1"><CommentAttachments items={c.attachments} /></div>{/if}
 				</div>
 			</div>
 		{/each}
@@ -66,13 +66,13 @@
 				{#if editing === comment.id && editor}
 					{@render editor(comment)}
 				{:else if comment.text}<span class="whitespace-pre-wrap break-words text-small text-fg" data-screen-comment-text>{comment.text}</span>{/if}
-				{#if comment.attachments.length}<AttachmentChips items={comment.attachments} />{/if}
+				{#if comment.attachments.length}<CommentAttachments items={comment.attachments} />{/if}
 				{#each comment.replies as reply (reply.id)}
 					<span class="flex items-start gap-1.5 pl-7 text-small text-fg-muted" data-comment-reply={reply.id}>
 						<Icon name="chat" size={12} class="mt-1 flex-none" />
 						<span class="flex min-w-0 flex-1 flex-col gap-1">
 							{#if editing === reply.id && editor}{@render editor(reply)}{:else}<span class="min-w-0 break-words">{who(reply)}: {reply.text}</span>{/if}
-							{#if reply.attachments.length}<AttachmentChips items={reply.attachments} />{/if}
+							{#if reply.attachments.length}<CommentAttachments items={reply.attachments} />{/if}
 							{#if editing !== reply.id && (reply.editable || reply.removable)}<span class="flex items-center gap-3">{@render own(reply, "reply")}</span>{/if}
 						</span>
 					</span>
@@ -105,7 +105,7 @@
 				{:else}
 					<p class={cx("m-0 min-w-0 whitespace-pre-wrap break-words text-small", past ? "text-fg-muted" : "text-fg")} data-prototype-comment-text>{comment.text}</p>
 				{/if}
-				{#if comment.attachments.length}<AttachmentChips items={comment.attachments} />{/if}
+				{#if comment.attachments.length}<CommentAttachments items={comment.attachments} />{/if}
 			</li>
 		{/each}
 	</ul>

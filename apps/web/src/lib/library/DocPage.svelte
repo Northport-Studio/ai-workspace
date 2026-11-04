@@ -5,6 +5,7 @@
 	 * suggests), and its page, which grows downwards. "Start work" floats over the bottom of the column; the page leaves room under its last line
 	 * for it, so nothing written is ever behind it.
 	 */
+	import { isPaneFrame } from "#lib/workspace/pane.svelte.ts";
 	import type { Snippet } from "svelte";
 	import { AvatarStack, Button, dragKinds, Icon, IconButton, LinkedWorkBand, Menu, MenuItem, MenuDivider, Spinner, type LinkedWork } from "@yard/shared/ui";
 	import RichEditor from "#lib/editor/RichEditor.svelte";
@@ -36,17 +37,17 @@
 		chatHidden?: { count: number; onshow: () => void } | null;
 		/** The projects started from this doc, under the header. */
 		linked?: LinkedWork[];
-		/** "Access…" in the doc's menu: who may open the doc. Left out when the person may not manage it. */
-		onaccess?: () => void;
 		/** "Share…" in the doc's menu, and the "Public link" chip: its view-only link. Left out for people who only view it. */
 		onshare?: () => void;
+		/** Invite: to the workspace, because everything in it is open to its members. */
+		oninvite?: () => void;
 		/** The doc has a live public link: a "Public link" chip in the header. */
 		shared?: boolean;
 		/** A bar under the header: an investigation's state, on the doc it answers in. */
 		band?: Snippet;
 	}
 
-	let { library, docState, people, saved, start, onstartwork, picked, phone = false, chats, chatHidden = null, linked = [], onaccess, onshare, shared = false, band }: Props = $props();
+	let { library, docState, people, saved, start, onstartwork, picked, phone = false, chats, chatHidden = null, linked = [], onshare, oninvite, shared = false, band }: Props = $props();
 
 	const meta = $derived(library.current);
 	const canvas = $derived(library.canvas);
@@ -55,6 +56,9 @@
 	let draftTitle = $state<string | null>(null);
 	let composerHeight = $state(0);
 	let menu = $state<HTMLElement | null>(null);
+	let barWidth = $state(0);
+	/** Beside the chat column the header's buttons would squeeze the title out: Add repo and Add reference keep their icons. */
+	const tight = $derived(barWidth > 0 && barWidth < 900);
 	let now = $state(Date.now());
 	$effect(() => {
 		const timer = setInterval(() => (now = Date.now()), 20_000);
@@ -112,7 +116,7 @@
 </script>
 
 <section class="relative flex min-h-0 min-w-0 flex-1 flex-col bg-bg" aria-label={meta?.title || "Untitled"} data-doc-page={meta?.id}>
-	<div class={["flex flex-none items-center border-b border-line bg-bg", phone ? "h-12 gap-1 pl-3 pr-1" : "h-[60px] gap-2 px-4"]} data-doc-bar>
+	<div class={["flex flex-none items-center border-b border-line bg-bg", phone ? "h-12 gap-1 pl-3 pr-1" : "h-[60px] gap-2 px-4"]} bind:clientWidth={barWidth} data-doc-bar>
 		<nav aria-label="Breadcrumb" class="flex min-w-0 flex-1 flex-col justify-center">
 			<span class="flex min-w-0 items-center gap-1.5 text-small text-fg-muted"><Icon name="file-text" size={12} class="flex-none" /><span class="truncate">Docs</span></span>
 			<span class="flex min-w-0 items-center gap-2">
@@ -127,12 +131,16 @@
 			<span class="text-small font-medium text-accent-text" data-picked-count>{picked.count} picked</span>
 			<button type="button" class="mr-2 border-none bg-transparent p-0 text-small font-medium text-fg hover:underline" data-picked-clear onclick={picked.onclear}>Clear</button>
 		{/if}
+		{#if onshare && meta}<span class="flex-none max-sm:hidden" data-doc-share><Button variant="secondary" size="sm" onclick={onshare}><Icon name="link" size={14} />Share</Button></span>{/if}
+		{#if oninvite && meta}<span class="flex-none max-sm:hidden" data-doc-invite><Button variant="secondary" size="sm" onclick={oninvite}><Icon name="user" size={14} />Invite</Button></span>{/if}
 		{#if onstartwork && !library.readOnly && meta}
-			<button type="button" class="inline-flex h-9 flex-none items-center gap-1.5 rounded-control border-none bg-accent px-3 text-small font-medium text-accent-contrast hover:bg-accent-hover" data-doc-start-work data-start-work onclick={onstartwork}><Icon name="play" size={14} />{phone ? "" : "Start work"}</button>
+			<!-- Not the accent: the sidebar's New project is the page's way in, and this one only starts it from the doc. -->
+			<button type="button" class="inline-flex h-9 flex-none items-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 text-small text-fg hover:bg-surface-hover" aria-label="New project" title="New project from this doc" data-doc-start-work data-start-work onclick={onstartwork}><Icon name="play" size={14} />{phone ? "" : "New project"}</button>
 		{/if}
-		{#if !phone && !library.readOnly && meta}
-			<button type="button" class="inline-flex h-9 flex-none items-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 text-small text-fg hover:bg-surface-hover" title="Mention a repository of the workspace at the end of the doc: work started from the doc begins with the repositories it references" data-doc-add-repo onclick={() => pageEditor?.pickRepoAtEnd()}><Icon name="repo" size={14} />Add repo</button>
-			<button type="button" class="inline-flex h-9 flex-none items-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 text-small text-fg hover:bg-surface-hover" data-doc-add-reference onclick={() => pageEditor?.slashAtEnd()}><Icon name="link" size={14} />Add reference</button>
+		<!-- In a pane there is no room for these: Expand has them. -->
+		{#if !phone && !library.readOnly && meta && !isPaneFrame()}
+			<button type="button" class="inline-flex h-9 flex-none items-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 text-small text-fg hover:bg-surface-hover" title="Mention a repository of the workspace at the end of the doc: work started from the doc begins with the repositories it references" aria-label="Add repo" data-doc-add-repo onclick={() => pageEditor?.pickRepoAtEnd()}><Icon name="repo" size={14} />{#if !tight}Add repo{/if}</button>
+			<button type="button" class="inline-flex h-9 flex-none items-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 text-small text-fg hover:bg-surface-hover" title="Add reference" aria-label="Add reference" data-doc-add-reference onclick={() => pageEditor?.slashAtEnd()}><Icon name="link" size={14} />{#if !tight}Add reference{/if}</button>
 		{/if}
 		{#if chatHidden && !phone}
 			<button type="button" class="inline-flex h-9 flex-none items-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 text-small text-fg hover:bg-surface-hover" title="Show the chat (⌘.)" data-doc-show-chat onclick={chatHidden.onshow}><Icon name="chat" size={14} />Chat<span class="text-fg-muted">{chatHidden.count}</span></button>
@@ -255,8 +263,6 @@
 	<Menu anchor={menu} placement="bottom-end" width={200} label="Doc" onclose={() => (menu = null)}>
 		<MenuItem onselect={() => ((menu = null), titleInput?.focus())}>Rename</MenuItem>
 		<MenuItem onselect={() => ((menu = null), library.picked.toggleDoc(meta.id))}>{library.picked.isDoc(meta.id) ? "Untick the whole doc" : "Tick the whole doc"}</MenuItem>
-		{#if onshare}<MenuItem onselect={() => ((menu = null), onshare())}>Share…</MenuItem>{/if}
-		{#if onaccess}<MenuItem onselect={() => ((menu = null), onaccess())}>Access…</MenuItem>{/if}
 		<MenuDivider />
 		<MenuItem onselect={() => ((menu = null), exportDoc("markdown"))}>Export as Markdown</MenuItem>
 		<MenuItem onselect={() => ((menu = null), exportDoc("pdf"))}>Export as PDF</MenuItem>

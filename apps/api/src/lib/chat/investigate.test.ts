@@ -26,7 +26,7 @@ describe("what an investigation's agent is told", () => {
 		expect(prompt).not.toContain("# Setting up apps");
 		// What it posts, in order.
 		expect(prompt).toContain("on the tab already, as a repository block: `repos/atlas`");
-		const order = ["`canvas/answer.md` (first line `# Answer`)", "`canvas/what-it-found.md` (first line `# What it found`)", "`yard-canvas extract <repo> <path> --lines <a>-<b>`", "`canvas/open-questions.md` (first line `# Open questions`): a `- [ ]` checklist", "`yard-canvas layout grid`"].map((part) => prompt.indexOf(part));
+		const order = ["`canvas/answer.md` (first line `# Answer`)", "`canvas/what-it-found.md` (first line `# What it found`)", "`yard-canvas extract <repo> <path> --lines <a>-<b>`", "`canvas/open-questions.md` (first line `# Open questions`): a `- [ ]` checklist", "6. Lay the tab out: give each thing a place"].map((part) => prompt.indexOf(part));
 		expect(order.every((at) => at > 0)).toBe(true);
 		expect([...order].sort((a, b) => a - b)).toEqual(order);
 		// The reply ends with `next` cards, which the chat's parser reads.

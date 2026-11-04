@@ -18,7 +18,7 @@
 
 <script lang="ts">
 	/*
-	 * A page of the library: a doc (`DocShell`), a prototype (`PrototypePage`) or Uploads (`UploadsPage`). The frame is
+	 * A page of the library: a doc (`DocShell`), or a prototype (`PrototypePage`). The frame is
 	 * what they share:
 	 *
 	 * - a file of the library opened over the page in the file dialog (`BlockFileDialog`),
@@ -31,13 +31,13 @@
 	 * The page inside it is `children`, given the frame's state.
 	 */
 	import type { Snippet } from "svelte";
-	import { AvatarStack, Icon, ResizeHandle } from "@yard/shared/ui";
+	import { AvatarStack, Icon, IconButton, ResizeHandle, Sheet } from "@yard/shared/ui";
 	import { formatKeys, hotkeys, KEYS } from "#lib/hotkeys.svelte.ts";
-	import { DOC_PANEL, docPanelWidth } from "#lib/state/layout.svelte.ts";
-	import { viewport } from "#lib/state/viewport.svelte.ts";
+	import { DOC_PANEL, docPanelWidth } from "#lib/format/layout.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import BlockFileDialog from "./BlockFileDialog.svelte";
-	import DocChats from "./DocChats.svelte";
+	import ChatPanel from "#lib/chat/ChatPanel.svelte";
+	import { isPaneFrame } from "#lib/workspace/pane.svelte.ts";
 	import type { DocChatsState } from "./doc-chats.svelte.ts";
 	import type { LibraryState } from "./library.svelte.ts";
 	import { sendContext } from "#lib/chat/send-context.ts";
@@ -47,6 +47,7 @@
 		session: WorkspaceSession;
 		library: LibraryState;
 		chats: DocChatsState;
+		phone: boolean;
 		/** What a question asked from the page reads besides its words: this doc, this prototype. */
 		context?: () => { blocks?: { sheetId: string | null; blockId: string }[]; docIds?: string[] };
 		/** The chat column can be hidden (⌘.), as on a doc. */
@@ -71,9 +72,8 @@
 		children: Snippet<[LibraryFrame]>;
 	}
 
-	let { session, library, chats, context, collapsible = false, oninsert, crumbs, actions, showSaved = true, phoneHead, cover, label, barData = {}, data = {}, children }: Props = $props();
+	let { session, library, chats, phone, context, collapsible = false, oninsert, crumbs, actions, showSaved = true, phoneHead, cover, label, barData = {}, data = {}, children }: Props = $props();
 
-	const phone = $derived(viewport.phone);
 	const layout = $derived(session.layout);
 	let chatsOpen = $state(false);
 	// A file opened from a chat opens in the file dialog: on a phone the chats give way to it.
@@ -127,9 +127,10 @@
 		{@render children(frame)}
 	</section>
 
-	{#if !phone && !chatHidden}
+	<!-- Opened in a pane it has only that pane: Expand has the chats. -->
+	{#if !phone && !chatHidden && !isPaneFrame()}
 		<div class="relative flex min-h-0 flex-none" style:width="{panelWidth}px" data-doc-panel>
-			<DocChats {session} {library} {chats} onask={ask} oncollapse={collapsible ? () => layout.setDocChat(false) : undefined} collapseShortcut={collapsible ? formatKeys(KEYS.docChat) : undefined} />
+			<ChatPanel {session} doc={{ library, chats, onask: ask }} oncollapse={collapsible ? () => layout.setDocChat(false) : undefined} collapseShortcut={collapsible ? formatKeys(KEYS.docChat) : undefined} />
 			<ResizeHandle
 				direction="horizontal"
 				overlay
@@ -147,8 +148,9 @@
 			/>
 		</div>
 	{:else if phone && chatsOpen}
-		<div class="fixed inset-0 z-50 flex flex-col bg-surface pt-[var(--safe-top)]" data-phone-chats-open>
-			<DocChats {session} {library} {chats} onask={ask} onclose={() => (chatsOpen = false)} />
-		</div>
+		<!-- A phone's chats: the whole screen, as every phone sheet (focus stays inside, Escape closes it). -->
+		<Sheet title="Chats" bare data={{ "data-phone-chats-open": "" }} onclose={() => (chatsOpen = false)}>
+			<ChatPanel {session} doc={{ library, chats, onask: ask }} onclose={() => (chatsOpen = false)} />
+		</Sheet>
 	{/if}
 </div>

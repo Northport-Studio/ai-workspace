@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { DragHandle, resourceDrag } from "@yard/shared/ui";
 	/*
 	 * Every open project of the workspace, grouped by what it needs, with the merge queue and the done ones under
 	 * them: the body of the Projects page, and the projects unfolded under the sidebar's Projects row (`in="sidebar"`:
@@ -6,11 +7,13 @@
 	 * ⌘/Ctrl- and Shift-click select several; a bar under them acts on them at once (queue, push, open PRs, start, stop, close).
 	 */
 	import { untrack } from "svelte";
-	import { allPrsMerged, Button, Icon, Menu, MenuDivider, MenuItem, ProjectStateCard, SelectionBar, Sheet, SidebarClosedRow, SidebarContainerRow, Status, worktreePrs, type IconName, type MenuPoint, type StatusTone, EmptyState } from "@yard/shared/ui";
+	import { allPrsMerged, Button, Icon, Menu, MenuDivider, MenuItem, ProjectStateCard, SelectionBar, Sheet, ResourceRow, BulkMenu, SidebarContainerRow, Status, worktreePrs, type IconName, type MenuPoint, type StatusTone, EmptyState } from "@yard/shared/ui";
 	import { queueCaption } from "#lib/container/merge-queue.ts";
 	import { openSettings } from "#lib/settings/tabs.ts";
-	import { copyText } from "#lib/state/nav.ts";
-	import { agentAtWork, backgroundCaption, containerProgress, statusCriteria, statusShip, testCaption, testsFailing, workingCaption, type ContainerDto } from "#lib/state/containers.svelte.ts";
+	import { copyText } from "#lib/format/nav.ts";
+	import { agentAtWork, backgroundCaption, containerProgress, statusCriteria, statusShip, testCaption, testsFailing } from "#lib/container/progress.ts";
+	import { workingCaption } from "#lib/container/working-steps.ts";
+	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { projectState } from "./project-card.ts";
 	import { GROUP_HEADING, groupProjects, projectStatus, SIDEBAR_HEADING, type ProjectGroup } from "./project-groups.ts";
@@ -18,6 +21,7 @@
 	import ProjectBulkDialogs from "./ProjectBulkDialogs.svelte";
 	import { bulkActions, ProjectBulk, queueable } from "./project-bulk.svelte.ts";
 	import { relativeTime } from "./time.ts";
+	import { actsOnSelection } from "./selection-menu.ts";
 
 	interface Props {
 		session: WorkspaceSession;
@@ -130,7 +134,7 @@
 	/** "Queue for merge" in a row's menu: the same confirm the selection bar asks. */
 	function askQueue(container: ContainerDto) {
 		if (!queueable(container)) session.toast("Only Done projects can be queued for merge.", "error");
-		else bulk.queueing = { items: [container], skipped: 0 };
+		else bulk.ask("queue", [container]);
 	}
 
 	async function dequeue(container: ContainerDto) {
@@ -186,7 +190,8 @@
 				{@const caption = workingCaption(container)}
 				{@const starts = canEdit ? startLabel(container) : null}
 				{@const busy = !!store?.isBusy(container.id)}
-				<div class="flex flex-none flex-col" {...{ [sidebar ? "data-nav-project" : "data-container-row"]: container.slug }} data-selected={selection.has(container.id) || undefined} data-merge-queue-state={container.mergeQueue?.state} data-status={container.status} data-agent={container.agentState} data-progress={progress?.percent} data-progress-active={progress?.active} data-progress-source={progress?.source} data-progress-blocked={progress?.blocked || undefined}>
+				<div class={["group relative flex flex-none flex-col", !sidebar && "cursor-grab"]} {...sidebar ? {} : resourceDrag({ kind: "project", id: container.id, label: container.title || container.slug })} {...{ [sidebar ? "data-nav-project" : "data-container-row"]: container.slug }} data-selected={selection.has(container.id) || undefined} data-merge-queue-state={container.mergeQueue?.state} data-status={container.status} data-agent={container.agentState} data-progress={progress?.percent} data-progress-active={progress?.active} data-progress-source={progress?.source} data-progress-blocked={progress?.blocked || undefined}>
+					{#if !sidebar}<DragHandle />{/if}
 					<SidebarContainerRow
 						{roomy}
 						inset={sidebar ? (roomy ? 48 : 34) : undefined}
@@ -285,16 +290,26 @@
 				<div class="flex flex-col gap-1 pl-2">
 					{#each closed as container (container.id)}
 						<div class="flex flex-none flex-col" data-closed-row={container.slug}>
-							<SidebarClosedRow
-								title={container.title}
-								closed={relativeTime(container.closedAt)}
-								merged={allPrsMerged(worktreePrs(container.repos))}
-								active={session.view === container.slug}
-								busy={!!store?.isBusy(container.id)}
-								onselect={() => session.openContainer(container.id, container.slug)}
-								onreopen={canEdit ? () => void reopen(container) : undefined}
-								ondelete={canEdit ? () => session.deleteContainer(container.id, container.slug) : undefined}
-							/>
+							<ResourceRow
+								label={container.title}
+								meta={container.closedAt ? relativeTime(container.closedAt) : undefined}
+								status={store?.isBusy(container.id) ? { label: "Working on it", tone: "info" } : undefined}
+								muted
+								selected={session.view === container.slug}
+								onopen={() => session.openContainer(container.id, container.slug)}
+							>
+								{#snippet trailing()}
+									{#if allPrsMerged(worktreePrs(container.repos))}<span class="text-small text-ok-text" data-closed-merged>Merged</span>{/if}
+								{/snippet}
+								{#snippet below()}
+									{#if canEdit}
+										<div class="-ml-1.5 flex items-center gap-0.5 text-small">
+											<button type="button" disabled={store?.isBusy(container.id)} class="min-h-6 rounded-control border-none bg-transparent px-1.5 text-small text-accent-text transition-colors duration-150 hover:bg-surface-hover disabled:opacity-60" onclick={() => void reopen(container)}>Reopen</button>
+											<button type="button" disabled={store?.isBusy(container.id)} class="min-h-6 rounded-control border-none bg-transparent px-1.5 text-small text-fg-muted transition-colors duration-150 hover:bg-danger-bg hover:text-danger-text disabled:opacity-60" onclick={() => session.deleteContainer(container.id, container.slug)}>Delete forever</button>
+										</div>
+									{/if}
+								{/snippet}
+							</ResourceRow>
 						</div>
 					{/each}
 					<!-- Sizes, "Delete all" and the rest live in the workspace settings. -->
@@ -305,7 +320,10 @@
 	{/if}
 </div>
 
-{#if menu}
+{#if menu && canEdit && actsOnSelection(menu.container.id, { ids: picked.map((container) => container.id), actionable: bulkActions(picked).length > 0 })}
+	<!-- A row of a selection of several: what the selection bar does, where the pointer is. -->
+	<BulkMenu anchor={menu.anchor} point={menu.point} count={picked.length} text={`${picked.length} projects selected`} label={`Actions for ${picked.length} selected projects`} actions={bulkActions(picked)} running={bulk.running ?? (store?.busy?.startsWith("queue:") ? "queue" : null)} onaction={(id) => bulk.ask(id, picked)} ondeselect={() => menu && selection.toggle(menu.container.id)} onclear={() => selection.clear()} onclose={() => (menu = null)} />
+{:else if menu}
 	{@const target = menu.container}
 	<Menu anchor={menu.anchor} point={menu.point} placement="bottom-end" width={228} label={`Actions for ${target.title}`} onclose={() => (menu = null)}>
 		<MenuItem onselect={() => session.openContainer(target.id, target.slug)}>Open project</MenuItem>

@@ -23,6 +23,8 @@ export const KEYS = {
 	undo: "Mod+Z",
 	redo: "Mod+Shift+Z",
 	settings: "Shift+S",
+	/** Two keys one after the other: the Settings menu of the top bar. */
+	settingsMenu: "G S",
 	owners: "Shift+W",
 	shortcuts: "?",
 	// By the physical key: Shift+1 is "!" on one layout and something else on the next.
@@ -77,6 +79,12 @@ export function matches(keys: string, event: KeyboardEvent, mac = MAC): boolean 
 	return sign || event.shiftKey === combo.shift;
 }
 
+/** The keys of a sequence (`G S`: G, then S), or null for a single combination. */
+export function sequenceOf(keys: string): [first: string, second: string] | null {
+	const parts = keys.split(" ");
+	return parts.length === 2 ? [parts[0]!, parts[1]!] : null;
+}
+
 const NAMES: Record<string, [mac: string, other: string]> = {
 	mod: ["⌘", "Ctrl"],
 	shift: ["⇧", "Shift"],
@@ -94,6 +102,8 @@ const NAMES: Record<string, [mac: string, other: string]> = {
 
 /** A combination as this machine writes it: `⇧⌘Z` on a Mac, `Ctrl Shift Z` elsewhere. */
 export function formatKeys(keys: string, mac = MAC): string {
+	const sequence = sequenceOf(keys);
+	if (sequence) return `${formatKeys(sequence[0], mac)} then ${formatKeys(sequence[1], mac)}`;
 	const parts = keys.split("+").map((part) => {
 		const name = NAMES[part.toLowerCase()];
 		if (/^Digit\d$/.test(part)) return part.slice(5);

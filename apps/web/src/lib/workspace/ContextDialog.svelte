@@ -10,7 +10,7 @@
 	 * dropped on the dialog to add it. The foot lists what is in the context.
 	 */
 	import { untrack, type Snippet } from "svelte";
-	import { Button, DialogFooter, DialogHeader, Icon, Modal, PickerBar, PickerChips, PickerRow, dragKinds, refsOfDrop, setRefDrag, type WorkRef } from "@yard/shared/ui";
+	import { ResourceChip, Button, DialogFooter, DialogHeader, Icon, Modal, PickerBar, ResourceRow, dragKinds, refsOfDrop, setRefDrag, type WorkRef } from "@yard/shared/ui";
 	import { chatFilesOf } from "#lib/chat/file-links.svelte.ts";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import { BLOCK_KIND } from "#lib/container/project-page.ts";
@@ -90,7 +90,7 @@
 		const open = session.library;
 		const openHome = open ? open.library.host.homeId() : undefined;
 		// A goal's goal.md is not listed as a doc: it is on its goal's page.
-		const seen = goalDocIds(session.goals?.items);
+		const seen = goalDocIds(session.goals?.ownDocs);
 		const docs = [...(open ? libraryDocsProps(open).docs.map((doc) => ({ id: doc.id, title: doc.title, sheetId: openHome ?? null })) : []), ...(sheets?.library.docs ?? [])];
 		for (const doc of docs) {
 			if (seen.has(doc.id)) continue;
@@ -106,7 +106,7 @@
 		}
 		for (const sheet of sheets?.investigations ?? []) {
 			const item = investigationOf(sheet, sheets);
-			if (item) items.push({ category: "research", ref: { kind: "research", id: item.sheetId, label: item.title || "Research" } });
+			if (item) items.push({ category: "research", ref: { kind: "research", id: item.sheetId, label: item.title || "Research project" } });
 		}
 		for (const container of session.containers) items.push({ category: "projects", ref: { kind: "project", id: container.id, label: container.title || container.slug }, kind: container.agentState === "running" ? "Running" : undefined });
 		for (const mounted of sources.repos) items.push({ category: "repositories", ref: { kind: "repo", id: mounted.repo.id, repoId: mounted.repo.id, label: mounted.repo.fullName.split("/").pop() ?? mounted.repo.fullName }, where: mounted.repo.fullName });
@@ -190,19 +190,7 @@
 					</div>
 					<div class="min-h-0 flex-1 overflow-y-auto p-2" data-selector-list>
 						{#each visible as item (choiceKey(item.ref))}
-							<PickerRow
-								mode="checkbox"
-								title={item.ref.label}
-								kind={item.kind ?? labelOf(item.category)}
-								kindIcon={iconOf(item.category)}
-								where={item.where}
-								picked={choice.has(item.ref)}
-								draggable
-								ondragstart={(event) => setRefDrag(event.dataTransfer, item.ref)}
-								data-selector-row={item.ref.id}
-								data-picked={choice.has(item.ref) || undefined}
-								ontoggle={() => choice.toggle(item.ref)}
-							/>
+							<ResourceRow variant="pick" pickMode="checkbox" label={item.ref.label} tag={item.kind ?? labelOf(item.category)} tagIcon={iconOf(item.category)} aside={[item.where].filter((w): w is string => !!w)} picked={choice.has(item.ref)} pickDrag ondragstart={(event) => setRefDrag(event.dataTransfer, item.ref)} data-selector-row={item.ref.id} data-picked={choice.has(item.ref) || undefined} ontoggle={() => choice.toggle(item.ref)} />
 						{:else}
 							<p class="m-0 p-4 text-body text-fg-muted" data-selector-empty>{query ? `Nothing matches “${query}”.` : onlySelected ? "Nothing selected yet." : (current?.empty ?? "Nothing here yet.")}</p>
 						{/each}
@@ -214,11 +202,15 @@
 			{/if}
 		</div>
 		<DialogFooter justify="between">
-			<PickerChips
-				chips={choice.chosen.map((ref) => ({ id: choiceKey(ref), title: ref.label, ...(ref.kind === "block" || ref.kind === "prototype" ? { kind: BLOCK_KIND[ref.blockType ?? ""] ?? "Block" } : { icon: iconOf(categoryOfRef(ref)) }) }))}
-				empty={only ? "Nothing selected yet. Tick items in a list, or click blocks on a canvas." : "Nothing yet. Drag things in here."}
-				onremove={(key) => choice.remove([key])}
-			/>
+			<div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5" data-picker-chosen={choice.chosen.length}>
+				{#if choice.chosen.length > 0}<span class="text-small text-fg-muted">In context</span>{/if}
+				{#each choice.chosen as ref (choiceKey(ref))}
+					{@const block = ref.kind === "block" || ref.kind === "prototype"}
+					<ResourceChip label={ref.label} note={block ? (BLOCK_KIND[ref.blockType ?? ""] ?? "Block") : undefined} icon={block ? undefined : iconOf(categoryOfRef(ref))} removable onremove={() => choice.remove([choiceKey(ref)])} class="min-w-0 flex-none" data-picker-chip={choiceKey(ref)} />
+				{:else}
+					<span class="text-small text-fg-muted" data-picker-none>{only ? "Nothing selected yet. Tick items in a list, or click blocks on a canvas." : "Nothing yet. Drag things in here."}</span>
+				{/each}
+			</div>
 			<div class="flex flex-none items-center gap-2">
 				<Button variant="ghost" size="sm" disabled={busy} onclick={onclose}>Cancel</Button>
 				<span class="flex" data-picker-confirm={only ? "" : undefined} data-selector-confirm={only ? undefined : ""}><Button variant="primary" size="sm" loading={busy} disabled={nothing} onclick={confirmAll}>{nothing ? "Pick blocks first" : confirm(count)}</Button></span>

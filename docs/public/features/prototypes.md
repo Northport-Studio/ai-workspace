@@ -5,7 +5,7 @@ description: Have the agent mock a change on your product's own pages, review th
 section: How-to
 group: Plan in docs
 order: 23
-updated: 2026-10-22
+updated: 2026-11-04
 covers:
   - apps/web/src/lib/prototypes/stage.ts
   - apps/web/src/lib/prototypes/projects.ts
@@ -24,7 +24,6 @@ covers:
   - packages/shared/ui/canvas/PrototypeBlock.svelte
   - packages/shared/ui/canvas/PrototypeChangeLog.svelte
   - packages/shared/ui/canvas/PrototypeRoundRail.svelte
-  - packages/shared/ui/canvas/PrototypeForm.svelte
   - packages/shared/ui/canvas/PrototypeScreenView.svelte
   - packages/shared/src/canvas/prototype.ts
   - docker/box/yard-canvas.ts
@@ -41,31 +40,20 @@ does not use real data.
 
 ## Start one
 
-There are four ways.
+There are three ways.
 
-- In the [work composer](canvas.md#work-composer), on Home or with **Start
-  work** (`⌘J`) on any page: say what to mock, choose **Prototype** and
-  press **Build prototype**. It belongs to the workspace: nothing is
-  picked. On a doc it is placed in that doc with the chips (docs, ticked
-  things, attached files) as its context, and opens as a tab of the chat
-  column. From anywhere else, a canvas too, it is made on the **Prototypes**
-  page, joined to the blocks among the chips (a note, a support thread, a
-  repository); files attached there do not go along yet. There is no form.
-- On a canvas, press **Add**, then **Prototype**.
+- On a sheet, press **Add**, then **Prototype**.
 - Ask in the chat: "prototype bulk select on the assets page".
 - From a finished [investigation](investigations.md): **Build prototype**.
 
-**Add**, then **Prototype** opens a small form:
+**Add**, then **Prototype** opens the work composer in **Prototype** mode,
+with the blocks you selected as its context. Write the change in plain words,
+and name the page it starts from (an address of a running app, or a path in a
+repository). **Specify** sets, for this run only, the platform (web app,
+mobile, tablet), how many directions and which states to show.
 
-| Field | What to write |
-| --- | --- |
-| What to mock | The change, in plain words. |
-| The page it starts from | Optional. An address of a running app, or a path in a repository. |
-| Also at phone size | Every screen is also rendered at 390 by 844. |
-
-Press **Make the prototype**. The block appears at once and says
-**Working**, with what the agent is doing right now. Thin lines join it to
-the blocks you selected: they are its context.
+Press **Build prototype**. The prototype is made in the Prototypes library and
+its block says **Working**, with what the agent is doing right now.
 
 ## What the agent does
 
@@ -152,7 +140,7 @@ There is one primary button:
 ## Review and comment
 
 Press the block's open button, or double-click a screen, to open the
-review. It is the same review as the prototype's own page in the library, in
+review. It is the same review as the prototype's own page, in
 a dialog over the board: the round switch, where it is used, the grid of
 screens with the number of open comments on each and **Kept** / **Not
 kept**, and the round's change log. Press a screen to show it large; **Open
@@ -171,7 +159,9 @@ when nobody has a comment left.
 A screen shown large says **Click anywhere on
 the screen to pin a comment to that spot**, and a **Click to comment** label
 follows the pointer over the picture. Click a spot (without dragging) to pin
-a numbered comment there. To comment on the whole screen instead, write in
+a numbered comment there, or drag to comment on an area. Words on the screen
+are picked from a list under the picture, for a comment on that text. **Refine**
+sends pins, areas and text alike. To comment on the whole screen instead, write in
 **Comment on this screen** under the picture and press **Comment** (or
 Ctrl/⌘+Enter). The comment fields grow with what you write.
 
@@ -233,14 +223,15 @@ from.
 
 ## Make a spec or a project from it
 
-**Create spec** (**Write spec** on the prototype's page) makes a project that
-writes its spec first: the new-project dialog opens with the prototype as
-context, and the agent writes the spec in that project. The workspace keeps
-prototypes and docs; specs live in projects. To keep going without a
-project, refine the prototype instead.
+**Create spec** (**Write spec** on the prototype's page) puts the prototype
+in your context and opens the composer on the workspace overview with
+**Create a spec first** on: describe what to build and start, and the agent
+writes the spec in that project. The workspace keeps prototypes and docs;
+specs live in projects. To keep going without a project, refine the
+prototype instead.
 
-**Start work** makes a project straight from the prototype and asks only
-for one line.
+**Start work** and **Implement** do the same with the spec switch off: the
+prototype is in the composer's context, ready to start.
 
 Either way the project gets the pages, not only the pictures: the current
 round's folder is copied into the project's directory at the same path, and
@@ -281,12 +272,9 @@ green with its done status (**Merged**). Without a project the strip stays,
 quiet: **Not in a project yet**, with **Link to a project** (a list of the
 open projects to put it in) and **Start work**.
 
-The breadcrumb then goes through the project, `<workspace> / Work /
-<project> / <prototype>`, Work and the project as links. In the sidebar,
-a prototype in an open project has the project icon on its row, and while
-it is on screen its project's row under **Work** is outlined with a screen
-icon. Under **Used in**, a project is tinted in its status colour, so it
-reads apart from a doc.
+In the sidebar, a prototype in an open project has the project icon on its
+row. Under **Used in**, a project is tinted in its status colour, so it reads
+apart from a doc.
 
 ## As chat context
 

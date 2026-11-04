@@ -1,0 +1,78 @@
+<script lang="ts">
+	/* A reference inside a document: a chip inside a sentence, or a `Card`. It points at something and leaves it there. */
+	import { Card, cx, Icon, REFERENCE_ICON, type ReferenceKind } from "@yard/shared/ui";
+
+	interface Props {
+		kind: ReferenceKind;
+		/** What the thing is called now. */
+		title: string;
+		/** The kind in a word, as on the board: `Note`, `Repository`, `PDF`. */
+		label?: string;
+		/** Second fact: a file's size, a repository's branch, a link's address. */
+		meta?: string;
+		/** Image address: an image reference shows the picture. Without it, or when it does not load, it shows as a row. */
+		src?: string;
+		/** The thing is gone (or was never there). */
+		missing?: boolean;
+		/** A chip inside a sentence instead of a card of its own. */
+		inline?: boolean;
+		/** Smaller, for notes on the canvas. */
+		compact?: boolean;
+		/** Pressed: open what it points at. Without it the reference is not a control. */
+		onopen?: () => void;
+	}
+
+	let { kind, title, label, meta, src, missing = false, inline = false, compact = false, onopen }: Props = $props();
+
+	/** The address that failed to load, so a new address gets its own try. */
+	let failed = $state<string | null>(null);
+	const picture = $derived(kind === "image" && !inline && !missing && !!src && failed !== src);
+	const facts = $derived([label, meta].filter(Boolean).join(", "));
+	const hint = $derived(missing ? `${title}: ${meta ?? "missing"}` : onopen ? `Open ${title}` : title);
+
+	function key(event: KeyboardEvent) {
+		if (!onopen || (event.key !== "Enter" && event.key !== " ")) return;
+		event.preventDefault();
+		onopen();
+	}
+</script>
+
+<!-- A reference inside a document: it points at something on the canvas and leaves it there. -->
+{#if inline}
+	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+	<span
+		role={onopen ? "button" : undefined}
+		tabindex={onopen ? -1 : undefined}
+		title={hint}
+		data-reference-chip
+		class={cx(
+			"inline-flex max-w-full items-center gap-1 rounded-control px-1.5 align-baseline text-[length:max(0.875rem,0.92em)] font-medium [overflow-wrap:anywhere]",
+			missing ? "border border-dashed border-line-strong text-fg-muted line-through decoration-fg-muted" : "bg-surface-hover text-fg",
+			onopen && !missing && "cursor-pointer hover:bg-surface-active",
+		)}
+		onclick={onopen}
+		onkeydown={key}
+	>
+		<Icon name={REFERENCE_ICON[kind]} size={14} class="flex-none text-fg-muted" />
+		<span class="min-w-0">{title}</span>
+	</span>
+{:else}
+	<Card layout="item" {title} description={facts || undefined} {compact} {missing} {onopen} hover={hint} data={{ "data-reference-card": "" }}>
+		{#snippet media()}
+			{#if picture}
+				<!-- At its own size, never blown up: a small picture stays small. -->
+				<div class="flex justify-center border-b border-line bg-surface-hover">
+					<img {src} alt={title} draggable="false" class={cx("block max-w-full select-none object-contain", compact ? "max-h-[160px]" : "max-h-[260px]")} onerror={() => (failed = src ?? null)} />
+				</div>
+			{/if}
+		{/snippet}
+		{#snippet leading()}
+			<span class={cx("grid flex-none place-items-center rounded-control bg-surface-hover text-fg-muted", compact ? "h-6 w-6" : "h-7 w-7")}>
+				<Icon name={REFERENCE_ICON[kind]} size={16} />
+			</span>
+		{/snippet}
+		{#snippet actions()}
+			{#if onopen && !missing}<Icon name="expand" size={16} class="flex-none text-fg-muted" />{/if}
+		{/snippet}
+	</Card>
+{/if}

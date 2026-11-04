@@ -3,7 +3,7 @@
 	import type { ReviewChange } from "../../src/contract/review.ts";
 	import Checkbox from "../Checkbox.svelte";
 	import Icon from "../Icon.svelte";
-	import PageCard from "../container/PageCard.svelte";
+	import Card from "../resource/Card.svelte";
 	import ReviewKind from "./ReviewKind.svelte";
 	import { changeName, lines, reachText } from "./review-ui.ts";
 
@@ -27,8 +27,8 @@
 	const read = $derived(changes.filter((c) => reads[c.id]).length);
 </script>
 
-<PageCard title="Read these first" flush data={{ "data-review-card": "read-first" }}>
-	{#snippet aside()}
+<Card page title="Read these first" padded={false} data={{ "data-review-card": "read-first" }}>
+	{#snippet actions()}
 		<span>{changes.length} {changes.length === 1 ? "change" : "changes"}, {lines(total)}, riskiest first</span>
 		<span class="flex items-center gap-1" data-read-count={read}><Icon name={read === changes.length && read > 0 ? "check-circle" : "circle"} size={14} />{read} of {changes.length} read</span>
 	{/snippet}
@@ -56,4 +56,4 @@
 			</li>
 		{/each}
 	</ul>
-</PageCard>
+</Card>

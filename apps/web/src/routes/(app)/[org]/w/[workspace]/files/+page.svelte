@@ -7,6 +7,7 @@
 	 * A page of its own, like a project's Files tab: the tree on the left, the viewer and editor on the right. A link
 	 * to a file (`?path=`, `?dir=`, `?root=`) and the file dialog's "Open beside" open it on that file.
 	 */
+	import DiscardChangesDialog from "#lib/files/DiscardChangesDialog.svelte";
 	import { untrack } from "svelte";
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
@@ -262,5 +263,5 @@
 {/if}
 
 {#if pending}
-	<ConfirmDialog title="Discard unsaved changes?" body="The open file has changes that are not saved. Leaving drops them." confirmLabel="Discard changes" tone="danger" onconfirm={leave} oncancel={() => (pending = null)} />
+	<DiscardChangesDialog onconfirm={leave} oncancel={() => (pending = null)} />
 {/if}

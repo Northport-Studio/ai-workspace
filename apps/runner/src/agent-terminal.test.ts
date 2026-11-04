@@ -4,7 +4,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import type { AgentAccount, AgentLoginState, Chat, ChatMessage } from "@yard/shared/contract";
 import { USER_HOME_DIR } from "./fs/layout.ts";
 import type { TestRunner } from "./testing/harness.ts";
-import { bootStack, ORIGIN, type Person, type TestStack, until } from "./testing/stack.ts";
+import { bootStack, ORIGIN, type Person, type TestStack, until, plainChat, newPlainChat } from "./testing/stack.ts";
 
 let stack: TestStack;
 let alex: Person;
@@ -70,7 +70,7 @@ afterAll(async () => {
 });
 
 test("the chat's agent in a terminal: typed prompts and chat messages reach it and the chat follows; after an exit the chat carries the same session on", async () => {
-	const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`);
+	const chat = await plainChat<Chat>(alex, wsId);
 	const turns = () => opened.filter((o) => o.method === "agent.turn");
 	const terminals = () => opened.filter((o) => o.method === "agent.terminal");
 	const digest = async () => (await stack.api.deps.sealed.copies("user", alex.id, `agent:${accountId}`))[0]!.digest;
@@ -185,7 +185,7 @@ test("the chat's agent in a terminal: typed prompts and chat messages reach it a
 }, 120_000);
 
 test("opened while a turn runs, what was sent meanwhile is typed into the terminal once it opens; Don't open takes the request back", async () => {
-	const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chats`, { json: {} });
+	const chat = await newPlainChat<Chat>(alex, wsId);
 	await say(alex, chat.id, "@@sleep 2000\n@@say Working.");
 	await until(async () => (await chatOf(alex, chat.id)).status === "running", 10_000, "the turn");
 

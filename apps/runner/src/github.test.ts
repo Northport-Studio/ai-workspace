@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { startFakeGithub, type FakeGithub } from "@yard/shared/testing";
 import { containerDir, repoDir, worktreeDir } from "./fs/layout.ts";
 import { git, type TestRunner } from "./testing/harness.ts";
-import { bootStack, ORIGIN, type Person, type TestStack, until } from "./testing/stack.ts";
+import { bootStack, ORIGIN, type Person, type TestStack, until, newPlainChat } from "./testing/stack.ts";
 
 let gh: FakeGithub;
 let stack: TestStack;
@@ -269,7 +269,7 @@ describe("repositories", () => {
 	test("an agent's turn gets a read-only installation token for the mounted repositories, never the sender's own", async () => {
 		// Alex has connected GitHub (ghu_alexkim): that token must not reach a turn, which a prompt injection can steer.
 		const before = gh.tokenRequests.length;
-		const chat = await alex.json<{ id: string }>(`/v1/workspaces/${wsId}/chats`, { method: "POST" });
+		const chat = await newPlainChat<{ id: string }>(alex, wsId);
 		await alex.request(`/v1/chats/${chat.id}/messages`, { json: { text: `@@run printf '%s|%s|%s' "$YARD_GIT_TOKEN" "$YARD_GIT_HOST" "$GH_TOKEN" > canvas/turn-github.txt\n@@say done` } });
 		const read = () => alex.request(`/v1/workspaces/${wsId}/fs/file?scope=workspace&path=canvas/turn-github.txt`);
 		await until(async () => (await read()).status === 200, 30_000, "the turn's file");

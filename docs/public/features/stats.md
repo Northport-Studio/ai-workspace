@@ -5,7 +5,7 @@ description: Ask your database a question on a canvas, approve the query an agen
 section: How-to
 group: Plan in docs
 order: 22
-updated: 2026-10-20
+updated: 2026-11-01
 covers:
   - apps/web/src/lib/canvas/stat-blocks.svelte.ts
   - apps/web/src/lib/canvas/block-chats.svelte.ts
@@ -13,12 +13,8 @@ covers:
   - apps/web/src/lib/canvas/blocks/Stat.svelte
   - packages/shared/ui/canvas/StatBlock.svelte
   - packages/shared/ui/canvas/StatForm.svelte
-  - packages/shared/ui/app/QuickStartRow.svelte
-  - packages/shared/ui/app/GettingStartedGuide.svelte
-  - apps/web/src/lib/workspace/GettingStarted.svelte
-  - apps/web/src/lib/workspace/getting-started.ts
+  - packages/shared/ui/app/FirstRun.svelte
   - apps/web/src/routes/(app)/*/w/*/insights/**
-  - apps/web/src/routes/(app)/*/w/*/start/**
   - apps/web/src/routes/(app)/*/w/*/monitors/insights/**
   - apps/api/src/v1/insights.ts
   - apps/api/src/lib/monitors/insights.ts
@@ -171,32 +167,10 @@ database's tables and columns with `yard insight tables` (never their
 values) to plan several stats at once, and a database whose tables were
 never read is read when the agent first needs them.
 
-## Quick start {#quick-start}
+## First run {#quick-start}
 
-A new workspace opens on **Get started with <workspace>**: ten small things
-a workspace does, one of each, in three groups. The guide is Home while it
-is open. Each row has one button that opens the real place for it.
+A new workspace opens on three rows: **A machine**, **An agent** and **Your repositories**.
+A done row says what it is; only the next open one has the filled button. **Not now** goes
+to Home for everyone in the workspace, and **Show the quick start** in the workspace switcher
+brings the rows back.
 
-- **Bring things in:** connect a repository, add context to a doc (a
-  note, a screenshot, a document or a link), invite someone.
-- **Ask for something:** work now, write a spec, prototype, investigate.
-  All four bring the [work composer](canvas.md#work-composer) up over the
-  guide with that mode chosen; the **Write a spec** row sets **Work** with **Create a
-  spec first** on.
-- **Keep it running:** add a monitor, read your numbers from your database,
-  host an app.
-
-A row is marked done when the workspace holds what it describes, however
-that came about: a connected repository, a note in any doc or on any canvas, a second
-person or an open invitation, a project that started at once, a project
-that began with a spec, a prototype in a doc or on a canvas, an investigation, a monitor
-that is running, an approved stat, an app configured for the workspace.
-Pressing a button never marks anything. The page says "2 of 10 done", and
-only the first open row has the filled button.
-
-**Hide the guide** hides it for everyone in the workspace, and Home shows
-**What do you want to work on?** with the work composer instead. **Show the quick start** in the top bar's switcher,
-under the workspaces, brings it back. Old links to the guide's own page open Home.
-
-While the guide is open, the chat on Home knows the ten steps and which are
-done. Ask it what is left, or to do one ("draft the monitors for me").

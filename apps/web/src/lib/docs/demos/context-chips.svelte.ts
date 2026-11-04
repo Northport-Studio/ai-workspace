@@ -1,4 +1,3 @@
-import type { ContextChip } from "@yard/shared/ui";
 
 export interface SampleBlock {
 	id: string;
@@ -24,7 +23,7 @@ export class ContextChipsDemo {
 	message = $state("Build the bulk-select bar using the components in the design system.");
 	said = $state("Click blocks to select them: they become the chips the agent gets with your message.");
 
-	chips = $derived<ContextChip[]>(this.selected.map((id) => ({ id, label: BLOCKS.find((b) => b.id === id)!.label })));
+	chips = $derived<{ id: string; label: string }[]>(this.selected.map((id) => ({ id, label: BLOCKS.find((b) => b.id === id)!.label })));
 
 	toggle(id: string) {
 		this.selected = this.selected.includes(id) ? this.selected.filter((s) => s !== id) : [...this.selected, id];

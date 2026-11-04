@@ -1,7 +1,9 @@
 <script lang="ts">
 	/*
-	 * Where a new project starts in one repository: a new branch (from the workspace's, or another), or an existing
-	 * one worked on as it is. Hung from a repository's chip in the work composer, or its row in the create dialog,
+	 * Where a new project starts in one repository: a new branch (from the workspace's, or another), an existing
+	 * one worked on as it is, or a read-only reference. The kinds offered are `choices.kinds` (a goal: no "new branch
+	 * from another"; Ask and Investigate only read, so the popover is "Which branch to read"). The footer says where the
+	 * pull request goes: into the picked base for "from", else into the workspace's branch, and none for read-only. Hung from a repository's chip in the work composer, or its row in the create dialog,
 	 * while `choices.open` names it.
 	 */
 	import { Icon, Popover, ProjectBranchChoice } from "@yard/shared/ui";
@@ -24,14 +26,15 @@
 	{@const choice = choices.of(open.repoId)}
 	{@const list = choices.list(open.repoId)}
 	{@const projectBranches = sources.containers.flatMap((c) => (c.closedAt ? [] : c.repos.filter((r) => r.repoId === open.repoId && r.mode === "worktree" && !r.worktreeRemoved).map((r) => r.branch)))}
-	<Popover anchor={open.anchor} {placement} width={380} padding={0} maxHeight={480} label="Where the project starts" onclose={() => (choices.open = null)}>
-		<div class="flex flex-col" data-request-branch-popover={open.repoId}>
+	{@const title = choices.reading ? "Which branch to read" : "Where the project starts"}
+	<Popover anchor={open.anchor} {placement} width={380} padding={0} maxHeight={480} label={title} onclose={() => (choices.open = null)}>
+		<div class="flex flex-col" data-request-branch-popover={open.repoId} data-request-branch-reading={choices.reading ? "" : undefined}>
 			<div class="flex flex-col border-b border-line px-3 py-2">
-				<span class="text-body font-semibold text-fg">Where the project starts</span>
+				<span class="text-body font-semibold text-fg">{title}</span>
 				<span class="truncate font-mono text-small text-fg-muted">{mounted?.repo.fullName ?? ""}</span>
 			</div>
 			<ProjectBranchChoice
-				kinds={["new", "existing"]}
+				kinds={choices.kindsOf(open.repoId)}
 				defaultBranch={mounted?.branch ?? "main"}
 				kind={choice.kind}
 				branch={choice.kind === "new" ? "" : choice.branch}
@@ -49,9 +52,29 @@
 				onpick={(name) => choices.pick(open.repoId, name)}
 			/>
 			{#if mounted}
-				<p class="m-0 flex gap-2 border-t border-line px-3 py-2 text-small text-fg-muted" data-request-branch-into>
-					<Icon name="merge" size={14} class="mt-0.5 flex-none" /><span>Either way, the pull request goes into <span class="font-mono text-fg">{mounted.branch || mounted.repo.defaultBranch}</span>, the main branch.</span>
+				{@const main = mounted.branch || mounted.repo.defaultBranch}
+				{@const into = choices.into(open.repoId, main)}
+				{#if choice.kind === "readonly"}
+					{#if !choices.reading}
+						<p class="m-0 flex gap-2 border-t border-line px-3 py-2 text-small text-fg-muted" data-request-branch-readonly>
+							<Icon name="eye" size={14} class="mt-0.5 flex-none" />
+							<span>Read only: the project makes no branch and no pull request in this repository.</span>
+						</p>
+					{/if}
+				{:else}
+				<p class="m-0 flex gap-2 border-t border-line px-3 py-2 text-small text-fg-muted" data-request-branch-into={into}>
+					<Icon name="merge" size={14} class="mt-0.5 flex-none" />
+					{#if choice.kind === "from"}
+						{#if choice.branch}
+							<span>The pull request goes into <span class="font-mono text-fg">{into}</span>, the branch it starts from.</span>
+						{:else}
+							<span>The pull request goes into the branch you pick.</span>
+						{/if}
+					{:else}
+						<span>The pull request goes into <span class="font-mono text-fg">{main}</span>, the main branch.</span>
+					{/if}
 				</p>
+				{/if}
 			{/if}
 		</div>
 	</Popover>

@@ -172,6 +172,8 @@ export const CreateWorkspaceBody = z
 		useGpu: z.boolean().optional(),
 		/** The bucket its files sync to; the organization's default (then the host's) when not given. */
 		storageBucketId: z.string().optional(),
+		/** How many days a closed project is kept before it is deleted, null to keep them; 3 when not given. */
+		closedProjectRetentionDays: ClosedProjectRetentionDays.nullable().optional(),
 	})
 	.meta({ id: "CreateWorkspaceBody" });
 

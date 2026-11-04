@@ -4,7 +4,8 @@
  * following an import to its file. Created per root; `start()` follows
  * realtime changes until its teardown is called.
  */
-import type { PaperFileNode } from "@yard/shared/ui";
+export type PaperFileNode = { path: string; name: string; depth: number; dir: boolean; open?: boolean; badge?: "A" | "M" | "D" | "C" };
+
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import { api, unwrap } from "#lib/api.ts";
 import { fileView, INTERNAL } from "#lib/files/view-options.svelte.ts";

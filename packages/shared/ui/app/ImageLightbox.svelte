@@ -25,9 +25,10 @@
 	import Button from "../Button.svelte";
 	import Icon from "../Icon.svelte";
 	import IconButton from "../IconButton.svelte";
-	import CommentComposer from "../comments/CommentComposer.svelte";
+	import Composer from "./Composer.svelte";
 	import ScreenStrip from "../canvas/ScreenStrip.svelte";
 	import ZoomImage from "../canvas/ZoomImage.svelte";
+	import WindowHeader from "../controls/WindowHeader.svelte";
 
 	interface Props {
 		images: LightboxImage[];
@@ -74,17 +75,13 @@
 {#if image}
 	<Modal width={1120} label="Image {at + 1} of {count}: {image.name}" sheet {onclose} data-image-lightbox="">
 		<div class="flex min-h-0 flex-1 flex-col">
-			<div class="flex flex-none items-center gap-2 border-b border-line py-2 pl-4 pr-2">
-				<Icon name="image" size={16} class="flex-none text-fg-muted" />
-				<div class="flex min-w-0 flex-1 flex-col">
-					<span class="truncate font-mono text-small text-fg" data-lightbox-name>{image.name}</span>
-					{#if image.location}<span class="truncate font-mono text-small text-fg-muted" title={image.location}>{image.location}</span>{/if}
-				</div>
-				{#if image.href}
-					<span class="flex-none" data-lightbox-open><Button size="sm" variant="ghost" href={image.href} onclick={() => onopen?.(at)}>Open in Files</Button></span>
-				{/if}
-				<IconButton label="Close" variant="bare" onclick={onclose}><Icon name="close" size={20} /></IconButton>
-			</div>
+			<WindowHeader icon="image" title={image.name} monoTitle subtitle={image.location || undefined} titleData={{ "data-lightbox-name": "" }} {onclose}>
+				{#snippet tools()}
+					{#if image.href}
+						<span class="flex-none" data-lightbox-open><Button size="sm" variant="ghost" href={image.href} onclick={() => onopen?.(at)}>Open in Files</Button></span>
+					{/if}
+				{/snippet}
+			</WindowHeader>
 
 			<!-- Focus starts on the picture, so ← and → step at once and no button wears a ring. -->
 			<div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4 outline-none max-sm:p-3" tabindex="-1" data-autofocus>
@@ -97,7 +94,7 @@
 			{#if onreference || oncomment}
 				<div class="flex flex-none flex-col gap-2 border-t border-line p-3">
 					{#if oncomment}
-						<CommentComposer value={comment} rows={2} label="Comment on {image.name}" placeholder="What should change here…" oninput={(value) => oncommentinput?.(value)} onsend={() => oncomment(at)} />
+						<Composer variant="comment" value={comment} rows={2} label="Comment on {image.name}" placeholder="What should change here…" oninput={(value) => oncommentinput?.(value)} onsend={() => oncomment(at)} />
 					{/if}
 					<div class="flex flex-wrap items-center gap-2">
 						{#if note}<span class="min-w-0 flex-1 text-small text-fg-muted" role="status" data-lightbox-note>{note}</span>{:else}<span class="flex-1"></span>{/if}

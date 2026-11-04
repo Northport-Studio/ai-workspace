@@ -1,5 +1,5 @@
 import { api, unwrap } from "#lib/api.ts";
-import { errorText } from "#lib/state/nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 
 /** One thing directly in a project's directory that can be taken out: a file, or a folder with everything in it. */
 export interface TakeEntry {

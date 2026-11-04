@@ -29,10 +29,15 @@ export interface TestRunReport {
 	run: TestRun;
 }
 
-/** How a command ended, from its exit code or the signal that ended it. */
-export function endState(end: { exitCode: number | null; signal?: string | null; timedOut?: boolean }, failed: number): Exclude<TestRunState, "running"> {
+/**
+ * How a command ended, from its exit code or the signal that ended it. A SIGKILL is `oom` only when `yard run` saw the
+ * box's memory-kill count rise while it ran (`oom`); any other SIGKILL is `killed` (its `cause` says by what, when
+ * `yard run` could tell), never guessed to be memory.
+ */
+export function endState(end: { exitCode: number | null; signal?: string | null; timedOut?: boolean; oom?: boolean | null }, failed: number): Exclude<TestRunState, "running"> {
 	if (end.timedOut) return "timed_out";
-	if (end.signal === "SIGKILL" || end.exitCode === OOM_EXIT) return "oom";
+	if (end.oom === true) return "oom";
+	if (end.signal === "SIGKILL" || end.exitCode === OOM_EXIT) return "killed";
 	if (end.signal || end.exitCode === null || end.exitCode === 143 || end.exitCode === 130 || end.exitCode === 129) return "stopped";
 	return end.exitCode === 0 && failed === 0 ? "passed" : "failed";
 }
@@ -64,7 +69,7 @@ export class RunProgress {
 		this.#lastReportAt = at.toISOString();
 	}
 
-	run(end?: { exitCode: number | null; signal?: string | null; timedOut?: boolean; endedAt?: string; state?: Exclude<TestRunState, "running">; lost?: boolean }): TestRun {
+	run(end?: RunEnd): TestRun {
 		const out = this.#out.snapshot();
 		const counted = this.#file.seen ? this.#file.snapshot() : out;
 		const source = this.#file.seen ? "file" : out.tool ? "output" : "activity";
@@ -85,6 +90,7 @@ export class RunProgress {
 			state: end ? (end.state ?? endState(end, counted.failed)) : "running",
 			endedAt: end ? (end.endedAt ?? new Date().toISOString()) : null,
 			exitCode: end?.exitCode ?? null,
+			...(end?.cause ? { cause: end.cause } : {}),
 		};
 	}
 }
@@ -112,7 +118,7 @@ interface WatchedBox {
 	unreadable: Map<string, number>;
 }
 
-type RunEnd = { exitCode: number | null; signal: string | null; timedOut: boolean; endedAt?: string; state?: Exclude<TestRunState, "running">; lost?: boolean };
+type RunEnd = { exitCode: number | null; signal?: string | null; timedOut?: boolean; endedAt?: string; state?: Exclude<TestRunState, "running">; lost?: boolean; oom?: boolean | null; cause?: string | null };
 
 /** What a run reads as when its `yard run` stopped reporting without saying how it ended. */
 const LOST_LINE = "Yard lost track of this run: it stopped reporting without saying how it ended.";
@@ -273,7 +279,14 @@ export class TestRunTracker {
 			try {
 				const e = JSON.parse(raw.toString("utf8")) as Record<string, unknown>;
 				const endedAt = text(e.endedAt, 40);
-				return { exitCode: typeof e.exitCode === "number" && Number.isInteger(e.exitCode) ? e.exitCode : null, signal: text(e.signal, 20), timedOut: e.timedOut === true, ...(endedAt && !Number.isNaN(Date.parse(endedAt)) ? { endedAt: new Date(Date.parse(endedAt)).toISOString() } : {}) };
+				return {
+					exitCode: typeof e.exitCode === "number" && Number.isInteger(e.exitCode) ? e.exitCode : null,
+					signal: text(e.signal, 20),
+					timedOut: e.timedOut === true,
+					...(endedAt && !Number.isNaN(Date.parse(endedAt)) ? { endedAt: new Date(Date.parse(endedAt)).toISOString() } : {}),
+					...(typeof e.oom === "boolean" ? { oom: e.oom } : {}),
+					...(text(e.cause, 400) ? { cause: text(e.cause, 400) } : {}),
+				};
 			} catch {
 				return { exitCode: null, signal: "SIGKILL", timedOut: false };
 			}

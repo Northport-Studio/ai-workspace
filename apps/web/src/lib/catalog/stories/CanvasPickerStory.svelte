@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { BranchPicker, ReferencePicker, RepoPicker, RepoRefList, REPO_PICKER_CONNECT, REPO_PICKER_CREATE } from "@yard/shared/ui";
+	import { branchRows, Picker, PickerNameForm, referenceRows, REPO_CONNECT, REPO_CREATE, repoActions, repoRows, RepoRefList } from "@yard/shared/ui";
 	import { allBranches, pickerRepos, refBranches, refIntents, refPulls, referenceOptions } from "./CanvasData.ts";
 
-	let { kind = "BranchPicker", ...a }: { kind?: string; [key: string]: any } = $props();
+	let { kind = "branches", ...a }: { kind?: string; [key: string]: any } = $props();
 	const none = () => {};
 
 	// BranchPicker
@@ -23,7 +23,7 @@
 	const refShown = $derived(refItems.some((i) => i.id === referenceActive) ? referenceActive : (refItems[0]?.id ?? null));
 	const repoFileOptions = [
 		{ id: "apps/web/src/lib/library/code-picker.svelte.ts", kind: "code" as const, title: "code-picker.svelte.ts", meta: "apps/web/src/lib/library" },
-		{ id: "packages/shared/ui/canvas/ReferencePicker.svelte", kind: "code" as const, title: "ReferencePicker.svelte", meta: "packages/shared/ui/canvas" },
+		{ id: "packages/shared/ui/resource/Picker.svelte", kind: "code" as const, title: "Picker.svelte", meta: "packages/shared/ui/resource" },
 		{ id: "apps/web/src/lib/editor/RichEditor.svelte", kind: "code" as const, title: "RichEditor.svelte", meta: "apps/web/src/lib/editor" },
 	];
 	const lineOptions = [
@@ -37,24 +37,28 @@
 	let creating = $state(false);
 	let newName = $state("");
 	const pickerItems = $derived(pickerRepos.filter((r) => `${r.name} ${r.description ?? ""}`.toLowerCase().includes(pickerQuery.trim().toLowerCase())));
-	const pickerShown = $derived(pickerItems.some((r) => r.id === pickerActive) || pickerActive === REPO_PICKER_CREATE || pickerActive === REPO_PICKER_CONNECT ? pickerActive : (pickerItems[0]?.id ?? REPO_PICKER_CREATE));
+	const pickerShown = $derived(pickerItems.some((r) => r.id === pickerActive) || pickerActive === REPO_CREATE || pickerActive === REPO_CONNECT ? pickerActive : (pickerItems[0]?.id ?? REPO_CREATE));
 	const box = "overflow-hidden rounded-panel border border-line-strong bg-surface shadow-overlay self-start";
 </script>
 
-{#if kind === "BranchPicker"}
+{#if kind === "PickerNameForm"}
+	<div class="w-[300px] {box}">
+		<PickerNameForm label="New folder" value={newName} placeholder="research/interviews" submit="Move" busy={a.busy} hint={a.hint || undefined} cancelButton={a.cancel} oninput={(v) => (newName = v)} onsubmit={none} oncancel={none} />
+	</div>
+{:else if kind === "branches"}
 	<div class="w-[300px] {box}">
 		{#if a.state === "loading"}
-			<BranchPicker branches={[]} current="main" loading onpick={none} />
+			<Picker inline label="Branches" items={[]} value="main" loading loadingText="Reading the branches…" />
 		{:else if a.state === "error"}
-			<BranchPicker branches={[]} current="main" error="The branches could not be read. The runner did not answer in time." onpick={none} />
+			<Picker inline label="Branches" items={[]} value="main" error="The branches could not be read. The runner did not answer in time." />
 		{:else if a.state === "no match"}
-			<BranchPicker branches={[]} current="main" searchable query="hotfix" onquery={none} onpick={none} />
+			<Picker inline search label="Branches" items={[]} value="main" query="hotfix" onquery={none} placeholder="Search branches…" searchMono count empty="No branch matches “hotfix”." />
 		{:else if a.state === "checking out"}
-			<BranchPicker branches={branches} current="main" busy="develop" onpick={none} />
+			<Picker inline label="Branches" items={branchRows(branches, { icon: true })} value="main" busyId="develop" chosenLabel="Current" />
 		{:else if a.state === "with details"}
-			<BranchPicker {branches} current="main" searchable marker="check" hint={null} {details} {tags} onpick={none} />
+			<Picker inline search label="Branches" items={branchRows(branches, { details, tags })} value="main" query="" onquery={none} placeholder="Search branches…" searchMono count marker="start" />
 		{:else}
-			<BranchPicker branches={branchMatches} current={branchCurrent} searchable={a.searchable} query={branchQuery} onquery={(v) => (branchQuery = v)} onpick={(b) => (branchCurrent = b)} />
+			<Picker inline search={a.searchable} label="Branches" items={branchRows(branchMatches, { icon: true })} value={branchCurrent} query={branchQuery} onquery={(v) => (branchQuery = v)} placeholder="Search branches…" searchMono count chosenLabel="Current" hint="The workspace reads this branch from now on. New projects start from it and merge into it." onchange={(b) => (branchCurrent = b)} />
 		{/if}
 	</div>
 {:else if kind === "RepoRefList"}
@@ -74,53 +78,58 @@
 			onstart={none}
 		/>
 	</div>
-{:else if kind === "ReferencePicker"}
+{:else if kind === "references"}
 	<div class="w-[300px] {box}">
 		{#if a.state === "linking"}
-			<ReferencePicker items={referenceOptions.slice(3, 5)} query="" activeId="w1" busyId="w1" loading placeholder="Search blocks…" onquery={none} onactive={none} onpick={none} />
+			<Picker inline search label="Matches" items={referenceRows(referenceOptions.slice(3, 5))} query="" onquery={none} onactive={none} activeId="w1" busyId="w1" loading placeholder="Search blocks…" />
 		{:else if a.state === "no search"}
-			<ReferencePicker search={false} items={referenceOptions.slice(0, 2)} query="" activeId="b2" onquery={none} onactive={none} onpick={none} />
+			<Picker inline label="Matches" items={referenceRows(referenceOptions.slice(0, 2))} query="" onquery={none} onactive={none} activeId="b2" />
 		{:else if a.state === "repository files"}
-			<ReferencePicker items={repoFileOptions} query="pick" activeId="apps/web/src/lib/library/code-picker.svelte.ts" placeholder="Search files in ai-workspace…" back="Code from a repository" onback={none} onquery={none} onactive={none} onpick={none} />
+			<Picker inline search label="Matches" items={referenceRows(repoFileOptions)} query="pick" onquery={none} onactive={none} activeId="apps/web/src/lib/library/code-picker.svelte.ts" placeholder="Search files in ai-workspace…" back="Code from a repository" onback={none} />
 		{:else if a.state === "lines"}
-			<ReferencePicker items={lineOptions} query="12-40" activeId="lines" placeholder="Lines, like 12-40, or Enter for the whole file" back="Northport-Studio/ai-workspace" onback={none} onquery={none} onactive={none} onpick={none} />
+			<Picker inline search label="Matches" items={referenceRows(lineOptions)} query="12-40" onquery={none} onactive={none} activeId="lines" placeholder="Lines, like 12-40, or Enter for the whole file" back="Northport-Studio/ai-workspace" onback={none} />
 		{:else if a.state === "nothing matching"}
-			<ReferencePicker items={[]} query="zzz" activeId={null} placeholder="Search repositories…" onquery={none} onactive={none} onpick={none} />
+			<Picker inline search label="Matches" items={[]} query="zzz" onquery={none} onactive={none} activeId={null} placeholder="Search repositories…" empty="Nothing matches “zzz”." />
 		{:else}
-			<ReferencePicker items={refItems} query={referenceQuery} activeId={refShown} placeholder="Search blocks and repositories…" onquery={(v) => (referenceQuery = v)} onactive={(id) => (referenceActive = id)} onpick={(id) => (referenceActive = id)} />
+			<Picker inline search label="Matches" items={referenceRows(refItems)} query={referenceQuery} activeId={refShown} placeholder="Search blocks and repositories…" onquery={(v) => (referenceQuery = v)} onactive={(id) => (referenceActive = id)} onchange={(id) => (referenceActive = id)} />
 		{/if}
 	</div>
-{:else if kind === "RepoPicker"}
+{:else if kind === "repositories"}
 	<div class="w-[348px] {box}">
 		{#if a.state === "adding"}
-			<RepoPicker items={pickerRepos.slice(0, 3)} query="" activeId="r2" busyId="r2" canCreate onquery={none} onactive={none} onpick={none} />
+			<Picker inline search label="Repositories" items={repoRows(pickerRepos.slice(0, 3))} query="" onquery={none} onactive={none} activeId="r2" busyId="r2" count actions={repoActions({ canCreate: true })} />
 		{:else if a.state === "create failed"}
-			<RepoPicker items={[]} query="billing-service" activeId={REPO_PICKER_CREATE} canCreate creating newName="billing-service" error="billing-service could not be created. The GitHub app may not create repositories in this organization." onquery={none} onactive={none} onpick={none} />
+			<Picker inline search label="Repositories" items={[]} query="billing-service" onquery={none} onactive={none} activeId={REPO_CREATE} empty="No repository matches “billing-service”." error="billing-service could not be created. The GitHub app may not create repositories in this organization.">
+				{#snippet footer()}<PickerNameForm label="Name of the new repository" value="billing-service" submit="Create" mono cancelButton oninput={none} onsubmit={none} oncancel={none} hint="A new private repository on GitHub, added to this board." />{/snippet}
+			</Picker>
 		{:else if a.state === "loading"}
-			<RepoPicker items={[]} query="" loading activeId={null} onquery={none} onactive={none} onpick={none} />
+			<Picker inline search label="Repositories" items={[]} query="" onquery={none} onactive={none} activeId={null} loading loadingText="Loading repositories…" />
 		{:else if a.state === "nothing connected"}
-			<RepoPicker items={[]} query="" activeId={REPO_PICKER_CREATE} canCreate canConnect onquery={none} onactive={none} onpick={none} onconnect={none} />
+			<Picker inline search label="Repositories" items={[]} query="" onquery={none} onactive={none} activeId={REPO_CREATE} actions={repoActions({ canCreate: true, canConnect: true })} empty="No repositories are connected to this organization yet." />
 		{:else}
-			<RepoPicker
-				items={pickerItems}
+			<Picker
+				inline
+				search
+				label="Repositories"
+				items={repoRows(pickerItems)}
 				query={pickerQuery}
 				activeId={pickerShown}
-				canCreate
-				canConnect
-				{creating}
-				{newName}
+				count
+				placeholder="Search repositories…"
+				empty={`No repository matches “${pickerQuery.trim()}”.`}
+				actions={repoActions({ canCreate: true, canConnect: true, creating, query: pickerQuery, none: pickerItems.length === 0 })}
 				onquery={(v) => (pickerQuery = v)}
 				onactive={(id) => (pickerActive = id)}
-				onpick={none}
-				oncreateopen={() => {
+				onaction={(id) => {
+					if (id === REPO_CONNECT) return;
 					creating = true;
 					if (pickerItems.length === 0) newName = pickerQuery.trim();
 				}}
-				oncreateclose={() => (creating = false)}
-				onnewname={(v) => (newName = v)}
-				oncreate={() => (creating = false)}
-				onconnect={none}
-			/>
+			>
+				{#snippet footer()}
+					{#if creating}<PickerNameForm label="Name of the new repository" value={newName} placeholder="new-repo-name" submit="Create" mono cancelButton oninput={(v) => (newName = v)} onsubmit={() => (creating = false)} oncancel={() => (creating = false)} />{/if}
+				{/snippet}
+			</Picker>
 		{/if}
 	</div>
 {/if}

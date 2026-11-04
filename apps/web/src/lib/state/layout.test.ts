@@ -4,60 +4,57 @@ import "#lib/testing/runes.ts";
 import type * as Layout from "./layout.svelte.ts";
 
 /*
- * The chat panel's width decides how much of the canvas the frame keeps free (`--chat-cover`): the size a person
- * dragged it to must hold, and a small window must fit the panel without losing that choice.
+ * The chat column's width: the size a person dragged it to must hold, and a small window must fit the column without
+ * losing that choice.
  */
 
-let chatWidth: typeof Layout.chatWidth;
-let chatCover: typeof Layout.chatCover;
+let chatDockWidth: typeof Layout.chatDockWidth;
+let chatDocks: typeof Layout.chatDocks;
+let COMPACT_BELOW: typeof Layout.COMPACT_BELOW;
 let navSidebarWidth: typeof Layout.navSidebarWidth;
 let NAV_SIDEBAR: typeof Layout.NAV_SIDEBAR;
-let CHAT_PANEL: typeof Layout.CHAT_PANEL;
+let CHAT_DOCK: typeof Layout.CHAT_DOCK;
 let docPanelWidth: typeof Layout.docPanelWidth;
 let DOC_PANEL: typeof Layout.DOC_PANEL;
+let chatFloatWidth: typeof Layout.chatFloatWidth;
+let chatFloatHeight: typeof Layout.chatFloatHeight;
 
 beforeAll(async () => {
-	({ chatWidth, chatCover, CHAT_PANEL, navSidebarWidth, NAV_SIDEBAR, docPanelWidth, DOC_PANEL } = await import("./layout.svelte.ts"));
+	({ chatDockWidth, chatDocks, COMPACT_BELOW, CHAT_DOCK, navSidebarWidth, NAV_SIDEBAR, docPanelWidth, DOC_PANEL, chatFloatWidth, chatFloatHeight } = await import("./layout.svelte.ts"));
 });
 
-describe("the chat panel's width", () => {
-	test("a new browser: 440 open, 640 expanded, nothing while minimised", () => {
-		expect(chatWidth("open", 1400)).toBe(440);
-		expect(chatWidth("expanded", 1400)).toBe(640);
-		expect(chatCover("open", 1400)).toBe(440 + 2 * CHAT_PANEL.margin);
-		expect(chatCover("expanded", 1400)).toBe(640 + 2 * CHAT_PANEL.margin);
-		expect(chatCover("minimised", 1400)).toBe(0);
-		expect(chatCover("open", 0)).toBe(0);
+describe("the chat column's width", () => {
+	test("a new browser: the default width", () => {
+		expect(chatDockWidth(1400)).toBe(CHAT_DOCK.width);
+		expect(CHAT_DOCK.width).toBe(460);
 	});
 
-	test("the size dragged to is used, each mode its own", () => {
-		const size = { width: 500, height: 600, expandedWidth: 800 };
-		expect(chatWidth("open", 1400, size)).toBe(500);
-		expect(chatWidth("expanded", 1400, size)).toBe(800);
-		expect(chatCover("open", 1400, size)).toBe(516);
-		expect(chatCover("minimised", 1400, size)).toBe(0);
-		// Only the open width was dragged: expanded keeps its default.
-		expect(chatWidth("expanded", 1400, { width: 360 })).toBe(640);
+	test("the size dragged to is used", () => {
+		expect(chatDockWidth(1400, { dockWidth: 500 })).toBe(500);
+		expect(chatDockWidth(1400, { dockWidth: 360 })).toBe(360);
 	});
 
-	test("expanded is never narrower than open", () => {
-		expect(chatWidth("expanded", 1400, { width: 700 })).toBe(700);
-		expect(chatWidth("expanded", 1400, { width: 700, expandedWidth: 500 })).toBe(700);
+	test("never more than two fifths of the row, nor than its maximum", () => {
+		expect(chatDockWidth(1400, { dockWidth: 900 })).toBe(560);
+		expect(chatDockWidth(1000)).toBe(400);
+		expect(chatDockWidth(2400, { dockWidth: 900 })).toBe(CHAT_DOCK.max);
 	});
 
-	test("never below the minimum, never wider than the view leaves room for", () => {
-		expect(chatWidth("open", 1400, { width: 100 })).toBe(CHAT_PANEL.min.width);
-		expect(chatWidth("open", 400)).toBe(400 - 2 * CHAT_PANEL.margin);
-		expect(chatWidth("expanded", 600, { expandedWidth: 2000 })).toBe(600 - 2 * CHAT_PANEL.margin);
-		expect(chatCover("open", 400, { width: 900 })).toBe(400);
-		// Narrower than the minimum itself: the view wins.
-		expect(chatWidth("open", 300)).toBe(300 - 2 * CHAT_PANEL.margin);
-		expect(chatWidth("open", 10)).toBe(0);
+	test("never below the minimum, however small the row", () => {
+		expect(chatDockWidth(1400, { dockWidth: 100 })).toBe(CHAT_DOCK.min);
+		expect(chatDockWidth(400)).toBe(CHAT_DOCK.min);
+		expect(chatDockWidth(0)).toBe(CHAT_DOCK.min);
+	});
+
+	test("it is a column only where the window has room for both", () => {
+		expect(chatDocks(COMPACT_BELOW)).toBe(true);
+		expect(chatDocks(COMPACT_BELOW - 1)).toBe(false);
 	});
 });
 
 describe("the left sidebar's width", () => {
 	test("the default, or what it was dragged to, within its bounds", () => {
+		expect(NAV_SIDEBAR.width).toBe(272);
 		expect(navSidebarWidth(1440)).toBe(NAV_SIDEBAR.width);
 		expect(navSidebarWidth(1440, 360)).toBe(360);
 		expect(navSidebarWidth(1440, 100)).toBe(NAV_SIDEBAR.min);
@@ -87,5 +84,28 @@ describe("the board's right panel's width", () => {
 		expect(docPanelWidth(1000, 900)).toBe(600);
 		expect(docPanelWidth(400, 900)).toBe(DOC_PANEL.min);
 		expect(docPanelWidth(0, 600)).toBe(600);
+	});
+});
+
+describe("a canvas's floating chat box", () => {
+	test("as wide as the column would be, the width dragged to included", () => {
+		expect(chatFloatWidth(1440, 1168)).toBe(460);
+		expect(chatFloatWidth(1440, 1168, { dockWidth: 540 })).toBe(540);
+		expect(chatFloatWidth(1440, 1168, { dockWidth: 900 })).toBe(576);
+	});
+
+	test("never wider than the frame less 12px each side", () => {
+		expect(chatFloatWidth(400, 340)).toBe(316);
+		expect(chatFloatWidth(800, 800)).toBe(320);
+	});
+
+	test("up to 640px tall, below the toolbar row", () => {
+		expect(chatFloatHeight(900)).toBe(640);
+		expect(chatFloatHeight(600)).toBe(600 - 48 - 24);
+	});
+
+	test("a short frame: never taller than the frame less its gaps", () => {
+		expect(chatFloatHeight(240)).toBe(200);
+		expect(chatFloatHeight(150)).toBe(126);
 	});
 });

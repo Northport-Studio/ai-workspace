@@ -30,7 +30,7 @@
 
 <div class="flex min-h-12 flex-none flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-surface px-4 py-2" role="status" data-investigation-bar={state}>
 	{#if state === "running"}
-		<Status variant="plain" label="Investigating" tone="info" />
+		<Status variant="plain" label="Working" tone="info" />
 		<span class="min-w-0 flex-1 basis-[200px] truncate text-small text-fg-muted" data-investigation-step>{step || (doc ? "The agent reads the repositories and writes the answer into this doc." : "The agent reads the repositories and posts what it finds to this tab.")}</span>
 	{:else if state === "finished"}
 		<Status variant="plain" label="Finished" tone="ok" />

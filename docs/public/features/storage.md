@@ -5,14 +5,14 @@ description: Where workspace files are kept in your R2, S3 or GCS buckets, which
 section: How-to
 group: Connect and configure
 order: 15
-updated: 2026-10-15
+updated: 2026-11-02
 covers:
   - apps/web/src/lib/org-settings/StorageSection.svelte
   - apps/web/src/lib/settings/BucketsPanel.svelte
   - apps/web/src/lib/settings/GeneralTab.svelte
   - apps/web/src/lib/state/buckets.svelte.ts
   - apps/web/src/lib/state/storage.svelte.ts
-  - apps/web/src/lib/state/retention.ts
+  - apps/web/src/lib/format/retention.ts
   - apps/web/src/lib/workspace/NewWorkspaceDialog.svelte
   - apps/api/src/v1/buckets.ts
   - apps/api/src/v1/storage.ts

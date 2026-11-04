@@ -10,17 +10,24 @@ import dockerfileGpu from "../../../../docker/box/Dockerfile.gpu" with { type: "
 import dockerfileDocker from "../../../../docker/box/Dockerfile.docker" with { type: "file" };
 import dockerd from "../../../../docker/box/yard-dockerd.sh" with { type: "file" };
 import askpass from "../../../../docker/box/askpass.sh" with { type: "file" };
+import gitAuth from "../../../../docker/box/yard-git-auth.py" with { type: "file" };
 import display from "../../../../docker/box/yard-display.sh" with { type: "file" };
 import oomHook from "../../../../docker/box/yard-oom.sh" with { type: "file" };
 import procs from "../../../../docker/box/yard-procs.sh" with { type: "file" };
 import freeTool from "../../../../docker/box/free" with { type: "file" };
 import pty from "../../../../docker/box/yard-pty.py" with { type: "file" };
+// Direct mode on Windows only: `yard-shot screen` there (no virtual display).
+import shotWindows from "../../../../docker/box/yard-shot-windows.ps1" with { type: "file" };
+// Direct mode on Windows only: terminals over ConPTY (`yard-pty.py` hands over to it there).
+import conpty from "../../../../docker/box/yard-conpty.py" with { type: "file" };
 // @ts-expect-error TypeScript resolves this as a module; Bun embeds it as a file and gives back its path.
 import shot from "../../../../docker/box/yard-shot.ts" with { type: "file" };
 // @ts-expect-error As above.
 import canvasTool from "../../../../docker/box/yard-canvas.ts" with { type: "file" };
 // @ts-expect-error As above.
 import yardTool from "../../../../docker/box/yard.ts" with { type: "file" };
+// @ts-expect-error As above.
+import acpTool from "../../../../docker/box/yard-acp.ts" with { type: "file" };
 // @ts-expect-error As above.
 import editTool from "../../../../docker/box/yard-edit.ts" with { type: "file" };
 // @ts-expect-error As above.
@@ -34,14 +41,18 @@ const BOX_FILES: Record<string, string> = {
 	"Dockerfile.docker": dockerfileDocker,
 	"yard-dockerd.sh": dockerd,
 	"askpass.sh": askpass,
+	"yard-git-auth.py": gitAuth,
 	"yard-display.sh": display,
 	"yard-oom.sh": oomHook,
 	"yard-procs.sh": procs,
 	free: freeTool,
 	"yard-pty.py": pty,
+	"yard-shot-windows.ps1": shotWindows,
+	"yard-conpty.py": conpty,
 	"yard-shot.ts": shot as string,
 	"yard-canvas.ts": canvasTool as string,
 	"yard.ts": yardTool as string,
+	"yard-acp.ts": acpTool as string,
 	"yard-edit.ts": editTool as string,
 	"yard-edit-guard.ts": editGuard as string,
 	"yard-check.js": checkTool as string,
@@ -72,6 +83,7 @@ export async function materializeBoxContext(dir: string): Promise<string> {
  */
 const BOX_TOOLS: Record<string, number> = {
 	"askpass.sh": 0o755,
+	"yard-git-auth.py": 0o755,
 	"yard-display.sh": 0o755,
 	"yard-procs.sh": 0o755,
 	"yard-pty.py": 0o755,
@@ -80,6 +92,7 @@ const BOX_TOOLS: Record<string, number> = {
 	"yard-shot.ts": 0o644,
 	"yard-canvas.ts": 0o644,
 	"yard.ts": 0o644,
+	"yard-acp.ts": 0o644,
 	"yard-edit.ts": 0o644,
 	"yard-edit-guard.ts": 0o644,
 	"yard-check.js": 0o644,

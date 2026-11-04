@@ -1,4 +1,4 @@
-import { newId, randomToken, RequestError } from "@yard/shared";
+import { cronHref, newId, randomToken, RequestError } from "@yard/shared";
 import type { CreateCronMonitorBody, CronExecution, CronMonitor, CronPing, CronPingKind, MonitorAlertEvent, MonitorSource } from "@yard/shared/contract";
 import { DEFAULT_ALERT_SETTINGS } from "@yard/shared/contract";
 import { nextFireAt, scheduleProblem } from "@yard/monitors";
@@ -305,7 +305,7 @@ export class CronMonitors {
 		await db.update(cronMonitor).set({ alertState: next }).where(eq(cronMonitor.id, row.id));
 		if (!send) return;
 		const [ws] = await db.select({ slug: workspace.slug, orgSlug: sql<string>`(select slug from org where org.id = ${workspace.orgId})` }).from(workspace).where(eq(workspace.id, row.workspaceId));
-		const href = ws ? `/${ws.orgSlug}/w/${ws.slug}/monitors/cron/${row.id}` : "/";
+		const href = ws ? cronHref(ws.orgSlug, ws.slug, row.id) : "/";
 		const seconds = (ms: number | null | undefined) => (ms == null ? "" : ms < 1000 ? `${ms} ms` : `${Math.round(ms / 100) / 10} s`);
 		const copy: Record<MonitorAlertEvent, { title: string; message: string }> = {
 			late: { title: `${fresh.name} is late`, message: `No ping arrived by its schedule (${fresh.schedule}) plus ${row.graceSeconds} s of grace.` },

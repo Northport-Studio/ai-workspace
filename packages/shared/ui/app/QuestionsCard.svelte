@@ -38,9 +38,10 @@
 	import Icon from "../Icon.svelte";
 	import IconButton from "../IconButton.svelte";
 	import Modal from "../Modal.svelte";
+	import DialogFooter from "../controls/DialogFooter.svelte";
 	import QuestionOption from "./QuestionOption.svelte";
 	import Spinner from "../Spinner.svelte";
-	import CommentComposer from "../comments/CommentComposer.svelte";
+	import Composer from "./Composer.svelte";
 	import TextField from "../TextField.svelte";
 
 	interface Props {
@@ -58,9 +59,32 @@
 		picture?: (media: QuestionOptionMedia) => OptionPicture;
 		/** "Decide for me": the agent takes its recommendation for every question that has one. Shown when one has. */
 		ondecide?: () => void;
+		/** What is attached to a question, by its id (the note's under `*`). Left out, nothing can be attached. */
+		attached?: Record<string, { id: string; label: string }[]>;
+		onattachfiles?: (question: string, files: File[]) => void;
+		/** Something else was dragged onto a question: a doc, a file, a sidebar row. */
+		ondropref?: (question: string, data: DataTransfer) => void;
+		onremoveattached?: (question: string, id: string) => void;
 	}
 
-	let { questions, answers, note = "", answered, busy = false, onanswer, onnote, onsubmit, picture, ondecide }: Props = $props();
+	let { questions, answers, note = "", answered, busy = false, onanswer, onnote, onsubmit, picture, ondecide, attached, onattachfiles, ondropref, onremoveattached }: Props = $props();
+
+	/** The question something is being dragged over, for its dashed outline. */
+	let dropOn = $state<string | null>(null);
+	const canAttach = $derived(!!onattachfiles && !answered);
+	function dropAttach(event: DragEvent, id: string) {
+		event.preventDefault();
+		event.stopPropagation();
+		dropOn = null;
+		const files = [...(event.dataTransfer?.files ?? [])];
+		if (files.length) onattachfiles?.(id, files);
+		else if (event.dataTransfer) ondropref?.(id, event.dataTransfer);
+	}
+	function pickFiles(event: Event & { currentTarget: HTMLInputElement }, id: string) {
+		const files = [...(event.currentTarget.files ?? [])];
+		event.currentTarget.value = "";
+		if (files.length) onattachfiles?.(id, files);
+	}
 	const uid = $props.id();
 
 	/** A page preview is laid out at this size and scaled down into its card. */
@@ -222,10 +246,12 @@
 				{:else}
 					<TextField size="sm" value={text(q.id)} placeholder="Type your answer" disabled={busy} oninput={(v) => onanswer(q.id, v)} onenter={() => anyAnswered && onsubmit()} />
 				{/if}
+				{#if canAttach}{@render attachRow(q.id)}{/if}
 			</div>
 		{/each}
 		<div data-questions-note>
-			<CommentComposer value={note} rows={2} placeholder="Anything else the agent should know? (optional)" disabled={busy} canSend={anyAnswered && !busy} oninput={(v) => onnote?.(v)} onsend={onsubmit} />
+			{#if canAttach && (attached?.["*"]?.length ?? 0) > 0}{@render attachRow("*")}{/if}
+			<Composer variant="question" value={note} rows={2} placeholder="Anything to add? Type, upload, or drag anything here." disabled={busy} canSend={anyAnswered && !busy} onfiles={canAttach ? (files) => onattachfiles?.("*", files) : undefined} accepts={canAttach && ondropref ? () => true : undefined} ondropdata={canAttach ? (data) => ondropref?.("*", data) : undefined} oninput={(v) => onnote?.(v)} onsend={onsubmit} />
 		</div>
 		<div class="flex justify-end gap-2">
 			{#if recommends && ondecide}
@@ -236,6 +262,34 @@
 		</div>
 	</div>
 {/if}
+
+<!-- A question's own files and what was dragged onto it: a row that takes a drop, a paperclip and a chip for each. -->
+{#snippet attachRow(id: string)}
+	<div
+		role="group"
+		aria-label="Attach to this question"
+		class={cx("mt-1.5 flex min-h-8 flex-wrap items-center gap-1.5 rounded-control border border-dashed px-1", dropOn === id ? "border-focus bg-accent-subtle" : "border-transparent")}
+		data-question-attach={id}
+		ondragover={(event) => {
+			event.preventDefault();
+			event.stopPropagation();
+			dropOn = id;
+		}}
+		ondragleave={() => (dropOn = null)}
+		ondrop={(event) => dropAttach(event, id)}
+	>
+		<label class="inline-grid size-8 flex-none cursor-pointer place-items-center rounded-control text-fg-muted hover:bg-surface-hover hover:text-fg" title="Attach a file, or drag anything here">
+			<Icon name="paperclip" size={16} /><span class="sr-only">Attach to this question</span>
+			<input type="file" multiple class="hidden" data-question-picker={id} onchange={(event) => pickFiles(event, id)} />
+		</label>
+		{#each attached?.[id] ?? [] as item (item.id)}
+			<span class="inline-flex h-7 max-w-full items-center gap-1 rounded-control border border-line bg-bg pl-2 pr-0.5 text-small text-fg" data-question-attached={item.label}>
+				<span class="min-w-0 truncate">{item.label}</span>
+				<button type="button" aria-label="Remove {item.label}" class="grid size-6 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg" onclick={() => onremoveattached?.(id, item.id)}><Icon name="close" size={12} /></button>
+			</span>
+		{/each}
+	</div>
+{/snippet}
 
 <!-- `card` names the card the picture is in; null draws it large, in the dialog. -->
 {#snippet pictureOf(media: QuestionOptionMedia, option: string, card: string | null)}
@@ -277,10 +331,10 @@
 	{@const on = q.type === "multi" ? picked(q.id).includes(media.option) : answers[q.id] === media.option}
 	<Modal width={960} label={media.option} onclose={() => (enlarged = null)} data-question-preview={media.kind}>
 		<DialogHeader title={media.option} description={media.path} />
-		<div class="px-5 pb-1">
+		<div class="px-5 pb-3">
 			<div class="overflow-hidden rounded-control border border-line bg-bg">{@render pictureOf(media, media.option, null)}</div>
 		</div>
-		<div class="flex justify-end gap-2 px-5 pb-5 pt-3">
+		<DialogFooter>
 			<Button variant="ghost" onclick={() => (enlarged = null)}>Close</Button>
 			{#if !answered}
 				<Button
@@ -293,6 +347,6 @@
 					}}>{q.type === "multi" ? (on ? "Remove from choice" : "Add to choice") : on ? "Chosen" : "Choose this"}</Button
 				>
 			{/if}
-		</div>
+		</DialogFooter>
 	</Modal>
 {/if}

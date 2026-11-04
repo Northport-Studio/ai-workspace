@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey } from "./helpers.ts";
+import { canvasChatPath, journey } from "./helpers.ts";
 
 /**
  * The chat column beside the page: the list button shows every chat as a list with what its agent is doing, and the
@@ -25,19 +25,19 @@ describe("the chat column", () => {
 	test(
 		"the list button lists every chat with a status while its agent works; collapse folds the column to a rail and stays so",
 		journey("chat-list", () => [page], async () => {
-			page = await e2e.open("alex", "/:org/w/:workspace");
+			page = await e2e.open("alex", await canvasChatPath(e2e));
 			await page.waitForSelector(`${SIDEBAR} textarea`, T);
 			const shown = () => page!.getAttribute(`${SIDEBAR}[data-chat-id]`, "data-chat-id");
 			const first = await until("the first chat", shown, (id) => !!id, 20_000);
 			await page.fill(`${SIDEBAR} textarea`, "@@say Summarise the board.");
-			await page.click(`${SIDEBAR} [aria-label='Message composer'] button:text-is('Send')`);
+			await page.click(`${SIDEBAR} [data-composer-send]`);
 			await page.waitForSelector(`${SIDEBAR}[data-chat-status='idle'] [data-chat-message='agent']`, T);
 
 			// A second chat whose agent is still at work.
 			await page.click(`${SIDEBAR} [data-chat-new-tab]`);
 			const second = await until("the new chat", shown, (id) => !!id && id !== first, 20_000);
 			await page.fill(`${SIDEBAR} textarea`, "@@say Looking into it.\n@@sleep 15000\n@@say Done.");
-			await page.click(`${SIDEBAR} [aria-label='Message composer'] button:text-is('Send')`);
+			await page.click(`${SIDEBAR} [data-composer-send]`);
 			await page.waitForSelector(`${SIDEBAR}[data-chat-status='running']`, T);
 
 			// The list: one row per chat, the working one says so, and a row opens its chat.

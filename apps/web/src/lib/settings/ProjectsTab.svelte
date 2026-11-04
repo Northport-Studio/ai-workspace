@@ -1,9 +1,9 @@
 <script lang="ts">
 	/* Projects: the open ones with what can be done to each, and the closed ones: reopen, delete one, or delete them all. */
 	import { untrack } from "svelte";
-	import { Banner, Button, EmptyState, Modal, Select, SettingsListRow, SettingsSection, Status, TextField, containerStatusInfo, worktreePrs } from "@yard/shared/ui";
+	import { Banner, Button, ConfirmDialog, EmptyState, Select, SettingRow, SettingsSection, Status, TextField, containerStatusInfo, worktreePrs } from "@yard/shared/ui";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
-	import { statusCriteria, statusShip } from "#lib/state/containers.svelte.ts";
+	import { statusCriteria, statusShip } from "#lib/container/progress.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { bytes } from "./format.ts";
 	import { RETENTION_CHOICES, type ProjectsSettings } from "./projects.svelte.ts";
@@ -35,15 +35,15 @@
 		{#each projects.open as container (container.id)}
 			{@const info = containerStatusInfo(container.status, { direct: container.flow === "direct", agentState: container.agentState, criteria: statusCriteria(container), ship: statusShip(container), prs: worktreePrs(container.repos) })}
 			<div data-open-project={container.slug}>
-				<SettingsListRow title={container.title} meta={projects.agentText(container)} value={size(container.slug)} busy={projects.isBusy(container.id)}>
-					{#snippet leading()}<span title={container.error ?? undefined} data-status-pill={info.kind}><Status tone={info.tone} label={info.label} /></span>{/snippet}
+				<SettingRow variant="list" label={container.title} description={projects.agentText(container)} value={size(container.slug)} busy={projects.isBusy(container.id)}>
+					{#snippet lead()}<span title={container.error ?? undefined} data-status-pill={info.kind}><Status tone={info.tone} label={info.label} /></span>{/snippet}
 					{#snippet actions()}
 						{#if projects.canEdit}
 							{#if container.agentState === "running" || container.agentState === "background"}<Button variant="secondary" size="sm" disabled={projects.isBusy(container.id)} onclick={() => projects.stop(container)}>Stop agent</Button>{/if}
 							<Button variant="secondary" size="sm" disabled={projects.isBusy(container.id)} onclick={() => session.closeContainer(container.id, container.slug)}>Close</Button>
 						{/if}
 					{/snippet}
-				</SettingsListRow>
+				</SettingRow>
 			</div>
 		{:else}
 			<EmptyState>No open projects. "Write spec" on the canvas starts one.</EmptyState>
@@ -63,14 +63,14 @@
 	<div class="flex min-w-0 flex-col gap-[6px]" data-closed-projects data-count={projects.closed.length}>
 		{#each projects.closed as container (container.id)}
 			<div data-closed-project={container.slug}>
-				<SettingsListRow title={container.title} meta={[`Closed ${relativeTime(container.closedAt)}`, projects.deletesIn(container)].filter(Boolean).join(" · ")} value={size(container.slug)} busy={projects.isBusy(container.id)}>
+				<SettingRow variant="list" label={container.title} description={[`Closed ${relativeTime(container.closedAt)}`, projects.deletesIn(container)].filter(Boolean).join(" · ")} value={size(container.slug)} busy={projects.isBusy(container.id)}>
 					{#snippet actions()}
 						{#if projects.canEdit}
 							<Button variant="secondary" size="sm" disabled={projects.isBusy(container.id)} onclick={() => projects.reopen(container)}>Reopen</Button>
 							<Button variant="danger" size="sm" disabled={projects.isBusy(container.id)} onclick={() => session.deleteContainer(container.id, container.slug)}>Delete forever</Button>
 						{/if}
 					{/snippet}
-				</SettingsListRow>
+				</SettingRow>
 			</div>
 		{:else}
 			<EmptyState>No closed projects. A project you close lands here and can be reopened.</EmptyState>
@@ -89,16 +89,18 @@
 
 {#if projects.confirmingPurge}
 	{@const count = projects.closed.length}
-	<Modal width={460} label="Delete all closed projects?" onclose={() => !projects.purging && (projects.confirmingPurge = false)}>
-		<div class="flex flex-col gap-[10px] p-[20px]" data-dialog="purge-closed">
-			<h2 class="m-0 text-h3 font-semibold">Delete {count === 1 ? "1 closed project" : `all ${count} closed projects`}?</h2>
-			<p class="m-0 text-body text-fg">This cannot be undone: their specs, canvases, chats and files are removed from the runner{archived ? ` (${bytes(archived)})` : ""}. Branches that were pushed and pull requests stay on GitHub.</p>
-			<TextField label={`Type "${PHRASE}" to confirm`} name="confirm-purge" value={typed} size="sm" oninput={(value) => (typed = value)} onenter={() => typed.trim().toLowerCase() === PHRASE && projects.purge()} />
-			{#if projects.purgeError}<Banner tone="red">{projects.purgeError}</Banner>{/if}
-		</div>
-		<div class="flex justify-end gap-[8px] border-t border-line px-[20px] py-[12px]">
-			<Button variant="ghost" size="sm" disabled={projects.purging} onclick={() => (projects.confirmingPurge = false)}>Cancel</Button>
-			<Button variant="danger" size="sm" class="!px-[14px]" disabled={typed.trim().toLowerCase() !== PHRASE} loading={projects.purging} onclick={() => projects.purge()}>Delete forever</Button>
-		</div>
-	</Modal>
+	<ConfirmDialog
+		title={`Delete ${count === 1 ? "1 closed project" : `all ${count} closed projects`}?`}
+		body={`This cannot be undone: their specs, canvases, chats and files are removed from the runner${archived ? ` (${bytes(archived)})` : ""}. Branches that were pushed and pull requests stay on GitHub.`}
+		confirmLabel="Delete forever"
+		tone="danger"
+		busy={projects.purging}
+		confirmDisabled={typed.trim().toLowerCase() !== PHRASE}
+		onconfirm={() => projects.purge()}
+		oncancel={() => (projects.confirmingPurge = false)}
+		data-dialog="purge-closed"
+	>
+		<TextField label={`Type "${PHRASE}" to confirm`} name="confirm-purge" value={typed} size="sm" oninput={(value) => (typed = value)} onenter={() => typed.trim().toLowerCase() === PHRASE && projects.purge()} />
+		{#if projects.purgeError}<Banner tone="red">{projects.purgeError}</Banner>{/if}
+	</ConfirmDialog>
 {/if}

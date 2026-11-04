@@ -71,12 +71,18 @@ export const ServerEventName = z.enum([
 	 * Nothing about the sheet itself: each tab reads the list again (`GET …/sheets`), which holds only what that person may see.
 	 */
 	"sheets.changed",
+	"doc_edit.changed",
 	/** On a workspace's channel: a goal was set, changed, paused, resumed or closed, or its stages or plan moved on, `{ workspaceId, goalId? }`; reload the goals. */
 	"goals.changed",
 	/** On a workspace's channel: a doc's public link was made, reset or stopped, `{ workspaceId }`; read which docs are shared again. */
 	"doc_shares.changed",
-	/** On a project's channel: an app instance changed state, `{ containerId, repo, name, instance }` (an `AppInstance`, null once reset). */
+	/**
+	 * On a project's channel: an app instance changed state, `{ containerId, repo, name, instance }` (an `AppInstance`,
+	 * null once reset). Also on the workspace's, with `workspaceId` and `environmentId` (null but for an environment's app).
+	 */
 	"app.status",
+	/** On a workspace's channel: an app environment was made, renamed, given another branch, lost its branch or removed, `{ workspaceId }`; reload the environments. */
+	"app.environments",
 	/** On a project's channel: a port of its box was published, changed or unpublished, `{ containerId, workspaceId }`; read the ports again. */
 	"preview.published",
 	/** On a project's channel: new log lines of an app, `{ containerId, repo, name, instanceId, lines }`. */

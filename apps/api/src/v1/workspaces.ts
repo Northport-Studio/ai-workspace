@@ -100,8 +100,9 @@ export function registerWorkspaceRoutes(v1: App, deps: AppDeps): void {
 		} else storageBucketId = (await deps.storage.defaultBucketRow(scope.org.id))?.id ?? null;
 		const [row] = await db
 			.insert(workspace)
-			.values({ orgId: scope.org.id, runnerId: target.id, name: body.name, slug: await workspaces.freeSlug(scope.org.id, body.name), useGpu: !!body.useGpu && gpu, createdBy: scope.auth.user.id, storageBucketId })
+			.values({ orgId: scope.org.id, runnerId: target.id, name: body.name, slug: await workspaces.freeSlug(scope.org.id, body.name), useGpu: !!body.useGpu && gpu, createdBy: scope.auth.user.id, storageBucketId, closedProjectRetentionDays: body.closedProjectRetentionDays })
 			.returning();
+		await deps.crew.seed(row!.id, scope.org.id);
 		void workspaces.provision(row!);
 		return c.json(await workspaces.toDto(row!, "owner", target), 200);
 	});
@@ -154,6 +155,9 @@ export function registerWorkspaceRoutes(v1: App, deps: AppDeps): void {
 			values.name = name;
 			values.slug = await workspaces.freeSlug(ws.orgId, name, ws.id);
 		}
+
+		// Set here until these move to the Agents tab: the crew follows them.
+		if (rest.defaultAgent !== undefined || rest.defaultModel !== undefined || rest.defaultEffort !== undefined) await deps.crew.followDefaults(ws.id, { provider: rest.defaultAgent === undefined ? ws.defaultAgent : rest.defaultAgent, model: rest.defaultModel === undefined ? ws.defaultModel : rest.defaultModel, effort: rest.defaultEffort === undefined ? ws.defaultEffort : rest.defaultEffort });
 
 		if (runnerId && runnerId !== ws.runnerId) {
 			if (ws.status !== "ready") throw new RequestError(409, "workspace_not_ready", "Only a ready workspace can be moved.");

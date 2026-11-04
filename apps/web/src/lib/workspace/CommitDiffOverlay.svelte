@@ -1,6 +1,8 @@
 <script lang="ts">
+	import DiffFile, { type DiffFileStatus } from "#lib/code/DiffFile.svelte";
+
 	/* A commit of the canvas history, large over the page: what it changed, file by file. */
-	import { Button, DiffFileCard, DiffLines, Icon, IconButton, Modal, Spinner, Tag, type DiffFileStatus, type HistoryCommit } from "@yard/shared/ui";
+	import { Button, DiffLines, Icon, IconButton, Modal, Spinner, Tag, WindowHeader, type HistoryCommit } from "@yard/shared/ui";
 	import "#lib/code/highlight.css";
 	import type { CommitDiff, CommitFile } from "#lib/state/commit-diff.svelte.ts";
 
@@ -18,10 +20,9 @@
 </script>
 
 <Modal label={`Changes in ${commit.short}`} width={1100} height={860} sheet {onclose}>
-	<div class="flex flex-none items-start gap-[12px] border-b border-line px-[20px] pb-[14px] pt-[16px]" data-commit-diff={commit.sha}>
-		<div class="flex min-w-0 flex-1 flex-col gap-[5px]">
-			<h2 class="m-0 truncate text-body font-semibold" title={commit.message}>{commit.message}</h2>
-			<div class="flex flex-wrap items-center gap-x-[10px] gap-y-[2px] text-small text-fg-muted">
+	<div class="contents" data-commit-diff={commit.sha}>
+		<WindowHeader icon="commit" title={commit.message} {onclose}>
+			{#snippet subtitle()}
 				<span class="font-mono text-accent-text">{commit.short}</span>
 				{#if commit.author}<span>{commit.author}</span>{/if}
 				{#if commit.when}<span>{commit.when}</span>{/if}
@@ -30,10 +31,11 @@
 					<span><span class="text-ok-text">+{diff.additions}</span> <span class="text-danger-text">−{diff.deletions}</span></span>
 				{/if}
 				{#if commit.isHead}<Tag>Current</Tag>{/if}
-			</div>
-		</div>
-		{#if onrevert}<Button size="sm" variant="secondary" onclick={() => onrevert()}>Revert to this</Button>{/if}
-		<IconButton label="Close" variant="bare" onclick={() => onclose()}><Icon name="close" size={16} /></IconButton>
+			{/snippet}
+			{#snippet tools()}
+				{#if onrevert}<Button size="sm" variant="secondary" onclick={() => onrevert()}>Revert to this</Button>{/if}
+			{/snippet}
+		</WindowHeader>
 	</div>
 	<div class="flex min-h-0 flex-1 flex-col gap-[10px] overflow-auto px-[20px] py-[16px]">
 		{#if diff.loading}
@@ -43,7 +45,7 @@
 		{:else}
 			{#each diff.files as file (file.path)}
 				{@const body = diff.diffs.get(file.path)}
-				<DiffFileCard path={file.path} status={statusOf(file)} additions={file.additions} deletions={file.deletions} open={diff.open.has(file.path)} loading={body?.loading ?? false} ontoggle={() => diff.toggle(file.path)}>
+				<DiffFile path={file.path} status={statusOf(file)} additions={file.additions} deletions={file.deletions} open={diff.open.has(file.path)} loading={body?.loading ?? false} ontoggle={() => diff.toggle(file.path)}>
 					{#if body?.error}
 						<p class="m-0 px-[12px] py-[10px] text-small text-danger-text">{body.error}</p>
 					{:else if file.binary}
@@ -59,7 +61,7 @@
 							<p class="m-0 border-t border-line px-[12px] py-[8px] text-small text-fg-muted">Large diff: only its first part is shown.</p>
 						{/if}
 					{/if}
-				</DiffFileCard>
+				</DiffFile>
 			{:else}
 				<span class="text-small text-fg-muted">This commit changed no files{commit.isHead ? "" : " (it may be the first one)"}.</span>
 			{/each}

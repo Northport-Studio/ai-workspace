@@ -512,7 +512,7 @@ export class WorkspaceFiles {
 	#showOnSheet(sheetId: string | null, blockId: string): void {
 		const session = this.session;
 		session.showOnCanvasLater(blockId);
-		void goto(`/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}${sheetId ? `?sheet=${encodeURIComponent(sheetId)}` : ""}`);
+		void goto(`/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}${sheetId ? `/canvases/${encodeURIComponent(sheetId)}` : ""}`);
 	}
 
 	async #sizeOf(root: CodeRoot, path: string): Promise<number | undefined> {

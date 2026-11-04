@@ -4,14 +4,14 @@
 	import Icon from "../Icon.svelte";
 	import IconButton from "../IconButton.svelte";
 	import Modal from "../Modal.svelte";
-	import TabRail, { type TabRailItem } from "./TabRail.svelte";
+	import Tabs, { type TabsItem } from "../resource/Tabs.svelte";
 
 	interface Props {
 		/** Names the dialog and is its heading: "Workspace settings", "Organization settings". */
 		title: string;
 		/** Whose settings these are, under the title: the workspace's or the organization's name, or a line with a status in it. */
 		subtitle?: string | Snippet;
-		items: TabRailItem[];
+		items: TabsItem[];
 		/** The tab on screen. */
 		value: string;
 		onchange: (value: string) => void;
@@ -27,11 +27,15 @@
 		children: Snippet;
 		/** Under the tabs: what is unsaved on the left, the dialog's button on the right. */
 		footer?: Snippet;
+		/** Buttons before Close in the top corner (Feedback). */
+		headerTools?: Snippet;
+		/** `data-*` attributes for the tab's panel, for tests. */
+		panelData?: Record<string, string>;
 		/** `data-*` attributes for the dialog's content (`data-dialog`, the open tab). */
 		[data: `data-${string}`]: string | undefined;
 	}
 
-	let { title, subtitle, items, value, onchange, tabsLabel = "Settings", idPrefix = "settings", closeLabel = "Close settings", spacing = "rows", onclose, children, footer, ...data }: Props = $props();
+	let { title, subtitle, items, value, onchange, tabsLabel = "Settings", idPrefix = "settings", closeLabel = "Close settings", spacing = "rows", onclose, children, footer, headerTools, panelData = {}, ...data }: Props = $props();
 
 	// The dialog opens with the tab that is on focused (the shell focuses the first control, which is the first tab).
 	onMount(() => {
@@ -49,13 +53,13 @@
 			{:else if subtitle}<div class="flex min-w-0 items-center gap-[6px] text-small text-fg-muted">{@render subtitle()}</div>{/if}
 		</div>
 		<div class="flex min-h-0 flex-1 max-sm:flex-col">
-			<TabRail {items} {value} label={tabsLabel} {idPrefix} {onchange} />
-			<div id="{idPrefix}-panel" role="tabpanel" aria-labelledby="{idPrefix}-tab-{value}" class={cx("flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto px-[20px] py-[16px]", spacing === "sections" ? "gap-[20px]" : "gap-3")} data-settings-panel={value}>
+			<Tabs variant="rail" layout="auto" {items} {value} label={tabsLabel} {idPrefix} {onchange} />
+			<div id="{idPrefix}-panel" role="tabpanel" aria-labelledby="{idPrefix}-tab-{value}" class={cx("flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto px-[20px] py-[16px]", spacing === "sections" ? "gap-[20px]" : "gap-3")} data-settings-panel={value} {...panelData}>
 				{@render children()}
 			</div>
 		</div>
 		{@render footer?.()}
 		<!-- Last in the document, so the dialog opens with the tabs focused, not this. -->
-		<div class="absolute right-[14px] top-[14px]"><IconButton label={closeLabel} variant="bare" onclick={onclose}><Icon name="close" size={14} /></IconButton></div>
+		<div class="absolute right-[14px] top-[14px] flex items-center gap-1">{@render headerTools?.()}<IconButton label={closeLabel} variant="bare" onclick={onclose}><Icon name="close" size={14} /></IconButton></div>
 	</div>
 </Modal>

@@ -9,6 +9,7 @@ import { canvasSheet, runner } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { isSheetChat } from "../lib/chat/engine.ts";
+import { agentSlug } from "../lib/crew.ts";
 import { placeFieldsOf } from "../lib/chat/entities/of-body.ts";
 import { draftMonitorsMessage, summaryPrompt } from "../lib/chat/prompt.ts";
 import { askOnce } from "../lib/one-shot.ts";
@@ -167,7 +168,7 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 	}
 
 	/**
-	 * A chat is reached through its workspace, and through the restricted sheet it lives on: no access to either, no
+	 * A chat is reached through its workspace, and through the sheet it lives on: no access to either, no
 	 * chat (404, the same answer as for a chat that does not exist).
 	 */
 	async function open(c: Context<AppEnv>, chatId: string, need: Need) {
@@ -260,7 +261,7 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(all, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws);
-		// The sheets this person may open: a chat on any other (a restricted canvas, doc or investigation) is not listed.
+		// The sheets of the workspace (every one is open to its members): a chat on one that is gone is not listed.
 		const sheets = new Map((await visibleSheets(db, scope.auth.user.id, { workspaceId: scope.workspace.id, role: scope.role })).map((s) => [s.sheet.id, s.sheet.name]));
 		return c.json({ chats: await chats.overview(scope.workspace.id, scope.auth.user.id, sheets) }, 200);
 	});
@@ -325,6 +326,12 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 		// Blocks, docs, canvases and monitors given as things go where the turn decides on them.
 		const body = placeFieldsOf(c.req.valid("json"));
 		const { mode, ctr } = await modeOf(row);
+		// A message that starts with `@name` is for that agent of the workspace.
+		const mentioned = !body.agentId && !body.provider ? body.text.match(/^@([\w.-]+)/)?.[1] : undefined;
+		if (mentioned) {
+			const agent = (await deps.crew.agents(scope.workspace.id)).find((a) => a.enabled && agentSlug(a.name) === agentSlug(mentioned));
+			if (agent) body.agentId = agent.id;
+		}
 		// Told now, rather than as a failed turn a moment later.
 		await agents.resolve(scope.auth.user.id, body, await agents.defaultsFor(scope.workspace, ctr));
 		await limiter.hit(`chat:${scope.auth.user.id}`, LIMITS.chatSend);
@@ -336,10 +343,10 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 		// A canvas is context whole (`contextCanvases`): none of its blocks is picked singly.
 		if (plain) await refuseCanvasBlocks(scope.workspace.id, body);
 		// Monitors named as context ("Ask the agent to check") must be this workspace's.
-		const monitorIds = plain ? [...new Set(body.monitorIds ?? [])] : [];
+		const monitorIds = row.blockId ? [] : [...new Set(body.monitorIds ?? [])];
 		if (monitorIds.length && (await monitorRefs(deps, scope.workspace.id, monitorIds)).length !== monitorIds.length) throw new RequestError(404, "monitor_not_found", "One of the monitors given as context is not in this workspace.");
 		// "Draft monitors": the chat shows one sentence naming what was asked and where it goes; the turn's prompt carries the instructions.
-		const draftMonitors = plain ? (body.draftMonitors ?? null) : null;
+		const draftMonitors = row.blockId ? null : (body.draftMonitors ?? null);
 		const text = draftMonitors ? draftMonitorsMessage({ ...draftMonitors, where: await placeLabel(db, scope.auth.user.id, scope.workspace.id, body.sheetId ?? null) }) : body.text;
 		// Blocks named with their tab are read from their own tabs when the turn starts (a tab the sender may not open gives nothing).
 		return c.json(await chats.send(row, scope.auth.user, { ...body, text, draftMonitors, monitorIds, contextBlocks: body.blocks ?? [] }, mode), 200);
@@ -502,6 +509,6 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 		// Held messages run on their sender's account: theirs to resume.
 		const held = await chats.heldKey(row.id);
 		if (held && held.userId !== scope.auth.user.id) throw new RequestError(409, "not_your_message", "Only the person whose agent account it is can resume it.");
-		return c.json({ chats: held ? await chats.resumeUsage(held.key) : 0 }, 200);
+		return c.json({ chats: held ? await chats.resumeUsage(held.key, "person") : 0 }, 200);
 	});
 }

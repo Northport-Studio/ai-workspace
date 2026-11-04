@@ -39,6 +39,13 @@ If a runner is offline its workspaces are read-only, served from the bucket.
 chromium, Xvfb, and the agent CLIs. A box runs as the workspace uid with the
 workspace home mounted at `/home/<workspace user>`.
 
+## Entities, capabilities, systems, components
+
+The web app is built from four layers (decision 25): an **entity** is one ref shape for any resource
+(`packages/shared/src/entity`); a **capability** is data on its kind; a **system** in `*.svelte.ts`
+holds logic and state and is the only place that calls the API; a **component** in `packages/shared/ui`
+takes props and gives callbacks. `scripts/check-stateless.ts` keeps the existing exceptions from growing.
+
 ## Filesystem on a runner
 
 ```
@@ -49,7 +56,7 @@ workspace home mounted at `/home/<workspace user>`.
   sheets/<sheet-id>/                another sheet of the workspace canvas, laid out like ~
     canvas/  .yard/                 (its notes, block metadata, Yjs state)
   .yard/archive/sheets/<sheet-id>/  a deleted sheet, kept in the history
-  goals/<slug>/                     a goal agent's own files: its plan and its design
+  goals/<slug>/                     a goal agent's own files
   repos/<repo>/                     primary clones (reference only)
   <container-slug>/                 one per project, its own git repo
     spec.md
@@ -106,18 +113,14 @@ and `ctr:<workspaceId>:<slug>` for a project's canvas (`docIds` and
 its docs and library. Every other sheet is a `canvas_sheet` row and a
 document of its own, kept by the runner under `~/sheets/<id>/`: a canvas
 (`kind = canvas`), a document of docs kept apart from the workspace's
-(`kind = tab`: a restricted one, or a board's from before boards went, still
-to be merged by `lib/docs-merge.ts`) or an investigation from before
-investigations answered in a doc. A document is synced to its subscribers
-whole, and each sheet is a separate document. Who may open is set per
-sheet: a sheet restricted to some people (`canvas_sheet.access =
-restricted`, the list in `canvas_sheet_member`; never the workspace's own
-document) is opened only by those the hub lets in through `sheetAccess`
-(`apps/api/src/lib/workspace-scope.ts`: workspace owners always; everyone
-else needs a member row, and gets the lower of their workspace role and their
-role on the list), `DocRooms.recheck` drops or downgrades whoever has it open
-when that changes, and `GET /v1/workspaces/{ws}/sheets` lists only what the
-caller may see. A workspace chat message is told the page, item and canvas it
+(`kind = tab`: a board's from before boards went, or one that was restricted
+before restrictions went in #435, still to be merged by `lib/docs-merge.ts`)
+or an investigation from before investigations answered in a doc. A document
+is synced to its subscribers whole, and each sheet is a separate document.
+Every sheet is open to everyone with access to the workspace, with their
+workspace role (`sheetAccess` in `apps/api/src/lib/workspace-scope.ts`;
+there is no per-sheet list since migration `0109`), and
+`GET /v1/workspaces/{ws}/sheets` lists them all. A chat message beside a doc or sheet is told the page, item and canvas it
 was sent from (`ChatPlace`, `whereSection` in `lib/chat/prompt.ts`); with nothing selected it reads only
 the message, or, when the sender's account chose the whole workspace, every
 document that person may open (`otherTabs` in `lib/sheets.ts`). Canvas
@@ -243,6 +246,13 @@ through the one upload loop (`uploadAttachment`, `ComposerAttachments`,
 `CommentAttachments`); a comment keeps its attachments (files, docs, blocks) as
 references, so the agent reads them as files like anything else.
 
+## Entities, capabilities, systems, components
+
+The web app is built from four layers (decision 25): an **entity** is one ref shape for any resource
+(`packages/shared/src/entity`); a **capability** is data on its kind; a **system** in `*.svelte.ts`
+holds logic and state and is the only place that calls the API; a **component** in `packages/shared/ui`
+takes props and gives callbacks. `scripts/check-stateless.ts` keeps the existing exceptions from growing.
+
 ## Agents and projects
 
 An agent is a CLI that runs inside a box. The API queues chat messages,
@@ -295,17 +305,19 @@ the tab follow. `POST /v1/investigations/{id}/continue` makes a project (or
 a prototype block on the tab) with every block of the tab as context.
 Deleting the tab closes its chat.
 
-A **goal** is a sentence an agent carries to the end (`goal`, `goal_stage`, `goal_change` in
-`apps/api/src/db/schema/goal.ts`). Its decision document, goal.md, is an ordinary doc of a board (`goal.docId`),
-with **Decisions** blocks (a ` ```decisions ` fence, `packages/shared/src/doc/decisions.ts`) the API counts for its
-readiness. Its agent is a block chat whose block id is the goal's id (`isGoalChat`): its turns are written in prompt
-mode `goal` (`goalSection` in `lib/chat/prompt.ts`) and run in the workspace's box, with the goal's own files in
-`goals/<slug>/` of the home. The agent moves the goal with `yard goal …` (`lib/goals/box-ops.ts`): its phase, its
-plan (each change kept with its diff and the plan before, so Undo restores it), a section it added to goal.md, its
-health, and its stages. A stage is an ordinary project (`container.goalId`, `goalStageId`); when its pull requests
-are merged the stage is done and its commit is tagged `stage-<n>` on GitHub (`lib/goals/stages.ts`). Pausing holds
-the stage after its next progress step; resuming starts its project again. Agent time and cost are summed from
-`agent_usage` over the goal's chat and its stages' chats. Every change is told as `goals.changed`.
+A **goal** is a sentence an agent carries to the end, and a list of ordinary projects (`goal`,
+`goal_change`, `goal_iteration` in `apps/api/src/db/schema/goal.ts`; `container.goalId`). Its decision
+document, goal.md, is an ordinary doc, and `countDecisions` reads its readiness. Its agent is a block
+chat whose block id is the goal's id (`isGoalChat`), with mode `goal` (`goalSection` in
+`lib/chat/prompt.ts`), running in the workspace's box. It moves the goal with `yard goal …`
+(`lib/goals/box-ops.ts`), and adds draft projects with their plan as spec through `yard goal project
+add`. `lib/goals/driver.ts` wakes it when the goal is set, answered or resumed, or a project finishes
+or gets stuck, starts approved projects up to `concurrency`, stops at `reviewCap`, and keeps the stall
+limit and spend check. `lib/goals/model.ts` says which board column a project is in. A project runs on
+the account of whoever approved it, else the goal's creator; with neither it becomes a review card.
+Its pull requests go into the goal's branch for that repository, created if missing. The web's board
+is `apps/web/src/lib/goals` (`GoalBoardSystem`) with stateless `BoardColumn`, `BoardCard`, `ReportPanel`.
+`goal_stage` is kept unread after the backfill (`lib/goals/backfill.ts`) so the data can be recovered.
 
 A **canvas** is a `canvas_sheet` of kind `canvas`: its own Yjs
 document, listed under Canvases in the sidebar and opened as a page of its own
@@ -315,8 +327,7 @@ note, upload or link added to it is made in the workspace's own document (the
 library, so uploads are in Uploads) and the canvas holds a `mirror` of it
 (`host.gathersInto`, `#gather` in `apps/web/src/lib/canvas/canvas.svelte.ts`);
 "From the workspace" mirrors library items that exist. Removing a mirror or
-deleting the canvas leaves the item. A restricted canvas keeps its blocks
-itself. It reaches a chat whole as a `canvas` thing (`contextCanvases: [{ sheetId }]`
+deleting the canvas leaves the item. It reaches a chat whole as a `canvas` thing (`contextCanvases: [{ sheetId }]`
 in older requests): the resolver follows each of its top-level blocks, mirrors
 as their sources as far as the sender may open them, archived blocks left out
 (see Kinds and context); `contextBlocks` into a canvas is refused.

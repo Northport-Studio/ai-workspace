@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { FileDialog, FileDragGhost, FileFinder, FilesPanel, FileTree, FileTreeSection, RepoFileHead, type FileFinderGroup, type FileTreeNode } from "@yard/shared/ui";
+	import { FileDialog, FileFinder, FileTree, FileTreeSection, RepoFileHead, type FileFinderGroup, type FileTreeNode } from "@yard/shared/ui";
 	import { SvelteSet } from "svelte/reactivity";
 	import Demo from "../Demo.svelte";
 

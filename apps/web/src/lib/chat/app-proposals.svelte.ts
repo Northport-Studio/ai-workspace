@@ -5,10 +5,11 @@
  * before anything is sent, then saved to the layer the person picked. What was saved or skipped comes back on the message (`appsSaved`, `appsSkipped`), so a card
  * says so after a reload and for everyone watching the chat.
  */
+import { SET_UP_APPS } from "#lib/apps/setup.ts";
 import { AppName, AppSpec, type AppSpecInput } from "@yard/shared/protocol";
 import type { AppProposalLayer, AppProposalSecret, AppProposalSibling, AppProposalSpec, AppProposalState } from "@yard/shared/ui";
 import { appsApi } from "#lib/apps/client.ts";
-import { errorText } from "#lib/state/nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 import type { ChatMessageDto } from "./chat.svelte.ts";
 
 type AppAction = Extract<ChatMessageDto["actions"][number], { kind: "app" }>;
@@ -58,7 +59,8 @@ export class AppProposals {
 	/** The project a card can save to: the one the setup named, else the project of this chat. */
 	project(action: AppAction): Project | null {
 		if (action.project) return this.host.projectBySlug(action.project) ?? null;
-		return this.host.chatProject();
+		const own = this.host.chatProject();
+		return own?.title === SET_UP_APPS ? null : own;
 	}
 
 	draft(message: ChatMessageDto, index: number, action: AppAction): Draft {

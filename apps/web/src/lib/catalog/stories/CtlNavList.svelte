@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { BoardViewSwitch, IconButton, Icon, InvestigationBar, ListRow, ListSection, ProjectStateCard, SectionOverview, WorkRow, type BoardView } from "@yard/shared/ui";
+	import { IconButton, Icon, InvestigationBar, ListRow, ListSection, ProjectStateCard, SectionOverview, type BoardView } from "@yard/shared/ui";
 
 	let {
 		kind = "ListRow",
@@ -100,9 +100,7 @@
 	});
 </script>
 
-{#if kind === "BoardViewSwitch"}
-	<BoardViewSwitch view={current} {compact} onchange={(next) => (current = next)} />
-{:else if kind === "ListRow"}
+{#if kind === "ListRow"}
 	<div role="tree" aria-label="Rows of a list" class="flex w-full {compact ? 'w-[260px]' : 'max-w-[640px]'} flex-col rounded-panel border border-line bg-surface">
 		<ListRow
 			item={{ id: "row", title: rowTitle, kind: rowKind || undefined, mono, detail: detail || undefined, meta: compact ? undefined : meta || undefined, state: stateLabel ? { label: stateLabel, tone: "neutral" } : undefined, icon: compact ? "file-text" : undefined }}
@@ -136,10 +134,6 @@
 		{:else}
 			<InvestigationBar state="running" {step} />
 		{/if}
-	</div>
-{:else if kind === "WorkRow"}
-	<div class="flex w-full max-w-[820px] flex-col divide-y divide-line rounded-panel border border-line bg-surface">
-		<WorkRow {title} href="#row" status={{ label: status, tone }} detail={detail || undefined} {additions} {deletions} {action} {prominent} onopen={() => {}} />
 	</div>
 {:else if kind === "ProjectStateCard"}
 	<div class="w-[340px] overflow-hidden rounded-panel border border-line-strong bg-surface shadow-overlay">

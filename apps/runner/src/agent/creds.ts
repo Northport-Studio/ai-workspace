@@ -1,9 +1,15 @@
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lchownSync, lstatSync, mkdirSync, readdirSync, rmdirSync, rmSync, symlinkSync, unlinkSync } from "node:fs";
 import { join, posix } from "node:path";
 import type { BoxDriver, BoxSpec } from "../box/driver.ts";
 import { runInBox } from "../box/driver.ts";
+import { assertEntryUnderRoot } from "../fs/jail.ts";
+import { safeMkdir, safeRead, safeWrite } from "../fs/safe.ts";
+import { USER_HOME_DIR } from "../fs/layout.ts";
 import { log } from "../log.ts";
+
+/** Largest credential bundle read back from a box. */
+const MAX_BUNDLE = 64 * 1024 * 1024;
 
 /**
  * Things agent CLIs keep next to their credentials that are not credentials:
@@ -23,13 +29,19 @@ export const bundleDigest = (bundle: string) => digest(bundle);
 
 /**
  * An agent account's credential files, handed over by the API as a tar.gz.
- * They exist in the box's run directory only while a turn (or a login) runs.
- * Packing and unpacking happen *inside the box*, as the workspace user, so a
- * hostile archive cannot write anywhere on the host.
+ * They exist in a run directory only while a turn (or a login) runs: the
+ * member's own (`<member>/run/creds/`, their uid, 0700) when the turn acts
+ * for a person, so no other member's process can read them; otherwise the
+ * box's. Packing and unpacking happen *inside the box*, as that uid, so a
+ * hostile archive cannot write anywhere on the host. The host side reaches
+ * the directory only through the path jail: its owner can plant links in it.
  */
 export class TurnCredentials {
+	/** The run directory the credentials live under, on the host. */
+	private readonly root: string;
+	private readonly rel: string;
+	private readonly relArchive: string;
 	private readonly hostDir: string;
-	private readonly hostArchive: string;
 	/** The directory as the box sees it. */
 	readonly boxDir: string;
 	private readonly boxArchive: string;
@@ -43,23 +55,50 @@ export class TurnCredentials {
 		id: string,
 		private readonly chown: (path: string) => void,
 	) {
-		const base = join(spec.runDir, "creds");
-		this.hostDir = join(base, id);
-		this.hostArchive = join(base, `${id}.tgz`);
-		this.boxDir = posix.join(driver.runPath(spec), "creds", id);
-		this.boxArchive = posix.join(driver.runPath(spec), "creds", `${id}.tgz`);
+		const member = spec.member;
+		this.root = member ? join(member.dir, "run") : spec.runDir;
+		const boxRoot = member ? posix.join(driver.memberDir(spec, member), "run") : driver.runPath(spec);
+		this.rel = `creds/${id}`;
+		this.relArchive = `creds/${id}.tgz`;
+		this.hostDir = join(this.root, "creds", id);
+		this.boxDir = posix.join(boxRoot, this.rel);
+		this.boxArchive = posix.join(boxRoot, this.relArchive);
+	}
+
+	/** Gives a path under the run directory to the uid the CLI runs as: the member's, or the box user's. */
+	private own(rel: string): void {
+		const member = this.spec.member;
+		if (!member) return this.chown(join(this.root, rel));
+		if (process.getuid?.() !== 0) return;
+		try {
+			lchownSync(assertEntryUnderRoot(this.root, rel), member.uid, this.spec.gid);
+		} catch (err) {
+			log.warn("creds_chown_failed", { error: String(err) });
+		}
+	}
+
+	/** Removes a path under the run directory, never through a link its owner planted. */
+	private remove(rel: string): void {
+		try {
+			rmSync(assertEntryUnderRoot(this.root, rel), { recursive: true, force: true });
+		} catch {
+			// Gone, or no longer inside the run directory: nothing of ours to remove.
+		}
 	}
 
 	/** Creates the (empty) directory; with a bundle, unpacks it there. */
 	async materialize(bundle?: string): Promise<void> {
-		mkdirSync(this.hostDir, { recursive: true, mode: 0o700 });
-		this.chown(join(this.spec.runDir, "creds"));
+		safeMkdir(this.root, this.rel);
+		for (const rel of ["creds", this.rel]) {
+			chmodSync(assertEntryUnderRoot(this.root, rel), 0o700);
+			this.own(rel);
+		}
 		if (!bundle) return;
-		writeFileSync(this.hostArchive, Buffer.from(bundle, "base64"), { mode: 0o600 });
-		this.chown(this.hostArchive);
+		safeWrite(this.root, this.relArchive, Buffer.from(bundle, "base64"), 0o600);
+		this.own(this.relArchive);
 		// `-o`: do not restore the owners recorded in the archive (GNU and BusyBox tar).
 		const res = await runInBox(this.driver, this.spec, ["tar", "-xzf", this.boxArchive, "-C", this.boxDir, "-o"], { timeoutMs: 30_000 });
-		rmSync(this.hostArchive, { force: true });
+		this.remove(this.relArchive);
 		if (res.code !== 0) throw new Error(`could not unpack agent credentials: ${res.stderr.trim().slice(0, 200)}`);
 		this.originalPrint = await this.fingerprint();
 		this.base = bundleDigest(bundle);
@@ -111,25 +150,28 @@ export class TurnCredentials {
 		if (!existsSync(this.hostDir)) return null;
 		const print = await this.fingerprint();
 		const res = await runInBox(this.driver, this.spec, ["tar", "-czf", this.boxArchive, "-C", this.boxDir, ...NOT_CREDENTIALS.flatMap((n) => ["--exclude", `./${n}`]), "."], { timeoutMs: 30_000 });
-		if (res.code !== 0 || !existsSync(this.hostArchive)) {
+		const data = res.code === 0 ? safeReadOrNull(this.root, this.relArchive) : null;
+		this.remove(this.relArchive);
+		if (!data) {
 			log.warn("creds_collect_failed", { stderr: res.stderr.trim().slice(0, 200) });
 			return null;
 		}
-		const data = readFileSync(this.hostArchive);
-		rmSync(this.hostArchive, { force: true });
 		return { bundle: data.toString("base64"), changed: print === null || print !== this.originalPrint, print };
 	}
 
 	/**
 	 * Keeps the CLI's transcripts (`dirs`: Claude's `projects`, Codex's `sessions`) past this turn: each is a link to a
-	 * folder of the chat's own in the box home, `~/.yard/agent-sessions/<chatId>/<provider>/`, so the next turn (or a
-	 * terminal) can resume the session. Made inside the box as the workspace user: the host never follows a path in
+	 * folder of the chat's own in the workspace user's box home, `~/.yard/agent-sessions/<chatId>/<provider>/`, so the next turn (or a
+	 * terminal) can resume the session. Made inside the box as the turn's uid: the host never follows a path in
 	 * the home. `dispose` removes the links, not what they point to. Returns that folder as the box sees it.
 	 */
 	async linkSessions(chatId: string, provider: string, dirs: string[]): Promise<string | null> {
 		if (!/^[A-Za-z0-9_-]{1,64}$/.test(chatId) || !/^[a-z]{1,16}$/.test(provider) || !dirs.length) return null;
-		const script = 'set -e; root="$HOME/.yard/agent-sessions/$1/$2"; into="$3"; shift 3; for n in "$@"; do mkdir -p "$root/$n"; rm -rf "${into:?}/$n"; ln -sfn "$root/$n" "$into/$n"; done; printf %s "$root"';
-		const res = await runInBox(this.driver, this.spec, ["sh", "-c", script, "sh", chatId, provider, this.boxDir, ...dirs], { timeoutMs: 15_000 });
+		// In the workspace user's home, not the member's: whoever of the workspace carries the chat on resumes it.
+		if (process.platform === "win32" && this.driver.name === "process") return this.junctionSessions(chatId, provider, dirs);
+		const shared = this.driver.boxPath(this.spec, join(this.spec.home, USER_HOME_DIR));
+		const script = 'set -e; root="$4/.yard/agent-sessions/$1/$2"; into="$3"; shift 4; for n in "$@"; do mkdir -p "$root/$n"; rm -rf "${into:?}/$n"; ln -sfn "$root/$n" "$into/$n"; done; printf %s "$root"';
+		const res = await runInBox(this.driver, this.spec, ["sh", "-c", script, "sh", chatId, provider, this.boxDir, shared, ...dirs], { timeoutMs: 15_000 });
 		if (res.code !== 0) {
 			log.warn("creds_link_sessions_failed", { stderr: res.stderr.trim().slice(0, 200) });
 			return null;
@@ -137,9 +179,58 @@ export class TurnCredentials {
 		return res.stdout.trim() || null;
 	}
 
-	/** Removes every trace from the box's run directory. */
+	/**
+	 * Windows (direct mode): the same links, made by the runner as directory junctions, which need neither admin rights
+	 * nor Developer Mode (Git Bash's `ln -s` needs one of them). The runner and the CLI run as the same account there.
+	 */
+	private junctionSessions(chatId: string, provider: string, dirs: string[]): string | null {
+		const root = join(this.spec.home, USER_HOME_DIR, ".yard", "agent-sessions", chatId, provider);
+		try {
+			for (const name of dirs) {
+				if (!/^[A-Za-z0-9._-]{1,64}$/.test(name) || name === "." || name === "..") continue;
+				mkdirSync(join(root, name), { recursive: true });
+				const link = join(this.hostDir, name);
+				unlinkJunction(link);
+				rmSync(link, { recursive: true, force: true });
+				symlinkSync(join(root, name), link, "junction");
+			}
+			return root;
+		} catch (err) {
+			log.warn("creds_link_sessions_failed", { error: String(err) });
+			return null;
+		}
+	}
+
+	/** Removes every trace from the run directory. */
 	dispose(): void {
-		rmSync(this.hostDir, { recursive: true, force: true });
-		rmSync(this.hostArchive, { force: true });
+		// Junctions first, on their own: a recursive remove must never walk through one into the sessions it points to.
+		if (process.platform === "win32") {
+			try {
+				for (const name of readdirSync(this.hostDir)) unlinkJunction(join(this.hostDir, name));
+			} catch {
+				// No directory: nothing linked.
+			}
+		}
+		this.remove(this.rel);
+		this.remove(this.relArchive);
+	}
+}
+
+/** Removes `path` when it is a link or junction (never what it points to); anything else is left alone. */
+function unlinkJunction(path: string): void {
+	const found = lstatSync(path, { throwIfNoEntry: false });
+	if (!found?.isSymbolicLink()) return;
+	try {
+		unlinkSync(path);
+	} catch {
+		rmdirSync(path);
+	}
+}
+
+function safeReadOrNull(root: string, rel: string): Buffer | null {
+	try {
+		return safeRead(root, rel, MAX_BUNDLE);
+	} catch {
+		return null;
 	}
 }

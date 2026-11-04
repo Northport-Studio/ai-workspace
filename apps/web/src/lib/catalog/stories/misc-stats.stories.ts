@@ -1,30 +1,20 @@
 import { defineStory } from "../story.ts";
+import FirstRunStory from "./FirstRunStory.svelte";
 import MiscStats from "./MiscStats.svelte";
 
 const section = "stats";
 
 export default [
 	defineStory({
-		component: "QuickStartRow",
-		title: "QuickStartRow",
+		component: "FirstRun",
+		title: "FirstRun",
 		section,
-		note: "a step of the guide as a row of its list: done (no button), the next open step (the guide's one primary button), an open step, one being opened, one that cannot be done right now",
-		render: MiscStats,
+		note: "a workspace's first run, on Home: a machine, an agent, repositories; a done row says what it is, and only the next one has the primary button",
+		render: FirstRunStory,
 		surface: "paper",
-		argTypes: { rowState: { control: "select", options: ["done", "primary", "open", "busy"], label: "State" }, title: { control: "text" }, action: { control: "text" }, disabled: { control: "boolean" } },
-		args: { kind: "QuickStartRow", rowState: "primary", title: "Invite someone", action: "Invite", disabled: false },
-		presets: { Done: { rowState: "done", title: "Connect a repository" }, Primary: {}, Open: { rowState: "open", title: "Work now", action: "Start a small change" }, Busy: { rowState: "busy", title: "Read your numbers", action: "Add a source" }, Disabled: { rowState: "open", title: "Write a spec", action: "Plan a task", disabled: true } },
-	}),
-	defineStory({
-		component: "GettingStartedGuide",
-		title: "GettingStartedGuide",
-		section,
-		note: "Getting started as Home shows it while the guide is open: the workspace's name, how many of the ten are done, three groups of steps and Hide the guide; only the first open step is primary; a viewer's has no buttons",
-		render: MiscStats,
-		surface: "paper",
-		argTypes: { done: { control: "number", min: 0, max: 10 }, viewer: { control: "boolean", label: "Viewer" }, notice: { control: "text" } },
-		args: { kind: "GettingStartedGuide", done: 2, viewer: false, notice: "" },
-		presets: { Open: {}, "Viewer, runner offline": { viewer: true, notice: "The runner is offline, so boards and projects cannot be changed right now. Those steps open again when it is back." } },
+		argTypes: { done: { control: "number", min: 0, max: 3 }, later: { control: "boolean", label: "Not now" } },
+		args: { done: 2, later: true },
+		presets: { "Nothing yet": { done: 0 }, "One to go": {}, Done: { done: 3 } },
 	}),
 	defineStory({
 		component: "ColumnAccessList",

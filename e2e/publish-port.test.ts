@@ -122,8 +122,8 @@ describe("publishing a port", () => {
 			expect(await notice.count()).toBe(0);
 
 			// The project's Apps tab counts it.
-			const count = alex.locator("[data-view='container'] [data-project-tabs] [data-project-tab='apps'] [data-project-tab-count]");
-			await until("the Apps tab counts the published port", () => count.innerText().catch(() => ""), (text) => text.includes("1 published"), 20_000);
+			const count = alex.locator("[data-view='container'] [data-project-tabs] a", { hasText: "Apps" });
+			await until("the Apps tab counts the published port", () => count.innerText().catch(() => ""), (text) => /^\s*Apps\s*1\s*$/.test(text), 20_000);
 
 			await alex.unroute(new RegExp(`/v1/containers/${made.id}/previews$`));
 			await chat.locator("[data-background-stop]").first().click();

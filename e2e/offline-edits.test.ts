@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { Glob } from "bun";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { byId, CANVAS_READY, drag, grip, journey, openCanvas, posOf, toast, TOP } from "./helpers.ts";
+import { byId, CANVAS_READY, drag, grip, journey, openCanvas, posOf, toast, TOP, sidebarView } from "./helpers.ts";
 
 /**
  * Changes made in the moments after the runner went away and before anyone
@@ -51,6 +51,7 @@ describe("edits made while the runner was going away", () => {
 			await drag(page, first, { x: first.x - 40, y: first.y + 30 });
 			const start = await until("the block moved once", () => posOf(page, id), (at) => !!at);
 			await until("the runner has the block where it is", () => storedBlock(id), (b) => !!b && b.x === start.x && b.y === start.y, 15_000);
+			await sidebarView(page, "resources");
 			await page.locator("[data-footer-unsaved]").waitFor(T);
 			expect(await page.locator("[data-footer-unsaved]").innerText()).toMatch(/\d+ unsaved/);
 
@@ -64,8 +65,8 @@ describe("edits made while the runner was going away", () => {
 			expect(await posOf(page, id)).toEqual(moved);
 			// What changed waits for the runner: Save says why it cannot, instead of trying and failing.
 			const unsaved = page.locator("[data-footer-unsaved]");
-			await until("the footer says the changes wait", () => unsaved.innerText(), (t) => /\d+ changes? waiting for the runner/.test(t));
-			await unsaved.getByRole("button").click();
+			await until("the footer says the changes wait", () => unsaved.innerText(), (t) => /\d+ waiting/.test(t));
+			await unsaved.click();
 			const blocked = page.locator("[data-save-blocked]");
 			await blocked.waitFor(T);
 			expect(await blocked.innerText()).toContain("The runner is offline");

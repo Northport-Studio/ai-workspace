@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Icon, IconButton, LinkTabs, NavRow, OptionCard, OptionRow, RadioCard, SegmentBar, Segmented, StageTracker, Status, StepList, TabBar, Tag } from "@yard/shared/ui";
+	import { Card, SettingRow, Icon, IconButton, RadioCard, Segmented, Status, Tag } from "@yard/shared/ui";
 	import type { IconName } from "@yard/shared/ui";
 
 	let {
@@ -18,6 +18,10 @@
 		link = false,
 		trailingClose = true,
 		hints = false,
+		radio = false,
+		size = "md",
+		compact = false,
+		icons = false,
 		tab = "overview",
 		phone = false,
 	}: {
@@ -36,6 +40,10 @@
 		link?: boolean;
 		trailingClose?: boolean;
 		hints?: boolean;
+		radio?: boolean;
+		size?: "sm" | "md" | "lg";
+		compact?: boolean;
+		icons?: boolean;
 		tab?: string;
 		phone?: boolean;
 	} = $props();
@@ -85,9 +93,9 @@
 {#if kind === "OptionCard"}
 	<div role="radiogroup" aria-label="Storage provider" class="grid max-w-[640px] grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-[10px]">
 		{#each STORAGE as option (option.id)}
-			<OptionCard title={option.title} description={option.description} selected={sel === option.id} {disabled} onselect={() => (sel = option.id)} />
+			<Card title={option.title} description={option.description} selected={sel === option.id} {disabled} onselect={() => (sel = option.id)} />
 		{/each}
-		<OptionCard title="Google Cloud Storage" description="Not available on this plan" selected={false} disabled onselect={() => {}} />
+		<Card title="Google Cloud Storage" description="Not available on this plan" selected={false} disabled onselect={() => {}} />
 	</div>
 {:else if kind === "RadioCard"}
 	<fieldset class="m-0 flex max-w-[560px] flex-col gap-2 border-none p-0">
@@ -106,38 +114,34 @@
 	{#if leading === "runner"}
 		<div role="radiogroup" aria-label="Which runner?" class="flex max-w-[560px] flex-col gap-[6px]">
 			{#each RUNNERS as r (r.name)}
-				<OptionRow {mono} title={r.name} description={r.spec} selected={sel === r.name} disabled={disabled || !r.online} onselect={() => (sel = r.name)}>
+				<SettingRow variant="radio" {mono} label={r.name} description={r.spec} selected={sel === r.name} disabled={disabled || !r.online} onselect={() => (sel = r.name)}>
 					{#snippet lead()}<Status variant="icon" label={r.online ? "Online" : "Offline"} tone={r.online ? "ok" : "danger"} />{/snippet}
-					{#snippet trailing()}<span class="flex gap-1">{#each r.kinds as k (k)}<Tag>{k}</Tag>{/each}</span>{/snippet}
-				</OptionRow>
+					{#snippet actions()}<span class="flex gap-1">{#each r.kinds as k (k)}<Tag>{k}</Tag>{/each}</span>{/snippet}
+				</SettingRow>
 			{/each}
 		</div>
 	{:else if leading === "none"}
-		<div class="max-w-[560px]"><OptionRow leading="none" title="Create a new repository" description="northport/new-repo on GitHub" selected={false} {disabled} onselect={() => {}} /></div>
+		<div class="max-w-[560px]"><SettingRow variant="radio" dot={false} label="Create a new repository" description="northport/new-repo on GitHub" selected={false} {disabled} onselect={() => {}} /></div>
 	{:else}
 		<div role="radiogroup" aria-label="Default model" class="flex max-w-[560px] flex-col gap-[6px]">
 			{#each MODEL_ROWS as m (m.id)}
-				<OptionRow {mono} title={m.title} selected={sel === m.id} {disabled} onselect={() => (sel = m.id)}>
-					{#snippet trailing()}<span class="text-small text-fg-muted">{m.note}</span>{/snippet}
-				</OptionRow>
+				<SettingRow variant="radio" {mono} label={m.title} selected={sel === m.id} {disabled} onselect={() => (sel = m.id)}>
+					{#snippet actions()}<span class="text-small text-fg-muted">{m.note}</span>{/snippet}
+				</SettingRow>
 			{/each}
 		</div>
 	{/if}
-{:else if kind === "NavRow"}
-	<div class="flex w-[220px] flex-col gap-[4px]">
-		{#each NAV as [id, label, n] (id)}
-			<NavRow {label} count={count === "none" ? undefined : n ? Number(n) : undefined} active={sel === id} onselect={() => (sel = id)} />
-		{/each}
-		{#if link}<NavRow label="Link row" href="#NavRow" active={false} />{/if}
-	</div>
 {:else if kind === "Segmented"}
 	<Segmented
 		label="Segmented"
+		role={radio ? "radio" : "tabs"}
+		size={size}
+		{compact}
 		variant={variant as "inset"}
 		items={variant === "raised"
 			? [
-					{ value: "select", label: "Select", hint: hints ? "V" : undefined },
-					{ value: "hand", label: "Hand", hint: hints ? "H" : undefined },
+					{ value: "select", label: "Select", hint: hints ? "V" : undefined, icon: icons ? "pointer" : undefined },
+					{ value: "hand", label: "Hand", hint: hints ? "H" : undefined, icon: icons ? "hand" : undefined },
 				]
 			: [
 					{ value: "spec", label: "Canvas + spec" },
@@ -147,51 +151,4 @@
 		value={sel || (variant === "raised" ? "select" : "spec")}
 		onchange={(v) => (sel = v)}
 	/>
-{:else if kind === "TabBar"}
-	<div class="w-[460px] max-w-full">
-		<TabBar
-			label="Terminals"
-			items={[
-				{ value: "workspace", label: "workspace" },
-				{ value: "c1", label: "bulk-select-asset-grid" },
-				{ value: "c2", label: "billing-banner-copy" },
-			]}
-			value={sel || "workspace"}
-			onchange={(v) => (sel = v)}
-		>
-			{#snippet trailing()}
-				{#if trailingClose}<IconButton label="Close panel" size={24}><Icon name="close" size={16} /></IconButton>{/if}
-			{/snippet}
-		</TabBar>
-	</div>
-{:else if kind === "StepList"}
-	<div class="w-[240px]">
-		<StepList heading={heading || undefined} steps={STEPS} current={cur} onselect={(i) => (cur = i)} />
-	</div>
-{:else if kind === "StageTracker"}
-	<div class="w-full max-w-[640px]">
-		<StageTracker variant={variant as "dots"} stages={variant === "bars" ? ["Spec", "Work", "Review", "Merged"] : STAGES} current={cur} />
-	</div>
-{:else if kind === "LinkTabs"}
-	<div class={phone ? "w-[390px] max-w-full" : "w-[720px] max-w-full"}>
-		<LinkTabs
-			label="Project"
-			name="project"
-			current={tab}
-			{phone}
-			tabs={[
-				{ id: "overview", label: "Overview", href: "#overview" },
-				{ id: "plan", label: "Plan", href: "#plan", count: { text: "3 of 5" } },
-				{ id: "changes", label: "Changes", href: "#changes", count: { text: "12 files", warn: "2 open" } },
-				{ id: "files", label: "Files", href: "#files", count: { text: "31" } },
-				{ id: "apps", label: "Apps", href: "#apps" },
-				{ id: "context", label: "Context", href: "#context" },
-			]}
-		/>
-	</div>
-{:else}
-	<div class="flex w-[226px] items-center gap-[10px]">
-		<div class="flex-1"><SegmentBar {total} current={cur} /></div>
-		<span class="w-20 text-small text-fg-muted">{["Creating", "Draft", "Working", "Done", "All done"][cur] ?? ""}</span>
-	</div>
 {/if}

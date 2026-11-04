@@ -1,17 +1,19 @@
 <script lang="ts">
-	import { Icon } from "@yard/shared/ui";
-	import { appearance, type Theme } from "#lib/state/appearance.svelte.ts";
-	import FunThemeMenu from "#lib/themes/FunThemeMenu.svelte";
+	import type { Theme } from "#lib/state/appearance.svelte.ts";
 	import { FOOTER_LINKS } from "./content.ts";
+
+	interface Props {
+		theme: Theme;
+		ontheme: (theme: Theme) => void;
+	}
+
+	let { theme: current, ontheme }: Props = $props();
 
 	const THEMES: { value: Theme; label: string }[] = [
 		{ value: "system", label: "System" },
 		{ value: "light", label: "Light" },
 		{ value: "dark", label: "Dark" },
 	];
-
-	/** The "Just for fun" themes: anyone can try them here, signed in or not. */
-	let funAnchor = $state<HTMLElement | null>(null);
 </script>
 
 <!-- The public pages' footer, on stone across the window: mount it outside the page column. -->
@@ -30,27 +32,11 @@
 		<span class="flex rounded-control border border-line-strong p-0.5">
 			{#each THEMES as theme (theme.value)}
 				<label class="flex h-8 cursor-pointer items-center rounded-control px-2.5 text-small font-medium has-[:checked]:bg-accent has-[:checked]:text-accent-contrast has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-focus">
-					<input type="radio" name="site-theme" value={theme.value} checked={appearance.theme === theme.value} onchange={() => appearance.setTheme(theme.value)} class="sr-only" />
+					<input type="radio" name="site-theme" value={theme.value} checked={current === theme.value} onchange={() => ontheme(theme.value)} class="sr-only" />
 					{theme.label}
 				</label>
 			{/each}
 		</span>
 	</fieldset>
-	<button
-		type="button"
-		class="flex h-9 items-center gap-1.5 rounded-control border border-line-strong bg-transparent px-2.5 text-small font-medium text-fg hover:bg-surface-hover"
-		aria-haspopup="menu"
-		aria-expanded={funAnchor !== null}
-		data-fun-theme-switch
-		onclick={(event) => (funAnchor = funAnchor ? null : (event.currentTarget as HTMLElement))}
-	>
-		<Icon name="palette" size={14} class="flex-none text-fg-muted" />
-		<span>{appearance.skin ? appearance.skin.label : "Just for fun"}</span>
-		<Icon name="chevron-down" size={14} class="flex-none text-fg-muted" />
-	</button>
 	</div>
 </footer>
-
-{#if funAnchor}
-	<FunThemeMenu anchor={funAnchor} current={appearance.skin?.id ?? null} onchoose={(id) => appearance.setTheme(id ?? "system")} onclose={() => (funAnchor = null)} />
-{/if}

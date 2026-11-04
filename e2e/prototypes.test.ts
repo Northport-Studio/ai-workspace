@@ -1,30 +1,27 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { boardRequest, byId, dock, journey, keepShot, openCanvas, requestFromBoard, selectionOf, toWorkspaceCanvas, TOP, WIDE } from "./helpers.ts";
+import { boardRequest, byId, journey, keepShot, openCanvas, requestFromBoard, selectionOf, toWorkspaceCanvas, WIDE } from "./helpers.ts";
 
 /**
- * A prototype, from a selection to a project: "Prototype" on a selected block puts a prototype block on the tab that
- * shows Working and then a gallery of screens (the scripted agent writes a tiny first round and runs
- * `yard-canvas prototype`); its files are in Files; a comment on one screen survives a reload; "Refine" makes round 2,
- * where the comment is history and no longer counted, the other screen is unchanged and round 1 can still be looked
- * at; the primary button is then "Create spec", which makes a spec that shows the screens; and "Start work" gives a
- * project the pages.
+ * A prototype, from a selection to a project: "Prototype" in the board's work composer makes a prototype of the
+ * workspace, listed under Prototypes, whose page shows it being made and then its screens (the scripted agent writes a
+ * tiny first round and runs `yard-canvas prototype`); its files are in Files; a comment on one screen survives a reload;
+ * "Refine" makes round 2, where the comment is history and no longer counted, the other screen is unchanged and round 1
+ * can still be looked at; and a project made from it has the pages and the open comments.
  */
 let e2e: E2E;
 let alex: Page;
 let brief = "";
 let proto = "";
+let protoUrl = "";
 
 type Ctr = { id: string; slug: string; title: string; status: string; links: string[]; instructions: string };
 const containers = async () => (await e2e.api<{ containers: Ctr[] }>("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/containers`)).containers;
 const T = { timeout: 15_000 };
 const DIR = "prototypes/bulk-select-in-the-asset-library";
-const block = () => byId(alex, proto).locator("[data-prototype-block]");
-/** The prototype's review: the same as its page in the library, in a dialog over the board. */
-const review = () => alex.locator("[data-prototype-review]");
-const state = () => block().getAttribute("data-prototype-state");
-const loaded = (img: ReturnType<Page["locator"]>) => img.evaluate((el) => (el as HTMLImageElement).naturalWidth).catch(() => 0);
+/** The prototype's page. */
+const review = () => alex.locator("[data-prototype-page]");
 const file = (path: string, container?: string) => e2e.api<{ content: string }>("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/fs/file?${container ? `scope=container&container=${container}` : "scope=workspace"}&path=${encodeURIComponent(path)}`);
 
 beforeAll(async () => {
@@ -36,12 +33,11 @@ afterAll(() => e2e?.stop());
 
 describe("prototypes", () => {
 	test(
-		"Build prototype on a selection, from the board's work composer: the block appears at once, working, joined to the selected block by a thin line; then it shows the gallery, and the files are in Files",
+		"Build prototype on a selection, from the board's work composer: it is listed at once and its page shows its round; the files are in Files",
 		journey("prototype-make", () => [alex], async () => {
 			await byId(alex, brief).locator("[data-note-head]").click();
 			await until("one block selected", () => selectionOf(alex), (ids) => ids.length === 1);
-			const before = await alex.locator(TOP).count();
-			// The board's work composer has the selected block as its context; "Prototype" is one of its four modes. No form, no dialog.
+			// The board's work composer has the selected block as its context; "Prototype" is one of its modes. No form, no dialog.
 			const field = boardRequest(alex);
 			await field.waitFor(T);
 			expect(await field.locator("[data-composer-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-chip")))).toEqual([`block:${brief}`]);
@@ -49,48 +45,33 @@ describe("prototypes", () => {
 			await requestFromBoard(alex, "prototype", "Bulk select in the asset library");
 			expect(await alex.locator("[data-dialog], [data-add-prototype]").count()).toBe(0);
 
-			await until("the prototype block is on the board", () => alex.locator(TOP).count(), (n) => n === before + 1);
-			proto = (await alex.locator(`${TOP}:has([data-prototype-block])`).getAttribute("data-bid"))!;
-			// At once: Working, with what was asked for, its log, and a thin line to the block it is made from.
-			await until("the block is working", state, (s) => s === "working");
-			expect(await block().locator("[data-prototype-request]").innerText()).toContain("Bulk select in the asset library");
-			expect(await block().locator("[data-prototype-log]").count()).toBe(1);
-			expect(await block().locator("[data-prototype-actions]").count()).toBe(0);
-			await until("a thin line to the note", () => alex.locator("[data-edge='thin']").count(), (n) => n >= 1);
+			// Listed at once under Prototypes; its card opens its page.
+			const card = alex.locator("[data-overview-card]").first();
+			await card.waitFor({ timeout: 30_000 });
+			proto = (await card.getAttribute("data-overview-card"))!;
+			await card.locator("a").first().click();
+			await alex.waitForURL((url) => url.pathname.endsWith(`/prototypes/${proto}`), T);
+			protoUrl = alex.url();
+
+			// Then its screens: the capture of the page as it is, and two more, as pictures that load.
+			await review().locator("[data-screen-card='bulk-bar']").waitFor({ timeout: 90_000 });
+			expect(await review().locator("[data-screen-card]").evaluateAll((els) => els.map((el) => el.getAttribute("data-screen-card")))).toEqual(["today", "selecting", "bulk-bar"]);
+			await until("the pictures load", () => review().locator("[data-screen-card='bulk-bar'] img").evaluate((el) => (el as HTMLImageElement).naturalWidth).catch(() => 0), (w) => w > 0, 20_000);
 			await keepShot(alex, "impl-prototype-working");
-
-			// Then the gallery: the capture of the page as it is, and two screens, as pictures that load.
-			await until("the gallery", state, (s) => s === "ready", 90_000);
-			expect(await block().getAttribute("data-prototype-round")).toBe("1");
-			expect(await block().locator("[data-prototype-screen]").evaluateAll((els) => els.map((el) => el.getAttribute("data-prototype-screen")))).toEqual(["today", "selecting", "bulk-bar"]);
-			await until("the pictures load", () => loaded(block().locator("[data-prototype-screen='bulk-bar'] img")), (w) => w > 0, 20_000);
-			expect((await block().locator("[data-prototype-folder]").innerText()).replace(/\s+/g, " ")).toContain(`${DIR}/round-1`);
-			// No comment yet: the one primary button is Create spec, Start work is beside it, and there is no Refine.
-			const actions = block().locator("[data-prototype-actions] button");
-			expect(await actions.evaluateAll((els) => els.map((el) => (el.textContent ?? "").trim()))).toEqual(["Start work", "Create spec"]);
 			// No verdicts anywhere on it.
-			expect(await block().getByRole("button", { name: /approve|reject/i }).count()).toBe(0);
+			expect(await review().getByRole("button", { name: /approve|reject/i }).count()).toBe(0);
 
-			// The pages and pictures are files of the workspace, under prototypes/<slug>/round-1/, and Files shows them.
+			// The pages and pictures are files of the workspace, under prototypes/<slug>/round-1/.
 			expect((await file(`${DIR}/round-1/bulk-bar.html`)).content).toContain("Bulk bar");
 			expect((await file(`${DIR}/prototype.json`)).content).toContain('"round": 1');
-			await block().locator("[data-prototype-folder-open]").click();
-			await alex.waitForURL(/\/files\?/, T);
-			await alex.locator(`[data-workbench-tree] [data-file-row="${DIR}/round-1/bulk-bar.html"]`).waitFor({ timeout: 20_000 });
-			await alex.locator(`[data-workbench-tree] [data-file-row="${DIR}/round-1/shots"]`).waitFor(T);
-			await alex.goBack();
-			await byId(alex, proto).waitFor(T);
 		}),
 		180_000,
 	);
 
 	test(
-		"a comment on one screen is counted on the block, is still there after a reload, and makes Refine the primary button; its log opens as the chat, about this prototype",
+		"a comment on one screen is counted, is still there after a reload, and offers Refine",
 		journey("prototype-comment", () => [alex], async () => {
-			await until("the gallery again", state, (s) => s === "ready", 30_000);
-			await block().locator("[data-prototype-open]").click();
-			await review().waitFor(T);
-			// The same review as the prototype's page in the library: the grid of screens, each opens large with its page. No approve or reject.
+			// The grid of screens, each opens large with its page. No approve or reject.
 			expect(await review().locator("[data-screen-card]").count()).toBe(3);
 			await review().locator("[data-screen-open='bulk-bar']").click();
 			await review().locator("[data-screen-view='bulk-bar']").waitFor(T);
@@ -101,130 +82,78 @@ describe("prototypes", () => {
 			const fitted = await zoom();
 			await review().locator("[data-zoom-in]").click();
 			await until("the picture is zoomed", zoom, (percent) => Number(percent) > Number(fitted));
-			await review().locator("[data-zoom-frame]").dblclick();
+			await review().locator("[data-zoom-out]").click();
 			await until("the picture fits again", zoom, (percent) => percent === fitted);
 			// A comment on the whole screen, from the field under it.
 			await review().locator("[data-screen-comment-box] textarea").fill("Say how many assets are selected, e.g. 3 selected.");
 			await review().locator("[data-screen-comment-box]").getByRole("button", { name: "Comment" }).click();
 			await until("the comment is counted", () => review().locator("[data-screen-comments-button='bulk-bar']").innerText(), (text) => text.trim() === "1");
 			await review().locator("[data-screen-comments-button='bulk-bar']").click();
-			await review().locator("[data-screen-comments] [data-screen-comment]", { hasText: "3 selected" }).waitFor(T);
+			await alex.locator("[data-screen-comments] [data-screen-comment]", { hasText: "3 selected" }).waitFor(T);
 			await alex.keyboard.press("Escape");
 			await review().locator("[data-all-screens]").click();
-			expect(await review().locator("[data-prototype-refine]").getByRole("button", { name: "Refine with 1 comment" }).count()).toBe(1);
+			await review().locator("[data-prototype-refine]").getByRole("button", { name: "Refine with 1 comment" }).waitFor(T);
 			await keepShot(alex, "impl-prototype-review");
-			await review().locator("[data-prototype-review-close] button").click();
-			await review().waitFor({ state: "detached", ...T });
 
-			// On the block: the count on the screen, the start of the comment, and Refine as the one primary button.
-			expect(await block().locator("[data-prototype-screen='bulk-bar'] [data-prototype-screen-comments]").getAttribute("data-prototype-screen-comments")).toBe("1");
-			expect(await block().locator("[data-prototype-screen='bulk-bar'] [data-prototype-screen-newest]").innerText()).toContain("Say how many assets");
-			expect(await block().locator("[data-prototype-actions] button").evaluateAll((els) => els.map((el) => (el.textContent ?? "").trim()))).toEqual(["Create spec", "Start work", "Refine with 1 comment"]);
-			await keepShot(alex, "impl-prototype-gallery");
-
-			// Comments are on the block: a reload shows the same.
+			// A reload shows the same.
 			await alex.reload();
-			await byId(alex, proto).waitFor(T);
-			await until("the comment after a reload", () => block().locator("[data-prototype-screen='bulk-bar'] [data-prototype-screen-comments]").getAttribute("data-prototype-screen-comments").catch(() => null), (n) => n === "1", 20_000);
-			await until("Refine after a reload", () => block().locator("[data-prototype-actions]").getByRole("button", { name: "Refine with 1 comment" }).count(), (n) => n === 1);
-
-			// "Open its log": the block's own chat in the chat panel, with what was asked and what the agent did; its context line says so.
-			await block().locator("[data-prototype-log]").click();
-			await until("the log", () => alex.locator("[data-sidebar='right']").innerText().catch(() => ""), (text) => text.includes("Make a prototype: Bulk select in the asset library") && text.includes("Round 1 is in"), 20_000);
-			expect(await alex.locator("[data-sidebar='right']").innerText()).toContain("Context: this prototype");
+			await until("the comment after a reload", () => review().locator("[data-screen-comments-button='bulk-bar']").innerText().catch(() => ""), (text) => text.trim() === "1", 20_000);
+			await until("Refine after a reload", () => review().locator("[data-prototype-refine]").getByRole("button", { name: "Refine with 1 comment" }).count(), (n) => n === 1);
 		}),
 		120_000,
 	);
 
 	test(
-		"Refine sends the open comment and makes round 2: the comment is history under Used for round 2 and no longer counted, the other screen is unchanged, round 1 can still be looked at, and the primary button is Create spec",
+		"Refine sends the open comment and makes round 2: the comment is no longer counted, the other screen is unchanged, and round 1 can still be looked at",
 		journey("prototype-refine", () => [alex], async () => {
-			await block().locator("[data-prototype-actions]").getByRole("button", { name: "Refine with 1 comment" }).click();
-			// Working meanwhile; the round it has stays on the block until the new one is in.
-			await until("working on the refine", state, (s) => s === "working");
-			expect(await block().locator("[data-prototype-screen]").count()).toBe(3);
-			expect(await block().locator("[data-prototype-actions]").count()).toBe(0);
-			await until("round 2", () => block().getAttribute("data-prototype-round"), (n) => n === "2", 90_000);
-			await until("the agent is done", state, (s) => s === "ready", 30_000);
-			// One message went to the agent, with the comment under its screen and page.
-			await until("the refine message in the log", () => alex.locator("[data-sidebar='right']").innerText().catch(() => ""), (text) => text.includes("Refine the prototype") && text.includes("Say how many assets are selected"), 20_000);
-
-			// The comment was used: not counted on the block, and nothing left to refine.
-			expect(await block().locator("[data-prototype-screen-comments]").count()).toBe(0);
-			expect(await block().locator("[data-prototype-actions] button").evaluateAll((els) => els.map((el) => (el.textContent ?? "").trim()))).toEqual(["Start work", "Create spec"]);
-			expect((await block().locator("[data-prototype-folder]").innerText()).replace(/\s+/g, " ")).toContain(`${DIR}/round-2`);
+			await review().locator("[data-prototype-refine]").getByRole("button", { name: "Refine with 1 comment" }).click();
+			await until("round 2", () => review().locator("[data-round-switcher] [data-round]").getAttribute("data-round"), (n) => n === "2", 90_000);
+			await until("the round is made", () => review().getAttribute("data-making").then((v) => v ?? ""), (v) => v === "", 30_000);
+			// Nothing left to refine.
+			await until("no Refine", () => review().locator("[data-prototype-refine]").count(), (n) => n === 0, 30_000);
 			// The screen without a comment is unchanged (the same page), the commented one was reworked.
 			expect((await file(`${DIR}/round-2/selecting.html`)).content).toBe((await file(`${DIR}/round-1/selecting.html`)).content);
 			expect((await file(`${DIR}/round-2/bulk-bar.html`)).content).toContain("Reworked for round 2");
-
-			// In the review: round 2 has no open comment; round 1 can still be looked at, with the comment its round was made from.
-			await block().locator("[data-prototype-open]").click();
-			await review().waitFor(T);
-			await until("round 2 in the review", () => review().locator("[data-round-switcher] [data-round]").getAttribute("data-round"), (n) => n === "2");
 			expect(await review().locator("[data-screen-card='bulk-bar']").getAttribute("data-badge")).toBe("Reworked");
 			expect((await review().locator("[data-screen-comments-button='bulk-bar']").innerText()).trim()).toBe("+");
 			await keepShot(alex, "impl-prototype-review-round-2");
-			if (process.env.YARD_E2E_SHOTS) {
-				// The same review on a phone: one column.
-				await alex.setViewportSize({ width: 390, height: 844 });
-				await alex.locator("[data-prototype-review='narrow']").waitFor(T);
-				await keepShot(alex, "impl-prototype-review-phone");
-				await alex.setViewportSize(WIDE);
-				await alex.locator("[data-prototype-review='wide']").waitFor(T);
-			}
+			// Round 1, with the comment its round was made from.
 			await review().locator("[data-round-switcher] [data-round]").click();
-			await alex.getByRole("menuitem", { name: /^Round 1/ }).click();
+			await alex.getByRole("menu").getByText(/^Round 1/).click();
 			await until("round 1", () => review().locator("[data-round-switcher] [data-round]").getAttribute("data-round"), (n) => n === "1");
 			await review().locator("[data-screen-comments-button='bulk-bar']").click();
-			expect(await review().locator("[data-screen-comments] [data-screen-comment]").innerText()).toContain("3 selected");
-			expect(await review().locator("[data-screen-comment-field]").count()).toBe(0);
+			expect(await alex.locator("[data-screen-comments] [data-screen-comment]").innerText()).toContain("3 selected");
+			expect(await alex.locator("[data-screen-comment-field]").count()).toBe(0);
 			await alex.keyboard.press("Escape");
 			await review().locator("[data-round-switcher] [data-round]").click();
-			await alex.getByRole("menuitem", { name: /^Round 2/ }).click();
+			await alex.getByRole("menu").getByText(/^Round 2/).click();
 			await until("round 2 again", () => review().locator("[data-round-switcher] [data-round]").getAttribute("data-round"), (n) => n === "2");
 		}),
 		180_000,
 	);
 
 	test(
-		"Create spec makes a spec block joined to the prototype that shows the screens of the round and names the folder; Start work gives a project the pages and the open comments",
+		"Write spec makes a project from it: the pages and the open comments go with it, and not the comments used",
 		journey("prototype-spec-start", () => [alex], async () => {
 			// A comment that is still open when work starts.
 			await review().locator("[data-screen-comments-button='selecting']").click();
-			await review().locator("[data-screen-comment-field]").fill("Show the count here too.");
+			await alex.locator("[data-screen-comment-field]").fill("Show the count here too.");
 			await alex.keyboard.press("Enter");
-			await review().locator("[data-screen-comments] [data-screen-comment]", { hasText: "Show the count here too." }).waitFor(T);
+			await alex.locator("[data-screen-comments] [data-screen-comment]", { hasText: "Show the count here too." }).waitFor(T);
 			await alex.keyboard.press("Escape");
 
-			const specs = await alex.locator("[data-spec-block]").count();
-			await review().locator("[data-prototype-header]").getByRole("button", { name: "Write spec" }).click();
-			const panel = alex.locator("[data-spec-panel]");
-			await panel.waitFor(T);
-			await until("a spec block", () => alex.locator("[data-spec-block]").count(), (n) => n === specs + 1);
-			expect(await review().count()).toBe(0);
-			// It is about the prototype and what the prototype was made from.
-			await until("its links", () => panel.locator("[data-spec-link]").count(), (n) => n === 2);
-			expect(await panel.locator(`[data-spec-link='${proto}']`).count()).toBe(1);
-			expect(await panel.locator(`[data-spec-link='${brief}']`).count()).toBe(1);
-			// Its text starts with the screens of round 2 as pictures, each with its open comments, and names the folder.
-			const editor = panel.locator("[data-spec-editor] .ProseMirror");
-			await until("the spec's text", () => editor.innerText().catch(() => ""), (text) => text.includes(`${DIR}/round-2/`) && text.includes("Show the count here too."), 20_000);
-			expect(await editor.locator("img").count()).toBe(3);
-			await until("a screen in the spec", () => loaded(editor.locator("img").nth(2)), (w) => w > 0, 20_000);
-			await keepShot(alex, "impl-prototype-spec");
-			await panel.locator("[data-spec-close]").click();
-			await panel.waitFor({ state: "detached", ...T });
-
-			// "Start work" on the prototype: the work composer opens with the prototype as a chip, and the project has the pages.
 			const before = await containers();
-			await byId(alex, proto).locator("[data-prototype-actions]").getByRole("button", { name: "Start work" }).click();
-			const composer = dock(alex);
-			await composer.waitFor(T);
-			expect(await alex.locator("[data-dialog='create-spec']").count()).toBe(0);
-			await composer.locator(`[data-composer-chip='prototype:${proto}']`).waitFor(T);
-			await composer.locator("[data-composer-spec-first='off']").waitFor(T);
-			await composer.locator("[data-composer-text]").fill("Build bulk select as the prototype shows");
-			await composer.locator("[data-composer-submit]").click();
+			// Write spec: no dialog; Home's composer, focused, with the prototype in the context and "Create a spec first" on.
+			await review().locator("[data-prototype-header]").getByRole("button", { name: "Write spec" }).click();
+			const create = alex.locator("[data-view='home'] [data-overview-composer] [data-composer='start']").first();
+			await create.waitFor(T);
+			expect(await alex.locator("[role='dialog'][aria-label='Write spec']").count()).toBe(0);
+			await create.locator(`[data-composer-chip='prototype:${proto}']`).waitFor(T);
+			await create.locator("[data-composer-spec-first='on']").waitFor(T);
+			await until("the composer has the focus", () => alex.evaluate(() => !!document.activeElement?.closest("[data-overview-composer]")), (on) => on);
+			await alex.locator("[data-sidebar='left'] [data-context-box]").locator(`[data-context-chip='prototype:${proto}']`).waitFor(T);
+			await create.locator("[data-composer-text]").fill("Build bulk select as the prototype shows");
+			await create.locator("[data-composer-submit]").click();
 			const made = (await until("the project", containers, (list) => list.length === before.length + 1, 30_000)).find((c) => !before.some((b) => b.id === c.id))!;
 			expect(made.links).toContain(proto);
 			// Its first instructions: what was written, where the pages are, and the open comment under its screen. The used one is not sent.
@@ -243,40 +172,51 @@ describe("prototypes", () => {
 	);
 
 	test(
-		"the agent asks before the first round: the block says Needs your answers with the question, Answer opens its chat with the form, and the answer sets it to work again",
+		"the agent asks before the first round: the page says what is asked, Answer opens its chat with the form, and the answer sets it to work again",
 		journey("prototype-question", () => [alex], async () => {
-			// "Start work" left the project open: back to the board.
 			await toWorkspaceCanvas(alex);
-			const known = await alex.locator(`${TOP}:has([data-prototype-block])`).evaluateAll((els) => els.map((el) => el.getAttribute("data-bid")));
-			await alex.locator("[aria-label='Canvas tools'] [data-tool='add']").click();
-			await alex.locator("[data-add-menu] [data-add='prototype']").click();
-			const form = alex.locator("[data-add-prototype] [data-prototype-form]");
-			await form.waitFor(T);
-			await form.locator("[data-prototype-form-what] textarea").fill("Share a folder with a client\n@@ask Which page does it start from?|The folder list|The folder itself");
-			await form.getByRole("button", { name: "Make the prototype" }).click();
-			const id = await until("the second prototype block", () => alex.locator(`${TOP}:has([data-prototype-block])`).evaluateAll((els) => els.map((el) => el.getAttribute("data-bid"))), (ids) => ids.some((bid) => !known.includes(bid)), 20_000).then((ids) => ids.find((bid) => !known.includes(bid))!);
-			const asked = byId(alex, id).locator("[data-prototype-block]");
+			await alex.locator("[data-canvas]").first().focus();
+			await alex.keyboard.press("r");
+			await requestFromBoard(alex, "prototype", "Share a folder with a client\n@@ask Which page does it start from?|The folder list|The folder itself");
+			const card = alex.locator("[data-overview-card]").filter({ hasText: "Share a folder" }).first();
+			await card.waitFor({ timeout: 30_000 });
+			await card.locator("a").first().click();
 
-			// The question is on the block, not only in its chat: Needs you, what is asked, and Answer as the one button.
-			await until("the block asks", () => asked.getAttribute("data-prototype-state"), (s) => s === "asking", 60_000);
-			expect(await asked.innerText()).toContain("Needs your answers");
-			expect((await asked.locator("[data-prototype-asking] [data-prototype-question]").innerText()).trim()).toBe("Which page does it start from?");
-			expect(await asked.locator("[data-prototype-empty]").count()).toBe(0);
-			expect(await asked.locator("[data-prototype-actions] button").evaluateAll((els) => els.map((el) => (el.textContent ?? "").trim()))).toEqual(["Answer"]);
+			// The question is on the page, not only in its chat: Needs you, what is asked, and Answer.
+			await review().locator("[data-prototype-stage='Needs you']").first().waitFor({ timeout: 60_000 });
+			await until("the page asks", () => review().innerText(), (text) => text.includes("Which page does it start from?"), 30_000);
 			await keepShot(alex, "impl-prototype-asking");
-
-			// Answer: the block's chat in the chat panel, with the question as a form.
-			await asked.locator("[data-prototype-actions]").getByRole("button", { name: "Answer" }).click();
-			const card = alex.locator("[data-sidebar='right'] [data-chat-questions='open']");
-			await card.waitFor({ timeout: 20_000 });
-			expect(await card.locator("[role='radio']").count()).toBe(2);
+			const form = alex.locator("[data-chat-questions='open']").first();
+			await form.waitFor({ timeout: 20_000 });
+			expect(await form.locator("[role='radio']").count()).toBe(2);
 			await keepShot(alex, "impl-prototype-answer");
-			await card.locator("[role='radio'] >> text=The folder itself").click();
-			await card.locator("button:text-is('Submit')").click();
-			await alex.waitForSelector("[data-sidebar='right'] [data-chat-message='user'] >> text=**Which page does it start from?**", T);
-			// Answered: the block no longer asks.
-			await until("the block stops asking", () => asked.getAttribute("data-prototype-state"), (s) => s !== "asking", 30_000);
-			await until("no question left on it", () => asked.locator("[data-prototype-asking]").count(), (n) => n === 0, 30_000);
+			await form.locator("[role='radio'] >> text=The folder itself").click();
+			await form.locator("button:text-is('Submit')").click();
+			await alex.waitForSelector("[data-chat-message='user'] >> text=**Which page does it start from?**", T);
+			// Answered: the page no longer asks.
+			await until("no question left on it", () => review().locator("[data-prototype-stage='Needs you']").count(), (n) => n === 0, 30_000);
+		}),
+		180_000,
+	);
+
+	test(
+		"Comments too long for one message reach the agent in a file: Refine makes the next round from them",
+		journey("prototype-refine-long-comments", () => [alex], async () => {
+			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/prototypes")}/${proto}?screen=bulk-bar`);
+			const box = review().locator("[data-screen-comment-box]");
+			await box.waitFor(T);
+			const before = await file(`${DIR}/prototype.json`);
+			const round = Math.max(...(JSON.parse(before.content) as { rounds: { round: number }[] }).rounds.map((r) => r.round));
+			for (let i = 1; i <= 6; i++) {
+				await box.locator("textarea").fill(`Long comment ${i}. ${"Make it calmer. ".repeat(245)}`);
+				await box.getByRole("button", { name: "Comment", exact: true }).click();
+				await until(`comment ${i} is counted`, () => review().locator("[data-screen-comments-button='bulk-bar']").innerText(), (text) => text.trim() === String(i));
+			}
+			await review().locator("[data-all-screens]").click();
+			await review().locator("[data-prototype-refine]").getByRole("button", { name: /^Refine with \d+ comments$/ }).click();
+			await until("the next round", () => review().locator("[data-round-switcher] [data-round]").getAttribute("data-round"), (n) => n === String(round + 1), 90_000);
+			await until("the round is made", () => review().getAttribute("data-making").then((v) => v ?? ""), (v) => v === "", 90_000);
+			expect((await file(`${DIR}/round-${round + 1}/bulk-bar.html`)).content).toContain(`Reworked for round ${round + 1}`);
 		}),
 		180_000,
 	);
@@ -284,12 +224,18 @@ describe("prototypes", () => {
 	test(
 		"Delete… on a card of the Prototypes list deletes it there, without opening its board; deleted on its own page, the list takes the page's place, so Back does not reopen it",
 		journey("prototype-delete", () => [alex], async () => {
-			const base = new URL(alex.url()).pathname.replace(/\/$/, "");
-			const list = `${base}/prototypes`;
-			await alex.goto(list);
+			const list = e2e.path("/:org/w/:workspace/prototypes");
+			await alex.goto(`${e2e.baseUrl}${list}`);
 			const cards = alex.locator("[data-overview-card]");
 			await until("both prototypes are listed", () => cards.count(), (n) => n === 2, 20_000);
 			const card = alex.locator(`[data-overview-card='${proto}']`);
+			// A card has no field to type in: Rename asks in a small dialog.
+			await alex.locator(`[data-overview-menu='${proto}']`).click();
+			await alex.getByRole("menuitem", { name: "Rename" }).click();
+			const renaming = alex.locator("[data-dialog='overview-rename']");
+			await renaming.getByRole("textbox").fill("Renamed from its card");
+			await renaming.getByRole("textbox").press("Enter");
+			await until("the card has its new name", () => card.innerText(), (text) => text.includes("Renamed from its card"), 20_000);
 			await alex.locator(`[data-overview-menu='${proto}']`).click();
 			await alex.getByRole("menuitem", { name: "Delete…" }).click();
 			await alex.getByRole("button", { name: "Delete prototype" }).click();
@@ -308,7 +254,6 @@ describe("prototypes", () => {
 			await alex.waitForURL((url) => url.pathname === list, T);
 			await until("the list is empty", () => cards.count(), (n) => n === 0, 20_000);
 			await alex.goBack();
-			await until("Back leaves the list", () => new URL(alex.url()).pathname, (path) => path !== list, 20_000);
 			expect(new URL(alex.url()).pathname.endsWith(`/prototypes/${other}`)).toBe(false);
 		}),
 		120_000,

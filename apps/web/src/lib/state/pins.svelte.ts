@@ -1,7 +1,7 @@
 import type { NavPin } from "@yard/shared/contract";
 import type { WorkRef } from "@yard/shared/ui";
 import { preferences } from "./preferences.svelte.ts";
-import { addPin, canPin, movePin, pinKey, refPinKey, removePin } from "./pins.ts";
+import { addPin, canPin, movePin, pinKey, refOfPin, refPinKey, removePin, type ResolvedPins } from "./pins.ts";
 
 /**
  * The sidebar's Pinned list of one workspace: the person's own, kept on their account (`preferences.pins`, keyed by
@@ -12,12 +12,50 @@ export class PinsState {
 	readonly workspace: string;
 
 	/** Pinned, in the order shown. A pin whose target is gone is still listed here; the sidebar leaves it out. */
-	list = $derived<readonly NavPin[]>(this.#stored());
+	get list(): readonly NavPin[] {
+		return this.#stored();
+	}
 
-	#keys = $derived(new Set(this.list.map(pinKey)));
+	get #keys(): ReadonlySet<string> {
+		return new Set(this.list.map(pinKey));
+	}
 
 	constructor(workspace: string) {
 		this.workspace = workspace;
+	}
+
+	/** How the sidebar reads the list against what the workspace has (`SidebarState.resolvedPins`); null until it is there. */
+	#resolver: (() => ResolvedPins<unknown>) | null = null;
+	/** Corrections already written back: each is written once, whatever answers the account sends later. */
+	#healed = new Set<string>();
+
+	/** Called by the sidebar: from then on `live` is the pins it found, not the stored list. Answers with the undo. */
+	resolveWith(resolver: () => ResolvedPins<unknown>): () => void {
+		this.#resolver = resolver;
+		return () => {
+			if (this.#resolver === resolver) this.#resolver = null;
+		};
+	}
+
+	/**
+	 * The pins whose target is there, as refs (with the document each is really in): what the composer shows and gives
+	 * the agent, and what the sidebar and the overview count. Without the sidebar's reading, every stored pin.
+	 */
+	get live(): WorkRef[] {
+		const resolved = this.#resolver?.();
+		return (resolved ? resolved.live.map((entry) => entry.pin) : this.list).map(refOfPin);
+	}
+
+	/**
+	 * Stores the list with the documents the sidebar found its pins in, once per correction (a pin of a board tab merged
+	 * into the workspace's document now names that document). Nothing is written before the account copy is read.
+	 */
+	heal(corrected: readonly NavPin[] | null): void {
+		if (!corrected || !preferences.loaded) return;
+		const key = JSON.stringify(corrected.map((pin) => [pinKey(pin), pin.sheetId ?? null]));
+		if (this.#healed.has(key)) return;
+		this.#healed.add(key);
+		this.#set([...corrected]);
 	}
 
 	#stored(): readonly NavPin[] {

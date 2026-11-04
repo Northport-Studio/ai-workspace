@@ -5,7 +5,7 @@ description: Join any organization and read for free, edit what you own, and edi
 section: How-to
 group: Work together
 order: 21
-updated: 2026-10-23
+updated: 2026-11-03
 covers:
   - packages/shared/src/plans.ts
   - packages/shared/src/contract/plans.ts
@@ -95,7 +95,8 @@ when an admin takes it back or on the date it shows.
 Instance admins can give anyone a license for free, without Stripe: under
 **Admin → People**, **Give license** next to the person, then how long it
 holds (no end, 1 month, 3 months or 1 year). The row then shows "Free
-license" (with its end date). **Change license** sets another end date or
+license" (with its end date), and the organization's **Settings → Billing**
+shows "Free license, given by an admin" for that member. **Change license** sets another end date or
 **Take back license** ends it at once; a license the person or an
 organization pays for stays. Someone who already pays for a lasting
 license does not need one. Giving and taking back are in the audit log.

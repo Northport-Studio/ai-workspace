@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { type AnyPgColumn, bigint, boolean, check, index, integer, pgTable, primaryKey, text, uniqueIndex } from "drizzle-orm/pg-core";
 import { createdAt, id, ts, updatedAt } from "./_columns.ts";
 import { container } from "./agent.ts";
+import { appEnvironment } from "./apps.ts";
 import { user } from "./auth.ts";
 import { repo } from "./github.ts";
 import { org } from "./org.ts";
@@ -57,6 +58,8 @@ export const publicHost = pgTable(
 		containerId: text("container_id").references(() => container.id, { onDelete: "cascade" }),
 		/** Set for a workspace's own app only (`containerId` null). */
 		workspaceId: text("workspace_id").references(() => workspace.id, { onDelete: "cascade" }),
+		/** Set for an app of one of the workspace's environments (with `workspaceId`). */
+		environmentId: text("environment_id").references((): AnyPgColumn => appEnvironment.id, { onDelete: "cascade" }),
 		/** The app port this label names; null for a published port's label. */
 		repoId: text("repo_id").references(() => repo.id, { onDelete: "cascade" }),
 		appName: text("app_name"),
@@ -70,7 +73,8 @@ export const publicHost = pgTable(
 	(t) => [
 		index("public_host_org_idx").on(t.orgId),
 		uniqueIndex("public_host_app_uniq").on(t.containerId, t.repoId, t.appName, t.port),
-		uniqueIndex("public_host_workspace_app_uniq").on(t.workspaceId, t.repoId, t.appName, t.port).where(sql`${t.containerId} is null`),
+		uniqueIndex("public_host_workspace_app_uniq").on(t.workspaceId, t.repoId, t.appName, t.port).where(sql`${t.containerId} is null and ${t.environmentId} is null`),
+		uniqueIndex("public_host_environment_app_uniq").on(t.environmentId, t.repoId, t.appName, t.port).where(sql`${t.environmentId} is not null`),
 		uniqueIndex("public_host_published_port_uniq").on(t.publishedPortId),
 		check("public_host_owner", sql`(${t.publishedPortId} is null) = (${t.repoId} is not null and ${t.appName} is not null and ${t.port} is not null)`),
 	],

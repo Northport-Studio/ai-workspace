@@ -1,4 +1,5 @@
-import type { CommitListItem, DiffLine, PlanPhase, PlanStep, SpecDoneAction } from "@yard/shared/ui";
+import type { CommitPickerItem, DiffLine, NextStepAction } from "@yard/shared/ui";
+import type { PlanPhase, PlanStep } from "#lib/docs/demos/PlanSteps.svelte";
 
 const PLAN_TEXT = ["Read linked blocks and BulkActionBar.tsx", "Plan the selection model", "Selection state + shift-range", "Bulk bar with Undo", "Wire the asset grid", "Run tests and verify criteria"];
 const KINDS = ["read", "plan", "edit", "edit", "edit", "verify"];
@@ -15,20 +16,21 @@ export const planLong: PlanStep[] = [
 	{ id: "l2", text: "Selection state + shift-range", state: "pending", kind: "edit" },
 ];
 
-const CLOSE: SpecDoneAction = { id: "close", label: "Close project" };
-const TAKE: SpecDoneAction = { id: "take-files", label: "Take files into the workspace…" };
+const CLOSE: NextStepAction = { id: "close", label: "Close project" };
+const TAKE: NextStepAction = { id: "take-files", label: "Take files into the workspace…" };
 const PUSHED = "Push branch: everything committed is already on GitHub.";
-export const DONE_BARS: Record<string, { head: string; text: string; actions: SpecDoneAction[] }> = {
+export const DONE_BARS: Record<string, { head: string; text: string; actions: NextStepAction[] }> = {
 	"no-repo": { head: "Done", text: "No repository is attached, so there is nothing to push. What was made is in this project's files.", actions: [TAKE, { ...CLOSE, primary: true }] },
-	push: { head: "Done", text: "atlas has commits that are not on GitHub yet. Push them, then open pull requests.", actions: [{ id: "push", label: "Push branch", primary: true }, { id: "prs", label: "Open PRs", reason: "Open PRs: push first, a pull request is opened from the branch on GitHub." }, CLOSE] },
-	"push-open": { head: "9/10, 1 open", text: "atlas has commits that are not on GitHub yet. Push them, then open pull requests.", actions: [{ id: "push", label: "Push branch" }, { id: "prs", label: "Open PRs", primary: true }, CLOSE] },
-	"open-prs": { head: "Done", text: "The branches are on GitHub. Open pull requests to get them reviewed.", actions: [{ id: "push", label: "Push branch", reason: PUSHED }, { id: "prs", label: "Open PRs", primary: true }, CLOSE] },
-	review: { head: "PRs open", text: "atlas #823 is waiting for review. Merge when it is approved.", actions: [{ id: "push", label: "Push branch", reason: PUSHED }, { id: "merge-close", label: "Merge PRs and finish", primary: true, more: [{ id: "merge", label: "Merge PRs only" }] }, CLOSE] },
-	operation: { head: "A merge is half done", text: "atlas is in the middle of a merge with 2 files in conflict. Finish it with the agent or abort it; nothing else can be done in that worktree until then.", actions: [{ id: "finish", label: "Finish or abort…", primary: true }, { id: "merge", label: "Merge PRs", reason: "Merge PRs: the merge in atlas has to be finished or aborted first." }, CLOSE] },
-	uncommitted: { head: "Uncommitted changes", text: "atlas has 3 changed files. They are not part of what was pushed: commit them (or discard them) in the Git tab before pushing or merging.", actions: [{ id: "git", label: "Review and commit", primary: true }, { id: "merge", label: "Merge PRs", reason: "Merge PRs: commit or discard the changed files first." }, CLOSE] },
-	conflict: { head: "PR conflicts", text: "atlas #823 conflicts with main, so GitHub cannot merge it. Resolve the conflicts, push, then merge.", actions: [{ id: "resolve", label: "Resolve conflicts", primary: true }, { id: "merge", label: "Merge PRs", reason: "Merge PRs: atlas #823 conflicts with main." }, CLOSE] },
-	checking: { head: "PRs open", text: "GitHub is still working out whether atlas #823 can be merged.", actions: [{ id: "merge", label: "Checking merge status…", primary: true, pending: true, reason: "Merge PRs: waiting for GitHub. This checks again by itself." }, CLOSE] },
-	"criteria-open": { head: "Criteria open", text: "atlas #823 can be merged, but 1 criterion is still open in the spec. Continue working on it, or accept the project as it is, before merging.", actions: [{ id: "push", label: "Push branch", reason: PUSHED }, { id: "merge-close", label: "Merge PRs and finish", reason: "Merge PRs: 1 criterion is still open: continue working or accept it first." }, CLOSE] },
+	push: { head: "Done", text: "atlas has commits that are not on GitHub yet. Push them, then open pull requests.", actions: [{ id: "push", label: "Push branch", primary: true }, { id: "prs", label: "Open PRs", reason: "Open PRs: push first, a pull request is opened from the branch on GitHub." }] },
+	"push-open": { head: "9/10, 1 open", text: "atlas has commits that are not on GitHub yet. Push them, then open pull requests.", actions: [{ id: "push", label: "Push branch" }, { id: "prs", label: "Open PRs", primary: true }] },
+	"open-prs": { head: "Done", text: "The branches are on GitHub. Open pull requests to get them reviewed.", actions: [{ id: "push", label: "Push branch", reason: PUSHED }, { id: "prs", label: "Open PRs", primary: true }] },
+	review: { head: "PRs open", text: "atlas #823 is waiting for review. Merge when it is approved.", actions: [{ id: "push", label: "Push branch", reason: PUSHED }, { id: "merge-close", label: "Merge PRs and finish", primary: true, more: [{ id: "merge", label: "Merge PRs only" }] }] },
+	operation: { head: "A merge is half done", text: "atlas is in the middle of a merge with 2 files in conflict. Finish it with the agent or abort it; nothing else can be done in that worktree until then.", actions: [{ id: "finish", label: "Finish or abort…", primary: true }, { id: "merge", label: "Merge PRs", reason: "Merge PRs: the merge in atlas has to be finished or aborted first." }] },
+	uncommitted: { head: "Uncommitted changes", text: "atlas has 3 changed files. They are not part of what was pushed: commit them (or discard them) in the Git tab before pushing or merging.", actions: [{ id: "git", label: "Review and commit", primary: true }, { id: "merge", label: "Merge PRs", reason: "Merge PRs: commit or discard the changed files first." }] },
+	conflict: { head: "PR conflicts", text: "atlas #823 conflicts with main, so GitHub cannot merge it. Resolve the conflicts, push, then merge.", actions: [{ id: "resolve", label: "Resolve conflicts", primary: true }, { id: "merge", label: "Merge PRs", reason: "Merge PRs: atlas #823 conflicts with main." }] },
+	checking: { head: "PRs open", text: "GitHub is still working out whether atlas #823 can be merged.", actions: [{ id: "merge", label: "Checking merge status…", primary: true, pending: true, reason: "Merge PRs: waiting for GitHub. This checks again by itself." }] },
+	"criteria-open": { head: "Criteria open", text: "atlas #823 can be merged, but 1 criterion is still open in the spec. Continue working on it, or accept the project as it is, before merging.", actions: [{ id: "criteria", label: "Review criteria", primary: true }, { id: "push", label: "Push branch", reason: PUSHED }, { id: "merge-close", label: "Merge PRs and finish", reason: "Merge PRs: 1 criterion is still open: continue working or accept it first." }] },
+	"criteria-end": { head: "9 of 10 met, 1 open", text: "1 criterion is still open in the spec. Continue working on it, or accept the project as it is, before closing it. No repository is attached, so there is nothing to push. What was made is in this project's files.", actions: [{ id: "criteria", label: "Review criteria", primary: true }, TAKE] },
 	merged: { head: "Merged", text: "The branches are merged. Close the project to archive it; it can be reopened later.", actions: [{ id: "view-prs", label: "View merged PRs" }, { ...CLOSE, primary: true }] },
 };
 export const DONE_KINDS = Object.keys(DONE_BARS);
@@ -74,7 +76,7 @@ export const gitCommits = [
 	{ sha: "a41f9c2d", short: "a41f9c", message: "Selection state + shift-range" },
 	{ sha: "7be03d15", short: "7be03d", message: "Bulk bar with Undo" },
 ];
-export const commits: CommitListItem[] = [
+export const commits: CommitPickerItem[] = [
 	{ sha: "7be03d15", short: "7be03d", message: "Bulk bar with Undo", author: "Claude Opus", when: "4m ago" },
 	{ sha: "a41f9c2d", short: "a41f9c", message: "Selection state + shift-range, including the keyboard path for range select", author: "Claude Opus", when: "12m ago" },
 	{ sha: "19cc0e7a", short: "19cc0e", message: "Scaffold useAssetSelection", author: "Alex Kim", when: "2h ago" },

@@ -5,7 +5,7 @@ How an AI agent gets to work on a workspace, and what keeps that safe.
 ## The rule
 
 An agent is a command-line program (Claude Code, Codex, Cursor) that runs
-**inside a box on a runner**: the workspace's box for the workspace chat, a
+**inside a box on a runner**: the workspace's box for a chat beside a doc, sheet or goal, a
 project's box for that task. It never runs on the API and never on
 the runner host. The API builds a prompt, the runner starts the CLI in the
 box, and its output is streamed back.

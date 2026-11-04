@@ -5,7 +5,7 @@
  */
 import type { AppResolvedEnv } from "@yard/shared/contract";
 import type { AppEnvListDraft, AppEnvListVar } from "@yard/shared/ui";
-import { errorText } from "#lib/state/nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 
 export interface AppEnvSource {
 	load: () => Promise<AppResolvedEnv>;
@@ -26,7 +26,7 @@ export class AppEnvState {
 	constructor(
 		private readonly source: AppEnvSource,
 		/** The layer edits are saved to. */
-		readonly layer: "workspace" | "project",
+		readonly layer: "workspace" | "project" | "environment",
 		/** Other apps of the repository, for "Link to app". */
 		readonly siblings: string[],
 		/** After a change: the list of apps counts what is missing again. */

@@ -4,24 +4,25 @@
 	 * phone), "Change the question", a block's "Show as" and "Refresh" menus, and "Connect a database".
 	 */
 	import { untrack } from "svelte";
-	import { Menu, MenuItem, Modal, Popover, StatForm, STAT_SHOW_AS } from "@yard/shared/ui";
+	import { Menu, MenuItem, StatForm, STAT_SHOW_AS } from "@yard/shared/ui";
+	import StatFormHost from "./StatFormHost.svelte";
 	import MonitorDialogs from "#lib/monitors/MonitorDialogs.svelte";
 	import { monitorsOf } from "#lib/monitors/store.svelte.ts";
 	import { MonitorsViewState } from "#lib/monitors/view.svelte.ts";
-	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import type { CanvasState } from "./canvas.svelte.ts";
 	import { STAT_REFRESH } from "./stat-blocks.svelte.ts";
 
 	interface Props {
 		canvas: CanvasState;
+		phone: boolean;
 	}
 
-	let { canvas }: Props = $props();
+	let { canvas, phone }: Props = $props();
 
 	const stats = $derived(canvas.stats);
 	const form = $derived(stats.form);
 	/** The Add button the form hangs from; without it (a phone, the canvas menu, a stat that exists) it is a dialog. */
-	const anchor = $derived(form && !form.blockId && !form.at && !viewport.phone ? document.querySelector<HTMLElement>("[data-view='canvas'] [data-tool='add']") : null);
+	const anchor = $derived(form && !form.blockId && !form.at && !phone ? document.querySelector<HTMLElement>("[data-view='canvas'] [data-tool='add']") : null);
 
 	// "Connect a database": the dialog of the Monitors view, which seals the address.
 	const sources = $derived(new MonitorsViewState(monitorsOf(canvas.host.workspaceId), (text, tone) => canvas.host.toast(text, tone)));
@@ -50,7 +51,7 @@
 {#snippet fields()}
 	{#if form}
 		<StatForm
-			heading={form.blockId ? "Change the question" : "Add a stat"}
+			heading={anchor ? (form.blockId ? "Change the question" : "Add a stat") : null}
 			sources={stats.sources.map((source) => ({ id: source.id, name: source.name }))}
 			loading={!stats.sourcesLoaded}
 			sourceId={form.sourceId}
@@ -69,15 +70,7 @@
 {/snippet}
 
 {#if form && !stats.connecting}
-	{#if anchor}
-		<Popover {anchor} placement="bottom-start" width={366} padding={12} gap={10} label="Add a stat" onclose={close}>
-			<div class="p-1" data-add-stat>{@render fields()}</div>
-		</Popover>
-	{:else}
-		<Modal width={420} label={form.blockId ? "Change the question" : "Add a stat"} sheet onclose={() => stats.closeForm()} data-add-stat-dialog="">
-			<div class="p-5" data-add-stat>{@render fields()}</div>
-		</Modal>
-	{/if}
+	<StatFormHost {anchor} label={form.blockId ? "Change the question" : "Add a stat"} onclose={anchor ? close : () => stats.closeForm()}>{@render fields()}</StatFormHost>
 {/if}
 
 {#if stats.menu && menuBlock}

@@ -9,7 +9,7 @@
  * mode the edge reaches the runner's public address, and the origin refuses what did not come through the edge.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Container, PreviewPorts, PublishedPort } from "@yard/shared/contract";
@@ -140,6 +140,26 @@ describe("a published port with a free name on the edge", () => {
 		expect((await alex.request(`/v1/containers/${project.id}/previews/${port}/publish`, { method: "DELETE" })).status).toBe(204);
 		await until(async () => (await viaEdge(proposal.label)).status === 404, 10_000, "the edge's neutral 404");
 		expect((await portsOf(project)).ports.find((p) => p.port === port)!.published).toBeNull();
+
+		// From the box: `yard preview publish` takes the address the dialog proposes, for the team; unpublish takes it away.
+		const r = laptop.test.runner;
+		const spec = r.boxes.spec(r.account(project.workspaceId), project.slug);
+		const release = r.boxCli.hold(spec);
+		mkdirSync(join(spec.runDir, "cli"), { recursive: true });
+		// A terminal's session holds only while the terminal it names is open.
+		stack.api.deps.terminals.add({ id: "trm_test", workspaceId: project.workspaceId, container: project.slug, runnerId: "", title: "test", userId: alex.id, shared: false });
+		const session = stack.api.deps.boxSessions.issue({ userId: alex.id, workspaceId: project.workspaceId, container: project.slug, kind: "terminal", ref: "trm_test", ttlMs: 60_000 });
+		const ask = async (name: string, request: Record<string, unknown>) => {
+			writeFileSync(join(spec.runDir, "cli", `${name}.json`), JSON.stringify({ session, request }));
+			const result = join(spec.runDir, "cli", `${name}.result.json`);
+			await until(() => existsSync(result), 30_000, "the answer");
+			return JSON.parse(readFileSync(result, "utf8"));
+		};
+		expect(await ask("p1", { op: "previews.publish", port })).toMatchObject({ ok: true, data: { published: { host: `${proposal.label}.${EDGE}`, visibility: "team", until: "process" } } });
+		expect((await portsOf(project)).ports.find((p) => p.port === port)!.published).toMatchObject({ visibility: "team" });
+		expect(await ask("p2", { op: "previews.unpublish", port })).toMatchObject({ ok: true });
+		expect((await portsOf(project)).ports.find((p) => p.port === port)!.published).toBeNull();
+		release();
 	}, 120_000);
 
 	test("proxy mode: the edge reaches the runner's public address, and the origin refuses a request without the edge's signature", async () => {

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Composer, ContextChips } from "@yard/shared/ui";
+	import { Composer, ResourceChip } from "@yard/shared/ui";
 	import { BLOCKS, ContextChipsDemo } from "./context-chips.svelte.ts";
 	import DemoFrame from "./DemoFrame.svelte";
 
@@ -25,7 +25,14 @@
 			{/each}
 		</ul>
 		<div class="flex min-w-0 flex-col justify-end gap-[8px] rounded-panel bg-bg p-[10px]">
-			<ContextChips chips={demo.chips} emptyText="nothing selected · select blocks to give context" onremove={(id) => demo.toggle(id)} />
+			<div class="flex flex-wrap items-center gap-[5px]">
+					<span class="text-small text-fg-muted">Context:</span>
+					{#each demo.chips as chip (chip.id)}
+						<ResourceChip label={chip.label} removable removeLabel="Remove {chip.label} from context" onremove={() => demo.toggle(chip.id)} />
+					{:else}
+						<span class="text-small text-fg-muted">nothing selected · select blocks to give context</span>
+					{/each}
+				</div>
 			<Composer
 				value={demo.message}
 				placeholder="Ask the agent…"

@@ -89,7 +89,9 @@ export async function monitorBoxOp(deps: AppDeps, caller: Caller, request: Monit
 	 * else live at once, as when a person makes one by hand.
 	 */
 	const draftPlace = async (wanted: { draft?: boolean; sheet?: string | null }): Promise<(DraftPlace & { docId: string }) | undefined> => {
-		if (caller.container) {
+		// A project's own monitors, unless the "Draft monitors" dialog asked this turn for drafts on a tab.
+		const forTab = caller.kind === "turn" && !!caller.ref && deps.chats.draftsMonitors(caller.ref);
+		if (caller.container && !forTab) {
 			const project = await deps.containers.bySlug(caller.workspaceId, caller.container);
 			if (!project || project.closedAt) throw new RequestError(404, "project_not_found", `There is no open project ${caller.container} in this workspace.`);
 			return monitors.drafts.placeFor(caller.workspaceId, caller.userId, project, undefined);

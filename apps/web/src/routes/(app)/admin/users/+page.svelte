@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from "svelte";
-	import { Button, ChartLegend, ColumnChart, DeltaBadge, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, Segmented, SettingsHeading, SettingsListRow, Skeleton, StatTile, Status, Tag, TextField } from "@yard/shared/ui";
+	import { Button, ChartLegend, ColumnChart, DeltaBadge, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, Segmented, SettingsHeading, SettingRow, Skeleton, StatTile, Status, Tag, TextField } from "@yard/shared/ui";
 	import { admin, type AdminUser } from "#lib/admin/admin.svelte.ts";
 	import InsightCard from "#lib/admin/InsightCard.svelte";
 	import PeriodBar from "#lib/admin/PeriodBar.svelte";
@@ -196,8 +196,8 @@
 	<div class="flex flex-col gap-[6px]" data-admin-users>
 		{#each admin.users as u (u.id)}
 			<div data-admin-user={u.email}>
-				<SettingsListRow title={u.name} meta="{u.email}, {u.orgs} {u.orgs === 1 ? 'organization' : 'organizations'}, {u.sessions} signed-in {u.sessions === 1 ? 'device' : 'devices'}, joined {relativeTime(u.createdAt)}" busy={admin.busy?.endsWith(u.id) ?? false}>
-					{#snippet leading()}
+				<SettingRow variant="list" label={u.name} description="{u.email}, {u.orgs} {u.orgs === 1 ? 'organization' : 'organizations'}, {u.sessions} signed-in {u.sessions === 1 ? 'device' : 'devices'}, joined {relativeTime(u.createdAt)}" busy={admin.busy?.endsWith(u.id) ?? false}>
+					{#snippet lead()}
 						{#if u.isOwner}<Tag>Owner</Tag>{:else if u.isAdmin}<Tag>Admin</Tag>{/if}
 						{#if u.disabled}<Status label="Disabled" tone="danger" />{/if}
 						{#if !u.approved}<Status label="Waiting" tone="warn" />{/if}
@@ -220,7 +220,7 @@
 							<Button variant="ghost" size="sm" class={u.disabled ? "" : "text-danger-text"} disabled={admin.busy !== null} onclick={() => toggle(u, { disabled: !u.disabled }, u.disabled ? `${u.name} can sign in again` : `${u.name} is disabled`)}>{u.disabled ? "Enable" : "Disable"}</Button>
 						{/if}
 					{/snippet}
-				</SettingsListRow>
+				</SettingRow>
 			</div>
 		{/each}
 	</div>

@@ -1,0 +1,113 @@
+<script lang="ts" module>
+	import type { IconName } from "../icons.ts";
+
+	export interface BoardCardAction {
+		id: string;
+		label: string;
+		/** Said in words, without a border: the way out ("Not now", "Talk it through"). */
+		quiet?: boolean;
+	}
+
+	export interface BoardCardItem {
+		id: string;
+		/** What kind of card it is, in a word: "Decision", "New project", "Ready to merge". */
+		label: string;
+		icon: IconName;
+		title: string;
+		/** A line under the title. */
+		body?: string;
+		/** `code` in a mono face: "Into goal/big-assets". */
+		mono?: string;
+		/** A list under a rule, with its heading: the plan already written. */
+		list?: { heading: string; lines: string[] };
+		/** The latest screenshot. */
+		picture?: string;
+		/** It has a report.md to open. */
+		report?: boolean;
+		/** It opens beside the board. */
+		openable?: boolean;
+		/** It can be moved between columns. */
+		movable?: boolean;
+		tone?: "default" | "warn" | "danger";
+		actions: BoardCardAction[];
+	}
+</script>
+
+<script lang="ts">
+	/*
+	 * A card on a board: its kind, its title, a line, the latest screenshot, its report and what can be done to it. Stateless:
+	 * the column says what a drag means, and what happens goes out by `onaction` and `onopen`.
+	 */
+	import Button from "../Button.svelte";
+	import { cx } from "../cx.ts";
+	import Icon from "../Icon.svelte";
+	import ResourceChip from "../resource/ResourceChip.svelte";
+	import { BOARD_CARD_TYPE } from "./board-card-type.ts";
+
+	interface Props {
+		card: BoardCardItem;
+		/** The panel beside the board shows this card. */
+		selected?: boolean;
+		/** The action on its way. */
+		busy?: string | null;
+		/** Who may only read sees no buttons, and cannot drag. */
+		readOnly?: boolean;
+		onaction?: (action: string) => void;
+		onopen?: () => void;
+	}
+
+	let { card, selected = false, busy = null, readOnly = false, onaction, onopen }: Props = $props();
+	const movable = $derived(!!card.movable && !readOnly);
+</script>
+
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<article
+	class={cx(
+		"group flex min-w-0 flex-none flex-col gap-1.5 rounded-panel border bg-surface p-3 text-small text-fg",
+		selected ? "border-focus" : card.tone === "danger" ? "border-danger" : card.tone === "warn" ? "border-warn" : "border-line",
+		movable && "cursor-grab active:cursor-grabbing",
+	)}
+	draggable={movable}
+	aria-label={card.title}
+	data-board-card={card.id}
+	data-board-card-kind={card.label}
+	ondragstart={(event) => {
+		if (!movable || !event.dataTransfer) return;
+		event.dataTransfer.effectAllowed = "move";
+		event.dataTransfer.setData(BOARD_CARD_TYPE, card.id);
+	}}
+>
+	<div class="flex min-w-0 items-center gap-1.5 text-fg-muted">
+		<Icon name={card.icon} size={14} class="flex-none" />
+		<span class="min-w-0 flex-1 truncate">{card.label}</span>
+		{#if movable}<Icon name="grip" size={14} class="flex-none" />{/if}
+	</div>
+	{#if card.openable && onopen}
+		<button type="button" class="m-0 min-w-0 border-none bg-transparent p-0 text-left text-small font-semibold text-fg [overflow-wrap:anywhere] hover:underline max-sm:min-h-11" data-board-card-open onclick={onopen}>{card.title}</button>
+	{:else}
+		<span class="min-w-0 font-semibold [overflow-wrap:anywhere]">{card.title}</span>
+	{/if}
+	{#if card.body}<p class="m-0 min-w-0 text-fg-muted [overflow-wrap:anywhere]">{card.body}</p>{/if}
+	{#if card.mono}<p class="m-0 min-w-0 truncate font-mono text-fg-muted">{card.mono}</p>{/if}
+	{#if card.list}
+		<div class="flex min-w-0 flex-col gap-1 border-t border-line pt-2">
+			<span class="font-medium">{card.list.heading}</span>
+			{#each card.list.lines as line (line)}<span class="min-w-0 text-fg-muted [overflow-wrap:anywhere]">{line}</span>{/each}
+		</div>
+	{/if}
+	{#if card.picture}
+		<img src={card.picture} alt="Latest screenshot of {card.title}" loading="lazy" class="aspect-[16/8] w-full rounded-control border border-line bg-bg-subtle object-cover object-top" data-board-card-picture />
+	{/if}
+	{#if card.report}
+		<ResourceChip class="self-start" ref={{ kind: "file", id: "report.md", label: "report.md" }} onopen={onopen ? () => onopen() : undefined} />
+	{/if}
+	{#if card.actions.length && !readOnly}
+		<div class="mt-1 flex min-w-0 flex-wrap items-center gap-1.5">
+			{#each card.actions as action (action.id)}
+				<span data-board-action={action.id}>
+					<Button variant={action.quiet ? "ghost" : "secondary"} size="sm" loading={busy === action.id} disabled={!!busy} onclick={() => onaction?.(action.id)}>{action.label}</Button>
+				</span>
+			{/each}
+		</div>
+	{/if}
+</article>

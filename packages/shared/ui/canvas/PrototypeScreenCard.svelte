@@ -6,6 +6,8 @@
 		src: string;
 		/** Compared with the round before: "Reworked", "Carried over", "New"; none on a first round. */
 		badge?: "Reworked" | "Carried over" | "New" | null;
+		/** The capture of the page as it is today: the reference the other screens are compared with. */
+		capture?: boolean;
 		/** The round is being made and this screen is reworked from this many comments: a placeholder, not its picture. */
 		reworking?: number | null;
 		/** Open comments on it (not replies). */
@@ -63,6 +65,7 @@
 	{:else}
 		<button type="button" class="relative block w-full cursor-pointer border-none bg-transparent p-0" aria-label={`Open ${card.name}`} data-screen-open={card.id} onclick={onopen}>
 			<img src={card.src} alt="" loading="lazy" class={["block w-full rounded-control border border-line object-cover object-left-top", phone ? "aspect-[4/3]" : "aspect-[16/10]", !card.kept && "opacity-50 grayscale"]} />
+			{#if card.capture}<span class="absolute bottom-1.5 left-1.5 inline-flex h-6 items-center rounded-control bg-surface px-1.5 text-small font-medium text-fg" data-screen-capture>As it is today</span>{/if}
 			{#if card.badge}
 				<span class={["absolute left-1.5 top-1.5 inline-flex h-6 items-center rounded-control px-1.5 text-small font-medium", card.badge === "Carried over" ? "bg-surface text-fg" : "bg-info-bg text-info-text"]} data-screen-badge>{card.badge}</span>
 			{/if}

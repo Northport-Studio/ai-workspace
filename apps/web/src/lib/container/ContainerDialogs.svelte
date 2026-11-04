@@ -1,16 +1,14 @@
 <script lang="ts">
 	/*
-	 * The dialogs any view of a workspace can ask for: Create spec, taking a project's files into the workspace,
+	 * The dialogs any view of a workspace can ask for: taking a project's files into the workspace,
 	 * and the confirms before a project is closed (archived, reopenable) or deleted for good.
 	 */
 	import { goto } from "$app/navigation";
 	import { Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, Modal, PlanBar } from "@yard/shared/ui";
-	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { closeBody } from "./close-dialog.ts";
 	import { deleteSummary } from "./delete-dialog.ts";
-	import CreateSpecDialog from "./CreateSpecDialog.svelte";
 	import TakeFilesDialog from "./TakeFilesDialog.svelte";
 
 	interface Props {
@@ -36,29 +34,6 @@
 	const doomedSummary = $derived(doomed ? deleteSummary(containers?.byId(doomed.id) ?? containers?.closed.find((item) => item.id === doomed.id) ?? null) : null);
 
 	const workspaceHref = () => `/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}`;
-
-	function created(container: ContainerDto) {
-		// Proposed on a chat's spec card: that card (and only that one) says it was created.
-		const source = session.specRequest?.fromChat;
-		if (source) session.specCreated(source, container);
-		const fromBlock = !!session.specRequest?.specBlock;
-		session.specRequest = null;
-		if (fromBlock && container.flow === "direct") {
-			// "Start work" on a spec block: the board stays open, and the block shows the project's status and opens it.
-			session.toast(`Project "${container.title}" made: its agent starts working from the spec.`, "default", { label: "Open project", run: () => session.openContainer(container.id, container.slug) });
-			return;
-		}
-		if (fromBlock) {
-			// "Write spec" on a spec block: the spec opens on its own page, where the agent completes it and it is reviewed.
-			session.toast(`Project "${container.title}" made: its agent completes the spec, then waits for you.`);
-			session.openContainer(container.id, container.slug);
-			return;
-		}
-		const next = container.unstarted ? "the agent starts with your first message or spec.md edit" : container.flow === "direct" ? "the agent starts working once it is set up" : "the agent is writing spec.md";
-		session.toast(`Project "${container.title}" created: ${next}`);
-		// Every new project opens on its default view, Spec.
-		session.openContainer(container.id, container.slug);
-	}
 
 	function cancel() {
 		refusal = null;
@@ -108,10 +83,6 @@
 		}
 	}
 </script>
-
-{#if session.specRequest && containers}
-	<CreateSpecDialog {session} blocks={session.specRequest.blocks} fromChat={session.specRequest.fromChat} from={session.specRequest.from} sheetId={session.specRequest.sheetId ?? null} linked={session.specRequest.linked} flow={session.specRequest.flow} initialInstructions={session.specRequest.instructions} initialRepos={session.specRequest.repos} initialAttachments={session.specRequest.attachments} unresolved={session.specRequest.unresolved} source={session.specRequest.source} specBlock={session.specRequest.specBlock} idle={session.specRequest.idle} oncreated={created} onclose={() => (session.specRequest = null)} />
-{/if}
 
 {#if session.takeFilesRequest && containers}
 	{#key session.takeFilesRequest.id}

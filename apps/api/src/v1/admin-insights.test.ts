@@ -62,9 +62,14 @@ test("overview, usage, compare, organizations and people count this period again
 		at: new Date(now - daysAgo * DAY),
 		...extra,
 	});
+	// Today's turn, inside today's bucket even in the first minutes after UTC midnight.
+	const today = (orgId: string, userId: string) => ({
+		...turn(orgId, userId, 0),
+		at: new Date(Math.max(now - 60_000, new Date(now).setUTCHours(0, 0, 0, 0))),
+	});
 	await t.deps.db.insert(agentUsage).values([
 		// This week: Northport three turns (one failed, one on sonnet), Kelp one on codex without a cost.
-		turn(north, alex.id, 0.01),
+		today(north, alex.id),
 		turn(north, alex.id, 1, { ok: "error" }),
 		turn(north, sam.id, 2, { model: "sonnet", costUsd: 0.5 }),
 		turn(kelp, sam.id, 3, { provider: "codex", model: "gpt-6", costUsd: null }),

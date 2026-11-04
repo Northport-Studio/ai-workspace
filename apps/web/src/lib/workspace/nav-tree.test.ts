@@ -1,9 +1,10 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import "#lib/testing/runes.ts";
-import type { NavTree as NavTreeType } from "./nav-tree.svelte.ts";
+import type { NavTree as NavTreeType, paneStateOf as paneStateOfType } from "./nav-tree.svelte.ts";
 
 let NavTree: typeof NavTreeType;
+let paneStateOf: typeof paneStateOfType;
 const store = new Map<string, string>();
 beforeAll(async () => {
 	(globalThis as { localStorage?: unknown }).localStorage = {
@@ -11,7 +12,7 @@ beforeAll(async () => {
 		setItem: (key: string, value: string) => void store.set(key, value),
 		removeItem: (key: string) => void store.delete(key),
 	};
-	({ NavTree } = await import("./nav-tree.svelte.ts"));
+	({ NavTree, paneStateOf } = await import("./nav-tree.svelte.ts"));
 });
 beforeEach(() => store.clear());
 
@@ -22,41 +23,31 @@ describe("NavTree hidden rows", () => {
 
 	test("toggles a row, and showAll resets", () => {
 		const tree = new NavTree("ws1");
-		tree.setHidden("live", true);
-		expect(tree.isHidden("live")).toBe(true);
-		tree.setHidden("live", false);
-		expect(tree.isHidden("live")).toBe(false);
-		tree.setHidden("chats", true);
+		tree.setHidden("repos", true);
+		expect(tree.isHidden("repos")).toBe(true);
+		tree.setHidden("repos", false);
+		expect(tree.isHidden("repos")).toBe(false);
+		tree.setHidden("research", true);
 		tree.setHidden("docs", true);
 		tree.showAll();
 		expect(tree.hidden.size).toBe(0);
 	});
 
 	test("survives a reload, per workspace", () => {
-		new NavTree("ws1").setHidden("feedback", true);
-		expect(new NavTree("ws1").isHidden("feedback")).toBe(true);
-		expect(new NavTree("ws2").isHidden("feedback")).toBe(false);
+		new NavTree("ws1").setHidden("research", true);
+		expect(new NavTree("ws1").isHidden("research")).toBe(true);
+		expect(new NavTree("ws2").isHidden("research")).toBe(false);
 	});
 
 	test("unknown ids are dropped", () => {
-		store.set("yard:nav-hidden:ws1", JSON.stringify(["live", "home", "repos", 3]));
-		expect([...new NavTree("ws1").hidden]).toEqual(["live"]);
+		store.set("yard:sidebar-hidden:ws1", JSON.stringify(["repos", "home", "live", 3]));
+		expect([...new NavTree("ws1").hidden]).toEqual(["repos"]);
 	});
 
-	test("an older sidebar's Monitors, Insights and Apps all hidden is Live hidden", () => {
-		store.set("yard:nav-hidden:ws1", JSON.stringify(["monitors", "insights", "apps", "docs"]));
-		expect([...new NavTree("ws1").hidden].sort()).toEqual(["docs", "live"]);
-		store.set("yard:nav-hidden:ws2", JSON.stringify(["monitors", "apps"]));
-		expect(new NavTree("ws2").isHidden("live")).toBe(false);
-	});
-
-	test("Work's drafts start folded", () => {
-		expect(new NavTree("ws1").folded("drafts")).toBe(true);
-	});
 
 	test("a hidden section is not revealed", () => {
 		const tree = new NavTree("ws1");
-		tree.fold("docs");
+		tree.fold("docs", true);
 		tree.setHidden("docs", true);
 		tree.reveal("docs", "d1");
 		expect(tree.folded("docs")).toBe(true);
@@ -66,7 +57,7 @@ describe("NavTree hidden rows", () => {
 describe("NavTree", () => {
 	test("a folded section opens while its page is on screen and folds again after", () => {
 		const tree = new NavTree("ws1");
-		tree.fold("docs");
+		tree.fold("docs", true);
 		tree.peek("docs");
 		expect(tree.folded("docs")).toBe(false);
 		tree.peek("prototypes");
@@ -86,35 +77,53 @@ describe("NavTree", () => {
 		expect(tree.folded("docs")).toBe(false);
 	});
 
-	test("starts with every kind section unfolded", () => {
+	test("starts with Recent unfolded and every kind folder folded", () => {
 		const tree = new NavTree("ws1");
-		for (const kind of ["docs", "prototypes", "research"] as const) expect(tree.folded(kind)).toBe(false);
+		expect(tree.folded("recent")).toBe(false);
+		for (const kind of ["docs", "prototypes", "canvases", "repos", "research"] as const) expect(tree.folded(kind)).toBe(true);
+	});
+
+	test("the kind an older Resources chip showed starts unfolded", () => {
+		store.set("yard:sidebar-panes:ws1", JSON.stringify({ folded: [], sizes: {}, chip: "repos", quietOpen: false }));
+		const tree = new NavTree("ws1");
+		expect(tree.folded("repos")).toBe(false);
+		expect(tree.folded("docs")).toBe(true);
 	});
 
 	test("the fold state survives a reload, per workspace", () => {
 		const tree = new NavTree("ws1");
-		tree.fold("prototypes");
+		tree.fold("docs", false);
 		const again = new NavTree("ws1");
-		expect(again.folded("prototypes")).toBe(true);
 		expect(again.folded("docs")).toBe(false);
-		expect(new NavTree("ws2").folded("prototypes")).toBe(false);
+		expect(again.folded("prototypes")).toBe(true);
+		expect(new NavTree("ws2").folded("docs")).toBe(true);
 	});
 
-	test("the Pinned section can be hidden and folded", () => {
+	test("the panes keep their folds, sizes and quiet line, per workspace", () => {
 		const tree = new NavTree("ws1");
-		tree.setHidden("pinned", true);
-		tree.fold("pinned");
+		expect(tree.panes).toEqual({ folded: [], sizes: {}, quietOpen: false });
+		tree.foldPane("resources");
+		tree.sizePanes({ projects: 0.7, resources: 0.3 });
+		tree.toggleQuiet();
 		const again = new NavTree("ws1");
-		expect(again.isHidden("pinned")).toBe(true);
-		expect(again.folded("pinned")).toBe(true);
-		again.showAll();
-		expect(again.isHidden("pinned")).toBe(false);
+		expect(again.paneFolded("resources")).toBe(true);
+		expect(again.panes.sizes).toEqual({ projects: 0.7, resources: 0.3 });
+		expect(again.panes.quietOpen).toBe(true);
+		again.foldPane("resources");
+		again.sizePanes(null);
+		expect(new NavTree("ws1").paneFolded("resources")).toBe(false);
+		expect(new NavTree("ws1").panes.sizes).toEqual({});
+	});
+
+	test("stored pane state that makes no sense is dropped", () => {
+		expect(paneStateOf({ folded: ["projects", "nope"], sizes: { projects: 4, resources: 0.4 }, chip: "uploads", quietOpen: "yes" })).toEqual({ folded: ["projects"], sizes: { resources: 0.4 }, quietOpen: false });
 	});
 
 	test("an older tree's board folds are ignored", () => {
-		store.set("yard:nav-tree:ws1", JSON.stringify({ folded: { boards: true }, boards: ["b1"], groups: ["b1:docs"] }));
+		store.set("yard:sidebar-folders:ws1", JSON.stringify({ folded: { boards: true }, boards: ["b1"], groups: ["b1:docs"] }));
 		const tree = new NavTree("ws1");
-		expect(tree.folded("docs")).toBe(false);
+		expect(tree.folded("docs")).toBe(true);
+		expect(tree.folded("recent")).toBe(false);
 	});
 
 	test("going to an item unfolds its section, once", () => {
@@ -130,19 +139,20 @@ describe("NavTree", () => {
 	});
 
 	test("Work is a place now: an older fold, hide or order of its section is ignored", () => {
-		store.set("yard:nav-tree:ws1", JSON.stringify({ kinds: ["projects", "docs"] }));
-		store.set("yard:nav-hidden:ws1", JSON.stringify(["projects", "feedback"]));
-		store.set("yard:nav-order:ws1", JSON.stringify(["projects", "docs"]));
+		store.set("yard:sidebar-folders:ws1", JSON.stringify({ kinds: ["projects", "docs"] }));
+		store.set("yard:sidebar-hidden:ws1", JSON.stringify(["projects", "research"]));
+		store.set("yard:sidebar-order:ws1", JSON.stringify(["projects", "docs"]));
 		const tree = new NavTree("ws1");
 		expect(tree.folded("projects")).toBe(false);
 		expect(tree.folded("docs")).toBe(true);
-		expect([...tree.hidden]).toEqual(["feedback"]);
+		expect([...tree.hidden]).toEqual(["research"]);
 		expect(tree.order).toEqual(["docs"]);
 	});
 
 	test("a broken stored value is ignored", () => {
-		store.set("yard:nav-tree:ws1", "{not json");
+		store.set("yard:sidebar-folders:ws1", "{not json");
 		const tree = new NavTree("ws1");
-		expect(tree.folded("docs")).toBe(false);
+		expect(tree.folded("recent")).toBe(false);
+		expect(tree.folded("docs")).toBe(true);
 	});
 });

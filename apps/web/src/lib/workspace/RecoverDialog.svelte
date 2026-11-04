@@ -1,7 +1,8 @@
 <script lang="ts">
 	/* "Recover" on an archived workspace when more than one runner could take it (or none can): which one sets it up again. */
-	import { Button, DialogBody, DialogFooter, DialogHeader, Modal, OptionRow, Spinner, Status } from "@yard/shared/ui";
-	import { type Runner, runnerSpec } from "#lib/state/runners.svelte.ts";
+	import { Button, DialogBody, DialogFooter, DialogHeader, Modal, SettingRow, Spinner, Status } from "@yard/shared/ui";
+	import { runnerSpec } from "#lib/format/runners.ts";
+	import type { Runner } from "#lib/state/runners.svelte.ts";
 
 	interface Props {
 		workspaceName: string;
@@ -43,9 +44,9 @@
 				<span class="text-small font-medium text-fg-muted">Which runner?</span>
 				<div role="radiogroup" aria-label="Runner" class="flex flex-col gap-[6px]">
 					{#each online as option (option.id)}
-						<OptionRow title={option.name} description={runnerSpec(option) + (option.id === previousRunnerId ? ", where it was" : "")} selected={option.id === runnerId} onselect={() => (picked = option.id)}>
+						<SettingRow variant="radio" label={option.name} description={runnerSpec(option) + (option.id === previousRunnerId ? ", where it was" : "")} selected={option.id === runnerId} onselect={() => (picked = option.id)}>
 							{#snippet lead()}<Status variant="icon" tone="ok" label="Online" />{/snippet}
-						</OptionRow>
+						</SettingRow>
 					{/each}
 				</div>
 			{/if}

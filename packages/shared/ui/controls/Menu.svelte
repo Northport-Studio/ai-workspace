@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount, type Snippet } from "svelte";
+	import { onMount, untrack, type Snippet } from "svelte";
 	import { portal, type Placement } from "../anchor.ts";
 	import type { MenuPoint } from "./context-menu.ts";
 	import { floating } from "./floating.ts";
@@ -15,12 +15,16 @@
 		label?: string;
 		/** Escape, a press outside, Tab, or an item being chosen. */
 		onclose: () => void;
+		/** Set on the panel, for tests and callers that look it up: `{ "data-selection-menu": "3" }`. */
+		data?: Record<string, string>;
 		children: Snippet;
 	}
 
-	let { anchor, point, placement = "bottom-start", width, label = "Menu", onclose, children }: Props = $props();
+	let { anchor, point, placement = "bottom-start", width, label = "Menu", onclose, data = {}, children }: Props = $props();
 
 	let panel = $state<HTMLDivElement>();
+	/** Where focus goes back to: taken on opening, since an item's own `onselect` may already have cleared what `anchor` reads. */
+	const origin = untrack(() => anchor);
 
 	const items = () => (panel ? [...panel.querySelectorAll<HTMLElement>('[role^="menuitem"]:not([disabled])')] : []);
 
@@ -30,7 +34,7 @@
 
 	/** Closes and hands focus back to the anchor. */
 	function dismiss() {
-		anchor?.focus();
+		origin?.focus();
 		onclose();
 	}
 
@@ -78,6 +82,7 @@
 	onclick={click}
 	class="z-[60] flex flex-col rounded-panel border border-line bg-surface p-1 text-fg shadow-overlay outline-none"
 	style={width ? `width:${width}px` : undefined}
+	{...data}
 >
 	{@render children()}
 </div>

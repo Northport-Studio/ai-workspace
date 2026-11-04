@@ -1,4 +1,5 @@
 import { posix } from "node:path";
+import { askpassPath } from "./tooling-env.ts";
 import type { GitAuthor } from "@yard/shared/protocol";
 import type { BoxDriver, BoxSpec, ExecHandle, RunResult } from "../box/driver.ts";
 import { runInBox } from "../box/driver.ts";
@@ -10,7 +11,7 @@ export interface GitOptions {
 	 * Per-call credentials for the remote. Passed in the environment of this one command only, and handed out by
 	 * `askpass.sh` only to `host` (the GitHub host the API named): a remote the box rewrote to another host gets none.
 	 */
-	auth?: { token: string; username?: string; host?: string };
+	auth?: { token: string; username?: string; host?: string; url?: string };
 	author?: GitAuthor;
 	stdin?: string;
 	timeoutMs?: number;
@@ -46,12 +47,33 @@ export function workflowRefusal(output: string): string | null {
  */
 const REDIRECT_KEYS = /^(url\..*\.(insteadof|pushinsteadof)|http\.(.*\.)?(proxy|proxysslcainfo|sslverify|sslcainfo|sslcapath|sslcert|sslkey|sslbackend|extraheader|curloptresolve|followredirects|emptyauth)|remote\..*\.(vcs|uploadpack|receivepack|proxy|pushurl)|core\.(gitproxy|sshcommand|askpass))$/;
 
-/** The offending keys in `git config --get-regexp .` output (fixture: `__fixtures__/config-redirect.txt`). */
+/**
+ * The offending keys in `git config -z --name-only --get-regexp .` output (fixture: `__fixtures__/config-redirect.txt`).
+ * The same test `yard-git-auth.py` makes in the box, which gets `REDIRECT_KEYS` from the runner (`YARD_GIT_REDIRECT_KEYS`).
+ */
 export function redirectingConfig(stdout: string): string[] {
 	return stdout
-		.split("\n")
-		.map((line) => line.split(" ")[0]!.toLowerCase())
+		.split("\0")
+		.map((name) => name.toLowerCase())
 		.filter((key) => key && REDIRECT_KEYS.test(key));
+}
+
+/** How `yard-git-auth.py` says it refused (exit 97, `yard-git-auth: …` on stderr). */
+const AUTH_REFUSED = 97;
+const AUTH_REFUSAL = /^yard-git-auth: (refused|unreadable): (.*)$/m;
+
+/** A refusal of `yard-git-auth.py` as the error it is, or null for any other outcome. */
+export function authRefusal(result: Pick<RunResult, "code" | "stderr">): RpcError | null {
+	if (result.code !== AUTH_REFUSED) return null;
+	const match = AUTH_REFUSAL.exec(result.stderr);
+	if (!match) return null;
+	const [, kind, detail] = match;
+	return new RpcError(
+		"git_config_redirect",
+		kind === "refused"
+			? `This repository's git config sets ${detail}, which could send GitHub credentials elsewhere. Remove it (git config --unset) and try again.`
+			: `This repository's git config could not be checked (${detail}), so no GitHub credentials were sent. Fix the config and try again.`,
+	);
 }
 
 export class GitError extends RpcError {
@@ -90,7 +112,7 @@ export class Git {
 		};
 		if (options.auth) {
 			redact(options.auth.token);
-			env.GIT_ASKPASS = posix.join(this.driver.toolsDir, "askpass.sh");
+			env.GIT_ASKPASS = askpassPath(this.driver);
 			env.YARD_GIT_TOKEN = options.auth.token;
 			env.YARD_GIT_HOST = options.auth.host ?? "";
 			// The box user's `~/.gitconfig` is box-writable too: an authenticated call reads only the repository's
@@ -104,7 +126,7 @@ export class Git {
 			env.GIT_COMMITTER_NAME = options.author.name;
 			env.GIT_COMMITTER_EMAIL = options.author.email;
 		}
-		const argv = [
+		const git = [
 			"git",
 			// No stored credentials, no external protocol helpers, and the box user owns nothing by passwd entry.
 			"-c",
@@ -115,29 +137,27 @@ export class Git {
 			"safe.directory=*",
 			"-c",
 			"core.quotepath=false",
+			// Windows: worktrees under a workspace home go past 260 characters quickly.
+			...(process.platform === "win32" ? ["-c", "core.longpaths=true"] : []),
 			// With a token in the environment, nothing from the repository may run: no hooks, no fsmonitor daemon,
 			// and only the transports Yard uses.
-			...(options.auth ? ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "protocol.allow=never", "-c", "protocol.https.allow=always", "-c", "protocol.file.allow=always"] : []),
+			// No redirect may take the request (and the token) to another host than the one asked.
+			...(options.auth ? ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "protocol.allow=never", "-c", "protocol.https.allow=always", "-c", "protocol.file.allow=always", "-c", "http.followRedirects=false"] : []),
 			...args,
 		];
-		return { argv, env };
-	}
-
-	/** Refuses an authenticated call in a repository whose config could redirect it (`REDIRECT_KEYS`). */
-	private async assertNoRedirect(spec: BoxSpec, cwd: string): Promise<void> {
-		const { argv, env } = this.command(["config", "--get-regexp", "."], {});
-		env.GIT_CONFIG_GLOBAL = "/dev/null";
-		const res = await runInBox(this.driver, spec, argv, { cwd, env, timeoutMs: 30_000 });
-		// Not a repository (a clone's parent directory): nothing to read.
-		if (res.code !== 0) return;
-		const keys = redirectingConfig(res.stdout);
-		if (keys.length) throw new RpcError("git_config_redirect", `This repository's git config sets ${[...new Set(keys)].join(", ")}, which could send GitHub credentials elsewhere. Remove it (git config --unset) and try again.`);
+		if (!options.auth) return { argv: git, env };
+		// With a token the repository's config is checked and git started in one process, in the box
+		// (`yard-git-auth.py`): no second exec the box could change the config between, and nothing left unread.
+		env.YARD_GIT_REDIRECT_KEYS = REDIRECT_KEYS.source;
+		return { argv: ["python3", posix.join(this.driver.toolsDir, "yard-git-auth.py"), ...git], env };
 	}
 
 	async run(spec: BoxSpec, cwd: string, args: string[], options: GitOptions = {}): Promise<RunResult> {
-		if (options.auth) await this.assertNoRedirect(spec, cwd);
 		const { argv, env } = this.command(args, options);
-		const result = await runInBox(this.driver, spec, argv, { cwd, env, stdin: options.stdin, timeoutMs: options.timeoutMs ?? 120_000, maxBytes: options.maxBytes });
+		// With a token, git runs as a job of its own (`isolated`): nothing in the box can read the token from `/proc`.
+		const result = await runInBox(this.driver, spec, argv, { cwd, env, stdin: options.stdin, timeoutMs: options.timeoutMs ?? 120_000, maxBytes: options.maxBytes, isolated: !!options.auth });
+		const refused = options.auth ? authRefusal(result) : null;
+		if (refused) throw refused;
 		if (result.code !== 0 && !options.allowFail) throw new GitError(args, result);
 		return result;
 	}
@@ -145,6 +165,6 @@ export class Git {
 	/** Like `run`, with the output as a stream (a binary archive), for the caller to read and wait on. */
 	stream(spec: BoxSpec, cwd: string, args: string[], options: Omit<GitOptions, "stdin" | "maxBytes" | "allowFail"> = {}): ExecHandle {
 		const { argv, env } = this.command(args, options);
-		return this.driver.exec(spec, argv, { cwd, env });
+		return this.driver.exec(spec, argv, { cwd, env, isolated: !!options.auth });
 	}
 }

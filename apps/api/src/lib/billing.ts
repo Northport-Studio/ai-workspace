@@ -18,13 +18,14 @@
  * self-hosted instance that wants no limits) nothing is limited. Monitors keep running whatever billing says.
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { type OrgRole, type PlanInterval, isFree, money, planLabel, priceCents, RequestError, takesSeat } from "@yard/shared";
+import { type OrgRole, type PlanInterval, isFree, money, planLabel, priceCents, RequestError, takesSeat, orgSettingsHref } from "@yard/shared";
 import type { Billing as BillingDto, License as LicenseDto, MyLicense } from "@yard/shared/contract";
 import { and, asc, count, eq, gt, inArray, isNotNull, isNull, lte, ne, or } from "drizzle-orm";
 import type { Context } from "hono";
 import type { AppEnv } from "../app.ts";
 import type { Db } from "../db/client.ts";
 import { license, org, orgInvite, orgMember, user } from "../db/schema/index.ts";
+import { accessChanged } from "./access-changed.ts";
 import type { AppDeps } from "../deps.ts";
 import { type LicenseRow, editsFree, holds, noLicenseRefusal, seatLimited } from "./licenses.ts";
 import { type Catalog, type CatalogPlan, type VersionRow, choosable, defaultTerms, invalidatePlans, limitsOf, planDto, plansOf, stripePrice, termsDto, versionForPrice, versionOf } from "./plans.ts";
@@ -218,7 +219,7 @@ export class Billing {
 	}
 
 	#orgReturn(row: Pick<OrgRow, "slug">, query = ""): string {
-		return this.#web(`/${row.slug}/settings/billing${query}`);
+		return this.#web(`${orgSettingsHref(row.slug, "billing")}${query}`);
 	}
 
 	/** The Stripe price for a version and interval, or `409 payments_not_configured` saying what is missing. */
@@ -303,6 +304,8 @@ export class Billing {
 		if (!row.stripeSubscriptionId) {
 			if (resume) throw new RequestError(409, "license_expires", "This license was carried over from an earlier plan and ends on its own; buy a license to keep editing.");
 			await this.deps.db.update(license).set({ status: "ended", updatedAt: new Date() }).where(eq(license.id, row.id));
+			// Edits stop where nothing else licenses them: open shells are checked again.
+			if (row.userId) accessChanged(this.deps.broker, { userId: row.userId });
 			return;
 		}
 		const sub = await this.#stripe<StripeSubscription>("POST", `/v1/subscriptions/${row.stripeSubscriptionId}`, { cancel_at_period_end: !resume });
@@ -338,6 +341,7 @@ export class Billing {
 		};
 		if (existing) {
 			await db.update(license).set(values).where(eq(license.id, existing.id));
+			if (status === "ended" && existing.status !== "ended" && existing.userId) accessChanged(this.deps.broker, { userId: existing.userId });
 			return;
 		}
 		const meta = sub.metadata ?? {};
@@ -790,7 +794,7 @@ export class Billing {
 			.filter((m) => takesSeat(m.role))
 			.map((m) => {
 				const via = viaOf(m.userId);
-				return { userId: m.userId, name: m.name, role: m.role, licensed: !on || m.role === "owner" || via !== null, via };
+				return { userId: m.userId, name: m.name, role: m.role, licensed: !on || m.role === "owner" || via !== null, via, free: via === "own" && (byUser.get(m.userId) ?? []).some((l) => !l.paidByOrgId && l.free) };
 			});
 		const [invites] = await db
 			.select({ n: count() })

@@ -5,39 +5,50 @@ description: Talk to the workspace agent and project agents, each chat in the ro
 section: How-to
 group: Run a project
 order: 8
-updated: 2026-10-28
+updated: 2026-11-04
 covers:
   - apps/web/src/lib/chat/**
-  - apps/web/src/lib/workspace/ChatSidebar.svelte
-  - apps/web/src/lib/workspace/ChatWindow.svelte
-  - apps/web/src/lib/workspace/CanvasDock.svelte
+  - apps/web/src/lib/chat/ChatPanel.svelte
+  - apps/web/src/lib/workspace/PageChat.svelte
   - apps/web/src/lib/workspace/PageWithChat.svelte
   - apps/web/src/lib/workspace/chat-pin.ts
-  - apps/web/src/lib/library/DocChats.svelte
-  - apps/web/src/routes/(app)/*/w/*/chats/**
-  - packages/shared/ui/app/ChatScopeBand.svelte
-  - packages/shared/ui/app/ChatRoomSwitch.svelte
+  - apps/web/src/lib/library/DocChatsHead.svelte
+  - packages/shared/ui/app/ChatHead.svelte
   - packages/shared/ui/app/Composer.svelte
   - packages/shared/ui/app/composer/ComposerAttachMenu.svelte
   - packages/shared/ui/app/composer/ComposerChips.svelte
-  - packages/shared/ui/app/ContextChips.svelte
-  - packages/shared/ui/app/ChatTabs.svelte
+  - packages/shared/ui/resource/ResourceChip.svelte
+  - packages/shared/ui/app/MentionChip.svelte
+  - packages/shared/ui/app/MentionPeek.svelte
+  - packages/shared/ui/app/MessageMentions.svelte
+  - packages/shared/src/chat/mentions.ts
+  - apps/web/src/lib/chat/ChatTabStrip.svelte
   - packages/shared/ui/app/ChatForkConfirm.svelte
   - packages/shared/ui/app/ChatMessage.svelte
+  - packages/shared/ui/app/ChatTurnRail.svelte
   - packages/shared/ui/app/ImageLightbox.svelte
   - packages/shared/ui/canvas/ScreenStrip.svelte
   - packages/shared/ui/app/ChatActivity.svelte
   - packages/shared/ui/app/QuestionsCard.svelte
-  - packages/shared/ui/app/ChatActionCard.svelte
-  - packages/shared/ui/app/UsageMeter.svelte
+  - apps/web/src/lib/chat/ActionCard.svelte
+  - packages/shared/ui/resource/UsagePopover.svelte
   - packages/shared/ui/app/SubagentList.svelte
   - packages/shared/ui/app/SubagentThread.svelte
   - apps/api/src/v1/chats.ts
   - apps/api/src/lib/chat/**
 ---
 
-On a window 1150px wide or wider, the chat is a column at the right of the
-page; drag its left edge to resize it. On a narrower window it is docked on
+On a canvas tab, the chat is a box floating at the bottom right of the
+page, over the canvas, so the canvas always keeps its full width. The
+button in that corner (it names the agent, what it is doing and how many
+messages you have not read) opens it; **Minimise chat** in its header,
+`Escape` inside it or `⇧⌘J` puts it away again. Drag its left edge to
+resize it; the width is kept per browser. It is the same box on a narrower
+window; on a phone the chat is the bar under the page and a full-screen
+sheet.
+
+On other pages, on a window 1150px wide or wider, the chat is a column at
+the right of the page; drag its left edge to resize it. On a narrower window it is docked on
 the bar under the page: open, it is a panel standing on the bar's bottom
 edge at the right, 440px wide. Your chats and everyone else's are tabs inside the
 panel, under its header: the open one is outlined, a dot shows a chat whose
@@ -110,7 +121,7 @@ Selecting a block does not change the chat. A prototype's or a stat's own
 chat opens from the block (**Open its log**); its band has a back arrow
 that returns to the room it was opened from.
 
-**Workspace chat** at the top of the sidebar opens the workspace's own room
+A project's chat switcher opens another of its rooms
 wherever you are, and says how many messages there are new. **All chats**
 lists every chat you may read, grouped by Workspace, Projects, Docs,
 Prototypes, Canvases and Goals, each with what it is doing (**answering**,
@@ -121,8 +132,9 @@ in its place.
 
 Four pages have their chat as part of the page: a spec to review, a
 project, an [investigation](investigations.md)'s tab and
-[Insights](stats.md#insights). There, from 1150px, the chat is a fixed
-column at the right. It has no minimise button and cannot be floated; only
+[Insights](stats.md#insights). An investigation's tab is a canvas: its chat
+is the floating box of every canvas tab. On the others, from 1150px, the
+chat is a fixed column at the right. It has no minimise button and cannot be floated; only
 its left edge resizes it. On a narrower window the chat button opens it as a
 sheet over the page.
 
@@ -141,26 +153,16 @@ sheet over the page.
   send button reads **Ask**, and **Edit context** under the chips adds a
   repository or blocks to the question.
 
-## Workspace chat and project chat
+## Project chat and chats beside things
 
-What the chat talks to depends on the page you are on:
+There is no workspace chat. Anything you start from the workspace overview or the context box is a project, with
+its chat on the right of its page. A doc, a file, a sheet, a block and a goal each have a chat beside
+them, about that thing. Old chats with no place of their own became projects, folded under
+**Earlier** until their next message.
 
-- On **Home**, a doc, a canvas, Projects, Monitors and Apps, it is the
-  **workspace agent**. Use it to research the repositories, write notes
-  onto a canvas, or arrange material before you start a project. The
-  line under the composer names what it reads ("Reads what you select" on a
-  canvas). A canvas of its own has its own room as well, which
-  reads that canvas and its blocks.
-- On a **project's page** (and on its spec), it is that **project's
-  agent**. Use it to refine the spec, ask about the work, steer it or
-  answer its questions.
-- On an **investigation's tab**, it is the agent of that investigation. A
-  message there is a follow-up question, and the agent adds to the same
-  tab.
-- On **Insights**, it is the workspace agent with the page's stats as
-  context.
-
-See [agents](agents.md) for what each one may do.
+In a project's chat, a file, doc or other thing named in a reply opens over the chat, not in a new tab
+(see [what opens in place](projects-and-specs.md#opens-in-place)). `Ctrl` or `⌘`-click still opens a
+new browser tab; on a file with a GitHub link it opens it on GitHub.
 
 ## Your chats and everyone else's
 
@@ -330,6 +332,21 @@ newly added.
 
 `↑`/`↓` move through the list, `Enter` or `Tab` picks, `Esc` closes it.
 
+## Moving through a long chat {#turn-rail}
+
+With two or more messages from people in a chat, a slim rail runs down the
+left of the conversation, with one tick per message. The longer, coloured
+tick is the turn you are reading: the message and everything up to the next
+one. Hover a tick to see the message's first line and time, and click it to
+put that message at the top of the chat. If a reply is coming in, the chat
+stays there and offers **New messages**.
+
+From the keyboard, `Alt+Up` and `Alt+Down` go to the previous and next turn
+while focus is in the conversation. Tab to the rail, then use `Up`, `Down`
+and `Enter` to pick a tick. The rail covers what is loaded: its up arrow
+brings in earlier messages, as **Load earlier** does. It does not show on
+touch screens.
+
 ## Sending, queue and stop
 
 `Enter` sends; `Shift+Enter` starts a new line. A long message scrolls
@@ -493,6 +510,24 @@ changed lines). A file chip opens the file in Yard, in the project's
 worktree when it has one; hold ⌘ or Ctrl to open it on GitHub instead. The
 same chips appear in notes and specs, where the link stays an ordinary
 Markdown link.
+
+## Mentions in messages {#mentions}
+
+What a message names is drawn as a highlighted chip. In your own messages an
+`@file` you picked or attached becomes a file chip, and `@Name` of someone in
+the chat a pill in the colour of their avatar; an email address or an `@word`
+that names nothing stays text. Under the message, what it was sent with
+(docs, blocks, repositories, monitors, files) is a row of chips grouped by
+kind; past six, **+N more** shows the rest. A file already named in the text
+is not repeated there. In a reply, a reference to a block, a doc, a
+prototype, a file, a picture or a web address is a chip too; a block that was
+deleted shows as missing.
+
+Resting on a chip, or reaching it with Tab, shows a card: what it is, where it
+lives, a short preview (a doc's first lines, a monitor's last run, a
+repository's default branch) and **Open**. A file's chip shows the file's
+first lines, as file links do. Escape closes the card and leaves the chat
+open. On a phone, a tap on a chip shows its card; tap **Open** to go there.
 
 If your agent account was signed out, the reply says so with **Sign in
 again**, which opens the sign-in dialog right on the chat's page for that
@@ -689,3 +724,16 @@ A project's chat can be put on the workspace's canvas as a chat log block
 with **Add chat log to the workspace** in the project's **More** menu or in
 the menu of its row on the Projects page. See
 [projects and specs](projects-and-specs.md#chat-log).
+
+## Agents working together
+
+An agent's message says which agent wrote it, its model and effort, and the rule that picked it. **Ask another agent**
+under a reply puts a question to a second agent in a thread of its own: the first agent sees nothing of the answer until
+you press **Send**, and you can also **Ask a follow-up** or **Dismiss** it.
+
+When an agent proposes steps you can change their words, who does each and what waits for what, then **Start** them.
+Each runs as a child thread under the project in the sidebar, with **Stop**. Findings show who found what, with the
+reviewer's verdict.
+
+The two rings beside the model are this chat's context and your subscription's fullest window. Each is only there when
+the agent reported it. Press one for the numbers per model and period, with `/compact` and `/clear`.

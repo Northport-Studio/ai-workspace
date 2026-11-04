@@ -11,6 +11,8 @@
 </script>
 
 <script lang="ts">
+	import DragHandle from "../resource/DragHandle.svelte";
+	import { resourceDrag } from "../resource/view.ts";
 	import Button from "../Button.svelte";
 	import { cx } from "../cx.ts";
 	import Spinner from "../Spinner.svelte";
@@ -41,7 +43,8 @@
 	{:else}
 		<ul class="m-0 flex list-none flex-col p-0">
 			{#each commits as commit (commit.sha)}
-				<li class={cx("flex min-h-9 items-center gap-2 rounded-control px-2 py-1", commit.isHead ? "bg-accent-subtle" : onopen && "hover:bg-surface-hover")} aria-current={commit.isHead ? "true" : undefined}>
+				<li {...resourceDrag({ kind: "repo-commit", id: commit.sha, label: `${commit.short} ${commit.message}` })} class={cx("group relative flex min-h-9 cursor-grab items-center gap-2 rounded-control px-2 py-1", commit.isHead ? "bg-accent-subtle" : onopen && "hover:bg-surface-hover")} aria-current={commit.isHead ? "true" : undefined}>
+					<DragHandle />
 					{#snippet summary()}
 						<span class="flex-none font-mono text-small text-fg-muted">{commit.short}</span>
 						<span class="min-w-0 flex-1 truncate text-body text-fg" title={commit.message}>{commit.message}</span>

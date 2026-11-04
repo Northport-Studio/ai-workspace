@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from "svelte";
-	import { Banner, Button, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, SettingsHeading, SettingsListRow, Skeleton, Status, TextField } from "@yard/shared/ui";
+	import { Banner, Button, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, SettingsHeading, SettingRow, Skeleton, Status, TextField } from "@yard/shared/ui";
 	import { appStateInfo } from "@yard/shared/ui";
 	import { bytesText, LIMIT_FIELDS, type PublicLabel, PublicHostingState } from "#lib/admin/public-hosting.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
@@ -76,8 +76,8 @@
 				<div class="flex flex-col gap-[6px]" data-public-labels>
 					{#each hosting.labels as label (label.label)}
 						{@const state = appStateInfo(label.state)}
-						<SettingsListRow title={label.url} meta={labelMeta(label)} busy={hosting.busy === `label:${label.label}`}>
-							{#snippet leading()}
+						<SettingRow variant="list" label={label.url} description={labelMeta(label)} busy={hosting.busy === `label:${label.label}`}>
+							{#snippet lead()}
 								{#if label.suspendedAt}<Status variant="icon" label="Suspended" tone="danger" />{:else}<Status variant="icon" label={label.state ? state.label : "Not started"} tone={label.state ? state.tone : "neutral"} />{/if}
 							{/snippet}
 							{#snippet actions()}
@@ -87,7 +87,7 @@
 									<Button variant="ghost" size="sm" class="text-danger-text" disabled={!!hosting.busy} onclick={() => ((suspending = { kind: "label", label }), (reason = ""))}>Suspend</Button>
 								{/if}
 							{/snippet}
-						</SettingsListRow>
+						</SettingRow>
 					{/each}
 				</div>
 			{/if}
@@ -100,12 +100,7 @@
 			{:else}
 				<div class="flex flex-col gap-[6px]" data-public-orgs>
 					{#each view.orgs as org (org.id)}
-						<SettingsListRow
-							title={org.name}
-							meta="{org.usage.labels} of {org.usage.labelLimit} names · {org.usage.requests.toLocaleString("en-US")} requests{org.suspendedReason ? ` · suspended: ${org.suspendedReason}` : ''}"
-							value="{bytesText(org.usage.bytes)} of {bytesText(org.usage.limitBytes)} this month"
-							busy={hosting.busy === `org:${org.id}`}
-						>
+						<SettingRow variant="list" label={org.name} description="{org.usage.labels} of {org.usage.labelLimit} names · {org.usage.requests.toLocaleString("en-US")} requests{org.suspendedReason ? ` · suspended: ${org.suspendedReason}` : ''}" value="{bytesText(org.usage.bytes)} of {bytesText(org.usage.limitBytes)} this month" busy={hosting.busy === `org:${org.id}`}>
 							{#snippet actions()}
 								{#if org.suspendedAt}
 									<Button variant="secondary" size="sm" disabled={!!hosting.busy} onclick={() => void unsuspendOrg(org.id, org.name)}>Lift</Button>
@@ -113,7 +108,7 @@
 									<Button variant="ghost" size="sm" class="text-danger-text" disabled={!!hosting.busy} onclick={() => ((suspending = { kind: "org", id: org.id, name: org.name }), (reason = ""))}>Suspend org</Button>
 								{/if}
 							{/snippet}
-						</SettingsListRow>
+						</SettingRow>
 					{/each}
 				</div>
 			{/if}

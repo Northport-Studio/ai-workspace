@@ -325,7 +325,7 @@ export class ChecksState {
 			const made = await unwrap(api.POST("/v1/workspaces/{ws}/investigations", { params: { path: { ws: this.store.workspaceId } }, body: { question: investigateQuestion(flow), monitorIds: [flow.id] } }));
 			await this.deps.onInvestigation?.({ sheetId: made.sheetId, docId: made.docId ?? null });
 		} catch (err) {
-			this.deps.toast(`The investigation could not be started: ${(err as Error).message}`, "error");
+			this.deps.toast(`The project could not be started: ${(err as Error).message}`, "error");
 		} finally {
 			this.investigating = null;
 		}

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { type CommentItem, PrototypeBlock, PrototypeForm, PrototypeHeader, PrototypeScreenCard, PrototypeScreenView, ScreenComments, type PrototypeCard, type PrototypeTile, type ScreenPin } from "@yard/shared/ui";
+	import { type CommentItem, PrototypeBlock, PrototypeHeader, PrototypeScreenCard, PrototypeScreenView, ScreenComments, type PrototypeCard, type PrototypeTile, type ScreenPin } from "@yard/shared/ui";
 	import Demo from "../Demo.svelte";
 
 	let note = $state("nothing yet");

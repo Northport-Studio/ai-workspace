@@ -1,4 +1,4 @@
-import { RequestError } from "@yard/shared";
+import { RequestError, mainWorktreeSlug } from "@yard/shared";
 import { docIds, readBlocks } from "@yard/shared/canvas";
 import type { Repo } from "@yard/shared/contract";
 import { and, count, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
@@ -77,6 +77,8 @@ export class Repos {
 	readonly #syncedAt = new Map<string, number>();
 	/** Called when a clone or fetch moved the workspace's copy of a repository to a new head (test baselines hook in). */
 	readonly headChanged: ((ws: { id: string; orgId: string; runnerId: string | null }, row: RepoRow, head: string) => void)[] = [];
+	/** Every fetch of the workspace's copy that succeeded, moved or not: other branches than the base may have moved. */
+	readonly synced: ((ws: { id: string; orgId: string; runnerId: string | null }, row: RepoRow) => void)[] = [];
 
 	constructor(private readonly deps: AppDeps) {}
 
@@ -256,12 +258,32 @@ export class Repos {
 	}
 
 	/**
-	 * GitHub access for a terminal's shell: the token of the person who opened it, when they have connected GitHub,
-	 * else what a turn gets. Only ever handed to a shell its opener uses (`ws/terminal.ts`).
+	 * A token for git that a box asked for (`yard worktree fetch`, `yard worktree add`, `yard project create`): the
+	 * installation's read-only token for that repository, or none. Never the person's own: the git command runs in the
+	 * box, where every process shares one uid and can read it, and an agent steered by what it read may have asked.
 	 */
-	async terminalGithub(orgId: string, userId: string, workspaceId: string): Promise<{ token: string } | undefined> {
-		const own = await this.deps.githubUsers.token(userId).catch(() => null);
-		if (own) return { token: own };
+	async boxReadToken(orgId: string, fullName: string): Promise<string | null> {
+		return this.readToken(orgId, null, fullName);
+	}
+
+	/**
+	 * An installation token that may write the contents of one repository, for what Yard does on GitHub when a box asks
+	 * (`yard goal project add` making a goal's base branch). Null when no live installation of the org covers it.
+	 */
+	async installationWriteToken(orgId: string, fullName: string): Promise<string | null> {
+		if (!this.deps.github.configured) return null;
+		const installations = await this.deps.db.select().from(githubInstallation).where(eq(githubInstallation.orgId, orgId));
+		const match = coveredBy(installations, fullName);
+		if (!match) return null;
+		return this.deps.github.installationToken(match.installationId, { repositories: [fullName], permissions: { contents: "write", metadata: "read" } }).catch(() => null);
+	}
+
+	/**
+	 * GitHub access for a terminal's shell: what a turn gets (the installation's read-only token for the mounted
+	 * repositories), never its opener's own. Every process of the workspace runs as one uid and can read a shell's
+	 * environment; pushing goes through Yard with the person's token (`yard git push`, `git.push`).
+	 */
+	async terminalGithub(orgId: string, workspaceId: string): Promise<{ token: string } | undefined> {
 		return this.turnGithub(orgId, workspaceId);
 	}
 
@@ -270,11 +292,13 @@ export class Repos {
 	 * has been the outcome. Each change is announced (`git.changed`), so the canvas follows without reloading. One at a
 	 * time per workspace and repo: a second call waits for the first.
 	 */
-	sync(ws: { id: string; orgId: string; runnerId: string | null }, row: RepoRow, userId: string | null): Promise<void> {
+	sync(ws: { id: string; orgId: string; runnerId: string | null }, given: RepoRow, userId: string | null, opts: { /** A box asked: the installation's token only (`boxReadToken`). */ fromBox?: boolean } = {}): Promise<void> {
+		// A follow-up's row carries its checkout's directory as its slug: the clone is the repository's.
+		const row = { ...given, slug: mainWorktreeSlug(given.slug) };
 		const key = `${ws.id}\n${row.id}`;
 		const running = this.#syncing.get(key);
 		if (running) return running;
-		const done = this.#runSync(ws, row, userId).finally(() => {
+		const done = this.#runSync(ws, row, userId, opts.fromBox ?? false).finally(() => {
 			this.#syncing.delete(key);
 			this.#syncedAt.set(key, Date.now());
 		});
@@ -288,7 +312,7 @@ export class Repos {
 		return this.#syncing.has(key) || (this.#syncedAt.get(key) ?? 0) > Date.now() - ms;
 	}
 
-	async #runSync(ws: { id: string; orgId: string; runnerId: string | null }, row: RepoRow, userId: string | null): Promise<void> {
+	async #runSync(ws: { id: string; orgId: string; runnerId: string | null }, row: RepoRow, userId: string | null, fromBox: boolean): Promise<void> {
 		const { db, links, broker } = this.deps;
 		const where = and(eq(workspaceRepo.workspaceId, ws.id), eq(workspaceRepo.repoId, row.id));
 		const announce = () => broker.publish(`ws:${ws.id}`, "git.changed", { workspaceId: ws.id, container: null, repo: row.slug });
@@ -297,11 +321,12 @@ export class Repos {
 		announce();
 		try {
 			if (!ws.runnerId) throw new Error("the workspace has no runner");
-			const token = await this.readToken(ws.orgId, userId, row.fullName);
+			const token = fromBox ? await this.boxReadToken(ws.orgId, row.fullName) : await this.readToken(ws.orgId, userId, row.fullName);
 			const result = await links.call(ws.runnerId, "repo.ensure", { workspaceId: ws.id, slug: row.slug, url: row.cloneUrl, auth: token ? { token } : undefined, branch: before?.branch ?? undefined }, { timeoutMs: 20 * 60_000 });
 			await db.update(workspaceRepo).set({ status: "ready", error: null, errorAt: null, head: result.head, syncingAt: null, checkedAt: new Date() }).where(where);
 			if (result.defaultBranch !== row.defaultBranch) await db.update(repo).set({ defaultBranch: result.defaultBranch }).where(eq(repo.id, row.id));
 			if (result.head && result.head !== before?.head) for (const hook of this.headChanged) hook(ws, { ...row, defaultBranch: result.defaultBranch }, result.head);
+			for (const hook of this.synced) hook(ws, { ...row, defaultBranch: result.defaultBranch });
 		} catch (err) {
 			const error = cloneError(err instanceof Error ? err.message : String(err), row.fullName).slice(0, 300);
 			// The same failure again keeps the time it first happened; anything else starts now.

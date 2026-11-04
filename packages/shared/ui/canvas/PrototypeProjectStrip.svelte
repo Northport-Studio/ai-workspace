@@ -82,7 +82,7 @@
 		{#if canEdit && (onlink || onstart)}
 			<span class="ml-auto flex flex-none gap-2">
 				{#if onlink}<Button size="sm" onclick={(event: MouseEvent) => onlink(event.currentTarget as HTMLElement)}><Icon name="link" size={14} class="text-fg-muted" />Link to a project</Button>{/if}
-				{#if onstart}<Button size="sm" onclick={onstart}><Icon name="play" size={14} class="text-fg-muted" />Start work</Button>{/if}
+				{#if onstart}<Button size="sm" onclick={onstart}><Icon name="play" size={14} class="text-fg-muted" />New project</Button>{/if}
 			</span>
 		{/if}
 	{/if}

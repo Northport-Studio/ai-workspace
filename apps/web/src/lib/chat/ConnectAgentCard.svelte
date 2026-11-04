@@ -3,7 +3,7 @@
 	 * A message was refused because this person has no agent account for it: connect one right here. The message
 	 * stays in the composer; once an agent is signed in the card asks whether to send it now.
 	 */
-	import { ChatActionCard } from "@yard/shared/ui";
+	import ActionCard from "./ActionCard.svelte";
 	import type { AgentProvider } from "#lib/state/agent-accounts.svelte.ts";
 	import type { ChatActionsState } from "./chat-actions.svelte.ts";
 
@@ -43,7 +43,7 @@
 </script>
 
 <div data-chat-connect={ready ? "ready" : "offer"}>
-	<ChatActionCard
+	<ActionCard
 		state={ready ? "connected" : "offer"}
 		eyebrow={ready ? "Agent connected" : "No agent connected"}
 		title={ready ? "Send your message now?" : "Connect an agent to chat"}

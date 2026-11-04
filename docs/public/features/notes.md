@@ -5,7 +5,7 @@ description: Write notes made of blocks, attach images, files and links, and mov
 section: How-to
 group: Plan in docs
 order: 2
-updated: 2026-10-28
+updated: 2026-11-02
 covers:
   - apps/web/src/lib/editor/**
   - apps/web/src/lib/canvas/note-dnd.ts
@@ -15,7 +15,7 @@ covers:
   - packages/shared/ui/canvas/NoteBlock.svelte
   - packages/shared/ui/canvas/NoteAttachment.svelte
 ---
-> In the workspace, notes are placed in docs (see [docs](canvas.md#docs)), and a doc itself is written like a note, with **/** for Blocks. On a canvas (the workspace's, listed under **Canvases**, or a project's), notes are blocks as described here.
+> In the workspace, notes are placed in docs (see [docs](canvas.md#docs)), and a doc itself is written like a note, with **/** for Blocks. On a sheet (listed under **Resources**, or a project's), notes are blocks as described here.
 
 A note is a page of text on a [canvas](canvas.md#canvas). It is made of blocks in
 order: paragraphs, headings, lists, to-dos, quotes, code, dividers, and
@@ -189,7 +189,7 @@ question again. Your picks wait in a bar under the doc ("2 answers not
 sent yet · 1 question still open") until you choose **Send answers**: the
 chat that asked then gets them in one message, "You answered in the doc:
 …", and carries on. Picks not sent yet are sent when you open another doc
-or leave the library. A fence that is not exactly this shape stays a code block.
+or leave the doc. A fence that is not exactly this shape stays a code block.
 Where the doc is read-only, the options show but cannot be picked.
 
 ## Editing together

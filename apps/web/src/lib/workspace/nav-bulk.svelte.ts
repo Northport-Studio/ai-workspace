@@ -58,7 +58,7 @@ export function navBulkActions(section: BulkSection, rows: NavDoc[], facts: Bulk
 	const n = (id: NavBulkActionId) => navBulkTargets(section, rows, id, facts).length;
 	const counted = (id: NavBulkActionId, text: string) => countedLabel(text, n(id), rows.length);
 	const actions: SelectionAction[] = [
-		{ id: "work", label: "Start work with them", count: n("work"), wide: true },
+		{ id: "work", label: "New project from them", count: n("work"), wide: true },
 		{ id: "pause", label: counted("pause", "Pause"), count: n("pause") },
 		{ id: "resume", label: counted("resume", "Resume"), count: n("resume") },
 		{ id: "pin", label: counted("pin", "Pin"), count: n("pin") },
@@ -72,7 +72,11 @@ export function navBulkActions(section: BulkSection, rows: NavDoc[], facts: Bulk
 }
 
 const NOUN: Record<BulkSection, [string, string]> = {
+	workspace: ["item", "items"],
+	quiet: ["project", "projects"],
 	needs_you: ["item", "items"],
+	uploads: ["upload", "uploads"],
+	earlier: ["project", "projects"],
 	recent: ["item", "items"],
 	library: ["item", "items"],
 	working: ["project", "projects"],
@@ -93,9 +97,10 @@ const NOUN: Record<BulkSection, [string, string]> = {
 	prototypes: ["prototype", "prototypes"],
 	repos: ["repository", "repositories"],
 	canvases: ["canvas", "canvases"],
-	research: ["investigation", "investigations"],
+	research: ["research project", "research projects"],
 };
-const counting = (section: BulkSection, count: number) => `${count} ${NOUN[section][count === 1 ? 0 : 1]}`;
+/** "3 canvases": how many rows of a section, in words. */
+export const counting = (section: BulkSection, count: number) => `${count} ${NOUN[section][count === 1 ? 0 : 1]}`;
 
 /** Takes one document's part of a delete back (false when it no longer can), and how many rows it holds. */
 interface Undo {

@@ -26,16 +26,7 @@ export function checkMessage(kind: "flow" | "cron" | "environment", monitor: { i
 /** The monitor as a chip in the chat's context line. */
 export const monitorChip = (kind: "flow" | "cron" | "environment", monitor: { id: string; name: string }) => ({ id: monitor.id, label: `${{ flow: "Flow", cron: "Cron monitor", environment: "Environment" }[kind]}: ${monitor.name}` });
 
-/** "Ask the agent to check": the workspace chat opens with the monitor as context and the message started, in this person's own chat. */
+/** "Ask the agent to check": a project of its own, with the monitor as context, opens with the message sent. */
 export function askAgentToCheck(session: WorkspaceSession, kind: "flow" | "cron" | "environment", monitor: { id: string; name: string; sources: readonly MonitorSource[] }): void {
-	const text = checkMessage(kind, monitor);
-	session.layout.setRightOpen(true);
-	const tabs = session.chats.tabs(null);
-	void (tabs.loaded ? Promise.resolve(true) : tabs.load()).then(() => {
-		if (!tabs.mineId) return session.toast("Your chat in this workspace could not be opened.", "error");
-		tabs.select(tabs.mineId);
-		const chat = session.chats.controller(tabs.mineId, null);
-		chat.draft = text;
-		chat.monitors = [monitorChip(kind, monitor)];
-	});
+	void session.askNewProject(checkMessage(kind, monitor), { title: `Check ${monitor.name}`, send: { monitorIds: [monitor.id] } });
 }

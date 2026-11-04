@@ -4,7 +4,7 @@ import { applyMarkdownToFragment } from "@yard/shared/doc";
 import * as Y from "yjs";
 import { contextOf, one, told } from "./context-testing.ts";
 
-/** A board with a spec about a note and a group, a note that is not linked, and one inside the group. */
+/** A board with a spec with old connector rows to a note and a group, a loose note, and one inside the group. */
 function board() {
 	const doc = new Y.Doc();
 	const note = (title: string, extra: Record<string, unknown> = {}) => {
@@ -25,15 +25,14 @@ function board() {
 }
 
 describe("a spec block as chat context", () => {
-	test("a selected spec gives its file and the blocks it is about, with what is inside a linked group", async () => {
+	test("a selected spec gives its file; old connectors bring nothing along", async () => {
 		const { doc, linked, loose, group, inside, spec } = board();
 		const { context, plan } = await contextOf(one(doc), { picked: [spec] });
 		const line = context.lines.find((l) => l.includes(`[block ${spec}]`))!;
 		expect(line).toStartWith(`- SPEC “Add bulk select” [block ${spec}] — canvas/${spec}.md, .yard/canvas/${spec}.json; a spec draft (no project yet)`);
 		expect(plan.files.map((f) => f.path)).toContain(`canvas/${spec}.md`);
-		// What it is about is listed under it; what is not linked is not.
-		expect([linked, group, inside, loose].map(told(context.lines))).toEqual([true, true, true, false]);
-		expect(context.lines.find((l) => l.includes(`[block ${linked}]`))).toStartWith("  - NOTE");
+		// Connectors stopped being read (Phase 9b), so a spec brings only itself: nothing drawn to it comes along.
+		expect([linked, group, inside, loose].map(told(context.lines))).toEqual([false, false, false, false]);
 		// The message names the spec.
 		expect(context.refs).toEqual([{ id: spec, type: "spec", title: "Add bulk select" }]);
 	});

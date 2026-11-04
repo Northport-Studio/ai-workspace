@@ -21,6 +21,16 @@ describe("runner config", () => {
 		expect(hostingListen(loadConfig({ RUNNER_DATA_DIR: dataDir, RUNNER_HOSTING_LISTEN: "127.0.0.1:7443" }).hosting, "127.0.0.1:8443")).toEqual({ listen: "127.0.0.1:7443", from: "env" });
 	});
 
+	test("the folder for workspaces: RUNNER_HOME_ROOT, else the one saved by --home-root, else <data dir>/home", () => {
+		const dataDir = tmp();
+		expect(loadConfig({ RUNNER_DATA_DIR: dataDir }).homeRoot).toBe(join(dataDir, "home"));
+		updatePersistedConfig(dataDir, { homeRoot: "/srv/workspaces", windowsTools: { bash: "b", sh: "s", coreutils: "c", python: "p", tar: "t" } });
+		const saved = loadConfig({ RUNNER_DATA_DIR: dataDir });
+		expect(saved.homeRoot).toBe("/srv/workspaces");
+		expect(saved.windowsTools?.python).toBe("p");
+		expect(loadConfig({ RUNNER_DATA_DIR: dataDir, RUNNER_HOME_ROOT: "/elsewhere" }).homeRoot).toBe("/elsewhere");
+	});
+
 	test("the process driver refuses to start without the explicit unsafe flag", () => {
 		const dataDir = tmp();
 		expect(() => loadConfig({ RUNNER_DATA_DIR: dataDir, RUNNER_DRIVER: "process" })).toThrow(/no isolation/);
@@ -131,5 +141,19 @@ describe("--data-dir", () => {
 		expect(res).toEqual({ error: expect.stringContaining(`${root} already has other files in it (notes.txt) and is not a Yard data directory`) });
 		expect(validateDataDir(join(root, "notes.txt"))).toEqual({ error: expect.stringContaining("is a file") });
 		expect(validateDataDir("  ")).toEqual({ error: "--data-dir needs a path" });
+	});
+});
+
+describe("the network pool", () => {
+	const dataDir = mkdtempSync(join(tmpdir(), "yard-netpool-"));
+	test("default, docker, and a custom range from the environment", () => {
+		expect(loadConfig({ RUNNER_DATA_DIR: dataDir }).networkPool).toEqual({ cidr: "10.213.0.0/16", prefix: 24 });
+		expect(loadConfig({ RUNNER_DATA_DIR: dataDir, RUNNER_NETWORK_POOL: "docker" }).networkPool).toBe("docker");
+		expect(loadConfig({ RUNNER_DATA_DIR: dataDir, RUNNER_NETWORK_POOL: "10.99.0.0/16", RUNNER_NETWORK_PREFIX: "26" }).networkPool).toEqual({ cidr: "10.99.0.0/16", prefix: 26 });
+	});
+
+	test("a wrong value stops the runner at start-up, naming the variable", () => {
+		expect(() => loadConfig({ RUNNER_DATA_DIR: dataDir, RUNNER_NETWORK_POOL: "lan" })).toThrow(/RUNNER_NETWORK_POOL/);
+		expect(() => loadConfig({ RUNNER_DATA_DIR: dataDir, RUNNER_NETWORK_PREFIX: "16" })).toThrow(/RUNNER_NETWORK_PREFIX/);
 	});
 });

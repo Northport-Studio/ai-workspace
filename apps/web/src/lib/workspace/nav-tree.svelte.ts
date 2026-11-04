@@ -1,33 +1,52 @@
 /**
- * What the workspace's sidebar tree has folded: its kind sections (Docs, Prototypes, Investigate…; Work is a place, not folded), each folded
- * to its header or not. Going to an item unfolds the section it is in, once; nothing the person folded opens again
+ * What the workspace's sidebar tree has folded: the folders of Resources (Recent, Docs, Prototypes, Sheets, Repos,
+ * Research) and the sections under a canvas's outline, each folded to its header or not. Going to an item unfolds the section it is in, once; nothing the person folded opens again
  * until they go to another item of it. Remembered in this browser, per workspace (an older tree's board folds are
  * ignored). The layout owns one, for the sidebar and a narrow window's drawer.
  */
 import type { NavKindSection } from "@yard/shared/ui";
-import { RAIL_PLACES } from "./rail.ts";
 
 export type NavGroup = NavKindSection["id"];
 
-const KEY = "yard:nav-tree";
-const KINDS: readonly NavGroup[] = ["pinned", "goals", "docs", "prototypes", "research", "canvases", "repos", "needs_you", "recent", "working", "ready", "drafts", "monitors", "apps", "insights", "outline", "unread", "files", "sources", "states", "chats", "library"];
-/** Folded until the person unfolds them: Work's drafts, and the Library's rows under a canvas's outline. */
-const FOLDED_FIRST: readonly NavGroup[] = ["drafts", "library"];
-const HIDDEN_KEY = "yard:nav-hidden";
-const ORDER_KEY = "yard:nav-order";
+/** The folds of Resources' folders; the key before them (`yard:sidebar-tree`) held the folds of the old kind sections. */
+const KEY = "yard:sidebar-folders";
+const KINDS: readonly NavGroup[] = ["goals", "docs", "prototypes", "research", "canvases", "repos", "recent", "monitors", "apps", "insights", "outline", "unread", "files", "sources", "states", "chats", "library"];
+/** Folded until the person unfolds them: every folder of Resources but Recent, and the Library's rows under a canvas's outline. */
+const FOLDED_FIRST: readonly NavGroup[] = ["docs", "prototypes", "canvases", "repos", "research", "library"];
+const HIDDEN_KEY = "yard:sidebar-hidden";
+const ORDER_KEY = "yard:sidebar-order";
 
-/** What a person can hide: the rail's places other than Home, Work and Library, Home's Pinned and the Library's kinds. */
-export const HIDEABLE = ["chats", "files", "live", "feedback", "pinned", "goals", "docs", "prototypes", "research", "canvases"] as const;
+/** What a person can hide and order: the folders of Resources (Recent stays first). */
+export const HIDEABLE = ["docs", "prototypes", "canvases", "repos", "research"] as const;
 
-/** What a person can put in another order: the rail's places and the Library's kinds. */
-const ORDERABLE: readonly string[] = [...RAIL_PLACES, ...HIDEABLE];
+const PANES_KEY = "yard:sidebar-panes";
+export type PaneId = "workspace" | "projects" | "resources";
+export const PANE_IDS: readonly PaneId[] = ["workspace", "projects", "resources"];
+/** A folder of Resources: the rows last opened, or one kind. */
+export type ResourceFolder = "recent" | NavItemId;
 
-/** What an older sidebar stored as hidden, in today's ids: Monitors, Insights and Apps all hidden is Live hidden. */
-export function migrateHidden(stored: readonly unknown[]): NavItemId[] {
-	const ids = stored.filter((id): id is string => typeof id === "string");
-	const live = ["monitors", "insights", "apps"].every((id) => ids.includes(id));
-	return [...new Set([...ids, ...(live ? ["live"] : [])])].filter((id): id is NavItemId => HIDEABLE.includes(id as NavItemId));
+/** The panes in this browser, per workspace: which are folded, the share of each open pane, the quiet line. */
+export interface PaneState {
+	folded: PaneId[];
+	sizes: Partial<Record<PaneId, number>>;
+	quietOpen: boolean;
 }
+
+/** Reads what was stored, keeping only what still makes sense. */
+export function paneStateOf(raw: unknown): PaneState {
+	const stored = raw && typeof raw === "object" ? (raw as Partial<PaneState>) : {};
+	const folded = Array.isArray(stored.folded) ? stored.folded.filter((id): id is PaneId => PANE_IDS.includes(id as PaneId)) : [];
+	const sizes: Partial<Record<PaneId, number>> = {};
+	for (const id of PANE_IDS) {
+		const size = stored.sizes?.[id];
+		if (typeof size === "number" && Number.isFinite(size) && size > 0 && size <= 1) sizes[id] = size;
+	}
+	return { folded, sizes, quietOpen: stored.quietOpen === true };
+}
+
+/** What a person can put in another order. */
+const ORDERABLE: readonly string[] = HIDEABLE;
+
 export type NavItemId = (typeof HIDEABLE)[number];
 
 interface Stored {
@@ -57,7 +76,11 @@ export class NavTree {
 	/** The order the person gave their rows: ids, first to last. A row not listed keeps its default place after those. */
 	order = $state.raw<readonly string[]>([]);
 
+	/** Workspace, Projects and Resources: folds, sizes and Projects' quiet line. */
+	panes = $state.raw<PaneState>(paneStateOf(null));
+
 	#key: string;
+	#panesKey: string;
 	#hiddenKey: string;
 	#orderKey: string;
 	/** What `reveal` last saw on screen: it unfolds only when that changes. */
@@ -66,15 +89,21 @@ export class NavTree {
 	/** `workspace`: the workspace's id, so each one keeps its own tree. */
 	constructor(workspace: string) {
 		this.#key = `${KEY}:${workspace}`;
+		this.#panesKey = `${PANES_KEY}:${workspace}`;
+		this.panes = paneStateOf(read(this.#panesKey));
 		this.#hiddenKey = `${HIDDEN_KEY}:${workspace}`;
 		this.#orderKey = `${ORDER_KEY}:${workspace}`;
 		const order = read(this.#orderKey);
 		if (Array.isArray(order)) this.order = order.filter((id): id is string => ORDERABLE.includes(id as string));
 		const hidden = read(this.#hiddenKey);
-		if (Array.isArray(hidden)) this.hidden = new Set(migrateHidden(hidden));
+		if (Array.isArray(hidden)) this.hidden = new Set(hidden.filter((id): id is NavItemId => HIDEABLE.includes(id as NavItemId)));
 		const stored = read(this.#key);
 		const kinds = stored && typeof stored === "object" ? (stored as Stored).kinds : undefined;
-		this.kinds = new Set((Array.isArray(kinds) ? kinds : FOLDED_FIRST).filter((kind): kind is NavGroup => KINDS.includes(kind as NavGroup)));
+		// Before the folders, Resources showed one kind by a chip: that kind's folder starts unfolded.
+		const panes = read(this.#panesKey) as { chip?: unknown } | null;
+		const chip = typeof panes?.chip === "string" ? panes.chip : null;
+		const first = FOLDED_FIRST.filter((kind) => kind !== chip);
+		this.kinds = new Set((Array.isArray(kinds) ? kinds : first).filter((kind): kind is NavGroup => KINDS.includes(kind as NavGroup)));
 	}
 
 	#save(): void {
@@ -83,6 +112,34 @@ export class NavTree {
 		} catch {
 			// Not remembered, then.
 		}
+	}
+
+	#setPanes(next: PaneState): void {
+		this.panes = next;
+		try {
+			localStorage.setItem(this.#panesKey, JSON.stringify(next));
+		} catch {
+			// Kept for this page's life only.
+		}
+	}
+
+	paneFolded(id: PaneId): boolean {
+		return this.panes.folded.includes(id);
+	}
+
+	/** Folds a pane to its header, or unfolds it. */
+	foldPane(id: PaneId, folded = !this.paneFolded(id)): void {
+		if (folded === this.paneFolded(id)) return;
+		this.#setPanes({ ...this.panes, folded: folded ? [...this.panes.folded, id] : this.panes.folded.filter((other) => other !== id) });
+	}
+
+	/** The shares of the open panes after their edge was dragged; null gives the defaults back. */
+	sizePanes(sizes: Partial<Record<PaneId, number>> | null): void {
+		this.#setPanes({ ...this.panes, sizes: sizes ? paneStateOf({ sizes }).sizes : {} });
+	}
+
+	toggleQuiet(): void {
+		this.#setPanes({ ...this.panes, quietOpen: !this.panes.quietOpen });
 	}
 
 	/** Hidden by the person; a section that cannot be hidden (Work, once a section) never is. */

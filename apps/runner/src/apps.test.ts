@@ -294,7 +294,8 @@ describe("apps in projects", () => {
 		const first = hosting.last("app.restart") as HostedAppRequest;
 		expect(first.env.PUBLIC_API_URL).toBe(`${apiUrl}/api/v1`);
 		expect(first.env.STRIPE_SECRET_KEY).toBeUndefined();
-		expect(first.notices).toEqual(["missing: DOCS_URL ({{app.docs.url}}: no app named docs), STRIPE_SECRET_KEY (needs a value)"]);
+		// The missing values, and the note that a browser cannot use a team app's URL (`browserLinkNotes`).
+		expect(first.notices).toEqual(["missing: DOCS_URL ({{app.docs.url}}: no app named docs), STRIPE_SECRET_KEY (needs a value)", expect.stringContaining("note: PUBLIC_API_URL points the browser at the team app api")]);
 
 		// Set on the app, in the project: a row of that app's own. It wins over the workspace's at the next start.
 		const set = await alex.json<Resolved>(`${envUrl}/STRIPE_SECRET_KEY`, { method: "PUT", json: { value: "sk_test_from_the_dialog", secret: true } });
@@ -308,7 +309,7 @@ describe("apps in projects", () => {
 		const second = hosting.last("app.restart") as HostedAppRequest;
 		expect(second.env).toMatchObject({ STRIPE_SECRET_KEY: "sk_test_from_the_dialog", FOO: "from-the-dialog", DOCS_URL: `${apiUrl}/docs` });
 		expect(second.secretNames).toContain("STRIPE_SECRET_KEY");
-		expect(second.notices).toEqual([]);
+		expect(second.notices).toEqual([expect.stringContaining("note: PUBLIC_API_URL points the browser at the team app api")]);
 		// Project B does not get project A's values; the workspace's key is still missing there.
 		expect((await alex.json<Resolved>(`/v1/containers/${projectB.id}/apps/atlas/web/env`)).issues).toBe(2);
 
@@ -361,6 +362,8 @@ describe("apps in projects", () => {
 		const spec: BoxSpec = runner.test.runner.boxes.spec(runner.test.runner.account(wsId), projectA.slug);
 		releases.push(runner.test.runner.boxCli.hold(spec));
 		mkdirSync(join(spec.runDir, "cli"), { recursive: true });
+		// A terminal's session holds only while the terminal it names is open.
+		stack.api.deps.terminals.add({ id: "trm_test", workspaceId: wsId, container: projectA.slug, runnerId: "", title: "test", userId: alex.id, shared: false });
 		const session = sessions.issue({ userId: alex.id, workspaceId: wsId, container: projectA.slug, kind: "terminal", ref: "trm_test", ttlMs: 60_000 });
 		let n = 0;
 		const ask = async (request: unknown) => {

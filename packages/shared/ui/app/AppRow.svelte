@@ -39,6 +39,9 @@
 </script>
 
 <script lang="ts">
+	import type { EntityRef } from "../../src/entity/index.ts";
+	import DragHandle from "../resource/DragHandle.svelte";
+	import { resourceDrag } from "../resource/view.ts";
 	import Button from "../Button.svelte";
 	import Menu from "../controls/Menu.svelte";
 	import MenuItem from "../controls/MenuItem.svelte";
@@ -111,6 +114,7 @@
 
 	// `state` comes in as `phase`: a variable of that name would turn `$state` into a store read.
 	let { name, repo, kind, detail, state: phase, error = null, urls = [], source, overrides = null, missing = [], noWorktree = false, blocked = false, readOnly = false, busy = null, active = null, onstart, onstop, onrestart, onlogs, onterminal, onbrowse, onreset, onedit, onpromote, layout = "card", summary, href, internal = false, onremove, envIssues = 0, onenv, hostRename = null, onrename }: Props = $props();
+	const appRef: EntityRef = $derived({ kind: "url", id: urls[0]?.url ?? `${repo}/${name}`, label: name });
 
 	const info = $derived(appStateInfo(phase));
 	const notOnBranch = $derived(missing.length > 0);
@@ -166,7 +170,7 @@
 {#if layout === "line"}
 	<!-- One app as a row of a list: what it is, where it runs from, its address, its state. -->
 	<!-- svelte-ignore a11y_no_static_element_interactions -- a right-click opens the menu its More button opens -->
-	<div class="flex flex-col gap-1 px-4 py-2 text-fg" data-app-row="{repo}/{name}" oncontextmenu={menuAt} data-app-state={phase ?? "none"} data-app-source={source} data-app-layout="line">
+	<div class="group relative flex cursor-grab flex-col gap-1 px-4 py-2 text-fg" {...resourceDrag(appRef)} data-app-row="{repo}/{name}" oncontextmenu={menuAt} data-app-state={phase ?? "none"} data-app-source={source} data-app-layout="line">
 		<div class="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1 sm:flex-nowrap">
 			<span class={detail ? "min-w-0 max-sm:order-1 max-sm:flex-1 sm:flex-[0_1_170px]" : "min-w-0 flex-1 max-sm:order-1"}>
 				{#if href}
@@ -231,7 +235,7 @@
 
 <!-- One app of a project: its state, its hosted URLs and what can be done with it. -->
 <!-- svelte-ignore a11y_no_static_element_interactions -- a right-click opens the menu its More button opens -->
-<div class="flex flex-col gap-2 rounded-panel border border-line bg-surface px-3 py-2.5 text-fg" data-app-row="{repo}/{name}" oncontextmenu={menuAt} data-app-state={phase ?? "none"} data-app-source={source}>
+<div class="group relative flex cursor-grab flex-col gap-2 rounded-panel border border-line bg-surface px-3 py-2.5 text-fg" {...resourceDrag(appRef)} data-app-row="{repo}/{name}" oncontextmenu={menuAt} data-app-state={phase ?? "none"} data-app-source={source}>
 	<div class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
 		<span class="flex min-w-0 flex-[1_1_160px] items-center gap-2">
 			<span class="min-w-0 truncate text-body font-semibold">{name}</span>

@@ -1,12 +1,15 @@
 import type { Snippet } from "svelte";
 import type { StatusTone } from "@yard/shared/ui";
+import type { PaneStack } from "./pane.svelte.ts";
 
 /**
  * What a page that has its chat as part of it (`PageWithChat`: a spec, a project, an investigation's tab, Insights)
  * says about that chat. While one is set, the chat is a fixed column at the right of the page from 1150px (it cannot
- * be floated or minimised there) and a sheet below that.
+ * be minimised there) and a sheet below that; an investigation's tab is a canvas, and has it as the canvas's floating box.
  */
 export interface ChatPin {
+	/** Where what is asked goes on a page with no chat of its own yet; left out, it starts a project. */
+	ask?: (text: string) => Promise<unknown>;
 	/** The head's words instead of "Workspace agent": the investigation's question, "Ask about Insights". */
 	title?: string;
 	/** A word beside the title: "Investigation", "This canvas". */
@@ -25,4 +28,13 @@ export interface ChatPin {
 	oneditcontext?: () => void;
 	/** A second tab beside "Chat": "Context N", with what it lists. */
 	context?: { count: number; body: Snippet };
+	/** A project's own chat: a column at the right of the page that is always there, with this head instead of its own band. */
+	project?: boolean;
+	head?: Snippet;
+	/** It takes the whole row: the work is put away, or a phone is on Chat. */
+	fill?: boolean;
+	/** What is clicked in the chat opens over the chat: a project's. */
+	pane?: PaneStack;
+	/** The big chat of a wide window: its column is centred, wide enough to read. */
+	big?: boolean;
 }

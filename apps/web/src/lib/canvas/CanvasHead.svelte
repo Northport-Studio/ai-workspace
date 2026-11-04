@@ -1,16 +1,15 @@
 <script lang="ts">
 	/*
 	 * The head of a canvas opened as a page of its own: where it is listed (Canvases), its name, how many items it
-	 * gathers, and its menu (Rename, Access…, Run all stats again, Delete…). A canvas is an item of the workspace, like
+	 * gathers, and its menu (Rename, Run all stats again, Delete…). A canvas is an item of the workspace, like
 	 * a doc or a prototype: it is opened from Canvases, the sidebar or a doc it is placed in, not from tabs beside the docs.
 	 */
 	import { tick } from "svelte";
 	import { goto } from "$app/navigation";
 	import { ConfirmDialog, Icon, Menu, MenuDivider, MenuItem } from "@yard/shared/ui";
-	import { tabName } from "#lib/state/sheets.svelte.ts";
+	import { tabName } from "#lib/format/sheets.ts";
 	import { SheetActions } from "./sheet-actions.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
-	import SheetAccessDialog from "#lib/workspace/SheetAccessDialog.svelte";
 
 	interface Props {
 		session: WorkspaceSession;
@@ -86,7 +85,7 @@
 			data-canvas-rename
 		/>
 	{:else}
-		<h1 class="m-0 min-w-[48px] truncate text-body font-semibold text-fg" title={name.length > 28 ? name : undefined} ondblclick={() => void startRename()} data-canvas-name>{name}</h1>
+		<h1 class="m-0 min-w-[48px] truncate text-body font-semibold text-fg" title={name} ondblclick={() => void startRename()} data-canvas-name>{name}</h1>
 	{/if}
 	{#if count !== undefined && !compact}
 		<span class="flex-none whitespace-nowrap text-small text-fg-muted" data-canvas-count>{count === 1 ? "1 item" : `${count} items`}</span>
@@ -114,16 +113,11 @@
 		{/if}
 		{#if canEdit}<MenuItem onselect={() => void startRename()}><span data-canvas-command="rename">Rename</span></MenuItem>{/if}
 		{#if canManage}
-			<MenuItem onselect={() => ((menu = null), sheet?.id && actions.openAccess(sheet.id))}><span data-canvas-command="access">Access…</span></MenuItem>
-			<MenuDivider />
 			<MenuItem tone="danger" onselect={() => ((menu = null), sheet?.id && actions.askDelete(sheet.id, name))}><span data-canvas-command="delete">Delete…</span></MenuItem>
 		{/if}
 	</Menu>
 {/if}
 
-{#if actions.access}
-	<SheetAccessDialog access={actions.access} onclose={() => actions.closeAccess()} />
-{/if}
 
 {#if actions.deleting}
 	<ConfirmDialog

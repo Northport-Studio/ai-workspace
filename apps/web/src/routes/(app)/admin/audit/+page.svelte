@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from "svelte";
-	import { EmptyState, SettingsHeading, SettingsListRow, Skeleton } from "@yard/shared/ui";
+	import { EmptyState, SettingsHeading, SettingRow, Skeleton } from "@yard/shared/ui";
 	import { admin } from "#lib/admin/admin.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 
@@ -15,7 +15,7 @@
 {:else}
 	<div class="flex flex-col gap-[6px]" data-admin-audit>
 		{#each admin.audit as e (e.id)}
-			<SettingsListRow title="{e.action}{e.targetKind ? `, ${e.targetKind} ${e.targetId ?? ''}` : ''}" meta="{e.actor?.name ?? 'Someone who left'}, {relativeTime(e.at)}{e.ip ? `, ${e.ip}` : ''}{e.payload ? `, ${JSON.stringify(e.payload)}` : ''}" />
+			<SettingRow variant="list" label="{e.action}{e.targetKind ? `, ${e.targetKind} ${e.targetId ?? ''}` : ''}" description="{e.actor?.name ?? 'Someone who left'}, {relativeTime(e.at)}{e.ip ? `, ${e.ip}` : ''}{e.payload ? `, ${JSON.stringify(e.payload)}` : ''}" />
 		{/each}
 	</div>
 {/if}

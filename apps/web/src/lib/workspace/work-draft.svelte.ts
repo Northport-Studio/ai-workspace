@@ -4,7 +4,7 @@
  * around the workspace.
  *
  * - **What it starts** is its mode: Ask answers in a chat, Work makes a project (with `specFirst`, one that writes
- *   its spec before any code), Goal sets a goal (its agent interviews, designs and builds in stages), Prototype makes a
+ *   its spec before any code), Goal sets a goal (its agent interviews, plans projects and builds them), Prototype makes a
  *   prototype, Investigate opens an investigation, and Refine makes an open prototype's next round.
  * - **What it reads** is the chips: docs, prototypes, projects, research, blocks, a canvas, a monitor, files and
  *   repositories, added with `+`, `@`, a drop or a page's "Add this doc". Nothing is added by itself but the person's
@@ -23,8 +23,7 @@ import { investigationHref } from "./investigations.ts";
 import { untrack } from "svelte";
 import { goto } from "$app/navigation";
 import { pendingGoalPlacement } from "#lib/canvas/goal-placement.svelte.ts";
-import { refOfPin } from "#lib/state/pins.ts";
-import { refKey, type ComposerChip, type ComposerPrefs, type ComposerRef, type GoalAlwaysAskItem, type GoalAutonomyValue, type WorkMode, type WorkRef } from "@yard/shared/ui";
+import { refKey, type ComposerChip, type ComposerPrefs, type ComposerRef, type GoalAlwaysAskItem, type GoalAutonomyValue, type ProjectBranchKind, type WorkMode, type WorkRef } from "@yard/shared/ui";
 import { DEFAULT_ALWAYS_ASK } from "@yard/shared/contract";
 import { api, unwrap } from "#lib/api.ts";
 import { recordFeedbackLinks } from "#lib/feedback/made.ts";
@@ -34,12 +33,12 @@ import { contextFields, sendContext, type SendContext } from "#lib/chat/send-con
 import { appendDictated, Dictation } from "#lib/chat/dictation.svelte.ts";
 import { ComposerAttachments, type ComposerFile } from "#lib/chat/composer-attachments.svelte.ts";
 import { sourcesOf } from "#lib/code/sources.svelte.ts";
-import { BranchChoices } from "#lib/container/branch-choice.svelte.ts";
+import { ALL_BRANCH_KINDS, BranchChoices } from "#lib/container/branch-choice.svelte.ts";
 import type { ContainerDto, CreateContainerInput } from "#lib/state/containers.svelte.ts";
 import type { CreateGoalBody } from "#lib/state/goals.svelte.ts";
-import { errorText } from "#lib/state/nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
-import { projectRepos } from "./request-repos.ts";
+import { isRepoChip, projectRepos, readRefs } from "./request-repos.ts";
 
 const storage = {
 	get(key: string): string | null {
@@ -99,7 +98,7 @@ export interface WorkSend {
  * what a page leaves out is done the workspace's way.
  */
 export interface WorkPlace {
-	/** The document that keeps the docs on screen: null for the workspace's own (and on a canvas), else a restricted one kept apart. */
+	/** The document that keeps the docs on screen: null for the workspace's own (and on a canvas), else one kept apart. */
 	homeId: string | null;
 	/** The doc on screen: its own "Start work" adds it (`addDoc`). */
 	doc?: { id: string; title: string; repos: () => WorkRef[] } | null;
@@ -110,8 +109,13 @@ export interface WorkPlace {
 	mentions?: () => (ComposerRef & { ref: WorkRef })[];
 	/** Ask in the page's chat column. */
 	ask?: (send: WorkSend) => Promise<boolean>;
-	/** Make the prototype on the page's canvas. */
-	prototype?: (send: WorkSend) => Promise<boolean>;
+	/** Make the prototype on the page's canvas, or (with `takesFeedback`) wherever the page makes it, from `order`. */
+	prototype?: (send: WorkSend, order: PrototypeOrder) => Promise<boolean>;
+	/**
+	 * The page lists what it makes on the feedback entries itself (the Feedback page's Make dialog): a prototype from
+	 * feedback goes to `prototype` instead of the Prototypes page.
+	 */
+	takesFeedback?: boolean;
 	/** A prototype's page with a round open: Refine, and its chip ("Round 24 · 6 comments"). */
 	refine?: { chip: () => string; send: (text: string, attachments: string[]) => Promise<boolean> } | null;
 	/** A project was made from here: the page shows it (a tab of its chat column). */
@@ -128,6 +132,21 @@ interface Saved {
 	queued?: boolean;
 }
 
+/** A prototype as the workspace's prototype library makes it (`session.prototypeRequest`, `makeLibraryPrototype`). */
+export interface PrototypeOrder {
+	what: string;
+	links: string[];
+	prefs?: import("#lib/canvas/prototype-blocks.svelte.ts").PrototypeRun["prefs"];
+	/** The feedback entries it was asked for from: each then lists it. */
+	feedbackEntryIds?: string[];
+}
+
+/** One request of `sendEach`: its own words and the entries it is made from. */
+export interface WorkSendItem {
+	text: string;
+	feedback: WorkFeedback | null;
+}
+
 /** The feedback entries a draft was started from: what it makes is listed on each. */
 export interface WorkFeedback {
 	ids: string[];
@@ -135,8 +154,32 @@ export interface WorkFeedback {
 	label: string;
 }
 
+/**
+ * Where a draft was started from, when that must reach the project it makes: the agent's spec card (it says once the
+ * project exists), a spec block (the project is made from it), a project's canvas (its own blocks are copied to the
+ * workspace first). Set by `session.createSpec`, `writeSpec`, `projectFrom` and `proposeSpec`; cleared with the draft.
+ */
+export interface WorkOrigin {
+	/** The chat message and index of the agent's spec action. */
+	fromChat?: import("#lib/state/workspace.svelte.ts").SpecSource;
+	/** "Write spec" / "Start work" on a spec block: the spec is that block. */
+	specBlockId?: string;
+	/** The tab the request's blocks are on (the spec block's), when it is not the first: the project is made from there. */
+	sheetId?: string;
+	/** The selection was on this project's canvas: these of its blocks are copied to the workspace canvas first. */
+	syncFrom?: { id: string; title: string; blockIds: string[] };
+	/** Blocks linked besides the chips: what was inside a group made on a project's canvas. */
+	blockIds?: string[];
+	/** The name of a project made with nothing written: the pull request's or branch's. */
+	title?: string;
+	/** "New project from this" on a pull request: that repository's worktree works on the pull request's own branch. */
+	pull?: { repoId: string; number: number };
+}
+
 export class WorkDraft {
 	text = $state("");
+	/** See `WorkOrigin`. */
+	origin = $state.raw<WorkOrigin | null>(null);
 	mode = $state<WorkMode>("work");
 	/** Work mode: the project writes its spec before any code. */
 	specFirst = $state(false);
@@ -199,7 +242,9 @@ export class WorkDraft {
 		this.agent = workspaceAgent(session);
 		void this.agent.load();
 		this.dictation = new Dictation(() => session.workspace?.orgId ?? null);
-		this.branchChoices = new BranchChoices(() => workspace.id);
+		// A goal builds on a branch it is given (`repos[].branch`): it cannot start a new branch from another one. Ask and
+		// Investigate only read: the choice is which branch.
+		this.branchChoices = new BranchChoices(() => workspace.id, (repoId) => this.branchKinds(repoId), () => this.#reads);
 		if (options.persist !== false) this.#restore();
 		this.#stop = $effect.root(() => {
 			$effect(() => {
@@ -321,6 +366,19 @@ export class WorkDraft {
 		this.#preselect(ref);
 	}
 
+	/**
+	 * The context box: what was dropped on it, added from anywhere ("Add to context"). Refs become chips, words are quoted
+	 * into the text, files from the computer are attached. Says so unless `quiet`.
+	 */
+	gather(refs: readonly WorkRef[], quotes: readonly { label: string; text: string }[] = [], files: readonly File[] = [], quiet = false): void {
+		for (const ref of refs) this.add(ref);
+		const said = quotes.map((quote) => quote.text.trim()).filter(Boolean);
+		if (said.length) this.text = [this.text.trim(), ...said.map((text) => text.split("\n").map((line) => `> ${line}`).join("\n"))].filter(Boolean).join("\n\n");
+		if (files.length) this.attach([...files]);
+		const count = refs.length + said.length + files.length;
+		if (!quiet && count) this.session.toast(count === 1 ? "Added to your context" : `${count} added to your context`);
+	}
+
 	/** A pinned branch or pull request is where its repository starts, until the person picks another. Run from an effect. */
 	seedPinnedBranches(): void {
 		for (const ref of this.sidebarPins) {
@@ -368,7 +426,7 @@ export class WorkDraft {
 	get sidebarPins(): WorkRef[] {
 		const out = new Set(this.excludedSidebar);
 		const have = new Set(this.refs.map(refKey));
-		return this.session.pins.list.map(refOfPin).filter((ref) => !out.has(refKey(ref)) && !have.has(refKey(ref)));
+		return this.session.pins.live.filter((ref) => !out.has(refKey(ref)) && !have.has(refKey(ref)));
 	}
 
 	/** Every ref the message reads. */
@@ -410,25 +468,87 @@ export class WorkDraft {
 		return this.mode === "work" || this.mode === "goal";
 	}
 
-	/** A mounted repository a project would get a worktree of (not one marked read-only). */
-	#worktreeRepo(repoId: string | undefined) {
+	/** Ask and Investigate only read the repositories: a repository chip carries the branch it reads. */
+	get #reads(): boolean {
+		return this.mode === "ask" || this.mode === "investigate";
+	}
+
+	/** A mounted repository that is there to check out (not one whose clone failed). */
+	#mountedRepo(repoId: string | undefined) {
 		if (!repoId) return null;
 		const mounted = sourcesOf(this.session.workspace!.id).repos.find((entry) => entry.repo.id === repoId);
+		return mounted && mounted.status !== "error" ? mounted : null;
+	}
+
+	/** A mounted repository a project would get a worktree of (not one marked read-only). */
+	#worktreeRepo(repoId: string | undefined) {
+		const mounted = this.#mountedRepo(repoId);
 		return mounted && !mounted.readOnly ? mounted : null;
+	}
+
+	/**
+	 * The branch kinds the mode offers for a repository: Work all four (a repository the workspace marks read-only only
+	 * `readonly`), Goal a new or an existing branch of a writable one, Ask and Investigate the branch to read, and
+	 * Prototype and Refine none.
+	 */
+	branchKinds(repoId?: string): ProjectBranchKind[] {
+		const readOnly = !!repoId && !!this.#mountedRepo(repoId)?.readOnly;
+		if (this.#reads) return ["readonly"];
+		if (this.mode === "work") return readOnly ? ["readonly"] : ALL_BRANCH_KINDS;
+		if (this.mode === "goal") return readOnly ? [] : ["new", "existing"];
+		return [];
+	}
+
+	/** The branch or pull request a chip of the repository came in at (dropped from a branch row, named by a doc). */
+	#refOf(repoId: string): WorkRef["ref"] {
+		return this.context.find((ref) => ref.kind === "repo" && (ref.repoId ?? ref.id) === repoId && ref.ref)?.ref;
 	}
 
 	branchLabel(repoId: string): string {
 		const choice = this.branchChoices.of(repoId);
-		if (choice.kind === "new") return `new from ${this.#worktreeRepo(repoId)?.branch ?? "main"}`;
+		const main = this.#mountedRepo(repoId)?.branch ?? "main";
+		if (choice.kind === "readonly") {
+			// Reading: the branch itself. A chip that came in at a ref reads it until another branch is picked.
+			const came = this.#refOf(repoId);
+			if (this.#reads) return choice.branch || (came ? (came.type === "pr" ? `PR #${came.number ?? came.name}` : came.name) : main);
+			return choice.branch && choice.branch !== main ? `read-only at ${choice.branch}` : "read-only";
+		}
+		if (choice.kind === "new") return `new from ${main}`;
+		if (choice.kind === "from") return choice.branch ? `new from ${choice.branch}` : "pick a branch";
 		return choice.branch || "pick a branch";
+	}
+
+	/** The branch a read-only checkout of the repository reads: the one picked, else the one its chip came in at; none for the workspace's. */
+	#readBranch(repoId: string): string | undefined {
+		const choice = this.branchChoices.of(repoId);
+		if (choice.kind !== "readonly") return undefined;
+		if (choice.branch) return choice.branch;
+		const came = this.#refOf(repoId);
+		return came?.type === "branch" ? came.name : came?.type === "pr" ? came.name : undefined;
+	}
+
+	/**
+	 * The context as Ask and Investigate send it: a repository read at a branch picked on its chip is that repository at
+	 * that branch (`repo.ref`); one picked back to the workspace's branch is the repository as it is.
+	 */
+	#readContext(context: WorkRef[]): WorkRef[] {
+		if (!this.#reads) return context;
+		const picked = (repoId: string) => {
+			const choice = this.branchChoices.of(repoId);
+			return choice.kind === "readonly" ? choice.branch : "";
+		};
+		return readRefs(context, picked, (repoId) => this.#mountedRepo(repoId)?.branch);
 	}
 
 	get chips(): ComposerChip[] {
 		const open = this.branchChoices.open?.repoId;
+		const reads = this.#reads;
 		const chipOf = (ref: WorkRef): ComposerChip => {
 			// A repository (or something in one) keeps its branch picker wherever it came from: a pin, a drop or the picker.
+			// Reading, only a repository's own chip has it: the branch is what is read of the whole repository.
 			const repoId = ref.repoId ?? (ref.kind === "repo" ? ref.id : undefined);
-			const branch = this.#makesProject && repoId && this.#worktreeRepo(repoId) ? { branch: { label: this.branchLabel(repoId), open: open === repoId } } : {};
+			const picks = !!repoId && (!reads || isRepoChip(ref)) && this.branchKinds(repoId).length > 0 && !!this.#mountedRepo(repoId);
+			const branch = picks ? { branch: { label: this.branchLabel(repoId!), open: open === repoId, reading: reads } } : {};
 			return { id: refKey(ref), label: ref.label || "Untitled", icon: REF_ICON[ref.kind], kind: ref.kind === "repo" ? "repo" : undefined, ...branch };
 		};
 		const sidebar = new Set(this.sidebarPins.map(refKey));
@@ -441,24 +561,29 @@ export class WorkDraft {
 	showBranch(key: string, anchor: HTMLElement): void {
 		const ref = this.context.find((other) => refKey(other) === key);
 		const repoId = ref?.repoId ?? (ref?.kind === "repo" ? ref.id : undefined);
-		if (repoId) this.branchChoices.show(repoId, anchor);
+		if (!repoId) return;
+		// A chip that came in at a branch reads it: the picker opens on it.
+		const came = this.#refOf(repoId);
+		const choice = this.branchChoices.of(repoId);
+		if (this.#reads && choice.kind === "readonly" && !choice.branch && came && came.type !== "commit") this.branchChoices.set(repoId, { kind: "readonly", branch: came.name });
+		this.branchChoices.show(repoId, anchor);
 	}
 
 	/** The repositories in the context whose existing branch is still to be picked. */
 	get missingBranch(): string[] {
 		if (!this.#makesProject) return [];
 		const unfinished = new Set(this.branchChoices.unfinished);
-		return this.#repoIds.filter((id) => unfinished.has(id)).map((id) => this.#worktreeRepo(id)?.repo.fullName ?? id);
+		return this.contextRepoIds.filter((id) => unfinished.has(id)).map((id) => this.#mountedRepo(id)?.repo.fullName ?? id);
 	}
 
-	get #repoIds(): string[] {
+	get contextRepoIds(): string[] {
 		return [...new Set(this.context.flatMap((ref) => ((ref.kind === "repo" || ref.kind === "block") && (ref.repoId ?? (ref.kind === "repo" ? ref.id : undefined))) || []))];
 	}
 
 	/** The repositories the context names, each in the mode the workspace has it in. */
-	get #repos(): { repoId: string; mode: "worktree" | "readonly" }[] {
+	get contextRepos(): { repoId: string; mode: "worktree" | "readonly" }[] {
 		const mounted = sourcesOf(this.session.workspace!.id).repos;
-		return this.#repoIds.map((repoId) => ({ repoId, mode: mounted.find((entry) => entry.repo.id === repoId)?.readOnly ? "readonly" : "worktree" }));
+		return this.contextRepoIds.map((repoId) => ({ repoId, mode: mounted.find((entry) => entry.repo.id === repoId)?.readOnly ? "readonly" : "worktree" }));
 	}
 
 	// ── @ and Attach ─────────────────────────────────────────────────────
@@ -503,7 +628,7 @@ export class WorkDraft {
 
 	/**
 	 * The document a request from here starts from (its blocks): the one on screen while the draft lends a
-	 * page (a canvas, or a restricted document of docs), else the workspace's own (null).
+	 * page (a canvas, or a document of docs kept apart), else the workspace's own (null).
 	 */
 	get #sheetId(): string | null {
 		return this.place ? this.session.sheetId : null;
@@ -551,14 +676,36 @@ export class WorkDraft {
 		return this.files.uploading;
 	}
 
+	/** Making it with nothing said is what is asked (Create empty). */
+	protected empty = false;
+
+	/** The repositories it starts in: those the context names. */
+	protected get repoList(): { repoId: string; mode: "worktree" | "readonly" }[] {
+		return this.contextRepos;
+	}
+
+	/** Create empty: the project and its worktrees, and no agent turn until the first message. */
+	async createEmpty(): Promise<boolean> {
+		this.mode = "work";
+		this.empty = true;
+		try {
+			return await this.send();
+		} finally {
+			this.empty = false;
+		}
+	}
+
 	get canSend(): boolean {
 		if (this.busy || this.#uploading || this.blocked) return false;
+		if (this.empty) return true;
 		const files = this.attachments.some((item) => !!item.path);
-		return !!this.text.trim() || files || this.mode === "refine" || (this.mode === "ask" && this.context.length > 0);
+		// A spec block is the request itself: nothing more needs writing.
+		return !!this.text.trim() || files || (this.mode === "work" && !!this.origin?.specBlockId) || this.mode === "refine" || (this.mode === "ask" && this.context.length > 0);
 	}
 
 	reset(): void {
 		this.text = "";
+		this.origin = null;
 		this.refs = [];
 		this.feedback = null;
 		this.attachments = [];
@@ -580,7 +727,7 @@ export class WorkDraft {
 		const context = this.context;
 		return {
 			text: this.text.trim(),
-			given: sendContext(context, this.attachments.flatMap((item) => item.path ?? [])),
+			given: sendContext(this.#readContext(context), this.attachments.flatMap((item) => item.path ?? [])),
 			blocks: context.filter((ref) => ref.kind === "block" || ref.kind === "prototype").map((ref) => ({ sheetId: ref.sheetId ?? null, blockId: ref.id })),
 			docIds: context.filter((ref) => ref.kind === "doc").map((ref) => ref.id),
 			canvasIds: context.filter((ref) => ref.kind === "canvas").map((ref) => ref.id),
@@ -614,18 +761,55 @@ export class WorkDraft {
 		}
 	}
 
-	async #route(message: WorkSend): Promise<boolean> {
+	/**
+	 * One project or prototype per item, one after another, each with the item's words and entries and everything else
+	 * the draft holds (the mode, Write spec, the model, the chips, the files). Only Work and Prototype. Answers the items
+	 * that could not be made; the draft is reset once all were.
+	 */
+	async sendEach(items: WorkSendItem[], progress?: (done: number) => void): Promise<{ failed: WorkSendItem[]; error: string | null }> {
+		if (this.busy || this.#uploading || this.blocked || (this.mode !== "work" && this.mode !== "prototype")) return { failed: items, error: this.blocked };
+		this.busy = true;
+		const base = this.#message;
+		const failed: WorkSendItem[] = [];
+		let error: string | null = null;
+		try {
+			for (const [index, item] of items.entries()) {
+				progress?.(index);
+				try {
+					if (!(await this.#route({ ...base, text: item.text.trim() }, item.feedback))) failed.push(item);
+				} catch (err) {
+					error ??= errorText(err);
+					failed.push(item);
+				}
+			}
+			progress?.(items.length);
+			if (failed.length === 0) this.reset();
+			return { failed, error };
+		} finally {
+			this.busy = false;
+		}
+	}
+
+	/** A prototype's request as the library takes it: the words with what the chips name, its blocks and Specify. */
+	prototypeOrder(message: WorkSend, feedback: WorkFeedback | null = this.feedback): PrototypeOrder {
+		const prefs = message.prefs;
+		return {
+			what: this.#withNames(message.text),
+			links: message.blocks.map((block) => block.blockId),
+			prefs: { ...(prefs.kind ? { kind: prefs.kind } : {}), ...(prefs.directions ? { directions: prefs.directions } : {}), ...(prefs.look ? { look: prefs.look } : {}), ...(prefs.also.length ? { also: prefs.also } : {}) } as never,
+			...(feedback ? { feedbackEntryIds: feedback.ids } : {}),
+		};
+	}
+
+	async #route(message: WorkSend, feedback: WorkFeedback | null = this.feedback): Promise<boolean> {
 		const place = this.place;
 		switch (this.mode) {
 			case "ask":
 				if (place?.ask) return place.ask(message);
-				return this.session.askInChat(
-					message.blocks.map((block) => ({ id: block.blockId, sheetId: block.sheetId, title: this.context.find((ref) => ref.id === block.blockId)?.label ?? "Untitled" })),
-					this.#withNames(message.text),
-					this.attachments.flatMap((item) => (item.path ? [{ name: item.name, path: item.path }] : [])),
-				);
+				// There is no workspace chat: a conversation with no place of its own is a project.
+				return this.#project(message, feedback);
 			case "work":
-				return this.#project(message);
+				return this.#project(message, feedback);
 			case "goal":
 				return this.#goal(message);
 			case "prototype":
@@ -636,8 +820,9 @@ export class WorkDraft {
 				// A prototype is made in the prototype library, never on a canvas: a doc's page makes it in its own library
 				// and places it in the doc; anywhere else the Prototypes page makes it and lists it (from feedback, it lists
 				// it on the entries too).
-				if (place?.prototype && !this.feedback) return place.prototype(message);
-				this.session.prototypeRequest = { what: this.#withNames(message.text), links: message.blocks.map((block) => block.blockId), ...(this.feedback ? { feedbackEntryIds: this.feedback.ids } : {}) };
+				// A page that lists what it makes on the entries itself (the Feedback page's dialog) makes it there.
+				if (place?.prototype && (!feedback || place.takesFeedback)) return place.prototype(message, this.prototypeOrder(message, feedback));
+				this.session.prototypeRequest = this.prototypeOrder(message, feedback);
 				await goto(`${this.#base}/prototypes`);
 				return true;
 			case "investigate":
@@ -657,8 +842,8 @@ export class WorkDraft {
 		return named.length ? `${text}\n\nContext: ${named.map((ref) => `${ref.kind} "${ref.label}"`).join(", ")}` : text;
 	}
 
-	async #project(message: WorkSend): Promise<boolean> {
-		if (!message.text && !this.context.length) return false;
+	async #project(message: WorkSend, feedback: WorkFeedback | null = this.feedback): Promise<boolean> {
+		if (!message.text && !this.context.length && !this.empty) return false;
 		const session = this.session;
 		// Everything in the context is linked to the project. The page on screen only gives the document whose selected
 		// blocks come along, and the doc on screen is kept as its source when it is a chip.
@@ -670,29 +855,51 @@ export class WorkDraft {
 			return [{ kind, id: kind === "file" ? (ref.path ?? ref.id) : ref.id, label: ref.label.slice(0, 200) }];
 		});
 		const body: CreateContainerInput = {
-			instructions: this.#withNames(message.text || "Work from the context.").slice(0, 20_000),
+			// From a spec block, nothing written: the spec is the request.
+			instructions: this.#withNames(message.text || (this.empty || this.origin?.specBlockId ? "" : "Work from the context.")).slice(0, 20_000),
 			// Docs, blocks of any tab and files are given as themselves: the project gets their files and what they depend on.
 			...contextFields(message.given),
-			start: true,
+			start: !this.empty,
 			flow: this.specFirst ? "spec" : "direct",
 			blockIds: [],
 			...(sheetId ? { sheetId } : {}),
 			...(sourceDoc ? { docId: sourceDoc.id } : {}),
 			...(linkedItems.length ? { linkedItems } : {}),
-			repos: projectRepos(this.#repos, (repoId) => this.branchChoices.body(repoId)),
+			// Ask only reads: each repository is a read-only checkout, at the branch picked on its chip.
+			repos: projectRepos(this.repoList, (repoId) => (this.mode === "ask" ? { mode: "readonly" as const, ...(this.#readBranch(repoId) ? { branch: this.#readBranch(repoId) } : {}) } : this.branchChoices.body(repoId))),
 			attachments: message.attachments,
 			...(this.agent.body as Pick<CreateContainerInput, "provider" | "model" | "effort">),
 		};
+		const origin = this.origin;
+		if (origin) {
+			// Blocks made on another project's canvas are copied to the workspace canvas first, under the same ids.
+			if (origin.syncFrom?.blockIds.length && !(await session.containerState!.syncBack(origin.syncFrom.id, origin.syncFrom.blockIds)))
+				throw new Error(`The blocks made in "${origin.syncFrom.title}" could not be copied to the workspace canvas. ${session.containerState!.error ?? ""}`.trim());
+			if (origin.blockIds?.length) body.blockIds = [...new Set([...body.blockIds, ...origin.blockIds])];
+			if (origin.specBlockId) body.specBlockId = origin.specBlockId;
+			if (origin.sheetId && !body.sheetId) body.sheetId = origin.sheetId;
+			if (origin.fromChat) body.fromChat = origin.fromChat;
+			if (origin.title && !message.text && this.empty) body.title = origin.title;
+			// A pull request's repository works on its own branch, which the API finds from the number.
+			const pull = origin.pull;
+			if (pull) body.repos = [...(body.repos ?? []).filter((repo) => repo.repoId !== pull.repoId), { repoId: pull.repoId, mode: "worktree", pull: pull.number }];
+		}
 		const container = await session.containerState!.create(body);
 		if (!container) throw new Error(session.containerState!.error ?? "The project could not be created.");
-		const feedback = this.feedback;
-		if (feedback) void this.#linkFeedback(feedback.ids, container.id);
+		this.origin = null;
+		// Proposed on a chat's spec card: that card (and only that one) says it was created.
+		if (origin?.fromChat) session.specCreated(origin.fromChat, container);
+		// Awaited, so a page that reloads its entries once this resolves (the Feedback dialog) lists the project.
+		if (feedback) await this.#linkFeedback(feedback.ids, container.id);
 		if (this.place?.onproject) this.place.onproject(container);
 		else if (feedback && container.flow === "direct" && session.view === "feedback") {
 			// "Start work" from the inbox: it stays open, to go on with the next entry; the entry lists the project.
 			const next = container.unstarted ? "its agent starts with your first message or spec.md edit" : "its agent starts working once it is set up";
 			session.toast(`Project "${container.title}" made: ${next}.`, "default", { label: "Open project", run: () => session.openContainer(container.id, container.slug) });
-		} else session.openContainer(container.id, container.slug);
+		} else {
+			session.openTabs?.made(`project:${container.slug}`);
+			session.openContainer(container.id, container.slug);
+		}
 		return true;
 	}
 
@@ -708,11 +915,11 @@ export class WorkDraft {
 			return false;
 		}
 		const session = this.session;
-		const repos = this.#repos
+		const repos = this.repoList
 			.filter((repo) => repo.mode === "worktree")
 			.map((repo) => {
-				const choice = this.branchChoices.body(repo.repoId);
-				const branch = choice.branch ?? choice.base;
+				// Only an existing branch: a goal has no "new branch from" (its choices offer none).
+				const { branch } = this.branchChoices.body(repo.repoId);
 				return { repoId: repo.repoId, ...(branch ? { branch } : {}) };
 			});
 		const body: CreateGoalBody = {
@@ -741,7 +948,7 @@ export class WorkDraft {
 		const made = await unwrap(
 			api.POST("/v1/workspaces/{ws}/investigations", {
 				params: { path: { ws: session.workspace!.id } },
-				body: { question: this.#withNames(message.text), ...contextFields(message.given), repos: this.#repos.map((repo) => ({ repoId: repo.repoId, mode: "readonly" as const })), attachments: message.attachments, ...(this.agent.body as object) },
+				body: { question: this.#withNames(message.text), ...contextFields(message.given), repos: this.repoList.map((repo) => ({ repoId: repo.repoId, mode: "readonly" as const })), attachments: message.attachments, ...(this.agent.body as object) },
 			}),
 		);
 		await session.sheets?.load();
@@ -752,6 +959,7 @@ export class WorkDraft {
 }
 
 const FEEDBACK_CHIP = "feedback";
+
 
 const REF_ICON: Record<WorkRef["kind"], ComposerChip["icon"]> = {
 	goal: "target",

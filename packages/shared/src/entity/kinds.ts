@@ -9,16 +9,46 @@
  */
 import type { Becomes } from "./becomes.ts";
 import type { ContextFile, KindHost } from "./plan.ts";
-import type { EntityKind, EntityRef } from "./ref.ts";
+import { canonicalKind, type EntityKind, type EntityRef } from "./ref.ts";
 
 /** A kind's key: an `EntityKind`, or `block:<blockType>` for a block's sub-kind. */
 export type KindKey = EntityKind | `block:${string}`;
 
+/** How an attached thing is kept with a project: read live, copied once, linked, or pinned at a commit. */
+export const KEPT_AS = ["live", "copy", "link", "commit"] as const;
+export type KeptAs = (typeof KEPT_AS)[number];
+
+/** How a thing opens over the pane it was clicked in, without leaving the page. What has none goes to its page. */
+export const IN_PLACE_VIEWS = ["doc", "file", "report", "sheet", "prototype", "project", "monitor", "commit", "goal"] as const;
+export type InPlaceView = (typeof IN_PLACE_VIEWS)[number];
+
+/** What a surface may do with a thing. Data on the kind: a component reads these and never compares kinds. */
+export interface KindCapabilities {
+	/** Has a place of its own to open in a tab or page. */
+	openable: boolean;
+	/** Opens in place as this view; null: only on its own page or tab. */
+	inPlace: InPlaceView | null;
+	/** Can be picked up (a row, a chip, a tab). */
+	draggable: boolean;
+	/** Things can be dropped on it. Follows `accepts` unless a kind says otherwise. */
+	droppable: boolean;
+	/** Can be attached to a chat, a draft or a project. Follows `contextual` unless a kind says otherwise. */
+	attachable: boolean;
+	/** Can be named with `@` in a composer. */
+	mentionable: boolean;
+	/** Unfolds to what it holds (a tree row's chevron). */
+	expandable: boolean;
+	/** The ways it can be kept when attached, the default first. */
+	keptAs: readonly KeptAs[];
+}
+
 /** The parts a kind may define. Every one is optional: what a sub-kind leaves out comes from its parent. */
-export interface KindParts {
+export interface KindParts extends KindCapabilities {
 	label: string;
 	/** An icon name of the shared icon set. */
 	icon: string;
+	/** Its name is a path, branch or hash: shown in the mono font. */
+	mono: boolean;
 	/** The kinds this one holds when something is dropped on it. A kind not listed is refused with a reason. */
 	accepts: readonly EntityKind[];
 	/** May be given as context. A hidden or archived thing never is, whatever its kind says (`contextual` in `blocks.ts`). */
@@ -47,8 +77,8 @@ export interface EntityKindDescriptor extends Partial<KindParts> {
 	parent?: KindKey;
 }
 
-/** A descriptor with its parents' parts filled in. `label`, `icon`, `accepts`, `contextual` and `proxy` are always there. */
-export type ResolvedKind = Partial<KindParts> & Pick<KindParts, "label" | "icon" | "accepts" | "contextual" | "proxy"> & { kind: KindKey; parent?: KindKey };
+/** A descriptor with its parents' parts filled in. `label`, `icon`, `accepts`, `contextual`, `proxy`, `mono` and the capabilities are always there. */
+export type ResolvedKind = Partial<KindParts> & Pick<KindParts, "label" | "icon" | "accepts" | "contextual" | "proxy" | "mono" | keyof KindCapabilities> & { kind: KindKey; parent?: KindKey };
 
 const kinds = new Map<KindKey, EntityKindDescriptor>();
 const resolved = new Map<KindKey, ResolvedKind>();
@@ -108,6 +138,16 @@ function resolve(key: KindKey): ResolvedKind | undefined {
 	out.accepts ??= [];
 	out.contextual ??= true;
 	out.proxy ??= false;
+	out.mono ??= false;
+	// A kind that says nothing is a full citizen: it opens, drags, attaches and is mentioned. Taking part is the default.
+	out.openable ??= true;
+	out.inPlace ??= null;
+	out.draggable ??= true;
+	out.droppable ??= out.accepts.length > 0;
+	out.attachable ??= out.contextual;
+	out.mentionable ??= out.attachable;
+	out.expandable ??= false;
+	out.keptAs ??= ["link"];
 	resolved.set(key, out);
 	return out;
 }
@@ -128,11 +168,33 @@ export const registeredEntityKinds = (): EntityKind[] => [...kinds.keys()].filte
 /** Every registered key, the block sub-kinds included. */
 export const registeredKindKeys = (): KindKey[] => [...kinds.keys()];
 
+/** What cannot be done with a thing of no registered kind: nothing. */
+const NO_CAPABILITIES: KindCapabilities = { openable: false, inPlace: null, draggable: false, droppable: false, attachable: false, mentionable: false, expandable: false, keptAs: [] };
+
+/** What a surface may do with a ref. A kind nobody registered can do nothing, rather than throw. */
+export function capabilitiesOf(ref: Pick<EntityRef, "kind" | "blockType"> | KindKey): KindCapabilities {
+	const kind = kindOf(ref);
+	if (!kind) return NO_CAPABILITIES;
+	const { openable, inPlace, draggable, droppable, attachable, mentionable, expandable, keptAs } = kind;
+	return { openable, inPlace, draggable, droppable, attachable, mentionable, expandable, keptAs };
+}
+
+/** Whether `kind` is `other`, or inherits from it. */
+function isKind(kind: KindKey, other: EntityKind): boolean {
+	const seen = new Set<KindKey>();
+	for (let at: KindKey | undefined = kind; at && !seen.has(at); at = kinds.get(at)?.parent) {
+		if (at === other) return true;
+		seen.add(at);
+	}
+	return false;
+}
+
 /** Why `holder` refuses `held`: null when it takes it. A thing never holds itself. */
 export function refusalOf(holder: EntityRef, held: EntityRef): string | null {
-	if (holder.kind === held.kind && holder.id === held.id && (holder.repo?.repoId ?? "") === (held.repo?.repoId ?? "")) return `${kindOf(held)?.label ?? "This"} cannot be attached to itself`;
+	if (canonicalKind(holder.kind) === canonicalKind(held.kind) && holder.id === held.id && (holder.repo?.repoId ?? "") === (held.repo?.repoId ?? "")) return `${kindOf(held)?.label ?? "This"} cannot be attached to itself`;
 	const kind = kindOf(holder);
 	if (!kind) return "Nothing can be dropped here";
-	if (!kind.accepts.includes(held.kind)) return `A ${kind.label.toLowerCase()} does not take a ${(kindOf(held)?.label ?? held.kind).toLowerCase()}`;
+	// What inherits from a kind is held where that kind is: `file-lines` and `upload` go wherever a `file` goes.
+	if (!kind.accepts.some((taken) => isKind(held.kind, taken))) return `A ${kind.label.toLowerCase()} does not take a ${(kindOf(held)?.label ?? held.kind).toLowerCase()}`;
 	return null;
 }

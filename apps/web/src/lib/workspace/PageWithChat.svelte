@@ -1,7 +1,8 @@
 <script lang="ts">
 	/*
 	 * A page with its chat as part of it: the page at the left and the chat as a fixed column at the right from 1150px
-	 * (resized by its edge, never floating, not minimised), a sheet below that. The chat is the one the page's place
+	 * (resized by its edge, not minimised), a sheet below that; an investigation's tab, a canvas, has it floating over the
+	 * canvas like any canvas tab's. The chat is the one the page's place
 	 * has (a project's agent, an investigation's own chat, the workspace's on Insights); the workspace frame draws it,
 	 * this says how. Used by the spec page, the project page, an investigation's tab and Insights.
 	 */
@@ -28,16 +29,26 @@
 		onremovechip?: (id: string) => void;
 		/** "Edit context" in the chat: the picker. */
 		oneditcontext?: () => void;
+		/** Where what is asked goes on a page with no chat of its own yet. */
+		ask?: (text: string) => Promise<unknown>;
 		/** How many blocks the "Context N" tab lists; the tab shows when `context` is given. */
 		contextCount?: number;
 		context?: Snippet;
+		/** A project's own chat: always there at the right of the page, with this head. */
+		project?: boolean;
+		head?: Snippet;
+		/** The chat takes the whole row. */
+		fill?: boolean;
+		big?: boolean;
+		/** What is clicked in the chat opens over it. */
+		pane?: ChatPin["pane"];
 		children: Snippet;
 	}
 
-	let { session, title, mark, status, placeholder, sendLabel, single = false, chips, onremovechip, oneditcontext, contextCount = 0, context, children }: Props = $props();
+	let { session, title, mark, status, placeholder, sendLabel, single = false, chips, onremovechip, oneditcontext, ask, contextCount = 0, context, project = false, head, fill = false, big = false, pane, children }: Props = $props();
 
 	$effect(() => {
-		const pin = { title, mark, status, placeholder, sendLabel, single, chips, onremovechip, oneditcontext, context: context ? { count: contextCount, body: context } : undefined };
+		const pin = { title, mark, status, placeholder, sendLabel, single, chips, onremovechip, oneditcontext, ask, context: context ? { count: contextCount, body: context } : undefined, project, head, fill, big, pane };
 		untrack(() => (session.chatPin = pin));
 	});
 	onDestroy(() => (session.chatPin = null));

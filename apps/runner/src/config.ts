@@ -5,6 +5,7 @@ import { existsSync, readdirSync, statSync } from "node:fs";
 import { inContainer } from "./data-dir-mount.ts";
 import { migrateOldHostingConfig } from "./hosting/migrate.ts";
 import { layoutRoot, PRIMARY_ORG } from "./layout.ts";
+import { type NetworkPool, parseNetworkPool } from "./net-pool.ts";
 import { loadPersistedConfig, RunnerMode, tokenHash } from "./persist.ts";
 
 /** Root on a Unix host: real accounts and /var/lib are available. */
@@ -95,8 +96,12 @@ export interface RunnerConfig {
 	secondary?: boolean;
 	/** Per-org limits for this process's org; a field left out is unlimited. */
 	quota: { boxes?: number; apps?: number; cpu?: number; memoryMb?: number };
+	/** Where the runner's Docker networks get their subnets (`RUNNER_NETWORK_POOL`, `RUNNER_NETWORK_PREFIX`); default 10.213.0.0/16 in /24s. */
+	networkPool?: NetworkPool;
 	/** Workspace homes live here, one directory per workspace POSIX user. */
 	homeRoot: string;
+	/** Windows direct mode: Git Bash, its Unix tools, Python and tar, found at setup. Null elsewhere. */
+	windowsTools: import("./windows/tools.ts").WindowsTools | null;
 	driver: z.infer<typeof Driver>;
 	/** `direct`: no containers, chosen (and confirmed) at install. The driver is then `process`. */
 	mode: RunnerMode;
@@ -194,7 +199,9 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
 		dataDir,
 		...(orgDir !== dataDir ? { orgId: PRIMARY_ORG, orgDir } : {}),
 		quota: quotaFromEnv(env),
-		homeRoot: resolve(env.RUNNER_HOME_ROOT ?? join(orgDir, "home")),
+		networkPool: parseNetworkPool(env.RUNNER_NETWORK_POOL, env.RUNNER_NETWORK_PREFIX),
+		homeRoot: resolve(env.RUNNER_HOME_ROOT ?? persisted?.homeRoot ?? join(orgDir, "home")),
+		windowsTools: persisted?.windowsTools ?? null,
 		driver,
 		mode: direct ? "direct" : "docker",
 		posixMode: PosixMode.parse(env.RUNNER_POSIX_MODE ?? defaultPosixMode(driver, direct)),

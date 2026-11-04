@@ -1,7 +1,7 @@
 <script lang="ts">
 	/* General: what the workspace is called, the model its agents start with, what happens to worktrees, what runs by itself, and archiving it. */
 	import { LOOKALIKE_NAME_WARNING, looksLikeDomain } from "@yard/shared";
-	import { Avatar, Button, ConfirmDialog, DangerRow, Icon, Menu, MenuItem, Popover, RepoPicker, Select, SettingsSection, TextField, ToggleRow } from "@yard/shared/ui";
+	import { Avatar, Button, ConfirmDialog, Icon, Menu, MenuItem, Picker, Popover, repoRows, Select, SettingsSection, TextField, SettingRow, Toggle } from "@yard/shared/ui";
 	import { page } from "$app/state";
 	import { orgSettingsUrl } from "#lib/org-settings/tabs.ts";
 	import { WorkspaceLogo } from "./logo.svelte.ts";
@@ -100,85 +100,26 @@
 	{/if}
 </SettingsSection>
 
-<SettingsSection title="Agents" description="What project agents and chats start with when a person has not picked a model.">
-	<div class="flex flex-col gap-[8px]" role="group" aria-label="Default model for agents" data-default-agent>
-		<Select label="Default model" hideLabel full value={form.modelValue} options={form.modelChoices} placeholder="No default, each person picks" disabled={!canManage} onchange={(value) => form.pickModel(value)} />
-		{#if form.effortChoices.length > 0}
-			<Select label="Default effort" hideLabel full value={form.agentDefaults.defaultEffort ?? ""} options={form.effortChoices} disabled={!canManage} onchange={(value) => form.pickEffort(value)} />
-		{/if}
-	</div>
-	{#if form.pinnableAgents.length > 0}
-		<div class="flex flex-col gap-[8px]" data-workspace-accounts>
-			<span class="text-body text-fg-muted">Just for you: which of your own accounts runs here. A pinned account runs only in the workspaces it is pinned to.</span>
-			{#each form.pinnableAgents as agent (agent.provider)}
-				<div class="flex flex-col gap-[6px]">
-					<span class="truncate text-small font-medium text-fg">{agent.name}</span>
-					<Select label="Your {agent.name} account here" hideLabel full value={form.pinnedValue(agent.provider)} options={form.accountChoices(agent.provider)} disabled={form.pinning} onchange={(value) => void form.pinAccount(agent.provider, value)} />
-				</div>
-			{/each}
-		</div>
-	{/if}
+<SettingsSection title="Agents" description="Which agents this workspace has, their defaults and your account here are under the Agents tab.">
 	<div class="flex flex-col gap-[6px]" data-verification-depth>
 		<span class="text-body text-fg">How far agents verify their work</span>
 		<span class="text-small text-fg-muted">Told to every agent of this workspace; a project can set its own from its menu. Slow runs are always scoped to what changed, and never hold up finishing.</span>
 		<Select label="Verification depth" hideLabel full value={form.verificationDepth} options={VERIFICATION_DEPTHS} disabled={!canManage} onchange={(value) => (form.verificationDepth = value as typeof form.verificationDepth)} />
 	</div>
-	<ToggleRow
-		title="Delete project worktrees when done"
-		description="When its pull request is merged, or when you mark the project done. Checkouts with unpushed work are kept; branches stay on the remote."
-		checked={form.deleteWorktrees}
-		disabled={!canManage}
-		onchange={(checked) => (form.deleteWorktrees = checked)}
-	/>
+	<SettingRow label="Delete project worktrees when done" description="When its pull request is merged, or when you mark the project done. Checkouts with unpushed work are kept; branches stay on the remote."><Toggle label="Delete project worktrees when done" checked={form.deleteWorktrees} disabled={!canManage} onchange={(checked) => (form.deleteWorktrees = checked)} /></SettingRow>
 </SettingsSection>
 
 <SettingsSection title="Automation" description="What Yard does by itself in this workspace's projects. Each step runs as the person whose agent turn just ended, with their GitHub account.">
 	<div class="flex flex-col gap-[14px]" data-automation>
-		<ToggleRow
-			title="Approve specs automatically"
-			description="When the agent has written a project's spec and has no questions, work starts at once, without anyone pressing Work."
-			checked={form.autoApproveSpec}
-			disabled={!canManage}
-			onchange={(checked) => (form.autoApproveSpec = checked)}
-		/>
-		<ToggleRow
-			title="Push automatically"
-			description="When the agent finishes, its branches are pushed to GitHub. Anything it left uncommitted is committed first."
-			checked={form.autoPush}
-			disabled={!canManage}
-			onchange={(checked) => form.setAutoPush(checked)}
-		/>
-		<ToggleRow
-			title="Open pull requests automatically"
-			description="After the push, each repository gets a pull request listing its commits. Pull requests of one project link to each other."
-			checked={form.autoOpenPr}
-			disabled={!canManage}
-			onchange={(checked) => form.setAutoOpenPr(checked)}
-		/>
+		<SettingRow label="Approve specs automatically" description="When the agent has written a project's spec and has no questions, work starts at once, without anyone pressing Work."><Toggle label="Approve specs automatically" checked={form.autoApproveSpec} disabled={!canManage} onchange={(checked) => (form.autoApproveSpec = checked)} /></SettingRow>
+		<SettingRow label="Push automatically" description="When the agent finishes, its branches are pushed to GitHub. Anything it left uncommitted is committed first."><Toggle label="Push automatically" checked={form.autoPush} disabled={!canManage} onchange={(checked) => form.setAutoPush(checked)} /></SettingRow>
+		<SettingRow label="Open pull requests automatically" description="After the push, each repository gets a pull request listing its commits. Pull requests of one project link to each other."><Toggle label="Open pull requests automatically" checked={form.autoOpenPr} disabled={!canManage} onchange={(checked) => form.setAutoOpenPr(checked)} /></SettingRow>
 		<div data-pr-project-context>
-			<ToggleRow
-				title="Say where pull requests come from"
-				description="Pull requests opened from Yard also link to their project, include the agent's summary from the chat, and the spec. Off: they describe only the change."
-				checked={form.prProjectContext}
-				disabled={!canManage}
-				onchange={(checked) => (form.prProjectContext = checked)}
-			/>
+			<SettingRow label="Say where pull requests come from" description="Pull requests opened from Yard also link to their project, include the agent's summary from the chat, and the spec. Off: they describe only the change."><Toggle label="Say where pull requests come from" checked={form.prProjectContext} disabled={!canManage} onchange={(checked) => (form.prProjectContext = checked)} /></SettingRow>
 		</div>
-		<ToggleRow
-			title="Carry on interrupted work when the runner is back"
-			description="When the runner goes offline while an agent is working, its turn carries on where it left off once the runner reconnects, once per reconnect. Off: the chat waits for its owner to press Resume."
-			checked={form.autoResume}
-			disabled={!canManage}
-			onchange={(checked) => (form.autoResume = checked)}
-		/>
+		<SettingRow label="Carry on interrupted work when the runner is back" description="When the runner goes offline while an agent is working, its turn carries on where it left off once the runner reconnects, once per reconnect. Off: the chat waits for its owner to press Resume."><Toggle label="Carry on interrupted work when the runner is back" checked={form.autoResume} disabled={!canManage} onchange={(checked) => (form.autoResume = checked)} /></SettingRow>
 		<div data-merge-queue-checks>
-			<ToggleRow
-				title="Merge queue: wait for CI checks before merging"
-				description="Off: Yard merges as soon as GitHub allows it. On: every check run and commit status of a pull request must pass first; a failing check, or checks still running after 60 minutes, stop that project and the queue goes on."
-				checked={form.mergeQueueWaitForChecks}
-				disabled={!canManage}
-				onchange={(checked) => (form.mergeQueueWaitForChecks = checked)}
-			/>
+			<SettingRow label="Merge queue: wait for CI checks before merging" description="Off: Yard merges as soon as GitHub allows it. On: every check run and commit status of a pull request must pass first; a failing check, or checks still running after 60 minutes, stop that project and the queue goes on."><Toggle label="Merge queue: wait for CI checks before merging" checked={form.mergeQueueWaitForChecks} disabled={!canManage} onchange={(checked) => (form.mergeQueueWaitForChecks = checked)} /></SettingRow>
 		</div>
 	</div>
 </SettingsSection>
@@ -252,7 +193,7 @@
 
 {#if canManage}
 	<SettingsSection title="Danger zone">
-		<DangerRow title="Archive workspace" description="Stops the runtime; files are kept for the retention period" actionLabel="Archive" onaction={() => (form.confirmingArchive = true)} />
+		<SettingRow tone="danger" label="Archive workspace" description="Stops the runtime; files are kept for the retention period"><Button variant="danger" size="sm" onclick={() => (form.confirmingArchive = true)}>Archive</Button></SettingRow>
 	</SettingsSection>
 {/if}
 
@@ -270,16 +211,22 @@
 
 {#if form.remotePicking}
 	<Popover anchor={remoteAnchor} placement="bottom-end" width={348} padding={0} gap={8} label="Choose a repository for the history" onclose={() => (form.remotePicking = false)}>
-		<RepoPicker
-			items={form.remoteItems}
+		<Picker
+			inline
+			search
+			label="Repositories"
+			items={repoRows(form.remoteItems)}
 			query={form.remoteQuery}
+			placeholder="Search repositories…"
 			loading={!form.repos.availableLoaded}
+			loadingText="Loading repositories…"
+			count
 			activeId={form.remoteActiveId}
 			error={form.repos.availableError}
-			emptyText="No repository of the organization's GitHub connection can be chosen."
+			empty={form.remoteQuery.trim() ? `No repository matches “${form.remoteQuery.trim()}”.` : "No repository of the organization's GitHub connection can be chosen."}
 			onquery={(value) => form.setRemoteQuery(value)}
 			onactive={(id) => form.setRemoteActive(id)}
-			onpick={(id) => form.pickRemote(id)}
+			onchange={(id) => form.pickRemote(id)}
 		/>
 	</Popover>
 {/if}

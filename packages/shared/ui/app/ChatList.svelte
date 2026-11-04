@@ -1,4 +1,6 @@
 <script lang="ts">
+	import DragHandle from "../resource/DragHandle.svelte";
+	import { resourceDrag } from "../resource/view.ts";
 	/*
 	 * Every chat as a list, in place of the feed: one row each, with whose it is, when it was last active and what
 	 * its agent is doing (working, needs you, failed), so many chats can be read at a glance. A row opens that chat.
@@ -7,7 +9,7 @@
 	import { cx } from "../cx.ts";
 	import Icon from "../Icon.svelte";
 	import Status from "../Status.svelte";
-	import { chatTabState, type ChatTab } from "./ChatTabs.svelte";
+	import { chatTabState, type ChatTab } from "./chat-tab.ts";
 
 	interface Props {
 		tabs: ChatTab[];
@@ -62,7 +64,7 @@
 			{@const active = tab.id === selected}
 			{@const state = chatTabState(tab)}
 			{@const closes = !!onclose && !!tab.closable}
-			<li class={cx("group relative flex items-center rounded-control transition-colors duration-150", active ? "bg-surface-active" : "hover:bg-surface-hover")}>
+			<li class={cx("group relative flex cursor-grab items-center rounded-control transition-colors duration-150", active ? "bg-surface-active" : "hover:bg-surface-hover")} {...resourceDrag({ kind: "chat", id: tab.id, label: tab.title ?? tab.label })}>
 				<button
 					type="button"
 					aria-current={active ? "true" : undefined}
@@ -93,6 +95,7 @@
 						<Icon name="close" size={14} />
 					</button>
 				{/if}
+			<DragHandle />
 			</li>
 		{/each}
 	</ul>

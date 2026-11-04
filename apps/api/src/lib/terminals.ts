@@ -23,6 +23,10 @@ export interface TerminalRecord {
 	 * runner (`agent-<chatId>`), which `pty.open` only ever attaches to. The chat ends it, not the terminal panel.
 	 */
 	agent?: { chatId: string; ptyId: string };
+	/** The API key it was opened with (`yard workspace shell`): it ends when that key is revoked or expires. */
+	apiKeyId?: string;
+	/** Its opener was told, on the first attach, that the shell's GitHub token can only read (`ws/terminal.ts`). */
+	told?: boolean;
 }
 
 /** The id the runner gives a sign-in's CLI among its terminals. `pty.open` only ever attaches to it. */
@@ -40,6 +44,9 @@ export class Terminals {
 	}
 	remove(id: string): void {
 		this.byId.delete(id);
+	}
+	all(): TerminalRecord[] {
+		return [...this.byId.values()];
 	}
 	forWorkspace(workspaceId: string): TerminalRecord[] {
 		return [...this.byId.values()].filter((t) => t.workspaceId === workspaceId);

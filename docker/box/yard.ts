@@ -10,18 +10,22 @@
  *   yard project create --title "<title>" [--instructions <file>|-] [--repo <repo>[@<branch>]]… [--base <branch>] [--attach <path>]…
  *   yard project message <project> (--file <path> | -) [--no-wake]
  *   yard chat list
- *   yard chat message <chat|canvas:<id>|doc:<id>|project:<slug>|workspace> (--file <path> | -) [--no-wake]
+ *   yard chat message <chat|canvas:<id>|doc:<id>|project:<slug>> (--file <path> | -) [--no-wake]
+ *   yard chat message agent:<name> (--file <path> | -) [--attach <path>]…
+ *   yard crew run <rule> "<task>"|--file <path>|- [--agent <name>] [--role <role>] [--wait [--timeout <seconds>]] [--key <key>]
+ *   yard crew status [<child>] | cancel <child>
  *   yard project note <project> --title "<title>" (--file <path> | -)
  *   yard canvas create "<title>" [--doc <doc id or title>] [--after "<heading>"]
  *   yard worktree list [--project <name>]
- *   yard worktree add <repo> [--readonly] [--project <name>]
+ *   yard worktree add <repo> [--base <branch>] [--readonly] [--project <name>]
  *   yard worktree fetch [<repo>] [--project <name>]
+ *   yard git push [--project <name>]
  *   yard app list | start | stop | restart | reset | logs | db | config | ticket
  *   yard preview [<port>]
  *   yard context [show | add <path>…]
  *   yard criteria [tick <n> [--note "…"] | open <n> "<reason>"]
  *   yard spec status [done]
- *   yard goal show | iteration | phase <phase> | plan <plan.json> | section "<heading>" | update --health <h> --text "<text>"|- | design <round> | repo <repo> [--branch <b>] | stage start|done <n> [--tag <tag>] [--goal <slug>]
+ *   yard goal show | iteration | project add "<title>" --plan <file> | section "<heading>" | update --health <h> --text "<text>"|- | repo <repo> [--branch <b>] | met [--tag <tag>] [--goal <slug>]
  *   yard check -- <command…>
  *   yard tests config show|set | baseline <repo> | compare <repo> | base <repo>
  *   yard run [--memory [<size>]] [--timeout <minutes>] -- <command…>
@@ -42,10 +46,10 @@
  * workspace `$YARD_BOX_SESSION` names, and nothing else. `--json` prints the
  * answer as one line of JSON.
  */
-import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
 
 const USAGE = `yard — this Yard workspace, from inside its box
@@ -63,11 +67,30 @@ const USAGE = `yard — this Yard workspace, from inside its box
                                                  a message to another project's agent, in its chat, marked as from
                                                  this project. It starts that agent on it (after its current turn when
                                                  busy); --no-wake only delivers it. A project not started yet only gets it
+  yard doc edit <doc> --after <file|-> [--before <file>]
+                                                 propose an edit to a doc: --before's text becomes --after's when someone
+                                                 accepts it; without --before it is added at the end
+  yard worktree order <repo>… [--project <name>]  the order they deploy and merge in, first first
   yard chat list                                 the chats you may write to: id, what each is about, status
-  yard chat message <chat|canvas:<id>|doc:<id>|project:<slug>|workspace> (--file <path> | -) [--no-wake]
+  yard chat message <chat|canvas:<id>|doc:<id>|project:<slug>> (--file <path> | -) [--no-wake]
                                                  a message to another chat of the workspace (a doc's, a canvas's,
-                                                 the workspace chat, a project's), shown there as from this chat. It
+                                                 a project's), shown there as from this chat. It
                                                  starts that chat's agent on it; --no-wake only delivers it
+  yard chat message agent:<name> (--file <path> | -) [--attach <path>]…
+                                                 from an agent's turn: a message to another of the workspace's agents, in
+                                                 this chat, with files of where the chat works. It runs when this turn
+                                                 ends, and its reply wakes you, up to the workspace's limit of messages
+                                                 between agents since a person last wrote
+  yard crew run <rule> "<task>"|--file <path>|- [--agent <name>] [--role <role>] [--wait [--timeout <seconds>]] [--key <key>]
+                                                 from an agent's turn: a child chat that does the task through the
+                                                 workspace's rule. It gets only the task, not this chat's history. --agent
+                                                 picks one from the rule's list. --key makes a retry return the same
+                                                 child. --wait waits for it (10 minutes, or --timeout): a time-out does
+                                                 not stop it, and its question ends the wait and is printed. Without
+                                                 --wait, its end wakes you, or starts a turn when yours has ended.
+                                                 Limits: the workspace's children at once and depth
+  yard crew status [<child>]                     this chat's children: state and last reply
+  yard crew cancel <child>                       stop one of them
   yard project note <project> --title "<title>" (--file <path> | -)
                                                  a Markdown note on another project's canvas, for material it should
                                                  keep (findings, a hand-over). Prints its file there
@@ -78,10 +101,14 @@ const USAGE = `yard — this Yard workspace, from inside its box
                                                  at the end. Prints its id and directory, ~/workspace/sheets/<id>, where
                                                  the yard-canvas commands work as for any sheet
   yard worktree list [--project <name>]          checkouts of a project
-  yard worktree add <repo> [--readonly] [--project <name>]
-                                                 check a repository out in a project (or make a read-only one writable)
+  yard worktree add <repo> [--base <branch>] [--readonly] [--project <name>]
+                                                 check a repository out in a project (or make a read-only one writable);
+                                                 with --base, a new checkout starts from that branch and its pull
+                                                 request goes into it
   yard worktree fetch [<repo>] [--project <name>]
                                                  refresh origin/* in a project's checkouts (Yard fetches for you)
+  yard git push [--project <name>]               push a project's branches with your GitHub, from your own terminal
+                                                 (the shell's own token can only read; an agent's turn cannot push)
 
   yard app list                                  apps of this project: state, URLs, "not on this branch"
   yard app start|stop|restart [<repo>/<app>|--all]
@@ -100,6 +127,10 @@ const USAGE = `yard — this Yard workspace, from inside its box
                                                  private address: people who can see the project open it signed in
                                                  to Yard (a dev server on 127.0.0.1 works too; hot reload included)
   yard preview <port>                            the private address of one port, to give to people in the chat
+  yard preview publish <port> [--public] [--label <name>] [--domain <domain>] [--until process|box|manual]
+                                                 only when a person asks: an address of its own on this box's runner, for the
+                                                 team (--public: for anyone), until the process ends; run again to change it
+  yard preview unpublish <port>                  takes that address away again
 
   yard context                                   what this project was given as context: each thing, its files here, what pulled it in
   yard context add <path>…                       link a file of the workspace home into this project, as the thing it is (a doc,
@@ -107,19 +138,15 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard criteria                                  the spec's acceptance criteria, numbered, with what is ticked
   yard criteria tick <n> [--note "<how>"]        tick criterion n once it is verified; Yard keeps it with the worktrees' commits
   yard criteria open <n> "<reason>"              untick criterion n, with the reason it is open
-  yard goal show [--goal <slug>]                 a goal's agent: the goal, its phase, decisions counted, stages and projects
+  yard goal show [--goal <slug>]                 a goal's agent: the goal, its decisions counted, its projects and their columns
   yard goal iteration                            the iteration this turn is, why Yard's goal driver started it, what it waits for
-  yard goal phase <decisions|design|build|met>   move the goal to a phase of its strip
-  yard goal plan <plan.json>                     write the plan ({ "summary", "stages": [{ "title", "criteria": [] }] });
-                                                 the change is shown with an Undo
+  yard goal project add "<title>" --plan <file>  a draft project with that plan as its spec, last on the goal's board
   yard goal section "<heading>"                  record a section you added to goal.md from the person's message
   yard goal update --health <on-track|at-risk|off-track> --text "<text>"|-
                                                  the goal's health and a short written update
-  yard goal design <round>                       a round of preview screens is ready (in goals/<slug>/design/)
   yard goal repo <repo> [--branch <branch>]      the repository the goal builds in
-  yard goal stage start <n>                      make stage n's project and start it
-  yard goal stage done <n> [--tag <tag>]         stage n is merged: its checkpoint (default tag stage-<n>)
-  yard spec status                               the project's stage (Draft, Working, Done) and its ticked criteria
+  yard goal met                                  every project is done and the statement holds: the goal is met
+  yard spec status                               the project's state (Draft, Working, Done) and its ticked criteria
   yard spec status done                          mark the project done once every criterion is ticked; from an agent
                                                  turn it is applied when the turn ends well
   yard check -- <command…>                       run a check; its exit code, time and output tail are kept with the commits
@@ -140,7 +167,12 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard run -- <command…>                         run a slow command (tests above all) with its output kept for Yard, so the
                                                  project shows how far it is: tests done of the total, failures by name.
                                                  $YARD_TEST_PROGRESS names a file the command may write its own progress to.
-                                                 The command always runs; its exit code is yard's.
+                                                 The command always runs; its exit code is yard's. It outlives the shell
+                                                 that started it (the end of your turn, a tool's time-out): Yard shows how
+                                                 it ends, and a new turn does not stop it. Ctrl-C or a stop in the chat do.
+                                                 A command killed by a signal says why on a "yard:" line: the box's
+                                                 memory, its limit of processes and threads, a stop by Yard (with the
+                                                 reason), or a signal from inside the box (not memory, not Yard).
   yard run --timeout <minutes> -- <command…>     stop it after that long (exit code 124)
   yard run --memory [<size>] -- <command…>       with more memory, when the workspace allows it and the runner has room:
                                                  up to <size> (8g, 6144m; default: the workspace's "check runs may use up to")
@@ -224,7 +256,7 @@ const flag = (name: string) => {
 	const i = own.indexOf(name);
 	return i > -1 ? own[i + 1] : undefined;
 };
-const VALUED = new Set(["--doc", "--after", "--env", "--project", "--tail", "--limit", "--offset", "--note", "--for", "--details", "--area", "--title", "--instructions", "--repo", "--base", "--attach", "--file", "--sql", "--viz", "--value", "--x", "--y", "--source", "--sheet", "--goal", "--health", "--text", "--branch", "--tag", "--setup", "-o", "--sdk"]);
+const VALUED = new Set(["--plan", "--doc", "--after", "--env", "--project", "--tail", "--limit", "--offset", "--note", "--for", "--details", "--area", "--title", "--instructions", "--repo", "--base", "--attach", "--file", "--sql", "--viz", "--value", "--x", "--y", "--source", "--sheet", "--goal", "--health", "--text", "--branch", "--tag", "--setup", "-o", "--sdk", "--agent", "--role", "--key", "--timeout", "--label", "--domain", "--until"]);
 /** Every value of a flag that may be given more than once (`--repo a --repo b`). */
 const flags = (name: string) => own.flatMap((a, i) => (a === name && own[i + 1] !== undefined ? [own[i + 1]] : []));
 const positional = own.filter((a, i) => !a.startsWith("--") && !VALUED.has(own[i - 1]));
@@ -273,9 +305,17 @@ function beatAlive(dir: string): void {
  * `$YARD_TEST_PROGRESS`, a file it may write its own progress to. With `--memory` Yard is first asked to raise this
  * box's memory limit, and it is given back after. One argument after `--` is a shell command line.
  *
- * What Yard reads is under `$YARD_RUN_DIR/runs/<id>/`: `meta.json` (the command, its directory, this process),
- * `output.log` (stdout and stderr as they came), `progress.jsonl`, `alive` (a time, every few seconds) and, at the
- * end, `end.json` (the exit code, the signal, whether the timeout ended it).
+ * What Yard reads is under `$YARD_RUN_DIR/runs/<id>/`: `meta.json` (the command, its directory, the process that
+ * runs it), `output.log` (stdout and stderr as they came), `progress.jsonl`, `alive` (a time, every few seconds) and,
+ * at the end, `end.json` (the exit code, the signal, whether the timeout ended it, and what ended it when a signal
+ * did: memory, the box's task limit, Yard, or a signal from inside the box).
+ *
+ * With its output kept, the command does not run under this process: a supervisor (`yard run --supervise <dir>`),
+ * started outside this process's tree and session, runs it and writes its end, and this process only follows the
+ * output and exits with the command's code. An agent CLI that ends its shells (at the end of a turn, at its own
+ * time-out) ends this process, never the check: it goes on, and Yard shows how it ends. Ctrl-C (SIGINT) stops the
+ * check; Yard stops it from the chat; `--timeout` stops it by itself. In a terminal (a TTY) it runs as before, in
+ * the foreground, without its output kept.
  */
 // Local files only: no session, no request to Yard.
 if (args[0] === "edit") process.exit(await (await import("./yard-edit.ts")).main(args.slice(1)));
@@ -293,8 +333,11 @@ if (args[0] === "run") {
 	const timeoutArg = own.includes("--timeout") ? own[own.indexOf("--timeout") + 1] : undefined;
 	const timeoutMin = timeoutArg === undefined ? null : Number(timeoutArg);
 	if (timeoutMin !== null && !(timeoutMin > 0)) fail(`yard run: --timeout takes minutes (30), not ${timeoutArg ?? "nothing"}`);
-	let raised = false;
-	if (wantsMemory) {
+	/** Set in the supervisor: the run's directory, made by the `yard run` that started it. */
+	const superviseDir = own.includes("--supervise") ? own[own.indexOf("--supervise") + 1] : undefined;
+	if (own.includes("--supervise") && (!superviseDir || !runDir || resolve(superviseDir) !== join(runDir, "runs", basename(superviseDir)))) fail("yard run: --supervise is for yard itself");
+	let raised = own.includes("--lower-memory");
+	if (wantsMemory && !superviseDir) {
 		if (!session || !runDir) console.error("yard: this shell has no Yard session, so the memory limit stays as it is.");
 		else {
 			const answer = await ask({ op: "box.memory.raise", ...(size ? { memoryMb: size } : {}) }, 30_000, true);
@@ -305,28 +348,49 @@ if (args[0] === "run") {
 			}
 		}
 	}
-	const argv = command.length === 1 ? ["bash", "-c", command[0]] : command;
+	const lower = async () => {
+		if (!raised) return;
+		const back = await ask({ op: "box.memory.lower" }, 30_000, true);
+		if (!back?.ok) console.error("yard: could not give the memory back now; Yard does after an hour at the latest.");
+	};
 	// The output is kept for Yard unless a person watches it in a terminal, where the tool's own display stays as it is.
-	let kept: { dir: string; log: number; written: number } | null = null;
-	if (runDir && !process.stdout.isTTY) {
+	if (runDir && !superviseDir && !process.stdout.isTTY) {
+		const id = `${Date.now().toString(36)}-${randomBytes(4).toString("hex")}`;
+		const dir = join(runDir, "runs", id);
 		try {
-			const id = `${Date.now().toString(36)}-${randomBytes(4).toString("hex")}`;
-			const dir = join(runDir, "runs", id);
+			mkdirSync(dir, { recursive: true, mode: 0o700 });
+		} catch (err) {
+			console.error(`yard: the output is not kept for Yard (${err.message ?? err}); the command runs all the same.`);
+		}
+		if (existsSync(dir)) await follow(dir, [...(timeoutArg ? ["--timeout", timeoutArg] : []), ...(raised ? ["--lower-memory"] : []), "--follower", String(process.pid)], command);
+	}
+	const argv = command.length === 1 ? ["bash", "-c", command[0]] : command;
+	let kept: { dir: string; log: number; written: number } | null = null;
+	/** Written once the command runs and stops reach it: the pid in it is what Yard and the follower signal. */
+	let publishMeta = () => {};
+	if (superviseDir) {
+		try {
+			const dir = superviseDir;
 			mkdirSync(dir, { recursive: true, mode: 0o700 });
 			const top = Bun.spawnSync(["git", "rev-parse", "--show-toplevel", "--show-prefix"], { stdout: "pipe", stderr: "ignore" });
 			const [root, prefix] = top.exitCode === 0 ? top.stdout.toString().split("\n") : [];
 			const repo = root ? basename(root.trim()) : null;
 			// Where in the checkout it runs (`apps/runner/`), so `yard tests base` runs it there on the base branch.
 			const inRepo = repo && prefix?.trim() ? prefix.trim() : null;
-			const meta = { id, pid: process.pid, command: command.join(" "), cwd: process.cwd(), repo, dir: inRepo, turn: process.env.YARD_TURN ?? null, startedAt: new Date().toISOString() };
+			const meta = { id: basename(dir), pid: process.pid, command: command.join(" "), cwd: process.cwd(), repo, dir: inRepo, turn: process.env.YARD_TURN ?? null, startedAt: new Date().toISOString() };
 			beatAlive(dir);
-			writeFileSync(join(dir, "output.log"), "");
-			writeFileSync(join(dir, ".meta.tmp"), JSON.stringify(meta));
-			renameSync(join(dir, ".meta.tmp"), join(dir, "meta.json"));
+			if (!existsSync(join(dir, "output.log"))) writeFileSync(join(dir, "output.log"), "");
+			publishMeta = () => {
+				try {
+					writeFileSync(join(dir, ".meta.tmp"), JSON.stringify(meta));
+					renameSync(join(dir, ".meta.tmp"), join(dir, "meta.json"));
+				} catch {
+					// Gone: Yard does not follow this run, and the follower ends it by its heartbeat.
+				}
+			};
 			kept = { dir, log: openSync(join(dir, "output.log"), "a"), written: 0 };
-		} catch (err) {
-			console.error(`yard: the output is not kept for Yard (${err.message ?? err}); the command runs all the same.`);
-			kept = null;
+		} catch {
+			process.exit(1);
 		}
 	}
 	const env = { ...process.env };
@@ -334,31 +398,36 @@ if (args[0] === "run") {
 		for (const name of AGENT_MARKERS) delete env[name];
 		env.YARD_TEST_PROGRESS = join(kept.dir, "progress.jsonl");
 	}
-	const lower = async () => {
-		if (!raised) return;
-		const back = await ask({ op: "box.memory.lower" }, 30_000, true);
-		if (!back?.ok) console.error("yard: could not give the memory back now; Yard does after an hour at the latest.");
-	};
 	/** The command's output goes on to this process's own, and into the log as it came. */
 	const keep = (out: NodeJS.WriteStream) => (chunk: Buffer) => {
-		out.write(chunk);
+		if (!kept) out.write(chunk);
 		if (!kept || kept.written >= RUN_LOG_MAX) return;
 		try {
 			kept.written += writeSync(kept.log, chunk);
+			if (kept.written >= RUN_LOG_MAX) writeSync(kept.log, `\nyard: the output past ${RUN_LOG_MAX / 1024 / 1024} MB is not kept; the command goes on.\n`);
 		} catch {
 			kept.written = RUN_LOG_MAX;
 		}
 	};
+	const before = kept ? cgroupCounts() : null;
+	const startedAt = Math.floor(Date.now() / 1000);
 	// With its output kept the command leads a process group of its own, so a stop or the timeout reaches everything
 	// it started (a shell does not pass a signal on to the test runner it waits for).
-	const child = spawn(argv[0], argv.slice(1), { stdio: ["inherit", kept ? "pipe" : "inherit", kept ? "pipe" : "inherit"], env, detached: !!kept });
+	const child = spawn(argv[0], argv.slice(1), { stdio: [kept ? "ignore" : "inherit", kept ? "pipe" : "inherit", kept ? "pipe" : "inherit"], env, detached: !!kept });
 	const started = await new Promise<Error | null>((done) => {
 		child.once("spawn", () => done(null));
 		child.once("error", (err) => done(err));
 	});
 	if (started) {
 		console.error(`yard: ${argv[0]}: ${started.message ?? started}`);
-		if (kept) writeFileSync(join(kept.dir, "end.json"), JSON.stringify({ exitCode: 127, signal: null, timedOut: false, endedAt: new Date().toISOString() }));
+		if (kept) {
+			try {
+				writeSync(kept.log, `yard: ${argv[0]}: ${started.message ?? started}\n`);
+			} catch {
+				// The end below says it all the same.
+			}
+			writeFileSync(join(kept.dir, "end.json"), JSON.stringify({ exitCode: 127, signal: null, timedOut: false, endedAt: new Date().toISOString() }));
+		}
 		await lower();
 		process.exit(127);
 	}
@@ -373,13 +442,16 @@ if (args[0] === "run") {
 		}
 	};
 	for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, () => kill(signal));
+	publishMeta();
 	let timedOut = false;
 	const timer =
 		timeoutMin === null
 			? null
 			: setTimeout(() => {
 					timedOut = true;
-					console.error(`yard: stopped after ${timeoutMin} min (--timeout).`);
+					const line = `yard: stopped after ${timeoutMin} min (--timeout).\n`;
+					if (kept) keep(process.stderr)(Buffer.from(line));
+					else process.stderr.write(line);
 					kill("SIGTERM");
 					setTimeout(() => kill("SIGKILL"), 10_000).unref?.();
 				}, timeoutMin * 60_000);
@@ -390,17 +462,233 @@ if (args[0] === "run") {
 	if (kept) await Promise.race([closed, Bun.sleep(2_000)]);
 	if (timer) clearTimeout(timer);
 	if (beat) clearInterval(beat);
+	// Given back before the end is written: whoever follows the run sees the limit as it was once it ends.
+	await lower();
 	if (kept) {
+		const exitCode = signalCode ? null : code;
+		const ended = timedOut ? null : killCause(before, exitCode, signalCode, startedAt, child.pid ?? 0);
 		try {
+			if (ended?.line) writeSync(kept.log, `${ended.line}\n`);
 			closeSync(kept.log);
-			writeFileSync(join(kept.dir, ".end.tmp"), JSON.stringify({ exitCode: signalCode ? null : code, signal: signalCode ?? null, timedOut, endedAt: new Date().toISOString() }));
+			const end = JSON.stringify({ exitCode, signal: signalCode ?? null, timedOut, endedAt: new Date().toISOString(), ...(ended ? { oom: ended.oom, cause: ended.cause } : {}) });
+			// For the `yard run` that follows it, apart from the run's directory, which Yard removes once it read the end.
+			const follower = own.includes("--follower") ? Number(own[own.indexOf("--follower") + 1]) : 0;
+			if (follower > 1 && alive(follower)) {
+				writeFileSync(join(runDir!, "runs-ended", `.${basename(kept.dir)}.tmp`), end);
+				renameSync(join(runDir!, "runs-ended", `.${basename(kept.dir)}.tmp`), join(runDir!, "runs-ended", `${basename(kept.dir)}.json`));
+			}
+			writeFileSync(join(kept.dir, ".end.tmp"), end);
 			renameSync(join(kept.dir, ".end.tmp"), join(kept.dir, "end.json"));
 		} catch {
 			// Yard then sees the run end when `alive` goes stale.
 		}
 	}
-	await lower();
 	process.exit(timedOut ? 124 : signalCode ? 128 + ({ SIGHUP: 1, SIGINT: 2, SIGKILL: 9, SIGTERM: 15 }[signalCode] ?? 0) : (code ?? 1));
+}
+
+/**
+ * The `yard run` an agent or a script called, when the output is kept: starts the supervisor that runs the command
+ * (outside this process's tree and session), shows its output as it comes, and exits as the command did. Ended by
+ * SIGTERM or SIGHUP (the caller's shell going away), it leaves the check running; SIGINT stops the check.
+ */
+async function follow(dir: string, flags: string[], command: string[]): Promise<void> {
+	const script = process.argv[1] ?? "/opt/yard/yard.ts";
+	const endedFile = join(dirname(dirname(dir)), "runs-ended", `${basename(dir)}.json`);
+	let log: number;
+	try {
+		mkdirSync(dir, { recursive: true, mode: 0o700 });
+		writeFileSync(join(dir, "output.log"), "");
+		// Opened before the command starts: Yard removes a run's directory once it read its end, and a command that
+		// ends at once may be gone before this process looks. The open file still reads.
+		log = openSync(join(dir, "output.log"), "r");
+		mkdirSync(dirname(endedFile), { recursive: true, mode: 0o700 });
+	} catch (err) {
+		// The command then runs here, in the foreground, as in a terminal.
+		console.error(`yard: the output is not kept for Yard (${(err as Error).message ?? err}); the command runs all the same.`);
+		return;
+	}
+	// `sh` starts the supervisor in the background and exits at once: its parent is then the box's init, so nothing
+	// that ends this process's tree (by walking its children) reaches the check. `detached` gives it its own session.
+	const supervise = [script, "run", "--supervise", dir, ...flags, "--", ...command];
+	if (process.platform === "win32") {
+		// Windows (a direct-mode runner): no sh in between. `detached` gives the supervisor a process of its own that
+		// outlives this one; its windows (a game the command starts) stay visible.
+		const child = spawn(process.execPath, supervise, { stdio: "ignore", detached: true, windowsHide: false });
+		child.once("error", () => {});
+		child.unref();
+	} else {
+		const launcher = spawn("sh", ["-c", 'exec 0</dev/null 1>/dev/null 2>&1; "$@" & exit 0', "sh", process.execPath, ...supervise], { stdio: "ignore", detached: true });
+		await new Promise((done) => {
+			launcher.once("exit", done);
+			launcher.once("error", done);
+		});
+	}
+	let pid: number | null = null;
+	const metaBy = Date.now() + 15_000;
+	while (pid === null) {
+		try {
+			const meta = JSON.parse(readFileSync(join(dir, "meta.json"), "utf8")) as { pid?: unknown };
+			if (typeof meta.pid === "number") pid = meta.pid;
+		} catch {
+			// Not written yet.
+		}
+		if (pid !== null) break;
+		// A command that ended at once may be over, and its directory gone, before its meta was read here.
+		if (Date.now() > metaBy || existsSync(endedFile) || existsSync(join(dir, "end.json"))) break;
+		await Bun.sleep(50);
+	}
+	let leaving = false;
+	process.on("SIGINT", () => {
+		try {
+			if (pid) process.kill(pid, "SIGINT");
+		} catch {
+			// Over already.
+		}
+	});
+	for (const signal of ["SIGTERM", "SIGHUP"] as const) {
+		process.on(signal, () => {
+			leaving = true;
+			try {
+				process.stderr.write(`yard: the check goes on in the background${pid ? ` (pid ${pid})` : ""}; Yard shows how it ends. Ctrl-C or \`kill ${pid ?? "<pid>"}\` stops it.\n`);
+			} catch {
+				// Nobody reads this any more.
+			}
+			process.exit(128 + (signal === "SIGTERM" ? 15 : 1));
+		});
+	}
+
+	const buffer = Buffer.alloc(256 * 1024);
+	let offset = 0;
+	let echo = true;
+	const drain = () => {
+		for (;;) {
+			let n = 0;
+			try {
+				n = readSync(log, buffer, 0, buffer.length, offset);
+			} catch {
+				return;
+			}
+			if (n <= 0) return;
+			offset += n;
+			if (!echo) continue;
+			try {
+				writeSync(1, buffer.subarray(0, n));
+			} catch {
+				// Whoever read this process's output is gone: the check is not.
+				echo = false;
+			}
+		}
+	};
+	let lastBeat = Date.now();
+	for (;;) {
+		drain();
+		let end: { exitCode?: unknown; signal?: unknown; timedOut?: unknown } | null = null;
+		for (const file of [endedFile, join(dir, "end.json")]) {
+			try {
+				end ??= JSON.parse(readFileSync(file, "utf8"));
+			} catch {
+				// Not there (yet, or any more).
+			}
+		}
+		if (end) {
+			drain();
+			rmSync(endedFile, { force: true });
+			const signal = typeof end.signal === "string" ? end.signal : null;
+			const code = typeof end.exitCode === "number" ? end.exitCode : null;
+			process.exit(end.timedOut === true ? 124 : signal ? 128 + ({ SIGHUP: 1, SIGINT: 2, SIGKILL: 9, SIGTERM: 15 }[signal] ?? 0) : (code ?? 1));
+		}
+		// The supervisor beats every 5 s; one that never started, or died without a word, is not waited for forever.
+		try {
+			lastBeat = Math.max(lastBeat, Number(readFileSync(join(dir, "alive"), "utf8").trim()) || 0);
+		} catch {
+			// Not written yet.
+		}
+		if (pid === null || (Date.now() - lastBeat > 60_000 && !alive(pid))) {
+			if (!leaving) console.error(pid === null ? "yard: the check did not start." : "yard: the check stopped without saying how it ended.");
+			process.exit(1);
+		}
+		await Bun.sleep(200);
+	}
+}
+
+/** Whether a process of this box still runs (signal 0). */
+function alive(pid: number): boolean {
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch (err) {
+		return (err as NodeJS.ErrnoException).code === "EPERM";
+	}
+}
+
+/** The box cgroup's memory-kill and task-limit counts (`memory.events` oom_kill, `pids.events` max), when readable. */
+function cgroupCounts(): { oomKills: number | null; taskLimit: number | null } {
+	const dir = process.env.YARD_OOM_CGROUP || "/sys/fs/cgroup";
+	const count = (file: string, key: string): number | null => {
+		try {
+			const m = readFileSync(join(dir, file), "utf8").match(new RegExp(`^${key} (\\d+)$`, "m"));
+			return m ? Number(m[1]) : null;
+		} catch {
+			return null;
+		}
+	};
+	return { oomKills: count("memory.events", "oom_kill"), taskLimit: count("pids.events", "max") };
+}
+
+/**
+ * What ended a command, read as `yard-oom.sh` reads it: a memory kill (`oom_kill` rose), the box's task limit (it
+ * failed and `pids.events` max rose), a kill record of Yard's (`/run/yard/kills`) for this run, its turn or the whole
+ * box, or else a SIGKILL from inside the box. Null for a command that ended by itself without a signal.
+ */
+function killCause(before: ReturnType<typeof cgroupCounts> | null, exitCode: number | null, signal: string | null, startedAt: number, childPid: number): { oom: boolean | null; cause: string | null; line: string | null } | null {
+	const signalled = !!signal || exitCode === 137 || exitCode === 143 || exitCode === 129;
+	if (!signalled && (exitCode ?? 0) === 0) return null;
+	const after = cgroupCounts();
+	const oom = before?.oomKills != null && after.oomKills != null ? after.oomKills > before.oomKills : null;
+	if (oom) return { oom, cause: "the box ran out of memory", line: null };
+	if (before?.taskLimit != null && after.taskLimit != null && after.taskLimit > before.taskLimit) {
+		let max = "";
+		try {
+			max = readFileSync(join(process.env.YARD_OOM_CGROUP || "/sys/fs/cgroup", "pids.max"), "utf8").trim();
+		} catch {
+			// Said without the number.
+		}
+		const cause = `the box reached its limit of ${/^\d+$/.test(max) ? max : "its"} processes and threads, so some could not start`;
+		return { oom, cause, line: `yard: ${cause}. Run fewer test files at once.` };
+	}
+	if (!signalled) return null;
+	const why = stoppedByYard(startedAt, childPid);
+	if (why) return { oom, cause: `stopped by Yard: ${why}`, line: `yard: the check was stopped by Yard: ${why}.` };
+	if (signal === "SIGKILL" || exitCode === 137) {
+		const cause = "killed by a signal from inside the box (not memory, not Yard)";
+		return { oom, cause, line: `yard: the check was ${cause}.` };
+	}
+	return { oom, cause: null, line: null };
+}
+
+/** The reason of the newest kill record of Yard's written since `startedAt` that covers this run, its turn or the box. */
+function stoppedByYard(startedAt: number, childPid: number): string | null {
+	const dir = process.env.YARD_KILLS || (runDir ? join(runDir, "kills") : "/run/yard/kills");
+	let best: { at: number; why: string } | null = null;
+	let names: string[] = [];
+	try {
+		names = readdirSync(dir).filter((name) => /^\d{1,13}-\d{1,10}\.json$/.test(name));
+	} catch {
+		return null;
+	}
+	for (const name of names) {
+		try {
+			const r = JSON.parse(readFileSync(join(dir, name), "utf8")) as { atEpoch?: unknown; why?: unknown; pids?: unknown; box?: unknown; turnId?: unknown };
+			const at = typeof r.atEpoch === "number" ? r.atEpoch : -1;
+			if (at + 1 < startedAt || typeof r.why !== "string" || !r.why) continue;
+			const pids = Array.isArray(r.pids) ? r.pids : [];
+			const mine = r.box === true || pids.includes(process.pid) || pids.includes(childPid) || (typeof r.turnId === "string" && !!r.turnId && r.turnId === process.env.YARD_TURN);
+			if (mine && (!best || at >= best.at)) best = { at, why: r.why.slice(0, 300) };
+		} catch {
+			// Not a record.
+		}
+	}
+	return best?.why ?? null;
 }
 /**
  * The environment for a server `yard pg` / `yard redis` start: this one without the turn's `YARD_TURN` / `YARD_BOX`
@@ -804,14 +1092,27 @@ if (!session || !runDir) {
 	fail("this yard runs inside a Yard box and works in a Yard terminal or agent turn. On your own machine, install the yard CLI (https://useyard.app/docs).", 2);
 }
 
+/**
+ * What a request file carries instead of the session: its public half, a nonce, and an HMAC keyed with its signature
+ * over the nonce and the digest of the request's JSON. Good for that one request only (`BoxCliProof`).
+ */
+function proofOf(session: string, request: Record<string, unknown>): { claims: string; nonce: string; mac: string } {
+	const [claims = "", signature = ""] = session.split(".");
+	const nonce = `${Date.now()}-${randomBytes(16).toString("hex")}`;
+	const digest = createHash("sha256").update(JSON.stringify(request)).digest("hex");
+	return { claims, nonce, mac: createHmac("sha256", signature).update(`${nonce}\n${digest}`).digest("hex") };
+}
+
 /** Leaves a request for the runner and waits for Yard's answer. */
 async function ask(request: Record<string, unknown>, waitMs = 60_000, soft = false): Promise<{ ok: boolean; data?: any; code?: string; error?: string }> {
-	const dir = join(runDir, "cli");
-	mkdirSync(dir, { recursive: true });
+	// A member's requests (they carry the box session) go to their own run directory, which no one else can read.
+	const dir = process.env.YARD_CLI_DIR || join(runDir, "cli");
+	mkdirSync(dir, { recursive: true, mode: 0o700 });
 	const id = `${Date.now()}-${randomBytes(6).toString("hex")}`;
 	// Written aside, then renamed: the runner never reads half a request.
 	const tmp = join(dir, `.${id}.tmp`);
-	writeFileSync(tmp, JSON.stringify({ session, request }), { mode: 0o600 });
+	// Never the session itself: any process of the workspace can read this directory (`BoxCliProof`).
+	writeFileSync(tmp, JSON.stringify({ proof: proofOf(session, request), request }), { mode: 0o600 });
 	renameSync(tmp, join(dir, `${id}.json`));
 	const resultFile = join(dir, `${id}.result.json`);
 	const until = Date.now() + waitMs;
@@ -882,7 +1183,7 @@ if (group === "repo" || group === "repos") {
 
 if (group === "chat" || group === "chats") {
 	if (command === "message") {
-		const usage = "usage: yard chat message <chat id|canvas:<id>|doc:<id>|project:<slug>|workspace> (--file <path> | -) [--no-wake]   (yard chat list shows the chats)";
+		const usage = "usage: yard chat message <chat id|canvas:<id>|doc:<id>|project:<slug>> (--file <path> | -) [--no-wake]   (yard chat list shows the chats)";
 		const from = flag("--file") ?? (own.includes("-") ? "-" : undefined);
 		if (!target || target === "-" || !from) fail(usage);
 		let text = "";
@@ -892,16 +1193,85 @@ if (group === "chat" || group === "chats") {
 			fail(`cannot read ${from === "-" ? "stdin" : from}: ${err.message ?? err}`);
 		}
 		if (!text.trim()) fail(`the message is empty. ${usage}`);
-		done(await ask({ op: "chat.message", to: target, text, wake: !own.includes("--no-wake") }), (d) => {
+		const attachments = flags("--attach");
+		done(await ask({ op: "chat.message", to: target, text, wake: !own.includes("--no-wake"), ...(attachments.length ? { attachments } : {}) }), (d) => {
 			console.log(`Sent to “${d.title}” (${d.chat}): ${d.delivered === "queued" ? "queued behind its agent's current turn" : d.delivered === "started" ? "delivered; its agent is on it" : "delivered"}`);
 			if (d.note) console.log(d.note);
 		});
 	}
-	if ((command ?? "list") !== "list") fail("usage: yard chat list | message <chat|canvas:<id>|doc:<id>|project:<slug>|workspace> --file <path>|-");
+	if ((command ?? "list") !== "list") fail("usage: yard chat list | message <chat|canvas:<id>|doc:<id>|project:<slug>> --file <path>|-");
 	done(await ask({ op: "chat.list" }), (d) => {
 		if (!d.chats.length) return console.log("No chats of yours in this workspace yet.");
 		table([["CHAT", "ABOUT", "ITEM", "STATUS", "TITLE"], ...d.chats.map((c) => [c.chat, c.scope, c.item ?? "", c.status, c.title])]);
 	});
+}
+
+if (group === "crew") {
+	const usage = 'usage: yard crew run <rule> "<task>"|--file <path>|- [--agent <name>] [--role <role>] [--wait [--timeout <seconds>]] [--key <key>] | status [<child>] | cancel <child>';
+	const showChild = (c) => {
+		console.log(`${c.child}  ${c.state}  ${c.title}`);
+		for (const q of c.questions ?? []) console.log(`  asks: ${q.question}`);
+		if (c.reply && c.state !== "running") console.log(c.reply);
+	};
+	if (command === "status") {
+		done(await ask({ op: "crew.status", ...(target ? { child: target } : {}) }), (d) => {
+			if (!d.children.length) return console.log("This chat has no children.");
+			for (const c of d.children) showChild(c);
+		});
+	}
+	if (command === "cancel") {
+		if (!target) fail(usage);
+		done(await ask({ op: "crew.cancel", child: target }), (d) => console.log(`Stopped ${d.child}.`));
+	}
+	if (command !== "run" || !target) fail(usage);
+	const from = flag("--file") ?? (own.includes("-") ? "-" : undefined);
+	let task = positional[3];
+	if (from) {
+		try {
+			task = from === "-" ? await new Response(Bun.stdin.stream()).text() : readFileSync(resolve(from), "utf8");
+		} catch (err) {
+			fail(`cannot read ${from === "-" ? "stdin" : from}: ${err.message ?? err}`);
+		}
+	}
+	if (!task?.trim()) fail(usage);
+	const started = await ask({ op: "crew.run", rule: target, task, ...(flag("--agent") ? { agent: flag("--agent") } : {}), ...(flag("--role") ? { role: flag("--role") } : {}), ...(flag("--key") ? { key: flag("--key") } : {}) });
+	if (!own.includes("--wait") || !started.ok) {
+		done(started, (d) => console.log(`${d.existing ? "Already started" : "Started"} ${d.child}: ${d.title}. Its end wakes you; yard crew status shows it.`));
+	}
+	const seconds = Number(flag("--timeout") ?? 600);
+	if (!(seconds > 0)) fail(`--timeout takes seconds, not ${flag("--timeout")}`);
+	const until = Date.now() + seconds * 1000;
+	for (;;) {
+		const now = await ask({ op: "crew.status", child: started.data.child, waiting: true });
+		if (!now.ok) done(now, () => {});
+		const child = now.data.children[0];
+		if (child.state !== "running") done({ ok: true, data: child }, showChild);
+		if (Date.now() >= until) {
+			// Not an error: the work goes on, and its end wakes the agent as usual.
+			done({ ok: true, data: { ...child, timedOut: true } }, (c) => console.log(`${c.child} is still running after ${seconds} s; it goes on. Its end wakes you; yard crew status shows it.`));
+		}
+		await Bun.sleep(2000);
+	}
+}
+
+if (group === "doc" || group === "docs") {
+	if (command === "edit") {
+		const usage = "usage: yard doc edit <doc id or title> --after <file|-> [--before <file>]   (shown with Accept and Undo; without --before it is added at the end)";
+		const beforeFile = flag("--before");
+		const afterFile = flag("--after");
+		if (!target || !afterFile) fail(usage);
+		const readOf = async (from) => {
+			try {
+				return from === "-" ? await new Response(Bun.stdin.stream()).text() : readFileSync(resolve(from), "utf8");
+			} catch (err) {
+				return fail(`cannot read ${from === "-" ? "stdin" : from}: ${err.message ?? err}`);
+			}
+		};
+		const before = beforeFile ? await readOf(beforeFile) : "";
+		const after = await readOf(afterFile);
+		done(await ask({ op: "docs.edit", doc: target, before, after }), (d) => console.log(`Proposed edit ${d.edit} to ${d.doc}: it applies when someone accepts it.`));
+	}
+	fail("usage: yard doc edit <doc id or title> --after <file|-> [--before <file>]");
 }
 
 if (group === "project" || group === "projects") {
@@ -988,14 +1358,28 @@ if (group === "canvas" || group === "canvases") {
 	});
 }
 
+if (group === "git") {
+	if (command !== "push") fail("usage: yard git push [--project <name>]");
+	if (!json) console.error("Pushing through Yard…");
+	done(await ask({ op: "git.push", ...(project ? { project } : {}) }), (d) => {
+		for (const r of d.repos) console.log(`${r.repo}: ${r.branch}`);
+	});
+}
+
 if (group === "worktree" || group === "worktrees") {
-	const showList = (d) => (d.worktrees.length ? table([["REPO", "MODE", "BRANCH", "PATH"], ...d.worktrees.map((w) => [w.repo, w.mode, w.branch, w.mode === "removed" ? `none (yard worktree add ${w.repo} checks it out again)` : `~/workspace/${d.project}/${w.repo}`])]) : console.log(`The project ${d.project} has no repositories yet: yard worktree add <repo>.`));
+	const showList = (d) => (d.worktrees.length ? table([["REPO", "MODE", "BRANCH", "PATH"], ...d.worktrees.map((w) => [w.repo, w.mode, w.mode === "worktree" && w.base ? `${w.branch} from ${w.base}` : w.branch, w.mode === "removed" ? `none (yard worktree add ${w.repo} checks it out again)` : `~/workspace/${d.project}/${w.repo}`])]) : console.log(`The project ${d.project} has no repositories yet: yard worktree add <repo>.`));
 	if ((command ?? "list") === "list") done(await ask({ op: "worktrees.list", ...(project ? { project } : {}) }), showList);
+	if (command === "order") {
+		const order = own.filter((a) => !a.startsWith("-") && a !== project);
+		if (!order.length) fail("usage: yard worktree order <repo>… [--project <name>]   (first deploys first)");
+		done(await ask({ op: "worktrees.order", ...(project ? { project } : {}), repos: order }), (d) => console.log(`Deploy order of ${d.project}: ${d.order.map((r, i) => `${i + 1}. ${r}`).join("  ")}`));
+	}
 	if (command === "add") {
-		if (!target) fail("usage: yard worktree add <repo> [--readonly] [--project <name>]   (yard repo list shows the repositories)");
+		if (!target) fail("usage: yard worktree add <repo> [--base <branch>] [--readonly] [--project <name>]   (yard repo list shows the repositories)");
 		const readonly = args.includes("--readonly");
-		if (!json) console.error(`Checking ${target} out${readonly ? " read-only" : ""}…`);
-		const result = await ask({ op: "worktrees.add", repo: target, ...(readonly ? { readonly: true } : {}), ...(project ? { project } : {}) });
+		const base = flag("--base");
+		if (!json) console.error(`Checking ${target} out${readonly ? " read-only" : ""}${base ? ` from ${base}` : ""}…`);
+		const result = await ask({ op: "worktrees.add", repo: target, ...(readonly ? { readonly: true } : {}), ...(base ? { base } : {}), ...(project ? { project } : {}) });
 		if (result.ok && result.data?.pending) {
 			// Still cloning: Yard carries on and the checkout appears in the project's list.
 			const until = Date.now() + 15 * 60_000;
@@ -1173,6 +1557,17 @@ const short = (shas: Record<string, string> | null | undefined) => Object.entrie
 
 if (group === "preview" || group === "previews") {
 	const scoped = project ? { project } : {};
+	if (command === "publish" || command === "unpublish") {
+		const target = Number.parseInt(positional[2] ?? "", 10);
+		if (!(target > 0 && target < 65536)) fail(`usage: yard preview ${command} <port>`);
+		if (command === "unpublish") done(await ask({ op: "previews.unpublish", ...scoped, port: target }), () => console.log(`Port ${target} is not published any more.`));
+		const until = flag("--until");
+		if (until && !["process", "box", "manual"].includes(until)) fail("usage: --until process|box|manual");
+		done(
+			await ask({ op: "previews.publish", ...scoped, port: target, ...(own.includes("--public") ? { visibility: "public" } : {}), ...(flag("--label") ? { label: flag("--label") } : {}), ...(flag("--domain") ? { domain: flag("--domain") } : {}), ...(until ? { until } : {}) }),
+			(d) => console.log(`${d.published.url} (${d.published.visibility === "public" ? "anyone can open it" : "people of this workspace, signed in"})`),
+		);
+	}
 	const port = command && command !== "list" ? Number.parseInt(command, 10) : null;
 	if (command && command !== "list" && !(port && port > 0 && port < 65536)) fail("usage: yard preview [<port>]");
 	done(await ask({ op: "previews.list", ...scoped }), (d) => {
@@ -1257,7 +1652,7 @@ if (group === "criteria" || group === "criterion") {
 	fail('usage: yard criteria | tick <n> [--note "…"] | open <n> "<reason>"');
 }
 
-/** "Iteration 7 · stage-merged · running: Stage 1 (Foundation) was merged". */
+/** "Iteration 7 · project-finished · running: Foundation finished". */
 function iterationText(i: { index: number; reason: string; detail: string | null; running: boolean; outcome: string | null; summary: string | null }): string {
 	return `Iteration ${i.index} · ${i.reason} · ${i.running ? "running" : (i.outcome ?? "ended")}${i.detail ? `: ${i.detail}` : ""}${i.summary && !i.running ? ` → ${i.summary}` : ""}`;
 }
@@ -1265,20 +1660,15 @@ function iterationText(i: { index: number; reason: string; detail: string | null
 if (group === "goal") {
 	const goal = flag("--goal");
 	const scoped = goal ? { goal } : {};
-	const usage = 'usage: yard goal show | iteration | phase <phase> | plan <plan.json> | section "<heading>" | update --health <h> --text "<text>" | design <round> | repo <repo> [--branch <b>] | stage start|done <n> [--tag <tag>]';
-	const number = (value: string | undefined) => {
-		const n = Number.parseInt(value ?? "", 10);
-		if (!Number.isInteger(n) || n < 1 || String(n) !== value) fail(usage);
-		return n;
-	};
+	const usage = 'usage: yard goal show | iteration | project add "<title>" --plan <file> | section "<heading>" | update --health <h> --text "<text>" | repo <repo> [--branch <b>] | met';
 	if ((command ?? "show") === "show") {
 		done(await ask({ op: "goal.show", ...scoped }), (d) => {
-			console.log(`${d.title} (${d.slug}) · ${d.phase} · ${d.state} · ${d.autonomy === "ask" ? "Ask me" : "Autopilot"}`);
+			console.log(`${d.title} (${d.slug}) · ${d.state} · ${d.autonomy === "ask" ? "Ask me" : "Autopilot"}`);
 			console.log(`Always asks: ${d.alwaysAsk.join(", ") || "nothing"}`);
 			console.log(`Repositories: ${d.repos.join(", ") || "none yet"}`);
 			if (d.decisions) console.log(`Decisions: ${d.decisions.decided} of ${d.decisions.total - d.decisions.limits.length} decided · ${d.decisions.open} open${d.decisions.limits.length ? `\nLimits: ${d.decisions.limits.join("; ")}` : ""}`);
-			console.log(`Design: ${d.design.round ? `round ${d.design.round}${d.design.kept ? ", kept" : ""}` : "none yet"}${d.health ? ` · health ${d.health}` : ""}`);
-			for (const s of d.stages) console.log(`  ${s.index}. ${s.title} · ${s.state}${s.project ? ` · project ${s.project}` : ""}${s.tag ? ` · ${s.tag}` : ""} · ${s.criteria.length} criteria`);
+			if (d.health) console.log(`Health: ${d.health}`);
+			for (const p of d.projects) console.log(`  ${p.title} · project ${p.project} · ${p.column}${p.reason ? ` (${p.reason})` : ""} · ${p.status} · ${p.criteria} criteria`);
 			if (d.waitingFor) console.log(`Waits for: ${d.waitingFor}`);
 			if (d.iterations?.length) console.log("Iterations, newest first:");
 			for (const i of d.iterations ?? []) console.log(`  ${iterationText(i)}`);
@@ -1291,24 +1681,19 @@ if (group === "goal") {
 			if (d.stalls) console.log(`Iterations in a row that changed nothing: ${d.stalls} of 3`);
 		});
 	}
-	if (command === "phase") {
-		if (!["decisions", "design", "build", "met"].includes(target ?? "")) fail("usage: yard goal phase <decisions|design|build|met>");
-		done(await ask({ op: "goal.phase", ...scoped, phase: target }), (d) => console.log(`The goal is in ${d.phase}.`));
-	}
-	if (command === "plan") {
-		if (!target) fail("usage: yard goal plan <plan.json>");
-		let plan: unknown;
+	if (command === "project") {
+		const title = positional[3];
+		const file = flag("--plan");
+		if (target !== "add" || !title?.trim() || !file) fail('usage: yard goal project add "<title>" --plan <file>');
+		let plan = "";
 		try {
-			plan = JSON.parse(target === "-" ? await new Response(Bun.stdin.stream()).text() : readFileSync(resolve(target), "utf8"));
+			plan = file === "-" ? await new Response(Bun.stdin.stream()).text() : readFileSync(resolve(file), "utf8");
 		} catch (err: any) {
-			fail(`cannot read ${target}: ${err.message ?? err}`);
+			fail(`cannot read ${file}: ${err.message ?? err}`);
 		}
-		done(await ask({ op: "goal.plan", ...scoped, plan }), (d) => {
-			if (!d.changed) return console.log("The plan is the same as before.");
-			console.log("The plan changed:");
-			for (const line of d.diff) console.log(`  ${line.op === "~" ? "→" : line.op} ${line.text}`);
-		});
+		done(await ask({ op: "goal.project.add", ...scoped, title, plan }), (d) => console.log(`The project ${d.project} (“${d.title}”) is on the board, with its plan.`));
 	}
+	if (command === "met") done(await ask({ op: "goal.met", ...scoped }), () => console.log("The goal is met."));
 	if (command === "section") {
 		if (!target?.trim()) fail('usage: yard goal section "<heading>"');
 		done(await ask({ op: "goal.section", ...scoped, heading: target }), () => console.log(`Recorded: the section ${target} was added from the person's message.`));
@@ -1320,19 +1705,10 @@ if (group === "goal") {
 		if (text === "-") text = await new Response(Bun.stdin.stream()).text();
 		done(await ask({ op: "goal.update", ...scoped, health, text }), (d) => console.log(`Health: ${d.health}.`));
 	}
-	if (command === "design") done(await ask({ op: "goal.design", ...scoped, round: number(target) }), (d) => console.log(`Design round ${d.round} is ready for review.`));
 	if (command === "repo") {
 		if (!target) fail("usage: yard goal repo <repo> [--branch <branch>]");
 		const branch = flag("--branch");
 		done(await ask({ op: "goal.repo", ...scoped, repo: target, ...(branch ? { branch } : {}) }), () => console.log(`The goal builds in ${target}${branch ? ` (${branch})` : ""}.`));
-	}
-	if (command === "stage") {
-		const n = number(positional[3]);
-		if (target === "start") done(await ask({ op: "goal.stage.start", ...scoped, index: n }), (d) => console.log(`Stage ${n} is the project ${d.project} (“${d.title}”).`));
-		if (target === "done") {
-			const tag = flag("--tag");
-			done(await ask({ op: "goal.stage.done", ...scoped, index: n, ...(tag ? { tag } : {}) }), (d) => console.log(`Stage ${n} is done${d.tag ? `, tagged ${d.tag}${d.commit ? ` on ${String(d.commit).slice(0, 7)}` : ""}` : " (no tag: its pull request is not merged, or GitHub is not connected)"}.`));
-		}
 	}
 	fail(usage);
 }

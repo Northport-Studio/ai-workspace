@@ -4,7 +4,7 @@
 	 * workspace's repositories, and unlink per row. The list itself is `LinkedFiles`.
 	 */
 	import type { MonitorSource } from "@yard/shared/contract";
-	import { LinkedFiles, ReferencePicker, type ReferencePickerItem } from "@yard/shared/ui";
+	import { LinkedFiles, Picker, referenceRows, type ReferenceOptionRow } from "@yard/shared/ui";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { sourcesCount } from "./draft-text.ts";
 	import { allRepoFiles, type RepoFile } from "./repos.ts";
@@ -32,7 +32,7 @@
 	let files = $state.raw<RepoFile[] | null>(null);
 
 	const linked = $derived(new Set(sources.map((source) => `${source.repoId}:${source.path}`)));
-	const items = $derived.by((): ReferencePickerItem[] => {
+	const items = $derived.by((): ReferenceOptionRow[] => {
 		const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
 		return (files ?? [])
 			.filter((file) => !linked.has(file.id) && words.every((word) => file.path.toLowerCase().includes(word) || file.repo.toLowerCase().includes(word)))
@@ -98,6 +98,6 @@
 
 {#snippet picker()}
 	<div class="p-2" data-link-file-picker>
-		<ReferencePicker {items} {query} {activeId} {loading} {busyId} placeholder="Find a file in a repository" empty={files?.length ? "No file matches." : "This workspace has no repository files to link."} onquery={(value) => ((query = value), (activeId = null))} onactive={(value) => (activeId = value)} onpick={(value) => void pick(value)} onclose={() => (picking = false)} />
+		<Picker inline search focusSearch label="Matches" items={referenceRows(items)} {query} {activeId} {loading} {busyId} placeholder="Find a file in a repository" empty={query.trim() ? `Nothing matches “${query.trim()}”.` : files?.length ? "No file matches." : "This workspace has no repository files to link."} onquery={(value) => ((query = value), (activeId = null))} onactive={(value) => (activeId = value)} onchange={(value) => void pick(value)} onclose={() => (picking = false)} data={{ "data-reference-picker": "" }} />
 	</div>
 {/snippet}

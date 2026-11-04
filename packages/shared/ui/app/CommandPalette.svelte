@@ -16,10 +16,9 @@
 
 <script lang="ts">
 	import { onMount } from "svelte";
-	import { portal } from "../anchor.ts";
 	import Kbd from "../controls/Kbd.svelte";
-	import { isTopmost, registerDialog } from "../dialog-stack.ts";
 	import Icon from "../Icon.svelte";
+	import Modal from "../Modal.svelte";
 
 	interface Props {
 		query: string;
@@ -50,26 +49,8 @@
 	const count = $derived(sections.reduce((sum, section) => sum + section.items.length, 0));
 	const KEY = "inline-flex h-6 min-w-6 items-center justify-center rounded-control border border-line bg-bg-subtle px-1.5 font-mono text-small text-fg";
 
-	onMount(() => {
-		const entry = registerDialog();
-		const previous = document.activeElement as HTMLElement | null;
-		queueMicrotask(() => input?.focus());
-		const onKey = (event: KeyboardEvent) => {
-			if (!isTopmost(entry.id)) return;
-			if (event.key === "Escape") {
-				event.stopPropagation();
-				event.preventDefault();
-				onclose();
-			}
-		};
-		document.addEventListener("keydown", onKey, true);
-		return () => {
-			document.removeEventListener("keydown", onKey, true);
-			entry.release();
-			// Focus goes back where it was, unless what was picked moved it somewhere else already.
-			if (document.activeElement === document.body || !document.activeElement) previous?.focus?.();
-		};
-	});
+	// The field takes the focus; Escape, a press outside and handing focus back are the dialog's (`Modal`).
+	onMount(() => queueMicrotask(() => input?.focus()));
 
 	// The selected row stays in view.
 	$effect(() => {
@@ -97,17 +78,9 @@
 	}
 </script>
 
-<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div use:portal class="fixed inset-0 z-[70] flex justify-center bg-scrim px-3 pt-3 min-[640px]:pt-[12vh]" onclick={onclose} data-command-palette>
-	<div
-		role="dialog"
-		aria-modal="true"
-		aria-label={label}
-		tabindex="-1"
-		class="flex h-fit max-h-[min(560px,calc(100dvh_-_24px))] w-full max-w-[640px] flex-col overflow-hidden rounded-panel border border-line bg-surface text-fg shadow-overlay outline-none"
-		onclick={(event) => event.stopPropagation()}
-		onkeydown={keydown}
-	>
+<Modal width={640} align="top" {label} {onclose} data-command-palette="">
+	<!-- svelte-ignore a11y_no_static_element_interactions -->
+	<div class="flex max-h-[min(560px,calc(100dvh_-_24px))] min-h-0 flex-col overflow-hidden" onkeydown={keydown}>
 		<label data-field="inset" class="flex h-12 flex-none items-center gap-2.5 border-b border-line px-4 text-fg-muted">
 			<Icon name="search" size={20} class="flex-none" />
 			<input
@@ -163,4 +136,4 @@
 			{#if shortcut}<span class="ml-auto flex items-center gap-1.5"><kbd class={KEY}>{shortcut}</kbd>Toggle</span>{/if}
 		</div>
 	</div>
-</div>
+</Modal>

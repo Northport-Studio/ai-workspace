@@ -8,7 +8,8 @@
 	import FilePreview from "./FilePreview.svelte";
 	import JsonTree from "./JsonTree.svelte";
 	import Tag from "../Tag.svelte";
-	import ViewSwitch, { type FileView } from "./ViewSwitch.svelte";
+	import Segmented from "../controls/Segmented.svelte";
+	import { fileViewItems, type FileView } from "./views.ts";
 
 	interface Props {
 		/** Path inside the repo. */
@@ -43,7 +44,7 @@
 			<span class="truncate">{path}</span>
 			{#if range}<span class="flex-none text-accent-text">{range}</span>{/if}
 		</span>
-		{#if preview}<ViewSwitch {view} onchange={(next) => onview?.(next)} class="-my-0.5" />{/if}
+		{#if preview}<Segmented role="radio" size="sm" label="How the file is shown" data-nodrag items={fileViewItems()} value={view} onchange={(next) => onview?.(next as FileView)} class="-my-0.5" />{/if}
 	</div>
 	{#if rendered?.kind === "markdown"}
 		<div class={cx("flex flex-col", fill ? "min-h-0 flex-1" : "max-h-[260px]")}>

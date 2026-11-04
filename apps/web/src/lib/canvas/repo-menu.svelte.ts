@@ -1,4 +1,4 @@
-import { REPO_PICKER_CONNECT, REPO_PICKER_CREATE, type RepoPickerItem } from "@yard/shared/ui";
+import { REPO_CONNECT, REPO_CREATE, type RepoOptionRow } from "@yard/shared/ui";
 import type { CanvasState } from "./canvas.svelte.ts";
 import type { RepoOption } from "./host.ts";
 
@@ -35,7 +35,7 @@ export class RepoMenuState {
 	}
 
 	/** Repositories that match the search: every word of it somewhere in the name or the description. */
-	readonly items = $derived.by((): RepoPickerItem[] => {
+	readonly items = $derived.by((): RepoOptionRow[] => {
 		const words = this.query.toLowerCase().split(/\s+/).filter(Boolean);
 		return this.#repos
 			.filter((repo) => {
@@ -47,7 +47,7 @@ export class RepoMenuState {
 
 	/** The highlighted row: the one chosen with the keys or the pointer while it is still listed, else the first. */
 	get activeId(): string | null {
-		const stops = [...this.items.map((item) => item.id), ...(this.canCreate ? [REPO_PICKER_CREATE] : []), ...(this.canConnect ? [REPO_PICKER_CONNECT] : [])];
+		const stops = [...this.items.map((item) => item.id), ...(this.canCreate ? [REPO_CREATE] : []), ...(this.canConnect ? [REPO_CONNECT] : [])];
 		return this.#active && stops.includes(this.#active) ? this.#active : (stops[0] ?? null);
 	}
 

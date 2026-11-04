@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { FileDialog, FileDragGhost, FileFinder, FilesPanel, FileTree, FileTreeSection, RepoFileHead, type FileFinderGroup, type FileTreeNode } from "@yard/shared/ui";
+	import { FileDialog, FileFinder, FileTree, FileTreeSection, RepoFileHead, type FileFinderGroup, type FileTreeNode } from "@yard/shared/ui";
 	import { SvelteSet } from "svelte/reactivity";
 
 	let {
@@ -175,10 +175,6 @@
 			{/if}
 		</div>
 	{/if}
-{:else if kind === "FileDragGhost"}
-	<div class="w-[300px]">
-		<FileDragGhost inline x={0} y={0} name={blocked ? "main.rs" : over ? "uploads/sketch.png" : "uploads/report.md"} {over} tone={blocked ? "blocked" : undefined} {hint} />
-	</div>
 {:else if kind === "FileTreeSection"}
 	<div class="flex w-[320px] flex-col gap-0.5 rounded-panel border border-line bg-surface p-2 text-fg">
 		<FileTreeSection title="Workspace files">
@@ -208,10 +204,6 @@
 {:else if kind === "FileFinder"}
 	<div class="flex h-[260px] w-[460px] max-w-full items-start justify-end">
 		<FileFinder class="w-[260px]" query={finding} groups={finderGroups} onquery={(value) => (finding = value)} onpick={(id) => ((last = `open ${id}`), (finding = ""))} />
-	</div>
-{:else if kind === "FilesPanel"}
-	<div class="h-[420px] w-[288px]">
-		<FilesPanel nodes={visibleNodes} query={pq} onquery={(value) => (pq = value)} onselect={(path) => (last = `open ${path}`)} ontoggle={(path) => (last = `fold ${path}`)} onupload={say("upload")} onclose={say("close the panel")} />
 	</div>
 {:else}
 	<button type="button" class="h-9 rounded-control border border-line-strong bg-surface px-3 text-small text-fg" onclick={() => (shown = true)}>Open notes.md</button>

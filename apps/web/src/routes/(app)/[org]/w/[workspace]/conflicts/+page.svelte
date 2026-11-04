@@ -78,7 +78,7 @@
 		<h1 class="m-0 text-body font-semibold text-fg">Conflicts</h1>
 		<span class="text-small text-fg-muted">{items.length} open</span>
 		<span class="flex-1"></span>
-		<Button size="sm" variant="ghost" href={base}>Back to canvas</Button>
+		<Button size="sm" variant="ghost" href="{base}/canvases/main">Back to canvas</Button>
 	</div>
 
 	{#if !shell.runnerOnline}

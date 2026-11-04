@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { AddMenu, Button, EdgeLayer, SpecBlock, SpecPanel, linkEdgePath, type AddTile, type CanvasEdge, type SpecLink } from "@yard/shared/ui";
+	import { AddMenu, Button, SpecBlock, SpecPanel, type AddTile, type SpecLink } from "@yard/shared/ui";
 	import { SKETCH } from "./ContainerGData.ts";
 
 	type A = Record<string, any>;
@@ -31,12 +31,6 @@
 	const tiles = $derived(ALL_TILES.slice(0, Math.max(1, Number(p.tileCount ?? 6))));
 
 	const SPEC = { x: 300, y: 20, w: 200, h: 96 };
-	const edges = $derived<CanvasEdge[]>([
-		{ id: "t1", kind: "link", thin: true, ...linkEdgePath(SPEC, { x: 20, y: 10, w: 180, h: 50 }) },
-		{ id: "t2", kind: "link", thin: true, ...linkEdgePath(SPEC, { x: 20, y: 90, w: 180, h: 50 }) },
-		...(p.pending ? [{ id: "t3", kind: "link", thin: true, pending: true, ...linkEdgePath(SPEC, { x: 600, y: 120, w: 0, h: 0 }) } as CanvasEdge] : []),
-		...(p.ordinary ? [{ id: "l1", kind: "link", label: "depends on", ...linkEdgePath({ x: 20, y: 170, w: 180, h: 40 }, { x: 300, y: 170, w: 200, h: 40 }) } as CanvasEdge] : []),
-	]);
 	const boxes = $derived([
 		{ x: 20, y: 10, w: 180, h: 50, t: "Note" },
 		{ x: 20, y: 90, w: 180, h: 50, t: "Link" },
@@ -60,13 +54,6 @@
 		{/if}
 	</div>
 	<span class="text-small text-fg-muted">Last action: {note}</span>
-{:else if kind === "EdgeLayer"}
-	<div class="relative h-[230px] w-full overflow-hidden" data-spec-edges>
-		<EdgeLayer {edges} />
-		{#each boxes as box, i (i)}
-			<span class="absolute z-[3] flex items-center rounded-panel border border-line bg-surface px-3 text-small text-fg-muted" style="left:{box.x}px;top:{box.y}px;width:{box.w}px;height:{box.h}px">{box.t}</span>
-		{/each}
-	</div>
 {:else if kind === "SpecPanel"}
 	{#if p.panel === "loading"}
 		<div class="h-[160px] w-full max-w-[560px] overflow-hidden rounded-panel border border-line">

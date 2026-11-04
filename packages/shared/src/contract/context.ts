@@ -21,7 +21,7 @@ export const ContextEntity = z
 		repo: z
 			.object({
 				repoId: z.string().min(1).max(64),
-				ref: z.object({ type: z.enum(["branch", "pr", "commit"]), name: z.string().min(1).max(250), number: z.number().int().positive().optional() }).optional(),
+				ref: z.object({ type: z.enum(["branch", "pr", "commit", "issue"]), name: z.string().min(1).max(250), number: z.number().int().positive().optional() }).optional(),
 				path: BlockPath.optional(),
 				lines: z.object({ from: z.number().int().min(1), to: z.number().int().min(1).optional() }).optional(),
 			})
@@ -51,7 +51,6 @@ export const ContextManifestEntry = z
 	})
 	.meta({ id: "ContextManifestEntry" });
 export type ContextManifestEntry = z.infer<typeof ContextManifestEntry>;
-
 /** A thing as a request sends it: what the API resolves, without what only the browser keeps (an address, a version). */
 export function contextEntityOf(ref: EntityRef): ContextEntity {
 	return {

@@ -19,7 +19,7 @@ import { customerSecretForRunner, deleteCustomerSecret, requireOpener, type Runn
 import { and, count, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { assertHostedDomains } from "../licenses.ts";
-import { container, containerRepo, hostedDbCredential, hostedInstance, org, publicHost, repo, runner, workspace, workspaceRepo } from "../../db/schema/index.ts";
+import { appEnvironment, appEnvironmentSource, container, containerRepo, hostedDbCredential, hostedInstance, org, publicHost, repo, runner, workspace, workspaceRepo } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
 import { keys } from "../storage.ts";
 import { workspaceAccess } from "../workspace-scope.ts";
@@ -31,6 +31,7 @@ type WorkspaceRow = typeof workspace.$inferSelect;
 type RunnerRow = typeof runner.$inferSelect;
 type InstanceRow = typeof hostedInstance.$inferSelect;
 type RepoRow = typeof repo.$inferSelect;
+export type EnvironmentRow = typeof appEnvironment.$inferSelect;
 
 /** A ticket is exchanged for a cookie within this long; the cookie then lasts `SESSION_MS`. */
 const TICKET_MS = 5 * 60_000;
@@ -41,15 +42,21 @@ const START_TIMEOUT_MS = 5 * 60_000;
 
 /** The first runner that packs a workspace's own copy of a repository (`slug` null) and serves more than one domain. */
 export const WORKSPACE_APPS_RUNNER_VERSION = "0.24.0";
+/** The first runner that packs a branch of the workspace's own copy other than the one it sits on, for an environment. */
+export const ENVIRONMENTS_RUNNER_VERSION = "0.50.0";
 
 export interface AppTarget {
 	repo: string;
 	name: string;
 }
 
-/** Whose apps: a project's (its preview, from its worktree), or the workspace's own (from its copy of each repository). */
-export type AppsOwner = ContainerRow | { workspace: WorkspaceRow };
+/**
+ * Whose apps: a project's (its preview, from its worktree), the workspace's own (from its copy of each repository), or
+ * one of the workspace's environments (the same apps, from a branch of that copy chosen per repository).
+ */
+export type AppsOwner = ContainerRow | { workspace: WorkspaceRow; environment?: EnvironmentRow | null };
 const ownWorkspace = (o: AppsOwner): WorkspaceRow | null => ("workspace" in o ? o.workspace : null);
+const ownEnvironment = (o: AppsOwner): EnvironmentRow | null => ("workspace" in o ? (o.environment ?? null) : null);
 
 /** What a workspace's apps are served under: the domain in use, the edge, and what it can choose among. */
 export interface Addressing {
@@ -63,9 +70,13 @@ export interface Addressing {
 }
 
 interface ProjectContext {
-	/** The project, or null for the workspace's own apps. */
+	/** The project, or null for the workspace's own apps and an environment's. */
 	row: ContainerRow | null;
-	/** What instances, volumes, the network and credentials are keyed by: the project's id, or the workspace's. */
+	/** The environment, or null for a project's apps and the workspace's own. */
+	environment: EnvironmentRow | null;
+	/** An environment's branch per repository id; a repository not in it runs its base branch. */
+	branches: Map<string, string>;
+	/** What instances, volumes, the network and credentials are keyed by: the project's id, the environment's, or the workspace's. */
 	key: string;
 	ws: WorkspaceRow;
 	repos: { repo: RepoRow; link: typeof containerRepo.$inferSelect | null }[];
@@ -129,6 +140,7 @@ export function hostingProblem(name: string, state: Pick<HostingState, "docker" 
 interface Place {
 	containerId: string | null;
 	workspaceId: string | null;
+	environmentId: string | null;
 	repo: string;
 	name: string;
 }
@@ -185,6 +197,10 @@ export class Apps {
 		this.deps.repos.headChanged.push((ws, row) => {
 			void this.followHead(ws.id, row.id).catch((err) => console.error(JSON.stringify({ tag: "apps_follow_head_failed", workspaceId: ws.id, repoId: row.id, error: String(err) })));
 		});
+		// Any fetch: an environment on another branch than the base follows that branch (docs/hosting.md, Environments).
+		this.deps.repos.synced.push((ws, row) => {
+			void this.followBranches(ws.id, row.id).catch((err) => console.error(JSON.stringify({ tag: "apps_follow_branches_failed", workspaceId: ws.id, repoId: row.id, error: String(err) })));
+		});
 		// Closing a project stops its apps; deleting it removes them with their data. Neither waits on an offline runner.
 		this.deps.containerClosing.push((row) => this.stop(row, null).then(() => {}, (err) => console.error(JSON.stringify({ tag: "apps_stop_on_close_failed", containerId: row.id, error: String(err) }))));
 		this.deps.containerRemoving.push((row) => this.reset(row, null, { keepData: false, force: true }).then(() => {}, (err) => console.error(JSON.stringify({ tag: "apps_reset_on_delete_failed", containerId: row.id, error: String(err) }))));
@@ -198,14 +214,19 @@ export class Apps {
 			.leftJoin(container, eq(container.id, hostedInstance.containerId))
 			.where(and(eq(hostedInstance.id, instanceId), runnerId ? eq(hostedInstance.runnerId, runnerId) : undefined));
 		if (!found) return null;
-		const place: Place = { containerId: found.i.containerId, workspaceId: found.i.workspaceId ?? found.ws, repo: found.repo, name: found.i.appName };
+		const place: Place = { containerId: found.i.containerId, workspaceId: found.i.workspaceId ?? found.ws, environmentId: found.i.environmentId, repo: found.repo, name: found.i.appName };
 		this.placeOf.set(instanceId, place);
 		return place;
 	}
 
-	/** Rows that belong to this owner: a project's by its id, the workspace's own by the workspace's with no project. */
-	private owned(table: { containerId: AnyPgColumn; workspaceId: AnyPgColumn }, ctx: Pick<ProjectContext, "row" | "ws">) {
-		return ctx.row ? eq(table.containerId, ctx.row.id) : and(isNull(table.containerId), eq(table.workspaceId, ctx.ws.id));
+	/**
+	 * Rows that belong to this owner: a project's by its id, an environment's by its id, the workspace's own by the
+	 * workspace's with neither.
+	 */
+	private owned(table: { containerId: AnyPgColumn; workspaceId: AnyPgColumn; environmentId: AnyPgColumn }, ctx: Pick<ProjectContext, "row" | "ws" | "environment">) {
+		if (ctx.row) return eq(table.containerId, ctx.row.id);
+		if (ctx.environment) return and(isNull(table.containerId), eq(table.workspaceId, ctx.ws.id), eq(table.environmentId, ctx.environment.id));
+		return and(isNull(table.containerId), eq(table.workspaceId, ctx.ws.id), isNull(table.environmentId));
 	}
 
 	// ---- reading ----
@@ -277,15 +298,18 @@ export class Apps {
 	private async context(owner: AppsOwner): Promise<ProjectContext> {
 		const { db } = this.deps;
 		const own = ownWorkspace(owner);
+		const environment = ownEnvironment(owner);
 		const row = own ? null : (owner as ContainerRow);
 		const [ws] = own ? [own] : await db.select().from(workspace).where(eq(workspace.id, row!.workspaceId));
 		const repos: ProjectContext["repos"] = row
-			? await db.select({ link: containerRepo, repo }).from(containerRepo).innerJoin(repo, eq(repo.id, containerRepo.repoId)).where(eq(containerRepo.containerId, row.id)).orderBy(repo.slug)
+			? await db.select({ link: containerRepo, repo }).from(containerRepo).innerJoin(repo, eq(repo.id, containerRepo.repoId)).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.dir, ""))).orderBy(repo.slug)
 			: (await db.select({ repo }).from(workspaceRepo).innerJoin(repo, eq(repo.id, workspaceRepo.repoId)).where(eq(workspaceRepo.workspaceId, ws!.id)).orderBy(repo.slug)).map((r) => ({ repo: r.repo, link: null }));
 		// The workspace's own apps are the workspace layer over the org defaults: a project's own layer is that project's.
 		const rows = await layerRows(db, { orgId: ws!.orgId, workspaceId: ws!.id, containerId: row?.id ?? null, repoIds: repos.map((r) => r.repo.id) });
 		const { apps, hidden } = mergeLayers(rows);
-		const mine = { row, ws: ws! };
+		const mine = { row, ws: ws!, environment };
+		const branches = new Map<string, string>();
+		if (environment) for (const src of await db.select().from(appEnvironmentSource).where(eq(appEnvironmentSource.environmentId, environment.id))) if (src.branch) branches.set(src.repoId, src.branch);
 		const instances = await db.select().from(hostedInstance).where(this.owned(hostedInstance, mine));
 		const host = await this.hostingRunnerFor(ws!);
 		const { domain, edge: edgeDomain, options } = await this.addressing(ws!, host);
@@ -295,7 +319,9 @@ export class Apps {
 		const [packer] = !row && ws!.runnerId ? await db.select({ version: runner.version }).from(runner).where(eq(runner.id, ws!.runnerId)) : [];
 		return {
 			row,
-			key: row?.id ?? ws!.id,
+			environment,
+			branches,
+			key: row?.id ?? environment?.id ?? ws!.id,
 			packerVersion: !row && ws!.runnerId ? (this.deps.links.version(ws!.runnerId) ?? packer?.version ?? null) : null,
 			ws: ws!,
 			repos,
@@ -355,6 +381,8 @@ export class Apps {
 			project: ctx.row?.slug ?? null,
 			repo: ctx.row || twin ? this.slugOf(ctx, app.repoId) : null,
 			workspace: ctx.ws.slug,
+			// An environment's apps: `<app>-<environment>-<workspace>`.
+			environment: ctx.environment?.slug ?? null,
 			defaultVisibility: ctx.row ? ctx.ws.appsPreviewVisibility : ("team" as const),
 			domain: ctx.domain,
 			https: !!ctx.domain && !/(^|\.)localhost$/.test(ctx.domain),
@@ -394,14 +422,14 @@ export class Apps {
 		for (const p of missing) {
 			const base = tidy([app.name, several ? p.name : null].filter(Boolean).join("-"));
 			// An app of the workspace itself asks for `<app>-<workspace>` first, as under a domain of its own; taken, it gets a suffix.
-			const readable = !ctx.row ? tidy([base, ctx.ws.slug].join("-")) : o?.readable ? tidy([base, repoSlug, ctx.orgSlug].join("-")) : null;
+			const readable = !ctx.row ? tidy([base, ctx.environment?.slug, ctx.ws.slug].filter(Boolean).join("-")) : o?.readable ? tidy([base, repoSlug, ctx.orgSlug].join("-")) : null;
 			for (let attempt = 0; attempt < 8; attempt++) {
 				const suffix = randomLabelPart(attempt < 4 ? 8 : 12);
 				const label = tidy(
 					readable && attempt === 0 ? readable.slice(0, 63) : readable && attempt < 4 ? `${readable.slice(0, 54)}-${suffix.slice(0, 4)}` : `${base.slice(0, 63 - suffix.length - 1)}-${suffix}`,
 				);
 				if (!validEdgeLabel(label)) continue;
-				const [made] = await db.insert(publicHost).values({ label, orgId: ctx.ws.orgId, containerId: ctx.row?.id ?? null, workspaceId: ctx.row ? null : ctx.ws.id, repoId: app.repoId, appName: app.name, port: p.name }).onConflictDoNothing().returning();
+				const [made] = await db.insert(publicHost).values({ label, orgId: ctx.ws.orgId, containerId: ctx.row?.id ?? null, workspaceId: ctx.row ? null : ctx.ws.id, environmentId: ctx.environment?.id ?? null, repoId: app.repoId, appName: app.name, port: p.name }).onConflictDoNothing().returning();
 				const kept = made ?? (await db.select().from(publicHost).where(and(this.owned(publicHost, ctx), eq(publicHost.repoId, app.repoId), eq(publicHost.appName, app.name), eq(publicHost.port, p.name))))[0];
 				// Taken by another app: try another name. Given to this port by a start running alongside: that one is kept.
 				if (kept) {
@@ -436,7 +464,8 @@ export class Apps {
 				const apps = ctx.merged.filter((a) => a.repoId === r.id);
 				const paths = [...new Set(apps.flatMap((a) => requiredPaths(a.spec)))];
 				if (paths.length === 0) return;
-				const result = await this.deps.links.call(runnerId, "container.pathsExist", { workspaceId: ctx.ws.id, slug: ctx.row?.slug ?? null, repo: r.slug, paths }).catch(() => null);
+				const branch = ctx.branches.get(r.id);
+				const result = await this.deps.links.call(runnerId, "container.pathsExist", { workspaceId: ctx.ws.id, slug: ctx.row?.slug ?? null, repo: r.slug, paths, ...(branch ? { branch } : {}) }).catch(() => null);
 				if (!result) return;
 				for (const a of apps) out.set(`${a.repoId}\u0000${a.name}`, requiredPaths(a.spec).filter((p) => result.missing.includes(p)));
 			}),
@@ -445,7 +474,12 @@ export class Apps {
 	}
 
 	private packerOutdated(ctx: ProjectContext): boolean {
-		return !ctx.row && !!ctx.packerVersion && compareVersions(ctx.packerVersion, WORKSPACE_APPS_RUNNER_VERSION) < 0;
+		return !ctx.row && !!ctx.packerVersion && compareVersions(ctx.packerVersion, this.packerNeeds(ctx)) < 0;
+	}
+
+	/** The runner version that packs these apps' source: an environment on another branch than the base needs a newer one. */
+	private packerNeeds(ctx: ProjectContext): string {
+		return ctx.environment && ctx.branches.size > 0 ? ENVIRONMENTS_RUNNER_VERSION : WORKSPACE_APPS_RUNNER_VERSION;
 	}
 
 	private blockedReason(ctx: ProjectContext): string | null {
@@ -457,7 +491,7 @@ export class Apps {
 		if (!hosting.supported(h)) return `The runner ${h.name} is too old to run apps: update it (yard update).`;
 		const problem = hostingProblem(h.name, hosting.state(h.id), h.hostingCapabilities?.docker ?? false);
 		if (problem) return problem;
-		if (this.packerOutdated(ctx)) return `This workspace's runner (${ctx.packerVersion}) is too old to run an app from the workspace's own copy of a repository. Update it to ${WORKSPACE_APPS_RUNNER_VERSION} or later (yard update). Project previews still start.`;
+		if (this.packerOutdated(ctx)) return ctx.environment && ctx.branches.size > 0 ? `This workspace's runner (${ctx.packerVersion}) is too old to run an environment from another branch than the base branch. Update it to ${ENVIRONMENTS_RUNNER_VERSION} or later (yard update).` : `This workspace's runner (${ctx.packerVersion}) is too old to run an app from the workspace's own copy of a repository. Update it to ${WORKSPACE_APPS_RUNNER_VERSION} or later (yard update). Project previews still start.`;
 		return null;
 	}
 
@@ -537,7 +571,7 @@ export class Apps {
 		const { broker } = this.deps;
 		const place = row ? (this.placeOf.get(row.id) ?? (await this.place(row.id, null))) : (gone ?? null);
 		if (!place) return;
-		const payload = { containerId: place.containerId, workspaceId: place.workspaceId, repo: place.repo, name: place.name, instance: row ? this.instanceDto(row) : null };
+		const payload = { containerId: place.containerId, workspaceId: place.workspaceId, environmentId: place.environmentId, repo: place.repo, name: place.name, instance: row ? this.instanceDto(row) : null };
 		if (place.containerId) broker.publish(channels.container(place.containerId), "app.status", payload);
 		if (place.workspaceId) broker.publish(channels.workspace(place.workspaceId), "app.status", payload);
 	}
@@ -569,7 +603,7 @@ export class Apps {
 			if (secret) return { key: `db:${found.id}`, user, database, secret };
 		}
 		if (!maker) return null;
-		const [row] = found ? [found] : await db.insert(hostedDbCredential).values({ orgId: ctx.ws.orgId, containerId: ctx.row?.id ?? null, workspaceId: ctx.row ? null : ctx.ws.id, repoId: app.repoId, appName: app.name }).returning();
+		const [row] = found ? [found] : await db.insert(hostedDbCredential).values({ orgId: ctx.ws.orgId, containerId: ctx.row?.id ?? null, workspaceId: ctx.row ? null : ctx.ws.id, environmentId: ctx.environment?.id ?? null, repoId: app.repoId, appName: app.name }).returning();
 		const name = `app-db:${row!.id}`;
 		const vault = await vaults.forOrg(ctx.ws.orgId);
 		const capable = links.capabilities(maker.id)?.vault ?? maker.capabilities?.vault ?? false;
@@ -603,17 +637,27 @@ export class Apps {
 		const { storage, links } = this.deps;
 		const runnerId = ctx.ws.runnerId;
 		if (!runnerId || !links.isOnline(runnerId)) throw new RequestError(409, "runner_offline", "The runner for this workspace is offline, so the source cannot be packed.");
-		if (this.packerOutdated(ctx)) throw new RequestError(409, "runner_update_required", `This workspace's runner (${ctx.packerVersion}) is too old to run an app from the workspace's own copy of a repository. Update it to ${WORKSPACE_APPS_RUNNER_VERSION} or later (yard update).`);
+		if (this.packerOutdated(ctx)) throw new RequestError(409, "runner_update_required", `This workspace's runner (${ctx.packerVersion}) is too old to run ${ctx.environment && ctx.branches.size > 0 ? "an environment from another branch than the base branch" : "an app from the workspace's own copy of a repository"}. Update it to ${this.packerNeeds(ctx)} or later (yard update).`);
 		const slug = ctx.row?.slug ?? null;
+		const repoId = ctx.repos.find((r) => r.repo.slug === repoSlug)?.repo.id ?? "";
+		const branch = ctx.environment ? ctx.branches.get(repoId) : undefined;
+		const pack = (url: string | null) =>
+			links.call(runnerId, "container.sourceArchive", { workspaceId: ctx.ws.id, slug, repo: repoSlug, url, ...(branch ? { branch } : {}) }, { timeoutMs: SOURCE_TIMEOUT_MS }).catch(async (err) => {
+				if (branch && err instanceof RequestError && err.code === "branch_not_found") {
+					await this.deps.db.update(appEnvironmentSource).set({ goneAt: new Date() }).where(and(eq(appEnvironmentSource.environmentId, ctx.environment!.id), eq(appEnvironmentSource.repoId, repoId)));
+					throw new RequestError(409, "branch_gone", `The branch ${branch} of ${repoSlug} is not on the remote any more. Choose another branch for this environment.`);
+				}
+				throw err;
+			});
 		if (host.id === runnerId) {
-			const packed = await links.call(runnerId, "container.sourceArchive", { workspaceId: ctx.ws.id, slug, repo: repoSlug, url: null }, { timeoutMs: SOURCE_TIMEOUT_MS });
+			const packed = await pack(null);
 			return { url: `local:${packed.sha}`, sha: packed.sha };
 		}
 		const key = keys.hosted(ctx.ws.orgId, ctx.key, repoSlug);
 		const where = { orgId: ctx.ws.orgId, workspaceId: ctx.ws.id };
 		const put = await storage.sign(where, "PUT", key, 1800);
 		if (!put) throw new RequestError(409, "storage_required", `The apps run on ${host.name}, another runner than this workspace's, so the source travels through a storage bucket: set one up in Settings → Storage, or turn on hosting on this workspace's own runner.`);
-		const packed = await links.call(runnerId, "container.sourceArchive", { workspaceId: ctx.ws.id, slug, repo: repoSlug, url: put }, { timeoutMs: SOURCE_TIMEOUT_MS }).catch((err) => {
+		const packed = await pack(put).catch((err) => {
 			if (err instanceof RequestError && err.code === "unknown_method") throw new RequestError(409, "runner_outdated", "This workspace's runner is too old to pack sources for apps: update the runner (0.10.0 or newer).");
 			throw err;
 		});
@@ -699,16 +743,23 @@ export class Apps {
 		const out = new Map<string, number>();
 		if (ctx.merged.length === 0) return out;
 		const workspaceRows = await envRows(db, { workspaceId: ctx.ws.id, containerId: null });
-		const projectRows = ctx.row ? await envRows(db, { workspaceId: ctx.ws.id, containerId: ctx.row.id }) : [];
+		const projectRows = await this.lowerEnvRows(ctx);
 		const stored = await storedSecretRows(db, ctx.ws.orgId, [...workspaceRows, ...projectRows]);
 		const named = [...new Set(ctx.merged.flatMap((a) => Object.values(a.spec.env).flatMap((v) => [...v.matchAll(/\{\{\s*secret:([A-Za-z0-9_.-]+)\s*\}\}/g)].map((m) => m[1]!))))];
 		const orgSecrets = new Set([...(await storedOrgSecretNames(db, ctx.ws.orgId, named.map((n) => `app:${n}`)))].map((n) => n.slice(4)));
-		const layers = { workspace: workspaceRows, project: projectRows, secretValues: new Map([...stored].map((id) => [id, "set"])) };
+		const layers = { workspace: workspaceRows, project: projectRows, lower: ctx.environment ? ("environment" as const) : ("project" as const), secretValues: new Map([...stored].map((id) => [id, "set"])) };
 		for (const app of ctx.merged) {
 			const { vars } = renderEnv({ spec: app.spec, repoId: app.repoId, app: app.name, hosts: this.hostsOf(ctx, app), hostingDomain: ctx.domain ?? ctx.edge?.domain ?? null, hostingDomains: ctx.domains, siblings: this.siblings(ctx, app.repoId, new Map(), {}), layers, orgSecret: (name) => (orgSecrets.has(name) ? "set" : null) });
 			out.set(`${app.repoId}\u0000${app.name}`, vars.filter((v) => v.status !== "ok").length);
 		}
 		return out;
+	}
+
+	/** The env layer over the workspace's: the project's, or the environment's; none for the workspace's own apps. */
+	private async lowerEnvRows(ctx: ProjectContext) {
+		if (ctx.row) return envRows(this.deps.db, { workspaceId: ctx.ws.id, containerId: ctx.row.id });
+		if (ctx.environment) return envRows(this.deps.db, { workspaceId: ctx.ws.id, containerId: null, environmentId: ctx.environment.id });
+		return [];
 	}
 
 	private async credentialMap(ctx: ProjectContext, maker: RunnerRow | null): Promise<Map<string, AppDbCredentials | null>> {
@@ -730,7 +781,7 @@ export class Apps {
 			return sealedToken(key);
 		};
 		const workspaceRows = await envRows(db, { workspaceId: ctx.ws.id, containerId: null });
-		const projectRows = ctx.row ? await envRows(db, { workspaceId: ctx.ws.id, containerId: ctx.row.id }) : [];
+		const projectRows = await this.lowerEnvRows(ctx);
 		const secretValues = new Map<string, string>();
 		for (const r of [...workspaceRows, ...projectRows]) {
 			if (!r.secret) continue;
@@ -751,7 +802,7 @@ export class Apps {
 			hosts: this.hostsOf(ctx, app),
 			hostingDomain: ctx.domain ?? ctx.edge?.domain ?? null, hostingDomains: ctx.domains,
 			siblings: this.siblings(ctx, app.repoId, creds, sealed),
-			layers: { workspace: workspaceRows, project: projectRows, secretValues },
+			layers: { workspace: workspaceRows, project: projectRows, lower: ctx.environment ? "environment" : "project", secretValues },
 			orgSecret: (name) => orgSecrets.get(name) ?? null,
 		});
 		return { ...rendered, sealed };
@@ -816,11 +867,17 @@ export class Apps {
 						.values({ containerId: ctx.row.id, repoId: app.repoId, appName: app.name, ...values })
 						.onConflictDoUpdate({ target: [hostedInstance.containerId, hostedInstance.repoId, hostedInstance.appName], set: values })
 						.returning()
-				: await db
-						.insert(hostedInstance)
-						.values({ containerId: null, workspaceId: ctx.ws.id, repoId: app.repoId, appName: app.name, ...values })
-						.onConflictDoUpdate({ target: [hostedInstance.workspaceId, hostedInstance.repoId, hostedInstance.appName], targetWhere: sql`${hostedInstance.containerId} is null`, set: values })
-						.returning();
+				: ctx.environment
+					? await db
+							.insert(hostedInstance)
+							.values({ containerId: null, workspaceId: ctx.ws.id, environmentId: ctx.environment.id, repoId: app.repoId, appName: app.name, ...values })
+							.onConflictDoUpdate({ target: [hostedInstance.environmentId, hostedInstance.repoId, hostedInstance.appName], targetWhere: sql`${hostedInstance.environmentId} is not null`, set: values })
+							.returning()
+					: await db
+							.insert(hostedInstance)
+							.values({ containerId: null, workspaceId: ctx.ws.id, repoId: app.repoId, appName: app.name, ...values })
+							.onConflictDoUpdate({ target: [hostedInstance.workspaceId, hostedInstance.repoId, hostedInstance.appName], targetWhere: sql`${hostedInstance.containerId} is null and ${hostedInstance.environmentId} is null`, set: values })
+							.returning();
 			await this.announce(inst!);
 			try {
 				let source: { url: string; sha: string } | null = null;
@@ -858,6 +915,7 @@ export class Apps {
 			}
 		}
 		if (ctx.edge) hosting.scheduleEdgeSync();
+		await this.recordHeads(ctx, ordered.filter((a) => a.spec.kind !== "database").map((a) => a.repoId)).catch(() => {});
 		return this.view(owner);
 	}
 
@@ -878,9 +936,24 @@ export class Apps {
 	}
 
 	private async restartFromHead(workspaceId: string, repoId: string): Promise<void> {
-		const [ws] = await this.deps.db.select().from(workspace).where(eq(workspace.id, workspaceId));
+		const { db } = this.deps;
+		const [ws] = await db.select().from(workspace).where(eq(workspace.id, workspaceId));
 		if (!ws) return;
-		const owner = { workspace: ws };
+		await this.restartLive({ workspace: ws }, repoId);
+		// Environments that run this repository's base branch follow it too, one at a time.
+		for (const environment of await db.select().from(appEnvironment).where(eq(appEnvironment.workspaceId, workspaceId)).orderBy(appEnvironment.createdAt)) {
+			const [own] = await db.select().from(appEnvironmentSource).where(and(eq(appEnvironmentSource.environmentId, environment.id), eq(appEnvironmentSource.repoId, repoId)));
+			if (!own?.branch) await this.restartLive({ workspace: ws, environment }, repoId);
+		}
+	}
+
+	/** An environment's branch of a repository changed: its running apps take the new source. */
+	restartRepo(owner: AppsOwner, repoId: string): Promise<void> {
+		return this.restartLive(owner, repoId);
+	}
+
+	/** Restarts an owner's apps of a repository that are not stopped, in dependency order, so they take the newest source. Databases keep running. */
+	private async restartLive(owner: AppsOwner, repoId: string): Promise<void> {
 		const ctx = await this.context(owner);
 		const slug = this.slugOf(ctx, repoId);
 		const live = (a: MergedApp) => ctx.instances.find((i) => i.repoId === repoId && i.appName === a.name && i.state !== "stopped");
@@ -888,9 +961,90 @@ export class Apps {
 			const startedBy = live(app)?.startedBy;
 			// One that fails says so on its row; the others still take the new source.
 			await this.start(owner, { repo: slug, name: app.name }, startedBy ? { id: startedBy } : null, { restart: true }).catch((err) =>
-				console.error(JSON.stringify({ tag: "apps_follow_head_restart_failed", workspaceId, repo: slug, app: app.name, error: String(err) })),
+				console.error(JSON.stringify({ tag: "apps_follow_head_restart_failed", workspaceId: ctx.ws.id, environmentId: ctx.environment?.id ?? null, repo: slug, app: app.name, error: String(err) })),
 			);
 		}
+	}
+
+	/**
+	 * The heads of a repository's branches in the workspace's copy as last fetched (`repo.branches` without auth asks
+	 * nothing of the remote), or null when the runner cannot say.
+	 */
+	private async branchHeads(ws: WorkspaceRow, repoSlug: string): Promise<Map<string, string> | null> {
+		const { links } = this.deps;
+		if (!ws.runnerId || !links.isOnline(ws.runnerId)) return null;
+		const answer = await links.call(ws.runnerId, "repo.branches", { workspaceId: ws.id, slug: repoSlug }).catch(() => null);
+		if (!answer?.details) return null;
+		return new Map(answer.details.map((d) => [d.name, d.commit]));
+	}
+
+	/**
+	 * After a fetch of a repository: every environment on another branch of it than the base compares that branch's
+	 * head with the one its apps were packed from. Moved: its running apps restart with the new source (stopped ones
+	 * stay stopped). Gone from the remote: the apps keep running on what they have and the environment says so.
+	 */
+	async followBranches(workspaceId: string, repoId: string): Promise<void> {
+		const key = `${workspaceId}\u0000${repoId}`;
+		const run = (this.following.get(key) ?? Promise.resolve()).catch(() => {}).then(() => this.restartFromBranches(workspaceId, repoId));
+		this.following.set(key, run);
+		try {
+			await run;
+		} finally {
+			if (this.following.get(key) === run) this.following.delete(key);
+		}
+	}
+
+	private async restartFromBranches(workspaceId: string, repoId: string): Promise<void> {
+		const { db } = this.deps;
+		const rows = await db
+			.select({ environment: appEnvironment, source: appEnvironmentSource })
+			.from(appEnvironmentSource)
+			.innerJoin(appEnvironment, eq(appEnvironment.id, appEnvironmentSource.environmentId))
+			.where(and(eq(appEnvironment.workspaceId, workspaceId), eq(appEnvironmentSource.repoId, repoId)))
+			.orderBy(appEnvironment.createdAt);
+		const onBranch = rows.filter((r) => r.source.branch);
+		if (onBranch.length === 0) return;
+		const [ws] = await db.select().from(workspace).where(eq(workspace.id, workspaceId));
+		const [r] = await db.select().from(repo).where(eq(repo.id, repoId));
+		if (!ws || !r) return;
+		const heads = await this.branchHeads(ws, r.slug);
+		if (!heads) return;
+		for (const { environment, source } of onBranch) {
+			const head = heads.get(source.branch!) ?? null;
+			const where = and(eq(appEnvironmentSource.environmentId, environment.id), eq(appEnvironmentSource.repoId, repoId));
+			if (!head) {
+				if (!source.goneAt) {
+					await db.update(appEnvironmentSource).set({ goneAt: new Date() }).where(where);
+					this.environmentsChanged(workspaceId);
+				}
+				continue;
+			}
+			if (head === source.headSha && !source.goneAt) continue;
+			await db.update(appEnvironmentSource).set({ headSha: head, goneAt: null }).where(where);
+			if (source.goneAt) this.environmentsChanged(workspaceId);
+			// The first head seen is where the apps already are; only a move restarts them.
+			if (source.headSha && head !== source.headSha) await this.restartLive({ workspace: ws, environment }, repoId);
+		}
+	}
+
+	/**
+	 * Notes the head of each branch an environment's apps were just packed from, so a later fetch can tell that it
+	 * moved. Best effort: a runner that cannot say leaves the head unknown, and the next fetch records it.
+	 */
+	private async recordHeads(ctx: ProjectContext, repoIds: string[]): Promise<void> {
+		if (!ctx.environment) return;
+		for (const repoId of new Set(repoIds)) {
+			const branch = ctx.branches.get(repoId);
+			if (!branch) continue;
+			const heads = await this.branchHeads(ctx.ws, this.slugOf(ctx, repoId));
+			const head = heads?.get(branch);
+			if (head) await this.deps.db.update(appEnvironmentSource).set({ headSha: head, goneAt: null }).where(and(eq(appEnvironmentSource.environmentId, ctx.environment.id), eq(appEnvironmentSource.repoId, repoId)));
+		}
+	}
+
+	/** Tells the Apps page that a workspace's environments changed (made, renamed, a branch changed or gone, removed). */
+	environmentsChanged(workspaceId: string): void {
+		this.deps.broker.publish(channels.workspace(workspaceId), "app.environments", { workspaceId });
 	}
 
 	private async instancesFor(ctx: ProjectContext, target: AppTarget | null): Promise<InstanceRow[]> {
@@ -936,7 +1090,7 @@ export class Apps {
 			else if (!options.force) throw new RequestError(409, "hosting_unavailable", "The runner these apps run on is offline, so they cannot be reset now.");
 			await db.delete(hostedInstance).where(eq(hostedInstance.id, inst.id));
 			this.placeOf.delete(inst.id);
-			await this.announce(null, { containerId: ctx.row?.id ?? null, workspaceId: ctx.ws.id, repo: slug, name: inst.appName });
+			await this.announce(null, { containerId: ctx.row?.id ?? null, workspaceId: ctx.ws.id, environmentId: ctx.environment?.id ?? null, repo: slug, name: inst.appName });
 		}
 		if (!options.keepData) {
 			const names = appsToReset.map((a) => ({ repoId: a.repoId, name: a.name }));

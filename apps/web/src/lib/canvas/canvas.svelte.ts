@@ -12,12 +12,11 @@ import {
 	blockTitle,
 	titleOfBlock,
 	deleteBlocks,
-	edgesFor,
 	edgesMap,
+	readEdges,
 	emptySpot,
 	freeSpot,
 	placeNew,
-	readEdges,
 	readSettings,
 	settingsMap,
 	treeNodes,
@@ -29,11 +28,8 @@ import {
 	isGroupable,
 	isMonitorBlock,
 	isOnCanvas,
-	isThinEdge,
 	moveBlocks,
 	noteFragmentName,
-	organize,
-	ORGANIZE_DISTANCE,
 	parseDocId,
 	readBlocks,
 	recordTakeBack,
@@ -49,18 +45,15 @@ import {
 	type BlockOf,
 	type CanvasSnapshot,
 	type NewBlock,
-	type OrganizeItem,
-	type OrganizeMode,
-	type OrganizePlan,
 } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, applyNodeToFragment, docLines, docText, emptyNoteNode, fragmentToMarkdown, fragmentToNode, isEmptyNote, referencesAsText, titleFromMarkdown } from "@yard/shared/doc";
 import { DocProvider, type DocSyncState } from "@yard/shared/realtime";
-import { avatarColor, canvasBlockOf, linkEdgePath, sourceEdgePath, type DragItem, type NotePreviewLine, type BlockAction, type CanvasEdge, type CanvasMode, type ResizeGrip, type WorkRef } from "@yard/shared/ui";
+import { avatarColor, canvasBlockOf, type DragItem, type NotePreviewLine, type BlockAction, type CanvasMode, type ResizeGrip, type WorkRef } from "@yard/shared/ui";
 import { rangeText } from "#lib/code/roots.ts";
 import { API_URL } from "#lib/env.ts";
 import { CommentsState } from "#lib/comments/comments.svelte.ts";
 import { FRAME_NOTICE, frameTarget } from "./frame.ts";
-import { boundsOf, FRAME_PAD, frameAt, frameFixes, framesAround, growToHold, layoutFrames, type Box, type FrameLayout } from "./frames.ts";
+import { boundsOf, FRAME_PAD, frameFixes, framesAround, layoutFrames, type Box, type FrameLayout } from "./frames.ts";
 import { personColor } from "#lib/editor/caret.ts";
 import { saveFile } from "#lib/files/download.ts";
 import { planTakeFiles, type TakeFilesPlan } from "#lib/files/take-blocks.ts";
@@ -121,12 +114,6 @@ export interface ProjectMenu {
 	from: "block" | "badge";
 }
 
-/** "Organize…" is open: how it would lay the canvas out, before it is applied. */
-export interface PendingOrganize {
-	mode: OrganizeMode;
-	/** By proximity: how far apart (canvas px) blocks may be and still be one island. */
-	distance: number;
-}
 
 /** What Undo and Redo would take back or do again, named for their tooltips ("Undo move"); null when there is nothing. */
 export interface CanvasHistory {
@@ -302,7 +289,7 @@ export class CanvasState {
 	/** The document is being read from the server again while the one on screen stays up; nothing is editable until it has arrived. */
 	refreshing = $state(false);
 	blocks = $state.raw<Block[]>([]);
-	/** The connectors stored in the document (`edges`), between blocks it has. */
+	/** What the document links, between blocks it has: a spec to what it is about. Not drawn. */
 	connectors = $state.raw<Edge[]>([]);
 	/** How new blocks are placed on this canvas (its `layout` setting). */
 	layout = $state<CanvasLayout>("free");
@@ -347,8 +334,6 @@ export class CanvasState {
 			redo: redo === undefined ? null : redo === "local" ? this.#local.redo : savedLabel(redo.commit),
 		};
 	});
-	/** "Organize…" is open with these settings. */
-	pendingOrganize = $state.raw<PendingOrganize | null>(null);
 	/** The canvas menu (a right-click on the canvas), where it was opened: screen px relative to the canvas area. */
 	canvasMenu = $state.raw<Point | null>(null);
 	/**
@@ -794,8 +779,9 @@ export class CanvasState {
 			if (!box || (!block.parent && block.type !== "context")) return block;
 			return { ...block, x: box.x, y: box.y, ...(block.type === "context" ? { w: box.w, h: box.h } : {}) } as Block;
 		});
-		this.connectors = readEdges(this.doc);
 		this.monitors.connectorsChanged(this.#shown?.docId ?? this.host.docId, this.connectors, this.#stored);
+		this.connectors = readEdges(this.doc);
+		this.#dissolveGroups();
 		this.layout = readSettings(this.doc).layout;
 		const ids = new Set<string>();
 		for (const block of blocks) ids.add(block.id);
@@ -958,7 +944,6 @@ export class CanvasState {
 		this.dropHint = null;
 		this.projectDropId = null;
 		this.projectMenu = null;
-		this.pendingOrganize = null;
 		this.canvasMenu = null;
 		this.addAt = null;
 		this.renamingId = null;
@@ -1310,23 +1295,6 @@ export class CanvasState {
 			.map((block) => ({ block, depth: block.parent ? this.depthOf(block) : 0 }))
 			.sort((a, b) => a.depth - b.depth)
 			.map((entry) => entry.block);
-	});
-
-	readonly edges = $derived.by((): CanvasEdge[] => {
-		const out: CanvasEdge[] = [];
-		for (const edge of edgesFor(this.blocks, this.connectors)) {
-			const from = this.byId.get(edge.from);
-			const to = this.byId.get(edge.to);
-			if (!from || !to) continue;
-			if (edge.kind === "source") out.push({ id: edge.id, kind: edge.kind, d: sourceEdgePath(this.rectOf(from), this.rectOf(to)) });
-			// A connector that starts at a spec or a prototype says "this is about that": thin, without a label.
-			else if (isThinEdge(from, to) || to.type === "spec") out.push({ id: edge.id, kind: edge.kind, thin: true, ...linkEdgePath(this.rectOf(from), this.rectOf(to)) });
-			else out.push({ id: edge.id, kind: edge.kind, label: edge.label, ...linkEdgePath(this.rectOf(from), this.rectOf(to)) });
-		}
-		// A connector being dragged out of a spec block.
-		const pending = this.specs.pendingEdge;
-		if (pending) out.push(pending);
-		return out;
 	});
 
 	/** `In N project(s)` for a block that projects link to; `Local edit` on a project's canvas for one changed only there. */
@@ -1690,7 +1658,7 @@ export class CanvasState {
 			case "context":
 				// A frame: its name and count head the bar (`CanvasBlock`), then Fit to contents, Ungroup, "…" and Make a spec.
 				return [
-					...(edit ? [{ id: "fit", label: "Fit to contents" } satisfies BlockAction, { id: "ungroup", label: "Ungroup" } satisfies BlockAction, { id: "rename", label: "Rename", overflow: true } satisfies BlockAction] : []),
+					...(edit ? [{ id: "ungroup", label: "Ungroup" } satisfies BlockAction, { id: "rename", label: "Rename", overflow: true } satisfies BlockAction] : []),
 					{ ...ask, overflow: true },
 					...more,
 					...del,
@@ -1917,8 +1885,6 @@ export class CanvasState {
 				return this.startRenaming(blockId);
 			case "ungroup":
 				return void this.ungroup(blockId);
-			case "fit":
-				return this.fitFrame(blockId);
 			case "spec":
 				// On a board: a spec block next to the frame, linked to it. A project's canvas has no spec blocks.
 				return this.host.container ? this.host.createSpec([block]) : void this.specs.createFrom([block]);
@@ -2700,21 +2666,6 @@ export class CanvasState {
 		return true;
 	}
 
-	/**
-	 * The Group tool, and Ctrl/Cmd+G with nothing selected: an empty group in a free place, selected, brought into
-	 * view and straight into its name. A group is only a grouping of blocks of this canvas: nothing is offered or
-	 * copied from other workspaces. One undo step.
-	 */
-	/**
-	 * Adds a tree with a first branch to fill in. Its nodes are written by agents (`yard-canvas tree`) or edited as an
-	 * outline file; here a person folds branches and opens what nodes link to.
-	 */
-	addTree(at?: Point): Block | null {
-		const tree = this.#add({ type: "tree", x: 0, y: 0, title: "Tree", nodes: [{ id: newId("blk"), title: "First branch", children: [] }] }, at, "add tree");
-		if (tree) this.select([tree.id]);
-		return tree;
-	}
-
 	/** A block for one of the workspace's monitors (see `MonitorBlocks`), selected and brought into view. One undo step. */
 	addMonitorBlock(input: NewBlock, at?: Point): Block | null {
 		const block = this.#add(input, at, `add ${input.type === "cron" ? "cron monitor" : input.type}`);
@@ -2725,15 +2676,6 @@ export class CanvasState {
 	/** A change to the connectors (or anything else in the document) as this person's own step. */
 	editEdges(change: (doc: Y.Doc, origin: unknown) => void, label: string): boolean {
 		return this.#edit((doc) => change(doc, this.#origin), label);
-	}
-
-	addGroup(at?: Point): Block | null {
-		const group = this.#add({ type: "context", x: 0, y: 0, title: this.#groupName() }, at, "add group");
-		if (!group) return null;
-		this.#reveal(this.rectOf(group));
-		// "Group 3" is a placeholder, not what anyone would call it.
-		this.renamingId = group.id;
-		return group;
 	}
 
 	/**
@@ -3140,26 +3082,19 @@ export class CanvasState {
 	// ── Frames ─────────────────────────────────────────────────────────────
 
 	/** The frames on the canvas that blocks could go into, with where they are drawn (a drag in progress included). */
-	#frameTargets(without: ReadonlySet<string>): { id: string; box: Box; depth: number }[] {
-		return this.blocks.filter((block) => block.type === "context" && !without.has(block.id)).map((block) => ({ id: block.id, box: this.rectOf(block), depth: this.depthOf(block) }));
-	}
 
 	/**
 	 * Where moving `ids` by `dx`,`dy` puts each of them: its place on the canvas and the frame it is then in (the
 	 * innermost one its centre lies in, never itself or one inside it). Members of a frame that moves too go with it
-	 * and are left out. A block that cannot be in a frame stays where it is (on the canvas).
+	 * and are left out. Nothing can be dropped into a frame any more: a block keeps the one it had.
 	 */
 	#dropPlan(ids: ReadonlySet<string>, dx: number, dy: number): { id: string; x: number; y: number; from: string | null; parent: string | null }[] {
 		const roots = [...ids].filter((id) => this.byId.has(id) && !framesAround(this.byId, id).some((frame) => ids.has(frame)));
-		// What moves along: the dragged blocks and everything inside them.
-		const moving = new Set(this.blocks.filter((block) => ids.has(block.id) || framesAround(this.byId, block.id).some((frame) => ids.has(frame))).map((block) => block.id));
-		const frames = this.#frameTargets(moving);
 		return roots.map((id) => {
 			const block = this.byId.get(id)!;
-			const rect = this.rectOf(block);
 			const x = Math.round(block.x + dx);
 			const y = Math.round(block.y + dy);
-			const parent = isGroupable(block) ? frameAt({ x: x + rect.w / 2, y: y + rect.h / 2 }, frames) : (block.parent ?? null);
+			const parent = block.parent ?? null;
 			return { id, x, y, from: block.parent ?? null, parent };
 		});
 	}
@@ -3186,7 +3121,6 @@ export class CanvasState {
 	 */
 	#place(doc: Y.Doc, plan: { id: string; x: number; y: number; parent: string | null }[]): void {
 		this.#fixFrames(doc);
-		const touched = new Set<string>();
 		for (const place of plan) {
 			const current = getBlock(doc, place.id);
 			if (!current) continue;
@@ -3194,96 +3128,27 @@ export class CanvasState {
 			const { parent: _parent, ...rest } = current;
 			const next = frame ? { ...rest, parent: place.parent!, x: Math.round(place.x - frame.x), y: Math.round(place.y - frame.y) } : { ...rest, x: Math.round(place.x), y: Math.round(place.y) };
 			blocksMap(doc).set(place.id, next as Block);
-			if (current.parent) touched.add(current.parent);
-			if (place.parent) touched.add(place.parent);
 		}
-		this.#grow(doc, touched);
 	}
+
 
 	/**
-	 * Frames grow to hold their members with some room around them, never shrink: one whose member reaches past its
-	 * top or left edge moves out that way (its members move back by as much, so nothing else moves on screen). The
-	 * frames around a frame that grew grow too.
+	 * Groups went: a frame from an older sheet goes the first time someone who may edit opens it, its members staying where
+	 * they are on screen. Not an undo step: there is nothing to go back to.
 	 */
-	#grow(doc: Y.Doc, frameIds: Iterable<string>): void {
-		const queue = new Set(frameIds);
-		const depth = (id: string) => ancestorsOf(doc, id).length;
-		while (queue.size) {
-			const id = [...queue].sort((a, b) => depth(b) - depth(a))[0]!;
-			queue.delete(id);
-			const frame = getBlock(doc, id);
-			if (frame?.type !== "context") continue;
-			const members = readBlocks(doc).filter((block) => block.parent === id);
-			const boxes = members.map((block) => ({ x: block.x, y: block.y, w: block.w, h: block.type === "context" ? (block.h ?? 0) : this.heightOf(block) }));
-			const grown = growToHold({ w: frame.w, h: frame.h ?? 0 }, boxes);
-			if (!grown) continue;
-			blocksMap(doc).set(id, { ...frame, x: Math.round(frame.x + grown.dx), y: Math.round(frame.y + grown.dy), w: grown.w, h: grown.h });
-			if (grown.dx || grown.dy) for (const member of members) blocksMap(doc).set(member.id, { ...member, x: Math.round(member.x - grown.dx), y: Math.round(member.y - grown.dy) });
-			if (frame.parent) queue.add(frame.parent);
-		}
-	}
-
-	/** The selected blocks a new frame would take: everything but placeholders and chat logs, members of a selected frame left out. */
-	readonly groupableSelection = $derived(this.selectedBlocks.filter((block) => isGroupable(block) && !framesAround(this.byId, block.id).some((id) => this.selection.has(id))));
-
-	/**
-	 * Ctrl/Cmd+G: a new frame around the selected blocks, which go into it where they are. One undo step. Frames can
-	 * hold frames. With nothing selected it is the Frame tool: an empty frame.
-	 */
-	groupSelection(): void {
-		if (this.readOnly) return this.refused();
-		if (this.selection.size === 0) return void this.addGroup();
-		const blocks = this.groupableSelection;
-		if (blocks.length === 0) {
-			this.host.toast("Select the blocks to put in a frame.");
-			return;
-		}
-		this.#group(blocks.map((block) => block.id));
-	}
-
-	#group(ids: string[]): void {
-		const members = ids.flatMap((id) => this.byId.get(id) ?? []);
-		const box = boundsOf(members.map((block) => this.rectOf(block)));
-		if (!box) return;
-		// In the frame they shared, if they all were in one; otherwise on the canvas.
-		const parents = new Set(members.map((block) => block.parent ?? null));
-		const parent = parents.size === 1 ? [...parents][0]! : null;
-		const rect = { x: Math.round(box.x - FRAME_PAD), y: Math.round(box.y - FRAME_PAD), w: Math.round(box.w + 2 * FRAME_PAD), h: Math.round(box.h + 2 * FRAME_PAD) };
-		let made: Block | null = null;
-		const ok = this.#edit((doc) => {
-			this.#fixFrames(doc);
-			const outer = parent ? this.#frameBox(doc, parent) : null;
-			made = addBlock(doc, { type: "context", title: this.#groupName(), ...this.#author, x: rect.x - (outer?.x ?? 0), y: rect.y - (outer?.y ?? 0), w: rect.w, h: rect.h, ...(parent ? { parent } : {}) } as NewBlock, this.#origin);
-			this.#place(
-				doc,
-				members.map((block) => ({ id: block.id, x: block.x, y: block.y, parent: made!.id })),
-			);
-		}, "frame");
-		if (!ok || !made) return;
-		const frame = made as Block;
-		this.select([frame.id]);
-		// Straight into its name: "Frame 3" is a placeholder, not what anyone would call it.
-		this.renamingId = frame.id;
-	}
-
-	/** `Frame`, `Frame 2`, …: the first that no frame on this canvas is called yet. */
-	#groupName(): string {
-		const taken = new Set(this.blocks.filter((block) => block.type === "context").map((block) => block.title));
-		for (let n = 1; ; n++) {
-			const name = n === 1 ? "Frame" : `Frame ${n}`;
-			if (!taken.has(name)) return name;
-		}
-	}
-
-	/** Ctrl/Cmd+Shift+G on one selected frame: its blocks stay where they are, out of it, and are selected. */
-	ungroupSelection(): void {
-		if (this.readOnly) return this.refused();
-		const group = this.singleSelection;
-		if (group?.type !== "context") {
-			this.host.toast("Select one frame to ungroup it.");
-			return;
-		}
-		this.ungroup(group.id);
+	#dissolveGroups(): void {
+		if (this.readOnly || this.sync !== "synced") return;
+		const groups = [...this.byId.values()].filter((block) => block.type === "context");
+		if (!groups.length) return;
+		queueMicrotask(() => {
+			const doc = this.doc;
+			doc.transact(() => {
+				for (const group of groups) {
+					this.#place(doc, this.childrenOf(group.id).map((block) => ({ id: block.id, x: block.x, y: block.y, parent: null })));
+					blocksMap(doc).delete(group.id);
+				}
+			});
+		});
 	}
 
 	/** The frame goes; every block in it stays where it is on screen, in the frame around it (or on the canvas). */
@@ -3303,16 +3168,6 @@ export class CanvasState {
 		return true;
 	}
 
-	/** "Fit to contents": the frame takes the size of what it holds, with some room around it. Its blocks stay where they are. */
-	fitFrame(frameId: string): void {
-		const frame = this.byId.get(frameId);
-		const members = this.childrenOf(frameId);
-		const box = boundsOf(members.map((block) => this.rectOf(block)));
-		if (frame?.type !== "context" || !box) return;
-		const rect = { x: Math.round(box.x - FRAME_PAD), y: Math.round(box.y - FRAME_PAD), w: Math.round(box.w + 2 * FRAME_PAD), h: Math.round(box.h + 2 * FRAME_PAD) };
-		this.#edit((doc) => this.#setFrameRect(doc, frameId, rect), "fit frame");
-	}
-
 	/** Gives a frame a new box on the canvas, its members staying where they are on screen. Part of a change. */
 	#setFrameRect(doc: Y.Doc, frameId: string, rect: Box): void {
 		this.#fixFrames(doc);
@@ -3324,7 +3179,6 @@ export class CanvasState {
 		const dx = Math.round(rect.x - before.x);
 		const dy = Math.round(rect.y - before.y);
 		if (dx || dy) for (const member of readBlocks(doc).filter((block) => block.parent === frameId)) blocksMap(doc).set(member.id, { ...member, x: member.x - dx, y: member.y - dy });
-		if (frame.parent) this.#grow(doc, [frame.parent]);
 	}
 
 	startRenaming(groupId: string): void {
@@ -3343,48 +3197,6 @@ export class CanvasState {
 		this.#edit((doc) => void updateBlock(doc, groupId, { title: next } as Partial<Block>, this.#origin), "rename");
 	}
 
-	// ── Organize ───────────────────────────────────────────────────────────
-
-	/** The settings "Organize…" was last applied with: it opens with them again. */
-	#organizeLast: PendingOrganize = { mode: "type", distance: ORGANIZE_DISTANCE };
-
-	/** "Organize…": opens the dialog, which shows what would happen before anything moves. */
-	openOrganize(): void {
-		if (this.readOnly) return this.refused();
-		this.pendingOrganize = { ...this.#organizeLast };
-	}
-
-	setOrganize(patch: Partial<PendingOrganize>): void {
-		if (this.pendingOrganize) this.pendingOrganize = { ...this.pendingOrganize, ...patch };
-	}
-
-	cancelOrganize(): void {
-		this.pendingOrganize = null;
-	}
-
-	/** The blocks on the canvas itself, with the boxes they take up as drawn (measured heights included). Blocks in groups stay in them. */
-	#organizeItems(): OrganizeItem[] {
-		return this.topLevel.map((block) => {
-			const rect = this.rectOf(block);
-			return { id: block.id, type: block.type, x: rect.x, y: rect.y, w: rect.w, h: rect.h, repoBlockId: block.type === "code" ? block.repoBlockId : undefined };
-		});
-	}
-
-	/** Where "Organize…" would put every block, with the settings in the dialog. */
-	readonly organizePlan = $derived.by((): OrganizePlan | null => (this.pendingOrganize ? organize(this.#organizeItems(), this.pendingOrganize) : null));
-
-	/** Moves every block where the plan says, as one change: it reaches everyone at once and one Undo puts it all back. */
-	applyOrganize(): void {
-		const pending = this.pendingOrganize;
-		const plan = this.organizePlan;
-		this.pendingOrganize = null;
-		if (!pending || !plan) return;
-		this.#organizeLast = pending;
-		if (plan.moves.length === 0) return this.host.toast("Everything is already in place.");
-		if (!this.#edit((doc) => moveBlocks(doc, plan.moves, this.#origin), "organize")) return;
-		this.fit();
-		this.host.toast(`Organized ${plan.moves.length === 1 ? "1 block" : `${plan.moves.length} blocks`}. Undo puts ${plan.moves.length === 1 ? "it" : "them"} back.`);
-	}
 
 	// ── Taking a project's blocks into the workspace ───────────────────────
 
@@ -3510,7 +3322,6 @@ export class CanvasState {
 				this.#fixFrames(doc);
 				const frame = block?.parent ? this.#frameBox(doc, block.parent) : null;
 				updateBlock(doc, rect.id, { x: Math.round(rect.x - (frame?.x ?? 0)), y: Math.round(rect.y - (frame?.y ?? 0)), ...size }, this.#origin);
-				if (block?.parent) this.#grow(doc, [block.parent]);
 			}, "resize");
 		}
 		this.resizing = null;
@@ -3520,7 +3331,6 @@ export class CanvasState {
 	resetSize(blockId: string): void {
 		const block = this.byId.get(blockId);
 		if (!block || !this.canResize(block)) return;
-		if (block.type === "context") return this.fitFrame(blockId);
 		const h = DEFAULT_HEIGHT[block.type];
 		if (block.h === h) return;
 		this.#edit((doc) => void updateBlock(doc, blockId, { h } as Partial<Block>, this.#origin), "resize");
@@ -3794,4 +3604,21 @@ export class CanvasState {
 		this.#stopEffects();
 		this.#close();
 	}
+}
+
+/**
+ * A canvas state that outlives the page that opens it (`holdCanvas`). Made under that page, its deriveds would stop
+ * following once the page is gone: the next page to take it over would show the document as it was.
+ */
+export function detachedCanvas(host: CanvasHost): CanvasState {
+	let state!: CanvasState;
+	const stop = $effect.root(() => {
+		state = new CanvasState(host);
+	});
+	const destroy = state.destroy.bind(state);
+	state.destroy = () => {
+		destroy();
+		stop();
+	};
+	return state;
 }

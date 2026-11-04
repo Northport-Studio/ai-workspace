@@ -1,9 +1,10 @@
-import { canEditWorkspace, compareVersions, memorySize, RequestError } from "@yard/shared";
-import { ContextPath, CreateContainerBody } from "@yard/shared/contract";
+import { canEditWorkspace, canvasHref, compareVersions, memorySize, RequestError } from "@yard/shared";
+import { ContextPath, CreateContainerBody, PublishPortBody } from "@yard/shared/contract";
 import { addBlock, docIds, nearestFreeSpot, noteFilePath, noteFragmentName, noteHeightFor, noteSizeFor, readBlocks, SPEC_FRAGMENT } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import type { BoxCliOp } from "@yard/shared/protocol";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import type { BoxSessionClaims } from "./box-session.ts";
 import { appConfig, canvasSheet, chat, container, containerRepo, org, repo, user, workspaceRepo } from "../db/schema/index.ts";
 import { madeFromFeedback } from "./feedback-inbox.ts";
 import type { AppDeps } from "../deps.ts";
@@ -14,8 +15,10 @@ import { progressLines } from "./test-runs.ts";
 import { configsChanged, saveConfig } from "./apps/configs.ts";
 import { layerOf, layerRows, mergeLayers } from "./apps/resolve.ts";
 import { workspaceAccess } from "./workspace-scope.ts";
+import { agentSlug } from "./crew.ts";
 import { canvasPlace } from "./sheets.ts";
 import { createCanvas, placeCanvas } from "./canvases.ts";
+import { proposeDocEdit } from "./doc-edits.ts";
 import { chatScopeOf, type ChatRow, isSheetChat } from "./chat/engine.ts";
 import { isMonitorOp, monitorBoxOp } from "./monitors/box-ops.ts";
 import { goalBoxOp, isGoalOp } from "./goals/box-ops.ts";
@@ -77,11 +80,35 @@ export class BoxCli {
 		return found?.branch ?? row.defaultBranch;
 	}
 
-	private async run(runnerId: string, params: { workspaceId: string; container: string | null; session: string; request: BoxCliOp }): Promise<unknown> {
-		const { db, boxSessions, containers } = this.deps;
+	/**
+	 * A turn's session past its expiry holds for as long as that turn runs: a long turn keeps `yard` (and with it ticking
+	 * criteria, test runs and fetching) to its end. Once the turn has ended, it is refused for what it is.
+	 */
+	private async stillRunning(session: string, workspaceId: string): Promise<BoxSessionClaims | null> {
+		const claims = this.deps.boxSessions.lapsed(session);
+		if (!claims || claims.workspaceId !== workspaceId) return null;
+		const [live] = await this.deps.db
+			.select({ id: chat.id })
+			.from(chat)
+			.where(and(eq(chat.workspaceId, workspaceId), eq(chat.turnId, claims.ref), inArray(chat.status, ["running", "background", "terminal"])))
+			.limit(1);
+		if (!live) throw new RequestError(401, "session_expired", "This box's Yard session has expired: the turn it was handed to has ended. The next turn or terminal gets a new one.");
+		return claims;
+	}
+
+	private async run(runnerId: string, params: { workspaceId: string; container: string | null; session?: string; proof?: { claims: string; nonce: string; mac: string; digest: string }; request: BoxCliOp }): Promise<unknown> {
+		const { db, boxSessions, containers, terminals } = this.deps;
 		const notHere = () => new RequestError(404, "not_found", "Yard does not know this box's session. Run the command in a Yard terminal or agent turn.");
-		const claims = boxSessions.verify(params.session);
+		// A `yard` of now writes a proof, never the session itself (`BoxCliProof`); an older one the session.
+		const session = params.proof ? boxSessions.fromProof(params.proof) : (params.session ?? null);
+		if (!session) throw notHere();
+		const claims = boxSessions.verify(session) ?? (await this.stillRunning(session, params.workspaceId));
 		if (!claims || claims.workspaceId !== params.workspaceId) throw notHere();
+		// A terminal's session lives as long as its terminal: once that ends, a copy read off the box is no use.
+		if (claims.kind === "terminal") {
+			const open = terminals.get(claims.ref);
+			if (!open || open.userId !== claims.userId || open.workspaceId !== claims.workspaceId) throw new RequestError(401, "session_expired", "This terminal has ended, and its Yard session with it. Open a new terminal.");
+		}
 		// A session from a project's box works only there; one from the workspace's box only in the workspace's box.
 		if ((claims.container ?? null) !== (params.container ?? null)) throw notHere();
 		const access = await workspaceAccess(db, claims.userId, params.workspaceId);
@@ -193,7 +220,7 @@ export class BoxCli {
 				const choice = caller ? { ...(caller.provider ? { provider: caller.provider } : {}), ...(caller.model ? { model: caller.model } : {}), ...(caller.effort ? { effort: caller.effort } : {}) } : {};
 				const body = CreateContainerBody.parse({ title: request.title, instructions: request.instructions, start: false, flow: "spec", repos, blockIds: request.blockIds ?? caller?.links ?? [], attachments: request.attachments ?? [], ...choice });
 				// Its instructions are its spec draft from the start: people see them on its spec page before anyone starts it.
-				const made = await containers.create(ws, me, body, { instructionsAsSpec: true });
+				const made = await containers.create(ws, me, body, { instructionsAsSpec: true, fromBox: true });
 				await this.deps.limiter.record(capKey);
 				const dto = await containers.toDto(made);
 				const href = await containers.href(made);
@@ -269,7 +296,7 @@ export class BoxCli {
 			}
 			case "chat.list": {
 				const { db: database } = this.deps;
-				const rows = await database.select().from(chat).where(and(eq(chat.workspaceId, ws.id), isNull(chat.containerId), isNull(chat.closedAt))).orderBy(chat.createdAt);
+				const rows = await database.select().from(chat).where(and(eq(chat.workspaceId, ws.id), isNull(chat.containerId), eq(chat.kind, "main"), isNull(chat.closedAt))).orderBy(chat.createdAt);
 				const mine = rows.filter((r) => r.userId === claims.userId || r.blockId || isSheetChat(r));
 				const out = [];
 				for (const r of mine) {
@@ -278,11 +305,39 @@ export class BoxCli {
 				}
 				return { chats: out };
 			}
+			case "crew.run": {
+				const [me] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, claims.userId));
+				if (!me) throw notHere();
+				return this.deps.delegation.run(ws, access.role, me, claims.ref, claims.kind, request);
+			}
+			case "crew.status":
+				return this.deps.delegation.status(claims.ref, claims.kind, request);
+			case "crew.cancel":
+				return this.deps.delegation.cancel(claims.ref, claims.kind, request.child);
 			case "chat.message": {
 				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot message a chat.");
 				const [me] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, claims.userId));
 				if (!me) throw notHere();
 				const { chats } = this.deps;
+				// To another agent in this chat: it stays in the chat, and the reply wakes the sender up to the workspace's limit.
+				if (request.to.startsWith("agent:")) {
+					const running = claims.kind === "turn" ? chats.turnOf(claims.ref) : null;
+					const here = running ? await chats.byId(running.chatId) : null;
+					if (!running || !here) throw new RequestError(400, "turn_only", "An agent's message is sent from a running agent turn.");
+					if (!ws.agentsMayMessage) throw new RequestError(409, "agents_may_not_message", "Agents may not message each other in this workspace.");
+					const wanted = agentSlug(request.to.slice("agent:".length));
+					const crewAgents = await this.deps.crew.agents(ws.id);
+					const to = crewAgents.find((a) => a.enabled && (a.id === wanted || agentSlug(a.name) === wanted));
+					if (!to) throw new RequestError(404, "workspace_agent_not_found", `There is no agent ${request.to.slice("agent:".length)} here: ${crewAgents.filter((a) => a.enabled).map((a) => a.name).join(", ") || "none"}.`);
+					if ((await chats.agentTurnsSince(here)) >= ws.agentTurnLimit) {
+						await chats.post(here, { role: "system", text: `The agents stopped here: they reached this workspace's limit of ${ws.agentTurnLimit} messages to each other. Write a message to carry on.`, meta: { turnLimit: ws.agentTurnLimit } });
+						throw new RequestError(409, "agent_turn_limit", `This chat reached the limit of ${ws.agentTurnLimit} messages between agents. Finish your reply; a person carries it on.`);
+					}
+					const fromChat = { ...(await chats.describe(here)), ...(running.agent?.agentId ? { agentId: running.agent.agentId } : { agentId: "" }), agentName: running.agent?.agentName ?? running.agent?.provider ?? "Agent" };
+					if (!fromChat.agentId) throw new RequestError(409, "no_workspace_agent", "This turn runs no agent of the workspace, so it cannot message one.");
+					await chats.send(here, me, { text: request.text, agentId: to.id, attachments: request.attachments, fromChat }, "chat");
+					return { chat: here.id, title: to.name, delivered: "queued" as const, note: "It runs when this turn ends, and its reply wakes you." };
+				}
 				const capKey = `box-chat-message:${claims.ref}`;
 				await this.deps.limiter.check(capKey, { max: MESSAGES_PER_TURN, windowMs: 24 * 3600_000 }).catch(() => {
 					throw new RequestError(429, "message_limit", `This ${claims.kind} has sent ${MESSAGES_PER_TURN} messages to other chats already; put the rest in one message.`);
@@ -290,11 +345,11 @@ export class BoxCli {
 				// Who it is from: the chat of the turn that sends it; from a terminal, only the person.
 				const turnChat = claims.kind === "turn" ? chats.chatOfTurn(claims.ref) : null;
 				const ownRow = turnChat ? await chats.byId(turnChat) : null;
-				const fromChat = ownRow ? await chats.describe(ownRow) : { chatId: "", title: "a terminal", scope: "workspace" as const };
+				const fromChat = ownRow ? await chats.describe(ownRow) : { chatId: "", title: "a terminal", scope: "project" as const };
 				const to = request.to.trim();
 				let target: ChatRow | null = null;
-				if (to === "workspace") target = await chats.ensure(ws.id, null, me.id);
-				else if (to.startsWith("canvas:")) {
+				if (to === "workspace") throw new RequestError(410, "workspace_chat_removed", "The workspace has no chat of its own any more. Write to a project with `yard project message <slug>`, or start one with `yard project create`.");
+				if (to.startsWith("canvas:")) {
 					const sheetId = to.slice("canvas:".length);
 					const canvas = await canvasPlace(db, me.id, ws.id, sheetId);
 					if (!canvas) throw new RequestError(404, "canvas_not_found", `There is no canvas ${sheetId} you may open (yard chat list shows the chats).`);
@@ -364,11 +419,26 @@ export class BoxCli {
 				const placed = request.doc ? await placeCanvas(this.deps, ws.id, ws.runnerId, { id: made.id, title: made.name }, request.doc, request.after) : null;
 				const [owner] = await db.select({ slug: org.slug }).from(org).where(eq(org.id, ws.orgId));
 				console.log(JSON.stringify({ tag: "box_canvas_created", sheetId: made.id, docId: placed?.id ?? null, by: claims.kind }));
-				return { canvas: made.id, title: made.name, dir: `~/workspace/sheets/${made.id}`, url: webUrl(`/${owner?.slug ?? ""}/w/${ws.slug}?sheet=${made.id}`), doc: placed ? { id: placed.id, title: placed.title || "Untitled" } : null };
+				return { canvas: made.id, title: made.name, dir: `~/workspace/sheets/${made.id}`, url: webUrl(canvasHref(owner?.slug ?? "", ws.slug, made.id)), doc: placed ? { id: placed.id, title: placed.title || "Untitled" } : null };
 			}
 			case "worktrees.list": {
 				const dto = await containers.toDto(await projectOf(request.project));
-				return { project: dto.slug, worktrees: dto.repos.map((r) => ({ repo: r.slug, fullName: r.fullName, mode: r.worktreeRemoved ? "removed" : r.mode, branch: r.branch, dirty: r.dirty, commits: r.commits })) };
+				return { project: dto.slug, worktrees: dto.repos.map((r) => ({ repo: r.slug, fullName: r.fullName, mode: r.worktreeRemoved ? "removed" : r.mode, branch: r.branch, base: r.base, dirty: r.dirty, commits: r.commits })) };
+			}
+			case "docs.edit": {
+				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot propose an edit.");
+				const turnChat = claims.kind === "turn" ? this.deps.chats.chatOfTurn(claims.ref) : null;
+				const chatRow = turnChat ? await this.deps.chats.byId(turnChat) : null;
+				if (!chatRow) throw new RequestError(409, "not_in_a_turn", "An edit is proposed from a chat's turn.");
+				if (!ws.runnerId) throw new RequestError(409, "runner_offline", "The workspace has no runner.");
+				const edit = await proposeDocEdit(this.deps, { workspaceId: ws.id, runnerId: ws.runnerId, doc: request.doc, chat: chatRow, before: request.before, after: request.after });
+				return { edit: edit.id, doc: edit.docId, state: edit.state };
+			}
+			case "worktrees.order": {
+				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot change the order.");
+				const row = await containers.setRepoOrder(await projectOf(request.project), request.repos);
+				const dto = await containers.toDto(row);
+				return { project: dto.slug, order: dto.repos.map((r) => r.slug) };
 			}
 			case "worktrees.add": {
 				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot add a worktree.");
@@ -378,7 +448,7 @@ export class BoxCli {
 				// Said straight away, not after the answer timeout: a read-only repository gets no worktree.
 				if (!request.readonly) await this.deps.repos.refuseReadOnly(ws.id, { repoId: mounted.id });
 				const [me] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, claims.userId));
-				const work = containers.attachRepos(row, me!, [{ repoId: mounted.id, mode: request.readonly ? "readonly" : "worktree" }]).then(async (next) => {
+				const work = containers.attachRepos(row, me!, [{ repoId: mounted.id, mode: request.readonly ? "readonly" : "worktree", ...(request.base ? { base: request.base } : {}) }], { fromBox: true }).then(async (next) => {
 					const dto = await containers.toDto(next);
 					const got = dto.repos.find((r) => r.repoId === mounted.id);
 					return { project: dto.slug, repo: request.repo, mode: got?.worktreeRemoved ? "removed" : (got?.mode ?? null), branch: got?.branch ?? null, path: `~/workspace/${dto.slug}/${request.repo}` };
@@ -466,6 +536,26 @@ export class BoxCli {
 			case "previews.list": {
 				const row = await projectOf(request.project);
 				return { project: row.slug, ...(await this.deps.previews.ports(row, false)) };
+			}
+			case "previews.publish": {
+				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot publish a port.");
+				const row = await projectOf(request.project);
+				if (row.closedAt) throw new RequestError(409, "project_closed", "This project is closed: nothing listens in its box.");
+				const { ports, published } = await this.deps.previews.ports(row, true);
+				const found = ports.find((p) => p.port === request.port);
+				const current = found?.published ?? published.find((p) => p.port === request.port) ?? null;
+				const proposal = found?.proposals.find((p) => !request.domain || p.domain === request.domain.toLowerCase());
+				const label = request.label ?? current?.label ?? proposal?.label;
+				const domain = request.domain ?? current?.domain ?? proposal?.domain;
+				if (!label || !domain) throw new RequestError(409, found ? "no_hosting_runner" : "not_listening", found ? "This port cannot be published here: no address is on offer. Name one with --label and --domain, or ask a person to set up hosting." : `Nothing listens on port ${request.port} in this project's box.`);
+				const body = PublishPortBody.parse({ label, domain, visibility: request.visibility ?? current?.visibility, until: request.until ?? current?.until });
+				return { project: row.slug, published: await this.deps.publishedPorts.publish(claims.userId, row, request.port, body, found ?? null) };
+			}
+			case "previews.unpublish": {
+				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot unpublish a port.");
+				const row = await projectOf(request.project);
+				await this.deps.publishedPorts.unpublish(claims.userId, row, request.port);
+				return { project: row.slug, port: request.port };
 			}
 			case "apps.ticket": {
 				// Only this project's apps: a box never gets into another project's.
@@ -595,6 +685,16 @@ export class BoxCli {
 				await this.deps.limiter.record(`box-feedback:${claims.ref}`);
 				return { id: row.id };
 			}
+			case "git.push": {
+				// A person pushes, after looking at the change; a turn's session is the agent's (decision 24).
+				if (claims.kind !== "terminal") throw new RequestError(403, "push_needs_person", "An agent's turn cannot push: a person pushes from Yard, or with yard git push in their own terminal, after reviewing the change.");
+				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot push.");
+				const row = await projectOf(request.project);
+				const [me] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, claims.userId));
+				if (!me) throw notHere();
+				const pushed = await containers.toDto(await containers.push(row, me));
+				return { project: pushed.slug, repos: pushed.repos.filter((r) => r.mode === "worktree" && !r.worktreeRemoved).map((r) => ({ repo: r.slug, branch: r.branch })) };
+			}
 			case "worktrees.fetch": {
 				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot fetch into a worktree.");
 				const row = await projectOf(request.project);
@@ -602,11 +702,14 @@ export class BoxCli {
 				const wanted = dto.repos.filter((r) => !r.worktreeRemoved && (!request.repo || r.slug === request.repo));
 				if (wanted.length === 0) throw new RequestError(404, "worktree_not_found", request.repo ? `The project ${dto.slug} has no checkout of ${request.repo} (yard worktree list shows them).` : `The project ${dto.slug} has no checkouts to fetch.`);
 				const fetched = [];
+				const cloneUrls = new Map((await containers.reposOf(row.id)).map(({ repo: r }) => [r.slug, r.cloneUrl]));
 				for (const r of wanted) {
 					const root = { workspaceId: ws.id, scope: "worktree" as const, container: dto.slug, repo: r.slug };
-					// The person's own GitHub, else the installation's: the token is used for this one fetch on the runner.
-					const token = await this.deps.repos.readToken(ws.orgId, claims.userId, r.fullName).catch(() => null);
-					await this.deps.links.call(runnerId, "git.fetch", { root, ...(token ? { auth: { token } } : {}) }, { timeoutMs: ANSWER_WITHIN_MS });
+					// The installation's read-only token, never the person's own: the fetch runs in the box (`boxReadToken`),
+					// and it goes to the URL Yard stores, not to `origin`.
+					const token = await this.deps.repos.boxReadToken(ws.orgId, r.fullName).catch(() => null);
+					const url = cloneUrls.get(r.slug);
+					await this.deps.links.call(runnerId, "git.fetch", { root, ...(token && url ? { auth: { token, url } } : {}) }, { timeoutMs: ANSWER_WITHIN_MS });
 					const status = await this.deps.links.call(runnerId, "git.status", { root, base: r.base });
 					fetched.push({ repo: r.slug, base: r.base, ahead: status.aheadBase, behind: status.behindBase });
 				}

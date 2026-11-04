@@ -1,22 +1,24 @@
 <script lang="ts">
 	import { onMount } from "svelte";
 	import { Banner, SettingsHeading, Skeleton, Spinner, Toggle } from "@yard/shared/ui";
-	import { auth } from "#lib/state/auth.svelte.ts";
-	import { EMAIL_GROUPS, EmailPreferencesState, type EmailCategory } from "#lib/state/email-preferences.svelte.ts";
-	import { toasts } from "#lib/state/toasts.svelte.ts";
+	import { EMAIL_GROUPS } from "#lib/format/email-preferences.ts";
+	import type { User } from "#lib/state/auth.svelte.ts";
+	import { emailTab } from "./email-tab.svelte.ts";
 
-	const email = new EmailPreferencesState();
-	onMount(() => void email.load());
-
-	async function change(id: EmailCategory, label: string, on: boolean) {
-		if (await email.set(id, on)) toasts.show(`${label}: ${on ? "on" : "off"}`);
+	interface Props {
+		user: User | null;
 	}
+
+	let { user }: Props = $props();
+
+	const { email, change } = emailTab();
+	onMount(() => void email.load());
 </script>
 
 <div class="contents" data-account-section="email">
-	{#if auth.user}
+	{#if user}
 		<p class="m-0 text-body text-fg-muted">
-			Yard sends email to <span class="break-all text-fg" data-email-address>{auth.user.email}</span>. Verification and sign-in codes, and invites to an organization, are always sent.
+			Yard sends email to <span class="break-all text-fg" data-email-address>{user.email}</span>. Verification and sign-in codes, and invites to an organization, are always sent.
 		</p>
 	{/if}
 	{#if email.error}<Banner tone="red">{email.error}</Banner>{/if}

@@ -1,0 +1,1 @@
+ALTER TABLE "workspace" ADD COLUMN "pins_repointed_at" timestamp with time zone;

@@ -5,7 +5,7 @@ description: Connect GitHub repositories to your organization, add them to a wor
 section: How-to
 group: Run a project
 order: 5
-updated: 2026-10-27
+updated: 2026-11-04
 covers:
   - apps/web/src/lib/repos/**
   - apps/web/src/lib/canvas/repo-menu.svelte.ts
@@ -13,34 +13,32 @@ covers:
   - apps/web/src/lib/canvas/repo-branch-tags.ts
   - apps/web/src/lib/canvas/repo-block-menu.ts
   - apps/web/src/lib/workspace/work-draft.svelte.ts
-  - apps/web/src/lib/workspace/WorkComposer.svelte
+  - apps/web/src/lib/workspace/start-composer.svelte.ts
   - packages/shared/ui/app/composer/ComposerChips.svelte
   - apps/web/src/lib/canvas/repo-refs.svelte.ts
   - apps/api/src/lib/github/pulls.ts
   - apps/web/src/lib/canvas/blocks/Repo.svelte
   - apps/web/src/lib/canvas/repo-status.svelte.ts
-  - apps/web/src/lib/code/collapsed.svelte.ts
   - apps/web/src/lib/code/diff.ts
   - apps/api/src/lib/repos.ts
   - apps/web/src/lib/canvas/blocks/Code.svelte
   - apps/web/src/lib/code/RepoExplorer.svelte
   - apps/web/src/lib/code/explorer.svelte.ts
   - apps/web/src/lib/code/repo-updates.svelte.ts
-  - apps/web/src/lib/code/WorktreeCard.svelte
+  - apps/web/src/lib/project/ProjectChanges.svelte
   - apps/web/src/lib/code/git.svelte.ts
-  - apps/web/src/lib/workspace/BottomArea.svelte
-  - apps/web/src/lib/code/GitView.svelte
+  - apps/web/src/lib/terminal/TerminalPanel.svelte
+  - apps/web/src/lib/project/ProjectChanges.svelte
   - apps/web/src/lib/state/github.svelte.ts
   - packages/shared/ui/canvas/RepoBlock.svelte
   - packages/shared/ui/container/WorktreeChecklist.svelte
   - apps/web/src/lib/settings/logo.svelte.ts
   - apps/api/src/lib/workspace-logo.ts
-  - packages/shared/ui/canvas/RepoPicker.svelte
-  - packages/shared/ui/canvas/BranchPicker.svelte
+  - packages/shared/ui/resource/Picker.svelte
   - apps/web/src/lib/canvas/repo-refs.ts
-  - packages/shared/ui/container/GitCard.svelte
+  - packages/shared/ui/container/CommitPicker.svelte
   - packages/shared/ui/container/GitActionBar.svelte
-  - packages/shared/ui/container/ConflictCard.svelte
+  - apps/web/src/lib/project/ConflictNotice.svelte
   - packages/shared/ui/container/GitOperationDialog.svelte
   - apps/web/src/lib/container/git-ladder.ts
   - apps/api/src/v1/fs.ts
@@ -85,6 +83,12 @@ A repository is connected to the organization, under **Settings**,
 new one. Every workspace of the organization can then add it to its canvases.
 An admin disconnects it there too, once no workspace shows it and no project
 works in it; Yard says which workspace still has it.
+
+## Reading a file at a branch or worktree
+
+Under **Resources**, the **Repos** folder lists the repositories, each with the branch the workspace reads. Hovering one shows its branch, open pull requests and last push to its default branch. Clicking it opens its page on **Overview**: its open pull requests, its recent pushes to the default branch, its open issues and its branches, each with a tab of its own (**Pull requests**, **Branches**, **Issues**, **Pushes to main**), and **Files** for its tree. Every pull request, branch, issue and push there is a context item: drag it into the context box, onto a project, a doc or the composer, pin it, or use its buttons. A file opens in a tab, read only. The picker at its top right reads it at another branch or in a project's worktree.
+
+Select lines and a menu offers **Ask**, **Start a project from this**, **Attach to a project or your context** and **Copy a reference**. Its chip is the selection: drag it onto a chat, a tab, the context box or a project in the sidebar. Selected text in a doc offers the same.
 
 ## Adding a repository to a canvas
 
@@ -216,11 +220,35 @@ The [work composer](canvas.md#work-composer) offers the same choice without
 the dialog. With **Work** chosen, each repository chip (one you added, or a
 repository block among the chips) shows where the project starts, `new from
 main` by default. Click it for **Where the project starts**: **A new branch
-from main** or **An existing branch, as it is**, from a searchable list with
-each branch's last commit, and "Either way, the pull request goes into
-`main`, the main branch." An existing branch still to be picked holds the
-project until it is: the line under the composer says "Pick the branch for
-…, or go back to a new branch."
+from main**, **A new branch from another one** (the chip then reads `new from
+release/2.4`) or **An existing branch, as it is**, from a searchable list with
+each branch's last commit. Under them it says where the pull request goes:
+into the branch a new branch starts from when you picked one ("The pull request
+goes into `release/2.4`, the branch it starts from."), otherwise into `main`,
+the main branch. A branch still to be picked holds the project until it is: the
+line under the composer says "Pick the branch for …, or go back to a new
+branch." With **Goal** chosen there is no "new branch from another one": a goal
+builds on the workspace's branch or on an existing one.
+
+A fourth choice, **Read-only reference**, makes no branch at all: the project
+gets a copy of the repository to read, at `main` or at a branch you pick from the
+same list, with no branch of its own and no pull request in it. The chip then
+reads `read-only` (or `read-only at release/2.4`), and the popover says "Read
+only: the project makes no branch and no pull request in this repository." Any
+branch on GitHub can be read, even the workspace's own or one another project
+works on. A repository the workspace marks read-only offers only this choice, so
+you can still pick the branch it is read at.
+
+With **Ask** (or **Investigate**) chosen, each repository chip names the branch
+the agent reads, `main` by default, or the branch the chip came in at (dropped
+from a branch row, or named by a doc). Click it for **Which branch to read** and
+pick another from the list: the question is answered from that branch. An Ask
+that becomes a project checks its repositories out read-only, at the branch
+picked.
+
+A repository added to a project later can start from another branch too:
+`yard worktree add <repo> --base <branch>` in the project's box. A branch that
+is not on GitHub is refused, and nothing is created.
 
 ## Read-only repositories
 
@@ -231,7 +259,8 @@ show on the block. From then on:
 
 - New projects only read it. The **Write spec** dialog shows it as
   read-only and cannot switch it to a worktree, and repositories the
-  context names are checked out read-only.
+  context names are checked out read-only. Its chip in the work composer
+  still picks the branch it is read at.
 - No worktree of it is made: adding one from a project (or `yard worktree
   add` in a box) is refused, and a checkout an agent makes by hand is not
   adopted.
@@ -362,9 +391,13 @@ which can only read the repositories in the workspace: agents never get your
 own GitHub connection, so they cannot push, and they have no `gh` access to
 manage pull requests. Pushes happen from Yard, as you, to the repository's
 own address on GitHub; a push from a checkout whose git settings point
-elsewhere (`insteadOf`, a push URL, a proxy) is refused. In a terminal you
-opened, your connection works, `gh` (for example `gh pr view`) too. The token
-is only in that process's environment, never in a file.
+elsewhere (`insteadOf`, a push URL, a proxy) is refused, and fetches go to the
+repository's own address too, whatever `origin` says. A terminal gets the same
+read-only access as an agent, never your own connection: `git fetch` and
+`gh pr view` work, and `yard git push` pushes the project's branches as you,
+through Yard. The token is only in that process's environment, never in a
+file. What an agent asks Yard to do on GitHub (fetch, add a checkout, create a
+project or a goal's branch) uses the GitHub App, never your connection.
 
 A project's Changes tab also lets you change which repositories it has. A
 read-only checkout has **Make writable**, which puts it on the project's
@@ -398,10 +431,13 @@ you collapsed, per workspace, project and repository.
 
 ## The Git panel
 
-**Git** in the footer opens a panel with every project worktree in the
-workspace (on a phone it is in the footer's **…** menu, and fills the screen). Each row has **View diff**, which opens that project's Changes tab,
+**Git** in the bottom bar opens a panel under the work with every project worktree in the
+workspace (on a phone it is in the bar's **…** menu, and fills the screen). Each row has **View diff**, which opens that project's Changes tab,
 or **Open PR** when a finished project's branch is pushed but has no pull
 request yet.
+
+A commit linked from a project's chat or work opens its diff over that pane, without leaving the page
+(see [what opens in place](projects-and-specs.md#opens-in-place)).
 
 For the full path from spec to merged pull request, see
 [projects and specs](projects-and-specs.md).

@@ -1,7 +1,8 @@
 <script lang="ts">
-	import { Banner, Button, Checkbox, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, Select, SettingsHeading, SettingsListRow, Skeleton, Status, TextField } from "@yard/shared/ui";
-	import { type BucketsState, PROVIDER_LABEL, type StorageBucket } from "#lib/state/buckets.svelte.ts";
-	import { toasts } from "#lib/state/toasts.svelte.ts";
+	import { Banner, Button, Checkbox, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, Select, SettingsHeading, SettingRow, Skeleton, Status, TextField } from "@yard/shared/ui";
+	import { PROVIDER_LABEL } from "#lib/format/buckets.ts";
+	import type { BucketsState, StorageBucket } from "#lib/state/buckets.svelte.ts";
+	import { bucketsPanel } from "./buckets-panel.svelte.ts";
 
 	interface Props {
 		buckets: BucketsState;
@@ -12,7 +13,8 @@
 	}
 
 	let { buckets, kind, manageable = () => true }: Props = $props();
-	let removing = $state<StorageBucket | null>(null);
+	const panel = bucketsPanel(() => buckets);
+	const act = panel.act;
 
 	const PROVIDERS = Object.entries(PROVIDER_LABEL).map(([value, label]) => ({ value, label }));
 	const ENDPOINT: Record<string, string> = { r2: "https://<account-id>.r2.cloudflarestorage.com", s3: "Leave empty for AWS", gcs: "Leave empty for https://storage.googleapis.com (HMAC keys)", s3c: "https://s3.example.com" };
@@ -21,11 +23,6 @@
 		[PROVIDER_LABEL[b.provider], b.bucket, b.scope === "instance" && kind === "org" ? "provided by this instance" : null, b.workspaces !== null ? `${b.workspaces} ${b.workspaces === 1 ? "workspace" : "workspaces"}` : null, !b.acceptsNew ? "takes no new workspaces" : null]
 			.filter(Boolean)
 			.join(", ");
-
-	async function act(promise: Promise<boolean>, done: string) {
-		if (await promise) toasts.show(done);
-		else toasts.show(buckets.error ?? "That did not work", "error");
-	}
 </script>
 
 <div class="contents" data-buckets={kind}>
@@ -47,17 +44,17 @@
 			{#each buckets.buckets as b (b.id)}
 				{@const mine = manageable(b)}
 				<div data-bucket={b.name}>
-					<SettingsListRow title={b.name} meta={meta(b) + (buckets.tested[b.id] ? `, ${buckets.tested[b.id]!.ok ? "test passed" : `test failed (${buckets.tested[b.id]!.detail})`}` : "")} busy={buckets.busy?.endsWith(b.id) ?? false}>
-						{#snippet leading()}{#if b.isDefault}<Status label="Default" tone="neutral" />{/if}{/snippet}
+					<SettingRow variant="list" label={b.name} description={meta(b) + (buckets.tested[b.id] ? `, ${buckets.tested[b.id]!.ok ? "test passed" : `test failed (${buckets.tested[b.id]!.detail})`}` : "")} busy={buckets.busy?.endsWith(b.id) ?? false}>
+						{#snippet lead()}{#if b.isDefault}<Status label="Default" tone="neutral" />{/if}{/snippet}
 						{#snippet actions()}
 							{#if mine}
 								{#if !b.isDefault && b.acceptsNew}<Button variant="ghost" size="sm" disabled={buckets.busy !== null} onclick={() => act(buckets.update(b, { isDefault: true }), `New workspaces go to ${b.name}`)}>Make default</Button>{/if}
 								<Button variant="ghost" size="sm" disabled={buckets.busy !== null} onclick={() => act(buckets.update(b, { acceptsNew: !b.acceptsNew }), b.acceptsNew ? `${b.name} takes no new workspaces` : `${b.name} takes new workspaces`)}>{b.acceptsNew ? "Stop new workspaces" : "Take new workspaces"}</Button>
 								<Button variant="ghost" size="sm" disabled={buckets.busy !== null} onclick={() => void buckets.test(b)}>Test</Button>
-								<Button variant="ghost" size="sm" class="text-danger-text" disabled={buckets.busy !== null || (b.workspaces ?? 0) > 0} onclick={() => (removing = b)}>Remove</Button>
+								<Button variant="ghost" size="sm" class="text-danger-text" disabled={buckets.busy !== null || (b.workspaces ?? 0) > 0} onclick={() => (panel.removing = b)}>Remove</Button>
 							{/if}
 						{/snippet}
-					</SettingsListRow>
+					</SettingRow>
 				</div>
 			{/each}
 		</div>
@@ -70,7 +67,7 @@
 			class="contents"
 			onsubmit={(event) => {
 				event.preventDefault();
-				void buckets.add().then((ok) => ok && toasts.show("Bucket added"));
+				void panel.add();
 			}}
 		>
 			<DialogHeader title="Add bucket" description="The secret key is sealed and never shown again. Use a key that can only read and write this one bucket." />
@@ -98,14 +95,14 @@
 	</Modal>
 {/if}
 
-{#if removing}
+{#if panel.removing}
 	<ConfirmDialog
 		tone="danger"
-		title={`Remove ${removing.name}?`}
+		title={`Remove ${panel.removing.name}?`}
 		body="Yard forgets this bucket and its key. Nothing in the bucket is deleted."
 		confirmLabel="Remove"
-		busy={buckets.busy === `remove:${removing.id}`}
-		onconfirm={() => removing && act(buckets.remove(removing), "Bucket removed").then(() => (removing = null))}
-		oncancel={() => (removing = null)}
+		busy={buckets.busy === `remove:${panel.removing.id}`}
+		onconfirm={() => void panel.confirmRemove()}
+		oncancel={() => (panel.removing = null)}
 	/>
 {/if}

@@ -1,5 +1,6 @@
 import type { Runner, RunnersState, UpdateMode } from "#lib/state/runners.svelte.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
+import { retriedText, type RunnerQueueState } from "./load.svelte.ts";
 
 /**
  * "Update" on the Runners page and "Update now" in a runner's settings. With something running on the runner the
@@ -31,10 +32,17 @@ export async function restartRunner(runners: RunnersState, runner: Runner): Prom
 	try {
 		const busy = await runners.busy(runner.id);
 		const running = busy ? busy.work.length + busy.hidden : 0;
-		if (running > 0 && !confirm(`${runner.name} is running ${running} ${running === 1 ? "task" : "tasks"}. Restarting stops ${running === 1 ? "it" : "them"}; agent turns carry on once the runner is back. Restart anyway?`)) return;
+		if (running > 0 && !confirm(`${runner.name} is running ${running} ${running === 1 ? "job" : "jobs"}. Restarting stops ${running === 1 ? "it" : "them"}; agent turns carry on once the runner is back. Restart anyway?`)) return;
 		if (await runners.restart(runner.id, running > 0)) toasts.show(`${runner.name} is restarting. It goes offline for a moment.`);
 		else toasts.show(runners.error ?? "Could not restart the runner", "error");
 	} finally {
 		runners.restartBusy = null;
 	}
+}
+
+/** "Retry all" on a runner's queue: says how many went back, or why none did. */
+export async function retryQueue(queue: RunnerQueueState | null): Promise<void> {
+	const result = await queue?.retryAll();
+	if (result) toasts.show(retriedText(result));
+	else if (queue?.error) toasts.show(queue.error, "error");
 }

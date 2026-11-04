@@ -7,17 +7,12 @@
 		FiledCard,
 		FilingRulesDialog,
 		LinkedWorkBand,
-		MoveToPopover,
-		StartWorkButton,
-		UploadsTable,
-		WorkDockHead,
 		type ComposerAttachment,
 		type ComposerChip,
 		type ComposerPrefs,
 		type GoalAlwaysAskItem,
 		type GoalAutonomyValue,
 		type DocEmbedData,
-		type UploadRow,
 		type WorkMode,
 	} from "@yard/shared/ui";
 
@@ -34,11 +29,7 @@
 		disabled = false,
 		answerAge = "just now",
 		canChange = true,
-		outside = true,
-		draft = false,
-		label = "Start work",
 		tone = "info",
-		moved = false,
 	}: {
 		kind?: string;
 		open?: boolean;
@@ -52,11 +43,7 @@
 		disabled?: boolean;
 		answerAge?: string;
 		canChange?: boolean;
-		outside?: boolean;
-		draft?: boolean;
-		label?: string;
 		tone?: string;
-		moved?: boolean;
 	} = $props();
 
 	let note = $state("");
@@ -74,10 +61,6 @@
 		{ id: "a", name: "interview-sam.m4a", progress: 0.64 },
 		{ id: "b", name: "competitor-board.png", thumb: SHOT },
 		{ id: "c", name: "walkthrough.mov", error: "Too large: 212 MB, 50 MB max" },
-	];
-	const TARGETS = [
-		{ id: "dev", label: "New project in Development" },
-		{ id: "mkt", label: "New project in Marketing" },
 	];
 	let text = $state("");
 	let pickedMode = $state<WorkMode>("work");
@@ -131,32 +114,18 @@
 		],
 	};
 
-	// UploadsTable
-	const ROWS: UploadRow[] = $derived([
-		{ id: "u1", name: "interview-sam.m4a", kind: "M4A", icon: "file", detail: "M4A · 18 MB · transcribed", cameFrom: "Composer, asking on Launch", usedIn: "Chat · Questions", moved: null },
-		{ id: "u2", name: "competitor-board.png", kind: "PNG", icon: "image", thumb: SHOT, detail: "PNG · 1.4 MB", cameFrom: "Composer, asking on Launch", usedIn: "Not used yet", moved: null },
-		{ id: "u3", name: "pricing-tiers.csv", kind: "CSV", icon: "file", detail: "CSV · 12 KB", cameFrom: "Dropped on the side", usedIn: "Doc · Pricing", moved: moved ? "In Files" : null },
-	]);
-	let selected = $state.raw<ReadonlySet<string>>(new Set(["u1"]));
-	const toggle = (id: string) => {
-		const next = new Set(selected);
-		if (!next.delete(id)) next.add(id);
-		selected = next;
-	};
-
 	// Overlays: opened from the controls' action, closed by their own dismiss
 	let shown = $state(false);
 	$effect(() => {
 		shown = open;
 	});
-	let anchor = $state<HTMLElement | null>(null);
 
 </script>
 
 {#if kind === "Composer"}
 	<div class="w-full max-w-[760px] rounded-panel shadow-overlay">
 		<Composer
-			variant="work"
+			variant="start"
 			value={text}
 			placeholder="What do you want to work on?"
 			attachments={attachments ? ATTACHED : []}
@@ -179,7 +148,6 @@
 			onmode={(m) => (pickedMode = m)}
 			specFirst={spec}
 			onspecfirst={(on) => (spec = on)}
-			target={{ value: "dev", options: TARGETS, onchange: (id) => (note = `target ${id}`) }}
 			{alwaysAsk}
 			onalwaysask={(items) => (alwaysAsk = items)}
 			{autonomy}
@@ -187,12 +155,6 @@
 			specify={{ open: pickedMode === "prototype", prefs, summary: "Left as it is, it would make a web app, in the product's styles, two directions, with empty states, from Launch.", ontoggle: noop, onchange: (p) => (prefs = p) }}
 		/>
 	</div>
-{:else if kind === "WorkDockHead"}
-	<div class="w-full max-w-[760px] rounded-panel border border-line-strong bg-surface">
-		<WorkDockHead onminimise={noop} onclose={noop} ongrip={noop} outside={outside ? { title: "Rethinking the board", onadd: say("add this doc"), ondismiss: say("dismiss") } : null} />
-	</div>
-{:else if kind === "StartWorkButton"}
-	<StartWorkButton label={draft ? "Start work · draft" : label} {draft} onclick={say("open the composer")} />
 {:else if kind === "DocEmbed"}
 	<div class={chosen.size === "card" ? "w-[240px]" : "w-full max-w-[720px]"}>
 		{#if chosen.data.kind === "canvas"}
@@ -215,18 +177,6 @@
 	<div class="w-full max-w-[720px]">
 		<p class="m-0 border-l-[3px] border-accent-text pl-3.5 text-body text-fg">Files move into the doc as linked blocks.<DocAnswered age={answerAge} onchange={canChange ? say("change the pick") : undefined} /></p>
 	</div>
-{:else if kind === "UploadsTable"}
-	<div class="w-full max-w-[860px] bg-bg">
-		<UploadsTable days={[{ day: "Today", rows: ROWS }]} {selected} ontoggle={toggle} onmove={(id, el) => ((anchor = el), (note = `move ${id}`), (shown = true))} ondelete={(id) => (note = `delete ${id}`)} />
-	</div>
-	{#if shown && anchor}
-		<MoveToPopover {anchor} title="Move 1 file to" query="" onquery={noop} suggested={[{ id: "r", icon: "folder", label: "Research › interviews", note: "where the other 5 are" }]} folders={[{ id: "images", icon: "image", label: "Images", note: "14" }]} docs={[]} onpick={(id) => ((note = `moved to ${id}`), (shown = false))} naming={false} folderName="" onnaming={noop} onfoldername={noop} onmakefolder={noop} onclose={() => (shown = false)} />
-	{/if}
-{:else if kind === "MoveToPopover"}
-	<button bind:this={anchor} type="button" class="h-9 rounded-control border border-line-strong bg-surface px-3 text-small text-fg" onclick={() => (shown = !shown)}>Move to…</button>
-	{#if shown && anchor}
-		<MoveToPopover {anchor} title="Move 2 files to" query="" onquery={noop} suggested={[{ id: "r", icon: "folder", label: "Research › interviews", note: "where the other 5 are" }, { id: "i", icon: "image", label: "Images", note: "for the picture" }]} folders={[{ id: "images", icon: "image", label: "Images", note: "14" }, { id: "research", icon: "folder", label: "Research", note: "3 folders" }]} docs={[]} onpick={(id) => ((note = `moved to ${id}`), (shown = false))} naming={false} folderName="" onnaming={noop} onfoldername={noop} onmakefolder={noop} onclose={() => (shown = false)} />
-	{/if}
 {:else if kind === "FiledCard"}
 	<div class="w-[380px]">
 		<FiledCard rules={["Research: one folder per topic, the write-up named after it", "Pictures for a write-up go in its folder, under screenshots/", "Lowercase names with dashes, nothing loose at the top"]} items={[{ id: "md", title: "editors-compared.md", folder: "Research/editors-compared" }, { id: "s1", title: "notion.png", folder: "Research/editors-compared/screenshots" }]} doc="Launch" onrules={say("edit rules")} onopen={(id) => (note = `open ${id}`)} onlink={(ids) => (note = `link ${ids.join(", ")}`)} />

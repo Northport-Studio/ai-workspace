@@ -1,4 +1,4 @@
-import { ProgressBar, Skeleton } from "@yard/shared/ui";
+import { Skeleton } from "@yard/shared/ui";
 import { defineStory } from "../story.ts";
 import BannerStory from "./BannerStory.svelte";
 import ConfirmStory from "./ConfirmStory.svelte";
@@ -6,6 +6,8 @@ import ExportMenuStory from "./ExportMenuStory.svelte";
 import KbdStory from "./KbdStory.svelte";
 import MenuStory from "./MenuStory.svelte";
 import PopoverStory from "./PopoverStory.svelte";
+import BulkMenuStory from "./BulkMenuStory.svelte";
+import WindowHeaderStory from "./WindowHeaderStory.svelte";
 
 const section = "controls";
 
@@ -27,16 +29,6 @@ export default [
 		argTypes: { text: { control: "text" } },
 		args: { text: "⌘K" },
 		presets: { Command: {}, Escape: { text: "Esc" } },
-	}),
-	defineStory({
-		component: "ProgressBar",
-		title: "ProgressBar",
-		section,
-		render: ProgressBar,
-		argTypes: { value: { control: "range", min: 0, max: 1, step: 0.05 }, tone: { control: "select", options: ["paper", "dark"] }, label: { control: "text" } },
-		args: { value: 0.6, tone: "dark", label: "3 of 5 criteria" },
-		presets: { Empty: { value: 0 }, Half: { value: 0.5 }, Done: { value: 1, label: "5 of 5 criteria" } },
-		surface: "dark",
 	}),
 	defineStory({
 		component: "Skeleton",
@@ -75,6 +67,16 @@ export default [
 		presets: { Plain: {}, Checked: { checked: true } },
 	}),
 	defineStory({
+		component: "BulkMenu",
+		title: "BulkMenu",
+		section,
+		note: "the right-click menu of a row in a selection of several: the selection bar's actions where the pointer is",
+		render: BulkMenuStory,
+		argTypes: { open: { control: "action", target: "open", label: "Open" }, count: { control: "range", min: 2, max: 9, step: 1 }, running: { control: "boolean", label: "An action runs" } },
+		args: { open: false, count: 3, running: false },
+		presets: { Plain: {}, Running: { running: true } },
+	}),
+	defineStory({
 		component: "ExportMenu",
 		title: "ExportMenu",
 		section,
@@ -92,5 +94,14 @@ export default [
 		argTypes: { open: { control: "action", target: "open", label: "Open" }, width: { control: "range", min: 200, max: 400, step: 20 }, padding: { control: "select", options: ["0", "8", "12"] } },
 		args: { open: false, width: 280, padding: 12 },
 		presets: { Form: {}, List: { padding: 8 } },
+	}),
+	defineStory({
+		component: "WindowHeader",
+		title: "WindowHeader",
+		section,
+		render: WindowHeaderStory,
+		argTypes: { title: { control: "text" }, subtitle: { control: "text" }, icon: { control: "select", options: ["", "file", "image"] }, tag: { control: "text" }, size: { control: "select", options: ["md", "lg"] }, withTools: { control: "boolean", label: "Tools" } },
+		args: { title: "notes.md", subtitle: "development/notes.md · Markdown", icon: "file", tag: "", size: "md", withTools: false },
+		presets: { File: {}, Image: { title: "today.png", subtitle: "uploads/", icon: "image", withTools: true }, Block: { title: "northport/atlas", subtitle: "", icon: "", tag: "Repository" }, Phone: { size: "lg" } },
 	}),
 ];

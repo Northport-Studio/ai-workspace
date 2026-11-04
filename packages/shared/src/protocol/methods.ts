@@ -5,7 +5,7 @@
  */
 import { z } from "zod";
 import { defineMethod, RunnerCapabilities } from "./link.ts";
-import { BoxCliOp, BoxCliResult } from "./box-cli.ts";
+import { BoxCliOp, BoxCliProof, BoxCliResult } from "./box-cli.ts";
 import { ProjectProgress } from "../contract/agent.ts";
 import { ContextManifestEntry } from "../contract/context.ts";
 import { FlowRunResult, FlowStep, InsightResult, InsightSslMode, StepResult } from "../contract/monitors.ts";
@@ -53,9 +53,12 @@ export type FsEntry = z.infer<typeof FsEntry>;
 export const GitAuthor = z.object({ name: z.string(), email: z.string() });
 export type GitAuthor = z.infer<typeof GitAuthor>;
 
-/** Per-call git credentials. Never persisted on the runner. */
-/** A GitHub token for one git command. `host` is the only host `askpass.sh` hands it to (the API's GitHub host). */
-export const GitAuth = z.object({ token: z.string(), username: z.string().optional(), host: z.string().max(255).optional() });
+/**
+ * A GitHub token for one git command, never persisted on the runner. `host` is the only host `askpass.sh` hands it to
+ * (the API's GitHub host). `url` is the repository's URL as the API stores it: an authenticated fetch goes there, never
+ * to `origin`, which the box can point anywhere. The runner refuses a fetch that carries a token without it.
+ */
+export const GitAuth = z.object({ token: z.string(), username: z.string().optional(), host: z.string().max(255).optional(), url: z.string().max(500).optional() });
 
 export const GitCommit = z.object({
 	sha: z.string(),
@@ -135,6 +138,9 @@ export type ProjectPlan = z.infer<typeof ProjectPlan>;
 export const DocRef = z.object({ workspaceId: z.string(), container: z.string().nullable().default(null), sheet: SheetRef.nullable().default(null) });
 /** `sheet` may be left out: the workspace canvas or a project. */
 export type DocRef = Omit<z.infer<typeof DocRef>, "sheet"> & { sheet?: string | null };
+
+/** A Yard user id as the runner takes it for a member uid: it becomes part of a POSIX account name. */
+export const MemberId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
 
 export const BoxRef = z.object({ workspaceId: z.string(), container: z.string().optional() });
 export type BoxRef = z.infer<typeof BoxRef>;
@@ -363,6 +369,16 @@ export const runnerMethods = {
 	"git.status": defineMethod(z.object({ root: RootRef, base: z.string().optional() }), GitStatus),
 	"git.log": defineMethod(z.object({ root: RootRef, limit: z.number().int().default(50), range: z.string().optional() }), z.object({ commits: z.array(GitCommit) })),
 	"git.files": defineMethod(z.object({ root: RootRef }), z.object({ files: z.array(z.string()), truncated: z.boolean() })),
+	/** A file as it is at a ref (`git show <ref>:<path>`), read through the box. Binary or too large comes back without text. */
+	"git.show": defineMethod(z.object({ root: RootRef, ref: z.string().max(300), path: z.string().max(1000) }), z.object({ exists: z.boolean(), text: z.string().nullable(), size: z.number().int(), truncated: z.boolean(), sha: z.string().nullable() })),
+	/**
+	 * Moves a follow-up branch (`git rebase --onto <onto> <upstream>`). Clean: it is pushed with `--force-with-lease` to
+	 * that branch alone, when it was on the remote. On a conflict the rebase is aborted and the files are answered.
+	 */
+	"git.rebaseFollowUp": defineMethod(
+		z.object({ root: RootRef, onto: z.string().max(300), upstream: z.string().max(100), branch: z.string().max(300), author: GitAuthor, auth: GitAuth, url: z.string().max(500) }),
+		z.object({ result: z.enum(["rebased", "up_to_date", "conflict", "busy"]), head: z.string().nullable(), files: z.array(z.string()), pushed: z.boolean() }),
+	),
 	"git.diffFiles": defineMethod(z.object({ root: RootRef, target: z.string() }), z.object({ files: z.array(GitFileChange) })),
 	"git.diff": defineMethod(
 		z.object({ root: RootRef, target: z.string(), path: z.string().optional(), maxLines: z.number().int().default(3000) }),
@@ -655,14 +671,25 @@ export const runnerMethods = {
 	 * into this runner's own hosting directory when the app runs here, with no bucket. `sha` is the git tree of that
 	 * state: the same files give the same sha, so a rebuild can be skipped. Since runner 0.10.0. `slug` null (since
 	 * 0.24.0): the workspace's own copy of the repository, on its base branch, for an app of the workspace itself.
+	 * `branch` (with `slug` null, since 0.50.0): the tree of `origin/<branch>` in that copy as it was last fetched, for an
+	 * environment (docs/hosting.md, Environments); its working copy is never touched. `branch_not_found` when there is none.
 	 */
 	"container.sourceArchive": defineMethod(
-		z.object({ workspaceId: z.string(), slug: z.string().nullable(), repo: z.string(), url: z.string().nullable(), maxBytes: z.number().int().positive().default(512 * 1024 * 1024) }),
+		z.object({ workspaceId: z.string(), slug: z.string().nullable(), repo: z.string(), url: z.string().nullable(), maxBytes: z.number().int().positive().default(512 * 1024 * 1024), branch: z.string().max(250).optional() }),
 		z.object({ sha: z.string(), size: z.number() }),
 	),
 	/** Which of these paths exist in a worktree (`slug` null, since 0.24.0: in the workspace's own copy): an app whose `workdir` or `Dockerfile` is missing is not on this branch. */
+	/**
+	 * Attachments with an origin, measured and copied. `apply`: `none` only measures; `clean` copies when the origin
+	 * changed and the copy has no edits (Live, at turn start); `force` copies whatever the copy holds (Update, discard).
+	 */
+	"container.syncAttachments": defineMethod(
+		z.object({ workspaceId: z.string(), slug: z.string(), items: z.array(z.object({ id: z.string(), path: z.string().max(1000), origin: z.string().max(1000), version: z.string().nullable(), apply: z.enum(["none", "clean", "force"]) })).max(50) }),
+		z.object({ items: z.array(z.object({ id: z.string(), originVersion: z.string().nullable(), changed: z.boolean(), localEdits: z.boolean(), originMissing: z.boolean(), copied: z.boolean() })) }),
+	),
+	/** `branch` (with `slug` null, since 0.50.0): the paths are looked up in `origin/<branch>` of the workspace's copy; every one is missing when the branch is. */
 	"container.pathsExist": defineMethod(
-		z.object({ workspaceId: z.string(), slug: z.string().nullable(), repo: z.string(), paths: z.array(z.string().max(300)).max(200) }),
+		z.object({ workspaceId: z.string(), slug: z.string().nullable(), repo: z.string(), paths: z.array(z.string().max(300)).max(200), branch: z.string().max(250).optional() }),
 		z.object({ missing: z.array(z.string()) }),
 	),
 	/** Copies workspace blocks into a container's canvas (linking) or container blocks back to the workspace (sync back). */
@@ -733,6 +760,7 @@ export const runnerMethods = {
 					behindBase: z.number().int().default(0),
 					upstreamBehind: z.number().int().default(0),
 					operation: GitOperation.nullable().default(null),
+					head: z.string().nullable().default(null),
 					conflicted: z.array(z.string()).default([]),
 				}),
 			),
@@ -761,7 +789,7 @@ export const AgentTurnParams = z.object({
 	/** Container slug; omit for the workspace agent. */
 	container: z.string().optional(),
 	turnId: z.string(),
-	provider: z.enum(["claude", "codex", "cursor", "fake"]),
+	provider: z.enum(["claude", "codex", "cursor", "grok", "fake"]),
 	model: z.string().optional(),
 	effort: z.string().optional(),
 	prompt: z.string(),
@@ -789,6 +817,11 @@ export const AgentTurnParams = z.object({
 	author: GitAuthor.optional(),
 	/** A box session for the `yard` command in the box (`box-cli.ts`): this turn's person, workspace and project. */
 	boxSession: z.string().max(2048).optional(),
+	/**
+	 * The person the turn acts for (their Yard user id): it runs as their own uid in the box, so nobody else's process
+	 * there can read its credentials, key or box session. Left out (an older API): the workspace user.
+	 */
+	member: MemberId.optional(),
 	/** How many turns this runner runs at once, when the API holds a setting for it; omitted, the runner keeps its own. */
 	concurrency: z.number().int().min(1).max(64).optional(),
 	/** The load gate's settings saved for this runner, so a runner that restarted has them again; omitted, it keeps its own. */
@@ -848,7 +881,7 @@ export const runnerStreams = {
 	 */
 	"agent.login": z.object({
 		loginId: z.string(),
-		provider: z.enum(["claude", "codex", "cursor", "fake"]),
+		provider: z.enum(["claude", "codex", "cursor", "grok", "fake"]),
 		resume: z.boolean().optional(),
 		/** The vaults the sign-in is sealed for before it leaves the runner (decision 22): `authorized` then carries `sealed`, not `bundle`. */
 		sealTo: z.array(SealTarget).max(50).optional(),
@@ -871,6 +904,8 @@ export const runnerStreams = {
 		host: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/).optional(),
 		/** A box session for the `yard` command in this shell: the person who opened the terminal. */
 		boxSession: z.string().max(2048).optional(),
+		/** The person who opened the terminal: a new shell runs as their own uid in the box. Left out: the workspace user. */
+		member: MemberId.optional(),
 		/** A GitHub token for `git` and `gh` in this shell, as of when it starts. */
 		github: BoxGithub.optional(),
 		/** Someone other than the opener watching: attach to a running shell only, never start one, and send no input. */
@@ -912,7 +947,7 @@ export const apiMethods = {
 	 * A browser opened a direct connection to this runner with a ticket: may it? Once per ticket. The API checks the
 	 * ticket is for this runner, unused and unexpired, and that its person still has the access it needs.
 	 */
-	/** `path`: for a file ticket of the workspace root, the file asked for (a restricted tab's files need that tab). */
+	/** `path`: for a file ticket of the workspace root, the file asked for (a tab's files need that tab to be the workspace's). */
 	"direct.authorize": defineMethod(z.object({ ticketId: z.string(), path: z.string().max(1000).optional() }), z.object({ ok: z.literal(true) })),
 	/** A runner asks for signed bucket URLs for files of a workspace it hosts. The API builds the keys. */
 	"storage.sign": defineMethod(
@@ -929,7 +964,11 @@ export const apiMethods = {
 	 * filled in by the runner from the box it found the request in, never read from the request; `session` is the box
 	 * session the API handed to that turn or terminal. The API answers for that person only, in that workspace only.
 	 */
-	"box.call": defineMethod(z.object({ workspaceId: z.string(), container: z.string().nullable(), session: z.string().max(2048), request: BoxCliOp }), BoxCliResult),
+	/** `proof` (with the digest of the request's JSON as the box wrote it) stands in for `session`: see `BoxCliProof`. */
+	"box.call": defineMethod(
+		z.object({ workspaceId: z.string(), container: z.string().nullable(), session: z.string().max(2048).optional(), proof: BoxCliProof.extend({ digest: z.string().regex(/^[0-9a-f]{64}$/) }).optional(), request: BoxCliOp }),
+		BoxCliResult,
+	),
 	"agent.credentials": defineMethod(
 		z
 			.object({
@@ -957,6 +996,11 @@ export const runnerEvents = {
 	 * is the bash command it happened in, when the box's hook recorded one; `turnId` the turn running in that box then.
 	 */
 	"box.oom": z.object({ workspaceId: z.string(), container: z.string().nullable(), at: z.string(), command: z.string().max(400).nullable(), limitBytes: z.number().nullable(), peakBytes: z.number().nullable(), turnId: z.string().nullable() }),
+	/**
+	 * A box's container ended without the runner stopping it (the host's OOM killer, the Docker daemon, a `docker kill` on
+	 * the machine): everything in it ended. `oomKilled` is Docker's `State.OOMKilled`; `turnId` the turn running there.
+	 */
+	"box.exited": z.object({ workspaceId: z.string(), container: z.string().nullable(), at: z.string(), exitCode: z.number().int().nullable(), oomKilled: z.boolean().nullable(), turnId: z.string().nullable() }),
 	/** A step of a `monitor.run` call finished (live progress; the call's result is what counts). */
 	"monitor.step": z.object({ workspaceId: z.string(), runId: z.string(), step: StepResult }),
 	/** An update waits for the runner to be idle, or no longer does (0.30.0+). Sent when it changes and, while one waits, on every connection. */

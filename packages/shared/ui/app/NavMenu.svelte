@@ -37,8 +37,7 @@
 <script lang="ts">
 	import type { Snippet } from "svelte";
 	import { tick } from "svelte";
-	import { portal } from "../anchor.ts";
-	import { floating } from "../controls/floating.ts";
+	import Popover from "../controls/Popover.svelte";
 	import { cx } from "../cx.ts";
 	import Icon from "../Icon.svelte";
 	import Spinner from "../Spinner.svelte";
@@ -174,18 +173,9 @@
 </button>
 
 {#if open}
-	<div
-		bind:this={panel}
-		use:portal
-		use:floating={{ anchor: trigger, placement: "bottom-start", gap: 8, onoutside: () => close(false), onescape: () => close() }}
-		id="{uid}-panel"
-		role="dialog"
-		aria-label={label}
-		tabindex="-1"
-		class="z-[70] flex max-h-[min(560px,calc(100dvh-80px))] w-[min(720px,calc(100vw-16px))] overflow-hidden rounded-panel border border-line bg-surface text-fg shadow-overlay max-sm:flex-col"
-		data-nav-panel={id}
-		onkeydown={keydown}
-	>
+	<Popover anchor={trigger} placement="bottom-start" gap={8} width={720} padding={0} {label} onclose={() => close(false)}>
+		<!-- svelte-ignore a11y_no_static_element_interactions -->
+		<div bind:this={panel} id="{uid}-panel" class="flex max-h-[min(560px,calc(100dvh-80px))] overflow-hidden max-sm:flex-col" data-nav-panel={id} onkeydown={keydown}>
 		<div class="flex min-h-0 min-w-0 flex-1 flex-col">
 			<div class="p-3 pb-2">
 				<label data-field="box" class="flex h-10 items-center gap-2 rounded-control border border-gray-9 bg-surface px-3">
@@ -274,5 +264,6 @@
 				{#if description}<p class="m-0 mt-auto px-2.5 pt-3 text-small text-fg-muted">{description}</p>{/if}
 			</div>
 		{/if}
-	</div>
+		</div>
+	</Popover>
 {/if}

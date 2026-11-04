@@ -7,7 +7,7 @@ export const SITE = {
 	url: "https://useyard.app",
 	title: "Yard: a shared workspace where your team plans a change and a coding agent builds it",
 	description:
-		"A shared workspace where your team plans a change and a coding agent builds it in its own container. Collect the context on a board, agree on a spec, and review and push the branch as yourself.",
+		"A shared workspace where your team plans a change and a coding agent builds it in its own container. Gather what it needs, agree on a plan, and review and push the branch as yourself.",
 	/** 1200 × 630, shown when a link to the site is shared. */
 	image: "https://useyard.app/og.png",
 };
@@ -24,11 +24,11 @@ export const ACCESS_CTA = { label: "Join early access", navLabel: "Join early ac
 
 export const HERO = {
 	headline: "A shared workspace where your team plans a change and a coding agent builds it in its own container.",
-	lead: "Put the notes, screenshots and code that describe a change in one workspace, agree on a spec, and review the agent's branch before you push it as yourself. Keep an eye on what you ship with monitors, status pages, prototypes and hosted apps.",
+	lead: "Describe a change, drag in the docs, files and code it touches, and start a project. Agree on a plan if you want one, and review the agent's branch before you push it as yourself. Keep an eye on what you ship with monitors, status pages, prototypes and hosted apps.",
 	secondary: { label: "Read the docs", href: "/docs" },
 	note: "Early access: we let teams in a few at a time.",
 	/** The hero screenshot, from `bun run capture -- --marketing` (light and dark). */
-	shot: { name: "board", alt: "A Yard workspace open on Home: a side nav with Files, Monitors, Insights, Apps and Feedback above the lists of docs, prototypes, work and repositories, a box asking what you want to work on with Ask, Work, Prototype and Investigate, and the workspace agent's chat in a column on the right." },
+	shot: { name: "board", alt: "A Yard workspace open on Home: the sidebar with Projects and Resources, open tabs above the work, a box asking what needs doing with Start and Create empty, and a list to pick up where you left off." },
 };
 
 /** The walkthrough video slot. Not rendered until there is a video (`url` empty). */
@@ -37,7 +37,7 @@ export const DEMO_VIDEO = {
 	poster: "",
 	/** A WebVTT file of captions for a `<video>` file. */
 	captions: "",
-	caption: "Yard from board to pull request, in one take",
+	caption: "Yard from a sentence to a pull request, in one take",
 };
 
 /** A step's screenshot, from `bun run capture -- --marketing` (light and dark), as `Shot` draws it. */
@@ -52,22 +52,22 @@ export const HOW: { heading: string; steps: { title: string; body: string; shot?
 	steps: [
 		{
 			title: "Collect the context",
-			body: "Notes, screenshots, files, links and repositories with the exact lines that matter, in docs your team edits together in real time, with the agent's chats beside them. Or say what you want on Home and choose Ask, Work, Prototype or Investigate.",
+			body: "Say what needs doing on Home, and drag in anything you are reading: docs, screenshots, files, repositories with the exact lines that matter, other projects. The draft bar shows what comes along, and the project gets its own copy.",
 		},
 		{
-			title: "Write the spec",
-			body: "Start work with Create a spec first on, or ask for a spec from a doc. The agent drafts spec.md with a goal, a plan and acceptance criteria, and asks when something is missing. Edit it together until it says what you want.",
-			shot: { name: "spec", alt: "A project's spec to review: its goal, the context it used and its acceptance criteria in an editor, Start work at the bottom, and the project agent's chat beside it." },
+			title: "Agree on the plan",
+			body: "Turn on a spec in the set-up step, or ask for one from a doc. The agent drafts a goal, a plan and acceptance criteria under the project's Plan tab, and asks when something is missing. Edit it together until it says what you want.",
+			shot: { name: "spec", alt: "A project with its Plan tab on the left and its chat on the right: the goal and acceptance criteria in an editor, with Start work as the one next step." },
 		},
 		{
 			title: "The agent works in its own container",
-			body: "Start work and the agent implements the spec on its own branch, in a container on your runner. You follow its plan and the criteria it meets, and when it is done its report says what changed and what it checked. The project's web app, API or database can run as a hosted app you open from Yard.",
-			shot: { name: "report", alt: "A finished project's page: the steps Spec, Work, Review and Merged, the agent's report with its summary, what changed, the checks and notes for the reviewer, and the project agent's chat beside it." },
+			body: "Start work and the agent implements it on its own branch, in a container on your runner. You follow it from the work on the left and the chat on the right, and when it is done its report says what changed and what it checked. Crew rules say which of your agents does what, and a project's web app, API or database can run as a hosted app you open from Yard.",
+			shot: { name: "report", alt: "A finished project: on the left its Changes tab with the agent's report, what changed, the checks and notes for the reviewer, and its chat on the right." },
 		},
 		{
 			title: "You review and push",
-			body: "Read the diff, ask for changes in the chat, then push the branch and open the pull request with your own GitHub account. The agent never pushes. Afterwards, flows, cron monitors, status pages and incidents watch what you shipped, and prototypes let you mock the next change on your product's own pages before you spec it.",
-			shot: { name: "git", alt: "A project's Git tab: the worktree's branch with Push and Fetch, its commits in a list, and the diff of every change since the base branch." },
+			body: "Read the diff, ask for changes in the chat, then push the branch and open the pull request with your own GitHub account. The agent never pushes. Afterwards, flows, cron monitors, status pages and incidents watch what you shipped, and prototypes let you mock the next change on your product's own pages before you plan it.",
+			shot: { name: "git", alt: "A project's Changes tab: the picker of Uncommitted, All changes and each commit, the changed files, and the diff, with Push as the next step." },
 		},
 	],
 };
@@ -98,7 +98,7 @@ export const TRUST = {
 		},
 		{
 			title: "Everything is git",
-			body: "Boards, specs and uploads are files with history, backed up to your own Cloudflare R2, Amazon S3 or Google Cloud Storage bucket. Revert anything.",
+			body: "Docs, sheets, plans and uploads are files with history, backed up to your own Cloudflare R2, Amazon S3 or Google Cloud Storage bucket. Revert anything.",
 			link: { label: "History and storage", href: "/docs/features/history" },
 		},
 	],
@@ -109,7 +109,7 @@ export const FAQ_HEADING = "Questions";
 export const FAQ = [
 	{
 		q: "How is this different from Cursor, Claude Code or Devin?",
-		a: "Claude Code, Codex and Cursor are the agents, and Yard runs them with your own account. What Yard adds is everything around the agent: a board where the team collects the context, a spec everyone can edit before any code is written, and an isolated container per task with its own worktrees, running app and screenshots. Devin is an agent with its own environment; with Yard you keep the agent you already use and choose where it runs.",
+		a: "Claude Code, Codex and Cursor are the agents, and Yard runs them with your own account. What Yard adds is everything around the agent: a draft that gathers the context, a plan everyone can edit before any code is written, and an isolated container per project with its own worktrees, running app and screenshots. Devin is an agent with its own environment; with Yard you keep the agent you already use and choose where it runs.",
 	},
 	{
 		q: "Where does my code run and where is it stored?",
@@ -150,7 +150,7 @@ export const FAQ = [
 ];
 
 export const CLOSING = {
-	heading: "Hand your next task to an agent, with the context it needs.",
+	heading: "Hand your next project to an agent, with the context it needs.",
 	lead: "Yard is in early access. Join now and we'll email you when you're in.",
 };
 
@@ -177,7 +177,7 @@ export const PRICING = {
 	],
 	features: [
 		{ title: "Projects and agents", body: "Specs, plans and agents that write the code, on your own connected agent accounts." },
-		{ title: "Board", body: "Notes, files, repositories and monitors on one shared canvas." },
+		{ title: "Resources", body: "Docs, uploads, repositories and sheets that any project can take along." },
 		{ title: "Flows", body: "Multi-step API checks with environments, assertions and captures, run on your runner." },
 		{ title: "Cron monitors", body: "A ping URL per job; late, failed and slow runs alert you." },
 		{ title: "Insights", body: "Ask your database a question in words and get a chart. Queries run read-only on your runner." },
@@ -193,7 +193,7 @@ export const PRICING = {
 		coming: "Bring your own server: DigitalOcean and Hetzner setup coming. Connect a provider's API key and Yard creates a server of the right size for your plan and installs itself on it. You pay your provider directly.",
 	},
 	faq: [
-		{ q: "What can I do without a license?", a: "Join any organization and read everything: workspaces, canvases, monitors and status pages, with alerts. You edit the organizations you own and the workspaces you create, for free, for as long as you use Yard." },
+		{ q: "What can I do without a license?", a: "Join any organization and read everything: workspaces, sheets, monitors and status pages, with alerts. You edit the organizations you own and the workspaces you create, for free, for as long as you use Yard." },
 		{ q: "Who needs a license?", a: "Everyone who edits in an organization they don't own, and everyone who opens apps on hosted domains (.yrd.sh). Owners edit their own organization without one." },
 		{ q: "What does Enterprise cost?", a: "A price per seat, from 10 seats, lower than a single license. It licenses every member of the organization; people from outside it still need their own." },
 		{ q: "Can I switch between monthly and yearly?", a: "Yes, when you buy, monthly or yearly with two months free. A license you cancel lasts until the end of the period you paid for." },

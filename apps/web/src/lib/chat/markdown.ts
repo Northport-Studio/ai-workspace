@@ -13,10 +13,12 @@
  * Markdown, or any file whose link's title is "download") is followed by a Download button. It needs `workspaceUrl`.
  */
 import MarkdownIt, { type StateCore, type StateInline } from "markdown-it";
-import { stripChatActions, stripChatQuestions } from "@yard/shared/chat";
+import { stripChatActions, stripChatQuestions, stripChatSteps } from "@yard/shared/chat";
 import { stripReviewExplanations } from "@yard/shared/review";
 import { constraintTags, DECISION_STATE_LABEL, readDecisions, readReference, readSchema, type ConstraintKind, type DecisionRow, type DecisionState, type SchemaTable } from "@yard/shared/doc";
 import { githubPillHtml, type GithubPillProps } from "@yard/shared/ui/github-pill.ts";
+import { mentionChipHtml, type MentionChipProps } from "@yard/shared/ui/mention-chip.ts";
+import type { Reference } from "@yard/shared/doc";
 import { ICONS } from "@yard/shared/ui/icons.ts";
 import { escapeHtml, highlightLines, languageFor } from "#lib/code/highlight.ts";
 import { downloadUrl } from "#lib/files/download.ts";
@@ -85,7 +87,17 @@ function schemaHtml(tables: SchemaTable[]): string {
 		.join("\n");
 }
 
-md.renderer.rules.fence = (tokens, idx) => {
+/** A fence that names where it is from (```` ```ts src/routes/uploads.ts:18-24 ````): its path and lines, for the excerpt's head. */
+export function excerptOf(info: string): { path: string; from: number | null; to: number | null } | null {
+	const [, where] = info.trim().split(/\s+/);
+	if (!where || !where.includes("/") && !/\.[a-z0-9]+(:|$)/i.test(where)) return null;
+	const match = /^(.+?)(?::(\d+)(?:-(\d+))?)?$/.exec(where);
+	if (!match) return null;
+	const from = match[2] ? Number(match[2]) : null;
+	return { path: match[1]!, from, to: match[3] ? Number(match[3]) : from };
+}
+
+md.renderer.rules.fence = (tokens, idx, _options, env) => {
 	const token = tokens[idx]!;
 	const code = token.content.replace(/\n$/, "");
 	// A fence named `decisions` that does not read stays code, as in a doc.
@@ -95,7 +107,13 @@ md.renderer.rules.fence = (tokens, idx) => {
 	if (schema) return `<div data-schema-block>${schemaHtml(schema)}</div>\n`;
 	const body = highlighted.get(cacheKey(token.info, code)) ?? escapeHtml(code);
 	// Focusable so the keyboard can scroll a long line.
-	return `<pre class="hljs-host" tabindex="0"><code>${body}</code></pre>\n`;
+	const pre = `<pre class="hljs-host" tabindex="0"><code>${body}</code></pre>\n`;
+	const excerpt = excerptOf(token.info);
+	if (!excerpt) return pre;
+	const lines = excerpt.from ? (excerpt.to && excerpt.to !== excerpt.from ? `, lines ${excerpt.from} to ${excerpt.to}` : `, line ${excerpt.from}`) : "";
+	const href = (env as RenderOptions | undefined)?.fileHref?.(excerpt.path) ?? null;
+	const open = href ? `<a href="${escapeHtml(href)}" ${FILE_LINK} class="md-excerpt-open">Open</a>` : "";
+	return `<figure class="md-excerpt" data-chat-excerpt="${escapeHtml(excerpt.path)}"><figcaption><span>${escapeHtml(excerpt.path)}${lines}</span>${open}</figcaption>${pre}</figure>\n`;
 };
 
 // A wide table scrolls inside its own box instead of widening the whole chat; the box takes focus so the keyboard can scroll it.
@@ -125,6 +143,11 @@ export interface RenderOptions {
 	githubPill?: (url: string, text: string | null) => GithubPillProps | null;
 	/** The chip for a `[[code:…]]` or `[[repo:…]]` reference at the start of `source`, or its label when there is no chip. */
 	referencePill?: (source: string) => { pill: GithubPillProps | null; text: string; length: number } | null;
+	/**
+	 * The chip for a `[[block:…]]`, `[[file:…]]`, `[[image:…]]`, `[[link:…]]`, `[[doc:…]]` or `[[prototype:…]]`
+	 * reference, or null to draw it as its label. Code and repository references stay GitHub chips (`referencePill`).
+	 */
+	referenceChip?: (ref: Reference) => MentionChipProps | null;
 	/**
 	 * Pictures the turn made that the text does not show (paths it only names, files its commands wrote): drawn after
 	 * the text as one gallery, those that exist only. Needs `workspaceUrl` and `fileHref`.
@@ -345,6 +368,7 @@ function moreImagesHtml(paths: string[], env: Env): string {
 }
 
 md.renderer.rules.gh_pill = (tokens, idx) => githubPillHtml(tokens[idx]!.meta as GithubPillProps);
+md.renderer.rules.mention_chip = (tokens, idx) => mentionChipHtml(tokens[idx]!.meta as MentionChipProps);
 
 /** Links to the workspace's repositories on GitHub become chips: the whole link, its text included, is one token. */
 function githubLinks(state: StateCore): void {
@@ -373,9 +397,22 @@ function githubLinks(state: StateCore): void {
  * `[[code:…]]` and `[[repo:…]]`, written before repository files were linked on GitHub: a chip when the caller can
  * tell which repository it is, else its label. The other kinds read as their label too: never as a broken link.
  */
+/** The references drawn as mention chips; `code` and `repo` are GitHub chips. */
+const CHIP_KINDS = new Set<Reference["kind"]>(["block", "file", "image", "link", "doc", "prototype"]);
+
 function references(state: StateInline, silent: boolean): boolean {
 	if (state.src.charCodeAt(state.pos) !== 0x5b || state.src.charCodeAt(state.pos + 1) !== 0x5b) return false;
 	const source = state.src.slice(state.pos, state.posMax);
+	const chipFor = (state.env as RenderOptions | undefined)?.referenceChip;
+	if (chipFor) {
+		const read = readReference(source);
+		const chip = read && CHIP_KINDS.has(read.ref.kind) ? chipFor(read.ref) : null;
+		if (read && chip) {
+			if (!silent) state.push("mention_chip", "", 0).meta = chip;
+			state.pos += read.length;
+			return true;
+		}
+	}
 	const resolved = (state.env as RenderOptions | undefined)?.referencePill?.(source) ?? null;
 	const found = resolved ?? (() => {
 		const read = readReference(source);
@@ -401,7 +438,7 @@ withImages.core.ruler.push("galleries", galleries);
 withImages.inline.ruler.before("link", "yard_reference", references);
 
 /** The reply without the fences the chat draws as a form or as cards. */
-const prose = (text: string) => stripReviewExplanations(stripChatActions(stripChatQuestions(text)));
+const prose = (text: string) => stripChatSteps(stripReviewExplanations(stripChatActions(stripChatQuestions(text))));
 
 /** An agent reply as HTML. Synchronous: code that has not been highlighted yet is shown plain. */
 export function renderMarkdown(text: string, options: RenderOptions = {}): string {

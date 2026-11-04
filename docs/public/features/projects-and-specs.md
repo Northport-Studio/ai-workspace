@@ -5,10 +5,12 @@ description: Start work or a spec from the work composer, review the spec on its
 section: How-to
 group: Run a project
 order: 6
-updated: 2026-10-27
+updated: 2026-11-04
 covers:
   - apps/web/src/lib/container/**
   - apps/web/src/lib/workspace/ProjectsList.svelte
+  - apps/web/src/lib/workspace/pane.svelte.ts
+  - apps/web/src/lib/workspace/PaneHost.svelte
   - apps/web/src/lib/workspace/project-bulk.svelte.ts
   - apps/web/src/lib/workspace/project-groups.ts
   - apps/web/src/lib/workspace/work-draft.svelte.ts
@@ -37,33 +39,11 @@ with **Start work** (`⌘J`) from any page. Projects belong to the workspace and
 are listed under **Work** in the sidebar; each is one page with its agent's
 chat at the right.
 
-## The Work page {#the-projects-page}
+## Your projects {#the-projects-page}
 
-The **Work** page lists every open project of the workspace. Open it from
-**Work** in the sidebar, the command palette (**Go to projects**), the key
-`2`, or its address, `/projects`. The page's first line counts them: "5 open,
-2 need you". In the sidebar, **Work** is a place under **Files**, with the
-same projects in short rows under it (it does not fold or hide).
-A row shows an icon for what it needs, then its state in a few words: **Draft**
-or **Stopped**, and once the work is done where its branches stand on the way
-to merged (**Ready to push**, **Ready for PR**, **PR open**, **Ready to
-merge**, **Merged**). Hover a row (or tap ⓘ on a touch screen) for a card with
-more. **All projects** at its foot opens this page, and **+** (**New work**)
-starts a project in the work composer.
-
-- The projects are grouped by what they need: **Needs you** (the agent
-  asked a question, or something failed), **Drafts**, **Ready for review**
-  and **Running**. Within a group the one that arrived last is first, and a
-  project keeps its place while it stays in its group.
-- A row shows the project's status, how far its steps or criteria are and
-  `+N −N`, the lines its branch adds and removes. A draft's row has **Start
-  work**, a stopped one **Resume**. The row's **⋯** menu has the rest.
-- **Find a project** appears once there are more than three.
-- **Merge queue** and **Done** are at the foot; see
-  [merge queue](#merge-queue) and [close, reopen or delete](#close-reopen-or-delete).
-- **New work** opens Home, where the work composer is.
-- **⌘-click** (Ctrl-click) or **Shift-click** rows to select several, in the
-  sidebar or here; see [several projects at once](#several-projects-at-once).
+**Projects** in the sidebar lists every open project of the workspace by **Needs you**,
+**Working** and **Ready**, and the filter menu on its header narrows them. The command palette and
+`/projects` show them as a page too.
 
 ### Several projects at once
 
@@ -82,6 +62,12 @@ that is not all of them:
 
 Each runs on the projects one after the other; the message after it says how
 many went through and why one did not.
+
+Right-click one of the selected projects, or press its **⋯**, and the same
+actions open there, under how many are selected, with **Deselect** (that
+project only) and **Clear selection** last. A project outside the selection
+keeps its own menu. The other sections of the sidebar (docs, canvases,
+prototypes, goals, pinned) do the same with their own actions.
 
 On a phone, the sidebar is a drawer, behind **☰**.
 
@@ -148,9 +134,11 @@ has:
   them to read-only. Under each worktree, its
   branch button chooses where the project works: **New branch from**
   the branch the workspace reads (the default), **New branch from…** another
-  branch, or **Work on existing branch…**, for a branch someone pushed: its
+  branch (its pull request then goes into that branch), or **Work on existing branch…**, for a branch someone pushed: its
   commits are in the worktree and the project pushes to it, with its pull
-  request going to the workspace's branch. The lists show each branch's last
+  request going to the workspace's branch, or **Read-only reference**: the
+  project only reads it, at the workspace's branch or one you pick, with no
+  branch and no pull request of its own. The lists show each branch's last
   commit and are read from GitHub when you open them;
 - from a spec block, where there is no instructions field, the agent and
   model at the foot, and **Write spec** or **Start work**.
@@ -198,9 +186,8 @@ ready, from your words and the chips in the composer's context. There is no spec
 request instead, and you can still write a spec there to steer it.
 Questions, **Stop** and **Done** work as for any project.
 
-A [goal](goals.md) builds in stages, and each stage is a project of this
-kind, titled "Stage N: …" and listed under **Work**: its spec holds the
-stage's criteria, and its page is the one described here.
+A [goal](goals.md) is a list of projects of this kind: each has its plan as
+its spec, and its page is the one described here.
 
 ## What a project is
 
@@ -253,12 +240,12 @@ right. A header at the top, then six tabs.
 The header has the project's title, its status, **Open the spec** and the
 project's menu (`⋯`). Under the title it says how the project started
 ("Started by Alex from 2 blocks in the canvas Dev, 3 hours ago."), with
-**Open it** when it was made from a spec block or blocks on a canvas. A line of four stages shows
+**Open it** when it was made from a spec block or blocks on a canvas. A line of four steps shows
 where it is: **Spec**, **Work**, **Review**, **Merged**. Review means the
 work is done and something is left to commit, push, open or merge; Merged
 means every pull request is merged.
 
-Under the stages, one row says what the agent is doing and holds what moves
+Under the steps, one row says what the agent is doing and holds what moves
 the project on, on every tab: **Stop** while it works, **Answer the agent**
 when it asked, **Back to draft**, **Mark done** and **Resume** when it
 stopped, and once the work is done **Push branch**, **Open PRs** and the
@@ -271,28 +258,17 @@ its own address (`?tab=plan`), so Back and Forward move between them, and
 the keys `1` to `4` go to the first four. After each name the tab says what
 it holds:
 
-- **Overview**: the report once the agent has written it (see
-  [the report](#the-report)), then **Screenshots** once there are pictures
-  (see [screenshots](#screenshots)), then the cards, in two columns when
-  there is room:
-  - **Spec**: the spec's goal. **Open the spec** shows the whole text beside
-    the page, to read and edit, with the plan under it.
-  - **Progress**: one bar for the whole plan, the steps done in green and in
-    progress in blue, and the steps around the current ones. **Show N more
-    steps** and **Plan and progress** open the Plan tab.
-  - **Criteria**: how many acceptance criteria are met (and skipped), with
-    each one. Not shown while the spec has none. When the spec gives its
-    criteria a priority (see [areas, priorities and tags](#criteria-marks)),
-    a tile for each priority with how many are met, a line saying whether
-    must-haves still hold the merge, **By area** with each area's count and
-    its open must-haves, then the open must-haves (or, once none is open,
-    what is **Still open**).
-  - **App**: the project's apps that were started, each with its address and
-    state. Not shown while none is started.
-  - **Changes**: the files the project changed, the most changed first.
-    **Review all N files** opens the Changes tab.
-  - **Git**: the branch, and the steps to the end: commit, push, open a pull
-    request, merge, each with where it stands.
+- **Overview**, the first tab once there is anything to sum up: the report
+  once the agent has written it (see [the report](#the-report)), then
+  **Screenshots** once there are pictures (see [screenshots](#screenshots)),
+  then short cards, in two columns when there is room:
+  - **Plan**: how many acceptance criteria are met, with a bar, and the
+    plan's steps. **Open Plan** opens the Plan tab.
+  - **Git changes**: each worktree's repository, `branch → base`, lines
+    added and removed, the files and commits, and its pull request.
+    **Open Changes** opens the Changes tab.
+  - **Attached** and **Crew**: what the project was given and who works on
+    it, each with a link to its tab.
 - **Plan** (`9/24 · 7 open`): the phases of the plan beside the acceptance
   criteria, under one filter (**Everything**, **Open**, **Needs you**,
   **Done**) and one search for both. A step that waits for you has
@@ -303,7 +279,8 @@ it holds:
   what holds up the merge, with each tag's open count. **Clear filters**
   undoes them all. An open criterion can be skipped from its `⋯` menu, see
   [skip a criterion](#skip-a-criterion).
-- **Changes** (`31 files`): where the branches are on the way to merged, the
+- **Changes** (`31 files`), only git (the report and pictures are on
+  Overview): where the branches are on the way to merged, the
   pull requests of the worktrees, then **Git** (each worktree's commits,
   changed files and diff, with commit, push and the other git actions) or
   **Review digest** (see [the review digest](review-digest.md); it is off
@@ -313,7 +290,7 @@ it holds:
 - **Apps** (`2 running`): the project's apps (see [Apps](apps.md)), and under
   them **Listening in the box**, every port something in the box listens on
   (see [Ports](ports.md)).
-- **Context** (`9`): what the agent works from (see
+- **Attached** (`9`): what the agent works from, linked docs in a **Docs** group (see
   [the project's context](#the-project-s-context)), what the project was
   linked to when started (**Linked**), its **Repositories** (with **Add a
   repository** and **Make writable**), and **Made by this project**: the
@@ -326,13 +303,31 @@ sends a message into the running turn and **Stop** ends it (see
 own.
 
 On a phone the header is smaller, the tabs scroll sideways, and the chat is
-the field above the footer. The Plan tab shows the steps or the criteria
+the field above the next-step bar. The Plan tab shows the steps or the criteria
 (**Steps** | **Criteria**), the Changes tab picks a commit and a changed file
 above the diff, and the Files tab opens its tree from **Files**.
 
 Addresses from before still work: `?tab=git` opens Changes, `?tab=ports`
 Apps, `?tab=progress` Plan, `?tab=spec` the spec, and `?tab=context`,
-`#context`, `#worktrees` and `#made` the Context tab.
+`?tab=docs`, `#context`, `#worktrees` and `#made` the Attached tab. There is
+no Docs tab: the docs linked to a project, the one it was started from first,
+are the **Docs** group of Attached.
+
+### What opens in place {#opens-in-place}
+
+Clicking a reference in a project's chat or work opens it over that part of the window. The other part,
+and the view underneath with its scroll and what you typed, stay as they were, and no tab opens.
+
+- **What opens this way:** a doc, a file at its line, a picture or upload, the report, a sheet, a
+  prototype, another project's summary, a monitor, a commit's diff and a goal. Anything else goes to its
+  own page.
+- **It nests:** a link in what you opened opens on top of it, and the bar at the top shows the way back.
+- **Back:** the back arrow or `Esc` goes back one step; a name in the bar goes back to that one; **×**
+  closes them all. A file with unsaved changes asks first.
+- **Expand** opens the thing as its own page, in a tab of the strip. A doc opened in place has no chat
+  column, **Add repo** or **Add reference**: Expand has them.
+- `Ctrl` or `⌘`-click, or a middle click, opens a new browser tab. Going to another project closes what
+  was open.
 
 ### Areas, priorities and tags {#criteria-marks}
 
@@ -519,7 +514,7 @@ request on GitHub and offers **Archive note**, which puts the block away. See
   went offline). Hover the label to read the reason. A project that could
   not be set up reads **Setup failed**. The row names the step, not the
   commands the agent runs: those are in the chat and in the row under the
-  stages on the project's page.
+  steps on the project's page.
   Without a progress file or task list it says what the agent is doing
   now, without the `cd <folder> &&` in front of a command.
 
@@ -536,12 +531,17 @@ and returns the project to draft (to done when only work it left running in the
 box was stopped and its progress file says every step is done). If the agent stops before finishing, choose
 **Back to draft**, **Mark done** or **Resume**.
 
+An agent that ends its turn with must-haves open, no reason given for them, and
+a progress file that says neither blocked nor done is asked to carry on, up to
+twice in a row without ticking a criterion. After that the project reads
+**Stopped**, and the chat and a notification say it stopped early.
+
 What a project reads follows its agent, not only its stage. If you send the
 agent a message in a draft (after a Stop, for example), the project reads
 **Working** for as long as that turn runs, or **Working in background** while
 work it left running in the box goes on (a test run among it says how far it
 is: see [test progress](test-progress.md)). It is listed under **Running**, not
-under **Drafts**, and the footer of the Spec section offers **Stop**. When the
+under **Drafts**, and the next-step bar offers **Stop**. When the
 turn ends it reads **Draft** again.
 
 ## The report
@@ -559,8 +559,13 @@ as `.md` or as a PDF (see [Files](files.md#export)). It holds:
 - the **checks** it ran and how they ended, and what it could not check;
 - what the **reviewer** should look at: a decision it took, a risk, a
   migration, something left open.
-- the **follow-ups**: work it found and left out on purpose (a decision to
-  take, a case it did not handle, a next step), one item each.
+- the **follow-ups**: more work an agent can take on next, which it left out
+  of this project on purpose (an extension, a case it did not handle, a
+  refactor, tests it could write), one item each, written as a task for an
+  agent. Checks it could not run (by hand, on a real device) are listed
+  under the checks, and what a person has to decide or do (a review, a
+  deploy, a secret to set) under what the reviewer should look at: never as
+  follow-ups.
 
 The **Report** card on the project's page shows it as it reads, above the
 other cards, with when it was written. A long report is folded to its start;
@@ -685,8 +690,17 @@ on:
 - **Accept as is** keeps them unticked and lets the project go on to merge.
   A later change to the criteria takes the acceptance back.
 
+**Review criteria** on the bar, the number on the **Plan** tab and **See all
+on the Plan tab** on the card lead to the same place: the Plan tab, showing only
+what holds up the merge. Above the criteria it says how many hold up the merge
+and offers **Continue working** and **Accept as is** there too, so you can
+decide next to the criteria themselves. The arrow beside **Review criteria** on
+the bar offers both as well.
+
 Until one of them is chosen, **Merge PRs** and **Queue for merge** wait and
-say why. **Push branch** and **Open PRs** stay available, but pull requests
+say why. Queueing several projects at once queues the ones that are ready; the
+dialog names the others with their open count and a **Review criteria** link.
+When none is ready, nothing can be confirmed. **Push branch** and **Open PRs** stay available, but pull requests
 opened while criteria are open are **drafts**, and their description starts
 with an **Open criteria** checklist. **Open PRs** asks you to confirm first.
 Push and pull request lines in the chat end by naming the open criteria. Once
@@ -753,7 +767,10 @@ settings under **General**, **Automation**. All of them are off at first.
   code, in any stage but setup (a Draft project worked on through chat
   too), its branches are pushed. Code changes are always
   committed first: anything the agent left uncommitted is committed as it
-  is, in the name of the person whose turn it was.
+  is, in the name of the person whose turn it was. Nothing is committed or
+  pushed while work the agent left running in the box still runs, or when it
+  stopped early with must-haves open; the chat says so, and the Git panel
+  still pushes by hand.
 - **Open pull requests automatically.** After the push, every repository
   that has no pull request yet gets one. This needs **Push automatically**,
   so turning it on turns that on too.
@@ -917,7 +934,8 @@ closed: **Delete closed projects automatically** in the workspace's
 **Settings → Projects** picks 1, 3, 7, 14 or 30 days, or **Keep until deleted
 by hand**. A new workspace starts at 3 days; a workspace from before the
 setting keeps its closed projects until someone picks a period. Each closed
-project's row there says when it will go. Projects are deleted only while the
+project's row there says when it will go, and whoever started it gets a
+notification a day before. Projects are deleted only while the
 workspace's runner is online, so one closed longer ago is deleted once the
 runner is back. Only workspace owners change the setting.
 

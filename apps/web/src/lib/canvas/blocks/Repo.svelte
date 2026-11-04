@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { BlockOf } from "@yard/shared/canvas";
 	import { untrack } from "svelte";
-	import { BranchPicker, Icon, IconButton, Modal, Popover, RepoBlock, RepoRefList, type RepoBlockProject, type RepoBlockRow } from "@yard/shared/ui";
+	import { branchRows, Icon, IconButton, Modal, Picker, Popover, RepoBlock, RepoRefList, WindowHeader, type RepoBlockProject, type RepoBlockRow } from "@yard/shared/ui";
 	import { relativeTime } from "#lib/code/roots.ts";
 	import { repoTrees } from "#lib/code/repo-tree.svelte.ts";
 	import { repoUpdates } from "#lib/code/repo-updates.svelte.ts";
@@ -183,6 +183,7 @@
 </script>
 
 <RepoBlock
+	highlights={block.highlights.length}
 	name={block.title}
 	branch={block.branch}
 	{defaultBranch}
@@ -220,22 +221,27 @@
 					<span class="text-small text-fg-muted">The board reads it; projects start from it and merge into it</span>
 				</div>
 			</div>
-			<BranchPicker
-				branches={branches.branches}
-				current={branches.current}
+			<Picker
+				inline
+				search
+				label="Branches"
+				items={branchRows(branches.branches, { details: branches.details, tags: branches.tags })}
+				value={branches.current}
 				loading={branches.loading}
-				searchable
+				loadingText="Reading the branches…"
 				query={branches.query}
-				error={branches.error}
-				details={branches.details}
-				tags={branches.tags}
-				marker="check"
-				hint={null}
 				onquery={(value) => (branches.query = value)}
-				onpick={(branch) => {
+				placeholder="Search branches…"
+				searchMono
+				count
+				error={branches.error}
+				empty={branches.query.trim() ? `No branch matches “${branches.query.trim()}”.` : "This repository has no branches yet."}
+				marker="start"
+				onchange={(branch) => {
 					void branches.pick(branch);
 					closePanel();
 				}}
+				data={{ "data-branch-picker": "" }}
 			/>
 			{#if defaultBranch}
 				<p class="m-0 flex gap-2 border-t border-line px-3 py-2 text-small text-fg-muted" data-repo-merge-note>
@@ -250,14 +256,7 @@
 	{@const view = refs}
 	<Modal label="{refs.kind === 'pulls' ? 'Pull requests' : 'Branches'} of {block.title}" modal={false} sheet draggable resizable width={560} height={480} minWidth={360} minHeight={240} onclose={() => (canvas.repoWindow = null)}>
 		<div class="flex h-full min-h-0 flex-col" data-repo-window={view.kind}>
-			<div data-window-handle class="flex flex-none items-center gap-2.5 border-b border-line px-4 py-3">
-				<Icon name={view.kind === "pulls" ? "pull-request" : "branch"} size={20} class="flex-none text-fg-muted" />
-				<div class="flex min-w-0 flex-1 flex-col">
-					<h2 class="m-0 truncate text-body font-semibold">{view.kind === "pulls" ? "Pull requests" : "Branches"}</h2>
-					<span class="truncate font-mono text-small text-fg-muted">{block.title}</span>
-				</div>
-				<IconButton label="Close" variant="bare" onclick={() => (canvas.repoWindow = null)}><Icon name="close" size={16} /></IconButton>
-			</div>
+			<WindowHeader icon={view.kind === "pulls" ? "pull-request" : "branch"} title={view.kind === "pulls" ? "Pull requests" : "Branches"} subtitle={block.title} onclose={() => (canvas.repoWindow = null)} />
 			<RepoRefList
 				noun={view.noun}
 				rows={view.rows}

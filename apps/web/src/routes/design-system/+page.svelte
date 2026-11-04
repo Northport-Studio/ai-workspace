@@ -131,7 +131,8 @@
 {#snippet preview(s: Story, p: Args, copy: "light" | "dark", width: number | null)}
 	{@const Render = s.render}
 	<div class="theme-{copy} min-w-0 max-w-full overflow-x-auto {boxClass}" style:width={width ? `${width}px` : undefined} data-theme-copy={copy} data-component={s.component}>
-		<div class="relative flex min-h-[96px] flex-wrap items-center justify-start gap-3 [transform:translateZ(0)] overflow-hidden" data-portal-root style:width={s.frame?.width ? `${s.frame.width}px` : undefined} style:min-height={s.frame?.height ? `${s.frame.height}px` : undefined}>
+		<!-- Grows while a dialog is open in it, so the dialog is seen whole instead of cut to the frame. -->
+		<div class="relative flex min-h-[96px] flex-wrap items-center justify-start gap-3 [transform:translateZ(0)] overflow-hidden has-[[role=dialog]]:min-h-[640px]" data-portal-root style:width={s.frame?.width ? `${s.frame.width}px` : undefined} style:min-height={s.frame?.height ? `${s.frame.height}px` : undefined}>
 			<Render {...p} />
 		</div>
 	</div>
@@ -294,7 +295,7 @@
 						<h1 class="m-0 text-h2 font-semibold">{pickedName ?? legacySection.title}</h1>
 						<p class="m-0 text-small text-fg-muted">{pickedName ? `${legacySection.title}. Shown as its demo; this component has no controls yet.` : legacySection.blurb}</p>
 					</div>
-					<Section {...legacySection.props} />
+					<Section />
 				</div>
 			{:else}
 				<div class="flex flex-col gap-1.5">

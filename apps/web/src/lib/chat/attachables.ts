@@ -33,7 +33,7 @@ export function attachables(room: Pick<ChatRoom, "kind" | "id">, sources: Attach
 		const key = `${ref.kind}:${ref.id}`;
 		if (refs.has(key) || (ref.id === room.id && ref.kind !== "block")) return;
 		refs.set(key, ref);
-		const inPlace = room.kind !== "workspace" && inRoom(room, ref, has);
+		const inPlace = room.id !== null && inRoom(room, ref, has);
 		items.push({ id: key, label: ref.label || "Untitled", icon, badge: inPlace ? badgeIn(room.kind) : badge, inPlace });
 	};
 	for (const doc of sources.docs) add({ kind: "doc", id: doc.id, label: doc.title || "Untitled" }, "file-text", "Doc");

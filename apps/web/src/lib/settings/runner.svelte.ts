@@ -1,5 +1,5 @@
 import type { SelectOption } from "@yard/shared/ui";
-import { errorText } from "#lib/state/nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 import { RunnersState, runnerSpec, type Runner } from "#lib/state/runners.svelte.ts";
 import type { WorkspaceDto, WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { relativeTime } from "#lib/workspace/time.ts";

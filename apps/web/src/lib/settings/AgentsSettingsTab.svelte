@@ -1,0 +1,164 @@
+<script lang="ts">
+	/*
+	 * Agents: the workspace's agents with their model, effort, instructions and order, and under each your own accounts
+	 * bound to it, in order, with the rules each may serve; the delegation limits and the turn limit; what happens when a
+	 * list has no one left; the defaults new agents are seeded from.
+	 */
+	import { AGENT_CATALOG, capabilitiesOf } from "@yard/shared/contract";
+	import { AgentLogo, Button, Icon, IconButton, Select, SettingsSection, TextArea, TextField, SettingRow, Toggle, ViewState } from "@yard/shared/ui";
+	import { CrewState, type WorkspaceAgent } from "#lib/crew/crew.svelte.ts";
+	import type { WorkspaceSession } from "#lib/chat/panel-env.ts";
+	import type { SettingsForm } from "./form.svelte.ts";
+
+	interface Props {
+		session: WorkspaceSession;
+		form: SettingsForm;
+	}
+
+	let { session, form }: Props = $props();
+
+	// svelte-ignore state_referenced_locally
+	const crew = new CrewState({ workspaceId: session.workspace!.id, toast: (text, tone) => session.toast(text, tone) });
+	$effect(() => void crew.load());
+
+	const canEdit = $derived(session.isOwner || session.canEdit);
+	/** What is being typed, by field: it is saved when the field is left. */
+	let edits = $state<Record<string, string>>({});
+	function commit(key: string, save: (value: string) => void) {
+		const value = edits[key];
+		if (value === undefined) return;
+		delete edits[key];
+		save(value);
+	}
+	const NO_ONE = [
+		{ value: "ask", label: "Ask me" },
+		{ value: "wait", label: "Wait for the reset" },
+	];
+	const modelsOf = (provider: string) => [{ value: "", label: "The provider's default" }, ...(AGENT_CATALOG.find((one) => one.provider === provider)?.models ?? []).map((model) => ({ value: model.id, label: model.name }))];
+	const effortsOf = (provider: string) => [{ value: "", label: "Default effort" }, ...(AGENT_CATALOG.find((one) => one.provider === provider)?.efforts ?? []).map((effort) => ({ value: effort, label: effort }))];
+
+	const providers = $derived(form.accounts.catalog.map((agent) => ({ value: agent.provider, label: agent.name })));
+	let adding = $state("");
+
+	const accountsOf = (provider: string) => crew.accounts.filter((account) => account.provider === provider);
+	/** Your accounts of this provider that are not bound here yet. */
+	const unbound = (provider: string) => form.accounts.accounts.filter((account) => account.provider === provider && account.status !== "pending" && !crew.accounts.some((one) => one.accountId === account.id)).map((account) => ({ value: account.id, label: account.label }));
+
+	function move(agent: WorkspaceAgent, by: -1 | 1) {
+		const ids = crew.agents.map((one) => one.id);
+		const at = ids.indexOf(agent.id);
+		if (at + by < 0 || at + by >= ids.length) return;
+		[ids[at], ids[at + by]] = [ids[at + by]!, ids[at]!];
+		void crew.orderAgents(ids);
+	}
+
+	function toggleRule(account: { accountId: string; allowedRules: string[] | null }, rule: string, on: boolean) {
+		const all = crew.rules.map((one) => one.id);
+		const now = account.allowedRules ?? all;
+		const next = on ? [...now, rule] : now.filter((id) => id !== rule);
+		void crew.setAccountRules(account.accountId, next.length === all.length ? null : next);
+	}
+</script>
+
+<SettingsSection title="Defaults" description="What new agents start with, and what a person who has picked nothing gets.">
+	<div class="flex flex-col gap-[8px]" role="group" aria-label="Default model for agents" data-default-agent>
+		<Select label="Default model" hideLabel full value={form.modelValue} options={form.modelChoices} placeholder="No default, each person picks" disabled={!canEdit} onchange={(value) => form.pickModel(value)} />
+		{#if form.effortChoices.length > 0}
+			<Select label="Default effort" hideLabel full value={form.agentDefaults.defaultEffort ?? ""} options={form.effortChoices} disabled={!canEdit} onchange={(value) => form.pickEffort(value)} />
+		{/if}
+	</div>
+</SettingsSection>
+
+<SettingsSection title="Agents" description="Everyone here sees these, so instructions must not hold secrets. The accounts under each are yours alone.">
+	<ViewState viewState={crew.error ? "error" : !crew.loaded ? "loading" : crew.agents.length ? "ready" : "empty"} errorText={crew.error ?? undefined} onretry={() => void crew.load()} emptyText="No agents yet. Add one below." size="sm">
+		{#snippet children()}
+	<ul class="m-0 flex list-none flex-col gap-3 p-0" data-workspace-agents>
+		{#each crew.agents as agent, at (agent.id)}
+			{@const capable = capabilitiesOf(agent.provider)}
+			<li class="flex flex-col gap-2 rounded-panel border border-line bg-surface p-3" data-workspace-agent={agent.name}>
+				<div class="flex items-center gap-2">
+					<AgentLogo provider={agent.provider} size={20} />
+					<span class="min-w-0 flex-1"><TextField size="sm" ariaLabel="Name of {agent.name}" value={edits[`name:${agent.id}`] ?? agent.name} disabled={!canEdit} oninput={(value) => (edits[`name:${agent.id}`] = value)} onblur={() => commit(`name:${agent.id}`, (value) => value.trim() && value !== agent.name && void crew.updateAgent(agent.id, { name: value.trim() }))} /></span>
+					<Toggle label="{agent.name} is on" checked={agent.enabled} disabled={!canEdit || crew.busy} onchange={(on) => void crew.updateAgent(agent.id, { enabled: on })} />
+					{#if canEdit}
+						<IconButton label="Move {agent.name} up" size={28} disabled={at === 0 || crew.busy} onclick={() => move(agent, -1)}><Icon name="chevron-up" size={14} /></IconButton>
+						<IconButton label="Move {agent.name} down" size={28} disabled={at === crew.agents.length - 1 || crew.busy} onclick={() => move(agent, 1)}><Icon name="chevron-down" size={14} /></IconButton>
+						<IconButton label="Remove {agent.name}" size={28} disabled={crew.busy} onclick={() => void crew.removeAgent(agent.id)}><Icon name="close" size={14} /></IconButton>
+					{/if}
+				</div>
+				<div class="grid grid-cols-2 gap-2 max-sm:grid-cols-1">
+					<span data-agent-model><Select label="Model of {agent.name}" hideLabel full value={agent.model ?? ""} options={modelsOf(agent.provider)} disabled={!canEdit || crew.busy} onchange={(value) => void crew.updateAgent(agent.id, { model: value || null })} /></span>
+					{#if capable.effort}<span data-agent-effort><Select label="Effort of {agent.name}" hideLabel full value={agent.effort ?? ""} options={effortsOf(agent.provider)} disabled={!canEdit || crew.busy} onchange={(value) => void crew.updateAgent(agent.id, { effort: value || null })} /></span>{/if}
+				</div>
+				<span data-agent-instructions><TextArea label="Instructions for {agent.name}" rows={2} placeholder="Added to the prompt of every turn of this agent" value={edits[`instructions:${agent.id}`] ?? agent.instructions ?? ""} disabled={!canEdit} oninput={(value) => (edits[`instructions:${agent.id}`] = value)} onblur={() => commit(`instructions:${agent.id}`, (value) => value !== (agent.instructions ?? "") && void crew.updateAgent(agent.id, { instructions: value || null }))} /></span>
+				{#if !capable.noAccount}
+					<div class="flex flex-col gap-1.5" data-agent-accounts={agent.provider}>
+						<span class="text-small font-medium text-fg">Your accounts, tried in order</span>
+						{#each accountsOf(agent.provider) as account (account.accountId)}
+							<div class="flex flex-col gap-1 rounded-control bg-bg p-2" data-bound-account={account.label}>
+								<div class="flex items-center gap-2">
+									<span class="min-w-0 flex-1 truncate text-small text-fg">{account.label}{account.status === "expired" ? " (signed out)" : ""}</span>
+									<IconButton label="Try {account.label} sooner" size={24} disabled={crew.busy} onclick={() => void crew.moveAccount(account.accountId, -1)}><Icon name="chevron-up" size={12} /></IconButton>
+									<IconButton label="Try {account.label} later" size={24} disabled={crew.busy} onclick={() => void crew.moveAccount(account.accountId, 1)}><Icon name="chevron-down" size={12} /></IconButton>
+									<IconButton label="Unbind {account.label}" size={24} disabled={crew.busy} onclick={() => void crew.unbind(account.accountId)}><Icon name="close" size={12} /></IconButton>
+								</div>
+								<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+									<span class="text-small text-fg-muted">Serves</span>
+									{#each crew.rules as rule (rule.id)}
+										<label class="inline-flex items-center gap-1.5 text-small text-fg" data-account-rule={rule.name}>
+											<input type="checkbox" checked={account.allowedRules === null || account.allowedRules.includes(rule.id)} disabled={crew.busy} onchange={(event) => toggleRule(account, rule.id, event.currentTarget.checked)} />{rule.name}
+										</label>
+									{/each}
+								</div>
+							</div>
+						{/each}
+						{#if unbound(agent.provider).length}
+							<span data-bind-account={agent.provider}><Select label="Bind one of your {agent.name} accounts" hideLabel full value="" placeholder="Bind one of your accounts" options={unbound(agent.provider)} disabled={crew.busy} onchange={(value) => value && void crew.bindOne(value)} /></span>
+						{:else if accountsOf(agent.provider).length === 0}
+							<a class="text-small text-fg-muted underline" href="/account#agents">Sign an account in under Account</a>
+						{/if}
+					</div>
+				{/if}
+			</li>
+		{/each}
+	</ul>
+		{/snippet}
+	</ViewState>
+	{#if canEdit && providers.length}
+		<div class="flex items-center gap-2" data-add-agent>
+			<span class="min-w-0 flex-1"><Select label="Add an agent" hideLabel full value={adding} placeholder="Add an agent" options={providers} disabled={crew.busy} onchange={(value) => (adding = value)} /></span>
+			<Button size="sm" disabled={!adding || crew.busy} onclick={() => { const name = providers.find((one) => one.value === adding)?.label ?? adding; void crew.addAgent(adding as WorkspaceAgent["provider"], name); adding = ""; }}>Add</Button>
+		</div>
+	{/if}
+</SettingsSection>
+
+{#if crew.settings}
+	{@const settings = crew.settings}
+	<SettingsSection title="Working together" description="Delegation runs on a person's subscription, so it stops at these limits.">
+		<div class="flex flex-col gap-3" data-crew-limits>
+			<SettingRow label="Agents can message each other" description="And attach files. Everything they send stays in the chat."><Toggle label="Agents can message each other" checked={settings.agentsMayMessage} disabled={!canEdit || crew.busy} onchange={(on) => void crew.updateSettings({ agentsMayMessage: on })} /></SettingRow>
+			<div class="grid grid-cols-3 gap-2 max-sm:grid-cols-1">
+				<span data-limit="turns"><TextField size="sm" label="Turn limit" value={edits.turns ?? String(settings.agentTurnLimit)} disabled={!canEdit} oninput={(value) => (edits.turns = value)} onblur={() => commit("turns", (value) => Number.isInteger(Number(value)) && void crew.updateSettings({ agentTurnLimit: Number(value) }))} /></span>
+				<span data-limit="children"><TextField size="sm" label="Children at once" value={edits.children ?? String(settings.delegateMaxChildren)} disabled={!canEdit} oninput={(value) => (edits.children = value)} onblur={() => commit("children", (value) => Number.isInteger(Number(value)) && void crew.updateSettings({ delegateMaxChildren: Number(value) }))} /></span>
+				<span data-limit="depth"><TextField size="sm" label="Levels deep" value={edits.depth ?? String(settings.delegateMaxDepth)} disabled={!canEdit} oninput={(value) => (edits.depth = value)} onblur={() => commit("depth", (value) => Number.isInteger(Number(value)) && void crew.updateSettings({ delegateMaxDepth: Number(value) }))} /></span>
+			</div>
+			<div class="flex flex-col gap-1" data-no-one-left>
+				<span class="text-small font-medium text-fg">When a list has no one left</span>
+				<Select label="When a list has no one left" hideLabel full value={settings.crewNoOneLeft} options={NO_ONE} disabled={!canEdit || crew.busy} onchange={(value) => void crew.updateSettings({ crewNoOneLeft: value as "ask" | "wait" })} />
+			</div>
+		</div>
+	</SettingsSection>
+{/if}
+
+{#if form.pinnableAgents.length > 0}
+	<SettingsSection title="Your account here" description="Just for you: which of your own accounts runs here. A pinned account runs only in the workspaces it is pinned to.">
+		<div class="flex flex-col gap-[8px]" data-workspace-accounts>
+			{#each form.pinnableAgents as agent (agent.provider)}
+				<div class="flex flex-col gap-[6px]">
+					<span class="truncate text-small font-medium text-fg">{agent.name}</span>
+					<Select label="Your {agent.name} account here" hideLabel full value={form.pinnedValue(agent.provider)} options={form.accountChoices(agent.provider)} disabled={form.pinning} onchange={(value) => void form.pinAccount(agent.provider, value)} />
+				</div>
+			{/each}
+		</div>
+	</SettingsSection>
+{/if}

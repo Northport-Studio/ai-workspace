@@ -1,10 +1,10 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { RequestError } from "@yard/shared";
-import { AttachContainerFileBody, AttachContainerReposBody, Container, ContainerAttachments, ContainerArchive, ContainerFollowUpEntries, ContainerReport, ContainerBlocksBody, ContainerMergeBody, ContainerOutputs, ContainerPrsBody, CreateContainerBody, RestoreCriterionBody, SkipCriterionBody, FileConflict, MergeOutputsBody, MergeOutputsResult, Ok, StartContainerBody, TestRun, UpdateContainerBody } from "@yard/shared/contract";
+import { ContainerRepoOrderBody, CreateFollowUpBody, UpdateFollowUpBody, AttachContainerFileBody, AttachmentsSince, AttachOriginBody, RefreshAttachmentBody, UpdateAttachmentBody, AttachContainerReposBody, Container, ContainerAttachments, ContainerArchive, ContainerFollowUpEntries, ContainerReport, ContainerBlocksBody, ContainerMergeBody, ContainerOutputs, ContainerPrsBody, CreateContainerBody, RestoreCriterionBody, SkipCriterionBody, FileConflict, MergeOutputsBody, MergeOutputsResult, Ok, StartContainerBody, TestRun, UpdateContainerBody } from "@yard/shared/contract";
 import type { Context } from "hono";
 import type { App, AppEnv } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
-import { attachFile, detachFile, listAttachments } from "../lib/container-attachments.ts";
+import { attachFile, attachmentsSince, attachOrigin, detachFile, listAttachments, setKeptAs, updateFromOrigin } from "../lib/container-attachments.ts";
 import { addFollowUps } from "../lib/feedback-inbox.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { LIMITS } from "../lib/rate-limit.ts";
@@ -49,6 +49,14 @@ const attach = createRoute({
 	request: { params: IdParam, body: jsonBody(AttachContainerFileBody) },
 	responses: { 200: jsonRes(ContainerAttachments), ...errorResponses },
 });
+const repoOrder = createRoute({ method: "put", path: "/containers/{id}/repos/order", tags, summary: "The order the project's worktrees deploy and merge in", request: { params: IdParam, body: jsonBody(ContainerRepoOrderBody) }, responses: { 200: jsonRes(Container), ...errorResponses } });
+const addFollowUp = withBody("post", "/containers/{id}/follow-ups", "A follow-up worktree: a new branch on top of one of the project's, whose pull request goes into it", CreateFollowUpBody);
+const patchFollowUp = createRoute({ method: "patch", path: "/containers/{id}/follow-ups/{linkId}", tags, summary: "Whether a follow-up moves by itself when what it follows changes", request: { params: IdParam.extend({ linkId: z.string() }), body: jsonBody(UpdateFollowUpBody) }, responses: { 200: jsonRes(Container), ...errorResponses } });
+const AttachmentParam = IdParam.extend({ attachmentId: z.string() });
+const attachOriginRoute = createRoute({ method: "post", path: "/containers/{id}/attachments/from-origin", tags, summary: "Attach a file of the workspace, kept live, as a copy, as a link or at a commit", request: { params: IdParam, body: jsonBody(AttachOriginBody) }, responses: { 200: jsonRes(ContainerAttachments), ...errorResponses } });
+const since = createRoute({ method: "get", path: "/containers/{id}/attachments/since", tags, summary: "Since then: which attachments' origins changed, and which copies were edited", request: { params: IdParam }, responses: { 200: jsonRes(AttachmentsSince), ...errorResponses } });
+const patchAttachment = createRoute({ method: "patch", path: "/containers/{id}/attachments/{attachmentId}", tags, summary: "Change how an attachment is kept", request: { params: AttachmentParam, body: jsonBody(UpdateAttachmentBody) }, responses: { 200: jsonRes(ContainerAttachments), ...errorResponses } });
+const refreshAttachment = createRoute({ method: "post", path: "/containers/{id}/attachments/{attachmentId}/update", tags, summary: "Update: copy the origin again. Local edits are refused unless `force`", request: { params: AttachmentParam, body: jsonBody(RefreshAttachmentBody) }, responses: { 200: jsonRes(ContainerAttachments), ...errorResponses } });
 const detach = createRoute({ method: "delete", path: "/containers/{id}/attachments/{attachmentId}", tags, summary: "Take an attached file off the project", request: { params: IdParam.extend({ attachmentId: z.string() }) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const SyncBackResult = z.object({ copied: z.number().int(), merged: z.number().int(), conflicts: z.array(FileConflict) }).meta({ id: "SyncBackResult" });
 const syncBack = createRoute({
@@ -263,6 +271,48 @@ export function registerContainerRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(attachments, async (c) => {
 		const { row } = await open(c, c.req.valid("param").id, "view", false, { closed: true });
 		return c.json({ attachments: await listAttachments(deps.db, row.id) }, 200);
+	});
+
+	v1.openapi(repoOrder, async (c) => {
+		const { row } = await open(c, c.req.valid("param").id, "edit");
+		return c.json(await containers.toDto(await containers.setRepoOrder(row, c.req.valid("json").repos)), 200);
+	});
+
+	v1.openapi(addFollowUp, async (c) => {
+		const { row, scope } = await open(c, c.req.valid("param").id, "edit");
+		requireLive(scope, (rid) => links.isOnline(rid));
+		return c.json(await containers.toDto(await containers.addFollowUp(row, scope.auth.user, c.req.valid("json").linkId)), 200);
+	});
+
+	v1.openapi(patchFollowUp, async (c) => {
+		const { row } = await open(c, c.req.valid("param").id, "edit");
+		return c.json(await containers.toDto(await containers.setFollowUpRebase(row, c.req.valid("param").linkId, c.req.valid("json").autoRebase)), 200);
+	});
+
+	v1.openapi(attachOriginRoute, async (c) => {
+		const { row, scope } = await open(c, c.req.valid("param").id, "edit");
+		const listed = await attachOrigin(deps, row, requireLive(scope, (rid) => links.isOnline(rid)), scope.auth.user, c.req.valid("json"));
+		containers.announceRow(row);
+		return c.json({ attachments: listed }, 200);
+	});
+
+	v1.openapi(since, async (c) => {
+		const { row, scope } = await open(c, c.req.valid("param").id, "view", false, { closed: true });
+		return c.json(await attachmentsSince(deps, row, scope.workspace.runnerId), 200);
+	});
+
+	v1.openapi(patchAttachment, async (c) => {
+		const { row } = await open(c, c.req.valid("param").id, "edit");
+		const listed = await setKeptAs(deps, row, c.req.valid("param").attachmentId, c.req.valid("json"));
+		containers.announceRow(row);
+		return c.json({ attachments: listed }, 200);
+	});
+
+	v1.openapi(refreshAttachment, async (c) => {
+		const { row, scope } = await open(c, c.req.valid("param").id, "edit");
+		const listed = await updateFromOrigin(deps, row, requireLive(scope, (rid) => links.isOnline(rid)), c.req.valid("param").attachmentId, !!c.req.valid("json").force);
+		containers.announceRow(row);
+		return c.json({ attachments: listed }, 200);
 	});
 
 	v1.openapi(attach, async (c) => {

@@ -1,10 +1,11 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import type { Chat, ChatMessage } from "@yard/shared/contract";
+import type { Chat, ChatMessage, TestRun } from "@yard/shared/contract";
 import { runInBox } from "./box/driver.ts";
+import { listTaggedProcesses } from "./agent/background.ts";
 import type { TestRunner } from "./testing/harness.ts";
-import { bootStack, type Person, type TestStack, until } from "./testing/stack.ts";
+import { bootStack, type Person, type TestStack, until, plainChat } from "./testing/stack.ts";
 
 /**
  * A command killed for memory in a box, end to end with the process driver's stand-in cgroup: the box's hook names
@@ -56,11 +57,11 @@ describe("memory kills", () => {
 
 	test("a command killed during a turn: named in its output, one line in that turn's chat only, kept, and told to the next turn", async () => {
 		// Hannah wrote in her own chat of the same workspace: a box's recent chats would include hers.
-		const theirs = (await hannah.json<Chat>(`/v1/workspaces/${wsId}/chat`)).id;
+		const theirs = (await plainChat<Chat>(hannah, wsId)).id;
 		await say(hannah, theirs, "@@say hello");
 		await settled(hannah, theirs);
 
-		chatId = (await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`)).id;
+		chatId = (await plainChat<Chat>(alex, wsId)).id;
 		await say(alex, chatId, `@@run ${KILLED}\n@@sleep 1500\n@@say carried on`);
 		const after = await settled(alex, chatId);
 
@@ -86,10 +87,12 @@ describe("memory kills", () => {
 		expect(lastAgent(next).text).toContain("was killed: the box hit its 256 MB memory limit (peak 256 MB).");
 	}, 90_000);
 
-	test("an exit 137 from kill -9 names no memory: no line in the output, none in the chat", async () => {
+	test("an exit 137 from kill -9 names no memory: its output says it was a signal from inside the box, the chat says nothing", async () => {
 		await say(alex, chatId, "@@run bash -c 'sleep 30 & kill -9 $!; wait $!'\n@@sleep 800\n@@say ok");
 		const after = await settled(alex, chatId);
-		expect(JSON.stringify(lastAgent(after).activity)).not.toContain("yard:");
+		const activity = JSON.stringify(lastAgent(after).activity);
+		expect(activity).toContain("was killed by a signal from inside the box (not memory, not Yard)");
+		expect(activity).not.toContain("memory limit");
 		expect(memoryLines(after)).toHaveLength(1);
 	}, 60_000);
 
@@ -107,10 +110,121 @@ describe("memory kills", () => {
 	}, 60_000);
 });
 
+describe("kills that are not for memory", () => {
+	test("work a turn left, stopped by the runner when the next turn starts: its own output says Yard stopped it and why, and only that chat is told", async () => {
+		const theirs = (await plainChat<Chat>(hannah, wsId)).id;
+		await say(hannah, theirs, "@@say hello");
+		await settled(hannah, theirs);
+		const before = (await chatOf(hannah, theirs)).messages.length;
+
+		const mine = (await plainChat<Chat>(alex, wsId)).id;
+		// A shell with a command under it, left running when the turn ended (a workspace chat's leftovers are not followed).
+		await say(alex, mine, "@@bg bash -c 'sleep 44.5 && echo done'\n@@say Left it running.");
+		await settled(alex, mine);
+		const r = runner.test.runner;
+		const spec = await r.boxes.ensure(r.boxes.spec(r.account(wsId), null));
+		const running = async () => (await listTaggedProcesses(r.driver, spec)).some((p) => p.args.includes("sleep 44.5"));
+		expect(await running()).toBe(true);
+
+		await say(alex, mine, "@@say Next.");
+		const after = await settled(alex, mine);
+		expect(await running()).toBe(false);
+		const line = after.messages.find((m) => m.role === "system" && m.text.startsWith("Stopped 1 process left from the previous session"));
+		expect(line?.text).toContain("sleep 44.5");
+
+		// The shell's hook read the runner's record: the command's own output names who stopped it, and why.
+		const logs = findLogs(spec.home).map((file) => readFileSync(file, "utf8")).filter((text) => text.includes("sleep 44.5"));
+		expect(logs).toEqual([expect.stringContaining("was stopped by Yard: an earlier session left it running, and a new turn started in this box.")]);
+		// It never got to `echo done`.
+		expect(logs[0]!.split("\n")).not.toContain("done");
+		expect((await chatOf(hannah, theirs)).messages.length).toBe(before);
+	}, 90_000);
+});
+
+describe("a check started with yard run in the background", () => {
+	test("outlives the shell that started it and the next turn, and its end is reported", async () => {
+		const yard = join(import.meta.dir, "..", "..", "..", "docker", "box", "yard.ts");
+		const r = runner.test.runner;
+		const spec = await r.boxes.ensure(r.boxes.spec(r.account(wsId), null));
+		const ended: TestRun[] = [];
+		stack.api.deps.testRuns.changed.push((ws, _containerId, _runs, run) => {
+			if (ws === wsId && run.state !== "running") ended.push(run);
+		});
+		try {
+			const mine = (await plainChat<Chat>(alex, wsId)).id;
+			await say(alex, mine, `@@bg bun ${yard} run -- sh -c 'sleep 4.5 && echo "ok 1 - outlived"'\n@@say Started the check.`);
+			await settled(alex, mine);
+			const tagged = async () => listTaggedProcesses(r.driver, spec);
+			await until(async () => (await tagged()).some((p) => p.args.includes("--supervise")), 10_000, "the supervisor");
+
+			// The agent's shell is ended (a CLI ending its background shells does this): `yard run` goes, the check does not.
+			const follower = (await tagged()).find((p) => p.args.includes(" run -- sh -c") && !p.args.includes("--supervise"))!;
+			process.kill(follower.pid, "SIGTERM");
+			await until(async () => !(await tagged()).some((p) => p.pid === follower.pid), 10_000, "the follower to go");
+			expect((await tagged()).some((p) => p.args.includes("--supervise"))).toBe(true);
+
+			// The next turn does not stop it either.
+			await say(alex, mine, "@@say Next.");
+			const after = await settled(alex, mine);
+			expect(after.messages.some((m) => m.role === "system" && m.text.startsWith("Stopped") && m.text.includes("outlived"))).toBe(false);
+			expect((await tagged()).some((p) => p.args.includes("--supervise"))).toBe(true);
+
+			// Followed while something holds the box, as a turn or terminal does: its end reaches the API.
+			releases.push(r.testRuns.hold(spec));
+			await until(async () => ended.some((run) => run.command.includes("outlived")), 20_000, "the check's end");
+			expect(ended.find((run) => run.command.includes("outlived"))).toMatchObject({ state: "passed", passed: 1, exitCode: 0 });
+		} finally {
+			stack.api.deps.testRuns.changed.pop();
+		}
+	}, 90_000);
+});
+
+describe("a box that ends without the runner stopping it", () => {
+	test("is told once, in the chat of the turn running there, and in nobody else's", async () => {
+		const theirs = (await plainChat<Chat>(hannah, wsId)).id;
+		await say(hannah, theirs, "@@say hello");
+		await settled(hannah, theirs);
+		const before = (await chatOf(hannah, theirs)).messages.length;
+
+		const r = runner.test.runner;
+		const spec = await r.boxes.ensure(r.boxes.spec(r.account(wsId), null));
+		const mine = (await plainChat<Chat>(alex, wsId)).id;
+		await say(alex, mine, "@@sleep 3000\n@@say Still here.");
+		await until(async () => r.turns.turnIn(spec.id) !== null, 10_000, "the turn to run in the box");
+		// What `docker events` prints when the host's OOM killer or a `docker kill` ends a box's container.
+		const die = JSON.stringify({ status: "die", Action: "die", Type: "container", time: Math.floor(Date.now() / 1000), Actor: { Attributes: { exitCode: "137", "yard.box": spec.id } } });
+		expect(await r.exits.feed(die)).toMatchObject({ workspaceId: wsId, exitCode: 137, turnId: expect.any(String) });
+		await r.exits.feed(die);
+		const after = await settled(alex, mine);
+		const lines = after.messages.filter((m) => m.role === "system" && m.text.startsWith("The box stopped unexpectedly"));
+		expect(lines.map((m) => m.text)).toEqual(["The box stopped unexpectedly: its main process was killed (SIGKILL), not by Yard. Everything running in it ended; Yard starts it again when it is next needed."]);
+		expect((await chatOf(hannah, theirs)).messages.length).toBe(before);
+
+		// One the runner stopped itself is no news.
+		await r.boxes.stop(spec.id, { by: "system" });
+		expect(await r.exits.feed(die)).toBeNull();
+	}, 60_000);
+});
+
+/** The output files of the scripted agent's background commands (`.yard/bg/<n>.log` where it ran). */
+function findLogs(root: string): string[] {
+	const out: string[] = [];
+	const walk = (dir: string, depth: number) => {
+		if (depth > 6) return;
+		for (const entry of readdirSync(dir, { withFileTypes: true })) {
+			const path = join(dir, entry.name);
+			if (entry.isDirectory() && !entry.isSymbolicLink() && entry.name !== "node_modules" && entry.name !== ".git") walk(path, depth + 1);
+			else if (entry.isFile() && dir.endsWith(join(".yard", "bg")) && entry.name.endsWith(".log")) out.push(path);
+		}
+	};
+	walk(root, 0);
+	return out;
+}
+
 describe("memory kills while the link is down", () => {
 	test("a kill seen while the runner is offline reaches the chat once it is back", async () => {
 		const r = runner.test.runner;
-		const chatId = (await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`)).id;
+		const chatId = (await plainChat<Chat>(alex, wsId)).id;
 		// Past the window in which a new line would only rewrite the last one.
 		await Bun.sleep(10_500);
 		const before = memoryLines(await chatOf(alex, chatId)).length;
@@ -137,6 +251,8 @@ describe("check runs borrow memory (yard run --memory)", () => {
 		const spec = await r.boxes.ensure(r.boxes.spec(r.account(wsId), null));
 		releases.push(r.boxCli.hold(spec));
 		mkdirSync(join(spec.runDir, "cli"), { recursive: true });
+		// A terminal's session holds only while the terminal it names is open.
+		stack.api.deps.terminals.add({ id: "trm_test", workspaceId: wsId, container: null, runnerId: "", title: "test", userId: alex.id, shared: false });
 		const session = stack.api.deps.boxSessions.issue({ userId: alex.id, workspaceId: wsId, container: null, kind: "terminal", ref: "trm_test", ttlMs: 60_000 });
 		const cgroup = join(spec.runDir, "cgroup");
 		const proc = Bun.spawn(["bun", yard, "run", ...flags, "--", "cat", join(cgroup, "memory.max")], { env: { ...process.env, YARD_BOX_SESSION: session, YARD_RUN_DIR: spec.runDir }, stdout: "pipe", stderr: "pipe" });

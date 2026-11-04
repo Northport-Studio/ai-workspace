@@ -6,6 +6,7 @@ import { registerAppConfigRoutes } from "./app-config.ts";
 import { registerAppProposalRoutes } from "./app-proposals.ts";
 import { registerTestRoutes } from "./tests.ts";
 import { registerAppEnvRoutes } from "./app-env.ts";
+import { registerAppEnvironmentRoutes } from "./app-environments.ts";
 import { registerAppRoutes } from "./apps.ts";
 import { registerReviewRoutes } from "./review.ts";
 import { registerPreviewRoutes } from "./previews.ts";
@@ -17,9 +18,12 @@ import { registerCliLoginRoutes } from "./cli-login.ts";
 import { registerDirectRoutes } from "./direct.ts";
 import { registerAuthRoutes } from "./auth.ts";
 import { registerChatRoutes } from "./chats.ts";
+import { registerCrewRoutes } from "./crew.ts";
+import { registerWorkspaceAgentRoutes } from "./workspace-agents.ts";
 import { registerContainerRoutes } from "./containers.ts";
 import { registerMergeQueueRoutes } from "./merge-queue.ts";
 import { registerConflictRoutes } from "./conflicts.ts";
+import { registerDocEditRoutes } from "./doc-edits.ts";
 import { registerNotificationRoutes } from "./notifications.ts";
 import { registerFeedbackInboxRoutes } from "./feedback-inbox.ts";
 import { registerFeedbackRoutes } from "./feedback.ts";
@@ -89,6 +93,8 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerFsRoutes(v1, deps);
 	registerAgentAccountRoutes(v1, deps);
 	registerChatRoutes(v1, deps);
+	registerCrewRoutes(v1, deps);
+	registerWorkspaceAgentRoutes(v1, deps);
 	registerContainerRoutes(v1, deps);
 	registerMergeQueueRoutes(v1, deps);
 	// Static segments (`env`, `settings`, `config`) before the `{repo}/{name}` routes they would otherwise look like.
@@ -96,6 +102,7 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerAppConfigRoutes(v1, deps);
 	registerAppProposalRoutes(v1, deps);
 	registerAppRoutes(v1, deps);
+	registerAppEnvironmentRoutes(v1, deps);
 	registerReviewRoutes(v1, deps);
 	registerPreviewRoutes(v1, deps);
 	registerTestRoutes(v1, deps);
@@ -110,6 +117,7 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerInsightRoutes(v1, deps);
 	registerMonitorProposalRoutes(v1, deps);
 	registerConflictRoutes(v1, deps);
+	registerDocEditRoutes(v1, deps);
 	registerCommentRoutes(v1, deps);
 	registerNotificationRoutes(v1, deps);
 	registerFeedbackRoutes(v1, deps);

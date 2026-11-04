@@ -56,6 +56,49 @@ export function fileName(path: string): string {
 	return /(^|\/)(\.yard\/attachments|uploads)\//.test(path) ? name.replace(/^[a-z0-9]{8}-(?=.)/, "") : name;
 }
 
+/** One marker of the turn rail: a message of a person, and what its tooltip says. */
+export interface ChatTurnItem {
+	id: string;
+	label: string;
+	time: string;
+	author?: string;
+}
+
+const TURN_LABEL_MAX = 80;
+
+/**
+ * The turns of a chat: each `user` message starts one. The label is the message's first line with words on it, or the
+ * files it came with. The author is named only in a chat with several writers, as on the message itself.
+ */
+export function chatTurns(messages: { id: string; role: string; text: string; attachments: string[]; createdAt: string; author?: { id: string; name: string } | null }[], me?: string): ChatTurnItem[] {
+	const sent = messages.filter((message) => message.role === "user");
+	const writers = new Set(sent.flatMap((message) => (message.author ? [message.author.id] : []))).size;
+	return sent.map((message) => {
+		const line = message.text.split("\n").map((one) => one.trim()).find(Boolean) ?? "";
+		const label = line || message.attachments.map(fileName).join(", ") || "Message";
+		const author = message.author && writers > 1 ? (message.author.id === me ? "You" : message.author.name) : undefined;
+		return { id: message.id, label: label.length > TURN_LABEL_MAX ? `${label.slice(0, TURN_LABEL_MAX - 1)}…` : label, time: clockTime(message.createdAt), author };
+	});
+}
+
+/**
+ * Which turn is being read, as an index into `tops` (each turn's top, ascending, in the same coordinates as `viewTop`):
+ * the last one past a line a third of the way down the view, the last one at the end of the feed, else the first.
+ */
+export function activeTurn(tops: number[], viewTop: number, viewHeight: number, atEnd: boolean): number {
+	if (tops.length === 0) return -1;
+	if (atEnd) return tops.length - 1;
+	const line = viewTop + viewHeight / 3;
+	let low = 0;
+	let high = tops.length - 1;
+	while (low < high) {
+		const middle = Math.ceil((low + high) / 2);
+		if (tops[middle]! <= line) low = middle;
+		else high = middle - 1;
+	}
+	return low;
+}
+
 /** How a git line in a project's chat reads: a merge is good news, a conflict needs someone. */
 export function gitTone(kind: ChatGitEvent["kind"]): ChatLogTone {
 	if (kind === "pr_merged") return "green";

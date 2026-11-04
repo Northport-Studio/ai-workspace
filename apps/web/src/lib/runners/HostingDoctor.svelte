@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Button } from "@yard/shared/ui";
-	import { behindDocs, type HostingBusy, type HostingDoctorReport } from "#lib/state/runner-hosting.svelte.ts";
+	import { behindDocs } from "#lib/format/runner-hosting.ts";
+	import type { HostingBusy, HostingDoctorReport } from "#lib/state/runner-hosting.svelte.ts";
 
 	interface Props {
 		report: HostingDoctorReport | null;

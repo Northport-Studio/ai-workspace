@@ -1,17 +1,18 @@
 <script lang="ts">
 	/*
 	 * A prototype's page (`<base>/prototypes/<block>`, `?screen=<id>` for one screen large, `?sheet=<id>` for one kept in a
-	 * restricted document of docs). That document is opened as on the doc page, with the composer's Refine mode for this prototype.
+	 * document of docs kept apart). That document is opened as on the doc page, with the composer's Refine mode for this prototype.
 	 */
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { Spinner } from "@yard/shared/ui";
-	import { CanvasState } from "#lib/canvas/canvas.svelte.ts";
+	import { CanvasState, detachedCanvas } from "#lib/canvas/canvas.svelte.ts";
 	import { holdCanvas } from "#lib/library/canvas-hold.ts";
 	import { openLibraryScreen, type LibraryParts } from "#lib/library/screen.svelte.ts";
 	import PrototypePage from "#lib/prototypes/PrototypePage.svelte";
 	import { PrototypePageState } from "#lib/prototypes/prototype-page.svelte.ts";
+	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 
 	const session = useSession();
@@ -33,7 +34,7 @@
 		const held = untrack(() => {
 			if (session.sheetId !== sheetId) session.sheetId = sheetId;
 			session.setView("canvas");
-			return holdCanvas(session.canvasHost, viewer, () => new CanvasState(session.canvasHost));
+			return holdCanvas(session.canvasHost, viewer, () => detachedCanvas(session.canvasHost));
 		});
 		canvas = held.state;
 		return () => {
@@ -84,7 +85,7 @@
 {#if missing}
 	<div class="grid flex-1 place-items-center p-6 text-body text-fg-muted" data-prototype-state="missing">This prototype is not there, or you cannot open it.</div>
 {:else if parts && proto}
-	<PrototypePage {session} {parts} {proto} />
+	<PrototypePage {session} phone={viewport.phone} {parts} {proto} />
 {:else}
 	<div class="grid flex-1 place-items-center"><Spinner size={16} /></div>
 {/if}

@@ -1,190 +1,150 @@
-import type { Preferences } from "@yard/shared/contract";
-import { preferences } from "./preferences.svelte.ts";
 import { OVERLAY_BELOW, viewport } from "./viewport.svelte.ts";
+import { DOC_PANEL, docPanelWidth } from "#lib/format/layout.ts";
+export { DOC_PANEL, docPanelWidth } from "#lib/format/layout.ts";
 
-/** Where the layout was kept before it followed the account; read once so nobody loses theirs. */
-const LEGACY_KEY = "yard:workspace-layout";
-
-export const SIDEBAR_MIN = 180;
-export const SIDEBAR_MAX = 520;
-export const PANEL_MIN = 120;
 export { OVERLAY_BELOW };
-/** Under this width the page has no room for a column beside it: the chat floats over the page instead of docking. */
+/** Under this width the page has no room for a column beside it: the chat is a sheet instead of a column. */
 export const COMPACT_BELOW = 1150;
 
-export type PanelKind = "terminal" | "git";
+/** The chat beside a page: there, or put away to a button. */
+export type ChatMode = "open" | "minimised";
 
-/**
- * The chat, docked on the bottom bar: a panel standing on the bottom edge, the same panel from just under the
- * toolbar row to the bottom edge, or put away, with only the chat button in the bar.
- */
-export type ChatMode = "open" | "expanded" | "minimised";
-
-/**
- * The docked chat panel's size (px): what a new browser starts with, open and expanded, and the smallest it is
- * resized to by hand. It stays anchored at the bottom right; it is never moved.
- */
-export const CHAT_PANEL = { open: { width: 440, height: 480 }, expanded: { width: 640 }, min: { width: 320, height: 320 }, margin: 8 } as const;
-
-/** The size the person dragged the chat panel to; a part left out keeps its default. */
 export interface ChatSize {
-	width?: number;
-	height?: number;
-	expandedWidth?: number;
-	/** Its width as a column beside the page (a window of `COMPACT_BELOW` and wider). */
+	/** Its width as a column beside the page. */
 	dockWidth?: number;
 }
 
 /** The chat as a column at the right of the page: what a new browser starts with, and how far its left edge is dragged. */
-export const CHAT_DOCK = { width: 360, min: 320, max: 640 } as const;
+export const CHAT_DOCK = { width: 460, min: 320, max: 640 } as const;
 
-/** The chat is a column beside the page, not a panel over it: the window is wide enough for both. */
+/** The chat is a column beside the page: the window is wide enough for both. */
 export const chatDocks = (windowWidth: number): boolean => windowWidth >= COMPACT_BELOW;
 
-/** How wide the docked chat column is drawn: the chosen width or the default, never more than two fifths of the row it shares with the page. */
+/** How wide the chat column is drawn: the chosen width or the default, never more than two fifths of the row it shares with the page. */
 export function chatDockWidth(rowWidth: number, size: ChatSize = {}): number {
 	const most = Math.max(CHAT_DOCK.min, Math.min(CHAT_DOCK.max, Math.floor(rowWidth * 0.4)));
 	return Math.max(CHAT_DOCK.min, Math.min(size.dockWidth ?? CHAT_DOCK.width, most));
 }
 
-/**
- * How wide the chat panel is drawn in a mode: the chosen width or the default, expanded never narrower than open,
- * and never wider than the view leaves room for. The choice itself is kept, so a small window does not lose it.
- */
-export function chatWidth(mode: ChatMode, viewWidth: number, size: ChatSize = {}): number {
-	const open = Math.max(CHAT_PANEL.min.width, size.width ?? CHAT_PANEL.open.width);
-	const wanted = mode === "expanded" ? Math.max(open, size.expandedWidth ?? CHAT_PANEL.expanded.width) : open;
-	return Math.max(0, Math.min(wanted, viewWidth - 2 * CHAT_PANEL.margin));
+/** The floating chat box of a canvas: how far it keeps from the frame's edges, the toolbar row it stays under, its tallest. */
+export const CHAT_FLOAT = { gap: 12, top: 48, height: 640, minHeight: 200 } as const;
+
+/** How wide a canvas's floating chat box is drawn: as the column would be in this row, never wider than its frame less the gaps. */
+export function chatFloatWidth(rowWidth: number, frameWidth: number, size: ChatSize = {}): number {
+	const room = frameWidth > 0 ? frameWidth - 2 * CHAT_FLOAT.gap : CHAT_DOCK.max;
+	return Math.max(0, Math.min(chatDockWidth(rowWidth, size), room));
 }
 
-/** How much of the right edge of the view the chat panel takes in a mode (its width and margin), 0 while it is minimised. */
-export function chatCover(mode: ChatMode, viewWidth: number, size: ChatSize = {}): number {
-	if (mode === "minimised" || viewWidth <= 0) return 0;
-	return chatWidth(mode, viewWidth, size) + 2 * CHAT_PANEL.margin;
+/** How tall the floating box is drawn in a frame this tall: up to 640px, below the canvas's toolbar row. */
+export function chatFloatHeight(frameHeight: number): number {
+	const room = frameHeight > 0 ? frameHeight - CHAT_FLOAT.top - 2 * CHAT_FLOAT.gap : CHAT_FLOAT.height;
+	return Math.max(Math.min(CHAT_FLOAT.minHeight, Math.max(0, frameHeight - 2 * CHAT_FLOAT.gap)), Math.min(CHAT_FLOAT.height, room));
 }
 
-/** The left sidebar beside the page: what a new browser starts with, and how far its right edge is dragged. */
-export const NAV_SIDEBAR = { width: 280, min: 200, max: 480 } as const;
+/** The sidebar: what a new browser starts with, and how far its right edge is dragged. */
+export const NAV_SIDEBAR = { width: 272, min: 200, max: 480 } as const;
 
-/** How wide the left sidebar is drawn: the chosen width or the default, never more than a third of the row it shares with the page (a row not measured yet limits nothing). */
+/** How wide the sidebar is drawn: the chosen width or the default, never more than a third of the window (a row not measured yet limits nothing). */
 export function navSidebarWidth(rowWidth: number, wanted: number | null = null): number {
 	const most = rowWidth > 0 ? Math.max(NAV_SIDEBAR.min, Math.min(NAV_SIDEBAR.max, Math.floor(rowWidth / 3))) : NAV_SIDEBAR.max;
 	return Math.max(NAV_SIDEBAR.min, Math.min(wanted ?? NAV_SIDEBAR.width, most));
 }
 
-/** The panel at the right of a board (the doc's chats and the files opened beside them): its default widths, and how far its left edge is dragged. */
-export const DOC_PANEL = { width: 420, file: 460, min: 320, max: 960 } as const;
+/** What the panel under the work shows. */
+export type PanelKind = "terminal" | "git";
+/** The panel under the work: what a new browser starts with, and the least it is dragged to. */
+export const BOTTOM_PANEL = { height: 280, min: 120 } as const;
+/** The panel never takes the work's whole height: this much stays above it. */
+const WORK_KEPT = 200;
 
-/** How wide the board's right panel is drawn: the chosen width or the default for what it shows, never more than three fifths of the board (a board not measured yet limits it to the default's 40%). */
-export function docPanelWidth(rowWidth: number, wanted: number | null = null, file = false): number {
-	const most = rowWidth > 0 ? Math.max(DOC_PANEL.min, Math.min(DOC_PANEL.max, Math.floor(rowWidth * 0.6))) : DOC_PANEL.max;
-	return Math.max(DOC_PANEL.min, Math.min(wanted ?? (file ? DOC_PANEL.file : DOC_PANEL.width), most));
-}
-
-/** A stored chat size, as far as it can be trusted: finite numbers, whole pixels, at least the minimum. */
-function readChatSize(stored: unknown): ChatSize {
-	if (!stored || typeof stored !== "object") return {};
-	const from = stored as Record<string, unknown>;
-	const size: ChatSize = {};
-	const part = (key: keyof ChatSize, min: number) => {
-		const value = from[key];
-		if (typeof value === "number" && Number.isFinite(value)) size[key] = Math.max(min, Math.round(value));
-	};
-	part("width", CHAT_PANEL.min.width);
-	part("height", CHAT_PANEL.min.height);
-	part("expandedWidth", CHAT_PANEL.min.width);
-	part("dockWidth", CHAT_DOCK.min);
-	return size;
-}
-
-const BROWSER_KEY = "yard:workspace-frame";
+/** One browser's frame. The keys it replaced are removed on load; what they held is ignored. */
+const KEY = "yard:frame";
+const OLD_KEYS = ["yard:workspace-frame", "yard:workspace-layout", "yard:spec-pane-width"];
+/** Per-workspace keys of the sidebar before this frame: `<prefix>:<workspace>`. */
+const OLD_PREFIXES = ["yard:nav-tree", "yard:nav-hidden", "yard:nav-order", "yard:last-place"];
 
 interface BrowserFrame {
-	/** The left sidebar (Workspace and the projects): open, or collapsed to its rail. One setting for every page. */
 	sidebarOpen?: boolean;
-	/** The left sidebar's width when it was resized by hand. */
 	sidebarWidth?: number;
-	/** The board's right panel's width when it was resized by hand. */
 	docPanelWidth?: number;
-	/** Before `sidebarOpen`: one choice per place (`board`, `files`, `project`). Read once, never written. */
-	projects?: Partial<Record<string, boolean>>;
-	chat?: ChatMode;
-	/** The chat panel's size when it was resized by hand. */
 	chatSize?: ChatSize;
-	/** The docked chat column collapsed to its rail of chats. */
 	chatCollapsed?: boolean;
-	/** A doc's chat column is hidden (⌘.). */
 	docChatHidden?: boolean;
+	panel?: PanelKind;
+	panelHeight?: number;
 }
 
 function readFrame(): BrowserFrame {
 	try {
-		return JSON.parse(localStorage.getItem(BROWSER_KEY) ?? "{}") as BrowserFrame;
+		const value = JSON.parse(localStorage.getItem(KEY) ?? "{}") as unknown;
+		return value && typeof value === "object" ? (value as BrowserFrame) : {};
 	} catch {
 		return {};
 	}
 }
 
-type Stored = NonNullable<Preferences["layout"]>;
-
-const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, Math.round(value)));
-
-function read(): Stored | null {
-	if (preferences.value.layout) return preferences.value.layout;
+function dropOldKeys(): void {
 	try {
-		const raw = localStorage.getItem(LEGACY_KEY);
-		return raw ? (JSON.parse(raw) as Stored) : null;
+		for (const key of OLD_KEYS) localStorage.removeItem(key);
+		for (let i = localStorage.length - 1; i >= 0; i--) {
+			const key = localStorage.key(i);
+			if (key && OLD_PREFIXES.some((prefix) => key === prefix || key.startsWith(`${prefix}:`))) localStorage.removeItem(key);
+		}
 	} catch {
-		return null;
+		// Storage is blocked: nothing to tidy.
 	}
 }
 
-/**
- * Which parts of the workspace frame are open, pinned and how big they are.
- * An appearance preference of the account (`preferences`), so it is the same
- * in every workspace and on every browser the person signs in on.
- */
+const number = (value: unknown, min: number, max: number): number | null => (typeof value === "number" && Number.isFinite(value) ? Math.min(max, Math.max(min, Math.round(value))) : null);
+
+/** What of the frame is open and how big it is: per browser, the same in every workspace. */
 export class WorkspaceLayout {
-	leftOpen = $state(true);
-	rightOpen = $state(true);
-	leftWidth = $state(250);
-	rightWidth = $state(340);
-	panel = $state<PanelKind | null>(null);
-	panelHeight = $state(230);
-	/** Docked next to the canvas, as opposed to floating over it and hiding when the pointer leaves. */
-	leftPinned = $state(true);
-	rightPinned = $state(true);
-	/** An unpinned sidebar shown over the canvas for now (hover, its button); never saved. */
-	leftPeek = $state(false);
-	rightPeek = $state(false);
-
-	/** Width at the start of a drag; the handle reports the distance moved since then. */
-	#origin = 0;
-
-	// ── Kept per browser, not on the account (the preferences schema is closed) ──
-	/**
-	 * The list beside the rail of places, the same on every page: shown, or hidden so only the rail stays. A new browser
-	 * starts with it shown: the rail alone says where things are, the list what is there.
-	 */
+	/** The sidebar beside the page; hidden with ⌘B. */
 	sidebarOpen = $state(true);
-	/** The width the left sidebar was dragged to, as asked for: what is drawn is fitted to the window (`navSidebarWidth`). Null: the default. */
 	sidebarWidth = $state<number | null>(null);
-	/** The width the board's right panel was dragged to, as asked for: what is drawn is fitted to the board (`docPanelWidth`). Null: the default. */
 	docPanelWidth = $state<number | null>(null);
-	/** The chat starts open; minimised to the chat button in the bottom bar when asked. */
+	/** The chat where a page has one; `chatAsked` brings it up on a page that has none (a question asked from Home). */
 	chat = $state<ChatMode>("open");
-	/** The size the chat panel was dragged to, as asked for: what is drawn is fitted to the window (`chatWidth`). Empty: the defaults. */
+	chatAsked = $state(false);
 	chatSize = $state<ChatSize>({});
-	/** The docked chat column (a wide window) collapsed to its rail of chats, as the left sidebar collapses. */
 	chatCollapsed = $state(false);
-	/** A doc's chat column is hidden (⌘. or its button); "Chat N" in the doc's header brings it back. Kept for every doc. */
 	docChatHidden = $state(false);
-	/** On a narrow window the projects are a drawer from the top bar instead of a panel or its rail; never saved. */
+	/** The panel under the work, which pushes the chat and the work up. A phone shows it as a sheet, and only when asked. */
+	panel = $state<PanelKind | null>(null);
+	panelHeight = $state<number>(BOTTOM_PANEL.height);
+	/** It was opened on this page, not put back from the last visit. */
+	panelAsked = $state(false);
+	/** A narrow window's sidebar is a drawer; never saved. */
 	drawer = $state(false);
 
-	#saveFrame(): void {
+	#stopFollowing: (() => void) | null = null;
+
+	constructor() {
+		if (typeof window === "undefined") return;
+		dropOldKeys();
+		const frame = readFrame();
+		if (typeof frame.sidebarOpen === "boolean") this.sidebarOpen = frame.sidebarOpen;
+		this.sidebarWidth = number(frame.sidebarWidth, NAV_SIDEBAR.min, NAV_SIDEBAR.max);
+		this.docPanelWidth = number(frame.docPanelWidth, DOC_PANEL.min, DOC_PANEL.max);
+		const dock = number(frame.chatSize?.dockWidth, CHAT_DOCK.min, CHAT_DOCK.max);
+		this.chatSize = dock === null ? {} : { dockWidth: dock };
+		this.chatCollapsed = frame.chatCollapsed === true;
+		this.docChatHidden = frame.docChatHidden === true;
+		this.panelHeight = number(frame.panelHeight, BOTTOM_PANEL.min, 4000) ?? BOTTOM_PANEL.height;
+		if (!viewport.phone && (frame.panel === "terminal" || frame.panel === "git")) this.panel = frame.panel;
+		if (viewport.narrow) this.chat = "minimised";
+		this.#stopFollowing = viewport.onNarrowChange((narrow) => {
+			if (narrow) this.chat = "minimised";
+			else {
+				this.drawer = false;
+				this.chat = "open";
+			}
+		});
+	}
+
+	#save(): void {
 		try {
-			localStorage.setItem(BROWSER_KEY, JSON.stringify({ sidebarOpen: this.sidebarOpen, ...(this.sidebarWidth === null ? {} : { sidebarWidth: this.sidebarWidth }), ...(this.docPanelWidth === null ? {} : { docPanelWidth: this.docPanelWidth }), chat: this.chat, ...(Object.keys(this.chatSize).length ? { chatSize: this.chatSize } : {}), ...(this.chatCollapsed ? { chatCollapsed: true } : {}), ...(this.docChatHidden ? { docChatHidden: true } : {}) } satisfies BrowserFrame));
+			localStorage.setItem(KEY, JSON.stringify({ sidebarOpen: this.sidebarOpen, ...(this.sidebarWidth === null ? {} : { sidebarWidth: this.sidebarWidth }), ...(this.docPanelWidth === null ? {} : { docPanelWidth: this.docPanelWidth }), ...(this.chatSize.dockWidth ? { chatSize: this.chatSize } : {}), ...(this.chatCollapsed ? { chatCollapsed: true } : {}), ...(this.docChatHidden ? { docChatHidden: true } : {}), ...(this.panel ? { panel: this.panel } : {}), ...(this.panelHeight === BOTTOM_PANEL.height ? {} : { panelHeight: this.panelHeight }) } satisfies BrowserFrame));
 		} catch {
 			// Storage is blocked: the choice holds for this page only.
 		}
@@ -192,269 +152,117 @@ export class WorkspaceLayout {
 
 	setSidebar(open: boolean): void {
 		this.sidebarOpen = open;
-		this.#saveFrame();
+		this.#save();
 	}
 
 	toggleSidebar(): void {
 		this.setSidebar(!this.sidebarOpen);
 	}
 
-	/** The left sidebar is being dragged to a width (whole pixels, within its bounds); `endSidebarResize` keeps it. */
 	resizeSidebar(width: number): void {
-		this.sidebarWidth = clamp(width, NAV_SIDEBAR.min, NAV_SIDEBAR.max);
+		this.sidebarWidth = number(width, NAV_SIDEBAR.min, NAV_SIDEBAR.max);
 	}
 
 	endSidebarResize(): void {
-		this.#saveFrame();
+		this.#save();
 	}
 
-	/** Back to the default width. */
 	resetSidebarWidth(): void {
 		this.sidebarWidth = null;
-		this.#saveFrame();
+		this.#save();
 	}
 
-	/** The board's right panel is being dragged to a width (whole pixels, within its bounds); `endDocPanelResize` keeps it. */
 	resizeDocPanel(width: number): void {
-		this.docPanelWidth = clamp(width, DOC_PANEL.min, DOC_PANEL.max);
+		this.docPanelWidth = number(width, DOC_PANEL.min, DOC_PANEL.max);
 	}
 
 	endDocPanelResize(): void {
-		this.#saveFrame();
+		this.#save();
 	}
 
-	/** Back to the default width. */
 	resetDocPanelWidth(): void {
 		this.docPanelWidth = null;
-		this.#saveFrame();
+		this.#save();
 	}
 
 	setChat(mode: ChatMode): void {
 		this.chat = mode;
-		this.#saveFrame();
+		this.chatAsked = mode === "open";
 	}
 
 	toggleChat(): void {
 		this.setChat(this.chat === "minimised" ? "open" : "minimised");
 	}
 
-	/** The docked chat column collapsed to its rail, or open again. */
+	setRightOpen(open: boolean): void {
+		this.setChat(open ? "open" : "minimised");
+	}
+
 	setChatCollapsed(collapsed: boolean): void {
 		this.chatCollapsed = collapsed;
-		this.#saveFrame();
-	}
-
-	setDocChat(open: boolean): void {
-		this.docChatHidden = !open;
-		this.#saveFrame();
-	}
-
-	toggleDocChat(): void {
-		this.setDocChat(this.docChatHidden);
+		this.#save();
 	}
 
 	toggleChatCollapsed(): void {
 		this.setChatCollapsed(!this.chatCollapsed);
 	}
 
-	/** Expanded (wider, from under the toolbar row) and back to open. */
-	toggleChatExpanded(): void {
-		this.setChat(this.chat === "expanded" ? "open" : "expanded");
+	setDocChat(open: boolean): void {
+		this.docChatHidden = !open;
+		this.#save();
 	}
 
-	/** The chat panel is being dragged to a size (whole pixels, at least the minimum); `endChatResize` keeps it. */
-	resizeChat(part: keyof ChatSize, size: number): void {
-		const min = part === "height" ? CHAT_PANEL.min.height : part === "dockWidth" ? CHAT_DOCK.min : CHAT_PANEL.min.width;
-		this.chatSize = { ...this.chatSize, [part]: Math.max(min, Math.round(size)) };
+	toggleDocChat(): void {
+		this.setDocChat(this.docChatHidden);
+	}
+
+	resizeChat(width: number): void {
+		const dockWidth = number(width, CHAT_DOCK.min, CHAT_DOCK.max);
+		this.chatSize = dockWidth === null ? {} : { dockWidth };
 	}
 
 	endChatResize(): void {
-		this.#saveFrame();
+		this.#save();
 	}
 
-	/** Back to the default size, open and expanded. */
 	resetChatSize(): void {
 		this.chatSize = {};
-		this.#saveFrame();
-	}
-
-	constructor() {
-		if (typeof window === "undefined") return;
-		// The spec pane no longer sits beside the canvas, so its width is not kept any more.
-		try {
-			localStorage.removeItem("yard:spec-pane-width");
-		} catch {
-			// Storage is blocked: nothing to tidy.
-		}
-		const frame = readFrame();
-		if (typeof frame.sidebarOpen === "boolean") this.sidebarOpen = frame.sidebarOpen;
-		// Kept per place before: open if it was open anywhere.
-		else if (frame.projects) this.sidebarOpen = Object.values(frame.projects).some((open) => open === true);
-		if (typeof frame.sidebarWidth === "number" && Number.isFinite(frame.sidebarWidth)) this.sidebarWidth = clamp(frame.sidebarWidth, NAV_SIDEBAR.min, NAV_SIDEBAR.max);
-		if (typeof frame.docPanelWidth === "number" && Number.isFinite(frame.docPanelWidth)) this.docPanelWidth = clamp(frame.docPanelWidth, DOC_PANEL.min, DOC_PANEL.max);
-		if (frame.chat === "open" || frame.chat === "expanded" || frame.chat === "minimised") this.chat = frame.chat;
-		this.chatSize = readChatSize(frame.chatSize);
-		this.chatCollapsed = frame.chatCollapsed === true;
-		this.docChatHidden = frame.docChatHidden === true;
-		const width = viewport.width;
-		const stored = read();
-		if (stored) {
-			this.#apply(stored);
-		} else if (width < COMPACT_BELOW) {
-			// First visit on a small window: the canvas gets the room.
-			this.leftOpen = false;
-			this.rightWidth = 300;
-		}
-		// Overlaid sidebars would hide the canvas, so a small window always starts with them closed.
-		if (viewport.narrow) this.#narrowed(true);
-		// Rotating a phone or resizing the window re-applies the layout: overlays close when it becomes narrow, the saved layout comes back when it becomes wide.
-		this.#stopFollowing = viewport.onNarrowChange((narrow) => (narrow ? this.#narrowed(true) : this.#widened()));
-		// The account's copy arrives a moment later; it wins unless the layout was changed meanwhile.
-		preferences.onLoad((value) => {
-			if (!this.#touched && value.layout) this.#apply(value.layout);
-		});
-		void preferences.load();
-	}
-
-	#touched = false;
-	#stopFollowing: (() => void) | null = null;
-	/** Where the projects panel and the chat were before the window became narrow, to give them back when it widens. */
-	#wide: { sidebarOpen: boolean; chat: ChatMode } | null = null;
-
-	/** The window became (or starts) narrow: overlays would hide the page, so they close and the chat minimises. */
-	#narrowed(remember = false): void {
-		if (remember) this.#wide = { sidebarOpen: this.sidebarOpen, chat: this.chat };
-		this.leftOpen = false;
-		this.rightOpen = false;
-		this.leftPeek = false;
-		this.rightPeek = false;
-		this.sidebarOpen = false;
-		this.chat = "minimised";
-	}
-
-	/** The window became wide again: the saved layout comes back. */
-	#widened(): void {
-		this.drawer = false;
-		const frame = readFrame();
-		this.sidebarOpen = this.#wide?.sidebarOpen ?? frame.sidebarOpen === true;
-		this.chat = this.#wide?.chat ?? (frame.chat === "minimised" || frame.chat === "expanded" ? frame.chat : "open");
-		this.#wide = null;
-		const stored = read();
-		if (stored) this.#apply(stored);
-		else {
-			this.leftOpen = true;
-			this.rightOpen = true;
-		}
-	}
-
-	/** Stops following the window's size (the workspace closed). */
-	dispose(): void {
-		this.#stopFollowing?.();
-		this.#stopFollowing = null;
-	}
-
-	#apply(stored: Stored): void {
-		if (typeof stored.leftWidth === "number") this.leftWidth = clamp(stored.leftWidth, SIDEBAR_MIN, SIDEBAR_MAX);
-		if (typeof stored.rightWidth === "number") this.rightWidth = clamp(stored.rightWidth, SIDEBAR_MIN, SIDEBAR_MAX);
-		if (typeof stored.panelHeight === "number") this.panelHeight = clamp(stored.panelHeight, PANEL_MIN, 2000);
-		if (stored.panel === "terminal" || stored.panel === "git" || stored.panel === null) this.panel = stored.panel;
-		if (typeof stored.leftPinned === "boolean") this.leftPinned = stored.leftPinned;
-		if (typeof stored.rightPinned === "boolean") this.rightPinned = stored.rightPinned;
-		// Overlaid sidebars would hide the canvas, so a small window keeps them closed.
-		if (viewport.narrow) return;
-		if (typeof stored.leftOpen === "boolean") this.leftOpen = stored.leftOpen;
-		if (typeof stored.rightOpen === "boolean") this.rightOpen = stored.rightOpen;
-	}
-
-	#save(): void {
-		this.#touched = true;
-		// Open/closed is remembered from wide windows only: closing an overlay on a phone says nothing about the desktop.
-		const wide = !viewport.narrow;
-		preferences.update({
-			layout: {
-				...(wide ? { leftOpen: this.leftOpen, rightOpen: this.rightOpen } : {}),
-				leftPinned: this.leftPinned,
-				rightPinned: this.rightPinned,
-				leftWidth: this.leftWidth,
-				rightWidth: this.rightWidth,
-				panel: this.panel,
-				panelHeight: this.panelHeight,
-			},
-		});
-	}
-
-	/** Pins a sidebar next to the canvas, or lets it float over it. Pinning shows it docked; unpinning gives the canvas the room. */
-	togglePin(side: "left" | "right"): void {
-		if (side === "left") {
-			this.leftPinned = !this.leftPinned;
-			if (this.leftPinned) this.leftOpen = true;
-			this.leftPeek = false;
-		} else {
-			this.rightPinned = !this.rightPinned;
-			if (this.rightPinned) this.rightOpen = true;
-			this.rightPeek = false;
-		}
 		this.#save();
 	}
 
-	/** Whether the sidebar floats over the canvas instead of docking: unpinned, on a window wide enough to dock at all. */
-	floats(side: "left" | "right"): boolean {
-		const pinned = side === "left" ? this.leftPinned : this.rightPinned;
-		return !pinned && !viewport.narrow;
-	}
-
-	/** Shows or hides an unpinned sidebar over the canvas. */
-	peek(side: "left" | "right", on: boolean): void {
-		if (side === "left") this.leftPeek = on;
-		else this.rightPeek = on;
-	}
-
-	toggleLeft(): void {
-		if (this.floats("left")) return this.peek("left", !this.leftPeek);
-		this.leftOpen = !this.leftOpen;
-		// Two overlays do not fit on a small window.
-		if (this.leftOpen && viewport.narrow) this.rightOpen = false;
-		this.#save();
-	}
-
-	toggleRight(): void {
-		this.setRightOpen(this.floats("right") ? !this.rightPeek : !this.rightOpen);
-	}
-
-	/** Opens the chat panel, or minimises it to the bar's chat button (what "show the chat" means since the chat is docked). */
-	setRightOpen(open: boolean): void {
-		this.setChat(open ? "open" : "minimised");
-	}
-
-	startResize(part: "left" | "right" | "panel"): void {
-		this.#origin = part === "left" ? this.leftWidth : part === "right" ? this.rightWidth : this.panelHeight;
-	}
-
-	/** `delta` is the distance dragged since `startResize`: right/down is positive. */
-	resize(part: "left" | "right" | "panel", delta: number): void {
-		// Whole pixels: the account copy takes integers, and a pointer on a high-density screen moves by fractions.
-		delta = Math.round(delta);
-		if (part === "left") this.leftWidth = clamp(this.#origin + delta, SIDEBAR_MIN, SIDEBAR_MAX);
-		else if (part === "right") this.rightWidth = clamp(this.#origin - delta, SIDEBAR_MIN, SIDEBAR_MAX);
-		else this.panelHeight = clamp(this.#origin - delta, PANEL_MIN, Math.max(PANEL_MIN, viewport.height - 220));
-	}
-
-	endResize(): void {
-		this.#save();
-	}
-
-	openPanel(panel: PanelKind): void {
-		this.panel = panel;
-		this.#save();
-	}
-
-	togglePanel(panel: PanelKind): void {
-		this.panel = this.panel === panel ? null : panel;
+	openPanel(kind: PanelKind): void {
+		this.panel = kind;
+		this.panelAsked = true;
 		this.#save();
 	}
 
 	closePanel(): void {
 		this.panel = null;
 		this.#save();
+	}
+
+	togglePanel(kind: PanelKind): void {
+		if (this.panel === kind) this.closePanel();
+		else this.openPanel(kind);
+	}
+
+	resizePanel(height: number): void {
+		const most = Math.max(BOTTOM_PANEL.min, (typeof window === "undefined" ? 1000 : window.innerHeight) - WORK_KEPT);
+		this.panelHeight = Math.round(Math.min(most, Math.max(BOTTOM_PANEL.min, height)));
+	}
+
+	endPanelResize(): void {
+		this.#save();
+	}
+
+	resetPanelHeight(): void {
+		this.panelHeight = BOTTOM_PANEL.height;
+		this.#save();
+	}
+
+	/** Stops following the window's size (the workspace closed). */
+	dispose(): void {
+		this.#stopFollowing?.();
+		this.#stopFollowing = null;
 	}
 }

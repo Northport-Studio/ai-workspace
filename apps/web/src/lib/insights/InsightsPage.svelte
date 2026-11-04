@@ -1,11 +1,13 @@
 <script lang="ts">
+	import { DragHandle, resourceDrag } from "@yard/shared/ui";
+	import StatFormHost from "#lib/canvas/StatFormHost.svelte";
 	/*
 	 * Insights, the whole page as one column: the header with "Field access" and "Add source", the workspace's stats as
 	 * cards (each with its source line and its "more" menu), and the sources under them. It lays itself out by its own
 	 * width (390px to about 1000px), not the window's, so it can stand left of a chat column.
 	 */
 	import { untrack } from "svelte";
-	import { Banner, Button, contextMenuAt, EmptyState, Icon, IconButton, Modal, StatBlock, StatForm, StatMenu, PageHeader } from "@yard/shared/ui";
+	import { Banner, Button, contextMenuAt, EmptyState, Icon, IconButton, StatBlock, StatForm, StatMenu, PageHeader } from "@yard/shared/ui";
 	import DatabasesSection from "#lib/monitors/DatabasesSection.svelte";
 	import MonitorDialogs from "#lib/monitors/MonitorDialogs.svelte";
 	import { monitorsOf } from "#lib/monitors/store.svelte.ts";
@@ -92,7 +94,8 @@
 					{#each page.stats as card (card.id)}
 						{@const view = page.view(card)}
 						<!-- svelte-ignore a11y_no_static_element_interactions -- a right-click opens the menu its More button opens -->
-						<div class={["min-w-0 max-w-full", WIDTH[cardWidth(card)]]} data-insight-stat={card.id} data-insight-stat-title={view.title} oncontextmenu={(event) => menuAt(event, card.id)}>
+						<div class={["group relative min-w-0 max-w-full cursor-grab", WIDTH[cardWidth(card)]]} {...resourceDrag({ kind: "stat", id: card.id, label: view.title })} data-insight-stat={card.id} data-insight-stat-title={view.title} oncontextmenu={(event) => menuAt(event, card.id)}>
+							<DragHandle />
 							<StatBlock
 								tagged
 								title={view.title}
@@ -157,24 +160,23 @@
 
 {#if page.form && !sources.dialog}
 	{@const form = page.form}
-	<Modal width={420} label="Add a stat" sheet onclose={() => !form.busy && (page.form = null)} data-add-stat-dialog="">
-		<div class="p-5" data-add-stat>
-			<StatForm
-				sources={page.sources.map((source) => ({ id: source.id, name: source.name }))}
-				loading={!page.sourcesLoaded}
-				sourceId={form.sourceId}
-				question={form.question}
-				showAs={form.showAs}
-				busy={form.busy}
-				error={form.error}
-				onsource={(sourceId) => page.setForm({ sourceId })}
-				onquestion={(question) => page.setForm({ question })}
-				onshowas={(showAs) => page.setForm({ showAs })}
-				onconnect={addSource}
-				onsubmit={() => void page.submit()}
-			/>
-		</div>
-	</Modal>
+	<StatFormHost anchor={null} label="Add a stat" onclose={() => !form.busy && (page.form = null)}>
+		<StatForm
+			heading={null}
+			sources={page.sources.map((source) => ({ id: source.id, name: source.name }))}
+			loading={!page.sourcesLoaded}
+			sourceId={form.sourceId}
+			question={form.question}
+			showAs={form.showAs}
+			busy={form.busy}
+			error={form.error}
+			onsource={(sourceId) => page.setForm({ sourceId })}
+			onquestion={(question) => page.setForm({ question })}
+			onshowas={(showAs) => page.setForm({ showAs })}
+			onconnect={addSource}
+			onsubmit={() => void page.submit()}
+		/>
+	</StatFormHost>
 {/if}
 
 <MonitorDialogs view={sources} oncreated={() => {}} />

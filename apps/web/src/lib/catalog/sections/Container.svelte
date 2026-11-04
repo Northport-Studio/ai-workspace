@@ -1,50 +1,35 @@
 <script lang="ts">
+	import type { PlanPhase, PlanStep } from "#lib/docs/demos/PlanSteps.svelte";
+	type PaperFileNode = { path: string; name: string; depth: number; dir: boolean; open?: boolean; badge?: "A" | "M" | "D" | "C" };
 	import {
 		Composer,
 		Button,
-		CodeView,
 		CommitBox,
-		CommitList,
-		ContainerToolbar,
+		CommitPicker,
 		CriteriaProgress,
-		DangerRow,
-		DiffFileCard,
 		DiffLines,
 		FilePathBar,
-		GitCard,
 		ImageViewer,
-		PaperFileTree,
 		PaperPane,
 		PlanBar,
-		PlanCard,
-		SelectionChips,
 		ShareAccessRow,
-		ConflictCard,
-		OpenCriteriaCard,
 		CriterionNote,
 		GitActionBar,
 		GitOperationDialog,
 		ListSection,
-		PageCard,
-		ProjectRow,
 		ProjectSpecSummary,
 		Status,
-		SpecActionBar,
 		SpecSkeleton,
 		TerminalFrame,
-		ToggleRow,
 		WorktreeChecklist,
 		ProjectBranchChoice,
 		type ProjectBranchKind,
-		ViewTabs,
+		Tabs,
 		ZoomButtons,
-		type CommitListItem,
+		type CommitPickerItem,
 		type DiffLine,
 		type ComposerAttachment,
-		type PaperFileNode,
-		type PlanPhase,
-		type PlanStep,
-		type SpecDoneAction,
+		type NextStepAction,
 		type WorktreeMode,
 		type ViewTab,
 		type WorktreeRepo,
@@ -85,9 +70,9 @@
 		{ id: "l2", text: "Selection state + shift-range", state: "pending", kind: "edit" },
 	];
 	// The done bar: the sentence and the buttons the app derives from a project's worktrees (`doneBar`).
-	const CLOSE: SpecDoneAction = { id: "close", label: "Close project" };
-	const TAKE: SpecDoneAction = { id: "take-files", label: "Take files into the workspace…" };
-	const DONE_BARS: Record<string, { head: string; text: string; actions: SpecDoneAction[] }> = {
+	const CLOSE: NextStepAction = { id: "close", label: "Close project" };
+	const TAKE: NextStepAction = { id: "take-files", label: "Take files into the workspace…" };
+	const DONE_BARS: Record<string, { head: string; text: string; actions: NextStepAction[] }> = {
 		"no-repo": { head: "Done", text: "No repository is attached, so there is nothing to push. What was made is in this project's files.", actions: [TAKE, { ...CLOSE, primary: true }] },
 		push: {
 			head: "Done",
@@ -132,7 +117,7 @@
 		"criteria-open": {
 			head: "Criteria open",
 			text: "atlas #823 can be merged, but 1 criterion is still open in the spec. Continue working on it, or accept the project as it is, before merging.",
-			actions: [{ id: "push", label: "Push branch", reason: "Push branch: everything committed is already on GitHub." }, { id: "merge-close", label: "Merge PRs and finish", reason: "Merge PRs: 1 criterion is still open: continue working or accept it first." }, CLOSE],
+			actions: [{ id: "criteria", label: "Review criteria", primary: true }, { id: "push", label: "Push branch", reason: "Push branch: everything committed is already on GitHub." }, { id: "merge-close", label: "Merge PRs and finish", reason: "Merge PRs: 1 criterion is still open: continue working or accept it first." }, CLOSE],
 		},
 		merged: { head: "Merged", text: "The branches are merged. Close the project to archive it; it can be reopened later.", actions: [{ id: "view-prs", label: "View merged PRs" }, { ...CLOSE, primary: true }] },
 	};
@@ -203,7 +188,7 @@
 		{ sha: "a41f9c2d", short: "a41f9c", message: "Selection state + shift-range" },
 		{ sha: "7be03d15", short: "7be03d", message: "Bulk bar with Undo" },
 	];
-	const commits: CommitListItem[] = [
+	const commits: CommitPickerItem[] = [
 		{ sha: "7be03d15", short: "7be03d", message: "Bulk bar with Undo", author: "Claude Opus", when: "4m ago" },
 		{ sha: "a41f9c2d", short: "a41f9c", message: "Selection state + shift-range, including the keyboard path for range select", author: "Claude Opus", when: "12m ago" },
 		{ sha: "19cc0e7a", short: "19cc0e", message: "Scaffold useAssetSelection", author: "Alex Kim", when: "2h ago" },
@@ -257,7 +242,7 @@
 </script>
 
 {#snippet tabSwitch()}
-	<ViewTabs tabs={TABS} value={tab} label="Project views" onselect={(id) => (tab = id)} />
+	<Tabs variant="underline" items={TABS.map((t) => ({ value: t.id, label: t.label, icon: t.icon, count: t.count }))} value={tab} label="Project views" onchange={(id) => (tab = id)} />
 {/snippet}
 
 {#snippet specDoc()}

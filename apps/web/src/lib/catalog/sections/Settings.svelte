@@ -4,7 +4,6 @@
 		Button,
 		DialogFooter,
 		OverSeatsStrip,
-		PlanPicker,
 		PlanTable,
 		SizingTable,
 		ApiKeySecret,
@@ -19,13 +18,11 @@
 		SettingsDialogShell,
 		SettingsHeading,
 		SettingsLayout,
-		SettingsListRow,
 		SettingsPanel,
 		SettingsSection,
 		Sparkline,
 		StackedBar,
 		StatTile,
-		TabRail,
 		UsageRow,
 		type ContainerUsageRow,
 		type ProcessRow,
@@ -114,7 +111,7 @@
 	// Billing: what the pricing page, Settings → Billing and the read-only strip are made of.
 	import { SIZES } from "@yard/shared";
 	import { demoPlanCatalog } from "../billing-demo.ts";
-	import { planRows } from "#lib/state/public-plans.svelte.ts";
+	import { planRows } from "#lib/format/public-plans.ts";
 	const PLAN_ROWS = planRows({ plans: demoPlanCatalog, updatedAt: "2026-10-01T09:00:00.000Z" });
 	const PLAN_CHOICES = [
 		{ id: "free", name: "Free", description: "Join any organization and read; edit what you own or create.", price: "$0", per: "", current: true },

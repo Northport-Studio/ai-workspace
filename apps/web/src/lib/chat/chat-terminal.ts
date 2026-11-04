@@ -1,7 +1,6 @@
+import { capabilitiesOf } from "@yard/shared/contract";
 import type { ChatController } from "./chat.svelte.ts";
 
-/** Agents whose CLI runs in a terminal: Claude Code and Codex (and the scripted agent the tests use). */
-const TERMINAL_AGENTS: ReadonlySet<string> = new Set(["claude", "codex", "fake"]);
 
 /**
  * "Open in terminal" is offered on this chat: the person's own (not a block's or an investigation's, which are
@@ -10,7 +9,7 @@ const TERMINAL_AGENTS: ReadonlySet<string> = new Set(["claude", "codex", "fake"]
 export function offersTerminal(chat: ChatController | null | undefined, provider: string | null | undefined): boolean {
 	if (!chat?.id || !chat.loaded || !chat.mine) return false;
 	if (chat.inTerminal) return true;
-	return chat.scope !== "prototype" && chat.scope !== "investigation" && TERMINAL_AGENTS.has(provider ?? "");
+	return chat.scope !== "prototype" && chat.scope !== "investigation" && capabilitiesOf(provider).terminal;
 }
 
 /**

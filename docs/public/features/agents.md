@@ -1,7 +1,7 @@
 ---
 title: Agents
 slug: features/agents
-description: Connect Claude Code, Codex or Cursor with your own account, pick a model, and know what an agent sees and where it runs.
+description: Connect Claude Code, Codex, Cursor or Grok with your own account, set up the workspace's agents and rules, and know what an agent sees and where it runs.
 section: How-to
 group: Run a project
 order: 7
@@ -14,11 +14,16 @@ covers:
   - packages/shared/ui/app/AgentAddPanel.svelte
   - packages/shared/ui/app/AgentLoginPanel.svelte
   - packages/shared/ui/app/AgentAccountRow.svelte
-  - packages/shared/ui/app/ModelPicker.svelte
+  - packages/shared/ui/resource/Picker.svelte
+  - apps/web/src/lib/chat/AgentPickerPopover.svelte
+  - apps/api/src/lib/crew.ts
+  - apps/api/src/lib/chat/delegation.ts
   - packages/shared/src/contract/agent.ts
   - apps/api/src/lib/chat/prompt.ts
   - docker/box/yard-oom.sh
   - apps/runner/src/box/oom.ts
+  - apps/runner/src/box/kills.ts
+  - apps/runner/src/box/exits.ts
   - apps/runner/src/box/headroom.ts
   - apps/runner/src/container/deps-cache.ts
   - apps/web/src/lib/settings/ResourcesTab.svelte
@@ -27,9 +32,14 @@ covers:
   - packages/shared/ui/app/BackgroundWorkList.svelte
 ---
 
-Yard works with three coding agents: **Claude Code**, **Codex** and
-**Cursor**. They do the writing in [chats](chat.md) and the building in
+Yard works with **Claude Code**, **Codex** and **Cursor**, and with **Grok**
+as Experimental, through the generic ACP bridge and an API key only. They do the writing in [chats](chat.md) and the building in
 [projects](projects-and-specs.md).
+
+On a Windows runner in [direct mode](../install/runner.md#windows-direct)
+agents run on the PC itself, in Git Bash: the programs they start open their
+windows on your screen, and they look at them with `yard-shot screen
+--window "<title>"`.
 
 ## Your own account
 
@@ -63,8 +73,10 @@ An API key, like a sign-in, is sealed to your organization's vault: only its run
 The runner opens it only for the turn. It is never shown again. A key account is
 marked "API key" and has **Replace key** instead of **Sign in again**.
 
-You can connect more than one account of the same agent; **Use this**
-picks the one that runs your work. Its status reads "Not signed in",
+You can connect more than one account of the same agent, and bind them to a
+workspace in order under the workspace's **Agents** settings, each limited to
+the rules it may serve. Outside a workspace's order, **Use this** picks the one
+that runs your work. Its status reads "Not signed in",
 "Sign-in expired" or, for a key, "Key rejected" when it needs your
 attention. **Remove** forgets it.
 
@@ -80,6 +92,40 @@ page. Once it is signed in again, there or from settings in another tab,
 the notice reads "Signed in again" with **Try again** (see
 [chat](chat.md#replies)).
 
+## Workspace agents and rules {#crew}
+
+Agents and rules belong to the workspace; accounts stay personal. The
+**Agents** tab of the workspace settings lists each agent with its model,
+effort and instructions, and the accounts you bound to it. A new workspace
+starts with one agent per provider and a default rule. Everyone in the
+workspace can read them, so instructions must not hold secrets.
+
+A **rule** says who does a kind of work: an ordered list of agents, one is
+fine, and instructions of its own. **In order** takes the first agent on the
+list that can work: one that is off, signed out or out of usage across your
+accounts is walked past, and the next takes over. At the end of the list the
+workspace's setting decides whether it asks you or waits. **Agent picks** lets
+the lead agent choose, only from the list. An agent's and a rule's instructions
+reach every turn, also in a terminal. A project can change a rule for itself in
+its **Crew** tab, which then reads **Changed for this project**, with **Reset
+to the workspace**. Each rule's `⋯` menu there has **Rename**, **Edit rule**
+(its name, what it is for, its agents in order, for **This project** or **The
+workspace**), **Duplicate** (a copy in the workspace) and **Delete rule…**,
+which asks whether to delete it **Only in this project** (Reset brings it
+back) or **In the whole workspace**. Work a deleted rule would get goes to the
+default rule, which cannot be deleted. Changing the workspace's own rules
+needs a workspace owner.
+
+Your account is never used for someone else's turn, and theirs never for yours.
+
+An agent can hand part of the work to a rule with
+[`yard crew run`](../reference/cli.md#inside-a-yard-box). The child gets only
+the task it was given, and when it finishes it wakes its parent without ending
+the parent's turn. By default at most 5 children run at once per turn, one
+level deep; both are settings on the **Agents** tab. When the next turn runs on
+another agent or account, it is told what it has not seen, and the chat shows
+that as a line.
+
 ## Models and effort
 
 Pick the agent and model from the model button in any composer: the
@@ -93,7 +139,7 @@ dialog's:
 | Cursor | **Auto** | none |
 
 When a person has not picked one, the workspace's default applies
-(in the workspace settings under **General**, **Agents**), then the
+(in the workspace settings under **Agents**), then the
 organization's (under **Settings**, **Models**, set by admins). When none of
 those names a model, the agent's default model (in bold) is used. The
 model button always names the model a message runs with.
@@ -113,7 +159,7 @@ to the container for one turn and removed when the turn ends.
 
 There are two kinds of agent:
 
-- The **workspace agent** answers the workspace chat. It works in the
+- The **workspace agent** answers the chats beside docs and sheets. It works in the
   workspace's own container, in the workspace's files: it can write notes
   that appear on a canvas, look at uploads, and read the repositories,
   which are read-only reference copies there. It does not change code;
@@ -135,8 +181,7 @@ saves them to `.yard/screenshots/`, and the project's page shows them under
 
 Both kinds put things on a canvas in a tidy way: a repository file goes
 on as a linked, read-only code block rather than a copy, a note opens sized
-for what it holds (wide when it has pictures or tables), and an agent can
-gather what belongs together into a titled group, one per topic.
+for what it holds (wide when it has pictures or tables).
 
 ## How big an agent's container is
 
@@ -192,6 +237,36 @@ latest. It is raised only when the runner has the extra memory free, plus
 1 GB, and is not under heavy load; otherwise the command runs at the normal
 limit and says why. The command always runs, and `yard run` ends with its
 exit code.
+
+## When a command is killed for another reason
+
+Exit code 137 means a process was ended with SIGKILL, and memory is only one
+of the reasons. Whatever ended a command, its own output says which, so the
+agent does not guess:
+
+- **The container's task limit.** A container may run 8,192 processes and
+  threads at once. Past that nothing new can start, and test runners or
+  Chromium's tabs crash:
+  ``yard: `bun run check` failed: the box reached its limit of 8192 processes and threads, so some could not start. Run fewer test files at once.``
+- **Yard stopped it**, and why: an earlier session left it running when a
+  new turn started, someone stopped it from the chat, the agent's turn was
+  stopped, or the container was stopped (idle, paused under load, replaced
+  for new settings):
+  ``yard: `bun test ./e2e` was stopped by Yard: an earlier session left it running, and a new turn started in this box.``
+- **A signal from inside the container**, when none of the above explains an
+  exit 137: a tool's own time-out or a `kill -9`. It was not memory and not
+  Yard.
+
+When a container itself ends without Yard stopping it (the machine ran out
+of memory, Docker restarted), the chat of the turn running there says
+**The box stopped unexpectedly**, with what Docker reports.
+
+Checks started with `yard run` are not tied to the shell that started them:
+when the agent's shell is ended (at the end of its turn, or by its own
+time-out), the check goes on, Yard shows how it ends, and a new turn does
+not stop it. Ctrl-C, a stop from the chat or `--timeout` ends it. A run
+killed with SIGKILL reads **Out of memory** only when the container's memory
+was the cause; otherwise it reads **Killed**, with the cause.
 
 The **Resources** tab of the workspace settings shows each container's peak
 memory and how many
@@ -256,7 +331,10 @@ project's agent writes to that project's agent itself with
 note on its canvas with `yard project note`. A message starts the other
 agent on it (after its current turn when it is busy) and the other agent can
 answer the same way; an answer from a turn a message started never wakes
-the sender back, so two agents cannot keep each other running. A project
+the sender back, so two agents cannot keep each other running. Inside one chat,
+a message to another agent shows as a card with its attachments, its reply does
+wake the sender, and the exchange stops at the workspace's turn limit (4 by
+default), or does not start when **Agents can message each other** is off. A project
 that is not started yet only gets the message, and is not started by it:
 the message also lands on its canvas as a note, so its agent has it in full
 when someone starts the project.
@@ -269,7 +347,7 @@ with another person's account, another agent, or on another runner.
 In the workspace, the agent works only with the repositories that are
 part of your request:
 
-- the repository blocks you selected, or that sit in a selected group;
+- the repository blocks you selected;
 - the repositories of code excerpts in the context;
 - a repository your message names;
 - for an investigation, the repository blocks on its tab, and for **Draft
@@ -332,8 +410,10 @@ each one under the agent's last reply, with a **Stop** button for each.
   chat line says why when Yard knows: **the runner stopped answering for
   35 s**, **the runner restarted** (**after it was killed for memory** when
   it was), or **the box ran out of memory**; otherwise **the runner lost its
-  connection**. The agent that carries on is told which of its commands
-  were stopped; checks started with `yard run` keep running.
+  connection**, or **the box stopped unexpectedly** when its container ended
+  without Yard stopping it. The agent that carries on is told which of its
+  commands were stopped; checks started with `yard run` keep running, and a
+  new session never stops them either.
 - Claude Code keeps its own background shells (`run_in_background`) open in
   the same turn; the project shows the same background state, and the agent
   continues in its own session when they finish (for up to 6 hours, after

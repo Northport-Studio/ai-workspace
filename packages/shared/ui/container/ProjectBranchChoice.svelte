@@ -1,21 +1,22 @@
 <script lang="ts" module>
 	/**
 	 * Which branch a new project works on in one repository: a new branch from the branch the workspace reads (`new`),
-	 * a new branch from another one (`from`), or an existing branch as it is (`existing`), whose commits are there and
-	 * which the project pushes to.
+	 * a new branch from another one (`from`), an existing branch as it is (`existing`), whose commits are there and
+	 * which the project pushes to, or none: a read-only checkout (`readonly`) of the workspace's branch or the one picked.
 	 */
-	export type ProjectBranchKind = "new" | "from" | "existing";
+	export type ProjectBranchKind = "new" | "from" | "existing" | "readonly";
 </script>
 
 <script lang="ts">
-	import BranchPicker from "../canvas/BranchPicker.svelte";
+	import Picker from "../resource/Picker.svelte";
+	import { branchRows } from "../resource/picker-rows.ts";
 	import { cx } from "../cx.ts";
 
 	interface Props {
 		/** The branch the workspace reads the repository at: where a new branch starts by default. */
 		defaultBranch: string;
 		kind: ProjectBranchKind;
-		/** The branch picked for `from` or `existing`; empty until one is. */
+		/** The branch picked for `from`, `existing` or `readonly`; empty until one is (for `readonly`: the workspace's). */
 		branch: string;
 		/** The remote's branches that match the search, newest first. */
 		branches: string[];
@@ -24,8 +25,9 @@
 		/** Small tags after a branch's name: `default`, `PR #176`, `in a project`. */
 		tags?: Record<string, string[]>;
 		/**
-		 * The kinds offered; all three when left out (the create-project dialog). The board's composer offers `new` and
-		 * `existing` only, as two cards in its own words, and says where the pull request goes under them itself.
+		 * The kinds offered, as cards in their own words; all four as a plain list when left out. The composer and the
+		 * create-project dialog offer them as cards (a goal only `new` and `existing`; Ask only `readonly`), and say where
+		 * the pull request goes under them themselves. With `readonly` alone there are no cards: only the branches.
 		 */
 		kinds?: ProjectBranchKind[];
 		loading?: boolean;
@@ -44,21 +46,29 @@
 		kinds
 			? [
 					{ value: "new" as const, label: `A new branch from ${defaultBranch}`, description: "The usual: a branch of its own." },
+					{ value: "from" as const, label: "A new branch from another one", description: "The project's own branch, starting from the branch you pick." },
 					{ value: "existing" as const, label: "An existing branch, as it is", description: "Pushes update that branch." },
+					{ value: "readonly" as const, label: "Read-only reference", description: "Checked out for reading only: no branch, no pull request." },
 				].filter((option) => kinds.includes(option.value))
 			: [
 					{ value: "new", label: `New branch from ${defaultBranch}`, description: "The project's own branch, starting where the workspace is." },
 					{ value: "from", label: "New branch from…", description: "The project's own branch, starting from another branch." },
 					{ value: "existing", label: "Work on existing branch…", description: "Its commits are in the worktree, and the project pushes to it." },
+					{ value: "readonly", label: "Read-only reference", description: "Checked out for reading only: no branch, no pull request." },
 				],
 	);
-	// The branch the workspace reads is worked on through a new branch: it cannot be checked out twice.
-	const listed = $derived(kind === "existing" ? branches.filter((name) => name !== defaultBranch) : branches);
+	// The branch the workspace reads is worked on through a new branch: it cannot be checked out twice, and starting
+	// "from" it is just `new`.
+	const listed = $derived(kind === "new" || kind === "readonly" ? branches : branches.filter((name) => name !== defaultBranch));
+	/** Reading is the only choice (Ask): no cards, just the branch to read. */
+	const readingOnly = $derived(!!kinds && kinds.length === 1 && kinds[0] === "readonly");
+	/** The branch marked as picked: a read-only checkout reads the workspace's until another is picked. */
+	const picked = $derived(kind === "readonly" ? branch || defaultBranch : branch);
 </script>
 
 <!-- The choices as radios (cards in the composer), and for the two that need one, the remote's branches to pick from. -->
 <div class="flex flex-col" data-project-branch-choice={kind}>
-	<div class={cx("flex flex-col p-1", kinds ? "gap-1.5 p-2" : "gap-0.5")} role="radiogroup" aria-label="Branch">
+	{#if !readingOnly}<div class={cx("flex flex-col p-1", kinds ? "gap-1.5 p-2" : "gap-0.5")} role="radiogroup" aria-label="Branch">
 		{#each OPTIONS as option (option.value)}
 			{@const on = kind === option.value}
 			<label
@@ -75,23 +85,29 @@
 				</span>
 			</label>
 		{/each}
-	</div>
+	</div>{/if}
 	{#if kind !== "new"}
-		<div class="border-t border-line">
-			<BranchPicker
-				branches={listed}
-				current={branch}
-				{details}
-				{tags}
+		<div class={readingOnly ? "" : "border-t border-line"}>
+			<Picker
+				inline
+				search
+				label="Branches"
+				items={branchRows(listed, { details, tags, icon: !kinds })}
+				value={picked}
 				{loading}
+				loadingText="Reading the branches…"
 				{error}
-				searchable
-				{query}
-				{onquery}
-				{onpick}
-				marker={kinds ? "check" : "branch"}
-				currentLabel="Picked"
+				query={query}
+				onquery={(value) => onquery?.(value)}
+				placeholder="Search branches…"
+				searchMono
+				count
+				empty={query.trim() ? `No branch matches “${query.trim()}”.` : "This repository has no branches yet."}
+				marker={kinds ? "start" : "end"}
+				chosenLabel={kinds ? undefined : "Picked"}
 				hint={kinds ? null : kind === "existing" ? "Pushes from the project update this branch. Its pull request goes to " + defaultBranch + "." : null}
+				onchange={(value) => onpick(value)}
+				data={{ "data-branch-picker": "" }}
 			/>
 		</div>
 	{/if}

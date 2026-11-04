@@ -78,8 +78,8 @@ const QUEUE_MOCKS: Mocks = [
 const QUEUE_PAUSED_MOCKS: Mocks = [QUEUE_MOCKS[0]!, { ...QUEUE_MOCKS[1]!, body: { containers: DEMO_QUEUE_PAUSED } }];
 /** The workspace's databases, for the stat form: one connected, read-only. */
 const STAT_MOCKS: Mocks = [{ path: "^/v1/workspaces/[^/]+/insights/sources$", method: "GET", body: { sources: [{ id: "isrc_atlasproduction0000000000", workspaceId: "ws", name: "atlas-production", display: "db.northport.dev:5432/atlas", sslMode: "require", allowSelfSigned: false, tables: [], introspectedAt: null, stats: 2, createdAt: "2026-10-01T09:00:00.000Z" }] } }];
-/** A new browser starts with the sidebar as its rail: the shots of its rows on a desktop open it first (kept by the browser, so the page loads again). */
-const SIDEBAR_OPEN: Steps[number] = { store: ["yard:workspace-frame", JSON.stringify({ chat: "open", sidebarOpen: true })] };
+/** The sidebar open: the shots of its rows on a desktop set it first (kept by the browser, so the page loads again). */
+const SIDEBAR_OPEN: Steps[number] = { store: ["yard:frame", JSON.stringify({ sidebarOpen: true })] };
 /** Two Done projects and one still being worked on, picked with Ctrl-click. */
 const QUEUE_PICK: Steps = [
 	{ waitFor: "[data-view='projects'] [data-container-row='export-to-csv']" },
@@ -104,7 +104,7 @@ const ASK_ON_BOARD = (kind: "work" | "spec" | "prototype" | "investigate", text:
 	{ fill: ["[data-board-request] [data-composer-text]", text] },
 	{ click: "[data-board-request] [data-composer-submit]" },
 ];
-/** The Projects page, from anywhere in the workspace: its row (or icon on the rail) in the sidebar; a narrow window and a phone open the sidebar from ☰ first. */
+/** The Projects page, from anywhere in the workspace: its row in the sidebar; a narrow window and a phone open the sidebar from ☰ first. */
 const TO_PROJECTS: Steps = [{ clickIfVisible: "[data-sidebar-open]" }, { click: "[data-sidebar='left'] [data-sidebar-nav='projects']:visible" }, { waitFor: "[data-view='projects'] [data-projects-list]" }];
 
 /**
@@ -157,10 +157,12 @@ const OPEN_PROTOTYPE: Step[] = [
 const DOC_READY = "[data-doc-page] [data-doc-body] .paper-doc";
 /** The sidebar open, then the first doc from the workspace's Docs page. */
 const BOARD_OPEN: Step[] = [
-	{ store: ["yard:workspace-frame", JSON.stringify({ chat: "open", sidebarOpen: true })] },
-	// The Docs page lists the docs as cards: the first one opens.
-	{ waitFor: "[data-section-overview='docs'] [data-overview-card], [data-doc-page]" },
-	{ unless: [DOC_READY, [{ click: "[data-section-overview='docs'] [data-overview-card] a >> nth=0" }]] },
+	{ store: ["yard:frame", JSON.stringify({ sidebarOpen: true })] },
+	// Home first: the first doc opens from Resources, in the sidebar or the phone's drawer.
+	{ waitFor: "[data-view='home']" },
+	{ clickIfVisible: "[data-sidebar-open]" },
+	{ click: "[data-sidebar='left'] [data-place-list-chip='docs']" },
+	{ click: "[data-sidebar='left'] [data-nav-kind-section='docs'] [data-nav-doc] a >> nth=0" },
 	{ waitFor: DOC_READY },
 ];
 
@@ -169,19 +171,7 @@ const REVIEW_DONE: Step[] = [{ waitFor: "[data-spec-actions] button, [data-view=
 
 export const CAPTURE_TARGETS: CaptureTarget[] = [
 	// ── Marketing screenshots (`--marketing`) ──────────────────────
-	// The workspace as it opens: Home with the box to say what you want to work on, the side nav with its sections, and the workspace agent's chat at the right.
-	{
-		id: "marketing-board",
-		marketing: "board",
-		path: "/:org/w/:workspace",
-		waitFor: "[data-view='home'] h1",
-		needsStack: true,
-		as: "alex",
-		home: true,
-		only: "desktop",
-		steps: [{ store: ["yard:workspace-frame", JSON.stringify({ chat: "open", sidebarOpen: true })] }, { waitFor: "[data-view='home'] h1" }],
-	},
-	{ id: "marketing-spec", marketing: "spec", path: "/:org/w/:workspace/c/:container?tab=spec", waitFor: "[data-spec-pane] [data-spec-editor] .paper-doc h1", needsStack: true, as: "alex", only: "desktop" },
+	{ id: "marketing-spec", marketing: "spec", path: "/:org/w/:workspace/c/:container?tab=plan", waitFor: "[data-spec-pane] [data-spec-editor] .paper-doc h1, [data-plan-tab]", needsStack: true, as: "alex", only: "desktop" },
 	// Start work, and let the scripted agent finish: its commits fill the Git view, and its report is on the project page.
 	{
 		id: "marketing-report",
@@ -197,13 +187,27 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "project-review-brief", path: "/:org/w/:workspace/c/:container?tab=changes&review=brief", waitFor: "[data-review-section='brief']", needsStack: true, as: "alex", steps: [...REVIEW_DONE, { waitFor: "[data-review-headline]", long: true }, { hover: "[data-review-card='read-first']" }] },
 	{ id: "project-review-structure", path: "/:org/w/:workspace/c/:container?tab=changes&review=structure", waitFor: "[data-review-section='structure']", needsStack: true, as: "alex", steps: [...REVIEW_DONE, { waitFor: "[data-review-ledger]", long: true }, { click: "[data-ledger-row] button[aria-pressed] >> nth=0" }, { waitFor: "[data-change-detail]" }, { hover: "[data-review-stats]" }] },
 	{ id: "project-review-diff", path: "/:org/w/:workspace/c/:container?tab=changes&review=diff", waitFor: "[data-review-section='diff']", needsStack: true, as: "alex", steps: [...REVIEW_DONE, { waitFor: "[data-plain-diff]", long: true }, { hover: "[data-plain-range]" }] },
-	{ id: "marketing-git", marketing: "git", path: "/:org/w/:workspace/c/:container?tab=changes", waitFor: "[data-git-view] [data-worktree] [role='listbox'] [role='option'] >> nth=1", needsStack: true, as: "alex", only: "desktop" },
+	{ id: "marketing-git", marketing: "git", path: "/:org/w/:workspace/c/:container?tab=changes", waitFor: "[data-worktree] [role='listbox'] [role='option'] >> nth=1", needsStack: true, as: "alex", only: "desktop" },
+	// The workspace as it opens: Home with the box to say what needs doing, the sidebar, and where to pick up.
+	{
+		id: "marketing-board",
+		marketing: "board",
+		path: "/:org/w/:workspace",
+		waitFor: "[data-view='home'] h1",
+		needsStack: true,
+		as: "alex",
+		home: true,
+		only: "desktop",
+		steps: [{ waitFor: "[data-view='home'] h1" }, { clickIfPresent: "[data-bind-prompt] button[aria-label='Not now']" }, { clickIfVisible: "[data-bind-prompt] button[aria-label='Not now']" }, { waitFor: "[data-home-section='pick-up']" }],
+	},
 	{ id: "design-system", path: "/design-system", waitFor: "[data-component='Button']" },
+	{ id: "design-system-resources", path: "/design-system?section=resources", waitFor: "main" },
+	{ id: "design-system-resource-row", path: "/design-system?c=ResourceRow&theme=both", waitFor: "main" },
 	{ id: "design-system-primitives", path: "/design-system?section=primitives", waitFor: "[data-component='Button']" },
 	{ id: "design-system-review", path: "/design-system?section=review", waitFor: "[data-component='ReviewLedger'] [data-review-ledger]" },
 	{ id: "design-system-controls", path: "/design-system?section=controls", waitFor: "main" },
 	{ id: "design-system-app", path: "/design-system?section=app", waitFor: "main" },
-	{ id: "design-system-chat-tabs", path: "/design-system?section=app#ChatTabs", waitFor: "[data-component='ChatForkConfirm'] [data-chat-fork]" },
+	{ id: "design-system-chat-tabs", path: "/design-system?section=app#ChatForkConfirm", waitFor: "[data-component='ChatForkConfirm'] [data-chat-fork]" },
 	// The connect card when "Send it now" was refused: it says why, rather than nothing happening.
 	{ id: "design-system-chat-action-error", path: "/design-system?section=app", waitFor: "[data-chat-action-error]", steps: [{ hover: "[data-chat-action-error]" }] },
 	{ id: "design-system-canvas", path: "/design-system?section=canvas", waitFor: "main" },
@@ -441,7 +445,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "org-settings-members-domains", path: "/:org/settings/members", waitFor: "[data-page='settings-members'] [data-allowed-domains]", needsStack: true, as: "alex" },
 	{ id: "invite", path: "/invite/:inviteToken", waitFor: "[data-page='invite'] h1", needsStack: true },
 
-	{ id: "design-system-navigation", path: "/design-system?section=navigation", waitFor: "[data-component='WorkspaceNav'] [data-workspace-nav]" },
+	{ id: "design-system-navigation", path: "/design-system?section=navigation", waitFor: "[data-component='Sidebar'] [data-workspace-nav]" },
 	{ id: "design-system-specs", path: "/design-system?section=specs", waitFor: "[data-component='SpecBlock'] [data-spec-block], #SpecBlock [data-spec-block]" },
 	// The workspace canvas: needs the seeded "Asset library" workspace on a live runner.
 	{ id: "workspace-canvas", path: "/:org/w/:workspace", waitFor: "[data-bid]", needsStack: true, as: "alex" },
@@ -689,41 +693,38 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	// The workspace frame around the canvas: header, sidebars, footer popovers, bottom panel, dialogs.
 	// ── A board as docs: the screens of the board rethink (round 11) ───────────────
 	{ id: "design-system-boards", path: "/design-system?section=boards", waitFor: "[data-component='BoardFiles'] [data-board-files-panel]" },
-	{ id: "board-page", path: "/:org/w/:workspace/docs", waitFor: DOC_READY, needsStack: true, as: "alex", docs: true, steps: BOARD_OPEN },
-	{ id: "board-untitled", path: "/:org/w/:workspace/docs", waitFor: "[data-doc-page] [data-doc-naming]", needsStack: true, as: "alex", docs: true, steps: [...BOARD_OPEN, { clickOr: ["[data-sidebar='left'] [data-nav-kind-add='docs'] button:visible", "[data-sidebar-open]", "[data-projects-drawer] [data-nav-new-doc]"] }, { gone: "[data-projects-drawer]" }] },
-	{ id: "board-blocks", path: "/:org/w/:workspace/docs", waitFor: "[data-slash-menu] [data-slash-section='blocks']", needsStack: true, as: "alex", docs: true, steps: [...BOARD_OPEN, { click: "[data-doc-body] .paper-doc > h2 >> nth=0" }, { press: "End" }, { press: "Enter" }, { press: "/" }, { press: "c" }, { press: "a" }, { press: "r" }] },
-	{ id: "board-preview", path: "/:org/w/:workspace/docs", waitFor: "[data-file-preview]", needsStack: true, as: "alex", docs: true, only: "desktop", steps: [...BOARD_OPEN, { click: "[data-file-group='notes'] > button" }, { click: "[data-file-group='notes'] [data-board-file] [data-file-open] >> nth=0" }] },
-	{ id: "board-ask", path: "/:org/w/:workspace/docs", waitFor: "[data-composer-context-list]", needsStack: true, as: "alex", docs: true, steps: [...BOARD_OPEN, { click: "[data-composer-text]" }, { fill: ["[data-composer-text]", "What did Sam say about handing things to the agent?"] }, { clickIfVisible: "[data-doc-composer='open'] [data-composer-context]" }] },
-	{ id: "board-compose", path: "/:org/w/:workspace/docs", waitFor: "[data-composer-search]", needsStack: true, as: "alex", docs: true, steps: [...BOARD_OPEN, { click: "[data-composer-text]" }, { fill: ["[data-composer-text]", "Make the hero match the new copy."] }, { click: "[data-composer-add]" }] },
-	{ id: "board-attach", path: "/:org/w/:workspace/docs", waitFor: "[data-composer-attach-menu]", needsStack: true, as: "alex", docs: true, steps: [...BOARD_OPEN, { click: "[data-composer-text]" }, { fill: ["[data-composer-text]", "Here is the interview with Sam."] }, { click: "[data-composer-attach]" }] },
-	{ id: "board-proto-new", path: "/:org/w/:workspace/docs", waitFor: "[data-composer-specify]", needsStack: true, as: "alex", docs: true, steps: [...BOARD_OPEN, { click: "[data-composer-text]" }, { fill: ["[data-composer-text]", "A board that opens on a doc, with its files in a side nav."] }, { click: "[data-composer-mode='prototype']" }, { click: "[data-composer-specify-toggle]" }] },
-	{ id: "board-chats", path: "/:org/w/:workspace/docs", waitFor: "[data-chat-history]", needsStack: true, as: "alex", docs: true, only: "desktop", steps: [...BOARD_OPEN, { click: "[aria-label='All chats by doc']" }] },
-	{ id: "board-chats-phone", path: "/:org/w/:workspace/docs", waitFor: "[data-phone-chats-open] [data-doc-chats]", needsStack: true, as: "alex", docs: true, only: "mobile", steps: [...BOARD_OPEN, { click: "[data-phone-chats]" }] },
+	{ id: "board-page", path: "/:org/w/:workspace", waitFor: DOC_READY, needsStack: true, as: "alex", docs: true, steps: BOARD_OPEN },
+	{ id: "board-untitled", path: "/:org/w/:workspace", waitFor: "[data-doc-page] [data-doc-naming]", needsStack: true, as: "alex", docs: true, steps: [...BOARD_OPEN, { clickOr: ["[data-sidebar='left'] [data-nav-kind-add='docs'] button:visible", "[data-sidebar-open]", "[data-projects-drawer] [data-nav-new-doc]"] }, { gone: "[data-projects-drawer]" }] },
+	{ id: "board-blocks", path: "/:org/w/:workspace", waitFor: "[data-slash-menu] [data-slash-section='blocks']", needsStack: true, as: "alex", docs: true, steps: [...BOARD_OPEN, { click: "[data-doc-body] .paper-doc > h2 >> nth=0" }, { press: "End" }, { press: "Enter" }, { press: "/" }, { press: "c" }, { press: "a" }, { press: "r" }] },
+	{ id: "board-preview", path: "/:org/w/:workspace", waitFor: "[data-file-preview]", needsStack: true, as: "alex", docs: true, only: "desktop", steps: [...BOARD_OPEN, { click: "[data-file-group='notes'] > button" }, { click: "[data-file-group='notes'] [data-board-file] [data-file-open] >> nth=0" }] },
+	{ id: "board-ask", path: "/:org/w/:workspace", waitFor: "[data-composer-context-list]", needsStack: true, as: "alex", docs: true, steps: [...BOARD_OPEN, { click: "[data-composer-text]" }, { fill: ["[data-composer-text]", "What did Sam say about handing things to the agent?"] }, { clickIfVisible: "[data-doc-composer='open'] [data-composer-context]" }] },
+	{ id: "board-compose", path: "/:org/w/:workspace", waitFor: "[data-composer-search]", needsStack: true, as: "alex", docs: true, steps: [...BOARD_OPEN, { click: "[data-composer-text]" }, { fill: ["[data-composer-text]", "Make the hero match the new copy."] }, { click: "[data-composer-add]" }] },
+	{ id: "board-attach", path: "/:org/w/:workspace", waitFor: "[data-composer-attach-menu]", needsStack: true, as: "alex", docs: true, steps: [...BOARD_OPEN, { click: "[data-composer-text]" }, { fill: ["[data-composer-text]", "Here is the interview with Sam."] }, { click: "[data-composer-attach]" }] },
+	{ id: "board-proto-new", path: "/:org/w/:workspace", waitFor: "[data-composer-specify]", needsStack: true, as: "alex", docs: true, steps: [...BOARD_OPEN, { click: "[data-composer-text]" }, { fill: ["[data-composer-text]", "A board that opens on a doc, with its files in a side nav."] }, { click: "[data-composer-mode='prototype']" }, { click: "[data-composer-specify-toggle]" }] },
+	{ id: "board-chats", path: "/:org/w/:workspace", waitFor: "[data-chat-history]", needsStack: true, as: "alex", docs: true, only: "desktop", steps: [...BOARD_OPEN, { click: "[aria-label='All chats by doc']" }] },
+	{ id: "board-chats-phone", path: "/:org/w/:workspace", waitFor: "[data-phone-chats-open] [data-doc-chats]", needsStack: true, as: "alex", docs: true, only: "mobile", steps: [...BOARD_OPEN, { click: "[data-phone-chats]" }] },
 	// A phone: ☰ opens the same tree as a drawer, the board unfolded to its docs.
-	{ id: "board-drawer", path: "/:org/w/:workspace/docs", waitFor: "[data-projects-drawer] [data-nav-kind-section='docs'] [data-nav-doc]", needsStack: true, as: "alex", docs: true, only: "mobile", steps: [...BOARD_OPEN, { click: "[data-sidebar-open]" }] },
+	{ id: "board-drawer", path: "/:org/w/:workspace", waitFor: "[data-projects-drawer] [data-nav-kind-section='docs'] [data-nav-doc]", needsStack: true, as: "alex", docs: true, only: "mobile", steps: [...BOARD_OPEN, { click: "[data-sidebar-open]" }] },
 	// "Files" in the doc's bar: the panel at the right of the doc (a phone's bottom sheet).
-	{ id: "board-files", path: "/:org/w/:workspace/docs", waitFor: "[data-board-files-panel] [data-board-uploads]", needsStack: true, as: "alex", docs: true, steps: [...BOARD_OPEN, { unless: ["[data-board-files-panel]", [{ click: "[data-doc-files] >> nth=0" }]] }] },
-	{ id: "board-uploads", path: "/:org/w/:workspace/docs", waitFor: "[data-uploads-page] [data-uploads-filters]", needsStack: true, as: "alex", docs: true, steps: [...BOARD_OPEN, { clickOr: ["[data-files-panel] [data-board-uploads]", "[data-doc-files] >> nth=0", "[data-board-files-sheet] [data-board-uploads]"] }] },
-	{ id: "board-prototype", path: "/:org/w/:workspace/docs", waitFor: "[data-prototype-page] [data-screen-card]", needsStack: true, as: "alex", docs: true, steps: [...BOARD_OPEN, ...MAKE_PROTOTYPE, ...OPEN_PROTOTYPE] },
-	{ id: "board-proto-comments", path: "/:org/w/:workspace/docs", waitFor: "[data-screen-comments]", needsStack: true, as: "alex", docs: true, steps: [...BOARD_OPEN, ...MAKE_PROTOTYPE, ...OPEN_PROTOTYPE, { click: "[data-screen-comments-button] >> nth=1" }] },
-	{ id: "board-proto-screen", path: "/:org/w/:workspace/docs", waitFor: "[data-screen-picture]", needsStack: true, as: "alex", docs: true, steps: [...BOARD_OPEN, ...MAKE_PROTOTYPE, ...OPEN_PROTOTYPE, { click: "[data-screen-card] img >> nth=1" }] },
-	{ id: "board-proto-in-doc", path: "/:org/w/:workspace/docs", waitFor: "[data-doc-embed='prototype']", needsStack: true, as: "alex", docs: true, steps: [...BOARD_OPEN, ...MAKE_PROTOTYPE, { unless: ["[data-doc-embed='prototype']", [...OPEN_PROTOTYPE, { click: "button:has-text('Insert into')" }, { clickOr: ["[data-sidebar='left'] [data-nav-doc] a >> nth=1", "[data-sidebar-open]", "[data-projects-drawer] [data-nav-doc] a >> nth=1"] }]] }, { press: "End" }] },
+	{ id: "board-files", path: "/:org/w/:workspace", waitFor: "[data-board-files-panel] [data-board-uploads]", needsStack: true, as: "alex", docs: true, steps: [...BOARD_OPEN, { unless: ["[data-board-files-panel]", [{ click: "[data-doc-files] >> nth=0" }]] }] },
+	{ id: "board-prototype", path: "/:org/w/:workspace", waitFor: "[data-prototype-page] [data-screen-card]", needsStack: true, as: "alex", docs: true, steps: [...BOARD_OPEN, ...MAKE_PROTOTYPE, ...OPEN_PROTOTYPE] },
+	{ id: "board-proto-comments", path: "/:org/w/:workspace", waitFor: "[data-screen-comments]", needsStack: true, as: "alex", docs: true, steps: [...BOARD_OPEN, ...MAKE_PROTOTYPE, ...OPEN_PROTOTYPE, { click: "[data-screen-comments-button] >> nth=1" }] },
+	{ id: "board-proto-screen", path: "/:org/w/:workspace", waitFor: "[data-screen-picture]", needsStack: true, as: "alex", docs: true, steps: [...BOARD_OPEN, ...MAKE_PROTOTYPE, ...OPEN_PROTOTYPE, { click: "[data-screen-card] img >> nth=1" }] },
+	{ id: "board-proto-in-doc", path: "/:org/w/:workspace", waitFor: "[data-doc-embed='prototype']", needsStack: true, as: "alex", docs: true, steps: [...BOARD_OPEN, ...MAKE_PROTOTYPE, { unless: ["[data-doc-embed='prototype']", [...OPEN_PROTOTYPE, { click: "button:has-text('Insert into')" }, { clickOr: ["[data-sidebar='left'] [data-nav-doc] a >> nth=1", "[data-sidebar-open]", "[data-projects-drawer] [data-nav-doc] a >> nth=1"] }]] }, { press: "End" }] },
 	{ id: "workspace", path: "/:org/w/:workspace", waitFor: "[data-bid]", needsStack: true, as: "alex" },
 	{
 		id: "workspace-history",
-		path: "/:org/w/:workspace",
-		waitFor: "[role='dialog'][aria-label='Workspace history'] li",
+		path: "/:org/w/:workspace/history",
+		waitFor: "[data-view='history'] li",
 		needsStack: true,
 		as: "alex",
-		steps: [{ waitFor: "[data-bid]" }, { click: "[data-footer-history] button" }],
 	},
 	{
 		id: "workspace-terminal",
-		path: "/:org/w/:workspace",
+		path: "/:org/w/:workspace/terminal",
 		waitFor: ".xterm",
 		needsStack: true,
 		as: "alex",
-		steps: [{ waitFor: "[data-bid]" }, { clickIfVisible: "[data-footer-more] button" }, { click: "footer button:has-text('Terminal'), [role='menuitem']:has-text('Terminal')" }, { waitFor: "[data-panel='terminal'] .xterm-rows" }],
 	},
 	{
 		id: "workspace-share",
@@ -731,8 +732,8 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		waitFor: "[data-dialog='share'] [data-share-org-access]",
 		needsStack: true,
 		as: "alex",
-		// "Invite" in the top bar; on a phone it is at the foot of "Here now", behind the faces.
-		steps: [{ waitFor: "[data-bid]" }, { clickIfVisible: "button[data-presence]" }, { click: "[data-invite] button:visible, [data-presence-sheet] button:has-text('Invite people')" }],
+		// "People" in the sidebar's More menu; on a phone the sidebar is the drawer behind ☰.
+		steps: [{ clickIfVisible: "[data-sidebar-open]" }, { click: "[data-sidebar-more]:visible" }, { click: "[role='menu'][aria-label='More'] [role='menuitem']:has-text('People')" }],
 	},
 	{
 		id: "workspace-settings",
@@ -825,11 +826,13 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "workspace-chat-minimised", path: "/:org/w/:workspace", waitFor: "[data-chat-window='minimised']", needsStack: true, as: "alex", steps: [{ waitFor: "[data-bid]" }, { clickIfPresent: "[data-chat-window='open'] [aria-label='Minimise chat']" }] },
 	// Expanded it is wider, from under the toolbar row to the bottom edge; resized, it has the size this browser kept.
 	// On a wide window the chat is a column beside the page; resized, it has the width this browser kept.
-	{ id: "workspace-chat-resized", only: "desktop", path: "/:org/w/:workspace", waitFor: "[data-chat-window='open'][data-chat-docked] [data-chat-resize='left']", needsStack: true, as: "alex", steps: [{ store: ["yard:workspace-frame", JSON.stringify({ chat: "open", sidebarOpen: true, chatSize: { dockWidth: 480 } })], waitFor: "[data-bid]" }] },
+	{ id: "workspace-chat-resized", only: "desktop", path: "/:org/w/:workspace", waitFor: "[data-chat-window='open'][data-chat-docked] [data-chat-resize='left']", needsStack: true, as: "alex", steps: [{ store: ["yard:frame", JSON.stringify({ sidebarOpen: true, chatSize: { dockWidth: 480 } })], waitFor: "[data-bid]" }] },
 	// One sidebar of places, boards and projects, with the open tab's blocks under them; the same tab as a list.
-	{ id: "workspace-nav", only: "desktop", path: "/:org/w/:workspace", waitFor: "[data-workspace-nav='open'] [data-tab-outline] [data-list-row]", needsStack: true, as: "alex", steps: [{ store: ["yard:workspace-frame", JSON.stringify({ chat: "open", sidebarOpen: true })], waitFor: "[data-canvas][data-sync='synced'] [data-bid]" }] },
-	{ id: "workspace-list", path: "/:org/w/:workspace", waitFor: "[data-board-list-view] [data-list-row]", needsStack: true, as: "alex", steps: [{ store: ["yard:workspace-frame", JSON.stringify({ chat: "open", sidebarOpen: true })], waitFor: "[data-canvas][data-sync='synced'] [data-bid]" }, { clickIfVisible: "[data-board-view='list'][aria-checked='false']" }] },
-	{ id: "workspace-list-selected", path: "/:org/w/:workspace", waitFor: "[data-board-list-view] [data-list-row][data-selected]", needsStack: true, as: "alex", steps: [{ store: ["yard:workspace-frame", JSON.stringify({ chat: "open", sidebarOpen: true })], waitFor: "[data-canvas][data-sync='synced'] [data-bid]" }, { clickIfVisible: "[data-board-view='list'][aria-checked='false']" }, { click: "[data-board-list-view] [data-list-row] >> nth=0" }] },
+	{ id: "workspace-overview", path: "/:org/w/:workspace", waitFor: "[data-overview] [data-resource-card='files'] [data-resource-card-row]", needsStack: true, as: "alex", steps: [{ store: ["yard:frame", JSON.stringify({ sidebarOpen: true })] }] },
+	{ id: "repo-overview", only: "desktop", path: "/:org/w/:workspace/repos/atlas", waitFor: "[data-repo-overview] [data-repo-card='branches']", needsStack: true, as: "alex", steps: [{ store: ["yard:frame", JSON.stringify({ sidebarOpen: true })] }, { click: "[data-sidebar='left'] [data-place-list-chip='repos']" }] },
+	{ id: "workspace-nav", only: "desktop", path: "/:org/w/:workspace", waitFor: "[data-workspace-nav='open'] [data-sidebar-pane='resources'] [data-nav-doc]", needsStack: true, as: "alex", steps: [{ store: ["yard:frame", JSON.stringify({ sidebarOpen: true })] }] },
+	{ id: "workspace-list", path: "/:org/w/:workspace", waitFor: "[data-board-list-view] [data-list-row]", needsStack: true, as: "alex", steps: [{ store: ["yard:frame", JSON.stringify({ sidebarOpen: true })], waitFor: "[data-canvas][data-sync='synced'] [data-bid]" }, { clickIfVisible: "[data-board-view='list'][aria-checked='false']" }] },
+	{ id: "workspace-list-selected", path: "/:org/w/:workspace", waitFor: "[data-board-list-view] [data-list-row][data-selected]", needsStack: true, as: "alex", steps: [{ store: ["yard:frame", JSON.stringify({ sidebarOpen: true })], waitFor: "[data-canvas][data-sync='synced'] [data-bid]" }, { clickIfVisible: "[data-board-view='list'][aria-checked='false']" }, { click: "[data-board-list-view] [data-list-row] >> nth=0" }] },
 	// A spec that waits for its review, as its own page: the request, the spec in the editor, its chat at the right (a sheet on a phone) and "Start work" at the foot. Then the chat's "Context N" tab: the linked blocks and the repositories. (`container-progress`: the plan, under the spec.)
 	{ id: "container-context", path: "/:org/w/:workspace/c/:container", waitFor: "[data-project-form='spec'] [data-spec-pane] [data-spec-editor] .paper-doc h1", needsStack: true, as: "alex", steps: [{ waitFor: "[data-spec-foot] button:text-is('Start work')" }, { waitFor: "[data-spec-request]" }] },
 	{ id: "container-spec-context", path: "/:org/w/:workspace/c/:container", waitFor: "[data-chat-pin-context] [data-project-section='worktrees'] [data-worktree-row]", needsStack: true, as: "alex", steps: [{ waitFor: "[data-project-form='spec'] [data-spec-pane] [data-spec-editor] .paper-doc h1" }, { clickIfVisible: "[data-chat-bar-phone] [data-chat-bar]" }, { click: "[data-chat-pin-tab='context']" }, { waitFor: "[data-chat-pin-context] [data-project-section='context'] :is([data-project-row], [data-context-state='empty'])" }] },
@@ -996,11 +999,10 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	},
 	{
 		id: "workspace-git-panel",
-		path: "/:org/w/:workspace",
+		path: "/:org/w/:workspace/terminal?view=git",
 		waitFor: "[data-panel='git'] [data-git-panel]",
 		needsStack: true,
 		as: "alex",
-		steps: [{ waitFor: "[data-bid]" }, { clickIfVisible: "[data-footer-more] button" }, { click: "footer button:has-text('Git'), [role='menuitem']:has-text('Git')" }],
 	},
 	{
 		id: "workspace-chat-error",
@@ -1111,16 +1113,14 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		needsStack: true,
 		as: "alex",
 		// A new note is an unsaved change.
-		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "[aria-label='Canvas tools'] [data-tool='add']" }, { click: "[data-add-menu] [data-add='note']", waitFor: "[data-footer-unsaved] button" }, { click: "[data-footer-unsaved] button" }],
+		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "[aria-label='Canvas tools'] [data-tool='add']" }, { click: "[data-add-menu] [data-add='note']" }, { click: "[data-sidebar-view='resources']", waitFor: "[data-resources-unsaved]" }, { click: "[data-resources-unsaved]" }],
 	},
 	{
 		id: "container-terminal",
-		path: "/:org/w/:workspace/c/:container",
+		path: "/:org/w/:workspace/terminal?project=:container",
 		waitFor: "[data-panel='terminal'] .xterm-rows",
 		needsStack: true,
 		as: "alex",
-		// "Terminal" is in the footer; a phone has it in the project's menu.
-		steps: [{ waitFor: "[data-view='container'] :is([data-spec-summary], [data-spec-pane])" }, { clickOr: ["[data-footer-terminal] button", "[data-project-header] [aria-label='More']", "[role='menuitem']:has-text('Terminal')"] }],
 	},
 
 	// Containers. `:container` is the seeded "Bulk select for assets" (a drafted spec, one worktree). The last two start the
@@ -1224,7 +1224,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		],
 	},
 	{ id: "container-done", path: "/:org/w/:workspace/c/:container", waitFor: "[data-view='container'][data-container-status='done'] [data-spec-actions] >> text=Push branch", needsStack: true, as: "alex" },
-	{ id: "container-git-done", path: "/:org/w/:workspace/c/:container?tab=changes", waitFor: "[data-git-view] [data-worktree] [role='listbox'] [role='option'] >> nth=1", needsStack: true, as: "alex", only: "desktop" },
+	{ id: "container-git-done", path: "/:org/w/:workspace/c/:container?tab=changes", waitFor: "[data-worktree] [role='listbox'] [role='option'] >> nth=1", needsStack: true, as: "alex", only: "desktop" },
 	{
 		id: "container-local-edit",
 		path: "/:org/w/:workspace/c/:container",
@@ -1259,10 +1259,10 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		steps: [...finishedWithoutRepo("Pricing survey"), { click: "[data-done-action='close']" }],
 	},
 	{
-		// A finished project starts the next one: "Start a new project…" under its done bar, with what it linked.
+		// A finished project starts the next one: "Start a new project…" under its done bar, Home's composer with what it linked.
 		id: "project-done-new-project",
 		path: "/:org/w/:workspace",
-		waitFor: "[data-dialog='create-spec'] [data-spec-from]",
+		waitFor: "[data-view='home'] [data-composer='start'] [data-composer-spec-first='on']",
 		needsStack: true,
 		as: "alex",
 		steps: [...finishedWithoutRepo("Churn study"), { click: "[data-done-new-project]" }],
@@ -1334,11 +1334,11 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{
 		id: "workspace-terminal-menu",
 		only: "desktop",
-		path: "/:org/w/:workspace",
+		path: "/:org/w/:workspace/terminal",
 		waitFor: "[role='menu'][aria-label='Terminal']",
 		needsStack: true,
 		as: "alex",
-		steps: [{ waitFor: "[data-bid]" }, { click: "footer button:has-text('Terminal')" }, { waitFor: "[data-terminal='workspace'] .xterm-rows" }, { rightClick: "[data-terminal='workspace']" }],
+		steps: [{ waitFor: "[data-terminal='workspace'] .xterm-rows" }, { rightClick: "[data-terminal='workspace']" }],
 	},
 	// An agent reply that hands work to a project: the Write spec card under it.
 	{
@@ -1355,11 +1355,11 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 			{ waitFor: "[data-sidebar='right'] [data-chat-action-kind='spec']" },
 		],
 	},
-	// "Write spec…" on that card: the dialog opens with the agent's instructions, its repository ticked and its files attached.
+	// "Write spec…" on that card: the work composer, with the agent's instructions, its repository and its files.
 	{
 		id: "workspace-chat-spec-dialog",
 		path: "/:org/w/:workspace",
-		waitFor: "[data-dialog='create-spec'] textarea",
+		waitFor: "[data-composer='start'] [data-composer-chip]",
 		needsStack: true,
 		as: "alex",
 		steps: [
@@ -1475,7 +1475,6 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		steps: [{ waitFor: "[data-git-view] [data-worktree] [role='listbox']" }, { click: "[data-worktree] button[aria-expanded='true'] >> nth=0" }],
 	},
 	// The chat's usage ring with its details open: plan windows with their reset times, and the conversation's tokens.
-	{ id: "design-system-usage-meter", path: "/design-system?section=app#UsageMeter", waitFor: "[data-component='UsageMeter'] [data-usage-meter='high']", steps: [{ click: "[data-component='UsageMeter'] [data-usage-meter='high']", waitFor: "[data-usage-details]" }] },
 	// The merge queue on the Projects page: Done projects queued, at each state (stand-in container list: the stack seeds one draft).
 	{ id: "workspace-merge-queue", path: "/:org/w/:workspace/projects", waitFor: "[data-view='projects'] [data-container-row][data-merge-queue-state='resolving']", needsStack: true, as: "alex", mocks: QUEUE_MOCKS, steps: [{ waitFor: "[data-view='projects'] [data-projects-list]" }, { clickIfPresent: "[data-merge-queue-fold][aria-expanded='false']" }] },
 	// Paused: the strip over the queue offers Resume, and every queued row says the queue is paused.
@@ -1491,7 +1490,6 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "workspace-projects-drawer-mobile", only: "mobile", path: "/:org/w/:workspace", waitFor: "[data-view='projects'] [data-container-row]", needsStack: true, as: "alex", steps: [{ waitFor: "[data-bid]" }, ...TO_PROJECTS] },
 	{ id: "workspace-boards-mobile", only: "mobile", path: "/:org/w/:workspace", waitFor: "[data-projects-drawer] [data-nav-kind-section]", needsStack: true, as: "alex", steps: [{ waitFor: "[data-bid]" }, { click: "[data-sidebar-open]" }] },
 	{ id: "workspace-chat-sheet-mobile", only: "mobile", path: "/:org/w/:workspace", waitFor: "[data-chat-sheet] textarea:not([disabled])", needsStack: true, as: "alex", steps: [{ waitFor: "[data-bid]" }, { click: "[data-chat-bar-phone] [data-chat-bar]" }] },
-	{ id: "workspace-footer-menu-mobile", only: "mobile", path: "/:org/w/:workspace", waitFor: "[role='menu'][aria-label='More'] [role='menuitem']", needsStack: true, as: "alex", steps: [{ waitFor: "[data-bid]" }, { click: "[data-footer-more] button" }] },
 	{ id: "container-header-mobile", only: "mobile", path: "/:org/w/:workspace/c/:container", waitFor: "[data-project-header] [data-project-title]", needsStack: true, as: "alex", steps: [{ waitFor: "[data-project-page] :is([data-spec-summary], [data-spec-pane])" }] },
 	{ id: "org-workspaces-mobile", only: "mobile", path: "/:org", waitFor: "[data-workspace-grid='cards'] [data-workspace]", needsStack: true, as: "alex" },
 	// Plans and billing (docs/public/features/billing.md): the demo stack does not bill, so the plan is answered from demo data.
@@ -1525,7 +1523,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "design-system-prototypes", path: "/design-system?section=prototypes", waitFor: "[data-component='PrototypeChangeLog'] [data-change-log]", steps: [{ waitFor: "[data-component='PrototypeBlock'] [data-demo='gallery'] [data-prototype-screens]" }] },
 	{ id: "workspace-add-stat", path: "/:org/w/:workspace", waitFor: "[data-add-stat] [data-stat-form]", needsStack: true, as: "alex", mocks: STAT_MOCKS, steps: [{ waitFor: "[data-bid]" }, { click: "[aria-label='Canvas tools'] [data-tool='add']" }, { click: "[data-add-menu] [data-add='stat']" }, { waitFor: "[data-add-stat] [data-stat-form-source]" }, { fill: ["[data-add-stat] textarea", "How much storage does each plan use?"] }] },
 	// The guide's old address: it lands on Home, where the guide is now.
-	{ id: "workspace-quick-start", path: "/:org/w/:workspace/start", waitFor: "[data-view='home'] h1", needsStack: true, as: "alex" },
+	{ id: "workspace-quick-start", path: "/:org/w/:workspace", waitFor: "[data-view='home'] h1", needsStack: true, as: "alex" },
 	// The project page (docs/public/features/projects-and-specs.md): the project sections in the catalogue. The page itself is
 	// `container-context` (review), `container-working`, `container-done`; a finished one is `project-closed`.
 	{ id: "design-system-project-sections", path: "/design-system?section=container", waitFor: "[data-component='ProjectSections'] [data-project-sections] [data-spec-bar='done']", steps: [{ hover: "[data-component='ProjectSections'][data-theme-copy='light']" }] },
@@ -1534,37 +1532,27 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	// "Change icon" in a board's menu: the picker open under the row, the board's own icon marked.
 	// The simpler workspace: one sidebar of places, and a page for each. The tabs of a board are along its top.
 	{ id: "workspace-home", path: "/:org/w/:workspace", waitFor: "[data-view='home'] h1", needsStack: true, as: "alex", home: true },
-	// The sidebar's rail of places and the list of the place on screen: Work, the Library, Live, the list hidden, and a phone's drawer.
+	// The sidebar's two lists, Projects and Resources, and a phone's drawer.
 	{ id: "workspace-sidebar-work", only: "desktop", path: "/:org/w/:workspace/projects", waitFor: "[data-place-list='work'] [data-nav-kind-section]", needsStack: true, as: "alex" },
-	{ id: "workspace-sidebar-library", only: "desktop", path: "/:org/w/:workspace/docs", waitFor: "[data-place-list='library'] [data-nav-kind-section='docs']", needsStack: true, as: "alex" },
-	{ id: "workspace-sidebar-live", only: "desktop", path: "/:org/w/:workspace/monitors", waitFor: "[data-place-list='live'] [data-nav-kind-section='monitors']", needsStack: true, as: "alex" },
-	{ id: "workspace-sidebar-hidden", only: "desktop", path: "/:org/w/:workspace/home", waitFor: "[data-workspace-sidebar='rail'] [data-place-rail]", needsStack: true, as: "alex", steps: [{ store: ["yard:workspace-frame", JSON.stringify({ chat: "open", sidebarOpen: false })], waitFor: "[data-workspace-sidebar='rail']" }] },
-	{ id: "workspace-sidebar-drawer-phone", only: "mobile", path: "/:org/w/:workspace/home", waitFor: "[data-projects-drawer] [data-place-rail]", needsStack: true, as: "alex", steps: [{ click: "[data-sidebar-open]" }] },
+	{ id: "workspace-sidebar-library", only: "desktop", path: "/:org/w/:workspace", waitFor: "[data-place-list='library'] [data-nav-kind-section='docs']", needsStack: true, as: "alex", steps: [{ click: "[data-sidebar='left'] [data-place-list-chip='docs']" }] },
+	{ id: "workspace-sidebar-drawer-phone", only: "mobile", path: "/:org/w/:workspace", waitFor: "[data-projects-drawer] [data-sidebar-panes]", needsStack: true, as: "alex", steps: [{ click: "[data-sidebar-open]" }] },
 	{ id: "workspace-projects", path: "/:org/w/:workspace/projects", waitFor: "[data-view='projects'] [data-projects-list]", needsStack: true, as: "alex" },
 	{ id: "workspace-insights", path: "/:org/w/:workspace/insights", waitFor: "[data-view='insights'] h1", needsStack: true, as: "alex" },
 	{ id: "workspace-apps", path: "/:org/w/:workspace/apps", waitFor: "[data-view='apps'] h1", needsStack: true, as: "alex" },
 	{ id: "workspace-settings-repositories", path: "/:org/w/:workspace/projects?settings=repositories", waitFor: "[data-settings-panel='repositories'] [data-repositories], [data-settings-panel='repositories'] [data-repositories-empty]", needsStack: true, as: "alex" },
 	// Getting started, one of each: the guide Home shows while it is open, in the catalogue (a member's, then a viewer's with the runner offline).
-	{ id: "design-system-getting-started", path: "/design-system?section=stats#GettingStartedGuide", waitFor: "[data-component='GettingStartedGuide'] [data-quick-start-row='app']", steps: [{ hover: "[data-component='GettingStartedGuide'] [data-quick-start-row='invite']" }] },
+	{ id: "design-system-first-run", path: "/design-system?c=FirstRun", waitFor: "[data-first-run-row='repos']" },
+	{ id: "design-system-boardcard", path: "/design-system?c=BoardCard", waitFor: "[data-board-card]" },
+	{ id: "design-system-boardcolumn", path: "/design-system?c=BoardColumn", waitFor: "[data-board-column]" },
+	{ id: "design-system-reportpanel", path: "/design-system?c=ReportPanel", waitFor: "[data-report-panel]" },
 		// The request field: on Home with the sidebar's pins as context, on a board with the selection, and "Edit context".
-	{ id: "workspace-home-sidebar", path: "/:org/w/:workspace/home", waitFor: "[data-workspace-nav='open'] [data-sidebar-section='foot']", needsStack: true, as: "alex", steps: [SIDEBAR_OPEN], only: "desktop" },
-	// The chevron on the Projects row: the projects unfold under it, grouped, as compact rows.
-	{ id: "workspace-nav-projects-level", path: "/:org/w/:workspace/home", waitFor: "[data-nav-children='projects'] [data-nav-projects] [data-nav-project]", needsStack: true, as: "alex", steps: [SIDEBAR_OPEN, { unless: ["[data-nav-children='projects']", [{ click: "[data-nav-place-expand='projects']" }]] }], only: "desktop" },
-	// A project on screen unfolds Projects by itself, with its own row marked.
-	{ id: "workspace-nav-project-open", path: "/:org/w/:workspace/c/:container", waitFor: "[data-nav-children='projects'] [data-nav-project] [aria-current='page']", needsStack: true, as: "alex", steps: [SIDEBAR_OPEN], only: "desktop" },
-	// Boards and Work fold from their headers like VS Code sections; folded, Work says what needs you.
-	{ id: "workspace-nav-folded", path: "/:org/w/:workspace/home", waitFor: "[data-sidebar-section='work'][data-folded] [data-nav-section-fold='work'][aria-expanded='false']", needsStack: true, as: "alex", steps: [SIDEBAR_OPEN, { click: "[data-nav-section-fold='work']" }], only: "desktop" },
-	// Resting on a project row shows its state in a card beside the sidebar.
-	{ id: "workspace-nav-projects-compact", path: "/:org/w/:workspace/home", waitFor: "[data-row-card] [data-project-state]", needsStack: true, as: "alex", mocks: QUEUE_MOCKS, steps: [SIDEBAR_OPEN, { unless: ["[data-nav-children='projects']", [{ click: "[data-nav-place-expand='projects']" }]] }, { waitFor: "[data-nav-projects] [data-row-compact]" }, { hover: "[data-nav-projects] [data-row-compact] >> nth=1" }], only: "desktop" },
-	// A phone: Projects unfolded in the drawer, each row with ⓘ; ⓘ opens the project's state as a sheet.
-	{ id: "workspace-nav-projects-phone", path: "/:org/w/:workspace/home", waitFor: "[data-projects-drawer] [data-nav-projects] [data-row-info]", needsStack: true, as: "alex", touch: true, mocks: QUEUE_MOCKS, steps: [{ click: "[data-sidebar-open]" }, { unless: ["[data-projects-drawer] [data-nav-children='projects']", [{ click: "[data-projects-drawer] [data-nav-place-expand='projects']" }]] }], only: "mobile" },
-	{ id: "workspace-project-state-phone", path: "/:org/w/:workspace/home", waitFor: "[data-project-state-sheet] [data-project-state]", needsStack: true, as: "alex", touch: true, mocks: QUEUE_MOCKS, steps: [{ click: "[data-sidebar-open]" }, { unless: ["[data-projects-drawer] [data-nav-children='projects']", [{ click: "[data-projects-drawer] [data-nav-place-expand='projects']" }]] }, { click: "[data-projects-drawer] [data-row-info] >> nth=1" }], only: "mobile" },
+	{ id: "workspace-home-sidebar", path: "/:org/w/:workspace", waitFor: "[data-workspace-nav='open'] [data-sidebar-foot]", needsStack: true, as: "alex", steps: [SIDEBAR_OPEN], only: "desktop" },
 	{ id: "workspace-board-request", path: "/:org/w/:workspace", waitFor: "[data-board-request] [data-composer]", needsStack: true, as: "alex", steps: [{ waitFor: "[data-bid]" }, { click: "[data-bid] >> nth=0" }, { clickIfVisible: "[data-request-open]" }] },
-	{ id: "workspace-context-picker", path: "/:org/w/:workspace/home", waitFor: "[data-dialog='context-picker'] [data-pick-block]", needsStack: true, as: "alex", steps: [{ click: "[data-home-ask] [data-composer-chip-add]" }] },
+	{ id: "workspace-context-picker", path: "/:org/w/:workspace", waitFor: "[data-dialog='context-picker'] [data-pick-block]", needsStack: true, as: "alex", steps: [{ click: "[data-home-ask] [data-composer-chip-add]" }] },
 	{ id: "design-system-request-field", path: "/design-system?section=navigation", waitFor: "[data-component='Composer'] [data-composer]" },
 	// Monitors for any address: the checks with a failing flow unfolded to its steps and the environment editor beside them (under them on a phone), "Written by hand" and the file import as dialogs, the drafts behind "Review drafts", and the editor with a secret and a variable being added.
 	{ id: "monitors-checks", path: "/:org/w/:workspace/monitors", waitFor: "[data-view='monitors'] [data-flow-name='Sign in and create a workspace'] [data-check-details] [data-step-row='3']", needsStack: true, as: "alex", mocks: DEMO_MONITORS_MOCKS, steps: [{ waitFor: "[data-view='monitors'] [data-flow-name='API is up'] [data-monitor-detail]:has-text('GET')" }, { waitFor: "[data-environment='production'] [data-env-needs='API_KEY']" }] },
-	{ id: "monitors-checks-wide", path: "/:org/w/:workspace/monitors", waitFor: "[data-view='monitors'] [data-flow-name='Sign in and create a workspace'] [data-check-details] [data-step-row='3']", needsStack: true, as: "alex", only: "desktop", mocks: DEMO_MONITORS_MOCKS, steps: [{ store: ["yard:workspace-frame", JSON.stringify({ chat: "minimised", sidebarOpen: true })] }, { waitFor: "[data-view='monitors'] [data-flow-name='API is up'] [data-monitor-detail]:has-text('GET')" }, { waitFor: "[data-environment='production'] [data-env-needs='API_KEY']" }] },
+	{ id: "monitors-checks-wide", path: "/:org/w/:workspace/monitors", waitFor: "[data-view='monitors'] [data-flow-name='Sign in and create a workspace'] [data-check-details] [data-step-row='3']", needsStack: true, as: "alex", only: "desktop", mocks: DEMO_MONITORS_MOCKS, steps: [{ store: ["yard:frame", JSON.stringify({ sidebarOpen: true })] }, { waitFor: "[data-view='monitors'] [data-flow-name='API is up'] [data-monitor-detail]:has-text('GET')" }, { waitFor: "[data-environment='production'] [data-env-needs='API_KEY']" }] },
 	{ id: "monitors-by-hand", path: "/:org/w/:workspace/monitors", waitFor: "[data-monitor-dialog='hand'][data-hand-kind='health']", needsStack: true, as: "alex", mocks: DEMO_MONITORS_MOCKS, steps: [{ waitFor: "[data-view='monitors'] [data-checks]" }, { click: "[data-view='monitors'] [data-check-way='hand'] button" }, { fill: ["[data-monitor-dialog='hand'] input >> nth=0", "Public site loads"] }, { fill: ["[data-monitor-dialog='hand'] input >> nth=1", "useyard.app"] }] },
 	{ id: "monitors-from-file", path: "/:org/w/:workspace/monitors", waitFor: "[data-monitor-dialog='import'][data-import-format='openapi']", needsStack: true, as: "alex", mocks: DEMO_MONITORS_MOCKS, steps: [{ waitFor: "[data-view='monitors'] [data-checks]" }, { click: "[data-view='monitors'] [data-check-way='openapi'] button" }] },
 	{ id: "monitors-drafts", path: "/:org/w/:workspace/monitors", waitFor: "[data-view='monitors'][data-monitors-filter='drafts'] [data-monitors-group='drafts'] [data-drafts-tab]", needsStack: true, as: "alex", mocks: DEMO_MONITORS_MOCKS, steps: [{ click: "[data-view='monitors'] [data-drafts-banner] button" }] },
@@ -1591,7 +1579,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{
 		id: "workspace-home-guide",
 		path: "/:org",
-		waitFor: "[data-view='home'] [data-getting-started] [data-quick-start-row='app']",
+		waitFor: "[data-view='home'] [data-first-run]",
 		needsStack: true,
 		as: "alex",
 		home: true,
@@ -1606,7 +1594,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	},
 	// An investigation's tab: a block is selected on the board, "Investigate" in the request field asks the scripted agent,
 	// and the tab it opens has the bar over the canvas ("Finished", with the three ways on), the blocks the agent posted and
-	// its own chat at the right (a sheet on a phone) ending in the "Suggested next step" card.
+	// its own chat as the canvas's box floating at the bottom right (a sheet on a phone) ending in the "Suggested next step" card.
 	{
 		id: "workspace-investigation",
 		path: "/:org/w/:workspace",
@@ -1643,14 +1631,13 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	// Feedback settings: where feedback comes from, the hosted form and the API.
 	{ id: "workspace-feedback-settings", path: "/:org/w/:workspace/feedback", waitFor: "[data-feedback-dialog='settings'] [data-feedback-source-row='form']", needsStack: true, as: "alex", mocks: DEMO_FEEDBACK_MOCKS, steps: [{ click: "[data-feedback-settings] button" }] },
 	// "Write spec" and "Prototype" on an entry: the work composer (the dock) with the entry's text and a Feedback chip.
-	{ id: "workspace-feedback-spec", path: "/:org/w/:workspace/feedback", waitFor: "[data-composer='work']:has([data-composer-spec-first='on']) [data-composer-chip='feedback']", needsStack: true, as: "alex", mocks: DEMO_FEEDBACK_MOCKS, steps: [{ click: "[data-feedback-entry-id='fbe_demo1'] [data-feedback-make] button" }, { click: "[role='menu'] [role='menuitem']:has-text('Write spec')" }] },
-	{ id: "workspace-feedback-prototype", path: "/:org/w/:workspace/feedback", waitFor: "[data-composer='work']:has([data-composer-mode-now='prototype']) [data-composer-chip='feedback']", needsStack: true, as: "alex", mocks: DEMO_FEEDBACK_MOCKS, steps: [{ click: "[data-feedback-entry-id='fbe_demo1'] [data-feedback-make] button" }, { click: "[role='menu'] [role='menuitem']:has-text('Prototype')" }] },
+	{ id: "workspace-feedback-spec", path: "/:org/w/:workspace/feedback", waitFor: "[data-composer='start']:has([data-composer-spec-first='on']) [data-composer-chip='feedback']", needsStack: true, as: "alex", mocks: DEMO_FEEDBACK_MOCKS, steps: [{ click: "[data-feedback-entry-id='fbe_demo1'] [data-feedback-make] button" }, { click: "[role='menu'] [role='menuitem']:has-text('Write spec')" }] },
+	{ id: "workspace-feedback-prototype", path: "/:org/w/:workspace/feedback", waitFor: "[data-composer='start']:has([data-composer-mode-now='prototype']) [data-composer-chip='feedback']", needsStack: true, as: "alex", mocks: DEMO_FEEDBACK_MOCKS, steps: [{ click: "[data-feedback-entry-id='fbe_demo1'] [data-feedback-make] button" }, { click: "[role='menu'] [role='menuitem']:has-text('Prototype')" }] },
 	// Two entries ticked: the selection bar under the list, and "Write spec" on it opens the work composer with both in one request.
 	{ id: "workspace-feedback-selected", path: "/:org/w/:workspace/feedback", waitFor: "[data-feedback-selection-bar='2']", needsStack: true, as: "alex", mocks: DEMO_FEEDBACK_MOCKS, steps: [{ click: "[data-feedback-entry-id='fbe_demo1'] [role='checkbox']" }, { click: "[data-feedback-entry-id='fbe_demo2'] [role='checkbox']" }] },
-	{ id: "workspace-feedback-selected-spec", path: "/:org/w/:workspace/feedback", waitFor: "[data-composer='work']:has([data-composer-spec-first='on']) [data-composer-chip='feedback']", needsStack: true, as: "alex", mocks: DEMO_FEEDBACK_MOCKS, steps: [{ click: "[data-feedback-entry-id='fbe_demo1'] [role='checkbox']" }, { click: "[data-feedback-entry-id='fbe_demo2'] [role='checkbox']" }, { click: "[data-feedback-selection-bar='2'] button:has-text('Write spec')" }] },
+	{ id: "workspace-feedback-selected-spec", path: "/:org/w/:workspace/feedback", waitFor: "[data-composer='start']:has([data-composer-spec-first='on']) [data-composer-chip='feedback']", needsStack: true, as: "alex", mocks: DEMO_FEEDBACK_MOCKS, steps: [{ click: "[data-feedback-entry-id='fbe_demo1'] [role='checkbox']" }, { click: "[data-feedback-entry-id='fbe_demo2'] [role='checkbox']" }, { click: "[data-feedback-selection-bar='2'] button:has-text('Write spec')" }] },
 	{ id: "workspace-feedback-form", path: "/:org/w/:workspace/feedback", waitFor: "[data-feedback-dialog='form']", needsStack: true, as: "alex", steps: [{ click: "[data-feedback-settings] button" }, { click: "[data-feedback-edit-form] button" }] },
-	// The footer's runner button: the organisation's runners, and where they are managed. A phone has "Runners" in the footer's "…".
-	{ id: "workspace-footer-runners", only: "desktop", path: "/:org/w/:workspace", waitFor: "[role='menu'][aria-label='Runners'] [data-runner-row='yard-server-01']", needsStack: true, as: "alex", steps: [{ waitFor: "[data-bid]" }, { click: "[data-footer-runner] button" }] },	// The org vault (decision 22): its fingerprint, the runner that holds it and one waiting for an admin (demo answer).
+	// The org vault (decision 22): its fingerprint, the runner that holds it and one waiting for an admin (demo answer).
 	{ id: "org-settings-vault", path: "/:org/settings/vault", waitFor: "[data-page='settings-vault'] [data-vault-pending]", needsStack: true, as: "alex", mocks: [{ path: "^/v1/orgs/[^/]+/vault$", method: "GET", body: DEMO_VAULT }] },
 	// No online runner can share the key: why each runner has none, and Reset vault for an admin.
 	{ id: "org-settings-vault-stuck", path: "/:org/settings/vault", waitFor: "[data-page='settings-vault'] [data-vault-unreachable]", needsStack: true, as: "alex", mocks: [{ path: "^/v1/orgs/[^/]+/vault$", method: "GET", body: DEMO_VAULT_STUCK }] },
@@ -1728,11 +1715,12 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	// under the composer and "What happens next" under it.
 	{
 		id: "workspace-home-goal",
-		path: "/:org/w/:workspace/home",
+		path: "/:org/w/:workspace",
 		waitFor: "[data-view='home'] [data-goal-steps]",
 		needsStack: true,
 		as: "alex",
 		steps: [
+			{ fill: ["[data-view='home'] [data-composer-text]", "/goal"] }, { press: "Enter" }, { waitFor: "[data-view='home'] [data-composer-modes]" },
 			{ click: "[data-view='home'] [data-composer-mode='goal']" },
 			{ fill: ["[data-view='home'] [data-composer-text]", "Build my own Discord: servers, text channels and voice rooms for my gaming group of about 40 people first."] },
 		],
@@ -1740,66 +1728,102 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	// Goal mode's autonomy menu: Ask me before deciding or Autopilot, each with its hint.
 	{
 		id: "workspace-home-goal-autonomy",
-		path: "/:org/w/:workspace/home",
+		path: "/:org/w/:workspace",
 		waitFor: "[data-goal-autonomy-option='autopilot']",
 		needsStack: true,
 		as: "alex",
 		only: "desktop",
-		steps: [{ click: "[data-view='home'] [data-composer-mode='goal']" }, { click: "[data-view='home'] [data-goal-autonomy]" }],
+		steps: [{ fill: ["[data-view='home'] [data-composer-text]", "/goal"] }, { press: "Enter" }, { waitFor: "[data-view='home'] [data-composer-modes]" }, { click: "[data-view='home'] [data-composer-mode='goal']" }, { click: "[data-view='home'] [data-goal-autonomy]" }],
 	},
-	// A goal set from Home: its page on the Decisions tab once the scripted agent wrote its first rows into goal.md (the
-	// readiness bar, the Decisions blocks), with the goal agent's question beside it.
+	// A goal set from Home, on its board: its plans and question under For you to review, with the cap shown.
 	{
-		id: "goal-decisions",
-		path: "/:org/w/:workspace/home",
-		waitFor: "[data-goal-page] [data-goal-readiness='Fair']",
+		id: "goal-board",
+		path: "/:org/w/:workspace",
+		waitFor: "[data-board-card-kind='Question']",
 		needsStack: true,
 		as: "alex",
 		steps: [
+			{ fill: ["[data-view='home'] [data-composer-text]", "/goal"] }, { press: "Enter" }, { waitFor: "[data-view='home'] [data-composer-modes]" },
 			{ click: "[data-view='home'] [data-composer-mode='goal']" },
 			{ fill: ["[data-view='home'] [data-composer-text]", "Build my own Discord: servers, text channels and voice rooms for my gaming group ({viewport})."] },
 			{ click: "[data-view='home'] [data-composer-submit]" },
-			{ waitFor: "[data-goal-page]" },
+			{ waitFor: "[data-board-column='forYou'] [data-board-action='approve-plan']" },
 		],
 	},
-	// The same goal's Overview: the goal, Goal met?, what waits for you, what it decided on its own, and its stages.
+	// A plan put off goes to Next up; approved, a card starts, and it opens beside the board.
 	{
-		id: "goal-overview",
-		path: "/:org/w/:workspace/home",
-		waitFor: "[data-goal-overview] [data-goal-card='stages'] [data-goal-stage-row]",
+		id: "goal-report",
+		path: "/:org/w/:workspace",
+		waitFor: "[data-report-panel] [data-report-title]",
 		needsStack: true,
 		as: "alex",
+		steps: [
+			{ fill: ["[data-view='home'] [data-composer-text]", "/goal"] }, { press: "Enter" }, { waitFor: "[data-view='home'] [data-composer-modes]" },
+			{ click: "[data-view='home'] [data-composer-mode='goal']" },
+			{ fill: ["[data-view='home'] [data-composer-text]", "Build my own Discord: servers, text channels and voice rooms for my gaming group ({viewport})."] },
+			{ click: "[data-view='home'] [data-composer-submit]" },
+			{ waitFor: "[data-board-column='forYou'] [data-board-action='approve-plan']" },
+			{ click: "[data-board-column='forYou'] [data-board-action='not-now'] button >> nth=0" },
+			{ waitFor: "[data-board-column='nextUp'] [data-board-action='bring-back']" },
+			{ click: "[data-board-column='forYou'] [data-board-action='approve-plan'] button >> nth=0" },
+						{ click: "[data-board-column='nextUp'] [data-board-card-open] >> nth=0" },
+		],
+	},
+	// The goal's Doc: goal.md with its readiness bar and decisions.
+	{
+		id: "goal-doc",
+		path: "/:org/w/:workspace",
+		waitFor: "[data-goal-doc] h2",
+		needsStack: true,
+		as: "alex",
+		steps: [
+			{ fill: ["[data-view='home'] [data-composer-text]", "/goal"] }, { press: "Enter" }, { waitFor: "[data-view='home'] [data-composer-modes]" },
+			{ click: "[data-view='home'] [data-composer-mode='goal']" },
+			{ fill: ["[data-view='home'] [data-composer-text]", "Build my own Discord: servers, text channels and voice rooms for my gaming group ({viewport})."] },
+			{ click: "[data-view='home'] [data-composer-submit]" },
+			{ waitFor: "[data-board-column='forYou'] [data-board-action='approve-plan']" },
+			{ click: "[data-goal-page] [data-tab='doc'] [role='tab']" },
+		],
+	},
+	// The goal's Settings: context, how it runs, repositories and base branches, apps.
+	{
+		id: "goal-settings",
+		path: "/:org/w/:workspace",
+		waitFor: "[data-goal-apps][data-goal-apps-loaded='true']",
+		needsStack: true,
+		as: "alex", 
 		only: "desktop",
 		steps: [
+			{ fill: ["[data-view='home'] [data-composer-text]", "/goal"] }, { press: "Enter" }, { waitFor: "[data-view='home'] [data-composer-modes]" },
 			{ click: "[data-view='home'] [data-composer-mode='goal']" },
-			{ fill: ["[data-view='home'] [data-composer-text]", "Build my own Discord for my gaming group ({viewport})."] },
+			{ fill: ["[data-view='home'] [data-composer-text]", "Build my own Discord: servers, text channels and voice rooms for my gaming group ({viewport})."] },
 			{ click: "[data-view='home'] [data-composer-submit]" },
-			{ waitFor: "[data-goal-page] [data-goal-readiness]" },
-			{ click: "[data-goal-tab='overview']" },
-		],
-	},
-	// An Autopilot goal the driver carried to its first stage with nobody writing: the head line names the iteration,
-	// Overview lists the iterations, the stage is being built.
-	{
-		id: "goal-autopilot",
-		path: "/:org/w/:workspace/home",
-		waitFor: "[data-goal-overview] [data-goal-card='iterations'] [data-goal-iteration-row='3']",
-		needsStack: true,
-		as: "alex",
-		steps: [
-			{ click: "[data-view='home'] [data-composer-mode='goal']" },
-			{ click: "[data-view='home'] [data-goal-autonomy]" },
-			{ click: "[data-goal-autonomy-option='autopilot']" },
-			{ fill: ["[data-view='home'] [data-composer-text]", "Build a status page for our three services ({viewport})."] },
-			{ click: "[data-view='home'] [data-composer-submit]" },
-			{ waitFor: "[data-goal-page] [data-goal-iteration]" },
-			{ click: "[data-goal-tab='overview']" },
+			{ waitFor: "[data-board-column='forYou'] [data-board-action='approve-plan']" },
+			{ click: "[data-goal-page] [data-tab='settings'] [role='tab']" },
 		],
 	},
 	// The one top bar's Settings menu, opening on the page's own scope; the runner pill's card with its load and the other runners.
-	{ id: "workspace-settings-menu", only: "desktop", path: "/:org/w/:workspace", waitFor: "[data-nav-panel='settings'] [data-settings-entry]", needsStack: true, as: "alex", steps: [{ waitFor: "[data-page='workspace'] [data-view]" }, { click: "[data-top-nav] [data-settings-menu]" }] },
 	{ id: "org-settings-menu", only: "desktop", path: "/:org", waitFor: "[data-nav-panel='settings'] [data-settings-entries='org']", needsStack: true, as: "alex", steps: [{ waitFor: "[data-page='workspaces'] h1" }, { click: "[data-top-nav] [data-settings-menu]" }] },
-	{ id: "workspace-runner-card", only: "desktop", path: "/:org/w/:workspace", waitFor: "[data-runner-card]", needsStack: true, as: "alex", steps: [{ waitFor: "[data-page='workspace'] [data-view]" }, { click: "[data-top-nav] [data-runner-chip]" }] },
+	// A canvas tab's chat: a box floating at the bottom right, over the canvas, which keeps the whole row (an investigation's tab, as it opens).
+	{
+		id: "canvas-chat-floating",
+		only: "desktop",
+		path: "/:org/w/:workspace",
+		waitFor: "[data-content-frame] > [data-chat-window='open'][data-chat-floating] [data-chat-composer-area]",
+		needsStack: true,
+		as: "alex",
+		steps: [
+			{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" },
+			{ clickIfVisible: "[data-board-view='canvas'][aria-checked='false']" },
+			{ click: "[data-canvas-layer] > [data-bid]:has(.paper-doc)" },
+			{ clickIfVisible: "[data-request-open]" },
+			{ click: "[data-board-request] [data-composer-mode='investigate']" },
+			{ fill: ["[data-board-request] [data-composer-text]", "Why is sign-in slow for large teams?"] },
+			{ click: "[data-board-request] [data-composer-submit]" },
+			{ waitFor: "[data-view='canvas'][data-investigation] [data-investigation-bar='finished']" },
+			{ gone: "[aria-live='polite'] > [role='status']" },
+		],
+	},
 ];
 
 /** The workspace's Apps page, answered from the demo data: its own apps and previews, its settings, and the sidebar's count. */

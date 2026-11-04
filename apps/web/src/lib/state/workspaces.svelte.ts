@@ -1,6 +1,6 @@
 import { api, unwrap } from "#lib/api.ts";
 import { hub } from "#lib/realtime/hub.ts";
-import { errorText } from "./nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 import type { WorkspaceDto } from "./workspace.svelte.ts";
 
 /** The workspaces of one organization that the caller can open, kept live over the org channel. */

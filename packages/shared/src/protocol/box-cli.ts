@@ -10,7 +10,7 @@ import { AppName, AppSpec } from "./hosting.ts";
 import { TestConfigBody } from "../contract/tests.ts";
 import { CreateCronMonitorBody, CreateFlowBody, EnvVarName, PatchFlowBody, SourcePath } from "../contract/monitors.ts";
 import { SealedSecret } from "../contract/vault.ts";
-import { GoalHealth, GoalPhase, GoalPlan } from "../contract/goal.ts";
+import { GoalHealth } from "../contract/goal.ts";
 
 /** Where requests go, under the box's run directory (`/run/yard` in a Docker box). */
 export const BOX_CLI_DIR = "cli";
@@ -37,6 +37,14 @@ const MonitorSourceRef = z.object({ repo: RepoSlug, path: SourcePath });
  * what they make is always a draft of that project, whatever is sent. `sources`: the files it was written from.
  */
 const DraftOptions = { draft: z.boolean().optional(), sheet: z.string().max(40).nullable().optional(), sources: z.array(MonitorSourceRef).max(50).optional() };
+
+/** A file named from a box: relative, inside where the chat works. */
+const ChatMessagePath = z
+	.string()
+	.trim()
+	.min(1)
+	.max(500)
+	.regex(/^(?!\/|~)(?!.*(?:^|\/)\.\.(?:\/|$))[^\0]+$/, "A path relative to where the chat works, with no `..`.");
 
 export const BoxCliOp = z.discriminatedUnion("op", [
 	z.object({ op: z.literal("whoami") }),
@@ -86,11 +94,20 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	/** `yard chat list`: the chats of the workspace this person may write to (their own, and block and investigation chats), with what each is about. */
 	z.object({ op: z.literal("chat.list") }),
 	/**
-	 * `yard chat message <chat|canvas:<id>|doc:<id>|project:<slug>|workspace>`: a message from this box's chat to another
+	 * `yard chat message <chat|canvas:<id>|doc:<id>|project:<slug>>`: a message from this box's chat to another
 	 * chat of the workspace, shown there as coming from the sending chat. A turn that such a message started never wakes
 	 * another chat.
 	 */
-	z.object({ op: z.literal("chat.message"), to: z.string().trim().min(1).max(200), text: z.string().trim().min(1).max(20_000), wake: z.boolean().optional() }),
+	z.object({ op: z.literal("chat.message"), to: z.string().trim().min(1).max(200), text: z.string().trim().min(1).max(20_000), wake: z.boolean().optional(), attachments: z.array(ChatMessagePath).max(20).optional() }),
+	/**
+	 * `yard crew run <rule> "<task>"`: a child chat that does `task`, and only that, through the workspace's rule. A running
+	 * turn's only. `key` makes a retry return the same child; `agent` picks one from the rule's list.
+	 */
+	z.object({ op: z.literal("crew.run"), rule: z.string().trim().min(1).max(100), task: z.string().trim().min(1).max(20_000), agent: z.string().trim().min(1).max(80).optional(), role: z.string().trim().min(1).max(80).optional(), key: z.string().trim().min(1).max(120).optional() }),
+	/** `yard crew status [<child>]`: this chat's children. `waiting`: `--wait` is asking, and reads the answer it gets. */
+	z.object({ op: z.literal("crew.status"), child: z.string().trim().min(1).max(60).optional(), waiting: z.boolean().optional() }),
+	/** `yard crew cancel <child>`: stops one of this chat's children. */
+	z.object({ op: z.literal("crew.cancel"), child: z.string().trim().min(1).max(60) }),
 	/**
 	 * `yard project note <project>`: a Markdown note on another open project's canvas, titled `title` and ending with a
 	 * line naming this project. Nothing is posted in its chat and no turn starts.
@@ -104,9 +121,31 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	z.object({ op: z.literal("canvases.create"), title: z.string().trim().min(1).max(80), doc: z.string().trim().min(1).max(200).optional(), after: z.string().trim().min(1).max(200).optional() }),
 	/** In a project's box the project is always that one; in the workspace's box it must be named. */
 	z.object({ op: z.literal("worktrees.list"), project: Slug.optional() }),
-	z.object({ op: z.literal("worktrees.add"), project: Slug.optional(), repo: RepoSlug, readonly: z.boolean().optional() }),
+	/** `yard doc edit <doc> --before <file> --after <file>`: an edit proposed to a doc, shown with Accept and Undo; the doc stays as it is until then. */
+	z.object({ op: z.literal("docs.edit"), doc: z.string().trim().min(1).max(200), before: z.string().max(200_000), after: z.string().max(200_000) }),
+	/** `yard worktree order <repo>…`: the order they deploy and merge in, first first. */
+	z.object({ op: z.literal("worktrees.order"), project: Slug.optional(), repos: z.array(z.string().max(120)).min(1).max(30) }),
+	/** `yard worktree add <repo> [--base <branch>]`: a checkout the project does not have yet starts from `base` (its pull request going into it) instead of the workspace's branch. */
+	z.object({
+		op: z.literal("worktrees.add"),
+		project: Slug.optional(),
+		repo: RepoSlug,
+		readonly: z.boolean().optional(),
+		base: z
+			.string()
+			.trim()
+			.min(1)
+			.max(200)
+			.regex(/^(?!-)[A-Za-z0-9._/-]+$/, "Not a branch name.")
+			.optional(),
+	}),
 	/** Refreshes `origin/*` in a project's checkouts (one, or all of them): Yard fetches, the box needs no token. */
 	z.object({ op: z.literal("worktrees.fetch"), project: Slug.optional(), repo: RepoSlug.optional() }),
+	/**
+	 * Pushes a project's branches (`yard git push`), from a person's own terminal only: Yard pushes with their token to
+	 * the repository's stored URL. A terminal's shell holds no token that can push, and an agent's turn never pushes.
+	 */
+	z.object({ op: z.literal("git.push"), project: Slug.optional() }),
 	/** A project's apps on the runner that hosts them (`yard app …`). Without `app`, an action is for every app of the project. */
 	z.object({ op: z.literal("apps.list"), project: Slug.optional() }),
 	z.object({ op: z.enum(["apps.start", "apps.stop", "apps.restart"]), project: Slug.optional(), app: AppRef.optional() }),
@@ -128,6 +167,17 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	z.object({ op: z.literal("box.memory.lower") }),
 	/** The ports this project's box listens on, each with its private preview address (docs/previews.md). */
 	z.object({ op: z.literal("previews.list"), project: Slug.optional() }),
+	/** Publishes a port on the box's runner, or changes how it is: the address the app would propose unless named (docs/previews.md). */
+	z.object({
+		op: z.literal("previews.publish"),
+		project: Slug.optional(),
+		port: z.number().int().min(1).max(65535),
+		label: z.string().min(1).max(63).optional(),
+		domain: z.string().min(1).max(253).optional(),
+		visibility: z.enum(["team", "public"]).optional(),
+		until: z.enum(["process", "box", "manual"]).optional(),
+	}),
+	z.object({ op: z.literal("previews.unpublish"), project: Slug.optional(), port: z.number().int().min(1).max(65535) }),
 	/** A short-lived ticket for one of this project's `team` app URLs (or a preview's), for `curl -H` or `yard-shot`. */
 	z.object({ op: z.literal("apps.ticket"), project: Slug.optional(), url: z.string().url().max(2000) }),
 	/**
@@ -235,19 +285,32 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	// A goal's agent (`yard goal …`): the goal is the one whose chat the turn runs in, or the one `goal` names (its slug).
 	z.object({ op: z.literal("goal.show"), goal: Slug.optional() }),
 	z.object({ op: z.literal("goal.iteration"), goal: Slug.optional() }),
-	z.object({ op: z.literal("goal.phase"), goal: Slug.optional(), phase: GoalPhase }),
-	z.object({ op: z.literal("goal.plan"), goal: Slug.optional(), plan: GoalPlan }),
+	z.object({ op: z.literal("goal.project.add"), goal: Slug.optional(), title: z.string().trim().min(1).max(80), plan: z.string().trim().min(1).max(20_000) }),
+	z.object({ op: z.literal("goal.met"), goal: Slug.optional() }),
 	z.object({ op: z.literal("goal.section"), goal: Slug.optional(), heading: z.string().trim().min(1).max(200) }),
 	z.object({ op: z.literal("goal.update"), goal: Slug.optional(), health: GoalHealth, text: z.string().trim().min(1).max(2000) }),
-	z.object({ op: z.literal("goal.design"), goal: Slug.optional(), round: z.number().int().min(1).max(100) }),
 	z.object({ op: z.literal("goal.repo"), goal: Slug.optional(), repo: RepoSlug, branch: z.string().trim().max(200).optional() }),
-	z.object({ op: z.literal("goal.stage.start"), goal: Slug.optional(), index: z.number().int().min(1).max(100) }),
-	z.object({ op: z.literal("goal.stage.done"), goal: Slug.optional(), index: z.number().int().min(1).max(100), tag: z.string().trim().max(100).optional() }),
 ]);
 export type BoxCliOp = z.infer<typeof BoxCliOp>;
 
 /** What the box writes. `session` is `$YARD_BOX_SESSION`, handed to the turn or terminal the command runs in. */
-export const BoxCliRequest = z.object({ session: z.string().min(1).max(2048), request: BoxCliOp });
+/**
+ * What a request file proves itself with instead of the session, so the session never lies on disk in the box
+ * (`/run/yard/cli`), where any process of the workspace's uid can read it. `claims` is the session's public half; `mac`
+ * is HMAC-SHA256, keyed with the session's signature, of `<nonce>\n<sha256 of the request's JSON>`. The runner works
+ * out that digest from the file it read; the API rebuilds the session from `claims`, checks the MAC, and takes each
+ * nonce once, within ten minutes of its time (`BoxSessions.fromProof`). Read off a box, a proof is good for that one
+ * request only.
+ */
+export const BoxCliProof = z.object({
+	claims: z.string().min(1).max(2048),
+	nonce: z.string().regex(/^\d{13}-[0-9a-f]{32}$/),
+	mac: z.string().regex(/^[0-9a-f]{64}$/),
+});
+export type BoxCliProof = z.infer<typeof BoxCliProof>;
+
+/** A request file: the session itself (a `yard` from before proofs), or a proof of it. */
+export const BoxCliRequest = z.object({ session: z.string().min(1).max(2048).optional(), proof: BoxCliProof.optional(), request: BoxCliOp }).refine((r) => !!r.session !== !!r.proof, { message: "A request carries a session or a proof." });
 export type BoxCliRequest = z.infer<typeof BoxCliRequest>;
 
 export const BoxCliResult = z.union([z.object({ ok: z.literal(true), data: z.unknown() }), z.object({ ok: z.literal(false), code: z.string(), error: z.string() })]);

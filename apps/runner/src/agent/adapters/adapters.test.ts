@@ -298,7 +298,7 @@ describe("agent adapters", () => {
 			expect(of(events, "turn_end")).toHaveLength(3);
 			// Each turn's usage comes just before its end, cached tokens taken out of input as for a turn.
 			const ends = events.flatMap((e, i) => (e.type === "turn_end" ? [i] : []));
-			for (const i of ends) expect(events[i - 1]).toEqual({ type: "usage", inputTokens: 1600, outputTokens: 40, cacheReadTokens: 400 });
+			for (const i of ends) expect(events[i - 1]).toEqual({ type: "usage", inputTokens: 1600, outputTokens: 40, cacheReadTokens: 400, contextTokens: 1020, contextWindow: 258400 });
 		});
 
 		test("the TUIs start with the turn's model and resume the chat's session; Cursor has none", () => {
@@ -350,5 +350,29 @@ describe("agent adapters", () => {
 			run(ADAPTERS.codex.firstRun!);
 			expect(readFileSync(join(dir, "config.toml"), "utf8")).toBe('check_for_update_on_startup = false\n[tui]\nscreen_reader_detection_done = true\n\n[projects."/home/u/workspace"]\ntrust_level = "trusted"\n');
 		});
+	});
+});
+
+describe("context usage", () => {
+	const fixture = (name: string) => readFileSync(join(import.meta.dir, "__fixtures__", name), "utf8").split("\n").filter(Boolean);
+
+	test("Claude: the main agent's last call against the window of its model, from the real CLI's output", () => {
+		const state = newParseState();
+		const usage = fixture("claude-context-usage.jsonl").flatMap((line) => ADAPTERS.claude.parse(line, state)).filter((e) => e.type === "usage");
+		expect(usage.at(-1)).toMatchObject({ contextTokens: 2 + 105 + 36556, contextWindow: 1_000_000 });
+	});
+
+	test("Codex: the rollout's last token_count, read after the turn like the model", () => {
+		const lines = fixture("codex-rollout.jsonl").filter((l) => l.includes('"type":"token_count"'));
+		expect(ADAPTERS.codex.contextOf?.(lines.join("\n"))).toEqual({ contextTokens: 1020, contextWindow: 258400 });
+		expect(ADAPTERS.codex.contextOf?.("not json")).toBeNull();
+		expect(ADAPTERS.codex.contextQuery?.("../etc/passwd")).toBeNull();
+		expect(ADAPTERS.codex.contextQuery?.("01a1450b-29ee-7b53-b769-fdda3ed351c5")?.[2]).toContain("token_count");
+	});
+
+	test("Codex in a terminal: the rollout's context travels with the turn's usage", () => {
+		const state = newParseState();
+		const usage = fixture("codex-rollout.jsonl").flatMap((line) => ADAPTERS.codex.transcript?.(line, state) ?? []).filter((e) => e.type === "usage");
+		expect(usage.at(-1)).toMatchObject({ contextTokens: 1020, contextWindow: 258400 });
 	});
 });

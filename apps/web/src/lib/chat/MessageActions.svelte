@@ -11,7 +11,7 @@
 	 * card of a message is on its own.
 	 */
 	import { goto } from "$app/navigation";
-	import { ChatActionCard, type ChatActionButton } from "@yard/shared/ui";
+	import ActionCard, { type ChatActionButton } from "./ActionCard.svelte";
 	import type { AgentProvider } from "#lib/state/agent-accounts.svelte.ts";
 	import AppProposalsDialog from "./AppProposalsDialog.svelte";
 	import type { ChatMessageDto } from "./chat.svelte.ts";
@@ -117,7 +117,7 @@
 			{#if action.kind === "app"}
 				<!-- However many apps a reply proposes, the chat has one card for them, where the first stood: they are looked at, changed and confirmed in the dialog. -->
 				{#if index === firstApp}
-					<ChatActionCard
+					<ActionCard
 						state={appCounts.waiting ? "offer" : "created"}
 						eyebrow={appCounts.waiting ? "Set up apps" : "Apps set up"}
 						title={appCounts.total === 1 ? "1 app proposed" : `${appCounts.total} apps proposed`}
@@ -132,7 +132,7 @@
 				{@const monitors = state.monitors}
 				{@const created = monitors.created(message, index)}
 				{@const skipped = monitors.skipped(message, index)}
-				<ChatActionCard
+				<ActionCard
 					state={created ? "created" : "offer"}
 					eyebrow={monitors.eyebrow(action, created, skipped)}
 					title={action.name}
@@ -148,7 +148,7 @@
 				{@const missing = state.missing[key] ?? []}
 				{@const created = state.createdFor(message, index)}
 				{@const latest = created.length ? state.project(created[created.length - 1]!) : undefined}
-				<ChatActionCard
+				<ActionCard
 					state={created.length ? "created" : "offer"}
 					eyebrow={created.length ? "Spec created" : "Write spec"}
 					title={action.title}
@@ -161,7 +161,7 @@
 					onaction={(id) => specAction(message, index, action, id, latest)}
 				/>
 			{:else if action.kind === "configure"}
-				<ChatActionCard
+				<ActionCard
 					state="offer"
 					eyebrow="Change a setting"
 					title={action.label}
@@ -173,7 +173,7 @@
 				<!-- An investigation's "Suggested next step": the same three ways on as the bar over its tab, the suggested one first. -->
 				{@const order = [...CONTINUE].sort((x, y) => Number(y.as === action.suggest) - Number(x.as === action.suggest))}
 				<div class="contents" data-next-step={action.suggest}>
-					<ChatActionCard
+					<ActionCard
 						state="offer"
 						eyebrow="Suggested next step"
 						title={action.title}
@@ -189,7 +189,7 @@
 				{@const environment = action.kind === "feedback" && action.area === "environment"}
 				{@const draft = state.draft(key, source)}
 				{@const sent = state.isSent(message, index, nth)}
-				<ChatActionCard
+				<ActionCard
 					state={sent ? "sent" : canAct ? "form" : "offer"}
 					eyebrow={environment ? "Missing in the environment" : sent ? "Suggested to the Yard team" : "Feedback"}
 					title={sent ? draft.title : environment ? "Tell the Yard team what is missing" : "Suggest this to the Yard team"}
@@ -205,7 +205,7 @@
 				/>
 			{:else if action.kind === "connect" && action.target === "integration"}
 				{@const name = integrationName(action.integration)}
-				<ChatActionCard
+				<ActionCard
 					state="offer"
 					eyebrow="Not available yet"
 					title={`${name} cannot be connected yet`}
@@ -215,7 +215,7 @@
 				/>
 			{:else if action.kind === "connect"}
 				{@const connected = state.connected(action.target)}
-				<ChatActionCard
+				<ActionCard
 					state={connected ? "connected" : "offer"}
 					eyebrow="Connect"
 					title={connectLabel(action)}

@@ -4,7 +4,7 @@
 	 * reads: what changed, pictures of it, what was checked, what a reviewer should look at. A long report is folded
 	 * to its start. Its pictures load from the project's own directory and open in a lightbox; a file it names opens
 	 * in Files. A closed project keeps its report: its pictures are read from the workspace's archive.
-	 * The follow-ups the agent left for later (`## Follow-ups`) are listed under it, each with "New project" and
+	 * The follow-ups the agent suggests doing next (`## Follow-ups`) are listed under it, each with "New project" and
 	 * "Continue here": either sends the item to the project's agent, which starts the project or does the work on
 	 * this branch. A closed project's follow-ups are entries of the workspace's Feedback: each links to its entry there.
 	 * A project closed before that happened by itself has "Add to Feedback" instead, and "New project" opens the work
@@ -12,7 +12,7 @@
 	 */
 	import { untrack } from "svelte";
 	import { reportFollowUps, reportParts, type ReportFollowUp } from "@yard/shared";
-	import { Button, ChatMessage, ExportMenu, ImageLightbox, PageCard, Spinner } from "@yard/shared/ui";
+	import { Button, ChatMessage, ExportMenu, ImageLightbox, Card, Spinner } from "@yard/shared/ui";
 	import "#lib/code/highlight.css";
 	import { chatFilesOf, fileHref } from "#lib/chat/file-links.svelte.ts";
 	import { LightboxState, imagesAround } from "#lib/chat/image-viewer.svelte.ts";
@@ -141,8 +141,8 @@
 </script>
 
 {#if container.reportAt}
-	<PageCard title="Report" id="report" data={{ "data-project-card": "report", "data-report-state": parts ? "read" : report.failed ? "error" : "loading" }}>
-		{#snippet aside()}<span title={new Date(container.reportAt!).toLocaleString()}>Written by the agent {relativeTime(container.reportAt!)}</span>{#if parts}<ExportMenu onmarkdown={() => exportReport("markdown")} onpdf={() => exportReport("pdf")} />{/if}{/snippet}
+	<Card page title="Report" id="report" data={{ "data-project-card": "report", "data-report-state": parts ? "read" : report.failed ? "error" : "loading" }}>
+		{#snippet actions()}<span title={new Date(container.reportAt!).toLocaleString()}>Written by the agent {relativeTime(container.reportAt!)}</span>{#if parts}<ExportMenu onmarkdown={() => exportReport("markdown")} onpdf={() => exportReport("pdf")} />{/if}{/snippet}
 		{#if parts}
 			{#if parts.title}<h3 class="m-0 text-h3 font-bold text-fg [overflow-wrap:anywhere]" data-report-title>{parts.title}</h3>{/if}
 			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -- the pictures inside are links: the keyboard follows them -->
@@ -155,10 +155,10 @@
 				<section class="flex min-w-0 max-w-[80ch] flex-col gap-2 border-t border-line pt-3" aria-labelledby="report-follow-ups" data-report-follow-ups>
 					<h4 id="report-follow-ups" class="m-0 text-body font-bold text-fg">Follow-ups</h4>
 					{#if closed}
-						<p class="m-0 text-small text-fg-muted">{missing ? "Left out of this project on purpose. Add them to the workspace's Feedback to work through them there." : "Left out of this project on purpose. They are in the workspace's Feedback, linked back to this project."}</p>
+						<p class="m-0 text-small text-fg-muted">{missing ? "More the agent can do, left out of this project. Add them to the workspace's Feedback to work through them there." : "More the agent can do, left out of this project. They are in the workspace's Feedback, linked back to this project."}</p>
 						{#if missing && canAct}<span class="self-start" data-report-add-to-feedback><Button size="sm" variant="secondary" loading={report.adding} onclick={() => void addToFeedback()}>Add to Feedback</Button></span>{/if}
 					{:else}
-						<p class="m-0 text-small text-fg-muted">Left out of this project on purpose. Start one as a project of its own, or have the agent continue it on this branch. When the project closes, follow-ups left here move to Feedback.</p>
+						<p class="m-0 text-small text-fg-muted">More the agent can do: start one as a project of its own, or have the agent continue it on this branch. When the project closes, follow-ups left here move to Feedback.</p>
 					{/if}
 					<ul class="m-0 flex list-none flex-col gap-2 p-0">
 						{#each parts.items as item (item.title)}
@@ -190,7 +190,7 @@
 		{:else}
 			<p class="m-0 flex items-center gap-2 text-body text-fg-muted" role="status"><Spinner size={14} />Reading the report.</p>
 		{/if}
-	</PageCard>
+	</Card>
 	{#if viewer.open}
 		<ImageLightbox images={viewer.images} index={viewer.index} comment="" onindex={(i) => viewer.go(i)} onclose={() => viewer.close()} onopen={() => viewer.close()} />
 	{/if}

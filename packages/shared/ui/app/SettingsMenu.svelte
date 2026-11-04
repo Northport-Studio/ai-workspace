@@ -34,9 +34,8 @@
 
 <script lang="ts">
 	import { tick } from "svelte";
-	import { portal } from "../anchor.ts";
 	import Avatar from "../Avatar.svelte";
-	import { floating } from "../controls/floating.ts";
+	import Popover from "../controls/Popover.svelte";
 	import { cx } from "../cx.ts";
 	import Icon from "../Icon.svelte";
 
@@ -130,18 +129,9 @@
 {/snippet}
 
 {#if open}
-	<div
-		bind:this={panel}
-		use:portal
-		use:floating={{ anchor: trigger, placement: "bottom-end", gap: 8, onoutside: () => close(false), onescape: () => close() }}
-		id="{uid}-panel"
-		role="dialog"
-		aria-label="Settings"
-		tabindex="-1"
-		class="z-[70] flex max-h-[min(640px,calc(100dvh-80px))] w-[min(680px,calc(100vw-16px))] flex-col overflow-hidden rounded-panel border border-line bg-surface text-fg shadow-overlay"
-		data-nav-panel="settings"
-		onkeydown={keydown}
-	>
+	<Popover anchor={trigger} placement="bottom-end" gap={8} width={680} padding={0} label="Settings" onclose={() => close(false)}>
+		<!-- svelte-ignore a11y_no_static_element_interactions -->
+		<div bind:this={panel} id="{uid}-panel" class="flex max-h-[min(640px,calc(100dvh-80px))] flex-col overflow-hidden" data-nav-panel="settings" onkeydown={keydown}>
 		<div class="flex-none border-b border-line p-2">
 			<label data-field="box" class="flex h-10 items-center gap-2 rounded-control border border-gray-9 bg-surface px-3">
 				<Icon name="search" size={16} class="flex-none text-fg-muted" />
@@ -208,5 +198,6 @@
 		<p class="m-0 flex flex-none items-center gap-2 border-t border-line bg-bg-subtle px-4 py-2.5 text-small text-fg-muted">
 			<Icon name="info" size={14} class="flex-none" />{(!words && shown?.note) || "Settings open as a dialog over this page: you stay where you were."}
 		</p>
-	</div>
+		</div>
+	</Popover>
 {/if}

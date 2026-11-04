@@ -4,9 +4,13 @@
 	 * dialog that asks for no text (a spec block's "Write spec").
 	 */
 	import Icon from "../Icon.svelte";
+	import AgentLogo from "../resource/AgentLogo.svelte";
 
 	interface Props {
+		/** The model. */
 		label: string;
+		/** The agent: its logo comes before the model's name. */
+		provider?: string | null;
 		disabled?: boolean;
 		/** The picker hanging from it is open. */
 		open?: boolean;
@@ -14,7 +18,7 @@
 		[key: `data-${string}`]: string | boolean | undefined;
 	}
 
-	let { label, disabled = false, open, onpick, ...data }: Props = $props();
+	let { label, provider, disabled = false, open, onpick, ...data }: Props = $props();
 </script>
 
 <button
@@ -25,7 +29,7 @@
 	title="Choose the agent and model"
 	{...data}
 	onclick={(event) => onpick(event.currentTarget)}
-	class="inline-flex h-8 min-w-0 max-w-[200px] items-center gap-1 truncate rounded-control border border-line bg-transparent px-2.5 text-small text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg"
+	class="inline-flex h-8 min-w-0 max-w-[200px] items-center gap-1.5 truncate rounded-control border border-line-strong bg-transparent px-2.5 text-small text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg"
 >
-	<span class="min-w-0 truncate">{label}</span><Icon name="chevron-down" size={12} class="flex-none" />
+	{#if provider}<AgentLogo {provider} size={16} />{/if}<span class="min-w-0 truncate font-medium text-fg">{label}</span><Icon name="chevron-down" size={12} class="flex-none" />
 </button>

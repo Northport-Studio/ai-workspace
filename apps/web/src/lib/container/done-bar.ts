@@ -13,7 +13,7 @@ type ContainerRepoDto = components["schemas"]["ContainerRepo"];
 
 /** One thing the bar under a finished project's spec offers. */
 export interface DoneAction {
-	id: "continue" | "finish" | "git" | "push" | "resolve" | "prs" | "merge" | "merge-close" | "view-prs" | "take-files" | "close" | "queue" | "queued" | "dequeue" | "queue-retry" | "queue-pause" | "queue-resume";
+	id: "continue" | "finish" | "git" | "push" | "resolve" | "prs" | "merge" | "merge-close" | "view-prs" | "take-files" | "close" | "queue" | "queued" | "dequeue" | "queue-retry" | "queue-pause" | "queue-resume" | "criteria" | "accept";
 	label: string;
 	/** The step that comes next: drawn as the bar's main button. */
 	primary?: boolean;
@@ -81,9 +81,10 @@ const ON_GITHUB = "Push branch: everything committed is already on GitHub.";
 
 /**
  * The end of a project's flow, decided from its worktrees alone. There is always exactly one primary
- * action (the next step), a disabled button always carries its reason, and "Close project" is always
- * offered: it becomes the primary step when nothing is left to push or merge. With pull requests open the
- * primary merges them and closes the project; merging alone is in its dropdown.
+ * action (the next step) and a disabled button always carries its reason. "Close project" is offered only at the
+ * end of the road (`END_KINDS`: merged, or nothing to ship), as its primary step, and only once no criteria hold it:
+ * before that the bar leads on, and the project menu still closes the project at any time. With pull requests open
+ * the primary merges them and closes the project; merging alone is in its dropdown.
  *
  * The next step is the earliest rung any worktree is on: a merge left half done, then uncommitted files,
  * then commits to push, then a pull request that conflicts, and only then opening and merging pull
@@ -92,21 +93,23 @@ const ON_GITHUB = "Push branch: everything committed is already on GitHub.";
  * `criteria`: the spec's criteria (`statusCriteria()` of `progress.ts`), or null. While some that hold the merge (every
  * open one, or the open must-haves of a spec that ranks them) are still unticked and nobody accepted them, the bar never says "Done": a head that would reads `10/11 · 1 open` instead. And merging is held back: the merge buttons wait with the reason, and the next step is the banner above the bar
  * (continue working, or accept as is), so the bar has no primary button of its own. Push and Open PRs stay.
+ * At the end of the road (nothing to ship, or merged) open criteria come first too: "Review criteria" is the one
+ * button instead of "Close project", which comes back once they are ticked or accepted.
  * "Queue for merge" is held back too, since the queue would merge.
  */
 export function doneBar(container: ContainerDto, criteria: ContainerStatusCriteria | null = null, unfinished = 0): DoneBar {
 	const openCriteria = openCriteriaCount(criteria);
-	const close: DoneAction = { id: "close", label: "Close project" };
 	// In the merge queue, Yard takes the next steps by itself: the bar says where the queue is.
 	const queued = queueStatus(container);
 	if (queued && container.mergeQueue?.state === "failed") {
-		return { kind: "queue-failed", head: queued.head, text: queued.text, actions: [{ id: "queue-retry", label: "Retry", primary: true }, { id: "dequeue", label: "Remove from queue" }, close] };
+		return { kind: "queue-failed", head: queued.head, text: queued.text, actions: [{ id: "queue-retry", label: "Retry", primary: true }, { id: "dequeue", label: "Remove from queue" }] };
 	}
 	if (queued && container.mergeQueue?.paused) {
-		return { kind: "queued", head: queued.head, text: queued.text, actions: [{ id: "queue-resume", label: queued.button, primary: true }, { id: "dequeue", label: "Remove from queue" }, close] };
+		return { kind: "queued", head: queued.head, text: queued.text, actions: [{ id: "queue-resume", label: queued.button, primary: true }, { id: "dequeue", label: "Remove from queue" }] };
 	}
-	if (queued) return { kind: "queued", head: queued.head, text: queued.text, actions: [{ id: "queued", label: queued.button, primary: true, pending: true }, { id: "queue-pause", label: "Pause queue" }, { id: "dequeue", label: "Remove from queue" }, close] };
+	if (queued) return { kind: "queued", head: queued.head, text: queued.text, actions: [{ id: "queued", label: queued.button, primary: true, pending: true }, { id: "queue-pause", label: "Pause queue" }, { id: "dequeue", label: "Remove from queue" }] };
 	const bar = ladder(container, openCriteria, criteria);
+	if (openCriteria > 0 && END_KINDS.has(bar.kind)) return criteriaFirst(bar, openCriteria, criteria!);
 	if (openCriteria === 0) return unfinished > 0 ? finishFirst(bar, unfinished) : readyForReview(bar, criteria);
 	return { ...bar, head: bar.head === "Done" ? criteriaLabel(criteria!) : bar.head, actions: bar.actions.map(({ more, ...action }) => {
 		const kept = more?.filter((option) => option.id !== "queue");
@@ -121,14 +124,39 @@ export function doneBar(container: ContainerDto, criteria: ContainerStatusCriter
 function readyForReview(bar: DoneBar, criteria: ContainerStatusCriteria | null): DoneBar {
 	const p = criteria?.priorities;
 	if (!criteria || criteria.accepted || !p || !criteriaRanked(criteria)) return bar;
-	if (bar.kind !== "open-prs" && bar.kind !== "review" && !(bar.kind === "push" && bar.head === "Done")) return bar;
+	const end = END_KINDS.has(bar.kind);
+	if (!end && bar.kind !== "open-prs" && bar.kind !== "review" && !(bar.kind === "push" && bar.head === "Done")) return bar;
 	const should = priorityLeft(p.should);
 	const nice = priorityLeft(p.nice);
 	if (should + nice === 0) return bar;
 	const niceWords = `${nice} ${nice === 1 ? "nice-to-have is" : "nice-to-haves are"} open`;
+	// Nothing left to ship: the end step stays as it is, and says what is still open.
+	if (end && should === 0) return { ...bar, text: `Every must-have and should is met; ${niceWords}. ${bar.text}` };
 	if (should === 0) return { ...bar, head: bar.kind === "review" ? bar.head : "Ready for review", text: `Every must-have and should is met; ${niceWords}. ${bar.text}` };
 	const shouldWords = nice ? `${should} ${should === 1 ? "should" : "shoulds"} and ${nice} ${nice === 1 ? "nice-to-have" : "nice-to-haves"} are open` : `${should} ${should === 1 ? "should is" : "shoulds are"} open`;
+	if (end) return { ...bar, text: `Every must-have is met; ${shouldWords}. ${bar.text}` };
 	return { ...bar, text: `Every must-have is met; ${shouldWords}. They do not hold up merging; the pull request lists them. ${bar.text}` };
+}
+
+/** What holds the merge, and the two ways on from it: the agent works on them, or the project is accepted as it is. */
+const REVIEW_CRITERIA: DoneAction = { id: "criteria", label: "Review criteria", primary: true, more: [{ id: "continue", label: "Continue working" }, { id: "accept", label: "Accept as is" }] };
+
+/** The end of the road: nothing left to push or merge. Only here is "Close project" offered on the bar. */
+const END_KINDS = new Set<DoneBar["kind"]>(["no-repo", "no-commits", "merged"]);
+
+/**
+ * An end step with criteria still holding: the next step is to see them (continue working, or accept as is), not to
+ * close the project. The step's other actions stay; "Close project" comes back once they are ticked or accepted.
+ */
+function criteriaFirst(bar: DoneBar, openCriteria: number, criteria: ContainerStatusCriteria): DoneBar {
+	const ranked = criteriaRanked(criteria);
+	const count = ranked ? `${holdingWords(openCriteria, criteria)} ${openCriteria === 1 ? "is" : "are"} still open` : `${openCriteria} ${openCriteria === 1 ? "criterion is" : "criteria are"} still open`;
+	return {
+		kind: "criteria-open",
+		head: criteriaLabel(criteria),
+		text: `${count.charAt(0).toUpperCase()}${count.slice(1)} in the spec. Continue working on ${openCriteria === 1 ? "it" : "them"}, or accept the project as it is, before closing it. ${bar.kind === "merged" ? "The branches are merged." : bar.text}`,
+		actions: [{ ...REVIEW_CRITERIA }, ...bar.actions.filter((action) => action.id !== "close")],
+	};
 }
 
 /**
@@ -175,7 +203,7 @@ function ladder(container: ContainerDto, openCriteria: number, criteria: Contain
 			kind: "operation",
 			head: `A ${what} is half done`,
 			text: `${repo.slug} is in the middle of a ${what}${repo.conflicted.length ? ` with ${fileCount(repo.conflicted.length)} in conflict` : ""}. Finish it with the agent or abort it; nothing else can be done in that worktree until then.`,
-			actions: [{ id: "finish", label: "Finish or abort…", primary: true, repo: repo.slug }, ...later(`the ${what} in ${repo.slug} has to be finished or aborted first.`), close],
+			actions: [{ id: "finish", label: "Finish or abort…", primary: true, repo: repo.slug }, ...later(`the ${what} in ${repo.slug} has to be finished or aborted first.`)],
 		};
 	}
 	if (step === "commit") {
@@ -184,8 +212,8 @@ function ladder(container: ContainerDto, openCriteria: number, criteria: Contain
 		return {
 			kind: "uncommitted",
 			head: "Uncommitted changes",
-			text: `${repo.slug}: ${fileCount(repo.dirty)}${more}. ${withWork.length > 0 ? "They are not part of what was pushed: commit them (or discard them) in the Git tab before pushing or merging." : "Commit them in the Git tab to push them and open a pull request."}`,
-			actions: [{ id: "git", label: "Review changes", primary: true, repo: repo.slug }, ...(withWork.length > 0 ? later("commit or discard the changed files first.") : [take]), close],
+			text: `${repo.slug}: ${fileCount(repo.dirty)}${more}. ${withWork.length > 0 ? "They are not part of what was pushed: commit them (or discard them) in the Changes tab before pushing or merging." : "Commit them in the Changes tab to push them and open a pull request."}`,
+			actions: [{ id: "git", label: "Review changes", primary: true, repo: repo.slug }, ...(withWork.length > 0 ? later("commit or discard the changed files first.") : [take])],
 		};
 	}
 	if (withWork.length === 0) {
@@ -199,7 +227,7 @@ function ladder(container: ContainerDto, openCriteria: number, criteria: Contain
 				kind: "push",
 				head: "Commits to push",
 				text: `${text} Push them: ${prNames(open)} ${open.length === 1 ? "does" : "do"} not have them yet.`,
-				actions: [{ id: "push", label: "Push branch", primary: true, more: [QUEUE] }, { id: "merge", label: "Merge PRs", reason: "Merge PRs: push the new commits first, or they are left out of the merge." }, close],
+				actions: [{ id: "push", label: "Push branch", primary: true, more: [QUEUE] }, { id: "merge", label: "Merge PRs", reason: "Merge PRs: push the new commits first, or they are left out of the merge." }],
 			};
 		}
 		return {
@@ -209,7 +237,6 @@ function ladder(container: ContainerDto, openCriteria: number, criteria: Contain
 			actions: [
 				{ id: "push", label: "Push branch", primary: !pr.canOpen, ...(pr.canOpen ? {} : { more: [QUEUE] }) },
 				pr.canOpen ? { id: "prs", label: "Open PRs", primary: true, more: [QUEUE] } : { id: "prs", label: "Open PRs", reason: "Open PRs: push first, a pull request is opened from the branch on GitHub." },
-				close,
 			],
 		};
 	}
@@ -220,7 +247,7 @@ function ladder(container: ContainerDto, openCriteria: number, criteria: Contain
 			kind: "conflict",
 			head: "PR conflicts",
 			text: `${where}, so GitHub cannot merge ${at.length === 1 ? "it" : "them"}. Resolve the conflicts, push, then merge.`,
-			actions: [{ id: "resolve", label: "Resolve conflicts", primary: true, repo: repo.slug, more: [QUEUE] }, { id: "merge", label: "Merge PRs", reason: `Merge PRs: ${where}.` }, close],
+			actions: [{ id: "resolve", label: "Resolve conflicts", primary: true, repo: repo.slug, more: [QUEUE] }, { id: "merge", label: "Merge PRs", reason: `Merge PRs: ${where}.` }],
 		};
 	}
 	if (step === "checking") {
@@ -228,7 +255,7 @@ function ladder(container: ContainerDto, openCriteria: number, criteria: Contain
 			kind: "checking",
 			head: "PRs open",
 			text: `GitHub is still working out whether ${prNames(at)} can be merged.`,
-			actions: [{ id: "merge", label: "Checking merge status…", primary: true, pending: true, reason: "Merge PRs: waiting for GitHub. This checks again by itself." }, close],
+			actions: [{ id: "merge", label: "Checking merge status…", primary: true, pending: true, reason: "Merge PRs: waiting for GitHub. This checks again by itself." }],
 		};
 	}
 	if (step === "open-pr") {
@@ -236,7 +263,7 @@ function ladder(container: ContainerDto, openCriteria: number, criteria: Contain
 			kind: "open-prs",
 			head: "Done",
 			text: "The branches are on GitHub. Open pull requests to get them reviewed.",
-			actions: [{ id: "push", label: "Push branch", reason: ON_GITHUB }, { id: "prs", label: "Open PRs", primary: true, more: [QUEUE] }, close],
+			actions: [{ id: "push", label: "Push branch", reason: ON_GITHUB }, { id: "prs", label: "Open PRs", primary: true, more: [QUEUE] }],
 		};
 	}
 	if (step === "merge" && openCriteria > 0) {
@@ -247,9 +274,9 @@ function ladder(container: ContainerDto, openCriteria: number, criteria: Contain
 			head: ranked ? "Must-haves open" : "Criteria open",
 			text: `${prNames(open)} can be merged, but ${count} in the spec. Continue working on ${openCriteria === 1 ? "it" : "them"}, or accept the project as it is, before merging.`,
 			actions: [
+				{ ...REVIEW_CRITERIA },
 				{ id: "push", label: "Push branch", reason: ON_GITHUB },
 				{ id: "merge-close", label: "Merge PRs and finish", reason: `Merge PRs: ${count}: continue working or accept ${openCriteria === 1 ? "it" : "them"} first.` },
-				close,
 			],
 		};
 	}
@@ -258,7 +285,7 @@ function ladder(container: ContainerDto, openCriteria: number, criteria: Contain
 			kind: "review",
 			head: "PRs open",
 			text: `${prNames(open)}: waiting for review. Merge when it is approved.`,
-			actions: [{ id: "push", label: "Push branch", reason: ON_GITHUB }, { id: "merge-close", label: "Merge PRs and finish", primary: true, more: [{ id: "merge", label: "Merge PRs only" }, QUEUE] }, close],
+			actions: [{ id: "push", label: "Push branch", reason: ON_GITHUB }, { id: "merge-close", label: "Merge PRs and finish", primary: true, more: [{ id: "merge", label: "Merge PRs only" }, QUEUE] }],
 		};
 	}
 	if (step === "merged" && pr.stage === "merged") {

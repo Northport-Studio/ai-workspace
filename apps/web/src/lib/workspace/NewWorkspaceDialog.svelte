@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { LOOKALIKE_NAME_WARNING, looksLikeDomain } from "@yard/shared";
-	import { Button, Checkbox, Modal, OptionRow, Spinner, Status, Tag, TextField } from "@yard/shared/ui";
-	import { type Runner, runnerSpec } from "#lib/state/runners.svelte.ts";
+	import { Button, Checkbox, DialogBody, DialogFooter, DialogHeader, Modal, SettingRow, Spinner, Status, Tag, TextField } from "@yard/shared/ui";
+	import { runnerSpec } from "#lib/format/runners.ts";
+	import type { Runner } from "#lib/state/runners.svelte.ts";
 
 	interface Props {
 		runners: Runner[];
@@ -40,10 +41,10 @@
 	}
 </script>
 
-<Modal width={600} label="New workspace" onclose={() => !busy && onclose()}>
-	<div class="flex min-h-0 flex-col gap-[14px] overflow-y-auto p-[20px]" data-dialog="new-workspace">
-		<h2 class="m-0 text-body font-semibold">New workspace</h2>
-		<TextField value={name} name="workspace-name" placeholder="Project name, e.g. Asset library" autofocus oninput={(value) => (name = value)} onenter={submit} />
+<Modal width={600} label="New workspace" onclose={() => !busy && onclose()} data-dialog="new-workspace">
+	<DialogHeader title="New workspace" />
+	<DialogBody class="gap-[14px] pt-1.5 pb-4">
+		<TextField value={name} name="workspace-name" placeholder="Workspace name, e.g. Asset library" ariaLabel="Workspace name" autofocus oninput={(value) => (name = value)} onenter={submit} />
 		{#if looksLikeDomain(name)}<p class="m-0 text-small text-warn-text" data-name-lookalike>{LOOKALIKE_NAME_WARNING}</p>{/if}
 
 		<span class="text-small font-medium text-fg-muted">Which runner?</span>
@@ -53,18 +54,12 @@
 			{#if runners.length > 0}
 				<div role="radiogroup" aria-label="Runner" class="flex flex-col gap-[6px]">
 					{#each runners as option (option.id)}
-						<OptionRow
-							title={option.name}
-							description={runnerSpec(option) + (option.online ? "" : ", offline")}
-							selected={option.id === runnerId}
-							disabled={!option.online}
-							onselect={() => (picked = option.id)}
-						>
+						<SettingRow variant="radio" label={option.name} description={runnerSpec(option) + (option.online ? "" : ", offline")} selected={option.id === runnerId} disabled={!option.online} onselect={() => (picked = option.id)}>
 							{#snippet lead()}<Status variant="icon" tone={option.online ? "ok" : "danger"} label={option.online ? "Online" : "Offline"} />{/snippet}
-							{#snippet trailing()}
+							{#snippet actions()}
 								<Tag>{KIND[option.kind]}</Tag>
 							{/snippet}
-						</OptionRow>
+						</SettingRow>
 					{/each}
 				</div>
 			{/if}
@@ -80,7 +75,7 @@
 			<span class="text-small font-medium text-fg-muted">Where its files are kept</span>
 			<div role="radiogroup" aria-label="Storage bucket" class="flex flex-col gap-[6px]" data-bucket-choice>
 				{#each buckets as option (option.id)}
-					<OptionRow title={option.name} description="{option.provider}{option.scope === 'org' ? ', this organization' : ', provided by this instance'}" selected={option.id === bucketId} onselect={() => (bucketPicked = option.id)} />
+					<SettingRow variant="radio" label={option.name} description="{option.provider}{option.scope === 'org' ? ', this organization' : ', provided by this instance'}" selected={option.id === bucketId} onselect={() => (bucketPicked = option.id)} />
 				{/each}
 			</div>
 		{/if}
@@ -93,10 +88,9 @@
 
 		<p class="m-0 text-small text-fg-muted">A workspace lives on one runner. Pick a GPU runner for heavy builds or model work. You can move it later.</p>
 		{#if error}<p class="m-0 text-small text-danger-text" role="alert">{error}</p>{/if}
-
-		<div class="flex justify-end gap-[8px]">
-			<Button variant="ghost" size="sm" disabled={busy} onclick={() => onclose()}>Cancel</Button>
-			<Button variant="primary" size="sm" loading={busy} disabled={!runnerId} onclick={submit}>Create workspace</Button>
-		</div>
-	</div>
+	</DialogBody>
+	<DialogFooter>
+		<Button variant="secondary" size="md" disabled={busy} onclick={() => onclose()}>Cancel</Button>
+		<Button variant="primary" size="md" loading={busy} disabled={!runnerId} onclick={submit}>Create workspace</Button>
+	</DialogFooter>
 </Modal>

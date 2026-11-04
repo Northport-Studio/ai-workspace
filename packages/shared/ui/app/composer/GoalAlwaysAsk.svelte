@@ -9,8 +9,8 @@
 	/** The label of the spend limit: "Over €100 a month". */
 	export const spendLabel = (amount: number): string => `Over €${amount} a month`;
 
-	/** Offered, not on by default: with it, a finished stage waits for the person's Merge, also on autopilot. */
-	export const MERGE_ITEM: GoalAlwaysAskItem = { kind: "merge", label: "Merging a stage into the base branch" };
+	/** Offered, not on by default: with it, a finished project waits for the person's Merge, also on autopilot. */
+	export const MERGE_ITEM: GoalAlwaysAskItem = { kind: "merge", label: "Merging a project into the base branch" };
 </script>
 
 <script lang="ts">

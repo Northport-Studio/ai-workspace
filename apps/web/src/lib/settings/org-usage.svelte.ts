@@ -1,7 +1,7 @@
 import type { components } from "@yard/shared/client";
 import type { ContainerUsageRow } from "@yard/shared/ui";
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
-import { errorText } from "#lib/state/nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 import { bytes, cores, percent } from "./format.ts";
 
 export type OrgUsage = components["schemas"]["OrgUsage"];

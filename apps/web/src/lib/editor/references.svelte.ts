@@ -16,12 +16,13 @@ import type { NodeView } from "@tiptap/pm/view";
 import { mount, unmount } from "svelte";
 import { goto } from "$app/navigation";
 import { isWebUrl, parseCodeTarget, referenceLabel, referenceOf, type Reference } from "@yard/shared/doc";
-import { ReferenceCard, type ReferenceCardKind, type ReferencePickerItem } from "@yard/shared/ui";
+import type { ReferenceKind, ReferenceOptionRow } from "@yard/shared/ui";
+import ReferenceNode from "./ReferenceNode.svelte";
 import type { EditorFiles } from "./attachments.svelte.ts";
 
 /** What a reference shows. */
 export interface ReferenceShown {
-	kind: ReferenceCardKind;
+	kind: ReferenceKind;
 	title: string;
 	/** The kind in a word: `NOTE`, `REPO`, `PDF`. */
 	label?: string;
@@ -33,7 +34,7 @@ export interface ReferenceShown {
 }
 
 /** Something the picker offers. `id` is unique among the options given together. */
-export interface ReferenceOption extends ReferencePickerItem {
+export interface ReferenceOption extends ReferenceOptionRow {
 	ref: Reference;
 	/** Picking it opens the picker on this scope instead of putting anything in: a repository, then a file of it. */
 	next?: ReferenceScope;
@@ -73,7 +74,7 @@ export interface EditorReferences {
 	uploaded?(path: string, size: number): void;
 }
 
-const KIND_LABEL: Record<Reference["kind"], string> = { image: "Image", file: "File", link: "Link", block: "Block", repo: "Repository", code: "Code", doc: "Doc", project: "Project", prototype: "Prototype", canvas: "Canvas", research: "Investigation", branch: "Branch", pr: "Pull request" };
+const KIND_LABEL: Record<Reference["kind"], string> = { image: "Image", file: "File", link: "Link", block: "Block", repo: "Repository", code: "Code", doc: "Doc", project: "Project", prototype: "Prototype", canvas: "Canvas", research: "Research project", branch: "Branch", pr: "Pull request", issue: "Issue" };
 const shortUrl = (url: string): string => url.replace(/^https?:\/\//i, "").replace(/\/$/, "");
 
 /** What a reference shows where nothing can look its target up (a note on the canvas): its own words. */
@@ -158,7 +159,7 @@ export class ReferenceNodeView implements NodeView {
 			else delete this.dom.dataset.missing;
 		};
 		draw();
-		this.#card = mount(ReferenceCard, { target: this.dom, props: this.#props });
+		this.#card = mount(ReferenceNode, { target: this.dom, props: this.#props });
 		// Drawn again whenever the node or anything the host read to describe it changes.
 		this.#stop = $effect.root(() => {
 			$effect(draw);

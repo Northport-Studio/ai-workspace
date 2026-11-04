@@ -11,7 +11,7 @@ import { startFakeGithub, type FakeGithub } from "@yard/shared/testing";
 import { newId } from "@yard/shared";
 import { seal, sealedAad } from "@yard/shared/vault";
 import { git, type TestRunner } from "./testing/harness.ts";
-import { bootStack, ORIGIN, type Person, type TestStack, until } from "./testing/stack.ts";
+import { bootStack, ORIGIN, type Person, type TestStack, until, plainChat, newPlainChat, plainChats } from "./testing/stack.ts";
 
 const { bundleDigest } = (await import(join(import.meta.dir, "..", "..", "api", "src", "lib", "agents.ts"))) as typeof import("../../api/src/lib/agents.ts");
 
@@ -93,7 +93,7 @@ describe("agent accounts", () => {
 
 	test("signing in runs on a runner: the URL comes out, the code goes in, the credentials are sealed", async () => {
 		const { agents } = await alex.json<{ agents: { provider: string }[] }>("/v1/agent/catalog");
-		expect(agents.map((a) => a.provider)).toEqual(["claude", "codex", "cursor", "fake"]);
+		expect(agents.map((a) => a.provider)).toEqual(["claude", "codex", "cursor", "grok", "fake"]);
 
 		const account = await alex.json<AgentAccount>("/v1/agent-accounts", { json: { provider: "fake" } });
 		expect(account).toMatchObject({ provider: "fake", status: "pending", isActive: false });
@@ -209,7 +209,7 @@ describe("the workspace chat", () => {
 	let chatId: string;
 
 	test("a message runs a turn in the workspace box: the reply streams, files it writes become blocks", async () => {
-		const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`);
+		const chat = await plainChat<Chat>(alex, wsId);
 		expect(chat).toMatchObject({ status: "idle", messages: [], queue: [], live: null, containerId: null });
 		chatId = chat.id;
 		events.length = 0;
@@ -227,7 +227,7 @@ describe("the workspace chat", () => {
 		const after = await settled(alex, chatId);
 
 		expect(after.messages.map((m) => m.role)).toEqual(["user", "agent"]);
-		expect(after.messages[0]).toMatchObject({ author: { id: alex.id, name: "Alex K" }, context: [{ id: noteId, type: "note", title: "Bulk select" }] });
+		expect(after.messages[0]).toMatchObject({ author: { id: alex.id, name: "Alex K" } });
 		const reply = after.messages[1]!;
 		expect(reply.text).toBe("Summarising the note.\n\nDone.");
 		expect(reply.agent).toEqual({ provider: "fake", model: "scripted" });
@@ -809,6 +809,15 @@ describe("containers", () => {
 		await alex.json(`/v1/workspaces/${wsId}/repos/${atlasId}/branch`, { method: "PUT", json: { branch: "main" } });
 	}, 90_000);
 
+	test("a repository the context names is checked out", async () => {
+		const context = [{ kind: "repo", id: atlasId, repo: { repoId: atlasId } }];
+		const named = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Named by the context", context } });
+		expect(named.repos).toEqual([expect.objectContaining({ repoId: atlasId, mode: "worktree" })]);
+		await until(async () => (await container(named.id)).status === "draft", 30_000, "the named draft");
+		expect(await git(join(dir(named.slug), "atlas"), "branch", "--show-current")).toBe(`ctr/${named.slug}`);
+		await alex.json(`/v1/containers/${named.id}?force=true`, { method: "DELETE" });
+	}, 90_000);
+
 	test("a repository is added to a project that exists, and a read-only one is made writable in place", async () => {
 		// No repositories at first: the agent asked for one later gets it through Yard, not through git by hand.
 		const bare = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Look around first" } });
@@ -1158,7 +1167,7 @@ describe("containers", () => {
 	}, 120_000);
 
 	test("an account the provider rejects is marked expired, and the chat says so", async () => {
-		const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`);
+		const chat = await plainChat<Chat>(alex, wsId);
 		await say(alex, chat.id, "@@authfail");
 		const after = await settled(alex, chat.id);
 		expect(after.status).toBe("error");
@@ -1176,13 +1185,13 @@ describe("containers", () => {
 describe("one chat per person", () => {
 	test("each person has their own chat; Start my own from someone else's makes a chat of yours that quotes it", async () => {
 		await alex.json(`/v1/workspaces/${wsId}/share/members/${hannah.id}`, { method: "PUT", json: { role: "editor" } });
-		const alexChat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`);
-		const hannahChat = await hannah.json<Chat>(`/v1/workspaces/${wsId}/chat`);
+		const alexChat = await plainChat<Chat>(alex, wsId);
+		const hannahChat = await plainChat<Chat>(hannah, wsId);
 		expect(alexChat.owner).toEqual({ id: alex.id, name: "Alex K" });
 		expect(hannahChat).toMatchObject({ owner: { id: hannah.id, name: "Hannah Lee" }, forkedFrom: null, messages: [] });
 		expect(hannahChat.id).not.toBe(alexChat.id);
 		// Everyone's chats are listed for everyone; an empty one only for its owner.
-		const listed = (who: Person) => who.json<{ chats: ChatSummary[] }>(`/v1/workspaces/${wsId}/chats`).then((r) => r.chats);
+		const listed = (who: Person) => plainChats<{ chats: ChatSummary[] }>(who, wsId).then((r) => r.chats);
 		expect((await listed(hannah)).map((c) => c.owner?.name)).toEqual(["Alex K", "Hannah Lee"]);
 		expect((await listed(alex)).map((c) => c.owner?.name)).toEqual(["Alex K"]);
 		expect((await chatOf(hannah, alexChat.id)).messages.length).toBeGreaterThan(0);
@@ -1209,7 +1218,7 @@ describe("one chat per person", () => {
 			expect((await chatOf(alex, alexChat.id)).messages.length).toBe(alexChat.messages.length);
 			expect(events.some((e) => e.name === "chat.created" && (e.payload as ChatSummary).id === forked.chat.id)).toBe(true);
 			// Her chat is now hers in the workspace; Alex sees it listed.
-			expect((await hannah.json<Chat>(`/v1/workspaces/${wsId}/chat`)).id).toBe(forked.chat.id);
+			expect((await plainChat<Chat>(hannah, wsId)).id).toBe(forked.chat.id);
 			expect((await listed(alex)).map((c) => c.id)).toContain(forked.chat.id);
 		} finally {
 			links.openStream = open;
@@ -1217,7 +1226,7 @@ describe("one chat per person", () => {
 	}, 60_000);
 
 	test("only its owner carries a chat on: an editor is refused, and summarizes it into a chat of her own on her own account", async () => {
-		const alexChat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`);
+		const alexChat = await plainChat<Chat>(alex, wsId);
 		const before = (await chatOf(alex, alexChat.id)).messages.length;
 		const turnsOf: string[] = [];
 		const agents = stack.api.deps.agents;
@@ -1277,18 +1286,18 @@ describe("one chat per person", () => {
 		await alex.json(`/v1/containers/${made.id}?force=true`, { method: "DELETE" });
 	}, 90_000);
 	test("several chats of your own: a new one is a tab, clearing starts fresh, closing takes the tab away", async () => {
-		const listed = (who: Person) => who.json<{ chats: ChatSummary[] }>(`/v1/workspaces/${wsId}/chats`).then((r) => r.chats);
+		const listed = (who: Person) => plainChats<{ chats: ChatSummary[] }>(who, wsId).then((r) => r.chats);
 		// Her chat in the workspace is the latest of hers: the one she continued Alex's in, titled by its first message.
-		const first = await hannah.json<Chat>(`/v1/workspaces/${wsId}/chat`);
+		const first = await plainChat<Chat>(hannah, wsId);
 		expect(first.forkedFrom?.owner).toEqual({ id: alex.id, name: "Alex K" });
 		expect(lastAgent(first).text).toBe("Carrying on.");
 		expect((await listed(hannah)).find((c) => c.id === first.id)?.title).toStartWith("This chat continues an earlier conversation");
 
 		// A new chat sits beside the first; asking again while it is empty gives the same one back.
-		const second = await hannah.json<Chat>(`/v1/workspaces/${wsId}/chats`, { method: "POST" });
+		const second = await newPlainChat<Chat>(hannah, wsId);
 		expect(second).toMatchObject({ owner: { id: hannah.id }, forkedFrom: null, messages: [] });
 		expect(second.id).not.toBe(first.id);
-		expect((await hannah.json<Chat>(`/v1/workspaces/${wsId}/chats`, { method: "POST" })).id).toBe(second.id);
+		expect((await newPlainChat<Chat>(hannah, wsId)).id).toBe(second.id);
 		const own = async () => (await listed(hannah)).filter((c) => c.owner?.id === hannah.id).map((c) => c.id);
 		expect((await own()).slice(-2)).toEqual([first.id, second.id]);
 
@@ -1323,15 +1332,15 @@ describe("one chat per person", () => {
 		// What was said stays readable, but nothing more is written there.
 		expect((await chatOf(hannah, second.id)).messages.length).toBe(2);
 		expect((await say(hannah, second.id, "hi")).status).toBe(409);
-		expect((await hannah.json<Chat>(`/v1/workspaces/${wsId}/chat`)).id).toBe(fresh.id);
+		expect((await plainChat<Chat>(hannah, wsId)).id).toBe(fresh.id);
 
 		// Closing takes a tab away; with none left, a new one is made on the next visit.
 		await hannah.json(`/v1/chats/${fresh.id}`, { method: "DELETE" });
-		expect((await hannah.json<Chat>(`/v1/workspaces/${wsId}/chat`)).id).toBe(first.id);
+		expect((await plainChat<Chat>(hannah, wsId)).id).toBe(first.id);
 		const closed = await own();
 		for (const id of closed) await hannah.json(`/v1/chats/${id}`, { method: "DELETE" });
 		expect(await own()).toEqual([]);
-		const again = await hannah.json<Chat>(`/v1/workspaces/${wsId}/chat`);
+		const again = await plainChat<Chat>(hannah, wsId);
 		expect([...closed, second.id, fresh.id]).not.toContain(again.id);
 		expect(again.messages).toEqual([]);
 	}, 60_000);
@@ -1339,7 +1348,7 @@ describe("one chat per person", () => {
 
 describe("work goes on with nobody watching", () => {
 	test("a turn runs to the end after the browser that started it goes away", async () => {
-		const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`);
+		const chat = await plainChat<Chat>(alex, wsId);
 		const seen: HubEvent[] = [];
 		const socket = new HubSocket({ url: `${stack.url.replace("http", "ws")}/ws`, headers: { cookie: alex.cookie, origin: ORIGIN }, backoffMinMs: 50, pingEveryMs: 60_000 });
 		socket.start();
@@ -1354,7 +1363,7 @@ describe("work goes on with nobody watching", () => {
 	}, 30_000);
 
 	test("what was waiting when the API restarted runs once the runner is back, and a project cut off mid-setup carries on", async () => {
-		const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`);
+		const chat = await plainChat<Chat>(alex, wsId);
 		await say(alex, chat.id, "@@say long one\n@@sleep 20000");
 		await until(async () => !!(await chatOf(alex, chat.id)).live, 10_000, "the turn to start");
 		await say(alex, chat.id, "@@say ran after the restart");
@@ -1373,7 +1382,7 @@ describe("work goes on with nobody watching", () => {
 	}, 120_000);
 
 	test("a turn cut off by an API restart carries on by itself", async () => {
-		const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`);
+		const chat = await plainChat<Chat>(alex, wsId);
 		await settled(alex, chat.id, 60_000);
 		await say(alex, chat.id, "@@say working on it\n@@sleep 20000");
 		await until(async () => (await chatOf(alex, chat.id)).status === "running", 10_000, "the turn to run");
@@ -1401,7 +1410,7 @@ describe("work goes on with nobody watching", () => {
 	const errorCode = async (res: Response) => [res.status, ((await res.json()) as { code: string }).code];
 
 	test("a turn the runner lost ends interrupted; Resume carries it on with the resume prompt, not the message again", async () => {
-		const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`);
+		const chat = await plainChat<Chat>(alex, wsId);
 		await cutOff(chat.id);
 		// Only the chat's owner resumes it: it runs on their agent account.
 		expect(await errorCode(await resumeOf(hannah, chat.id))).toEqual([409, "not_your_chat"]);
@@ -1418,7 +1427,7 @@ describe("work goes on with nobody watching", () => {
 	}, 60_000);
 
 	test("an interrupted chat carries on by itself when its runner is back, unless the workspace turned that off", async () => {
-		const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`);
+		const chat = await plainChat<Chat>(alex, wsId);
 		expect((await alex.json<{ autoResume: boolean }>(`/v1/workspaces/${wsId}`)).autoResume).toBe(true);
 		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { autoResume: false } });
 		await cutOff(chat.id);
@@ -1452,8 +1461,8 @@ describe("work goes on with nobody watching", () => {
 
 	test("restart → resume → disconnect → Retry sends the person's message again, not the resume line", async () => {
 		// A chat of its own: the workspace chat's page of messages is shared with the tests after this one.
-		await settled(alex, (await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`)).id, 60_000);
-		const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chats`, { method: "POST" });
+		await settled(alex, (await plainChat<Chat>(alex, wsId)).id, 60_000);
+		const chat = await newPlainChat<Chat>(alex, wsId);
 		const ask = "@@say asked once\n@@sleep 8000";
 		await say(alex, chat.id, ask);
 		await until(async () => (await chatOf(alex, chat.id)).status === "running", 10_000, "the turn to run");
@@ -1483,8 +1492,8 @@ describe("work goes on with nobody watching", () => {
 
 	test("a runner disconnect mid-turn retries by itself up to 3 times, says which attempt it is on, and shows the error only after the last", async () => {
 		// A chat of its own: the workspace chat's page of messages is shared with the tests after this one.
-		await settled(alex, (await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`)).id, 60_000);
-		const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chats`, { method: "POST" });
+		await settled(alex, (await plainChat<Chat>(alex, wsId)).id, 60_000);
+		const chat = await newPlainChat<Chat>(alex, wsId);
 		const from = Math.max(0, ...(await chatOf(alex, chat.id)).messages.map((m) => m.seq));
 		const attempts = (c: Chat) => c.messages.filter((m) => m.seq > from && m.role === "system" && m.text.startsWith("The runner lost its connection"));
 
@@ -1531,8 +1540,8 @@ describe("work goes on with nobody watching", () => {
 	}, 90_000);
 
 	test("a cut-off turn's attempt line says why when the API knows: the runner restarted after a memory kill", async () => {
-		await settled(alex, (await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`)).id, 60_000);
-		const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chats`, { method: "POST" });
+		await settled(alex, (await plainChat<Chat>(alex, wsId)).id, 60_000);
+		const chat = await newPlainChat<Chat>(alex, wsId);
 		const from = Math.max(0, ...(await chatOf(alex, chat.id)).messages.map((m) => m.seq));
 		const links = stack.api.deps.links;
 		const real = links.lossCause;
@@ -1552,7 +1561,7 @@ describe("work goes on with nobody watching", () => {
 	}, 60_000);
 
 	test("each reply carries what its turn used; the chat sums it; plan limits are shown to the chat's owner only", async () => {
-		const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`);
+		const chat = await plainChat<Chat>(alex, wsId);
 		await settled(alex, chat.id, 60_000);
 		const before = await alex.json<ChatUsage>(`/v1/chats/${chat.id}/usage`);
 		const mark = alexEvents.length;
@@ -1642,7 +1651,7 @@ describe("agent sign-ins that hold up: dropped links, refreshed tokens, races", 
 	test("a turn survives the runner's link dropping, and tokens it refreshes are stored", async () => {
 		const before = (await stored(accountId))!;
 		expect(unpack(before).refreshedAt).toBeUndefined();
-		const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`);
+		const chat = await plainChat<Chat>(alex, wsId);
 		await say(alex, chat.id, "@@signedin\n@@sleep 6000\n@@say done", { provider: "fake" });
 		// The CLI refreshes as it starts; the link drops while it is still working.
 		await until(async () => (await chatOf(alex, chat.id)).status === "running", 10_000, "the turn to run");
@@ -1748,21 +1757,13 @@ describe("sheets", () => {
 			if (method === "agent.turn") prompts.push((params as { prompt: string }).prompt);
 			return open(runnerId, method, params, options);
 		}) as typeof links.openStream;
-		const chatId = (await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`)).id;
+		const chatId = (await alex.json<Chat>(`/v1/workspaces/${wsId}/chat?canvas=${dev.id}`)).id;
 		try {
-			await say(alex, chatId, "@@say on cutroom", { sheetId: cutroom.id });
-			await settled(alex, chatId);
 			await say(alex, chatId, "@@say ok", { sheetId: dev.id, contextCanvases: [{ sheetId: dev.id }] });
 			await settled(alex, chatId);
 		} finally {
 			links.openStream = open;
 		}
-		// The same chat, moved to another canvas: nothing selected there, so nothing of it, of another canvas or of an old pin.
-		const onCutroom = prompts.find((prompt) => prompt.includes("<message>\n@@say on cutroom\n</message>"))!;
-		expect(onCutroom).toContain(`sheets/${cutroom.id}/canvas/`);
-		expect(onCutroom).not.toContain("Cutroom rules");
-		expect(onCutroom).not.toContain("Workspace house rules");
-		expect(onCutroom).not.toContain("Dev rules");
 		expect(prompts.at(-1)).not.toContain("Cutroom rules");
 		const context = prompts.at(-1)!.match(/<context>\n([\s\S]*?)\n<\/context>/)![1]!;
 		// The canvas given whole: its own blocks, and a mirror as the block it shows, from its own sheet.
@@ -1787,48 +1788,6 @@ describe("sheets", () => {
 		expect(made.links).not.toContain(cutroomNote);
 		await settled(alex, (await container(made.id)).chatId!, 30_000);
 	}, 90_000);
-
-	test("with nothing selected the context is what the sender's account says: the whole workspace lists every tab's blocks, and a selection wins", async () => {
-		const loose = await rooms().edit(docIds.workspace(wsId), runner.runnerId, (doc) => addBlock(doc, { type: "note", x: 900, y: 60, title: "Loose ends" }).id);
-		const prompts: string[] = [];
-		const links = stack.api.deps.links;
-		const open = links.openStream.bind(links);
-		links.openStream = ((runnerId, method, params, options) => {
-			if (method === "agent.turn") prompts.push((params as { prompt: string }).prompt);
-			return open(runnerId, method, params, options);
-		}) as typeof links.openStream;
-		/** The context of the turn that carried this message (other chats' turns go through the same link). */
-		const contextOf = (message: string) => prompts.find((prompt) => prompt.includes(`<message>\n${message}\n</message>`))!.match(/<context>\n([\s\S]*?)\n<\/context>/)![1]!;
-		const chatId = (await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`)).id;
-		try {
-			// An account that never chose: nothing but the message.
-			await say(alex, chatId, "@@say as before");
-			await settled(alex, chatId);
-			expect(contextOf("@@say as before")).toStartWith("Nothing was selected, so no block of the canvas is given as context.");
-			expect(contextOf("@@say as before")).not.toContain(`[block ${loose}]`);
-
-			await alex.json("/v1/auth/me/preferences", { method: "PATCH", json: { context: { workspace: "workspace" } } });
-			await say(alex, chatId, "@@say the whole workspace");
-			await settled(alex, chatId);
-			const whole = contextOf("@@say the whole workspace");
-			expect(whole).toStartWith("Nothing was selected, so every block of the workspace's canvases is listed:");
-			expect(whole).toContain(`[block ${loose}]`);
-			// The other tab's blocks too, each once.
-			expect(whole.split("\n").filter((l) => l.includes("“Dev rules”"))).toHaveLength(1);
-			expect(whole).toContain("(on the tab “Dev”)");
-
-			// A selection wins: the selected block alone, as for anyone.
-			await say(alex, chatId, "@@say a selection", { contextBlockIds: [noteId] });
-			await settled(alex, chatId);
-			const picked = contextOf("@@say a selection");
-			expect(picked).not.toContain("Nothing was selected");
-			expect(picked).toContain(`[block ${noteId}]`);
-			expect(picked).not.toContain(`[block ${loose}]`);
-		} finally {
-			links.openStream = open;
-			await alex.json("/v1/auth/me/preferences", { method: "PATCH", json: { context: { workspace: "selected" } } });
-		}
-	}, 90_000);
 });
 
 describe("moving the workspace to another runner", () => {
@@ -1839,7 +1798,7 @@ describe("moving the workspace to another runner", () => {
 		await until(() => second.test.runner.vault.vaultIds.length > 0, 8000, "the new runner to hold the vault");
 		const projects = await alex.json<{ containers: Container[] }>(`/v1/workspaces/${wsId}/containers`);
 		expect(projects.containers.length).toBeGreaterThan(0);
-		const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`);
+		const chat = await plainChat<Chat>(alex, wsId);
 		await settled(alex, chat.id);
 		await say(alex, chat.id, "@@say working before the move\n@@sleep 20000\n@@say never");
 		await until(async () => (await chatOf(alex, chat.id)).status === "running", 10_000, "the turn to run");

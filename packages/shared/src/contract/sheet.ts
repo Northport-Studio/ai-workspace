@@ -1,14 +1,10 @@
 import { z } from "zod";
 
-/** Who may open a canvas or a document of docs: everyone with access to the workspace, or only the people on its list (and workspace owners). */
-export const SheetAccess = z.enum(["workspace", "restricted"]);
-export type SheetAccess = z.infer<typeof SheetAccess>;
-
 /**
  * `canvas`: a free-form canvas, given to a chat or to work whole as context (its blocks are not picked singly).
  * `investigation`: an investigation's record (one from before investigations answered in docs posted to it as a canvas).
- * `tab`: a document of docs kept apart from the workspace's own: a restricted one (the workspace's own document is open
- * to everyone in it), or a board's from before boards went that is still to be merged into the workspace's.
+ * `tab`: a document of docs kept apart from the workspace's own, from before boards went (or from before restrictions
+ * went), still to be merged into the workspace's. Every sheet is open to everyone in the workspace.
  */
 export const SheetKind = z.enum(["tab", "investigation", "canvas"]);
 export type SheetKind = z.infer<typeof SheetKind>;
@@ -44,7 +40,7 @@ export type SheetInvestigation = z.infer<typeof SheetInvestigation>;
 /**
  * A document of the workspace, as the person asking may see it: a canvas, an investigation, or a document of docs.
  * The first is the workspace's own document (its docs and library): its `id` is null and it cannot be renamed, moved or
- * deleted. Who may open a sheet is its own to say (`access`).
+ * deleted.
  */
 export const Sheet = z
 	.object({
@@ -60,8 +56,6 @@ export const Sheet = z
 		kind: SheetKind,
 		/** Set on an investigation tab, null on every other. */
 		investigation: SheetInvestigation.nullable(),
-		/** Who may open it: the whole workspace, or only the people on its list (and workspace owners). */
-		access: SheetAccess,
 	})
 	.meta({ id: "Sheet" });
 export type Sheet = z.infer<typeof Sheet>;
@@ -71,7 +65,7 @@ export const SheetList = z.object({ sheets: z.array(Sheet) }).meta({ id: "SheetL
 
 /**
  * The workspace's docs and prototypes, as the sidebar and the overview pages list them. `sheetId` is the document each
- * is kept in: null for the workspace's own, a sheet of kind `tab` for a restricted one (or one still to be merged).
+ * is kept in: null for the workspace's own, a sheet of kind `tab` for one still to be merged into it.
  */
 export const Library = z
 	.object({
@@ -92,11 +86,6 @@ export const UpdateSheetBody = z
 	})
 	.meta({ id: "UpdateSheetBody" });
 
-export const SheetMember = z.object({ userId: z.string(), name: z.string(), email: z.string(), role: z.enum(["editor", "viewer"]) }).meta({ id: "SheetMember" });
-export const SheetMembers = z.object({ access: SheetAccess, members: z.array(SheetMember) }).meta({ id: "SheetMembers" });
-export type SheetMembers = z.infer<typeof SheetMembers>;
-export const SetSheetAccessBody = z.object({ access: SheetAccess }).meta({ id: "SetSheetAccessBody" });
-export const SetSheetMemberBody = z.object({ role: z.enum(["editor", "viewer"]) }).meta({ id: "SetSheetMemberBody" });
 
 /** `POST /v1/workspaces/{ws}/migrate-docs`: how many docs the workspace's canvas became (0: it was moved before). */
 export const MigrateDocsResult = z.object({ made: z.number().int() }).meta({ id: "MigrateDocsResult" });

@@ -5,11 +5,11 @@
  */
 import { untrack } from "svelte";
 import { type AgentChoiceState, workspaceAgent } from "#lib/chat/agent-choice.svelte.ts";
-import type { ChatSummaryDto } from "#lib/chat/chat.svelte.ts";
+import type { ChatController, ChatSummaryDto } from "#lib/chat/chat.svelte.ts";
 import { Dictation } from "#lib/chat/dictation.svelte.ts";
 import { api, unwrap } from "#lib/api.ts";
 import { containerProgress } from "#lib/container/progress.ts";
-import { errorText } from "#lib/state/nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { relativeTime } from "#lib/workspace/time.ts";
 import type { LibraryState } from "./library.svelte.ts";
@@ -81,6 +81,10 @@ export class DocChatsState {
 	/** What is written in a new chat before it exists: it moves into the chat when the chat is made. */
 	draft = $state("");
 	#stop: () => void;
+	/** A block's chat (a prototype's), found when its tab has none yet. */
+	blockChatIds = $state.raw<Record<string, string>>({});
+	/** The project tab's chat: the project's own (its first tab). */
+	projectChats = $state.raw<Record<string, string>>({});
 	/** The storage key the tabs were read from: they are saved under it. */
 	#restored: string | null = null;
 
@@ -111,6 +115,27 @@ export class DocChatsState {
 			$effect(() => {
 				const dismissed = this.dismissed;
 				untrack(() => this.#restored && storage.set(`${this.#restored}:closed`, JSON.stringify([...dismissed])));
+			});
+			$effect(() => {
+				const current = this.activeTab;
+				if (current?.kind !== "block" || current.chatId || this.blockChatIds[current.id]) return;
+				untrack(() => {
+					const block = this.library.canvas.byId.get(current.id);
+					void blockChatId(this.session.workspace!.id, current.id, this.session.sheetId, block ? this.library.titleOf(block) : "Prototype").then(
+						(chatId) => (this.blockChatIds = { ...this.blockChatIds, [current.id]: chatId }),
+						() => {},
+					);
+				});
+			});
+			$effect(() => {
+				const current = this.activeTab;
+				if (current?.kind !== "project" || this.projectChats[current.id]) return;
+				untrack(() => {
+					const tabs = this.session.chats.tabs(current.id);
+					void tabs.load().then(() => {
+						if (tabs.selectedId) this.projectChats = { ...this.projectChats, [current.id]: tabs.selectedId };
+					});
+				});
 			});
 			// Opening a doc brings up its chats: its newest chat is shown, or a new one when it has none.
 			$effect(() => {
@@ -165,6 +190,57 @@ export class DocChatsState {
 		if (!this.activeTab) this.#onDoc(this.library.docId);
 	}
 
+	/** The chat of the tab shown, and the project it is in. Null for a new chat, or while a tab's chat is being found. */
+	get controller(): { chat: ChatController; container: string | null } | null {
+		const tab = this.activeTab;
+		if (!tab) return null;
+		if (tab.kind === "chat") return { chat: this.session.chats.controller(tab.id, null), container: null };
+		if (tab.kind === "block") {
+			const id = tab.chatId ?? this.blockChatIds[tab.id];
+			return id ? { chat: this.session.chats.controller(id, null), container: null } : null;
+		}
+		const id = this.projectChats[tab.id];
+		return id ? { chat: this.session.chats.controller(id, tab.id), container: tab.id } : null;
+	}
+
+	/** A block's or a project's chat is being found: nothing can be written yet. */
+	get waiting(): boolean {
+		const tab = this.activeTab;
+		return !!tab && tab.kind !== "chat" && !this.controller;
+	}
+
+	/** The chat a reply goes to: the one shown, or for a new chat one made now, with what was written moved into it. */
+	async ensureChat(): Promise<ChatController | null> {
+		const shown = this.controller;
+		if (shown) return shown.chat;
+		if (this.waiting) return null;
+		const id = await this.create();
+		if (!id) return null;
+		const chat = this.session.chats.controller(id, null);
+		chat.draft = this.draft;
+		this.draft = "";
+		return chat;
+	}
+
+	/** A tab as it reads: its words, its icon, what it is doing. */
+	label(tab: SideTab): { text: string; icon: "chat" | "loader" | "file" | "grid" | "layers"; spin: boolean; badge?: string; dot: boolean } {
+		if (tab.kind === "project") {
+			const project = this.projectOf(tab.id);
+			return { text: project?.title ?? "Project", icon: project?.working ? "loader" : "layers", spin: !!project?.working, dot: false };
+		}
+		if (tab.kind === "block") {
+			const block = this.library.canvas.byId.get(tab.id);
+			const chatId = tab.chatId ?? this.blockChatIds[tab.id];
+			const working = (block?.type === "prototype" && !!this.library.canvas.prototypes.working(block)) || !!(chatId && this.session.chats.peek(chatId)?.running);
+			return { text: block ? this.library.titleOf(block) : "Prototype", icon: working ? "loader" : block?.type === "spec" ? "file" : "grid", spin: working, dot: false };
+		}
+		const chat = this.session.chatTabs.chats.find((c) => c.id === tab.id);
+		if (!chat) return { text: "Chat", icon: "chat", spin: false, dot: false };
+		const entry = this.entry(chat);
+		const docId = entry.docId;
+		return { text: entry.label, icon: entry.working ? "loader" : "chat", spin: entry.working, badge: docId && docId !== this.library.docId ? this.library.docs.find((d) => d.id === docId)?.title || "Untitled" : undefined, dot: entry.fresh && this.active !== tabKey(tab) };
+	}
+
 	dispose(): void {
 		this.dictation.stop();
 		this.#stop();
@@ -173,7 +249,7 @@ export class DocChatsState {
 	// ── Which chats are this library's ─────────────────────────────────────
 
 	/**
-	 * The document of docs a chat belongs with: the workspace's own (null), or the restricted one that keeps its doc
+	 * The document of docs a chat belongs with: the workspace's own (null), or the one kept apart that keeps its doc
 	 * (`sheetId` of a doc's chat). An investigation's goes with its doc. Undefined for a chat of no docs (a canvas's).
 	 */
 	homeOf(chat: ChatSummaryDto): string | null | undefined {

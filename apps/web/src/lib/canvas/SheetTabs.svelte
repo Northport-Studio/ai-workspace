@@ -31,8 +31,6 @@
 		onrename: (id: string, name: string | null) => void;
 		onmove: (id: string, by: -1 | 1) => void;
 		ondelete: (id: string) => void;
-		/** "Access…": who may open the tab (offered to whoever may manage it). */
-		onaccess?: (id: string) => void;
 		/** Blocks on the open tab, shown on it. */
 		count?: number;
 		/** "Find on all canvases", at the right end. */
@@ -43,7 +41,7 @@
 		dock?: boolean;
 	}
 
-	let { tabs, active, canCreate, renaming = null, onselect, oncreate, onrenamestart, onrename, onmove, ondelete, onaccess, count, onfind, onrunstats, dock = false }: Props = $props();
+	let { tabs, active, canCreate, renaming = null, onselect, oncreate, onrenamestart, onrename, onmove, ondelete, count, onfind, onrunstats, dock = false }: Props = $props();
 
 	/** The tab whose menu is open, and the button it hangs from. */
 	let menu = $state<{ id: string; anchor: HTMLElement } | null>(null);
@@ -134,7 +132,7 @@
 						oncontextmenu={(event) => hasMenu(tab) && openMenu(event, tab.id ?? FIRST)}
 						onkeydown={(event) => hasMenu(tab) && tabKeydown(event, tab.id ?? FIRST)}
 					>
-						{#if tab.investigation}<span class="text-fg-muted" title="Investigation" data-sheet-investigation><Icon name="search" size={14} label="Investigation" /></span>{/if}
+						{#if tab.investigation}<span class="text-fg-muted" title="Research project" data-sheet-investigation><Icon name="search" size={14} label="Research project" /></span>{/if}
 						{tab.name}
 						{#if selected && count !== undefined}<span class="text-small font-normal text-fg-muted" data-sheet-count>{count}</span>{/if}
 					</button>
@@ -183,8 +181,7 @@
 			<MenuItem disabled={place(menuTab.id!) >= others.length - 1} onselect={() => choose((id) => onmove(id, 1))}><span data-sheet-command="right">Move right</span></MenuItem>
 		{/if}
 		{#if manageable && menuTab?.canManage}
-			{#if onaccess}<MenuItem onselect={() => choose(onaccess)}><span data-sheet-command="access">Access…</span></MenuItem>{/if}
-			{#if menuTab.canEdit || onaccess}<MenuDivider />{/if}
+			{#if menuTab.canEdit}<MenuDivider />{/if}
 			<MenuItem tone="danger" onselect={() => choose(ondelete)}><span data-sheet-command="delete">Delete…</span></MenuItem>
 		{/if}
 	</Menu>

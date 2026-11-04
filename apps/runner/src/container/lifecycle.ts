@@ -1,6 +1,7 @@
+import { createHash } from "node:crypto";
 import { existsSync, lchownSync, mkdirSync, renameSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { isValidContainerSlug, PROGRESS_FILE, parseProgressFile, readReport, REPORT_FILE } from "@yard/shared";
+import { isValidContainerSlug, mainWorktreeSlug, PROGRESS_FILE, parseProgressFile, readReport, REPORT_FILE } from "@yard/shared";
 import { Block, type BlockOf, linkable, BlockPath, blocksMap, emptySpot, hasNoteText, type MeasureBlock, NOTE_MAX_HEIGHT, nearestFreeSpot, noteFilePath, noteFragmentName, noteHeightFor, parseDocId, PROTOTYPE_MANIFEST, PrototypeDir, readBlocks, roundDir, specImages } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import { ContextManifestEntry, type ConflictActor, type ConflictRecord, type ProjectPlan, type WorkspaceAccount } from "@yard/shared/protocol";
@@ -41,6 +42,9 @@ export interface ContainerRepo {
 	branch: string;
 	base: string;
 }
+
+/** The clone a checkout comes from: a follow-up's directory (`<repo>--f<part>`) is the repository's second checkout. */
+const cloneOf = mainWorktreeSlug;
 
 function assertSlug(slug: string): void {
 	if (!isValidContainerSlug(slug)) throw new RpcError("invalid_container", "invalid container");
@@ -329,6 +333,42 @@ function copyContextPath(fromDir: string, toDir: string, path: string): number {
  * that have none, and the manifest of what it now has (`.yard/context.json`, merged with what it had). The one way
  * anything is linked into a project, when it is made and every time after.
  */
+/** Measures attachments against their origins, and copies what is asked. Every path goes through the jail: a box can plant symlinks in both. */
+export function syncAttachments(deps: Pick<ContainerDeps, "chown">, account: WorkspaceAccount, input: { slug: string; items: { id: string; path: string; origin: string; version: string | null; apply: "none" | "clean" | "force" }[] }): { items: { id: string; originVersion: string | null; changed: boolean; localEdits: boolean; originMissing: boolean; copied: boolean }[] } {
+	assertSlug(input.slug);
+	const dir = containerDir(account, input.slug);
+	const digest = (data: Buffer | null) => (data ? createHash("sha256").update(data).digest("hex") : null);
+	const items = input.items.map((item) => {
+		let origin: Buffer | null = null;
+		let copy: Buffer | null = null;
+		try {
+			origin = safeRead(account.home, item.origin);
+		} catch (err) {
+			log.warn("attachment_origin_unread", { id: item.id, error: String(err) });
+		}
+		try {
+			copy = safeRead(dir, item.path);
+		} catch (err) {
+			log.warn("attachment_copy_unread", { id: item.id, error: String(err) });
+		}
+		const originVersion = digest(origin);
+		const copyVersion = digest(copy);
+		const known = item.version ?? copyVersion;
+		const changed = !!originVersion && originVersion !== known;
+		const localEdits = !!known && !!copyVersion && copyVersion !== known;
+		let version = known;
+		let copied = false;
+		if (origin && (item.apply === "force" || (item.apply === "clean" && changed && !localEdits))) {
+			safeWrite(dir, item.path, origin);
+			deps.chown(join(dir, item.path), account);
+			version = originVersion;
+			copied = true;
+		}
+		return { id: item.id, originVersion: version, changed: copied ? false : changed, localEdits: copied ? false : localEdits, originMissing: !origin, copied };
+	});
+	return { items };
+}
+
 export async function applyPlan(deps: Pick<ContainerDeps, "docs" | "owner" | "chown" | "conflicts">, account: WorkspaceAccount, slug: string, plan: ProjectPlan): Promise<{ copied: number; files: number }> {
 	assertSlug(slug);
 	const dir = containerDir(account, slug);
@@ -397,7 +437,7 @@ export async function createContainer(
 
 	for (const repo of input.repos) {
 		if (!isValidRepoSlug(repo.slug)) throw new RpcError("invalid_repo", "invalid repo");
-		const primary = repoDir(account, repo.slug);
+		const primary = repoDir(account, cloneOf(repo.slug));
 		if (!existsSync(join(primary, ".git"))) throw new RpcError("repo_not_cloned", `${repo.slug} is not cloned in this workspace yet.`);
 		const target = worktreeDir(account, input.slug, repo.slug);
 		if (repo.mode === "worktree") await deps.gitOps.addWorktree(spec, primary, target, assertBranch(repo.branch), repo.base);
@@ -421,7 +461,7 @@ async function dropCheckout(deps: Pick<ContainerDeps, "boxes" | "gitOps">, works
 	const target = worktreeDir(account, slug, repo.slug);
 	if (existsSync(join(target, "node_modules"))) await parkNodeModules({ driver: deps.boxes.driver }, workspaceSpec, account, repo.slug, target);
 	await deps.gitOps
-		.removeWorktree(workspaceSpec, repoDir(account, repo.slug), target, { deleteBranch: repo.deleteBranch ? repo.branch : undefined })
+		.removeWorktree(workspaceSpec, repoDir(account, cloneOf(repo.slug)), target, { deleteBranch: repo.deleteBranch ? repo.branch : undefined })
 		.catch((err) => log.warn("worktree_remove_failed", { repo: repo.slug, error: String(err) }));
 }
 
@@ -455,6 +495,7 @@ export async function containerStatus(deps: Pick<ContainerDeps, "boxes" | "git" 
 			upstreamBehind: pushed ? status.behind : 0,
 			operation: status.operation,
 			conflicted: status.conflicted,
+			head: status.head,
 		});
 	}
 	const dir = containerDir(account, slug);
@@ -477,7 +518,7 @@ export async function restoreWorktrees(deps: Pick<ContainerDeps, "boxes" | "gitO
 	const spec = await deps.boxes.ensure(deps.boxes.spec(account, input.slug));
 	for (const repo of input.repos) {
 		if (!isValidRepoSlug(repo.slug)) throw new RpcError("invalid_repo", "invalid repo");
-		const primary = repoDir(account, repo.slug);
+		const primary = repoDir(account, cloneOf(repo.slug));
 		if (!existsSync(join(primary, ".git"))) continue;
 		const target = worktreeDir(account, input.slug, repo.slug);
 		if (repo.mode === "worktree") await deps.gitOps.addWorktree(spec, primary, target, assertBranch(repo.branch), repo.base);
@@ -496,7 +537,7 @@ export async function attachRepos(deps: Pick<ContainerDeps, "boxes" | "gitOps" |
 	const out = [];
 	for (const repo of input.repos) {
 		if (!isValidRepoSlug(repo.slug)) throw new RpcError("invalid_repo", "invalid repo");
-		const primary = repoDir(account, repo.slug);
+		const primary = repoDir(account, cloneOf(repo.slug));
 		if (!existsSync(join(primary, ".git"))) throw new RpcError("repo_not_cloned", `${repo.slug} is not cloned in this workspace yet.`);
 		const target = worktreeDir(account, input.slug, repo.slug);
 		if (existsSync(join(target, ".git"))) {
@@ -514,7 +555,7 @@ export async function attachRepos(deps: Pick<ContainerDeps, "boxes" | "gitOps" |
 export async function renameWorktreeBranch(deps: Pick<ContainerDeps, "boxes" | "gitOps">, account: WorkspaceAccount, input: { slug: string; repo: string; from: string; to: string }): Promise<{ renamed: boolean; reason?: string }> {
 	assertSlug(input.slug);
 	if (!isValidRepoSlug(input.repo)) throw new RpcError("invalid_repo", "invalid repo");
-	const primary = repoDir(account, input.repo);
+	const primary = repoDir(account, cloneOf(input.repo));
 	const target = worktreeDir(account, input.slug, input.repo);
 	if (!existsSync(join(primary, ".git")) || !existsSync(join(target, ".git"))) return { renamed: false, reason: "no_worktree" };
 	const spec = await deps.boxes.ensure(deps.boxes.spec(account, input.slug));
@@ -530,18 +571,21 @@ export async function scanWorktrees(deps: Pick<ContainerDeps, "boxes" | "gitOps"
 	assertSlug(slug);
 	const spec = await deps.boxes.ensure(deps.boxes.spec(account, null));
 	const dir = containerDir(account, slug);
-	const prefixes = [...new Set([dir, deps.boxes.driver.boxPath(spec, dir)])].map((p) => `${p.replace(/\/+$/, "")}/`);
+	// git prints `C:/…` on Windows where the runner has `C:\…`, in any letter case: compared with `/` and case-folded there.
+	const norm = (p: string) => (process.platform === "win32" ? p.replace(/\\/g, "/").toLowerCase() : p);
+	const prefixes = [...new Set([dir, deps.boxes.driver.boxPath(spec, dir)])].map((p) => `${norm(p).replace(/\/+$/, "")}/`);
 	const out = [];
 	for (const repo of safeList(account.home, "repos")) {
 		if (!isValidRepoSlug(repo)) continue;
 		const primary = repoDir(account, repo);
 		if (!existsSync(join(primary, ".git"))) continue;
 		for (const entry of await deps.gitOps.listWorktrees(spec, primary)) {
-			const prefix = prefixes.find((p) => entry.path.startsWith(p));
+			const prefix = prefixes.find((p) => norm(entry.path).startsWith(p));
 			const name = prefix ? entry.path.slice(prefix.length) : "";
 			if (!name || name.includes("/") || !isValidRepoSlug(name)) continue;
 			let at = name;
-			if (name !== repo && !existsSync(worktreeDir(account, slug, repo))) {
+			// A follow-up's checkout has its own place beside the repository's.
+			if (name !== repo && cloneOf(name) !== repo && !existsSync(worktreeDir(account, slug, repo))) {
 				try {
 					await deps.gitOps.moveWorktree(spec, primary, entry.path, worktreeDir(account, slug, repo));
 					log.info("worktree_moved", { container: slug, repo, from: name });

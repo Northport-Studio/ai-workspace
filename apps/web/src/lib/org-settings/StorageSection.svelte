@@ -1,24 +1,20 @@
 <script lang="ts">
 	/* Organization settings, Storage & git: where workspace files live, buckets and retention. */
 	import { Banner, Button, Select, SettingsHeading, SettingsPanel, TextField } from "@yard/shared/ui";
-	import { getOrgState } from "#lib/state/orgs.svelte.ts";
-	import { RETENTION_OPTIONS, retentionDays } from "#lib/state/retention.ts";
-	import { type StorageKind, StorageState } from "#lib/state/storage.svelte.ts";
-	import { toasts } from "#lib/state/toasts.svelte.ts";
-	import { BucketsState } from "#lib/state/buckets.svelte.ts";
+	import { RETENTION_OPTIONS } from "#lib/format/retention.ts";
+	import type { OrgState } from "#lib/state/orgs.svelte.ts";
+	import type { StorageKind } from "#lib/state/storage.svelte.ts";
 	import BucketsPanel from "#lib/settings/BucketsPanel.svelte";
+	import { storageSection } from "./storage-section.svelte.ts";
 
-	const orgState = getOrgState();
+	interface Props {
+		orgState: OrgState;
+	}
+
+	let { orgState }: Props = $props();
+
 	const org = $derived(orgState.org);
-	const storage = new StorageState(() => orgState.org?.id);
-
-	const buckets = new BucketsState(() => (orgState.org ? { kind: "org", orgId: orgState.org.id } : null));
-	$effect(() => {
-		if (orgState.org?.id && orgState.isAdmin) {
-			void storage.load();
-			void buckets.load();
-		}
-	});
+	const { storage, buckets, save, setRetention } = storageSection(() => orgState);
 
 	const PROVIDERS: { kind: StorageKind; label: string }[] = [
 		{ kind: "managed", label: "Yard managed" },
@@ -32,15 +28,6 @@
 		s3: "Leave empty for AWS, or set a custom S3 endpoint",
 		gcs: "Leave empty for https://storage.googleapis.com (HMAC keys)",
 	};
-
-	async function save() {
-		if (await storage.save()) toasts.show("Storage settings saved");
-	}
-
-	async function setRetention(value: string) {
-		if (await orgState.update({ retentionDays: retentionDays(value) })) toasts.show("Retention updated");
-		else toasts.show(orgState.error ?? "Could not update retention", "error");
-	}
 </script>
 
 <div class="flex w-full min-w-0 max-w-[640px] flex-col gap-3" data-page="settings-storage">

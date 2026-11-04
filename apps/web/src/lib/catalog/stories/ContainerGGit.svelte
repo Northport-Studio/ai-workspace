@@ -1,26 +1,27 @@
 <script lang="ts">
+	type PaperFileNode = { path: string; name: string; depth: number; dir: boolean; open?: boolean; badge?: "A" | "M" | "D" | "C" };
 	import {
 		Button,
-		CodeView,
 		CommitBox,
-		CommitList,
-		DiffFileCard,
+		BranchesPanel,
+		CommitPicker,
+		ProofChecks,
+		RepoCard,
+		RepoCards,
+		ProjectHeader,
 		DiffLines,
 		FilePathBar,
 		GitActionBar,
-		GitCard,
 		GitOperationDialog,
 		ImageViewer,
-		PaperFileTree,
 		TerminalFrame,
 		ZoomButtons,
-		type PaperFileNode,
 	} from "@yard/shared/ui";
-	import { code, codeHtml, commits, diff, gitCommits, numbered } from "./ContainerGData.ts";
+	import { code, codeHtml, commits, diff, numbered } from "./ContainerGData.ts";
 
 	type A = Record<string, any>;
 	let p: A = $props();
-	const kind = $derived<string>(p.kind ?? "GitCard");
+	const kind = $derived<string>(p.kind ?? "CommitPicker");
 
 	let note = $state("None");
 	let collapsed = $state(false);
@@ -70,25 +71,21 @@
 	const noteAct = (s: string) => () => (note = s);
 </script>
 
-{#if kind === "GitCard"}
+{#if kind === "RepoCards"}
 	<div class="w-full max-w-[720px]">
-		{#if p.card === "pr"}
-			<GitCard repo="northport/atlas" branch="ctr/bulk-select" additions={212} deletions={38} actionLabel="Open PR" actionDisabled commits={gitCommits} pr={PR} onaction={noop} />
-		{:else if p.card === "readonly"}
-			<GitCard repo="northport/design-system" branch="main, read-only" additions={0} deletions={0} readonly actionLabel="Read-only" commits={[]} onaction={noop} />
-		{:else if p.card === "plain"}
-			<GitCard repo="northport/atlas" branch="ctr/bulk-select" additions={84} deletions={12} actionLabel="Commit" onaction={noteAct("commit")}>
-				<DiffLines lines={diff} />
-			</GitCard>
-		{:else if p.card === "collapsible"}
-			<GitCard repo="northport/atlas" branch="ctr/bulk-select" additions={84} deletions={12} actionLabel="Commit" onaction={noteAct("commit")} {collapsed} oncollapse={() => (collapsed = !collapsed)} summary="3 changed files, 2 commits">
-				<DiffLines lines={diff} />
-			</GitCard>
-		{:else}
-			<GitCard repo="northport/atlas" branch="ctr/bulk-select" additions={84} deletions={12} actionLabel="Push branch" secondaryLabel="Pull" commits={gitCommits} onaction={noteAct("push branch")} onsecondary={noteAct("pull")} oncommit={(sha) => (note = `commit ${sha}`)}>
-				<DiffLines lines={diff} />
-			</GitCard>
-		{/if}
+		<RepoCards items={[{ id: "1", name: "atlas-api", additions: 212, deletions: 18, status: { label: "Tests pass", tone: "ok" } }, { id: "2", name: "atlas-sdk", additions: 146, deletions: 9, status: { label: "Tests pass", tone: "ok" } }, { id: "3", name: "atlas", additions: 88, deletions: 31 }]} selected="1" onselect={(id) => (note = `picked ${id}`)} onreorder={(ids) => (note = ids.join())} />
+	</div>
+{:else if kind === "RepoCard"}
+	<div class="w-[220px]"><RepoCard number={1} name="atlas-api" additions={212} deletions={18} order="Deploys first" status={{ label: "Tests pass", tone: "ok" }} /></div>
+{:else if kind === "BranchesPanel"}
+	<div class="w-full max-w-[720px]">
+		<BranchesPanel repo="atlas-api" rows={[{ id: "1", part: 1, branch: "project/resumable-uploads", base: "main", title: "[1/2] Resumable uploads", status: { label: "Ready", tone: "ok" } }, { id: "2", part: 2, branch: "project/resumable-uploads-2", base: "project/resumable-uploads", title: "[2/2] Resumable uploads", status: { label: "Working", tone: "info" } }]} autoRebase={!!p.autoRebase} lastMove={p.lastMove || undefined} ontoggle={(on) => (note = String(on))} onsee={noteAct("see")} />
+	</div>
+{:else if kind === "ProofChecks"}
+	<div class="w-full max-w-[720px]"><ProofChecks checks={[{ id: "a", label: "signin-dialog.spec.ts", state: "passed", note: "Failed before, passes now" }, { id: "b", label: "bun test", state: "failed" }, { id: "c", label: "bun run e2e", state: "running" }]} /></div>
+{:else if kind === "ProjectHeader"}
+	<div class="w-full max-w-[560px]">
+		<ProjectHeader title="Resumable uploads" status={{ label: "Working in 3 repos", tone: "info" }} attached={7} agents={["claude", "codex"]} people={[{ id: "h", name: "Hannah Berg" }]} big={!!p.big} ontoggle={noteAct("toggle")} />
 	</div>
 	<span class="text-small text-fg-muted">Last action: {note}</span>
 {:else if kind === "GitActionBar"}
@@ -135,35 +132,12 @@
 	<div class="w-full max-w-[720px]">
 		<DiffLines lines={p.numbers ? numbered : diff} numbers={!!p.numbers} maxHeight={p.maxHeight ? Number(p.maxHeight) : undefined} />
 	</div>
-{:else if kind === "DiffFileCard"}
-	<div class="w-full max-w-[720px]">
-		<DiffFileCard
-			path={p.path}
-			status={p.status}
-			additions={Number(p.additions)}
-			deletions={Number(p.deletions)}
-			open={fileOpen}
-			truncated={p.status === "M" && truncated}
-			loading={!!p.loading || fullLoading}
-			ontoggle={() => (fileOpen = !fileOpen)}
-			ondiscard={noteAct("discard file")}
-			onloadfull={() => {
-				fullLoading = true;
-				setTimeout(() => {
-					fullLoading = false;
-					truncated = false;
-				}, 900);
-			}}
-		>
-			<DiffLines lines={numbered} numbers />
-		</DiffFileCard>
-	</div>
-{:else if kind === "CommitList"}
+{:else if kind === "CommitPicker"}
 	<div class="w-[280px] rounded-panel bg-surface p-[6px]">
 		{#if p.empty}
-			<CommitList commits={[]} selected="all" dirtyCount={0} onselect={noop} />
+			<CommitPicker commits={[]} selected="all" dirtyCount={0} onselect={noop} />
 		{:else}
-			<CommitList {commits} selected={commitSel} dirtyCount={Number(p.dirtyCount)} onselect={(v) => (commitSel = v)} />
+			<CommitPicker {commits} selected={commitSel} dirtyCount={Number(p.dirtyCount)} onselect={(v) => (commitSel = v)} />
 		{/if}
 	</div>
 {:else if kind === "CommitBox"}
@@ -183,10 +157,6 @@
 			}}
 		/>
 	</div>
-{:else if kind === "CodeView"}
-	<div class="flex max-h-[220px] w-full max-w-[640px] rounded-panel border border-line bg-surface">
-		{#if p.highlighted}<CodeView html={codeHtml} numbers={!!p.numbers} />{:else}<CodeView text={code} numbers={!!p.numbers} />{/if}
-	</div>
 {:else if kind === "ImageViewer"}
 	<div class="flex h-[300px] w-full overflow-hidden rounded-panel border border-line">
 		<ImageViewer name={p.name} src={p.src || undefined} {zoom} />
@@ -205,13 +175,6 @@
 				{/if}
 			{/snippet}
 		</FilePathBar>
-	</div>
-{:else if kind === "PaperFileTree"}
-	<div class="flex h-[240px] w-full overflow-hidden rounded-panel border border-line bg-surface">
-		<PaperFileTree nodes={tree} selected={file} onselect={(path) => (file = path)} ontoggle={(path) => path === "atlas/" && (treeOpen = !treeOpen)} />
-		<div class="flex min-w-0 flex-1 flex-col">
-			<FilePathBar path="~/bulk-select/{file}" note={file === "spec.md" ? "Edits sync to the spec view" : "Worktree file, saved on edit"} />
-		</div>
 	</div>
 {:else if kind === "TerminalFrame"}
 	<div class="flex h-[160px] w-full max-w-[520px] overflow-hidden rounded-panel border border-line">

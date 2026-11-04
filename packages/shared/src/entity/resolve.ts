@@ -17,7 +17,7 @@ export interface ResolveOptions {
 	files?: number;
 }
 
-export const RESOLVE_DEPTH = 4;
+export const RESOLVE_DEPTH = 10;
 export const RESOLVE_FILES = 400;
 
 /** One thing to resolve, and what pulled it in (none when it was given). */

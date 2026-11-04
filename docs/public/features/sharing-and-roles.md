@@ -5,10 +5,9 @@ description: Organization and workspace roles, the Share dialog, organization-wi
 section: How-to
 group: Work together
 order: 12
-updated: 2026-10-28
+updated: 2026-11-03
 covers:
   - packages/shared/src/roles.ts
-  - apps/web/src/lib/workspace/SheetAccessDialog.svelte
   - apps/api/src/lib/workspace-scope.ts
   - apps/api/src/v1/sheets.ts
   - apps/web/src/lib/workspace/ShareDialog.svelte
@@ -94,46 +93,21 @@ people get their role in this order:
 
 ## Canvases and docs {#canvases-and-docs}
 
-The workspace holds its docs, prototypes, work and canvases itself; there
-are no boards to share. Each canvas of the workspace is open to everyone in
-the workspace, or, from **Access…** in its tab's menu, to **Only these
-people**: in **Who can open "<name>"**, choose **Everyone in this workspace**
-or **Only these people**, then give each person on the list **Editor**,
-**Viewer** or **No access**, and choose **Done**.
-
-The workspace's docs, and the files and prototypes placed in them, are open
-to everyone in the workspace. Docs that were on a board only some people could
-open, before boards went, kept that: they are in a document of their own,
-listed under **Docs** with the others, and **Access…** in a doc's **⋯** menu
-sets who can open them (all of them at once). Opened to the whole workspace,
-they join its docs. See [where boards went](canvas.md#boards).
-
-- Workspace owners (and so organization owners and admins) can always open
-  everything.
-- Everyone else needs to be on the list, as an **Editor** or a **Viewer**.
-  Their role there is never more than their role in the workspace: a
-  workspace viewer listed as an editor still only views it.
-- What is on a restricted canvas or doc, and the chat context taken from
-  it, reaches only the people who can open it. Blocks of a restricted
-  canvas shown on another canvas someone else can open read **No access** to them.
-- Workspace owners and whoever made it change its access and list. Others
-  do not see **Access…**.
-
-A restricted canvas or doc covers everything on it in Yard: its chats (the
-chats of its blocks, of its docs and of its investigation) and its files are not found by
-people who may not open it, and live updates of those chats never reach
-them. It is hidden in Yard, not on disk: the workspace's agent and anyone
-with a [terminal](terminals.md) in the workspace can still read its files.
+Everything in a workspace is open to its members: its docs, prototypes, projects and sheets, each with what a member's
+workspace role allows. There are no restrictions on a single doc or sheet: what was once kept to a few people has joined
+the workspace's own, with its chats and links. To keep something from someone, keep it in another workspace.
 
 When someone loses access (removed from the organization, given a smaller
-role, taken off a list, or signed out), what they had open stops updating at
-once: they are dropped from the canvases, chats and channels they may no
-longer see, and a terminal they opened ends if they can no longer edit the
-workspace.
+role, signed out, their account disabled, or their license or API key ended),
+what they had open stops updating at once: they are dropped from the
+canvases, chats and channels they may no longer see, a preview of a port they
+had open closes, and a terminal they opened ends, with everything it left
+running, if they can no longer edit the workspace. The Share dialog says it
+too: everyone with access sees every board, doc and chat.
 
 ## The Share dialog
 
-Choose **Invite** in the top bar of the workspace (on a phone, **Invite**
+Choose **Invite** under **More → People** or in a doc's header (on a phone, **Invite**
 in the **Menu** panel). The dialog, **Share "<workspace>"**, lists
 everyone with access and their role.
 
@@ -166,7 +140,7 @@ Anyone who can edit a doc can give people outside the organization a
 account, and cannot edit, comment, chat or see anything else in the
 workspace.
 
-1. Open the doc and choose **Share…** in its **⋯** menu.
+1. Open the doc and choose **Share** in its header.
 2. Turn on **Anyone with the link can view**. The link is copied for you;
    **Copy link** copies it again whenever the dialog is open.
 3. Send the link to whoever should read the doc.
@@ -196,9 +170,7 @@ A link also ends when its doc is deleted or its workspace is archived.
 Archiving the doc does not end it. While the workspace's runner is offline,
 the page says the doc cannot be shown right now.
 
-On a doc kept apart (one only some people can open, see
-[Canvases and docs](#canvases-and-docs)), only workspace owners and whoever
-made it can share it. Workspace viewers see whether a doc is shared, not its
+Workspace viewers see whether a doc is shared, not its
 link. API keys cannot make, reset or stop links.
 
 ### Turn public links off {#public-links-off}
@@ -206,5 +178,5 @@ link. API keys cannot make, reset or stop links.
 Admins choose under **Settings**, **Members**, **Sharing outside the
 organization** whether docs may be shared at all. Turning off **Allow public
 links to docs** asks first, then ends every link in the organization at once;
-**Share…** then says links are off. Turning it on again does not bring old
+**Share** then says links are off. Turning it on again does not bring old
 links back.

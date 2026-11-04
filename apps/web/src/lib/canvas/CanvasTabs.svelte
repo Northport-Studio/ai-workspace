@@ -1,14 +1,13 @@
 <script lang="ts">
 	/*
 	 * The workspace's canvases as tabs, on a strip along the bottom of a canvas (or a row of their own over a phone's tools), the workspace's own document
-	 * first: pick one, "+" for a new canvas, double-click to rename, and each tab's menu for its name, order and deleting. Who may open a canvas is its menu's "Access…".
+	 * first: pick one, "+" for a new canvas, double-click to rename, and each tab's menu for its name, order and deleting. Every canvas is open to everyone in the workspace.
 	 */
 	import { goto } from "$app/navigation";
 	import { ConfirmDialog } from "@yard/shared/ui";
-	import { errorText } from "#lib/state/nav.ts";
-	import { tabName } from "#lib/state/sheets.svelte.ts";
+	import { errorText } from "#lib/format/nav.ts";
+	import { tabName } from "#lib/format/sheets.ts";
 	import { SheetActions } from "./sheet-actions.svelte.ts";
-	import SheetAccessDialog from "#lib/workspace/SheetAccessDialog.svelte";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import SheetTabs, { type SheetTab } from "./SheetTabs.svelte";
 
@@ -43,7 +42,7 @@
 
 	function select(id: string | null) {
 		if (onCanvas) session.openSheet(id);
-		else void goto(id ? `${base}?sheet=${encodeURIComponent(id)}` : base);
+		else void goto(`${base}/canvases/${encodeURIComponent(id ?? "main")}`);
 	}
 
 	async function create() {
@@ -73,15 +72,11 @@
 	onrenamestart={(id) => actions.startRename(id)}
 	onrename={(id, name) => void actions.rename(id, name)}
 	onmove={(id, by) => void sheets?.move(id, by).catch((err) => session.toast(errorText(err), "error"))}
-	onaccess={(id) => actions.openAccess(id)}
 	ondelete={(id) => actions.askDelete(id)}
 	count={onCanvas ? session.tabBlockCount : undefined}
 	onrunstats={onCanvas && session.canEdit && session.openTab?.runStats && session.openTab.blocks().some((block) => block.type === "stat") ? () => session.openTab?.runStats?.() : undefined}
 />
 
-{#if actions.access}
-	<SheetAccessDialog access={actions.access} onclose={() => actions.closeAccess()} />
-{/if}
 
 {#if actions.deleting}
 	<ConfirmDialog

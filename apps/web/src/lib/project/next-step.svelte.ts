@@ -1,0 +1,313 @@
+/**
+ * What moves a project on: every action of the next-step bar and what they need (conflict files, confirmations, the
+ * sign-in of a signed-out account). What `ProjectNextStep` draws. Created while that component starts, so its effects
+ * run for as long as it is there.
+ */
+import { untrack } from "svelte";
+import { progressFinished } from "@yard/shared";
+import { contextual } from "@yard/shared/canvas";
+import { criteriaRanked, criteriaSentence } from "@yard/shared/ui";
+import { baseName, operationName } from "#lib/container/git-ladder.ts";
+import { planCurrent, planLine, projectPlan } from "#lib/container/progress.ts";
+import { abortOperation, conflictingFiles, fetchBase, type Worktree } from "#lib/container/worktree-git.ts";
+import { filesToResolve } from "#lib/code/resolve-files.ts";
+import { openSettings } from "#lib/settings/tabs.ts";
+import { activityLine, agentAtWork, backgroundCaption, doneBar, openCriteria, projectTestRuns, prStage, statusCriteria, testCaption, testsFailing, type ContainerDto, type DoneAction } from "#lib/state/containers.svelte.ts";
+import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+import type { ContainerView } from "#lib/container/view.svelte.ts";
+import { nextStep, type NextStepView } from "./next-step.ts";
+
+type WorktreeRepo = ContainerDto["repos"][number];
+
+export interface NextStepDeps {
+	session: () => WorkspaceSession;
+	view: () => ContainerView | null;
+	container: () => ContainerDto;
+	ongit: (repo?: string) => void;
+	onanswer: () => void;
+	/** "Review criteria": Plan, narrowed to what holds the merge. */
+	oncriteria: () => void;
+}
+
+export class NextStepSystem {
+	failure = $state.raw<{ text: string; code: string | null } | null>(null);
+	/** The merge waiting for its confirm: merging alone, or merging and then closing the project. */
+	confirmMerge = $state<"merge" | "merge-close" | null>(null);
+	confirmPrs = $state(false);
+	confirmQueue = $state(false);
+	conflictFiles = $state.raw<Record<string, string[] | null>>({});
+	openedCards = $state<Record<string, boolean>>({});
+	finishing = $state<string | null>(null);
+	gitBusy = $state<"resolve" | "abort" | null>(null);
+	now = $state(Date.now());
+	/** The person's accounts that were signed out when the bar first said so: one of them signed in again is what fixes it. */
+	refused = $state<{ id: string; provider: string }[] | null>(null);
+
+	constructor(private readonly deps: NextStepDeps) {
+		// "12 min" moves on while the bar stays open: no server event says a minute has passed.
+		$effect(() => {
+			if (!this.inBackground && !this.testing) return;
+			this.now = Date.now();
+			const timer = setInterval(() => (this.now = Date.now()), this.testing ? 10_000 : 60_000);
+			return () => clearInterval(timer);
+		});
+		$effect(() => {
+			for (const repo of this.conflicting) {
+				const key = this.conflictKey(repo);
+				if (untrack(() => key in this.conflictFiles)) continue;
+				this.conflictFiles = { ...untrack(() => this.conflictFiles), [key]: null };
+				void conflictingFiles(untrack(() => this.#worktreeOf(repo)))
+					.then((files) => (this.conflictFiles = { ...this.conflictFiles, [key]: files }))
+					.catch(() => (this.conflictFiles = { ...this.conflictFiles, [key]: [] }));
+			}
+		});
+		// GitHub works out in the background whether a pull request merges: while it has not said, the project is read again.
+		$effect(() => {
+			const container = this.container;
+			if (container.status !== "done" || this.done.kind !== "checking") return;
+			const id = container.id;
+			const timer = setInterval(() => void this.containers.refresh(id), 4000);
+			return () => clearInterval(timer);
+		});
+		$effect(() => {
+			const accounts = this.signIn?.accounts;
+			if (!this.signedOut) this.refused = null;
+			else if (this.refused === null && accounts?.loaded) this.refused = accounts.accounts.filter((a) => a.status === "expired" && a.auth === "login").map((a) => ({ id: a.id, provider: a.provider }));
+		});
+	}
+
+	get session(): WorkspaceSession {
+		return this.deps.session();
+	}
+	get container(): ContainerDto {
+		return this.deps.container();
+	}
+	get containers() {
+		return this.session.containerState!;
+	}
+	get canEdit(): boolean {
+		return this.session.canEdit;
+	}
+	get busy(): boolean {
+		return !!this.containers.isBusy(this.container.id);
+	}
+
+	async act(run: () => Promise<boolean>, done?: string): Promise<boolean> {
+		this.failure = null;
+		const ok = await run();
+		if (ok) {
+			if (done) this.session.toast(done);
+		} else if (this.containers.errorCode !== "outputs_cancelled") this.failure = { text: this.containers.error ?? "That did not work.", code: this.containers.errorCode };
+		// Asked what happens to its unmerged monitors, the person chose neither: nothing failed, so nothing is said.
+		return ok;
+	}
+
+	// ── What the agent is at ──────────────────────────────────────────
+	// A done project with an agent at work again counts as working: done is only what it falls back to. So does a draft
+	// whose agent runs a chat turn (after a Stop, say). Work the agent left running in the box counts too.
+	readonly working = $derived(this.container.status !== "creating" && agentAtWork(this.container));
+	readonly inBackground = $derived(this.working && this.container.agentState === "background");
+	readonly #live = $derived(activityLine(this.container));
+	readonly #plan = $derived.by(() => {
+		const found = projectPlan(this.container);
+		return found && (found.source === "file" || this.container.status === "ready") ? found : null;
+	});
+	readonly testing = $derived(this.working && projectTestRuns(this.container).some((run) => run.state === "running"));
+	readonly #stepText = $derived.by(() => {
+		const plan = this.#plan;
+		const doing = plan ? (this.#live ?? planCurrent(plan)) : this.#live;
+		return plan ? `${planLine(plan)}${doing ? `: ${doing}` : ""}` : (this.#live ?? (this.container.status !== "ready" ? "Working on your message" : "Reading the spec"));
+	});
+	readonly #barText = $derived((this.working ? testCaption(this.container, this.now) : null) ?? (this.inBackground ? backgroundCaption(this.container, this.now) : null) ?? this.#stepText);
+
+	// ── Done ────────────────────────────────────────────────────────────
+	readonly pr = $derived(prStage(this.container));
+	readonly prs = $derived(this.pr.worktrees.flatMap((repo) => (repo.pr ? [{ slug: repo.slug, ...repo.pr }] : [])));
+	readonly openCount = $derived(openCriteria(this.container));
+	readonly ranked = $derived(criteriaRanked(this.container.criteria));
+	readonly done = $derived.by(() => {
+		const plan = projectPlan(this.container);
+		return doneBar(this.container, statusCriteria(this.container), plan ? Math.max(0, plan.total - plan.done) : 0);
+	});
+	readonly criteriaWords = $derived(criteriaSentence(this.container.criteria, this.container.criteria.open));
+	continueWork = () => this.act(() => this.containers.start(this.container.id, this.openCount > 0 ? { focus: "open-criteria" } : {}));
+
+	// ── Conflicts and half-done merges ──────────────────────────────────
+	#worktreeOf(repo: WorktreeRepo): Worktree {
+		return { workspaceId: this.container.workspaceId, container: this.container.slug, repo: repo.slug };
+	}
+	readonly conflicting = $derived(this.container.status === "done" ? this.pr.worktrees.filter((repo) => repo.pr?.state === "open" && repo.pr.mergeable === "conflicting" && !repo.operation) : []);
+	conflictKey = (repo: WorktreeRepo) => `${repo.slug}@${repo.pr?.number ?? ""}:${repo.aheadBase}/${repo.behindBase}/${repo.commits}/${repo.pushed ? 1 : 0}`;
+	readonly resolvingRepo = $derived(this.containers.resolving[this.container.id] ?? null);
+	/** More than one card above the bar: they start collapsed. A lone card is always open. */
+	readonly stacked = $derived(this.conflicting.length + (this.openCount > 0 ? 1 : 0) > 1);
+	cardExpanded = (key: string) => !this.stacked || !!this.openedCards[key];
+	cardToggle = (key: string) => (this.stacked ? (expanded: boolean) => (this.openedCards = { ...this.openedCards, [key]: expanded }) : undefined);
+	readonly finishingRepo = $derived(this.finishing ? (this.pr.worktrees.find((repo) => repo.slug === this.finishing && repo.operation) ?? null) : null);
+	operationName = operationName;
+	baseName = baseName;
+
+	/** "Resolve with the agent": the base is fetched first, so the agent merges what is on GitHub now. */
+	async resolve(repo: WorktreeRepo): Promise<void> {
+		if (this.gitBusy) return;
+		this.gitBusy = "resolve";
+		this.failure = null;
+		const inProgress = !!repo.operation;
+		try {
+			const fetch = async () => {
+				try {
+					await fetchBase(this.#worktreeOf(repo));
+					return true;
+				} catch (err) {
+					const code = (err as { code?: string }).code ?? null;
+					// A dropped connection says "Failed to fetch", which reads like git's own words: say what happened.
+					const why = code === "network" ? "the connection to Yard dropped (the fetch may have taken too long). Try again." : ((err as Error).message ?? "the request failed");
+					this.failure = { text: `Could not fetch ${baseName(repo.base)}: ${why}`, code };
+					return false;
+				}
+			};
+			// The files are read again after the fetch: it may have moved the base.
+			const conflicts = async () => {
+				const found = await conflictingFiles(this.#worktreeOf(repo)).catch(() => this.conflictFiles[this.conflictKey(repo)] ?? []);
+				this.conflictFiles = { ...this.conflictFiles, [this.conflictKey(repo)]: found };
+				return found;
+			};
+			const files = await filesToResolve({ inProgress, conflicted: repo.conflicted, fetch, conflicts });
+			if (!files) return;
+			if (await this.session.resolveWithAgent(this.container.id, repo, files, inProgress, { workspaceId: this.container.workspaceId, container: this.container.slug })) this.finishing = null;
+		} catch (err) {
+			this.failure = { text: `Could not start the agent: ${(err as Error).message ?? "the request failed"}`, code: (err as { code?: string }).code ?? null };
+		} finally {
+			this.gitBusy = null;
+		}
+	}
+
+	async abort(repo: WorktreeRepo): Promise<void> {
+		if (this.gitBusy) return;
+		this.gitBusy = "abort";
+		this.failure = null;
+		try {
+			const { aborted } = await abortOperation(this.#worktreeOf(repo));
+			this.session.toast(`Aborted the ${operationName(aborted)} in ${repo.slug}`);
+			this.finishing = null;
+			await this.containers.refresh(this.container.id);
+		} catch (err) {
+			const code = (err as { code?: string }).code ?? null;
+			if (code === "nothing_to_abort") {
+				// What the page showed was old: the merge was finished meanwhile. Read again, so the banner goes.
+				this.session.toast(`No ${operationName(repo.operation)} is in progress in ${repo.slug} any more`);
+				this.finishing = null;
+				await this.containers.refresh(this.container.id);
+			} else this.failure = { text: `Could not abort: ${(err as Error).message ?? "the request failed"}`, code };
+		} finally {
+			this.gitBusy = null;
+		}
+	}
+
+	#doneAction(action: DoneAction["id"]): void {
+		const { container, containers, session, done } = this;
+		const target = done.actions.find((item) => item.id === action)?.repo;
+		const repo = target ? this.pr.worktrees.find((item) => item.slug === target) : undefined;
+		if (action === "continue") void this.continueWork();
+		else if (action === "criteria") this.deps.oncriteria();
+		else if (action === "accept") void this.act(() => containers.acceptCriteria(container.id), "Accepted as it is, merging is open");
+		else if (action === "finish") this.finishing = target ?? null;
+		else if (action === "resolve" && repo) void this.resolve(repo);
+		else if (action === "git") this.deps.ongit(target);
+		else if (action === "push") void this.act(() => containers.push(container.id), "Pushed to GitHub");
+		else if (action === "prs" && this.openCount > 0) this.confirmPrs = true;
+		else if (action === "prs") void this.act(() => containers.openPrs(container.id), "Pull requests opened");
+		else if (action === "merge" || action === "merge-close") this.confirmMerge = action;
+		else if (action === "view-prs") this.deps.ongit();
+		else if (action === "take-files") session.takeFiles(container.id);
+		else if (action === "close") session.closeContainer(container.id, container.slug);
+		else if (action === "queue") this.confirmQueue = true;
+		else if (action === "dequeue") void this.act(() => containers.dequeueMerge(container.id), "Removed from the merge queue");
+		else if (action === "queue-retry") void this.act(() => containers.retryMerge(container.id), "Back in the merge queue");
+		else if (action === "queue-pause") void this.act(() => containers.pauseMergeQueue(), "Merge queue paused");
+		else if (action === "queue-resume") void this.act(() => containers.resumeMergeQueue(), "Merge queue resumed");
+	}
+
+	/** A button of the bar was pressed. */
+	action(id: string): void {
+		const { container, containers, session } = this;
+		switch (id) {
+			case "start":
+				return void this.act(() => containers.start(container.id));
+			case "stop":
+				return void this.act(() => containers.stop(container.id), container.status === "ready" ? "Stopped, back to draft" : "Stopped");
+			case "discard":
+				return session.deleteContainer(container.id, container.slug);
+			case "answer":
+				return this.deps.onanswer();
+			case "back":
+				return void this.act(() => containers.stop(container.id), "Back to draft");
+			case "mark-done":
+				return void this.act(() => containers.markDone(container.id));
+			case "sign-in":
+				if (this.signIn && this.refused?.[0]) this.signIn.signIn(this.refused[0].provider, this.refused[0].id);
+				return;
+			default:
+				return this.#doneAction(id as DoneAction["id"]);
+		}
+	}
+
+	async queue(options: { method: "merge" | "squash" | "rebase"; closeAfter: boolean }): Promise<void> {
+		this.failure = null;
+		const skipped = await this.containers.enqueueMerge([this.container.id], options);
+		this.confirmQueue = false;
+		if (!skipped) this.failure = { text: this.containers.error ?? "It could not be queued.", code: this.containers.errorCode };
+		else if (skipped.length) this.failure = { text: `Not queued: ${skipped[0]!.reason}`, code: null };
+		else this.session.toast("Queued for merge");
+	}
+
+	confirmedMerge(): void {
+		const andClose = this.confirmMerge === "merge-close";
+		this.confirmMerge = null;
+		const { containers, session } = this;
+		const container = this.container;
+		void this.act(() => containers.merge(container.id), andClose ? undefined : "Merged").then(async (merged) => {
+			if (!merged || !andClose) return;
+			const { slug, title } = container;
+			const next = session.nextAfterClose(container.id);
+			if (await this.act(() => containers.close(container.id))) session.containerClosed(slug, `Merged and finished "${title}". It is under Done on the Projects page, to read or reopen.`, next);
+		});
+	}
+
+	queueSettings(): void {
+		this.confirmQueue = false;
+		void openSettings("general");
+	}
+
+	/** "Start a new project…": Home's composer, with the blocks this project linked from the workspace. */
+	newProject(): void {
+		const canvas = this.deps.view()?.canvas ?? null;
+		const linked = canvas ? canvas.topLevel.filter((block) => contextual(block) && !!block.origin) : [];
+		this.session.createSpec(linked, this.container.slug);
+	}
+
+	// ── Signing in ──────────────────────────────────────────────────────
+	readonly signedOut = $derived(this.container.agentState === "error" && this.container.errorAuth);
+	readonly signIn = $derived(this.session.agentSignIn);
+	readonly signedInAgain = $derived(this.signedOut && !!this.refused?.length && !!this.signIn?.accounts.accounts.some((a) => a.status === "active" && this.refused!.some((r) => r.id === a.id)));
+	readonly finished = $derived(this.container.status === "ready" && !this.container.error && progressFinished(this.container.progress));
+
+	// ── What the bar says ───────────────────────────────────────────────
+	readonly bar = $derived.by((): NextStepView => {
+		const container = this.container;
+		return nextStep({
+			container,
+			canEdit: this.canEdit,
+			working: this.working,
+			barText: this.#barText,
+			failing: this.working && testsFailing(container),
+			finished: this.finished,
+			signedOut: this.signedOut,
+			signedInAgain: this.signedInAgain,
+			canSignInHere: !!this.signIn && !!this.refused?.[0],
+			starting: !!this.containers.isBusy(container.id, "start"),
+			done: this.done,
+		});
+	});
+	readonly showFooter = $derived(this.bar.state === "done");
+}

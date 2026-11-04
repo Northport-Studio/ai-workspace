@@ -14,3 +14,6 @@ export * from "./billing.ts";
 export * from "./status.ts";
 export * from "./review.ts";
 export * from "./dnd.ts";
+export * from "./resource.ts";
+export * from "./draft.ts";
+export * from "./board.ts";

@@ -6,16 +6,6 @@ const states = ["operational", "degraded", "down", "maintenance", "unknown"];
 
 export default [
 	defineStory({
-		component: "StatusBanner",
-		title: "StatusBanner",
-		section,
-		note: "the sentence at the top of a public status page: the worst component, as a word with its tone",
-		render: StatusStory,
-		argTypes: { state: { control: "select", options: states } },
-		args: { kind: "StatusBanner", state: "operational" },
-		presets: Object.fromEntries(states.map((s) => [s, { state: s }])),
-	}),
-	defineStory({
 		component: "StatusComponentRow",
 		title: "StatusComponentRow",
 		section,

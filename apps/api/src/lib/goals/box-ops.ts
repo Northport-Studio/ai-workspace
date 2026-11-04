@@ -15,7 +15,7 @@ export const isGoalOp = (request: BoxCliOp): request is GoalOp => request.op.sta
 
 /**
  * `yard goal …` in a box. The goal is the one whose chat the turn runs in, else the one named by its slug (a terminal
- * in the workspace's box). A stage project's box may read its goal (`show`) and change nothing else of it.
+ * in the workspace's box). A project's box may read its goal (`show`) and change nothing else of it.
  */
 export async function goalBoxOp(deps: AppDeps, caller: { workspaceId: string; role: WorkspaceRole; userId: string; kind: string; ref: string; container: string | null }, request: GoalOp): Promise<unknown> {
 	const { db, chats } = deps;
@@ -23,10 +23,9 @@ export async function goalBoxOp(deps: AppDeps, caller: { workspaceId: string; ro
 	let row: GoalRow | null = null;
 	if (caller.container) {
 		const ctr = await deps.containers.bySlug(caller.workspaceId, caller.container);
-		const of = ctr ? await goals.ofContainer(ctr.id) : null;
-		if (!of) throw new RequestError(404, "goal_not_found", "This project builds no stage of a goal.");
-		if (request.op !== "goal.show") throw new RequestError(403, "forbidden", "A stage's project reads its goal; the goal's own agent changes it.");
-		row = of.goal;
+		row = ctr ? await goals.ofContainer(ctr.id) : null;
+		if (!row) throw new RequestError(404, "goal_not_found", "This project is not part of a goal.");
+		if (request.op !== "goal.show") throw new RequestError(403, "forbidden", "A goal's project reads its goal; the goal's own agent changes it.");
 	} else if (request.goal) {
 		row = (await db.select().from(goal).where(and(eq(goal.workspaceId, caller.workspaceId), eq(goal.slug, request.goal))))[0] ?? null;
 	} else if (caller.kind === "turn") {
@@ -45,15 +44,13 @@ export async function goalBoxOp(deps: AppDeps, caller: { workspaceId: string; ro
 				slug: g.slug,
 				title: g.title,
 				statement: g.statement,
-				phase: g.phase,
 				state: g.state,
 				autonomy: g.autonomy,
 				alwaysAsk: g.alwaysAsk.map((a) => a.label),
 				repos: g.repos.map((r) => `${r.slug}${r.branch ? `@${r.branch}` : ""}`),
 				health: g.health,
-				design: { round: g.designRound, kept: !!g.designKeptAt },
 				decisions: g.decisions ? { total: g.decisions.total, decided: g.decisions.decided, open: g.decisions.open, limits: g.decisions.limitRows.map((l) => `${l.key}: ${l.value}`) } : null,
-				stages: g.stages.map((s) => ({ index: s.index, title: s.title, state: s.state, criteria: s.criteria.map((c) => c.text), project: s.containerSlug, branch: s.branch, tag: s.tag })),
+				projects: (await goals.projectLines(row)),
 				waitingFor: g.waitingFor,
 				iterations: g.iterations.slice(0, 5).map(iterationLine),
 			};
@@ -62,13 +59,13 @@ export async function goalBoxOp(deps: AppDeps, caller: { workspaceId: string; ro
 			const g = await goals.get(row.id);
 			return { iteration: g.iteration ? iterationLine(g.iteration) : null, waitingFor: g.waitingFor, stalls: g.stalls };
 		}
-		case "goal.phase":
-			await goals.set(row.id, { phase: request.phase });
-			return { phase: request.phase };
-		case "goal.plan": {
-			const change = await goals.setPlan(row, request.plan, { turnId, note: "Added from your note" });
-			return { changed: !!change, diff: change?.diff ?? [] };
+		case "goal.project.add": {
+			const made = await goals.addProject(row, caller.userId, { title: request.title, plan: request.plan });
+			return { project: made.slug, title: made.title, position: made.goalPosition };
 		}
+		case "goal.met":
+			await goals.set(row.id, { state: "done" });
+			return { state: "done" };
 		case "goal.section": {
 			const change = await goals.addedSection(row, request.heading, turnId);
 			return { recorded: change.id };
@@ -76,9 +73,6 @@ export async function goalBoxOp(deps: AppDeps, caller: { workspaceId: string; ro
 		case "goal.update":
 			await goals.set(row.id, { health: request.health, healthText: request.text, healthAt: new Date() });
 			return { health: request.health };
-		case "goal.design":
-			await goals.set(row.id, { designRound: request.round, phase: "design", designRoundAt: new Date(), ...(request.round !== row.designRound ? { designKeptAt: null } : {}) });
-			return { round: request.round };
 		case "goal.repo": {
 			const [found] = await db.select({ id: repo.id }).from(workspaceRepo).innerJoin(repo, eq(repo.id, workspaceRepo.repoId)).where(and(eq(workspaceRepo.workspaceId, row.workspaceId), eq(repo.slug, request.repo)));
 			if (!found) throw new RequestError(404, "repo_not_found", `No repository ${request.repo} is mounted in this workspace (yard repo list shows them).`);
@@ -86,9 +80,5 @@ export async function goalBoxOp(deps: AppDeps, caller: { workspaceId: string; ro
 			await goals.set(row.id, { repos });
 			return { repos: repos.length };
 		}
-		case "goal.stage.start":
-			return goals.stages.start(row, request.index, caller.userId);
-		case "goal.stage.done":
-			return goals.stages.done(row, request.index, request.tag ?? null);
 	}
 }

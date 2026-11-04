@@ -7,10 +7,10 @@
  * No secret value is read here: a proposal's secrets are names, and which variables "need a value" comes from the
  * env view, which leaves secret values out.
  */
-import { RequestError } from "@yard/shared";
+import { goalHref, RequestError } from "@yard/shared";
 import type { ChatAction, GoalAppProposal, GoalApps } from "@yard/shared/contract";
 import { and, desc, eq, sql } from "drizzle-orm";
-import { chatMessage, containerRepo, goalStage, org, repo, workspace, workspaceRepo } from "../../db/schema/index.ts";
+import { chatMessage, containerRepo, org, repo, workspace, workspaceRepo } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
 import type { ChatRow, TurnEnd } from "../chat/engine.ts";
 import { type ConfigOwner, configsChanged, saveConfig } from "../apps/configs.ts";
@@ -38,36 +38,7 @@ export async function goalApps(deps: AppDeps, goals: Goals, row: GoalRow, ws: Wo
 	const view = await apps.workspaceView(ws);
 	const mine = view.apps.filter((a) => repos.length === 0 || repos.includes(a.repo));
 
-	// The proposals, each against what applies where it would be saved (a stage's project, or the workspace).
-	const stages = await db.select({ containerId: goalStage.containerId, index: goalStage.index }).from(goalStage).where(eq(goalStage.goalId, row.id));
-	const proposals: GoalAppProposal[] = [];
-	const merged = new Map<string, ReturnType<typeof mergeLayers>["apps"]>();
-	for (const p of await goals.pendingApps(row)) {
-		const action = await actionAt(deps, p.messageId, p.index);
-		if (!action) continue;
-		const key = p.containerId ?? "";
-		if (!merged.has(key)) {
-			const ids = (await db.select({ id: workspaceRepo.repoId }).from(workspaceRepo).where(eq(workspaceRepo.workspaceId, ws.id))).map((r) => r.id);
-			merged.set(key, mergeLayers(await layerRows(db, { orgId: ws.orgId, workspaceId: ws.id, containerId: p.containerId, repoIds: ids })).apps);
-		}
-		const [found] = await db.select({ id: repo.id }).from(repo).where(and(eq(repo.orgId, ws.orgId), eq(repo.slug, action.repo)));
-		const current = merged.get(key)!.find((a) => a.repoId === found?.id && a.name === action.name)?.spec ?? null;
-		const diff = appConfigDiff(current, action.spec);
-		proposals.push({
-			chatId: p.chatId,
-			messageId: p.messageId,
-			index: p.index,
-			containerId: p.containerId,
-			stage: stages.find((s) => s.containerId && s.containerId === p.containerId)?.index ?? null,
-			repo: action.repo,
-			name: action.name,
-			kind: diff.kind,
-			why: action.why ?? null,
-			lines: diff.lines,
-			spec: action.spec,
-			secrets: (action.secrets ?? []).map((s) => s.name),
-		});
-	}
+	const proposals = await appProposals(deps, goals, row, ws);
 
 	// Secrets without a value: those the env view finds on the apps, and those the waiting proposals would add.
 	const secretsNeeded: { app: string; name: string }[] = [];
@@ -86,17 +57,51 @@ export async function goalApps(deps: AppDeps, goals: Goals, row: GoalRow, ws: Wo
 	return { repos, apps: mine, runsOn: view.runsOn ? { name: view.runsOn.name, domain: view.runsOn.domain, online: view.runsOn.online } : null, proposals, secretsNeeded };
 }
 
+/** The app changes waiting, each against what applies where it would be saved (a project, or the workspace). */
+export async function appProposals(deps: AppDeps, goals: Goals, row: GoalRow, ws: WorkspaceRow): Promise<GoalAppProposal[]> {
+	const { db } = deps;
+	const proposals: GoalAppProposal[] = [];
+	const merged = new Map<string, ReturnType<typeof mergeLayers>["apps"]>();
+	for (const p of await goals.pendingApps(row)) {
+		const action = await actionAt(deps, p.messageId, p.index);
+		if (!action) continue;
+		const key = p.containerId ?? "";
+		if (!merged.has(key)) {
+			const ids = (await db.select({ id: workspaceRepo.repoId }).from(workspaceRepo).where(eq(workspaceRepo.workspaceId, ws.id))).map((r) => r.id);
+			merged.set(key, mergeLayers(await layerRows(db, { orgId: ws.orgId, workspaceId: ws.id, containerId: p.containerId, repoIds: ids })).apps);
+		}
+		const [found] = await db.select({ id: repo.id }).from(repo).where(and(eq(repo.orgId, ws.orgId), eq(repo.slug, action.repo)));
+		const current = merged.get(key)!.find((a) => a.repoId === found?.id && a.name === action.name)?.spec ?? null;
+		const diff = appConfigDiff(current, action.spec);
+		proposals.push({
+			chatId: p.chatId,
+			messageId: p.messageId,
+			index: p.index,
+			containerId: p.containerId,
+			stage: null,
+			repo: action.repo,
+			name: action.name,
+			kind: diff.kind,
+			why: action.why ?? null,
+			lines: diff.lines,
+			spec: action.spec,
+			secrets: (action.secrets ?? []).map((s) => s.name),
+		});
+	}
+	return proposals;
+}
+
 /**
- * Autopilot for app changes: at the end of a turn of the goal's chat or of a stage project's chat, when the goal is on
+ * Autopilot for app changes: at the end of a turn of the goal's chat or of one of its projects' chats, when the goal is on
  * autopilot and does not always ask about apps, the turn's waiting app proposals are saved as a person's Apply would
- * (a stage's to its project, the goal chat's to the workspace). A proposal that brings a secret without a generator
+ * (a project's to that project, the goal chat's to the workspace). A proposal that brings a secret without a generator
  * (or any secret, when the goal always asks about new secrets) waits, and the goal's owner is asked to set it.
  */
 export async function autopilotApps(deps: AppDeps, goals: Goals, end: TurnEnd): Promise<void> {
 	if (end.continues || end.held || !end.ok) return;
 	const { db } = deps;
 	const chatRow = end.chat;
-	const row = chatRow.containerId ? ((await goals.ofContainer(chatRow.containerId))?.goal ?? null) : await goals.ofChat(chatRow);
+	const row = chatRow.containerId ? await goals.ofContainer(chatRow.containerId) : await goals.ofChat(chatRow);
 	if (!row || row.autonomy !== "autopilot" || row.state === "paused" || row.closedAt) return;
 	if (row.alwaysAsk.some((a) => a.kind === "apps")) return;
 	const asksSecrets = row.alwaysAsk.some((a) => a.kind === "secrets");
@@ -148,7 +153,7 @@ async function applyProposal(deps: AppDeps, chatRow: ChatRow, ws: WorkspaceRow, 
 async function askForSecret(deps: AppDeps, row: GoalRow, ws: WorkspaceRow, app: string, name: string): Promise<void> {
 	if (!row.createdBy) return;
 	const [place] = await deps.db.select({ org: org.slug }).from(org).where(eq(org.id, ws.orgId));
-	const href = place ? `/${place.org}/w/${ws.slug}/g/${row.id}?tab=apps` : "/app";
+	const href = place ? goalHref(place.org, ws.slug, row.id, { tab: "apps" }) : "/app";
 	await notify(deps, { userId: row.createdBy, workspaceId: ws.id, kind: "needs_input", title: `“${row.title}” needs a secret`, body: `${name} for ${app} needs a value: the app can't start without it.`, href, email: "agent_input", subject: subjects.goalSecret(row.id, name) });
 }
 

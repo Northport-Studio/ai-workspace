@@ -1,5 +1,8 @@
 <script lang="ts">
 	import type { Snippet } from "svelte";
+	import type { EntityRef } from "../../src/entity/index.ts";
+	import DragHandle from "../resource/DragHandle.svelte";
+	import { resourceDrag } from "../resource/view.ts";
 	import Icon from "../Icon.svelte";
 	import type { IconName } from "../icons.ts";
 	import Status, { type StatusTone } from "../Status.svelte";
@@ -27,9 +30,11 @@
 		open?: boolean;
 		ontoggle?: () => void;
 		data?: Record<string, string>;
+		/** What it is as a reference: it then drags. */
+		ref?: EntityRef;
 	}
 
-	let { kind, name, href, line, source = null, changed = 0, status = null, statusKey, details, open = false, ontoggle, data = {} }: Props = $props();
+	let { kind, name, href, line, source = null, changed = 0, status = null, statusKey, details, open = false, ontoggle, data = {}, ref }: Props = $props();
 	const uid = $props.id();
 </script>
 
@@ -38,7 +43,7 @@
 	Where the list is narrow (a phone, or a column beside an open chat: under 620px) the kind and the state share the
 	first line, and the name and the source follow under them.
 -->
-<div class="@container flex min-w-0 flex-col" data-check-row data-monitor-row {...data}>
+<div class={["group relative @container flex min-w-0 flex-col", ref && "cursor-grab"]} data-check-row data-monitor-row {...data} {...ref ? resourceDrag(ref) : {}}>
 	<div class="flex min-h-14 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2">
 		<span class="w-[100px] flex-none @max-[620px]:w-auto"><Tag>{kind}</Tag></span>
 		<span class="flex min-w-0 flex-1 flex-col @max-[620px]:order-3 @max-[620px]:basis-full">
@@ -70,4 +75,5 @@
 	{#if details && open}
 		<div id="{uid}-details" class="flex min-w-0 flex-col gap-2 border-t border-line bg-bg-subtle px-4 py-3" data-check-details>{@render details()}</div>
 	{/if}
+{#if ref}<DragHandle />{/if}
 </div>

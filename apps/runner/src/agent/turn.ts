@@ -6,6 +6,7 @@ import type { BoxDriver, BoxMemory, BoxSpec } from "../box/driver.ts";
 import { runInBox } from "../box/driver.ts";
 import { log } from "../log.ts";
 import { type AgentAdapter, newParseState, type TurnRequest } from "./adapter.ts";
+import { recordKill } from "../box/kills.ts";
 import { listTurnProcesses, portsOf, readBoxPorts, roots, stopProcesses, toBackground, withPorts, yardRunWork } from "./background.ts";
 import { ADAPTERS } from "./adapters/index.ts";
 import { AgentSetup, type AgentSessionParams } from "./setup.ts";
@@ -294,8 +295,9 @@ export class TurnRunner {
 	runSession(prepare: (emit: (event: AgentEvent) => void) => Promise<TurnBox>, params: AgentSessionParams, send: (event: AgentEvent) => void, body: (ctx: SessionContext) => Promise<number>, options: { headless?: boolean } = {}): SessionHandle {
 		const adapter = ADAPTERS[params.provider];
 		// The GitHub token is in the agent's environment: should a command print it, it does not reach the chat.
-		const secret = params.github?.token;
-		const emit = (event: AgentEvent) => send(secret && event.type !== "credentials" ? (JSON.parse(JSON.stringify(event).split(secret).join("[redacted]")) as AgentEvent) : event);
+		// So is the person's API key: what a tool prints goes into the chat and stays there.
+		const secrets = [params.github?.token, params.apiKey].filter((s): s is string => !!s);
+		const emit = (event: AgentEvent) => send(secrets.length && event.type !== "credentials" ? (JSON.parse(secrets.reduce((json, s) => json.split(s).join("[redacted]"), JSON.stringify(event))) as AgentEvent) : event);
 		let cancelled = false;
 		/** Cancelled because it was cut off, not stopped by a person: its `yard run` checks keep running. */
 		let keepRuns = false;
@@ -382,7 +384,7 @@ export class TurnRunner {
 				try {
 					const left = await listTurnProcesses(this.deps.driver, spec, params.turnId);
 					const kept = new Set(keepRuns ? yardRunWork(left, params.turnId).map((p) => p.pid) : []);
-					if (cancelled) await stopProcesses(this.deps.driver, spec, left.filter((p) => !kept.has(p.pid)).map((p) => p.pid), this.deps.stopGraceMs);
+					if (cancelled) await stopProcesses(this.deps.driver, spec, left.filter((p) => !kept.has(p.pid)).map((p) => p.pid), this.deps.stopGraceMs, { reason: "turn_cancelled", by: "Yard", turnId: params.turnId });
 					// A server among them (it listens on a port) is named as one: the chat does not wait for it to end.
 					else if (left.length) background = withPorts(roots(left).map(toBackground), (await readBoxPorts(this.deps.driver, spec)) ?? []);
 				} catch (err) {
@@ -482,6 +484,12 @@ export class TurnRunner {
 					const found = await runInBox(this.deps.driver, spec, query, { env, timeoutMs: 15_000, maxBytes: 256 * 1024 }).catch(() => null);
 					const model = found?.code === 0 ? adapter.modelOf?.(found.stdout) : null;
 					if (model) emit({ type: "session", id: sessionId, model });
+				}
+				const contextQuery = sessionId ? adapter.contextQuery?.(sessionId) : null;
+				if (contextQuery) {
+					const found = await runInBox(this.deps.driver, spec, contextQuery, { env, timeoutMs: 15_000, maxBytes: 256 * 1024 }).catch(() => null);
+					const context = found?.code === 0 ? adapter.contextOf?.(found.stdout) : null;
+					if (context) emit({ type: "usage", ...context });
 				}
 				if (params.discoverModels && adapter.models) {
 					const listed = await runInBox(this.deps.driver, spec, adapter.models.argv, { env, timeoutMs: 30_000, maxBytes: 4 * 1024 * 1024 }).catch(() => null);
@@ -603,6 +611,7 @@ export class TurnRunner {
 			log.info("turn_background_cap", { turn: params.turnId, cli: cli?.pid ?? null });
 			if (!cli) return closeInput();
 			detached = true;
+			recordKill(spec, { reason: "background_cap", by: "Yard", turnId: params.turnId, pids: [cli.pid], box: false });
 			await runInBox(this.deps.driver, spec, ["kill", "-KILL", String(cli.pid)], { timeoutMs: 15_000 }).catch(() => null);
 		};
 		// Whether every background shell still running is a server. The CLI's children are its shells (and its own

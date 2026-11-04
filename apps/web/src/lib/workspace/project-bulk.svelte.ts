@@ -6,6 +6,7 @@
  */
 import { doneBar } from "#lib/container/done-bar.ts";
 import { statusCriteria, type ContainerDto } from "#lib/state/containers.svelte.ts";
+import { splitForQueue, type QueueHeld } from "./queue-split.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import type { Selection } from "./selection.svelte.ts";
 import { bulkRun, bulkSummary, countedLabel, type BulkResult } from "./bulk-run.ts";
@@ -65,7 +66,7 @@ export function bulkActions(picked: ContainerDto[]): BulkAction[] {
 /** The bulk actions of one selection bar: the confirms they wait on, and running them. */
 export class ProjectBulk {
 	/** The Done projects waiting for the queue's confirm, and how many of the selection were left out. */
-	queueing = $state.raw<{ items: ContainerDto[]; skipped: number } | null>(null);
+	queueing = $state.raw<{ items: ContainerDto[]; skipped: number; held: QueueHeld[] } | null>(null);
 	/** The projects waiting for the close confirm. */
 	closing = $state.raw<ContainerDto[] | null>(null);
 	/** The action going through the selected projects now. */
@@ -85,8 +86,10 @@ export class ProjectBulk {
 		const targets = bulkTargets(picked, id);
 		if (targets.length === 0) return;
 		// The queue merges in the order the projects were picked, so picking says which goes first.
-		if (id === "queue") this.queueing = { items: this.#selection.inPickOrder(targets), skipped: picked.length - targets.length };
-		else if (id === "close") this.closing = targets;
+		if (id === "queue") {
+			const { ready, held } = splitForQueue(this.#selection.inPickOrder(targets), `/${this.#session.orgSlug}/w/${this.#session.workspace?.slug ?? this.#session.slug}`);
+			this.queueing = { items: ready, skipped: picked.length - targets.length, held };
+		} else if (id === "close") this.closing = targets;
 		else void this.#run(id, targets);
 	}
 
@@ -94,6 +97,7 @@ export class ProjectBulk {
 		const store = this.#session.containerState;
 		if (!store || !this.queueing) return;
 		const list = this.queueing.items;
+		if (list.length === 0) return;
 		const skipped = await store.enqueueMerge(
 			list.map((container) => container.id),
 			options,

@@ -24,7 +24,7 @@ import { Link } from "./link.ts";
 import { FakeDocker } from "./testing/fake-docker.ts";
 import type { TestRunner } from "./testing/harness.ts";
 import { LocalProxy } from "./testing/local-proxy.ts";
-import { bootStack, type Person, type TestStack, until } from "./testing/stack.ts";
+import { bootStack, type Person, type TestStack, until, plainChat } from "./testing/stack.ts";
 
 type Schema = typeof import("../../api/src/db/schema/index.ts");
 const apiSrc = join(import.meta.dir, "..", "..", "api", "src");
@@ -384,7 +384,7 @@ describe("every customer secret is sealed before it reaches the API, and still w
 			return run(prepare, { ...params, provider: "fake" }, send);
 		};
 		try {
-			const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`);
+			const chat = await plainChat<Chat>(alex, wsId);
 			expect((await alex.request(`/v1/chats/${chat.id}/messages`, { json: { text: "@@say done", provider: "claude" } })).status).toBe(200);
 			await until(async () => {
 				const c = await alex.json<Chat>(`/v1/chats/${chat.id}`);

@@ -7,11 +7,47 @@ new, add it.
 
 ## Open work
 
+### Release notes for the rebuild
+
+**Before this deploys, tell workspace owners:** restrictions on individual sheets and docs are
+removed, so **previously restricted content opens to every member of its workspace when it
+deploys**. Say this in the release notes too.
+
+Still open from the rebuild:
+
+- Goal board: decisions answered Yes or No go to the goal's agent as a chat message.
+- `goal_stage` and the old goal columns are dropped in a later release.
+- Journeys still written for the old frame: `redesign-criteria`, parts of `home`, `investigations`, `doc-code-picker` (setup), `spec-flow` (selection count in the work composer), `settings` (the `data-sidebar-foot='settings'` and `header` steps).
+- Capture the migrated `Picker` and `Card` sites at 1440×900 and 390×844 and compare them with the design reference.
+- `AppTopBar` stays on organisation and admin pages until those are redesigned.
+- Redesigning pages under More, the Repositories page, account, admin, status pages and the docs site.
+- Moving Claude, Codex or Cursor to ACP; ACP agents other than Grok, an ACP registry and `grok login`.
+- Box isolation, runners and permissions, since agents still run without approvals.
+
+### Agents that stop early: what is still open
+
+- Warn while a turn runs when `.yard/progress.md` has gone stale or many commits came with no criterion ticked. Today an agent is only caught when its turn ends (`stoppedEarly` in `apps/api/src/lib/containers.ts`).
+
+### The component table: kept apart on purpose
+
+- `BranchChoicePopover` (`apps/web/src/lib/container`): a host, not a list. It reads the draft's `BranchChoices` and the workspace's sources and shows the kind of branch as radios (`ProjectBranchChoice`) over the list, which is `Picker`. Its three sites would otherwise each repeat that reading.
+- `ActionCard`, `IntegrationRow`, `ConnectionStatus`, `ReferenceNode`, `ConflictNotice`, `OpenCriteria`, `DiffFile`, `PlanSteps` (`apps/web/src/lib`): domain compositions drawn by `Card`, replacing `ChatActionCard`, `IntegrationCard`, `ConnectionCard`, `ReferenceCard`, `ConflictCard`, `OpenCriteriaCard`, `DiffFileCard` and `PlanCard`, which are gone from `packages/shared/ui` with `PageCard` (now `Card page`). They hold the wording and states of one thing (a form behind an offer, a key being replaced, a picture that fails to load).
+- `PlanPicker` and `LinkedCard` in the spec's table do not exist in the code: nothing to merge.
+
+- `SidebarContainerRow`: a project's live row (status from its agent, progress bar, quick actions, rename, multi-select, hover card); `ResourceRow` draws one reference, this drives a project.
+- `ViewRow`: a view's toolbar row, not a row of a list.
+- `SheetTabs` and `CanvasTabs`: a tab of the old canvas strip is renamed in place and has a menu; they go with `?canvas=1`, not worth a `Tabs` setting first.
+- `ComposerChips`: the composer's context row (group popover, "+", drop hint); each chip in it is a `ResourceChip`.
+- `githubPillHtml`: chat replies are HTML strings, which cannot mount `ResourceChip`.
+- `mentionChipHtml` and `MentionChip`: a mention inside a chat message, the same markup from a string (replies) and from a component (a person's message); `ResourceChip` is a block-level chip with drag and remove, too heavy inside a line of text.
+
 ### Built, with a manual check still open
 
 Each has its check, with the command to run, under "Needs a manual check"
 below (the number in brackets is how those checks refer to it).
 
+- **Resources, what Phase 2 leaves open.** A repository file tab reads only; editing stays in a project's Files tab. Rows outside the sidebar drag through `resourceDrag` and `DragHandle` on their own markup, not yet through `ResourceRow`.
+- **One sidebar, what it leaves open.** Pinned cards reorder by a drop of the card, with no keyboard way to move one; "Open all" on a group of references opens each in turn, so only the last stays on screen; the e2e stack's stand-in GitHub has no pull requests or issues, so dragging those rows is covered only through branches and pushes. Resources' folders: "Show all" in a long folder lasts until the page reloads, the folders have no arrow-key tree navigation (Tab and Enter only), and a row cannot be dragged from one folder into another (there are no sub-folders yet).
 - **Box driver abstraction, Docker driver and the box image** (29)
 - **Object storage: presigning, org bucket config, uploads and runner sync** (33)
 - **Package the runner for servers and desktops** (34)
@@ -50,6 +86,7 @@ below (the number in brackets is how those checks refer to it).
 ### Runner drops during heavy work, the rest
 
 - Turns were cut off ("the runner lost its connection") while agents ran `svelte-check`, `bun run build:web` and Playwright journeys in their box. Since 0.37.2 each drop says why (`runner_link_closed` on the API, `runner_previous_exit` and `event_loop_stalled` on the runner, a chat line that names the cause), pongs no longer wait on stats or on reading a check's log, a `yard run` is no longer declared dead on one unreadable heartbeat, and the runner is the kernel's last pick when the machine runs out of memory. Still open: confirm the cause on a production runner from those logs once it happens again, and fix what they name; boxes made before 0.37.2 get `--oom-score-adj 500` only when they are made again.
+- Long checks ended with exit 137 and no `yard:` line (feedback fbe_r1xvv3gfv6h): since 0.48.1 every kill says its cause (memory, the box's task limit, a stop by Yard with the reason from the kill ledger `/run/yard/kills`, or a signal from inside the box), a box container that ends by itself is reported (`box.exited`), `yard run` checks outlive the shell that started them and are never stopped as leftovers, and the idle sweeper and load pausing skip a box with a live check. Still open: read the new `yard:` lines and `box_exited` logs on production runners to learn which cause hit the reported project. 
 
 ### Handling blocks on the canvas
 
@@ -93,7 +130,7 @@ below (the number in brackets is how those checks refer to it).
 - **(147)** Hosting 5, the rest: `compose` apps, MongoDB and SQLite. Built: `database` apps (Postgres, MySQL, Redis) with a named volume, credentials sealed once (`hosted_db_credential`), bound by `databases`, reset with or without data, and a read-only data browser
 - **App env, the rest** ([hosting.md](hosting.md#where-settings-live)): links between apps of different repositories (`{{app.<repo>/<name>.url}}`; today a link reaches apps of the same repository); rotating or generating again a secret that exists; an editor for the org's `app:NAME` secrets; the Environment section for an org default's app (it has no instance to resolve against)
 - **(148)** Hosting 6: app settings drafted by an agent for several repositories at once, with prompt templates
-- **(149)** Hosting 7: branch environments
+- **(149)** Hosting 7, the rest ([hosting.md](hosting.md#environments)). Built: environments of a workspace, from a branch per repository, with addresses, network, data and env of their own, that follow their branch, on the Apps page. Open: a config layer of an environment's own; pinning one to a commit or tag and promoting a build between environments; copying data between them; environments from the `yard app` CLI and for agents; the data browser for an environment's database (as for the workspace's own); fetching a branch the workspace's copy has not seen yet when an environment starts (today it answers "branch gone" until the next fetch)
 - **The public edge, the rest:** more than one edge (or edges by region); custom domains on the edge (a customer's domain CNAME'd to `yrd.sh`); DNS providers other than Cloudflare for `dns01`; raw TCP/UDP through the edge; the runner's direct address behind the same Traefik, so a direct address and hosting can share `:443` (today the doctors only report the clash)
 - **Apps of the workspace, the rest** (the Apps page, [hosting.md](hosting.md#apps-of-the-workspace)): a domain of one customer runner used for apps hosted on another (only the edge proxies today, so the Apps page offers the hosting runner's domains and the edge's); a workspace app follows the base branch only when someone restarts it (no restart on merge); the data browser for a database of the workspace (the routes exist for projects only); live log lines for a workspace app (the page reads `…/logs?since=` every two seconds); a runner's "More domains" for an official runner; a domain a runner had before the list existed is served again until someone removes it there; the journey `e2e/apps-page.test.ts`.
 - **Operations for `yrd.sh`** (not code; [hosting.md](hosting.md#operations-tasks-not-code)): submit `yrd.sh` to the Public Suffix List; DNS for `yrd.sh`, `*.yrd.sh` and `edge.yrd.sh`; the edge runner's dns-01 wildcard certificate, then **Public edge** on
@@ -195,7 +232,6 @@ Plans and seats (`packages/shared/src/plans.ts`, `apps/api/src/lib/billing.ts`, 
 ### One top bar everywhere, the rest
 
 - The bar's phone and narrow-window layout was not redesigned with it: a phone keeps one organisation / workspace switcher, no runner pill (a strip only while the runner is in trouble) and no Settings menu (the organisation's links stay in its account panel), and a narrow window keeps every control at full width. Design how the breadcrumb, the runner pill and Settings fold there.
-- The prototype's Settings menu shows a "G then S" shortcut; the hotkeys have no key sequences yet (`apps/web/src/lib/hotkey-match.ts`), so the menu has none.
 - The runner card has no "Organisation runner: Default" line: organisations have no default runner yet.
 
 ### A simpler workspace, the rest
@@ -209,8 +245,8 @@ The sidebar of places, Home with the work composer, the context picker, investig
 - Canvases in docs: the row says when a canvas last changed only when its stored copy (`GET …/snapshot?sheet=`) reached storage; without storage it counts the blocks from the live document and says nothing of when. The doc's chat column draws only an investigation's "Suggested next step" cards, not the other cards an agent's reply can carry (spec, configure, feedback). A canvas embed in a project's spec.md keeps "Open it from the sidebar". When an agent edits a doc's file and Yard places something in the same doc a moment later, the runner merges the two; edits of the same lines still let the file win.
 - The work composer, "Build prototype": the prototype block is made by the browser on the open tab (the first tab of the first board from Home), so only context blocks of that tab are joined to it; blocks picked from other tabs, files attached to the request and the model chosen in the composer do not reach it. Making it through the API, as an investigation's "Build prototype" does (`POST /v1/investigations/{id}/continue`), would carry them.
 - The work composer asks for text: there is no "work from the context only" as the Write spec dialog has.
-- Item menus: a right-click opens the ⋯ menu of sidebar rows, overview cards, projects, apps, stats and feedback entries (`contextMenuAt` in `packages/shared/ui/controls/context-menu.ts`). Still open: an overview card's menu has no Rename (the card has no field to type the name in, as a sidebar row has); a prototype and an investigation cannot be archived, only deleted or left as they are, while a doc can; the page-level ⋯ menus (a monitor's, a goal's, a project's) and the file tree still open beside their button or row, not at the pointer.
-- `CreateSpecDialog` is kept for a project from a pull request or branch, the agent's spec card in a chat, and "Write spec" on a spec block (its confirmation); it writes in the work composer now. Each could go straight to the spec page once the work composer can carry a pull request, a branch and a spec block.
+- Item menus: a right-click opens the ⋯ menu of sidebar rows, overview cards, projects, apps, stats and feedback entries (`contextMenuAt` in `packages/shared/ui/controls/context-menu.ts`). Still open: a prototype and an investigation cannot be archived, only deleted or left as they are, while a doc can; the page-level ⋯ menus (a monitor's, a goal's, a project's) and the file tree still open beside their button or row, not at the pointer.
+- `CreateSpecDialog` is gone: a project from a pull request or branch, the agent's spec card in a chat and "Write spec" on a spec block all fill the work composer, which carries the pull request, the branch and the spec block (`WorkDraft.origin`).
 - Comments on a canvas block or a spec live in the database, not in the block's metadata file, so an agent given the block does not read its threads or what they attach (a prototype's screen comments it does). Write the open threads, with their attachments, into the block's context as a file Yard generates, as it does for a stat.
 
 ### Prototypes, the rest
@@ -275,7 +311,7 @@ The sidebar of places, Home with the work composer, the context picker, investig
 ### Pictures in chat replies, the rest
 
 - **Pictures in a project's worktree** are named but not drawn: a reply's pictures load only from the chat's own
-  directory (`srcOf` in `ChatSidebar.svelte`), so a screenshot saved inside a repository checkout gets no thumbnail.
+  directory (`srcOf` in `ChatPanel.svelte`), so a screenshot saved inside a repository checkout gets no thumbnail.
 - **The lightbox in a subagent's thread and in a block's chat log.** `SubagentView` draws replies without the feed's
   click handling, so its pictures still open as files.
 - **A comment pinned to a spot on the picture** (a click marks where), sent as coordinates with the comment.
@@ -287,7 +323,7 @@ The sidebar of places, Home with the work composer, the context picker, investig
 - **Files over 25 MB.** The `/file` route reads the whole file over the link (`fs.read`, `maxBytes` 25 MB), so a
   larger file cannot be downloaded from the runner. It needs a streamed read, or a signed URL from the bucket copy.
 - **Files in a project's worktree from chat.** A reply's Download button uses the chat's own directory (`srcOf` in
-  `ChatSidebar.svelte`), so a file inside a repository checkout gets none.
+  `ChatPanel.svelte`), so a file inside a repository checkout gets none.
 
 ### A workspace's feedback, the rest
 
@@ -314,9 +350,7 @@ The sidebar of places, Home with the work composer, the context picker, investig
 - **A form's own look**: logo and accent colour, a custom domain, and the "Powered by Yard" line off on paid plans.
 - **Deleting in the workspace and the admin inbox.** Deleting a "Yard app" entry leaves the item in the admin
   inbox, and after a disconnect the two no longer follow each other.
-- **The hosted form's kinds.** The workspace page and the Send feedback dialog call the `other` kind Feedback and
-  the dialog opens on it; the hosted form (`apps/api/src/lib/feedback-form-page.ts`) still offers Idea, Problem and
-  Other. Decide whether it opens on Feedback too, and whether the admin inbox's own lists should.
+- **The admin inbox's kinds.** The workspace page, the Send feedback dialog and the hosted form call the `other` kind Feedback and open on it. Decide whether the admin inbox's own lists should too.
 - **The admin journey's made-from text.** `e2e/feedback.test.ts` (`feedback-admin`) expects the admin inbox's
   prototype link to read "Prototype"; it reads "Prototype: <title> by <name>, just now" (fails on main too).
 
@@ -347,7 +381,7 @@ repos.
   ~2,300 scripts and 98 Edit calls counted before, to decide whether the guard stays, widens or goes.
 - **Other agents and languages.** Codex and Cursor get the prompt rule only; a Node script that rewrites files, or
   Python run through `bash -c "…"` or written in an earlier call, passes the guard.
-- **Older runners.** The prompt names `yard edit` for every runner; one older than 0.40.0 has no such command in its
+- **Older runners.** The prompt names `yard edit` for every runner; one older than 0.51.0 has no such command in its
   boxes until it updates (the agent then sees `yard`'s own error and edits another way).
 - **History already committed.** `node_modules` leaves the index of a history repo, not its past commits: a `.git`
   that holds them does not shrink without a cleanup someone approves. Existing `node_modules` folders under
@@ -400,9 +434,18 @@ and workspace logos and read-only repositories were done in that round.
 - **A homepage header that stays** — `MarketingNav` is `sticky`; find what
   stops it staying at the top of the homepage (a scrolling parent) and fix
   it.
-- **Context in sent messages** — instead of "context: a.png, owner/repo"
-  above the message: the media as a horizontal strip, and a context chip
-  with a hover card listing everything that was sent.
+- **Context in sent messages, the rest** — mentions are chips now (`@file`
+  and `@Name` in the text, `[[block:…]]` and the other references in
+  replies), what a message was sent with is a chip row grouped by kind, and
+  a chip shows a card on hover (`MentionChip`, `MessageMentions`,
+  `MentionPeek`, `apps/web/src/lib/chat/mention-peek.svelte.ts`). Still
+  open: pictures sent with a message as a horizontal strip of thumbnails;
+  the blocks of a project's own canvas are not held by the chat panel, so
+  their card has no preview and a deleted one is not marked missing (only
+  the workspace canvas's are); the chat composer does not offer `@Name`
+  (only the comment field does), so a person pill appears only when the
+  name is typed; replies in a subagent's thread draw references as their
+  label.
 - **One health status in the canvas footer** — replaces "API … ms ·
   runner … ms": one indicator whose card has tabs (runner, latencies,
   more). Same as "One health indicator…" (126).
@@ -653,8 +696,6 @@ board (engineering, design, leads) and not only as a place to start agents.
 - The CLI sign-in page showing where the request came from (address, time),
   against device-code phishing.
 - Estimated cost for agents that report none (Codex), and AI budgets.
-- A terminal opened on a runner's own address stays open after its person
-  loses access (checked when it opens, as through the relay).
 - Copying objects between buckets reads each one whole into memory (a
   presigned PUT needs its length); files deleted during a move are not
   deleted in the new bucket.
@@ -694,9 +735,14 @@ service; they are listed so they are picked up where those exist.
 - **Runner writes as the workspace user** — drop privileges for canvas file
   writes instead of checking paths as root (see security.md). Needs root on
   Linux.
-- **Per-member agent uid** — run each turn under its own POSIX uid inside
-  the box so one member's agent credentials are never readable by another
-  member with a terminal in the same project. Needs root and Docker.
+- **Prove per-member uids on a Docker runner** — run
+  `sudo bun run scripts/check-runner-isolation.ts` on a Linux runner with
+  Docker: as member B, member A's turn environment, credential directory and
+  `yard` requests must fail with EACCES, and two members must edit one shared
+  file. Written without root or Docker; never run yet.
+- **Member homes on a workspace move** — `<home>.members/` (each member's
+  `$HOME` and dotfiles) is not in the workspace export or archive, so a
+  workspace moved to another runner starts with empty member homes.
 - **Live view** — stream a project's display (noVNC) into the app. Needs the
   Docker box image with its virtual display.
 - **Hosting and the public edge** — proving it needs a host with a public
@@ -903,6 +949,52 @@ each with the command to run.
   list; a repository marked read-only shows its lock, is read-only in the
   Create spec dialog, and `yard worktree add` of it is refused in a box.
 
+### Windows direct mode — to check on a Windows 11 PC
+
+Built and unit-tested on Linux with Windows paths and a stand-in `winpty`
+(`apps/runner/src/windows/*.test.ts`, `yard-shot` over CDP with
+`YARD_SHOT_CDP=1`); nothing here has run on Windows yet. On a Windows 11 PC
+with Git for Windows, Python 3 (python.org), Claude Code and Godot 4,
+write each result under its step:
+
+1. Without Git: `yard runner up --mode direct` stops at Box image with an
+   ACTION NEEDED block naming Git for Windows, its page and `winget`. With
+   only the Store `python3`: it names Python 3.
+2. With everything installed: the Windows warning, `direct` typed, the
+   folder question (try `D:\yard`), "Box image done" with the Git Bash and
+   Python paths, `terminals: ConPTY (pywinpty)`, the runner online in Yard
+   as `Windows · … · direct · not containerized`. `yard runner config show`
+   lists `workspaces D:\yard (saved)`.
+3. `schtasks /Query /TN \Yard\yard-runner /V /FO LIST` shows the task; sign
+   out and in: the runner is online again, with no console window (it runs
+   under `conhost --headless`). `yard runner service stop` ends it: no
+   `yard.exe` and no `cmd.exe` of the launcher left in Task Manager.
+   `--no-service` skips the task.
+   Check `BUN_BE_BUN=1` makes `yard.exe` act as Bun (`yard-shot` runs).
+4. A project: its `ctr/…` worktree is created under `D:\yard`, a Claude Code
+   turn edits and commits, the commit shows in the Git panel and Yard
+   pushes it; a private repository fetches without a prompt (askpass.cmd).
+   Check that `GIT_CONFIG_GLOBAL=/dev/null` and `core.hooksPath=/dev/null`
+   work under Git for Windows; if not, use `NUL` there.
+5. In the agent's shell: `yard whoami`, `yard repo list`,
+   `yard worktree add <repo>`, `yard-canvas list`.
+6. Ask the agent to run the Godot project: its window opens on the desktop;
+   `yard-shot screen -o s.png` and `yard-shot screen --window "<title>" -o
+   w.png` show in Screenshots (check a Vulkan window is not black, and the
+   fallback warning when it was). Stop the turn: Godot closes too.
+7. `yard-shot url https://example.com -o u.png` with Edge.
+8. Ask the agent to start a dev server and `godot` in the background and
+   end its turn: the chat lists both as background work, the server's port
+   shows under the project's ports and opens, Stop ends each (Godot closes),
+   and a port another program of the PC listens on is not listed. An
+   intermediate process that exits at once (`cmd /c start …`) may lose its
+   child: write down if it does.
+9. A terminal in the project: Git Bash in the worktree, resizing, Ctrl-C to
+   a running `ping -t`. Delete `<dataDir>\pylib`: the terminal says how to
+   install pywinpty.
+10. Start the runner from an SSH session (no desktop): `yard-shot screen`
+   says to start it at logon.
+
 ### Round of 2026-10-04 — a machine with Docker and an NVIDIA GPU
 
 A Windows 11 workstation (Docker Desktop 29.8.1 on the WSL 2 back end, an
@@ -1020,8 +1112,8 @@ Work from the product owner's list of 2026-10-03 that could not be proven in the
   doc's or file's name, and the hidden frame is gone after the dialog closes.
   Verified instead: the print page rendered to a PDF with headless Chromium
   (`page.pdf`), and the Export menu on `/design-system`. A Markdown file larger
-  than the preview reads (64 KB on the canvas, 2 MB for repository files)
-  prints only its head; the `.md` export saves the whole file.
+  than the preview reads (64 KB on the canvas, 2 MB for repository files) is read
+  in full for the PDF: check one on a real browser too.
 
 - **Passkeys and authenticator apps on real devices (105).** Add a passkey
   with Touch ID / Windows Hello / a phone, and set up the authenticator app

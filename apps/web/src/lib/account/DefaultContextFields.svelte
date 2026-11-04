@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { RadioCard } from "@yard/shared/ui";
-	import { PROJECT_CHOICES, WORKSPACE_CHOICES, type ProjectDefault, type WorkspaceDefault } from "#lib/state/default-context.ts";
+	import { PROJECT_CHOICES, WORKSPACE_CHOICES, type ProjectDefault, type WorkspaceDefault } from "#lib/format/default-context.ts";
 	import ChoiceLegend from "./ChoiceLegend.svelte";
 
 	interface Props {

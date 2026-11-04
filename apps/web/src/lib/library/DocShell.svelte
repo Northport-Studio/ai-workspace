@@ -13,16 +13,15 @@
 	import { projectGroup, projectStatus } from "#lib/workspace/project-groups.ts";
 	import BoardSpecPanel from "#lib/canvas/BoardSpecPanel.svelte";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
-	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import { SheetActions } from "#lib/canvas/sheet-actions.svelte.ts";
-	import SheetAccessDialog from "#lib/workspace/SheetAccessDialog.svelte";
 	import type { LibraryState } from "./library.svelte.ts";
 	import type { DocChatsState } from "./doc-chats.svelte.ts";
 	import type { DocPageState } from "./doc-page.svelte.ts";
 	import DocPage from "./DocPage.svelte";
 	import DocShareDialog from "./DocShareDialog.svelte";
+	import { shareRequest } from "#lib/workspace/home.svelte.ts";
 	import { DocShareState, sharedDocsOf } from "./doc-share.svelte.ts";
-	import { copyText } from "#lib/state/nav.ts";
+	import { copyText } from "#lib/format/nav.ts";
 	import LibraryPageFrame, { type LibraryFrame } from "./LibraryPageFrame.svelte";
 	import { activityText } from "@yard/shared/chat";
 	import { InvestigationBar } from "@yard/shared/ui";
@@ -34,9 +33,10 @@
 		library: LibraryState;
 		page: DocPageState;
 		chats: DocChatsState;
+		phone: boolean;
 	}
 
-	let { session, library, page, chats }: Props = $props();
+	let { session, library, page, chats, phone }: Props = $props();
 
 	// Another doc (one opened, or a new one) closes the file shown over the doc.
 	let lastDoc: string | null | undefined;
@@ -45,7 +45,6 @@
 		if (lastDoc !== undefined && id !== lastDoc) untrack(() => library.closeFile());
 		lastDoc = id;
 	});
-	const phone = $derived(viewport.phone);
 
 	// ── An investigation's doc: a bar under the header says how it stands, and offers what comes next ──
 	const investigation = $derived(investigationOfDoc(library.docId, session.sheets ?? null));
@@ -107,20 +106,6 @@
 	/** "Start work" in the doc's header: the composer opens with this doc (and its repositories) as chips. */
 	const work = $derived(session.work);
 	const startWork = $derived(!!work && !library.readOnly);
-	/**
-	 * The document that keeps these docs, when it is a restricted one kept apart: its access is the docs' (the workspace's
-	 * own document has no row and is open to everyone in the workspace).
-	 */
-	const holder = $derived.by(() => {
-		const home = library.host.homeId();
-		const sheet = home ? session.sheets?.byId(home) : undefined;
-		return sheet?.id && sheet.canManage ? sheet.id : null;
-	});
-	/** Access… of the document that keeps the docs: the same as a canvas's. */
-	const sheetActions = $derived(new SheetActions(session));
-	function openAccess() {
-		if (holder) sheetActions.openAccess(holder);
-	}
 	// ── Share…: the doc's view-only link, for people outside the organization ──
 	const shared = $derived(sharedDocsOf(session.workspace!.id));
 	$effect(() => shared.use());
@@ -147,7 +132,7 @@
 	}
 </script>
 
-<LibraryPageFrame {session} {library} {chats} collapsible context={() => ({ docIds: library.docId ? [library.docId] : [] })} oninsert={library.current ? (id) => page.insert(id) : undefined} {cover} data={{ "data-library-shell": library.docId ?? "" }}>
+<LibraryPageFrame {session} {library} {phone} {chats} collapsible context={() => ({ docIds: library.docId ? [library.docId] : [] })} oninsert={library.current ? (id) => page.insert(id) : undefined} {cover} data={{ "data-library-shell": library.docId ?? "" }}>
 	{#snippet children(frame: LibraryFrame)}
 		{#if library.docId}
 			<DocPage
@@ -161,8 +146,8 @@
 				chatHidden={frame.chatHidden ? { count: frame.chatCount, onshow: frame.showChats } : null}
 				{linked}
 				onstartwork={startWork ? startDocWork : undefined}
-				onaccess={holder ? openAccess : undefined}
 				onshare={session.canEdit && !library.readOnly ? openShare : undefined}
+				oninvite={session.canEdit ? () => (shareRequest.open = true) : undefined}
 				shared={shared.has(library.docId)}
 				band={investigation ? investigationBand : undefined}
 			/>
@@ -209,6 +194,3 @@
 	/>
 {/if}
 
-{#if sheetActions.access}
-	<SheetAccessDialog access={sheetActions.access} kind="doc" onclose={() => sheetActions.closeAccess()} />
-{/if}

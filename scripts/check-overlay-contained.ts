@@ -27,9 +27,12 @@ const problems: string[] = [];
 const shots = args.includes("--shots") ? args[args.indexOf("--shots") + 1] : undefined;
 for (const name of OVERLAYS) {
 	const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-	await page.goto(`${base}/design-system?c=${name}`, { waitUntil: "networkidle" });
+	await page.goto(`${base}/design-system?c=${name}`, { waitUntil: "load", timeout: 120_000 });
+	await page.waitForLoadState("networkidle", { timeout: 3_000 }).catch(() => {});
 	const open = page.getByRole("button", { name: /^Open$/ }).first();
-	if (!(await open.count())) {
+	// A dev server compiles the catalog on the first visit: the control comes when it has.
+	const opens = await open.waitFor({ timeout: 90_000 }).then(() => true, () => false);
+	if (!opens) {
 		problems.push(`${name}: no Open control`);
 		await page.close();
 		continue;

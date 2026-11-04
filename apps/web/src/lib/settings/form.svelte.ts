@@ -1,8 +1,8 @@
-import type { RepoPickerItem, SelectOption } from "@yard/shared/ui";
+import type { RepoOptionRow, SelectOption } from "@yard/shared/ui";
 import { WorkspaceStorageState } from "#lib/state/buckets.svelte.ts";
 import { AgentAccountsState, type CatalogAgent } from "#lib/state/agent-accounts.svelte.ts";
 import { effortOptions, loadAgentCatalog, modelOptions, modelValue, pickModel, type AgentDefaults } from "#lib/state/agent-defaults.ts";
-import { errorText } from "#lib/state/nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 import { ReposState } from "#lib/state/repos.svelte.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
 import type { WorkspaceDto, WorkspacePatch, WorkspaceSession } from "#lib/state/workspace.svelte.ts";
@@ -157,7 +157,7 @@ export class SettingsForm {
 	}
 
 	/** The choices that match the search: every word of it somewhere in the name or the description. */
-	readonly remoteItems = $derived.by((): RepoPickerItem[] => {
+	readonly remoteItems = $derived.by((): RepoOptionRow[] => {
 		const words = this.remoteQuery.toLowerCase().split(/\s+/).filter(Boolean);
 		return this.remoteChoices
 			.filter((repo) => {

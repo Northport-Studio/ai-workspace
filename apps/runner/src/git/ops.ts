@@ -56,6 +56,9 @@ export function assertBranch(value: string): string {
 	return value;
 }
 
+/** The largest file `git.show` hands over: what an editor tab can hold. */
+const SHOW_MAX_BYTES = 4 * 1024 * 1024;
+
 export class GitOps {
 	private readonly migrations: MigrationRenumber;
 
@@ -106,6 +109,21 @@ export class GitOps {
 			await this.git.run(spec, dir, ["commit", "-q", "-m", message || "Update"], { author });
 			return this.head(spec, dir);
 		});
+	}
+
+	/** A file as it is at a ref. What is not text, or past the cap, comes back without its text. */
+	async show(spec: BoxSpec, dir: string, ref: string, path: string): Promise<{ exists: boolean; text: string | null; size: number; truncated: boolean; sha: string | null }> {
+		const safeRef = assertBranchOrSha(ref);
+		const sha = await this.git.run(spec, dir, ["rev-parse", "--verify", "-q", `${safeRef}^{commit}`], { allowFail: true });
+		if (sha.code !== 0) return { exists: false, text: null, size: 0, truncated: false, sha: null };
+		const commit = sha.stdout.trim();
+		const size = await this.git.run(spec, dir, ["cat-file", "-s", `${commit}:${path}`], { allowFail: true });
+		if (size.code !== 0) return { exists: false, text: null, size: 0, truncated: false, sha: commit };
+		const bytes = Number(size.stdout.trim()) || 0;
+		if (bytes > SHOW_MAX_BYTES) return { exists: true, text: null, size: bytes, truncated: true, sha: commit };
+		const shown = await this.git.run(spec, dir, ["show", `${commit}:${path}`], { allowFail: true, maxBytes: SHOW_MAX_BYTES + 1024 });
+		if (shown.code !== 0) return { exists: false, text: null, size: 0, truncated: false, sha: commit };
+		return { exists: true, text: shown.stdout.includes("\0") ? null : shown.stdout, size: bytes, truncated: false, sha: commit };
 	}
 
 	async log(spec: BoxSpec, dir: string, limit: number, range?: string): Promise<GitCommit[]> {
@@ -191,7 +209,7 @@ export class GitOps {
 
 	/** Refreshes `origin/*`. A worktree shares its clone's remote refs, so this is what every count against the base reads. */
 	async fetch(spec: BoxSpec, dir: string, options: Pick<GitOptions, "auth"> = {}): Promise<void> {
-		await this.git.run(spec, dir, ["fetch", "-q", "--prune", "origin"], { ...options, timeoutMs: 10 * 60_000 });
+		await this.git.run(spec, dir, fetchArgs(options), { ...options, timeoutMs: 10 * 60_000 });
 	}
 
 	/** Fetch, then fast-forward to the branch's upstream. Never merges: a branch that has diverged is left exactly as it was. */
@@ -255,6 +273,39 @@ export class GitOps {
 		});
 	}
 
+	/**
+	 * A follow-up branch moves: the commits after `upstream` go onto `onto`. Pushed with a lease on what the remote had,
+	 * and only ever to `branch`, which must be what is checked out here. A conflict is aborted and answered, for the same
+	 * resolve flow a merge's conflict goes to.
+	 */
+	rebaseFollowUp(spec: BoxSpec, dir: string, input: { onto: string; upstream: string; branch: string; author: GitAuthor; auth: NonNullable<GitOptions["auth"]>; url: string }): Promise<{ result: "rebased" | "up_to_date" | "conflict" | "busy"; head: string | null; files: string[]; pushed: boolean }> {
+		return withLock(dir, async () => {
+			const branch = assertBranch(input.branch);
+			const onto = assertBranchOrSha(input.onto);
+			const upstream = assertSha(input.upstream);
+			const before = await this.status(spec, dir);
+			if (before.branch !== branch) throw new RpcError("wrong_branch", `This checkout is on ${before.branch ?? "no branch"}, not ${branch}.`);
+			// Never under someone's hands: the next measure tries again.
+			if (before.dirty > 0 || before.operation) return { result: "busy", head: before.head, files: [], pushed: false };
+			await this.fetch(spec, dir, { auth: { ...input.auth, url: input.auth.url ?? input.url } });
+			const target = (await this.git.run(spec, dir, ["rev-parse", "--verify", "-q", `${onto}^{commit}`])).stdout.trim();
+			const merged = await this.git.run(spec, dir, ["merge-base", "--is-ancestor", target, "HEAD"], { allowFail: true });
+			if (merged.code === 0) return { result: "up_to_date", head: before.head, files: [], pushed: false };
+			const lease = (await this.git.run(spec, dir, ["rev-parse", "--verify", "-q", `refs/remotes/origin/${branch}`], { allowFail: true })).stdout.trim();
+			const rebase = await this.git.run(spec, dir, ["rebase", "-q", "--onto", target, upstream, branch], { allowFail: true, author: input.author });
+			if (rebase.code !== 0) {
+				const files = (await this.git.run(spec, dir, ["diff", "--name-only", "--diff-filter=U"], { allowFail: true })).stdout.split("\n").filter(Boolean);
+				await this.git.run(spec, dir, ["rebase", "--abort"], { allowFail: true });
+				return { result: "conflict", head: before.head, files, pushed: false };
+			}
+			const head = await this.head(spec, dir);
+			if (!lease || !head) return { result: "rebased", head, files: [], pushed: false };
+			await this.git.run(spec, dir, ["push", "-q", `--force-with-lease=refs/heads/${branch}:${lease}`, "--", input.url, `${head}:refs/heads/${branch}`], { auth: input.auth, timeoutMs: 10 * 60_000 });
+			await this.git.run(spec, dir, ["update-ref", `refs/remotes/origin/${branch}`, head]);
+			return { result: "rebased", head, files: [], pushed: true };
+		});
+	}
+
 	/** What merging `base` would conflict on, computed in git's object store: the tree and the index are not touched. */
 	async conflictPreview(spec: BoxSpec, dir: string, base: string): Promise<{ conflicts: boolean; files: string[] }> {
 		const res = await this.git.run(spec, dir, ["merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", "HEAD", assertBranchOrSha(base)], { allowFail: true });
@@ -289,11 +340,13 @@ export class GitOps {
 	 *  - `base:<ref>`   everything on this branch since it left `<ref>`, plus uncommitted changes
 	 *  - `range:<A>..<B>` the commits from `A` to `B` together: from before `A` (the empty tree when `A` is the
 	 *    first commit) to `B`
+	 *  - `committed:<ref>` everything committed on this branch since it left `<ref>`, nothing uncommitted
 	 *  - `between:<A>..<B>` exactly `git diff A B`: the review digest's merge base and head, nothing uncommitted
 	 */
 	private diffArgs(target: string): { args: string[]; untracked: boolean } {
 		if (target === "uncommitted") return { args: ["HEAD"], untracked: true };
 		if (target.startsWith("base:")) return { args: [`${assertBranchOrSha(target.slice(5))}...`], untracked: true };
+		if (target.startsWith("committed:")) return { args: [`${assertBranchOrSha(target.slice(10))}...HEAD`], untracked: false };
 		if (target.startsWith("between:")) {
 			const [from, to] = target.slice(8).split("..");
 			return { args: [assertSha(from ?? ""), assertSha(to ?? "")], untracked: false };
@@ -441,6 +494,8 @@ export class GitOps {
 	 * the mode back on purpose: this stops accidents, it is not a wall.
 	 */
 	private async lockPrimary(spec: BoxSpec, dir: string, locked: boolean): Promise<void> {
+		// Windows (direct mode): a read-only attribute would stop git itself (worktrees, fetches) from writing there.
+		if (process.platform === "win32") return;
 		const mode = locked ? "a-w" : "u+w";
 		await this.git.exec(spec, dir, ["sh", "-c", `find . -path ./.git -prune -o -exec chmod ${mode} {} + 2>/dev/null; exit 0`]);
 	}
@@ -474,7 +529,7 @@ export class GitOps {
 
 	/** The remote's branches after a fetch, each with its last commit: newest first. */
 	async remoteBranchDetails(spec: BoxSpec, dir: string, options: Pick<GitOptions, "auth"> = {}): Promise<RemoteBranch[]> {
-		await this.git.run(spec, dir, ["fetch", "-q", "--prune", "origin"], { ...options, allowFail: true, timeoutMs: 5 * 60_000 });
+		await this.git.run(spec, dir, fetchArgs(options), { ...options, allowFail: true, timeoutMs: 5 * 60_000 });
 		const res = await this.git.run(spec, dir, ["for-each-ref", "--sort=-committerdate", "--format=%(refname:short)%09%(objectname:short)%09%(committerdate:iso-strict)%09%(subject)", "refs/remotes/origin"], { allowFail: true });
 		return parseRemoteBranches(res.stdout);
 	}
@@ -483,7 +538,7 @@ export class GitOps {
 	checkoutPrimary(spec: BoxSpec, dir: string, branch: string, options: Pick<GitOptions, "auth">): Promise<{ head: string | null }> {
 		return withLock(dir, async () => {
 			assertBranch(branch);
-			await this.git.run(spec, dir, ["fetch", "-q", "--prune", "origin"], { ...options, timeoutMs: 15 * 60_000 });
+			await this.git.run(spec, dir, fetchArgs(options), { ...options, timeoutMs: 15 * 60_000 });
 			const known = await this.git.run(spec, dir, ["rev-parse", "--verify", "-q", `refs/remotes/origin/${branch}`], { allowFail: true });
 			if (known.code !== 0) throw new RpcError("unknown_branch", `The repository has no branch called ${branch}.`);
 			await this.lockPrimary(spec, dir, false);
@@ -510,7 +565,7 @@ export class GitOps {
 				await this.git.run(spec, dir, ["config", "core.hooksPath", "/dev/null"]);
 			} else {
 				await this.git.run(spec, dir, ["remote", "set-url", "origin", url]);
-				await this.git.run(spec, dir, ["fetch", "-q", "--prune", "origin"], { ...options, timeoutMs: 15 * 60_000 });
+				await this.git.run(spec, dir, fetchArgs({ auth: options.auth ? { ...options.auth, url } : undefined }, url), { ...options, timeoutMs: 15 * 60_000 });
 			}
 			const symbolic = await this.git.run(spec, dir, ["symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"], { allowFail: true });
 			const defaultBranch = symbolic.code === 0 ? symbolic.stdout.trim().replace(/^origin\//, "") : ((await this.status(spec, dir)).branch ?? "main");
@@ -687,4 +742,17 @@ export function parseRemoteBranches(stdout: string): RemoteBranch[] {
 		.filter((parts) => parts.length >= 3)
 		.map(([ref, commit, date, ...subject]) => ({ name: ref!.trim().replace(/^origin\//, ""), commit: commit!.trim(), date: date!.trim(), subject: subject.join("\t").trim() }))
 		.filter((b) => b.name && b.name !== "HEAD" && b.name !== "origin");
+}
+
+/**
+ * The arguments of a fetch that refreshes `origin/*`. With a token it goes to the repository's URL as the API stores it
+ * (`auth.url`), with an explicit refspec, never to `origin`: the box owns `.git/config` and can point `origin` (or an
+ * `insteadOf`, or an included file) anywhere, and the token would follow. Without a token nothing can leak, so a
+ * public repository is still read from `origin` (or from `url` when the caller has it).
+ */
+export function fetchArgs(options: Pick<GitOptions, "auth">, url?: string): string[] {
+	const target = options.auth?.url ?? url;
+	if (options.auth && !target) throw new RpcError("remote_url_required", "An authenticated fetch needs the repository's URL; it never goes to origin.");
+	if (!target) return ["fetch", "-q", "--prune", "origin"];
+	return ["fetch", "-q", "--prune", "--", target, "+refs/heads/*:refs/remotes/origin/*"];
 }

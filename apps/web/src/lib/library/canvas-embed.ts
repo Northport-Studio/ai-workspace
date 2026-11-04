@@ -9,7 +9,7 @@ import type { CanvasSummary } from "#lib/canvas/canvas-preview.svelte.ts";
 
 export function canvasEmbed(ref: Pick<Reference, "kind" | "target" | "title">, sheet: { id: string | null; name: string } | undefined, summary: CanvasSummary | undefined, ago: (iso: string) => string): DocEmbedData {
 	const research = ref.kind === "research";
-	const label = research ? "Investigation" : "Canvas";
+	const label = research ? "Research project" : "Canvas";
 	const icon = research ? "search" : "grid";
 	if (!sheet || sheet.id === null) return { id: ref.target, kind: "missing", icon, label, tag: label, title: ref.title || label, meta: `Not available: the ${label.toLowerCase()} was deleted, or you cannot open it` };
 	const updated = summary?.updatedAt ? ago(summary.updatedAt) : "";

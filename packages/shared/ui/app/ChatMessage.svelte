@@ -2,11 +2,14 @@
 	export type ChatRole = "user" | "assistant" | "log";
 	/** A status tone; the old names (`muted`, `accent`, `green`, `red`) still map. */
 	export type ChatLogTone = "neutral" | "info" | "ok" | "warn" | "danger" | "muted" | "accent" | "green" | "red";
+	/** A piece of a person's message: words as written, or a mention drawn as a chip. */
+	export type ChatMessagePart = { text: string } | { chip: import("../mention-chip.ts").MentionChipProps };
 </script>
 
 <script lang="ts">
 	import Avatar from "../Avatar.svelte";
 	import Icon from "../Icon.svelte";
+	import MentionChip from "./MentionChip.svelte";
 
 	interface Props {
 		role: ChatRole;
@@ -28,9 +31,11 @@
 		linkLabel?: string;
 		/** Typed into the agent's terminal session rather than sent from the chat (a log line: about that session): a terminal marker. */
 		via?: "terminal";
+		/** A person's message cut into words and mentions: each mention is drawn as a chip. Left out, `text` as it is. */
+		parts?: ChatMessagePart[];
 	}
 
-	let { role, text = "", html, time, tone = "muted", author, authorId, streaming = false, href, linkLabel, via }: Props = $props();
+	let { role, text = "", html, time, tone = "muted", author, authorId, streaming = false, href, linkLabel, via, parts }: Props = $props();
 
 	const TONES: Record<ChatLogTone, string> = {
 		neutral: "text-fg-muted",
@@ -52,7 +57,7 @@
 				{#if authorId}<Avatar name={author} seed={authorId} size={16} />{/if}{author}
 			</span>
 		{/if}
-		<div class="max-w-[88%] whitespace-pre-wrap break-words rounded-panel bg-surface-hover px-3 py-2 text-body text-fg">{text}</div>
+		<div class="max-w-[88%] whitespace-pre-wrap break-words rounded-panel bg-surface-hover px-3 py-2 text-body text-fg" data-chat-bubble>{#if parts}{#each parts as part, i (i)}{#if "chip" in part}<MentionChip chip={part.chip} />{:else}{part.text}{/if}{/each}{:else}{text}{/if}</div>
 		{#if via === "terminal"}
 			<span class="flex items-center gap-1 pr-0.5 text-small text-fg-muted" data-chat-via="terminal"><Icon name="terminal" size={14} />Typed in the terminal</span>
 		{/if}
@@ -171,6 +176,56 @@
 
 	.chat-md :global(a:hover) {
 		text-decoration-thickness: 2px;
+	}
+
+	/* A code excerpt that says where it is from, with Open. */
+	.chat-md :global(.md-excerpt) {
+		margin: 0;
+		overflow: hidden;
+		border: 1px solid var(--line-strong);
+		border-radius: var(--radius-panel);
+	}
+
+	.chat-md :global(.md-excerpt figcaption) {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		padding: 8px 12px;
+		border-bottom: 1px solid var(--line-strong);
+		background: var(--surface-hover);
+		font-family: var(--font-mono);
+		font-size: var(--text-small);
+	}
+
+	.chat-md :global(.md-excerpt pre) {
+		margin: 0;
+		border: none;
+		border-radius: 0;
+	}
+
+	.chat-md :global(a.md-excerpt-open) {
+		flex: none;
+		padding: 2px 12px;
+		border: 1px solid var(--line-strong);
+		border-radius: var(--radius-control);
+		background: var(--surface);
+		color: var(--text);
+		font-family: var(--font-sans);
+		text-decoration: none;
+	}
+
+	/* A file named in a reply reads as the same chip as any other reference. */
+	.chat-md :global(a[data-file-link]:not(.md-excerpt-open):not(.mention-chip)) {
+		display: inline-flex;
+		align-items: center;
+		padding: 0 6px;
+		border: 1px solid var(--line-strong);
+		border-radius: var(--radius-control);
+		background: var(--surface);
+		color: var(--text);
+		text-decoration: none;
+		vertical-align: baseline;
 	}
 
 	/* A file name that opens the file: it keeps looking like code, in the link colour. */

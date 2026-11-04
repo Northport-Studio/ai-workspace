@@ -81,6 +81,8 @@
 		note?: string;
 		/** A reference repository, read-only in the workspace: new projects only read it. */
 		locked?: boolean;
+		/** How many highlights the explorer has set. */
+		highlights?: number;
 	}
 
 	let {
@@ -109,6 +111,7 @@
 		rowsNote,
 		note,
 		locked = false,
+		highlights = 0,
 	}: Props = $props();
 
 	const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -172,6 +175,7 @@
 				</span>
 			{/if}
 			{#if note}<span data-repo-note>{note}</span>{/if}
+			{#if highlights > 0}<span class="flex items-center gap-1.5" data-repo-highlights={highlights}><span class="w-3.5 flex-none text-center text-warn-text" aria-hidden="true">★</span>{plural(highlights, "highlight")}</span>{/if}
 		{/if}
 	</div>
 	<!-- The projects working in a worktree of it: each with its pull request and its changes. Nothing while there are none. -->

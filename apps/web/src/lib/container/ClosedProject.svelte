@@ -8,13 +8,12 @@
 	import { untrack } from "svelte";
 	import type { ContainerArchive } from "@yard/shared/contract";
 	import { applyMarkdownToFragment } from "@yard/shared/doc";
-	import { Button, CriteriaProgress, Icon, IconButton, ListSection, Menu, MenuItem, ProjectRow, ProjectSpecSummary, SpecPanel, Spinner, Status, Tag } from "@yard/shared/ui";
+	import { Button, CriteriaProgress, Icon, IconButton, ListSection, Menu, MenuItem, ResourceRow, ProjectSpecSummary, SpecPanel, Spinner, Status, Tag } from "@yard/shared/ui";
 	import * as Y from "yjs";
 	import RichEditor from "#lib/editor/RichEditor.svelte";
 	import { personColor } from "#lib/editor/caret.ts";
 	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
-	import { errorText } from "#lib/state/nav.ts";
-	import { viewport } from "#lib/state/viewport.svelte.ts";
+	import { errorText } from "#lib/format/nav.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import ReportCard from "./ReportCard.svelte";
@@ -27,9 +26,10 @@
 		container: ContainerDto;
 		/** The workspace's address. */
 		base: string;
+		phone: boolean;
 	}
 
-	let { session, container: current, base }: Props = $props();
+	let { session, container: current, base, phone }: Props = $props();
 
 	// Reopened, the project stops being a closed one while this view is still being taken down: it keeps the last one it had.
 	let last = untrack(() => current);
@@ -117,7 +117,7 @@
 	{#if canEdit}
 		<span class="flex flex-none items-center gap-2">
 			<Button variant="primary" loading={containers.isBusy(container.id, "reopen")} disabled={!session.runnerOnline} title={session.runnerOnline ? undefined : "It can be reopened when the runner is back online."} onclick={() => void reopen()}>Reopen</Button>
-			<IconButton label="More" variant="outline" size={viewport.phone ? 44 : 32} onclick={(event) => (menuAnchor = menuAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="dots" size={20} /></IconButton>
+			<IconButton label="More" variant="outline" size={phone ? 44 : 32} onclick={(event) => (menuAnchor = menuAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="dots" size={20} /></IconButton>
 		</span>
 	{/if}
 </header>
@@ -155,9 +155,9 @@
 				<ListSection label="Worktrees" count={repos.length ? "Removed" : "No repository"} open={!folded.has("worktrees")} ontoggle={() => fold("worktrees")}>
 					{#each repos as repo (repo.slug)}
 						{@const line = worktreeLine({ ...repo, worktreeRemoved: repo.mode === "worktree" })}
-						<ProjectRow icon={repo.mode === "readonly" ? "lock" : "branch"} title={repo.fullName} mono sub={line.sub} meta={[line.changes, repo.mode === "worktree" && !line.pr ? "No pull request" : ""].filter(Boolean)} muted data={{ "data-worktree-row": repo.slug }}>
+						<ResourceRow variant="section" icon={repo.mode === "readonly" ? "lock" : "branch"} label={repo.fullName} mono meta={line.sub} aside={[line.changes, repo.mode === "worktree" && !line.pr ? "No pull request" : ""].filter(Boolean)} muted data={{ "data-worktree-row": repo.slug }}>{#snippet trailing()}
 							{#if line.pr}<a href={line.pr.url} target="_blank" rel="noopener noreferrer" class="inline-flex min-h-6 items-center gap-1 text-accent-text underline underline-offset-2 max-sm:min-h-11" data-worktree-pr={repo.pr?.state}>#{line.pr.number}, {line.pr.label.toLowerCase()}</a>{/if}
-						</ProjectRow>
+						{/snippet}</ResourceRow>
 					{:else}
 						<p class="m-0 px-4 py-3 text-body text-fg-muted" data-worktrees-state="empty">No repository was attached: the agent worked in the project's own files.</p>
 					{/each}
@@ -172,7 +172,7 @@
 						<p class="m-0 px-4 py-3 text-body text-fg-muted" data-context-state="error">{error}</p>
 					{:else}
 						{#each linked as block (block.id)}
-							<ProjectRow kind={BLOCK_KIND[block.type] ?? "Block"} title={block.title || "Untitled"} mono={block.type === "code" || block.type === "file"} meta={block.detail ? [block.detail] : []} data={{ "data-context-block": block.id }} />
+							<ResourceRow variant="section" tag={BLOCK_KIND[block.type] ?? "Block"} label={block.title || "Untitled"} mono={block.type === "code" || block.type === "file"} aside={block.detail ? [block.detail] : []} data={{ "data-context-block": block.id }} />
 						{/each}
 						{#if linked.length === 0}
 							<p class="m-0 px-4 py-3 text-body text-fg-muted" data-context-state="empty">Nothing was linked to this project.</p>
@@ -185,7 +185,7 @@
 				<div id="made" data-project-section="made" data-made={made.length}>
 					<ListSection label="Made by this project" count={made.length} open={!folded.has("made")} ontoggle={() => fold("made")}>
 						{#each made as block (block.id)}
-							<ProjectRow kind={BLOCK_KIND[block.type] ?? "Block"} title={block.title || "Untitled"} meta={[block.type === "prototype" ? "Kept in the project's files" : "Merged into the workspace"]} data={{ "data-made-block": block.id }} />
+							<ResourceRow variant="section" tag={BLOCK_KIND[block.type] ?? "Block"} label={block.title || "Untitled"} aside={[block.type === "prototype" ? "Kept in the project's files" : "Merged into the workspace"]} data={{ "data-made-block": block.id }} />
 						{/each}
 					</ListSection>
 				</div>

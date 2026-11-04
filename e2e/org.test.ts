@@ -163,11 +163,11 @@ describe("organization", () => {
 			// Members do not see it.
 			const hannah = await open("hannah", "/:org/settings/usage");
 			await hannah.waitForSelector("text=Only admins can see what the organization's workspaces use", T);
-			expect(await hannah.locator("[data-dialog='org-settings'] [role='tab'][data-tab='usage']").count()).toBe(1);
+			expect(await hannah.locator("[data-dialog='org-settings'] [data-tab='usage']").count()).toBe(1);
 			const members = await open("hannah", "/:org/settings/members");
 			await members.waitForSelector("[data-page='settings-members']", T);
-			expect(await members.locator("[data-dialog='org-settings'] [role='tab'][data-tab='members']").count()).toBe(1);
-			expect(await members.locator("[data-dialog='org-settings'] [role='tab'][data-tab='usage']").count()).toBe(0);
+			expect(await members.locator("[data-dialog='org-settings'] [data-tab='members']").count()).toBe(1);
+			expect(await members.locator("[data-dialog='org-settings'] [data-tab='usage']").count()).toBe(0);
 		} catch (err) {
 			await snapshotFailure("org-usage", pages.slice(-3));
 			throw err;
@@ -275,7 +275,7 @@ describe("organization", () => {
 			// From the account menu of any page: the dialog opens over it.
 			await page.goto(`${e2e.baseUrl}/northport/runners`);
 			await page.locator("[data-account-menu]").click();
-			await page.getByRole("menuitem", { name: "Account settings" }).click();
+			await page.locator("[data-account-item='profile']").click();
 			await page.waitForURL(/\/northport\/runners\?account=profile$/, T);
 			await page.locator("[data-dialog='account-settings']").getByRole("button", { name: "Close account settings" }).click();
 			await page.waitForURL(/\/northport\/runners$/, T);
@@ -378,7 +378,7 @@ describe("organization", () => {
 			old = true;
 			await row.getByRole("button", { name: "Update", exact: true }).click();
 			await dialog.waitFor(T);
-			expect(await dialog.locator("[data-runner-update-body]").innerText()).toContain("This runner (v0.26.0) can't say what is running");
+			expect(await dialog.locator("[data-confirm-body]").innerText()).toContain("This runner (v0.26.0) can't say what is running");
 			expect(await dialog.locator("[data-runner-busy-list]").count()).toBe(0);
 			expect(await dialog.locator("button:has-text('Update when idle')").count()).toBe(0);
 			await keepShot(page, "runner-update-dialog-old");

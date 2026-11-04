@@ -1,35 +1,23 @@
 <script lang="ts">
+	type CodeLinesRange = { from: number; to: number };
 	import {
 		ArchivedList,
 		CanvasOfflinePill,
-		CanvasSettings,
 		CanvasToolbar,
-		CodeLines,
-		DropGhost,
-		EdgeLayer,
 		HighlightCard,
-		HighlightComposer,
-		LinkedCard,
-		LocalEditsBar,
+		Composer,
 		LostViewPill,
 		Marquee,
-		ModeSwitch,
-		OrganizeDialog,
 		PresenceCursor,
 		RepoTree,
 		SelectionBar,
 		ShortcutSheet,
 		UploadDropzone,
 		ZoomControl,
-		linkEdgePath,
-		sourceEdgePath,
 		type CanvasMode,
-		type CanvasSettingsValue,
-		type CodeLinesRange,
 		type RepoTreeNode,
 	} from "@yard/shared/ui";
-	import { organize, organizeSummary } from "@yard/shared/canvas";
-	import { DIRS, FILES, bulkBarHtml, organizeItems, shortcutGroups, tools, verticalTools } from "./CanvasData.ts";
+	import { DIRS, FILES, bulkBarHtml, shortcutGroups, tools, verticalTools } from "./CanvasData.ts";
 
 	let { kind = "CanvasToolbar", open = false, ...a }: { kind?: string; open?: boolean; [key: string]: any } = $props();
 	const none = () => {};
@@ -38,15 +26,6 @@
 		shown = open;
 	});
 
-	// CanvasSettings
-	let settings = $state<CanvasSettingsValue>({ grid: true, snap: true, gridSnap: false, mergeReach: 4 });
-	// OrganizeDialog
-	let distance = $state(120);
-	let organizeMode = $state<"type" | "proximity">("type");
-	$effect(() => {
-		organizeMode = a.mode === "proximity" ? "proximity" : "type";
-	});
-	const organized = $derived(organize(organizeItems, { mode: organizeMode, distance }));
 	// ModeSwitch / ZoomControl
 	let mode = $state<CanvasMode>("select");
 	$effect(() => {
@@ -117,30 +96,9 @@
 			<CanvasToolbar tools={toolSets} ontool={none} />
 		{/if}
 	</div>
-{:else if kind === "CanvasSettings"}
-	<div class="w-[280px] rounded-panel border border-line bg-surface p-[12px]">
-		<CanvasSettings value={settings} onchange={(change) => (settings = { ...settings, ...change })} />
-	</div>
 {:else if kind === "ShortcutSheet"}
 	<button type="button" class="h-8 rounded-control border border-line-strong bg-transparent px-2.5 text-small text-fg" onclick={() => (shown = true)}>Open the shortcut sheet</button>
 	{#if shown}<ShortcutSheet groups={shortcutGroups} onclose={() => (shown = false)} />{/if}
-{:else if kind === "OrganizeDialog"}
-	<button type="button" class="h-8 rounded-control border border-line-strong bg-transparent px-2.5 text-small text-fg" onclick={() => (shown = true)}>Open the dialog</button>
-	{#if shown}
-		<OrganizeDialog
-			mode={organizeMode}
-			{distance}
-			distances={[{ value: 60, label: "Close" }, { value: 120, label: "Near" }, { value: 240, label: "Far" }]}
-			summary={organizeSummary(organized, organizeMode)}
-			before={organized.before}
-			after={organized.after}
-			moves={organized.moves.length}
-			onmode={(next) => (organizeMode = next)}
-			ondistance={(next) => (distance = next)}
-			onapply={() => (shown = false)}
-			oncancel={() => (shown = false)}
-		/>
-	{/if}
 {:else if kind === "ArchivedList"}
 	<div class="w-[320px] self-start rounded-panel border border-line bg-surface p-[8px] shadow-overlay">
 		<ArchivedList items={a.content === "empty" ? [] : a.content === "one" ? [archived[1]!] : archived} onrestore={a.viewer ? undefined : none} />
@@ -176,33 +134,12 @@
 			onclear={a.variant === "float" ? undefined : none}
 		/>
 	</div>
-{:else if kind === "ModeSwitch"}
-	<ModeSwitch {mode} onchange={(m) => (mode = m)} />
 {:else if kind === "ZoomControl"}
 	<ZoomControl {zoom} onzoomin={() => (zoom = Math.min(3, zoom + 0.25))} onzoomout={() => (zoom = Math.max(0.25, zoom - 0.25))} onreset={() => (zoom = 1)} onfit={() => (zoom = 0.6)} />
 {:else if kind === "PresenceCursor"}
 	<div class="relative h-[80px] w-[260px] overflow-hidden">
 		<PresenceCursor x={40} y={20} name={a.name} colorClass={a.color} textClass={a.darkText ? "text-fg" : undefined} />
 	</div>
-{:else if kind === "LinkedCard"}
-	{@const card = cards.find((c) => c.id === a.cardKind) ?? cards[0]!}
-	<div class="relative h-[110px] w-[300px]">
-		<LinkedCard
-			x={16}
-			y={16}
-			kind={card.kind}
-			title={card.title}
-			sub={card.sub}
-			edited={a.edited}
-			selected={a.selected}
-			editable={a.editable}
-			ontitle={none}
-			onsub={none}
-			onpointerdown={none}
-		/>
-	</div>
-{:else if kind === "LocalEditsBar"}
-	<LocalEditsBar count={a.count} busy={a.busy || syncing} ondiscard={none} onsync={none} />
 {:else if kind === "RepoTree"}
 	<div class="w-[260px] self-start rounded-panel border border-line px-[8px] py-[10px]">
 		<RepoTree
@@ -219,34 +156,6 @@
 			onextract={none}
 		/>
 	</div>
-{:else if kind === "CodeLines"}
-	<div class="w-[360px] self-start overflow-hidden rounded-panel border border-line" style={a.wrap ? "max-height:190px" : ""}>
-		{#if a.wrap}
-			<CodeLines
-				lines={[
-					...bulkBarHtml.map((html, i) => ({ n: i + 97, html })),
-					{ n: 103, html: "" },
-					{ n: 104, html: '<span class="hljs-comment">// A long line that wraps when `wrap` is on: the bar stays sticky at the bottom of the grid while the selection is not empty.</span>' },
-				]}
-				selection={wrapSelection}
-				highlighted={[{ from: 100, to: 101 }]}
-				onlineclick={(n) => (wrapSelection = { from: n, to: n })}
-				wrap
-			/>
-		{:else}
-			<CodeLines lines={(FILES[openFile] ?? []).map((text, i) => ({ n: i + 1, text }))} {selection} highlighted={a.highlighted ? [{ from: 1, to: 1 }] : []} onlineclick={pickLine} />
-		{/if}
-	</div>
-{:else if kind === "HighlightComposer"}
-	<div class="w-[300px] self-start">
-		<HighlightComposer
-			rangeLabel={a.lines ? "BulkActionBar.tsx:2–4" : "No lines selected"}
-			{note}
-			buttonLabel={a.lines ? "Highlight lines" : "Highlight file"}
-			onnote={(v) => (note = v)}
-			onadd={() => (note = "")}
-		/>
-	</div>
 {:else if kind === "HighlightCard"}
 	<div class="flex w-[256px] flex-col gap-[8px] self-start">
 		<HighlightCard
@@ -258,22 +167,6 @@
 			onremove={none}
 			onopen={a.opens ? none : undefined}
 		/>
-	</div>
-{:else if kind === "DropGhost"}
-	<div class="relative h-[130px] w-[320px] overflow-hidden">
-		<DropGhost x={10} y={10} width={280} height={110} title={a.title} hint={a.hint} tone={a.tone === "idle" ? "idle" : undefined} />
-	</div>
-{:else if kind === "EdgeLayer"}
-	<div class="relative h-[300px] w-[600px] overflow-hidden">
-		<EdgeLayer
-			edges={[
-				{ id: "s", kind: "source", d: sourceEdgePath({ x: 20, y: 20, w: 220, h: 60 }, { x: 360, y: 90, w: 220, h: 60 }) },
-				...(a.link ? [{ id: "l", kind: "link" as const, label: a.label || undefined, ...linkEdgePath({ x: 360, y: 90, w: 220, h: 60 }, { x: 120, y: 210, w: 220, h: 60 }) }] : []),
-			]}
-		/>
-		<div class="absolute left-[20px] top-[20px] h-[60px] w-[220px] rounded-panel border border-line bg-surface p-2.5 text-small text-fg-muted">Repository</div>
-		<div class="absolute left-[360px] top-[90px] z-[3] h-[60px] w-[220px] rounded-panel border border-accent-text bg-surface p-2.5 text-small text-fg-muted">File</div>
-		{#if a.link}<div class="absolute left-[120px] top-[210px] z-[3] h-[60px] w-[220px] rounded-panel border border-line bg-surface p-2.5 text-small text-fg-muted">Note</div>{/if}
 	</div>
 {:else if kind === "Marquee"}
 	<div class="relative h-[120px] w-[320px]"><Marquee x={30} y={16} width={a.width} height={a.height} /></div>

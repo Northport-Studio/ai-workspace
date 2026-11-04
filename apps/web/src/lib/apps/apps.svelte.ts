@@ -13,7 +13,7 @@ import type { AppRowBusy } from "@yard/shared/ui";
 import { SvelteMap } from "svelte/reactivity";
 import { channels } from "@yard/shared/protocol";
 import { hub } from "#lib/realtime/hub.ts";
-import { copyText, errorText } from "#lib/state/nav.ts";
+import { copyText, errorText } from "#lib/format/nav.ts";
 import { appsApi, type AppAction } from "./client.ts";
 import { AppEnvState } from "./app-env.svelte.ts";
 import { ConfigEditor, type ConfigLayer } from "./config-editor.svelte.ts";
@@ -33,7 +33,7 @@ export interface AppsViewOptions {
 	containerId: string;
 	workspaceId: string;
 	toast: (text: string, tone?: "default" | "error") => void;
-	/** "Set up apps": asks the agent in a workspace chat of its own; resolves to whether it was sent. */
+	/** "Set up apps": asks the agent in a project of its own; resolves to whether it was sent. */
 	ask?: () => Promise<boolean>;
 }
 
@@ -310,7 +310,7 @@ export class AppsView {
 		if (!this.options.ask || this.asking) return;
 		this.asking = true;
 		try {
-			if (await this.options.ask()) this.options.toast("Asked the agent to propose apps, in a workspace chat of its own");
+			if (await this.options.ask()) this.options.toast("Asked the agent to propose apps, in a project of its own");
 		} finally {
 			this.asking = false;
 		}

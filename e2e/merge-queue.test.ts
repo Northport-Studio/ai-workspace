@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, navSection, openCanvas, showProjects } from "./helpers.ts";
+import { journey, keepShot, navSection, openCanvas, showProjects } from "./helpers.ts";
 
 /**
  * The merge queue from the Projects page: two Done projects picked with Ctrl-click, queued from the selection bar, and
@@ -62,6 +62,12 @@ describe("the merge queue", () => {
 			await bar.waitFor(T);
 			expect(await bar.getAttribute("data-selection-bar")).toBe("2");
 			expect(await row(first.slug).getAttribute("data-selected")).toBe("true");
+			// A right-click on a picked row offers the bar's actions where the pointer is.
+			await row(second.slug).locator("button").first().click({ button: "right" });
+			const menu = alex.locator("[data-selection-menu='2']");
+			expect(await menu.locator("[data-bulk-action='queue']").innerText(T)).toBe("Queue 2 for merge");
+			await alex.keyboard.press("Escape");
+			await menu.waitFor({ state: "detached", ...T });
 
 			await bar.locator("[data-queue-selected]").click();
 			const dialog = alex.locator("[role='dialog']").filter({ has: alex.locator("[data-queue-dialog]") });
@@ -104,7 +110,7 @@ describe("the merge queue", () => {
 			// The project's page: the Done bar is in the strip under the stage line. The page has no list of projects beside it any more:
 			// here the bar itself says where the project is, and the row is read on the Projects page of the other tab.
 			await alex.goto(e2e.baseUrl + e2e.path(`/:org/w/:workspace/c/${project.slug}`), { waitUntil: "domcontentloaded" });
-			const doneBar = alex.locator("[data-project-next] [data-spec-actions] [data-done-bar]");
+			const doneBar = alex.locator("[data-spec-actions] [data-done-bar]");
 			await doneBar.waitFor(T);
 			expect(await doneBar.getAttribute("data-done-bar")).not.toBe("queued");
 
@@ -115,7 +121,7 @@ describe("the merge queue", () => {
 			await dialog.getByRole("button", { name: "Queue for merge" }).click(T);
 
 			// No reload, and no waiting on a re-read: the action's own answer puts the project in the queue.
-			await alex.locator("[data-project-next] [data-spec-actions] [data-done-bar='queued']").waitFor({ timeout: 1_000 });
+			await alex.locator("[data-spec-actions] [data-done-bar='queued']").waitFor({ timeout: 1_000 });
 			// The other tab hears it from the workspace channel: its row and the strip under the list say so.
 			await other.locator(`[data-view='projects'] [data-container-row='${project.slug}'][data-status='done'][data-merge-queue-state='queued']`).waitFor(T);
 			await other.locator("[data-view='projects'] [data-merge-queue-strip]").waitFor(T);
@@ -208,4 +214,60 @@ describe("the merge queue", () => {
 	test("the merge queue journey logged no errors", () => {
 		expect(e2e.errors.filter((e) => !/Failed to load resource/.test(e))).toEqual([]);
 	});
+
+	test(
+		"open criteria keep a selected project out of the queue: the dialog names it and links to its criteria, and the ready one goes",
+		journey("merge-queue-held", () => [alex], async () => {
+			// Paused, the ready project stays queued where it can be read.
+			await e2e.api("alex", `/v1/workspaces/${workspaceId}/merge-queue/pause`, { method: "POST" });
+			try {
+				const ready = await doneProject("Queue ready", "queue-ready.md");
+				const made = await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers`, { json: { title: "Queue held", instructions: "A manual check of the wording.", blockIds: [], repos: [{ repoId: e2e.seeded.repos!.atlas!.id, mode: "worktree" }] } });
+				await until("the draft", () => containerOf(made.id), (c) => c.status === "draft", 60_000);
+				await e2e.api("alex", `/v1/containers/${made.id}/start`, { method: "POST", json: {} });
+				await until("done with a criterion open", () => containerOf(made.id), (c) => c.status === "done", 60_000);
+				const pick = (slug: string) => row(slug).locator("button").first().click({ modifiers: ["Control"] });
+				await showProjects(alex);
+				const dialog = alex.locator("[role='dialog']").filter({ has: alex.locator("[data-queue-dialog]") });
+				const bar = alex.locator("[data-selection-bar]");
+
+				// Only the held one: nothing can be confirmed, and the dialog says why.
+				await row(made.slug).waitFor(T);
+				await pick(made.slug);
+				await bar.locator("[data-queue-selected]").click();
+				await dialog.waitFor(T);
+				await dialog.getByText("Nothing can be queued yet").waitFor(T);
+				expect(await dialog.getByRole("button", { name: "Queue for merge" }).count()).toBe(0);
+				await keepShot(alex, "queue-all-held");
+				await dialog.getByRole("link", { name: "Review criteria of “Queue held”" }).waitFor(T);
+				await dialog.getByRole("button", { name: "Close" }).click();
+
+				// With a ready one: that one is queued, the other named and left out, and nothing is refused.
+				await pick(ready.slug);
+				await bar.locator("[data-queue-selected]").click();
+				await dialog.waitFor(T);
+				expect(await dialog.locator("[data-queue-list]").innerText()).toContain("Queue ready");
+				const held = dialog.locator("[data-queue-held-item]");
+				expect(await held.innerText()).toContain("Queue held");
+				expect(await held.innerText()).toContain("open");
+				await keepShot(alex, "queue-held");
+				await dialog.getByRole("button", { name: "Queue for merge" }).click();
+				await until("the ready one queued", () => containerOf(ready.id), (c) => !!c.mergeQueue, 20_000);
+				expect((await containerOf(made.id)).mergeQueue).toBeNull();
+
+				// The link leads to the criteria.
+				await row(made.slug).locator("button").first().click({ modifiers: ["Control"] });
+				await bar.locator("[data-queue-selected]").click();
+				await dialog.getByRole("link", { name: "Review criteria of “Queue held”" }).click();
+				await dialog.waitFor({ state: "detached", ...T });
+				await until("Plan, narrowed", () => alex.url(), (url) => url.includes(`/c/${made.slug}`) && url.includes("criteria=must-open"));
+				await alex.locator("[data-plan-tab] [data-criterion='open']").first().waitFor(T);
+				await e2e.api("alex", `/v1/containers/${ready.id}?force=true`, { method: "DELETE" });
+				await e2e.api("alex", `/v1/containers/${made.id}?force=true`, { method: "DELETE" });
+			} finally {
+				await e2e.api("alex", `/v1/workspaces/${workspaceId}/merge-queue/resume`, { method: "POST" });
+			}
+		}),
+		180_000,
+	);
 });

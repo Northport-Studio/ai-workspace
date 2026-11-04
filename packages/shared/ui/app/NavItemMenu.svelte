@@ -14,7 +14,7 @@
 		group: string;
 	}
 
-	export const NAV_ITEM_KIND: Record<NavItemKind, string> = { doc: "Doc", prototype: "Prototype", project: "Project", research: "Investigation", canvas: "Canvas", block: "Block", file: "File", repo: "Repository", goal: "Goal", monitor: "Monitor", app: "App", insight: "Insights", chat: "Chat", view: "View" };
+	export const NAV_ITEM_KIND: Record<NavItemKind, string> = { doc: "Doc", prototype: "Prototype", project: "Project", research: "Research project", canvas: "Canvas", block: "Block", file: "File", repo: "Repository", goal: "Goal", monitor: "Monitor", app: "App", insight: "Insights", chat: "Chat", view: "View" };
 </script>
 
 <script lang="ts">
@@ -200,7 +200,7 @@
 	</div>
 	{#if onstartwork || onnewchat || onopenbeside}
 		<div class="grid grid-cols-3 gap-1 px-1 pb-1">
-			{#if onstartwork}<button type="button" role="menuitem" class={TILE} data-nav-item-command="start-work" onclick={() => choose(onstartwork)}><Icon name="play" size={16} class="text-fg-muted" /><span>Start work</span></button>{/if}
+			{#if onstartwork}<button type="button" role="menuitem" class={TILE} data-nav-item-command="start-work" onclick={() => choose(onstartwork)}><Icon name="play" size={16} class="text-fg-muted" /><span>New project</span></button>{/if}
 			{#if onnewchat}<button type="button" role="menuitem" class={TILE} data-nav-item-command="new-chat" onclick={() => choose(onnewchat)}><Icon name="chat" size={16} class="text-fg-muted" /><span>New chat</span></button>{/if}
 			{#if onopenbeside}<button type="button" role="menuitem" class={TILE} data-nav-item-command="open-beside" onclick={() => choose(onopenbeside)}><Icon name="panel-right" size={16} class="text-fg-muted" /><span>Open beside</span></button>{/if}
 		</div>

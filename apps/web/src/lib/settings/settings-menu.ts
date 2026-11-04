@@ -3,7 +3,7 @@ import { accountUrl } from "#lib/account/tabs.ts";
 import { ADMIN_SECTIONS } from "#lib/admin/sections.ts";
 import { orgSettingsUrl } from "#lib/org-settings/tabs.ts";
 import { RUNNER_TABS, runnerSettingsUrl } from "#lib/runners/settings-param.ts";
-import { ACCOUNT_SECTIONS, SETTINGS_SECTIONS } from "#lib/state/settings-sections.ts";
+import { ACCOUNT_SECTIONS, SETTINGS_SECTIONS } from "#lib/format/settings-sections.ts";
 import { SETTINGS_TABS, settingsUrl } from "./tabs.ts";
 
 /**
@@ -27,6 +27,7 @@ interface About {
 
 const WORKSPACE: Record<(typeof SETTINGS_TABS)[number]["value"], About> = {
 	general: { detail: "Name, description, archive", icon: "gear", keywords: "rename delete" },
+	agents: { detail: "Agents, your accounts, limits", icon: "user", keywords: "crew models instructions delegation" },
 	repositories: { detail: "Connected repositories", icon: "repo", keywords: "github git" },
 	runner: { detail: "Move to another runner", icon: "server", keywords: "machine move gpu" },
 	resources: { detail: "CPU, memory, /dev/shm", icon: "sliders", keywords: "limits ram" },

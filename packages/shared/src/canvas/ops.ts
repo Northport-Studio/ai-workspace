@@ -2,7 +2,7 @@
 import * as Y from "yjs";
 import type { z } from "zod";
 import { newId } from "../ids.ts";
-import { Block, CanvasSettings, DEFAULT_HEIGHT, DEFAULT_WIDTH, Edge as StoredEdge, NEW_HEIGHT, noteFragmentName, upgradeBlock, type CanvasLayout, type TreeNode } from "./model.ts";
+import { Block, CanvasSettings, DEFAULT_HEIGHT, DEFAULT_WIDTH, Edge as StoredEdge, NEW_HEIGHT, noteFragmentName, treeNodes, upgradeBlock, type CanvasLayout, type TreeNode } from "./model.ts";
 
 export const blocksMap = (doc: Y.Doc): Y.Map<Block> => doc.getMap<Block>("blocks");
 /** The connectors of a canvas, by id (see `Edge` in the model). */
@@ -492,4 +492,25 @@ export function spotBeside(blocks: Block[], anchor: Block, w = 280, h = 200, mea
 	const x = anchor.x + anchor.w + 40;
 	for (let y = anchor.y + 20; y < anchor.y + 2020; y += 20) if (!hits(x, y)) return { x, y };
 	return emptySpot(blocks, w, h, measure);
+}
+
+/**
+ * Trees went: a tree block becomes a note holding its outline, at the same place and with the same id, so what points
+ * at it still finds it. `write` puts the Markdown into the note's text (a fragment of this document). True when any changed.
+ */
+export function treesToNotes(doc: Y.Doc, write: (noteId: string, markdown: string) => void, origin?: unknown): boolean {
+	const blocks = blocksMap(doc);
+	const trees = readBlocks(doc).filter((b): b is Extract<Block, { type: "tree" }> => b.type === "tree");
+	if (!trees.length) return false;
+	doc.transact(() => {
+		for (const tree of trees) {
+			const outline = treeNodes(tree.nodes)
+				.map(({ node, depth }) => `${"  ".repeat(depth)}- ${node.title}`)
+				.join("\n");
+			const { nodes: _nodes, source: _source, ...rest } = tree;
+			blocks.set(tree.id, Block.parse({ ...rest, type: "note" }));
+			write(tree.id, `${tree.title ? `# ${tree.title}\n\n` : ""}${outline}\n`);
+		}
+	}, origin);
+	return true;
 }

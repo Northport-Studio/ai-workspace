@@ -1,6 +1,16 @@
-import { posix } from "node:path";
+import { posix, win32 } from "node:path";
 import type { BoxDriver } from "../box/driver.ts";
 import { redact } from "../log.ts";
+import { launcherDir } from "../windows/launchers.ts";
+
+/**
+ * The program git asks for the token: `askpass.sh` in the box's tools, or on Windows (direct mode) the `askpass.cmd`
+ * launcher next to the other launchers, which runs it with Git Bash's `sh`.
+ */
+export function askpassPath(driver: Pick<BoxDriver, "toolsDir" | "name">): string {
+	if (process.platform === "win32" && driver.name === "process") return win32.join(launcherDir(driver.toolsDir), "askpass.cmd");
+	return posix.join(driver.toolsDir, "askpass.sh");
+}
 
 /**
  * GitHub access for one process in a box: an agent's turn, or a terminal's shell. `gh` reads `GH_TOKEN`, other
@@ -19,7 +29,7 @@ export function gitToolingEnv(driver: BoxDriver, github: { token: string; host?:
 		YARD_GIT_TOKEN: github.token,
 		// `askpass.sh` answers only a prompt for this host: a remote rewritten to another one gets no token.
 		YARD_GIT_HOST: github.host ?? "",
-		GIT_ASKPASS: posix.join(driver.toolsDir, "askpass.sh"),
+		GIT_ASKPASS: askpassPath(driver),
 		// A token that does not reach a repository fails the command; it never waits at a prompt nobody sees.
 		GIT_TERMINAL_PROMPT: "0",
 		GH_PROMPT_DISABLED: "1",

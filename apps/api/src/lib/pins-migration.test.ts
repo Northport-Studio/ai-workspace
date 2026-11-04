@@ -67,7 +67,7 @@ describe("moving a workspace's pins", () => {
 		const [ws] = await db.insert(workspace).values({ orgId, slug: "asset-library", name: "Asset library", status: "ready", runnerId: r!.id, createdBy: alex.id }).returning();
 		wsId = ws!.id;
 		await db.insert(workspaceMember).values({ workspaceId: wsId, userId: vera.id, role: "viewer" });
-		const [sheet] = await db.insert(canvasSheet).values({ workspaceId: wsId, name: "Secret plans", kind: "canvas", access: "restricted", createdBy: alex.id }).returning();
+		const [sheet] = await db.insert(canvasSheet).values({ workspaceId: wsId, name: "Secret plans", kind: "canvas", createdBy: alex.id }).returning();
 		restricted = sheet!.id;
 
 		blk.rules = note(docOf(docIds.workspace(wsId)), "House rules", { pinned: true });
@@ -89,8 +89,11 @@ describe("moving a workspace's pins", () => {
 			{ kind: "block", id: blk.rules, label: "House rules", sheetId: null, blockType: "note" },
 			{ kind: "block", id: blk.secret, label: "Launch date", sheetId: restricted, blockType: "note" },
 		]);
-		// Vera may not open the restricted canvas.
-		expect(await pinsOf(vera)).toEqual([{ kind: "block", id: blk.rules, label: "House rules", sheetId: null, blockType: "note" }]);
+		// Everything in a workspace is open to its members.
+		expect(await pinsOf(vera)).toEqual([
+			{ kind: "block", id: blk.rules, label: "House rules", sheetId: null, blockType: "note" },
+			{ kind: "block", id: blk.secret, label: "Launch date", sheetId: restricted, blockType: "note" },
+		]);
 		expect(getBlock(docOf(docIds.workspace(wsId)), blk.rules)?.pinned).toBeFalsy();
 		expect(getBlock(docOf(docIds.sheet(wsId, restricted)), blk.secret)?.pinned).toBeFalsy();
 		const [row] = await t.deps.db.select({ at: workspace.canvasPinsMovedAt }).from(workspace).where(eq(workspace.id, wsId));

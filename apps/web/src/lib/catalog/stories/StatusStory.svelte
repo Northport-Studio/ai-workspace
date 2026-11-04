@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { IncidentCard, type IncidentCardData, MaintenanceCard, StatusBanner, StatusComponentRow } from "@yard/shared/ui";
+	import { IncidentCard, type IncidentCardData, MaintenanceCard, StatusComponentRow } from "@yard/shared/ui";
 	import type { DayState } from "@yard/shared/status";
 
 	let {
-		kind = "StatusBanner",
+		kind = "StatusComponentRow",
 		state = "operational",
 		incidentStatus = "identified",
 		impact = "major",
@@ -38,9 +38,7 @@
 	};
 </script>
 
-{#if kind === "StatusBanner"}
-	<StatusBanner state={state as "operational"} />
-{:else if kind === "StatusComponentRow"}
+{#if kind === "StatusComponentRow"}
 	<div class="rounded-panel border border-line bg-surface px-5 py-4">
 		<StatusComponentRow name="API" description="Public REST API" state={state as "operational"} days={days(state === "operational" ? {} : { 70: "degraded", 84: "down", 89: state as DayState })} uptime30d={state === "unknown" ? null : 99.62} uptime90d={state === "unknown" ? null : 99.62} />
 	</div>

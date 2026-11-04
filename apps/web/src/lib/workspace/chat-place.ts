@@ -3,7 +3,7 @@
  * "Context: this project" in a project. One small table, so a page that narrows the chat to one thing (an opened
  * stat, a prototype) adds its words here and sets `session.chatFocus = { kind }` while it is open.
  */
-import type { ContextDefaults } from "#lib/state/default-context.ts";
+import type { ContextDefaults } from "#lib/format/default-context.ts";
 import type { WorkspacePlace } from "./places.ts";
 
 export interface ChatPlaceInput {
@@ -27,22 +27,22 @@ export const CHAT_FOCUS: Record<string, string> = {
 
 const PLACE: Record<WorkspacePlace, string> = {
 	sheet: "what you select",
-	uploads: "what you tick",
 	prototype: "this prototype",
 	project: "this project",
 	files: "what you select",
 	monitors: "what you select",
-	start: "what you select",
 	home: "what you select",
-	chats: "what you select",
 	projects: "what you select",
-	docs: "what you select",
 	repos: "what you select",
 	prototypes: "what you select",
 	canvases: "what you select",
 	insights: "the stats on this page",
 	apps: "what you select",
 	feedback: "what you select",
+	goal: "what you select",
+	history: "what you select",
+	terminal: "what you select",
+	conflicts: "what you select",
 	other: "what you select",
 };
 
@@ -51,11 +51,8 @@ const WHOLE: Partial<Record<WorkspacePlace, string>> = {
 	sheet: "the whole workspace, until you select blocks",
 	files: "the whole workspace",
 	monitors: "the whole workspace",
-	start: "the whole workspace",
 	home: "the whole workspace",
-	chats: "the whole workspace",
 	projects: "the whole workspace",
-	docs: "the whole workspace",
 	prototypes: "the whole workspace",
 	canvases: "the whole workspace",
 	apps: "the whole workspace",

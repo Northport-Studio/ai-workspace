@@ -142,7 +142,7 @@ describe("chat context", () => {
 		expect(filed).toContain("`~/workspace/sheets/<id>`");
 		expect(filed).toContain("`[[canvas:<id>]](label)`");
 		expect(filed).toContain("The explanation always goes in a doc's text. Make a canvas only for material that is spatial");
-		expect(filed).toContain("`size`, `move`, `connect` and `layout` do not work");
+		expect(filed).toContain("`size` and `move` do not work");
 		expect(filed).toContain("Leave it there unless you are asked to file it");
 		expect(filed).toContain("- “Editors compared” — sheets/sht_r/docs/editors-compared.md (id doc_abc123)");
 		expect(filed).toContain("- Research/editors (3)");
@@ -434,7 +434,7 @@ describe("prompts", () => {
 		const draft = buildPrompt({ ...base, repos, container, mode: "spec-draft", context: none, history: [], message: "Add bulk select." });
 		expect(draft).toContain("<instructions>\nAdd bulk select.\n</instructions>");
 		expect(draft).toContain("atlas/ — a worktree of northport/atlas on branch `ctr/bulk-select`");
-		expect(draft).toContain("design-system/ — northport/design-system, checked out for reading only");
+		expect(draft).toContain("design-system/ — northport/design-system, checked out for reading only at branch `main`. Do not change it.");
 		expect(draft).not.toContain("<message>");
 
 		const work = buildPrompt({ ...base, repos, container: { ...container, status: "ready", spec: "# Bulk select\n\n- [ ] Works" }, mode: "implement", context: none, history: [], message: "" });
@@ -476,6 +476,12 @@ describe("prompts", () => {
 		expect(pushes).toContain("Yard pushes your commits itself when you finish and opens the pull requests. Always commit what you change");
 		expect(pushes).not.toContain("once they have reviewed the work");
 		for (const prompt of [draft, work]) expect(prompt).toContain("Do not write throwaway scripts in any language to edit source files.");
+	});
+
+	test("the implementing agent is told that ending its turn ends the work", () => {
+		const prompt = buildPrompt({ ...base, repos: [], container: { slug: "bulk", title: "Bulk", status: "ready", instructions: "", spec: "- [ ] Works" }, mode: "implement", context: none, history: [], message: "" });
+		expect(prompt).toContain("Ending your turn ends the work.");
+		expect(prompt).toContain("Background subagents do not keep the work open");
 	});
 
 	test("the implementing agent keeps .yard/progress.md: reconciled first, per step, in phases, one commit per phase", () => {
@@ -550,14 +556,23 @@ describe("prompts", () => {
 		expect(work).toContain("![The bulk bar with three assets selected](.yard/screenshots/report-bulk-bar.png)");
 		expect(work).toContain("never embed a picture you did not look at");
 		// Work left for later goes in its own section, which the project page turns into buttons.
-		expect(work).toContain("## Follow-ups\n- **<a few words naming it>**");
+		expect(work).toContain("## Follow-ups\n- **<a few words naming it>**: what an agent should do next, where (paths, names)");
 		expect(work).toContain("under `## Follow-ups` only, never just mentioned in another section");
+		// Follow-ups are work an agent can pick up, never checks by hand or steps for a person.
+		expect(work).toContain("- Follow-ups: work an agent could do in this box, with the tools it has, that you left out of this project on purpose");
+		expect(work).toContain("written as an instruction to an agent");
+		expect(work).toContain("- Never a follow-up: a check by hand, as the person, or on a real or other device; tests or tools this box cannot run; anything for a person to do (review, merge, deploy, set a secret or a setting, connect a service, ask someone)");
+		expect(work).toContain("A check you could not run goes under `## Checks`");
+		expect(work).toContain("what a person has to decide or do goes under `## For the reviewer`");
+		expect(work).toContain("Leave `## Follow-ups` out when no work like that is left: never fill it to have something.");
+		expect(work).toContain("- What a person has to decide or do: a choice only they can make, a check by hand or on a device");
 		expect(work).toContain("When everything is done, write the report (`.yard/report.md`, above), then finish with a short summary");
 		// Without a spec too: the report is about the work, not the spec.
 		expect(buildPrompt({ ...base, repos, container: { ...container, spec: "" }, mode: "implement", context: none, history: [], message: "" })).toContain("# Report");
 		const followUp = buildPrompt({ ...base, repos, container: { ...container, status: "done" }, mode: "chat", context: none, history: [], message: "Also add Undo." });
 		expect(followUp).toContain("bring `.yard/report.md` up to date before you finish (write it when there is none)");
 		expect(followUp).toContain("# Report");
+		expect(followUp).toContain("- Never a follow-up: a check by hand, as the person, or on a real or other device");
 		// A draft has nothing to report, and neither has the workspace's own chat.
 		expect(buildPrompt({ ...base, repos, container: { ...container, status: "draft" }, mode: "chat", context: none, history: [], message: "x" })).not.toContain(".yard/report.md");
 		expect(buildPrompt({ ...base, repos, mode: "chat", context: none, history: [], message: "x" })).not.toContain(".yard/report.md");
@@ -619,6 +634,19 @@ describe("prompts", () => {
 		// An older runner that does not report KVM, or direct mode: nothing is claimed either way.
 		expect(prompt({})).not.toContain("Android emulator");
 		expect(prompt({ driver: "process", kvmOnRunner: false })).not.toContain("Android emulator");
+	});
+
+	test("a Windows PC in direct mode: Git Bash, windows on the real screen, yard-shot of the desktop or one window, Godot", () => {
+		const env = { runnerKind: "personal" as const, driver: "process" as const, gpu: false, gpuOnRunner: false, canManageWorkspace: true };
+		const windows = buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x", environment: { ...env, os: "win32" } });
+		expect(windows).toContain("This runner is a Windows PC in direct mode");
+		expect(windows).toContain("Your shell is Git Bash");
+		expect(windows).toContain('yard-shot screen --window "<part of its title>"');
+		expect(windows).toContain("godot --path <project folder>");
+		expect(windows).not.toContain("Debian (bookworm)");
+		const linux = buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x", environment: { ...env, os: "linux" } });
+		expect(linux).not.toContain("Windows PC");
+		expect(linux).toContain("runs agents directly on its machine");
 	});
 
 	test("the box's CPUs, memory and /dev/shm are stated, with heavy checks one at a time under 8 GB", () => {

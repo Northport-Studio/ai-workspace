@@ -1,5 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { RequestError } from "@yard/shared";
+import { RequestError, APP_HOME_HREF, orgSettingsHref } from "@yard/shared";
 import { GithubDisconnectPreview, GithubDisconnectResult, GithubIdentity, InstallUrl, Ok, OrgGithub, SetPatBody } from "@yard/shared/contract";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { and, eq } from "drizzle-orm";
@@ -84,10 +84,10 @@ export function registerGithubRoutes(v1: App, deps: AppDeps): void {
 	// org and admin started it; the installation id itself is then confirmed with GitHub rather than trusted.
 	const completeInstall = async (c: Context) => {
 		const state = installStates.consume(c.req.query("state"));
-		if (!state) return c.redirect(`${web}/app?github=failed`);
+		if (!state) return c.redirect(`${web}${APP_HOME_HREF}?github=failed`);
 		const [stillAdmin] = await db.select({ role: orgMember.role }).from(orgMember).where(and(eq(orgMember.orgId, state.orgId), eq(orgMember.userId, state.userId)));
-		if (!stillAdmin || stillAdmin.role === "member") return c.redirect(`${web}/app?github=failed`);
-		const back = state.next ?? `/${state.orgSlug}/settings/repositories`;
+		if (!stillAdmin || stillAdmin.role === "member") return c.redirect(`${web}${APP_HOME_HREF}?github=failed`);
+		const back = state.next ?? orgSettingsHref(state.orgSlug, "repositories");
 		const done = (outcome: string) => c.redirect(`${web}${back}${back.includes("?") ? "&" : "?"}github=${outcome}`);
 		// Someone who is not an owner of the GitHub org can only ask for the App; there is no installation until an owner approves.
 		if (c.req.query("setup_action") === "request") return done("requested");

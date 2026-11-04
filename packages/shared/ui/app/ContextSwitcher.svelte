@@ -23,6 +23,7 @@
 	import { floating } from "../controls/floating.ts";
 	import { cx } from "../cx.ts";
 	import Icon from "../Icon.svelte";
+	import Logo from "../Logo.svelte";
 	import Spinner from "../Spinner.svelte";
 	import Status from "../Status.svelte";
 	import Sheet from "./Sheet.svelte";
@@ -61,12 +62,14 @@
 		loading?: boolean;
 		/** A phone: a two-line button and a full-screen sheet instead of the panel. */
 		phone?: boolean;
-		/** More of the phone's sheet, under the workspaces (the places of the open workspace). */
+		/** Under the workspaces, in the panel and the phone's sheet: the workspace's runner. */
 		more?: Snippet<[close: () => void]>;
+		/** The sidebar's button: the logo and the workspace's name, with a status dot. */
+		sidebar?: { dot?: "ok" | "warn" | "danger"; dotLabel?: string };
 		class?: string;
 	}
 
-	let { part = "both", title, org, workspace, current = false, open, ontoggle, orgs, orgActions = [], workspaces, allHref, preview = null, onpreview, actions = [], query, onquery, onaction, loading = false, phone = false, more, class: klass = "" }: Props = $props();
+	let { sidebar, part = "both", title, org, workspace, current = false, open, ontoggle, orgs, orgActions = [], workspaces, allHref, preview = null, onpreview, actions = [], query, onquery, onaction, loading = false, phone = false, more, class: klass = "" }: Props = $props();
 
 	const uid = $props.id();
 	const showOrgs = $derived(part !== "workspace");
@@ -160,7 +163,11 @@
 	data-org-switcher={part === "org" ? (title ? "admin" : "") : undefined}
 	onclick={() => ontoggle(!open)}
 >
-	{#if part === "org" && title}
+	{#if sidebar}
+		<Logo markOnly size={22} />
+		<span class="min-w-0 truncate text-body font-bold text-fg">{workspace}</span>
+		{#if sidebar.dot}<span class={cx("size-2 flex-none rounded-full", sidebar.dot === "ok" ? "bg-ok" : sidebar.dot === "warn" ? "bg-warn" : "bg-danger")} role="img" aria-label={sidebar.dotLabel} data-runner-dot={sidebar.dot}></span>{/if}
+	{:else if part === "org" && title}
 		<Icon name={title.icon} size={16} class="flex-none text-fg-muted" />
 		<span class="min-w-0 truncate font-semibold text-fg">{title.label}</span>
 	{:else if part === "org"}
@@ -171,8 +178,8 @@
 	{:else}
 	<Avatar name={org.name} seed={org.id} size={phone ? 28 : 24} square letters={1} />
 	{/if}
-	{#if part !== "both"}
-		<!-- A breadcrumb segment: its name is above. -->
+	{#if part !== "both" || sidebar}
+		<!-- A breadcrumb segment, or the sidebar's button: its name is above. -->
 	{:else if phone}
 		<span class="flex min-w-0 flex-col items-start text-left leading-tight">
 			<span class="max-w-full truncate text-small text-fg-muted">{org.name}</span>
@@ -256,14 +263,14 @@
 	<div
 		bind:this={panel}
 		use:portal
-		use:floating={{ anchor: trigger, placement: "bottom-start", gap: 8, onoutside: () => close(false), onescape: () => close() }}
+		use:floating={{ anchor: trigger, placement: "bottom-start", gap: 8, onoutside: (event) => !(event.target as Element | null)?.closest?.("[data-context-layer]") && close(false), onescape: () => close() }}
 		id="{uid}-panel"
 		role="dialog"
 		aria-label={part === "org" ? "Switch organisation" : part === "workspace" ? "Switch workspace" : "Switch organisation or workspace"}
 		tabindex="-1"
 		class={cx(
-			"z-[70] flex max-h-[min(600px,calc(100dvh-80px))] flex-col overflow-hidden rounded-panel border border-line bg-surface text-fg shadow-overlay",
-			part === "org" ? "w-[min(340px,calc(100vw-16px))]" : part === "workspace" ? "w-[min(580px,calc(100vw-16px))]" : "w-[min(760px,calc(100vw-16px))]",
+			"z-[70] flex flex-col overflow-hidden rounded-panel border border-line bg-surface text-fg shadow-overlay",
+			part === "org" ? "max-h-[min(600px,calc(100dvh-80px))] w-[min(340px,calc(100vw-16px))]" : part === "workspace" ? "h-[min(520px,calc(100dvh-80px))] w-[min(580px,calc(100vw-16px))]" : "h-[min(520px,calc(100dvh-80px))] w-[min(760px,calc(100vw-16px))]",
 		)}
 		data-nav-panel={part === "org" ? "orgs" : "context"}
 		onkeydown={keydown}
@@ -321,6 +328,7 @@
 			</div>
 			{/if}
 		</div>
+		{#if more}<div class="max-h-[50vh] flex-none overflow-y-auto border-t border-line p-3" data-context-more>{@render more(() => close(false))}</div>{/if}
 	</div>
 {/if}
 

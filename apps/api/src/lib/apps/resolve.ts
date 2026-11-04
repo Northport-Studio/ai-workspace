@@ -175,6 +175,8 @@ export function plannedHosts(
 		project: string | null;
 		repo: string | null;
 		workspace?: string;
+		/** An environment's slug: `<app>-<environment>-<workspace>` (the repository before it for twins). */
+		environment?: string | null;
 		domain: string | null;
 		https: boolean;
 		edge?: { domain: string; https: boolean; label: (port: string) => string | null } | null;
@@ -187,7 +189,12 @@ export function plannedHosts(
 	const out: PlannedHost[] = [];
 	const visibilityOf = (p: (typeof ports)[number]) => p.visibility ?? (spec.visibility === "public" ? "public" : (names.defaultVisibility ?? "team"));
 	const label = names.legacy ? hostLabelLegacy : hostLabel;
-	const labelOf = (port: string | null) => (names.project === null ? label(names.app, port, [names.repo, names.workspace ?? "workspace"].filter(Boolean).join("-"), null) : label(names.app, port, names.project, names.repo));
+	const labelOf = (port: string | null) =>
+		names.project !== null
+			? label(names.app, port, names.project, names.repo)
+			: names.environment
+				? label(names.app, port, [names.repo, names.environment].filter(Boolean).join("-"), names.workspace ?? "workspace")
+				: label(names.app, port, [names.repo, names.workspace ?? "workspace"].filter(Boolean).join("-"), null);
 	if (names.domain) {
 		for (const p of ports) {
 			const host = `${labelOf(ports.length > 1 ? p.name : null)}.${names.domain}`;
@@ -208,7 +215,9 @@ export function plannedHosts(
 
 export interface EnvLayers {
 	workspace: AppEnvRow[];
+	/** The layer over the workspace's: a project's, or an environment's (`lower` says which; a project by default). */
 	project: AppEnvRow[];
+	lower?: "project" | "environment";
 	/** Sealed values of the secret rows above, by row id. */
 	secretValues: Map<string, string>;
 }
@@ -251,7 +260,7 @@ export type EnvSource =
 	/** The app's own default that points at a sibling app (`{{app.<name>.url}}`). */
 	| { kind: "link"; app: string }
 	| { kind: "spec" }
-	| { kind: "row"; rowId: string; layer: "workspace" | "project"; scope: "all" | "repo" | "app" };
+	| { kind: "row"; rowId: string; layer: "workspace" | "project" | "environment"; scope: "all" | "repo" | "app" };
 
 /**
  * One variable an app gets, as its Environment section and `yard app env` show it. `needs-value`: a secret nobody
@@ -371,7 +380,7 @@ export function renderEnv(input: {
 	for (const [name, value] of Object.entries(spec.env)) {
 		put(name, value, { kind: "spec" });
 	}
-	for (const [layer, rows] of [["workspace", layers.workspace], ["project", layers.project]] as const) {
+	for (const [layer, rows] of [["workspace", layers.workspace], [layers.lower ?? "project", layers.project]] as const) {
 		for (const row of applicable(rows, input.repoId, input.app)) {
 			const source: EnvSource = { kind: "row", rowId: row.id, layer, scope: rowScope(row) };
 			const value = row.secret ? layers.secretValues.get(row.id) : row.value;
@@ -431,10 +440,14 @@ export function renderEnv(input: {
 	return { env, secretNames: [...secret], missing, vars };
 }
 
-/** Env rows of one layer owner. */
-export async function envRows(db: Db, where: { workspaceId: string; containerId: string | null }): Promise<AppEnvRow[]> {
-	return db
-		.select()
-		.from(appEnv)
-		.where(where.containerId ? and(eq(appEnv.scope, "container"), eq(appEnv.containerId, where.containerId)) : and(eq(appEnv.scope, "workspace"), eq(appEnv.workspaceId, where.workspaceId), isNull(appEnv.containerId)));
+/** Env rows of one layer owner: a project's, an environment's (`environmentId`), or the workspace's own. */
+export async function envRows(db: Db, where: { workspaceId: string; containerId: string | null; environmentId?: string | null }): Promise<AppEnvRow[]> {
+	return db.select().from(appEnv).where(envOwnerWhere(where));
+}
+
+/** The `app_env` rows of exactly one layer owner. */
+export function envOwnerWhere(where: { workspaceId: string; containerId: string | null; environmentId?: string | null }) {
+	if (where.containerId) return and(eq(appEnv.scope, "container"), eq(appEnv.containerId, where.containerId));
+	if (where.environmentId) return and(eq(appEnv.scope, "environment"), eq(appEnv.workspaceId, where.workspaceId), eq(appEnv.environmentId, where.environmentId));
+	return and(eq(appEnv.scope, "workspace"), eq(appEnv.workspaceId, where.workspaceId), isNull(appEnv.containerId));
 }

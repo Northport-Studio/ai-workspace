@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { Banner, Button, DialogBody, DialogFooter, DialogHeader, MemberRow, Modal, Select, ShareAccessRow, Spinner, TextField, type SelectOption } from "@yard/shared/ui";
-	import { copyText, errorText } from "#lib/state/nav.ts";
-	import { ShareState, type GrantChoice, type OrgAccess, type ShareMember } from "#lib/state/share.svelte.ts";
+	import type { ShareMember } from "#lib/state/share.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+	import { shareDialog } from "./share-dialog.svelte.ts";
 
 	interface Props {
 		session: WorkspaceSession;
@@ -12,19 +12,12 @@
 
 	let { session, orgName, onclose }: Props = $props();
 
-	const workspace = $derived(session.workspace!);
-	/** On someone's personal runner everyone else is capped, whatever the organization says. */
-	const personal = $derived(workspace.runner?.personal ?? null);
-	// Only workspace owners (org owners and admins) change who has access; everyone else reads the list.
-	const canManage = $derived(session.isOwner);
-	// svelte-ignore state_referenced_locally
-	const share = new ShareState(workspace.id);
-	void share.load();
-
-	let email = $state("");
-	/** What the person being invited may do. */
-	let inviteRole = $state<"editor" | "viewer">("editor");
-	let accessBusy = $state(false);
+	const dialog = shareDialog(() => ({ session, orgName }));
+	const workspace = $derived(dialog.workspace);
+	const personal = $derived(dialog.personal);
+	const canManage = $derived(dialog.canManage);
+	const share = dialog.share;
+	const { invite, setRole, setAccess, copyInvite, copyLink } = dialog;
 
 	const ROLE_OPTIONS: SelectOption[] = [
 		{ value: "editor", label: "Editor" },
@@ -43,45 +36,6 @@
 	];
 
 	const isAdmin = (member: ShareMember) => member.orgRole === "owner" || member.orgRole === "admin";
-
-	async function invite() {
-		const address = email.trim();
-		if (!address || share.inviting) return;
-		const role = inviteRole;
-		const outcome = await share.invite(address, role);
-		if (!outcome) return;
-		email = "";
-		if (outcome === "granted") session.toast(`${address} can now ${role === "viewer" ? "view" : "edit"} this workspace`);
-	}
-
-	async function setRole(member: ShareMember, choice: string) {
-		const after = await share.setRole(member.userId, choice as GrantChoice);
-		if (!after) return;
-		// Clearing someone's own grant leaves them with whatever the whole organization gets.
-		if (choice === "none" && after.role) session.toast(`${member.name} still has access through "Anyone in ${orgName}"`);
-	}
-
-	async function setAccess(value: string) {
-		accessBusy = true;
-		try {
-			await session.update({ orgAccess: value as OrgAccess });
-			await share.load();
-		} catch (err) {
-			session.toast(errorText(err), "error");
-		} finally {
-			accessBusy = false;
-		}
-	}
-
-	async function copyInvite() {
-		if (share.inviteUrl && (await copyText(share.inviteUrl))) session.toast("Invite link copied");
-		else session.toast("Copy failed. Select the link and copy it by hand.", "error");
-	}
-
-	async function copyLink() {
-		if (await copyText(location.href)) session.toast("Link copied");
-		else session.toast("Copy failed. Copy the address from the browser instead.", "error");
-	}
 </script>
 
 <Modal width={520} label={`Share "${workspace.name}"`} {onclose}>
@@ -90,8 +44,8 @@
 		<DialogBody class="gap-[10px] py-[8px]">
 			{#if canManage}
 				<div class="flex gap-[8px]">
-					<TextField value={email} type="email" name="share-email" size="sm" class="min-w-0 flex-1 [&_input]:!px-[11px] [&_input]:!py-[9px] [&_input]:!text-small [&>span]:!rounded-panel" placeholder="Email address" oninput={(value) => (email = value)} onenter={invite} />
-					<Select size="sm" label="Role for the person you invite" hideLabel class="flex-none [&>button]:h-full [&>button]:rounded-panel!" value={inviteRole} options={INVITE_OPTIONS} onchange={(value) => (inviteRole = value as "editor" | "viewer")} />
+					<TextField value={dialog.email} type="email" name="share-email" size="sm" class="min-w-0 flex-1 [&_input]:!px-[11px] [&_input]:!py-[9px] [&_input]:!text-small [&>span]:!rounded-panel" placeholder="Email address" oninput={(value) => (dialog.email = value)} onenter={invite} />
+					<Select size="sm" label="Role for the person you invite" hideLabel class="flex-none [&>button]:h-full [&>button]:rounded-panel!" value={dialog.inviteRole} options={INVITE_OPTIONS} onchange={(value) => (dialog.inviteRole = value as "editor" | "viewer")} />
 					<!-- Never greyed out, as in the design: with nothing typed it does nothing. -->
 					<Button variant="primary" size="sm" class="!px-[14px]" loading={share.inviting} onclick={invite}>Invite</Button>
 				</div>
@@ -138,9 +92,14 @@
 				</div>
 				<div data-share-org-access role="group" aria-label={`Access for anyone in ${share.share.orgName}`}>
 					<ShareAccessRow label={`Anyone in ${share.share.orgName}`}>
-						<Select size="sm" class="[&>button]:bg-surface" value={share.share.orgAccess} options={ACCESS_OPTIONS} disabled={!canManage || accessBusy} onchange={setAccess} />
+						<Select size="sm" class="[&>button]:bg-surface" value={share.share.orgAccess} options={ACCESS_OPTIONS} disabled={!canManage || dialog.accessBusy} onchange={setAccess} />
 					</ShareAccessRow>
 				</div>
+				<!-- Nothing inside a workspace is kept from its members: every board, tab, doc and chat is open to them. -->
+				<p class="m-0 text-small text-fg-muted" data-share-open-note>
+					Everyone here sees every board, doc and chat in this workspace. To keep something from someone, put it in another workspace.
+					<a class="text-accent-text underline underline-offset-2" href="/docs/features/sharing-and-roles#canvases-and-docs">How sharing works</a>
+				</p>
 			{/if}
 		</DialogBody>
 		<DialogFooter justify="between">

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, WIDE } from "./helpers.ts";
+import { journey, WIDE, moreItem } from "./helpers.ts";
 
 /**
  * Insights: the workspace's stats as cards, with the chat about them as part of the page.
@@ -66,13 +66,14 @@ describe("insights without a database", () => {
 			expect(await view.locator("[data-insights-stats]").count()).toBe(0);
 			expect(await view.locator("[data-insights-sources]").count()).toBe(0);
 			await view.locator("[data-insights-action='field-access']").waitFor();
-			expect(await alex.locator("[data-sidebar='left'] [data-rail-place='live']").first().getAttribute("aria-current")).toBe("page");
+			expect(await (await moreItem(alex, "insights")).getAttribute("data-current")).toBe("");
+			await alex.keyboard.press("Escape");
 
 			// The chat is part of the page: a column at the right that cannot be put away.
 			const chat = chatColumn(alex);
 			await chat.waitFor(T);
 			// Insights asks the workspace's own room: its band says whose chat it is and what this page asks.
-			expect(await chat.locator("[data-chat-band]").getAttribute("data-chat-band")).toBe("workspace");
+			expect(await chat.locator("[data-chat-band]").getAttribute("data-chat-band")).toBe("project");
 			expect((await chat.locator("[data-chat-path]").innerText()).trim()).toBe("Ask about Insights");
 			expect(await chat.getByRole("button", { name: "Minimise chat" }).count()).toBe(0);
 			expect(await alex.locator("[data-canvas-dock] [data-chat-bar]").count()).toBe(0);

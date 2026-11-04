@@ -1,6 +1,7 @@
 /**
- * The command palette of an open workspace (⌘K / Ctrl+K): one search over its projects, the blocks of its canvas, the
- * settings pages and the quick actions. It searches only what this tab already has. The workspace layout owns one and
+ * The command palette of an open workspace (⌘K / Ctrl+K, the sidebar's search icon): one search over its projects,
+ * docs, sheets, goals, prototypes, the chats of its projects, the blocks of its canvas, the settings pages and the quick
+ * actions. It searches only what this tab already has. The workspace layout owns one and
  * draws it with the shared `CommandPalette`.
  */
 import { openAccount } from "#lib/account/tabs.ts";
@@ -8,12 +9,15 @@ import { goto } from "$app/navigation";
 import { selectionRefs } from "#lib/workspace/context-ref.ts";
 import type { Block } from "@yard/shared/canvas";
 import { openConnectRepos } from "#lib/repos/connect.ts";
-import { ACCOUNT_SECTIONS, SETTINGS_SECTIONS } from "#lib/state/settings-sections.ts";
+import { ACCOUNT_SECTIONS, SETTINGS_SECTIONS } from "#lib/format/settings-sections.ts";
 import type { WorkspaceDto, WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { openOrgSettings } from "#lib/org-settings/tabs.ts";
 import { openSettings, SETTINGS_TABS } from "#lib/settings/tabs.ts";
 import { tabName } from "#lib/state/sheets.svelte.ts";
-import { tabHref } from "#lib/workspace/places.ts";
+import { libraryHref } from "#lib/library/screen.svelte.ts";
+import { mainCanvasHref, tabHref } from "#lib/workspace/places.ts";
+import { goalDocIds } from "#lib/workspace/goal-docs.ts";
+import { goalHref, prototypeHref } from "#lib/workspace/nav-items.svelte.ts";
 import { flatten, rank, type PaletteCommand, type PaletteSection } from "./rank.ts";
 
 /** What the palette acts through: the session and the frame around it. */
@@ -91,15 +95,35 @@ export class CommandPalette {
 
 		// ── Projects ───────────────────────────────────────────────────
 		session.containers.forEach((container, i) => {
-			commands.push({ id: `project:${container.id}`, section: "Work", title: container.title, hint: container.slug, keywords: "project", suggested: i < RECENT_PROJECTS, run: () => session.openContainer(container.id, container.slug) });
+			commands.push({ id: `project:${container.id}`, section: "Projects", title: container.title, hint: container.slug, keywords: "project", suggested: i < RECENT_PROJECTS, run: () => session.openContainer(container.id, container.slug) });
 		});
 		for (const container of session.containerState?.closed ?? []) {
-			commands.push({ id: `project:${container.id}`, section: "Work", title: container.title, hint: "closed", keywords: "project closed", run: () => session.openContainer(container.id, container.slug) });
+			commands.push({ id: `project:${container.id}`, section: "Projects", title: container.title, hint: "closed", keywords: "project closed", run: () => session.openContainer(container.id, container.slug) });
 		}
 
-		// ── Canvases ───────────────────────────────────────────────────
+		// ── Goals, docs, prototypes, sheets ────────────────────────────
+		for (const goal of session.goals?.items ?? []) {
+			commands.push({ id: `goal:${goal.id}`, section: "Goals", title: goal.title || "Untitled goal", hint: "goal", keywords: "goal", run: () => void goto(goalHref(base, goal.id)) });
+		}
+		const library = session.sheets?.library;
+		const goalDocs = goalDocIds(session.goals?.ownDocs);
+		for (const doc of library?.docs ?? []) {
+			if (!doc.archived && !goalDocs.has(doc.id)) commands.push({ id: `doc:${doc.id}`, section: "Docs", title: doc.title || "Untitled", hint: "doc", keywords: "doc document page", run: () => void goto(libraryHref(base, doc.sheetId, { doc: doc.id })) });
+		}
+		for (const row of library?.prototypes ?? []) {
+			if (!row.archived) commands.push({ id: `prototype:${row.id}`, section: "Prototypes", title: row.title, hint: "prototype", keywords: "prototype screens design", run: () => void goto(prototypeHref(base, row.sheetId, row.id)) });
+		}
 		for (const canvas of session.sheets?.canvases ?? []) {
-			if (canvas.id) commands.push({ id: `canvas:${canvas.id}`, section: "Canvases", title: tabName(canvas), hint: "canvas", keywords: "canvas sheet tab", run: () => void goto(tabHref(base, canvas.id)) });
+			if (canvas.id) commands.push({ id: `canvas:${canvas.id}`, section: "Sheets", title: tabName(canvas), hint: "sheet", keywords: "canvas sheet", run: () => void goto(tabHref(base, canvas.id)) });
+		}
+
+		// ── The chats of the project on screen ─────────────────────────
+		const open = session.openContainerDto;
+		if (open) {
+			const tabs = session.chats.tabs(open.id);
+			for (const chat of tabs.chats) {
+				commands.push({ id: `chat:${chat.id}`, section: "Chats", title: chat.title || "Chat", hint: open.title, keywords: "chat conversation", run: () => tabs.select(chat.id) });
+			}
 		}
 
 		// ── Blocks of the workspace canvas ─────────────────────────────
@@ -126,7 +150,6 @@ export class CommandPalette {
 		const action = (id: string, title: string, run: () => void, extra: Partial<PaletteCommand> = {}) => commands.push({ id: `action:${id}`, section: "Actions", title, suggested: true, run, ...extra });
 		if (session.canEdit) {
 			action("new-note", "New note", () => session.addNote(), { keywords: "add block canvas" });
-			action("new-tree", "New tree", () => void session.addTree(), { keywords: "add block canvas outline hierarchy mind map", suggested: false });
 			action("create-spec", "Write spec", () => this.#createSpec(session), { keywords: "create new project" });
 		}
 		action("connect-repo", "Connect repository", () => void openConnectRepos(), { keywords: "github git repo" });
@@ -134,10 +157,16 @@ export class CommandPalette {
 		action("share", "Share workspace", () => this.context.share(), { keywords: "invite people access" });
 		if (this.context.canTerminal()) action("terminal", "Open terminal", () => session.openTerminal(), { keywords: "shell console" });
 		const layout = session.layout;
-		action("sidebar", layout.sidebarOpen ? "Collapse sidebar" : "Show sidebar", () => layout.toggleSidebar(), { keywords: "places docs canvases projects panel left", suggested: false });
-		action("chat", layout.chat !== "minimised" ? "Minimise chat" : "Open chat", () => layout.toggleChat(), { keywords: "agent panel right", suggested: false });
+		action("new-project", "New project", () => session.work?.open(), { keywords: "start work create task" });
+		action("sidebar", layout.sidebarOpen ? "Hide sidebar" : "Show sidebar", () => layout.toggleSidebar(), { keywords: "projects resources panel left", suggested: false });
+		action("chat", layout.chat !== "minimised" ? "Put away chat" : "Open chat", () => layout.toggleChat(), { keywords: "agent panel right", suggested: false });
+		action("home", "Go to Home", () => void goto(base), { keywords: "home start pick up", suggested: false });
 		action("projects", "Go to projects", () => void goto(`${base}/projects`), { keywords: "projects containers work all", suggested: false });
-		action("canvas", "Go to the canvas", () => void goto(session.workspaceHref?.startsWith(base) ? session.workspaceHref : base), { keywords: "home canvas", suggested: false });
+		action("canvas", "Go to the canvas", () => void goto(session.workspaceHref?.startsWith(base) ? session.workspaceHref : mainCanvasHref(base)), { keywords: "canvas sheet", suggested: false });
+		action("repositories", "Go to repositories", () => void goto(`${base}/repos`), { keywords: "repos manage github", suggested: false });
+		action("insights", "Go to insights", () => void goto(`${base}/insights`), { keywords: "insights boards stats", suggested: false });
+		action("apps", "Go to apps", () => void goto(`${base}/apps`), { keywords: "apps running ports", suggested: false });
+		action("history", "Go to history", () => void goto(`${base}/history`), { keywords: "history commits revert saved", suggested: false });
 		action("files", "Go to files", () => void goto(`${base}/files`), { keywords: "workspace files folder uploads", suggested: false });
 		action("monitors", "Go to monitors", () => void goto(`${base}/monitors`), { keywords: "monitors flows checks uptime cron insights environments alerts", suggested: false });
 		action("feedback-inbox", "Go to feedback", () => void goto(`${base}/feedback`), { keywords: "feedback inbox form ideas problems requests", suggested: false });

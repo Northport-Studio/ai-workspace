@@ -147,6 +147,21 @@ export const RepoPull = z
 	.meta({ id: "RepoPull" });
 export type RepoPull = z.infer<typeof RepoPull>;
 export const RepoPulls = z.object({ pulls: z.array(RepoPull) }).meta({ id: "RepoPulls" });
+/** An open issue of a mounted repository (pull requests left out), as the repository page lists it. */
+export const RepoIssue = z
+	.object({
+		number: z.number().int(),
+		title: z.string(),
+		url: z.string(),
+		author: z.string().nullable(),
+		/** Its labels; the first is drawn as its badge. `color` is GitHub's hex, without `#`. */
+		labels: z.array(z.object({ name: z.string(), color: z.string() })),
+		updatedAt: z.string(),
+	})
+	.meta({ id: "RepoIssue" });
+export type RepoIssue = z.infer<typeof RepoIssue>;
+/** `unavailable`: Yard cannot read the repository on GitHub (no connection), so there is nothing to list. */
+export const RepoIssues = z.object({ issues: z.array(RepoIssue), unavailable: z.boolean().optional() }).meta({ id: "RepoIssues" });
 export const SetRepoBranchBody = z.object({ branch: z.string().min(1).max(200) }).meta({ id: "SetRepoBranchBody" });
 export type WorkspaceRepo = z.infer<typeof WorkspaceRepo>;
 
@@ -159,6 +174,8 @@ export const MountRepoBody = z.object({ repoId: z.string() }).meta({ id: "MountR
 export const ReleaseRepoResult = z.object({ released: z.boolean(), kept: z.enum(["in_use", "on_canvas"]).nullable(), message: z.string().nullable() }).meta({ id: "ReleaseRepoResult" });
 
 /** Which files a request is about: a container's own files, one of its worktrees, a repo's reference clone, or the workspace. */
+/** A file as it is at a ref: no text when it is binary or too large (`truncated`). */
+export const GitFileAtRef = z.object({ exists: z.boolean(), text: z.string().nullable(), size: z.number().int(), truncated: z.boolean(), sha: z.string().nullable() }).meta({ id: "GitFileAtRef" });
 export const FsQuery = z.object({
 	scope: z.enum(["workspace", "container", "worktree", "repo"]),
 	container: z.string().optional(),

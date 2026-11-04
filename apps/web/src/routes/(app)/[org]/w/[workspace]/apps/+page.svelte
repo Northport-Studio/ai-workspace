@@ -6,7 +6,7 @@
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { AppRow, Banner, Button, Checkbox, ConfirmDialog, DomainOptionRow, EmptyState, EnvEditor, Icon, IconButton, LogView, Menu, MenuItem, Modal, Select, Spinner, PageHeader } from "@yard/shared/ui";
+	import { AppEnvList, AppRow, Banner, Button, Checkbox, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, DomainOptionRow, EmptyState, EnvEditor, EnvironmentRow, Icon, IconButton, LogView, Menu, MenuItem, Modal, Select, Spinner, PageHeader, TextField, WindowHeader } from "@yard/shared/ui";
 	import { AppsPage, appRunsFrom, appSummary } from "#lib/apps/apps-page.svelte.ts";
 	import ConfigDialog from "#lib/apps/ConfigDialog.svelte";
 	import { runnerSettingsUrl } from "#lib/runners/settings-param.ts";
@@ -47,6 +47,16 @@
 
 	// A repository's own menu: one at a time.
 	let repoMenu = $state<{ repo: string; anchor: HTMLElement } | null>(null);
+
+	// The workspace's environments: its apps again, from a branch per repository, with no project.
+	const envs = $derived(apps.environments);
+	let envMenu = $state<{ id: string; anchor: HTMLElement } | null>(null);
+	/** Runs a command of an environment's menu: the environment is taken before the menu closes, which drops it. */
+	function envCommand<T>(env: T, run: (target: T) => void): void {
+		envMenu = null;
+		run(env);
+	}
+	const envLogsApp = $derived(envs.logsOf ? envs.apps.find((a) => a.repo === envs.logsOf!.repo && a.name === envs.logsOf!.name) : undefined);
 </script>
 
 <svelte:head><title>Apps · {workspace.name} · Yard</title></svelte:head>
@@ -83,6 +93,9 @@
 					</div>
 				{/if}
 
+				{#if apps.groups.length}
+					<h2 class="m-0 -mb-3 text-small font-medium text-fg-muted max-sm:-mb-2" data-apps-base>Base branch</h2>
+				{/if}
 				{#each apps.groups as group, index (group.repo)}
 					<section class="flex flex-col" data-apps-repo={group.repo}>
 						<div class="flex min-h-9 flex-wrap items-center gap-2 pb-2">
@@ -155,6 +168,83 @@
 						{/each}
 					</div>
 				{/if}
+
+				<section class="flex flex-col" data-apps-environments={envs.list.length}>
+					<div class="flex min-h-9 flex-wrap items-center gap-2 pb-2">
+						<h2 class="m-0 min-w-0 flex-1 text-body font-bold">Environments</h2>
+						<span class="text-small text-fg-muted max-sm:order-last max-sm:basis-full">More copies of these apps, from a branch you choose, without a project</span>
+						{#if envs.canEdit}
+							<span class="flex flex-none" data-new-environment>
+								<Button variant="secondary" size="sm" disabled={envs.full || envs.repos.length === 0} title={envs.full ? `A workspace has at most ${envs.max} environments.` : undefined} onclick={() => envs.create()}><Icon name="plus" size={16} class="flex-none" />New environment</Button>
+							</span>
+						{/if}
+					</div>
+					{#if envs.error && !envs.loaded}
+						<Banner tone="red">{envs.error}</Banner>
+					{:else if envs.list.length}
+						<div class="flex flex-col divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
+							{#each envs.list as env (env.id)}
+								<EnvironmentRow
+									name={env.name}
+									slug={env.slug}
+									sources={envs.sources(env)}
+									running={env.running}
+									total={env.total}
+									open={envs.openId === env.id}
+									busy={envs.envBusy(env)}
+									blocked={!!apps.blocked}
+									readOnly={!envs.canEdit}
+									ontoggle={() => void envs.toggle(env)}
+									onstart={() => void envs.all(env, "start")}
+									onstop={() => void envs.all(env, "stop")}
+									onmenu={(anchor) => (envMenu = envMenu?.id === env.id ? null : { id: env.id, anchor })}
+								>
+									{#if envs.viewError}
+										<p class="m-0 px-4 py-3 text-body text-danger-text">{envs.viewError}</p>
+									{:else if !envs.view}
+										<div class="flex justify-center py-3"><Spinner size={12} /></div>
+									{:else if envs.apps.length === 0}
+										<p class="m-0 px-4 py-3 text-body text-fg-muted">This workspace has no apps yet. Add one above; every environment runs the same apps.</p>
+									{:else}
+										{#if envs.view.blocked}<div class="px-4 pt-3"><Banner tone="amber">{envs.view.blocked}</Banner></div>{/if}
+										<div class="flex flex-col divide-y divide-line">
+											{#each envs.apps as app (`${app.repo}/${app.name}`)}
+												{@const ref = { repo: app.repo, name: app.name }}
+												<AppRow
+													layout="line"
+													name={app.name}
+													repo={app.repo}
+													kind={app.spec.kind}
+													summary={appSummary(app)}
+													detail={appRunsFrom(app) || " "}
+													internal={app.spec.kind === "database" || !app.spec.ports.some((port) => port.public && port.protocol !== "tcp")}
+													state={app.instance?.state ?? null}
+													error={app.instance?.error}
+													urls={envs.urls(app)}
+													source={app.source}
+													missing={app.missing}
+													envIssues={app.envIssues}
+													onenv={() => envs.openEnv(app)}
+													blocked={!!envs.view.blocked}
+													readOnly={!envs.canEdit}
+													busy={envs.appBusy(ref)}
+													onstart={() => void envs.act(ref, "start")}
+													onstop={() => void envs.act(ref, "stop")}
+													onrestart={() => void envs.act(ref, "restart")}
+													onlogs={() => envs.openLogs(ref)}
+													onterminal={app.spec.kind === "database" ? undefined : () => envs.openTerminal(ref)}
+													onreset={() => envs.askReset(ref)}
+												/>
+											{/each}
+										</div>
+									{/if}
+								</EnvironmentRow>
+							{/each}
+						</div>
+					{:else if envs.loaded}
+						<p class="m-0 rounded-panel border border-line bg-surface px-4 py-3 text-body text-fg-muted" data-apps-no-environments>No environments yet. A staging copy of these apps, or one of a branch someone pushed, runs here with addresses, data and env of its own.</p>
+					{/if}
+				</section>
 
 				<section class="flex flex-col" data-apps-domains data-apps-domain={settings?.domain ?? ""}>
 					<div class="flex min-h-9 flex-wrap items-center gap-x-2 pb-2">
@@ -237,18 +327,146 @@
 	</Menu>
 {/if}
 
+{#if envMenu}
+	{@const env = envs.list.find((e) => e.id === envMenu?.id)}
+	{#if env && envMenu}
+		<Menu anchor={envMenu.anchor} placement="bottom-end" width={220} label="More for {env.name}" onclose={() => (envMenu = null)}>
+			<MenuItem onselect={() => envCommand(env, (target) => envs.rename(target))}><span data-environment-command="rename">Rename</span></MenuItem>
+			<MenuItem onselect={() => envCommand(env, (target) => envs.changeBranches(target))}><span data-environment-command="branches">Change branch</span></MenuItem>
+			{#if env.running > 0}<MenuItem onselect={() => envCommand(env, (target) => void envs.all(target, "start"))}><span data-environment-command="start">Start the rest</span></MenuItem>{/if}
+			<MenuItem onselect={() => envCommand(env, (target) => (envs.deleting = target))}><span class="text-danger-text" data-environment-command="delete">Delete</span></MenuItem>
+		</Menu>
+	{/if}
+{/if}
+
+{#if envs.draft}
+	{@const draft = envs.draft}
+	<Modal width={520} label={draft.mode === "create" ? "New environment" : "Change branch"} sheet onclose={() => (envs.draft = null)} data-dialog="environment">
+		<DialogHeader title={draft.mode === "create" ? "New environment" : `Branches of ${draft.name}`} description={draft.mode === "create" ? "The workspace's apps again, with addresses, data and env of their own. No project is started." : "Running apps restart on the new branch."} />
+		<DialogBody>
+			{#if draft.mode === "create"}
+				<TextField label="Name" value={draft.name} placeholder="Staging" autofocus hint="Its apps are at <app>-<name>-{workspace.slug}." oninput={(v) => (draft.name = v)} />
+			{/if}
+			{#each envs.repos as repo (repo.slug)}
+				<div data-environment-repo={repo.slug}>
+					<Select
+						label={envs.repos.length > 1 ? `Branch of ${repo.slug}` : "Branch"}
+						full
+						disabled={envs.branchesLoading}
+						value={draft.branches[repo.slug] ?? repo.base}
+						options={(envs.branchOptions[repo.slug] ?? [repo.base]).map((b) => ({ value: b, label: b === repo.base ? `${b} (base branch)` : b }))}
+						onchange={(v) => (draft.branches = { ...draft.branches, [repo.slug]: v })}
+					/>
+				</div>
+			{/each}
+			{#if draft.mode === "create"}
+				<div class="flex items-center gap-2 text-body text-fg" data-environment-start>
+					<Checkbox checked={draft.start} label="Start its apps now" onchange={(checked) => (draft.start = checked)} />
+					<span>Start its apps now</span>
+				</div>
+			{/if}
+			{#if draft.error}<p class="m-0 text-small text-danger-text" role="alert">{draft.error}</p>{/if}
+		</DialogBody>
+		<DialogFooter>
+			<Button variant="secondary" onclick={() => (envs.draft = null)}>Cancel</Button>
+			<Button variant="primary" loading={draft.saving} disabled={draft.mode === "create" && !draft.name.trim()} onclick={() => void envs.saveDraft()}>{draft.mode === "create" ? "Create environment" : "Save branches"}</Button>
+		</DialogFooter>
+	</Modal>
+{/if}
+
+{#if envs.renaming}
+	{@const r = envs.renaming}
+	<Modal width={460} label="Rename environment" sheet onclose={() => (envs.renaming = null)} data-dialog="environment-rename">
+		<DialogHeader title="Rename {r.env.name}" description="Its addresses keep {r.env.slug}." />
+		<DialogBody>
+			<TextField label="Name" value={r.name} autofocus error={r.error} oninput={(v) => (r.name = v)} />
+		</DialogBody>
+		<DialogFooter>
+			<Button variant="secondary" onclick={() => (envs.renaming = null)}>Cancel</Button>
+			<Button variant="primary" loading={r.saving} disabled={!r.name.trim()} onclick={() => void envs.saveRename()}>Rename</Button>
+		</DialogFooter>
+	</Modal>
+{/if}
+
+{#if envs.deleting}
+	{@const env = envs.deleting}
+	<ConfirmDialog
+		title="Delete {env.name}?"
+		body="Its apps are taken down and their data is removed: database volumes and credentials, free subdomains and its env values. The workspace's own apps and other environments are not touched."
+		confirmLabel="Delete environment"
+		tone="danger"
+		busy={envs.deleteBusy}
+		onconfirm={() => void envs.confirmDelete()}
+		oncancel={() => (envs.deleting = null)}
+	/>
+{/if}
+
+{#if envs.resetting}
+	{@const target = envs.resetting}
+	<ConfirmDialog title="Reset {target.name} in {target.envName}?" body="Removes its container, image and logs on the runner, in this environment only." confirmLabel="Reset" tone="danger" busy={envs.appBusy(target) === "reset"} onconfirm={() => void envs.confirmReset()} oncancel={() => (envs.resetting = null)}>
+		<div class="flex items-center gap-2 text-body text-fg" data-keep-data>
+			<Checkbox checked={envs.keepData} label="Keep data" onchange={(checked) => (envs.keepData = checked)} />
+			<span>Keep its data: database volumes, credentials and its free subdomain</span>
+		</div>
+	</ConfirmDialog>
+{/if}
+
+{#if envs.logsOf}
+	<Modal width={820} height={560} sheet label="Logs of {envs.logsOf.name} in {envs.logsOf.envName}" onclose={() => envs.closeLogs()}>
+		<WindowHeader icon="list" title="Logs of {envs.logsOf.name}" subtitle="{envs.logsOf.envName}: {envs.logsOf.repo}/{envs.logsOf.name}" onclose={() => envs.closeLogs()} />
+		<div class="flex min-h-0 flex-1 flex-col" data-dialog="environment-app-logs">
+			<LogView
+				class="min-h-0 flex-1"
+				lines={envs.logLines}
+				loading={envs.logsLoading}
+				error={envs.logsError}
+				live={!!envLogsApp?.instance && envLogsApp.instance.state !== "stopped" && envLogsApp.instance.state !== "error"}
+				oncopy={() => void envs.copyLogs()}
+			/>
+		</div>
+	</Modal>
+{/if}
+
+{#if envs.terminalOf}
+	{@const ref = envs.terminalOf}
+	<Modal width={820} height={560} sheet label="Terminal of {ref.name} in {ref.envName}" onclose={() => (envs.terminalOf = null)}>
+		<WindowHeader icon="terminal" title="Terminal of {ref.name}" subtitle="{ref.envName}: {ref.repo}/{ref.name}" onclose={() => (envs.terminalOf = null)} />
+		<div class="flex min-h-0 flex-1 flex-col" data-dialog="environment-app-terminal">
+			<Terminal workspaceId={workspace.id} container={null} terminalId={() => envs.terminalId(ref)} active />
+		</div>
+	</Modal>
+{/if}
+
+{#if envs.envOf}
+	{@const { ref, state: env } = envs.envOf}
+	<Modal width={720} height={600} sheet label="Env of {ref.name} in {ref.envName}" onclose={() => (envs.envOf = null)} data-dialog="environment-app-env">
+		<DialogHeader title="{ref.name} in {ref.envName}" description="Values set here win over the workspace's, for this environment only. A running app takes them at its next restart." />
+		<DialogBody>
+			{#if !env.loaded && env.error}
+				<Banner tone="red">{env.error}</Banner>
+			{:else if !env.loaded}
+				<div class="flex justify-center py-3"><Spinner size={12} /></div>
+			{:else}
+				<AppEnvList vars={env.vars} layer={env.layer} siblings={env.siblings} draft={env.draft} saving={env.saving} error={env.error} readOnly={!envs.canEdit} onedit={(name) => env.edit(name)} ondraft={(patch) => env.patch(patch)} onlink={(app) => env.link(app)} onsave={() => void env.save()} oncancel={() => env.cancel()} onremove={(name) => void env.remove(name)} />
+			{/if}
+		</DialogBody>
+		<DialogFooter>
+			<Button variant="secondary" onclick={() => (envs.envOf = null)}>Done</Button>
+		</DialogFooter>
+	</Modal>
+{/if}
+
 {#if apps.logsOf}
 	<Modal width={820} height={560} sheet label="Logs of {apps.logsOf.name}" onclose={() => apps.closeLogs()}>
+		<WindowHeader icon="list" title="Logs of {apps.logsOf.name}" subtitle="{apps.logsOf.repo}/{apps.logsOf.name}" onclose={() => apps.closeLogs()} />
 		<div class="flex min-h-0 flex-1 flex-col" data-dialog="app-logs">
 			<LogView
 				class="min-h-0 flex-1"
-				title="{apps.logsOf.repo}/{apps.logsOf.name}"
 				lines={apps.logLines}
 				loading={apps.logsLoading}
 				error={apps.logsError}
 				live={!!logsApp?.instance && logsApp.instance.state !== "stopped" && logsApp.instance.state !== "error"}
 				oncopy={() => void apps.copyLogs()}
-				onclose={() => apps.closeLogs()}
 			/>
 		</div>
 	</Modal>
@@ -257,6 +475,7 @@
 {#if apps.terminalOf}
 	{@const ref = apps.terminalOf}
 	<Modal width={820} height={560} sheet label="Terminal of {ref.name}" onclose={() => apps.closeTerminal()}>
+		<WindowHeader icon="terminal" title="Terminal of {ref.name}" subtitle="{ref.repo}/{ref.name}" onclose={() => apps.closeTerminal()} />
 		<div class="flex min-h-0 flex-1 flex-col" data-dialog="app-terminal">
 			<Terminal workspaceId={workspace.id} container={null} terminalId={() => apps.terminalId(ref)} active />
 		</div>

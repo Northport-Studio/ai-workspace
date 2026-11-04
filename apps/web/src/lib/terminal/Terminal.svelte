@@ -11,13 +11,15 @@
 		terminalId?: () => Promise<string>;
 		/** The terminal is the visible tab: it is fitted and focused. */
 		active: boolean;
+		/** Takes the keyboard when it is shown. Not a panel that was left open and came back with the page. */
+		takeFocus?: boolean;
 		/** Always through the API, never straight to the runner (a sign-in's terminal). */
 		relayOnly?: boolean;
 		/** An agent's CLI (Claude Code, Codex): its TUI draws boxes and logos that need rows without gaps. */
 		agent?: boolean;
 	}
 
-	let { workspaceId, container, terminalId, active, relayOnly = false, agent = false }: Props = $props();
+	let { workspaceId, container, terminalId, active, takeFocus = true, relayOnly = false, agent = false }: Props = $props();
 
 	let host = $state<HTMLDivElement>();
 	let session = $state.raw<TerminalSession | null>(null);
@@ -56,7 +58,7 @@
 
 	// Fit and focus once the shell is attached, and again whenever the tab is shown.
 	$effect(() => {
-		if (active && session && session.message === null) session.activate();
+		if (active && session && session.message === null) session.activate(takeFocus);
 	});
 </script>
 
