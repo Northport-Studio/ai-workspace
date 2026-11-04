@@ -133,3 +133,17 @@ describe("--data-dir", () => {
 		expect(validateDataDir("  ")).toEqual({ error: "--data-dir needs a path" });
 	});
 });
+
+describe("the network pool", () => {
+	const dataDir = mkdtempSync(join(tmpdir(), "yard-netpool-"));
+	test("default, docker, and a custom range from the environment", () => {
+		expect(loadConfig({ RUNNER_DATA_DIR: dataDir }).networkPool).toEqual({ cidr: "10.213.0.0/16", prefix: 24 });
+		expect(loadConfig({ RUNNER_DATA_DIR: dataDir, RUNNER_NETWORK_POOL: "docker" }).networkPool).toBe("docker");
+		expect(loadConfig({ RUNNER_DATA_DIR: dataDir, RUNNER_NETWORK_POOL: "10.99.0.0/16", RUNNER_NETWORK_PREFIX: "26" }).networkPool).toEqual({ cidr: "10.99.0.0/16", prefix: 26 });
+	});
+
+	test("a wrong value stops the runner at start-up, naming the variable", () => {
+		expect(() => loadConfig({ RUNNER_DATA_DIR: dataDir, RUNNER_NETWORK_POOL: "lan" })).toThrow(/RUNNER_NETWORK_POOL/);
+		expect(() => loadConfig({ RUNNER_DATA_DIR: dataDir, RUNNER_NETWORK_PREFIX: "16" })).toThrow(/RUNNER_NETWORK_PREFIX/);
+	});
+});

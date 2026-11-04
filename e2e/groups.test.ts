@@ -729,7 +729,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			await branchButton.click();
 			const choice = page.locator("[data-project-branch-choice]");
 			await choice.waitFor({ timeout: 5000 });
-			expect(await choice.locator("[data-branch-kind]").allInnerTexts()).toEqual([expect.stringContaining("A new branch from main"), expect.stringContaining("A new branch from another one"), expect.stringContaining("An existing branch, as it is")]);
+			expect(await choice.locator("[data-branch-kind]").allInnerTexts()).toEqual([expect.stringContaining("A new branch from main"), expect.stringContaining("A new branch from another one"), expect.stringContaining("An existing branch, as it is"), expect.stringContaining("Read-only reference")]);
 			expect(await choice.getAttribute("data-project-branch-choice")).toBe("existing");
 			// The list is read from the remote, newest first, each with its last commit; the workspace's own branch is not offered.
 			await until("the branches with their last commits", () => choice.locator("[data-branch]").allInnerTexts(), (rows) => rows.some((r) => r.includes("fix/login-loop") && r.includes("· fixed")) && !rows.some((r) => r.startsWith("main")), 20_000);
@@ -766,7 +766,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			await chipBranch.click();
 			const start = page.locator("[data-request-branch-popover]");
 			await start.waitFor({ timeout: 5000 });
-			expect(await start.locator("[data-branch-kind]").allInnerTexts()).toEqual([expect.stringContaining("A new branch from main"), expect.stringContaining("A new branch from another one"), expect.stringContaining("An existing branch, as it is")]);
+			expect(await start.locator("[data-branch-kind]").allInnerTexts()).toEqual([expect.stringContaining("A new branch from main"), expect.stringContaining("A new branch from another one"), expect.stringContaining("An existing branch, as it is"), expect.stringContaining("Read-only reference")]);
 			expect(await start.locator("[data-request-branch-into]").getAttribute("data-request-branch-into")).toBe("main");
 			expect(await start.innerText()).toContain("The pull request goes into main, the main branch");
 			// A new branch from another one: the line asks for it, then the footer and the chip follow the pick.
@@ -823,6 +823,68 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			const fromBar = new URL(page.url()).pathname.split("/").pop()!;
 			const barMade = await until("its worktree is on fix/login-loop as it is", async () => containerOf((await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${fromBar}`)).id) as Promise<Made>, (c) => c.repos[0]?.branch === "fix/login-loop", 60_000);
 			await e2e.api("alex", `/v1/containers/${barMade.id}?force=true`, { method: "DELETE" });
+
+			// A read-only reference: the project reads fix/login-loop, with no branch of its own and no pull request.
+			await page.goto(canvasUrl);
+			await page.waitForSelector("[data-canvas][data-sync='synced'] [data-bid]", { timeout: 20_000 });
+			await pick(page, ids.repo);
+			await field.waitFor({ timeout: 5000 });
+			await chipBranch.click();
+			await start.waitFor({ timeout: 5000 });
+			await start.locator("[data-branch-kind='readonly'] input").check();
+			expect(await start.locator("[data-request-branch-readonly]").innerText()).toContain("Read only: the project makes no branch and no pull request in this repository.");
+			expect(await start.locator("[data-request-branch-into]").count()).toBe(0);
+			await until("the chip reads read-only", () => chipBranch.getAttribute("data-composer-chip-branch").catch(() => null), (v) => v === "read-only");
+			// Any branch may be read, the workspace's own included.
+			await start.locator("[data-branch='main']").waitFor({ timeout: 20_000 });
+			await start.locator("[data-branch='fix/login-loop']").click();
+			await start.waitFor({ state: "detached", timeout: 5000 });
+			expect(await chipBranch.getAttribute("data-composer-chip-branch")).toBe("read-only at fix/login-loop");
+			expect(await chipBranch.getAttribute("aria-label")).toContain("Where the project starts in");
+			await workMode(field, "spec");
+			await field.locator("[data-composer-text]").fill("Read the login loop fix.");
+			await field.locator("[data-composer-submit]").click();
+			await until("the read-only project opened", () => page.url(), (url) => url.includes("/c/"), 45_000);
+			const reading = new URL(page.url()).pathname.split("/").pop()!;
+			const readMade = await until("it reads fix/login-loop", async () => containerOf((await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${reading}`)).id) as Promise<Made>, (c) => c.repos[0]?.branch === "fix/login-loop", 60_000);
+			expect(readMade.repos[0]!.mode).toBe("readonly");
+			expect(readMade.repos[0]!.pr).toBeNull();
+			await e2e.api("alex", `/v1/containers/${readMade.id}?force=true`, { method: "DELETE" });
+
+			// Ask: the chip names the branch it reads, and the popover is only the branch to read.
+			await page.goto(canvasUrl);
+			await page.waitForSelector("[data-canvas][data-sync='synced'] [data-bid]", { timeout: 20_000 });
+			await pick(page, ids.repo);
+			await field.waitFor({ timeout: 5000 });
+			await workMode(field, "ask");
+			await until("the chip reads main", () => chipBranch.getAttribute("data-composer-chip-branch").catch(() => null), (v) => v === "main");
+			expect(await chipBranch.getAttribute("aria-label")).toContain("Branch to read in");
+			await chipBranch.click();
+			await start.waitFor({ timeout: 5000 });
+			expect(await start.getAttribute("data-request-branch-reading")).toBe("");
+			expect(await start.innerText()).toContain("Which branch to read");
+			expect(await start.locator("[data-branch-kind]").count()).toBe(0);
+			await start.locator("[data-branch='fix/login-loop']").waitFor({ timeout: 20_000 });
+			await start.locator("[data-branch='fix/login-loop']").click();
+			await start.waitFor({ state: "detached", timeout: 5000 });
+			expect(await chipBranch.getAttribute("data-composer-chip-branch")).toBe("fix/login-loop");
+			// On a canvas an Ask is a project of its own: its repository is read at the branch picked.
+			await field.locator("[data-composer-text]").fill("What does the login loop fix change?");
+			await field.locator("[data-composer-submit]").click();
+			await until("the asking project opened", () => page.url(), (url) => url.includes("/c/"), 45_000);
+			const asking = new URL(page.url()).pathname.split("/").pop()!;
+			const askMade = await until("it reads fix/login-loop", async () => containerOf((await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${asking}`)).id) as Promise<Made>, (c) => c.repos[0]?.branch === "fix/login-loop", 60_000);
+			expect(askMade.repos[0]!.mode).toBe("readonly");
+			// The question is asked of the repository at that branch.
+			const askChat = (askMade as Made & { chatId: string }).chatId;
+			const asked = await until(
+				"the question is in its chat",
+				async () => (await e2e.api<{ messages: { role: string; context?: unknown[] }[] }>("alex", `/v1/chats/${askChat}`)).messages.find((m) => m.role === "user"),
+				(m) => !!m,
+				30_000,
+			);
+			expect(asked!.context).toContainEqual(expect.objectContaining({ type: "repo-branch", title: "northport/atlas@fix/login-loop" }));
+			await e2e.api("alex", `/v1/containers/${askMade.id}?force=true`, { method: "DELETE" });
 			await page.context().close();
 		}),
 		180_000,

@@ -24,7 +24,7 @@ import { untrack } from "svelte";
 import { goto } from "$app/navigation";
 import { pendingGoalPlacement } from "#lib/canvas/goal-placement.svelte.ts";
 import { refOfPin } from "#lib/state/pins.ts";
-import { refKey, type ComposerChip, type ComposerPrefs, type ComposerRef, type GoalAlwaysAskItem, type GoalAutonomyValue, type WorkMode, type WorkRef } from "@yard/shared/ui";
+import { refKey, type ComposerChip, type ComposerPrefs, type ComposerRef, type GoalAlwaysAskItem, type GoalAutonomyValue, type ProjectBranchKind, type WorkMode, type WorkRef } from "@yard/shared/ui";
 import { DEFAULT_ALWAYS_ASK } from "@yard/shared/contract";
 import { api, unwrap } from "#lib/api.ts";
 import { recordFeedbackLinks } from "#lib/feedback/made.ts";
@@ -39,7 +39,7 @@ import type { ContainerDto, CreateContainerInput } from "#lib/state/containers.s
 import type { CreateGoalBody } from "#lib/state/goals.svelte.ts";
 import { errorText } from "#lib/format/nav.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
-import { projectRepos } from "./request-repos.ts";
+import { isRepoChip, projectRepos, readRefs } from "./request-repos.ts";
 
 const storage = {
 	get(key: string): string | null {
@@ -243,8 +243,9 @@ export class WorkDraft {
 		this.agent = workspaceAgent(session);
 		void this.agent.load();
 		this.dictation = new Dictation(() => session.workspace?.orgId ?? null);
-		// A goal builds on a branch it is given (`repos[].branch`): it cannot start a new branch from another one.
-		this.branchChoices = new BranchChoices(() => workspace.id, () => (this.mode === "goal" ? ["new", "existing"] : ALL_BRANCH_KINDS));
+		// A goal builds on a branch it is given (`repos[].branch`): it cannot start a new branch from another one. Ask and
+		// Investigate only read: the choice is which branch.
+		this.branchChoices = new BranchChoices(() => workspace.id, (repoId) => this.branchKinds(repoId), () => this.#reads);
 		if (options.persist !== false) this.#restore();
 		this.#stop = $effect.root(() => {
 			$effect(() => {
@@ -468,26 +469,87 @@ export class WorkDraft {
 		return this.mode === "work" || this.mode === "goal";
 	}
 
-	/** A mounted repository a project would get a worktree of (not one marked read-only). */
-	#worktreeRepo(repoId: string | undefined) {
+	/** Ask and Investigate only read the repositories: a repository chip carries the branch it reads. */
+	get #reads(): boolean {
+		return this.mode === "ask" || this.mode === "investigate";
+	}
+
+	/** A mounted repository that is there to check out (not one whose clone failed). */
+	#mountedRepo(repoId: string | undefined) {
 		if (!repoId) return null;
 		const mounted = sourcesOf(this.session.workspace!.id).repos.find((entry) => entry.repo.id === repoId);
+		return mounted && mounted.status !== "error" ? mounted : null;
+	}
+
+	/** A mounted repository a project would get a worktree of (not one marked read-only). */
+	#worktreeRepo(repoId: string | undefined) {
+		const mounted = this.#mountedRepo(repoId);
 		return mounted && !mounted.readOnly ? mounted : null;
+	}
+
+	/**
+	 * The branch kinds the mode offers for a repository: Work all four (a repository the workspace marks read-only only
+	 * `readonly`), Goal a new or an existing branch of a writable one, Ask and Investigate the branch to read, and
+	 * Prototype and Refine none.
+	 */
+	branchKinds(repoId?: string): ProjectBranchKind[] {
+		const readOnly = !!repoId && !!this.#mountedRepo(repoId)?.readOnly;
+		if (this.#reads) return ["readonly"];
+		if (this.mode === "work") return readOnly ? ["readonly"] : ALL_BRANCH_KINDS;
+		if (this.mode === "goal") return readOnly ? [] : ["new", "existing"];
+		return [];
+	}
+
+	/** The branch or pull request a chip of the repository came in at (dropped from a branch row, named by a doc). */
+	#refOf(repoId: string): WorkRef["ref"] {
+		return this.context.find((ref) => ref.kind === "repo" && (ref.repoId ?? ref.id) === repoId && ref.ref)?.ref;
 	}
 
 	branchLabel(repoId: string): string {
 		const choice = this.branchChoices.of(repoId);
-		if (choice.kind === "new") return `new from ${this.#worktreeRepo(repoId)?.branch ?? "main"}`;
+		const main = this.#mountedRepo(repoId)?.branch ?? "main";
+		if (choice.kind === "readonly") {
+			// Reading: the branch itself. A chip that came in at a ref reads it until another branch is picked.
+			const came = this.#refOf(repoId);
+			if (this.#reads) return choice.branch || (came ? (came.type === "pr" ? `PR #${came.number ?? came.name}` : came.name) : main);
+			return choice.branch && choice.branch !== main ? `read-only at ${choice.branch}` : "read-only";
+		}
+		if (choice.kind === "new") return `new from ${main}`;
 		if (choice.kind === "from") return choice.branch ? `new from ${choice.branch}` : "pick a branch";
 		return choice.branch || "pick a branch";
 	}
 
+	/** The branch a read-only checkout of the repository reads: the one picked, else the one its chip came in at; none for the workspace's. */
+	#readBranch(repoId: string): string | undefined {
+		const choice = this.branchChoices.of(repoId);
+		if (choice.kind !== "readonly") return undefined;
+		if (choice.branch) return choice.branch;
+		const came = this.#refOf(repoId);
+		return came?.type === "branch" ? came.name : came?.type === "pr" ? came.name : undefined;
+	}
+
+	/**
+	 * The context as Ask and Investigate send it: a repository read at a branch picked on its chip is that repository at
+	 * that branch (`repo.ref`); one picked back to the workspace's branch is the repository as it is.
+	 */
+	#readContext(context: WorkRef[]): WorkRef[] {
+		if (!this.#reads) return context;
+		const picked = (repoId: string) => {
+			const choice = this.branchChoices.of(repoId);
+			return choice.kind === "readonly" ? choice.branch : "";
+		};
+		return readRefs(context, picked, (repoId) => this.#mountedRepo(repoId)?.branch);
+	}
+
 	get chips(): ComposerChip[] {
 		const open = this.branchChoices.open?.repoId;
+		const reads = this.#reads;
 		const chipOf = (ref: WorkRef): ComposerChip => {
 			// A repository (or something in one) keeps its branch picker wherever it came from: a pin, a drop or the picker.
+			// Reading, only a repository's own chip has it: the branch is what is read of the whole repository.
 			const repoId = ref.repoId ?? (ref.kind === "repo" ? ref.id : undefined);
-			const branch = this.#makesProject && repoId && this.#worktreeRepo(repoId) ? { branch: { label: this.branchLabel(repoId), open: open === repoId } } : {};
+			const picks = !!repoId && (!reads || isRepoChip(ref)) && this.branchKinds(repoId).length > 0 && !!this.#mountedRepo(repoId);
+			const branch = picks ? { branch: { label: this.branchLabel(repoId!), open: open === repoId, reading: reads } } : {};
 			return { id: refKey(ref), label: ref.label || "Untitled", icon: REF_ICON[ref.kind], kind: ref.kind === "repo" ? "repo" : undefined, ...branch };
 		};
 		const sidebar = new Set(this.sidebarPins.map(refKey));
@@ -500,14 +562,19 @@ export class WorkDraft {
 	showBranch(key: string, anchor: HTMLElement): void {
 		const ref = this.context.find((other) => refKey(other) === key);
 		const repoId = ref?.repoId ?? (ref?.kind === "repo" ? ref.id : undefined);
-		if (repoId) this.branchChoices.show(repoId, anchor);
+		if (!repoId) return;
+		// A chip that came in at a branch reads it: the picker opens on it.
+		const came = this.#refOf(repoId);
+		const choice = this.branchChoices.of(repoId);
+		if (this.#reads && choice.kind === "readonly" && !choice.branch && came && came.type !== "commit") this.branchChoices.set(repoId, { kind: "readonly", branch: came.name });
+		this.branchChoices.show(repoId, anchor);
 	}
 
 	/** The repositories in the context whose existing branch is still to be picked. */
 	get missingBranch(): string[] {
 		if (!this.#makesProject) return [];
 		const unfinished = new Set(this.branchChoices.unfinished);
-		return this.contextRepoIds.filter((id) => unfinished.has(id)).map((id) => this.#worktreeRepo(id)?.repo.fullName ?? id);
+		return this.contextRepoIds.filter((id) => unfinished.has(id)).map((id) => this.#mountedRepo(id)?.repo.fullName ?? id);
 	}
 
 	get contextRepoIds(): string[] {
@@ -661,7 +728,7 @@ export class WorkDraft {
 		const context = this.context;
 		return {
 			text: this.text.trim(),
-			given: sendContext(context, this.attachments.flatMap((item) => item.path ?? [])),
+			given: sendContext(this.#readContext(context), this.attachments.flatMap((item) => item.path ?? [])),
 			blocks: context.filter((ref) => ref.kind === "block" || ref.kind === "prototype").map((ref) => ({ sheetId: ref.sheetId ?? null, blockId: ref.id })),
 			docIds: context.filter((ref) => ref.kind === "doc").map((ref) => ref.id),
 			canvasIds: context.filter((ref) => ref.kind === "canvas").map((ref) => ref.id),
@@ -799,7 +866,8 @@ export class WorkDraft {
 			...(sheetId ? { sheetId } : {}),
 			...(sourceDoc ? { docId: sourceDoc.id } : {}),
 			...(linkedItems.length ? { linkedItems } : {}),
-			repos: projectRepos(this.repoList, (repoId) => this.branchChoices.body(repoId)),
+			// Ask only reads: each repository is a read-only checkout, at the branch picked on its chip.
+			repos: projectRepos(this.repoList, (repoId) => (this.mode === "ask" ? { mode: "readonly" as const, ...(this.#readBranch(repoId) ? { branch: this.#readBranch(repoId) } : {}) } : this.branchChoices.body(repoId))),
 			attachments: message.attachments,
 			...(this.agent.body as Pick<CreateContainerInput, "provider" | "model" | "effort">),
 		};
@@ -892,6 +960,7 @@ export class WorkDraft {
 }
 
 const FEEDBACK_CHIP = "feedback";
+
 
 const REF_ICON: Record<WorkRef["kind"], ComposerChip["icon"]> = {
 	goal: "target",

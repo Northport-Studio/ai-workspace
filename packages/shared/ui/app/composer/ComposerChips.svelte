@@ -10,8 +10,11 @@
 		/** Said before the label in a lighter tone: "Canvas", "Repository". */
 		kind?: string;
 		icon?: IconName;
-		/** A repository a new project gets a worktree of: where it starts, a button inside the chip; `open` while its popover is. */
-		branch?: { label: string; open: boolean };
+		/**
+		 * A repository a new project gets a worktree of: where it starts, a button inside the chip; `open` while its popover
+		 * is. `reading`: the message only reads it (Ask), and the button names the branch read.
+		 */
+		branch?: { label: string; open: boolean; reading?: boolean };
 		/** Shown in the accent tone: the page the message is about ("This doc"). */
 		accent?: boolean;
 		/** One chip standing for several ("3 Pinned"): a click lists them, each with its own remove (and branch) button. */
@@ -82,7 +85,7 @@
 								{#if member.icon}<Icon name={member.icon} size={14} class="flex-none opacity-70" />{/if}
 								<span class="min-w-0 flex-1 truncate" title={member.label}>{member.label}</span>
 								{#if member.branch}
-									<button type="button" class="inline-flex h-6 min-w-0 items-center gap-1 rounded-control border border-line bg-transparent px-1.5 font-mono text-small text-fg hover:bg-surface-hover" data-composer-chip-branch={member.branch.label} onclick={(event) => onbranch?.(member.id, event.currentTarget)}>
+									<button type="button" class="inline-flex h-6 min-w-0 items-center gap-1 rounded-control border border-line bg-transparent px-1.5 font-mono text-small text-fg hover:bg-surface-hover" data-composer-chip-branch={member.branch.label} aria-label="{member.branch.reading ? 'Branch to read in' : 'Where the project starts in'} {member.label}: {member.branch.label}" onclick={(event) => onbranch?.(member.id, event.currentTarget)}>
 										<Icon name="branch" size={12} class="flex-none text-fg-muted" /><span class="max-w-[110px] truncate">{member.branch.label}</span>
 									</button>
 								{/if}
@@ -115,7 +118,7 @@
 						draggable="false"
 						aria-haspopup="dialog"
 						aria-expanded={chip.branch.open}
-						aria-label="Where the project starts in {chip.label}: {chip.branch.label}"
+						aria-label="{chip.branch.reading ? 'Branch to read in' : 'Where the project starts in'} {chip.label}: {chip.branch.label}"
 						title="Where the project starts"
 						class={["inline-flex h-7 min-w-0 items-center gap-1 border-y-0 border-l border-r-0 border-line px-1.5 font-mono text-small text-fg hover:bg-surface-hover", chip.branch.open ? "bg-surface-active" : "bg-transparent"]}
 						data-composer-chip-branch={chip.branch.label}

@@ -430,7 +430,7 @@ describe("prompts", () => {
 		const draft = buildPrompt({ ...base, repos, container, mode: "spec-draft", context: none, history: [], message: "Add bulk select." });
 		expect(draft).toContain("<instructions>\nAdd bulk select.\n</instructions>");
 		expect(draft).toContain("atlas/ — a worktree of northport/atlas on branch `ctr/bulk-select`");
-		expect(draft).toContain("design-system/ — northport/design-system, checked out for reading only");
+		expect(draft).toContain("design-system/ — northport/design-system, checked out for reading only at branch `main`. Do not change it.");
 		expect(draft).not.toContain("<message>");
 
 		const work = buildPrompt({ ...base, repos, container: { ...container, status: "ready", spec: "# Bulk select\n\n- [ ] Works" }, mode: "implement", context: none, history: [], message: "" });

@@ -8,6 +8,7 @@ import { USER_HOME_DIR } from "../fs/layout.ts";
 import { ensureDir } from "../fs/ops.ts";
 import { dataDirProblem } from "../data-dir-mount.ts";
 import { log } from "../log.ts";
+import { createNetwork } from "../net-pool.ts";
 import { RpcError } from "../rpc.ts";
 import { BOX_TOOLS_MARKER, boxContextHash, materializeBoxTools } from "./context.ts";
 import { type BoxDriver, type BoxMember, type BoxMemory, type BoxSpec, type ExecHandle, type ExecOptions, memberGitEnv, runInBox, withSharedUmask } from "./driver.ts";
@@ -460,7 +461,12 @@ export class DockerDriver implements BoxDriver {
 		const name = boxNetwork(workspaceId);
 		if ((await this.exec0(["docker", "network", "inspect", "--format", "{{.Id}}", name])).code === 0) return;
 		const labels = ["--label", "yard.box-network=1", "--label", `yard.workspace=${workspaceId}`, ...(this.owner ? ["--label", `yard.runner=${this.owner}`] : []), ...(this.org ? ["--label", `yard.org=${this.org}`] : [])];
-		const made = await this.exec0(["docker", "network", "create", "--driver", "bridge", "-o", `com.docker.network.bridge.name=${boxBridge(workspaceId)}`, ...labels, name]);
+		let made: { code: number; stderr: string };
+		try {
+			made = await createNetwork((args) => this.exec0(["docker", ...args]), name, ["--driver", "bridge", "-o", `com.docker.network.bridge.name=${boxBridge(workspaceId)}`, ...labels]);
+		} catch (err) {
+			throw new Error(`could not create the box network ${name}: ${err instanceof Error ? err.message : String(err)}`);
+		}
 		// Another start may have made it in between.
 		if (made.code !== 0 && !/already exists/i.test(made.stderr)) throw new Error(`could not create the box network ${name}: ${made.stderr.trim()}`);
 	}
@@ -560,7 +566,21 @@ export class DockerDriver implements BoxDriver {
 
 	async remove(id: string): Promise<void> {
 		if (this.owner && this.foreign((await this.ownerOf(id)) ?? "")) return;
+		const ws = await this.exec0(["docker", "inspect", "-f", '{{index .Config.Labels "yard.workspace"}}', containerName(id)]);
 		await this.exec0(["docker", "rm", "-f", containerName(id)]);
+		const workspaceId = ws.code === 0 ? ws.stdout.trim() : "";
+		if (workspaceId && workspaceId !== "<no value>") await this.releaseBoxNetwork(workspaceId);
+	}
+
+	/**
+	 * Removes the workspace's box network once no box of it is left (running or stopped: a stopped box starts on it
+	 * again), so its subnet is free. The next box made creates it again. Never fails the removal.
+	 */
+	private async releaseBoxNetwork(workspaceId: string): Promise<void> {
+		const left = await this.exec0(["docker", "ps", "-a", "-q", "--filter", "label=yard.box", "--filter", `label=yard.workspace=${workspaceId}`]);
+		if (left.code !== 0 || left.stdout.trim()) return;
+		const r = await this.exec0(["docker", "network", "rm", boxNetwork(workspaceId)]);
+		if (r.code === 0) log.info("box_network_removed", { workspaceId, network: boxNetwork(workspaceId) });
 	}
 
 	/** This runner's boxes: one labelled with another runner's instance id is left out. */
