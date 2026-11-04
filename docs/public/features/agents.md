@@ -5,7 +5,7 @@ description: Connect Claude Code, Codex, Cursor or Grok with your own account, s
 section: How-to
 group: Run a project
 order: 7
-updated: 2026-11-03
+updated: 2026-11-04
 covers:
   - apps/web/src/routes/(app)/account/agents/**
   - apps/web/src/lib/org-settings/ModelsSection.svelte
@@ -35,6 +35,11 @@ covers:
 Yard works with **Claude Code**, **Codex** and **Cursor**, and with **Grok**
 as Experimental, through the generic ACP bridge and an API key only. They do the writing in [chats](chat.md) and the building in
 [projects](projects-and-specs.md).
+
+On a Windows runner in [direct mode](../install/runner.md#windows-direct)
+agents run on the PC itself, in Git Bash: the programs they start open their
+windows on your screen, and they look at them with `yard-shot screen
+--window "<title>"`.
 
 ## Your own account
 

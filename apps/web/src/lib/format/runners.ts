@@ -41,7 +41,7 @@ export function parseAgentConcurrency(text: string): number | null | undefined {
 export function runnerSpec(runner: Runner): string {
 	const caps = runner.capabilities;
 	if (!caps) return "Waiting for its first connection";
-	const os = caps.os === "linux" ? "Linux" : caps.os === "darwin" ? "macOS" : caps.os;
+	const os = caps.os === "linux" ? "Linux" : caps.os === "darwin" ? "macOS" : caps.os === "win32" ? "Windows" : caps.os;
 	const parts = [os, `${caps.cpus} CPU`, `${Math.round(caps.memBytes / 2 ** 30)} GB`];
 	if (caps.gpu.length) parts.push(caps.gpu[0]!.replace(/^NVIDIA\s+(GeForce\s+)?/i, ""));
 	// The process driver is direct mode: workspaces run on the machine itself, with no container around them.
