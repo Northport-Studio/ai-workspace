@@ -8,7 +8,7 @@ import { journey, navSection, toast } from "./helpers.ts";
  * Several rows of a sidebar section selected at once, outside Work: two canvases picked with Ctrl-click and Shift-click,
  * the selection bar under their section, and Delete on both after its confirm; two docs archived together from Home,
  * where their doc page is opened for it; on a phone, two canvases picked in the drawer with a long press, a tap and "Select"
- * in a row's ⋯ menu.
+ * in a row's ⋯ menu; two projects picked, and a right-click on one of them offering the selection bar's actions.
  */
 let e2e: E2E;
 let alex: Page;
@@ -22,6 +22,21 @@ beforeAll(async () => {
 afterAll(() => e2e?.stop());
 
 const sheetsUrl = () => `/v1/workspaces/${e2e.seeded.workspace!.id}/sheets`;
+
+interface Ctr {
+	id: string;
+	slug: string;
+	status: string;
+	mergeQueue: { state: string } | null;
+}
+
+/** A Done project whose scripted agent wrote one file in atlas and committed it; nothing pushed yet. */
+async function doneProject(title: string, file: string): Promise<Ctr> {
+	const made = await e2e.api<Ctr>("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/containers`, {
+		json: { title, flow: "direct", instructions: `${title}\n@@write atlas/${file}\n- ${title}\n@@end\n@@run cd atlas && git add -A && git commit -q -m '${title}'`, blockIds: [], repos: [{ repoId: e2e.seeded.repos!.atlas!.id, mode: "worktree" }] },
+	});
+	return until(`${title} to be done`, () => e2e.api<Ctr>("alex", `/v1/containers/${made.id}`), (c) => c.status === "done", 60_000);
+}
 
 describe("selecting several rows of the sidebar", () => {
 	test(
@@ -43,6 +58,13 @@ describe("selecting several rows of the sidebar", () => {
 			expect(await row(one.id).getAttribute("data-selected")).toBe("");
 			expect(await row(two.id).getAttribute("data-selected")).toBe("");
 			await alex.screenshot({ path: "test-results/screenshots/sidebar-select-canvases.png" });
+			// A right-click on one of them offers the bar's actions too.
+			await row(one.id).locator("a").click({ button: "right" });
+			const menu = alex.locator("[data-selection-menu]");
+			await menu.locator("[data-bulk-action='delete']").waitFor(T);
+			expect(await menu.getAttribute("aria-label")).toMatch(/^Actions for \d+ canvases selected$/);
+			await alex.keyboard.press("Escape");
+			await menu.waitFor({ state: "detached", ...T });
 			await bar.locator("[data-bulk-action='delete']").click();
 			const dialog = alex.getByRole("dialog");
 			await dialog.locator("[data-bulk-confirm-list]").waitFor(T);
@@ -108,9 +130,11 @@ describe("selecting several rows of the sidebar", () => {
 			await section.page().locator("[data-selection-rows] [data-selection-bar='2']").waitFor(T);
 			expect(phone.url()).toBe(url);
 			await phone.screenshot({ path: "test-results/screenshots/sidebar-select-touch.png" });
-			// The ⋯ menu says what a press would do: Deselect a picked row, Select it again.
+			// The ⋯ menu of a row of two picked is the selection's menu: its bulk actions, and Deselect for this row.
 			await row(one.id).locator(`[data-doc-menu='${one.id}']`).tap();
-			await phone.locator("[data-nav-item-menu]").getByRole("menuitem", { name: "Deselect", exact: true }).tap();
+			const bulkMenu = phone.locator("[data-selection-menu='2']");
+			await bulkMenu.locator("[data-bulk-action='delete']").waitFor(T);
+			await bulkMenu.getByRole("menuitem", { name: "Deselect", exact: true }).tap();
 			await section.page().locator("[data-selection-rows] [data-selection-bar='1']").waitFor(T);
 			await row(one.id).locator(`[data-doc-menu='${one.id}']`).tap();
 			await phone.locator("[data-nav-item-menu]").getByRole("menuitem", { name: "Select", exact: true }).tap();
@@ -122,6 +146,51 @@ describe("selecting several rows of the sidebar", () => {
 			expect(await section.page().locator("[data-selection-rows] [data-selection-bar]").count()).toBe(0);
 			await phone.context().close();
 		}),
+	);
+
+	test(
+		"right-clicking one of two selected projects offers the bulk actions; Queue 2 for merge queues both",
+		journey("sidebar-select-projects-menu", () => [alex], async () => {
+			const workspaceId = e2e.seeded.workspace!.id;
+			// Paused, the queue holds the projects at "queued": the fake GitHub would otherwise merge them before they can be read.
+			await e2e.api("alex", `/v1/workspaces/${workspaceId}/merge-queue/pause`, { method: "POST" });
+			const [first, second, third] = await Promise.all([doneProject("Menu first", "menu-first.md"), doneProject("Menu second", "menu-second.md"), doneProject("Menu third", "menu-third.md")]);
+			const section = await navSection(alex, "projects");
+			const row = (id: string) => section.locator(`[data-nav-doc='${id}'][data-nav-kind='project']`).first();
+			await row(third.id).waitFor(T);
+			await row(first.id).locator("a").first().click({ modifiers: ["ControlOrMeta"] });
+			await row(second.id).locator("a").first().click({ modifiers: ["ControlOrMeta"] });
+			const bar = alex.locator("[data-selection-projects] [data-selection-bar='2']");
+			await bar.waitFor(T);
+
+			// A row outside the selection keeps its own menu, and the selection stays.
+			await row(third.id).locator("a").first().click({ button: "right" });
+			await alex.locator("[data-nav-item-menu]").waitFor(T);
+			expect(await alex.locator("[data-selection-menu]").count()).toBe(0);
+			await alex.keyboard.press("Escape");
+			await alex.locator("[data-nav-item-menu]").waitFor({ state: "detached", ...T });
+			await bar.waitFor(T);
+
+			// A row of the selection: the bar's actions, under how many are selected.
+			await row(second.id).locator("a").first().click({ button: "right" });
+			const menu = alex.locator("[data-selection-menu='2']");
+			await menu.waitFor(T);
+			expect(await menu.getAttribute("aria-label")).toBe("Actions for 2 selected projects");
+			expect(await menu.locator("[data-selection-menu-count]").innerText()).toBe("2 projects selected");
+			expect(await menu.locator("[data-bulk-action='queue']").innerText()).toBe("Queue 2 for merge");
+			expect(await menu.locator("[data-selection-menu-clear]").count()).toBe(1);
+			await alex.screenshot({ path: "test-results/screenshots/sidebar-select-projects-menu.png" });
+			await menu.getByRole("menuitem", { name: "Queue 2 for merge" }).click();
+			const dialog = alex.locator("[role='dialog']").filter({ has: alex.locator("[data-queue-dialog]") });
+			await dialog.waitFor(T);
+			expect(await dialog.locator("[data-queue-list]").innerText()).toMatch(/1\s*Menu first\s*2\s*Menu second/);
+			await dialog.getByRole("button", { name: "Queue for merge" }).click();
+			await bar.waitFor({ state: "detached", ...T });
+			await until("both projects to be in the merge queue", () => Promise.all([first, second].map((c) => e2e.api<Ctr>("alex", `/v1/containers/${c.id}`))), (list) => list.every((c) => c.mergeQueue?.state === "queued"));
+			expect((await e2e.api<Ctr>("alex", `/v1/containers/${third.id}`)).mergeQueue).toBeNull();
+			await e2e.api("alex", `/v1/workspaces/${workspaceId}/merge-queue/resume`, { method: "POST" });
+		}),
+		180_000,
 	);
 
 	test("the sidebar selection journey logged no errors", () => {

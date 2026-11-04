@@ -23,5 +23,6 @@ export const covers = [
 		"Toaster",
 	"Tooltip",
 	"ExportMenu",
+	"BulkMenu",
 	"WindowHeader",
 ];

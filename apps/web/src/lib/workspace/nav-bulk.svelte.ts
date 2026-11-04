@@ -99,7 +99,8 @@ const NOUN: Record<BulkSection, [string, string]> = {
 	canvases: ["canvas", "canvases"],
 	research: ["research project", "research projects"],
 };
-const counting = (section: BulkSection, count: number) => `${count} ${NOUN[section][count === 1 ? 0 : 1]}`;
+/** "3 canvases": how many rows of a section, in words. */
+export const counting = (section: BulkSection, count: number) => `${count} ${NOUN[section][count === 1 ? 0 : 1]}`;
 
 /** Takes one document's part of a delete back (false when it no longer can), and how many rows it holds. */
 interface Undo {

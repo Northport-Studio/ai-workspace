@@ -24,4 +24,5 @@ export { default as Toaster, type ToastItem } from "./controls/Toaster.svelte";
 export { default as Tooltip } from "./controls/Tooltip.svelte";
 export { default as WindowHeader } from "./controls/WindowHeader.svelte";
 export { default as SelectionBar, type SelectionAction } from "./controls/SelectionBar.svelte";
+export { default as BulkMenu } from "./controls/BulkMenu.svelte";
 export { contextMenuAt, type MenuPoint } from "./controls/context-menu.ts";

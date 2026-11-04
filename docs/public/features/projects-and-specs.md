@@ -63,6 +63,12 @@ that is not all of them:
 Each runs on the projects one after the other; the message after it says how
 many went through and why one did not.
 
+Right-click one of the selected projects, or press its **⋯**, and the same
+actions open there, under how many are selected, with **Deselect** (that
+project only) and **Clear selection** last. A project outside the selection
+keeps its own menu. The other sections of the sidebar (docs, canvases,
+prototypes, goals, pinned) do the same with their own actions.
+
 On a phone, the sidebar is a drawer, behind **☰**.
 
 ## Create a spec

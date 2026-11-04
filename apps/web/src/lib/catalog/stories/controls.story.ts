@@ -6,6 +6,7 @@ import ExportMenuStory from "./ExportMenuStory.svelte";
 import KbdStory from "./KbdStory.svelte";
 import MenuStory from "./MenuStory.svelte";
 import PopoverStory from "./PopoverStory.svelte";
+import BulkMenuStory from "./BulkMenuStory.svelte";
 import WindowHeaderStory from "./WindowHeaderStory.svelte";
 
 const section = "controls";
@@ -64,6 +65,16 @@ export default [
 		argTypes: { open: { control: "action", target: "open", label: "Open" }, width: { control: "range", min: 160, max: 360, step: 20 }, checked: { control: "boolean", label: "First item checked" } },
 		args: { open: false, width: 220, checked: false },
 		presets: { Plain: {}, Checked: { checked: true } },
+	}),
+	defineStory({
+		component: "BulkMenu",
+		title: "BulkMenu",
+		section,
+		note: "the right-click menu of a row in a selection of several: the selection bar's actions where the pointer is",
+		render: BulkMenuStory,
+		argTypes: { open: { control: "action", target: "open", label: "Open" }, count: { control: "range", min: 2, max: 9, step: 1 }, running: { control: "boolean", label: "An action runs" } },
+		args: { open: false, count: 3, running: false },
+		presets: { Plain: {}, Running: { running: true } },
 	}),
 	defineStory({
 		component: "ExportMenu",

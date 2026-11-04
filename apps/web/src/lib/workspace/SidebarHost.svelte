@@ -4,7 +4,7 @@
 	 * `sidebar-host.svelte.ts`; this draws the switcher, More, the account and its bell, and the
 	 * bars and dialogs of what is selected.
 	 */
-	import { AccountPanel, ConfirmDialog, ContextTray, ContextSwitcher, Icon, IconButton, Menu, MenuDivider, MenuItem, NavItemMenu, SelectionBar, Sidebar, SidebarCustomizeDialog, type NavItemMenuArgs } from "@yard/shared/ui";
+	import { AccountPanel, ConfirmDialog, ContextTray, ContextSwitcher, Icon, IconButton, Menu, MenuDivider, MenuItem, NavItemMenu, SelectionBar, BulkMenu, Sidebar, SidebarCustomizeDialog, type NavItemMenuArgs } from "@yard/shared/ui";
 	import NotificationsMenu from "./NotificationsMenu.svelte";
 	import ProjectBulkDialogs from "./ProjectBulkDialogs.svelte";
 	import { bulkActions } from "./project-bulk.svelte.ts";
@@ -228,8 +228,14 @@
 	</Menu>
 {/if}
 
-{#snippet itemMenu({ item, anchor, point, onclose: closeMenu, rename, select }: NavItemMenuArgs)}
-	{@const model = sidebar.items.menu(item, rename)}
-	{@const goal = item.kind === "goal" && canEdit ? { onarchive: () => sidebar.rowsBulk.ask("close", "goals", [item]), ondelete: () => sidebar.rowsBulk.ask("delete", "goals", [item]) } : {}}
-	<NavItemMenu {anchor} {point} href={item.onselect ? undefined : item.href} title={item.title} icon={item.icon} onclose={closeMenu} {...model} {...goal} selected={!!item.selected} onselect={select} />
+{#snippet itemMenu({ item, anchor, point, onclose: closeMenu, rename, select, section }: NavItemMenuArgs)}
+	{@const bulk = sidebar.selectionMenu(item, section)}
+	{#if bulk}
+		<!-- A row of a selection of several: what the selection bar does, where the pointer is. -->
+		<BulkMenu {anchor} {point} count={bulk.count} text={bulk.text} label={bulk.label} actions={bulk.actions} running={bulk.running} onaction={(id) => bulk.onaction(id)} ondeselect={select} onclear={bulk.onclear} onclose={closeMenu} />
+	{:else}
+		{@const model = sidebar.items.menu(item, rename)}
+		{@const goal = item.kind === "goal" && canEdit ? { onarchive: () => sidebar.rowsBulk.ask("close", "goals", [item]), ondelete: () => sidebar.rowsBulk.ask("delete", "goals", [item]) } : {}}
+		<NavItemMenu {anchor} {point} href={item.onselect ? undefined : item.href} title={item.title} icon={item.icon} onclose={closeMenu} {...model} {...goal} selected={!!item.selected} onselect={select} />
+	{/if}
 {/snippet}

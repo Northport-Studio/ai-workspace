@@ -154,6 +154,8 @@
 		rename?: () => void;
 		/** Selects the row or takes it out of the selection, as a long press does; absent when it cannot be selected. */
 		select?: () => void;
+		/** The section the row is listed in (a row can be listed in more than one): its selection is that section's. */
+		section?: NavKindSection["id"] | null;
 	}
 
 	/**
@@ -1001,5 +1003,5 @@
 
 {#if itemOpen && itemMenu}
 	{@const { item, anchor, point, section } = itemOpen ?? itemLast.open!}
-	{@render itemMenu({ item, anchor, point, onclose: () => (itemOpen = null), rename: onitemrename ? () => (renamingDoc = item.id) : undefined, select: canSelect(item, section) ? () => onitemselect?.(item, "pick", section) : undefined })}
+	{@render itemMenu({ item, anchor, point, onclose: () => (itemOpen = null), rename: onitemrename ? () => (renamingDoc = item.id) : undefined, select: canSelect(item, section) ? () => onitemselect?.(item, "pick", section) : undefined, section })}
 {/if}
