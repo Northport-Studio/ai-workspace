@@ -256,7 +256,7 @@ export class ActionRuns {
 		if (!row || !version?.manifest) throw new Error("The action or its version is gone.");
 		const manifest = version.manifest;
 		let run = start;
-		const runnerId = run.runnerId ?? (await this.actions.runnerOf(run.workspaceId));
+		const runnerId = run.runnerId ?? (await this.actions.runnerOf(run.workspaceId, row.runnerId));
 		if (run.stepIndex === null) {
 			// The run's folder: this version's files, and the file inputs copied in from where the caller has them.
 			const files = (run.inputs.__files as Record<string, string[]> | undefined) ?? {};
@@ -453,7 +453,7 @@ export class ActionRuns {
 	 * "Describe an action": the description goes to the action's own chat, where the agent writes the scripts, tries
 	 * them on the attached files and proposes the first version on the draft branch. A person saves it.
 	 */
-	async buildFromDescription(row: ActionRow, userId: string, describe: string): Promise<void> {
+	async buildFromDescription(row: ActionRow, userId: string, describe: string, agentId?: string): Promise<void> {
 		const chatRow = await this.actionChat(row, userId);
 		const [me] = await this.deps.db.select().from(user).where(eq(user.id, userId));
 		if (!chatRow || !me) return;
@@ -466,7 +466,7 @@ export class ActionRuns {
 			`2. Propose it: \`yard action propose ${row.slug} ~/work/${row.slug} --summary "First version"\`, and try it on the files given above: \`yard action run ${row.slug} --version <acv_…> --param … --file …\`. Fix and propose again until it works.`,
 			"3. Say what it does and what the test run made, and ask whether it should run on its own (a schedule, files added to a folder, a tag) or only by hand. A person saves it on the action's page.",
 		].join("\n");
-		await this.deps.chats.send(chatRow, me, { text });
+		await this.deps.chats.send(chatRow, me, { text, ...(agentId ? { agentId } : {}) });
 	}
 
 	/** The run stops here until a person approves (or, for a wait without a script, says it is done). */

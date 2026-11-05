@@ -9,12 +9,14 @@ import { bootStack, type Person, type TestStack, until } from "./testing/stack.t
 let stack: TestStack;
 let alex: Person;
 let wsId: string;
+let runnerId: string;
 
 beforeAll(async () => {
 	stack = await bootStack({ YARD_ENABLE_FAKE_AGENT: "1" });
 	alex = await stack.signUp("alex@northport.dev", "Alex K");
 	const orgId = (await alex.json<{ id: string }>("/v1/orgs", { json: { name: "Northport" } })).id;
 	const runner = await stack.startRunner(alex, orgId);
+	runnerId = runner.runnerId;
 	wsId = (await alex.json<{ id: string }>(`/v1/orgs/${orgId}/workspaces`, { json: { name: "Studio", runnerId: runner.runnerId } })).id;
 	await until(async () => (await alex.json<{ status: string }>(`/v1/workspaces/${wsId}`)).status === "ready", 10_000, "workspace");
 }, 90_000);
@@ -57,7 +59,8 @@ describe("actions and agents", () => {
 			"@@yard action propose greet-testers work/greet --summary First-version",
 			"@@say Wrote it and proposed it.",
 		].join("\n");
-		const made = await alex.json<{ id: string; draft: boolean; chatId: string | null }>(`/v1/workspaces/${wsId}/actions`, { json: { title: "Greet testers", describe } });
+		// The runner chosen in the describe box (the agent is the workspace's rules' here: the scripted one).
+		const made = await alex.json<{ id: string; draft: boolean; chatId: string | null }>(`/v1/workspaces/${wsId}/actions`, { json: { title: "Greet testers", describe, runnerId } });
 		expect(made.draft).toBe(true);
 		expect(made.chatId).toStartWith("cht_");
 		let card: Message | undefined;

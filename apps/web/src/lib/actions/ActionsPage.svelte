@@ -4,7 +4,7 @@
 	 * (a composer), the git strip and the list of actions with its filters and legend; the runs of every action; the
 	 * toolbox and files/ folders; the secrets. It lays itself out by its own width so it can stand left of a chat.
 	 */
-	import { Button, Composer, ConfirmDialog, Icon, Menu, MenuDivider, MenuItem, Tabs, TextField, ActionBadge, ActionGitStrip, ActionRow, ActionRunRow, EmptyState, Banner, Kbd, resourceDrag } from "@yard/shared/ui";
+	import { Select, Button, Composer, ConfirmDialog, Icon, Menu, MenuDivider, MenuItem, Tabs, TextField, ActionBadge, ActionGitStrip, ActionRow, ActionRunRow, EmptyState, Banner, Kbd, resourceDrag } from "@yard/shared/ui";
 	import type { ActionsPageState, ActionsTab, RunFilter } from "./actions-page.svelte.ts";
 	import { rowOf } from "./rows.ts";
 	import { runLine, runResult, runStatus, shortAgo } from "./format.ts";
@@ -123,6 +123,10 @@
 							onfield={(field) => (describeField = field)}
 							disabled={page.sending}
 						/>
+						<div class="flex min-w-0 flex-wrap items-center gap-2" data-actions-describe-pickers>
+							<Select size="sm" hideLabel label="Agent" value={page.agentId} options={page.agentOptions} onchange={(v) => (page.agentId = v)} />
+							<Select size="sm" hideLabel label="Runner" value={page.runnerId} options={page.runnerOptions} onchange={(v) => (page.runnerId = v)} />
+						</div>
 						<p class="m-0 text-small text-fg-muted">Attach files, repositories, folders, docs, chats, blocks or other actions: anything you can attach elsewhere. The agent tries it on these files and saves a draft for you to check.</p>
 					</div>
 				{/if}

@@ -72171,6 +72171,8 @@ export interface components {
             /** @default [] */
             files: components["schemas"]["ActionFileWrite"][];
             describe?: string;
+            agentId?: string;
+            runnerId?: string;
         };
         ActionFileWrite: {
             path: string;

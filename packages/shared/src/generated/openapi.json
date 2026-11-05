@@ -26266,6 +26266,14 @@
 					"describe": {
 						"type": "string",
 						"maxLength": 20000
+					},
+					"agentId": {
+						"type": "string",
+						"maxLength": 64
+					},
+					"runnerId": {
+						"type": "string",
+						"maxLength": 64
 					}
 				},
 				"required": [

@@ -248,6 +248,10 @@ export const CreateActionBody = z
 		files: z.array(ActionFileWrite).max(50).default([]),
 		/** What a person described: kept as the draft's description for the agent to work from. */
 		describe: z.string().max(20_000).optional(),
+		/** The workspace's agent that builds it from `describe` (`/v1/workspaces/{ws}/agents`); the workspace's rules otherwise. */
+		agentId: z.string().max(64).optional(),
+		/** The runner its runs start on while it is online; the workspace's (or Settings › Actions') otherwise. */
+		runnerId: z.string().max(64).optional(),
 	})
 	.meta({ id: "CreateActionBody" });
 export type CreateActionBody = z.infer<typeof CreateActionBody>;

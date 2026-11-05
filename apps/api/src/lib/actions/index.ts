@@ -121,10 +121,10 @@ export class Actions {
 	// Runner -----------------------------------------------------------------
 
 	/** The runner actions run on: the settings' one, else the workspace's. 409 when it is offline or too old. */
-	async runnerOf(workspaceId: string): Promise<string> {
+	async runnerOf(workspaceId: string, preferred?: string | null): Promise<string> {
 		const settings = await this.settings(workspaceId);
 		const [row] = await this.deps.db.select({ runnerId: workspace.runnerId }).from(workspace).where(eq(workspace.id, workspaceId));
-		const runnerId = settings.runnerId && this.deps.links.isOnline(settings.runnerId) ? settings.runnerId : row?.runnerId;
+		const runnerId = preferred && this.deps.links.isOnline(preferred) ? preferred : settings.runnerId && this.deps.links.isOnline(settings.runnerId) ? settings.runnerId : row?.runnerId;
 		if (!runnerId) throw new RequestError(409, "runner_offline", "This workspace has no runner, so actions cannot run.");
 		if (!this.deps.links.isOnline(runnerId)) throw new RequestError(409, "runner_offline", "This workspace's runner is offline, so actions cannot run.");
 		const [r] = await this.deps.db.select({ version: runner.version }).from(runner).where(eq(runner.id, runnerId));
@@ -354,9 +354,13 @@ export class Actions {
 		if (!from && !files.some((f) => f.path === "action.yaml")) files.push({ path: "action.yaml", content: starterManifest(body.title, body.kind, body.describe) });
 		if (!from && !files.some((f) => f.path !== "action.yaml")) files.push({ path: "run.sh", content: "#!/usr/bin/env bash\nset -euo pipefail\n# Write the steps of this action here. Inputs: $YARD_INPUTS (JSON), INPUT_<NAME> variables.\necho \"Nothing to do yet\"\n" });
 		const runnerId = await this.runnerOf(ws.id);
+		if (body.runnerId) {
+			const [r] = await this.deps.db.select({ orgId: runner.orgId }).from(runner).where(eq(runner.id, body.runnerId));
+			if (!r || r.orgId !== ws.orgId) throw new RequestError(404, "runner_not_found", "There is no such runner in this organization.");
+		}
 		const [row] = await this.deps.db
 			.insert(action)
-			.values({ orgId: ws.orgId, workspaceId: ws.id, slug, kind: body.kind, title: body.title, toolName: await this.freeToolName(ws.id, defaultToolName(slug)), liveAt: null, draftBy: by.agent ?? null, draftBranch: `draft/${slug}`, containerId: by.containerId ?? null, chatId: by.chatId ?? null, createdBy: by.userId })
+			.values({ runnerId: body.runnerId ?? null, orgId: ws.orgId, workspaceId: ws.id, slug, kind: body.kind, title: body.title, toolName: await this.freeToolName(ws.id, defaultToolName(slug)), liveAt: null, draftBy: by.agent ?? null, draftBranch: `draft/${slug}`, containerId: by.containerId ?? null, chatId: by.chatId ?? null, createdBy: by.userId })
 			.returning();
 		try {
 			await this.propose(row!, { branch: `draft/${slug}`, ...(from ? { from } : { writes: files }), summary: "First version", by }, runnerId);

@@ -30,6 +30,7 @@
 		toast,
 		goto: (href) => goto(href),
 		copy: copyText,
+		orgId: () => session.workspace?.orgId,
 		askAgent: (action, text) => void goto(`${actionHref(base, action)}?ask=${encodeURIComponent(text)}`),
 	});
 	// svelte-ignore state_referenced_locally

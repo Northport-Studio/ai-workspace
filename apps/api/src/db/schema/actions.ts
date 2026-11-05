@@ -36,6 +36,8 @@ export const action = pgTable(
 		toolProjects: jsonb("tool_projects").$type<string[]>().notNull().default([]),
 		/** Chats that were given this action by a drop: their agent may call it whatever `toolAccess` says. */
 		toolChats: jsonb("tool_chats").$type<string[]>().notNull().default([]),
+		/** The runner its runs start on while that one is online (chosen when it was described). */
+		runnerId: text("runner_id").references(() => runner.id, { onDelete: "set null" }),
 		pausedAt: ts("paused_at"),
 		archivedAt: ts("archived_at"),
 		/** Null: a draft nobody applied yet. */

@@ -28,6 +28,8 @@ export interface ActionsPageOptions {
 	copy: (text: string) => Promise<boolean>;
 	/** Puts words in the page's chat for the person to finish ("Ask an agent to change it"). */
 	askAgent: (action: ActionSummary, text: string) => void;
+	/** The workspace's organization, for the runners the describe box offers. */
+	orgId?: () => string | null | undefined;
 }
 
 /** A file attached to the description: uploaded to `uploads/`, named by its path in the text. */
@@ -55,6 +57,29 @@ export class ActionsPageState {
 	refs = $state.raw<WorkRef[]>([]);
 	attached = $state.raw<Attached[]>([]);
 	sending = $state(false);
+	/** Who builds what is described ("" = the workspace's rules) and where its runs start ("" = the workspace's runner). */
+	agentId = $state("");
+	runnerId = $state("");
+	agentOptions = $state.raw<{ value: string; label: string }[]>([{ value: "", label: "Agent: the workspace's rules" }]);
+	runnerOptions = $state.raw<{ value: string; label: string }[]>([{ value: "", label: "Runner: the workspace's" }]);
+
+	/** The agents and runners the describe box offers; best effort (the defaults stay when they cannot be read). */
+	async loadPickers(): Promise<void> {
+		try {
+			const { agents } = await unwrap(api.GET("/v1/workspaces/{ws}/agents", { params: { path: { ws: this.options.workspaceId } } }));
+			this.agentOptions = [{ value: "", label: "Agent: the workspace's rules" }, ...agents.filter((a) => a.enabled).map((a) => ({ value: a.id, label: `Agent: ${a.name}` }))];
+		} catch {
+			// the rules pick one
+		}
+		const org = this.options.orgId?.();
+		if (!org) return;
+		try {
+			const { runners } = await unwrap(api.GET("/v1/orgs/{org}/runners", { params: { path: { org } } }));
+			this.runnerOptions = [{ value: "", label: "Runner: the workspace's" }, ...runners.map((r) => ({ value: r.id, label: `Runner: ${r.name}` }))];
+		} catch {
+			// the workspace's runner
+		}
+	}
 
 	// ── A row's menu ──
 	menu = $state<{ id: string; anchor: HTMLElement; point?: { x: number; y: number } } | null>(null);
@@ -70,6 +95,7 @@ export class ActionsPageState {
 			if (event.type === "action.run" || event.type === "action.changed") this.#soonRuns();
 		});
 		void this.loadCounts();
+		if (this.options.canEdit()) void this.loadPickers();
 		return () => {
 			stop();
 			off();
@@ -189,7 +215,7 @@ export class ActionsPageState {
 		if (this.uploading) return this.options.toast("Wait until the files are uploaded.");
 		this.sending = true;
 		try {
-			const made = await unwrap(api.POST("/v1/workspaces/{ws}/actions", { params: { path: { ws: this.options.workspaceId } }, body: { title: titleOf(text), kind: "action", files: [], describe: this.describeText() } }));
+			const made = await unwrap(api.POST("/v1/workspaces/{ws}/actions", { params: { path: { ws: this.options.workspaceId } }, body: { title: titleOf(text), kind: "action", files: [], describe: this.describeText(), ...(this.agentId ? { agentId: this.agentId } : {}), ...(this.runnerId ? { runnerId: this.runnerId } : {}) } }));
 			this.draft = "";
 			this.refs = [];
 			this.attached = [];
