@@ -29,7 +29,7 @@
 	import AgentConnectDialogs from "#lib/chat/AgentConnectDialogs.svelte";
 	import { ChatActionsState } from "#lib/chat/chat-actions.svelte.ts";
 	import ChatFeed from "#lib/chat/ChatFeed.svelte";
-	import { runnerApproveUrl, runnerSettingsUrl, type VaultFix } from "#lib/runners/settings-param.ts";
+	import { type FixPlace, updateHrefFor, type VaultFix, vaultFixFor } from "#lib/runners/settings-param.ts";
 	import { copyText } from "#lib/format/nav.ts";
 	import { offersTerminal, showChatTerminal } from "#lib/chat/chat-terminal.ts";
 	import { projectPreviews } from "#lib/container/previews.svelte.ts";
@@ -285,22 +285,15 @@
 	);
 	// A runner without vault access cannot open the agent's sign-in: org admins approve it on the Runners page.
 	// Official runners are granted on the spot (they are Yard's): no one approves them, so no link is offered.
-	const vaultFix = (runnerId?: string | null): VaultFix | null => {
-		const id = runnerId ?? workspace.runner?.id;
-		if (!id || !session.orgSlug || (id === workspace.runner?.id && official)) return null;
-		return { admin: org.isAdmin, href: runnerApproveUrl(session.orgSlug, id), link: runnerApproveUrl(session.orgSlug, id, page.url.origin) };
-	};
+	const fixPlace = (): FixPlace => ({ org: session.orgSlug ?? null, runner: workspace.runner ? { id: workspace.runner.id, kind: workspace.runner.kind } : null, admin: org.isAdmin, origin: page.url.origin });
+	const vaultFix = (runnerId?: string | null): VaultFix | null => vaultFixFor(fixPlace(), runnerId);
 	const vaultHref = $derived(org.isAdmin ? (vaultFix()?.href ?? null) : null);
 	async function copyApproveLink(link: string) {
 		if (await copyText(link)) session.toast("Link copied. Send it to an org admin: it opens the runner's vault approval.");
 		else session.toast("Could not copy the link", "error");
 	}
 	// A runner too old to open sealed secrets is updated from its settings (admins of an org runner, the owner of a personal one).
-	const updateHref = (runnerId?: string | null): string | null => {
-		const id = runnerId ?? workspace.runner?.id;
-		if (!id || (id === workspace.runner?.id && official) || (hostKind === "org" && !org.isAdmin)) return null;
-		return runnerSettingsUrl(`/${session.orgSlug}/runners`, id);
-	};
+	const updateHref = (runnerId?: string | null): string | null => updateHrefFor(fixPlace(), runnerId);
 	// A command killed for memory, or a box said to be small: the limits are on Settings → Resources, which owners
 	// change; in a project's chat, at that project's own limits.
 	const memoryHref = $derived.by(() => {

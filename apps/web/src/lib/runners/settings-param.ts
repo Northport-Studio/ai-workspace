@@ -56,3 +56,31 @@ export interface VaultFix {
 	/** The same, absolute, to send to an admin. */
 	link: string;
 }
+
+/** Where a chat's turn ran, as the chat knows it: its org, the workspace's runner now, and who reads it. */
+export interface FixPlace {
+	org: string | null;
+	runner: { id: string; kind: string } | null;
+	admin: boolean;
+	origin: string;
+}
+
+const isOfficial = (kind: string | undefined) => kind === "official" || kind === "official-pro";
+
+/**
+ * The fix a turn refused with `vault_missing` offers, for the runner it names (else the workspace's): null on an
+ * official runner, which no one approves (it is granted on the spot).
+ */
+export function vaultFixFor(place: FixPlace, runnerId?: string | null): VaultFix | null {
+	const id = runnerId ?? place.runner?.id;
+	if (!id || !place.org || (id === place.runner?.id && isOfficial(place.runner.kind))) return null;
+	return { admin: place.admin, href: runnerApproveUrl(place.org, id), link: runnerApproveUrl(place.org, id, place.origin) };
+}
+
+/** A turn refused with `runner_outdated`: the runner's settings, for someone who may update it (not on official runners). */
+export function updateHrefFor(place: FixPlace, runnerId?: string | null): string | null {
+	const id = runnerId ?? place.runner?.id;
+	if (!id || !place.org || (id === place.runner?.id && isOfficial(place.runner.kind))) return null;
+	if (place.runner?.kind === "org" && !place.admin) return null;
+	return runnerSettingsUrl(`/${place.org}/runners`, id);
+}
