@@ -169,6 +169,7 @@
 		if (!showQueue || !queueStrip) return;
 		untrack(() => {
 			queueOpen = true;
+			rememberQueueFold(false);
 			queueStrip?.scrollIntoView({ block: "nearest" });
 		});
 	});

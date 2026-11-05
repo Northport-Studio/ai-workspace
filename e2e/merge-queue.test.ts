@@ -169,6 +169,19 @@ describe("the merge queue", () => {
 				expect(await link.getAttribute("data-place-list-link-count")).toBe("2");
 				expect(await link.innerText()).toContain("Merge queue paused");
 
+				// Folded, it stays folded after a reload; the sidebar's link opens it again, in view.
+				await strip.locator("[data-merge-queue-fold]").click(T);
+				expect(await strip.locator("[data-merge-queue-fold]").getAttribute("aria-expanded")).toBe("false");
+				await hannah.reload({ waitUntil: "domcontentloaded" });
+				await strip.waitFor(T);
+				expect(await strip.locator("[data-merge-queue-fold]").getAttribute("aria-expanded")).toBe("false");
+				expect(await strip.locator("[data-merge-queue-list]").count()).toBe(0);
+				await showProjects(hannah, "sidebar");
+				await link.click(T);
+				await until("the queue unfolded by the link", () => strip.locator("[data-merge-queue-fold]").getAttribute("aria-expanded"), (open) => open === "true");
+				expect(new URL(hannah.url()).searchParams.has("queue")).toBe(true);
+				expect(await strip.locator(`[data-merge-queue-item='${first.slug}']`).isVisible()).toBe(true);
+
 				// Taken out by someone else: both drop it without a reload.
 				await e2e.api("alex", `/v1/workspaces/${workspaceId}/merge-queue/${first.id}`, { method: "DELETE" });
 				await strip.locator(`[data-merge-queue-item='${first.slug}']`).waitFor({ state: "detached", timeout: 20_000 });
