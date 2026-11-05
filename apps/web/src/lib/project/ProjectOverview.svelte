@@ -1,7 +1,7 @@
 <script lang="ts">
 	/*
 	 * Overview: the done work in one place. The report and the pictures (the same cards Changes had), the plan with how
-	 * many criteria are met, what changed in git per worktree, and short Attached and Crew cards. Each card links to the
+	 * many criteria are met, what changed in git per worktree, and short Context and Crew cards. Each card links to the
 	 * tab that has the whole of it; a card with nothing to show is not drawn.
 	 */
 	import { AgentLogo, Card, EmptyState, Icon, Status } from "@yard/shared/ui";
@@ -130,8 +130,8 @@
 		{/if}
 
 		{#if attachedRows.length}
-			<Card page title={`Attached · ${attachedRows.length}`} data={{ "data-overview-card": "attached" }}>
-				{#snippet actions()}<a href={project.hrefFor("attached")} class={LINK} data-overview-open="attached">Open Attached</a>{/snippet}
+			<Card page title={`Context · ${attachedRows.length}`} data={{ "data-overview-card": "context" }}>
+				{#snippet actions()}<a href={project.hrefFor("context")} class={LINK} data-overview-open="context">Open Context</a>{/snippet}
 				<ul class="m-0 flex list-none flex-col gap-1 p-0">
 					{#each attachedRows.slice(0, 5) as row (row.key)}
 						<li class="flex min-w-0 items-center gap-2 text-small">

@@ -1,5 +1,5 @@
 <script lang="ts">
-	/* The project menu: what ends the project. Everything else is where it belongs: the report, the chat, Files, Plan, Attached, the title. */
+	/* The project menu: what ends the project. Everything else is where it belongs: the report, the chat, Files, Plan, Context, the title. */
 	import { Menu, MenuItem } from "@yard/shared/ui";
 	import type { ProjectPage } from "./project.svelte.ts";
 
