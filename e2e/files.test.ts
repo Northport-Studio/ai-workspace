@@ -567,8 +567,8 @@ describe("between a project and the workspace", () => {
 			await row("uploads/findings-q3.md").locator(`button[aria-label="Add findings-q3.md to canvas"]`).click();
 			await row("uploads/findings-q3.md").locator("[title='On the canvas']").waitFor(T);
 
-			// The project's Attached tab: both are rows there.
-			await page.goto(`${wsUrl}/c/${slug}?tab=attached`, { waitUntil: "domcontentloaded" });
+			// The project's Context tab: both are rows there.
+			await page.goto(`${wsUrl}/c/${slug}?tab=context`, { waitUntil: "domcontentloaded" });
 			const context = page.locator("[data-attachment-table]");
 			const made = context.locator("[data-context-block]").filter({ hasText: "findings-q3.md" }).first();
 			await made.waitFor(T);

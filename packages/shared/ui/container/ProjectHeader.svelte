@@ -45,7 +45,7 @@
 		{#if titleSlot}{@render titleSlot()}{:else}<h1 class="m-0 min-w-0 truncate text-body font-bold text-fg" {title} data-project-title>{#if onrename}<button type="button" class="block max-w-full cursor-text truncate rounded-control border-none bg-transparent p-0 text-left font-bold text-fg hover:underline hover:decoration-line-strong hover:underline-offset-2" aria-label="Rename {title}" title="Rename" onclick={onrename}>{title}</button>{:else}{title}{/if}</h1>{/if}
 		<span class="flex min-w-0 text-small" title={status.title} data-status-pill={status.kind}><Status variant="plain" label={status.label} tone={status.tone} /></span>
 	</div>
-	<button type="button" class="flex h-8 flex-none items-center gap-1 rounded-control border border-line bg-surface px-2 text-small font-medium text-fg hover:bg-surface-hover max-sm:h-11" aria-label="{attached} attached" title="What the project has attached" data-project-attached-count={attached} onclick={() => onattached?.()}><Icon name="paperclip" size={14} />{attached}</button>
+	<button type="button" class="flex h-8 flex-none items-center gap-1 rounded-control border border-line bg-surface px-2 text-small font-medium text-fg hover:bg-surface-hover max-sm:h-11" aria-label="{attached} in context" title="What the project has in its context" data-project-attached-count={attached} onclick={() => onattached?.()}><Icon name="paperclip" size={14} />{attached}</button>
 	{#if agents.length}
 		<span class="flex flex-none items-center gap-1" data-project-agents>
 			{#each agents as provider (provider)}<AgentLogo {provider} size={20} />{/each}

@@ -267,7 +267,7 @@ it holds:
   - **Git changes**: each worktree's repository, `branch → base`, lines
     added and removed, the files and commits, and its pull request.
     **Open Changes** opens the Changes tab.
-  - **Attached** and **Crew**: what the project was given and who works on
+  - **Context** and **Crew**: what the project was given and who works on
     it, each with a link to its tab.
 - **Plan** (`9/24 · 7 open`): the phases of the plan beside the acceptance
   criteria, under one filter (**Everything**, **Open**, **Needs you**,
@@ -279,7 +279,8 @@ it holds:
   what holds up the merge, with each tag's open count. **Clear filters**
   undoes them all. An open criterion can be skipped from its `⋯` menu, see
   [skip a criterion](#skip-a-criterion).
-- **Changes** (`31 files`), only git (the report and pictures are on
+- **Changes** (`+120 −34`, the lines added and removed in the worktrees, as
+  on Overview), only git (the report and pictures are on
   Overview): where the branches are on the way to merged, the
   pull requests of the worktrees, then **Git** (each worktree's commits,
   changed files and diff, with commit, push and the other git actions) or
@@ -287,10 +288,12 @@ it holds:
   until you turn it on).
 - **Files**: the project's files, or a worktree's (**Showing**), in the file
   workbench.
-- **Apps** (`2 running`): the project's apps (see [Apps](apps.md)), and under
+- **Apps** (a badge: **Live** when every app runs, **Partial** when some do,
+  **Offline** when none does or the runner is away, **Failed** when one is in
+  error; its tooltip says which): the project's apps (see [Apps](apps.md)), and under
   them **Listening in the box**, every port something in the box listens on
   (see [Ports](ports.md)).
-- **Attached** (`9`): what the agent works from, linked docs in a **Docs** group (see
+- **Context** (`9`, how many things it holds): what the agent works from, linked docs in a **Docs** group (see
   [the project's context](#the-project-s-context)), what the project was
   linked to when started (**Linked**), its **Repositories** (with **Add a
   repository** and **Make writable**), and **Made by this project**: the
@@ -308,10 +311,11 @@ the field above the next-step bar. The Plan tab shows the steps or the criteria
 above the diff, and the Files tab opens its tree from **Files**.
 
 Addresses from before still work: `?tab=git` opens Changes, `?tab=ports`
-Apps, `?tab=progress` Plan, `?tab=spec` the spec, and `?tab=context`,
-`?tab=docs`, `#context`, `#worktrees` and `#made` the Attached tab. There is
+Apps, `?tab=progress` Plan, `?tab=spec` the spec, and `?tab=attached`,
+`?tab=docs`, `#context`, `#worktrees` and `#made` the Context tab (it was
+called Attached). There is
 no Docs tab: the docs linked to a project, the one it was started from first,
-are the **Docs** group of Attached.
+are the **Docs** group of Context.
 
 ### What opens in place {#opens-in-place}
 

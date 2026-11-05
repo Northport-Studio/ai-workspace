@@ -1,4 +1,4 @@
-/** What a project was given, as the Attached tab's table draws it. Plain logic, so it can be tested without a page. */
+/** What a project was given, as the Context tab's table draws it. Plain logic, so it can be tested without a page. */
 import type { AttachmentsSince, ContainerAttachment } from "@yard/shared/contract";
 import { entityOfFlat, type EntityRef } from "@yard/shared/entity";
 import type { AttachmentTableRow, WorkRef } from "@yard/shared/ui";
