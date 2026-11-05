@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readdirSync, rmdirSync } from "node:fs";
-import { safeMkdir, safeWrite } from "../fs/safe.ts";
+import { safeMkdir, safeReadText, safeWrite } from "../fs/safe.ts";
 import { dirname, join, parse } from "node:path";
 import type { GitAuthor, GitCommit, GitFileChange, GitOperation, GitStatus } from "@yard/shared/protocol";
 import type { BoxSpec } from "../box/driver.ts";
@@ -182,6 +182,18 @@ export class GitOps {
 		if (head.code !== 0) {
 			await this.git.run(spec, dir, ["commit", "-q", "--allow-empty", "-m", "Workspace created"], { author: YARD_AUTHOR });
 		}
+	}
+
+	/**
+	 * A history repo made before `node_modules/` was excluded learns to leave it out, and what it already tracks there
+	 * leaves the index (`git add -A` would keep staging it whatever the exclude says). Only the index: the files stay.
+	 */
+	excludeDependencies(spec: BoxSpec, dir: string): Promise<void> {
+		return withLock(dir, async () => {
+			const current = safeReadText(dir, ".git/info/exclude");
+			if (current !== null && !current.split("\n").includes("node_modules/")) safeWrite(dir, ".git/info/exclude", `${current.replace(/\n*$/, "")}\nnode_modules/\n`);
+			await this.git.run(spec, dir, ["rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", ":(glob)**/node_modules/**"], { allowFail: true });
+		});
 	}
 
 	async head(spec: BoxSpec, dir: string): Promise<string | null> {

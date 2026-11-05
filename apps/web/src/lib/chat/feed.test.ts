@@ -62,6 +62,27 @@ describe("shapeStep", () => {
 		expect(activitySummary([{ kind: "read" }, { kind: "read" }, { kind: "edit" }, asked])).toBe("Read 2 files, edited 1, asked 2 questions");
 	});
 
+	test("an edit shows what it replaced: an edit tool's strings, a write's content, a yard edit's blocks", () => {
+		const edit = (input: string) => shapeStep({ kind: "edit" as const, label: "Edited", detail: "a.ts", input, done: true }).changes;
+		expect(edit(JSON.stringify({ file_path: "a.ts", old_string: "x = 1", new_string: "x = 2" }))).toEqual([{ file: "a.ts", old: "x = 1", new: "x = 2" }]);
+		expect(edit(JSON.stringify({ file_path: "a.ts", edits: [{ old_string: "a", new_string: "b" }, { old_string: "c", new_string: "" }] }))).toEqual([
+			{ file: "a.ts", old: "a", new: "b" },
+			{ file: "a.ts", old: "c", new: "" },
+		]);
+		expect(edit(JSON.stringify({ file_path: "new.ts", content: "export {};\n" }))).toEqual([{ file: "new.ts", old: "", new: "export {};\n" }]);
+		const request = "yard edit <<'EOF'\n<<<<edit a.ts\none\ntwo\n====edit\n1\n>>>>edit\n<<<<edit --all src/**/*.ts\nold\n====edit\n>>>>edit\nEOF";
+		const blocks = [
+			{ file: "a.ts", old: "one\ntwo", new: "1" },
+			{ file: "src/**/*.ts", old: "old", new: "" },
+		];
+		// Claude's Bash input (JSON), and Codex's command line as it ran.
+		expect(edit(JSON.stringify({ command: request, description: "Rename" }))).toEqual(blocks);
+		expect(edit(`bash -lc '${request}'`)).toEqual(blocks);
+		// Anything else keeps its raw input.
+		expect(edit(JSON.stringify({ file_path: "a.ts" }))).toBeUndefined();
+		expect(edit("not json")).toBeUndefined();
+	});
+
 	test("a sent message names who it went to and shows what it says", () => {
 		const step = { kind: "other", label: "SendMessage", input: JSON.stringify({ to: "agent-1", message: "Reuse the Modal." }), done: true };
 		expect(shapeStep(step, [{ id: "agent-1", description: "Org settings as a dialog" }])).toMatchObject({ label: "Sent a message to", detail: "Org settings as a dialog", message: "Reuse the Modal.", thread: "agent-1" });

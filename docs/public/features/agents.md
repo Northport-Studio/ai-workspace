@@ -307,6 +307,14 @@ It is also told to judge test and typecheck failures with `yard tests
 compare`, and to fix only the new ones: what already fails on the base branch
 is not its to chase ([test baselines](test-baselines.md)).
 
+Every agent is told how to change files: its own edit tool for one or two
+edits, [`yard edit`](../reference/cli.md#inside-a-yard-box) for more in one
+call, its write tool for a new file, and never a throwaway script.
+`yard edit` checks every edit before it writes anything, so an edit that no
+longer matches fails loudly instead of being skipped. Claude Code is also
+stopped when it runs Python that rewrites files, and told to use `yard edit`
+or its edit tool instead; Codex and Cursor get the rule only.
+
 When you ask a project's agent for a follow-up round, for example after its
 pull request was merged, it creates the follow-up project itself with
 [`yard project create`](../reference/cli.md#inside-a-yard-box) instead of

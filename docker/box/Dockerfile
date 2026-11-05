@@ -84,7 +84,7 @@ RUN npm install -g playwright-core
 # system default, which drops /opt/yard/bin. /usr/local/bin is on that
 # default, so the tools are linked there too.
 # `free` reports the box's own memory limit (its cgroup), not the machine's; it is found before /usr/bin/free.
-COPY yard-pty.py askpass.sh yard-git-auth.py yard-display.sh yard-oom.sh yard-procs.sh yard-shot.ts yard-canvas.ts yard.ts yard-acp.ts yard-check.js free /opt/yard/
+COPY yard-pty.py askpass.sh yard-git-auth.py yard-display.sh yard-oom.sh yard-procs.sh yard-shot.ts yard-canvas.ts yard.ts yard-acp.ts yard-edit.ts yard-edit-guard.ts yard-check.js free /opt/yard/
 # yard-acp resolves the ACP SDK from /opt/yard/node_modules: keep the version with apps/runner/package.json.
 ARG ACP_SDK_VERSION=2.2.0
 RUN npm install --prefix /opt/yard --no-save --no-package-lock @agentclientprotocol/sdk@${ACP_SDK_VERSION} \

@@ -34,7 +34,7 @@ export default [
 	}),
 	chat({
 		component: "ChatActivity",
-		note: "a turn's steps: running (open), finished (collapsed) and empty; a file step links, an image read shows it, a command opens to its commands",
+		note: "a turn's steps: running (open), finished (collapsed) and empty; a file step links, an image read shows it, a command opens to its commands, an edit (Edit or `yard edit`) opens to its removed and added lines",
 		argTypes: { running: { control: "boolean" }, open: { control: "boolean", label: "Open" }, variant: select(["steps", "empty"]) },
 		args: { running: true, open: true, variant: "steps" },
 		presets: { Running: {}, Finished: { running: false, open: false }, Empty: { variant: "empty" } },
