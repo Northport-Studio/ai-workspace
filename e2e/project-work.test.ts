@@ -69,7 +69,7 @@ describe("the project page", () => {
 
 			// The tabs are those of what exists.
 			const tabs = await work.locator("[data-project-tabs] a").allInnerTexts();
-			for (const name of ["Changes", "Files", "Apps", "Crew"]) expect(tabs.map((t) => t.trim())).toContain(name);
+			for (const name of ["Changes", "Files", "Apps", "Crew"]) expect(tabs.map((t) => t.trim().split(/[\s\d+−,]/)[0])).toContain(name);
 
 			// The next step floats at the bottom of the work: the top of the pane is the tabs, the content has room under it.
 			const bar = work.locator("[data-next-step]");
@@ -149,6 +149,48 @@ describe("the project page", () => {
 		180_000,
 	);
 
+	test(
+		"the tabs say what they hold: Changes its line changes as on Overview, Context its count, Apps one badge (Live, Partial, Offline, Failed)",
+		journey("project-tab-indicators", () => [alex], async () => {
+			await put("indicators.md", "one\ntwo\nthree\n");
+			await until("the worktree counts the lines", current, (c) => ((c.repos[0] as unknown as { additions: number }).additions ?? 0) > 0, 60_000);
+			// The apps list, answered in turn: one running and one building, then one in error, then all running.
+			const app = (name: string, state: string, error: string | null = null) => ({ repo: "atlas", repoId: "rep", name, source: "workspace", spec: { kind: "service" }, overrides: null, missing: [], noWorktree: false, envIssues: 0, instance: { id: `i-${name}`, state, urls: [], sourceSha: null, runnerId: "r", startedBy: null, error, updatedAt: new Date().toISOString() } });
+			let apps = [app("web", "running"), app("api", "building")];
+			await alex.route(`**/v1/containers/${project().id}/apps`, (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ apps, hidden: [], runsOn: null, blocked: null }) }));
+			try {
+				await open("?tab=overview");
+				const tab = (id: string) => alex.locator(`[data-project-tabs] [data-tab='${id}']`);
+				const stats = await until("Overview's totals", () => alex.locator("[data-overview-repo='atlas'] [data-overview-stats] .font-mono").first().innerText().catch(() => ""), (text) => /\+\d+/.test(text));
+				const [plus, minus] = [/\+(\d+)/.exec(stats)![1], /−(\d+)/.exec(stats)![1]];
+				await until("the Changes tab's line changes", () => tab("changes").locator("[data-tab-diff]").innerText().catch(() => ""), (text) => text.includes(`+${plus}`) && text.includes(`−${minus}`));
+				expect(await tab("changes").locator("[data-tab-diff] .text-ok-text").count()).toBe(1);
+				expect(await tab("changes").locator("[data-tab-diff] .text-danger-text").count()).toBe(1);
+				expect(await tab("changes").getByRole("tab").textContent()).toContain(`${plus} lines added, ${minus} removed`);
+				// Context: renamed from Attached, with its count.
+				expect((await tab("context").innerText()).replace(/\s+/g, " ").trim()).toMatch(/^Context \d+$/);
+				// Apps: one running and one building is Partial, with the breakdown in its tooltip.
+				const badge = tab("apps").locator("[data-tab-status] [data-status]");
+				await until("Partial", () => badge.innerText().catch(() => ""), (text) => text.trim() === "Partial");
+				expect(await badge.getAttribute("title")).toBe("1 of 2 running · api is building");
+				await shot(alex, "project-tab-indicators-1440");
+				// An app in error: Failed, whatever the other does. All running: Live.
+				apps = [app("web", "running"), app("api", "error", "exit code 1")];
+				await open("?tab=overview");
+				await until("Failed", () => badge.innerText().catch(() => ""), (text) => text.trim() === "Failed");
+				expect(await badge.getAttribute("title")).toBe("api failed: exit code 1");
+				apps = [app("web", "running"), app("api", "running")];
+				await open("?tab=overview");
+				await until("Live", () => badge.innerText().catch(() => ""), (text) => text.trim() === "Live");
+				// The old address of Context still opens it.
+				await open("?tab=attached");
+				await alex.locator("[data-project-panel='context']").waitFor(T);
+			} finally {
+				await alex.unroute(`**/v1/containers/${project().id}/apps`);
+			}
+		}),
+		150_000,
+	);
 	test(
 		"a follow-up worktree is based on the first branch, its title says [2/2]; then numbered cards, Deploys first, and a real drag reorders them",
 		journey("project-stack", () => [alex], async () => {

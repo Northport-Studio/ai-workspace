@@ -42,9 +42,8 @@ const view = () => alex.locator("[data-view='container']");
 const card = (id: "spec" | "progress" | "app" | "context" | "changes" | "git") => alex.locator(`[data-view='container'] [data-project-panel] [data-project-card='${id}']`);
 /** A tab of the started project's page. */
 async function projectTab(id: "plan" | "changes" | "files" | "apps" | "context") {
-	const tab = id === "context" ? "attached" : id;
-	await alex.goto(`${alex.url().split("?")[0]!.split("#")[0]}?tab=${tab}`, { waitUntil: "domcontentloaded" });
-	await view().locator(`[data-project-panel='${tab}']`).waitFor(T);
+	await alex.goto(`${alex.url().split("?")[0]!.split("#")[0]}?tab=${id}`, { waitUntil: "domcontentloaded" });
+	await view().locator(`[data-project-panel='${id}']`).waitFor(T);
 }
 /** The project's chat: a column of the page, never a window over it. */
 const chat = () => alex.locator("[data-chat-window][data-chat-pinned]");
@@ -73,7 +72,7 @@ describe("the spec page", () => {
 	let spec: Ctr;
 
 	test(
-		"a planned spec opens on Plan: the request, the editable spec, the chat at the right, Attached as a tab, Discard and Start work",
+		"a planned spec opens on Plan: the request, the editable spec, the chat at the right, Context as a tab, Discard and Start work",
 		journey("spec-page", () => [alex], async () => {
 			const { brief, thread } = e2e.seeded.blocks!;
 			spec = await e2e.api<Ctr>("alex", `/v1/workspaces/${ws()}/containers`, { json: { title: "Keyboard shortcuts for the asset grid", instructions: REQUEST, blockIds: [brief, thread], repos: [{ repoId: e2e.seeded.repos!.atlas!.id, mode: "worktree" }] } });
@@ -107,13 +106,13 @@ describe("the spec page", () => {
 			await until("spec.md has what was typed", () => specOf(spec.slug), (text) => /^# Keyboard shortcuts for the asset grid, typed here$/m.test(text), 15_000);
 			expect((await view().locator("[data-spec-saved]").innerText()).trim()).toMatch(/Saved\.$/);
 
-			// At the right: the project's chat, a column that cannot be put away. The work has Attached as a tab.
+			// At the right: the project's chat, a column that cannot be put away. The work has Context as a tab.
 			await chat().waitFor(T);
 			expect(await chat().getByRole("button", { name: "Minimise chat" }).count()).toBe(0);
 			expect(await chat().locator("[data-sidebar='right']").getAttribute("data-chat-id")).toBe(spec.chatId);
 			// The one composer names the place it writes in.
 			expect(await chat().locator("textarea").getAttribute("placeholder")).toMatch(/^Message the .+ project…$/);
-			// Attached: the two linked blocks with where they are from, what adds more, and the repository it will work in.
+			// Context: the two linked blocks with where they are from, what adds more, and the repository it will work in.
 			await specTab(alex, "context");
 			const context = alex.locator("[data-project-section='context']");
 			expect((await context.locator("[data-context-block]").evaluateAll((rows) => rows.map((row) => row.getAttribute("data-context-block")))).sort()).toEqual([brief, thread].sort());
@@ -176,7 +175,7 @@ describe("the project page", () => {
 	let project: Ctr;
 
 	test(
-		"Start work in the board's work composer opens the project page: its head, its tabs, the next step, Changes, Attached and Plan, and the agent chat with Stop and Steer while it works",
+		"Start work in the board's work composer opens the project page: its head, its tabs, the next step, Changes, Context and Plan, and the agent chat with Stop and Steer while it works",
 		journey("project-page", () => [alex], async () => {
 			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`, { waitUntil: "domcontentloaded" });
 			await alex.waitForSelector("[data-view='canvas'] [data-canvas][data-sync='synced'] [data-bid]", T);
@@ -203,8 +202,9 @@ describe("the project page", () => {
 			expect(await head().locator("[data-status-pill]").count()).toBe(1);
 			expect(await head().locator("[data-status-pill]").innerText()).toBe("Working");
 			// The tabs: what it has. A direct project has no Plan until it has a plan; it opens on Overview, then Changes. No Docs tab.
-			const tabNames = () => view().locator("[data-project-tabs] a").allInnerTexts().then((names) => names.map((name) => name.trim()));
-			await until("the tabs", tabNames, (names) => names[0] === "Overview" && names[1] === "Changes" && names.includes("Attached") && names.includes("Files") && names.includes("Apps") && names.includes("Crew") && !names.includes("Docs"));
+			// A tab's label, without what follows it (a count, line changes, a badge).
+			const tabNames = () => view().locator("[data-project-tabs] a").allInnerTexts().then((names) => names.map((name) => name.trim().split(/[\s\d+−,]/)[0]!));
+			await until("the tabs", tabNames, (names) => names[0] === "Overview" && names[1] === "Changes" && names.includes("Context") && names.includes("Files") && names.includes("Apps") && names.includes("Crew") && !names.includes("Docs"));
 			await view().locator("[data-project-overview] [data-overview-card='git'] [data-overview-repo='atlas']").waitFor(T);
 			await keepShot(alex, "project-overview");
 			await projectTab("changes");
@@ -218,7 +218,7 @@ describe("the project page", () => {
 			await view().locator("[data-worktree='atlas'] [data-file-path='export-notes.md']").waitFor({ timeout: 30_000 });
 			expect(await next.locator("[data-next-where]").innerText()).toBe(`${branch} into main`);
 
-			// Attached: the block it started from with where it is from, what adds more, and the worktree with its branch.
+			// Context: the block it started from with where it is from, what adds more, and the worktree with its branch.
 			await projectTab("context");
 			await card("context").locator(`[data-context-block='${brief}']`).waitFor(T);
 			expect(await card("context").locator(`[data-context-block='${brief}'] [data-project-row-sub]`).innerText()).toMatch(/^In /);
@@ -253,7 +253,7 @@ describe("the project page", () => {
 	);
 
 	test(
-		"Attached says how the project started: by whom, from how many blocks in which place, with the way back to that place",
+		"Context says how the project started: by whom, from how many blocks in which place, with the way back to that place",
 		journey("project-started", () => [alex], async () => {
 			// "Started by <who> from N blocks in <place>, <when>.": the project was started from two blocks selected in the
 			// workspace's docs.

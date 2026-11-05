@@ -551,7 +551,7 @@ A project with a spec or criteria has a Plan tab: the request, the spec in the e
 ## Project (`/c/{project}`)
 
 `ChatPanel` on the left under `ProjectHeader` (title, status, attachment count, agents); on the right
-work tabs for what exists (Changes, Attached, Plan, Screens, Docs, Canvas, Files, Apps, Crew) and
+work tabs for what exists (Changes, Context, Plan, Screens, Docs, Canvas, Files, Apps, Crew) and
 `NextStepBar` floating at the bottom of the work, the only primary button. Big chat with Show the work
 collapses the right side.
 
@@ -564,7 +564,7 @@ goal and monitor pages run in a frame of the app with no chrome.
 - **Changes**: `RepoCard`s with several repositories, `CommitPicker` (Uncommitted when any, All changes,
   each commit), files with Changed and All files, `ProofChecks`, `DiffFileCard`, and `CommitBox` on
   Uncommitted. The report and screenshots are at the top on done work.
-- **Attached**: `AttachmentTable` with Kept as and Since then.
+- **Context** (was Attached): `AttachmentTable` with Kept as and Since then.
 - **Crew**: `RuleCard`s.
 
 ## Goal (`/g/{goal}`)

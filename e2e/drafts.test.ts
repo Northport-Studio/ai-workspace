@@ -125,7 +125,7 @@ describe("Attached", () => {
 			const container = e2e.seeded.container!;
 			await put("uploads/limits.md", "about 200 MB\n");
 			await e2e.api("alex", `/v1/containers/${container.id}/attachments/from-origin`, { json: { origin: "uploads/limits.md", keptAs: "live", addedBecause: "It links this file" } });
-			await alex.goto(`${base()}/c/${container.slug}?tab=attached`, { waitUntil: "domcontentloaded" });
+			await alex.goto(`${base()}/c/${container.slug}?tab=context`, { waitUntil: "domcontentloaded" });
 			const row = alex.locator("[data-attachment-table] [data-attachment-row^='attachment:']", { hasText: "limits.md" });
 			await row.waitFor(T);
 			expect(await row.locator("[data-attachment-kept]").getAttribute("data-attachment-kept")).toBe("live");

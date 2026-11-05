@@ -4,7 +4,7 @@ slug: getting-started
 description: Sign up, set up an organization, invite your team and open your first workspace in Yard.
 section: Start
 order: 1
-updated: 2026-11-04
+updated: 2026-11-05
 covers:
   - apps/web/src/routes/(auth)/**
   - apps/web/src/routes/(app)/setup/**
@@ -127,7 +127,7 @@ Tabs reopen where you left them, with the selection and unsent text, per person 
 Drag a row, tab or chip onto a chat, tab, the context box or a sidebar project to attach it; a target
 says what a drop will do.
 
-A project has its work on the left and its chat on the right. The work is Changes, Attached, Plan,
+A project has its work on the left and its chat on the right. The work is Changes, Context, Plan,
 Screens, Docs, Canvas, Files, Apps, Terminal and Crew, each when it applies. One button says the next
 step. On a phone the sidebar is a drawer, tabs scroll, and a switch moves between work and chat.
 
