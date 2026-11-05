@@ -26,6 +26,7 @@
 	import { LightboxState, imagesAround } from "./image-viewer.svelte.ts";
 	import { turnImages } from "./turn-images.ts";
 	import { OptionPictures } from "./option-pictures.svelte.ts";
+	import type { VaultFix } from "#lib/runners/settings-param.ts";
 
 	interface Props {
 		chat: ChatController;
@@ -96,10 +97,19 @@
 		onsignin?: (provider: string | null, accountId: string | null) => void;
 		/** Whether that account (or, when unknown, the agent's account in use) is signed in again: the notice then says so and offers Try again. */
 		signedIn?: (provider: string | null, accountId: string | null) => boolean;
+		/**
+		 * A turn refused because the runner has no vault access (`vault_missing`): where an admin approves that runner
+		 * (by the id the error names, else the workspace's), or null when no one approves it (an official runner).
+		 */
+		vaultFix?: (runnerId: string | null) => VaultFix | null;
+		/** "Copy link for an admin": copies the approval address and says so. */
+		oncopyvault?: (link: string) => void;
+		/** A turn refused because the runner is too old (`runner_outdated`): its settings, for someone who may update it. */
+		updateHref?: (runnerId: string | null) => string | null;
 	}
 
 	let askAnchor = $state<HTMLElement | null>(null);
-	let { together = null, chat: given, me, intro, docs = false, onanswer, after, fileHref, fileSrc, onfileopen, peek, github, mentions, people = [], githubPlace, actions, filed, notice, canStartNow = false, limitHref = null, memoryHref = null, canStopSubagents = false, runnerOnline = true, testRuns = [], checkBase = null, previews = null, publishHrefs = null, images, onsignin, signedIn }: Props = $props();
+	let { together = null, chat: given, me, intro, docs = false, onanswer, after, fileHref, fileSrc, onfileopen, peek, github, mentions, people = [], githubPlace, actions, filed, notice, canStartNow = false, limitHref = null, memoryHref = null, canStopSubagents = false, runnerOnline = true, testRuns = [], checkBase = null, previews = null, publishHrefs = null, images, onsignin, signedIn, vaultFix, oncopyvault, updateHref }: Props = $props();
 	// The panel keys a feed on its chat, so a feed has one chat for life. Holding it here means a feed on its way out,
 	// whose chat the panel has already dropped (leaving a page), still reads the one it was drawn for and not null.
 	const chat = untrack(() => given);
@@ -736,16 +746,32 @@
 						{@const provider = message.agent?.provider ?? null}
 						{@const accountId = message.error.accountId ?? null}
 						{@const fixed = !!message.error.auth && !!signedIn?.(provider, accountId)}
-						<div data-chat-error={message.error.auth ? (fixed ? "auth-fixed" : "auth") : "failed"} data-chat-interrupted={message.error.interrupted ? "" : undefined}>
+						{@const vault = message.error.code === "vault_missing" ? (vaultFix?.(message.error.runnerId ?? null) ?? null) : null}
+						{@const outdated = message.error.code === "runner_outdated" ? (updateHref?.(message.error.runnerId ?? null) ?? null) : null}
+						<div data-chat-error={message.error.auth ? (fixed ? "auth-fixed" : "auth") : message.error.code === "vault_missing" ? "vault" : "failed"} data-chat-interrupted={message.error.interrupted ? "" : undefined}>
 							<Banner tone={fixed ? "info" : "red"}>
-								{fixed ? "Signed in again." : message.error.auth ? "The agent account needs signing in again." : docs ? `Couldn't finish: ${message.error.message}` : "The agent stopped with an error."}
-								{#if fixed}<span class="mt-[2px] block text-small">{canRetry && message.id === lastAgentId ? "Try again sends the message once more." : "The next message runs with it."}</span>
+								{fixed ? "Signed in again." : message.error.auth ? "The agent account needs signing in again." : message.error.code === "vault_missing" ? "The runner can't open this organization's secrets." : docs ? `Couldn't finish: ${message.error.message}` : "The agent stopped with an error."}
+								{#if message.error.code === "vault_missing"}
+									<span class="mt-[2px] block break-words text-small">{message.error.message}</span>
+									{#if vault && !vault.admin}<span class="mt-[4px] block text-small" data-chat-vault-admin-only>Only an org admin can approve it. Send them the link.</span>{/if}
+								{:else if outdated}<span class="mt-[2px] block break-words text-small">{message.error.message}</span>
+								{:else if fixed}<span class="mt-[2px] block text-small">{canRetry && message.id === lastAgentId ? "Try again sends the message once more." : "The next message runs with it."}</span>
 								{:else if !docs || message.error.auth}<span class="mt-[2px] block break-words font-mono text-small">{message.error.message}</span>{/if}
 								{#if resumable}
 									<span class="mt-[4px] block text-small" data-chat-resume-hint>{runnerOnline ? "Resume picks up where the agent left off." : "Resume starts when the runner is back."}</span>
 								{/if}
+								{#if vault || outdated}
+									<span class="mt-[8px] flex flex-wrap items-center gap-[6px]" data-chat-error-fix>
+										{#if vault?.admin}<span data-chat-vault-approve><Button size="sm" variant="primary" href={vault.href}>Approve vault access</Button></span>
+										{:else if vault}<span data-chat-vault-copy><Button size="sm" variant="secondary" onclick={() => oncopyvault?.(vault.link)}><Icon name="copy" size={14} />Copy link for an admin</Button></span>{/if}
+										{#if outdated}<span data-chat-runner-update><Button size="sm" variant="secondary" href={outdated}>Update the runner</Button></span>{/if}
+										{#if canRetry && message.id === lastAgentId}<span data-chat-retry><Button size="sm" variant={vault?.admin ? "secondary" : "ghost"} loading={chat.retrying} onclick={() => void chat.retry()}>Retry</Button></span>{/if}
+									</span>
+								{/if}
 								{#snippet action()}
-									{#if fixed}
+									{#if vault || outdated}
+										<!-- Its buttons sit under the text (below), so the text keeps the banner's width. -->
+									{:else if fixed}
 										{#if canRetry && message.id === lastAgentId}<span data-chat-retry><Button size="sm" variant="secondary" loading={chat.retrying} onclick={() => void chat.retry()}>Try again</Button></span>{/if}
 									{:else if message.error?.auth}
 										{#if onsignin}<span data-chat-sign-in><Button size="sm" variant="secondary" onclick={() => onsignin(provider, accountId)}>Sign in again</Button></span>

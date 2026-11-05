@@ -37,3 +37,52 @@ export function runnerSettingsUrl(current: URL | string, id: string | null, tab?
 	}
 	return `${url.pathname}${url.search}${url.hash}`;
 }
+
+/**
+ * The Runners page opens on a runner's vault approval card (scrolled to, highlighted) when the address names it:
+ * `/<org>/runners?approve=<id>`. The chat links there when a turn failed because the runner has no vault access.
+ */
+export const APPROVE_PARAM = "approve";
+
+/** Where an org admin approves runner `id`'s vault access; absolute when `origin` is given (a link to send an admin). */
+export function runnerApproveUrl(org: string, id: string, origin?: string): string {
+	const path = `/${encodeURIComponent(org)}/runners?${APPROVE_PARAM}=${encodeURIComponent(id)}`;
+	return origin ? new URL(path, origin).href : path;
+}
+
+/** How a chat offers the fix for a runner without vault access: admins follow `href`, anyone else copies `link` for one. */
+export interface VaultFix {
+	admin: boolean;
+	/** The approval address on this site (`/<org>/runners?approve=<id>`). */
+	href: string;
+	/** The same, absolute, to send to an admin. */
+	link: string;
+}
+
+/** Where a chat's turn ran, as the chat knows it: its org, the workspace's runner now, and who reads it. */
+export interface FixPlace {
+	org: string | null;
+	runner: { id: string; kind: string } | null;
+	admin: boolean;
+	origin: string;
+}
+
+const isOfficial = (kind: string | undefined) => kind === "official" || kind === "official-pro";
+
+/**
+ * The fix a turn refused with `vault_missing` offers, for the runner it names (else the workspace's): null on an
+ * official runner, which no one approves (it is granted on the spot).
+ */
+export function vaultFixFor(place: FixPlace, runnerId?: string | null): VaultFix | null {
+	const id = runnerId ?? place.runner?.id;
+	if (!id || !place.org || (id === place.runner?.id && isOfficial(place.runner.kind))) return null;
+	return { admin: place.admin, href: runnerApproveUrl(place.org, id), link: runnerApproveUrl(place.org, id, place.origin) };
+}
+
+/** A turn refused with `runner_outdated`: the runner's settings, for someone who may update it (not on official runners). */
+export function updateHrefFor(place: FixPlace, runnerId?: string | null): string | null {
+	const id = runnerId ?? place.runner?.id;
+	if (!id || !place.org || (id === place.runner?.id && isOfficial(place.runner.kind))) return null;
+	if (place.runner?.kind === "org" && !place.admin) return null;
+	return runnerSettingsUrl(`/${place.org}/runners`, id);
+}

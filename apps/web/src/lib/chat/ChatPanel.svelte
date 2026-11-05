@@ -30,6 +30,8 @@
 	import AgentConnectDialogs from "#lib/chat/AgentConnectDialogs.svelte";
 	import { ChatActionsState } from "#lib/chat/chat-actions.svelte.ts";
 	import ChatFeed from "#lib/chat/ChatFeed.svelte";
+	import { type FixPlace, updateHrefFor, type VaultFix, vaultFixFor } from "#lib/runners/settings-param.ts";
+	import { copyText } from "#lib/format/nav.ts";
 	import { offersTerminal, showChatTerminal } from "#lib/chat/chat-terminal.ts";
 	import { projectPreviews } from "#lib/container/previews.svelte.ts";
 	import { projectViewHref } from "#lib/workspace/view-tabs.ts";
@@ -283,7 +285,16 @@
 						`/${session.orgSlug}/runners?runner=${workspace.runner.id}&runner-tab=agents`,
 	);
 	// A runner without vault access cannot open the agent's sign-in: org admins approve it on the Runners page.
-	const vaultHref = $derived(workspace.runner && hostKind !== "official" && hostKind !== "official-pro" && org.isAdmin ? `/${session.orgSlug}/runners?runner=${workspace.runner.id}` : null);
+	// Official runners are granted on the spot (they are Yard's): no one approves them, so no link is offered.
+	const fixPlace = (): FixPlace => ({ org: session.orgSlug ?? null, runner: workspace.runner ? { id: workspace.runner.id, kind: workspace.runner.kind } : null, admin: org.isAdmin, origin: page.url.origin });
+	const vaultFix = (runnerId?: string | null): VaultFix | null => vaultFixFor(fixPlace(), runnerId);
+	const vaultHref = $derived(org.isAdmin ? (vaultFix()?.href ?? null) : null);
+	async function copyApproveLink(link: string) {
+		if (await copyText(link)) session.toast("Link copied. Send it to an org admin: it opens the runner's vault approval.");
+		else session.toast("Could not copy the link", "error");
+	}
+	// A runner too old to open sealed secrets is updated from its settings (admins of an org runner, the owner of a personal one).
+	const updateHref = (runnerId?: string | null): string | null => updateHrefFor(fixPlace(), runnerId);
 	// A command killed for memory, or a box said to be small: the limits are on Settings → Resources, which owners
 	// change; in a project's chat, at that project's own limits.
 	const memoryHref = $derived.by(() => {
@@ -859,7 +870,7 @@
 	<div class="flex min-h-0 flex-1 flex-col" inert={!!chat?.openSubagent || chat?.completedOpen}>
 	{#key chat}
 		{#if chat}
-		<ChatFeed together={togetherProps} {chat} {me} intro={shownRoom.intro} docs={!!doc} filed={doc ? filed : undefined} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek} {github} {mentions} people={mentionPeople} {githubPlace} {canStartNow} {limitHref} {memoryHref} canStopSubagents={blocked === null} runnerOnline={session.runnerOnline} testRuns={scopeContainer?.testRuns ?? []} {checkBase} {previews} {publishHrefs} images={imageActions} onsignin={(provider, accountId) => (provider ? actionsState.signIn(provider as AgentProvider, accountId ?? undefined) : void openAccount("agents"))} {signedIn}>
+		<ChatFeed together={togetherProps} {chat} {me} intro={shownRoom.intro} docs={!!doc} filed={doc ? filed : undefined} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek} {github} {mentions} people={mentionPeople} {githubPlace} {canStartNow} {limitHref} {memoryHref} canStopSubagents={blocked === null} runnerOnline={session.runnerOnline} testRuns={scopeContainer?.testRuns ?? []} {checkBase} {previews} {publishHrefs} images={imageActions} {vaultFix} oncopyvault={(link) => void copyApproveLink(link)} {updateHref} onsignin={(provider, accountId) => (provider ? actionsState.signIn(provider as AgentProvider, accountId ?? undefined) : void openAccount("agents"))} {signedIn}>
 			{#snippet actions(message)}{#if doc}<NextStepCards {message} canAct={session.canEdit} />{:else}<MessageActions {message} state={actionsState} {canAct} />{/if}{/snippet}
 			{#snippet after(message)}
 				<!-- A goal's agent changed the plan in this turn: the change, with Undo. -->

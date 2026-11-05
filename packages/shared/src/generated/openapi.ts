@@ -66387,6 +66387,8 @@ export interface components {
                 auth: boolean;
                 interrupted?: boolean;
                 accountId?: string;
+                code?: string;
+                runnerId?: string;
             } | null;
             cancelled: boolean;
             agent: {

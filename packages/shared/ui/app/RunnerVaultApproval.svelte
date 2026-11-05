@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Button from "../Button.svelte";
+	import { cx } from "../cx.ts";
 
 	interface Props {
 		runner: string;
@@ -9,14 +10,35 @@
 		fingerprint: string | null;
 		online: boolean;
 		busy?: boolean;
+		/** The card a link pointed at (`?approve=<runner>` from a chat): outlined, and it takes focus once scrolled to. */
+		highlight?: boolean;
 		onapprove: () => void;
 	}
 
-	let { runner, hostname, fingerprint, online, busy = false, onapprove }: Props = $props();
+	let { runner, hostname, fingerprint, online, busy = false, highlight = false, onapprove }: Props = $props();
+
+	/** Brings the highlighted card into view and focus, so a keyboard user lands on it too. */
+	function reveal(node: HTMLElement, on: boolean) {
+		const go = (yes: boolean) => {
+			if (!yes) return;
+			node.scrollIntoView({ block: "center", behavior: "smooth" });
+			node.focus({ preventScroll: true });
+		};
+		go(on);
+		return { update: go };
+	}
 </script>
 
 <!-- A runner of the organization without access to its vault: it cannot open the org's secrets until an admin approves it. -->
-<div class="flex min-w-0 flex-col gap-[10px] rounded-panel border border-line bg-surface p-[14px]" data-runner-vault-approval={runner}>
+<div
+	class={cx("flex min-w-0 flex-col gap-[10px] rounded-panel border bg-surface p-[14px] outline-none", highlight ? "border-focus shadow-selected" : "border-line")}
+	data-runner-vault-approval={runner}
+	data-highlighted={highlight ? "" : undefined}
+	role="group"
+	tabindex="-1"
+	aria-label="{runner} has no vault access"
+	use:reveal={highlight}
+>
 	<div class="flex flex-col gap-[3px]">
 		<span class="text-body font-semibold text-fg">{runner} has no vault access</span>
 		<span class="text-body text-fg-muted">

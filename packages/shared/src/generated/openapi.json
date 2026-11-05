@@ -15564,6 +15564,12 @@
 							},
 							"accountId": {
 								"type": "string"
+							},
+							"code": {
+								"type": "string"
+							},
+							"runnerId": {
+								"type": "string"
 							}
 						},
 						"required": [
