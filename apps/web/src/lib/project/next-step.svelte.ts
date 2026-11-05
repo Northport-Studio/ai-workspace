@@ -16,7 +16,8 @@ import { openSettings } from "#lib/settings/tabs.ts";
 import { activityLine, agentAtWork, backgroundCaption, doneBar, openCriteria, projectTestRuns, prStage, statusCriteria, testCaption, testsFailing, type ContainerDto, type DoneAction } from "#lib/state/containers.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import type { ContainerView } from "#lib/container/view.svelte.ts";
-import { nextStep, type NextStepView } from "./next-step.ts";
+import { openAccount } from "#lib/account/tabs.ts";
+import { nextStep, signInTarget, type NextStepView } from "./next-step.ts";
 
 type WorktreeRepo = ContainerDto["repos"][number];
 
@@ -248,8 +249,7 @@ export class NextStepSystem {
 			case "mark-done":
 				return void this.act(() => containers.markDone(container.id));
 			case "sign-in":
-				if (this.signIn && this.refused?.[0]) this.signIn.signIn(this.refused[0].provider, this.refused[0].id);
-				return;
+				return this.signInAgain();
 			default:
 				return this.#doneAction(id as DoneAction["id"]);
 		}
@@ -293,6 +293,13 @@ export class NextStepSystem {
 	readonly signedOut = $derived(this.container.agentState === "error" && this.container.errorAuth);
 	readonly signIn = $derived(this.session.agentSignIn);
 	readonly signedInAgain = $derived(this.signedOut && !!this.refused?.length && !!this.signIn?.accounts.accounts.some((a) => a.status === "active" && this.refused!.some((r) => r.id === a.id)));
+	/** "Sign in again": the sign-in dialog on this page when there is one, else Account → Agents over this page. Never another page. */
+	signInAgain(): void {
+		const signIn = this.signIn;
+		const target = signInTarget({ canSignInHere: !!signIn, refused: this.refused, accounts: signIn?.accounts.accounts ?? [], provider: this.container.agent?.provider ?? null });
+		if (target.kind === "dialog" && signIn) signIn.signIn(target.provider, target.accountId);
+		else void openAccount("agents");
+	}
 	readonly finished = $derived(this.container.status === "ready" && !this.container.error && progressFinished(this.container.progress));
 
 	/** While the project is set up: a repository of it whose clone still runs, which setup waits on. */
@@ -318,7 +325,6 @@ export class NextStepSystem {
 			finished: this.finished,
 			signedOut: this.signedOut,
 			signedInAgain: this.signedInAgain,
-			canSignInHere: !!this.signIn && !!this.refused?.[0],
 			starting: !!this.containers.isBusy(container.id, "start"),
 			done: this.done,
 			waitingOn: this.#waitingOn,

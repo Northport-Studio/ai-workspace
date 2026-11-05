@@ -489,6 +489,36 @@ describe("the project page", () => {
 	);
 });
 
+describe("a project whose agent account is signed out", () => {
+	test(
+		"Sign in again in the next step signs in on the project page, not on the dashboard, and then offers Try again",
+		journey("project-sign-in-again", () => [alex], async () => {
+			const made = await e2e.api<Ctr>("alex", `/v1/workspaces/${ws()}/containers`, { json: { instructions: "Signed out\n@@authfail", flow: "direct" } });
+			await until("the run is refused", () => containerOf(made.id), (c) => c.agentState === "error", 40_000);
+			await gotoProject(e2e, alex, made.slug);
+			await alex.locator("[data-next-state='signed-out']").waitFor(T);
+			const path = new URL(alex.url()).pathname;
+			await nextButton(alex, "Sign in again").click();
+			// The agent's own sign-in opens over this page: the address keeps the project's path.
+			await alex.waitForSelector("[role='dialog'] [data-login-phase='awaiting_code']", T);
+			expect(new URL(alex.url()).pathname).toBe(path);
+			await alex.fill("input[name='agent-login-code']", "letmein");
+			await alex.click("[role='dialog'] >> text=Submit");
+			await alex.waitForSelector("[role='dialog'] [data-login-phase='authorized']", T);
+			await alex.click("[role='dialog'] >> text=Done");
+			await alex.waitForSelector("[role='dialog']", { state: "detached", ...T });
+			await alex.locator("[data-next-state='signed-in-again']").waitFor(T);
+			expect(new URL(alex.url()).pathname).toBe(path);
+			expect(await nextButton(alex, "Try again").count()).toBe(1);
+			// The account the scripted failure signed out goes, so the runs after this one go as before.
+			const { accounts } = await e2e.api<{ accounts: { id: string }[] }>("alex", "/v1/agent-accounts");
+			for (const account of accounts) await e2e.api("alex", `/v1/agent-accounts/${account.id}`, { method: "DELETE" });
+			await e2e.api("alex", `/v1/containers/${made.id}?force=true`, { method: "DELETE" });
+		}),
+		90_000,
+	);
+});
+
 test("the project pages logged no errors", () => {
 	expect(e2e.errors.filter((error) => !/Failed to load resource/.test(error))).toEqual([]);
 });

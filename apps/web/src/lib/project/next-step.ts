@@ -47,7 +47,6 @@ export interface NextStepFacts {
 	signedOut: boolean;
 	signedInAgain: boolean;
 	/** "Sign in again" opens a dialog here; without it, a link to Account. */
-	canSignInHere: boolean;
 	starting: boolean;
 	done: DoneBar;
 	/** A repository the project's setup waits on, still cloning (`northport/game`), or null. */
@@ -61,7 +60,7 @@ export function whereLine(repos: Pick<Container["repos"][number], "mode" | "bran
 }
 
 export function nextStep(facts: NextStepFacts): NextStepView {
-	const { container, canEdit, working, barText, failing, finished, signedOut, signedInAgain, canSignInHere, starting, done } = facts;
+	const { container, canEdit, working, barText, failing, finished, signedOut, signedInAgain, starting, done } = facts;
 	const where = whereLine(container.repos);
 	// Setup failed: why, for everyone, and the way on for whoever may act. Never "writing the spec".
 	if (container.status === "creating" && container.agentState === "error") {
@@ -84,7 +83,7 @@ export function nextStep(facts: NextStepFacts): NextStepView {
 				head: "The agent account needs signing in again",
 				text: container.error ?? "before every step was finished",
 				tone: "danger",
-				actions: [{ id: "back", label: "Back to draft" }, { id: "mark-done", label: "Mark done" }, { id: "start", label: "Resume", loading: starting }, { id: "sign-in", label: "Sign in again", primary: true, href: canSignInHere ? undefined : "/account#agents" }],
+				actions: [{ id: "back", label: "Back to draft" }, { id: "mark-done", label: "Mark done" }, { id: "start", label: "Resume", loading: starting }, { id: "sign-in", label: "Sign in again", primary: true }],
 			};
 		}
 		return {
@@ -97,4 +96,29 @@ export function nextStep(facts: NextStepFacts): NextStepView {
 		};
 	}
 	return { state: "done", where, head: done.head, text: done.text, tone: "ok", actions: done.actions.map((action) => ({ id: action.id, label: action.label, primary: action.primary, reason: action.reason, pending: action.pending, more: action.more })) };
+}
+
+/** Where "Sign in again" goes: the agent's sign-in dialog on this page, or Account → Agents over this page. Never another page. */
+export type SignInTarget = { kind: "dialog"; provider: string; accountId: string | null } | { kind: "account" };
+
+/**
+ * The order "Sign in again" goes down: the account the bar saw refused; else, with the page's sign-in there, an
+ * account that is signed out now (the project's agent first), else that agent's own sign-in; else the Account dialog.
+ */
+export function signInTarget(facts: {
+	/** The page's sign-in dialog is there (the chat sidebar registered it). */
+	canSignInHere: boolean;
+	refused: { id: string; provider: string }[] | null;
+	accounts: { id: string; provider: string; status: string; auth: string }[];
+	/** The agent the project runs with. */
+	provider: string | null;
+}): SignInTarget {
+	if (!facts.canSignInHere) return { kind: "account" };
+	const refused = facts.refused?.[0];
+	if (refused) return { kind: "dialog", provider: refused.provider, accountId: refused.id };
+	const expired = facts.accounts.filter((a) => a.status === "expired" && a.auth === "login");
+	const account = expired.find((a) => a.provider === facts.provider) ?? expired[0];
+	if (account) return { kind: "dialog", provider: account.provider, accountId: account.id };
+	if (facts.provider) return { kind: "dialog", provider: facts.provider, accountId: null };
+	return { kind: "account" };
 }
