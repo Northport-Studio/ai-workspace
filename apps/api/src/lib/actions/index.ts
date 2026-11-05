@@ -22,7 +22,7 @@ import {
 	defaultToolName,
 	manifestProblems,
 } from "@yard/shared/contract";
-import { compareVersions, newId, RequestError } from "@yard/shared";
+import { actionsHref, compareVersions, newId, RequestError } from "@yard/shared";
 import { and, desc, eq, inArray, isNull, max, sql } from "drizzle-orm";
 import { action, actionRun, actionSettings, actionTrigger, actionVersion, org, runner, user, workspace } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
@@ -590,7 +590,7 @@ export class Actions {
 	/** Where links to a workspace's actions start: `/<org>/w/<workspace>/actions`. */
 	async baseHref(workspaceId: string): Promise<string> {
 		const [place] = await this.deps.db.select({ ws: workspace.slug, org: org.slug }).from(workspace).innerJoin(org, eq(org.id, workspace.orgId)).where(eq(workspace.id, workspaceId));
-		return place ? `/${place.org}/w/${place.ws}/actions` : "/";
+		return place ? actionsHref(place.org, place.ws) : "/";
 	}
 }
 
