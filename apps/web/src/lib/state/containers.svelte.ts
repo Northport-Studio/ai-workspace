@@ -93,7 +93,8 @@ export class ContainersState {
 			agentFailing: agentAtWork(container) && testsFailing(container),
 			agentState: container.agentState,
 			criteria: statusCriteria(container),
-			direct: container.flow === "direct",
+			// Reads "Setting up" while setup is at work, whatever the flow (`containerStatusInfo`).
+			direct: container.flow === "direct" || !!container.setup,
 			additions: container.additions,
 			deletions: container.deletions,
 			worktrees: container.repos.filter((repo) => repo.mode === "worktree").length,

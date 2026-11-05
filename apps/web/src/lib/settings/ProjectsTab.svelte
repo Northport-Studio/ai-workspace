@@ -33,7 +33,7 @@
 <SettingsSection title={`Open projects (${projects.open.length})`} description="Each project has its own container. Stopping the agent leaves the project as it is; closing archives it and removes its container.">
 	<div class="flex min-w-0 flex-col gap-[6px]" data-open-projects>
 		{#each projects.open as container (container.id)}
-			{@const info = containerStatusInfo(container.status, { direct: container.flow === "direct", agentState: container.agentState, criteria: statusCriteria(container), ship: statusShip(container), prs: worktreePrs(container.repos) })}
+			{@const info = containerStatusInfo(container.status, { direct: container.flow === "direct", settingUp: !!container.setup, agentState: container.agentState, criteria: statusCriteria(container), ship: statusShip(container), prs: worktreePrs(container.repos) })}
 			<div data-open-project={container.slug}>
 				<SettingRow variant="list" label={container.title} description={projects.agentText(container)} value={size(container.slug)} busy={projects.isBusy(container.id)}>
 					{#snippet lead()}<span title={container.error ?? undefined} data-status-pill={info.kind}><Status tone={info.tone} label={info.label} /></span>{/snippet}
