@@ -152,7 +152,10 @@ describe("the project page", () => {
 	test(
 		"the tabs say what they hold: Changes its line changes as on Overview, Context its count, Apps one badge (Live, Partial, Offline, Failed)",
 		journey("project-tab-indicators", () => [alex], async () => {
-			await put("indicators.md", "one\ntwo\nthree\n");
+			// Git counts lines in tracked files only: a line changed and two added in the README, put back at the end.
+			const readme = (await e2e.api<{ content: string }>("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/fs/file?scope=worktree&container=${project().slug}&repo=atlas&path=README.md`)).content;
+			const lines = readme.split("\n");
+			await put("README.md", [`${lines[0]} (edited)`, ...lines.slice(1), "one", "two"].join("\n"));
 			await until("the worktree counts the lines", current, (c) => ((c.repos[0] as unknown as { additions: number }).additions ?? 0) > 0, 60_000);
 			// The apps list, answered in turn: one running and one building, then one in error, then all running.
 			const app = (name: string, state: string, error: string | null = null) => ({ repo: "atlas", repoId: "rep", name, source: "workspace", spec: { kind: "service" }, overrides: null, missing: [], noWorktree: false, envIssues: 0, instance: { id: `i-${name}`, state, urls: [], sourceSha: null, runnerId: "r", startedBy: null, error, updatedAt: new Date().toISOString() } });
@@ -187,6 +190,7 @@ describe("the project page", () => {
 				await alex.locator("[data-project-panel='context']").waitFor(T);
 			} finally {
 				await alex.unroute(`**/v1/containers/${project().id}/apps`);
+				await put("README.md", readme);
 			}
 		}),
 		150_000,
