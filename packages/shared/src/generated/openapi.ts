@@ -53591,6 +53591,98 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/actions/{id}/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The action's own chat (made the first time): where its agent changes it, runs its agent steps and reads its failures */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ActionChatRef"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/workspaces/{ws}/action-tools": {
         parameters: {
             query?: never;
@@ -68022,7 +68114,7 @@ export interface components {
         };
         ContextEntity: {
             /** @enum {string} */
-            kind: "doc" | "prototype" | "project" | "research" | "canvas" | "block" | "file" | "repo" | "repo-branch" | "repo-pr" | "repo-issue" | "repo-commit" | "chat" | "monitor" | "stat" | "goal" | "url" | "file-lines" | "upload" | "branch" | "commit" | "message";
+            kind: "doc" | "prototype" | "project" | "research" | "canvas" | "block" | "file" | "repo" | "repo-branch" | "repo-pr" | "repo-issue" | "repo-commit" | "chat" | "monitor" | "stat" | "action" | "goal" | "url" | "file-lines" | "upload" | "branch" | "commit" | "message";
             id: string;
             label?: string;
             blockType?: string;
@@ -72401,6 +72493,9 @@ export interface components {
             keepRunsDays?: number;
             agentsMayEdit?: boolean;
             notifyUserIds?: string[];
+        };
+        ActionChatRef: {
+            chatId: string;
         };
         ActionToolList: {
             tools: components["schemas"]["ActionToolSpec"][];

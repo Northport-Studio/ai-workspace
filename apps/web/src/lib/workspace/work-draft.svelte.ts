@@ -962,6 +962,7 @@ const FEEDBACK_CHIP = "feedback";
 
 
 const REF_ICON: Record<WorkRef["kind"], ComposerChip["icon"]> = {
+	action: "zap",
 	goal: "target",
 	doc: "file-text",
 	prototype: "grid",

@@ -38,11 +38,13 @@ import { Selection } from "./selection.svelte.ts";
 import { relativeTime } from "./time.ts";
 import { actsOnSelection } from "./selection-menu.ts";
 import type { SelectionAction } from "@yard/shared/ui";
+import { actionsOf } from "#lib/actions/store.svelte.ts";
+import { actionIcon } from "#lib/actions/rows.ts";
 
 /** Rows that stand for no item of the workspace: not dragged, nothing dropped on them. */
 const UNDRAGGABLE: ReadonlySet<string> = new Set(["view"]);
 /** What a row of these kinds stands for takes nothing dropped on it. */
-const NO_DROP: ReadonlySet<string> = new Set(["chat", "monitor", "app", "insight", "view", "file"]);
+const NO_DROP: ReadonlySet<string> = new Set(["chat", "monitor", "app", "insight", "view", "file", "action"]);
 const NEEDS_INPUT = { label: "Needs input", tone: "warn" } as const;
 /** Recent lists at most this many rows. */
 const RECENT_ROWS = 20;
@@ -51,6 +53,17 @@ const FOLDER_ROWS = 8;
 const FOLDER_LABEL: Record<NavItemId, string> = { docs: "Docs", prototypes: "Prototypes", canvases: "Sheets", repos: "Repos", research: "Research" };
 const FOLDER_EMPTY: Record<NavItemId, string> = { docs: "No docs yet", prototypes: "No prototypes yet", canvases: "No sheets yet", repos: "No repositories yet", research: "No research yet" };
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const ACTIONS_OPEN_KEY = "yard:sidebar-actions";
+
+/** Whether the person left the Actions row unfolded in this browser; null when they never folded or unfolded it. */
+function readActionsOpen(workspaceId: string): boolean | null {
+	try {
+		const stored = localStorage.getItem(`${ACTIONS_OPEN_KEY}:${workspaceId}`);
+		return stored === null ? null : stored === "1";
+	} catch {
+		return null;
+	}
+}
 
 /** The second line of a project's row: where it works, and where it stands. */
 export function projectLine(container: ContainerDto): string {
@@ -95,6 +108,8 @@ export class SidebarState {
 		// Made here, not on first read: state made while a derived runs is not followed by that derived, and the list would stay empty.
 		sourcesOf(id);
 		sharedDocsOf(id);
+		actionsOf(id);
+		this.actionsOpen = readActionsOpen(id);
 		this.items = new NavItemActions(session, base(), onnavigate);
 		this.bulk = new ProjectBulk(session, this.selection);
 		this.rowsBulk = new NavBulk(session, this.items, () => this.rows.clear());
@@ -111,7 +126,7 @@ export class SidebarState {
 	/** What keeps the lists live while the sidebar is on screen. Called from a component's effect. */
 	use(): () => void {
 		const pins = this.#session.pins;
-		const stops = [this.#sharedDocs.use(), this.#sources.use(), this.#session.attention.start(), pins.resolveWith(() => this.resolvedPins)];
+		const stops = [this.#sharedDocs.use(), this.#sources.use(), this.#session.attention.start(), pins.resolveWith(() => this.resolvedPins), actionsOf(this.#session.workspace!.id).use()];
 		// A pin found in another document than it names (its board tab was merged) is stored with that document, once.
 		stops.push(
 			$effect.root(() => {
@@ -457,6 +472,63 @@ export class SidebarState {
 		return [{ id: "merge-queue", label, href: `${base}/projects?queue`, icon: "pull-request", count: active.length, ...(paused ? { tone: "warn" as const } : {}), ariaLabel: `${label}, ${plural(active.length, "project")}` }];
 	}
 
+	/** The Actions row is unfolded to list the actions: null until the person folds or unfolds it (then: open on its pages). */
+	actionsOpen = $state<boolean | null>(null);
+
+	/** Folds or unfolds the Actions row; remembered in this browser, per workspace. */
+	toggleActions(open: boolean): void {
+		this.actionsOpen = open;
+		try {
+			localStorage.setItem(`${ACTIONS_OPEN_KEY}:${this.#session.workspace!.id}`, open ? "1" : "0");
+		} catch {
+			// Storage is off: it is kept for this page only.
+		}
+	}
+
+	/** "Actions" under Overview, with how many there are; unfolded, each action is a row under it that goes to its page. */
+	readonly #actionsRow = $derived.by<NavDoc>(() => {
+		const base = this.#base();
+		const place = this.#place();
+		const store = actionsOf(this.#session.workspace!.id);
+		const list = store.actions.filter((action) => !action.archivedAt);
+		const path = page.url.pathname;
+		const openSlug = place === "actions" && path.startsWith(`${base}/actions/`) ? decodeURIComponent(path.slice(base.length + 9).split("/")[0] ?? "") : null;
+		const open = (this.actionsOpen ?? place === "actions") && list.length > 0;
+		const href = `${base}/actions`;
+		return {
+			id: "actions",
+			title: "Actions",
+			href,
+			icon: "zap",
+			kind: "view",
+			current: place === "actions" && !(open && openSlug),
+			...(list.length ? { count: list.length, unfolds: open ? ("open" as const) : ("folded" as const) } : {}),
+			// The row goes to the page; on the page it folds and unfolds the list instead.
+			onselect: () => {
+				if (place === "actions" && !openSlug) return this.toggleActions(!open);
+				if (!open) this.toggleActions(true);
+				void goto(href);
+			},
+			...(open
+				? {
+						children: list.map((action) => ({
+							id: `action:${action.id}`,
+							title: action.title,
+							href: `${base}/actions/${encodeURIComponent(action.slug)}`,
+							icon: actionIcon(action),
+							// Dragged into a chat's composer, it gives that chat's agent the action as a tool.
+							kind: "action" as const,
+							ref: { kind: "action" as const, id: action.id, label: action.title },
+							depth: 1,
+							current: openSlug === action.slug,
+							...(action.draft ? { note: { label: "Draft", tone: "info" as const } } : {}),
+							...(action.lastRun?.status === "waiting" ? { dot: "warn" as const } : action.lastRun?.status === "running" ? { running: true } : {}),
+						})),
+					}
+				: {}),
+		};
+	});
+
 	readonly panes = $derived.by<NavPane[]>(() => {
 		const tree = this.tree;
 		const base = this.#base();
@@ -466,7 +538,7 @@ export class SidebarState {
 			id: "workspace",
 			label: "Workspace",
 			folded: tree.paneFolded("workspace"),
-			sections: [{ id: "workspace", label: "Workspace", headless: true, items: [{ id: "overview", title: "Overview", href: base, icon: "home", kind: "view", current: place === "home", ...(pins ? { mark: { icon: "pin" as const, label: `${plural(pins, "pinned item")}` }, count: pins } : {}) }] }],
+			sections: [{ id: "workspace", label: "Workspace", headless: true, items: [{ id: "overview", title: "Overview", href: base, icon: "home", kind: "view", current: place === "home", ...(pins ? { mark: { icon: "pin" as const, label: `${plural(pins, "pinned item")}` }, count: pins } : {}) }, this.#actionsRow] }],
 		};
 		const { items, earlier } = this.projectLists;
 		const quiet = earlier.length ? `${earlier.length} earlier` : "";

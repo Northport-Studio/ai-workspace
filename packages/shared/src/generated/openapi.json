@@ -8281,6 +8281,7 @@
 							"chat",
 							"monitor",
 							"stat",
+							"action",
 							"goal",
 							"url",
 							"file-lines",
@@ -27801,6 +27802,17 @@
 						"maxItems": 50
 					}
 				}
+			},
+			"ActionChatRef": {
+				"type": "object",
+				"properties": {
+					"chatId": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"chatId"
+				]
 			},
 			"ActionToolList": {
 				"type": "object",
@@ -92800,6 +92812,96 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/ActionSettings"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/actions/{id}/chat": {
+			"post": {
+				"tags": [
+					"actions"
+				],
+				"summary": "The action's own chat (made the first time): where its agent changes it, runs its agent steps and reads its failures",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ActionChatRef"
 								}
 							}
 						}

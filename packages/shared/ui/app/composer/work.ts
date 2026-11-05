@@ -82,7 +82,7 @@ export const PREF_ALSO = [
  * an `EntityRef` (`entityOfFlat` / `flatOfEntity`) with the words it is shown with.
  */
 export interface WorkRef extends FlatRef {
-	kind: "doc" | "prototype" | "project" | "research" | "canvas" | "block" | "monitor" | "file" | "repo" | "chat" | "goal";
+	kind: "doc" | "prototype" | "project" | "research" | "canvas" | "block" | "monitor" | "file" | "repo" | "chat" | "goal" | "action";
 	label: string;
 	ref?: WorkRepoRef;
 }
@@ -98,7 +98,7 @@ export interface WorkRepoRef {
 export const refKey = (ref: Pick<WorkRef, "kind" | "id"> & { ref?: WorkRepoRef }): string => `${ref.kind}:${ref.id}${ref.ref ? `@${ref.ref.type}:${ref.ref.number ?? ref.ref.name}` : ""}`;
 
 const REPO_ITEMS: Record<string, WorkRepoRef["type"]> = { "repo-branch": "branch", "repo-pr": "pr", "repo-issue": "issue", "repo-commit": "commit" };
-const REF_KINDS = new Set<string>(["doc", "prototype", "project", "research", "canvas", "block", "monitor", "file", "repo", "chat", "goal"]);
+const REF_KINDS = new Set<string>(["doc", "prototype", "project", "research", "canvas", "block", "monitor", "file", "repo", "chat", "goal", "action"]);
 
 /** A `WorkRef` as the one drag item (`setItemDrag(data, itemOfWorkRef(ref))`). */
 export const itemOfWorkRef = (ref: WorkRef): DragItem => ({

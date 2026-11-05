@@ -273,7 +273,7 @@ steps:
 		const t1 = await create("Weekly cleanup", [{ path: "action.yaml", content: timed }]);
 		await alex.json(`/v1/action-versions/${t1.proposal.id}/apply`, { method: "POST" });
 		const { db } = stack.api.deps;
-		const { eq } = (await import(Bun.resolveSync("drizzle-orm", `${import.meta.dir}/../../api/src`))) as typeof import("drizzle-orm");
+		const { eq } = (await import(Bun.resolveSync("drizzle-orm", `${import.meta.dir}/../../api/src`))) as typeof import("../../api/node_modules/drizzle-orm/index.d.ts");
 		const [trigger] = await db.select().from(schema.actionTrigger).where(eq(schema.actionTrigger.actionId, t1.action.id));
 		// 06:00 in Berlin on a Monday is 05:00 or 04:00 UTC.
 		expect(trigger!.nextRunAt!.getUTCDay()).toBe(1);

@@ -59,6 +59,7 @@ export function roomOf(input: ChatRoomInput): ChatRoom {
 	if (log) {
 		const name = tail(log.title);
 		if (log.kind === "goal") return { kind: "goal", tag: "Goal", id: log.blockId, name, path: [{ label: ws }, { label: "Goals" }, { label: name }], reads: { what: "this goal", after: ": its decisions, goal.md and its stages." }, placeholder: `Message the ${name} goal…`, back: false, intro: "This goal's agent. It asks one question at a time, writes every answer into goal.md and follows the stages. What you write here changes the plan." };
+		if (log.kind === "action") return { kind: "canvas", tag: "Action", id: log.blockId, name, path: [{ label: ws }, { label: "Actions" }, { label: name }], reads: { what: "this action", after: ": its files in actions/, its runs and the toolbox." }, placeholder: "Ask the agent to change this action…", back: false, intro: "This action's agent. It changes the action's files, tries them, and posts the change for you to apply. Nothing changes until you apply it." };
 		if (log.kind === "investigation") return { kind: "canvas", tag: "Research project", id: log.blockId, name, path: [{ label: ws }, { label: "Projects" }, { label: name }], reads: { what: "this project", after: ": the repositories it reads, and what you select." }, placeholder: "Ask a follow-up…", back: false, intro: "This project's agent. It reads the repositories, changes no code and posts what it finds to this tab. Ask a follow-up here." };
 		const stat = log.kind === "stat";
 		const where = input.canvas ? input.canvas.name : stat ? "Insights" : "Canvas";
@@ -132,4 +133,4 @@ export function inRoom(room: Pick<ChatRoom, "kind" | "id">, ref: { kind: string;
 }
 
 /** The icon of a chip for something dropped on the composer, by its kind. */
-export const DROPPED_ICONS: Record<string, IconName> = { doc: "file-text", canvas: "board", project: "layers", goal: "target", repo: "repo", chat: "chat", research: "search", file: "file" };
+export const DROPPED_ICONS: Record<string, IconName> = { doc: "file-text", canvas: "board", project: "layers", goal: "target", repo: "repo", chat: "chat", research: "search", file: "file", action: "zap" };

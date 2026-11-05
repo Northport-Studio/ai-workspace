@@ -12,6 +12,7 @@ export const SETTINGS_TABS = [
 	{ value: "resources", label: "Resources" },
 	{ value: "processes", label: "Processes" },
 	{ value: "projects", label: "Projects" },
+	{ value: "actions", label: "Actions" },
 	{ value: "access", label: "Access" },
 	{ value: "field-access", label: "Field access" },
 ] as const;

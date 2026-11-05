@@ -11,6 +11,7 @@
 	import AgentsSettingsTab from "#lib/settings/AgentsSettingsTab.svelte";
 	import ProcessesTab from "#lib/settings/ProcessesTab.svelte";
 	import ProjectsTab from "#lib/settings/ProjectsTab.svelte";
+	import ActionsTab from "#lib/settings/ActionsTab.svelte";
 	import RepositoriesTab from "#lib/settings/RepositoriesTab.svelte";
 	import ResourcesTab from "#lib/settings/ResourcesTab.svelte";
 	import RunnerTab from "#lib/settings/RunnerTab.svelte";
@@ -66,6 +67,8 @@
 		<ProcessesTab processes={settings.processes} />
 	{:else if tab === "projects"}
 		<ProjectsTab {session} projects={settings.projects} resources={settings.resources} />
+	{:else if tab === "actions"}
+		<ActionsTab actions={settings.actions} />
 	{:else if tab === "field-access"}
 		<FieldAccessTab {session} />
 	{:else}

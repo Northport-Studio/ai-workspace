@@ -10,6 +10,7 @@ import { DEMO_QUEUE_CONTAINERS, DEMO_QUEUE_PAUSED } from "./merge-queue-demo.ts"
 import { DEMO_MONITORS_MOCKS } from "./monitors-demo.ts";
 import { DEMO_VAULT, DEMO_VAULT_STUCK } from "./vault-demo.ts";
 import { DEMO_INSIGHTS_MOCKS, DEMO_INSIGHTS_NO_STAT_MOCKS } from "./insights-demo.ts";
+import { DEMO_ACTIONS_MOCKS } from "./actions-demo.ts";
 import { DEMO_FEEDBACK_MOCKS, demoAdminFeedbackMocks } from "./feedback-demo.ts";
 import { DEMO_APP_ENV, DEMO_ENV, DEMO_LOGS, DEMO_ORG_CONFIGS, DEMO_PROJECT_APPS, DEMO_PROJECT_APPS_EMPTY, DEMO_ROWS, DEMO_TABLES, DEMO_WORKSPACE_APPS, DEMO_WORKSPACE_APPS_EMPTY, DEMO_WORKSPACE_APPS_EMPTY_SETTINGS, DEMO_WORKSPACE_APPS_SETTINGS, DEMO_WORKSPACE_CONFIGS, DEMO_WORKSPACE_ENV } from "./apps-demo.ts";
 
@@ -1842,6 +1843,17 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 			{ gone: "[aria-live='polite'] > [role='status']" },
 		],
 	},
+	// Actions: the API answers come from actions-demo.ts (the seed has no actions, and runs need a runner).
+	{ id: "design-system-actions", path: "/design-system?section=actions", waitFor: "[data-section-index='actions']" },
+	{ id: "actions", path: "/:org/w/:workspace/actions", waitFor: "[data-view='actions'] [data-actions-list] [data-action-row]", needsStack: true, as: "alex", mocks: DEMO_ACTIONS_MOCKS },
+	{ id: "actions-menu", path: "/:org/w/:workspace/actions", waitFor: "[data-action-menu]", needsStack: true, as: "alex", mocks: DEMO_ACTIONS_MOCKS, steps: [{ waitFor: "[data-action-row='Vectorize menu']" }, { hover: "[data-action-row='Vectorize menu']" }, { click: "[data-action-row='Vectorize menu'] [data-action-more] button" }] },
+	{ id: "actions-runs", path: "/:org/w/:workspace/actions?tab=runs", waitFor: "[data-view='actions'] [data-action-runs] [data-action-run-row]", needsStack: true, as: "alex", mocks: DEMO_ACTIONS_MOCKS },
+	{ id: "action-form", path: "/:org/w/:workspace/actions/vectorize-menu", waitFor: "[data-view='action'] [data-action-form]", needsStack: true, as: "alex", mocks: DEMO_ACTIONS_MOCKS },
+	{ id: "action-workflow", path: "/:org/w/:workspace/actions/publish-to-steam", waitFor: "[data-view='action'] [data-action-steps]", needsStack: true, as: "alex", mocks: DEMO_ACTIONS_MOCKS },
+	{ id: "action-tool", path: "/:org/w/:workspace/actions/vectorize-menu?tab=tool", waitFor: "[data-view='action'] [data-action-tool]", needsStack: true, as: "alex", mocks: DEMO_ACTIONS_MOCKS },
+	{ id: "action-versions", path: "/:org/w/:workspace/actions/publish-to-steam?tab=versions", waitFor: "[data-view='action'] [data-action-versions] [data-action-version]", needsStack: true, as: "alex", mocks: DEMO_ACTIONS_MOCKS },
+	{ id: "action-run", path: "/:org/w/:workspace/actions/publish-to-steam/runs/run_14", waitFor: "[data-view='action-run'] [data-run-log] pre", needsStack: true, as: "alex", mocks: DEMO_ACTIONS_MOCKS },
+	{ id: "settings-actions", path: "/:org/w/:workspace/actions?settings=actions", waitFor: "[data-dialog='workspace-settings'][data-settings-tab='actions']", needsStack: true, as: "alex", mocks: DEMO_ACTIONS_MOCKS },
 ];
 
 /** The workspace's Apps page, answered from the demo data: its own apps and previews, its settings, and the sidebar's count. */

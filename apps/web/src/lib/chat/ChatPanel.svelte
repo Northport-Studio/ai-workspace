@@ -59,6 +59,8 @@
 	import ContextDialog from "#lib/workspace/ContextDialog.svelte";
 	import { blockRefs } from "#lib/workspace/context-ref.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
+	import { ActionCallCard, ActionChangeCard } from "@yard/shared/ui";
+	import { ActionChatCards } from "#lib/actions/chat-cards.svelte.ts";
 
 	interface Props {
 		session: WorkspaceSession;
@@ -617,6 +619,10 @@
 		session.deselect(id);
 	}
 
+	/** The cards of actions an agent called or changed in this chat. */
+	const actionModel = new ActionChatCards(() => session.workspace!.id);
+	$effect(() => untrack(() => actionModel.use()));
+
 	// ── Composer extras: /commands, @files, dictation ───────────────────
 	const dictation = new Dictation(() => session.workspace?.orgId ?? null);
 	$effect(() => () => dictation.stop());
@@ -871,6 +877,37 @@
 	{#key chat}
 		{#if chat}
 		<ChatFeed together={togetherProps} {chat} {me} intro={shownRoom.intro} docs={!!doc} filed={doc ? filed : undefined} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek} {github} {mentions} people={mentionPeople} {githubPlace} {canStartNow} {limitHref} {memoryHref} canStopSubagents={blocked === null} runnerOnline={session.runnerOnline} testRuns={scopeContainer?.testRuns ?? []} {checkBase} {previews} {publishHrefs} images={imageActions} {vaultFix} oncopyvault={(link) => void copyApproveLink(link)} {updateHref} onsignin={(provider, accountId) => (provider ? actionsState.signIn(provider as AgentProvider, accountId ?? undefined) : void openAccount("agents"))} {signedIn}>
+			{#snippet actionCards(message)}
+				{@const actionsBase = `/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}/actions`}
+				{#if message.actionVersion}
+					{@const change = message.actionVersion}
+					<ActionChangeCard
+						title={`${change.title} · branch ${change.branch}`}
+						files={change.files}
+						problems={change.problems}
+						applied={actionModel.applied.get(change.versionId) ?? null}
+						busy={actionModel.busy === change.versionId}
+						error={actionModel.errors.get(change.versionId) ?? null}
+						canApply={session.canEdit}
+						onapply={() => void actionModel.apply(change.versionId)}
+						ondiff={() => void goto(`${actionsBase}/${encodeURIComponent(change.actionId)}?tab=versions`)}
+					/>
+				{/if}
+				{#if message.actionRun}
+					{@const call = message.actionRun}
+					{@const number = actionModel.runNumber(call.runId)}
+					<ActionCallCard
+						toolName={call.toolName}
+						params={call.params}
+						state={actionModel.stateOf(call.runId)}
+						runHref={`${actionsBase}/${encodeURIComponent(call.actionId)}/runs/${encodeURIComponent(call.runId)}`}
+						runLabel={number ? `Run ${number}` : "Run"}
+						busy={actionModel.busy === call.runId}
+						error={actionModel.errors.get(call.runId) ?? null}
+						onapprove={() => void actionModel.approve(call.runId)}
+					/>
+				{/if}
+			{/snippet}
 			{#snippet actions(message)}{#if doc}<NextStepCards {message} canAct={session.canEdit} />{:else}<MessageActions {message} state={actionsState} {canAct} />{/if}{/snippet}
 			{#snippet after(message)}
 				<!-- A goal's agent changed the plan in this turn: the change, with Undo. -->

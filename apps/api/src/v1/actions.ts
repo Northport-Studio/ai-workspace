@@ -13,6 +13,7 @@ import {
 	ActionSettings,
 	ActionToolbox,
 	ActionToolList,
+	ActionChatRef,
 	GiveActionToChatBody,
 	ActionVersion,
 	ActionVersionDetail,
@@ -82,6 +83,7 @@ const r = {
 	deleteFolder: createRoute({ method: "delete", path: "/workspaces/{ws}/action-toolbox/folders/{id}", tags, summary: "Forget a files/ folder (its files stay)", request: { params: z.object({ ws: z.string(), id: z.string() }) }, responses: { 200: jsonRes(Ok), ...errorResponses } }),
 	settings: createRoute({ method: "get", path: "/workspaces/{ws}/action-settings", tags, summary: "Workspace settings › Actions", request: { params: WsParam }, responses: { 200: jsonRes(ActionSettings), ...errorResponses } }),
 	putSettings: createRoute({ method: "put", path: "/workspaces/{ws}/action-settings", tags, summary: "Change Workspace settings › Actions (owners)", request: { params: WsParam, body: jsonBody(PatchActionSettingsBody) }, responses: { 200: jsonRes(ActionSettings), ...errorResponses } }),
+	chat: createRoute({ method: "post", path: "/actions/{id}/chat", tags, summary: "The action's own chat (made the first time): where its agent changes it, runs its agent steps and reads its failures", request: { params: IdParam }, responses: { 200: jsonRes(ActionChatRef), ...errorResponses } }),
 	tools: createRoute({ method: "get", path: "/workspaces/{ws}/action-tools", tags, summary: "The actions an agent of a project (or a chat) may call as tools, with their parameters", request: { params: WsParam, query: z.object({ container: z.string().optional(), chat: z.string().optional() }) }, responses: { 200: jsonRes(ActionToolList), ...errorResponses } }),
 	giveChat: createRoute({ method: "post", path: "/actions/{id}/chats", tags, summary: "Give a chat's agent this action as a tool (an action dropped into its composer)", request: { params: IdParam, body: jsonBody(GiveActionToChatBody) }, responses: { 200: jsonRes(Ok), ...errorResponses } }),
 	pull: createRoute({ method: "post", path: "/workspaces/{ws}/action-settings/pull", tags, summary: "Fetch the actions repository's remote: commits made elsewhere become versions as the settings say", request: { params: WsParam }, responses: { 200: jsonRes(Pulled), ...errorResponses } }),
@@ -309,6 +311,13 @@ export function registerActionRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(r.putSettings, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws, "own");
 		return c.json(await actions().putSettings(scope.workspace.id, c.req.valid("json")), 200);
+	});
+
+	v1.openapi(r.chat, async (c) => {
+		const { row, scope } = await requireMonitorRow(c, action, c.req.valid("param").id, "edit", "action_not_found");
+		const made = await actions().runs.actionChat(row, scope.auth.user.id);
+		if (!made) throw notFound("chat_not_found");
+		return c.json({ chatId: made.id }, 200);
 	});
 
 	v1.openapi(r.tools, async (c) => {

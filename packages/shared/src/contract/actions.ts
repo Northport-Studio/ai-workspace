@@ -529,6 +529,7 @@ export const ActionToolSpec = z
 	.meta({ id: "ActionToolSpec" });
 export type ActionToolSpec = z.infer<typeof ActionToolSpec>;
 export const ActionToolList = z.object({ tools: z.array(ActionToolSpec) }).meta({ id: "ActionToolList" });
+export const ActionChatRef = z.object({ chatId: z.string() }).meta({ id: "ActionChatRef" });
 export const GiveActionToChatBody = z.object({ chatId: z.string().max(64) }).meta({ id: "GiveActionToChatBody" });
 
 // ---------------------------------------------------------------------------
