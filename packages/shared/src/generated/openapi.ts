@@ -63116,6 +63116,7 @@ export interface components {
             /** @enum {string} */
             tls: "off" | "manual" | "http01" | "dns01";
             maxApps: number | null;
+            maxAppsPerOrg: number | null;
             listen: string | null;
             publicSubdomains: boolean;
             /** @enum {string} */
@@ -63263,6 +63264,7 @@ export interface components {
              */
             tls: "off" | "manual" | "http01" | "dns01";
             maxApps?: number | null;
+            maxAppsPerOrg?: number | null;
             listen?: string | null;
             /** @default false */
             publicSubdomains: boolean;
@@ -66877,7 +66879,7 @@ export interface components {
             id: string;
             name: string;
             /** @enum {string} */
-            kind: "org" | "personal";
+            kind: "org" | "personal" | "official";
             online: boolean;
             domain: string | null;
             edgeDomain: string | null;

@@ -23,6 +23,7 @@ import { appEnvironment, appEnvironmentSource, container, containerRepo, hostedD
 import type { AppDeps } from "../../deps.ts";
 import { keys } from "../storage.ts";
 import { workspaceAccess } from "../workspace-scope.ts";
+import { planIncludes } from "../official-runners.ts";
 import { envSecretName, storedOrgSecretNames, storedSecretRows } from "./env.ts";
 import { type EnvVar, envRows, layerRows, type MergedApp, mergeLayers, missingLine, browserLinkNotes, networkAlias, plannedHosts, publicPorts, renderEnv, requiredPaths, type SiblingInfo, startOrder } from "./resolve.ts";
 
@@ -231,49 +232,68 @@ export class Apps {
 
 	// ---- reading ----
 
-	/** A runner may host this workspace's apps: never an official one; a personal one only for its owner's workspaces. */
-	private mayHost(r: RunnerRow, ws: WorkspaceRow): boolean {
-		if (r.scope === "official" || r.hostingEdge) return false;
+	/**
+	 * A runner may host this workspace's apps: never the edge; an org's only for that org; a personal one only for its
+	 * owner's workspaces; an official one (official hosting) for a workspace on it or an org whose plan includes it.
+	 */
+	private async mayHost(r: RunnerRow, ws: WorkspaceRow): Promise<boolean> {
+		if (r.hostingEdge) return false;
+		if (r.scope === "official") return ws.runnerId === r.id || (await planIncludes(this.deps.db, ws.orgId, r));
 		if (r.scope === "org") return r.orgId === ws.orgId;
 		return ws.runnerId === r.id || (!!r.ownerId && ws.createdBy === r.ownerId);
 	}
 
+	private async hostable(rows: RunnerRow[], ws: WorkspaceRow): Promise<RunnerRow[]> {
+		const ok = await Promise.all(rows.map((r) => this.mayHost(r, ws)));
+		return rows.filter((_, i) => ok[i]);
+	}
+
 	/**
 	 * The runner a workspace's apps run on: its choice; else its own runner when that hosts; else an org runner with
-	 * hosting, one that can run apps right now first. Official runners are never chosen, not even as a fallback: null
-	 * then, and `blockedReason` asks for hosting on one of the org's runners.
+	 * hosting, one that can run apps right now first; last an official runner with hosting the org's plan includes
+	 * (official hosting). The edge is never chosen. None: null, and `blockedReason` asks for hosting on a runner.
 	 */
 	async hostingRunnerFor(ws: WorkspaceRow): Promise<RunnerRow | null> {
 		const { db, hosting } = this.deps;
 		if (ws.appsRunnerId) {
 			const [chosen] = await db.select().from(runner).where(eq(runner.id, ws.appsRunnerId));
-			if (chosen && this.mayHost(chosen, ws)) return chosen;
+			if (chosen && (await this.mayHost(chosen, ws))) return chosen;
 		}
 		if (ws.runnerId) {
 			const [own] = await db.select().from(runner).where(eq(runner.id, ws.runnerId));
-			if (own?.hostingEnabled && this.mayHost(own, ws)) return own;
+			if (own?.hostingEnabled && (await this.mayHost(own, ws))) return own;
 		}
-		const rows = (await db.select().from(runner).where(and(eq(runner.orgId, ws.orgId), eq(runner.scope, "org"), eq(runner.hostingEnabled, true))).orderBy(runner.createdAt)).filter((r) => this.mayHost(r, ws));
 		const usable = (r: RunnerRow) => hosting.canHost(r) && (hosting.state(r.id)?.docker ?? r.hostingCapabilities?.docker ?? false);
 		// One whose proxy is up first: Docker alone does not serve an app.
 		const serving = (r: RunnerRow) => usable(r) && hosting.state(r.id)?.proxy === "up";
-		return rows.find(serving) ?? rows.find(usable) ?? rows[0] ?? null;
+		const rows = await this.hostable(await db.select().from(runner).where(and(eq(runner.orgId, ws.orgId), eq(runner.scope, "org"), eq(runner.hostingEnabled, true))).orderBy(runner.createdAt), ws);
+		const ofOrg = rows.find(serving) ?? rows.find(usable) ?? rows[0];
+		if (ofOrg) return ofOrg;
+		// Official hosting, the last resort: only one that can run apps now, so an org with none of its own is not pinned to an offline one.
+		const official = await this.hostable(await db.select().from(runner).where(and(eq(runner.scope, "official"), eq(runner.hostingEnabled, true), eq(runner.hostingEdge, false))).orderBy(runner.createdAt), ws);
+		return official.find(serving) ?? official.find(usable) ?? null;
 	}
 
-	/** Runners a workspace may run its apps on: the org's with hosting, and the person's own personal ones. */
+	/** Runners a workspace may run its apps on: the org's with hosting, the person's own personal ones, and official ones with hosting its plan includes. */
 	async hostingChoices(ws: WorkspaceRow, userId: string): Promise<RunnerRow[]> {
 		const rows = await this.deps.db
 			.select()
 			.from(runner)
-			.where(and(eq(runner.hostingEnabled, true), or(and(eq(runner.scope, "org"), eq(runner.orgId, ws.orgId)), and(eq(runner.scope, "personal"), eq(runner.ownerId, userId)))))
+			.where(
+				and(
+					eq(runner.hostingEnabled, true),
+					eq(runner.hostingEdge, false),
+					or(and(eq(runner.scope, "org"), eq(runner.orgId, ws.orgId)), and(eq(runner.scope, "personal"), eq(runner.ownerId, userId)), eq(runner.scope, "official")),
+				),
+			)
 			.orderBy(runner.scope, runner.createdAt);
-		return rows.filter((r) => this.mayHost(r, ws));
+		return this.hostable(rows, ws);
 	}
 
 	/** How the Apps tab and the settings list a hosting runner. */
 	async choiceDto(r: RunnerRow): Promise<HostingRunnerChoice> {
 		const { hosting, links } = this.deps;
-		return { id: r.id, name: r.name, kind: r.scope === "personal" ? "personal" : "org", online: links.isOnline(r.id), domain: await hosting.usableDomain(r), edgeDomain: r.hostingPublicSubdomains ? await hosting.edgeDomain() : null };
+		return { id: r.id, name: r.name, kind: r.scope, online: links.isOnline(r.id), domain: await hosting.usableDomain(r), edgeDomain: r.hostingPublicSubdomains ? await hosting.edgeDomain() : null };
 	}
 
 	/**
@@ -555,6 +575,27 @@ export class Apps {
 		const found = ctx.merged.find((a) => a.name === target.name && this.slugOf(ctx, a.repoId) === target.repo);
 		if (!found) throw new RequestError(404, "app_not_found", ctx.row ? `This project has no app ${target.repo}/${target.name} (yard app list shows them).` : `This workspace has no app ${target.repo}/${target.name}.`);
 		return [found];
+	}
+
+	/**
+	 * Official hosting shares one machine among orgs: with a cap per org, a start that would pass it is refused. Apps
+	 * that already run there (a restart) do not count twice.
+	 */
+	private async assertOrgRoom(ctx: ProjectContext, h: RunnerRow, starting: MergedApp[]): Promise<void> {
+		const cap = h.scope === "official" ? h.hostingMaxAppsPerOrg : null;
+		if (cap === null || starting.length === 0) return;
+		const live = ["pending", "fetching", "building", "starting", "running", "sleeping"] as const;
+		const rows = await this.deps.db
+			.select({ id: hostedInstance.id, repoId: hostedInstance.repoId, appName: hostedInstance.appName, containerId: hostedInstance.containerId, workspaceId: hostedInstance.workspaceId, environmentId: hostedInstance.environmentId })
+			.from(hostedInstance)
+			.leftJoin(container, eq(container.id, hostedInstance.containerId))
+			.innerJoin(workspace, eq(workspace.id, sql`coalesce(${hostedInstance.workspaceId}, ${container.workspaceId})`))
+			.where(and(eq(hostedInstance.runnerId, h.id), eq(workspace.orgId, ctx.ws.orgId), inArray(hostedInstance.state, [...live])));
+		const mine = new Set(ctx.instances.map((i) => i.id));
+		const already = (a: MergedApp) => rows.some((r) => mine.has(r.id) && r.repoId === a.repoId && r.appName === a.name);
+		const adding = starting.filter((a) => !already(a)).length;
+		if (adding > 0 && rows.length + adding > cap)
+			throw new RequestError(409, "official_hosting_full", `${h.name} runs at most ${cap} app${cap === 1 ? "" : "s"} per organization, and this organization runs ${rows.length} there. Stop one first, or turn on hosting on a runner of your own.`);
 	}
 
 	private usableHost(ctx: ProjectContext): RunnerRow {
@@ -843,6 +884,7 @@ export class Apps {
 		const creds = await this.credentialMap(ctx, h);
 		const sources = new Map<string, { url: string; sha: string }>();
 		const ordered = startOrder(wanted.filter((a) => !notHere.includes(a)));
+		await this.assertOrgRoom(ctx, h, ordered);
 		// Names on the public edge are for people with a license (lib/licenses.ts).
 		if (ctx.edge && actor && ordered.some((a) => publicPorts(a.spec).length > 0)) {
 			const [o] = await db.select().from(org).where(eq(org.id, ctx.ws.orgId));

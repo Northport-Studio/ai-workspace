@@ -46,6 +46,8 @@ export class HostingForm {
 	domain = $state("");
 	tls = $state<TlsChoice>("http01");
 	maxApps = $state("");
+	/** Official hosting: apps one organization may run here; empty: no cap. */
+	maxAppsPerOrg = $state("");
 	listen = $state("");
 	publicSubdomains = $state(false);
 	publicMode = $state<"proxy" | "tunnel">("tunnel");
@@ -63,6 +65,7 @@ export class HostingForm {
 		this.domain = hosting.domain?.domain ?? "";
 		this.tls = tlsChoice(hosting);
 		this.maxApps = hosting.maxApps === null ? "" : String(hosting.maxApps);
+		this.maxAppsPerOrg = hosting.maxAppsPerOrg === null ? "" : String(hosting.maxAppsPerOrg);
 		this.listen = hosting.listen ?? "";
 		this.publicSubdomains = hosting.publicSubdomains;
 		this.publicMode = hosting.publicMode;
@@ -70,12 +73,14 @@ export class HostingForm {
 		this.acceptsWorkspaces = hosting.acceptsWorkspaces;
 	}
 
-	get errors(): { domain?: string; maxApps?: string; listen?: string; publicOrigin?: string } {
-		const out: { domain?: string; maxApps?: string; listen?: string; publicOrigin?: string } = {};
+	get errors(): { domain?: string; maxApps?: string; maxAppsPerOrg?: string; listen?: string; publicOrigin?: string } {
+		const out: { domain?: string; maxApps?: string; maxAppsPerOrg?: string; listen?: string; publicOrigin?: string } = {};
 		const d = this.domain.trim().toLowerCase();
 		if (d && !DOMAIN.test(d) && !d.endsWith("localhost")) out.domain = "A domain such as apps.example.com";
 		const n = this.maxApps.trim();
 		if (n && (!/^\d+$/.test(n) || Number(n) < 1 || Number(n) > 1000)) out.maxApps = "A number from 1 to 1000";
+		const per = this.maxAppsPerOrg.trim();
+		if (per && (!/^\d+$/.test(per) || Number(per) < 1 || Number(per) > 1000)) out.maxAppsPerOrg = "A number from 1 to 1000";
 		const l = this.listen.trim().match(LISTEN);
 		if (this.listen.trim() && (!l || Number(l[3]) < 1 || Number(l[3]) > 65535)) out.listen = `host:port, such as ${LISTEN_EXAMPLE}`;
 		if (this.publicSubdomains && this.publicMode === "proxy" && !this.publicOrigin.trim()) out.publicOrigin = "Where the edge reaches this runner, e.g. 203.0.113.7:443";
@@ -90,6 +95,7 @@ export class HostingForm {
 			this.domain.trim().toLowerCase() !== (s.domain?.domain ?? "") ||
 			this.tls !== tlsChoice(s) ||
 			this.maxApps.trim() !== (s.maxApps === null ? "" : String(s.maxApps)) ||
+			this.maxAppsPerOrg.trim() !== (s.maxAppsPerOrg === null ? "" : String(s.maxAppsPerOrg)) ||
 			this.listen.trim() !== (s.listen ?? "") ||
 			this.publicSubdomains !== s.publicSubdomains ||
 			this.publicMode !== s.publicMode ||
@@ -119,6 +125,7 @@ export class HostingForm {
 			domain: this.domain.trim().toLowerCase() || null,
 			tls: this.tls === "behind" ? "off" : this.tls,
 			maxApps: max ? Number(max) : null,
+			maxAppsPerOrg: this.maxAppsPerOrg.trim() ? Number(this.maxAppsPerOrg.trim()) : null,
 			listen: this.listen.trim() || null,
 			publicSubdomains: this.publicSubdomains,
 			publicMode: this.publicMode,

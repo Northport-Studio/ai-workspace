@@ -226,7 +226,7 @@
 
 {#if hostingRunner && hosting}
 	<Modal label="Hosting" width={600} onclose={() => ((hostingId = null), (hosting = null))}>
-		<DialogHeader title="Hosting on {hostingRunner.name}" description="Official runners never run customers' apps. One of them can be the public edge: it forwards free subdomains to customers' own runners." />
+		<DialogHeader title="Hosting on {hostingRunner.name}" description="An official runner either hosts apps for every organization its tier allows (official hosting), or is the public edge: it forwards free subdomains to customers' own runners and runs no apps." />
 		<DialogBody>
 			{#if hosting.hosting && hosting.form}
 				<RunnerHostingSettings
@@ -236,10 +236,12 @@
 					error={hosting.error}
 					official
 					oncopy={(text) => void copyRecord(text)}
-					onsave={() => hostingRunner && void hostingDone(hosting!.save(), `Saved the edge's settings on ${hostingRunner.name}`)}
+					onsave={() => hostingRunner && void hostingDone(hosting!.save(), `Saved hosting on ${hostingRunner.name}`)}
 					onverify={() => hostingRunner && void hostingDone(hosting!.verify(), "Checked the domain")}
 					onedge={(edge) => hostingRunner && void hostingDone(hosting!.setEdge(edge), edge ? `${hostingRunner.name} is the public edge` : `${hostingRunner.name} is no longer the public edge`)}
 					onvouch={() => hostingRunner && void hostingDone(hosting!.vouch(), "Marked verified (in the audit log)")}
+					onadddomain={(domain) => hosting!.addDomain(domain)}
+					onremovedomain={(domain) => hostingRunner && void hostingDone(hosting!.removeDomain(domain), `Removed ${domain}`)}
 				/>
 			{:else if hosting.error}
 				<Banner tone="red">{hosting.error}</Banner>

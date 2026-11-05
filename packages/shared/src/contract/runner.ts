@@ -333,6 +333,8 @@ export const RunnerHosting = z
 		domains: z.array(HostingDomainStatus),
 		tls: HostingTls,
 		maxApps: z.number().int().nullable(),
+		/** Official hosting: how many app instances one organization may run here; null: no cap per organization. */
+		maxAppsPerOrg: z.number().int().nullable(),
 		/** Where the proxy listens, as set in Yard; null: the runner's own (`state.listen` says what it uses). */
 		listen: z.string().nullable(),
 		publicSubdomains: z.boolean(),
@@ -392,6 +394,8 @@ export const RunnerHostingBody = z
 		domain: z.string().trim().toLowerCase().max(253).nullable().optional(),
 		tls: HostingTls.default("off"),
 		maxApps: z.number().int().min(1).max(1000).nullable().optional(),
+		/** Official runners only: how many app instances one organization may run on it; null: no cap. Left out: unchanged. */
+		maxAppsPerOrg: z.number().int().min(1).max(1000).nullable().optional(),
 		/** Where the proxy listens, `host:port`; null: the runner's own. Left out: unchanged. */
 		listen: HostingListen.nullable().optional(),
 		publicSubdomains: z.boolean().default(false),

@@ -30,7 +30,7 @@
 	const hostedOn = $derived(apps.hostedOn);
 	const runnerOptions = $derived([
 		{ value: AUTOMATIC, label: !settings?.runnerId && hostedOn ? `${hostedOn.name}, chosen for you` : "Chosen for you", hint: "This workspace's runner if it hosts, else one of the organization's" },
-		...(settings?.runners ?? []).map((runner) => ({ value: runner.id, label: runner.name, hint: runner.online ? "Online" : "Offline" })),
+		...(settings?.runners ?? []).map((runner) => ({ value: runner.id, label: runner.kind === "official" ? `${runner.name} (official)` : runner.name, hint: runner.online ? "Online" : "Offline" })),
 	]);
 	const VISIBILITY = [
 		{ value: "team", label: "Team sign-in" },

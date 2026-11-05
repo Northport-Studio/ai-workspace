@@ -3729,6 +3729,12 @@
 							"null"
 						]
 					},
+					"maxAppsPerOrg": {
+						"type": [
+							"integer",
+							"null"
+						]
+					},
 					"listen": {
 						"type": [
 							"string",
@@ -3792,6 +3798,7 @@
 					"domains",
 					"tls",
 					"maxApps",
+					"maxAppsPerOrg",
 					"listen",
 					"publicSubdomains",
 					"publicMode",
@@ -4505,6 +4512,14 @@
 						"default": "off"
 					},
 					"maxApps": {
+						"type": [
+							"integer",
+							"null"
+						],
+						"minimum": 1,
+						"maximum": 1000
+					},
+					"maxAppsPerOrg": {
 						"type": [
 							"integer",
 							"null"
@@ -20449,7 +20464,8 @@
 						"type": "string",
 						"enum": [
 							"org",
-							"personal"
+							"personal",
+							"official"
 						]
 					},
 					"online": {
