@@ -356,15 +356,16 @@ export const RULES: readonly Rule[] = [
 		run: ["smoke"],
 	},
 	{ why: "account pages", paths: ["apps/web/src/routes/(app)/account/*", "apps/web/src/routes/(app)/OneTimeLink.svelte"], run: ["org", "security", "connections"] },
+	{ why: "a runner's vault approval card: the Runners page outlines it for the chat's Approve vault access link", paths: ["packages/shared/ui/app/RunnerVaultApproval.svelte"], run: ["vault-approval", "org"] },
 	{
 		why: "runners",
 		paths: ["apps/web/src/routes/(app)/*/runners/**", "apps/web/src/lib/state/runners.svelte.ts", "packages/shared/ui/app/RunnerRow.svelte", "apps/api/src/v1/runners.ts", "apps/api/src/lib/runner-devices.ts", "apps/api/src/v1/runner-releases.ts", "apps/api/src/lib/runner-dist.ts", "apps/api/src/lib/install-scripts.ts"],
-		run: ["org", "settings", "runner-load", "runner-settings"],
+		run: ["org", "settings", "runner-load", "runner-settings", "vault-approval"],
 	},
 	{
 		why: "the runner's load gate: its settings, the queue view, and what the chat says while a turn waits for load",
 		paths: ["apps/web/src/lib/runners/**", "apps/web/src/routes/(app)/admin/runners/**", "apps/runner/src/load.ts", "apps/runner/src/host-stats.ts", "apps/runner/src/box/manager.ts"],
-		run: ["runner-load", "runner-settings", "settings", "org"],
+		run: ["runner-load", "runner-settings", "settings", "org", "vault-approval"],
 	},
 	{
 		why: "plans and billing: Admin → Plans, Settings → Billing, the pricing page and the docs' plans table",
@@ -754,7 +755,7 @@ export const RULES: readonly Rule[] = [
 			// Agents put things on the canvas with it.
 			"docker/box/yard-canvas.ts",
 		],
-		run: AGENT,
+		run: [...AGENT, "vault-approval"],
 	},
 	{ why: "sharing a workspace", paths: ["apps/web/src/lib/workspace/ShareDialog.svelte", "apps/web/src/lib/state/share.svelte.ts", "packages/shared/ui/container/ShareAccessRow.svelte"], run: ["workspace"] },
 	{

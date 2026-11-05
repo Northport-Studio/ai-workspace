@@ -751,21 +751,25 @@
 							<Banner tone={fixed ? "info" : "red"}>
 								{fixed ? "Signed in again." : message.error.auth ? "The agent account needs signing in again." : message.error.code === "vault_missing" ? "The runner can't open this organization's secrets." : docs ? `Couldn't finish: ${message.error.message}` : "The agent stopped with an error."}
 								{#if message.error.code === "vault_missing"}
-									<span class="mt-[2px] block break-words font-mono text-small">{message.error.message}</span>
+									<span class="mt-[2px] block break-words text-small">{message.error.message}</span>
 									{#if vault && !vault.admin}<span class="mt-[4px] block text-small" data-chat-vault-admin-only>Only an org admin can approve it. Send them the link.</span>{/if}
+								{:else if outdated}<span class="mt-[2px] block break-words text-small">{message.error.message}</span>
 								{:else if fixed}<span class="mt-[2px] block text-small">{canRetry && message.id === lastAgentId ? "Try again sends the message once more." : "The next message runs with it."}</span>
 								{:else if !docs || message.error.auth}<span class="mt-[2px] block break-words font-mono text-small">{message.error.message}</span>{/if}
 								{#if resumable}
 									<span class="mt-[4px] block text-small" data-chat-resume-hint>{runnerOnline ? "Resume picks up where the agent left off." : "Resume starts when the runner is back."}</span>
 								{/if}
+								{#if vault || outdated}
+									<span class="mt-[8px] flex flex-wrap items-center gap-[6px]" data-chat-error-fix>
+										{#if vault?.admin}<span data-chat-vault-approve><Button size="sm" variant="primary" href={vault.href}>Approve vault access</Button></span>
+										{:else if vault}<span data-chat-vault-copy><Button size="sm" variant="secondary" onclick={() => oncopyvault?.(vault.link)}><Icon name="copy" size={14} />Copy link for an admin</Button></span>{/if}
+										{#if outdated}<span data-chat-runner-update><Button size="sm" variant="secondary" href={outdated}>Update the runner</Button></span>{/if}
+										{#if canRetry && message.id === lastAgentId}<span data-chat-retry><Button size="sm" variant={vault?.admin ? "secondary" : "ghost"} loading={chat.retrying} onclick={() => void chat.retry()}>Retry</Button></span>{/if}
+									</span>
+								{/if}
 								{#snippet action()}
 									{#if vault || outdated}
-										<span class="flex flex-wrap items-center justify-end gap-[6px]">
-											{#if vault?.admin}<span data-chat-vault-approve><Button size="sm" variant="primary" href={vault.href}>Approve vault access</Button></span>
-											{:else if vault}<span data-chat-vault-copy><Button size="sm" variant="secondary" onclick={() => oncopyvault?.(vault.link)}><Icon name="copy" size={14} />Copy link for an admin</Button></span>{/if}
-											{#if outdated}<span data-chat-runner-update><Button size="sm" variant="secondary" href={outdated}>Update the runner</Button></span>{/if}
-											{#if canRetry && message.id === lastAgentId}<span data-chat-retry><Button size="sm" variant={vault?.admin ? "secondary" : "ghost"} loading={chat.retrying} onclick={() => void chat.retry()}>Retry</Button></span>{/if}
-										</span>
+										<!-- Its buttons sit under the text (below), so the text keeps the banner's width. -->
 									{:else if fixed}
 										{#if canRetry && message.id === lastAgentId}<span data-chat-retry><Button size="sm" variant="secondary" loading={chat.retrying} onclick={() => void chat.retry()}>Try again</Button></span>{/if}
 									{:else if message.error?.auth}
