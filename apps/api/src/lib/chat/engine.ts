@@ -244,7 +244,7 @@ interface LiveTurn {
 	/** The model the agent CLI said it runs, when it says. */
 	reportedModel: string | null;
 	startedAt: number;
-	error: { message: string; auth: boolean; usageLimit?: boolean; resetsAt?: string; interrupted?: boolean; accountId?: string } | null;
+	error: { message: string; auth: boolean; usageLimit?: boolean; resetsAt?: string; interrupted?: boolean; accountId?: string; code?: string; runnerId?: string } | null;
 	cancelled: boolean;
 	/** Stopped because its workspace moves to another runner: it carries on there, so it is neither stopped nor failed. */
 	pausedForMove: boolean;
@@ -2399,6 +2399,11 @@ export class ChatEngine {
 			}
 			const code = (err as { code?: string }).code;
 			turn.error = { message: err instanceof Error ? err.message : "The agent could not be started.", auth: code === "agent_not_connected" };
+			// The code says what to fix: a runner without vault access (or too old to open it) is approved or updated on the Runners page.
+			if (err instanceof RequestError && code) {
+				turn.error.code = code;
+				if ((code === "vault_missing" || code === "runner_outdated") && ws.runnerId) turn.error.runnerId = ws.runnerId;
+			}
 			// The runner went away before the turn got going ("The runner disconnected."): carried on as a cut-off turn is.
 			// A spec draft is not: its project starts the draft again itself (as after a restart, see `recover`).
 			if (code === "runner_offline" && item.mode !== "spec-draft") turn.interrupted = true;

@@ -577,8 +577,8 @@ export interface ChatMessageMeta {
 	/** Monitors created from this message's monitor actions, and the indexes skipped. */
 	monitorsCreated?: { index: number; monitor: "flow" | "cron" | "environment"; id: string; createdBy: string; at: string }[];
 	monitorsSkipped?: number[];
-	/** `interrupted`: cut off by its runner going away and not carried on by itself; Resume continues it. */
-	error?: { message: string; auth: boolean; interrupted?: boolean };
+	/** `interrupted`: cut off by its runner going away and not carried on by itself; Resume continues it. `code` / `runnerId`: what stopped a turn before it started (`vault_missing`, …) and the runner it concerns. */
+	error?: { message: string; auth: boolean; interrupted?: boolean; accountId?: string; code?: string; runnerId?: string };
 	cancelled?: boolean;
 	/** Agent messages: the turn they came from (a continuation points its `resumesTurnId` at it). */
 	turnId?: string;

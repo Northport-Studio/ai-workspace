@@ -573,9 +573,11 @@ export const ChatMessage = z
 		/**
 		 * Set on a failed turn. `auth` means the sender's agent account needs signing in again. `interrupted`: the turn
 		 * was cut off by its runner going away and was not carried on by itself; Resume continues it. `accountId`: with
-		 * `auth`, the account that was refused, so the notice signs that one in again.
+		 * `auth`, the account that was refused, so the notice signs that one in again. `code`: the error code that stopped
+		 * the turn before it started (`vault_missing`, `runner_outdated`, `runner_offline`, …), so the notice can offer
+		 * the fix. `runnerId`: with `vault_missing` or `runner_outdated`, the runner that could not open the secrets.
 		 */
-		error: z.object({ message: z.string(), auth: z.boolean(), interrupted: z.boolean().optional(), accountId: z.string().optional() }).nullable(),
+		error: z.object({ message: z.string(), auth: z.boolean(), interrupted: z.boolean().optional(), accountId: z.string().optional(), code: z.string().optional(), runnerId: z.string().optional() }).nullable(),
 		cancelled: z.boolean(),
 		agent: z.object({ provider: AgentProvider, model: z.string().nullable() }).nullable(),
 		/** Agent messages: the workspace's agent that wrote it, the rule that picked it ("From the rule …"), and the effort it ran at. */
