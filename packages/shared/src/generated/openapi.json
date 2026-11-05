@@ -2856,6 +2856,47 @@
 							"rotatedAt",
 							"rotatedBy"
 						]
+					},
+					"promotion": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"state": {
+								"type": "string",
+								"enum": [
+									"open"
+								]
+							},
+							"requestedBy": {
+								"type": "object",
+								"properties": {
+									"id": {
+										"type": "string"
+									},
+									"name": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"id",
+									"name"
+								]
+							},
+							"createdAt": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"id",
+							"state",
+							"requestedBy",
+							"createdAt"
+						]
 					}
 				},
 				"required": [
@@ -2878,7 +2919,8 @@
 					"load",
 					"updatePending",
 					"hosting",
-					"token"
+					"token",
+					"promotion"
 				]
 			},
 			"RunnerDevice": {
@@ -3729,6 +3771,12 @@
 							"null"
 						]
 					},
+					"maxAppsPerOrg": {
+						"type": [
+							"integer",
+							"null"
+						]
+					},
 					"listen": {
 						"type": [
 							"string",
@@ -3792,6 +3840,7 @@
 					"domains",
 					"tls",
 					"maxApps",
+					"maxAppsPerOrg",
 					"listen",
 					"publicSubdomains",
 					"publicMode",
@@ -4512,6 +4561,14 @@
 						"minimum": 1,
 						"maximum": 1000
 					},
+					"maxAppsPerOrg": {
+						"type": [
+							"integer",
+							"null"
+						],
+						"minimum": 1,
+						"maximum": 1000
+					},
 					"listen": {
 						"type": [
 							"string",
@@ -4570,6 +4627,350 @@
 				},
 				"required": [
 					"edge"
+				]
+			},
+			"RunnerPromotion": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"runner": {
+						"type": "object",
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							},
+							"online": {
+								"type": "boolean"
+							},
+							"hostingEnabled": {
+								"type": "boolean"
+							}
+						},
+						"required": [
+							"id",
+							"name",
+							"online",
+							"hostingEnabled"
+						]
+					},
+					"from": {
+						"type": "object",
+						"properties": {
+							"scope": {
+								"type": "string",
+								"enum": [
+									"org",
+									"personal"
+								]
+							},
+							"org": {
+								"type": [
+									"object",
+									"null"
+								],
+								"properties": {
+									"id": {
+										"type": "string"
+									},
+									"name": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"id",
+									"name"
+								]
+							},
+							"owner": {
+								"type": [
+									"object",
+									"null"
+								],
+								"properties": {
+									"id": {
+										"type": "string"
+									},
+									"name": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"id",
+									"name"
+								]
+							}
+						},
+						"required": [
+							"scope",
+							"org",
+							"owner"
+						]
+					},
+					"requestedBy": {
+						"type": "object",
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"id",
+							"name"
+						]
+					},
+					"tier": {
+						"type": "string",
+						"enum": [
+							"standard",
+							"pro"
+						]
+					},
+					"hosting": {
+						"$ref": "#/components/schemas/RunnerPromotionHosting"
+					},
+					"releaseDomains": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"note": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"createdAt": {
+						"type": "string"
+					},
+					"preview": {
+						"$ref": "#/components/schemas/RunnerPromotionPreview"
+					}
+				},
+				"required": [
+					"id",
+					"runner",
+					"from",
+					"requestedBy",
+					"tier",
+					"hosting",
+					"releaseDomains",
+					"note",
+					"createdAt",
+					"preview"
+				]
+			},
+			"RunnerPromotionHosting": {
+				"type": "string",
+				"enum": [
+					"keep",
+					"off",
+					"edge"
+				]
+			},
+			"RunnerPromotionPreview": {
+				"type": "object",
+				"properties": {
+					"orgs": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string"
+								},
+								"name": {
+									"type": "string"
+								},
+								"workspaces": {
+									"type": "integer"
+								}
+							},
+							"required": [
+								"id",
+								"name",
+								"workspaces"
+							]
+						}
+					},
+					"workspaces": {
+						"type": "integer"
+					},
+					"runningApps": {
+						"type": "integer"
+					},
+					"domains": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"domain": {
+									"type": "string"
+								},
+								"status": {
+									"type": "string",
+									"enum": [
+										"pending",
+										"verified",
+										"failed"
+									]
+								}
+							},
+							"required": [
+								"domain",
+								"status"
+							]
+						}
+					},
+					"publishedPorts": {
+						"type": "integer"
+					},
+					"edgeLabels": {
+						"type": "integer"
+					},
+					"nameTaken": {
+						"type": "boolean"
+					},
+					"edgeTaken": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"orgs",
+					"workspaces",
+					"runningApps",
+					"domains",
+					"publishedPorts",
+					"edgeLabels",
+					"nameTaken",
+					"edgeTaken"
+				]
+			},
+			"SubmitRunnerPromotionBody": {
+				"type": "object",
+				"properties": {
+					"tier": {
+						"type": "string",
+						"enum": [
+							"standard",
+							"pro"
+						],
+						"default": "standard"
+					},
+					"hosting": {
+						"$ref": "#/components/schemas/RunnerPromotionHosting"
+					},
+					"releaseDomains": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 253
+						},
+						"maxItems": 50,
+						"default": []
+					},
+					"note": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 1000
+					}
+				}
+			},
+			"RunnerPromotionResult": {
+				"type": "object",
+				"properties": {
+					"runner": {
+						"type": "object",
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							},
+							"tier": {
+								"type": "string",
+								"enum": [
+									"standard",
+									"pro"
+								]
+							}
+						},
+						"required": [
+							"id",
+							"name",
+							"tier"
+						]
+					},
+					"hosting": {
+						"$ref": "#/components/schemas/RunnerPromotionHosting"
+					},
+					"stoppedApps": {
+						"type": "integer"
+					},
+					"releasedDomains": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"keptDomains": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					}
+				},
+				"required": [
+					"runner",
+					"hosting",
+					"stoppedApps",
+					"releasedDomains",
+					"keptDomains"
+				]
+			},
+			"ConfirmRunnerPromotionBody": {
+				"type": "object",
+				"properties": {
+					"tier": {
+						"type": "string",
+						"enum": [
+							"standard",
+							"pro"
+						]
+					},
+					"name": {
+						"type": "string",
+						"pattern": "^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$"
+					},
+					"hosting": {
+						"$ref": "#/components/schemas/RunnerPromotionHosting"
+					},
+					"releaseDomains": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 253
+						},
+						"maxItems": 50
+					}
+				},
+				"required": [
+					"tier",
+					"hosting",
+					"releaseDomains"
 				]
 			},
 			"MyVaults": {
@@ -20455,7 +20856,8 @@
 						"type": "string",
 						"enum": [
 							"org",
-							"personal"
+							"personal",
+							"official"
 						]
 					},
 					"online": {
@@ -29964,12 +30366,16 @@
 							},
 							"pendingDevices": {
 								"type": "integer"
+							},
+							"pendingPromotions": {
+								"type": "integer"
 							}
 						},
 						"required": [
 							"online",
 							"total",
-							"pendingDevices"
+							"pendingDevices",
+							"pendingPromotions"
 						]
 					},
 					"turnsLastDay": {
@@ -30534,6 +30940,47 @@
 							"rotatedBy"
 						]
 					},
+					"promotion": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"state": {
+								"type": "string",
+								"enum": [
+									"open"
+								]
+							},
+							"requestedBy": {
+								"type": "object",
+								"properties": {
+									"id": {
+										"type": "string"
+									},
+									"name": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"id",
+									"name"
+								]
+							},
+							"createdAt": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"id",
+							"state",
+							"requestedBy",
+							"createdAt"
+						]
+					},
 					"org": {
 						"type": [
 							"object",
@@ -30574,6 +31021,7 @@
 					"updatePending",
 					"hosting",
 					"token",
+					"promotion",
 					"org"
 				]
 			},
@@ -30943,12 +31391,16 @@
 									},
 									"pendingDevices": {
 										"type": "integer"
+									},
+									"pendingPromotions": {
+										"type": "integer"
 									}
 								},
 								"required": [
 									"offline",
 									"total",
-									"pendingDevices"
+									"pendingDevices",
+									"pendingPromotions"
 								]
 							},
 							"waiting": {
@@ -45329,6 +45781,679 @@
 									"required": [
 										"runners"
 									]
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/orgs/{org}/runners/{id}/promotion": {
+			"post": {
+				"tags": [
+					"runners"
+				],
+				"summary": "Submit an organization's runner to become official (instance admins who are admins of the org)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "org",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/SubmitRunnerPromotionBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/RunnerPromotion"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": [
+					"runners"
+				],
+				"summary": "Withdraw the open request to make an organization's runner official (instance admins)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "org",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Ok"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/me/runners/{id}/promotion": {
+			"post": {
+				"tags": [
+					"runners"
+				],
+				"summary": "Submit your own personal runner to become official (instance admins)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/SubmitRunnerPromotionBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/RunnerPromotion"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": [
+					"runners"
+				],
+				"summary": "Withdraw the open request to make your personal runner official (instance admins)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Ok"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/admin/runner-promotions": {
+			"get": {
+				"tags": [
+					"admin"
+				],
+				"summary": "Open requests to make a runner official, with what confirming would change (instance admins)",
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"promotions": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/RunnerPromotion"
+											}
+										}
+									},
+									"required": [
+										"promotions"
+									]
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/admin/runner-promotions/{id}/confirm": {
+			"post": {
+				"tags": [
+					"admin"
+				],
+				"summary": "Make the runner official, its hosting kept, off or the public edge (instance admins, the submitter included; audited)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ConfirmRunnerPromotionBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/RunnerPromotionResult"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/admin/runner-promotions/{id}/decline": {
+			"post": {
+				"tags": [
+					"admin"
+				],
+				"summary": "Decline a request to make a runner official; the runner is unchanged (instance admins)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Ok"
 								}
 							}
 						}

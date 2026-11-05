@@ -13,11 +13,34 @@
 	import RunnerQueueList from "#lib/runners/RunnerQueueList.svelte";
 	import RunnerHostingSettings from "#lib/runners/RunnerHostingSettings.svelte";
 	import { RunnerHostingState } from "#lib/state/runner-hosting.svelte.ts";
+	import PromotionConfirmDialog from "#lib/runners/PromotionConfirmDialog.svelte";
+	import PromotionRequestList from "#lib/runners/PromotionRequestList.svelte";
+	import { ConfirmForm, PromotionRequests, type RunnerPromotion } from "#lib/runners/promotion.svelte.ts";
+	import { auth } from "#lib/state/auth.svelte.ts";
 
 	onMount(() => {
 		void admin.loadRunners();
 		void admin.loadRunnerRelease();
+		void requests.load();
 	});
+
+	/** Requests to make an org or personal runner official, and the one being reviewed. */
+	const requests = new PromotionRequests();
+	let reviewing = $state<ConfirmForm | null>(null);
+
+	async function confirmPromotion(form: ConfirmForm) {
+		const result = await requests.confirm(form);
+		if (!result) return;
+		reviewing = null;
+		void admin.loadRunners();
+		const what = result.hosting === "keep" ? "its apps keep running" : result.hosting === "off" ? `${result.stoppedApps} app${result.stoppedApps === 1 ? "" : "s"} stopped` : "it is the public edge";
+		toasts.show(`${result.runner.name} is official now; ${what}`);
+	}
+
+	async function declinePromotion(p: RunnerPromotion) {
+		if (await requests.decline(p)) toasts.show(`Declined: ${p.runner.name} stays as it was`);
+		else toasts.show(requests.error ?? "Could not decline", "error");
+	}
 
 	let registering = $state(false);
 	let name = $state("");
@@ -133,6 +156,21 @@
 <SettingsHeading first title="Runners" description="Every runner: the official ones this instance offers to all organizations, and each organization's own.">
 	{#snippet aside()}<Button variant="secondary" size="sm" onclick={() => ((registering = true), (created = null), (name = ""))}>Register official runner</Button>{/snippet}
 </SettingsHeading>
+{#if requests.list?.length}
+	<div class="mb-[14px]">
+		<PromotionRequestList promotions={requests.list} busy={requests.busy} since={relativeTime} onreview={(p) => (reviewing = new ConfirmForm(p))} ondecline={(p) => void declinePromotion(p)} />
+	</div>
+{/if}
+{#if reviewing}
+	<PromotionConfirmDialog
+		form={reviewing}
+		self={reviewing.promotion.requestedBy.id === auth.user?.id}
+		busy={requests.busy === `confirm:${reviewing.promotion.id}`}
+		error={requests.error}
+		onconfirm={() => reviewing && void confirmPromotion(reviewing)}
+		oncancel={() => ((reviewing = null), (requests.error = null))}
+	/>
+{/if}
 {#if !admin.runners}
 	<Skeleton width={240} />
 {:else if admin.runners.length === 0}
@@ -226,7 +264,7 @@
 
 {#if hostingRunner && hosting}
 	<Modal label="Hosting" width={600} onclose={() => ((hostingId = null), (hosting = null))}>
-		<DialogHeader title="Hosting on {hostingRunner.name}" description="Official runners never run customers' apps. One of them can be the public edge: it forwards free subdomains to customers' own runners." />
+		<DialogHeader title="Hosting on {hostingRunner.name}" description="An official runner either hosts apps for every organization its tier allows (official hosting), or is the public edge: it forwards free subdomains to customers' own runners and runs no apps." />
 		<DialogBody>
 			{#if hosting.hosting && hosting.form}
 				<RunnerHostingSettings
@@ -236,10 +274,12 @@
 					error={hosting.error}
 					official
 					oncopy={(text) => void copyRecord(text)}
-					onsave={() => hostingRunner && void hostingDone(hosting!.save(), `Saved the edge's settings on ${hostingRunner.name}`)}
+					onsave={() => hostingRunner && void hostingDone(hosting!.save(), `Saved hosting on ${hostingRunner.name}`)}
 					onverify={() => hostingRunner && void hostingDone(hosting!.verify(), "Checked the domain")}
 					onedge={(edge) => hostingRunner && void hostingDone(hosting!.setEdge(edge), edge ? `${hostingRunner.name} is the public edge` : `${hostingRunner.name} is no longer the public edge`)}
 					onvouch={() => hostingRunner && void hostingDone(hosting!.vouch(), "Marked verified (in the audit log)")}
+					onadddomain={(domain) => hosting!.addDomain(domain)}
+					onremovedomain={(domain) => hostingRunner && void hostingDone(hosting!.removeDomain(domain), `Removed ${domain}`)}
 				/>
 			{:else if hosting.error}
 				<Banner tone="red">{hosting.error}</Banner>

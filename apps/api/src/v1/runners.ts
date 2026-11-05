@@ -13,6 +13,7 @@ import { LIVE_STATES, MULTI_DOMAIN_RUNNER_VERSION } from "../lib/hosting.ts";
 import { domainStatus, validateDomain } from "../lib/hosting-domains.ts";
 import { installCommands, runnerCompose } from "../lib/install-scripts.ts";
 import { forgetSetupToken, issueSetupToken, newRunnerToken, readSetupToken } from "../lib/runner-setup.ts";
+import { RunnerPromotions } from "../lib/runner-promotion.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { loadPolicyOf } from "../lib/chat/engine.ts";
 import { requireOrgAdmin, requireOrgMember } from "../lib/scope.ts";
@@ -298,6 +299,7 @@ function directOrigin(raw: string, env: AppDeps["env"]): string {
 
 export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 	const { db, links, env } = deps;
+	const promotions = new RunnerPromotions(deps);
 
 	const deviceOf = async (row: RunnerRow): Promise<z.infer<typeof Runner>["device"]> => {
 		const change = await deps.devices.pendingChange(row.id);
@@ -340,6 +342,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 			edge: row.hostingEdge,
 			acceptsWorkspaces: row.acceptsWorkspaces,
 		},
+		promotion: withDevice ? await promotions.summary(row.id) : null,
 		token: withDevice && row.tokenRotatedAt ? { rotatedAt: row.tokenRotatedAt.toISOString(), rotatedBy: row.tokenRotatedBy ? { id: row.tokenRotatedBy, name: (await db.select({ name: user.name }).from(user).where(eq(user.id, row.tokenRotatedBy)))[0]?.name ?? "" } : null } : null,
 	});
 
@@ -1044,6 +1047,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 			domains: [...(d ? [d] : []), ...all.filter((x) => x.id !== d?.id)].map((x) => domainStatus(x)),
 			tls: row!.hostingTls,
 			maxApps: row!.hostingMaxApps,
+			maxAppsPerOrg: row!.hostingMaxAppsPerOrg,
 			listen: row!.hostingListen,
 			publicSubdomains: row!.hostingPublicSubdomains,
 			publicMode: row!.hostingPublicMode,
@@ -1120,7 +1124,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 
 	/** Saves a runner's hosting settings, claims its domain, checks a proxy address, and tells the runner. */
 	const applyHosting = async (row: RunnerRow, body: z.infer<typeof RunnerHostingBody>) => {
-		if (row.scope === "official" && body.enabled && !row.hostingEdge) throw new RequestError(409, "official_runs_no_apps", "Official runners never run customer apps. An official runner hosts only as the public edge (Public edge below).");
+		if (body.maxAppsPerOrg !== undefined && body.maxAppsPerOrg !== null && row.scope !== "official") throw new RequestError(400, "invalid_request", "A cap per organization is for official runners only.");
 		if (body.enabled && links.isOnline(row.id) && deps.hosting.supported(row) === false) throw new RequestError(409, "runner_update_required", `This runner (${row.version ?? "an older build"}) cannot host apps yet. Update it (yard update) first.`);
 		if (body.publicSubdomains && row.hostingEdge) throw new RequestError(409, "invalid_request", "The edge gives out free subdomains; it does not take one.");
 		let domain = row.hostingDomain;
@@ -1139,6 +1143,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 				hostingDomain: domain,
 				hostingTls: body.tls,
 				...(body.maxApps !== undefined ? { hostingMaxApps: body.maxApps } : {}),
+				...(body.maxAppsPerOrg !== undefined ? { hostingMaxAppsPerOrg: body.maxAppsPerOrg } : {}),
 				...(body.listen !== undefined ? { hostingListen: body.listen || null } : {}),
 				hostingPublicSubdomains: body.publicSubdomains,
 				hostingPublicMode: body.publicMode,
@@ -1300,6 +1305,11 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		if (!row) throw new RequestError(404, "runner_not_found");
 		return row;
 	};
+	/** The edge runs no apps: an official runner that hosts some stops them first. */
+	const assertNoApps = async (row: RunnerRow) => {
+		const [live] = await db.select({ n: count() }).from(hostedInstance).where(and(eq(hostedInstance.runnerId, row.id), inArray(hostedInstance.state, [...LIVE_STATES, "sleeping"])));
+		if ((live?.n ?? 0) > 0) throw new RequestError(409, "edge_has_apps", `${row.name} runs ${live!.n} app${live!.n === 1 ? "" : "s"}. The edge runs none: stop them (or turn hosting off) first.`);
+	};
 	v1.openapi(adminHosting.get, async (c) => {
 		requireInstanceAdmin(c);
 		return c.json(await hostingOf((await officialRunner((c.req.valid("param") as { id: string }).id)).id), 200);
@@ -1350,8 +1360,9 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		if (edge) {
 			const other = await deps.hosting.edgeRow();
 			if (other && other.id !== row.id) throw new RequestError(409, "edge_exists", `${other.name} is the public edge already. One edge per instance.`);
+			await assertNoApps(row);
 		}
-		// The edge forwards only: hosting on, no workspaces, no free subdomain of its own. Off again, an official runner hosts nothing.
+		// The edge forwards only: hosting on, no workspaces, no free subdomain of its own. Off again, hosting is off until an admin turns it on (official hosting).
 		await db.update(runner).set({ hostingEdge: edge, hostingEnabled: edge, acceptsWorkspaces: edge ? false : row.acceptsWorkspaces, hostingPublicSubdomains: false }).where(eq(runner.id, row.id));
 		await audit(deps, c, { actorId: auth.user.id, action: edge ? "hosting.edge_on" : "hosting.edge_off", targetKind: "runner", targetId: row.id });
 		await deps.hosting.configure(row.id).catch(() => null);

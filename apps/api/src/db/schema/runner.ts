@@ -1,4 +1,5 @@
-import { boolean, index, integer, jsonb, pgTable, text } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { boolean, index, integer, jsonb, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
 import type { RunnerCapabilities } from "@yard/shared/protocol";
 
 /** What a runner's hosting reported about its machine (docs/hosting.md). */
@@ -85,6 +86,8 @@ export const runner = pgTable(
 		hostingTls: text("hosting_tls", { enum: ["off", "manual", "http01", "dns01"] }).notNull().default("off"),
 		/** How many app instances it runs at most; null: what the machine offers. */
 		hostingMaxApps: integer("hosting_max_apps"),
+		/** Official hosting: how many app instances one org may run on this runner; null: no cap per org. */
+		hostingMaxAppsPerOrg: integer("hosting_max_apps_per_org"),
 		/** Where the proxy listens (`host:port`), set in Yard; null: the runner's own (its environment, config.json, or `0.0.0.0:443`). */
 		hostingListen: text("hosting_listen"),
 		/** Free names on the public edge (`<app>-<id>.<edge domain>`), reached through a tunnel or by proxying to `hostingPublicOrigin`. */
@@ -127,6 +130,39 @@ export const runnerDeviceChange = pgTable(
 		decidedBy: text("decided_by").references(() => user.id, { onDelete: "set null" }),
 	},
 	(t) => [index("runner_device_change_runner_idx").on(t.runnerId)],
+);
+
+/**
+ * A request to make an org or personal runner official (docs/runner.md, Promoting a runner): an instance admin submits
+ * it, any instance admin (the submitter too) confirms or declines it in Admin → Runners. One open request per runner.
+ */
+export const runnerPromotion = pgTable(
+	"runner_promotion",
+	{
+		id: id("rpr"),
+		runnerId: text("runner_id")
+			.notNull()
+			.references(() => runner.id, { onDelete: "cascade" }),
+		requestedBy: text("requested_by")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
+		fromScope: text("from_scope", { enum: ["org", "personal"] }).notNull(),
+		/** The org it belonged to, for the record (and who is told). */
+		fromOrgId: text("from_org_id").references(() => org.id, { onDelete: "set null" }),
+		/** A personal runner's owner when it was submitted. */
+		fromOwnerId: text("from_owner_id").references(() => user.id, { onDelete: "set null" }),
+		tier: text("tier", { enum: ["standard", "pro"] }).notNull().default("standard"),
+		/** What its hosting becomes: kept as official hosting, turned off, or the public edge. */
+		hosting: text("hosting", { enum: ["keep", "off", "edge"] }).notNull().default("keep"),
+		/** Domains of the runner that go back to the former owner instead of becoming the instance's. */
+		releaseDomains: jsonb("release_domains").$type<string[]>().notNull().default([]),
+		note: text("note"),
+		decision: text("decision", { enum: ["confirmed", "declined", "withdrawn"] }),
+		decidedBy: text("decided_by").references(() => user.id, { onDelete: "set null" }),
+		decidedAt: ts("decided_at"),
+		createdAt: createdAt(),
+	},
+	(t) => [index("runner_promotion_runner_idx").on(t.runnerId), uniqueIndex("runner_promotion_open_uniq").on(t.runnerId).where(sql`${t.decision} is null`)],
 );
 
 /** A ticket a browser takes to a runner's own domain: one use, one connection, checked with the API when used. */

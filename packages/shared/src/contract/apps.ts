@@ -78,7 +78,8 @@ export const HostingRunnerChoice = z
 	.object({
 		id: z.string(),
 		name: z.string(),
-		kind: z.enum(["org", "personal"]),
+		/** `official`: one of Yard's runners with hosting (official hosting), shared by every organization its tier allows. */
+		kind: z.enum(["org", "personal", "official"]),
 		online: z.boolean(),
 		/** The verified domain apps get URLs under; null: none (yet). */
 		domain: z.string().nullable(),

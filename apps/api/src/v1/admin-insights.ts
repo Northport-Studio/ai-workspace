@@ -4,7 +4,7 @@ import { AGENT_CATALOG, AdminInsightsOverview, AdminOrgsInsights, AdminPeopleIns
 import { and, count, desc, eq, gte, inArray, isNull, lt, or, sql, type SQL } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import type { App } from "../app.ts";
-import { agentUsage, emailEvent, feedback, org, orgMember, runner, runnerDeviceChange, user, workspace } from "../db/schema/index.ts";
+import { agentUsage, emailEvent, feedback, org, orgMember, runner, runnerDeviceChange, runnerPromotion, user, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { errorResponses, jsonRes } from "../lib/openapi.ts";
 import { plansOf } from "../lib/plans.ts";
@@ -185,6 +185,7 @@ export function registerAdminInsightRoutes(v1: App, deps: AppDeps): void {
 			.groupBy(emailEvent.error)
 			.orderBy(desc(count()));
 		const [pendingDevices] = await db.select({ n: count() }).from(runnerDeviceChange).where(isNull(runnerDeviceChange.decision));
+		const [pendingPromotions] = await db.select({ n: count() }).from(runnerPromotion).where(isNull(runnerPromotion.decision));
 
 		return c.json(
 			{
@@ -199,7 +200,7 @@ export function registerAdminInsightRoutes(v1: App, deps: AppDeps): void {
 				series,
 				changes: biggest.map(([id, m]) => ({ id, name: names.get(id) ?? id, ...m })).sort((a, b) => b.turns - a.turns),
 				needs: {
-					runners: { offline: offline.map((r) => ({ id: r.id, name: r.name, lastSeenAt: r.lastSeenAt?.toISOString() ?? null })), total: allRunners.length, pendingDevices: num(pendingDevices?.n) },
+					runners: { offline: offline.map((r) => ({ id: r.id, name: r.name, lastSeenAt: r.lastSeenAt?.toISOString() ?? null })), total: allRunners.length, pendingDevices: num(pendingDevices?.n), pendingPromotions: num(pendingPromotions?.n) },
 					waiting: { count: num(waiting?.n), oldestAt: waiting?.oldest ? new Date(waiting.oldest).toISOString() : null },
 					feedback: { open: num(openFeedback?.n), lastDay: num(openFeedback?.lastDay) },
 					failedEmails: { lastDay: failed.reduce((a, r) => a + num(r.n), 0), error: failed.find((r) => r.error)?.error?.slice(0, 200) ?? null },
