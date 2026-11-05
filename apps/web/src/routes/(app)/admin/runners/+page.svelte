@@ -13,11 +13,34 @@
 	import RunnerQueueList from "#lib/runners/RunnerQueueList.svelte";
 	import RunnerHostingSettings from "#lib/runners/RunnerHostingSettings.svelte";
 	import { RunnerHostingState } from "#lib/state/runner-hosting.svelte.ts";
+	import PromotionConfirmDialog from "#lib/runners/PromotionConfirmDialog.svelte";
+	import PromotionRequestList from "#lib/runners/PromotionRequestList.svelte";
+	import { ConfirmForm, PromotionRequests, type RunnerPromotion } from "#lib/runners/promotion.svelte.ts";
+	import { auth } from "#lib/state/auth.svelte.ts";
 
 	onMount(() => {
 		void admin.loadRunners();
 		void admin.loadRunnerRelease();
+		void requests.load();
 	});
+
+	/** Requests to make an org or personal runner official, and the one being reviewed. */
+	const requests = new PromotionRequests();
+	let reviewing = $state<ConfirmForm | null>(null);
+
+	async function confirmPromotion(form: ConfirmForm) {
+		const result = await requests.confirm(form);
+		if (!result) return;
+		reviewing = null;
+		void admin.loadRunners();
+		const what = result.hosting === "keep" ? "its apps keep running" : result.hosting === "off" ? `${result.stoppedApps} app${result.stoppedApps === 1 ? "" : "s"} stopped` : "it is the public edge";
+		toasts.show(`${result.runner.name} is official now; ${what}`);
+	}
+
+	async function declinePromotion(p: RunnerPromotion) {
+		if (await requests.decline(p)) toasts.show(`Declined: ${p.runner.name} stays as it was`);
+		else toasts.show(requests.error ?? "Could not decline", "error");
+	}
 
 	let registering = $state(false);
 	let name = $state("");
@@ -133,6 +156,21 @@
 <SettingsHeading first title="Runners" description="Every runner: the official ones this instance offers to all organizations, and each organization's own.">
 	{#snippet aside()}<Button variant="secondary" size="sm" onclick={() => ((registering = true), (created = null), (name = ""))}>Register official runner</Button>{/snippet}
 </SettingsHeading>
+{#if requests.list?.length}
+	<div class="mb-[14px]">
+		<PromotionRequestList promotions={requests.list} busy={requests.busy} since={relativeTime} onreview={(p) => (reviewing = new ConfirmForm(p))} ondecline={(p) => void declinePromotion(p)} />
+	</div>
+{/if}
+{#if reviewing}
+	<PromotionConfirmDialog
+		form={reviewing}
+		self={reviewing.promotion.requestedBy.id === auth.user?.id}
+		busy={requests.busy === `confirm:${reviewing.promotion.id}`}
+		error={requests.error}
+		onconfirm={() => reviewing && void confirmPromotion(reviewing)}
+		oncancel={() => ((reviewing = null), (requests.error = null))}
+	/>
+{/if}
 {#if !admin.runners}
 	<Skeleton width={240} />
 {:else if admin.runners.length === 0}

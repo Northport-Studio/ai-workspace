@@ -69959,6 +69959,7 @@ export interface components {
                     }[];
                     total: number;
                     pendingDevices: number;
+                    pendingPromotions: number;
                 };
                 waiting: {
                     count: number;

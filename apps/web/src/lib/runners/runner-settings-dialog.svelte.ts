@@ -10,6 +10,8 @@ import { findOrgState } from "#lib/state/orgs.svelte.ts";
 import { RunnerHostingState } from "#lib/state/runner-hosting.svelte.ts";
 import type { CreatedRunner, RotatedRunnerToken, Runner, RunnersState } from "#lib/state/runners.svelte.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
+import { auth } from "#lib/state/auth.svelte.ts";
+import { PromotionForm } from "./promotion.svelte.ts";
 import { LoadForm, RunnerQueueState, type RunnerLoadSettings as LoadSettings } from "./load.svelte.ts";
 import { loadMachineMode, type MachineMode, type Platform } from "./register-steps.ts";
 import { RUNNER_TABS, type RunnerTab } from "./settings-param.ts";
@@ -46,6 +48,23 @@ export function runnerSettingsDialog(props: () => RunnerSettingsProps) {
 	const hostingScope = opened.canManage && scope && scope.kind !== "workspace" ? scope : null;
 	const hosting = hostingScope ? new RunnerHostingState(() => hostingScope) : null;
 	$effect(() => hosting?.watch());
+	/** "Make official": an instance admin who manages this org or personal runner submits it (docs/runner.md). */
+	const promotionScope = opened.canManage && auth.user?.isAdmin && (scope?.kind === "org" || scope?.kind === "me") && (opened.runner.kind === "org" || opened.runner.kind === "personal") ? scope : null;
+	const promotion = promotionScope ? new PromotionForm(() => promotionScope) : null;
+
+	async function submitPromotion() {
+		if (!promotion) return;
+		if (!(await promotion.submit())) return;
+		await runners.load();
+		toasts.show(`${runner.name} waits for confirmation in Admin → Runners`);
+	}
+
+	async function withdrawPromotion() {
+		if (!promotion) return;
+		if (!(await promotion.withdraw())) return toasts.show(promotion.error ?? "Could not withdraw the request", "error");
+		await runners.load();
+		toasts.show(`Withdrew the request for ${runner.name}`);
+	}
 
 	let loadBusy = $state(false);
 	let limitText = $state(opened.runner.agentConcurrency === null ? "" : String(opened.runner.agentConcurrency));
@@ -95,6 +114,7 @@ export function runnerSettingsDialog(props: () => RunnerSettingsProps) {
 			if (!canManage) return t.id === "general" || (t.id === "queue" && !!queue);
 			if (t.id === "queue") return !!queue;
 			if (t.id === "hosting") return !!hosting;
+			if (t.id === "official") return !!promotion;
 			return true;
 		}).map((t) => ({ value: t.id, label: t.label, count: t.id === "queue" ? queueTotal(queue?.queue ?? null) : undefined })),
 	);
@@ -228,6 +248,9 @@ export function runnerSettingsDialog(props: () => RunnerSettingsProps) {
 		queue,
 		hosting,
 		orgId,
+		promotion,
+		submitPromotion,
+		withdrawPromotion,
 		get loadBusy() { return loadBusy; },
 		get limitText() { return limitText; },
 		set limitText(value) { limitText = value; },

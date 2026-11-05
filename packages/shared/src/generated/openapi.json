@@ -31385,12 +31385,16 @@
 									},
 									"pendingDevices": {
 										"type": "integer"
+									},
+									"pendingPromotions": {
+										"type": "integer"
 									}
 								},
 								"required": [
 									"offline",
 									"total",
-									"pendingDevices"
+									"pendingDevices",
+									"pendingPromotions"
 								]
 							},
 							"waiting": {

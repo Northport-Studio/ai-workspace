@@ -200,3 +200,33 @@ export const DEMO_PUBLIC_HOSTING = {
 		{ ...HARBOR, suspendedAt: null, suspendedReason: null, usage: { month: "2026-10", bytes: 220 * 1024 ** 2, requests: 9_120, limitBytes: 10 * 1024 ** 3, labels: 2, labelLimit: 10 } },
 	],
 };
+
+/** `GET /v1/admin/runner-promotions`: Northport's hosting runner submitted to become official, with what confirming changes. */
+export const DEMO_PROMOTIONS = {
+	promotions: [
+		{
+			id: "rpr_demo01",
+			runner: { id: "rnr_np01", name: "preview-01", online: true, hostingEnabled: true },
+			from: { scope: "org", org: { id: "org_northport", name: "Northport" }, owner: null },
+			requestedBy: { id: "usr_alex", name: "Alex Kim" },
+			tier: "pro",
+			hosting: "keep",
+			releaseDomains: ["staging.northport.dev"],
+			note: "Our preview box has spare room: let other teams host on it.",
+			createdAt: new Date(T0 - 40 * MIN).toISOString(),
+			preview: {
+				orgs: [{ id: "org_northport", name: "Northport", workspaces: 3 }],
+				workspaces: 3,
+				runningApps: 5,
+				domains: [
+					{ domain: "apps.northport.dev", status: "verified" },
+					{ domain: "staging.northport.dev", status: "verified" },
+				],
+				publishedPorts: 2,
+				edgeLabels: 4,
+				nameTaken: false,
+				edgeTaken: true,
+			},
+		},
+	],
+};

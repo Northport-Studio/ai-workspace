@@ -17,11 +17,15 @@
 	import NetworkTab from "./settings/NetworkTab.svelte";
 	import QueueTab from "./settings/QueueTab.svelte";
 	import SecurityTab from "./settings/SecurityTab.svelte";
+	import PromoteTab from "./settings/PromoteTab.svelte";
+	import { ADMIN_RUNNERS_HREF } from "@yard/shared";
+	import { findOrgState } from "#lib/state/orgs.svelte.ts";
+	import { relativeTime } from "#lib/workspace/time.ts";
 
 	let { runners, runner, canManage, tab, ontab, onclose }: RunnerSettingsProps = $props();
 
 	const dialog = runnerSettingsDialog(() => ({ runners, runner, canManage, tab, ontab, onclose }));
-	const { loadForm, queue, hosting, orgId } = dialog;
+	const { loadForm, queue, hosting, orgId, promotion } = dialog;
 	const KIND = { org: "Organization runner", personal: "Personal runner", official: "Official runner", "official-pro": "Official runner" } as const;
 </script>
 
@@ -118,6 +122,18 @@
 			/>
 		{:else if dialog.current === "network"}
 			<NetworkTab {runner} url={dialog.directUrl} busy={dialog.directBusy} oninput={(v) => (dialog.directUrl = v)} onsave={(value) => dialog.saveDirect(value)} />
+		{:else if dialog.current === "official" && promotion}
+			<PromoteTab
+				form={promotion}
+				runnerName={runner.name}
+				owner={runner.kind === "personal" ? "you" : (findOrgState()?.org?.name ?? "the organization")}
+				hostingOn={runner.hosting.enabled}
+				domains={(hosting?.hosting?.domains ?? []).flatMap((d) => (d ? [d.domain] : []))}
+				open={runner.promotion ? { requestedBy: runner.promotion.requestedBy.name, since: relativeTime(runner.promotion.createdAt) } : null}
+				onsubmit={() => void dialog.submitPromotion()}
+				onwithdraw={() => void dialog.withdrawPromotion()}
+				adminHref={ADMIN_RUNNERS_HREF}
+			/>
 		{:else if dialog.current === "security"}
 			<SecurityTab {runner} rotated={dialog.rotated} {orgId} bind:mode={dialog.machine} onresetdevice={() => (dialog.confirmReset = true)} onrotate={() => (dialog.confirmRotate = true)} onsetup={() => (dialog.setupView = true)} oncopy={(text) => void dialog.copyRecord(text)} />
 		{:else}

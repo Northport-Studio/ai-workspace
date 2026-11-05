@@ -12,6 +12,8 @@ export const RUNNER_TABS = [
 	{ id: "hosting", label: "Hosting" },
 	{ id: "network", label: "Network" },
 	{ id: "security", label: "Machine and token" },
+	/** Instance admins only, on an org or personal runner: submit it to become official. */
+	{ id: "official", label: "Make official" },
 ] as const;
 export type RunnerTab = (typeof RUNNER_TABS)[number]["id"];
 

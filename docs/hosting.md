@@ -218,6 +218,9 @@ the runner's own quota ledger is one per machine. Apps of different
 organizations share the machine as projects of one org already do: each on
 its project network (`yard-net-<project>`), team apps behind the per-host
 ticket check (security.md). Billing for official hosting is not built.
+An org or personal runner with hosting becomes an official hosting runner
+when an instance admin promotes it ([runner.md, Promoting a
+runner](runner.md#promoting-a-runner)).
 
 ### The trade-off, and hosting-only runners
 
