@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { cmdArg, cmdShim, envGet, npmShimTarget, type WindowsBoxContext, whichWindows, windowsBoxEnv, windowsCommand } from "./exec.ts";
+import { cmdArg, cmdShim, envGet, isMsysProgram, npmShimTarget, type WindowsBoxContext, whichWindows, windowsBoxEnv, windowsCommand } from "./exec.ts";
 
 const GIT = "C:\\Program Files\\Git";
 const ctx = (over: Partial<WindowsBoxContext> = {}): WindowsBoxContext => ({
@@ -60,6 +60,37 @@ describe("commands translated for Windows", () => {
 		const tar = windowsCommand(["tar", "-xzf", "C:\\run/creds/a.tgz", "-C", "C:\\run/creds/a"], ctx(), env, io);
 		expect(tar.argv).toEqual([`${GIT}\\usr\\bin\\tar.exe`, "-xzf", "/c/run/creds/a.tgz", "-C", "/c/run/creds/a"]);
 		files.delete(`${GIT}\\usr\\bin\\tar.exe`.toLowerCase());
+	});
+
+	test("git.exe is a native program: its drive paths stay as written, not /c/… (it would read them as C:\\c\\…)", () => {
+		files.add(`${GIT}\\bin\\git.exe`.toLowerCase());
+		const git = windowsCommand(["git", "-c", "core.longpaths=true", "worktree", "add", "-q", "-b", "ctr/x", "C:\\Users\\hen\\ws\\p\\repo", "main"], ctx(), env, io);
+		expect(git.argv).toEqual([`${GIT}\\bin\\git.exe`, "-c", "core.longpaths=true", "worktree", "add", "-q", "-b", "ctr/x", "C:\\Users\\hen\\ws\\p\\repo", "main"]);
+		files.delete(`${GIT}\\bin\\git.exe`.toLowerCase());
+	});
+
+	test("Git's MinGW programs (mingw64\\bin) keep drive paths too", () => {
+		const lfs = `${GIT}\\mingw64\\bin\\git-lfs.exe`;
+		files.add(lfs.toLowerCase());
+		expect(windowsCommand([lfs, "track", "D:\\a\\b"], ctx(), env, io).argv).toEqual([lfs, "track", "D:\\a\\b"]);
+		files.delete(lfs.toLowerCase());
+	});
+
+	test("bash by name or by its full path gets Git Bash paths", () => {
+		expect(windowsCommand(["bash", "-c", "x", "bash", "C:\\a"], ctx(), env, io).argv).toEqual([`${GIT}\\bin\\bash.exe`, "-c", "x", "bash", "/c/a"]);
+		files.add(`${GIT}\\bin\\bash.exe`.toLowerCase());
+		expect(windowsCommand([`${GIT}\\bin\\bash.exe`, "C:\\a"], ctx(), env, io).argv).toEqual([`${GIT}\\bin\\bash.exe`, "/c/a"]);
+		files.delete(`${GIT}\\bin\\bash.exe`.toLowerCase());
+	});
+
+	test("which programs are MSYS ones", () => {
+		const tools = ctx().tools;
+		expect(isMsysProgram(`${GIT}\\usr\\bin\\sed.exe`, tools)).toBe(true);
+		expect(isMsysProgram(`${GIT}\\bin\\SH.EXE`, tools)).toBe(true);
+		expect(isMsysProgram(`${GIT}\\bin\\git.exe`, tools)).toBe(false);
+		expect(isMsysProgram(`${GIT}\\cmd\\git.exe`, tools)).toBe(false);
+		expect(isMsysProgram(`${GIT}\\mingw64\\bin\\git.exe`, tools)).toBe(false);
+		expect(isMsysProgram(`${GIT}\\usr\\binary\\x.exe`, tools)).toBe(false);
 	});
 
 	test("bun without Bun installed: the compiled runner acting as Bun", () => {
