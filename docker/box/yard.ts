@@ -201,6 +201,25 @@ const USAGE = `yard — this Yard workspace, from inside its box
                                                  tell the people who build Yard what this environment lacks (when the
                                                  organization lets agents do so); the runner's details go with it
 
+  yard action list                               the actions you may call as tools here, with their parameters (in
+                                                 the workspace's box also every action, in ~/actions/<slug>/)
+  yard action show <name>                        an action's parameters and steps
+  yard action run <name> [--param k=v]… [--file k=<path>]… [--version <acv_…>] [--no-wait]
+                                                 run it on the workspace's runner (files are copied from here into
+                                                 the run); waits until it ends or waits for a person, then prints
+                                                 its files or the failing step's log. Approvals wait for a person
+  yard action status <acr_…>                     a run's steps, files and, when it failed, the end of its log
+  yard action create "<title>" [--from <dir>] [--kind workflow] [--describe "<text>"]
+                                                 (workspace's chats) a draft action from a folder with action.yaml
+                                                 and its scripts; a person saves it
+  yard action edit <name> [<dir>]                copy its files to <dir> (default ./<name>) to change them
+  yard action propose <name> [<dir>] --summary "<what changed>" [--from-run <acr_…>]
+                                                 the folder as a proposed version on a branch; try it with
+                                                 yard action run <name> --version <acv_…>; a person applies it
+  yard action secret <NAME> [--action <name>]    name a secret a step needs; a person gives the value (never you)
+  yard action tool <name> <install.sh> [--version <v>] [--source "<where from>"]
+                                                 add a program to the workspace's toolbox: the script installs it
+                                                 into $TOOLBOX ($TOOLBOX/bin is on every step's PATH)
   yard flow list                                 the workspace's flows (multi-step HTTP checks) and their health
   yard flow show <flw_…>                         a flow's steps and its last run, step by step
   yard flow create <file.json>                   { "name", "steps": [{ "name", "method", "url", "headers", "body",
@@ -256,7 +275,7 @@ const flag = (name: string) => {
 	const i = own.indexOf(name);
 	return i > -1 ? own[i + 1] : undefined;
 };
-const VALUED = new Set(["--plan", "--doc", "--after", "--env", "--project", "--tail", "--limit", "--offset", "--note", "--for", "--details", "--area", "--title", "--instructions", "--repo", "--base", "--attach", "--file", "--sql", "--viz", "--value", "--x", "--y", "--source", "--sheet", "--goal", "--health", "--text", "--branch", "--tag", "--setup", "-o", "--sdk", "--agent", "--role", "--key", "--timeout", "--label", "--domain", "--until"]);
+const VALUED = new Set(["--param", "--from", "--from-run", "--summary", "--version", "--describe", "--kind", "--action", "--plan", "--doc", "--after", "--env", "--project", "--tail", "--limit", "--offset", "--note", "--for", "--details", "--area", "--title", "--instructions", "--repo", "--base", "--attach", "--file", "--sql", "--viz", "--value", "--x", "--y", "--source", "--sheet", "--goal", "--health", "--text", "--branch", "--tag", "--setup", "-o", "--sdk", "--agent", "--role", "--key", "--timeout", "--label", "--domain", "--until"]);
 /** Every value of a flag that may be given more than once (`--repo a --repo b`). */
 const flags = (name: string) => own.flatMap((a, i) => (a === name && own[i + 1] !== undefined ? [own[i + 1]] : []));
 const positional = own.filter((a, i) => !a.startsWith("--") && !VALUED.has(own[i - 1]));
@@ -2007,6 +2026,128 @@ if (group === "flow" || group === "flows") {
 		});
 	}
 	fail("usage: yard flow list | show <id> | create <file.json> [--draft [--sheet <sht_…>]] [--source <repo>:<path>]… | update <id> <file.json> [--source <repo>:<path>]… | run <id> [--env <name>] | runs <id>");
+}
+
+if (group === "action" || group === "actions") {
+	const name = target;
+	const usage = 'usage: yard action list | show <name> | run <name> [--param k=v]… [--file k=<path>]… [--no-wait] | status <acr_…> | create "<title>" [--from <dir>] [--kind workflow] [--describe "<text>"] | edit <name> [<dir>] | propose <name> [<dir>] --summary "<what changed>" [--branch <name>] [--from-run <acr_…>] | secret <NAME> [--action <name>] | tool <name> <install.sh> [--version <v>] [--source "<where from>"]';
+	const abs = (p) => resolve(process.cwd(), p);
+	/** `k=v` pairs of a repeated flag. */
+	const pairs = (flagName) =>
+		flags(flagName).map((pair) => {
+			const at = pair.indexOf("=");
+			if (at < 1) fail(`${flagName} ${pair}: write it as <name>=<value>`);
+			return [pair.slice(0, at), pair.slice(at + 1)];
+		});
+	const printRun = (d) => {
+		const r = d.run;
+		const state = r.status === "waiting" ? `WAITING for ${r.waitingLabel ?? (r.waitingFor === "approval" ? "an approval" : "a person")}` : r.status.toUpperCase();
+		console.log(`Run ${r.number} (${r.id}): ${state}${r.error ? ` · ${r.error}` : ""}\n${d.url}`);
+		for (const s of r.steps) console.log(`  ${s.status === "passed" ? "✓" : s.status === "failed" ? "✗" : s.status === "waiting" ? "…" : "·"} ${s.name}${s.durationMs != null ? ` · ${ms(s.durationMs)}` : ""}${s.summary ? ` · ${s.summary}` : ""}`);
+		if (r.outputs.length) {
+			console.log("Files it made:");
+			for (const f of r.outputs) console.log(`  ~/${f.path}  (${f.bytes} bytes)`);
+		}
+		if (d.failedLog) console.log(`\nEnd of the failing step's log:\n${d.failedLog}`);
+		if (r.status === "waiting" && r.waitingFor === "approval") console.log("\nIt waits for a person to approve it in Yard; you cannot approve it. Check again later: yard action status " + r.id);
+	};
+	if ((command ?? "list") === "list") {
+		done(await ask({ op: "actions.list" }), (d) => {
+			if (!d.tools.length && !d.all?.length) return console.log('No actions you may call here. In the workspace\'s chats: yard action create "<title>"');
+			if (d.tools.length) {
+				console.log("Actions you may call as tools (yard action run <name> …):");
+				for (const t of d.tools) {
+					console.log(`  ${t.name}(${t.params.map((p) => `${p.name}${p.required ? "" : "?"}: ${p.type}${p.options ? ` [${p.options.join("|")}]` : ""}`).join(", ")})${t.returns.length ? ` → ${t.returns.join(", ")}` : ""}`);
+					console.log(`    ${t.description}${t.scriptOnly ? "" : " · has an agent step"}${t.approvals ? ` · waits for ${t.approvals} approval${t.approvals === 1 ? "" : "s"}` : ""}`);
+				}
+			}
+			if (d.all?.length) {
+				console.log("\nAll actions of the workspace (~/actions/<slug>/):");
+				table([["SLUG", "TITLE", "KIND", "VERSION", "STEPS", "TOOL"], ...d.all.map((a) => [a.slug, a.title, a.kind, a.draft ? "draft" : `v${a.version}`, `${a.stepCount}${a.scriptOnly ? "" : " (agent)"}`, a.toolName])]);
+			}
+		});
+	}
+	if (command === "show") {
+		if (!name) fail(usage);
+		done(await ask({ op: "actions.show", name }), (d) => {
+			console.log(`${d.action.title} (${d.action.slug}) · ${d.action.draft ? "draft" : `v${d.action.version}`} · tool ${d.action.toolName}${d.callable ? "" : " (not callable from here)"}\n${d.url}\nFiles: ${d.action.folder}`);
+			if (d.params.length) {
+				console.log("Parameters:");
+				for (const p of d.params) console.log(`  ${p.name}${p.required ? "" : "?"}: ${p.type}${p.options ? ` [${p.options.join("|")}]` : ""}  ${p.description}`);
+			}
+			if (d.manifest) d.manifest.steps.forEach((s, i) => console.log(`${String(i + 1).padStart(2)}. ${s.name} (${s.kind})${s.run ? `: ${s.run}` : ""}`));
+		});
+	}
+	if (command === "run") {
+		if (!name) fail(usage);
+		const params = Object.fromEntries(pairs("--param"));
+		const files = {};
+		for (const [k, p] of pairs("--file")) (files[k] ??= []).push(abs(p));
+		const version = flag("--version");
+		const started = await ask({ op: "actions.run", name, params, files, ...(version ? { version } : {}) });
+		if (!started.ok) done(started, () => {});
+		if (own.includes("--no-wait")) done(started, (d) => console.log(`Started run ${d.number} (${d.runId}): ${d.status}\n${d.url}\nFollow it: yard action status ${d.runId}`));
+		const until = Date.now() + 30 * 60_000;
+		for (;;) {
+			const res = await ask({ op: "actions.runs.show", id: started.data.runId });
+			if (!res.ok) done(res, () => {});
+			const r = res.data.run;
+			if (["succeeded", "failed", "cancelled", "waiting"].includes(r.status) || Date.now() > until) {
+				if (json) done(res, () => {});
+				printRun(res.data);
+				process.exit(r.status === "succeeded" || r.status === "waiting" ? 0 : 1);
+			}
+			await new Promise((ok) => setTimeout(ok, 2000));
+		}
+	}
+	if (command === "status") {
+		if (!name) fail("usage: yard action status <acr_…>");
+		done(await ask({ op: "actions.runs.show", id: name }), printRun);
+	}
+	if (command === "create") {
+		if (!name) fail(usage);
+		const from = flag("--from");
+		const kind = flag("--kind");
+		const describe = flag("--describe");
+		done(await ask({ op: "actions.create", title: name, ...(from ? { from: abs(from) } : {}), ...(kind ? { kind } : {}), ...(describe ? { describe } : {}) }), (d) =>
+			console.log(`Drafted ${d.slug} on ${d.branch}: a person checks it and saves it.\n${d.url}${d.problems.length ? `\naction.yaml has problems:\n${d.problems.map((p) => `  ${p}`).join("\n")}` : ""}\nChange it: yard action edit ${d.slug}, then yard action propose ${d.slug} --summary "…"`),
+		);
+	}
+	if (command === "edit") {
+		if (!name) fail(usage);
+		const to = abs(positional[3] ?? name);
+		done(await ask({ op: "actions.edit", name, to }), (d) => console.log(`The action's files are in ${to}. Change them, try them (yard action run ${d.slug} --version … after proposing), then: yard action propose ${d.slug} ${positional[3] ?? d.slug} --summary "<what changed>"`));
+	}
+	if (command === "propose") {
+		if (!name) fail(usage);
+		const from = abs(positional[3] ?? name);
+		const summary = flag("--summary");
+		const branch = flag("--branch");
+		const fromRun = flag("--from-run");
+		done(await ask({ op: "actions.propose", name, from, ...(summary ? { summary } : {}), ...(branch ? { branch } : {}), ...(fromRun ? { fromRun } : {}) }), (d) => {
+			const v = d.version;
+			console.log(`Proposed on ${v.branch} (${v.commitSha.slice(0, 7)}): ${v.filesChanged.map((f) => `${f.path} +${f.added} −${f.removed}`).join(", ") || "no changes"}\n${d.url}`);
+			if (v.problems.length) console.log(`action.yaml has problems (it cannot be applied until fixed):\n${v.problems.map((p) => `  ${p}`).join("\n")}`);
+			else console.log(`A person applies it. Try it first: yard action run ${name} --version ${v.id} [--param …]`);
+		});
+	}
+	if (command === "secret") {
+		if (!name) fail(usage);
+		const forAction = flag("--action");
+		done(await ask({ op: "actions.secret.ask", name, ...(forAction ? { action: forAction } : {}) }), (d) => console.log(d.empty ? `Named ${d.name}: a person gives it a value under Actions › Secrets.\n${d.url}` : `${d.name} is already set.`));
+	}
+	if (command === "tool") {
+		const script = positional[3];
+		if (!name || !script) fail(usage);
+		const version = flag("--version");
+		const source = flag("--source");
+		done(await ask({ op: "actions.tool.add", name, script: readFileSync(abs(script), "utf8"), ...(version ? { version } : {}), ...(source ? { source } : {}) }), (d) => {
+			console.log(d.ok ? `Installed ${name} into the toolbox (~/.yard/toolbox; bin/ is on every step's PATH).` : `The install script failed:`);
+			if (d.log) console.log(d.log);
+			process.exit(d.ok ? 0 : 1);
+		});
+	}
+	fail(usage);
 }
 
 if (group === "cron") {
