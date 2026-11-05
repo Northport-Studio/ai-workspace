@@ -5,7 +5,7 @@ description: Have the agent mock a change on your product's own pages, review th
 section: How-to
 group: Plan in docs
 order: 23
-updated: 2026-11-04
+updated: 2026-11-05
 covers:
   - apps/web/src/lib/prototypes/stage.ts
   - apps/web/src/lib/prototypes/projects.ts
@@ -288,6 +288,12 @@ Ask a project's agent for a prototype and it writes one into the project's
 directory. The project page shows it under **Made by this project**, with
 the same gallery and review. **Refine** there writes to the project's chat.
 It stays in the project: it is not copied into the workspace's **Prototypes**.
+
+A project's spec can show a prototype too: when the agent writes the spec of
+a change people see, it puts the project's prototype (or a small one it
+makes) under **Visuals**, beside a screenshot of the page today. Pressing a
+screen there opens it on the **Screens** tab. See
+[pictures in the spec](projects-and-specs.md#spec-pictures).
 
 ## From an agent
 
