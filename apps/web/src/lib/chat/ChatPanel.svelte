@@ -939,7 +939,7 @@
 			placeholder={blocked ? "Chat is read-only" : docProject ? `Message the ${docProject.title} project…` : chat && !chat.mine ? `Continue ${chat.owner?.name ?? "their"}'s chat…` : shownRoom.id === null && pin?.placeholder ? pin.placeholder : undefined}
 			working={!!chat?.working && blocked === null}
 			disabled={blocked !== null}
-			busy={chat?.live?.queuedReason === "load" ? "Runner busy" : settingUp ? "Setting up the project…" : null}
+			busy={chat?.live?.queuedReason === "load" ? "Runner busy" : settingUp ? (scopeContainer?.setup ? `${scopeContainer.setup}…` : "Setting up the project…") : null}
 			busyText={settingUp && chat?.live?.queuedReason !== "load" ? "Messages wait until its worktrees are ready, then go to the agent in order." : undefined}
 			modelLabel={agent.modelName ?? agent.label}
 			modelProvider={agent.provider}

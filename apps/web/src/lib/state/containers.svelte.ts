@@ -97,7 +97,7 @@ export class ContainersState {
 			additions: container.additions,
 			deletions: container.deletions,
 			worktrees: container.repos.filter((repo) => repo.mode === "worktree").length,
-			specLine: container.status === "creating" ? (container.flow === "direct" ? "Setting up…" : container.activity?.writingSpec ? "Writing spec.md…" : "Reading the repositories…") : container.flow === "direct" && !container.criteria.total ? "no spec" : container.criteria.total ? `spec.md · ${container.criteria.done}/${container.criteria.total} criteria` : "spec.md",
+			specLine: container.status === "creating" ? (container.setup ? `${container.setup}…` : container.flow === "direct" ? "Setting up…" : container.activity?.writingSpec ? "Writing spec.md…" : "Reading the repositories…") : container.flow === "direct" && !container.criteria.total ? "no spec" : container.criteria.total ? `spec.md · ${container.criteria.done}/${container.criteria.total} criteria` : "spec.md",
 		};
 	}
 
@@ -172,7 +172,7 @@ export class ContainersState {
 				// Events came in meanwhile. What they said stays, the rest is taken, and it is read once more. Throwing it
 				// all away instead would starve the row while events keep coming (a merge queue moving it along).
 				const current = this.byId(id);
-				if (current) this.#put({ ...container, status: current.status, agentState: current.agentState, error: current.error, activity: current.activity });
+				if (current) this.#put({ ...container, status: current.status, agentState: current.agentState, error: current.error, activity: current.activity, setup: current.setup });
 				return this.#soon(id);
 			}
 			this.#put(container);
@@ -270,10 +270,10 @@ export class ContainersState {
 	handle(name: string, payload: unknown): void {
 		if (this.#disposed) return;
 		if (name === "container.status") {
-			const event = payload as { containerId: string; status: ContainerDto["status"]; agentState: ContainerDto["agentState"]; error: string | null; errorAuth?: boolean; activity?: ContainerDto["activity"]; background?: ContainerDto["background"]; tick?: boolean; deleted?: boolean; closed?: boolean };
+			const event = payload as { containerId: string; status: ContainerDto["status"]; agentState: ContainerDto["agentState"]; error: string | null; errorAuth?: boolean; activity?: ContainerDto["activity"]; setup?: string | null; background?: ContainerDto["background"]; tick?: boolean; deleted?: boolean; closed?: boolean };
 			if (event.tick) {
-				// Only the live line moved: nothing is read again.
-				this.#patch(event.containerId, { activity: event.activity ?? null });
+				// Only the live line (or the setup step) moved: nothing is read again.
+				this.#patch(event.containerId, { activity: event.activity ?? null, setup: event.setup ?? null });
 				return;
 			}
 			this.#touch(event.containerId);
@@ -291,7 +291,7 @@ export class ContainersState {
 				return;
 			}
 			// What the event says shows at once; the numbers behind it follow.
-			if (this.#patch(event.containerId, { status: event.status, agentState: event.agentState, error: event.error, errorAuth: event.errorAuth ?? false, ...(event.activity !== undefined ? { activity: event.activity } : {}), ...(event.background !== undefined ? { background: event.background } : {}) })) this.#soon(event.containerId);
+			if (this.#patch(event.containerId, { status: event.status, agentState: event.agentState, error: event.error, errorAuth: event.errorAuth ?? false, ...(event.activity !== undefined ? { activity: event.activity } : {}), ...(event.setup !== undefined ? { setup: event.setup } : {}), ...(event.background !== undefined ? { background: event.background } : {}) })) this.#soon(event.containerId);
 			else void this.load();
 			this.#logsSoon();
 		} else if (name === "container.tests") {

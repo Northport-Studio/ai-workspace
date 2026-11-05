@@ -1340,6 +1340,8 @@ export const Container = z
 		/** `error` is the agent account's sign-in being refused: it needs signing in again under Account. */
 		errorAuth: z.boolean(),
 		activity: ContainerActivity.nullable(),
+		/** While the project is set up (`creating`, before its agent's first turn): the step it is at, as a sentence ("Cloning acme/web (42%)", "Creating the worktree for acme/web"). Null or absent otherwise. Live only, never stored. */
+		setup: z.string().nullable().optional(),
 		/** The agent's plan while working: the whole list, as last reported. */
 		plan: z.array(AgentTodo),
 		/** Background work still running that the project's chats follow, oldest first. */
@@ -1591,7 +1593,9 @@ export interface ContainerStatusEvent {
 	errorAuth: boolean;
 	/** What the agent is doing right now; null when it is not running. */
 	activity?: ContainerActivity | null;
-	/** Only `activity` changed: nothing has to be read again. */
+	/** The step setup is at while the project is set up (`Container.setup`); null once it is done. */
+	setup?: string | null;
+	/** Only `activity` or `setup` changed: nothing has to be read again. */
 	tick?: boolean;
 	/** The background work still running, when it is known (absent: unchanged). */
 	background?: ChatBackgroundProcess[];

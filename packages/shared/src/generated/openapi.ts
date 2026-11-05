@@ -64075,6 +64075,7 @@ export interface components {
             error: string | null;
             errorAuth: boolean;
             activity: components["schemas"]["ContainerActivity"];
+            setup?: string | null;
             plan: {
                 text: string;
                 /** @enum {string} */

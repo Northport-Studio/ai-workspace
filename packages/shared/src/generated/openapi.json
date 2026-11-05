@@ -8125,6 +8125,12 @@
 					"activity": {
 						"$ref": "#/components/schemas/ContainerActivity"
 					},
+					"setup": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
 					"plan": {
 						"type": "array",
 						"items": {

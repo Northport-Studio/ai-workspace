@@ -71,6 +71,8 @@ describe("a project being set up", () => {
 	test("holds what is sent to its chat until the runner has made it, then runs it", async () => {
 		const ctr = await json<Container>(await alex.post(`/v1/workspaces/${wsId}/containers`, { instructions: "Speed up deploys.", start: false }));
 		await until(() => createCalled, "the runner to be asked for the project");
+		// The project says what setup is doing while it waits for the runner.
+		expect((await json<Container>(await alex.get(`/v1/containers/${ctr.id}`))).setup).toBe("Creating the project's directory");
 		const chat = await json<Chat>(await alex.get(`/v1/workspaces/${wsId}/chat?container=${ctr.id}`));
 		expect((await alex.post(`/v1/chats/${chat.id}/messages`, { text: "Look at the deploy script first." })).status).toBe(200);
 
@@ -84,5 +86,7 @@ describe("a project being set up", () => {
 		await until(() => prompts.length === 1, "the held message's turn to start");
 		expect(prompts[0]).toContain("Look at the deploy script first.");
 		ends.at(-1)!();
+		// Set up: no setup step is left over.
+		expect((await json<Container>(await alex.get(`/v1/containers/${ctr.id}`))).setup ?? null).toBeNull();
 	});
 });
