@@ -436,7 +436,8 @@ export class Containers {
 		if (text) this.setupSteps.set(row.id, { text, workspaceId: row.workspaceId, ...(clone ? { clone } : {}) });
 		else if (!this.setupSteps.delete(row.id)) return;
 		const now = await this.byId(row.id).catch(() => null);
-		if (now) this.announce(now, false, now.status === "creating" && now.agentState !== "error");
+		// Only the step moved: a tick. Past setup (draft, ready) the event that moved it on said there is no step already.
+		if (now?.status === "creating") this.announce(now, false, true);
 	}
 
 	/** The live line of a project whose agent runs. */
@@ -804,7 +805,8 @@ export class Containers {
 				await this.syncBlock(next);
 				await chats.send(chatRow, creator, { text: row.instructions, attachments: input.attachments, ...input.choice }, "implement");
 			} else {
-				// The spec is drafted in the creator's own chat, on their agent account.
+				// The spec is drafted in the creator's own chat, on their agent account. Set up: from here the row reads "Writing spec".
+				await this.setupAt(row, null);
 				await chats.send(chatRow, creator, { text: row.instructions, attachments: input.attachments, ...input.choice }, "spec-draft");
 			}
 		} catch (err) {

@@ -243,11 +243,11 @@ describe("a project from selection to merged pull request, then closed, reopened
 			expect(await field.getByRole("button", { name: "Bold" }).count()).toBe(0);
 			expect(await field.locator("[data-composer-model]").innerText()).toContain("Scripted");
 
-			// The row says WRITING SPEC from the moment the API answers; the page then moves to the project.
+			// The row is CREATING from the moment the API answers: SETTING UP with the step setup is at, then WRITING SPEC; the page then moves to the project.
 			const writing = listOf(alex).waitForSelector("[data-view='projects'] [data-container-row][data-status='creating']", T);
 			await requestFromBoard(alex, "spec", `${TITLE_A}. Cmd+A selects all visible assets and Escape clears the selection. See @Bulk select in the asset library `);
 			const rowEl = await writing;
-			expect(await rowEl.innerText()).toContain("Writing spec");
+			expect(await rowEl.innerText()).toMatch(/Setting up|Writing spec/);
 			slugA = (await rowEl.getAttribute("data-container-row")) ?? "";
 			expect(slugA).not.toBe("");
 			// A new project opens on its page, with no dialog on the way.
