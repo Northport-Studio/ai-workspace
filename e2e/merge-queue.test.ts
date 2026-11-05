@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, keepShot, navSection, openCanvas, showProjects } from "./helpers.ts";
+import { journey, keepShot, navSection, openCanvas, setRole, showProjects } from "./helpers.ts";
 
 /**
  * The merge queue from the Projects page: two Done projects picked with Ctrl-click, queued from the selection bar, and
@@ -129,6 +129,74 @@ describe("the merge queue", () => {
 			// Let the queue carry on and finish with it.
 			await e2e.api("alex", `/v1/workspaces/${workspaceId}/merge-queue/resume`, { method: "POST" });
 			await otherRow.waitFor({ state: "detached", timeout: 90_000 });
+		}),
+		180_000,
+	);
+
+	test(
+		"another member sees the queued projects in merge order on the Projects page and in the sidebar, live",
+		journey("merge-queue-list", () => [], async () => {
+			const first = await doneProject("Listed first", "listed-first.md");
+			const second = await doneProject("Listed second", "listed-second.md");
+			// Paused, the queue holds both at "queued" so the order can be read before the fake GitHub merges them.
+			await e2e.api("alex", `/v1/workspaces/${workspaceId}/merge-queue/pause`, { method: "POST" });
+			await setRole(e2e, "hannah", "viewer");
+			const hannah = await e2e.open("hannah", "/:org/w/:workspace/projects");
+			try {
+				await showProjects(hannah);
+				// Queued in the opposite order to how they were made: the list follows the queue, not the projects.
+				await e2e.api("alex", `/v1/workspaces/${workspaceId}/merge-queue`, { json: { containerIds: [second.id, first.id], method: "squash", closeAfter: true } });
+				const queue = await e2e.api<{ items: { slug: string; state: string }[] }>("alex", `/v1/workspaces/${workspaceId}/merge-queue`);
+				const order = queue.items.filter((item) => item.state === "queued").map((item) => item.slug);
+				expect(order).toEqual([second.slug, first.slug]);
+
+				// Unfolded without a click, in the queue's order, each line with its place and state; a viewer gets no buttons.
+				const strip = hannah.locator("[data-view='projects'] [data-merge-queue-strip='paused']");
+				await strip.waitFor(T);
+				expect(await strip.locator("[data-merge-queue-fold]").getAttribute("aria-expanded")).toBe("true");
+				const items = strip.locator("ol[data-merge-queue-list] [data-merge-queue-item]");
+				await until("both projects listed", () => items.count(), (n) => n === 2);
+				expect(await items.evaluateAll((lines) => lines.map((line) => line.getAttribute("data-merge-queue-item")))).toEqual(order);
+				expect(await items.evaluateAll((lines) => lines.map((line) => line.getAttribute("data-merge-queue-position")))).toEqual(["1", "2"]);
+				expect(await strip.locator("ol[data-merge-queue-list]").getAttribute("aria-label")).toBe("Merge queue, 2 projects");
+				expect(await items.nth(1).innerText()).toContain("Listed first");
+				expect(await strip.locator("[data-merge-queue-toggle], [data-merge-queue-retry], [data-merge-queue-remove]").count()).toBe(0);
+
+				// The sidebar says the same at a glance, paused.
+				await showProjects(hannah, "sidebar");
+				const link = hannah.locator("[data-sidebar='left'] [data-place-list-link='merge-queue']");
+				await link.waitFor(T);
+				expect(await link.getAttribute("data-place-list-link-count")).toBe("2");
+				expect(await link.innerText()).toContain("Merge queue paused");
+
+				// Folded, it stays folded after a reload; the sidebar's link opens it again, in view.
+				await strip.locator("[data-merge-queue-fold]").click(T);
+				expect(await strip.locator("[data-merge-queue-fold]").getAttribute("aria-expanded")).toBe("false");
+				await hannah.reload({ waitUntil: "domcontentloaded" });
+				await strip.waitFor(T);
+				expect(await strip.locator("[data-merge-queue-fold]").getAttribute("aria-expanded")).toBe("false");
+				expect(await strip.locator("[data-merge-queue-list]").count()).toBe(0);
+				await showProjects(hannah, "sidebar");
+				await link.click(T);
+				await until("the queue unfolded by the link", () => strip.locator("[data-merge-queue-fold]").getAttribute("aria-expanded"), (open) => open === "true");
+				expect(new URL(hannah.url()).searchParams.has("queue")).toBe(true);
+				expect(await strip.locator(`[data-merge-queue-item='${first.slug}']`).isVisible()).toBe(true);
+
+				// Taken out by someone else: both drop it without a reload.
+				await e2e.api("alex", `/v1/workspaces/${workspaceId}/merge-queue/${first.id}`, { method: "DELETE" });
+				await strip.locator(`[data-merge-queue-item='${first.slug}']`).waitFor({ state: "detached", timeout: 20_000 });
+				await until("the sidebar count to drop", () => link.getAttribute("data-place-list-link-count"), (n) => n === "1");
+
+				// Resumed and merged: with nothing left the strip and the link go away.
+				await e2e.api("alex", `/v1/workspaces/${workspaceId}/merge-queue/resume`, { method: "POST" });
+				await strip.locator(`[data-merge-queue-item='${second.slug}']`).waitFor({ state: "detached", timeout: 90_000 });
+				await hannah.locator("[data-view='projects'] [data-merge-queue-strip]").waitFor({ state: "detached", timeout: 20_000 });
+				await link.waitFor({ state: "detached", timeout: 20_000 });
+			} finally {
+				await hannah.close();
+				await setRole(e2e, "hannah", "editor");
+				await e2e.api("alex", `/v1/workspaces/${workspaceId}/merge-queue/resume`, { method: "POST" }).catch(() => undefined);
+			}
 		}),
 		180_000,
 	);

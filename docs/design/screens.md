@@ -423,14 +423,20 @@ One column up to 820px.
 - Header: "Projects", "5 open, 2 need you. Each one is an agent in its own
   branch, with its spec and its chat.", and the primary "New project", which
   opens Home.
+- While anything is queued, "Merge queue" first, with its count and Pause
+  (or "Merge queue paused" and Resume), unfolded by default (the fold is
+  remembered per browser): an ordered list of the queued projects in merge
+  order, each with its place, its title (opens it) and its state, then the
+  failed ones ("Merge failed", Retry and Remove for editors), which the
+  count leaves out. It comes before the groups so a long list never hides
+  it. The sidebar's Projects pane links to it as "Merge queue N" over the
+  project rows (`/projects?queue` unfolds it and scrolls it into view).
 - "Find a project" once there are more than three.
 - Groups in this order, each a small muted heading over its rows: Needs you,
   Drafts, Ready for review, Running. A row carries the project's status
   word, its progress and +/−, and one button ("Start work" on a draft,
   "Resume" on a stopped one). ⌘/Ctrl-click and Shift-click select several;
   a bar under the list then offers "Queue for merge".
-- "Merge queue" with its count and Pause (or "Merge queue paused" and
-  Resume), unfolding to the queued projects.
 - "Done", folded, with its count.
 
 ## Monitors (`/monitors`)

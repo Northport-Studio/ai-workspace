@@ -5,7 +5,7 @@ description: Start work or a spec from the work composer, review the spec on its
 section: How-to
 group: Run a project
 order: 6
-updated: 2026-11-04
+updated: 2026-11-05
 covers:
   - apps/web/src/lib/container/**
   - apps/web/src/lib/workspace/ProjectsList.svelte
@@ -836,6 +836,21 @@ Projects page shows where its project is (**Queued #2**, **Resolving conflicts**
 workspace. The project's page says the same, with **Remove from
 queue**.
 
+### See what is queued
+
+While anything is in the queue, the Projects page lists it above the
+projects, unfolded: **Merge queue** with how many projects it still works
+on, then one line per project in the order the queue merges them (the one
+being merged or next first), each with its place and what it is doing
+(**Merging**, **Resolving conflicts**, **Waiting for CI**, **Queued #3**).
+Projects whose merge failed come last as **Merge failed**, with **Retry**
+and **Remove** for editors; they are not counted. Click a title to open the
+project. Fold the list with its chevron; the browser remembers that.
+
+The sidebar shows the same at a glance: **Merge queue** and its count at
+the top of its Projects pane, above the project rows. It opens the list on
+the Projects page.
+
 A project the queue cannot merge (conflicts still there after two tries,
 a failing CI check, GitHub refusing the merge) is marked **Merge failed**
 with the reason, and the queue goes on with the next one. **Retry** puts it
@@ -848,8 +863,9 @@ queue.
 
 ### Pause the queue
 
-While projects are in the queue, a line under the projects on the Projects
-page says **Merge queue** with its count and **Pause**. Pausing stops the whole queue for
+While projects are in the queue, the line at the top of the Projects
+page says **Merge queue** with its count and **Pause** (the sidebar's
+**Merge queue** link reads **Merge queue paused** while it is). Pausing stops the whole queue for
 the workspace until someone presses **Resume** (there, in a queued
 project's row menu, or in the bar under its spec, which says **Merge queue
 paused**). A step already under way finishes (a merge already sent to

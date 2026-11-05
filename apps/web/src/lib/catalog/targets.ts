@@ -1475,10 +1475,12 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		steps: [{ waitFor: "[data-git-view] [data-worktree] [role='listbox']" }, { click: "[data-worktree] button[aria-expanded='true'] >> nth=0" }],
 	},
 	// The chat's usage ring with its details open: plan windows with their reset times, and the conversation's tokens.
-	// The merge queue on the Projects page: Done projects queued, at each state (stand-in container list: the stack seeds one draft).
-	{ id: "workspace-merge-queue", path: "/:org/w/:workspace/projects", waitFor: "[data-view='projects'] [data-container-row][data-merge-queue-state='resolving']", needsStack: true, as: "alex", mocks: QUEUE_MOCKS, steps: [{ waitFor: "[data-view='projects'] [data-projects-list]" }, { clickIfPresent: "[data-merge-queue-fold][aria-expanded='false']" }] },
+	// The merge queue on the Projects page, unfolded: Done projects in the order it merges them, the failed one last (stand-in container list: the stack seeds one draft).
+	{ id: "workspace-merge-queue", path: "/:org/w/:workspace/projects", waitFor: "[data-view='projects'] [data-container-row][data-merge-queue-state='resolving']", needsStack: true, as: "alex", mocks: QUEUE_MOCKS, steps: [{ waitFor: "[data-view='projects'] [data-merge-queue-list] [data-merge-queue-item]" }] },
 	// Paused: the strip over the queue offers Resume, and every queued row says the queue is paused.
-	{ id: "workspace-merge-queue-paused", path: "/:org/w/:workspace/projects", waitFor: "[data-view='projects'] [data-merge-queue-strip='paused']", needsStack: true, as: "alex", mocks: QUEUE_PAUSED_MOCKS, steps: [{ waitFor: "[data-view='projects'] [data-projects-list]" }, { clickIfPresent: "[data-merge-queue-fold][aria-expanded='false']" }] },
+	{ id: "workspace-merge-queue-paused", path: "/:org/w/:workspace/projects", waitFor: "[data-view='projects'] [data-merge-queue-strip='paused']", needsStack: true, as: "alex", mocks: QUEUE_PAUSED_MOCKS, steps: [{ waitFor: "[data-view='projects'] [data-merge-queue-list] [data-merge-queue-item]" }] },
+	// The sidebar's "Merge queue 3" link under the projects (the failed one is listed on the page, not counted).
+	{ id: "workspace-merge-queue-sidebar", path: "/:org/w/:workspace/projects", waitFor: "[data-sidebar='left'] [data-place-list-link='merge-queue']", needsStack: true, as: "alex", mocks: QUEUE_MOCKS, steps: [SIDEBAR_OPEN, { clickIfVisible: "[data-sidebar-open]" }, { waitFor: "[data-sidebar='left'] [data-place-list-link='merge-queue']:visible" }] },
 	// ⌘/Ctrl-click picks rows: the bar under the projects queues the Done ones and says how many are left out.
 	{ id: "workspace-merge-queue-selection", path: "/:org/w/:workspace/projects", waitFor: "[data-view='projects'] [data-selection-bar]", needsStack: true, as: "alex", mocks: QUEUE_MOCKS, steps: QUEUE_PICK },
 	// "Queue for merge": the order, the merge method, "Close projects after merging", and whether the queue waits for CI.
