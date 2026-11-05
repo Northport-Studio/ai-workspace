@@ -21,8 +21,9 @@ export const runnableApps = <T extends App>(apps: T[]): T[] => apps.filter((app)
 
 /**
  * What the project's apps are doing, as one word. `previews` are the project's published ports: they count as apps
- * that run. `blocked` (no runner with hosting, say) and `offline` (the runner is not connected) make it Offline with
- * the reason. Null: nothing can run on this branch, so there is no badge.
+ * that run. `offline` (the runner is not connected) makes it Offline; `blocked` (no runner with hosting, say) means no
+ * app runs, so it is Offline too unless a published port does; the reason is in the tooltip. Null: nothing can run on
+ * this branch, so there is no badge.
  */
 export function appsStatus(apps: App[], options: { previews?: number; blocked?: string | null; offline?: boolean } = {}): AppsStatus | null {
 	const counted = runnableApps(apps);
@@ -32,7 +33,12 @@ export function appsStatus(apps: App[], options: { previews?: number; blocked?: 
 	const make = (label: AppsStatusLabel, title: string): AppsStatus => ({ label, tone: TONE[label], title });
 
 	if (options.offline) return make("Offline", "The runner is offline.");
-	if (options.blocked) return make("Offline", options.blocked);
+	// Apps that cannot start (no runner with hosting, say) do not run; published ports still do.
+	if (options.blocked) {
+		if (!previews) return make("Offline", options.blocked);
+		const title = `${counted.length ? `${previews} of ${total} running` : "Running"} · ${options.blocked}`;
+		return make(counted.length ? "Partial" : "Live", title);
+	}
 
 	const failed = counted.filter((app) => app.instance?.state === "error");
 	if (failed.length) {
