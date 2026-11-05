@@ -449,6 +449,26 @@ export class ActionRuns {
 		return made!;
 	}
 
+	/**
+	 * "Describe an action": the description goes to the action's own chat, where the agent writes the scripts, tries
+	 * them on the attached files and proposes the first version on the draft branch. A person saves it.
+	 */
+	async buildFromDescription(row: ActionRow, userId: string, describe: string): Promise<void> {
+		const chatRow = await this.actionChat(row, userId);
+		const [me] = await this.deps.db.select().from(user).where(eq(user.id, userId));
+		if (!chatRow || !me) return;
+		const text = [
+			`Make this into the workspace action "${row.title}" (slug ${row.slug}). A starting draft is on its branch ${row.draftBranch ?? `draft/${row.slug}`}.`,
+			"",
+			describe,
+			"",
+			`1. \`yard action edit ${row.slug} ~/work/${row.slug}\`, then write action.yaml (its form, steps, outputs) and the scripts there. Mark a step that needs an agent \`kind: agent\`; everything else runs as a script.`,
+			`2. Propose it: \`yard action propose ${row.slug} ~/work/${row.slug} --summary "First version"\`, and try it on the files given above: \`yard action run ${row.slug} --version <acv_…> --param … --file …\`. Fix and propose again until it works.`,
+			"3. Say what it does and what the test run made, and ask whether it should run on its own (a schedule, files added to a folder, a tag) or only by hand. A person saves it on the action's page.",
+		].join("\n");
+		await this.deps.chats.send(chatRow, me, { text });
+	}
+
 	/** The run stops here until a person approves (or, for a wait without a script, says it is done). */
 	private async waitForPerson(run: RunRow, row: ActionRow, step: ActionStep, kind: "approval" | "person", label: string): Promise<"wait"> {
 		await this.setStep(run, step.id, { status: "waiting", waitingLabel: label === "approval" ? "approval" : label });

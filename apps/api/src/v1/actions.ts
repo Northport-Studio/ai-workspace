@@ -98,8 +98,11 @@ export function registerActionRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(r.create, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws, "edit");
-		const row = await actions().create({ id: scope.workspace.id, orgId: scope.org.id }, c.req.valid("json"), authorOf(scope));
-		return c.json(await actions().detail(row, true), 200);
+		const body = c.req.valid("json");
+		const row = await actions().create({ id: scope.workspace.id, orgId: scope.org.id }, body, authorOf(scope));
+		// Described rather than written: the agent builds it in the action's chat.
+		if (body.describe?.trim() && !body.files.length) await actions().runs.buildFromDescription(row, scope.auth.user.id, body.describe).catch((err) => console.error(JSON.stringify({ tag: "action_describe_failed", actionId: row.id, error: String(err) })));
+		return c.json(await actions().detail((await actions().byId(row.id)) ?? row, true), 200);
 	});
 
 	v1.openapi(r.get, async (c) => {
