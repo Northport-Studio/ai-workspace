@@ -219,11 +219,11 @@ export default [
 		component: "RunnerVaultApproval",
 		title: "RunnerVaultApproval",
 		section,
-		note: "an org runner without vault access: online, or offline while approving",
+		note: "an org runner without vault access: online, offline while approving, or outlined as the card a chat link (?approve=) pointed at",
 		render: AppRunnerStory,
-		argTypes: { online: { control: "boolean" }, busy: { control: "select", options: ["none", "approve"] } },
-		args: { kind: "RunnerVaultApproval", online: true, busy: "none" },
-		presets: { Online: {}, "Offline, approving": { online: false, busy: "approve" } },
+		argTypes: { online: { control: "boolean" }, busy: { control: "select", options: ["none", "approve"] }, highlight: { control: "boolean" } },
+		args: { kind: "RunnerVaultApproval", online: true, busy: "none", highlight: false },
+		presets: { Online: {}, "Offline, approving": { online: false, busy: "approve" }, "From a chat link": { highlight: true } },
 	}),
 
 	// Sidebar, subagents, panels

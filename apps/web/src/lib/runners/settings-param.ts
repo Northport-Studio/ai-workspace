@@ -35,3 +35,24 @@ export function runnerSettingsUrl(current: URL | string, id: string | null, tab?
 	}
 	return `${url.pathname}${url.search}${url.hash}`;
 }
+
+/**
+ * The Runners page opens on a runner's vault approval card (scrolled to, highlighted) when the address names it:
+ * `/<org>/runners?approve=<id>`. The chat links there when a turn failed because the runner has no vault access.
+ */
+export const APPROVE_PARAM = "approve";
+
+/** Where an org admin approves runner `id`'s vault access; absolute when `origin` is given (a link to send an admin). */
+export function runnerApproveUrl(org: string, id: string, origin?: string): string {
+	const path = `/${encodeURIComponent(org)}/runners?${APPROVE_PARAM}=${encodeURIComponent(id)}`;
+	return origin ? new URL(path, origin).href : path;
+}
+
+/** How a chat offers the fix for a runner without vault access: admins follow `href`, anyone else copies `link` for one. */
+export interface VaultFix {
+	admin: boolean;
+	/** The approval address on this site (`/<org>/runners?approve=<id>`). */
+	href: string;
+	/** The same, absolute, to send to an admin. */
+	link: string;
+}
