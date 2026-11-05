@@ -246,6 +246,12 @@ $env:YARD_TOKEN = "<token>"; irm https://api.useyard.app/install.ps1 | iex
 Workspaces run as Linux containers under Docker Desktop. Windows support
 is experimental.
 
+In **Git Bash** (or MSYS2 or Cygwin) the macOS and Linux one-liner works
+too: `curl -fsSL https://api.useyard.app/install.sh | sh -s -- --token <token>`
+sees that it runs on Windows and hands over to PowerShell's installer, with
+the token and `--data-dir`. When `powershell.exe` is not found, it prints the
+PowerShell line to run instead.
+
 When the install folder is not on your `Path` yet, the setup prints an
 **ACTION NEEDED** block with the two PowerShell lines that add it: run them,
 or `yard` is only found in that window.
@@ -722,6 +728,34 @@ there is one. Then you choose:
 A runner older than 0.30.0 can't wait, and one older than 0.26.0 can't say
 what is running: Yard says so and offers only **Stop and update**. Runners
 too old for the Update button need one `yard update` on the machine first.
+
+### Runners that cannot update themselves {#manual-update}
+
+Two kinds of runner are updated by hand. The Runners page shows the command
+for each, with **Copy**, instead of **Update now**:
+
+- **Windows builds before 0.50.2** take themselves for a checkout and refuse
+  `yard update` ("this runner runs from a checkout"). Run the installer again
+  in PowerShell, without a token:
+
+  ```sh
+  irm https://api.useyard.app/install.ps1 | iex
+  ```
+
+  It moves the running `yard.exe` aside, puts the new one in its place and
+  restarts the runner's scheduled task. From then on `yard update` and the
+  **Update** button work.
+- **A runner run from a checkout** of the repository (`bun apps/runner/src/cli.ts …`)
+  has no executable to swap. `yard update` prints the checkout's folder and
+  the commands that update it:
+
+  ```sh
+  cd "<checkout>" && git pull --ff-only && bun install
+  ```
+
+  then restart the runner. `yard update --pull` runs them for you and
+  restarts the runner's service; it refuses when the checkout has changes or
+  the pull is not a fast-forward.
 
 To have a runner install new builds by itself, between jobs, set
 `RUNNER_AUTO_UPDATE=1` in its environment before installing the service.

@@ -330,6 +330,12 @@ export const runnerMethods = {
 	"workspace.unarchive": defineMethod(z.object({ workspaceId: z.string(), orgId: z.string() }), z.object({ restored: z.boolean() })),
 	/** Brings back a workspace whose home vanished while it stayed mapped: the runner's newest archived copy, else an empty home. `backupExpected`: a bucket copy exists, so a recreated home uploads nothing until `workspace.restore` refilled it. */
 	"workspace.recover": defineMethod(z.object({ workspaceId: z.string(), orgId: z.string(), backupExpected: z.boolean() }), z.object({ source: z.enum(["present", "archive", "empty"]) })),
+	/**
+	 * Starts a workspace's files again: whatever is left of its home moves to `<dataDir>/trash` (never deleted), and an
+	 * empty home is provisioned for the same account. `trashed`: where the old home went, null when there was none.
+	 * The API then syncs its repositories and remakes its projects. Since 0.51.0.
+	 */
+	"workspace.resetFiles": defineMethod(z.object({ workspaceId: z.string(), orgId: z.string() }), z.object({ trashed: z.string().nullable() })),
 	/** Every workspace that has a home on this runner, so the API can tell it which ones have since moved away. */
 	"workspace.list": defineMethod(Empty, z.object({ workspaceIds: z.array(z.string()) })),
 	"workspace.status": defineMethod(z.object({ workspaceId: z.string() }), z.object({ provisioned: z.boolean(), account: WorkspaceAccount.nullable(), homeMissing: z.boolean().default(false) })),
@@ -484,7 +490,8 @@ export const runnerMethods = {
 	),
 	"repo.ensure": defineMethod(
 		z.object({ workspaceId: z.string(), slug: z.string(), url: z.string(), auth: GitAuth.optional(), /** Stay on this branch instead of the remote's default. */ branch: z.string().optional() }),
-		z.object({ defaultBranch: z.string(), head: z.string().nullable() }),
+		/** `warning`: the clone is usable but incomplete, e.g. its Git LFS files were not downloaded. Since 0.51.0. */
+		z.object({ defaultBranch: z.string(), head: z.string().nullable(), warning: z.string().max(400).nullable().optional() }),
 	),
 	/** Remote branches of a primary clone, and the one it is checked out at. */
 	"repo.branches": defineMethod(
@@ -1015,6 +1022,8 @@ export const runnerEvents = {
 	"runner.load": z.object({ state: LoadState, cpuPercent: z.number().nullable(), memPercent: z.number().nullable(), running: z.number().int(), queued: z.number().int() }),
 	"fs.changed": z.object({ workspaceId: z.string(), container: z.string().nullable(), paths: z.array(z.string()) }),
 	"git.changed": z.object({ workspaceId: z.string(), container: z.string().nullable(), repo: z.string().nullable() }),
+	/** How far a primary clone is (`repo.ensure`): git's phase and percent, at most every two seconds. Since 0.51.0. */
+	"repo.progress": z.object({ workspaceId: z.string(), repo: z.string(), phase: z.enum(["receiving", "resolving", "checkout", "lfs"]), percent: z.number().int().min(0).max(100) }),
 	"canvas.dirty": z.object({ workspaceId: z.string(), container: z.string().nullable(), sheet: z.string().nullable().default(null), changes: z.array(z.string()), blocks: z.number().int() }),
 	/** A document changed on the runner (a file was edited on disk). Base64 Yjs update. */
 	"doc.update": z.object({ workspaceId: z.string(), container: z.string().nullable(), sheet: z.string().nullable().default(null), update: z.string() }),

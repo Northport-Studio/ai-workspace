@@ -59,6 +59,49 @@ export function assertBranch(value: string): string {
 /** The largest file `git.show` hands over: what an editor tab can hold. */
 const SHOW_MAX_BYTES = 4 * 1024 * 1024;
 
+export type CloneProgress = { phase: "receiving" | "resolving" | "checkout" | "lfs"; percent: number };
+
+const PROGRESS_PHASES: [RegExp, CloneProgress["phase"]][] = [
+	[/Receiving objects:\s+(\d{1,3})%/g, "receiving"],
+	[/Resolving deltas:\s+(\d{1,3})%/g, "resolving"],
+	[/(?:Updating files|Checking out files):\s+(\d{1,3})%/g, "checkout"],
+	[/(?:Downloading LFS objects|Filtering content):\s+(\d{1,3})%/g, "lfs"],
+];
+
+/**
+ * The last progress git printed in a chunk of `--progress` stderr (lines end in `\r` while they update), or null. A
+ * later phase wins over an earlier one in the same chunk.
+ */
+export function parseCloneProgress(text: string): CloneProgress | null {
+	let found: CloneProgress | null = null;
+	let at = -1;
+	for (const [re, phase] of PROGRESS_PHASES) {
+		for (const m of text.matchAll(re)) {
+			if ((m.index ?? 0) < at) continue;
+			at = m.index ?? 0;
+			found = { phase, percent: Math.min(100, Number(m[1])) };
+		}
+	}
+	return found;
+}
+
+/** Hands on progress at most every `everyMs`, and always a phase's first report. */
+export function throttleProgress(report: (p: CloneProgress) => void, everyMs = 2_000, now = () => Date.now()): (text: string) => void {
+	let last = 0;
+	let phase: string | null = null;
+	return (text) => {
+		const p = parseCloneProgress(text);
+		if (!p) return;
+		if (p.phase === phase && now() - last < everyMs) return;
+		last = now();
+		phase = p.phase;
+		report(p);
+	};
+}
+
+/** What a repository says when it uses Git LFS and the runner has no git-lfs: its LFS files are pointers only. */
+export const LFS_MISSING = "Git LFS files were not downloaded: install git-lfs on the runner's machine (git lfs install), then fetch the repository again.";
+
 export class GitOps {
 	private readonly migrations: MigrationRenumber;
 
@@ -544,12 +587,31 @@ export class GitOps {
 		return this.lockPrimary(spec, dir, false);
 	}
 
-	ensurePrimary(spec: BoxSpec, dir: string, url: string, options: Pick<GitOptions, "auth"> & { branch?: string }): Promise<{ defaultBranch: string; head: string | null }> {
+	/**
+	 * Git LFS files of a primary clone: when the checked-out tree uses LFS (`filter=lfs` in a `.gitattributes`) they are
+	 * downloaded with `git lfs pull`. Null when there is nothing to say; otherwise the plain-language warning for the
+	 * repository: git-lfs is missing where git runs, or the download failed. The clone itself stays usable either way.
+	 */
+	async pullLfs(spec: BoxSpec, dir: string, options: Pick<GitOptions, "auth" | "onStderr">): Promise<string | null> {
+		const uses = await this.git.run(spec, dir, ["grep", "-q", "-I", "filter=lfs", "HEAD", "--", ".gitattributes", ":(glob)**/.gitattributes"], { allowFail: true });
+		if (uses.code !== 0) return null;
+		const lfs = await this.git.run(spec, dir, ["lfs", "version"], { allowFail: true });
+		if (lfs.code !== 0) return LFS_MISSING;
+		// Hooks off (core.hooksPath) and the filters set for this clone only: the box image's git has no global ones.
+		await this.git.run(spec, dir, ["lfs", "install", "--local", "--skip-repo"], { allowFail: true });
+		const pull = await this.git.run(spec, dir, ["lfs", "pull"], { ...options, allowFail: true, timeoutMs: 30 * 60_000 });
+		if (pull.code !== 0) return `Git LFS files could not be downloaded: ${(pull.stderr || pull.stdout).trim().split("\n").pop()?.slice(0, 200) ?? "git lfs pull failed"}`;
+		return null;
+	}
+
+	ensurePrimary(spec: BoxSpec, dir: string, url: string, options: Pick<GitOptions, "auth"> & { branch?: string; onProgress?: (p: CloneProgress) => void }): Promise<{ defaultBranch: string; head: string | null; warning: string | null }> {
+		const onStderr = options.onProgress ? throttleProgress(options.onProgress) : undefined;
 		return withLock(dir, async () => {
 			if (existsSync(join(dir, ".git"))) await this.lockPrimary(spec, dir, false);
 			if (!existsSync(join(dir, ".git"))) {
 				mkdirSync(join(dir, ".."), { recursive: true });
-				await this.git.run(spec, join(dir, ".."), ["clone", "-q", "--", url, dir], { ...options, timeoutMs: 15 * 60_000 });
+				// --progress: git prints how far it is (on stderr) even when that is not a terminal; -q would hide it.
+				await this.git.run(spec, join(dir, ".."), ["clone", "--progress", "--", url, dir], { auth: options.auth, onStderr, timeoutMs: 15 * 60_000 });
 				await this.git.run(spec, dir, ["config", "core.hooksPath", "/dev/null"]);
 			} else {
 				await this.git.run(spec, dir, ["remote", "set-url", "origin", url]);
@@ -560,8 +622,9 @@ export class GitOps {
 			// Keep the reference checkout at the remote's tip, on the branch this workspace reads it at; nobody edits it.
 			const wanted = options.branch && (await this.git.run(spec, dir, ["rev-parse", "--verify", "-q", `refs/remotes/origin/${assertBranch(options.branch)}`], { allowFail: true })).code === 0 ? options.branch : defaultBranch;
 			await this.git.run(spec, dir, ["checkout", "-q", "-f", "-B", wanted, `origin/${wanted}`], { allowFail: true });
+			const warning = await this.pullLfs(spec, dir, { auth: options.auth, onStderr });
 			await this.lockPrimary(spec, dir, true);
-			return { defaultBranch, head: await this.head(spec, dir) };
+			return { defaultBranch, head: await this.head(spec, dir), warning };
 		});
 	}
 

@@ -44,10 +44,26 @@ export async function checkForUpdate(apiUrl: string, options: { fetch?: typeof f
 	return { current, latest: body.latest.version, kind: kind ?? "patch", file: body.latest.files.find((f) => f.os === platform() && f.arch === process.arch) ?? null };
 }
 
-/** One line for a person: what is available and how to get it. */
-export function updateNotice(update: AvailableUpdate): string {
+/**
+ * The commands that update a checkout: `git pull` and `bun install` in its root. `yard update` cannot swap a checkout's
+ * executable (it runs as `bun`), so these are what a person runs, or `yard update --pull` runs for them.
+ */
+export function checkoutUpdateCommands(root: string): string[] {
+	return [`cd "${root}"`, "git pull --ff-only", "bun install"];
+}
+
+/** The checkout's commands on one line, for a notice: `cd "<root>" && git pull --ff-only && bun install`. */
+export const checkoutUpdateLine = (root: string) => checkoutUpdateCommands(root).join(" && ");
+
+/**
+ * One line for a person: what is available and how to get it. An installed build is updated with `yard update`; a
+ * checkout (`checkoutRoot` given) with git in its root, then a restart: `yard update` would only refuse there.
+ */
+export function updateNotice(update: AvailableUpdate, checkoutRoot: string | null = null): string {
 	const what = update.kind === "major" ? "A new major version" : update.kind === "minor" ? "A new version" : "An update";
-	return `${what} of yard is available: ${update.current} → ${update.latest}. Run: yard update`;
+	const head = `${what} of yard is available: ${update.current} → ${update.latest}.`;
+	if (checkoutRoot) return `${head} This runner runs from a checkout; update it with: ${checkoutUpdateLine(checkoutRoot)} (or: yard update --pull), then restart the runner`;
+	return `${head} Run: yard update`;
 }
 
 /**

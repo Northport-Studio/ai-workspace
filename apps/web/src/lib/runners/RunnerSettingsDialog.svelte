@@ -127,6 +127,8 @@
 				{canManage}
 				updateNotice={dialog.updateNotice}
 				canUpdate={dialog.canUpdate}
+				manualUpdate={dialog.manualUpdate}
+				oncopy={(text) => void dialog.copyRecord(text)}
 				updateBusy={runners.updateBusy === runner.id && !runners.updateMode}
 				onupdate={() => void dialog.update()}
 				oncancelupdate={() => void dialog.cancelUpdate()}

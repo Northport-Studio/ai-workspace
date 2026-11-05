@@ -1,3 +1,5 @@
+import { resolve } from "node:path";
+
 /**
  * Whether this runner is the compiled executable (`bun build --compile`) rather than a checkout run with `bun`. Its
  * modules live in Bun's embedded file system: `/$bunfs/root/…` on macOS and Linux, `B:/~BUN/root/…` on Windows
@@ -26,3 +28,6 @@ export function isCompiledExecPath(execPath: string): boolean {
 export const isCompiled = (url: string, execPath: string) => isCompiledUrl(url) || isCompiledExecPath(execPath);
 
 export const compiled = isCompiled(import.meta.url, process.execPath);
+
+/** A checkout's repository root (three folders above `apps/runner/src`), where `git pull && bun install` updates it. Null for a build. */
+export const checkoutRoot: string | null = compiled ? null : resolve(import.meta.dir, "..", "..", "..");
