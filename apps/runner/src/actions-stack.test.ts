@@ -229,6 +229,79 @@ steps:
 		expect((await alex.request(`/v1/actions/${action.id}/runs`, { method: "POST", json: { inputs: { version: "1.0.0" } } })).status).toBe(200);
 	});
 
+	test("an optional agent step switched off on the form is skipped; Run again from here keeps the earlier steps' files", async () => {
+		const two = `kind: workflow
+title: Two steps
+inputs: [{ name: check_text, type: bool, default: true }]
+steps:
+  - { id: make, name: Make, kind: script, run: "echo made > \\"$HOME/made.txt\\"" }
+  - { id: check, name: Check the text, kind: agent, prompt: "Check it", optional: true, optionalInput: check_text }
+  - { id: use, name: Use, kind: script, run: "cat \\"$HOME/made.txt\\"; echo \\"run $YARD_RUN_NUMBER\\"" }
+`;
+		const { action, proposal } = await create("Two steps", [{ path: "action.yaml", content: two }]);
+		await alex.json(`/v1/action-versions/${proposal.id}/apply`, { method: "POST" });
+		const first = await alex.json<Run>(`/v1/actions/${action.id}/runs`, { method: "POST", json: { inputs: { check_text: false } } });
+		const done = await settled(first.id, (r) => r.status === "succeeded" || r.status === "failed", "the first run");
+		expect(done.steps.map((s) => s.status)).toEqual(["passed", "skipped", "passed"]);
+		expect(done.steps[1]!.summary).toBe("Switched off for this run");
+		const again = await alex.json<Run>(`/v1/actions/${action.id}/runs`, { method: "POST", json: { inputs: {}, fromStep: "use", fromRunId: first.id, skip: ["check"] } });
+		const second = await settled(again.id, (r) => r.status === "succeeded" || r.status === "failed", "the second run");
+		expect(second.steps.map((s) => s.status)).toEqual(["skipped", "skipped", "passed"]);
+		expect((await alex.json<{ text: string }>(`/v1/action-runs/${again.id}/log?step=use`)).text).toBe("made\nrun 2\n");
+	});
+
+	test("no more runs than the workspace allows at once: the rest are queued", async () => {
+		await alex.json(`/v1/workspaces/${wsId}/action-settings`, { method: "PUT", json: { maxParallel: 1 } });
+		const nap = `kind: action\ntitle: Nap\nsteps:\n  - { id: nap, name: Nap, kind: script, run: "sleep 2" }\n`;
+		const { action, proposal } = await create("Nap", [{ path: "action.yaml", content: nap }]);
+		await alex.json(`/v1/action-versions/${proposal.id}/apply`, { method: "POST" });
+		const a = await alex.json<Run>(`/v1/actions/${action.id}/runs`, { method: "POST", json: { inputs: {} } });
+		const b = await alex.json<Run>(`/v1/actions/${action.id}/runs`, { method: "POST", json: { inputs: {} } });
+		await settled(a.id, (r) => r.status === "running", "the first nap");
+		expect((await runOf(b.id)).status).toBe("queued");
+		await settled(b.id, (r) => r.status === "succeeded", "the queued nap");
+		await alex.json(`/v1/workspaces/${wsId}/action-settings`, { method: "PUT", json: { maxParallel: 3 } });
+	});
+
+	test("a schedule runs at its time; files added to a watched folder start one run for the batch", async () => {
+		const timed = `kind: action
+title: Weekly cleanup
+triggers: [{ kind: schedule, cron: "0 6 * * 1", timezone: Europe/Berlin }]
+steps:
+  - { id: clean, name: Clean, kind: script, run: "echo cleaned" }
+`;
+		const t1 = await create("Weekly cleanup", [{ path: "action.yaml", content: timed }]);
+		await alex.json(`/v1/action-versions/${t1.proposal.id}/apply`, { method: "POST" });
+		const { db } = stack.api.deps;
+		const { eq } = (await import(Bun.resolveSync("drizzle-orm", `${import.meta.dir}/../../api/src`))) as typeof import("drizzle-orm");
+		const [trigger] = await db.select().from(schema.actionTrigger).where(eq(schema.actionTrigger.actionId, t1.action.id));
+		// 06:00 in Berlin on a Monday is 05:00 or 04:00 UTC.
+		expect(trigger!.nextRunAt!.getUTCDay()).toBe(1);
+		expect([4, 5]).toContain(trigger!.nextRunAt!.getUTCHours());
+		await stack.api.deps.actions.triggers.tick(new Date(trigger!.nextRunAt!.getTime() + 1000));
+		const timedRuns = await alex.json<{ runs: { id: string; triggeredBy: string }[] }>(`/v1/workspaces/${wsId}/action-runs?action=${t1.action.id}`);
+		expect(timedRuns.runs.map((r) => r.triggeredBy)).toEqual(["schedule"]);
+
+		const watched = `kind: action
+title: Menus in
+inputs: [{ name: pages, type: files }]
+triggers: [{ kind: files, folder: files/menus/in, glob: "*.txt" }]
+steps:
+  - { id: count, name: Count, kind: script, run: "echo \\"$INPUT_PAGES\\" | wc -l" }
+`;
+		const t2 = await create("Menus in", [{ path: "action.yaml", content: watched }]);
+		await alex.json(`/v1/action-versions/${t2.proposal.id}/apply`, { method: "POST" });
+		await stack.api.deps.actions.triggers.filesTick();
+		for (const n of [1, 2]) await alex.request(`/v1/workspaces/${wsId}/fs/file?scope=workspace&path=files/menus/in/page-${n}.txt`, { method: "PUT", json: { content: "x\n" } });
+		await stack.api.deps.actions.triggers.filesTick();
+		await stack.api.deps.actions.triggers.filesTick();
+		const fileRuns = await alex.json<{ runs: { id: string; triggeredBy: string; label: string }[] }>(`/v1/workspaces/${wsId}/action-runs?action=${t2.action.id}`);
+		expect(fileRuns.runs).toHaveLength(1);
+		expect(fileRuns.runs[0]).toMatchObject({ triggeredBy: "files", label: "2 files in files/menus/in/" });
+		await settled(fileRuns.runs[0]!.id, (r) => r.status === "succeeded", "the files run");
+		expect((await alex.json<{ text: string }>(`/v1/action-runs/${fileRuns.runs[0]!.id}/log?step=count`)).text.trim()).toBe("2");
+	});
+
 	test("a run keeps the version it started on when a newer one is applied", async () => {
 		const slow = `kind: action
 title: Slow
