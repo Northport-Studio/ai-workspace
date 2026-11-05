@@ -50,6 +50,16 @@ describe("a repository's page", () => {
 			await alex.locator("[data-repo-list='branches'] [data-repo-branch]").first().waitFor(T);
 			await alex.locator("[data-repo-tab='files']").click();
 			await alex.locator("[data-repo-files]").waitFor(T);
+			// The tree and the open file each scroll on their own: a wheel over a long file scrolls the file, not nothing.
+			await alex.locator("[data-repo-files] [data-file-row='atlas/README.md'] [role='treeitem']").click();
+			const body = alex.locator("[data-repo-file='atlas/README.md'] [data-file-preview-body]");
+			await body.waitFor(T);
+			await body.evaluate((element) => element.append(Object.assign(document.createElement("pre"), { textContent: "a long file\n".repeat(400) })));
+			const box = (await body.boundingBox())!;
+			expect(box.y + box.height).toBeLessThanOrEqual(WIDE.height);
+			await body.hover();
+			await alex.mouse.wheel(0, 600);
+			await until("the file scrolls under the wheel", () => body.evaluate((element) => element.scrollTop), (top) => top > 0);
 			await alex.locator("[data-repo-tab='issues']").click();
 			await alex.locator("[data-repo-list='issues']").waitFor(T);
 			// The old Commits tab is Pushes to main.

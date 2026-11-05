@@ -73,7 +73,7 @@ describe("a project on a repository that is not ready", () => {
 			await Bun.sleep(20);
 		}
 		expect(project).toMatchObject({ status: "creating", agentState: "error" });
-		expect(project!.error).toBe("Cloning northport/levels: northport/levels uses Git LFS, and git-lfs is not installed on the runner's machine. Install it (git lfs install), then fetch the repository again.");
+		expect(project!.error).toBe("Fetching the latest northport/levels: northport/levels uses Git LFS, and git-lfs is not installed on the runner's machine. Install it (git lfs install), then fetch the repository again.");
 	});
 
 	test("known causes read as sentences with what to do", () => {

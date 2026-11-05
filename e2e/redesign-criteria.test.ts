@@ -323,11 +323,11 @@ describe("redesign criteria: navigation and canvases", () => {
 				await page.locator(`[data-view='container'] [data-project-work='${tab}']`).waitFor({ timeout: 30_000 });
 				await until(`the address says ${tab}`, () => new URL(page.url()).searchParams.get("tab"), (now) => now === tab, 20_000);
 			};
-			for (const tab of ["plan", "attached", "files", "apps", "crew"]) {
+			for (const tab of ["plan", "context", "files", "apps", "crew"]) {
 				await goto(page, `${project}?tab=${tab}`);
 				await shows(tab);
 			}
-			for (const [old, now] of [["spec", "plan"], ["progress", "plan"], ["context", "attached"]] as const) {
+			for (const [old, now] of [["spec", "plan"], ["progress", "plan"], ["attached", "context"]] as const) {
 				await goto(page, `${project}?tab=${old}`);
 				await shows(now);
 			}
@@ -343,7 +343,7 @@ describe("redesign criteria: navigation and canvases", () => {
 			// On its own, apart from the addresses above: on the spec's page the context is the tab "Context" of the chat
 			// column, and the old address has to bring it on screen as it does the Context card of a started project.
 			const page = (beside = await e2e.open("alex", `/:org/w/:workspace/c/${e2e.seeded.container!.slug}?tab=context`, WIDE));
-			await page.locator("[data-view='container'] [data-project-work='attached']").waitFor({ timeout: 30_000 });
+			await page.locator("[data-view='container'] [data-project-work='context']").waitFor({ timeout: 30_000 });
 			await page.locator("[data-project-section='context']").waitFor(T);
 			await page.context().close();
 			beside = undefined;
@@ -490,7 +490,7 @@ describe("redesign criteria: what a project makes", () => {
 			// Each is a draft of its project: it does not run.
 			for (const monitor of [...(await monitorsOf(seeded.id)), ...(await monitorsOf(project.id))]) expect({ name: monitor.name, liveAt: monitor.liveAt }).toEqual({ name: monitor.name, liveAt: null });
 
-			const page = (beside = await e2e.open("alex", `/:org/w/:workspace/c/${project.slug}?tab=attached`, WIDE));
+			const page = (beside = await e2e.open("alex", `/:org/w/:workspace/c/${project.slug}?tab=context`, WIDE));
 			const made = page.locator("[data-view='container'] [data-project-section='made']");
 			await until("the three are listed", () => made.locator("[data-monitor-outputs] [data-output]").count(), (n) => n === 3, 30_000);
 			expect(await made.innerText()).toContain("3 monitors");

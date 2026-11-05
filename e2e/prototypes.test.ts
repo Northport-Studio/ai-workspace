@@ -33,7 +33,7 @@ afterAll(() => e2e?.stop());
 
 describe("prototypes", () => {
 	test(
-		"Build prototype on a selection, from the board's work composer: it is listed at once and its page shows its round; the files are in Files",
+		"Build prototype on a selection, from the board's work composer: its page opens by itself and shows its round; the files are in Files",
 		journey("prototype-make", () => [alex], async () => {
 			await byId(alex, brief).locator("[data-note-head]").click();
 			await until("one block selected", () => selectionOf(alex), (ids) => ids.length === 1);
@@ -45,12 +45,11 @@ describe("prototypes", () => {
 			await requestFromBoard(alex, "prototype", "Bulk select in the asset library");
 			expect(await alex.locator("[data-dialog], [data-add-prototype]").count()).toBe(0);
 
-			// Listed at once under Prototypes; its card opens its page.
-			const card = alex.locator("[data-overview-card]").first();
-			await card.waitFor({ timeout: 30_000 });
-			proto = (await card.getAttribute("data-overview-card"))!;
-			await card.locator("a").first().click();
-			await alex.waitForURL((url) => url.pathname.endsWith(`/prototypes/${proto}`), T);
+			// The new prototype's page opens by itself instead of leaving you on the list of Prototypes.
+			await alex.waitForURL((url) => /\/prototypes\/[^/]+$/.test(url.pathname), { timeout: 30_000 });
+			proto = decodeURIComponent(new URL(alex.url()).pathname.split("/").pop()!);
+			await review().waitFor(T);
+			expect(await review().getAttribute("data-prototype-page")).toBe(proto);
 			protoUrl = alex.url();
 
 			// Then its screens: the capture of the page as it is, and two more, as pictures that load.
@@ -178,9 +177,8 @@ describe("prototypes", () => {
 			await alex.locator("[data-canvas]").first().focus();
 			await alex.keyboard.press("r");
 			await requestFromBoard(alex, "prototype", "Share a folder with a client\n@@ask Which page does it start from?|The folder list|The folder itself");
-			const card = alex.locator("[data-overview-card]").filter({ hasText: "Share a folder" }).first();
-			await card.waitFor({ timeout: 30_000 });
-			await card.locator("a").first().click();
+			// Its page opens by itself.
+			await alex.waitForURL((url) => /\/prototypes\/[^/]+$/.test(url.pathname) && !url.pathname.endsWith(`/prototypes/${proto}`), { timeout: 30_000 });
 
 			// The question is on the page, not only in its chat: Needs you, what is asked, and Answer.
 			await review().locator("[data-prototype-stage='Needs you']").first().waitFor({ timeout: 60_000 });

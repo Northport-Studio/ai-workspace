@@ -44,6 +44,7 @@ const RUNNER: Record<(typeof RUNNER_TABS)[number]["id"], About> = {
 	hosting: { detail: "Apps, domain, public URLs", icon: "globe", keywords: "ports dns" },
 	network: { detail: "Direct connection", icon: "link", keywords: "ports url" },
 	security: { detail: "Device and token", icon: "key", keywords: "rotate" },
+	official: { detail: "Offer it to every organization", icon: "server", keywords: "promote official instance admin" },
 };
 
 const ORG: Record<string, About> = {
@@ -115,7 +116,7 @@ export function settingsScopes(input: SettingsMenuInput): SettingsScope[] {
 	}
 	if (input.runner) {
 		const runner = input.runner;
-		scopes.push({ id: "runner", label: "Runner", detail: runner.name, mono: true, icon: "server", entries: RUNNER_TABS.map((tab) => entry(tab.id, tab.label, runnerSettingsUrl(url, runner.id, tab.id), RUNNER[tab.id])) });
+		scopes.push({ id: "runner", label: "Runner", detail: runner.name, mono: true, icon: "server", entries: RUNNER_TABS.filter((tab) => tab.id !== "official").map((tab) => entry(tab.id, tab.label, runnerSettingsUrl(url, runner.id, tab.id), RUNNER[tab.id])) });
 	} else if (input.runners) {
 		// Organisation pages: one entry per runner, each its own settings, and the page that lists them all.
 		scopes.push({

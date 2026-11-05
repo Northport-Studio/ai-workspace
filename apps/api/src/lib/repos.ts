@@ -83,6 +83,8 @@ export class Repos {
 	readonly headChanged: ((ws: { id: string; orgId: string; runnerId: string | null }, row: RepoRow, head: string) => void)[] = [];
 	/** Every fetch of the workspace's copy that succeeded, moved or not: other branches than the base may have moved. */
 	readonly synced: ((ws: { id: string; orgId: string; runnerId: string | null }, row: RepoRow) => void)[] = [];
+	/** A running clone reported how far it is (`repo.progress`): a project being set up says so in its setup step. */
+	readonly progressed: ((workspaceId: string, slug: string) => void)[] = [];
 
 	constructor(private readonly deps: AppDeps) {}
 
@@ -391,6 +393,7 @@ export class Repos {
 	noteProgress(workspaceId: string, slug: string, p: { phase: "receiving" | "resolving" | "checkout" | "lfs"; percent: number }): void {
 		this.#progress.set(`${workspaceId}\n${slug}`, p);
 		this.deps.broker.publish(`ws:${workspaceId}`, "repo.progress", { workspaceId, repo: slug, ...p });
+		for (const hook of this.progressed) hook(workspaceId, slug);
 	}
 
 	/** How far a running clone is, as its runner last said; null when it has not said. */

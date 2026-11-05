@@ -5,7 +5,7 @@
  * Plain data so bun scripts can import it.
  */
 import { DEMO_ADMIN_PLAN_LIST, DEMO_BILLING, DEMO_BILLING_ENTERPRISE, DEMO_BILLING_GRANDFATHERED, DEMO_BILLING_NO_PAYMENTS, DEMO_BILLING_PENDING, DEMO_BILLING_READ_ONLY, DEMO_MY_LICENSE, DEMO_PLAN_PREVIEW } from "./billing-demo.ts";
-import { DEMO_ADMIN_RUNNERS, DEMO_BEHIND_HOSTING, DEMO_COOLIFY_HOSTING, DEMO_EDGE_HOSTING, DEMO_PROXY_CONFIG, DEMO_PUBLIC_HOSTING, DEMO_RUNNER_HOSTING } from "./hosting-demo.ts";
+import { DEMO_ADMIN_RUNNERS, DEMO_BEHIND_HOSTING, DEMO_COOLIFY_HOSTING, DEMO_EDGE_HOSTING, DEMO_PROMOTIONS, DEMO_PROXY_CONFIG, DEMO_PUBLIC_HOSTING, DEMO_RUNNER_HOSTING } from "./hosting-demo.ts";
 import { DEMO_QUEUE_CONTAINERS, DEMO_QUEUE_PAUSED } from "./merge-queue-demo.ts";
 import { DEMO_MONITORS_MOCKS } from "./monitors-demo.ts";
 import { DEMO_VAULT, DEMO_VAULT_STUCK } from "./vault-demo.ts";
@@ -430,8 +430,24 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 			{ path: "^/v1/admin/runners$", method: "GET", body: DEMO_ADMIN_RUNNERS },
 			{ path: "^/v1/runner/releases$", method: "GET", body: { latest: null, installScript: { sh: "", ps1: "" }, composeFile: "", composeVersion: 2 } },
 			{ path: "^/v1/admin/runners/[^/]+/hosting$", method: "GET", body: DEMO_EDGE_HOSTING },
+			{ path: "^/v1/admin/runner-promotions$", method: "GET", body: { promotions: [] } },
 		],
 		steps: [{ click: "[data-runner='yard-edge-01'] button:has-text('Public edge')" }, { waitFor: "[data-runner-hosting-settings] [data-hosting-state]" }],
+	},
+	{
+		// A request to make Northport's hosting runner official, reviewed: what stays, what goes back, what the admin may change.
+		id: "admin-runners-promotion",
+		path: "/admin/runners",
+		waitFor: "[data-promotion-request='preview-01']",
+		needsStack: true,
+		as: "alex",
+		mocks: [
+			ADMIN_CLAIMED,
+			{ path: "^/v1/admin/runners$", method: "GET", body: DEMO_ADMIN_RUNNERS },
+			{ path: "^/v1/admin/runner-promotions$", method: "GET", body: DEMO_PROMOTIONS },
+			{ path: "^/v1/runner/releases$", method: "GET", body: { latest: null, installScript: { sh: "", ps1: "" }, composeFile: "", composeVersion: 2 } },
+		],
+		steps: [{ click: "[data-promotion-request='preview-01'] button:has-text('Review')" }, { waitFor: "[data-promotion-confirm='preview-01'] [data-confirm-domains]" }],
 	},
 	// Admin, Feedback: in-app feedback sent to a workspace as well (each item opens there and shows what was made from it), and before one is chosen.
 	{ id: "admin-feedback", path: "/admin/feedback", waitFor: "[data-admin-feedback-workspace='ws_demo_product'] [role='combobox']", needsStack: true, as: "alex", mocks: [ADMIN_CLAIMED, ...demoAdminFeedbackMocks(true)], steps: [{ waitFor: "[data-feedback-open-in-workspace]" }] },
@@ -1475,10 +1491,12 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		steps: [{ waitFor: "[data-git-view] [data-worktree] [role='listbox']" }, { click: "[data-worktree] button[aria-expanded='true'] >> nth=0" }],
 	},
 	// The chat's usage ring with its details open: plan windows with their reset times, and the conversation's tokens.
-	// The merge queue on the Projects page: Done projects queued, at each state (stand-in container list: the stack seeds one draft).
-	{ id: "workspace-merge-queue", path: "/:org/w/:workspace/projects", waitFor: "[data-view='projects'] [data-container-row][data-merge-queue-state='resolving']", needsStack: true, as: "alex", mocks: QUEUE_MOCKS, steps: [{ waitFor: "[data-view='projects'] [data-projects-list]" }, { clickIfPresent: "[data-merge-queue-fold][aria-expanded='false']" }] },
+	// The merge queue on the Projects page, unfolded: Done projects in the order it merges them, the failed one last (stand-in container list: the stack seeds one draft).
+	{ id: "workspace-merge-queue", path: "/:org/w/:workspace/projects", waitFor: "[data-view='projects'] [data-container-row][data-merge-queue-state='resolving']", needsStack: true, as: "alex", mocks: QUEUE_MOCKS, steps: [{ waitFor: "[data-view='projects'] [data-merge-queue-list] [data-merge-queue-item]" }] },
 	// Paused: the strip over the queue offers Resume, and every queued row says the queue is paused.
-	{ id: "workspace-merge-queue-paused", path: "/:org/w/:workspace/projects", waitFor: "[data-view='projects'] [data-merge-queue-strip='paused']", needsStack: true, as: "alex", mocks: QUEUE_PAUSED_MOCKS, steps: [{ waitFor: "[data-view='projects'] [data-projects-list]" }, { clickIfPresent: "[data-merge-queue-fold][aria-expanded='false']" }] },
+	{ id: "workspace-merge-queue-paused", path: "/:org/w/:workspace/projects", waitFor: "[data-view='projects'] [data-merge-queue-strip='paused']", needsStack: true, as: "alex", mocks: QUEUE_PAUSED_MOCKS, steps: [{ waitFor: "[data-view='projects'] [data-merge-queue-list] [data-merge-queue-item]" }] },
+	// The sidebar's "Merge queue 3" link under the projects (the failed one is listed on the page, not counted).
+	{ id: "workspace-merge-queue-sidebar", path: "/:org/w/:workspace/projects", waitFor: "[data-sidebar='left'] [data-place-list-link='merge-queue']", needsStack: true, as: "alex", mocks: QUEUE_MOCKS, steps: [SIDEBAR_OPEN, { clickIfVisible: "[data-sidebar-open]" }, { waitFor: "[data-sidebar='left'] [data-place-list-link='merge-queue']:visible" }] },
 	// ⌘/Ctrl-click picks rows: the bar under the projects queues the Done ones and says how many are left out.
 	{ id: "workspace-merge-queue-selection", path: "/:org/w/:workspace/projects", waitFor: "[data-view='projects'] [data-selection-bar]", needsStack: true, as: "alex", mocks: QUEUE_MOCKS, steps: QUEUE_PICK },
 	// "Queue for merge": the order, the merge method, "Close projects after merging", and whether the queue waits for CI.

@@ -69,7 +69,8 @@ export class PublishedPorts {
 		const { db, hosting, links } = this.deps;
 		const blocked = (reason: PublishOptions["reason"], message: string, r: RunnerRow | null = null): Place => ({ runner: r, domains: [], edgeDomain: null, options: { possible: false, reason, message, runner: null } });
 		const [r] = ws.runnerId ? await db.select().from(runner).where(eq(runner.id, ws.runnerId)) : [];
-		const mayHost = r && r.scope !== "official" && !r.hostingEdge && (r.scope !== "org" || r.orgId === ws.orgId);
+		// The box runs here, so an official runner with hosting (official hosting) serves its ports too; never the edge.
+		const mayHost = r && !r.hostingEdge && (r.scope !== "org" || r.orgId === ws.orgId);
 		if (!r || !mayHost || !r.hostingEnabled) {
 			return blocked("no_hosting_runner", "No runner of this workspace hosts apps yet. Publishing serves the port from the runner that holds the project's box, with hosting on. An admin turns hosting on in the runner's settings.");
 		}

@@ -244,7 +244,7 @@ export async function closeProjectSpec(page: Page): Promise<void> {
 	await page.locator("[data-project-panel='files']").waitFor({ timeout: 15_000 });
 }
 
-/** What the spec page's chat column had as tabs: the chat is always there now, and "context" is the Attached tab. */
+/** What the spec page's chat column had as tabs: the chat is always there now, and "context" is the Context tab. */
 export async function specTab(page: Page, tab: "chat" | "context"): Promise<void> {
 	if (tab === "context") {
 		await page.locator("[data-project-attached-count]").click();

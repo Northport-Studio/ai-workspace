@@ -25,6 +25,7 @@ import { prototypeProjects } from "#lib/prototypes/projects.ts";
 import { goalRow, NavItemActions, projectRow, prototypeHref, prototypeRows } from "./nav-items.svelte.ts";
 import { NavTree, type NavItemId, type PaneId } from "./nav-tree.svelte.ts";
 import { listFor } from "./recent.ts";
+import { queueEntries } from "#lib/container/merge-queue.ts";
 import { newDoc } from "./new-doc.ts";
 import { openConnectRepos } from "#lib/repos/connect.ts";
 import { openSettings } from "#lib/settings/tabs.ts";
@@ -443,6 +444,19 @@ export class SidebarState {
 		this.renaming = made;
 	}
 
+	/**
+	 * "Merge queue 3" over the projects while the queue holds any (its failed ones too, which it does not count): it
+	 * opens the queue on the Projects page. Paused, it says so in the warn tone.
+	 */
+	#queueLink(base: string): NonNullable<NavPane["lead"]> {
+		const queue = queueEntries(this.#session.containers);
+		if (!queue.length) return [];
+		const active = queue.filter((entry) => !entry.failed);
+		const paused = active.some((entry) => entry.paused);
+		const label = paused ? "Merge queue paused" : "Merge queue";
+		return [{ id: "merge-queue", label, href: `${base}/projects?queue`, icon: "pull-request", count: active.length, ...(paused ? { tone: "warn" as const } : {}), ariaLabel: `${label}, ${plural(active.length, "project")}` }];
+	}
+
 	readonly panes = $derived.by<NavPane[]>(() => {
 		const tree = this.tree;
 		const base = this.#base();
@@ -463,6 +477,7 @@ export class SidebarState {
 			size: tree.panes.sizes.projects,
 			sections: [{ id: "projects", label: "Projects", headless: true, items, empty: this.mine ? "None of your projects is open" : "No open projects" }],
 			...(quiet ? { quiet: { label: quiet, open: tree.panes.quietOpen, ontoggle: () => tree.toggleQuiet(), sections: [{ id: "earlier" as const, label: "Earlier", headless: true, items: earlier }] } } : {}),
+			lead: this.#queueLink(base),
 			links: [{ id: "closed", label: "Closed projects", href: `${base}/projects?closed=1` }],
 		};
 		const kinds = this.kinds;

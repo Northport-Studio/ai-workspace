@@ -5,7 +5,7 @@ description: Start work or a spec from the work composer, review the spec on its
 section: How-to
 group: Run a project
 order: 6
-updated: 2026-11-04
+updated: 2026-11-05
 covers:
   - apps/web/src/lib/container/**
   - apps/web/src/lib/workspace/ProjectsList.svelte
@@ -267,7 +267,7 @@ it holds:
   - **Git changes**: each worktree's repository, `branch → base`, lines
     added and removed, the files and commits, and its pull request.
     **Open Changes** opens the Changes tab.
-  - **Attached** and **Crew**: what the project was given and who works on
+  - **Context** and **Crew**: what the project was given and who works on
     it, each with a link to its tab.
 - **Plan** (`9/24 · 7 open`): the phases of the plan beside the acceptance
   criteria, under one filter (**Everything**, **Open**, **Needs you**,
@@ -279,7 +279,8 @@ it holds:
   what holds up the merge, with each tag's open count. **Clear filters**
   undoes them all. An open criterion can be skipped from its `⋯` menu, see
   [skip a criterion](#skip-a-criterion).
-- **Changes** (`31 files`), only git (the report and pictures are on
+- **Changes** (`+120 −34`, the lines added and removed in the worktrees, as
+  on Overview), only git (the report and pictures are on
   Overview): where the branches are on the way to merged, the
   pull requests of the worktrees, then **Git** (each worktree's commits,
   changed files and diff, with commit, push and the other git actions) or
@@ -287,10 +288,12 @@ it holds:
   until you turn it on).
 - **Files**: the project's files, or a worktree's (**Showing**), in the file
   workbench.
-- **Apps** (`2 running`): the project's apps (see [Apps](apps.md)), and under
+- **Apps** (a badge: **Live** when every app runs, **Partial** when some do,
+  **Offline** when none does or the runner is away, **Failed** when one is in
+  error; its tooltip says which): the project's apps (see [Apps](apps.md)), and under
   them **Listening in the box**, every port something in the box listens on
   (see [Ports](ports.md)).
-- **Attached** (`9`): what the agent works from, linked docs in a **Docs** group (see
+- **Context** (`9`, how many things it holds): what the agent works from, linked docs in a **Docs** group (see
   [the project's context](#the-project-s-context)), what the project was
   linked to when started (**Linked**), its **Repositories** (with **Add a
   repository** and **Make writable**), and **Made by this project**: the
@@ -308,10 +311,11 @@ the field above the next-step bar. The Plan tab shows the steps or the criteria
 above the diff, and the Files tab opens its tree from **Files**.
 
 Addresses from before still work: `?tab=git` opens Changes, `?tab=ports`
-Apps, `?tab=progress` Plan, `?tab=spec` the spec, and `?tab=context`,
-`?tab=docs`, `#context`, `#worktrees` and `#made` the Attached tab. There is
+Apps, `?tab=progress` Plan, `?tab=spec` the spec, and `?tab=attached`,
+`?tab=docs`, `#context`, `#worktrees` and `#made` the Context tab (it was
+called Attached). There is
 no Docs tab: the docs linked to a project, the one it was started from first,
-are the **Docs** group of Attached.
+are the **Docs** group of Context.
 
 ### What opens in place {#opens-in-place}
 
@@ -395,6 +399,24 @@ touch code.
 
 The foot of the page offers **Discard** (deletes the project) and **Start
 work**.
+
+### Pictures in the spec {#spec-pictures}
+
+When the change is something people see, the draft gets a **Visuals**
+section: a screenshot of each page as it is today (the agent takes it on the
+project's app and saves it under `.yard/screenshots/`), and how it could look.
+For that the agent uses a prototype linked to the project, or makes a small
+one in the project (one round, at most three screens). It does not make one
+when a prototype adds nothing, for example for a renamed button or an email's
+text; Visuals then says why in one line. Work nobody sees (an API, a
+migration) gets no Visuals section.
+
+A prototype in the spec shows as its kept screens. Press a screen to open it
+on the project's **Screens** tab, where you comment and refine as on any
+prototype. A picture and a prototype on lines of their own, one after the
+other, sit side by side; on a phone they stack. When the work starts, the
+agent builds to the screens and puts an after-shot beside each before-shot in
+its report.
 
 ## The project's context
 
@@ -836,6 +858,21 @@ Projects page shows where its project is (**Queued #2**, **Resolving conflicts**
 workspace. The project's page says the same, with **Remove from
 queue**.
 
+### See what is queued
+
+While anything is in the queue, the Projects page lists it above the
+projects, unfolded: **Merge queue** with how many projects it still works
+on, then one line per project in the order the queue merges them (the one
+being merged or next first), each with its place and what it is doing
+(**Merging**, **Resolving conflicts**, **Waiting for CI**, **Queued #3**).
+Projects whose merge failed come last as **Merge failed**, with **Retry**
+and **Remove** for editors; they are not counted. Click a title to open the
+project. Fold the list with its chevron; the browser remembers that.
+
+The sidebar shows the same at a glance: **Merge queue** and its count at
+the top of its Projects pane, above the project rows. It opens the list on
+the Projects page.
+
 A project the queue cannot merge (conflicts still there after two tries,
 a failing CI check, GitHub refusing the merge) is marked **Merge failed**
 with the reason, and the queue goes on with the next one. **Retry** puts it
@@ -848,8 +885,9 @@ queue.
 
 ### Pause the queue
 
-While projects are in the queue, a line under the projects on the Projects
-page says **Merge queue** with its count and **Pause**. Pausing stops the whole queue for
+While projects are in the queue, the line at the top of the Projects
+page says **Merge queue** with its count and **Pause** (the sidebar's
+**Merge queue** link reads **Merge queue paused** while it is). Pausing stops the whole queue for
 the workspace until someone presses **Resume** (there, in a queued
 project's row menu, or in the bar under its spec, which says **Merge queue
 paused**). A step already under way finishes (a merge already sent to

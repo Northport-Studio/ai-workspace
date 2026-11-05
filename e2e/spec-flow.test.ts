@@ -106,13 +106,13 @@ const specEditor = (page: Page) => page.locator("[data-spec-editor]");
  * chat column's "Context N" tab (`showContext` brings them up); on the project page Context is a card.
  */
 const section = (page: Page, id: "spec" | "worktrees" | "context" | "made") => page.locator(`[data-project-section='${id}']`);
-/** The next step, on every tab; a done project's report on Changes; what was given on Attached. */
+/** The next step, on every tab; a done project's report on Changes; what was given on Context. */
 const card = (page: Page, id: "report" | "context") => page.locator(`[data-view='container'] [data-project-card='${id}']`);
 const attachedCount = async () => (await alex.locator("[data-project-attached-count]").innerText()).trim();
 const contextTab = attachedCount;
 const nextStep = (page: Page) => page.locator("[data-view='container'] [data-spec-actions]");
 /** A tab of the page, by its address. */
-async function workTab(page: Page, tab: "overview" | "changes" | "attached" | "plan" | "files") {
+async function workTab(page: Page, tab: "overview" | "changes" | "context" | "plan" | "files") {
 	if ((await page.locator("[data-view='container']").getAttribute("data-project-view")) === tab) return;
 	await page.locator("[data-project-tabs] a", { hasText: `${tab[0]!.toUpperCase()}${tab.slice(1)}` }).click();
 	await page.locator(`[data-project-panel='${tab}']`).waitFor(T);
@@ -243,11 +243,11 @@ describe("a project from selection to merged pull request, then closed, reopened
 			expect(await field.getByRole("button", { name: "Bold" }).count()).toBe(0);
 			expect(await field.locator("[data-composer-model]").innerText()).toContain("Scripted");
 
-			// The row says WRITING SPEC from the moment the API answers; the page then moves to the project.
+			// The row is CREATING from the moment the API answers: SETTING UP with the step setup is at, then WRITING SPEC; the page then moves to the project.
 			const writing = listOf(alex).waitForSelector("[data-view='projects'] [data-container-row][data-status='creating']", T);
 			await requestFromBoard(alex, "spec", `${TITLE_A}. Cmd+A selects all visible assets and Escape clears the selection. See @Bulk select in the asset library `);
 			const rowEl = await writing;
-			expect(await rowEl.innerText()).toContain("Writing spec");
+			expect(await rowEl.innerText()).toMatch(/Setting up|Writing spec/);
 			slugA = (await rowEl.getAttribute("data-container-row")) ?? "";
 			expect(slugA).not.toBe("");
 			// A new project opens on its page, with no dialog on the way.

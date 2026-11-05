@@ -573,9 +573,11 @@ export const ChatMessage = z
 		/**
 		 * Set on a failed turn. `auth` means the sender's agent account needs signing in again. `interrupted`: the turn
 		 * was cut off by its runner going away and was not carried on by itself; Resume continues it. `accountId`: with
-		 * `auth`, the account that was refused, so the notice signs that one in again.
+		 * `auth`, the account that was refused, so the notice signs that one in again. `code`: the error code that stopped
+		 * the turn before it started (`vault_missing`, `runner_outdated`, `runner_offline`, …), so the notice can offer
+		 * the fix. `runnerId`: with `vault_missing` or `runner_outdated`, the runner that could not open the secrets.
 		 */
-		error: z.object({ message: z.string(), auth: z.boolean(), interrupted: z.boolean().optional(), accountId: z.string().optional() }).nullable(),
+		error: z.object({ message: z.string(), auth: z.boolean(), interrupted: z.boolean().optional(), accountId: z.string().optional(), code: z.string().optional(), runnerId: z.string().optional() }).nullable(),
 		cancelled: z.boolean(),
 		agent: z.object({ provider: AgentProvider, model: z.string().nullable() }).nullable(),
 		/** Agent messages: the workspace's agent that wrote it, the rule that picked it ("From the rule …"), and the effort it ran at. */
@@ -1340,6 +1342,8 @@ export const Container = z
 		/** `error` is the agent account's sign-in being refused: it needs signing in again under Account. */
 		errorAuth: z.boolean(),
 		activity: ContainerActivity.nullable(),
+		/** While the project is set up (`creating`, before its agent's first turn): the step it is at, as a sentence ("Cloning acme/web (42%)", "Creating the worktree for acme/web"). Null or absent otherwise. Live only, never stored. */
+		setup: z.string().nullable().optional(),
 		/** The agent's plan while working: the whole list, as last reported. */
 		plan: z.array(AgentTodo),
 		/** Background work still running that the project's chats follow, oldest first. */
@@ -1591,7 +1595,9 @@ export interface ContainerStatusEvent {
 	errorAuth: boolean;
 	/** What the agent is doing right now; null when it is not running. */
 	activity?: ContainerActivity | null;
-	/** Only `activity` changed: nothing has to be read again. */
+	/** The step setup is at while the project is set up (`Container.setup`); null once it is done. */
+	setup?: string | null;
+	/** Only `activity` or `setup` changed: nothing has to be read again. */
 	tick?: boolean;
 	/** The background work still running, when it is known (absent: unchanged). */
 	background?: ChatBackgroundProcess[];

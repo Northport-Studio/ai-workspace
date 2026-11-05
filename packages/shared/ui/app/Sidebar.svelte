@@ -150,9 +150,26 @@
 		/** The open canvas's outline and the rows under it (`outline`, `after`) are drawn in this pane. */
 		outline?: boolean;
 		after?: NavKindSection[];
+		/** Links over the list, seen before any row: "Merge queue 3". */
+		lead?: NavPaneLink[];
 		/** Links under the list: "Closed projects", "Connect a repository". */
-		links?: { id: string; label: string; href?: string; icon?: IconName; onselect?: () => void }[];
+		links?: NavPaneLink[];
 		empty?: string;
+	}
+
+	/** A link of a pane, over or under its list. */
+	export interface NavPaneLink {
+		id: string;
+		label: string;
+		href?: string;
+		icon?: IconName;
+		onselect?: () => void;
+		/** How many it leads to, at the right: "Merge queue 3". */
+		count?: number;
+		/** Its label as a status in this tone ("Merge queue paused", warn). */
+		tone?: StatusTone;
+		/** Names it for a screen reader when the label and count alone do not say enough. */
+		ariaLabel?: string;
 	}
 
 	/** What a row's ⋯ menu is drawn with (`itemMenu`): the row, the button it hangs from, and the row's own commands. */
@@ -781,6 +798,14 @@
 {/snippet}
 
 <!-- A kind section: its header folds it (chevron, name, count) with its "+"; then every row of the workspace. -->
+{#snippet paneLink(link: NavPaneLink)}
+	{#if link.href}
+		<a href={link.href} class={["flex min-w-0 items-center gap-2 rounded-control text-small text-accent-text no-underline hover:bg-surface-hover", row, "pl-2"]} aria-label={link.ariaLabel} data-place-list-link={link.id} data-place-list-link-count={link.count} onclick={(event) => go(event, link.href!)}>{#if link.icon}<Icon name={link.icon} size={14} class="flex-none" />{/if}{#if link.count !== undefined || link.tone}<span class="flex min-w-0 flex-1">{#if link.tone}<Status variant="plain" tone={link.tone} label={link.label} class="min-w-0 shrink" />{:else}<span class="truncate">{link.label}</span>{/if}</span>{#if link.count !== undefined}<span class="flex-none pr-2 text-fg-muted">{link.count}</span>{/if}{:else}{link.label}{/if}</a>
+	{:else}
+		<button type="button" class={["flex items-center gap-2 rounded-control border-none bg-transparent text-left text-small text-fg-muted hover:bg-surface-hover hover:text-fg", row, "pl-2"]} data-place-list-link={link.id} onclick={() => link.onselect?.()}>{#if link.icon}<Icon name={link.icon} size={14} class="flex-none" />{/if}{link.label}</button>
+	{/if}
+{/snippet}
+
 {#snippet kindSection(section: NavKindSection)}
 	{@const live = section.items.filter((item) => !item.archived)}
 	{@const archived = section.items.filter((item) => item.archived)}
@@ -982,6 +1007,11 @@
 								<kbd class="flex-none rounded-control border border-line px-1 font-sans text-small leading-4">/</kbd>
 							</label>
 						{/if}
+						{#if pane.lead?.length}
+							<div class="flex flex-none flex-col pb-1" data-place-list-lead={pane.id}>
+								{#each pane.lead as link (link.id)}{@render paneLink(link)}{/each}
+							</div>
+						{/if}
 						{#each pane.sections as section (section.id)}{@render kindSection(section)}{/each}
 						{#if pane.quiet}
 							{@const quiet = pane.quiet}
@@ -1010,13 +1040,7 @@
 						{/if}
 						{#if pane.links?.length}
 							<div class="flex flex-none flex-col pt-1">
-								{#each pane.links as link (link.id)}
-									{#if link.href}
-										<a href={link.href} class={["flex items-center gap-2 rounded-control text-small text-accent-text no-underline hover:bg-surface-hover", row, "pl-2"]} data-place-list-link={link.id} onclick={(event) => go(event, link.href!)}>{#if link.icon}<Icon name={link.icon} size={14} class="flex-none" />{/if}{link.label}</a>
-									{:else}
-										<button type="button" class={["flex items-center gap-2 rounded-control border-none bg-transparent text-left text-small text-fg-muted hover:bg-surface-hover hover:text-fg", row, "pl-2"]} data-place-list-link={link.id} onclick={() => link.onselect?.()}>{#if link.icon}<Icon name={link.icon} size={14} class="flex-none" />{/if}{link.label}</button>
-									{/if}
-								{/each}
+								{#each pane.links as link (link.id)}{@render paneLink(link)}{/each}
 							</div>
 						{/if}
 					</div>

@@ -2,9 +2,10 @@ import { type LoadLevel, RequestError, slugify, type WorkspaceRole } from "@yard
 import { docIds, parseDocId } from "@yard/shared/canvas";
 import type { Workspace } from "@yard/shared/contract";
 import { and, count, desc, eq, gte, inArray, isNotNull, isNull, lt, ne, or } from "drizzle-orm";
-import { boxOomKill, container, docPending, githubInstallation, org, orgMember, runner, user, workspace, workspaceRepo } from "../db/schema/index.ts";
+import { boxOomKill, container, docPending, githubInstallation, orgMember, runner, user, workspace, workspaceRepo } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { readQuickStart } from "./quick-start.ts";
+import { planIncludes } from "./official-runners.ts";
 import { keys, RUNNER_URL_SECONDS } from "./storage.ts";
 import { runnerKind, type WorkspaceRow } from "./workspace-scope.ts";
 import { liveSharesOf, revokeShares } from "./doc-share/shares.ts";
@@ -169,10 +170,7 @@ export class Workspaces {
 		if (!row) throw new RequestError(404, "runner_not_found", "That runner is not available to this organization.");
 		// A hosting-only runner (set so, or carried over from before hosting was part of runners) and the public edge take no workspaces.
 		if (!row.acceptsWorkspaces || row.hostingEdge) throw new RequestError(409, "runner_hosting_only", `${row.name} only hosts apps: it takes no workspaces. Choose another runner.`);
-		if (row.scope === "official" && row.tier === "pro") {
-			const [o] = await db.select({ plan: org.plan }).from(org).where(eq(org.id, orgId));
-			if (!o || o.plan === "free") throw new RequestError(403, "plan_required", "This runner is part of a paid plan.");
-		}
+		if (!(await planIncludes(db, orgId, row))) throw new RequestError(403, "plan_required", "This runner is part of a paid plan.");
 		return row;
 	}
 

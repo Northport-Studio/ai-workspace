@@ -65,7 +65,7 @@
 					<span class="flex-none text-small font-semibold text-fg">{runsOn.name}</span>
 					{#if runsOn.domain}<span class="min-w-0 truncate font-mono text-small text-fg-muted">*.{runsOn.domain}</span>{/if}
 					{#if runsOn.edgeDomain}<Tag>{runsOn.edgeDomain}</Tag>{/if}
-					{#if runsOn.kind === "personal"}<Tag>Personal</Tag>{/if}
+					{#if runsOn.kind === "personal"}<Tag>Personal</Tag>{:else if runsOn.kind === "official"}<Tag>Official</Tag>{/if}
 					<Status variant="plain" label={runsOn.online ? "Online" : "Offline"} tone={runsOn.online ? "ok" : "danger"} title={runsOn.online ? "Runner online" : "Runner offline"} />
 				{:else if view.loaded}
 					<span class="text-small text-fg-muted">No runner with hosting</span>

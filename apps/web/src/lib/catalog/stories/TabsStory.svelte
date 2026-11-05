@@ -4,9 +4,10 @@
 	let { variant = "pill", closable = false, add = false, layout = "" }: { variant?: TabsVariant; closable?: boolean; add?: boolean; layout?: "" | "rail" | "strip" | "auto" } = $props();
 
 	const WORK: TabsItem[] = [
-		{ value: "changes", label: "Changes", icon: "branch" },
+		{ value: "changes", label: "Changes", icon: "branch", diff: { additions: 1240, deletions: 34 } },
+		{ value: "context", label: "Context", icon: "paperclip", count: 4 },
 		{ value: "files", label: "Files", icon: "folder" },
-		{ value: "apps", label: "Apps", icon: "globe" },
+		{ value: "apps", label: "Apps", icon: "globe", status: { label: "Partial", tone: "warn", title: "1 of 2 running · web is building" } },
 		{ value: "terminal", label: "Terminal", icon: "terminal" },
 		{ value: "crew", label: "Crew", icon: "users", count: 3 },
 	];

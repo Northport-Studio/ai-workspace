@@ -1353,6 +1353,46 @@ token and revokes the old one (org admins; `POST
   --token … --service` on a machine that has the CLI, the installer one-liner,
   or the compose variables. The new token is shown only once.
 
+## Promoting a runner
+
+An instance admin can turn a runner that already works, an organization's
+(one they are an admin of) or their own personal runner, into an official
+runner without setting a machine up again. A runner's **Settings** → **Make
+official** (shown to instance admins only) submits it with a tier, what its
+hosting becomes, the domains to give back and a note (`POST
+/v1/orgs/{org}/runners/{id}/promotion`, `POST
+/v1/me/runners/{id}/promotion`; `DELETE` on the same path withdraws it).
+The request waits in **Admin → Runners** → *Requests to become official*,
+where any instance admin, the submitter included, reviews what changes and
+confirms or declines it (`GET /v1/admin/runner-promotions`, `POST
+…/{id}/confirm`, `POST …/{id}/decline`). Every step is in the audit log; a
+confirm records `selfConfirmed` when the submitter confirmed their own.
+
+Refused: an official runner (`already_official`), a runner with an open
+request (`promotion_open`) or a pending device change
+(`device_change_pending`), on confirm a name an official runner has
+(`name_taken`, rename it in the dialog), and the public edge while another
+runner is the edge (`edge_taken`) or while apps run on it (`edge_has_apps`).
+
+Confirming (`RunnerPromotions.confirm` in
+`apps/api/src/lib/runner-promotion.ts`) changes the same row: scope
+`official`, no org and no owner, the tier and name chosen. The token, device
+pin, encryption key, direct address and load settings stay, and so do the
+workspaces on it; other organizations can then place workspaces on it as
+its tier allows. Its hosting becomes one of:
+
+| Choice | What happens |
+| --- | --- |
+| **Keep** (default) | Official hosting ([hosting.md](hosting.md#official-hosting)): apps keep running with their addresses, published ports and edge names stay. Kept domains become the instance's; domains given back are removed, so the former org (or owner) can add them to another runner. |
+| **Off** | Its apps stop with their data kept and start on another runner next time; "Hosted on" choices pointing at it are cleared; its domains and published ports are removed. |
+| **Public edge** | It forwards free subdomains and runs no apps; it takes no workspaces. |
+
+Then the API drops the runner's link with a close code it reconnects on
+(`links.drop`, not `disconnect`, whose 4003 tells the runner its token is
+rejected): the runner reconnects with the same token and its `welcome` says
+`scope: official`. The submitter and the former org's admins (or the owner)
+get a notification of what happened to its apps and domains.
+
 ## The runner's machine
 
 A runner is pinned to one machine. On its first connection (or enrolment) it
