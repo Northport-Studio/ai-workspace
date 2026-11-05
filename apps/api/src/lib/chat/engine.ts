@@ -28,7 +28,7 @@ import { Investigations } from "./investigations.ts";
 import { Goals, isGoalChat } from "../goals/goals.ts";
 import { attachmentPaths, refreshLive } from "../container-attachments.ts";
 import { readQuickStart } from "../quick-start.ts";
-import { buildPrompt, type PromptCrew, type PromptLibrary, type PromptLink, type PromptWhere, type PromptEnvironment, type PromptInput, type PromptInvestigation, type PromptGoal, type PromptRepo, steerMessage } from "./prompt.ts";
+import { buildPrompt, type PromptActionTools, type PromptCrew, type PromptLibrary, type PromptLink, type PromptWhere, type PromptEnvironment, type PromptInput, type PromptInvestigation, type PromptGoal, type PromptRepo, steerMessage } from "./prompt.ts";
 
 export type ChatRow = typeof chat.$inferSelect;
 type MessageRow = typeof chatMessage.$inferSelect;
@@ -2356,6 +2356,7 @@ export class ChatEngine {
 				...(ctr && item.added && (addedBlocks.length || item.added.repos.length) ? { added: { blocks: addedBlocks, repos: item.added.repos } } : {}),
 				...(item.contextLinks?.length ? { links: await this.linksOf(ws.id, item.contextLinks) } : {}),
 				crew: await this.crewPrompt(ws.id, ctr?.id ?? null, turn.agent, links.version(ws.runnerId)),
+				actionTools: await this.actionToolsPrompt(ws.id, ctr?.id ?? null, row.id),
 			});
 			// The work it picks up is done with: ended and stopped entries go; anything still running stays followed.
 			if (item.resumesTurnId && item.text) await this.setBackground(row, runningBackground(row.background));
@@ -2514,6 +2515,18 @@ export class ChatEngine {
 	}
 
 	/** What the prompt says of who is running and of the workspace's rules. */
+	/** The workspace's actions this turn's agent may call, for its prompt; none when it has none and may make none. */
+	private async actionToolsPrompt(workspaceId: string, containerId: string | null, chatId: string): Promise<PromptActionTools | undefined> {
+		try {
+			const tools = await this.deps.actions.toolsFor(workspaceId, { containerId, chatId });
+			const mayEdit = (await this.deps.actions.settings(workspaceId)).agentsMayEdit;
+			if (!tools.length && (containerId || !mayEdit)) return undefined;
+			return { tools, workspaceBox: !containerId, mayEdit };
+		} catch {
+			return undefined;
+		}
+	}
+
 	private async crewPrompt(workspaceId: string, containerId: string | null, agent: ResolvedAgent, runnerVersion: string | null): Promise<PromptCrew | undefined> {
 		const { crew } = this.deps;
 		const [agents, rules] = await Promise.all([crew.agents(workspaceId), crew.rules(workspaceId, containerId)]);

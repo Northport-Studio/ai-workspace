@@ -1,6 +1,6 @@
 import { escapeSections, SCREENSHOTS_DIR, untrustedBlock } from "@yard/shared";
 import { COMPACT_PROMPT } from "@yard/shared/chat";
-import type { TestRun } from "@yard/shared/contract";
+import type { ActionToolSpec, TestRun } from "@yard/shared/contract";
 import { sameMarkdown } from "@yard/shared/doc";
 import { failureLine, testRunBaseText, testRunLine } from "@yard/shared/tests";
 import type { BuiltContext, DefaultContext } from "./context.ts";
@@ -122,6 +122,42 @@ export interface PromptInput {
 	handoff?: string;
 	/** Who runs this turn and what the workspace's rules are (`crewSection`). */
 	crew?: PromptCrew;
+	/** The workspace's actions this agent may call as tools (`yard action run`), and whether it may also make them. */
+	actionTools?: PromptActionTools;
+}
+
+export interface PromptActionTools {
+	tools: ActionToolSpec[];
+	/** The workspace's box (not a project's): the agent may also create actions and propose changes. */
+	workspaceBox: boolean;
+	/** Agents may create and change actions here (Workspace settings › Actions). */
+	mayEdit: boolean;
+}
+
+/**
+ * Actions as the agent sees them: the ones it may call as tools, with their parameters, and in the workspace's chats how
+ * to make one. A task done again and again becomes an action that runs as a script, without a new AI conversation.
+ */
+export function actionToolsSection(input: PromptActionTools): string {
+	const lines = ["# Workspace actions", ""];
+	if (input.tools.length) {
+		lines.push("The workspace has actions you may call as tools. Prefer them over doing the same work by hand: they run as scripts on the runner with the workspace's secrets, which you never see. `yard action run <name> --param k=v --file k=<path>` (paths in your folder or under ~/files/) waits for the run and prints the files it made, or the failing step's log. A step that needs a person (an approval, Steam Guard) waits for them: say so, you cannot approve it.", "");
+		for (const t of input.tools) {
+			const params = t.params.map((p) => `${p.name}${p.required ? "" : "?"}: ${p.type}${p.options ? ` [${p.options.join("|")}]` : ""}`).join(", ");
+			lines.push(`- \`${t.name}(${params})\`${t.returns.length ? ` → ${t.returns.join(", ")}` : ""}: ${t.description}${t.approvals ? ` (waits for ${t.approvals} approval${t.approvals === 1 ? "" : "s"})` : ""}`);
+		}
+		lines.push("");
+	} else lines.push("No action of the workspace is callable from here (`yard action list` checks again).", "");
+	if (input.workspaceBox && input.mayEdit) {
+		lines.push(
+			"Actions live in ~/actions/<slug>/ (`action.yaml`: kind, title, description, inputs [{name, type: text|choice|files|bool|number, required, default, options, accept}], steps [{id, name, kind: script|action|approval|wait|agent|if|notify, run, secrets, writes, reads, tools, if, wait: {match, label, timeoutMs, keep}}], outputs, triggers [{kind: schedule|tag|files|manual, …}]; scripts get their inputs as $YARD_INPUTS (JSON) and INPUT_<NAME>, write shared files under ~/files/, and print `::yard-summary <text>` for their card).",
+			"- When you did the same task in this chat for the second or third time, offer to save it as an action: write the folder, try it on the earlier inputs (`yard action create \"<title>\" --from <dir>`, then `yard action run <slug> --version <acv_…> …`), and say in your reply what it does, its form, which steps are Script only and which need an agent, and that a person saves it on the action's page.",
+			"- To change an action: `yard action edit <name>`, change the files, try them (`yard action run <name> --version <acv_…>` after `yard action propose <name> --summary \"…\"`), and say what changed. A person applies the proposal; never claim it is live.",
+			"- A step needs a secret: `yard action secret <NAME> --action <name>` names it; a person gives the value. A step needs a program: `yard action tool <name> <install.sh>` adds it to the toolbox.",
+			"",
+		);
+	}
+	return lines.join("\n");
 }
 
 /** The workspace's agent running a turn, the rule that picked it, and the rules it can start work under. */
@@ -1435,7 +1471,7 @@ export function buildPrompt(input: PromptInput): string {
 	const environment = environmentSection(input.environment);
 	// A prototype's own chat carries the full instructions for its block instead of the general ones.
 	const prototypes = input.block?.prototype ? [] : [PROTOTYPES];
-	const crew = input.crew ? [crewSection(input.crew)] : [];
+	const crew = [...(input.crew ? [crewSection(input.crew)] : []), ...(input.actionTools ? [actionToolsSection(input.actionTools)] : [])];
 	// On the docs there is no canvas: the agent is told how to file things instead. A project's canvas keeps the canvas tools.
 	const canvas = !input.container && input.where?.library ? filingSection(input.where.library) : CANVAS;
 	const parts: string[] = input.container ? [head, layout, REFERENCES, DATA_MODELS, tools(true), WORKTREES, CANVAS, ...prototypes, ACTIONS, MONITORS_ACTION, environment, ...crew] : [head, layout, tools(false), canvas, DATA_MODELS, ...prototypes, ACTIONS, environment, SPEC_ACTION, APPS_ACTION, MONITORS_ACTION, ...crew];
