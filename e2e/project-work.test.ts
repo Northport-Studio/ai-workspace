@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { gotoProject, journey, toast, openNextStep } from "./helpers.ts";
+import { gotoProject, journey, keepShot, toast, openNextStep } from "./helpers.ts";
 
 /**
  * A project's page: work tabs on the left, chat on the right with its head, one next step, Show the work. Changes: the
@@ -177,6 +177,13 @@ describe("the project page", () => {
 				await until("Partial", () => badge.innerText().catch(() => ""), (text) => text.trim() === "Partial");
 				expect(await badge.getAttribute("title")).toBe("1 of 2 running · api is building");
 				await shot(alex, "project-tab-indicators-1440");
+				await keepShot(alex, "project-tab-indicators");
+				// On a phone the tabs wrap or scroll within the bar: the page itself is no wider than the screen.
+				await alex.setViewportSize({ width: 390, height: 844 });
+				await tab("changes").locator("[data-tab-diff]").waitFor(T);
+				expect(await alex.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+				await shot(alex, "project-tab-indicators-390");
+				await alex.setViewportSize(WIDE);
 				// An app in error: Failed, whatever the other does. All running: Live.
 				apps = [app("web", "running"), app("api", "error", "exit code 1")];
 				await open("?tab=overview");

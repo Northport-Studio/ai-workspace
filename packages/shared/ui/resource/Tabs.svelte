@@ -38,14 +38,6 @@
 		preview?: boolean;
 	}
 	/** `strip` the open tabs above the work, `pill` a page's views, `underline` a dialog's or panel's sections, `rail` a vertical list of them, `chat` a panel's conversations, `file` open files above an editor. */
-	/** A line count as a tab shows it: 980, 1.2k, 34k, 1.5M. */
-	export function shortCount(n: number): string {
-		const abs = Math.abs(n);
-		if (abs < 1000) return String(n);
-		const [div, unit] = abs < 1_000_000 ? [1000, "k"] : [1_000_000, "M"];
-		const value = n / div;
-		return `${Math.abs(value) < 10 ? value.toFixed(1).replace(/\.0$/, "") : Math.round(value)}${unit}`;
-	}
 	export type TabsVariant = "strip" | "pill" | "underline" | "rail" | "chat" | "file";
 </script>
 
@@ -59,6 +51,7 @@
 	import IconButton from "../IconButton.svelte";
 	import DragIcon from "./DragIcon.svelte";
 	import Status from "../Status.svelte";
+	import { shortCount } from "./short-count.ts";
 	import { activateOnKey, resourceView, startResourceDrag, resourceItem } from "./view.ts";
 
 	interface Props {
