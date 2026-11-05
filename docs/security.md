@@ -265,7 +265,18 @@ Yard's session cookie (`yard_session`) from requests and responses, adds
 `X-Robots-Tag: noindex`, rate-limits per client IP, per label, per tunnel,
 per runner and per org, and answers a neutral 404 for unknown, stopped and
 suspended names. Instance admins can suspend a name or an org (audited).
-Official runners never run customer apps.
+The edge runs no apps.
+
+**Official hosting as a shared surface.** An official runner with hosting on
+(not the edge) runs apps of many organizations on one machine. They are kept
+apart the way projects are: each app joins only its project's network
+(`yard-net-<project>`) and the runner's proxy network, never a box network or
+the host's Docker socket; a `team` app is reached only with a ticket the API
+issues for that host to someone who may open that workspace
+(`apps/runner/src/hosting/auth.ts`), so a member of another org is refused;
+and the per-org cap (`maxAppsPerOrg`) keeps one org from filling the
+machine. What one org's app can do to the machine itself (CPU, memory, disk)
+is bounded by the container limits only.
 
 **Cookie isolation on `yrd.sh`.** All free names share one registrable
 domain. Until `yrd.sh` is on the Public Suffix List (an operations task),

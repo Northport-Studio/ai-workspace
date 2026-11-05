@@ -3,6 +3,7 @@
 	import { stripChatActions, stripChatQuestions, stripChatSteps } from "@yard/shared/chat";
 	import { stripReviewExplanations } from "@yard/shared/review";
 	import { AgentLogo, AgentMessageCard, Composer, FindingsTable, Menu, MenuItem, StepsCard, BackgroundWorkList, type BackgroundRow, Banner, PortNotice, Button, ChatActivity, ChatMessage, costText, FilePeek, Icon, ImageLightbox, MentionPeek, MessageMentions, ModelTag, QuestionsCard, refsOfDrop, Spinner, Status, SubagentList, tokensText } from "@yard/shared/ui";
+	import { openAccount } from "#lib/account/tabs.ts";
 	import { agentName } from "./agent-choice.svelte.ts";
 	import SecondOpinion from "./SecondOpinion.svelte";
 	import type { Together } from "./together.svelte.ts";
@@ -91,7 +92,7 @@
 		images?: { reference: (path: string) => void; comment: (path: string, text: string) => void; referenced: (path: string) => boolean };
 		/**
 		 * "Sign in again" on a "needs signing in again" notice: the sign-in dialog on this page, for the account the turn
-		 * was refused with (when known). Without it the notice links to Account → Agents.
+		 * was refused with (when known). Without it the notice opens Account → Agents over this page.
 		 */
 		onsignin?: (provider: string | null, accountId: string | null) => void;
 		/** Whether that account (or, when unknown, the agent's account in use) is signed in again: the notice then says so and offers Try again. */
@@ -774,7 +775,7 @@
 										{#if canRetry && message.id === lastAgentId}<span data-chat-retry><Button size="sm" variant="secondary" loading={chat.retrying} onclick={() => void chat.retry()}>Try again</Button></span>{/if}
 									{:else if message.error?.auth}
 										{#if onsignin}<span data-chat-sign-in><Button size="sm" variant="secondary" onclick={() => onsignin(provider, accountId)}>Sign in again</Button></span>
-										{:else}<Button size="sm" variant="secondary" href="/account#agents">Sign in again</Button>{/if}
+										{:else}<span data-chat-sign-in><Button size="sm" variant="secondary" onclick={() => void openAccount("agents")}>Sign in again</Button></span>{/if}
 									{:else if resumable}
 										<span data-chat-retry><Button size="sm" variant="ghost" disabled={chat.resumingTurn} loading={chat.retrying} onclick={() => void chat.retry()}>Retry</Button></span>
 										<span data-chat-resume-turn><Button size="md" variant="secondary" disabled={chat.retrying} loading={chat.resumingTurn} onclick={() => void chat.resumeInterrupted()}>Resume</Button></span>

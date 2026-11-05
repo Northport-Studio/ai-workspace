@@ -45,6 +45,8 @@ export const WORKSPACE_EXCLUDE = [
 	"/sheets/*/.yard/run/",
 	"/sheets/*/.yard/snapshot.json",
 	"/sheets/*/.yard/conflicts/",
+	// Dependencies (an agent's `npm install` under `.yard/sources/`) are installed again, never kept.
+	"node_modules/",
 ].join("\n");
 
 /** A sheet's directory, relative to the workspace home. The id is checked by the caller (`DocRef`). */

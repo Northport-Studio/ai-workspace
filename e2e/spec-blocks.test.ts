@@ -255,7 +255,7 @@ describe("spec blocks", () => {
 	);
 
 	test(
-		"the project page: Start work in the bar over the spec, Worktrees and Context under Attached, no canvas; finished, it opens read-only from Done and can be reopened",
+		"the project page: Start work in the bar over the spec, Worktrees and Context under the Context tab, no canvas; finished, it opens read-only from Done and can be reopened",
 		journey("spec-project-page", () => [alex], async () => {
 			// A spec written on the board, then its project. (The journey before left the page on the project it started.)
 			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`, { waitUntil: "domcontentloaded" });
@@ -292,7 +292,7 @@ describe("spec blocks", () => {
 			expect((await bar.locator("[data-next-action] button").allInnerTexts()).map((t) => t.trim())).toEqual(["Start work"]);
 			expect((await bar.locator("[data-next-text]").innerText()).trim()).toBe("Nothing is built until you start. The agent then works in the project's own files.");
 
-			// Its chat stays at the right; the Attached tab lists the repositories and the linked blocks.
+			// Its chat stays at the right; the Context tab lists the repositories and the linked blocks.
 			await alex.locator("[data-chat-window][data-chat-pinned]").waitFor(T);
 			await alex.locator("[data-project-attached-count]").click();
 			await view.locator("[data-project-context]").waitFor(T);

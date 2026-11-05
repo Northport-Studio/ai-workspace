@@ -20,6 +20,8 @@
 		status: ContainerStatus;
 		/** The project skips the spec ("Start work without a spec"): it reads "Setting up" while it is created. */
 		direct?: boolean;
+		/** Setup is still at work (cloning, making the worktrees): it reads "Setting up" whatever its flow, and `caption` says the step. */
+		settingUp?: boolean;
 		/** What the agent is doing: with the status it decides the label and its tone (running, needs input, stopped with an error). A done project whose agent is at it again reads "Working", "Was done". */
 		agentState: ContainerAgentState;
 		/** The spec's criteria: a done project with some still open (and not accepted) reads "K criteria open". */
@@ -100,6 +102,7 @@
 		title,
 		status,
 		direct = false,
+		settingUp = false,
 		agentState,
 		criteria = null,
 		ship = null,
@@ -137,7 +140,7 @@
 		inset,
 	}: Props = $props();
 
-	const info = $derived(containerStatusInfo(status, { direct, agentState, criteria, ship, prs }));
+	const info = $derived(containerStatusInfo(status, { direct, settingUp, agentState, criteria, ship, prs }));
 	const LEGACY: Record<string, StatusTone> = { accent: "info", amber: "warn", red: "danger" };
 	const queueTone = $derived<StatusTone | null>(queue ? (LEGACY[queue.tone] ?? (queue.tone as StatusTone)) : null);
 

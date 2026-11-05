@@ -121,9 +121,9 @@ describe("publishing a port", () => {
 			expect(await note.innerText()).toMatch(/^Published by you: anyone with the address can open it\. It stops when sh -c .*http\.server .* stops\.$/);
 			expect(await notice.count()).toBe(0);
 
-			// The project's Apps tab counts it.
-			const count = alex.locator("[data-view='container'] [data-project-tabs] a", { hasText: "Apps" });
-			await until("the Apps tab counts the published port", () => count.innerText().catch(() => ""), (text) => /^\s*Apps\s*1\s*$/.test(text), 20_000);
+			// The project's Apps tab counts it as running in its badge.
+			const badge = alex.locator("[data-view='container'] [data-project-tabs] [data-tab='apps'] [data-tab-status] [data-status]");
+			await until("the Apps tab's badge counts the published port", () => badge.getAttribute("title").catch(() => ""), (title) => /^(Running|[1-9]\d* of \d+ running)/.test(title ?? ""), 20_000);
 
 			await alex.unroute(new RegExp(`/v1/containers/${made.id}/previews$`));
 			await chat.locator("[data-background-stop]").first().click();

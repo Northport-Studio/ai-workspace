@@ -10,7 +10,7 @@
 		form: HostingForm;
 		busy?: HostingBusy;
 		error?: string | null;
-		/** An official runner: it hosts only as the public edge, which instance admins switch. */
+		/** An official runner, set up by instance admins: it is the public edge (forwards only) or hosts customers' apps (official hosting), never both. */
 		official?: boolean;
 		oncopy: (text: string) => void;
 		onsave: () => void;
@@ -91,20 +91,25 @@
 		oncopy(text);
 	};
 	const edgeName = $derived(hosting.edgeDomain ?? "yrd.sh");
+	/** The public edge: it forwards only, so the settings for running apps do not apply. */
+	const edge = $derived(official && hosting.edge);
 	const date = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : null);
 </script>
 
 {#snippet toggles()}
-	{#if official}
+	{#if official && (hosting.edge || !hosting.enabled)}
 		<SettingRow label="Public edge" description="This official runner forwards free subdomains ({edgeName}) to customers' runners, through their tunnels or to their addresses. It runs no apps and takes no workspaces. One edge per instance.">
-			<Toggle checked={hosting.edge} label="Make this runner the public edge" disabled={busy !== null} onchange={(v) => onedge?.(v)} />
+			<Toggle checked={hosting.edge} label="Make this runner the public edge" disabled={busy !== null || form.enabled !== hosting.enabled} onchange={(v) => onedge?.(v)} />
 		</SettingRow>
-	{:else}
+	{/if}
+	{#if !edge}
 		<SettingRow
-			label="Hosting"
-			description={sections
-				? "Its address is internet-facing: for workspaces you would rather keep apart, use a hosting-only runner."
-				: "Run apps of workspaces on this machine, behind a proxy it sets up by itself (Traefik, routes, certificates). Needs Docker. Its address is internet-facing: for workspaces you would rather keep apart, use a hosting-only runner."}
+			label={official ? "Official hosting" : "Hosting"}
+			description={official
+				? "Run apps of every organization this runner's tier allows: workspaces on it, and those that pick it on their Apps page. Needs Docker. Apps of different organizations share this machine, each on its own network."
+				: sections
+					? "Its address is internet-facing: for workspaces you would rather keep apart, use a hosting-only runner."
+					: "Run apps of workspaces on this machine, behind a proxy it sets up by itself (Traefik, routes, certificates). Needs Docker. Its address is internet-facing: for workspaces you would rather keep apart, use a hosting-only runner."}
 		>
 			<Toggle checked={form.enabled} label="Turn hosting on" disabled={busy !== null} onchange={(v) => (form.enabled = v)} />
 		</SettingRow>
@@ -119,9 +124,9 @@
 {#snippet domainBlocks()}
 	<div class="flex flex-col gap-[10px] rounded-panel border border-line bg-surface px-4 py-3" data-hosting-domain>
 		<div class="flex flex-col gap-0.5">
-			<span class="text-body font-medium">{official ? "Edge domain" : "Domain"}</span>
+			<span class="text-body font-medium">{edge ? "Edge domain" : "Domain"}</span>
 			<span class="text-small text-fg-muted">
-				{official ? `Free subdomains are <label>.${savedDomain || "<domain>"}.` : "Optional. A workspace's app gets <app>-<workspace>.<domain> and a project's preview <app>-<project>-<repo>.<domain>, once Yard has seen the TXT record below: nobody can use a domain they do not control."}
+				{edge ? `Free subdomains are <label>.${savedDomain || "<domain>"}.` : "Optional. A workspace's app gets <app>-<workspace>.<domain> and a project's preview <app>-<project>-<repo>.<domain>, once Yard has seen the TXT record below: nobody can use a domain they do not control."}
 			</span>
 		</div>
 		<div class="flex flex-wrap items-start gap-[6px]">
@@ -141,7 +146,7 @@
 		{/if}
 	</div>
 
-	{#if !official && hosting.domain && (more.length || onadddomain)}
+	{#if !edge && hosting.domain && (more.length || onadddomain)}
 		<!-- A runner can have several domains: each verified one serves apps, and a workspace picks which on its Apps page. -->
 		<div class="flex flex-col gap-[10px] rounded-panel border border-line bg-surface px-4 py-3" data-hosting-more-domains={more.length}>
 			<div class="flex flex-wrap items-center gap-3">
@@ -181,21 +186,24 @@
 			<Select label="TLS" full value={form.tls} options={TLS_OPTIONS} disabled={busy !== null} onchange={(v) => (form.tls = v as typeof form.tls)} />
 			<span class="text-small text-fg-muted">{tlsHint}</span>
 		</div>
-		{#if !official}
+		{#if !edge}
 			<TextField size="sm" label="Max apps" placeholder="20" value={form.maxApps} error={form.errors.maxApps} hint="Empty: what the machine offers" oninput={(v) => (form.maxApps = v)} />
+		{/if}
+		{#if official && !edge}
+			<span data-hosting-max-per-org><TextField size="sm" label="Max apps per organization" placeholder="No cap" value={form.maxAppsPerOrg} error={form.errors.maxAppsPerOrg} hint="Keeps one organization from filling this shared runner" oninput={(v) => (form.maxAppsPerOrg = v)} /></span>
 		{/if}
 		<div class="col-span-2 max-[480px]:col-span-1" data-hosting-listen={hosting.state?.listenFrom ?? ""}>
 			<TextField size="sm" mono label="Listen address" placeholder={actualListen ?? LISTEN_EXAMPLE} value={form.listen} error={form.errors.listen} hint={listenHint(hosting)} disabled={busy !== null} oninput={(v) => (form.listen = v)} />
 		</div>
 	</div>
 
-	{#if behindState && !official}
+	{#if behindState && !edge}
 		<div data-hosting-behind-detected={behindState.owner}>
 			<Banner tone="info">
 				<span>Found <span class="font-mono">{behindState.owner}</span> on the port, so this runner went behind it by itself: it listens on <span class="font-mono">{behindState.upstream}</span>, TLS is off here and it takes no port 80. <a class="underline" href={behindDocs("detect")}>How this works</a></span>
 			</Banner>
 		</div>
-	{:else if taken && !official}
+	{:else if taken && !edge}
 		<!-- Another proxy holds the port (Coolify's coolify-proxy, Caddy, nginx): one click runs this one behind it. -->
 		<div data-hosting-port-taken={taken.holder}>
 			<Banner tone="amber">
@@ -211,7 +219,7 @@
 		</div>
 	{/if}
 
-	{#if behind && !official}
+	{#if behind && !edge}
 		<!-- What to put in the other proxy: generated for the verified domains and the address this runner listens on. -->
 		<div class="flex flex-col gap-[10px] rounded-panel border border-line bg-surface px-4 py-3" data-hosting-behind>
 			<div class="flex flex-col gap-0.5">
@@ -256,7 +264,7 @@
 		<HostingDoctor report={doctor} {busy} {applied} {ondoctor} onapply={onapplydoctor} />
 	{/if}
 
-	{#if !official && (hosting.edgeDomain || form.publicSubdomains)}
+	{#if !edge && (hosting.edgeDomain || form.publicSubdomains)}
 		<div class="flex flex-col gap-[10px] rounded-panel border border-line bg-surface px-4 py-3" data-hosting-public>
 			<div class="flex flex-wrap items-center gap-3.5">
 				<div class="flex min-w-[200px] flex-1 flex-col gap-0.5">
@@ -296,7 +304,7 @@
 					<code class="break-all text-fg-muted">{problem.fix}</code>
 				</div>
 			{/each}
-			{#if hosting.state?.lastError && !official}
+			{#if hosting.state?.lastError && !edge}
 				<a class="text-small text-accent-text underline" href={behindDocs("doctor")} data-hosting-docs-link>Hosting behind Coolify or another proxy: causes and fixes</a>
 			{/if}
 		</div>
@@ -311,7 +319,7 @@
 
 <!-- A runner's Hosting: apps of workspaces run on this machine behind its own proxy, under a verified domain or a free subdomain on the edge. -->
 <div class="flex flex-col {sections ? 'gap-[20px]' : 'gap-[10px]'}" data-runner-hosting-settings data-hosting-enabled={hosting.enabled}>
-	{#if sections && !official}
+	{#if sections && !edge}
 		<SettingsSection title="Hosting" description="Run apps of workspaces on this machine, behind a proxy it sets up by itself (Traefik, routes, certificates). Needs Docker.">
 			{@render toggles()}
 		</SettingsSection>
@@ -325,7 +333,7 @@
 		{/if}
 	{:else}
 		{@render toggles()}
-		{#if form.enabled || (official && hosting.edge)}
+		{#if form.enabled || edge}
 			{@render domainBlocks()}
 			{@render proxyBlocks()}
 		{/if}
@@ -333,9 +341,7 @@
 
 	{#if error}<Banner tone="red">{error}</Banner>{/if}
 
-	{#if !official || hosting.edge}
-		<div class="flex justify-end">
-			<Button variant="secondary" size="sm" loading={busy === "save"} disabled={busy !== null || !form.dirty || !form.body} onclick={onsave}>Save hosting</Button>
-		</div>
-	{/if}
+	<div class="flex justify-end">
+		<Button variant="secondary" size="sm" loading={busy === "save"} disabled={busy !== null || !form.dirty || !form.body} onclick={onsave}>Save hosting</Button>
+	</div>
 </div>

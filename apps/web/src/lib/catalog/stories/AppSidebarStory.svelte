@@ -37,6 +37,7 @@
 		blocked = false,
 		selected = false,
 		peek = false,
+		settingUp = false,
 		queue = false,
 		subagentMode = "mixed",
 		threadState = "running",
@@ -69,6 +70,7 @@
 		blocked?: boolean;
 		selected?: boolean;
 		peek?: boolean;
+		settingUp?: boolean;
 		queue?: boolean;
 		subagentMode?: string;
 		threadState?: string;
@@ -132,6 +134,7 @@
 			{selected}
 			{blocked}
 			{peek}
+			{settingUp}
 			{progress}
 			caption={caption || undefined}
 			queue={queue ? { label: "Resolving conflicts", tone: "warn" } : undefined}

@@ -1,0 +1,1 @@
+ALTER TABLE "runner" ADD COLUMN "hosting_max_apps_per_org" integer;

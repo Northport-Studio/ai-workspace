@@ -29,6 +29,7 @@
  *   yard check -- <command…>
  *   yard tests config show|set | baseline <repo> | compare <repo> | base <repo>
  *   yard run [--memory [<size>]] [--timeout <minutes>] -- <command…>
+ *   yard edit [--file <path>]   (checked edits to many files; works without a session, see yard-edit.ts)
  *   yard pg start | stop | reset | url
  *   yard redis start | stop | reset | url
  *   yard android setup | start | shot -o <file.png> | install-expo-go [--sdk <n>] | stop
@@ -176,6 +177,9 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard run --memory [<size>] -- <command…>       with more memory, when the workspace allows it and the runner has room:
                                                  up to <size> (8g, 6144m; default: the workspace's "check runs may use up to")
 
+  yard edit [--file <path>]                      checked edits to many files in one call: blocks on stdin (or in <path>),
+                                                 each must match before any file is written. yard edit --help: the format
+
   yard pg start                                  a Postgres server of this box's own (127.0.0.1 only); prints its DATABASE_URL
   yard pg url                                    the DATABASE_URL of the running server
   yard pg reset                                  empty the database (drop and create it again)
@@ -313,6 +317,9 @@ function beatAlive(dir: string): void {
  * check; Yard stops it from the chat; `--timeout` stops it by itself. In a terminal (a TTY) it runs as before, in
  * the foreground, without its output kept.
  */
+// Local files only: no session, no request to Yard.
+if (args[0] === "edit") process.exit(await (await import("./yard-edit.ts")).main(args.slice(1)));
+
 if (args[0] === "run") {
 	const dash = args.indexOf("--");
 	const own = dash === -1 ? args.slice(1) : args.slice(1, dash);

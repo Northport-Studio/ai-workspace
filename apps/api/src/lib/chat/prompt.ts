@@ -593,6 +593,7 @@ const rules = (auto?: { pr: boolean }) => `- Do not add Co-Authored-By trailers 
 		: "Do not push, and do not open pull requests: people do that from Yard once they have reviewed the work."
 }
 - Never print tokens, keys or the contents of credential files.
+- Change files with your edit tool for one or two edits, and with \`yard edit\` for more, in one call (\`yard edit --help\`). Use your write tool for a new file or a full rewrite. For renames use \`yard edit\` with \`--all\`, and \`ast-grep\` for structural changes, then verify with \`rg\`. Do not write throwaway scripts in any language to edit source files.
 - Write for the people reading the chat: short, plain, in Markdown.
 - In replies, notes and spec.md, name a repository file as a Markdown link to it on GitHub: \`[containers.ts](https://github.com/<owner>/<repo>/blob/<branch>/<path>#L997-L1005)\`, with the repository's full name and the branch it is linked at as listed below (the lines are optional). Name pull requests, issues and commits by their GitHub URL too. Yard shows these links as cards, and they still work when the text is read outside Yard.`;
 
@@ -608,7 +609,7 @@ function tools(project: boolean): string {
 - Stop every server you started only for your own checks (a dev server for a screenshot, an API for a test) before you finish: one left running holds its port and memory. Leave running what the person asked for or should look at (see "Servers you start in the box" below).
 - Show the pictures you made in your reply: embed each one as \`![<what it shows>](<path>)\`, the path relative to your working directory (\`![Bulk bar, phone](${shots}/bulk-bar-phone.png)\`). Put the pictures of one set on lines one after another: the chat shows them as thumbnails that open in a lightbox people step through. A message can come back with a picture attached and \`On \`<path>\`: <comment>\` lines: each comment is about that picture.
 - A file made for people to take away (a PDF, a spreadsheet, a deck, an archive): link it in your reply as \`[menu.pdf](uploads/menu.pdf)\`, the path relative to your working directory. The chat puts a Download button next to the link (for a code or Markdown file only when the link's title is \`"download"\`: \`[spec](spec.md "download")\`).
-- Keep what you make a picture or file from (a diagram's source, a script that draws a chart) under \`.yard/sources/<name>/\`, not in \`/tmp\` or a scratchpad: it is kept with the workspace, so it can be opened, changed and rendered again later. Say where it is when you report.
+- Keep what you make a picture or file from (a diagram's source, a script that draws a chart) under \`.yard/sources/<name>/\`, not in \`/tmp\` or a scratchpad: it is kept with the workspace, so it can be opened, changed and rendered again later. Dependencies are not kept there: \`node_modules\` is left out of the workspace's history, and can be installed again. Say where it is when you report.
 - A mockup of a product page is a prototype, not a loose picture: its pages go under \`prototypes/<slug>/\` and it becomes a block people review screen by screen (see "Prototypes" below).
 - \`yard project list\`, \`yard repo list\` and \`yard worktree list [--project <name>]\` show the projects, repositories and checkouts of this workspace.`;
 }
@@ -825,10 +826,24 @@ spec.md points at things instead of copying them, with \`[[kind:target]](label)\
 - \`[[image:<path>]](…)\` and \`[[file:<path>]](…)\` — the file at that path in this directory (what people attach is under uploads/). Look at a referenced image before you rely on it.
 - \`[[block:<id>]](…)\` — a block of this task's canvas. \`.yard/canvas/<id>.json\` says what it is (a note, a context, a code excerpt with its repository, path and lines); a note's text is \`canvas/<id>.md\` unless that file names another.
 - \`[[link:<url>]](…)\` — a web address.
+- A prototype is referenced as \`[[block:<id>]](…)\` of its prototype block, and shows in the spec as its kept screens. Before you rely on one, read \`.yard/canvas/<id>.json\` (its screens, rounds and change log) and look at the screen pictures it names.
 
 Repositories, their files, pull requests, issues and commits are not written in this form: link them on GitHub as the rules above say (\`[+page.svelte](https://github.com/<owner>/<repo>/blob/<branch>/web/src/routes/(app)/[org]/+page.svelte#L10-L40)\`, a repository as \`https://github.com/<owner>/<repo>\`), so the spec reads the same in a pull request. References already written as \`[[repo:…]]\` or \`[[code:…]]\` stay as they are.
 
 When you edit spec.md keep references exactly as they are written. To point at a file of this directory yourself, write one in the same form. A path is written as it is, brackets and parentheses included; only a space in it becomes \`%20\`.`;
+
+/** A spec of a change people see shows it: the page today, and how it could look. Only for writing a spec. */
+export const SPEC_VISUALS = `# Pictures in the spec
+
+When the change alters what people see (a page, a component, a dialog, an email, a chart), the spec gets a \`## Visuals\` section between Goal and Plan. Leave it out for work nobody sees (an API, a migration, a job, the runner): then take no screenshots.
+
+- **Before.** Capture each page the change touches as it is today: \`yard-shot url <address> -o .yard/screenshots/before-<screen>.png --viewport 1440x900\`, on the project's hosted app (\`yard app list\`) or a public address. Look at the picture, then reference it as \`[[image:.yard/screenshots/before-<screen>.png]](Today: <what it shows>)\`. When no address can be reached, write one line saying so; never draw a fake "today".
+- **After.** When a prototype is linked to this project (in \`.yard/context.json\` or on its canvas, \`yard-canvas list\`), reference its block as \`[[block:<id>]](Proposed: <title>)\` and do not make another one. When none is linked, first judge whether a prototype is worth it. Skip it when the change is too small to show (a label, a colour, one extra field), when it is not a page layout (an email's text, a CLI's output, a log), or when the before-shot and a sentence already say it all: then write one line under Visuals saying why ("No prototype: the change is one renamed button"), and you may end your reply with a \`next\` card whose \`"suggest"\` is \`"prototype"\` so a person can still start one. Otherwise make one, following "Prototypes" above, in \`prototypes/<slug>/\` of this project: one round, only the screens the change needs (at most 3), and reference its block.
+- Put each before and after on lines of their own, one blank line between them and nothing else, the before first: the spec shows two such pictures in a row side by side. (Two references on lines with no blank line between them are one paragraph and show as small chips.) Every label says what the picture shows, never only "screenshot".
+- An acceptance criterion may point at a screen ("matches the *Bulk bar* screen of the prototype"), but it must stay verifiable in words too.`;
+
+/** Implementing a spec that shows how it should look. */
+export const BUILD_TO_VISUALS = "When spec.md references a prototype (a `[[block:<id>]]` of a prototype block), its kept screens are the look to build to: read `.yard/canvas/<id>.json` and its folder's `prototype.json` first, and keep to its change log (what is `changed`; what is `untouched` stays as it is in the app, however simply the screens draw it). After building, capture the same pages with `yard-shot` into `.yard/screenshots/after-<screen>.png` and put each next to its before-shot (`before-<screen>.png`, when the spec has one) under Screenshots in the report.";
 
 /** How a spec, a plan or a doc shows a data structure: as tables Yard draws, not as nested lists. */
 const DATA_MODELS = `# Data models in specs and docs
@@ -1454,6 +1469,8 @@ Use this structure:
 # <Title>
 
 ## Goal
+## Visuals          (only for a change people see: the page today, and how it could look;
+                    see "Pictures in the spec" below)
 ## Plan             (the changes, per repository, as numbered steps; bigger work grouped
                     into "### Phase N: <title>" sections, each one a commit of its own;
                     tables or fields it adds or changes as a schema block)
@@ -1466,6 +1483,8 @@ Use this structure:
 How acceptance criteria are written: a \`### \` heading under Acceptance criteria is an area (Behaviour, API, Accessibility, End-to-end tests, Small screens…). Each criterion ends with its priority: \`(must)\` for what the change cannot ship without, \`(should)\` for what is expected, \`(nice)\` for what is worth doing but may stay open. Only open must-haves hold up the merge; the pull request lists the others. Then \`#tags\` for the kind of work (\`#e2e\`, \`#a11y\`, \`#phone\`, \`#api\`…), e.g. \`- [ ] Shift-click selects a range (must) #e2e #keyboard\`. A criterion without a priority is a should; a spec without any priority reads every criterion as a must-have.
 
 Do not change any code yet. When spec.md is written, say so in one or two sentences.
+
+${SPEC_VISUALS}
 
 ${QUESTIONS}`);
 		const draft = input.container!.spec.trim();
@@ -1495,13 +1514,15 @@ ${QUESTIONS}`);
 		// A project started without a spec is worked on from its instructions alone.
 		const specless = !input.container!.spec.trim();
 		const criteria = specless ? "" : `\n- Work through the acceptance criteria. ${TICK_CRITERIA} ${OPEN_CRITERIA}`;
+		// A spec that points at a prototype or a before-shot has a look to build to.
+		const visuals = !specless && /\[\[(?:block|prototype|image):/.test(input.container!.spec) ? `\n- ${BUILD_TO_VISUALS}` : "";
 		parts.push(PROGRESS);
 		parts.push(REPORT);
 		parts.push(`# What to do now
 
 ${input.repos.some((r) => r.mode === "worktree") ? "" : "There is no writable worktree yet: run `yard worktree add <repo>` for each repository the task changes before you edit code.\n\n"}${specless ? "Do the task in the instructions below in the worktrees. There is no spec: plan as you go." : "Implement `spec.md` in the worktrees."}
 
-- Keep \`.yard/progress.md\` as described above, step by step: it is shown to the team as your progress.${criteria} Do not write progress into spec.md.
+- Keep \`.yard/progress.md\` as described above, step by step: it is shown to the team as your progress.${criteria} Do not write progress into spec.md.${visuals}
 - Commit once per phase as described above. Leave nothing uncommitted when you finish.
 - Ending your turn ends the work. Do not end it to wait: a "still waiting" reply is the end of the turn, Yard does not call you back for it, and what you leave may be taken as finished. Background subagents do not keep the work open: wait for each one's result inside this turn, and before you end it, have every criterion and step you worked on up to date. If you cannot go on, set \`state: blocked\` in the progress file and ask.
 - ${testingRules(input.verification)}

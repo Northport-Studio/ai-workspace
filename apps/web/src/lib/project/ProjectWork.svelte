@@ -11,7 +11,7 @@
 	import PortsPanel from "#lib/container/PortsPanel.svelte";
 	import { projectPreviews } from "#lib/container/previews.svelte.ts";
 	import ProjectOutputs from "#lib/monitors/ProjectOutputs.svelte";
-	import ProjectAttached from "./ProjectAttached.svelte";
+	import ProjectContext from "./ProjectContext.svelte";
 	import ProjectChanges from "./ProjectChanges.svelte";
 	import ProjectCrew from "./ProjectCrew.svelte";
 	import { openSettings } from "#lib/settings/tabs.ts";
@@ -43,8 +43,8 @@
 			<ProjectOverview {project} />
 		{:else if tab === "changes"}
 			<ProjectChanges {project} />
-		{:else if tab === "attached"}
-			<ProjectAttached {project} />
+		{:else if tab === "context"}
+			<ProjectContext {project} />
 		{:else if tab === "plan"}
 			<ProjectPlan {project} />
 		{:else if tab === "screens"}
@@ -87,7 +87,7 @@
 		{/if}
 	</div>
 	{#if !(tab === "screens" && project.canImplement)}<ProjectNextStep {project} />{/if}
-	<!-- Mounted whichever tab shows: they say whether there is anything for the Screens tab and Attached's count. -->
+	<!-- Mounted whichever tab shows: they say whether there is anything for the Screens tab and Context's count. -->
 	{#if project.openable && tab !== "screens"}
 		<div class="hidden" data-made={project.madeCount}>
 			<ProjectOutputs session={project.session} containerId={container.id} oncount={(n) => (project.outputCount = n)} />

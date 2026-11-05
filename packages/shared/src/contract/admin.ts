@@ -19,7 +19,7 @@ export const AdminOverview = z
 		users: z.number().int(),
 		orgs: z.number().int(),
 		workspaces: z.number().int(),
-		runners: z.object({ online: z.number().int(), total: z.number().int(), pendingDevices: z.number().int() }),
+		runners: z.object({ online: z.number().int(), total: z.number().int(), pendingDevices: z.number().int(), /** Requests to make a runner official, waiting for an instance admin. */ pendingPromotions: z.number().int() }),
 		turnsLastDay: z.number().int(),
 		openFeedback: z.number().int(),
 		failedEmailsLastDay: z.number().int(),
@@ -153,7 +153,7 @@ export const AdminInsightsOverview = z
 		changes: z.array(z.object({ id: z.string(), name: z.string(), turns: z.number().int(), previousTurns: z.number().int() })),
 		/** What waits for an admin, with the reason for each. */
 		needs: z.object({
-			runners: z.object({ offline: z.array(z.object({ id: z.string(), name: z.string(), lastSeenAt: z.string().nullable() })), total: z.number().int(), pendingDevices: z.number().int() }),
+			runners: z.object({ offline: z.array(z.object({ id: z.string(), name: z.string(), lastSeenAt: z.string().nullable() })), total: z.number().int(), pendingDevices: z.number().int(), pendingPromotions: z.number().int() }),
 			waiting: z.object({ count: z.number().int(), oldestAt: z.string().nullable() }),
 			feedback: z.object({ open: z.number().int(), lastDay: z.number().int() }),
 			failedEmails: z.object({ lastDay: z.number().int(), error: z.string().nullable() }),

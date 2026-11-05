@@ -48,7 +48,7 @@
 
 {#snippet head()}
 	{#if container}
-		<ProjectHeader title={container.title} status={project.headStatus} attached={project.attachedCount} agents={project.agents} people={project.faces} big={project.big} phone={project.narrow} ontoggle={project.toggleBig} onattached={() => project.go("attached")} titleSlot={project.renaming ? nameField : undefined} onrename={project.canEdit ? () => (project.renaming = true) : undefined} menu={project.canEdit ? menu : undefined} />
+		<ProjectHeader title={container.title} status={project.headStatus} attached={project.attachedCount} agents={project.agents} people={project.faces} big={project.big} phone={project.narrow} ontoggle={project.toggleBig} onattached={() => project.go("context")} titleSlot={project.renaming ? nameField : undefined} onrename={project.canEdit ? () => (project.renaming = true) : undefined} menu={project.canEdit ? menu : undefined} />
 		{#if project.narrow}
 			<div class="flex flex-none items-center border-b border-line bg-bg px-4 py-2" data-project-pane-switch={project.pane}>
 				<Segmented label="Chat or work" items={[{ value: "work", label: "Work" }, { value: "chat", label: "Chat" }]} value={project.pane} onchange={(value) => (project.pane = value as "chat" | "work")} />

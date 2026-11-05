@@ -42,7 +42,8 @@ import type { WorkspaceShell } from "#lib/workspace/shell.ts";
 import { relativeTime } from "#lib/workspace/time.ts";
 import { criteriaNarrowed, projectCriteriaHref, projectRedirect, projectSectionOf, projectViewHref, projectViewOf, sectionTab, type ProjectViewId } from "#lib/workspace/views.svelte.ts";
 import { ChangesSystem } from "./changes.svelte.ts";
-import { firstWorkTab, workTab, workTabCount, workTabIds } from "./work-tabs.ts";
+import { firstWorkTab, workTab, workTabCount, workTabDiff, workTabIds } from "./work-tabs.ts";
+import { appsStatus } from "./apps-status.ts";
 import { attachmentRows, workRefOf } from "./attachment-rows.ts";
 
 export interface RootChoice extends SelectOption {
@@ -188,8 +189,7 @@ export class ProjectPage {
 		return workTabIds({
 			worktrees: container.repos.filter((repo) => repo.mode === "worktree").length,
 			proof: !!container.reportAt || this.screenshots.length > 0,
-			// Linked docs are counted with the links; the project's own source doc is listed on Attached too.
-			attached: this.attachedCount + this.outputCount + (this.sourceDocExtra ? 1 : 0),
+			context: this.contextCount,
 			plan: container.flow === "spec" || !!this.specText || container.criteria.total > 0,
 			prototypes: this.prototypeCount,
 			sheets: this.sheetItems.length,
@@ -201,13 +201,17 @@ export class ProjectPage {
 		if (asked) return asked;
 		return firstWorkTab(this.tabIds, this.specPage);
 	});
+	/** The line changes of the worktrees, on the Changes tab. */
+	readonly diff = $derived(workTabDiff(this.container?.repos ?? []));
 	readonly tabItems = $derived.by(() => {
 		const tab = this.tab;
 		const ids = this.tabIds.includes(tab) ? this.tabIds : [...this.tabIds, tab];
 		return ids.map((id) => {
 			const { label, icon } = workTab(id);
-			const count = workTabCount(id, { running: id === "apps" ? (this.apps?.apps.filter((app) => app.instance?.state === "running").length ?? 0) + (this.previews?.published.length ?? 0) : 0, holding: this.container ? openCriteria(this.container) : 0 });
-			return { value: id as string, label: id === "apps" && this.container?.projectApps ? `${label} · Only here` : label, icon, href: this.hrefFor(id), ...(count ? { count } : {}) };
+			const count = workTabCount(id, { holding: this.container ? openCriteria(this.container) : 0, context: this.contextCount });
+			const diff = id === "changes" ? this.diff : null;
+			const status = id === "apps" ? this.appsBadge : null;
+			return { value: id as string, label: id === "apps" && this.container?.projectApps ? `${label} · Only here` : label, icon, href: this.hrefFor(id), ...(count ? { count } : {}), ...(diff ? { diff } : {}), ...(status ? { status } : {}) };
 		});
 	});
 	hrefFor = (next: ProjectViewId | null, root?: string) => projectViewHref(this.base, this.slug, next, root);
@@ -226,6 +230,19 @@ export class ProjectPage {
 		this.big = false;
 		this.#criteriaAsked++;
 		void goto(projectCriteriaHref(this.base, this.slug), { reset: false, noScroll: true } as never);
+	};
+	/** A prototype (and maybe one of its screens) the Screens tab is asked to show; it takes it and clears it. */
+	screensAsked = $state<{ blockId: string; screenId: string | null } | null>(null);
+	/** The Screens tab on a prototype block of this project, at a screen when one is named (a screen pressed in the spec). */
+	showScreens = (blockId: string, screenId?: string) => {
+		this.screensAsked = { blockId, screenId: screenId ?? null };
+		this.go("screens");
+	};
+	/** A prototype of the workspace that is not on this project's canvas, at its own page. */
+	openPrototype = (id: string) => {
+		const href = this.linkedHref({ kind: "prototype", id });
+		if (href) void goto(href);
+		else this.session.toast("That prototype cannot be found in this workspace.");
 	};
 	/** The Changes tab on a worktree, when one is meant. */
 	async showGit(repo?: string) {
@@ -308,7 +325,7 @@ export class ProjectPage {
 		else this.session.toast(this.containers.error ?? "The criterion could not be restored.", "error");
 	}
 
-	// ── Attached ──────────────────────────────────────────────────────
+	// ── Context ───────────────────────────────────────────────────────
 	readonly contextBlocks = $derived((this.view?.canvas.topLevel ?? []).filter((block) => block.type !== "setup" && block.type !== "container" && block.type !== "chatlog" && block.type !== "mirror" && !(isMade(block.type) && !block.origin)));
 	readonly linkedBlocks = $derived(this.contextBlocks.filter((block) => block.type !== "repo"));
 	readonly linkedIds = $derived(new Set(this.container?.links ?? []));
@@ -409,7 +426,7 @@ export class ProjectPage {
 		const own = this.container?.sourceDocId;
 		return own && !items.some((item) => item.id === own) ? [{ kind: "doc" as const, id: own }, ...items] : items;
 	});
-	/** The doc the project was started from, when it is not among its links: Attached lists it with the docs. */
+	/** The doc the project was started from, when it is not among its links: Context lists it with the docs. */
 	readonly sourceDocExtra = $derived.by(() => {
 		const own = this.container?.sourceDocId;
 		return own && !this.linkedItems.some((item) => item.kind === "doc" && item.id === own) ? own : null;
@@ -449,6 +466,10 @@ export class ProjectPage {
 	// ── Apps ──────────────────────────────────────────────────────────
 	apps = $state.raw<AppsView | null>(null);
 	readonly previews = $derived(this.container && this.started && this.container.repos.every((repo) => repo.checkedOut !== false) ? projectPreviews(this.container.id) : null);
+	/** What the Context tab holds. Linked docs are counted with the links; the project's own source doc is listed there too. */
+	readonly contextCount = $derived(this.attachedCount + this.outputCount + (this.sourceDocExtra ? 1 : 0));
+	/** The one badge on the Apps tab: Live, Partial, Offline or Failed; null when nothing can run on this branch. */
+	readonly appsBadge = $derived(this.apps?.loaded ? appsStatus(this.apps.apps, { previews: this.previews?.published.length ?? 0, blocked: this.apps.blocked, offline: this.offline }) : null);
 	readonly publishHrefs = $derived({
 		runners: `/${page.params.org}/runners${this.session.workspace?.runner ? `?runner=${this.session.workspace.runner.id}&runner-tab=hosting` : ""}`,
 		apps: this.hrefFor("apps"),

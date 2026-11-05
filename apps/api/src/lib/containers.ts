@@ -284,6 +284,8 @@ export class Containers {
 	private readonly specAtOwnEdit = new Map<string, string>();
 	/** What each running agent is doing right now. Live only: gone when the turn ends, never stored. */
 	private readonly activity = new Map<string, { now: AgentActivity; sentAt: number; timer: ReturnType<typeof setTimeout> | null }>();
+	/** What each project being set up is doing now (`provision`), and the clone it waits for. Live only: gone once it is set up, never stored. */
+	private readonly setupSteps = new Map<string, { text: string; workspaceId: string; clone?: string }>();
 	/** Background work still running per project, as last told by its chats: what `container.status` carries. */
 	private readonly backgrounds = new Map<string, ChatBackgroundProcess[]>();
 	/** The task of each running agent's plan that is in progress (its working step), to see when the next one begins. Gone with the activity. */
@@ -349,6 +351,7 @@ export class Containers {
 			error: row.error,
 			errorAuth: row.errorAuth,
 			activity: this.activityOf(row),
+			setup: this.setupOf(row),
 			plan: row.plan,
 			background: await chats.containerBackground(row.id),
 			testRuns: await this.deps.testRuns.forContainer(row.workspaceId, row.id),
@@ -416,8 +419,25 @@ export class Containers {
 
 	private announce(row: ContainerRow, deleted = false, tick = false): void {
 		const background = this.backgrounds.get(row.id);
-		const payload: ContainerStatusEvent = { workspaceId: row.workspaceId, containerId: row.id, slug: row.slug, status: row.status, agentState: row.agentState, error: row.error, errorAuth: row.errorAuth, activity: this.activityOf(row), ...(background ? { background } : {}), ...(tick ? { tick: true } : {}), ...(deleted ? { deleted: true } : {}), ...(row.closedAt ? { closed: true } : {}) };
+		const payload: ContainerStatusEvent = { workspaceId: row.workspaceId, containerId: row.id, slug: row.slug, status: row.status, agentState: row.agentState, error: row.error, errorAuth: row.errorAuth, activity: this.activityOf(row), setup: this.setupOf(row), ...(background ? { background } : {}), ...(tick ? { tick: true } : {}), ...(deleted ? { deleted: true } : {}), ...(row.closedAt ? { closed: true } : {}) };
 		this.deps.broker.publish(`ws:${row.workspaceId}`, "container.status", payload);
+	}
+
+	/** The step setup is at, while the project is set up: a clone it waits for says how far it is ("Cloning acme/web (42%)"). */
+	private setupOf(row: ContainerRow): string | null {
+		const step = row.status === "creating" ? this.setupSteps.get(row.id) : undefined;
+		if (!step) return null;
+		const clone = step.clone ? this.deps.repos.progressOf(row.workspaceId, step.clone) : null;
+		return clone ? `${step.text} (${clone.phase === "lfs" ? "LFS files, " : clone.phase === "checkout" ? "checking out, " : ""}${clone.percent}%)` : step.text;
+	}
+
+	/** Setup moved on to `text` (null: it is over): everyone looking at the project hears it at once. */
+	private async setupAt(row: ContainerRow, text: string | null, clone?: string): Promise<void> {
+		if (text) this.setupSteps.set(row.id, { text, workspaceId: row.workspaceId, ...(clone ? { clone } : {}) });
+		else if (!this.setupSteps.delete(row.id)) return;
+		const now = await this.byId(row.id).catch(() => null);
+		// Only the step moved: a tick. Past setup (draft, ready) the event that moved it on said there is no step already.
+		if (now?.status === "creating") this.announce(now, false, true);
 	}
 
 	/** The live line of a project whose agent runs. */
@@ -724,18 +744,24 @@ export class Containers {
 		const { links, repos, chats } = this.deps;
 		// What setup is doing, so a failure says where it failed ("Cloning northport/game: …").
 		let step = "Setting up";
+		const at = (text: string, clone?: string) => {
+			step = text;
+			return this.setupAt(row, text, clone);
+		};
 		try {
 			const runnerId = this.runnerOf(ws);
 			const rows = await this.repoRows(row.id);
 			// Branch from what is on GitHub now, not from whenever the clone was last fetched.
 			for (const { repo: r } of rows) {
-				step = `Cloning ${r.fullName}`;
+				const [held] = await this.deps.db.select({ status: workspaceRepo.status }).from(workspaceRepo).where(and(eq(workspaceRepo.workspaceId, ws.id), eq(workspaceRepo.repoId, r.id)));
+				await at(held?.status === "ready" ? `Fetching the latest ${r.fullName}` : `Cloning ${r.fullName}`, mainWorktreeSlug(r.slug));
 				await repos.sync(ws, r, creator.id, { fromBox: input.fromBox });
 				// A clone that failed fails setup here, with its own reason, rather than later as a worktree git cannot make.
 				const [mount] = await this.deps.db.select({ status: workspaceRepo.status, error: workspaceRepo.error }).from(workspaceRepo).where(and(eq(workspaceRepo.workspaceId, ws.id), eq(workspaceRepo.repoId, r.id)));
 				if (mount?.status === "error") throw new Error(mount.error ?? "the clone failed");
 			}
-			step = rows.length ? `Creating the worktree${rows.length === 1 ? "" : "s"} for ${rows.map(({ repo: r }) => r.fullName).join(", ")}` : "Creating the project on the runner";
+			const linked = input.plan.blocks.reduce((n, g) => n + g.ids.length, 0) + input.plan.files.length + input.attachments.length;
+			await at(`${rows.length ? `Creating the worktree${rows.length === 1 ? "" : "s"} for ${rows.map(({ repo: r }) => r.fullName).join(", ")}` : "Creating the project's directory"}${linked ? ` and copying in what it links (${linked})` : ""}`);
 			// The plan is applied by the runner as it makes the project. An older runner reads the blocks of the sheet it was made
 			// on (`blockIds`) and is sent the blocks of other sheets one sheet at a time; it copies no other files.
 			const planned = compareVersions(links.version(runnerId) ?? "0.0.0", MIN_PLAN_VERSION) >= 0;
@@ -755,9 +781,10 @@ export class Containers {
 						.catch((err) => console.error(JSON.stringify({ tag: "elsewhere_link_failed", container: row.id, sheet: group.sheet, error: String(err) })));
 				}
 			await this.set(row.id, { error: null });
-			step = "Starting the agent";
+			await at(input.naming ? "Naming the project" : "Starting the agent");
 			// Named before the agent's first turn, so its first commit is on the branch's final name already.
 			if (input.naming) await this.autoName(row, ws, creator, { ...input.naming, choice: input.choice });
+			if (input.naming) await at("Starting the agent");
 			const chatRow = await chats.ensure(ws.id, row.id, creator.id);
 			await trackGiven(this.deps, row, runnerId, creator, input.plan);
 			// Started and its worktrees are there: the feedback it was made from is done.
@@ -778,7 +805,8 @@ export class Containers {
 				await this.syncBlock(next);
 				await chats.send(chatRow, creator, { text: row.instructions, attachments: input.attachments, ...input.choice }, "implement");
 			} else {
-				// The spec is drafted in the creator's own chat, on their agent account.
+				// The spec is drafted in the creator's own chat, on their agent account. Set up: from here the row reads "Writing spec".
+				await this.setupAt(row, null);
 				await chats.send(chatRow, creator, { text: row.instructions, attachments: input.attachments, ...input.choice }, "spec-draft");
 			}
 		} catch (err) {
@@ -786,6 +814,7 @@ export class Containers {
 			await this.set(row.id, { agentState: "error", error: message.slice(0, 300), ...(input.convertedAt ? { status: "draft" as const, unstarted: true, convertedAt: input.convertedAt } : {}) }).catch(() => {});
 			console.error(JSON.stringify({ tag: "container_create_failed", containerId: row.id, step, error: err instanceof Error ? err.message : String(err) }));
 		} finally {
+			await this.setupAt(row, null).catch(() => {});
 			// Set up, or failed: what people sent meanwhile runs now (after a failure it fails as any turn would, and says why).
 			await chats.releaseSetup(row.id).catch((err) => console.error(JSON.stringify({ tag: "setup_release_failed", containerId: row.id, error: String(err) })));
 		}
@@ -2836,6 +2865,10 @@ export class Containers {
 
 	/** Wires the stage machine to chat turns and to what runners report. Called once at boot. */
 	install(): void {
+		// A clone a project being set up waits for moved on: its setup step says how far it is.
+		this.deps.repos.progressed.push((workspaceId, slug) => {
+			for (const [id, step] of this.setupSteps) if (step.workspaceId === workspaceId && step.clone === slug) void this.byId(id).then((row) => row && this.announce(row, false, true)).catch(() => {});
+		});
 		// A project's test runs moved on: its status line and its chat's list show how far they are.
 		this.deps.testRuns.changed.push((workspaceId, containerId, testRuns) => {
 			if (containerId) this.deps.broker.publish(`ws:${workspaceId}`, "container.tests", { workspaceId, containerId, testRuns });

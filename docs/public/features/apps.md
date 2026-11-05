@@ -5,7 +5,7 @@ description: Run a project's web front end, API or database on one of your runne
 section: How-to
 group: Run a project
 order: 16
-updated: 2026-11-03
+updated: 2026-11-05
 covers:
   - apps/api/src/lib/apps/**
   - apps/api/src/lib/hosting.ts
@@ -53,7 +53,9 @@ DNS to set up per app.
   database). The repository's own menu has
   **Add app here**, **Save as org default** and **Set up with the agent**.
 - **Hosted on** names the runner. With more than one to choose from, it is a
-  list: pick a runner, or leave the choice to Yard.
+  list: pick a runner, or leave the choice to Yard. An official runner with
+  hosting on is in the list too, marked *(official)*, when your plan
+  includes it; Yard falls back to one when none of your own runners hosts.
 - **Domain** lists the domains the workspace can use: every verified domain
   of the runner that hosts, and `yrd.sh` when that runner has the free
   subdomain on. Each row says where the domain is set up and how it is
@@ -114,6 +116,12 @@ Hosting is a feature of a runner. An organization admin (or the owner of a
 personal runner) turns it on in **Settings → Runners →** the runner →
 **Hosting**. The runner needs Docker; it then starts a proxy (Traefik) on its
 machine by itself.
+
+An instance can also offer **official hosting**: an official runner with
+hosting on runs apps of every organization its tier allows, each app on its
+project's own network, up to a number of apps per organization the instance
+admin sets. Instance admins turn it on in **Admin → Runners → Hosting**, or
+keep a runner's hosting when they make that runner official.
 
 - **A domain of your own.** Enter a domain, say `apps.example.com`, and
   create the records Yard shows at your DNS provider:

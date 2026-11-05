@@ -813,6 +813,20 @@
       "when": 1793756558039,
       "tag": "0115_illegal_moira_mactaggert",
       "breakpoints": true
+    },
+    {
+      "idx": 116,
+      "version": "7",
+      "when": 1793851096429,
+      "tag": "0116_lethal_anthem",
+      "breakpoints": true
+    },
+    {
+      "idx": 117,
+      "version": "7",
+      "when": 1793851368279,
+      "tag": "0117_same_hedge_knight",
+      "breakpoints": true
     }
   ]
 }

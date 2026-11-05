@@ -187,14 +187,40 @@ doctor's causes and the retries.
    for that workspace;
 2. else the workspace's own runner, if hosting is on there;
 3. else an org runner with hosting on (one whose proxy is up first, then
-   one that is online with Docker).
+   one that is online with Docker);
+4. else an official runner with hosting on that the org's plan includes
+   (**official hosting**, below), only one that can run apps right now.
 
-Official runners and the edge are **never** chosen. Personal runners serve
-only workspaces on them or workspaces their owner created. With none, a
-start is refused with "No runner of this organization runs apps. Turn on
-hosting on one of your runners (Settings → Runners → Hosting)." Yard does not
-host customer apps itself: `PUT …/hosting` with `enabled: true` on an
-official runner answers `409 official_runs_no_apps` unless it is the edge.
+The edge is **never** chosen. Personal runners serve only workspaces on them
+or workspaces their owner created. With none, a start is refused with "No
+runner of this organization runs apps. Turn on hosting on one of your
+runners (Settings → Runners → Hosting)."
+
+### Official hosting
+
+Instance admins can turn hosting on for an official runner that is not the
+edge (Admin → Runners → Hosting, `PUT /v1/admin/runners/{id}/hosting`). It
+then runs apps of every organization its tier allows (`planIncludes` in
+`apps/api/src/lib/official-runners.ts`, the same rule as placing a
+workspace on it: a `pro` runner only for paid plans): workspaces that run on
+it, workspaces that pick it under "Hosted on" (the picker shows it as
+official), and, as the last fallback above, workspaces of an org with no
+hosting runner of its own. Its domains belong to the instance (`ownerOf` →
+`official`): apps get `<app>-<workspace>.<domain>` as on any runner, and
+instance admins add, verify or vouch for them.
+
+An official runner is the edge **or** hosts apps, never both: turning
+**Public edge** on while it runs apps answers `409 edge_has_apps`.
+`maxApps` caps the machine; `maxAppsPerOrg` (official runners only) caps
+how many app instances one organization runs there, and a start beyond it
+answers `409 official_hosting_full`. The cap is checked by the API at start:
+the runner's own quota ledger is one per machine. Apps of different
+organizations share the machine as projects of one org already do: each on
+its project network (`yard-net-<project>`), team apps behind the per-host
+ticket check (security.md). Billing for official hosting is not built.
+An org or personal runner with hosting becomes an official hosting runner
+when an instance admin promotes it ([runner.md, Promoting a
+runner](runner.md#promoting-a-runner)).
 
 ### The trade-off, and hosting-only runners
 
@@ -1132,8 +1158,8 @@ Open work is in the [roadmap](roadmap.md); out of scope for this design:
 - DNS providers other than Cloudflare for `dns01`.
 - Raw TCP/UDP through the edge (it carries HTTP and WebSocket only), and raw
   ports in general.
-- Hosting of customer apps by Yard itself (official runners running apps),
-  and billing beyond the configurable caps.
+- Billing for official hosting beyond the configurable caps, and a per-org
+  quota enforced on the machine itself.
 - The rest of the old plan: sleeping and waking, `compose`, dev servers with
   file sync, Expo, AI-drafted settings for several repositories with prompt
   templates. Branch environments are built ([Environments](#environments));

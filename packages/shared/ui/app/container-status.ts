@@ -189,8 +189,8 @@ const STAGE: Record<ContainerStatus, number> = { creating: 0, draft: 1, ready: 2
  * `prs`: a done project whose worktree pull requests are all merged (at least one) reads "Merged"; one merged and
  * another open or closed stays "Done". Derived from the pull requests, never stored.
  */
-export function containerStatusInfo(status: ContainerStatus, options: { direct?: boolean; agentState: ContainerAgentState; criteria?: ContainerStatusCriteria | null; ship?: ContainerShip | null; prs?: readonly ContainerStatusPr[] | null }): ContainerStatusInfo {
-	const { direct = false, agentState, criteria, ship = null, prs } = options;
+export function containerStatusInfo(status: ContainerStatus, options: { direct?: boolean; /** Setup is still at work (`Container.setup`): it reads "Setting up", whatever its flow. */ settingUp?: boolean; agentState: ContainerAgentState; criteria?: ContainerStatusCriteria | null; ship?: ContainerShip | null; prs?: readonly ContainerStatusPr[] | null }): ContainerStatusInfo {
+	const { direct = false, settingUp = false, agentState, criteria, ship = null, prs } = options;
 	const stageIndex = STAGE[status];
 	if (agentState === "background" && status !== "creating") return { kind: "background", label: "Working in background", tone: "info", stageIndex };
 	if (status === "done") {
@@ -203,7 +203,7 @@ export function containerStatusInfo(status: ContainerStatus, options: { direct?:
 	if (agentState === "awaiting_input") return { kind: "needs_input", label: "Needs input", tone: "warn", stageIndex };
 	if (status === "creating") {
 		if (agentState === "error") return { kind: "setup_failed", label: "Setup failed", tone: "danger", stageIndex };
-		return { kind: "creating", label: direct ? "Setting up" : "Writing spec", tone: "info", stageIndex };
+		return { kind: "creating", label: direct || settingUp ? "Setting up" : "Writing spec", tone: "info", stageIndex };
 	}
 	// A draft whose agent failed stays "Draft": the stage is right and the spec pane says what went wrong.
 	if (status === "draft" && agentState === "running") return { kind: "working", label: "Working", tone: "info", stageIndex };
