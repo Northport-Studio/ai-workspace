@@ -8,7 +8,7 @@
 	 */
 	import { untrack } from "svelte";
 	import { allPrsMerged, Button, Icon, Menu, MenuDivider, MenuItem, ProjectStateCard, SelectionBar, Sheet, ResourceRow, BulkMenu, SidebarContainerRow, Status, worktreePrs, type IconName, type MenuPoint, type StatusTone, EmptyState } from "@yard/shared/ui";
-	import { queueCaption } from "#lib/container/merge-queue.ts";
+	import { queueCaption, queueEntries, queueFolded, rememberQueueFold } from "#lib/container/merge-queue.ts";
 	import { openSettings } from "#lib/settings/tabs.ts";
 	import { copyText } from "#lib/format/nav.ts";
 	import { agentAtWork, backgroundCaption, containerProgress, statusCriteria, statusShip, testCaption, testsFailing } from "#lib/container/progress.ts";
@@ -33,9 +33,11 @@
 		onopen?: () => void;
 		/** The closed projects are shown unfolded (the sidebar's "Closed projects" link). */
 		showClosed?: boolean;
+		/** The merge queue is shown unfolded and scrolled into view (the sidebar's "Merge queue" link). */
+		showQueue?: boolean;
 	}
 
-	let { session, in: where = "page", roomy = false, onopen, showClosed = false }: Props = $props();
+	let { session, in: where = "page", roomy = false, onopen, showClosed = false, showQueue = false }: Props = $props();
 	const sidebar = $derived(where === "sidebar");
 	/** The sidebar lists projects as compact rows, their state in a card on hover; the page keeps the full rows. */
 	const compact = $derived(sidebar);
@@ -65,7 +67,8 @@
 	/** The project whose row menu is open, and the button it hangs from. */
 	let menu = $state.raw<{ container: ContainerDto; anchor: HTMLElement; point?: MenuPoint } | null>(null);
 	let closedOpen = $state(false);
-	let queueOpen = $state(false);
+	/** Unfolded unless this viewer folded it. */
+	let queueOpen = $state(!queueFolded());
 	/** The project whose title is being typed anew in its row. */
 	let renaming = $state<string | null>(null);
 
@@ -149,9 +152,26 @@
 		else session.toast(store.error ?? "It could not be queued again.", "error");
 	}
 
-	/** The projects the merge queue still works on (failed ones wait for Retry), and whether it is paused. */
-	const inQueue = $derived(containers.filter((container) => container.mergeQueue && container.mergeQueue.state !== "failed"));
-	const queuePaused = $derived(inQueue.some((container) => container.mergeQueue?.paused));
+	/** The merge queue as it will merge: the projects it still works on by their place, then the failed ones waiting for Retry. */
+	const queue = $derived(queueEntries(containers));
+	/** The ones it still works on (what its count says), and whether it is paused. */
+	const inQueue = $derived(queue.filter((entry) => !entry.failed));
+	const queuePaused = $derived(inQueue.some((entry) => entry.paused));
+	const QUEUE_TONE = { accent: "neutral", amber: "warn", red: "danger" } as const;
+
+	function foldQueue() {
+		queueOpen = !queueOpen;
+		rememberQueueFold(!queueOpen);
+	}
+
+	let queueStrip = $state<HTMLElement | null>(null);
+	$effect(() => {
+		if (!showQueue || !queueStrip) return;
+		untrack(() => {
+			queueOpen = true;
+			queueStrip?.scrollIntoView({ block: "nearest" });
+		});
+	});
 
 	async function pauseQueue(pause: boolean) {
 		if (!store) return;
@@ -171,6 +191,38 @@
 </script>
 
 <div class={["flex min-w-0 flex-col", sidebar ? "gap-0.5" : "gap-3"]} {...{ [sidebar ? "data-nav-projects" : "data-projects-list"]: "" }}>
+	{#if queue.length > 0 && !sidebar}
+		<!-- The workspace's merge queue first, unfolded unless folded: the projects it holds in the order it merges them, then the failed ones, and the switch that stops it. -->
+		<div bind:this={queueStrip} class="flex flex-none scroll-mt-4 flex-col" data-merge-queue-strip={queuePaused ? "paused" : "running"} data-merge-queue-count={inQueue.length}>
+			<div class="flex items-center gap-1">
+				<button type="button" class={[FOLD, "flex-1"]} aria-expanded={queueOpen} aria-controls="merge-queue-list" data-merge-queue-fold onclick={foldQueue}>
+					<Icon name={queueOpen ? "chevron-down" : "chevron-right"} size={16} class="flex-none text-fg-muted" />
+					<span class="flex min-w-0 flex-1">{#if queuePaused}<Status variant="plain" label="Merge queue paused" tone="warn" class="min-w-0 shrink" />{:else}<span class="truncate">Merge queue</span>{/if}</span>
+					<span class="flex-none text-small text-fg-muted">{inQueue.length}</span>
+				</button>
+				{#if canEdit && inQueue.length > 0}
+					<button type="button" class="min-h-8 flex-none rounded-control border-none bg-transparent px-2 text-small text-fg hover:bg-surface-hover disabled:opacity-60 max-sm:min-h-11" disabled={!!store?.busy?.startsWith("queue-")} data-merge-queue-toggle onclick={() => void pauseQueue(!queuePaused)}>{queuePaused ? "Resume" : "Pause"}</button>
+				{/if}
+			</div>
+			{#if queueOpen}
+				<ol id="merge-queue-list" class="m-0 flex list-none flex-col p-0 pl-6" aria-label={`Merge queue, ${inQueue.length} ${inQueue.length === 1 ? "project" : "projects"}${queue.length > inQueue.length ? `, ${queue.length - inQueue.length} failed` : ""}`} data-merge-queue-list>
+					{#each queue as entry (entry.container.id)}
+						{@const container = entry.container}
+						<li class="flex min-h-9 min-w-0 items-center gap-2 px-2 text-small max-sm:min-h-11" data-merge-queue-item={container.slug} data-merge-queue-position={entry.position ?? undefined} data-merge-queue-failed={entry.failed || undefined}>
+							<span class="w-5 flex-none text-right tabular-nums text-fg-muted" aria-hidden={entry.failed || undefined}>{entry.position ?? "–"}</span>
+							<button type="button" class="min-w-0 flex-1 truncate border-none bg-transparent p-0 text-left text-fg hover:underline" title={container.title} onclick={() => { session.openContainer(container.id, container.slug); onopen?.(); }}>{container.title}</button>
+							{#if entry.caption}<Status variant="plain" tone={QUEUE_TONE[entry.caption.tone]} label={entry.caption.label} class="min-w-0 flex-none" />{/if}
+							{#if entry.failed && canEdit}
+								<button type="button" class="min-h-8 flex-none rounded-control border-none bg-transparent px-2 text-small text-fg hover:bg-surface-hover disabled:opacity-60 max-sm:min-h-11" disabled={!!store?.isBusy(container.id)} data-merge-queue-retry onclick={() => void retryMerge(container)}>Retry</button>
+								<button type="button" class="min-h-8 flex-none rounded-control border-none bg-transparent px-2 text-small text-fg-muted hover:bg-surface-hover hover:text-fg disabled:opacity-60 max-sm:min-h-11" disabled={!!store?.isBusy(container.id)} data-merge-queue-remove onclick={() => void dequeue(container)}>Remove</button>
+							{/if}
+						</li>
+					{/each}
+				</ol>
+			{/if}
+		</div>
+	{/if}
+
 	{#if containers.length > 3 && !sidebar}
 		<label data-field="box" class="mb-1 flex h-9 flex-none items-center gap-2 rounded-control border border-gray-9 bg-surface px-2.5 max-sm:h-11">
 			<Icon name="search" size={16} class="flex-none text-fg-muted" />
@@ -250,32 +302,6 @@
 			<span class="min-w-0 flex-1 truncate">All projects</span>
 			<span class="flex-none">{containers.length}</span>
 		</a>
-	{/if}
-
-	{#if inQueue.length > 0 && !sidebar}
-		<!-- The workspace's merge queue, folded: how many it holds and the switch that stops it; unfolded, what waits in it. -->
-		<div class={["flex flex-none flex-col", sidebar && "mt-3"]} data-merge-queue-strip={queuePaused ? "paused" : "running"}>
-			<div class="flex items-center gap-1">
-				<button type="button" class={[FOLD, "flex-1"]} aria-expanded={queueOpen} data-merge-queue-fold onclick={() => (queueOpen = !queueOpen)}>
-					<Icon name={queueOpen ? "chevron-down" : "chevron-right"} size={16} class="flex-none text-fg-muted" />
-					<span class="flex min-w-0 flex-1">{#if queuePaused}<Status variant="plain" label="Merge queue paused" tone="warn" class="min-w-0 shrink" />{:else}<span class="truncate">Merge queue</span>{/if}</span>
-					<span class="flex-none text-small text-fg-muted">{inQueue.length}</span>
-				</button>
-				{#if canEdit}
-					<button type="button" class="min-h-8 flex-none rounded-control border-none bg-transparent px-2 text-small text-fg hover:bg-surface-hover disabled:opacity-60" disabled={!!store?.busy?.startsWith("queue-")} data-merge-queue-toggle onclick={() => void pauseQueue(!queuePaused)}>{queuePaused ? "Resume" : "Pause"}</button>
-				{/if}
-			</div>
-			{#if queueOpen}
-				<ul class="m-0 flex list-none flex-col p-0 pl-6" data-merge-queue-list>
-					{#each inQueue as container (container.id)}
-						<li class="flex min-h-8 items-center gap-2 px-2 text-small">
-							<button type="button" class="min-w-0 flex-1 truncate border-none bg-transparent p-0 text-left text-fg hover:underline" onclick={() => session.openContainer(container.id, container.slug)}>{container.title}</button>
-							<span class="flex-none text-fg-muted">{queueCaption(container)?.label ?? ""}</span>
-						</li>
-					{/each}
-				</ul>
-			{/if}
-		</div>
 	{/if}
 
 	{#if closed.length > 0 && !sidebar}
