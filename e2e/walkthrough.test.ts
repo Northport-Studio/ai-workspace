@@ -146,10 +146,10 @@ describe("every feature has a place in the new frame", () => {
 			await p.locator(`[data-overview-section='pinned'] [data-pinned-card*='${container.id}']`).waitFor(T);
 			expect(await sidebar.locator("[data-nav-kind-section='pinned']").count()).toBe(0);
 
-			// A project: faces in the header, each work tab, the chat switcher, plan changes and Attached.
+			// A project: faces in the header, each work tab, the chat switcher, plan changes and Context.
 			await go(`${base}/c/${container.slug}`);
 			await p.locator("[data-project-header]").waitFor(T);
-			for (const tab of ["changes", "attached", "plan", "files", "apps", "crew"]) {
+			for (const tab of ["changes", "context", "plan", "files", "apps", "crew"]) {
 				await go(`${base}/c/${container.slug}?tab=${tab}`);
 				await p.locator(`[data-project-work='${tab}']`).waitFor(T);
 			}

@@ -28,6 +28,10 @@ import canvasTool from "../../../../docker/box/yard-canvas.ts" with { type: "fil
 import yardTool from "../../../../docker/box/yard.ts" with { type: "file" };
 // @ts-expect-error As above.
 import acpTool from "../../../../docker/box/yard-acp.ts" with { type: "file" };
+// @ts-expect-error As above.
+import editTool from "../../../../docker/box/yard-edit.ts" with { type: "file" };
+// @ts-expect-error As above.
+import editGuard from "../../../../docker/box/yard-edit-guard.ts" with { type: "file" };
 // @ts-expect-error The bundle is generated JavaScript (scripts/build-yard-check.ts); Bun embeds it as a file.
 import checkTool from "../../../../docker/box/yard-check.js" with { type: "file" };
 
@@ -49,6 +53,8 @@ const BOX_FILES: Record<string, string> = {
 	"yard-canvas.ts": canvasTool as string,
 	"yard.ts": yardTool as string,
 	"yard-acp.ts": acpTool as string,
+	"yard-edit.ts": editTool as string,
+	"yard-edit-guard.ts": editGuard as string,
 	"yard-check.js": checkTool as string,
 };
 
@@ -87,6 +93,8 @@ const BOX_TOOLS: Record<string, number> = {
 	"yard-canvas.ts": 0o644,
 	"yard.ts": 0o644,
 	"yard-acp.ts": 0o644,
+	"yard-edit.ts": 0o644,
+	"yard-edit-guard.ts": 0o644,
 	"yard-check.js": 0o644,
 };
 

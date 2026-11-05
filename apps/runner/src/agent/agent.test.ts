@@ -213,6 +213,26 @@ describe("agent turns", () => {
 		await until(() => long.ended !== null && first.ended !== null, 6000, "stopped");
 	});
 
+	test("an adapter's first-run settings are written before every headless turn when it asks for that (Claude Code's hooks)", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "creds-"));
+		writeFileSync(join(dir, "credentials.json"), JSON.stringify({ token: "fake-oauth-token" }));
+		const bundle = Buffer.from(Bun.spawnSync(["tar", "-czf", "-", "-C", dir, "."]).stdout).toString("base64");
+		const fake = ADAPTERS.fake;
+		ADAPTERS.fake = { ...fake, firstRun: ["sh", "-c", 'echo "first run in $2" > "$1/first-run"', "sh"], firstRunEveryTurn: true };
+		try {
+			const s = turn({ prompt: "@@run cat $FAKE_AGENT_CREDS/first-run\n@@say ok", credentials: bundle });
+			await until(() => s.ended !== null, 10_000);
+			expect(s.chunks.at(-1)).toMatchObject({ type: "done", code: 0 });
+			expect(JSON.stringify(s.chunks.filter((e) => e.type === "tool"))).toContain(`first run in ${home}`);
+		} finally {
+			ADAPTERS.fake = fake;
+		}
+		// Without it, a turn starts as before.
+		const plain = turn({ prompt: "@@run test -e $FAKE_AGENT_CREDS/first-run || echo none\n@@say ok", credentials: bundle });
+		await until(() => plain.ended !== null, 10_000);
+		expect(JSON.stringify(plain.chunks.filter((e) => e.type === "tool"))).toContain("none");
+	});
+
 	test("credentials exist in the box only during the turn; refreshed tokens come back", async () => {
 		// A bundle as a login would produce it.
 		const dir = mkdtempSync(join(tmpdir(), "creds-"));

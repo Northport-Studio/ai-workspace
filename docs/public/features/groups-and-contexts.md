@@ -5,7 +5,7 @@ description: Gather things on a sheet, hand a whole sheet to an agent, and decid
 section: How-to
 group: Plan in docs
 order: 10
-updated: 2026-11-02
+updated: 2026-11-05
 covers:
   - packages/shared/src/entity/resolve.ts
   - apps/web/src/lib/canvas/canvas.svelte.ts
@@ -38,7 +38,7 @@ everything in it, each thing once:
 
 ## A project's own context
 
-Each project keeps what it was given in its **Attached** tab. Blocks you link
+Each project keeps what it was given in its **Context** tab. Blocks you link
 into a project appear there, and blocks made there can be taken back into the
 workspace with **Take into workspace**. See
 [projects and specs](projects-and-specs.md).

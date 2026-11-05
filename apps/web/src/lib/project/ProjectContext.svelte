@@ -1,5 +1,5 @@
 <script lang="ts">
-	/* Attached: what the project was given and linked, its repositories, and what it made. */
+	/* Context: what the project was given and linked, its repositories, and what it made. */
 	import { goto } from "$app/navigation";
 	import { AttachmentTable, Button, ConfirmDialog, Icon, IconButton, Card, ResourceRow, Spinner, Status, Tag, type AttachmentTableRow, ViewState } from "@yard/shared/ui";
 		import { worktreeLine, worktreesCount } from "#lib/container/project-page.ts";

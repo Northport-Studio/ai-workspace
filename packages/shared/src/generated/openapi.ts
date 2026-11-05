@@ -64795,6 +64795,7 @@ export interface components {
             error: string | null;
             errorAuth: boolean;
             activity: components["schemas"]["ContainerActivity"];
+            setup?: string | null;
             plan: {
                 text: string;
                 /** @enum {string} */
@@ -66386,6 +66387,8 @@ export interface components {
                 auth: boolean;
                 interrupted?: boolean;
                 accountId?: string;
+                code?: string;
+                runnerId?: string;
             } | null;
             cancelled: boolean;
             agent: {

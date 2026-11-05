@@ -31,6 +31,8 @@
 		thread?: string;
 		/** An edit that asked questions in a doc (```question fences): how many. It reads "Asked in the doc · <section> · N". */
 		asked?: number;
+		/** What an edit replaced, per file: shown as removed and added lines in place of the raw input. */
+		changes?: { file: string; old: string; new: string }[];
 	}
 </script>
 
@@ -141,6 +143,21 @@
 										<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 										<pre class={PRE} tabindex="0" data-step-command>{step.command}</pre>
 									{/if}
+								{:else if step.changes}
+									<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+									<div class={cx(PRE, "flex flex-col gap-1.5 whitespace-normal")} tabindex="0" data-step-changes>
+										{#each step.changes as change, c (c)}
+											<div class="flex min-w-0 flex-col">
+												{#if change.file && (c === 0 || step.changes[c - 1]!.file !== change.file)}<span class="text-fg-muted">{change.file}</span>{/if}
+												{#each change.old ? change.old.split("\n") : [] as line, l (l)}
+													<span class="whitespace-pre-wrap bg-danger-bg text-danger-text" data-diff="removed">- {line}</span>
+												{/each}
+												{#each change.new ? change.new.split("\n") : [] as line, l (l)}
+													<span class="whitespace-pre-wrap bg-ok-bg text-ok-text" data-diff="added">+ {line}</span>
+												{/each}
+											</div>
+										{/each}
+									</div>
 								{:else if step.input}
 									<span class="text-small text-fg-muted">Input</span>
 									<!-- svelte-ignore a11y_no_noninteractive_tabindex -->

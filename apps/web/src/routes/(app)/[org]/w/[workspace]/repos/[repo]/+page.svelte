@@ -48,6 +48,8 @@
 		if (asked === "commits") return "pushes";
 		return TABS.find((entry) => entry.id === asked)?.id ?? "overview";
 	});
+	/** The Files tab is a split of its own, its tree and its file each scrolling, so the page around it does not scroll. */
+	const filesTab = $derived(tab === "files" && state.loaded && !!mount);
 	/** The ref the references made here name: the address's, else the branch the workspace reads. */
 	const ref = $derived(page.url.searchParams.get("ref") || mount?.branch || mount?.repo.defaultBranch || "");
 	const readAt = $derived(mount?.branch || mount?.repo.defaultBranch || "");
@@ -148,17 +150,18 @@
 		{/each}
 	</div>
 
-	<div class="min-h-0 flex-1 overflow-y-auto" data-scroll>
+	<!-- The Files tab fills this area and scrolls its tree and its file each on its own; the other tabs scroll here. -->
+	<div class={["min-h-0 flex-1", filesTab ? "flex flex-col overflow-hidden" : "overflow-y-auto"]} data-scroll={filesTab ? undefined : ""}>
 		{#if !state.loaded}
 			<p class="m-0 px-6 py-4 text-small text-fg-muted">Loading…</p>
 		{:else if !mount}
 			<p class="m-0 px-6 py-4 text-small text-fg-muted" data-repo-gone>This repository is not connected to the workspace (any more). <a href={`${base}/repos`}>Back to the list</a>.</p>
 		{:else if tab === "files"}
 			{#if ref !== readAt}
-				<p class="m-0 border-b border-line bg-surface px-6 py-2 text-small text-fg-muted" data-repo-ref-note>The files are read from the workspace's copy at <span class="font-mono">{readAt}</span>. References made here name <span class="font-mono">{ref}</span> and are read at that ref when they are used.</p>
+				<p class="m-0 flex-none border-b border-line bg-surface px-6 py-2 text-small text-fg-muted" data-repo-ref-note>The files are read from the workspace's copy at <span class="font-mono">{readAt}</span>. References made here name <span class="font-mono">{ref}</span> and are read at that ref when they are used.</p>
 			{/if}
-			<div class="flex min-h-0 gap-0 max-md:flex-col">
-				<div class="min-w-0 flex-none border-r border-line p-2 md:w-[320px] max-md:border-b max-md:border-r-0" data-repo-files>
+			<div class="flex min-h-0 flex-1 gap-0 max-md:flex-col">
+				<div class="min-h-0 min-w-0 flex-none overflow-y-auto border-r border-line p-2 md:w-[320px] max-md:max-h-[40%] max-md:border-b max-md:border-r-0" data-scroll data-repo-files>
 					<FileTree
 						icons
 						label={`${name} files`}
@@ -170,11 +173,11 @@
 						ondragrow={(node, event) => dragFile(splitRepoKey(node.path).path, event)}
 					/>
 				</div>
-				<div class="min-w-0 flex-1">
+				<div class="flex min-h-0 min-w-0 flex-1 flex-col">
 					{#if state.current && state.preview}
 						{@const open = state.current}
 						{@const preview = state.preview}
-						<section class="flex min-h-0 min-w-0 flex-col" aria-label={open.path} data-repo-file={repoKey(slug, open.path)}>
+						<section class="flex min-h-0 min-w-0 flex-1 flex-col" aria-label={open.path} data-repo-file={repoKey(slug, open.path)}>
 							<RepoFileHead crumbs={open.crumbs} branch={open.branch} href={open.githubUrl} adding={false} onexport={preview.kind === "markdown" && preview.text?.status === "ready" ? (as) => state.exportMarkdown(as) : undefined} />
 							{#if preview.kind === "other"}
 								<p class="m-0 px-4 py-3 text-small text-fg-muted">There is no preview for this kind of file. It can be opened on GitHub.</p>

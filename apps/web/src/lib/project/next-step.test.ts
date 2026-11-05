@@ -1,13 +1,13 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import { doneBar } from "#lib/container/done-bar.ts";
-import { nextStep, type NextStepFacts } from "./next-step.ts";
+import { nextStep, signInTarget, type NextStepFacts } from "./next-step.ts";
 
 const done = { kind: "review", head: "Ready", text: "Merge it", actions: [{ id: "merge", label: "Merge", primary: true }, { id: "close", label: "Close" }] } as unknown as NextStepFacts["done"];
 const repo = { mode: "worktree", branch: "project/a", base: "origin/main", worktreeRemoved: false, slug: "atlas" };
 const facts = (over: Partial<NextStepFacts> & { status?: string; agentState?: string; error?: string | null } = {}): NextStepFacts => {
 	const { status = "ready", agentState = "idle", error = null, ...rest } = over;
-	return { container: { status, agentState, error, repos: [repo] } as never, canEdit: true, working: false, barText: "Step 1", failing: false, finished: false, signedOut: false, signedInAgain: false, canSignInHere: true, starting: false, done, ...rest };
+	return { container: { status, agentState, error, repos: [repo] } as never, canEdit: true, working: false, barText: "Step 1", failing: false, finished: false, signedOut: false, signedInAgain: false, starting: false, done, ...rest };
 };
 const primaries = (view: ReturnType<typeof nextStep>) => view.actions.filter((action) => action.primary).map((action) => action.label);
 const ids = (view: ReturnType<typeof nextStep>) => view.actions.map((action) => action.id);
@@ -37,7 +37,8 @@ describe("the next step", () => {
 		expect(ids(nextStep(facts({ working: true })))).toEqual(["stop"]);
 		expect(ids(nextStep(facts({})))).toEqual(["back", "mark-done", "start"]);
 		expect(ids(nextStep(facts({ signedOut: true })))).toEqual(["back", "mark-done", "start", "sign-in"]);
-		expect(nextStep(facts({ signedOut: true, canSignInHere: false })).actions.at(-1)!.href).toBe("/account#agents");
+		// "Sign in again" never leaves the page: no link, the bar's controller opens a dialog over it.
+		expect(nextStep(facts({ signedOut: true })).actions.at(-1)!.href).toBeUndefined();
 	});
 
 	test("a viewer only watches; the branch line says where it merges", () => {
@@ -74,5 +75,29 @@ describe("a project whose setup failed or waits", () => {
 	test("setup waits on a clone: it says which repository", () => {
 		expect(nextStep(facts({ status: "creating", agentState: "idle", waitingOn: "northport/game" })).text).toBe("Waiting for northport/game to finish cloning.");
 		expect(nextStep(facts({ status: "creating", agentState: "idle" })).text).toBe("The agent is writing the spec.");
+	});
+});
+
+describe("where Sign in again goes", () => {
+	const expired = (id: string, provider: string) => ({ id, provider, status: "expired", auth: "login" });
+	const base = { canSignInHere: true, refused: null, accounts: [], provider: "claude" };
+
+	test("the account the bar saw refused first", () => {
+		expect(signInTarget({ ...base, refused: [{ id: "a1", provider: "codex" }], accounts: [expired("a2", "claude")] })).toEqual({ kind: "dialog", provider: "codex", accountId: "a1" });
+	});
+
+	test("else an account signed out now, the project's agent first", () => {
+		expect(signInTarget({ ...base, refused: [], accounts: [expired("a1", "codex"), expired("a2", "claude")] })).toEqual({ kind: "dialog", provider: "claude", accountId: "a2" });
+		expect(signInTarget({ ...base, accounts: [expired("a1", "codex")] })).toEqual({ kind: "dialog", provider: "codex", accountId: "a1" });
+		expect(signInTarget({ ...base, accounts: [{ id: "k", provider: "claude", status: "expired", auth: "api_key" }] })).toEqual({ kind: "dialog", provider: "claude", accountId: null });
+	});
+
+	test("else the project's agent's own sign-in", () => {
+		expect(signInTarget(base)).toEqual({ kind: "dialog", provider: "claude", accountId: null });
+	});
+
+	test("else Account → Agents over this page", () => {
+		expect(signInTarget({ ...base, provider: null })).toEqual({ kind: "account" });
+		expect(signInTarget({ ...base, canSignInHere: false, refused: [{ id: "a1", provider: "codex" }] })).toEqual({ kind: "account" });
 	});
 });

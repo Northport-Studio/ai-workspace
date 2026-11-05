@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
 import type { AgentEvent } from "@yard/shared/contract";
-import { newParseState } from "../adapter.ts";
+import { describeTool, newParseState } from "../adapter.ts";
 import { ADAPTERS } from "./index.ts";
 
 const parseFixture = (provider: "claude" | "codex" | "cursor", file: string = provider, state = newParseState()): AgentEvent[] =>
@@ -309,6 +309,24 @@ describe("agent adapters", () => {
 			expect(ADAPTERS.cursor.interactiveArgv).toBeUndefined();
 		});
 
+		test("a yard edit call is an edit step named after its files, from Claude's Bash and Codex's bash -lc alike", () => {
+			const one = "yard edit <<'EOF'\n<<<<edit apps/web/src/a.ts\nold\n====edit\nnew\n>>>>edit\n<<<<edit apps/web/src/a.ts\nx\n====edit\ny\n>>>>edit\nEOF";
+			expect(describeTool("Bash", { command: one })).toEqual({ kind: "edit", label: "Edited a.ts", detail: "apps/web/src/a.ts" });
+			const many = "cd app && yard edit <<'EOF'\n<<<<edit a.ts\no\n====edit\nn\n>>>>edit\n<<<<edit --all src/**/*.ts\no\n====edit\nn\n>>>>edit\nEOF";
+			expect(describeTool("command_execution", { command: `bash -lc '${many}'` })).toEqual({ kind: "edit", label: "Edited 2 files", detail: "a.ts" });
+			expect(describeTool("Bash", { command: "echo yard edit" })).toMatchObject({ kind: "run" });
+		});
+
+		test("the edit guard denies a Bash call in a headless bypassPermissions turn (captured from the real CLI)", () => {
+			// `claude --print … --permission-mode bypassPermissions --settings <the guard as a PreToolUse hook on Bash>`,
+			// asked to run `python3 -c "open('a.py','w').write(…)"`: the command never ran and the reason reached the agent.
+			const events = parseFixture("claude", "claude-hook-deny");
+			const end = events.find((e) => e.type === "tool" && e.phase === "end") as { ok: boolean; output?: string };
+			expect(end.ok).toBe(false);
+			expect(end.output).toContain("PreToolUse:Bash hook error: This command runs Python that rewrites files.");
+			expect(end.output).toContain("`yard edit`");
+		});
+
 		test("the first-run settings are merged into what the account's config dir has, and written once", () => {
 			const dir = mkdtempSync(join(tmpdir(), "first-run-"));
 			const run = (argv: string[]) => {
@@ -316,9 +334,15 @@ describe("agent adapters", () => {
 				expect(res.exitCode).toBe(0);
 			};
 			writeFileSync(join(dir, ".claude.json"), JSON.stringify({ userID: "u1", projects: { "/other": { hasTrustDialogAccepted: false } } }));
+			// The account's own hooks stay; the edit guard is added once, however often this runs (before every turn).
+			const own = { matcher: "Edit", hooks: [{ type: "command", command: "lint" }] };
+			writeFileSync(join(dir, "settings.json"), JSON.stringify({ hooks: { PreToolUse: [own], Stop: [{ hooks: [] }] } }));
 			run(ADAPTERS.claude.firstRun!);
 			run(ADAPTERS.claude.firstRun!);
-			expect(JSON.parse(readFileSync(join(dir, "settings.json"), "utf8"))).toEqual({ theme: "dark", skipDangerousModePermissionPrompt: true });
+			const guard = { matcher: "Bash", hooks: [{ type: "command", command: "bun /opt/yard/yard-edit-guard.ts" }] };
+			expect(JSON.parse(readFileSync(join(dir, "settings.json"), "utf8"))).toEqual({ theme: "dark", skipDangerousModePermissionPrompt: true, hooks: { PreToolUse: [own, guard], Stop: [{ hooks: [] }] } });
+			expect(ADAPTERS.claude.firstRunEveryTurn).toBe(true);
+			expect(ADAPTERS.codex.firstRunEveryTurn).toBeUndefined();
 			expect(JSON.parse(readFileSync(join(dir, ".claude.json"), "utf8"))).toEqual({ userID: "u1", hasCompletedOnboarding: true, projects: { "/other": { hasTrustDialogAccepted: false }, "/home/u/workspace": { hasTrustDialogAccepted: true } } });
 
 			writeFileSync(join(dir, "config.toml"), '[tui]\nscreen_reader_detection_done = true\n');

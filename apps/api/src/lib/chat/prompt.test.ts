@@ -4,7 +4,7 @@ import { applyMarkdownToFragment, markdownToNode, schemaOf } from "@yard/shared/
 import * as Y from "yjs";
 import { givenOfSheet } from "./context.ts";
 import { contextOf, one, told } from "./context-testing.ts";
-import { buildPrompt, draftMonitorsInstructions, draftMonitorsMessage, projectMessage, repoScope } from "./prompt.ts";
+import { BUILD_TO_VISUALS, buildPrompt, SPEC_VISUALS, draftMonitorsInstructions, draftMonitorsMessage, projectMessage, repoScope } from "./prompt.ts";
 
 function canvas() {
 	const doc = new Y.Doc();
@@ -210,6 +210,10 @@ describe("prompts", () => {
 		// Options can carry a picture of themselves.
 		expect(prompt).toContain('"image": "uploads/bold.png"');
 		expect(prompt).toContain("Co-Authored-By");
+		// Checked edits instead of throwaway scripts, and no dependencies kept with a picture's source.
+		expect(prompt).toContain("with `yard edit` for more, in one call");
+		expect(prompt).toContain("Do not write throwaway scripts in any language to edit source files.");
+		expect(prompt).toContain("Dependencies are not kept there: `node_modules` is left out of the workspace's history");
 		// Work for a project is offered as a button, not as click-by-click instructions.
 		expect(prompt).toContain('"kind": "spec"');
 	});
@@ -421,6 +425,33 @@ describe("prompts", () => {
 		expect(project).not.toContain("run `yard app config set <repo> <file.json>`: it is saved for this project only");
 	});
 
+	test("a spec of a change people see shows it: before-shots and a prototype, only while drafting", () => {
+		const container = { slug: "bulk-select", title: "Bulk select", status: "creating" as const, instructions: "Add bulk select.", spec: "" };
+		const draft = buildPrompt({ ...base, container, mode: "spec-draft", context: none, history: [], message: "Add bulk select." });
+		expect(draft).toContain(SPEC_VISUALS);
+		expect(draft).toContain("## Visuals          (only for a change people see");
+		// Before: a real capture, referenced from where it was saved; never a fake when nothing can be reached.
+		expect(draft).toContain("-o .yard/screenshots/before-<screen>.png --viewport 1440x900");
+		expect(draft).toContain("`[[image:.yard/screenshots/before-<screen>.png]](Today: <what it shows>)`");
+		expect(draft).toContain("When no address can be reached, write one line saying so");
+		// After: a linked prototype is reused; else one small one, unless it does not make sense, said in one line.
+		expect(draft).toContain("reference its block as `[[block:<id>]](Proposed: <title>)` and do not make another one");
+		expect(draft).toContain("one round, only the screens the change needs (at most 3)");
+		expect(draft).toContain('"No prototype: the change is one renamed button"');
+		expect(draft).toContain("Leave it out for work nobody sees");
+		// Every container turn knows a prototype reference shows as its screens.
+		expect(draft).toContain("A prototype is referenced as `[[block:<id>]](…)` of its prototype block");
+
+		const spec = "# Bulk select\n\n## Visuals\n\n[[image:.yard/screenshots/before-library.png]](Today: the library)\n[[block:blk_proto1]](Proposed: Bulk bar)\n\n- [ ] Works";
+		const work = buildPrompt({ ...base, container: { ...container, status: "ready", spec }, mode: "implement", context: none, history: [], message: "" });
+		expect(work).not.toContain(SPEC_VISUALS);
+		expect(work).toContain(BUILD_TO_VISUALS);
+		// A spec without pictures is not told about them.
+		const plain = buildPrompt({ ...base, container: { ...container, status: "ready", spec: "# Bulk select\n\n- [ ] Works" }, mode: "implement", context: none, history: [], message: "" });
+		expect(plain).not.toContain(BUILD_TO_VISUALS);
+		expect(buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "Hi" })).not.toContain("# Pictures in the spec");
+	});
+
 	test("spec drafting and implementing address the container's worktrees", () => {
 		const container = { slug: "bulk-select", title: "Bulk select", status: "creating" as const, instructions: "Add bulk select.", spec: "" };
 		const repos = [
@@ -471,6 +502,7 @@ describe("prompts", () => {
 		const pushes = buildPrompt({ ...base, repos, container: { ...container, status: "ready", autoPush: true, autoOpenPr: true }, mode: "implement", context: none, history: [], message: "" });
 		expect(pushes).toContain("Yard pushes your commits itself when you finish and opens the pull requests. Always commit what you change");
 		expect(pushes).not.toContain("once they have reviewed the work");
+		for (const prompt of [draft, work]) expect(prompt).toContain("Do not write throwaway scripts in any language to edit source files.");
 	});
 
 	test("the implementing agent is told that ending its turn ends the work", () => {

@@ -26,11 +26,12 @@ export const SIDEBAR_SECTIONS: readonly { id: NavKindSection["id"]; group: Proje
 ];
 
 /** `repos`, when given, lets a done project read where its branches stand, and "Merged" once its pull requests are all merged. */
-type ProjectLike = Pick<ContainerDto, "status" | "agentState" | "flow" | "criteria"> & { repos?: ContainerDto["repos"] };
+type ProjectLike = Pick<ContainerDto, "status" | "agentState" | "flow" | "criteria" | "setup"> & { repos?: ContainerDto["repos"] };
 
 export function projectStatus(container: ProjectLike): { label: string; tone: StatusTone; kind: ReturnType<typeof containerStatusInfo>["kind"] } {
 	const info = containerStatusInfo(container.status, {
 		direct: container.flow === "direct",
+		settingUp: !!container.setup,
 		agentState: container.agentState,
 		criteria: container.criteria ? { done: container.criteria.done, total: container.criteria.total, skipped: container.criteria.skipped?.length ?? 0, accepted: !!container.criteria.acceptedAt, priorities: container.criteria.breakdown?.priorities ?? null } : null,
 		ship: container.repos ? statusShip({ status: container.status, repos: container.repos }) : null,
