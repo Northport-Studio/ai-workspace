@@ -27719,6 +27719,106 @@
 					}
 				}
 			},
+			"ActionToolList": {
+				"type": "object",
+				"properties": {
+					"tools": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ActionToolSpec"
+						}
+					}
+				},
+				"required": [
+					"tools"
+				]
+			},
+			"ActionToolSpec": {
+				"type": "object",
+				"properties": {
+					"actionId": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"title": {
+						"type": "string"
+					},
+					"description": {
+						"type": "string"
+					},
+					"params": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ActionToolParam"
+						}
+					},
+					"returns": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"scriptOnly": {
+						"type": "boolean"
+					},
+					"approvals": {
+						"type": "integer"
+					}
+				},
+				"required": [
+					"actionId",
+					"name",
+					"title",
+					"description",
+					"params",
+					"returns",
+					"scriptOnly",
+					"approvals"
+				]
+			},
+			"ActionToolParam": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string"
+					},
+					"type": {
+						"$ref": "#/components/schemas/ActionInputType"
+					},
+					"required": {
+						"type": "boolean"
+					},
+					"description": {
+						"type": "string"
+					},
+					"options": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					}
+				},
+				"required": [
+					"name",
+					"type",
+					"required",
+					"description"
+				]
+			},
+			"GiveActionToChatBody": {
+				"type": "object",
+				"properties": {
+					"chatId": {
+						"type": "string",
+						"maxLength": 64
+					}
+				},
+				"required": [
+					"chatId"
+				]
+			},
 			"ActionsPulled": {
 				"type": "object",
 				"properties": {
@@ -92617,6 +92717,212 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/ActionSettings"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/action-tools": {
+			"get": {
+				"tags": [
+					"actions"
+				],
+				"summary": "The actions an agent of a project (or a chat) may call as tools, with their parameters",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": false,
+						"name": "container",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": false,
+						"name": "chat",
+						"in": "query"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ActionToolList"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/actions/{id}/chats": {
+			"post": {
+				"tags": [
+					"actions"
+				],
+				"summary": "Give a chat's agent this action as a tool (an action dropped into its composer)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/GiveActionToChatBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Ok"
 								}
 							}
 						}

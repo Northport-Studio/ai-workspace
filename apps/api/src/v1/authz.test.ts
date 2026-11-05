@@ -482,6 +482,8 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/workspaces/{ws}/action-settings": { policy: "ws.view" },
 	"PUT /v1/workspaces/{ws}/action-settings": { policy: "ws.own", body: { maxParallel: 3 } },
 	"POST /v1/workspaces/{ws}/action-settings/pull": { policy: "ws.edit" },
+	"GET /v1/workspaces/{ws}/action-tools": { policy: "ws.view" },
+	"POST /v1/actions/{id}/chats": { policy: "ws.edit", body: { chatId: "cht_none" }, skipAllowed: true },
 	"GET /v1/workspaces/{ws}/monitors/flows": { policy: "ws.view" },
 	"POST /v1/workspaces/{ws}/monitors/flows": { policy: "ws.edit", body: { name: "Checkout" } },
 	"POST /v1/workspaces/{ws}/monitors/flows/import": { policy: "ws.edit", body: { format: "curl", source: "curl https://api.northport.dev/health" } },

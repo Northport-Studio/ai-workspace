@@ -13,6 +13,8 @@ import {
 	type ActionList,
 	type ActionSettings,
 	type ActionSummary,
+	type ActionToolSpec,
+	toolParams,
 	type ActionTrigger,
 	type ActionVersion,
 	type CreateActionBody,
@@ -424,6 +426,40 @@ export class Actions {
 		}
 		const title = `${row.title} (copy)`;
 		return this.create(ws!, { title, kind: row.kind, files: files.map((f) => (f.path === "action.yaml" && f.content ? { ...f, content: f.content.replace(/^title:.*$/m, `title: ${JSON.stringify(title)}`) } : f)) }, by);
+	}
+
+	// Tools -------------------------------------------------------------------
+
+	/**
+	 * Whether an agent working for a project or a chat may call this action as a tool: it is live and switched on as a
+	 * tool, and "Who may call it" lets that project in. A chat it was dropped into may call it whatever those say.
+	 */
+	callableBy(row: ActionRow, from: { containerId?: string | null; chatId?: string | null }): boolean {
+		if (!row.liveAt || row.archivedAt || !row.currentVersionId) return false;
+		if (from.chatId && row.toolChats.includes(from.chatId)) return true;
+		if (!row.toolEnabled) return false;
+		if (row.toolAccess === "people") return false;
+		if (row.toolAccess === "projects") return !!from.containerId && row.toolProjects.includes(from.containerId);
+		return true;
+	}
+
+	/** The actions an agent of that project or chat may call, as tools with their parameters. */
+	async toolsFor(workspaceId: string, from: { containerId?: string | null; chatId?: string | null }): Promise<ActionToolSpec[]> {
+		const rows = (await this.deps.db.select().from(action).where(and(eq(action.workspaceId, workspaceId), isNull(action.archivedAt)))).filter((r) => this.callableBy(r, from));
+		const out: ActionToolSpec[] = [];
+		for (const row of rows) {
+			const m = (await this.current(row))?.manifest;
+			if (!m) continue;
+			out.push({ actionId: row.id, name: row.toolName, title: row.title, description: row.toolDescription || m.tool?.description || m.description || row.title, params: toolParams(m), returns: m.outputs, scriptOnly: !m.steps.some((s) => s.kind === "agent"), approvals: m.steps.filter((s) => s.kind === "approval").length });
+		}
+		return out;
+	}
+
+	/** A chat was given the action (dropped into its composer): its agent may call it as a tool. */
+	async giveToChat(row: ActionRow, chatId: string): Promise<void> {
+		if (row.toolChats.includes(chatId)) return;
+		await this.deps.db.update(action).set({ toolChats: [...row.toolChats, chatId].slice(-200) }).where(eq(action.id, row.id));
+		this.changed(row.workspaceId, row.id);
 	}
 
 	// Versions ----------------------------------------------------------------

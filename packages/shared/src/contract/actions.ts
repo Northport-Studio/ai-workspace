@@ -528,6 +528,8 @@ export const ActionToolSpec = z
 	.object({ actionId: z.string(), name: z.string(), title: z.string(), description: z.string(), params: z.array(ActionToolParam), returns: z.array(z.string()), scriptOnly: z.boolean(), approvals: z.number().int() })
 	.meta({ id: "ActionToolSpec" });
 export type ActionToolSpec = z.infer<typeof ActionToolSpec>;
+export const ActionToolList = z.object({ tools: z.array(ActionToolSpec) }).meta({ id: "ActionToolList" });
+export const GiveActionToChatBody = z.object({ chatId: z.string().max(64) }).meta({ id: "GiveActionToChatBody" });
 
 // ---------------------------------------------------------------------------
 // Live events, on the workspace channel
