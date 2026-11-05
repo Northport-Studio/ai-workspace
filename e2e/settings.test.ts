@@ -102,7 +102,7 @@ describe("workspace settings", () => {
 			await settingsButton(alex).click();
 			await panel(alex, "general").waitFor(T);
 			expect(search(alex)).toBe("?settings=general");
-			expect(await dialog(alex).getByRole("tab").allInnerTexts()).toEqual(["General", "Agents", "Repositories", "Runner", "Resources", "Processes", "Projects", "Access", "Field access"]);
+			expect(await dialog(alex).getByRole("tab").allInnerTexts()).toEqual(["General", "Agents", "Repositories", "Runner", "Resources", "Processes", "Projects", "Actions", "Access", "Field access"]);
 			expect(await tab(alex, "General").getAttribute("aria-selected")).toBe("true");
 			// The canvas under it was not torn down by the address changing.
 			expect(await alex.locator(CANVAS_READY).count()).toBeGreaterThan(0);
@@ -114,12 +114,12 @@ describe("workspace settings", () => {
 			}
 			// The arrow keys move along the tabs.
 			await tab(alex, "Access").press("ArrowUp");
-			await panel(alex, "projects").waitFor(T);
-			expect(search(alex)).toBe("?settings=projects");
+			await panel(alex, "actions").waitFor(T);
+			expect(search(alex)).toBe("?settings=actions");
 
 			// A reload stays on the tab; Escape closes and the address is plain again.
 			await alex.reload({ waitUntil: "domcontentloaded" });
-			await panel(alex, "projects").waitFor({ timeout: 20_000 });
+			await panel(alex, "actions").waitFor({ timeout: 20_000 });
 			await alex.waitForSelector(CANVAS_READY, { timeout: 20_000 });
 			await alex.keyboard.press("Escape");
 			await dialog(alex).waitFor({ state: "detached", ...T });
