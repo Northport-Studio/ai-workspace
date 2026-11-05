@@ -20,9 +20,14 @@
 		compact?: boolean;
 		/** Pressed: open what it points at. Without it the reference is not a control. */
 		onopen?: () => void;
+		/** A prototype's kept screens: on a line of its own it shows them as a strip of pictures. */
+		screens?: { id: string; name: string; src: string }[];
+		/** One of the screens was pressed. */
+		onscreen?: (screenId: string) => void;
 	}
 
-	let { kind, title, label, meta, src, missing = false, inline = false, compact = false, onopen }: Props = $props();
+	let { kind, title, label, meta, src, missing = false, inline = false, compact = false, onopen, screens, onscreen }: Props = $props();
+	const strip = $derived(!inline && !missing && !!screens?.length);
 
 	/** The address that failed to load, so a new address gets its own try. */
 	let failed = $state<string | null>(null);
@@ -59,7 +64,27 @@
 {:else}
 	<Card layout="item" {title} description={facts || undefined} {compact} {missing} {onopen} hover={hint} data={{ "data-reference-card": "" }}>
 		{#snippet media()}
-			{#if picture}
+			{#if strip}
+				<!-- A prototype: its kept screens, each opening the review on it. -->
+				<div class={cx("grid gap-2 border-b border-line bg-surface-hover p-2", compact ? "grid-cols-3" : "grid-cols-[repeat(auto-fill,minmax(160px,1fr))]")} data-reference-screens>
+					{#each screens! as screen (screen.id)}
+						<button
+							type="button"
+							class="m-0 flex min-w-0 flex-col gap-1 rounded-control border-none bg-transparent p-0 text-left text-small text-fg hover:text-accent-text"
+							title={`Open ${screen.name}`}
+							data-reference-screen={screen.id}
+							onclick={(event) => {
+								event.stopPropagation();
+								if (onscreen) onscreen(screen.id);
+								else onopen?.();
+							}}
+						>
+							<img src={screen.src} alt={screen.name} draggable="false" loading="lazy" class="aspect-[16/10] w-full select-none rounded-control border border-line bg-bg object-cover object-top" />
+							<span class="min-w-0 truncate">{screen.name}</span>
+						</button>
+					{/each}
+				</div>
+			{:else if picture}
 				<!-- At its own size, never blown up: a small picture stays small. -->
 				<div class="flex justify-center border-b border-line bg-surface-hover">
 					<img {src} alt={title} draggable="false" class={cx("block max-w-full select-none object-contain", compact ? "max-h-[160px]" : "max-h-[260px]")} onerror={() => (failed = src ?? null)} />

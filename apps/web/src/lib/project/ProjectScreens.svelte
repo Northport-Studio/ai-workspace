@@ -40,6 +40,17 @@
 		const want = all ? null : list.some((thumb) => thumb.id === shown) ? shown : first;
 		if (want !== shown) untrack(() => (shown = want));
 	});
+	// A screen pressed in the spec: that prototype, that screen large. Taken once, then cleared.
+	$effect(() => {
+		const asked = project.screensAsked;
+		if (!asked || !blocks.some((block) => block.id === asked.blockId)) return;
+		untrack(() => {
+			chosen = asked.blockId;
+			all = false;
+			if (asked.screenId) shown = asked.screenId;
+			project.screensAsked = null;
+		});
+	});
 	const count = $derived(proto?.thumbs.length ?? 0);
 	const opened = $derived(canvas.prototypes.opened);
 

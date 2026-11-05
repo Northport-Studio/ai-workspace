@@ -426,6 +426,15 @@ export const PrototypeBlock = z.object({
 /** A screen counts as kept unless it was marked "Not kept". */
 export const isKept = (screen: { kept?: boolean }): boolean => screen.kept !== false;
 
+/** The screens a prototype shows where it is placed (a doc, a spec): the kept ones, without the capture of the page today. */
+export const shownScreens = <S extends { kept?: boolean; capture?: boolean }>(block: { screens: readonly S[] }): S[] => block.screens.filter((screen) => isKept(screen) && !screen.capture);
+
+/** A prototype in a few words: "round 2 · 3 screens", or "being made" before its first round. */
+export function prototypeFacts(block: { round: number; screens: readonly { kept?: boolean; capture?: boolean }[] }): string {
+	const count = shownScreens(block).length;
+	return [block.round ? `round ${block.round}` : "being made", `${count} screen${count === 1 ? "" : "s"}`].join(" · ");
+}
+
 /** How a stat is drawn. */
 export const StatViz = z.enum(["stat", "line", "bar", "table"]);
 export type StatViz = z.infer<typeof StatViz>;

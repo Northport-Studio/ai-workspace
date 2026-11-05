@@ -27,9 +27,13 @@
 		oncanvas?: () => void;
 		/** A referenced file opens in the Files view: of the project, or of the worktree `repo`. Without a path, the view itself. */
 		onfile?: (path: string | null, repo?: string) => void;
+		/** A prototype of the project's canvas was pressed in the spec: its Screens tab, at a screen when one was pressed. */
+		onscreens?: (blockId: string, screenId?: string) => void;
+		/** A prototype of the workspace, not on the project's canvas, was pressed: its own page. */
+		onprototype?: (id: string) => void;
 	}
 
-	let { session, view, container, oncanvas, onfile }: Props = $props();
+	let { session, view, container, oncanvas, onfile, onscreens, onprototype }: Props = $props();
 
 	const containers = $derived(session.containerState!);
 	const canvas = $derived(view?.canvas ?? null);
@@ -50,6 +54,8 @@
 							},
 							showCanvas: () => oncanvas?.(),
 							openFile: (path, repo) => onfile?.(path, repo),
+							openScreens: onscreens ? (blockId, screenId) => onscreens(blockId, screenId) : undefined,
+							openPrototype: onprototype ? (id) => onprototype(id) : undefined,
 						}),
 				)
 			: null;

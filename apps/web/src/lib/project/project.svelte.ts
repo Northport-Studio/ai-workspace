@@ -227,6 +227,19 @@ export class ProjectPage {
 		this.#criteriaAsked++;
 		void goto(projectCriteriaHref(this.base, this.slug), { reset: false, noScroll: true } as never);
 	};
+	/** A prototype (and maybe one of its screens) the Screens tab is asked to show; it takes it and clears it. */
+	screensAsked = $state<{ blockId: string; screenId: string | null } | null>(null);
+	/** The Screens tab on a prototype block of this project, at a screen when one is named (a screen pressed in the spec). */
+	showScreens = (blockId: string, screenId?: string) => {
+		this.screensAsked = { blockId, screenId: screenId ?? null };
+		this.go("screens");
+	};
+	/** A prototype of the workspace that is not on this project's canvas, at its own page. */
+	openPrototype = (id: string) => {
+		const href = this.linkedHref({ kind: "prototype", id });
+		if (href) void goto(href);
+		else this.session.toast("That prototype cannot be found in this workspace.");
+	};
 	/** The Changes tab on a worktree, when one is meant. */
 	async showGit(repo?: string) {
 		if (this.narrow) this.pane = "work";
