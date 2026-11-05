@@ -400,6 +400,24 @@ touch code.
 The foot of the page offers **Discard** (deletes the project) and **Start
 work**.
 
+### Pictures in the spec {#spec-pictures}
+
+When the change is something people see, the draft gets a **Visuals**
+section: a screenshot of each page as it is today (the agent takes it on the
+project's app and saves it under `.yard/screenshots/`), and how it could look.
+For that the agent uses a prototype linked to the project, or makes a small
+one in the project (one round, at most three screens). It does not make one
+when a prototype adds nothing, for example for a renamed button or an email's
+text; Visuals then says why in one line. Work nobody sees (an API, a
+migration) gets no Visuals section.
+
+A prototype in the spec shows as its kept screens. Press a screen to open it
+on the project's **Screens** tab, where you comment and refine as on any
+prototype. A picture and a prototype on lines of their own, one after the
+other, sit side by side; on a phone they stack. When the work starts, the
+agent builds to the screens and puts an after-shot beside each before-shot in
+its report.
+
 ## The project's context
 
 The **Context** card of the project page (the **Context N** tab of the chat

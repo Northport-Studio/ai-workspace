@@ -27,9 +27,13 @@
 		oncanvas?: () => void;
 		/** A referenced file opens in the Files view: of the project, or of the worktree `repo`. Without a path, the view itself. */
 		onfile?: (path: string | null, repo?: string) => void;
+		/** A prototype of the project's canvas was pressed in the spec: its Screens tab, at a screen when one was pressed. */
+		onscreens?: (blockId: string, screenId?: string) => void;
+		/** A prototype of the workspace, not on the project's canvas, was pressed: its own page. */
+		onprototype?: (id: string) => void;
 	}
 
-	let { session, view, container, oncanvas, onfile }: Props = $props();
+	let { session, view, container, oncanvas, onfile, onscreens, onprototype }: Props = $props();
 
 	const containers = $derived(session.containerState!);
 	const canvas = $derived(view?.canvas ?? null);
@@ -50,6 +54,8 @@
 							},
 							showCanvas: () => oncanvas?.(),
 							openFile: (path, repo) => onfile?.(path, repo),
+							openScreens: onscreens ? (blockId, screenId) => onscreens(blockId, screenId) : undefined,
+							openPrototype: onprototype ? (id) => onprototype(id) : undefined,
 						}),
 				)
 			: null;
@@ -159,6 +165,25 @@
 	:global([data-spec-editor] .paper-doc) {
 		font-size: var(--text-reading);
 		line-height: var(--text-reading--line-height);
+	}
+	/*
+	 * Pictures placed one after the other, each on a line of its own (a before-shot, then a prototype's screens), read
+	 * as a pair: side by side, two to a row. The page is a flex column; when it holds such a pair it wraps as rows
+	 * instead, every other block still a whole row. One picture on its own keeps the whole width; on a phone they stack.
+	 */
+	@media (min-width: 641px) {
+		:global([data-spec-editor] .paper-doc:has(> .note-reference:is([data-shown="image"], [data-shown="prototype"]) + .note-reference:is([data-shown="image"], [data-shown="prototype"]))) {
+			flex-flow: row wrap;
+			align-items: flex-start;
+		}
+		:global([data-spec-editor] .paper-doc:has(> .note-reference:is([data-shown="image"], [data-shown="prototype"]) + .note-reference:is([data-shown="image"], [data-shown="prototype"])) > *) {
+			flex: 0 0 100%;
+		}
+		:global([data-spec-editor] .paper-doc > .note-reference:is([data-shown="image"], [data-shown="prototype"]):has(+ .note-reference:is([data-shown="image"], [data-shown="prototype"]))),
+		:global([data-spec-editor] .paper-doc > .note-reference:is([data-shown="image"], [data-shown="prototype"]) + .note-reference:is([data-shown="image"], [data-shown="prototype"])) {
+			/* Half a row each, less half of the page's 8px gap. */
+			flex-basis: calc(50% - 4px);
+		}
 	}
 	/* The design's spec leaves 5px more under a paragraph than under a heading or a criterion. */
 	:global([data-spec-editor] .paper-doc > p) {
