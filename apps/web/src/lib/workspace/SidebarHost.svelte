@@ -136,6 +136,7 @@
 	onitemselect={(item, how, section) => sidebar.select(item, how, section)}
 	selecting={sidebar.selecting}
 	onitemrename={(item, title) => sidebar.items.rename(item, title)}
+	renaming={sidebar.renaming}
 	rowdraggable={(item) => sidebar.draggable(item)}
 	onitemdrag={(item, event) => (sidebar.draggable(item) ? sidebar.items.drag(item, event) : event.preventDefault())}
 	onpindrop={canEdit ? (ref, at) => session.pins.pin(ref, at) : undefined}
