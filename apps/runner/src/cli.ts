@@ -3,13 +3,14 @@ import { accessSync, chmodSync, closeSync, constants, existsSync, openSync, read
 import { homedir, hostname, userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { materializeBoxContext } from "./box/context.ts";
-import { compiled } from "./compiled.ts";
+import { checkoutRoot, compiled } from "./compiled.ts";
 import { actionBlock, defaultWindowsHomeRoot, homeRootProblem, missingToolsBlock, windowsDirectWarning } from "./windows/setup.ts";
-import { findWindowsTools } from "./windows/tools.ts";
+import { ensureWindowsTools } from "./windows/resolve.ts";
 import { writeToolLaunchers } from "./windows/launchers.ts";
 import { DOCKER_SIDECAR_IMAGE } from "./box/docker-sidecar.ts";
 import { ensureBoxImage, ensureDockerSidecarImage, looksRemote } from "./box/image.ts";
-import { detectCapabilities } from "./capabilities.ts";
+import { detectCapabilities, detectTools } from "./capabilities.ts";
+import { missingToolsAction, toolChecks, toolLines } from "./setup-tools.ts";
 import { defaultDataDir, directToolsDir, isRoot, isYardDataDir, loadConfig, orgRoot, type RunnerConfig, validateDataDir } from "./config.ts";
 import { configView, envWinsNotice, formatConfigView, isConfigKey, CONFIG_KEYS, setToken, type TokenCheck } from "./config-command.ts";
 import { type DockerGroup, dockerGroup, dockerPlan, dockerProblem, yes } from "./docker-install.ts";
@@ -59,7 +60,7 @@ import {
 	uninstallService,
 	userBusEnv,
 } from "./service.ts";
-import { type AvailableUpdate, checkForUpdate, installUpdate, pathNotice, shadowingYard, shadowWarning, updateNotice } from "./update.ts";
+import { type AvailableUpdate, checkForUpdate, checkoutUpdateCommands, checkoutUpdateLine, installUpdate, pathNotice, shadowingYard, shadowWarning, updateNotice } from "./update.ts";
 import { RUNNER_VERSION } from "./version.ts";
 
 const USAGE = `yard ${RUNNER_VERSION}
@@ -97,6 +98,7 @@ Usage:
   yard runner org-layout rollback                 Restore the state taken before the per-org layout (stop the runner first,
                                                   then start the previous version)
   yard runner doctor                              Check this machine can host workspaces
+  yard runner doctor --fix                        Check git, git-lfs and an agent CLI (direct mode), and offer to install what is missing
   yard runner status                              Show the saved configuration
   yard runner adopt-data-dir --yes                Let the next runner to connect claim this data directory (it belonged to another runner)
   yard runner adopt-data-dir --org <id> --yes     The same for one added org's directory (<data-dir>/orgs/<id>)
@@ -430,29 +432,34 @@ async function setupDirect(config: RunnerConfig): Promise<boolean> {
 		failStep("Box image", `direct mode needs these on this machine: ${missing.join(", ")}`, [], `install ${missing.join(", ")}, then run "${upCommand}"`);
 		return false;
 	}
-	const agents: string[] = [];
-	for (const tool of ["claude", "codex", "cursor-agent"]) if (await present(tool)) agents.push(tool);
 	const dir = await materializeBoxContext(directToolsDir(config.dataDir));
 	// Workspace users run these helpers, so they must be able to reach them; git runs the credential helper directly.
 	chmodSync(dir, 0o755);
 	for (const script of ["askpass.sh", "yard-display.sh", "yard-pty.py"]) chmodSync(join(dir, script), 0o755);
 	writeToolLaunchers(dir, { platform: process.platform, runner: compiled ? process.execPath : null });
 	say(stepLine("Docker", "skipped", "not needed in direct mode"));
-	say(stepLine("Box image", "done", `none in direct mode: git, python3, bash and tar found; ${agents.length ? `agent CLIs: ${agents.join(", ")}` : "no agent CLI found (claude, codex, cursor-agent): install one before running agents here"}`));
-	return true;
+	say(stepLine("Box image", "done", "none in direct mode: git, python3, bash and tar found"));
+	return toolsStep(upCommand);
 }
 
 /**
  * Windows: Git for Windows brings bash, sh and the Unix tools; Python 3 and tar are looked for where they are
  * installed, not on Path (Git only puts git.exe there, and `python3` is usually the Microsoft Store stub).
  */
-async function setupDirectWindows(config: RunnerConfig): Promise<boolean> {
+/** How Windows tools are looked for on this PC: `where`, `py -3 -c …` and file checks. */
+function hostWindowsProbe() {
 	const run = async (argv: string[]) => {
 		const res = await hostExec(argv, { timeoutMs: 15_000 });
 		return { code: res.code, stdout: res.stdout };
 	};
+	return { env: process.env, exists: existsSync, run };
+}
+
+async function setupDirectWindows(config: RunnerConfig): Promise<boolean> {
+	const { run } = hostWindowsProbe();
 	const where = async (tool: string) => (await run(["where", tool])).code === 0;
-	const found = await findWindowsTools({ env: process.env, exists: existsSync, run });
+	// Found again on every `up`: tools saved by an earlier setup may have moved.
+	const found = await ensureWindowsTools({ ...config, windowsTools: null }, { probe: hostWindowsProbe(), save: updatePersistedConfig });
 	const git = await where("git");
 	if (!found.tools || !git) {
 		const missing = [...found.missing];
@@ -461,29 +468,82 @@ async function setupDirectWindows(config: RunnerConfig): Promise<boolean> {
 		fail(missingToolsBlock(missing, upCommand));
 		return false;
 	}
-	updatePersistedConfig(config.dataDir, { windowsTools: found.tools });
+	config.windowsTools = found.tools;
 	const terminals = await ensurePywinpty(config, found.tools.python);
-	const agents: string[] = [];
-	for (const tool of ["claude", "codex", "cursor-agent"]) if (await where(tool)) agents.push(tool);
 	const dir = await materializeBoxContext(directToolsDir(config.dataDir));
 	writeToolLaunchers(dir, { platform: "win32", runner: compiled ? process.execPath : null, sh: found.tools.sh });
 	say(stepLine("Docker", "skipped", "not needed in direct mode"));
 	say(stepLine("Box image", "done", `none in direct mode: Git Bash (${found.tools.bash}), Python (${found.tools.python}) and tar found`));
-	if (agents.length) say(detailLine(`agent CLIs: ${agents.join(", ")}`));
 	say(detailLine(terminals ? "terminals: ConPTY (pywinpty)" : "terminals: not available (pywinpty could not be installed; agents still run)"));
 	if (!terminals) fail(actionBlock("terminals need pywinpty", ["Terminals in Yard need the pywinpty package and it could not be installed (no network?).", "On this PC, run:", `  "${found.tools.python}" -m pip install --target "${join(config.dataDir, "pylib")}" pywinpty`, "Agents run without it."]));
-	else
-		fail(
-			actionBlock("install an agent CLI", [
-				"No agent CLI (claude, codex, cursor-agent) was found on Path. Agents cannot run here until one is.",
-				"Claude Code, in PowerShell:",
-				"  irm https://claude.ai/install.ps1 | iex",
-				"Codex (needs Node.js):",
-				"  npm install -g @openai/codex",
-				`Then restart the runner: ${upCommand}`,
-			]),
-		);
-	return true;
+	// git, git-lfs and an agent CLI: each missing one offered to install; the agent block only when none was found.
+	return toolsStep(upCommand);
+}
+
+/**
+ * Windows: a program installed a moment ago (winget, the Claude Code installer) is on the user's or machine's Path in
+ * the registry, not yet on this process's. Read them again so it is found without a new window. Elsewhere: the
+ * folders installers put programs in that a fresh shell may not have yet.
+ */
+async function refreshPath(): Promise<void> {
+	if (process.platform === "win32") {
+		const res = await hostExec(["powershell.exe", "-NoProfile", "-Command", "[Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')"], { timeoutMs: 15_000 }).catch(() => null);
+		const fresh = res?.code === 0 ? res.stdout.trim() : "";
+		if (fresh) process.env.PATH = `${fresh};${process.env.PATH ?? process.env.Path ?? ""}`;
+		return;
+	}
+	const extra = [join(homedir(), ".local", "bin"), "/opt/homebrew/bin", "/usr/local/bin"].filter((dir) => existsSync(dir) && !(process.env.PATH ?? "").split(":").includes(dir));
+	if (extra.length) process.env.PATH = `${process.env.PATH ?? ""}:${extra.join(":")}`;
+}
+
+/** Runs an install command the person said yes to, its output going straight to their terminal. */
+async function runInstall(command: string): Promise<boolean> {
+	say(`  running: ${command}`);
+	const argv = process.platform === "win32" ? ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", command] : ["sh", "-c", command];
+	try {
+		const proc = Bun.spawn(argv, { stdin: "inherit", stdout: "inherit", stderr: "inherit" });
+		return (await proc.exited) === 0;
+	} catch (err) {
+		fail(`  could not run it: ${err instanceof Error ? err.message : err}`);
+		return false;
+	}
+}
+
+/**
+ * The machine's tools for direct mode, as lines under the setup's step: git (required), git-lfs and an agent CLI. In a
+ * terminal each missing one is offered to install (Enter for yes) with this platform's command, then everything is
+ * checked again. What is still missing is said once, in an ACTION NEEDED block with the commands. False when a
+ * required tool is still missing.
+ */
+async function toolsStep(then: string, options: { offer?: boolean } = {}): Promise<boolean> {
+	const detect = async () => toolChecks(await detectTools(), process.platform);
+	let checks = await detect();
+	say(detailLine("tools on this machine:"));
+	for (const line of toolLines(checks)) say(detailLine(`  ${line}`));
+	const offer = (options.offer ?? true) && hasTerminal() && !has("yes");
+	if (offer && checks.some((c) => !c.ok)) {
+		let installed = false;
+		for (const check of checks.filter((c) => !c.ok)) {
+			for (const choice of check.install) {
+				if (!choice.runnable) continue;
+				const answer = ask(yesNoPrompt(`Install ${choice.label} now (${choice.command})?`));
+				if (answer === null) break;
+				if (answer !== "" && !/^y/i.test(answer)) continue;
+				if (await runInstall(choice.command)) installed = true;
+				else fail(`  ${choice.label} did not install; the command is in the block below`);
+				break;
+			}
+		}
+		if (installed) {
+			await refreshPath();
+			checks = await detect();
+			say(detailLine("checked again:"));
+			for (const line of toolLines(checks)) say(detailLine(`  ${line}`));
+		}
+	}
+	const block = missingToolsAction(checks, then);
+	if (block) fail(block);
+	return !checks.some((c) => c.required && !c.ok);
 }
 
 /**
@@ -824,6 +884,16 @@ async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: str
 	writeRuntimeStatus(config.dataDir, runtime);
 	// The first start under the per-org layout moves the single-org state to `orgs/default` (backup kept).
 	await adoptOrgLayout(config, hostExec);
+	// Direct mode on Windows: the tools `up` saved, or found now (a config without them, Git moved since). Without them
+	// every command would be a bare `sh -c …`, which PowerShell cannot start.
+	if (process.platform === "win32" && config.mode === "direct") {
+		const found = await ensureWindowsTools(config, { probe: hostWindowsProbe(), save: updatePersistedConfig });
+		if (!found.tools) {
+			fail(`direct mode on Windows needs: ${found.missing.map((m) => m.tool).join(", ")}`);
+			fail(missingToolsBlock(found.missing, upCommand));
+			return configExit();
+		}
+	}
 	const runner = new Runner(config);
 	runner.previousExit = previousExit;
 	log.info("runner_starting", { version: RUNNER_VERSION, api: config.apiUrl, mode: config.mode, posixMode: config.posixMode, dataDir: config.dataDir });
@@ -905,7 +975,7 @@ async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: str
 		};
 		// Asked for by an admin in the app.
 		runner.selfUpdate = async (force = false) => {
-			if (!compiled) throw new RpcError("update_unavailable", "This runner runs from a checkout. Update the checkout: git pull && bun install.");
+			if (!compiled) throw new RpcError("update_unavailable", `This runner runs from a checkout. Update it on its machine: ${checkoutUpdateLine(checkoutRoot ?? ".")}, then restart the runner (or run: yard update --pull).`);
 			if (installing || state.outcome === "updated") throw new RpcError("update_in_progress", "An update is already being installed.");
 			// Asked to anyway (the person saw what stops): the turns are carried on by the API once the runner is back.
 			if (!force && runner.boxes.anyBusy()) throw new RpcError("runner_busy", "A command or an agent turn is running on this runner. Try again when it is idle.");
@@ -939,7 +1009,7 @@ async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: str
 				if (!update) return;
 				if (noticed !== update.latest) {
 					noticed = update.latest;
-					log.warn("update_available", { current: update.current, latest: update.latest, kind: update.kind, run: "yard update" });
+					log.warn("update_available", { current: update.current, latest: update.latest, kind: update.kind, run: compiled ? "yard update" : `${checkoutUpdateLine(checkoutRoot ?? ".")} (or: yard update --pull), then restart the runner` });
 				}
 				// Only between jobs: a terminal or an agent turn is never cut off for an update.
 				if (!config.autoUpdate || !compiled || installing || state.outcome === "updated" || runner.boxes.anyBusy()) return;
@@ -1003,13 +1073,10 @@ async function update(config: RunnerConfig): Promise<number> {
 	const same = available.latest === available.current;
 	if (has("check")) {
 		// `--check --force` only reports: nothing is downloaded.
-		say(same ? `yard ${RUNNER_VERSION} is up to date (yard update --force installs it again)` : updateNotice(available));
+		say(same ? `yard ${RUNNER_VERSION} is up to date (yard update --force installs it again)` : updateNotice(available, checkoutRoot));
 		return 0;
 	}
-	if (!compiled) {
-		say(`${same ? `${available.latest} cannot be reinstalled` : `${available.latest} is available`}, but this runner runs from a checkout: update the checkout instead (git pull && bun install).`);
-		return 1;
-	}
+	if (!compiled) return updateCheckout(available, same);
 	say(same ? `reinstalling ${available.latest}…` : `updating ${available.current} → ${available.latest}…`);
 	try {
 		await installUpdate(available, process.execPath, hostExec);
@@ -1024,6 +1091,50 @@ async function update(config: RunnerConfig): Promise<number> {
 	for (const r of restarted) say(r.restarted ? `service ${serviceName(r.instance, t)} restarted (${r.instance.dataDir}) ✓` : `could not restart ${serviceName(r.instance, t)} (${r.instance.dataDir}): yard runner service status${dataDirFlag(r.instance.dataDir)}`);
 	if (!restarted.length) say("restart the runner to use it (stop the running one, then: yard runner start)");
 	sayPathNotice();
+	return 0;
+}
+
+/**
+ * `yard update` on a checkout: it runs as `bun`, so there is no executable to swap. Without `--pull` it prints the
+ * commands that update it, with the checkout's folder; with `--pull` it runs them (a clean tree, a fast-forward only)
+ * and restarts the services as `yard update` does for a build.
+ */
+async function updateCheckout(available: AvailableUpdate, same: boolean): Promise<number> {
+	const root = checkoutRoot ?? process.cwd();
+	const commands = checkoutUpdateCommands(root);
+	if (!has("pull")) {
+		say(`${same ? `${available.latest} cannot be reinstalled` : `${available.latest} is available`}, but this runner runs from a checkout (${root}), so yard update cannot swap it.`);
+		say("Update the checkout with:");
+		for (const line of commands) say(`  ${line}`);
+		say("then restart the runner. Or run: yard update --pull (does the same and restarts the runner's service)");
+		return 1;
+	}
+	const git = (args: string[]) => hostExec(["git", "-C", root, ...args], { timeoutMs: 5 * 60_000 });
+	const status = await git(["status", "--porcelain", "--untracked-files=no"]);
+	if (status.code !== 0) {
+		fail(`could not read the checkout at ${root}: ${status.stderr.trim() || "git status failed"}`);
+		return 1;
+	}
+	if (status.stdout.trim()) {
+		fail(`the checkout at ${root} has changes; commit or stash them first, nothing was pulled:\n${status.stdout.trimEnd()}`);
+		return 1;
+	}
+	say(`pulling ${root}…`);
+	const pull = await git(["pull", "--ff-only"]);
+	if (pull.code !== 0) {
+		fail(`git pull --ff-only failed (is the branch ahead of or diverged from its upstream?): ${pull.stderr.trim()}`);
+		return 1;
+	}
+	say("bun install…");
+	const install = await hostExec([process.execPath, "install"], { cwd: root, timeoutMs: 10 * 60_000 });
+	if (install.code !== 0) {
+		fail(`bun install failed: ${install.stderr.trim()}`);
+		return 1;
+	}
+	const t = currentTarget();
+	const restarted = await restartAllServices(hostExec, t);
+	for (const r of restarted) say(r.restarted ? `service ${serviceName(r.instance, t)} restarted (${r.instance.dataDir}) ✓` : `could not restart ${serviceName(r.instance, t)} (${r.instance.dataDir}): yard runner service status${dataDirFlag(r.instance.dataDir)}`);
+	if (!restarted.length) say("updated; restart the runner to use it (stop the running one, then start it again)");
 	return 0;
 }
 
@@ -1758,7 +1869,7 @@ async function up(): Promise<number> {
 	if (!(await setup(config, has("rebuild")))) return 1;
 	config = loadConfig();
 	const available = await checkForUpdate(config.apiUrl!, { timeoutMs: 4_000 }).catch(() => null);
-	if (available) say(updateNotice(available));
+	if (available) say(updateNotice(available, checkoutRoot));
 
 	// 6, 7. Service, and online
 	if (asService) return service(config, { guided: true });
@@ -2028,6 +2139,15 @@ async function main(): Promise<number> {
 		}
 		case "doctor": {
 			const config = loadConfig();
+			// `--fix`: the tools check of the setup, with its offers to install what is missing, on a runner set up already.
+			if (has("fix")) {
+				if (config.mode !== "direct") {
+					say("Docker mode: the box image brings git, git-lfs and the agent CLIs. Rebuild it with: yard runner up --rebuild");
+					return 0;
+				}
+				const ok = await toolsStep(`restart the runner so it uses them: yard runner service restart${dataDirFlag(config.dataDir)}`);
+				return ok ? 0 : 1;
+			}
 			const image = config.driver === "docker" ? await hostExec(["docker", "image", "inspect", "--format", "{{.Id}}", config.boxImage]) : null;
 			say(
 				JSON.stringify(
@@ -2086,7 +2206,7 @@ async function main(): Promise<number> {
 					2,
 				),
 			);
-			if (available) say(updateNotice(available));
+			if (available) say(updateNotice(available, checkoutRoot));
 			return 0;
 		}
 		case "adopt-data-dir": {

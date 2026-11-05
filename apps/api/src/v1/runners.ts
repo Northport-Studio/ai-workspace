@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { accessChanged } from "../lib/access-changed.ts";
-import { compareVersions, isOrgAdmin, RequestError, sha256Hex } from "@yard/shared";
+import { compareVersions, isOrgAdmin, manualRunnerUpdate, RequestError, sha256Hex } from "@yard/shared";
 import { CreatedRunner, CreateRunnerBody, Ok, RetryFailedBody, RetryFailedResult, RotatedRunnerToken, Runner, RunnerEdgeBody, RunnerHosting, RunnerHostingBody, RunnerHostingDomainBody, RunnerProxyConfig, RunnerRouteCheck, RunnerHostingDoctor, RunnerHostingDoctorApply, RunnerHostingDoctorApplyBody, RunnerBusy, RunnerQueue, type RunnerBusyItem, type RunnerLoadSettings, RunnerUpdateResult, RestartRunnerBody, RunnerRestartResult, UpdateRunnerNowBody, SetRunnerDirectBody, UpdatePersonalRunnerBody, UpdateRunnerBody } from "@yard/shared/contract";
 import { BehindConfigError, behindConfig, diagnoseRoute, directProofMessage, isPrivateHost, PROXY_FLAVORS, sampleHost } from "@yard/shared/protocol";
 import { and, count, desc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
@@ -450,6 +450,10 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		const force = options.force === true;
 		const whenIdle = !force && options.whenIdle === true;
 		if (!links.isOnline(row.id)) throw new RequestError(409, "runner_offline", "This runner is offline. It can be updated once it reconnects.");
+		// One that cannot update itself (a Windows build before 0.50.2, a checkout) is told how to, instead of failing on the runner.
+		// A Windows build before 0.50.2 is not asked at all: it would refuse as a checkout. A checkout says so itself (below).
+		const manual = manualRunnerUpdate({ version: versionOf(row), capabilities: links.capabilities(row.id) ?? row.capabilities }, env.PUBLIC_API_URL);
+		if (manual?.kind === "windows-reinstall") throw new RequestError(409, "runner_update_manual", `${manual.text} ${manual.command}`, { command: manual.command });
 		if (whenIdle && !canWaitForIdle(row)) throw new RequestError(409, "runner_update_when_idle_unsupported", `This runner (${versionOf(row) ?? "an older build"}) cannot wait until it is idle. Stop and update it, or update it once nothing runs on it.`);
 		if (force) deps.chats.markForResume(row.id);
 		try {
@@ -464,6 +468,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 			if (code === "unknown_method") throw new RequestError(409, "runner_update_unsupported", `This runner (${row.version ?? "an older build"}) predates updates from the app. Run yard update on its machine once; after that it can be updated from here.`);
 			if (whenIdle && code === "invalid_params") throw new RequestError(409, "runner_update_when_idle_unsupported", `This runner (${versionOf(row) ?? "an older build"}) cannot wait until it is idle. Stop and update it, or update it once nothing runs on it.`);
 			if (code === "runner_busy") throw new RequestError(409, code, (err as Error).message, await busyWork(row, viewerId));
+			if (code === "update_unavailable" && manual) throw new RequestError(409, "runner_update_manual", `${manual.text} ${manual.command}`, { command: manual.command });
 			if (code && ["up_to_date", "update_unavailable", "update_in_progress"].includes(code)) throw new RequestError(409, code, (err as Error).message);
 			throw err;
 		}

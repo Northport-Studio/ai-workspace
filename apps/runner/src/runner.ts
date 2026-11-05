@@ -1,6 +1,6 @@
 import { isGitBranchName, isValidContainerSlug, SCREENSHOTS_DIR } from "@yard/shared";
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
-import { dirname, join, posix } from "node:path";
+import { dirname, join, posix, resolve } from "node:path";
 import type { AgentEvent, AgentLoginEvent, TestRun } from "@yard/shared/contract";
 import type { AgentTerminalParams, ConflictActor, ConflictRecord, GitAuthor, LinkPreviousExit, LoadPolicy, RootRef, SealTarget, WorkspaceAccount } from "@yard/shared/protocol";
 import { blockMetadata } from "./box/metadata-block.ts";
@@ -12,6 +12,7 @@ import { type BoxOom, OomWatcher } from "./box/oom.ts";
 import { type BoxExited, BoxExitWatcher } from "./box/exits.ts";
 import { MemoryHeadroom } from "./box/headroom.ts";
 import { ProcessDriver } from "./box/process.ts";
+import { windowsDriverContext } from "./windows/resolve.ts";
 import { detectCapabilities } from "./capabilities.ts";
 import { DOCKER_SIDECAR_IMAGE, DockerSidecars } from "./box/docker-sidecar.ts";
 import { HostSampler } from "./host-stats.ts";
@@ -37,7 +38,7 @@ import { safeMkdir, safeRead, safeReadText, safeWrite, safeWriteStream } from ".
 import { ARCHIVED_DIR, archivedSheetPath, isValidRepoSlug, repoDir, resolveRoot, sheetPath, USER_HOME_DIR, WORKSPACE_EXCLUDE } from "./fs/layout.ts";
 import { ensureDir, listDir, listFiles, movePath, transferPath, type Owner, readFile, removePath, statPath, writeFile } from "./fs/ops.ts";
 import { isRepoPath } from "./git/blobs.ts";
-import { assertBranch, GitOps, YARD_AUTHOR } from "./git/ops.ts";
+import { assertBranch, type CloneProgress, GitOps, YARD_AUTHOR } from "./git/ops.ts";
 import { Git } from "./git/run.ts";
 import { gitToolingEnv } from "./git/tooling-env.ts";
 import { loadDevice } from "./device.ts";
@@ -255,10 +256,8 @@ export class Runner {
 						// A runner installed in direct mode has no checkout next to it: `up` unpacks the helpers into the data directory.
 						toolsDir: config.mode === "direct" ? directToolsDir(config.dataDir) : undefined,
 						// Direct mode on Windows: commands are translated for Windows with the tools setup found.
-						windows:
-							process.platform === "win32" && config.mode === "direct" && config.windowsTools
-								? { tools: config.windowsTools, toolsDir: directToolsDir(config.dataDir), runner: compiled ? process.execPath : null, host: process.env }
-								: undefined,
+						// Direct mode on Windows always gets its context: without the tools it throws rather than run `sh -c …`.
+						windows: windowsDriverContext(config, { toolsDir: directToolsDir(config.dataDir), runner: compiled ? process.execPath : null, host: process.env }),
 					});
 		// Boxes never reach the cloud metadata address (the machine's credentials); the first session sets it up.
 		if (config.driver === "docker" && config.blockMetadata !== false && !config.secondary) void blockMetadata(exec);
@@ -485,7 +484,19 @@ export class Runner {
 			void this.accounts.upgradeWorkspace(workspaceId).catch((err) => log.warn("workspace_upgrade_failed", { workspaceId, error: String(err) }));
 			if (workspaceId === "ws_agentlogin") continue;
 			const account = this.accounts.lookup(workspaceId);
-			if (account && !existsSync(account.home)) log.error("workspace_home_missing", { workspaceId, home: account.home, note: "the account is mapped but its files are gone; check <dataDir>/archive and <dataDir>/trash before re-provisioning" });
+			if (account && !existsSync(account.home)) {
+				// A home under another folder than the configured one: the home root changed (a new `yard runner up` answer),
+				// and the files may well still be in the old one.
+				const movedFrom = resolve(dirname(account.home)) !== resolve(config.homeRoot) ? dirname(account.home) : null;
+				log.error("workspace_home_missing", {
+					workspaceId,
+					home: account.home,
+					...(movedFrom ? { oldHomeRoot: movedFrom, homeRoot: config.homeRoot } : {}),
+					note: movedFrom
+						? `the account is mapped to a home under ${movedFrom}, but this runner's home root is now ${config.homeRoot}; set it back (yard runner config) or move the files, before resetting the workspace's files in the app`
+						: "the account is mapped but its files are gone; check <dataDir>/archive and <dataDir>/trash, or reset the workspace's files from its setup page in the app",
+				});
+			}
 		}
 		// No workspace mapped, but workspace files on the machine: this data directory was reset, copied or swapped.
 		if (!this.accounts.workspaceIds().some((id) => id !== "ws_agentlogin")) {
@@ -1169,6 +1180,26 @@ export class Runner {
 			log.warn("workspace_home_recreated", { workspaceId: p.workspaceId, held: p.backupExpected });
 			return { source: "empty" as const };
 		});
+		r.method("workspace.resetFiles", async (p) => {
+			// Looked at before the account is ensured, which makes a home of its own.
+			const mapped = this.accounts.lookup(p.workspaceId);
+			const hadHome = !!mapped && existsSync(mapped.home);
+			const account = mapped ?? (await this.accounts.ensureWorkspace({ workspaceId: p.workspaceId, orgId: p.orgId }));
+			this.sync.forget(p.workspaceId);
+			await this.docs.closeWorkspace(p.workspaceId);
+			await this.removeBoxes(p.workspaceId);
+			// Never deleted: what was left moves to the trash, which housekeeping empties after its grace period.
+			let trashed: string | null = null;
+			if (hadHome && existsSync(account.home)) {
+				trashed = join(paths(this.config).trash, `${account.user}-reset-${Date.now()}`);
+				renameSync(account.home, trashed);
+			}
+			// An empty home for the same account: provisioning lets an existing home through, and fills it.
+			mkdirSync(account.home, { recursive: true });
+			await provisionWorkspace({ accounts: this.accounts, boxes: this.boxes, gitOps: this.gitOps, owner: (a) => this.owner(a) }, { workspaceId: p.workspaceId, orgId: p.orgId });
+			log.warn("workspace_files_reset", { workspaceId: p.workspaceId, trashed });
+			return { trashed };
+		});
 		r.method("workspace.archive", async (p) => {
 			const account = this.account(p.workspaceId);
 			this.leaving.add(p.workspaceId);
@@ -1246,7 +1277,8 @@ export class Runner {
 			// https for real hosts; file:// only exists so tests can clone local fixtures.
 			if (url.protocol !== "https:" && !(url.protocol === "file:" && this.config.driver === "process")) throw new RpcError("invalid_url", "repository urls must use https");
 			const spec = await this.boxes.ensure(this.boxes.spec(account, null));
-			const result = await this.gitOps.ensurePrimary(spec, repoDir(account, p.slug), p.url, { auth: p.auth, branch: p.branch });
+			const onProgress = (progress: CloneProgress) => this.api.emit("repo.progress", { workspaceId: p.workspaceId, repo: p.slug, ...progress });
+			const result = await this.gitOps.ensurePrimary(spec, repoDir(account, p.slug), p.url, { auth: p.auth, branch: p.branch, onProgress });
 			this.api.emit("git.changed", { workspaceId: p.workspaceId, container: null, repo: p.slug });
 			return result;
 		});

@@ -9,6 +9,8 @@ ENV DEBIAN_FRONTEND=noninteractive \
     LANG=C.UTF-8 \
     LC_ALL=C.UTF-8
 
+# git lfs install --system: Git LFS's filters for every clone in the box, so repositories that use LFS get their
+# files, not pointer files.
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates curl gnupg git git-lfs openssh-client \
       bash less nano jq ripgrep unzip zip xz-utils procps psmisc \
@@ -16,7 +18,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       postgresql postgresql-client redis-server \
       chromium xvfb xauth x11-utils imagemagick mesa-utils \
       fonts-liberation fonts-noto-core fonts-noto-color-emoji \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && git lfs install --system --skip-repo
 
 # GitHub CLI
 RUN curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o /usr/share/keyrings/githubcli-archive-keyring.gpg \

@@ -52,11 +52,12 @@ export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 
 	const columns = { repo, status: workspaceRepo.status, error: workspaceRepo.error, head: workspaceRepo.head, branch: workspaceRepo.branch, readOnly: workspaceRepo.readOnly, syncingAt: workspaceRepo.syncingAt, checkedAt: workspaceRepo.checkedAt, errorAt: workspaceRepo.errorAt };
 	type Row = { repo: typeof repo.$inferSelect; status: "cloning" | "ready" | "error"; error: string | null; head: string | null; branch: string | null; readOnly: boolean; syncingAt: Date | null; checkedAt: Date | null; errorAt: Date | null };
-	const describe = (row: Row, runnerId: string | null) => ({
+	const describe = (row: Row, runnerId: string | null, workspaceId: string) => ({
 		repo: toRepo(row.repo),
 		status: row.status,
 		state: repoState(row, !!runnerId && links.isOnline(runnerId)),
 		error: row.error,
+		progress: row.syncingAt ? repos.progressOf(workspaceId, row.repo.slug) : null,
 		errorAt: row.errorAt?.toISOString() ?? null,
 		checkedAt: row.checkedAt?.toISOString() ?? null,
 		head: row.head,
@@ -162,7 +163,7 @@ export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 			.innerJoin(repo, eq(repo.id, workspaceRepo.repoId))
 			.where(eq(workspaceRepo.workspaceId, scope.workspace.id))
 			.orderBy(workspaceRepo.createdAt);
-		return c.json({ repos: rows.map((row) => describe(row, scope.workspace.runnerId)) }, 200);
+		return c.json({ repos: rows.map((row) => describe(row, scope.workspace.runnerId, scope.workspace.id)) }, 200);
 	});
 
 	v1.openapi(mount, async (c) => {
@@ -182,7 +183,7 @@ export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 				})
 				.catch(() => {});
 		}
-		return c.json(describe((await mountedRow(scope.workspace.id, row.id))!, scope.workspace.runnerId), 200);
+		return c.json(describe((await mountedRow(scope.workspace.id, row.id))!, scope.workspace.runnerId, scope.workspace.id), 200);
 	});
 
 	v1.openapi(fetchRepo, async (c) => {
@@ -192,9 +193,9 @@ export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 		const current = await mountedRow(scope.workspace.id, id);
 		if (!current) throw new RequestError(404, "repo_not_found");
 		// A copy still cloning, or fetched a moment ago, is answered as it is.
-		if (current.status === "cloning" || repos.syncedWithin(scope.workspace.id, id, FRESH_MS)) return c.json(describe(current, scope.workspace.runnerId), 200);
+		if (current.status === "cloning" || repos.syncedWithin(scope.workspace.id, id, FRESH_MS)) return c.json(describe(current, scope.workspace.runnerId, scope.workspace.id), 200);
 		await repos.sync(scope.workspace, current.repo, scope.auth.user.id);
-		return c.json(describe((await mountedRow(scope.workspace.id, id))!, scope.workspace.runnerId), 200);
+		return c.json(describe((await mountedRow(scope.workspace.id, id))!, scope.workspace.runnerId, scope.workspace.id), 200);
 	});
 
 	v1.openapi(branches, async (c) => {
@@ -247,7 +248,7 @@ export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 		const result = await links.call(runnerId, "repo.checkout", { workspaceId: scope.workspace.id, slug: current.repo.slug, branch, auth: token ? { token, url: current.repo.cloneUrl } : undefined }, { timeoutMs: 15 * 60_000 });
 		await db.update(workspaceRepo).set({ branch: branch === current.repo.defaultBranch ? null : branch, head: result.head, status: "ready", error: null, errorAt: null, checkedAt: new Date() }).where(and(eq(workspaceRepo.workspaceId, scope.workspace.id), eq(workspaceRepo.repoId, id)));
 		deps.broker.publish(`ws:${scope.workspace.id}`, "git.changed", { workspaceId: scope.workspace.id, container: null, repo: current.repo.slug });
-		return c.json(describe((await mountedRow(scope.workspace.id, id))!, scope.workspace.runnerId), 200);
+		return c.json(describe((await mountedRow(scope.workspace.id, id))!, scope.workspace.runnerId, scope.workspace.id), 200);
 	});
 
 	v1.openapi(peek, async (c) => {
@@ -281,7 +282,7 @@ export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 		await db.update(workspaceRepo).set({ readOnly }).where(and(eq(workspaceRepo.workspaceId, scope.workspace.id), eq(workspaceRepo.repoId, id)));
 		// Everything that shows the repository (its block, the Create spec dialog, the agent's prompt) reads it again.
 		deps.broker.publish(`ws:${scope.workspace.id}`, "git.changed", { workspaceId: scope.workspace.id, container: null, repo: current.repo.slug });
-		return c.json(describe((await mountedRow(scope.workspace.id, id))!, scope.workspace.runnerId), 200);
+		return c.json(describe((await mountedRow(scope.workspace.id, id))!, scope.workspace.runnerId, scope.workspace.id), 200);
 	});
 
 	v1.openapi(release, async (c) => {

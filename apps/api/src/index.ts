@@ -53,6 +53,7 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 	await deps.storageMoves.resume();
 	if (env.NODE_ENV !== "test") deps.retention.start((name, job) => deps.cluster.leader(name, job));
 	if (env.NODE_ENV !== "test") deps.vaultMigration.start((name, job) => deps.cluster.leader(name, job));
+	if (env.NODE_ENV !== "test") deps.workspaces.startSetupSweep((name, job) => deps.cluster.leader(name, job));
 	if (env.NODE_ENV !== "test") deps.direct.startChecks();
 	if (env.NODE_ENV !== "test") deps.hosting.start();
 	if (env.NODE_ENV !== "test") deps.monitors.start();

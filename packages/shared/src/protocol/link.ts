@@ -99,6 +99,23 @@ export const RunnerCapabilities = z.object({
 		.optional(),
 	/** The version of `runner-compose.yml` this runner was deployed from (its RUNNER_COMPOSE_VERSION); null when it was not deployed from that file. Since 0.29.0. */
 	composeFile: z.number().int().min(0).nullable().optional(),
+	/** How this runner was installed: the compiled executable (`yard update` swaps it) or a checkout run with `bun` (updated with git). Absent from older runners. */
+	install: z.enum(["build", "checkout"]).optional(),
+	/** A checkout's repository root, where `git pull && bun install` updates it. Null for a build. */
+	checkoutRoot: z.string().max(1000).nullable().optional(),
+	/** What a direct-mode runner found on its machine; absent in Docker mode, where the box image brings them. */
+	tools: z
+		.object({
+			/** `git --version`, null when git is missing. */
+			git: z.string().max(200).nullable(),
+			/** `git lfs version`, null when git-lfs is missing. */
+			gitLfs: z.string().max(200).nullable(),
+			/** Agent CLIs found on PATH: claude, codex, cursor-agent. */
+			agents: z.array(z.string().max(40)).max(10),
+			/** Terminals can open (Windows: pywinpty importable; true elsewhere). */
+			terminals: z.boolean(),
+		})
+		.optional(),
 });
 export type RunnerCapabilities = z.infer<typeof RunnerCapabilities>;
 

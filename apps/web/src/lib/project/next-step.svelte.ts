@@ -11,6 +11,7 @@ import { baseName, operationName } from "#lib/container/git-ladder.ts";
 import { planCurrent, planLine, projectPlan } from "#lib/container/progress.ts";
 import { abortOperation, conflictingFiles, fetchBase, type Worktree } from "#lib/container/worktree-git.ts";
 import { filesToResolve } from "#lib/code/resolve-files.ts";
+import { sourcesOf } from "#lib/code/sources.svelte.ts";
 import { openSettings } from "#lib/settings/tabs.ts";
 import { activityLine, agentAtWork, backgroundCaption, doneBar, openCriteria, projectTestRuns, prStage, statusCriteria, testCaption, testsFailing, type ContainerDto, type DoneAction } from "#lib/state/containers.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
@@ -240,6 +241,8 @@ export class NextStepSystem {
 				return session.deleteContainer(container.id, container.slug);
 			case "answer":
 				return this.deps.onanswer();
+			case "retry-setup":
+				return void this.act(() => containers.retry(container.id), "Setting it up again");
 			case "back":
 				return void this.act(() => containers.stop(container.id), "Back to draft");
 			case "mark-done":
@@ -292,6 +295,17 @@ export class NextStepSystem {
 	readonly signedInAgain = $derived(this.signedOut && !!this.refused?.length && !!this.signIn?.accounts.accounts.some((a) => a.status === "active" && this.refused!.some((r) => r.id === a.id)));
 	readonly finished = $derived(this.container.status === "ready" && !this.container.error && progressFinished(this.container.progress));
 
+	/** While the project is set up: a repository of it whose clone still runs, which setup waits on. */
+	readonly #waitingOn = $derived.by(() => {
+		const container = this.container;
+		if (container.status !== "creating" || container.agentState === "error") return null;
+		const workspaceId = this.session.workspace?.id;
+		if (!workspaceId) return null;
+		const mounted = sourcesOf(workspaceId).repos;
+		const cloning = container.repos.map((r) => mounted.find((m) => m.repo.id === r.repoId)).find((m) => m && m.status === "cloning");
+		return cloning?.repo.fullName ?? null;
+	});
+
 	// ── What the bar says ───────────────────────────────────────────────
 	readonly bar = $derived.by((): NextStepView => {
 		const container = this.container;
@@ -307,6 +321,7 @@ export class NextStepSystem {
 			canSignInHere: !!this.signIn && !!this.refused?.[0],
 			starting: !!this.containers.isBusy(container.id, "start"),
 			done: this.done,
+			waitingOn: this.#waitingOn,
 		});
 	});
 	readonly showFooter = $derived(this.bar.state === "done");

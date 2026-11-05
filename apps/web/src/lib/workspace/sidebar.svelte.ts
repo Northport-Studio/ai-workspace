@@ -208,7 +208,8 @@ export class SidebarState {
 				note: undefined,
 				running: false,
 				// A finished project can be waiting for an answer too: its badge elsewhere says Done, its row here says so.
-				status: container.agentState === "awaiting_input" ? NEEDS_INPUT : { label: status.label, tone: status.tone, spin: projectGroup(container) === "running" },
+				// A failed one carries why ("Setup failed: …") as its tooltip and accessible name.
+				status: container.agentState === "awaiting_input" ? NEEDS_INPUT : { label: status.label, tone: status.tone, spin: projectGroup(container) === "running", ...(container.agentState === "error" && container.error ? { title: container.error } : {}) },
 				selected: this.selection.has(container.id),
 				pinned: this.#pinnedKeys.has(`project:${container.id}`),
 				...(this.#shownPrototype?.projects.has(container.id) ? { related: true, mark: { icon: "monitor" as const, label: `${this.#shownPrototype.title} is on screen` } } : {}),

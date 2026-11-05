@@ -24,7 +24,7 @@ export interface NextStepAction {
 
 export interface NextStepView {
 	/** For tests and styles: which state this is. */
-	state: "watching" | "draft" | "working" | "needs-input" | "finished" | "signed-out" | "signed-in-again" | "stopped" | "done" | "creating";
+	state: "watching" | "draft" | "working" | "needs-input" | "finished" | "signed-out" | "signed-in-again" | "stopped" | "done" | "creating" | "setup-failed";
 	where?: string;
 	head?: string;
 	text?: string;
@@ -50,6 +50,8 @@ export interface NextStepFacts {
 	canSignInHere: boolean;
 	starting: boolean;
 	done: DoneBar;
+	/** A repository the project's setup waits on, still cloning (`northport/game`), or null. */
+	waitingOn?: string | null;
 }
 
 /** `project/x into main`: the first branch, and where it goes. */
@@ -61,8 +63,12 @@ export function whereLine(repos: Pick<Container["repos"][number], "mode" | "bran
 export function nextStep(facts: NextStepFacts): NextStepView {
 	const { container, canEdit, working, barText, failing, finished, signedOut, signedInAgain, canSignInHere, starting, done } = facts;
 	const where = whereLine(container.repos);
+	// Setup failed: why, for everyone, and the way on for whoever may act. Never "writing the spec".
+	if (container.status === "creating" && container.agentState === "error") {
+		return { state: "setup-failed", where, head: "Setup failed", text: container.error ?? "The project could not be set up.", tone: "danger", actions: canEdit ? [{ id: "close", label: "Close" }, { id: "retry-setup", label: "Retry setup", primary: true }] : [] };
+	}
 	if (!canEdit) return working ? { state: "watching", where, head: "Agent working", text: barText, working: true, failing, actions: [] } : { state: "watching", where, actions: [] };
-	if (container.status === "creating") return { state: "creating", where, text: "The agent is writing the spec.", working: true, actions: [] };
+	if (container.status === "creating") return { state: "creating", where, text: facts.waitingOn ? `Waiting for ${facts.waitingOn} to finish cloning.` : "The agent is writing the spec.", working: true, actions: [] };
 	if (working) return { state: "working", where, head: "Agent working", text: barText, working: true, failing, actions: [{ id: "stop", label: "Stop", danger: true }] };
 	if (container.status === "draft") return { state: "draft", text: startSentence(container.repos), actions: [{ id: "discard", label: "Discard" }, { id: "start", label: "Start work", primary: true, loading: starting }] };
 	if (container.agentState === "awaiting_input" && (container.status === "ready" || container.status === "done")) {

@@ -4,7 +4,7 @@ slug: install/cli
 description: Install the yard command-line tool on macOS, Linux or Windows, sign it in to Yard and keep it up to date.
 section: Install
 order: 1
-updated: 2026-11-01
+updated: 2026-11-04
 covers:
   - apps/api/src/lib/install-scripts.ts
   - apps/api/src/app.ts
@@ -88,6 +88,11 @@ your user `PATH`. New windows pick that up; for the window you are in, the
 script prints the line to run (`$env:Path += ";<folder>"`). Set `YARD_DIR` first to
 install somewhere else, or `YARD_API` to download from another API. Only
 x64 builds exist. Windows support is experimental.
+
+From **Git Bash**, `curl -fsSL https://api.useyard.app/install.sh | sh` hands
+over to this PowerShell installer by itself. Run the same line again later to
+update `yard.exe`, also while a runner is using it: the installer moves the
+running file aside and restarts the runner.
 
 Check the install:
 

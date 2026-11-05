@@ -58,3 +58,21 @@ describe("the next step", () => {
 		expect(primaries(nextStep(facts({ status: "done", container, done: doneBar(container, { done: 7, total: 10, accepted: true }) })))).toEqual(["Close project"]);
 	});
 });
+
+describe("a project whose setup failed or waits", () => {
+	test("setup failed: Setup failed, its reason and Retry setup; never writing the spec", () => {
+		const view = nextStep(facts({ status: "creating", agentState: "error", error: "Cloning northport/game: git-lfs is not installed on the runner's machine." }));
+		expect(view).toMatchObject({ state: "setup-failed", head: "Setup failed", text: "Cloning northport/game: git-lfs is not installed on the runner's machine.", tone: "danger" });
+		expect(primaries(view)).toEqual(["Retry setup"]);
+		expect(ids(view)).toEqual(["close", "retry-setup"]);
+		expect(view.text).not.toContain("writing the spec");
+	});
+	test("a viewer sees why setup failed, without the buttons", () => {
+		const view = nextStep(facts({ status: "creating", agentState: "error", error: "boom", canEdit: false }));
+		expect(view).toMatchObject({ state: "setup-failed", text: "boom", actions: [] });
+	});
+	test("setup waits on a clone: it says which repository", () => {
+		expect(nextStep(facts({ status: "creating", agentState: "idle", waitingOn: "northport/game" })).text).toBe("Waiting for northport/game to finish cloning.");
+		expect(nextStep(facts({ status: "creating", agentState: "idle" })).text).toBe("The agent is writing the spec.");
+	});
+});

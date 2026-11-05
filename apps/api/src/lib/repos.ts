@@ -52,6 +52,10 @@ export function cloneError(message: string, fullName: string): string {
 	if (/could not read Username|Authentication failed|terminal prompts disabled|Repository not found|returned error: 40[134]/i.test(message)) {
 		return `GitHub would not let Yard read ${fullName}. Connect your GitHub account (Account → GitHub), or install the Yard GitHub App for its owner (Settings → Repositories), then try again.`;
 	}
+	// The lfs filter is required by git's config, but git-lfs is not installed where git runs.
+	if (/git-lfs['"]? (was )?not found|git-lfs: command not found|'lfs' is not a git command|smudge filter lfs failed|filter-process: git-lfs/i.test(message)) {
+		return `${fullName} uses Git LFS, and git-lfs is not installed on the runner's machine. Install it (git lfs install), then fetch the repository again.`;
+	}
 	return message;
 }
 
@@ -323,7 +327,8 @@ export class Repos {
 			if (!ws.runnerId) throw new Error("the workspace has no runner");
 			const token = fromBox ? await this.boxReadToken(ws.orgId, row.fullName) : await this.readToken(ws.orgId, userId, row.fullName);
 			const result = await links.call(ws.runnerId, "repo.ensure", { workspaceId: ws.id, slug: row.slug, url: row.cloneUrl, auth: token ? { token } : undefined, branch: before?.branch ?? undefined }, { timeoutMs: 20 * 60_000 });
-			await db.update(workspaceRepo).set({ status: "ready", error: null, errorAt: null, head: result.head, syncingAt: null, checkedAt: new Date() }).where(where);
+			// Usable but incomplete (its Git LFS files were not downloaded): ready, with the warning as its error text.
+			await db.update(workspaceRepo).set({ status: "ready", error: result.warning ?? null, errorAt: null, head: result.head, syncingAt: null, checkedAt: new Date() }).where(where);
 			if (result.defaultBranch !== row.defaultBranch) await db.update(repo).set({ defaultBranch: result.defaultBranch }).where(eq(repo.id, row.id));
 			if (result.head && result.head !== before?.head) for (const hook of this.headChanged) hook(ws, { ...row, defaultBranch: result.defaultBranch }, result.head);
 			for (const hook of this.synced) hook(ws, { ...row, defaultBranch: result.defaultBranch });
@@ -333,6 +338,7 @@ export class Repos {
 			const errorAt = sql`case when ${workspaceRepo.status} = 'error' and ${workspaceRepo.error} = ${error} then coalesce(${workspaceRepo.errorAt}, now()) else now() end`;
 			await db.update(workspaceRepo).set({ status: "error", error, errorAt, syncingAt: null, checkedAt: new Date() }).where(where);
 		}
+		this.#progress.delete(`${ws.id}\n${row.slug}`);
 		// The start was announced, so the end is too: the repository block stops saying `fetching…`.
 		announce();
 	}
@@ -378,7 +384,26 @@ export class Repos {
 
 	#retryTimer: ReturnType<typeof setInterval> | null = null;
 
+	/** The last progress each running clone reported (`repo.progress`), by workspace and repository slug. Memory only. */
+	readonly #progress = new Map<string, { phase: "receiving" | "resolving" | "checkout" | "lfs"; percent: number }>();
+
+	/** Keeps a clone's latest progress and tells the workspace's people. */
+	noteProgress(workspaceId: string, slug: string, p: { phase: "receiving" | "resolving" | "checkout" | "lfs"; percent: number }): void {
+		this.#progress.set(`${workspaceId}\n${slug}`, p);
+		this.deps.broker.publish(`ws:${workspaceId}`, "repo.progress", { workspaceId, repo: slug, ...p });
+	}
+
+	/** How far a running clone is, as its runner last said; null when it has not said. */
+	progressOf(workspaceId: string, slug: string): { phase: "receiving" | "resolving" | "checkout" | "lfs"; percent: number } | null {
+		return this.#progress.get(`${workspaceId}\n${slug}`) ?? null;
+	}
+
 	install(): void {
+		// A clone's progress goes straight to the workspace's people; the repository list reads the last one.
+		this.deps.links.on("repo.progress", async (runnerId, p) => {
+			if (!(await this.deps.workspaces.hostedBy(runnerId, p.workspaceId))) return;
+			this.noteProgress(p.workspaceId, p.repo, { phase: p.phase, percent: p.percent });
+		});
 		// A push to a branch a workspace reads moves its copy: the repository block, its excerpts and the explorer follow.
 		this.deps.githubWebhook.push((event, payload) => {
 			if (event !== "push") return;

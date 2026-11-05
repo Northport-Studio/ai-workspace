@@ -2,7 +2,8 @@
  * A runner's settings dialog: its fields per tab, what each save does and says, the setup steps until a machine has
  * connected, and the tabs this caller may open. What `RunnerSettingsDialog` draws; one per opened runner.
  */
-import { agentsAtOnceNote } from "@yard/shared";
+import { agentsAtOnceNote, manualRunnerUpdate } from "@yard/shared";
+import { API_URL } from "#lib/env.ts";
 import { copyText } from "#lib/format/nav.ts";
 import { DEFAULT_AGENT_CONCURRENCY, parseAgentConcurrency, runnerUpdateNotice } from "#lib/format/runners.ts";
 import { findOrgState } from "#lib/state/orgs.svelte.ts";
@@ -115,7 +116,9 @@ export function runnerSettingsDialog(props: () => RunnerSettingsProps) {
 	});
 	const latest = $derived(runners.releases?.latest?.version ?? null);
 	const updateNotice = $derived(runnerUpdateNotice(runner, latest, runners.updating[runner.id]?.to));
-	const canUpdate = $derived(runner.online && !runners.updating[runner.id] && !!runnerUpdateNotice(runner, latest));
+	/** A runner that cannot update itself (a Windows build before 0.50.2, a checkout): the command that updates it by hand. */
+	const manualUpdate = $derived(runnerUpdateNotice(runner, latest) ? manualRunnerUpdate(runner, API_URL) : null);
+	const canUpdate = $derived(runner.online && !manualUpdate && !runners.updating[runner.id] && !!runnerUpdateNotice(runner, latest));
 	const rotateBody = $derived(
 		runner.online
 			? `${runner.name} is online. It gets the new token over its connection, saves it and stays connected: there is nothing to do on the machine.\n\nThe old token stops working right away.`
@@ -259,6 +262,7 @@ export function runnerSettingsDialog(props: () => RunnerSettingsProps) {
 		get currentLabel() { return currentLabel; },
 		get updateNotice() { return updateNotice; },
 		get canUpdate() { return canUpdate; },
+		get manualUpdate() { return manualUpdate; },
 		get rotateBody() { return rotateBody; },
 		saveLoad,
 		saveLimit,

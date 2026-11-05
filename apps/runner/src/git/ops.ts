@@ -1,6 +1,6 @@
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmdirSync } from "node:fs";
 import { safeMkdir, safeReadText, safeWrite } from "../fs/safe.ts";
-import { join } from "node:path";
+import { dirname, join, parse } from "node:path";
 import type { GitAuthor, GitCommit, GitFileChange, GitOperation, GitStatus } from "@yard/shared/protocol";
 import type { BoxSpec } from "../box/driver.ts";
 import { RpcError } from "../rpc.ts";
@@ -59,11 +59,113 @@ export function assertBranch(value: string): string {
 /** The largest file `git.show` hands over: what an editor tab can hold. */
 const SHOW_MAX_BYTES = 4 * 1024 * 1024;
 
+export type CloneProgress = { phase: "receiving" | "resolving" | "checkout" | "lfs"; percent: number };
+
+const PROGRESS_PHASES: [RegExp, CloneProgress["phase"]][] = [
+	[/Receiving objects:\s+(\d{1,3})%/g, "receiving"],
+	[/Resolving deltas:\s+(\d{1,3})%/g, "resolving"],
+	[/(?:Updating files|Checking out files):\s+(\d{1,3})%/g, "checkout"],
+	[/(?:Downloading LFS objects|Filtering content):\s+(\d{1,3})%/g, "lfs"],
+];
+
+/**
+ * The last progress git printed in a chunk of `--progress` stderr (lines end in `\r` while they update), or null. A
+ * later phase wins over an earlier one in the same chunk.
+ */
+export function parseCloneProgress(text: string): CloneProgress | null {
+	let found: CloneProgress | null = null;
+	let at = -1;
+	for (const [re, phase] of PROGRESS_PHASES) {
+		for (const m of text.matchAll(re)) {
+			if ((m.index ?? 0) < at) continue;
+			at = m.index ?? 0;
+			found = { phase, percent: Math.min(100, Number(m[1])) };
+		}
+	}
+	return found;
+}
+
+/** Hands on progress at most every `everyMs`, and always a phase's first report. */
+export function throttleProgress(report: (p: CloneProgress) => void, everyMs = 2_000, now = () => Date.now()): (text: string) => void {
+	let last = 0;
+	let phase: string | null = null;
+	return (text) => {
+		const p = parseCloneProgress(text);
+		if (!p) return;
+		if (p.phase === phase && now() - last < everyMs) return;
+		last = now();
+		phase = p.phase;
+		report(p);
+	};
+}
+
+/** What a repository says when it uses Git LFS and the runner has no git-lfs: its LFS files are pointers only. */
+export const LFS_MISSING = "Git LFS files were not downloaded: install git-lfs on the runner's machine (git lfs install), then fetch the repository again.";
+
+/**
+ * Windows: where `git worktree add` put a checkout when an older runner handed git.exe `/c/…` for `C:\…`
+ * (`windowsCommand`): native git reads `/c/Users/…` as `C:\c\Users\…`. Null for anything but a drive path.
+ */
+export function misMappedPath(target: string): string | null {
+	const m = /^([A-Za-z]):[\\/]+(.+)$/.exec(target);
+	if (!m) return null;
+	return `${m[1]}:\\${m[1]!.toLowerCase()}\\${m[2]!.replace(/\//g, "\\").replace(/\\+$/, "")}`;
+}
+
+/** A path as git and Windows compare it: `/` for `\`, no trailing separator, any case. */
+const samePath = (a: string, b: string) => {
+	const key = (p: string) => p.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+	return key(a) === key(b);
+};
+
+/** Removes `dir` and its parents while they are empty, never past the first folder under the root (`C:\c`). */
+function removeEmptyParents(dir: string): void {
+	const { root } = parse(dir);
+	for (let at = dir; at !== root && dirname(at) !== at; at = dirname(at)) {
+		try {
+			if (readdirSync(at).length) return;
+			rmdirSync(at);
+		} catch {
+			return;
+		}
+		if (dirname(at) === root) return;
+	}
+}
+
+export interface GitOpsOptions {
+	/** Where an earlier, mis-mapped `worktree add` may have put a checkout (`misMappedPath` on Windows, nothing elsewhere). */
+	strayPath?: ((target: string) => string | null) | null;
+}
+
 export class GitOps {
 	private readonly migrations: MigrationRenumber;
+	private readonly strayPath: ((target: string) => string | null) | null;
 
-	constructor(private readonly git: Git) {
+	constructor(
+		private readonly git: Git,
+		options: GitOpsOptions = {},
+	) {
 		this.migrations = new MigrationRenumber(git);
+		this.strayPath = options.strayPath !== undefined ? options.strayPath : process.platform === "win32" ? misMappedPath : null;
+	}
+
+	/**
+	 * A checkout an earlier `worktree add` made in the wrong place (`strayPath`) is moved to `target`, where Yard
+	 * keeps it, with its branch and anything in it; the empty folders it leaves are removed. Called under the clone's lock.
+	 */
+	private async recoverStrayWorktree(spec: BoxSpec, primary: string, target: string): Promise<void> {
+		const stray = this.strayPath?.(target);
+		if (!stray || existsSync(join(target, ".git"))) return;
+		const found = (await this.listWorktrees(spec, primary)).find((w) => samePath(w.path, stray));
+		if (!found || !existsSync(stray)) return;
+		// `worktree move` into a folder that exists would put it inside: an empty one is removed first, anything else stays as it is.
+		if (existsSync(target)) {
+			if (readdirSync(target).length) return;
+			rmdirSync(target);
+		}
+		mkdirSync(dirname(target), { recursive: true });
+		await this.git.run(spec, primary, ["worktree", "move", found.path, target]);
+		removeEmptyParents(dirname(stray));
 	}
 
 	/** A history repo: created once, with an exclude file that controls what is tracked. */
@@ -556,12 +658,31 @@ export class GitOps {
 		return this.lockPrimary(spec, dir, false);
 	}
 
-	ensurePrimary(spec: BoxSpec, dir: string, url: string, options: Pick<GitOptions, "auth"> & { branch?: string }): Promise<{ defaultBranch: string; head: string | null }> {
+	/**
+	 * Git LFS files of a primary clone: when the checked-out tree uses LFS (`filter=lfs` in a `.gitattributes`) they are
+	 * downloaded with `git lfs pull`. Null when there is nothing to say; otherwise the plain-language warning for the
+	 * repository: git-lfs is missing where git runs, or the download failed. The clone itself stays usable either way.
+	 */
+	async pullLfs(spec: BoxSpec, dir: string, options: Pick<GitOptions, "auth" | "onStderr">): Promise<string | null> {
+		const uses = await this.git.run(spec, dir, ["grep", "-q", "-I", "filter=lfs", "HEAD", "--", ".gitattributes", ":(glob)**/.gitattributes"], { allowFail: true });
+		if (uses.code !== 0) return null;
+		const lfs = await this.git.run(spec, dir, ["lfs", "version"], { allowFail: true });
+		if (lfs.code !== 0) return LFS_MISSING;
+		// Hooks off (core.hooksPath) and the filters set for this clone only: the box image's git has no global ones.
+		await this.git.run(spec, dir, ["lfs", "install", "--local", "--skip-repo"], { allowFail: true });
+		const pull = await this.git.run(spec, dir, ["lfs", "pull"], { ...options, allowFail: true, timeoutMs: 30 * 60_000 });
+		if (pull.code !== 0) return `Git LFS files could not be downloaded: ${(pull.stderr || pull.stdout).trim().split("\n").pop()?.slice(0, 200) ?? "git lfs pull failed"}`;
+		return null;
+	}
+
+	ensurePrimary(spec: BoxSpec, dir: string, url: string, options: Pick<GitOptions, "auth"> & { branch?: string; onProgress?: (p: CloneProgress) => void }): Promise<{ defaultBranch: string; head: string | null; warning: string | null }> {
+		const onStderr = options.onProgress ? throttleProgress(options.onProgress) : undefined;
 		return withLock(dir, async () => {
 			if (existsSync(join(dir, ".git"))) await this.lockPrimary(spec, dir, false);
 			if (!existsSync(join(dir, ".git"))) {
 				mkdirSync(join(dir, ".."), { recursive: true });
-				await this.git.run(spec, join(dir, ".."), ["clone", "-q", "--", url, dir], { ...options, timeoutMs: 15 * 60_000 });
+				// --progress: git prints how far it is (on stderr) even when that is not a terminal; -q would hide it.
+				await this.git.run(spec, join(dir, ".."), ["clone", "--progress", "--", url, dir], { auth: options.auth, onStderr, timeoutMs: 15 * 60_000 });
 				await this.git.run(spec, dir, ["config", "core.hooksPath", "/dev/null"]);
 			} else {
 				await this.git.run(spec, dir, ["remote", "set-url", "origin", url]);
@@ -572,16 +693,21 @@ export class GitOps {
 			// Keep the reference checkout at the remote's tip, on the branch this workspace reads it at; nobody edits it.
 			const wanted = options.branch && (await this.git.run(spec, dir, ["rev-parse", "--verify", "-q", `refs/remotes/origin/${assertBranch(options.branch)}`], { allowFail: true })).code === 0 ? options.branch : defaultBranch;
 			await this.git.run(spec, dir, ["checkout", "-q", "-f", "-B", wanted, `origin/${wanted}`], { allowFail: true });
+			const warning = await this.pullLfs(spec, dir, { auth: options.auth, onStderr });
 			await this.lockPrimary(spec, dir, true);
-			return { defaultBranch, head: await this.head(spec, dir) };
+			return { defaultBranch, head: await this.head(spec, dir), warning };
 		});
 	}
 
 	addWorktree(spec: BoxSpec, primary: string, target: string, branch: string, base: string): Promise<void> {
 		return withLock(primary, async () => {
 			assertBranch(branch);
+			await this.recoverStrayWorktree(spec, primary, target);
 			await this.git.run(spec, primary, ["worktree", "prune"]);
-			if (existsSync(join(target, ".git"))) return;
+			if (existsSync(join(target, ".git"))) {
+				await this.git.run(spec, target, ["config", "core.hooksPath", "/dev/null"], { allowFail: true });
+				return;
+			}
 			// --no-track: the new branch must not count origin/<default> as its upstream, or "pushed" would look true before any push.
 			const exists = await this.git.run(spec, primary, ["rev-parse", "--verify", "-q", `refs/heads/${branch}`], { allowFail: true });
 			// The local branch may have been deleted with a finished container while its work lives on the remote: pick it up from there.
@@ -646,6 +772,7 @@ export class GitOps {
 	/** A read-only checkout: detached at the default branch, so nothing can be committed to a branch from it. */
 	addDetachedWorktree(spec: BoxSpec, primary: string, target: string, base: string): Promise<void> {
 		return withLock(primary, async () => {
+			await this.recoverStrayWorktree(spec, primary, target);
 			await this.git.run(spec, primary, ["worktree", "prune"]);
 			if (existsSync(join(target, ".git"))) return;
 			const at = (await this.resolves(spec, primary, base)) ? base : await this.emptyCommit(spec, primary);

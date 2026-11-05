@@ -106,8 +106,10 @@ export const WorkspaceRepo = z
 		 * past error is not the state once a later attempt runs or succeeds. `yard repo list` says the same.
 		 */
 		state: z.enum(["cloning", "fetching", "ready", "error", "offline"]),
-		/** Why the last clone or fetch failed, while `status` is `error`. */
+		/** Why the last clone or fetch failed, while `status` is `error`; with `ready`, a warning (its Git LFS files were not downloaded). */
 		error: z.string().nullable(),
+		/** How far a running clone is: git's phase and percent, as the runner last said (absent when nothing runs or it has not said). */
+		progress: z.object({ phase: z.enum(["receiving", "resolving", "checkout", "lfs"]), percent: z.number().int().min(0).max(100) }).nullable().optional(),
 		/** Since when `error` has been the outcome (ISO time). */
 		errorAt: z.string().nullable(),
 		/** When the last clone or fetch ended (ISO time). */

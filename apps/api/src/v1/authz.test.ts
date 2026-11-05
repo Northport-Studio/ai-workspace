@@ -326,6 +326,7 @@ const ROUTES: Record<string, Route> = {
 	"PATCH /v1/workspaces/{ws}": { policy: "ws.own", body: { deleteWorktreesWhenDone: true } },
 	"DELETE /v1/workspaces/{ws}": { policy: "ws.own" },
 	"POST /v1/workspaces/{ws}/retry": { policy: "ws.own" },
+	"POST /v1/workspaces/{ws}/reset-files": { policy: "ws.own", skipAllowed: true },
 	"POST /v1/workspaces/{ws}/archive": { policy: "ws.own", skipAllowed: true },
 	"GET /v1/workspaces/{ws}/share": { policy: "ws.view" },
 	"PUT /v1/workspaces/{ws}/share/members/{userId}": { policy: "ws.own", body: { role: "editor" } },

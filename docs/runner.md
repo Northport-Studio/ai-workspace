@@ -800,6 +800,20 @@ cat <dataDir>/state/posix.json                    # which workspace ids this run
   (or the recovery a missing home triggers) takes the newest archived copy
   of that workspace back.
 
+- **The account is mapped but its home is gone** (`workspace_home_missing`
+  at start; when the home root changed it names the old and new folder as
+  `oldHomeRoot` / `homeRoot`): a ready workspace, or one still being set
+  up, is brought back from the archive, else from storage, else started
+  empty. A workspace that stays in setup for 10 minutes on an online runner
+  is failed with the reason (`workspace_setup_timed_out`).
+- **Its files are broken or gone for good**: after two minutes in setup, or
+  once setup failed, the workspace's owner gets **Reset workspace files**
+  on its page (`POST /v1/workspaces/{ws}/reset-files`). The runner moves
+  what is left of the home to `<dataDir>/trash/yws-<id>-reset-<ms>` and
+  provisions an empty one (`workspace.resetFiles`, logged as
+  `workspace_files_reset`); repositories are cloned again and projects set
+  up again. The database keeps repositories, projects, canvas and settings.
+
 Nothing in the archive or trash is deleted by hand-off or by a failed move:
 `workspace.remove` moves the home into the archive too. The hourly sweep
 deletes archive entries after `archiveDays` (30) and trash after
