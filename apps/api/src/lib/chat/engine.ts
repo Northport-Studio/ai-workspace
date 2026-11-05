@@ -1208,6 +1208,8 @@ export class ChatEngine {
 			...(meta.handoff ? { handoff: meta.handoff } : {}),
 			...(meta.secondOpinion ? { secondOpinion: meta.secondOpinion } : {}),
 			...(meta.childChat ? { childChat: meta.childChat } : {}),
+			...(meta.actionVersion ? { actionVersion: meta.actionVersion } : {}),
+			...(meta.actionRun ? { actionRun: meta.actionRun } : {}),
 			...(meta.turnLimit !== undefined ? { turnLimit: meta.turnLimit } : {}),
 			git: meta.git ?? null,
 			...(meta.followUp ? { followUp: meta.followUp } : {}),

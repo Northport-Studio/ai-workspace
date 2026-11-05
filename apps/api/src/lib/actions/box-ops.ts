@@ -78,6 +78,7 @@ export async function actionBoxOp(deps: AppDeps, caller: Caller, request: Action
 			const [ws] = [{ id: caller.workspaceId, orgId: caller.orgId }];
 			const row = await actions.create(ws, { title: request.title, kind: request.kind ?? "action", files: [], describe: request.describe }, by, request.from);
 			const v = await actions.draftVersion(row);
+			if (v) await postCard(deps, chatId, `Drafted the action ${row.title}`, { actionVersion: { actionId: row.id, versionId: v.id, title: row.title, branch: v.branch, files: v.filesChanged, problems: v.problems } });
 			return { id: row.id, slug: row.slug, branch: row.draftBranch, problems: v?.problems ?? [], url: url(`/${row.id}`) };
 		}
 		case "actions.edit": {
@@ -95,6 +96,7 @@ export async function actionBoxOp(deps: AppDeps, caller: Caller, request: Action
 			const branch = request.branch ? (/^(chat|edit|fix|draft)\//.test(request.branch) ? request.branch : `chat/${request.branch}`) : row.liveAt ? `chat/${row.slug}-${Date.now().toString(36)}` : (row.draftBranch ?? `draft/${row.slug}`);
 			const v = await actions.propose(row, { branch, from: request.from, summary: request.summary, fromRunId: request.fromRun, by });
 			const [out] = await actions.toVersions([v]);
+			await postCard(deps, chatId, `Proposed a change to ${row.title}`, { actionVersion: { actionId: row.id, versionId: v.id, title: row.title, branch: v.branch, files: v.filesChanged, problems: v.problems } });
 			return { version: out, url: url(`/${row.id}?tab=versions`) };
 		}
 		case "actions.run": {
@@ -104,6 +106,8 @@ export async function actionBoxOp(deps: AppDeps, caller: Caller, request: Action
 			const params: Record<string, string | string[]> = { ...request.params };
 			for (const [k, paths] of Object.entries(request.files)) params[k] = paths;
 			const run = await actions.runs.start(row, { inputs: params, skip: [], versionId: request.version, preview: !!request.version }, { userId: caller.userId, trigger: caller.kind === "turn" ? "agent" : "cli", callerContainerId: ctr?.id ?? null, callerChatId: chatId });
+			const shown = Object.fromEntries([...Object.entries(request.params), ...Object.entries(request.files).map(([k, v]) => [k, v.map((p) => p.split("/").slice(-2).join("/")).join(", ")])]);
+			await postCard(deps, chatId, `Called ${row.toolName}`, { actionRun: { actionId: row.id, runId: run.id, title: row.title, toolName: row.toolName, params: shown } });
 			return { runId: run.id, number: run.number, status: run.status, url: url(`/${row.id}/runs/${run.id}`) };
 		}
 		case "actions.runs.show": {
@@ -127,6 +131,17 @@ export async function actionBoxOp(deps: AppDeps, caller: Caller, request: Action
 			const result = await actions.toolbox.putTool(caller.workspaceId, { name: request.name, version: request.version, script: request.script, source: request.source });
 			return result;
 		}
+	}
+}
+
+/** A card in the chat the agent works in: a change it proposed, or an action it called. Never fails the command. */
+async function postCard(deps: AppDeps, chatId: string | null, text: string, meta: { actionVersion?: unknown; actionRun?: unknown }): Promise<void> {
+	if (!chatId) return;
+	try {
+		const row = await deps.chats.byId(chatId);
+		if (row) await deps.chats.post(row, { role: "system", text, meta: meta as never });
+	} catch (err) {
+		console.error(JSON.stringify({ tag: "action_card_failed", chatId, error: String(err) }));
 	}
 }
 

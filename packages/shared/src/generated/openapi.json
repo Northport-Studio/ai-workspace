@@ -15701,6 +15701,89 @@
 							"title"
 						]
 					},
+					"actionVersion": {
+						"type": "object",
+						"properties": {
+							"actionId": {
+								"type": "string"
+							},
+							"versionId": {
+								"type": "string"
+							},
+							"title": {
+								"type": "string"
+							},
+							"branch": {
+								"type": "string"
+							},
+							"files": {
+								"type": "array",
+								"items": {
+									"type": "object",
+									"properties": {
+										"path": {
+											"type": "string"
+										},
+										"added": {
+											"type": "integer"
+										},
+										"removed": {
+											"type": "integer"
+										}
+									},
+									"required": [
+										"path",
+										"added",
+										"removed"
+									]
+								}
+							},
+							"problems": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							}
+						},
+						"required": [
+							"actionId",
+							"versionId",
+							"title",
+							"branch",
+							"files",
+							"problems"
+						]
+					},
+					"actionRun": {
+						"type": "object",
+						"properties": {
+							"actionId": {
+								"type": "string"
+							},
+							"runId": {
+								"type": "string"
+							},
+							"title": {
+								"type": "string"
+							},
+							"toolName": {
+								"type": "string"
+							},
+							"params": {
+								"type": "object",
+								"additionalProperties": {
+									"type": "string"
+								}
+							}
+						},
+						"required": [
+							"actionId",
+							"runId",
+							"title",
+							"toolName",
+							"params"
+						]
+					},
 					"turnLimit": {
 						"type": "integer"
 					},

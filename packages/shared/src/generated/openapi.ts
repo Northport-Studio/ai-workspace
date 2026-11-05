@@ -69698,6 +69698,27 @@ export interface components {
                 chatId: string;
                 title: string;
             };
+            actionVersion?: {
+                actionId: string;
+                versionId: string;
+                title: string;
+                branch: string;
+                files: {
+                    path: string;
+                    added: number;
+                    removed: number;
+                }[];
+                problems: string[];
+            };
+            actionRun?: {
+                actionId: string;
+                runId: string;
+                title: string;
+                toolName: string;
+                params: {
+                    [key: string]: string;
+                };
+            };
             turnLimit?: number;
             crewFallthrough?: {
                 to: string;
