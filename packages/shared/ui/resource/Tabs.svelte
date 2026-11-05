@@ -1,6 +1,7 @@
 <script lang="ts" module>
 	import type { EntityRef } from "../../src/entity/index.ts";
 	import type { IconName } from "../icons.ts";
+	import type { StatusTone } from "../Status.svelte";
 
 	export interface TabsItem {
 		value: string;
@@ -12,6 +13,10 @@
 		ref?: EntityRef;
 		/** A count after the label: 3, "4 of 9". */
 		count?: number | string;
+		/** Line changes after the label, `+120 −34` in green and red (read as "120 lines added, 34 removed"). */
+		diff?: { additions: number; deletions: number };
+		/** A status chip after the label: "Live", "Failed"; `title` is its tooltip. */
+		status?: { label: string; tone: StatusTone; title?: string };
 		/** The tooltip. */
 		title?: string;
 		/** Icon only, the label in the tooltip (a phone's toolbar). */
@@ -33,6 +38,14 @@
 		preview?: boolean;
 	}
 	/** `strip` the open tabs above the work, `pill` a page's views, `underline` a dialog's or panel's sections, `rail` a vertical list of them, `chat` a panel's conversations, `file` open files above an editor. */
+	/** A line count as a tab shows it: 980, 1.2k, 34k, 1.5M. */
+	export function shortCount(n: number): string {
+		const abs = Math.abs(n);
+		if (abs < 1000) return String(n);
+		const [div, unit] = abs < 1_000_000 ? [1000, "k"] : [1_000_000, "M"];
+		const value = n / div;
+		return `${Math.abs(value) < 10 ? value.toFixed(1).replace(/\.0$/, "") : Math.round(value)}${unit}`;
+	}
 	export type TabsVariant = "strip" | "pill" | "underline" | "rail" | "chat" | "file";
 </script>
 
@@ -45,6 +58,7 @@
 	import Icon from "../Icon.svelte";
 	import IconButton from "../IconButton.svelte";
 	import DragIcon from "./DragIcon.svelte";
+	import Status from "../Status.svelte";
 	import { activateOnKey, resourceView, startResourceDrag, resourceItem } from "./view.ts";
 
 	interface Props {
@@ -257,6 +271,10 @@
 				{#if lead}{@render lead(item)}{:else if item.icon}<DragIcon icon={item.icon} draggable={item.draggable} />{/if}
 				{#if !item.iconOnly}<span class={cx("min-w-0 truncate", item.preview && "italic")}>{item.label}</span>{/if}
 				{#if item.count !== undefined && item.count !== ""}<span class={cx("flex-none font-normal", on && layout ? COUNT_ON[layout] : "text-fg-muted")}>{item.count}</span>{/if}
+				{#if item.diff && (item.diff.additions || item.diff.deletions)}
+					<span class="flex flex-none items-center gap-1 font-mono font-normal tabular-nums" data-tab-diff><span class="text-ok-text" aria-hidden="true">+{shortCount(item.diff.additions)}</span><span class="text-danger-text" aria-hidden="true">−{shortCount(item.diff.deletions)}</span><span class="sr-only">, {item.diff.additions} {item.diff.additions === 1 ? "line" : "lines"} added, {item.diff.deletions} removed</span></span>
+				{/if}
+				{#if item.status}<span class="flex flex-none" data-tab-status={item.status.label.toLowerCase()}><span class="sr-only">, </span><Status label={item.status.label} tone={item.status.tone} title={item.status.title} /></span>{/if}
 				{@render end?.(item)}
 			</svelte:element>
 			{#if item.closable}
