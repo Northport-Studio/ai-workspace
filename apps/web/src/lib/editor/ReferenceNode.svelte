@@ -66,7 +66,7 @@
 		{#snippet media()}
 			{#if strip}
 				<!-- A prototype: its kept screens, each opening the review on it. -->
-				<div class={cx("grid gap-2 border-b border-line bg-surface-hover p-2", compact ? "grid-cols-3" : "grid-cols-[repeat(auto-fill,minmax(160px,1fr))]")} data-reference-screens>
+				<div class={cx("grid gap-2 border-b border-line bg-surface-hover p-2", compact ? "grid-cols-3" : "grid-cols-[repeat(auto-fill,minmax(128px,1fr))]")} data-reference-screens>
 					{#each screens! as screen (screen.id)}
 						<button
 							type="button"

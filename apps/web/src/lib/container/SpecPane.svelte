@@ -166,6 +166,25 @@
 		font-size: var(--text-reading);
 		line-height: var(--text-reading--line-height);
 	}
+	/*
+	 * Pictures placed one after the other, each on a line of its own (a before-shot, then a prototype's screens), read
+	 * as a pair: side by side, two to a row. The page is a flex column; when it holds such a pair it wraps as rows
+	 * instead, every other block still a whole row. One picture on its own keeps the whole width; on a phone they stack.
+	 */
+	@media (min-width: 641px) {
+		:global([data-spec-editor] .paper-doc:has(> .note-reference:is([data-shown="image"], [data-shown="prototype"]) + .note-reference:is([data-shown="image"], [data-shown="prototype"]))) {
+			flex-flow: row wrap;
+			align-items: flex-start;
+		}
+		:global([data-spec-editor] .paper-doc:has(> .note-reference:is([data-shown="image"], [data-shown="prototype"]) + .note-reference:is([data-shown="image"], [data-shown="prototype"])) > *) {
+			flex: 0 0 100%;
+		}
+		:global([data-spec-editor] .paper-doc > .note-reference:is([data-shown="image"], [data-shown="prototype"]):has(+ .note-reference:is([data-shown="image"], [data-shown="prototype"]))),
+		:global([data-spec-editor] .paper-doc > .note-reference:is([data-shown="image"], [data-shown="prototype"]) + .note-reference:is([data-shown="image"], [data-shown="prototype"])) {
+			/* Half a row each, less half of the page's 8px gap. */
+			flex-basis: calc(50% - 4px);
+		}
+	}
 	/* The design's spec leaves 5px more under a paragraph than under a heading or a criterion. */
 	:global([data-spec-editor] .paper-doc > p) {
 		margin-bottom: 5px;
