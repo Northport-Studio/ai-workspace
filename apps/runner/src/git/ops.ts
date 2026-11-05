@@ -1,6 +1,6 @@
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmdirSync } from "node:fs";
 import { safeMkdir, safeWrite } from "../fs/safe.ts";
-import { join } from "node:path";
+import { dirname, join, parse } from "node:path";
 import type { GitAuthor, GitCommit, GitFileChange, GitOperation, GitStatus } from "@yard/shared/protocol";
 import type { BoxSpec } from "../box/driver.ts";
 import { RpcError } from "../rpc.ts";
@@ -102,11 +102,70 @@ export function throttleProgress(report: (p: CloneProgress) => void, everyMs = 2
 /** What a repository says when it uses Git LFS and the runner has no git-lfs: its LFS files are pointers only. */
 export const LFS_MISSING = "Git LFS files were not downloaded: install git-lfs on the runner's machine (git lfs install), then fetch the repository again.";
 
+/**
+ * Windows: where `git worktree add` put a checkout when an older runner handed git.exe `/c/…` for `C:\…`
+ * (`windowsCommand`): native git reads `/c/Users/…` as `C:\c\Users\…`. Null for anything but a drive path.
+ */
+export function misMappedPath(target: string): string | null {
+	const m = /^([A-Za-z]):[\\/]+(.+)$/.exec(target);
+	if (!m) return null;
+	return `${m[1]}:\\${m[1]!.toLowerCase()}\\${m[2]!.replace(/\//g, "\\").replace(/\\+$/, "")}`;
+}
+
+/** A path as git and Windows compare it: `/` for `\`, no trailing separator, any case. */
+const samePath = (a: string, b: string) => {
+	const key = (p: string) => p.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+	return key(a) === key(b);
+};
+
+/** Removes `dir` and its parents while they are empty, never past the first folder under the root (`C:\c`). */
+function removeEmptyParents(dir: string): void {
+	const { root } = parse(dir);
+	for (let at = dir; at !== root && dirname(at) !== at; at = dirname(at)) {
+		try {
+			if (readdirSync(at).length) return;
+			rmdirSync(at);
+		} catch {
+			return;
+		}
+		if (dirname(at) === root) return;
+	}
+}
+
+export interface GitOpsOptions {
+	/** Where an earlier, mis-mapped `worktree add` may have put a checkout (`misMappedPath` on Windows, nothing elsewhere). */
+	strayPath?: ((target: string) => string | null) | null;
+}
+
 export class GitOps {
 	private readonly migrations: MigrationRenumber;
+	private readonly strayPath: ((target: string) => string | null) | null;
 
-	constructor(private readonly git: Git) {
+	constructor(
+		private readonly git: Git,
+		options: GitOpsOptions = {},
+	) {
 		this.migrations = new MigrationRenumber(git);
+		this.strayPath = options.strayPath !== undefined ? options.strayPath : process.platform === "win32" ? misMappedPath : null;
+	}
+
+	/**
+	 * A checkout an earlier `worktree add` made in the wrong place (`strayPath`) is moved to `target`, where Yard
+	 * keeps it, with its branch and anything in it; the empty folders it leaves are removed. Called under the clone's lock.
+	 */
+	private async recoverStrayWorktree(spec: BoxSpec, primary: string, target: string): Promise<void> {
+		const stray = this.strayPath?.(target);
+		if (!stray || existsSync(join(target, ".git"))) return;
+		const found = (await this.listWorktrees(spec, primary)).find((w) => samePath(w.path, stray));
+		if (!found || !existsSync(stray)) return;
+		// `worktree move` into a folder that exists would put it inside: an empty one is removed first, anything else stays as it is.
+		if (existsSync(target)) {
+			if (readdirSync(target).length) return;
+			rmdirSync(target);
+		}
+		mkdirSync(dirname(target), { recursive: true });
+		await this.git.run(spec, primary, ["worktree", "move", found.path, target]);
+		removeEmptyParents(dirname(stray));
 	}
 
 	/** A history repo: created once, with an exclude file that controls what is tracked. */
@@ -631,8 +690,12 @@ export class GitOps {
 	addWorktree(spec: BoxSpec, primary: string, target: string, branch: string, base: string): Promise<void> {
 		return withLock(primary, async () => {
 			assertBranch(branch);
+			await this.recoverStrayWorktree(spec, primary, target);
 			await this.git.run(spec, primary, ["worktree", "prune"]);
-			if (existsSync(join(target, ".git"))) return;
+			if (existsSync(join(target, ".git"))) {
+				await this.git.run(spec, target, ["config", "core.hooksPath", "/dev/null"], { allowFail: true });
+				return;
+			}
 			// --no-track: the new branch must not count origin/<default> as its upstream, or "pushed" would look true before any push.
 			const exists = await this.git.run(spec, primary, ["rev-parse", "--verify", "-q", `refs/heads/${branch}`], { allowFail: true });
 			// The local branch may have been deleted with a finished container while its work lives on the remote: pick it up from there.
@@ -697,6 +760,7 @@ export class GitOps {
 	/** A read-only checkout: detached at the default branch, so nothing can be committed to a branch from it. */
 	addDetachedWorktree(spec: BoxSpec, primary: string, target: string, base: string): Promise<void> {
 		return withLock(primary, async () => {
+			await this.recoverStrayWorktree(spec, primary, target);
 			await this.git.run(spec, primary, ["worktree", "prune"]);
 			if (existsSync(join(target, ".git"))) return;
 			const at = (await this.resolves(spec, primary, base)) ? base : await this.emptyCommit(spec, primary);
