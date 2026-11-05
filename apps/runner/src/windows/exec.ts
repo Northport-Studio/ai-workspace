@@ -163,6 +163,13 @@ export function whichWindows(name: string, path: string, pathext: string, exists
 
 const SHELLS = new Set(["sh", "bash"]);
 
+/** Whether a program is one of Git's MSYS ones (the shells, or `<Git>\usr\bin`), which want `/c/…` paths. */
+export function isMsysProgram(program: string, tools: Pick<WindowsTools, "bash" | "sh" | "coreutils">): boolean {
+	const p = program.toLowerCase();
+	if (p === tools.bash.toLowerCase() || p === tools.sh.toLowerCase()) return true;
+	return p.startsWith(`${tools.coreutils.toLowerCase().replace(/[\\/]+$/, "")}\\`);
+}
+
 /**
  * Turns a box command as the runner writes it into one Windows starts. `env` is the box command's environment (its
  * `PATH` is searched). Throws a readable error for a program that is not there.
@@ -189,9 +196,10 @@ export function windowsCommand(argv: string[], ctx: WindowsBoxContext, env: Reco
 	} else program = whichWindows(name, path, pathext, exists);
 	if (!program) throw new Error(`${name} is not installed on this PC (or not on Path)`);
 
-	// Git Bash and its tools read `C:\…` arguments badly (GNU tar takes `C:` for a host name): give them `/c/…`.
-	const gitRoot = win32.dirname(win32.dirname(ctx.tools.bash)).toLowerCase();
-	const msys = SHELLS.has(base) || program.toLowerCase().startsWith(`${gitRoot}\\`);
+	// Git Bash and its MSYS tools (`<Git>\usr\bin`) read `C:\…` arguments badly (GNU tar takes `C:` for a host name):
+	// give them `/c/…`. Only them: `git.exe` and the rest of `<Git>\bin` / `<Git>\mingw64\bin` are native Windows
+	// programs, which read `/c/Users/…` as `C:\c\Users\…` (a worktree made there, then ENOENT on the real folder).
+	const msys = SHELLS.has(base) || isMsysProgram(program, ctx.tools);
 	const args = msys ? rest.map((a) => (/^[A-Za-z]:[\\/]/.test(a) ? toMsysPath(a) : a)) : rest;
 
 	if (/\.(cmd|bat)$/i.test(program)) {
