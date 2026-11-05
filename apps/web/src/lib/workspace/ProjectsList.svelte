@@ -202,6 +202,7 @@
 						title={container.title}
 						status={container.status}
 						direct={container.flow === "direct"}
+						settingUp={!!container.setup}
 						agentState={container.agentState}
 						criteria={statusCriteria(container)}
 						ship={statusShip(container)}

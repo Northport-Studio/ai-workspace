@@ -87,10 +87,10 @@
 			<p class="m-0 text-body text-fg-muted">It needs an answer before it can {container.flow === "direct" ? "go on" : "write spec.md"}. Reply in the chat and it carries on.</p>
 			<div><Button variant="secondary" size="sm" onclick={openChat}>Answer the agent</Button></div>
 		{:else if container.flow === "direct"}
-			<SpecSkeleton title="Setting up the worktrees…" />
+			<SpecSkeleton title={container.setup ? `${container.setup}…` : "Setting up the worktrees…"} />
 			<p class="m-0 text-body text-fg-muted">The agent starts working as soon as the project is ready. There is no spec; it works from the instructions.</p>
 		{:else}
-			<SpecSkeleton title={container.activity?.writingSpec ? "Writing spec.md…" : "Reading the repositories…"} line={live} steps={container.activity?.steps ?? []} />
+			<SpecSkeleton title={container.setup ? `${container.setup}…` : container.activity?.writingSpec ? "Writing spec.md…" : "Reading the repositories…"} line={live} steps={container.activity?.steps ?? []} />
 		{/if}
 	{:else}
 		{#if container.status === "draft" && container.agentState === "error"}
