@@ -88,6 +88,8 @@ export function runnerSettingsDialog(props: () => RunnerSettingsProps) {
 	let platform = $state<Platform>(typeof navigator !== "undefined" && /Windows/i.test(navigator.userAgent) ? "windows" : "unix");
 	let machine = $state<MachineMode>(loadMachineMode());
 	const orgId = findOrgState()?.org?.id;
+	/** Who gets a domain back when this runner is made official: its org, or the owner of a personal runner. */
+	const promotionOwner = opened.runner.kind === "personal" ? "you" : (findOrgState()?.org?.name ?? "the organization");
 	$effect(() => {
 		if (!setupView || setup) return;
 		void runners.setup(runner.id).then((result) => {
@@ -249,6 +251,7 @@ export function runnerSettingsDialog(props: () => RunnerSettingsProps) {
 		hosting,
 		orgId,
 		promotion,
+		promotionOwner,
 		submitPromotion,
 		withdrawPromotion,
 		get loadBusy() { return loadBusy; },

@@ -65,7 +65,7 @@ export class HostingForm {
 		this.domain = hosting.domain?.domain ?? "";
 		this.tls = tlsChoice(hosting);
 		this.maxApps = hosting.maxApps === null ? "" : String(hosting.maxApps);
-		this.maxAppsPerOrg = hosting.maxAppsPerOrg === null ? "" : String(hosting.maxAppsPerOrg);
+		this.maxAppsPerOrg = hosting.maxAppsPerOrg == null ? "" : String(hosting.maxAppsPerOrg);
 		this.listen = hosting.listen ?? "";
 		this.publicSubdomains = hosting.publicSubdomains;
 		this.publicMode = hosting.publicMode;
@@ -95,7 +95,7 @@ export class HostingForm {
 			this.domain.trim().toLowerCase() !== (s.domain?.domain ?? "") ||
 			this.tls !== tlsChoice(s) ||
 			this.maxApps.trim() !== (s.maxApps === null ? "" : String(s.maxApps)) ||
-			this.maxAppsPerOrg.trim() !== (s.maxAppsPerOrg === null ? "" : String(s.maxAppsPerOrg)) ||
+			this.maxAppsPerOrg.trim() !== (s.maxAppsPerOrg == null ? "" : String(s.maxAppsPerOrg)) ||
 			this.listen.trim() !== (s.listen ?? "") ||
 			this.publicSubdomains !== s.publicSubdomains ||
 			this.publicMode !== s.publicMode ||

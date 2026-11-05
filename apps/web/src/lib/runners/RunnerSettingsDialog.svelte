@@ -19,7 +19,6 @@
 	import SecurityTab from "./settings/SecurityTab.svelte";
 	import PromoteTab from "./settings/PromoteTab.svelte";
 	import { ADMIN_RUNNERS_HREF } from "@yard/shared";
-	import { findOrgState } from "#lib/state/orgs.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 
 	let { runners, runner, canManage, tab, ontab, onclose }: RunnerSettingsProps = $props();
@@ -126,7 +125,7 @@
 			<PromoteTab
 				form={promotion}
 				runnerName={runner.name}
-				owner={runner.kind === "personal" ? "you" : (findOrgState()?.org?.name ?? "the organization")}
+				owner={dialog.promotionOwner}
 				hostingOn={runner.hosting.enabled}
 				domains={(hosting?.hosting?.domains ?? []).flatMap((d) => (d ? [d.domain] : []))}
 				open={runner.promotion ? { requestedBy: runner.promotion.requestedBy.name, since: relativeTime(runner.promotion.createdAt) } : null}
