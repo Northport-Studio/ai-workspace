@@ -28,6 +28,7 @@ import { listFor } from "./recent.ts";
 import { queueEntries } from "#lib/container/merge-queue.ts";
 import { newDoc } from "./new-doc.ts";
 import { openConnectRepos } from "#lib/repos/connect.ts";
+import { openSettings } from "#lib/settings/tabs.ts";
 import { agentOf, needsYouRows } from "./place-lists.ts";
 import { tabHref, type WorkspacePlace } from "./places.ts";
 import { bulkActions, ProjectBulk } from "./project-bulk.svelte.ts";
@@ -78,6 +79,8 @@ export class SidebarState {
 	readonly rows = new Selection();
 	rowsSection = $state<BulkSection | null>(null);
 	picking = $state(false);
+	/** The row of a doc just made by Docs' "+": its name is typed in at once. */
+	renaming = $state<string | null>(null);
 
 	readonly items: NavItemActions;
 	readonly bulk: ProjectBulk;
@@ -419,15 +422,26 @@ export class SidebarState {
 			.filter((id) => !this.tree.isHidden(id) && (id !== "research" || this.kinds.research.length > 0)),
 	);
 
-	/** The "+" of a folder: what it makes. */
-	#folderAdd(id: NavItemId): Pick<NavKindSection, "onadd" | "addLabel"> {
+	/** The "+" of a folder: what it makes. Repos also has a ⋯ menu: connect one, or manage them in Settings. */
+	#folderAdd(id: NavItemId): Pick<NavKindSection, "onadd" | "addLabel" | "menu"> {
 		const session = this.#session;
-		const base = this.#base();
-		if (id === "docs" && session.canEdit && session.sheets?.loaded) return { onadd: () => void newDoc(session, base), addLabel: "New doc" };
+		if (id === "docs" && session.canEdit && session.sheets?.loaded) return { onadd: () => void this.newDoc(), addLabel: "New doc" };
 		if (id === "canvases" && session.canEdit && session.sheets) return { onadd: () => void this.newCanvas(), addLabel: "New sheet" };
 		if (id === "prototypes" && session.canEdit && session.work) return { onadd: () => session.work?.start({ mode: "prototype" }), addLabel: "New prototype" };
-		if (id === "repos" && session.canEdit) return { onadd: () => void openConnectRepos(), addLabel: "Connect a repository" };
+		if (id === "repos") {
+			const manage = { id: "manage", label: "Manage repositories", icon: "gear" as const, hint: "Settings", divider: session.canEdit, onselect: () => void openSettings("repositories") };
+			if (!session.canEdit) return { menu: [manage] };
+			return { onadd: () => void openConnectRepos(), addLabel: "Connect a repository", menu: [{ id: "connect", label: "Connect a repository…", icon: "plus", onselect: () => void openConnectRepos() }, manage] };
+		}
 		return {};
+	}
+
+	/** Docs' "+": the doc is made and opened, its folder unfolded, and its row waits for a name. */
+	async newDoc(): Promise<void> {
+		const made = await newDoc(this.#session, this.#base());
+		if (!made) return;
+		if (this.tree.folded("docs")) this.tree.fold("docs", false);
+		this.renaming = made;
 	}
 
 	/**

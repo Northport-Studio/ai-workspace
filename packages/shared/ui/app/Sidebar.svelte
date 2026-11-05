@@ -115,10 +115,12 @@
 		onadd?: () => void;
 		/** Names the "+" button: "New doc". */
 		addLabel?: string;
+		/** A folder's ⋯ beside its "+": more ways to add, and where its kind is managed. `divider` draws a line above the item; `hint` is a quiet word at its right. */
+		menu?: { id: string; label: string; icon: IconName; hint?: string; divider?: boolean; onselect: () => void }[];
 		/** Drawn under the rows: what can be done with the rows selected in this section. */
 		footer?: Snippet;
 		/**
-		 * A folder of Resources: its header is a row (chevron, icon, name, count, "+" on hover) and its rows hang under it
+		 * A folder of Resources: its header is a row (chevron, icon, name, count, a muted "+" and ⋯) and its rows hang under it
 		 * behind a guide line, file-tree style.
 		 */
 		folder?: boolean;
@@ -199,7 +201,7 @@
 	 * workspace and the account. Every row keeps its hover card, ⋯ menu, rename, selection of several, drag
 	 * into the composer, drop onto Pinned and hold-to-attach. Beside the page, or a `drawer` on a phone (roomier rows).
 	 */
-	import type { Snippet } from "svelte";
+	import { untrack, type Snippet } from "svelte";
 	import { cx } from "../cx.ts";
 	import Spinner from "../Spinner.svelte";
 	import Status from "../Status.svelte";
@@ -208,6 +210,7 @@
 	import IconButton from "../IconButton.svelte";
 	import Menu from "../controls/Menu.svelte";
 	import MenuItem from "../controls/MenuItem.svelte";
+	import MenuDivider from "../controls/MenuDivider.svelte";
 	import { contextMenuAt } from "../controls/context-menu.ts";
 
 	interface Props {
@@ -243,6 +246,8 @@
 		itemMenu?: Snippet<[NavItemMenuArgs]>;
 		/** The name typed in a row after "Rename" in its menu; absent for someone who may not rename. */
 		onitemrename?: (item: NavDoc, title: string) => void;
+		/** A row whose name is typed in at once, as "Rename" does: a doc just made by its folder's "+". Each new id starts it once. */
+		renaming?: string | null;
 		/** A row is dragged: the host puts what it stands for on the drag. Rows are not draggable without it. */
 		onitemdrag?: (item: NavDoc, event: DragEvent) => void;
 		/** Which rows the host lets go: they show the handle. */
@@ -295,6 +300,7 @@
 		onkindfold,
 		itemMenu,
 		onitemrename,
+		renaming = null,
 		onitemdrag,
 		rowdraggable,
 		onpindrop,
@@ -329,6 +335,13 @@
 	});
 	/** The row whose title is being typed anew in it. */
 	let renamingDoc = $state<string | null>(null);
+	$effect(() => {
+		const id = renaming;
+		if (id) untrack(() => onitemrename && (renamingDoc = id));
+	});
+	/** The folder whose ⋯ menu is open, and the button it hangs from. */
+	let folderMenu = $state.raw<{ id: NavKindSection["id"]; anchor: HTMLElement } | null>(null);
+	const folderMenuItems = $derived(folderMenu ? (panes.flatMap((pane) => pane.sections).find((section) => section.id === folderMenu!.id)?.menu ?? []) : []);
 	/** Sections whose archived rows are unfolded. */
 	let archivedOpen = $state.raw<ReadonlySet<string>>(new Set());
 	/** Folders whose rows past their `limit` are unfolded. */
@@ -810,7 +823,7 @@
 		ondrop={pinnedHere ? dropPinned : undefined}
 	>
 		{#if section.folder}
-		<!-- A folder: the whole header row folds it, its "+" shows on hover. -->
+		<!-- A folder: the whole header row folds it; its "+" (and ⋯) are always there, muted, so adding is found without hovering. -->
 		<div class={["group/folder flex items-center rounded-control text-fg hover:bg-surface-hover", row]} data-nav-folder={section.id} data-open={section.folded ? undefined : ""}>
 			<button
 				type="button"
@@ -825,7 +838,8 @@
 				{#if section.dot}<span class={["size-1.5 flex-none rounded-full", DOT[section.dot]]} aria-hidden="true" data-nav-section-dot={section.dot}></span>{/if}
 				{#if section.total ?? live.length}<span class="flex-none font-normal text-fg-muted" data-nav-count>{section.total ?? live.length}</span>{/if}
 			</button>
-			{#if section.onadd}<span class={["mr-1 flex", !roomy && "opacity-0 focus-within:opacity-100 group-hover/folder:opacity-100 [@media(hover:none)]:opacity-100"]} data-nav-kind-add={section.id}><IconButton label={section.addLabel ?? `New ${section.label}`} size={roomy ? 44 : 24} onclick={section.onadd}><Icon name="plus" size={14} /></IconButton></span>{/if}
+			{#if section.onadd}<span class={["flex", !section.menu?.length && "mr-1"]} data-nav-kind-add={section.id}><IconButton label={section.addLabel ?? `New ${section.label}`} size={roomy ? 44 : 24} onclick={section.onadd}><Icon name="plus" size={14} /></IconButton></span>{/if}
+			{#if section.menu?.length}<span class="mr-1 flex" data-nav-folder-menu={section.id}><IconButton label={`More for ${section.label}`} size={roomy ? 44 : 24} active={folderMenu?.id === section.id} onclick={(event: MouseEvent) => (folderMenu = folderMenu?.id === section.id ? null : { id: section.id, anchor: event.currentTarget as HTMLElement })}><Icon name="dots" size={14} /></IconButton></span>{/if}
 		</div>
 		{:else if !section.headless}
 		<div class={["flex items-center gap-1 pr-1", row]}>
@@ -1070,6 +1084,20 @@
 <div class={["flex min-h-0", variant === "beside" ? "flex-none" : "h-full w-full flex-col"]} data-sidebar="left" data-workspace-nav="open" data-workspace-sidebar="open">
 	{@render panel()}
 </div>
+
+{#if folderMenu && folderMenuItems.length}
+	<Menu anchor={folderMenu.anchor} placement="bottom-start" label="More" onclose={() => (folderMenu = null)} data={{ "data-nav-folder-menu-open": folderMenu.id }}>
+		{#each folderMenuItems as entry (entry.id)}
+			{#if entry.divider}<MenuDivider />{/if}
+			<span class="contents" data-nav-folder-menu-item={entry.id}>
+				<MenuItem onselect={() => ((folderMenu = null), entry.onselect())}>
+					{#snippet leading()}<Icon name={entry.icon} size={16} class="flex-none text-fg-muted" />{/snippet}
+					<span class="min-w-0 flex-1">{entry.label}</span>{#if entry.hint}<span class="ml-4 flex-none text-small text-fg-muted">{entry.hint}</span>{/if}
+				</MenuItem>
+			</span>
+		{/each}
+	</Menu>
+{/if}
 
 {#if itemOpen && itemMenu}
 	{@const { item, anchor, point, section } = itemOpen ?? itemLast.open!}
