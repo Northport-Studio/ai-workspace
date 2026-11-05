@@ -19,7 +19,7 @@ export const AdminOverview = z
 		users: z.number().int(),
 		orgs: z.number().int(),
 		workspaces: z.number().int(),
-		runners: z.object({ online: z.number().int(), total: z.number().int(), pendingDevices: z.number().int() }),
+		runners: z.object({ online: z.number().int(), total: z.number().int(), pendingDevices: z.number().int(), /** Requests to make a runner official, waiting for an instance admin. */ pendingPromotions: z.number().int() }),
 		turnsLastDay: z.number().int(),
 		openFeedback: z.number().int(),
 		failedEmailsLastDay: z.number().int(),

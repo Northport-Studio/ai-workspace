@@ -4,7 +4,7 @@ import { AdminClaimState, AdminOrg, AdminOverview, AdminRunner, AdminSystem, Adm
 import { and, count, desc, eq, gt, ilike, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { accessChanged } from "../lib/access-changed.ts";
-import { agentUsage, apiKey, auditEvent, emailEvent, feedback, org, orgMember, runner, runnerDeviceChange, session, user, workspace } from "../db/schema/index.ts";
+import { agentUsage, apiKey, auditEvent, emailEvent, feedback, org, orgMember, runner, runnerDeviceChange, runnerPromotion, session, user, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { AdminClaims, audit, claimMethod, hasAdmin } from "../lib/admin.ts";
 import { endFreeLicenses, grantFreeLicense, licensesOf } from "../lib/licenses.ts";
@@ -93,7 +93,12 @@ export function registerAdminRoutes(v1: App, deps: AppDeps): void {
 				users: await n(db.select({ n: count() }).from(user)),
 				orgs: await n(db.select({ n: count() }).from(org)),
 				workspaces: await n(db.select({ n: count() }).from(workspace).where(sql`${workspace.status} <> 'archived'`)),
-				runners: { online: allRunners.filter((r) => links.isOnline(r.id)).length, total: allRunners.length, pendingDevices: await n(db.select({ n: count() }).from(runnerDeviceChange).where(isNull(runnerDeviceChange.decision))) },
+				runners: {
+					online: allRunners.filter((r) => links.isOnline(r.id)).length,
+					total: allRunners.length,
+					pendingDevices: await n(db.select({ n: count() }).from(runnerDeviceChange).where(isNull(runnerDeviceChange.decision))),
+					pendingPromotions: await n(db.select({ n: count() }).from(runnerPromotion).where(isNull(runnerPromotion.decision))),
+				},
 				turnsLastDay: await n(db.select({ n: count() }).from(agentUsage).where(gt(agentUsage.at, day()))),
 				openFeedback: await n(db.select({ n: count() }).from(feedback).where(and(eq(feedback.status, "new"), isNull(feedback.archivedAt)))),
 				failedEmailsLastDay: await n(db.select({ n: count() }).from(emailEvent).where(and(eq(emailEvent.status, "failed"), gt(emailEvent.at, day())))),

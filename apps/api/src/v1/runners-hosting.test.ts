@@ -248,6 +248,22 @@ describe("official hosting", () => {
 		expect(((await edge.json()) as { code: string }).code).toBe("edge_has_apps");
 	});
 
+	test("a team app of one org on an official runner opens only for people of that org", async () => {
+		const [ws] = await t.deps.db.insert(workspace).values({ orgId: noHosting, slug: "team-app", name: "Team", status: "ready", createdBy: bea.id }).returning();
+		const [rp] = await t.deps.db.insert(repo).values({ orgId: noHosting, slug: "team", name: "team", fullName: "nh/team", cloneUrl: "https://example.test/team.git" } as never).returning();
+		const host = "web-team.apps.official.test";
+		await t.deps.db.insert(hostedInstance).values({ workspaceId: ws!.id, repoId: rp!.id, appName: "web", runnerId: official, subdomain: "web-team", state: "running", urls: [{ port: "http", host, url: `https://${host}`, visibility: "team" }] as never });
+		// Alex is in another org: the host is refused as if it did not exist.
+		const refused = await alex.post("/v1/hosted/auth/ticket", { url: `https://${host}/` });
+		expect(refused.status).toBe(404);
+		// Bea's org owns the workspace: a ticket, and the official runner accepts it for that host only.
+		const ok = await bea.post("/v1/hosted/auth/ticket", { url: `https://${host}/` });
+		expect(ok.status).toBe(200);
+		const { ticket } = (await body(ok)) as { ticket: string };
+		expect(await t.deps.apps.checkTicket(ticket, host, official)).toMatchObject({ userId: bea.id });
+		expect(await t.deps.apps.checkTicket(ticket, "other.apps.official.test", official)).toBeNull();
+	});
+
 	test("the per-org cap is for official runners only", async () => {
 		const id = await runnerIn(alex, orgA, "no-cap");
 		const res = await setHosting(alex, orgA, id, { maxAppsPerOrg: 3 });

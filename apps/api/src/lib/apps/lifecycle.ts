@@ -1113,6 +1113,22 @@ export class Apps {
 	}
 
 	/**
+	 * Stops every app on one runner, data kept (a runner promoted with its hosting turned off): the next start runs
+	 * them on whichever runner hosts for their workspace. An offline runner's apps are marked stopped all the same.
+	 */
+	async stopOnRunner(runnerId: string): Promise<number> {
+		const { db, links } = this.deps;
+		const rows = await db.select().from(hostedInstance).where(and(eq(hostedInstance.runnerId, runnerId), ne(hostedInstance.state, "stopped")));
+		for (const inst of rows) {
+			if (links.isOnline(runnerId)) await links.call(runnerId, "app.stop", { instanceId: inst.id }).catch((err) => console.error(JSON.stringify({ tag: "app_stop_failed", instanceId: inst.id, error: String(err) })));
+			const [next] = await db.update(hostedInstance).set({ state: "stopped", error: null }).where(eq(hostedInstance.id, inst.id)).returning();
+			await this.announce(next!);
+		}
+		this.deps.hosting.scheduleEdgeSync();
+		return rows.length;
+	}
+
+	/**
 	 * Removes apps from their runner: containers, image, logs and the instance. Volumes, database credentials and the
 	 * app's names on the edge go too unless `keepData`. `force` (a project being deleted) forgets an instance whose
 	 * runner is offline.

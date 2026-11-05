@@ -13,6 +13,7 @@ import { LIVE_STATES, MULTI_DOMAIN_RUNNER_VERSION } from "../lib/hosting.ts";
 import { domainStatus, validateDomain } from "../lib/hosting-domains.ts";
 import { installCommands, runnerCompose } from "../lib/install-scripts.ts";
 import { forgetSetupToken, issueSetupToken, newRunnerToken, readSetupToken } from "../lib/runner-setup.ts";
+import { RunnerPromotions } from "../lib/runner-promotion.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { loadPolicyOf } from "../lib/chat/engine.ts";
 import { requireOrgAdmin, requireOrgMember } from "../lib/scope.ts";
@@ -298,6 +299,7 @@ function directOrigin(raw: string, env: AppDeps["env"]): string {
 
 export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 	const { db, links, env } = deps;
+	const promotions = new RunnerPromotions(deps);
 
 	const deviceOf = async (row: RunnerRow): Promise<z.infer<typeof Runner>["device"]> => {
 		const change = await deps.devices.pendingChange(row.id);
@@ -340,6 +342,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 			edge: row.hostingEdge,
 			acceptsWorkspaces: row.acceptsWorkspaces,
 		},
+		promotion: withDevice ? await promotions.summary(row.id) : null,
 		token: withDevice && row.tokenRotatedAt ? { rotatedAt: row.tokenRotatedAt.toISOString(), rotatedBy: row.tokenRotatedBy ? { id: row.tokenRotatedBy, name: (await db.select({ name: user.name }).from(user).where(eq(user.id, row.tokenRotatedBy)))[0]?.name ?? "" } : null } : null,
 	});
 

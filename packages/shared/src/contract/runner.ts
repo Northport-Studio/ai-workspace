@@ -94,9 +94,83 @@ export const Runner = z
 		}),
 		/** When its token was last rotated (or first handed to a machine), and by whom; null for runners the caller does not manage, or never rotated. */
 		token: z.object({ rotatedAt: z.string(), rotatedBy: z.object({ id: z.string(), name: z.string() }).nullable() }).nullable(),
+		/** An open request to make this runner official (instance admins only see one); null when there is none or the caller may not see it. */
+		promotion: z.object({ id: z.string(), state: z.literal("open"), requestedBy: z.object({ id: z.string(), name: z.string() }), createdAt: z.string() }).nullable(),
 	})
 	.meta({ id: "Runner" });
 export type Runner = z.infer<typeof Runner>;
+
+/** What a promoted runner's hosting becomes: kept as official hosting, turned off (apps stopped, data kept), or the public edge. */
+export const RunnerPromotionHosting = z.enum(["keep", "off", "edge"]).meta({ id: "RunnerPromotionHosting" });
+export type RunnerPromotionHosting = z.infer<typeof RunnerPromotionHosting>;
+
+const PromotionDomains = z.array(z.string().trim().toLowerCase().min(1).max(253)).max(50);
+
+/** An instance admin submits an org or personal runner to become official. */
+export const SubmitRunnerPromotionBody = z
+	.object({
+		tier: z.enum(["standard", "pro"]).default("standard"),
+		hosting: RunnerPromotionHosting.default("keep"),
+		/** Domains of the runner that go back to its org (or owner) instead of becoming the instance's. */
+		releaseDomains: PromotionDomains.default([]),
+		note: z.string().trim().max(1000).nullable().optional(),
+	})
+	.meta({ id: "SubmitRunnerPromotionBody" });
+export type SubmitRunnerPromotionBody = z.infer<typeof SubmitRunnerPromotionBody>;
+
+/** Any instance admin confirms, the submitter included: what was asked, possibly changed. */
+export const ConfirmRunnerPromotionBody = z
+	.object({
+		tier: z.enum(["standard", "pro"]),
+		/** A new name, when the runner's clashes with an official runner's. */
+		name: z.string().trim().toLowerCase().regex(RUNNER_NAME_PATTERN, "Use lowercase letters, numbers and dashes").optional(),
+		hosting: RunnerPromotionHosting,
+		releaseDomains: PromotionDomains,
+	})
+	.meta({ id: "ConfirmRunnerPromotionBody" });
+export type ConfirmRunnerPromotionBody = z.infer<typeof ConfirmRunnerPromotionBody>;
+
+/** What confirming a promotion changes, for the confirm dialog. */
+export const RunnerPromotionPreview = z
+	.object({
+		/** Workspaces on the runner, by org. */
+		orgs: z.array(z.object({ id: z.string(), name: z.string(), workspaces: z.number().int() })),
+		workspaces: z.number().int(),
+		/** App instances that run (or start) there now. */
+		runningApps: z.number().int(),
+		/** Every domain of its hosting, with its status. */
+		domains: z.array(z.object({ domain: z.string(), status: z.enum(["pending", "verified", "failed"]) })),
+		publishedPorts: z.number().int(),
+		/** Names on the public edge of apps that run there. */
+		edgeLabels: z.number().int(),
+		/** An official runner already has this name. */
+		nameTaken: z.boolean(),
+		/** Another runner is the public edge (so `edge` is refused). */
+		edgeTaken: z.boolean(),
+	})
+	.meta({ id: "RunnerPromotionPreview" });
+
+export const RunnerPromotion = z
+	.object({
+		id: z.string(),
+		runner: z.object({ id: z.string(), name: z.string(), online: z.boolean(), hostingEnabled: z.boolean() }),
+		from: z.object({ scope: z.enum(["org", "personal"]), org: z.object({ id: z.string(), name: z.string() }).nullable(), owner: z.object({ id: z.string(), name: z.string() }).nullable() }),
+		requestedBy: z.object({ id: z.string(), name: z.string() }),
+		tier: z.enum(["standard", "pro"]),
+		hosting: RunnerPromotionHosting,
+		releaseDomains: z.array(z.string()),
+		note: z.string().nullable(),
+		createdAt: z.string(),
+		preview: RunnerPromotionPreview,
+	})
+	.meta({ id: "RunnerPromotion" });
+export type RunnerPromotion = z.infer<typeof RunnerPromotion>;
+
+/** What a confirm did, for the toast and the notice. */
+export const RunnerPromotionResult = z
+	.object({ runner: z.object({ id: z.string(), name: z.string(), tier: z.enum(["standard", "pro"]) }), hosting: RunnerPromotionHosting, stoppedApps: z.number().int(), releasedDomains: z.array(z.string()), keptDomains: z.array(z.string()) })
+	.meta({ id: "RunnerPromotionResult" });
+export type RunnerPromotionResult = z.infer<typeof RunnerPromotionResult>;
 
 export const CreateRunnerBody = z
 	.object({
