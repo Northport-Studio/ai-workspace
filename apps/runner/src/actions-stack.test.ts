@@ -302,6 +302,43 @@ steps:
 		expect((await alex.json<{ text: string }>(`/v1/action-runs/${fileRuns.runs[0]!.id}/log?step=count`)).text.trim()).toBe("2");
 	});
 
+	test("an edit committed on a branch is a proposal that runs as a test before it is applied", async () => {
+		const { action, proposal } = await create("Echo", [{ path: "action.yaml", content: `kind: action\ntitle: Echo\nsteps:\n  - { id: say, name: Say, kind: script, run: say.sh }\n` }, { path: "say.sh", content: "echo old\n" }]);
+		await alex.json(`/v1/action-versions/${proposal.id}/apply`, { method: "POST" });
+		const edit = await alex.json<Version>(`/v1/actions/${action.id}/commit`, { method: "POST", json: { branch: "edit/echo-1", files: [{ path: "say.sh", content: "echo new\n" }], message: "Say new" } });
+		expect(edit).toMatchObject({ status: "proposed", number: null, filesChanged: [{ path: "say.sh", added: 1 }] });
+		// A proposal only runs as a test.
+		expect((await alex.request(`/v1/actions/${action.id}/runs`, { method: "POST", json: { inputs: {}, versionId: edit.id } })).status).toBe(409);
+		const test = await alex.json<Run & { preview: boolean }>(`/v1/actions/${action.id}/runs`, { method: "POST", json: { inputs: {}, versionId: edit.id, preview: true } });
+		await settled(test.id, (r) => r.status === "succeeded", "the test run");
+		expect((await alex.json<{ text: string }>(`/v1/action-runs/${test.id}/log?step=say`)).text).toBe("new\n");
+		const detail = await alex.json<{ version: { number: number }; lastRun: unknown; runCount: number }>(`/v1/actions/${action.id}`);
+		expect(detail).toMatchObject({ version: { number: 1 }, lastRun: null, runCount: 0 });
+	});
+
+	test("archive hides an action and stops its triggers; delete removes it with its runs; old runs are swept", async () => {
+		const timed = `kind: action\ntitle: Nightly\ntriggers: [{ kind: schedule, cron: "0 3 * * *" }]\nsteps:\n  - { id: s, name: S, kind: script, run: "true" }\n`;
+		const { action, proposal } = await create("Nightly", [{ path: "action.yaml", content: timed }]);
+		await alex.json(`/v1/action-versions/${proposal.id}/apply`, { method: "POST" });
+		const run = await alex.json<Run>(`/v1/actions/${action.id}/runs`, { method: "POST", json: { inputs: {} } });
+		await settled(run.id, (r) => r.status === "succeeded", "a run");
+		await alex.json(`/v1/actions/${action.id}/archive`, { method: "POST", json: { archived: true } });
+		const listed = await alex.json<{ actions: { id: string }[] }>(`/v1/workspaces/${wsId}/actions`);
+		expect(listed.actions.map((a) => a.id)).not.toContain(action.id);
+		await stack.api.deps.actions.triggers.tick(new Date(Date.now() + 2 * 86_400_000));
+		const runs = await alex.json<{ runs: unknown[] }>(`/v1/workspaces/${wsId}/action-runs?action=${action.id}`);
+		expect(runs.runs).toHaveLength(1);
+		// Swept once older than the workspace keeps them.
+		const { db } = stack.api.deps;
+		const { eq } = (await import(Bun.resolveSync("drizzle-orm", `${import.meta.dir}/../../api/src`))) as typeof import("../../api/node_modules/drizzle-orm/index.d.ts");
+		await db.update(schema.actionRun).set({ createdAt: new Date(Date.now() - 40 * 86_400_000) }).where(eq(schema.actionRun.id, run.id));
+		await stack.api.deps.actions.triggers.sweep();
+		expect((await alex.request(`/v1/action-runs/${run.id}`)).status).toBe(404);
+		expect((await alex.request(`/v1/actions/${action.id}`, { method: "DELETE" })).status).toBe(200);
+		expect((await alex.request(`/v1/actions/${action.id}`)).status).toBe(404);
+		expect((await alex.request(`/v1/actions/${action.id}/file?path=action.yaml&ref=main`)).status).toBe(404);
+	});
+
 	test("a run keeps the version it started on when a newer one is applied", async () => {
 		const slow = `kind: action
 title: Slow
