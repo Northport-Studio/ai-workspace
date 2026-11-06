@@ -54,7 +54,7 @@
 	import { attachables } from "#lib/chat/attachables.ts";
 	import { DROPPED_ICONS } from "#lib/chat/chat-room.ts";
 	import { chatComposerModel } from "#lib/chat/chat-composer.svelte.ts";
-	import { DocEdits, type DocEdit as DocEditDto } from "#lib/chat/doc-edits.svelte.ts";
+	import { DocEdits, placeBatches, type DocEdit as DocEditDto, type DocEditBatch } from "#lib/chat/doc-edits.svelte.ts";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import ContextDialog from "#lib/workspace/ContextDialog.svelte";
 	import { blockRefs } from "#lib/workspace/context-ref.ts";
@@ -665,6 +665,9 @@
 		const id = chat?.id;
 		if (id) return untrack(() => docEdits.follow(id));
 	});
+	/** Each request's edits under the reply that made them; only what still waits (or the running turn's) at the end. */
+	const editPlaces = $derived(placeBatches(docEdits.batches, chat?.messages ?? [], !!chat?.running));
+	const editDoc = (batch: DocEditBatch) => (doc?.library.docId === batch.docId ? "this doc" : (session.sheets?.library.docs.find((one) => one.id === batch.docId)?.title ?? "a doc"));
 	/** Add to context: the doc, and the words proposed, go in the context box, to start a project with. */
 	function addEditToContext(edit: DocEditDto) {
 		const title = session.sheets?.library.docs.find((one) => one.id === edit.docId)?.title ?? "Doc";
@@ -781,6 +784,20 @@
 			{/if}
 {/snippet}
 
+{#snippet editCard(batch: DocEditBatch)}
+	<EditProposalCard
+		doc={editDoc(batch)}
+		edits={batch.edits}
+		busy={docEdits.busy && (docEdits.busy === "all" || batch.edits.some((edit) => edit.id === docEdits.busy)) ? docEdits.busy : null}
+		canEdit={session.canEdit}
+		onaccept={(id) => void docEdits.accept(id)}
+		onacceptall={() => void docEdits.acceptAll(batch.id)}
+		onundo={(id) => void docEdits.undo(id)}
+		onundoall={(ids) => void docEdits.undoMany(ids)}
+		ondraft={session.work ? (id) => { const edit = batch.edits.find((one) => one.id === id); if (edit) addEditToContext(edit); } : undefined}
+	/>
+{/snippet}
+
 {#snippet filed(message: import("#lib/chat/chat.svelte.ts").ChatMessageDto)}
 	{@const library = doc!.library}
 	<FiledCard
@@ -871,8 +888,11 @@
 	{#key chat}
 		{#if chat}
 		<ChatFeed together={togetherProps} {chat} {me} intro={shownRoom.intro} docs={!!doc} filed={doc ? filed : undefined} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek} {github} {mentions} people={mentionPeople} {githubPlace} {canStartNow} {limitHref} {memoryHref} canStopSubagents={blocked === null} runnerOnline={session.runnerOnline} testRuns={scopeContainer?.testRuns ?? []} {checkBase} {previews} {publishHrefs} images={imageActions} {vaultFix} oncopyvault={(link) => void copyApproveLink(link)} {updateHref} onsignin={(provider, accountId) => (provider ? actionsState.signIn(provider as AgentProvider, accountId ?? undefined) : void openAccount("agents"))} {signedIn}>
-			{#snippet actions(message)}{#if doc}<NextStepCards {message} canAct={session.canEdit} />{:else}<MessageActions {message} state={actionsState} {canAct} />{/if}{/snippet}
+			{#snippet actions(message)}{#if doc}<NextStepCards {message} canAct={session.canEdit} />{#if message.actions.some((action) => action.kind !== "next")}<MessageActions {message} state={actionsState} {canAct} skip={["next"]} />{/if}{:else}<MessageActions {message} state={actionsState} {canAct} />{/if}{/snippet}
 			{#snippet after(message)}
+				{#each editPlaces.under.get(message.id) ?? [] as batch (batch.id)}
+					<div class="mt-2" data-doc-edit-batch={batch.id}>{@render editCard(batch)}</div>
+				{/each}
 				<!-- A goal's agent changed the plan in this turn: the change, with Undo. -->
 				{#each goalChanges.filter((c) => c.chatMessageId === message.id) as change (change.id)}
 					<div class="mt-2" data-goal-plan-change={change.id}>
@@ -881,8 +901,8 @@
 				{/each}
 			{/snippet}
 			{#snippet notice()}
-				{#each docEdits.edits as edit (edit.id)}
-					<EditProposalCard title={doc?.library.docId === edit.docId ? "Edit to this doc" : `Edit to ${session.sheets?.library.docs.find((one) => one.id === edit.docId)?.title ?? "a doc"}`} before={edit.before} after={edit.after} state={edit.state} busy={docEdits.busy === edit.id} canEdit={session.canEdit} onaccept={() => void docEdits.accept(edit.id)} onundo={() => void docEdits.undo(edit.id)} ondraft={session.work ? () => addEditToContext(edit) : undefined} />
+				{#each editPlaces.end as batch (batch.id)}
+					<div data-doc-edit-batch={batch.id}>{@render editCard(batch)}</div>
 				{/each}
 				{#if chat?.problem?.code === "agent_not_connected"}
 					<ConnectAgentCard state={actionsState} ready={agentReady} agentName={readyName} draft={chat.draft} sending={actionsState.sendingNow} error={actionsState.sendNowError} onsend={() => void actionsState.sendNow(chat, agent.choice)} ondismiss={() => actionsState.dismissNow(chat)} />
