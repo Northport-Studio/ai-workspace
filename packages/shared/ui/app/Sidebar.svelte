@@ -8,6 +8,7 @@
 	import { createHoldTracker } from "../dnd/hold.ts";
 	import DragIcon from "../resource/DragIcon.svelte";
 	import type { ProjectState } from "./ProjectStateCard.svelte";
+	import { paneGrow, type NavPaneId } from "./sidebar-panes.ts";
 
 	/** What a row's hover card shows: facts by kind, or a project's state. */
 	export interface NavCard {
@@ -132,10 +133,10 @@
 
 	/** One pane of the sidebar, VS Code style: a header that folds it, and its own scrolling body. */
 	export interface NavPane {
-		id: "workspace" | "projects" | "resources";
+		id: NavPaneId;
 		label: string;
 		folded: boolean;
-		/** Share of the height the open panes split (Projects and Resources); the Workspace pane is as tall as its rows. */
+		/** Share of the height the open panes split (Projects, Recent, Resources), normalised over the open ones when drawn; the Workspace pane is as tall as its rows. */
 		size?: number;
 		/** Header icons at the right: filter, search, "+". */
 		actions?: Snippet;
@@ -201,7 +202,7 @@
 	 * workspace and the account. Every row keeps its hover card, ⋯ menu, rename, selection of several, drag
 	 * into the composer, drop onto Pinned and hold-to-attach. Beside the page, or a `drawer` on a phone (roomier rows).
 	 */
-	import { untrack, type Snippet } from "svelte";
+	import { tick, untrack, type Snippet } from "svelte";
 	import { cx } from "../cx.ts";
 	import Spinner from "../Spinner.svelte";
 	import Status from "../Status.svelte";
@@ -238,6 +239,10 @@
 		panes: NavPane[];
 		/** A pane's header was pressed: fold it or unfold it. */
 		onpanefold?: (id: NavPane["id"]) => void;
+		/** A pane's header was dragged (or moved by Alt+↑/↓) before another pane, or to the bottom (`null`). Panes do not move without it. */
+		onpanemove?: (id: NavPane["id"], before: NavPane["id"] | null) => void;
+		/** A folder's header was dragged before another folder of its pane, or after the last (`null`). Folders do not move without it. */
+		onfoldermove?: (id: NavKindSection["id"], before: NavKindSection["id"] | null) => void;
 		/** The edge between two panes was dragged: the shares of the open panes, or null to give the defaults back. */
 		onpaneresize?: (sizes: Partial<Record<NavPane["id"], number>> | null) => void;
 		/** A section's header was pressed: fold it or unfold it. */
@@ -296,6 +301,8 @@
 		selection,
 		panes,
 		onpanefold,
+		onpanemove,
+		onfoldermove,
 		onpaneresize,
 		onkindfold,
 		itemMenu,
@@ -491,6 +498,8 @@
 	/** The two panes whose edge is being dragged, their heights then, and where the pointer went down. */
 	let splitting = $state<{ a: NavPane["id"]; b: NavPane["id"]; y: number; ha: number; hb: number } | null>(null);
 	const resizable = $derived(variant === "beside" && !!onpaneresize);
+	/** Each open pane's flex-grow: the open panes always fill the height, whatever is folded. */
+	const grows = $derived(paneGrow(panes));
 	const paneHeight = (id: NavPane["id"]) => panesEl?.querySelector<HTMLElement>(`[data-sidebar-pane="${id}"]`)?.getBoundingClientRect().height ?? 0;
 
 	/** Gives `a` `by` pixels more (less when negative) at the cost of `b`, and says every open pane's share. */
@@ -500,7 +509,8 @@
 		const heights: Partial<Record<NavPane["id"], number>> = {};
 		for (const pane of panes) if (pane.id !== "workspace" && !pane.folded) heights[pane.id] = pane.id === a ? nextA : pane.id === b ? total - nextA : paneHeight(pane.id);
 		const sum = Object.values(heights).reduce((all, h) => all + (h ?? 0), 0) || 1;
-		const sizes: Partial<Record<NavPane["id"], number>> = {};
+		// A folded pane keeps the share it had, for when it opens again.
+		const sizes: Partial<Record<NavPane["id"], number>> = Object.fromEntries(panes.filter((pane) => pane.folded && pane.size).map((pane) => [pane.id, pane.size]));
 		for (const [id, h] of Object.entries(heights)) sizes[id as NavPane["id"]] = Math.round(((h ?? 0) / sum) * 1000) / 1000;
 		onpaneresize?.(sizes);
 	}
@@ -527,6 +537,122 @@
 		if (!by) return;
 		event.preventDefault();
 		split(a, b, paneHeight(a), paneHeight(b), by);
+	}
+
+	// ── Moving panes (and Resources' folders) by dragging their headers ──
+	/**
+	 * A header being dragged with the pointer, not HTML drag and drop: rows put what they stand for on a drag
+	 * (`dataTransfer`), and a pane must never pass for an item, nor an item for a pane. It starts once the pointer has
+	 * gone 4 px; the click that ends it then folds nothing.
+	 */
+	type Moving = { kind: "pane" | "folder"; id: string; label: string; x: number; y: number; started: boolean; at: number; before: string | null | undefined; line: number | null; cancelled?: boolean };
+	let moving = $state<Moving | null>(null);
+	/** The click a drag ends with is swallowed. */
+	let moved = false;
+	/** What a move says to screen readers. */
+	let moveNotice = $state("");
+	const MOVE_SLOP = 4;
+	const MOVING_PANE = "uppercase tracking-wide"; // tokens-allow: the copy of a pane header under the pointer reads as the header it is, in caps (PANE_HEAD)
+	const movable = $derived(variant === "beside");
+
+	/** The ids a header can land among, top to bottom: the panes, or the folders of the folder's pane. */
+	function moveIds(kind: Moving["kind"], id: string): string[] {
+		if (kind === "pane") return panes.map((pane) => pane.id);
+		return panes.find((pane) => pane.sections.some((section) => section.id === id))?.sections.filter((section) => section.folder).map((section) => section.id) ?? [];
+	}
+
+	const moveEl = (kind: Moving["kind"], id: string) => panesEl?.querySelector<HTMLElement>(kind === "pane" ? `[data-sidebar-pane="${id}"]` : `[data-nav-kind-section="${id}"]`) ?? null;
+
+	function moveDown(event: PointerEvent, kind: Moving["kind"], id: string, label: string) {
+		if (!movable || event.button !== 0 || event.pointerType === "touch") return;
+		if (kind === "pane" ? !onpanemove : !onfoldermove) return;
+		// Its icons (filter, "+", ⋯) stay buttons.
+		if ((event.target as HTMLElement).closest("[data-pane-actions], [data-nav-kind-add], [data-nav-folder-menu]")) return;
+		moved = false;
+		moving = { kind, id, label, x: event.clientX, y: event.clientY, started: false, at: 0, before: undefined, line: null };
+	}
+
+	function moveMove(event: PointerEvent) {
+		const now = moving;
+		if (!now || now.cancelled) return;
+		if (!now.started && Math.hypot(event.clientX - now.x, event.clientY - now.y) <= MOVE_SLOP) return;
+		event.preventDefault();
+		const box = panesEl?.getBoundingClientRect();
+		if (!box) return;
+		// It lands before the first other one whose middle is under the pointer; after the last when none is.
+		const ids = moveIds(now.kind, now.id);
+		let before: string | null = null;
+		for (const other of ids) {
+			if (other === now.id) continue;
+			const rect = moveEl(now.kind, other)?.getBoundingClientRect();
+			if (rect && event.clientY < rect.top + rect.height / 2) {
+				before = other;
+				break;
+			}
+		}
+		// Where it is now is no move: no line.
+		const from = ids.indexOf(now.id);
+		const same = before === (ids[from + 1] ?? null);
+		let line: number | null = null;
+		if (!same) {
+			const anchor = before ? moveEl(now.kind, before) : moveEl(now.kind, ids.at(-1)!);
+			const rect = anchor?.getBoundingClientRect();
+			if (rect) line = (before ? rect.top : rect.bottom) - box.top + panesEl!.scrollTop;
+		}
+		moving = { ...now, started: true, at: event.clientY - box.top + panesEl!.scrollTop, before: same ? undefined : before, line };
+	}
+
+	function moveUp() {
+		const now = moving;
+		moving = null;
+		if (!now?.started) return;
+		moved = true;
+		// The click that follows this pointerup (if any) is swallowed; none comes when the pointer ended elsewhere.
+		setTimeout(() => (moved = false), 0);
+		if (now.cancelled || now.before === undefined) return;
+		if (now.kind === "pane") onpanemove?.(now.id as NavPane["id"], now.before as NavPane["id"] | null);
+		else onfoldermove?.(now.id as NavKindSection["id"], now.before as NavKindSection["id"] | null);
+		moveNotice = now.before ? `${now.label} moved above ${labelOf(now.kind, now.before)}` : `${now.label} moved to the bottom`;
+	}
+
+	function labelOf(kind: Moving["kind"], id: string): string {
+		if (kind === "pane") return panes.find((pane) => pane.id === id)?.label ?? id;
+		return panes.flatMap((pane) => pane.sections).find((section) => section.id === id)?.label ?? id;
+	}
+
+	/** Escape drops a drag where it started. */
+	function moveKey(event: KeyboardEvent) {
+		if (event.key !== "Escape" || !moving?.started || moving.cancelled) return;
+		event.preventDefault();
+		// Held until the pointer is let go, so the click that ends it folds nothing.
+		moving = { ...moving, cancelled: true, before: undefined, line: null };
+	}
+
+	/** Alt+↑/↓ on a header moves it one place, and says so. */
+	function moveByKey(event: KeyboardEvent, kind: Moving["kind"], id: string, label: string) {
+		if (!event.altKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
+		if (kind === "pane" ? !onpanemove : !onfoldermove) return;
+		const ids = moveIds(kind, id);
+		const at = ids.indexOf(id);
+		const up = event.key === "ArrowUp";
+		const neighbour = ids[up ? at - 1 : at + 1];
+		event.preventDefault();
+		if (at < 0 || !neighbour) return;
+		const before = up ? neighbour : (ids[at + 2] ?? null);
+		if (kind === "pane") onpanemove?.(id as NavPane["id"], before as NavPane["id"] | null);
+		else onfoldermove?.(id as NavKindSection["id"], before as NavKindSection["id"] | null);
+		moveNotice = `${label} moved ${up ? "above" : "below"} ${labelOf(kind, neighbour)}`;
+		// The header moved in the page: it keeps the focus.
+		void tick().then(() => panesEl?.querySelector<HTMLElement>(kind === "pane" ? `[data-pane-fold="${id}"]` : `[data-nav-section-fold="${id}"]`)?.focus());
+	}
+
+	/** A fold button's click, unless it ends a drag. */
+	function unlessMoved(fold: () => void) {
+		if (moved) {
+			moved = false;
+			return;
+		}
+		fold();
 	}
 
 	function go(event: MouseEvent, href: string) {
@@ -824,13 +950,22 @@
 	>
 		{#if section.folder}
 		<!-- A folder: the whole header row folds it; its "+" (and ⋯) are always there, muted, so adding is found without hovering. -->
-		<div class={["group/folder flex items-center rounded-control text-fg hover:bg-surface-hover", row]} data-nav-folder={section.id} data-open={section.folded ? undefined : ""}>
+		<!-- svelte-ignore a11y_no_static_element_interactions -->
+		<div
+			class={["group/folder flex items-center rounded-control text-fg hover:bg-surface-hover", row, moving?.started && !moving.cancelled && moving.kind === "folder" && moving.id === section.id && "opacity-40"]}
+			data-nav-folder={section.id}
+			data-open={section.folded ? undefined : ""}
+			data-moving={moving?.started && !moving.cancelled && moving.kind === "folder" && moving.id === section.id ? "" : undefined}
+			onpointerdown={(event) => moveDown(event, "folder", section.id, section.label)}
+		>
 			<button
 				type="button"
 				class={["flex min-w-0 flex-1 items-center gap-1.5 self-stretch rounded-control border-none bg-transparent pl-0 pr-2 text-left text-small text-inherit", !onkindfold && "pointer-events-none"]}
 				aria-expanded={!section.folded}
+				aria-keyshortcuts={onfoldermove && movable ? "Alt+ArrowUp Alt+ArrowDown" : undefined}
 				data-nav-section-fold={section.id}
-				onclick={() => onkindfold?.(section.id)}
+				onclick={() => unlessMoved(() => onkindfold?.(section.id))}
+				onkeydown={(event) => movable && moveByKey(event, "folder", section.id, section.label)}
 			>
 				<span class={["grid flex-none place-items-center text-fg-muted", roomy ? "w-8" : "w-5"]}><Icon name={section.folded ? "chevron-right" : "chevron-down"} size={14} /></span>
 				<Icon name={section.icon ?? (section.folded ? "folder" : "folder-open")} size={16} class="flex-none text-fg-muted" />
@@ -928,7 +1063,7 @@
 		</button>
 	{/if}
 	<!-- Beside the page the open panes share the height, each scrolling; in a phone's drawer they stack and scroll as one. -->
-	<div class={["flex min-h-0 flex-1 flex-col border-t border-line", roomy && "overflow-y-auto overflow-x-hidden"]} data-sidebar-panes bind:this={panesEl}>
+	<div class={["relative flex min-h-0 flex-1 flex-col border-t border-line", roomy && "overflow-y-auto overflow-x-hidden", moving?.started && "cursor-grabbing select-none"]} data-sidebar-panes bind:this={panesEl}>
 		{#each panes as pane, index (pane.id)}
 			{@const flexible = pane.id !== "workspace" && !pane.folded && !roomy}
 			{@const before = flexible ? panes.slice(0, index).findLast((other) => other.id !== "workspace" && !other.folded) : undefined}
@@ -952,20 +1087,24 @@
 				></div>
 			{/if}
 			<section
-				class={["flex min-h-0 flex-col", index > 0 && "border-t border-line"]}
-				style:flex={flexible ? `${pane.size ?? 1} 1 0px` : "none"}
+				class={["flex min-h-0 flex-col transition-opacity duration-150", index > 0 && "border-t border-line", moving?.started && !moving.cancelled && moving.kind === "pane" && moving.id === pane.id && "opacity-40"]}
+				data-moving={moving?.started && !moving.cancelled && moving.kind === "pane" && moving.id === pane.id ? "" : undefined}
+				style:flex={flexible ? `${grows[pane.id] ?? 1} 1 0px` : "none"}
 				aria-label={pane.label}
 				data-sidebar-pane={pane.id}
 				data-folded={pane.folded ? "" : undefined}
 				data-place-list={pane.id === "projects" ? "work" : pane.id === "resources" ? "library" : pane.id}
 			>
-				<div class={["flex flex-none items-center gap-0.5 pl-1.5 pr-1.5", roomy ? "h-11" : "h-8"]} data-pane-head={pane.id}>
+				<!-- svelte-ignore a11y_no_static_element_interactions -->
+				<div class={["flex flex-none items-center gap-0.5 pl-1.5 pr-1.5", roomy ? "h-11" : "h-8"]} data-pane-head={pane.id} title={movable && onpanemove ? "Drag to move" : undefined} onpointerdown={(event) => moveDown(event, "pane", pane.id, pane.label)}>
 					<button
 						type="button"
 						class={PANE_HEAD}
 						aria-expanded={!pane.folded}
+						aria-keyshortcuts={onpanemove && movable ? "Alt+ArrowUp Alt+ArrowDown" : undefined}
 						data-pane-fold={pane.id}
-						onclick={() => onpanefold?.(pane.id)}
+						onclick={() => unlessMoved(() => onpanefold?.(pane.id))}
+						onkeydown={(event) => movable && moveByKey(event, "pane", pane.id, pane.label)}
 					>
 						<Icon name={pane.folded ? "chevron-right" : "chevron-down"} size={14} class="flex-none" />
 						<h2 class="m-0 min-w-0 flex-1 truncate text-small font-semibold">{pane.label}</h2>
@@ -1049,6 +1188,13 @@
 		{/each}
 		{#if roomy && selecting}<div class="h-40 flex-none" aria-hidden="true"></div>{/if}
 		{#if !panes.some((pane) => pane.id !== "workspace" && !pane.folded)}<div class="flex-1" aria-hidden="true"></div>{/if}
+		{#if moving?.started && !moving.cancelled}
+			<!-- Where the dragged header lands, and a copy of it under the pointer. -->
+			{#if moving.line !== null}<div class="pointer-events-none absolute inset-x-1.5 z-20 h-[3px] -translate-y-1/2 rounded-full bg-accent" style:top="{moving.line}px" data-move-line></div>{/if}
+			<div class="pointer-events-none absolute left-3 right-3 z-30 flex h-8 translate-y-2 items-center gap-1 rounded-control bg-bg px-2 text-small font-semibold text-fg shadow-lg ring-1 ring-line {moving.kind === 'pane' ? MOVING_PANE : ''}" style:top="{moving.at}px" data-move-ghost={moving.id} aria-hidden="true">
+				<Icon name={moving.kind === "pane" ? "chevron-down" : "folder"} size={14} class="flex-none text-fg-muted" /><span class="min-w-0 truncate">{moving.label}</span>
+			</div>
+		{/if}
 	</div>
 	{#if selection}{@render selection()}{/if}
 	<div class="flex flex-none flex-col gap-0.5 border-t border-line px-3 py-2" data-sidebar-foot>
@@ -1081,8 +1227,11 @@
 </aside>
 {/snippet}
 
+<svelte:window onpointermove={moveMove} onpointerup={moveUp} onpointercancel={() => (moving = null)} onkeydown={moveKey} />
+
 <div class={["flex min-h-0", variant === "beside" ? "flex-none" : "h-full w-full flex-col"]} data-sidebar="left" data-workspace-nav="open" data-workspace-sidebar="open">
 	{@render panel()}
+	<div class="sr-only" aria-live="polite" data-move-notice>{moveNotice}</div>
 </div>
 
 {#if folderMenu && folderMenuItems.length}

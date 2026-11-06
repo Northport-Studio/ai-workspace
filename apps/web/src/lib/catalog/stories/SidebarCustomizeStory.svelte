@@ -14,6 +14,7 @@
 		{ id: "research", label: "Research", icon: "search", hidden: false },
 	];
 	let hidden = $state<Record<string, boolean>>({});
+	let reordered = $state(false);
 	const items = $derived(base.map((i, n) => ({ ...i, hidden: hidden[i.id] ?? (hideFirst && n === 0) })));
 </script>
 
@@ -22,7 +23,9 @@
 	<SidebarCustomizeDialog
 		{items}
 		ontoggle={(id, h) => (hidden[id] = h)}
-		onmove={() => {}}
+		onmove={() => (reordered = true)}
+		{reordered}
+		onresetorder={() => (reordered = false)}
 		onreset={() => (hidden = Object.fromEntries(base.map((i) => [i.id, false])))}
 		onclose={() => (shown = false)}
 	/>

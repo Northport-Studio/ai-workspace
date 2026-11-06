@@ -77,9 +77,9 @@ describe("NavTree", () => {
 		expect(tree.folded("docs")).toBe(false);
 	});
 
-	test("starts with Recent unfolded and every kind folder folded", () => {
+	test("starts with the Recent pane unfolded and every kind folder folded", () => {
 		const tree = new NavTree("ws1");
-		expect(tree.folded("recent")).toBe(false);
+		expect(tree.paneFolded("recent")).toBe(false);
 		for (const kind of ["docs", "prototypes", "canvases", "repos", "research"] as const) expect(tree.folded(kind)).toBe(true);
 	});
 
@@ -101,7 +101,7 @@ describe("NavTree", () => {
 
 	test("the panes keep their folds, sizes and quiet line, per workspace", () => {
 		const tree = new NavTree("ws1");
-		expect(tree.panes).toEqual({ folded: [], sizes: {}, quietOpen: false });
+		expect(tree.panes).toEqual({ folded: [], sizes: {}, quietOpen: false, order: ["workspace", "projects", "recent", "resources"] });
 		tree.foldPane("resources");
 		tree.sizePanes({ projects: 0.7, resources: 0.3 });
 		tree.toggleQuiet();
@@ -116,14 +116,59 @@ describe("NavTree", () => {
 	});
 
 	test("stored pane state that makes no sense is dropped", () => {
-		expect(paneStateOf({ folded: ["projects", "nope"], sizes: { projects: 4, resources: 0.4 }, chip: "uploads", quietOpen: "yes" })).toEqual({ folded: ["projects"], sizes: { resources: 0.4 }, quietOpen: false });
+		expect(paneStateOf({ folded: ["projects", "nope"], sizes: { projects: 4, resources: 0.4 }, chip: "uploads", quietOpen: "yes" })).toEqual({ folded: ["projects"], sizes: { resources: 0.4 }, quietOpen: false, order: ["workspace", "projects", "recent", "resources"] });
+	});
+
+	test("a stored pane order drops unknown ids and duplicates, and appends the panes it lacks", () => {
+		expect(paneStateOf({ order: ["resources", "nope", "resources", "projects"] }).order).toEqual(["resources", "projects", "workspace", "recent"]);
+		// An order stored before Recent was a pane: Recent comes last until it is moved.
+		expect(paneStateOf({ order: ["workspace", "resources", "projects"] }).order).toEqual(["workspace", "resources", "projects", "recent"]);
+	});
+
+	test("panes move by drag and by one place, keep folds and sizes, hold after a reload, per workspace, and reset", () => {
+		const tree = new NavTree("ws1");
+		tree.foldPane("recent");
+		tree.sizePanes({ projects: 0.7, resources: 0.3 });
+		tree.movePane("recent", "projects");
+		expect(tree.panes.order).toEqual(["workspace", "recent", "projects", "resources"]);
+		tree.movePane("workspace", null);
+		expect(tree.panes.order).toEqual(["recent", "projects", "resources", "workspace"]);
+		expect(tree.nudgePane("recent", -1)).toBe(false);
+		expect(tree.nudgePane("recent", 1)).toBe(true);
+		expect(tree.panes.order).toEqual(["projects", "recent", "resources", "workspace"]);
+		const again = new NavTree("ws1");
+		expect(again.panes.order).toEqual(["projects", "recent", "resources", "workspace"]);
+		expect(again.paneFolded("recent")).toBe(true);
+		expect(again.panes.sizes).toEqual({ projects: 0.7, resources: 0.3 });
+		expect(new NavTree("ws2").panes.order).toEqual(["workspace", "projects", "recent", "resources"]);
+		again.resetPaneOrder();
+		expect(new NavTree("ws1").panes.order).toEqual(["workspace", "projects", "recent", "resources"]);
+	});
+
+	test("a folded Recent folder of before becomes a folded Recent pane, and its folder fold is dropped", () => {
+		store.set("yard:sidebar-folders:ws1", JSON.stringify({ kinds: ["recent", "repos"] }));
+		const tree = new NavTree("ws1");
+		expect(tree.paneFolded("recent")).toBe(true);
+		expect(tree.folded("repos")).toBe(true);
+		expect(JSON.parse(store.get("yard:sidebar-folders:ws1")!).kinds).toEqual(["repos"]);
+		// Unfolded once, it stays so.
+		tree.foldPane("recent", false);
+		expect(new NavTree("ws1").paneFolded("recent")).toBe(false);
+	});
+
+	test("a folder dropped before another takes its place in the person's order", () => {
+		const tree = new NavTree("ws1");
+		tree.place(["docs", "prototypes", "canvases", "repos"], "repos", "prototypes");
+		expect(tree.order).toEqual(["docs", "repos", "prototypes", "canvases"]);
+		tree.place(["docs", "repos", "prototypes", "canvases"], "docs", null);
+		expect(new NavTree("ws1").order).toEqual(["repos", "prototypes", "canvases", "docs"]);
 	});
 
 	test("an older tree's board folds are ignored", () => {
 		store.set("yard:sidebar-folders:ws1", JSON.stringify({ folded: { boards: true }, boards: ["b1"], groups: ["b1:docs"] }));
 		const tree = new NavTree("ws1");
 		expect(tree.folded("docs")).toBe(true);
-		expect(tree.folded("recent")).toBe(false);
+		expect(tree.paneFolded("recent")).toBe(false);
 	});
 
 	test("going to an item unfolds its section, once", () => {
@@ -152,7 +197,7 @@ describe("NavTree", () => {
 	test("a broken stored value is ignored", () => {
 		store.set("yard:sidebar-folders:ws1", "{not json");
 		const tree = new NavTree("ws1");
-		expect(tree.folded("recent")).toBe(false);
+		expect(tree.paneFolded("recent")).toBe(false);
 		expect(tree.folded("docs")).toBe(true);
 	});
 });

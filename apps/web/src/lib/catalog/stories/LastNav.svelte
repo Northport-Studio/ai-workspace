@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Icon, IconButton, ListRow, NavItemMenu, Sidebar, type ListItem, type NavDoc, type NavItemMenuArgs, type NavItemTarget, type NavKindSection, type NavPane } from "@yard/shared/ui";
+	import { Icon, IconButton, ListRow, NavItemMenu, Sidebar, movePane, NAV_PANE_IDS, type ListItem, type NavDoc, type NavItemMenuArgs, type NavItemTarget, type NavKindSection, type NavPane, type NavPaneId } from "@yard/shared/ui";
 
 	let { folded: startFolded = "none", canvas = false, goals = true, drawer = false, viewer = false, runner = "connected", selected = false }: { folded?: string; canvas?: boolean; goals?: boolean; drawer?: boolean; viewer?: boolean; runner?: string; selected?: boolean } = $props();
 
@@ -10,6 +10,10 @@
 	});
 	let sizes = $state<Partial<Record<NavPane["id"], number>>>({});
 	let quietOpen = $state(false);
+	/** The panes' order, as dragging their headers leaves it. */
+	let paneOrder = $state<NavPaneId[]>([...NAV_PANE_IDS]);
+	/** Resources' folders' order, as dragging their headers leaves it. */
+	let folderOrder = $state<string[]>(["docs", "prototypes", "canvases", "repos"]);
 	let current = $state("c2");
 	let navNote = $state("nothing yet");
 	/** The width the list was dragged to. */
@@ -36,7 +40,15 @@
 		canvases: [row("v1", "Launch", "grid", { kind: "canvas" })],
 		repos: [row("r1", "atlas", "repo", { kind: "repo", mono: true, branch: "main" }), row("r2", "atlas-docs", "repo", { kind: "repo", mono: true, branch: "release/2.4" })],
 	});
-	const panes = $derived<NavPane[]>([
+	const recentPane = $derived<NavPane>({ id: "recent", label: "Recent", folded: panesFolded.includes("recent"), size: sizes.recent, sections: [section("recent", "Recent", resourceRows.recent!, { headless: true, empty: "Nothing opened yet" })] });
+	const folders = $derived<Record<string, NavKindSection>>({
+		docs: section("docs", "Docs", resourceRows.docs!, { folder: true, limit: 8, onadd: () => (navNote = "new doc"), addLabel: "New doc" }),
+		prototypes: section("prototypes", "Prototypes", resourceRows.prototypes!, { folder: true, limit: 8, more: { label: "All prototypes", href: "#prototypes" } }),
+		canvases: section("canvases", "Sheets", resourceRows.canvases!, { folder: true, limit: 8, onadd: () => (navNote = "new sheet"), addLabel: "New sheet" }),
+		repos: section("repos", "Repos", resourceRows.repos!, { folder: true, limit: 8, onadd: () => (navNote = "connect"), addLabel: "Connect a repository" }),
+	});
+	const panes = $derived<NavPane[]>(paneOrder.map((id) => panesById[id]));
+	const panesById = $derived<Record<NavPaneId, NavPane>>(Object.fromEntries([
 		{ id: "workspace", label: "Workspace", folded: panesFolded.includes("workspace"), sections: [section("workspace", "Workspace", [row("overview", "Overview", "home", { kind: "view", menu: false, mark: { icon: "pin", label: "7 pinned" }, count: 7 })], { headless: true })] },
 		{
 			id: "projects",
@@ -48,22 +60,17 @@
 			quiet: { label: "1 draft · 3 earlier", open: quietOpen, ontoggle: () => (quietOpen = !quietOpen), sections: [section("drafts", "Drafts", [row("c5", "Billing export", "layers", { kind: "project" })], { headless: true })] },
 			links: [{ id: "closed", label: "Closed projects", href: "#closed" }],
 		},
+		recentPane,
 		{
 			id: "resources",
 			label: "Resources",
 			folded: panesFolded.includes("resources"),
 			size: sizes.resources,
 			actions: resourcesActions,
-			sections: [
-				section("recent", "Recent", resourceRows.recent!, { folder: true, icon: "history", total: 0 }),
-				section("docs", "Docs", resourceRows.docs!, { folder: true, limit: 8, onadd: () => (navNote = "new doc"), addLabel: "New doc" }),
-				section("prototypes", "Prototypes", resourceRows.prototypes!, { folder: true, limit: 8, more: { label: "All prototypes", href: "#prototypes" } }),
-				section("canvases", "Sheets", resourceRows.canvases!, { folder: true, limit: 8, onadd: () => (navNote = "new sheet"), addLabel: "New sheet" }),
-				section("repos", "Repos", resourceRows.repos!, { folder: true, limit: 8, onadd: () => (navNote = "connect"), addLabel: "Connect a repository" }),
-			],
+			sections: folderOrder.map((id) => folders[id]!),
 			outline: true,
 		},
-	]);
+	].map((pane) => [pane.id, pane])) as Record<NavPaneId, NavPane>);
 
 	// NavItemMenu
 	const TARGETS: NavItemTarget[] = [
@@ -89,6 +96,14 @@
 		goals={goals ? goalsRow : undefined}
 		{panes}
 		onpanefold={(id) => (panesFolded = panesFolded.includes(id) ? panesFolded.filter((other) => other !== id) : [...panesFolded, id])}
+		onpanemove={(id, before) => ((paneOrder = movePane(paneOrder, id, before)), (navNote = `move ${id} before ${before ?? "the end"}`))}
+		onfoldermove={(id, before) => {
+			const rest = folderOrder.filter((other) => other !== id);
+			const at = before ? rest.indexOf(before) : -1;
+			rest.splice(at < 0 ? rest.length : at, 0, id);
+			folderOrder = rest;
+			navNote = `move folder ${id} before ${before ?? "the end"}`;
+		}}
 		onpaneresize={(next) => ((sizes = next ?? {}), (navNote = next ? `sizes ${JSON.stringify(next)}` : "sizes reset"))}
 		onnavigate={(href) => (current = href.slice(1))}
 		itemMenu={navItemMenu}

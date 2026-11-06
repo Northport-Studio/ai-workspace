@@ -42,20 +42,21 @@ describe("the sidebar", () => {
 	);
 
 	test(
-		"Projects and Resources are both shown; Resources' folders unfold side by side, and their folds hold across a reload",
+		"Projects, Recent and Resources are all shown; Resources' folders unfold side by side, and their folds hold across a reload",
 		journey("sidebar-switch", () => [alex], async () => {
 			await sidebarView(alex, "projects");
 			const resources = await sidebarView(alex, "resources");
 			await sidebar(alex).locator("[data-place-list='work']").waitFor(T);
-			await resources.locator("[data-nav-kind-section='recent']").waitFor(T);
+			await sidebar(alex).locator("[data-sidebar-pane='recent'] [data-nav-kind-section='recent']").waitFor(T);
+			expect(await resources.locator("[data-nav-folder='recent']").count()).toBe(0);
 			for (const kind of ["docs", "repos", "canvases"] as const) await resourcesFolder(alex, kind);
-			for (const kind of ["recent", "docs", "repos", "canvases"]) await resources.locator(`[data-nav-folder-rows='${kind}']`).waitFor(T);
+			for (const kind of ["docs", "repos", "canvases"]) await resources.locator(`[data-nav-folder-rows='${kind}']`).waitFor(T);
 			await alex.reload({ waitUntil: "domcontentloaded" });
 			await sidebar(alex).locator("[data-place-list='library'] [data-nav-folder-rows='canvases']").waitFor(T);
 			await sidebar(alex).locator("[data-place-list='work']").waitFor(T);
 			// Folded again for the journeys after this one.
 			for (const kind of ["docs", "repos", "canvases"]) await resources.locator(`[data-nav-section-fold='${kind}']`).click();
-			await until("the folders are folded", () => resources.locator("[data-nav-folder-rows]").count(), (n) => n === 1);
+			await until("the folders are folded", () => resources.locator("[data-nav-folder-rows]").count(), (n) => n === 0);
 		}),
 	);
 

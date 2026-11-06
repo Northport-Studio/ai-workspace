@@ -4,7 +4,7 @@ slug: getting-started
 description: Sign up, set up an organization, invite your team and open your first workspace in Yard.
 section: Start
 order: 1
-updated: 2026-11-05
+updated: 2026-11-06
 covers:
   - apps/web/src/routes/(auth)/**
   - apps/web/src/routes/(app)/setup/**
@@ -103,17 +103,20 @@ it, or write in it.
   empty. Its menu starts a project with it, attaches it to a project or doc, pins it all or clears
   it, and its grip drags all of it at once (into a doc it becomes one group of references).
 - **New project** (`⌘J`) opens the composer on the workspace overview, with your context in it.
-- Under it are three panes, **Workspace**, **Projects** and **Resources**. Each folds to its header,
-  and the edge between two open panes drags to resize them; this browser remembers both.
+- Under it are four panes, **Workspace**, **Projects**, **Recent** and **Resources**. Each folds to
+  its header, and the open panes share the height, so a folded pane at the end sits at the bottom.
+  The edge between two open panes drags to resize them, and a pane's header drags it to another
+  place (or press `Alt+↑`/`Alt+↓` on it); this browser remembers all of it. **Reset order** in
+  Customize sidebar puts the panes and folders back.
   - **Workspace** has one row, **Overview**: the workspace's home, with the composer, the counts
     of its projects, what you pinned (drag anything onto **Pinned** to pin it), and a card for each
     kind of resource, its repositories and its files (`uploads/` first).
   - **Projects** is one list: what needs you, then what is working, then what is ready. Drafts
     and older projects are behind one line ("2 drafts · 4 earlier"), and **Closed projects** is
     under the list.
-  - **Resources** is a tree of folders: **Recent** (what you opened lately, open at first), then
-    **Docs**, **Prototypes**, **Sheets** and **Repos**, and **Research** when there is some, each
-    with its count. Click a folder to unfold its rows under it, as many as you like at once; a long
+  - **Recent** lists what you opened lately, newest first.
+  - **Resources** is a tree of folders: **Docs**, **Prototypes**, **Sheets** and **Repos**, and
+    **Research** when there is some, each with its count; drag a folder's header to move it. Click a folder to unfold its rows under it, as many as you like at once; a long
     folder shows its first rows and **Show all**, and hovering a folder offers **+** to make a new
     one (or connect a repository). Opening something unfolds its folder, the search icon filters
     every folder at once, and this browser remembers which folders are open. A repository shows the

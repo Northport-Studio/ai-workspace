@@ -5,31 +5,35 @@
  * ignored). The layout owns one, for the sidebar and a narrow window's drawer.
  */
 import type { NavKindSection } from "@yard/shared/ui";
+// Straight from its file: the UI index brings components the unit tests cannot load.
+import { movePane, NAV_PANE_IDS, paneOrderOf, type NavPaneId } from "@yard/shared/ui/app/sidebar-panes.ts";
 
 export type NavGroup = NavKindSection["id"];
 
 /** The folds of Resources' folders; the key before them (`yard:sidebar-tree`) held the folds of the old kind sections. */
 const KEY = "yard:sidebar-folders";
-const KINDS: readonly NavGroup[] = ["goals", "docs", "prototypes", "research", "canvases", "repos", "recent", "monitors", "apps", "insights", "outline", "unread", "files", "sources", "states", "chats", "library"];
-/** Folded until the person unfolds them: every folder of Resources but Recent, and the Library's rows under a canvas's outline. */
+const KINDS: readonly NavGroup[] = ["goals", "docs", "prototypes", "research", "canvases", "repos", "monitors", "apps", "insights", "outline", "unread", "files", "sources", "states", "chats", "library"];
+/** Folded until the person unfolds them: every folder of Resources, and the Library's rows under a canvas's outline. */
 const FOLDED_FIRST: readonly NavGroup[] = ["docs", "prototypes", "canvases", "repos", "research", "library"];
 const HIDDEN_KEY = "yard:sidebar-hidden";
 const ORDER_KEY = "yard:sidebar-order";
 
-/** What a person can hide and order: the folders of Resources (Recent stays first). */
+/** What a person can hide and order: the folders of Resources. */
 export const HIDEABLE = ["docs", "prototypes", "canvases", "repos", "research"] as const;
 
 const PANES_KEY = "yard:sidebar-panes";
-export type PaneId = "workspace" | "projects" | "resources";
-export const PANE_IDS: readonly PaneId[] = ["workspace", "projects", "resources"];
-/** A folder of Resources: the rows last opened, or one kind. */
-export type ResourceFolder = "recent" | NavItemId;
+export type PaneId = NavPaneId;
+export const PANE_IDS: readonly PaneId[] = NAV_PANE_IDS;
+/** A folder of Resources: one kind. */
+export type ResourceFolder = NavItemId;
 
-/** The panes in this browser, per workspace: which are folded, the share of each open pane, the quiet line. */
+/** The panes in this browser, per workspace: which are folded, the share of each open pane, the quiet line, their order. */
 export interface PaneState {
 	folded: PaneId[];
 	sizes: Partial<Record<PaneId, number>>;
 	quietOpen: boolean;
+	/** Every pane once, top to bottom: the person's order, then any pane they never placed in the default order. */
+	order: PaneId[];
 }
 
 /** Reads what was stored, keeping only what still makes sense. */
@@ -41,7 +45,7 @@ export function paneStateOf(raw: unknown): PaneState {
 		const size = stored.sizes?.[id];
 		if (typeof size === "number" && Number.isFinite(size) && size > 0 && size <= 1) sizes[id] = size;
 	}
-	return { folded, sizes, quietOpen: stored.quietOpen === true };
+	return { folded, sizes, quietOpen: stored.quietOpen === true, order: paneOrderOf(stored.order) };
 }
 
 /** What a person can put in another order. */
@@ -104,6 +108,11 @@ export class NavTree {
 		const chip = typeof panes?.chip === "string" ? panes.chip : null;
 		const first = FOLDED_FIRST.filter((kind) => kind !== chip);
 		this.kinds = new Set((Array.isArray(kinds) ? kinds : first).filter((kind): kind is NavGroup => KINDS.includes(kind as NavGroup)));
+		// Recent was a folder of Resources: folded there, its pane starts folded. The folder's fold is dropped once read.
+		if (Array.isArray(kinds) && kinds.includes("recent")) {
+			if (!this.paneFolded("recent")) this.#setPanes({ ...this.panes, folded: [...this.panes.folded, "recent"] });
+			this.#save();
+		}
 	}
 
 	#save(): void {
@@ -136,6 +145,33 @@ export class NavTree {
 	/** The shares of the open panes after their edge was dragged; null gives the defaults back. */
 	sizePanes(sizes: Partial<Record<PaneId, number>> | null): void {
 		this.#setPanes({ ...this.panes, sizes: sizes ? paneStateOf({ sizes }).sizes : {} });
+	}
+
+	/** Moves a pane before another (to the bottom when `before` is null). */
+	movePane(id: PaneId, before: PaneId | null): void {
+		const order = movePane(this.panes.order, id, before);
+		if (order.every((other, at) => other === this.panes.order[at])) return;
+		this.#setPanes({ ...this.panes, order });
+	}
+
+	/** Moves a pane one place up (`-1`) or down (`1`); says whether it moved. */
+	nudgePane(id: PaneId, by: -1 | 1): boolean {
+		const order = this.panes.order;
+		const at = order.indexOf(id);
+		const to = at + by;
+		if (at < 0 || to < 0 || to >= order.length) return false;
+		this.movePane(id, by < 0 ? order[to]! : (order[to + 1] ?? null));
+		return true;
+	}
+
+	/** The panes or Resources' folders are in an order of the person's. */
+	get reordered(): boolean {
+		return this.order.length > 0 || this.panes.order.some((id, at) => id !== PANE_IDS[at]);
+	}
+
+	/** The panes back in the default order. */
+	resetPaneOrder(): void {
+		this.#setPanes({ ...this.panes, order: [...PANE_IDS] });
 	}
 
 	toggleQuiet(): void {
@@ -186,7 +222,20 @@ export class NavTree {
 		if (from < 0 || to < 0 || to >= ids.length) return;
 		const next = [...ids];
 		next.splice(to, 0, ...next.splice(from, 1));
-		this.order = [...next, ...this.order.filter((other) => !next.includes(other))];
+		this.#setOrder(next);
+	}
+
+	/** Puts `id` before `before` among `ids`, the rows as listed now (after the last when `before` is null): a folder's header dropped. */
+	place(ids: readonly string[], id: string, before: string | null): void {
+		if (!ids.includes(id) || id === before) return;
+		const next = ids.filter((other) => other !== id);
+		const at = before ? next.indexOf(before) : -1;
+		next.splice(at < 0 ? next.length : at, 0, id);
+		this.#setOrder(next);
+	}
+
+	#setOrder(next: readonly string[]): void {
+		this.order = [...next, ...this.order.filter((other) => !next.includes(other))].filter((id) => ORDERABLE.includes(id));
 		try {
 			localStorage.setItem(this.#orderKey, JSON.stringify(this.order));
 		} catch {
