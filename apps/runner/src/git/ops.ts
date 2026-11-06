@@ -107,11 +107,13 @@ export function throttleProgress(report: (p: CloneProgress) => void, everyMs = 2
 export const CHECKOUT_TIMEOUT_MS = 30 * 60_000;
 
 /**
- * A worktree's checkout leaves Git LFS files as pointers (`GIT_LFS_SKIP_SMUDGE`), and a git-lfs that is missing or
- * fails does not fail it (`filter.lfs.required=false`): `checkoutLfs` brings the files in afterwards, with the
- * repository's credentials and its own time limit, and says plainly what went wrong if it cannot.
+ * A worktree's checkout leaves Git LFS files as pointers and does not run git-lfs at all: the LFS filter is off for
+ * it (an empty `process` and `smudge`, not required), so a git-lfs that is missing, fails to start or cannot download
+ * does not fail it. A long-running filter that cannot start is fatal to git whatever `required` says ("the remote end
+ * hung up unexpectedly"). `checkoutLfs` brings the files in afterwards with `git lfs pull`, with the repository's
+ * credentials and its own time limit, and says plainly what went wrong if it cannot.
  */
-const LFS_DEFERRED = ["-c", "filter.lfs.required=false"];
+const LFS_DEFERRED = ["-c", "filter.lfs.required=false", "-c", "filter.lfs.process=", "-c", "filter.lfs.smudge="];
 const CHECKOUT = { timeoutMs: CHECKOUT_TIMEOUT_MS, env: { GIT_LFS_SKIP_SMUDGE: "1" } };
 
 

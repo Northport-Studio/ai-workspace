@@ -127,7 +127,23 @@ describe("Git LFS in a project's worktree", () => {
 		expect(Buffer.compare(readFileSync(join(home, "lvl", "game", "b.bin")), featureBytes)).toBe(0);
 		expect(readFileSync(join(home, "lvl", "game", "a.bin")).length).toBe(2000);
 	});
+
+	test("a required LFS filter whose git-lfs is not there does not fail the checkout", async () => {
+		// What `git lfs install` leaves behind, pointing at a git-lfs that is not installed: before, every LFS file failed
+		// the checkout through it ("smudge filter lfs failed").
+		const primary = join(home, "repos", "game");
+		for (const [key, value] of [["filter.lfs.process", "git-lfs-not-installed filter-process"], ["filter.lfs.smudge", "git-lfs-not-installed smudge -- %f"], ["filter.lfs.required", "true"]]) await git(primary, "config", key!, value!);
+		try {
+			const created = await t2.call("container.create", { workspaceId: WS2, slug: "lvl2", repos: [{ slug: "game", mode: "worktree", branch: "project/lvl2", base: "origin/main" }], blockIds: [], attachments: [] });
+			expect(created.path).toBe(join(home, "lvl2"));
+			const { existsSync } = await import("node:fs");
+			expect(existsSync(join(home, "lvl2", "game", "a.bin"))).toBe(true);
+		} finally {
+			await git(primary, "lfs", "install", "--local", "--skip-repo", "--force");
+		}
+	});
 });
+
 
 describe("how a worktree is checked out", () => {
 	type Call = { args: string[]; env?: Record<string, string>; auth?: unknown; timeoutMs?: number };

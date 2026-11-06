@@ -29,6 +29,7 @@ import { readOwner, releaseOwner } from "./data-dir-owner.ts";
 import { loadDevice } from "./device.ts";
 import { Link } from "./link.ts";
 import { log, logToFile, muteLog, redact, setDebug } from "./log.ts";
+import { addToProcessPath, hostToolProbe, resolveToolPath } from "./tool-path.ts";
 import { configPath, currentToken, loadPersistedConfig, RunnerMode, updatePersistedConfig } from "./persist.ts";
 import { RpcError, RpcRegistry } from "./rpc.ts";
 import { adoptOrgLayout, applyAddOrg, listOrgs, orgNamespace, type OrgTokenCheck, planAddOrg, removeOrg, rollbackOrgLayout } from "./orgs.ts";
@@ -518,9 +519,14 @@ async function runInstall(command: string): Promise<boolean> {
  */
 async function toolsStep(then: string, options: { offer?: boolean } = {}): Promise<boolean> {
 	const detect = async () => toolChecks(await detectTools(), process.platform);
+	// What the running runner does too (`Runner.findTools`): a git-lfs outside this PATH is looked for and used.
+	const found = await resolveToolPath(hostToolProbe(loadPersistedConfig(loadConfig().dataDir)?.windowsTools?.bash));
+	addToProcessPath(found.add);
 	let checks = await detect();
 	say(detailLine("tools on this machine:"));
 	for (const line of toolLines(checks)) say(detailLine(`  ${line}`));
+	if (found.add.length) say(detailLine(`  git-lfs is in ${found.add[0]}, which this PATH lacks: the runner adds that folder to its own PATH and uses it.`));
+	if (!found.gitLfs && found.msys2) say(detailLine(`  only an MSYS2 git-lfs is here (${found.msys2}): the runner's Git for Windows cannot use it. Install Git LFS for Windows: winget install --id GitHub.GitLFS -e`));
 	const offer = (options.offer ?? true) && hasTerminal() && !has("yes");
 	if (offer && checks.some((c) => !c.ok)) {
 		let installed = false;
@@ -945,6 +951,8 @@ async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: str
 		const stop = () => resolve();
 		process.on("SIGINT", stop);
 		process.on("SIGTERM", stop);
+		// Direct mode: a git-lfs installed where the runner's PATH does not reach is found before anything is cloned.
+		void runner.findTools();
 		runner.connect(config.apiUrl!, config.token!, {
 			onLink: (connected, runnerId) => {
 				if (connected === runtime.connected && (runnerId ?? runtime.runnerId) === runtime.runnerId) return;

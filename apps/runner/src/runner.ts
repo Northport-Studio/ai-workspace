@@ -52,6 +52,7 @@ import { hostingDir } from "./hosting/migrate.ts";
 import { storeSource } from "./hosting/preflight.ts";
 import { Link, nullChannel } from "./link.ts";
 import { log, redact } from "./log.ts";
+import { addToProcessPath, hostToolProbe, resolveToolPath } from "./tool-path.ts";
 import { loadPersistedConfig, saveRotatedToken, updatePersistedConfig } from "./persist.ts";
 import { ensureOwner, verifyOwner } from "./data-dir-owner.ts";
 import { dataDirProblem } from "./data-dir-mount.ts";
@@ -1278,6 +1279,7 @@ export class Runner {
 			if (url.protocol !== "https:" && !(url.protocol === "file:" && this.config.driver === "process")) throw new RpcError("invalid_url", "repository urls must use https");
 			const spec = await this.boxes.ensure(this.boxes.spec(account, null));
 			const onProgress = (progress: CloneProgress) => this.api.emit("repo.progress", { workspaceId: p.workspaceId, repo: p.slug, ...progress });
+			await this.findTools();
 			const result = await this.gitOps.ensurePrimary(spec, repoDir(account, p.slug), p.url, { auth: p.auth, branch: p.branch, onProgress });
 			this.api.emit("git.changed", { workspaceId: p.workspaceId, container: null, repo: p.slug });
 			return result;
@@ -1402,6 +1404,7 @@ export class Runner {
 
 		r.method("container.create", async (p) => {
 			const account = this.account(p.workspaceId);
+			await this.findTools();
 			const created = await createContainer(this.containerDeps(), account, { ...p, repos: p.repos.map((repo) => ({ ...repo, auth: this.gitAuth(repo.auth) })) });
 			this.sync.schedule(account);
 			return { path: created.path, ...(created.warnings.length ? { warnings: created.warnings.map((w) => ({ repo: w.repo, text: w.text.slice(0, 600) })) } : {}) };
@@ -2032,6 +2035,23 @@ export class Runner {
 	}
 
 	/** What this machine offers. Boxes only ask for the GPU when there is one Docker can hand over. */
+	/**
+	 * Direct mode: a git-lfs the runner's PATH lacks (installed after it started, or only on the login shell's PATH)
+	 * is looked for and its folder added (`resolveToolPath`). Run at start and before each project's setup.
+	 */
+	async findTools(): Promise<void> {
+		if (this.config.mode !== "direct") return;
+		const found = await resolveToolPath(hostToolProbe(this.config.windowsTools?.bash));
+		if (found.add.length) {
+			addToProcessPath(found.add);
+			log.info("tool_path_added", { added: found.add, gitLfs: found.gitLfs });
+		} else if (!found.gitLfs && !this.lfsWarned) {
+			this.lfsWarned = true;
+			log.warn("git_lfs_not_found", { note: found.msys2 ? `only an MSYS2 git-lfs (${found.msys2}) is on this machine, which the runner's Git for Windows cannot use: install Git LFS for Windows (winget install --id GitHub.GitLFS -e)` : "repositories that use Git LFS get pointer files: install git-lfs" });
+		}
+	}
+	private lfsWarned = false;
+
 	private async capabilities() {
 		const found = await detectCapabilities(this.config);
 		this.boxes.gpuAvailable = found.gpu.length > 0;
