@@ -10,6 +10,7 @@ import * as Y from "yjs";
 import {
 	addDoc,
 	archiveDoc,
+	setDocAgentEdits,
 	autoNameDoc,
 	type Block,
 	blocksScope,
@@ -333,6 +334,12 @@ export class LibraryState {
 		}
 		if (!this.canvas.readOnly) this.host.toast(`"${title}" could not be restored: its canvas is no longer open here. The canvas's history has it.`, "error");
 		return false;
+	}
+
+	/** How agents' edits to a doc land: ask first, apply directly when asked, or (null) as the workspace says. */
+	setAgentEdits(docId: string, mode: "ask" | "direct" | null): void {
+		if (!this.canvas.editLibrary((doc, origin) => void setDocAgentEdits(doc, docId, mode, origin), "doc agent edits")) return;
+		this.host.toast(mode === "ask" ? "Agents ask before editing this doc" : mode === "direct" ? "Agents edit this doc directly when asked" : "This doc follows the workspace for agent edits");
 	}
 
 	/** Puts a doc away under "Archived", or brings it back to the library's docs. */
