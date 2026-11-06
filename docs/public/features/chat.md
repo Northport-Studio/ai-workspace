@@ -5,7 +5,7 @@ description: Talk to the workspace agent and project agents, each chat in the ro
 section: How-to
 group: Run a project
 order: 8
-updated: 2026-11-04
+updated: 2026-11-06
 covers:
   - apps/web/src/lib/chat/**
   - apps/web/src/lib/chat/ChatPanel.svelte
@@ -320,8 +320,14 @@ newly added.
   [projects and specs](projects-and-specs.md#create-a-spec)), `/new` starts another chat in a new tab, `/clear` clears the
   conversation, `/compact` summarizes it and continues in a fresh chat, and `/discard` empties the message, its attachments and
   context.
-- Type `@` and part of a name to attach a file from the chat's directory:
-  the workspace, or the project with its worktrees.
+- Type `@` and part of a name to attach anything listed under **Resources**
+  in the sidebar (docs, prototypes, sheets, repositories, research) or a
+  file from the chat's directory (the workspace, or the project with its
+  worktrees). Resources come first, each with its kind's icon and folder;
+  this place's own things lead, then what you opened recently. A name
+  matches from its start or from the start of any word (`@road` finds
+  "Product roadmap"). A resource you pick becomes a chip, the same as
+  dragging its row onto the composer; a read-only chat offers none.
 - The microphone button dictates into the message. With a Mistral key
   connected under [Integrations](integrations.md) (yours, or your
   organization's) it records until you press it again, then the text
