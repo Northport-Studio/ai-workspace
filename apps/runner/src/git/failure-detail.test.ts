@@ -120,3 +120,49 @@ describe("time limits", () => {
 		expect(CHECKOUT_TIMEOUT_MS).toBe(30 * 60_000);
 	});
 });
+
+describe("--debug", () => {
+	test("each git command is logged with its arguments, folder, duration and exit code, and git runs with its trace on", async () => {
+		const { setDebug } = await import("../log.ts");
+		const lines: string[] = [];
+		const envs: Record<string, string>[] = [];
+		const original = console.log;
+		console.log = (line: string) => void lines.push(String(line));
+		const driver = {
+			...fakeDriver(() => ({ code: 0, stderr: "12:00:00.000 trace: built-in: git status\n" })),
+			exec: (_s: BoxSpec, _argv: string[], options: { env?: Record<string, string> } = {}) => {
+				envs.push(options.env ?? {});
+				return { stdout: stream(""), stderr: stream("12:00:00.000 trace: built-in: git status\n"), exited: Promise.resolve(0), kill: () => {} };
+			},
+		} as unknown as BoxDriver;
+		try {
+			setDebug("git");
+			await new Git(driver).run(SPEC, "/repo", ["status"]);
+		} finally {
+			setDebug(undefined);
+			console.log = original;
+		}
+		expect(envs[0]).toMatchObject({ GIT_TRACE: "1", GIT_TRACE_SETUP: "1", GIT_TRACE_PERFORMANCE: "1" });
+		const entry = JSON.parse(lines.find((line) => line.includes('"tag":"git"'))!) as { args: string[]; cwd: string; code: number; durationMs: number; stderr: string };
+		expect(entry.args).toContain("status");
+		expect(entry.cwd).toBe("/repo");
+		expect(entry.code).toBe(0);
+		expect(typeof entry.durationMs).toBe("number");
+		expect(entry.stderr).toContain("trace: built-in: git status");
+	});
+
+	test("without it, nothing is logged and git runs without a trace", async () => {
+		const lines: string[] = [];
+		const envs: Record<string, string>[] = [];
+		const original = console.log;
+		console.log = (line: string) => void lines.push(String(line));
+		const driver = { ...fakeDriver(() => ({ code: 0 })), exec: (_s: BoxSpec, _a: string[], options: { env?: Record<string, string> } = {}) => (envs.push(options.env ?? {}), { stdout: stream(""), stderr: stream(""), exited: Promise.resolve(0), kill: () => {} }) } as unknown as BoxDriver;
+		try {
+			await new Git(driver).run(SPEC, "/repo", ["status"]);
+		} finally {
+			console.log = original;
+		}
+		expect(envs[0]?.GIT_TRACE).toBeUndefined();
+		expect(lines.some((line) => line.includes('"tag":"git"'))).toBe(false);
+	});
+});

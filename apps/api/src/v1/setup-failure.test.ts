@@ -3,7 +3,8 @@
  * own last line in the message whatever sentence Yard puts in front, and forgets the detail once a retry succeeds.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { repo, runner, workspace, workspaceRepo } from "../db/schema/index.ts";
+import { and, eq } from "drizzle-orm";
+import { chat, chatMessage, repo, runner, workspace, workspaceRepo } from "../db/schema/index.ts";
 import { gitLine, setupErrorText, storedDetail } from "../lib/containers.ts";
 import { RunnerCallError } from "../lib/link-registry.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
@@ -13,6 +14,7 @@ let alex: TestUser;
 let wsId: string;
 let repoId: string;
 let failNext = true;
+let lfsWarning: string | null = null;
 
 const DETAIL = {
 	step: "worktree",
@@ -44,7 +46,7 @@ beforeAll(async () => {
 	links.call = (async (_runner: string, method: string) => {
 		if (method === "container.create" && failNext) throw new RunnerCallError("git_lfs_other", "git worktree failed: error: external filter 'git-lfs filter-process' failed fatal: Art/hero.blend: smudge filter lfs failed", DETAIL);
 		if (method === "repo.ensure") return { defaultBranch: "main", head: "abc123", warning: null };
-		return method === "container.create" ? { path: "/x" } : {};
+		return method === "container.create" ? { path: "/x", ...(lfsWarning ? { warnings: [{ repo: "game", text: lfsWarning }] } : {}) } : {};
 	}) as never;
 });
 afterAll(() => t.close());
@@ -81,6 +83,28 @@ describe("a setup that fails on the runner", () => {
 		const row = await waitFor(id, (r) => r.agentState !== "error" && r.error === null);
 		expect(row.error).toBeNull();
 		expect(row.errorDetail ?? null).toBeNull();
+	});
+});
+
+describe("a setup without all of a repository's Git LFS files", () => {
+	test("sets up, and says so in the project's chat with git's reason", async () => {
+		failNext = false;
+		lfsWarning = "Git LFS files could not be downloaded (GitHub refused the download): batch response: Authentication required";
+		try {
+			const res = await alex.post(`/v1/workspaces/${wsId}/containers`, { instructions: "Make another level", start: false, repos: [{ repoId, mode: "worktree" }] });
+			const id = ((await res.json()) as { id: string }).id;
+			const row = await waitFor(id, (r) => r.status === "draft" || r.agentState === "error");
+			expect(row.error).toBeNull();
+			let notes: string[] = [];
+			for (let i = 0; i < 100 && !notes.length; i++) {
+				notes = (await t.deps.db.select({ text: chatMessage.text }).from(chatMessage).innerJoin(chat, eq(chat.id, chatMessage.chatId)).where(and(eq(chat.containerId, id), eq(chatMessage.role, "system")))).map((m) => m.text).filter((text) => text.includes("Git LFS"));
+				if (!notes.length) await Bun.sleep(20);
+			}
+			expect(notes[0]).toContain("northport/game was set up without all of its Git LFS files");
+			expect(notes[0]).toContain("Authentication required");
+		} finally {
+			lfsWarning = null;
+		}
 	});
 });
 

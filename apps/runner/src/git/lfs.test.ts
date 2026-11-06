@@ -128,6 +128,29 @@ describe("Git LFS in a project's worktree", () => {
 		expect(readFileSync(join(home, "lvl", "game", "a.bin")).length).toBe(2000);
 	});
 
+	test("a step that fails is logged as container_setup_failed with git's detail, and the error names the step", async () => {
+		const lines: string[] = [];
+		const original = console.error;
+		console.error = (line: string) => void lines.push(String(line));
+		let err: unknown;
+		// Something already in the way where the worktree goes: git refuses to make it there.
+		mkdirSync(join(home, "lvl-bad", "game"), { recursive: true });
+		writeFileSync(join(home, "lvl-bad", "game", "in-the-way.txt"), "x");
+		try {
+			err = await t2.call("container.create", { workspaceId: WS2, slug: "lvl-bad", repos: [{ slug: "game", mode: "worktree", branch: "project/bad", base: "origin/main" }], blockIds: [], attachments: [] }).catch((e: unknown) => e);
+		} finally {
+			console.error = original;
+		}
+		expect((err as { detail?: { step?: string; repo?: string } }).detail).toMatchObject({ step: "worktree", repo: "game" });
+		const logged = lines.find((line) => line.includes('"tag":"container_setup_failed"'));
+		expect(logged).toBeDefined();
+		const entry = JSON.parse(logged!) as { slug: string; repo: string; step: string; args: string[]; output: string; durationMs: number };
+		expect(entry).toMatchObject({ slug: "lvl-bad", repo: "game", step: "worktree" });
+		expect(entry.args).toContain("worktree");
+		expect(entry.output).toContain("already exists");
+		expect(typeof entry.durationMs).toBe("number");
+	});
+
 	test("a required LFS filter whose git-lfs is not there does not fail the checkout", async () => {
 		// What `git lfs install` leaves behind, pointing at a git-lfs that is not installed: before, every LFS file failed
 		// the checkout through it ("smudge filter lfs failed").
