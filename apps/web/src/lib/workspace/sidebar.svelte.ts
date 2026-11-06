@@ -21,6 +21,7 @@ import { goalDocIds } from "./goal-docs.ts";
 import { investigationHref, investigationOf } from "./investigations.ts";
 import type { AttachTarget } from "./nav-attach.ts";
 import { counting, NavBulk, type BulkSection } from "./nav-bulk.svelte.ts";
+import { dragSet } from "./drag-set.ts";
 import { prototypeProjects } from "#lib/prototypes/projects.ts";
 import { goalRow, NavItemActions, projectRow, prototypeHref, prototypeRows } from "./nav-items.svelte.ts";
 import { NavTree, type NavItemId, type PaneId } from "./nav-tree.svelte.ts";
@@ -639,6 +640,13 @@ export class SidebarState {
 	}
 
 	draggable = (item: NavDoc): boolean => (!!item.menu || !!item.ref) && !this.goalRows.some((goal) => goal.id === item.id) && !UNDRAGGABLE.has(item.kind ?? "doc");
+	/** What a drag of a row carries: with two or more selected in its section, every selected row of its kind. */
+	dragSet(item: NavDoc, section: NavKindSection["id"] | null): NavDoc[] {
+		const projects = !section || section === "projects" || item.kind === "project";
+		const selected = projects ? this.picked.map((container) => this.#projectEntries.find((entry) => entry.container.id === container.id)?.row).filter((row): row is NavDoc => !!row) : section === this.rowsSection ? this.rowsPicked : [];
+		return dragSet(item, selected, this.draggable);
+	}
+
 	attachable = (target: NavDoc): boolean => !NO_DROP.has(target.kind ?? "doc") && !!dropTargetOf(target.kind ?? "doc");
 
 	/** A drop on a row, through the row kind's registered target: what it takes goes to its natural place, a refusal says why. */

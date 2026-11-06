@@ -77,6 +77,38 @@ describe("selecting several rows of the sidebar", () => {
 	);
 
 	test(
+		"dragging one of two selected canvases carries both onto your context",
+		journey("sidebar-select-drag", () => [alex], async () => {
+			const one = await e2e.api<{ id: string }>("alex", sheetsUrl(), { method: "POST", json: { name: "Drag one", kind: "canvas" } });
+			const two = await e2e.api<{ id: string }>("alex", sheetsUrl(), { method: "POST", json: { name: "Drag two", kind: "canvas" } });
+			const section = await navSection(alex, "canvases");
+			const row = (id: string) => section.locator(`[data-nav-doc='${id}'][data-nav-kind='canvas']`).first();
+			await row(two.id).waitFor(T);
+			await row(one.id).locator("a").click({ modifiers: ["ControlOrMeta"] });
+			await row(two.id).locator("a").click({ modifiers: ["ControlOrMeta"] });
+			await section.page().locator("[data-selection-rows] [data-selection-bar='2']").waitFor(T);
+			// The drag as its events, one payload: the ghost names the row and how many more go with it.
+			const dataTransfer = await alex.evaluateHandle(() => new DataTransfer());
+			await row(two.id).locator("a").dispatchEvent("dragstart", { dataTransfer });
+			expect((await alex.locator("[data-drag-ghost]").innerText()).trim()).toBe("Drag two and 1 more");
+			const target = alex.locator("[data-sidebar='left'] [data-drop-target='context']");
+			await target.waitFor(T);
+			await target.dispatchEvent("dragenter", { dataTransfer });
+			await target.dispatchEvent("dragover", { dataTransfer });
+			await target.dispatchEvent("drop", { dataTransfer });
+			await alex.evaluate(() => window.dispatchEvent(new DragEvent("dragend")));
+			const box = alex.locator("[data-sidebar='left'] [data-context-box]");
+			await until("both in your context", () => box.locator("[data-context-chip]").count(), (n) => n === 2);
+			// The selection stays for another drop; the context box is emptied for what follows.
+			await section.page().locator("[data-selection-rows] [data-selection-bar='2']").waitFor(T);
+			await box.locator("[data-context-head]").click();
+			await alex.locator("[data-context-action='clear']").click();
+			await box.waitFor({ state: "detached", ...T });
+			await alex.keyboard.press("Escape");
+		}),
+	);
+
+	test(
 		"two docs selected from Home are archived together",
 		journey("sidebar-select-docs", () => [alex], async () => {
 			const doc = await openCanvasDoc({ apiUrl: e2e.apiUrl, origin: e2e.baseUrl, cookie: e2e.seeded.cookies.alex, docId: `ws:${e2e.seeded.workspace!.id}` });
