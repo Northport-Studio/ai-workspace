@@ -76,7 +76,8 @@ describe("every feature has a place in the new frame", () => {
 
 			// Resources: a folder each for docs, repositories and sheets, each unfolding its rows; New doc and New sheet in its + menu.
 			const resources = await sidebarView(p, "resources");
-			for (const kind of ["docs", "repos", "canvases", "recent"] as const) await resourcesFolder(p, kind);
+			for (const kind of ["docs", "repos", "canvases"] as const) await resourcesFolder(p, kind);
+			await sidebarView(p, "recent");
 			await resources.locator("[data-place-list-add] button").first().click();
 			await p.getByRole("menuitem", { name: "New doc" }).waitFor(T);
 			await p.getByRole("menuitem", { name: "New sheet" }).waitFor(T);

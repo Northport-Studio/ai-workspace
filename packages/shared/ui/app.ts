@@ -83,6 +83,7 @@ export { default as SectionOverview, type OverviewItem } from "./app/SectionOver
 export { default as NavItemMenu, NAV_ITEM_KIND, type NavItemKind, type NavItemTarget } from "./app/NavItemMenu.svelte";
 export { default as FirstRun, type FirstRunRow } from "./app/FirstRun.svelte";
 export { default as RunnerBusyList, type RunnerBusyRow } from "./app/RunnerBusyList.svelte";
+export { paneGrow, paneGrows, movePane, paneOrderOf, NAV_PANE_IDS, PANE_DEFAULT_SIZE, type NavPaneId } from "./app/sidebar-panes.ts";
 export { default as SidebarCustomizeDialog, type SidebarCustomizeItem } from "./app/SidebarCustomizeDialog.svelte";
 export { default as RunnerUpdateDialog } from "./app/RunnerUpdateDialog.svelte";
 export type { FileReference } from "./app/FilePeek.svelte";

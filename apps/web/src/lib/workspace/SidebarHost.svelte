@@ -111,7 +111,7 @@
 	{#if sidebar.picked.length}
 		<div class="fixed bottom-2 left-2 z-40 w-[256px]" data-selection-projects><SelectionBar label="Selected projects" count={sidebar.picked.length} actions={canEdit ? bulkActions(sidebar.picked) : []} running={sidebar.bulk.running ?? (store?.busy?.startsWith("queue:") ? "queue" : null)} onaction={(id) => sidebar.bulk.ask(id, sidebar.picked)} onclear={() => sidebar.selection.clear()} /></div>
 	{:else if sidebar.rowsPicked.length && sidebar.rowsSection}
-		<div class="fixed bottom-2 left-2 z-40 w-[256px]" data-selection-rows><SelectionBar label={`Selected ${sidebar.rowsSection === "repos" ? "repositories" : sidebar.rowsSection}`} count={sidebar.rowsPicked.length} actions={sidebar.rowsBulk.actions(sidebar.rowsSection, sidebar.rowsPicked)} running={sidebar.rowsBulk.running} onaction={(id) => sidebar.rowsSection && sidebar.rowsBulk.ask(id, sidebar.rowsSection, sidebar.rowsPicked)} onclear={() => sidebar.rows.clear()} /></div>
+		<div class="fixed bottom-2 left-2 z-40 w-[256px]" data-selection-rows><SelectionBar label={`Selected ${sidebar.rowsSection === "repos" ? "repositories" : sidebar.rowsSection === "recent" ? "items" : sidebar.rowsSection}`} count={sidebar.rowsPicked.length} actions={sidebar.rowsBulk.actions(sidebar.rowsSection, sidebar.rowsPicked)} running={sidebar.rowsBulk.running} onaction={(id) => sidebar.rowsSection && sidebar.rowsBulk.ask(id, sidebar.rowsSection, sidebar.rowsPicked)} onclear={() => sidebar.rows.clear()} /></div>
 	{/if}
 {/snippet}
 
@@ -129,10 +129,12 @@
 	account={accountSnippet}
 	panes={sidebar.panes.map((pane) => ({ ...pane, actions: pane.id === "projects" ? projectsActions : pane.id === "resources" ? resourcesActions : undefined }))}
 	onpanefold={(id) => sidebar.foldPane(id)}
+	onpanemove={(id, before) => sidebar.tree.movePane(id, before)}
+	onfoldermove={(id, before) => sidebar.tree.place(sidebar.folders, id, before)}
 	onpaneresize={(sizes) => sidebar.tree.sizePanes(sizes)}
 	onkindfold={(kind) => sidebar.tree.fold(kind)}
 	{itemMenu}
-	selectable={["project", "pinned", "goals", "docs", "prototypes", "repos", "canvases"]}
+	selectable={["project", "pinned", "goals", "recent", "docs", "prototypes", "repos", "canvases"]}
 	onitemselect={(item, how, section) => sidebar.select(item, how, section)}
 	selecting={sidebar.selecting}
 	onitemrename={(item, title) => sidebar.items.rename(item, title)}
@@ -165,7 +167,7 @@
 <ProjectBulkDialogs bulk={sidebar.bulk} waitForChecks={!!workspace.mergeQueueWaitForChecks} queueBusy={!!store?.busy?.startsWith("queue:")} onsettings={() => host.openSettings("general")} />
 
 {#if host.customizing}
-	<SidebarCustomizeDialog items={host.customizable} ontoggle={(id, hidden) => sidebar.tree.setHidden(id as NavItemId, hidden)} onmove={(ids, id, by) => sidebar.tree.move(ids, id, by)} onreset={() => (sidebar.tree.showAll(), sidebar.tree.resetOrder())} onclose={() => (host.customizing = false)} />
+	<SidebarCustomizeDialog items={host.customizable} ontoggle={(id, hidden) => sidebar.tree.setHidden(id as NavItemId, hidden)} onmove={(ids, id, by) => sidebar.tree.move(ids, id, by)} onreset={() => (sidebar.tree.showAll(), sidebar.tree.resetOrder())} onresetorder={() => (sidebar.tree.resetOrder(), sidebar.tree.resetPaneOrder())} reordered={sidebar.tree.reordered} onclose={() => (host.customizing = false)} />
 {/if}
 
 {#if moreAnchor}

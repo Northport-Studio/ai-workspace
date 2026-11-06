@@ -482,8 +482,16 @@ export class SidebarState {
 		};
 		const kinds = this.kinds;
 		const needle = this.query.trim().toLowerCase();
-		// Folders, file-tree style: Recent first, then each kind in the person's order. A filter looks in every kind
-		// folder at once and shows the ones with a match unfolded.
+		// Recent: what this person opened last, a pane of its own between Projects and Resources by default.
+		const recent: NavPane = {
+			id: "recent",
+			label: "Recent",
+			folded: tree.paneFolded("recent"),
+			size: tree.panes.sizes.recent,
+			sections: [{ id: "recent", label: "Recent", headless: true, items: this.#recent, empty: "Nothing opened yet" }],
+		};
+		// Folders, file-tree style: each kind in the person's order. A filter looks in every kind folder at once and
+		// shows the ones with a match unfolded.
 		const folder = (id: NavItemId): NavKindSection => ({
 			id,
 			label: FOLDER_LABEL[id],
@@ -501,7 +509,7 @@ export class SidebarState {
 					.map((id) => ({ id, items: kinds[id].filter((item) => item.title.toLowerCase().includes(needle)) }))
 					.filter(({ items }) => items.length > 0)
 					.map(({ id, items }) => ({ id, label: FOLDER_LABEL[id], folder: true, items, folded: false }))
-			: [{ id: "recent", label: "Recent", folder: true, icon: "history", items: this.#recent, total: 0, folded: tree.folded("recent"), empty: "Nothing opened yet" }, ...this.folders.map(folder)];
+			: this.folders.map(folder);
 		const resources: NavPane = {
 			id: "resources",
 			label: "Resources",
@@ -514,7 +522,8 @@ export class SidebarState {
 		};
 		const once = (rows: NavDoc[]) => rows.filter((row, at) => rows.findIndex((other) => other.id === row.id) === at);
 		const marked = (section: NavKindSection): NavKindSection => ({ ...section, items: once(section.items).map((item) => (section.id === this.rowsSection && this.rows.has(item.id) ? { ...item, selected: true } : item)) });
-		return [workspace, projects, resources].map((pane) => ({ ...pane, sections: pane.sections.map(marked), ...(pane.quiet ? { quiet: { ...pane.quiet, sections: pane.quiet.sections.map(marked) } } : {}) }));
+		const byId: Record<PaneId, NavPane> = { workspace, projects, recent, resources };
+		return tree.panes.order.map((id) => byId[id]).map((pane) => ({ ...pane, sections: pane.sections.map(marked), ...(pane.quiet ? { quiet: { ...pane.quiet, sections: pane.quiet.sections.map(marked) } } : {}) }));
 	});
 
 	foldPane(id: PaneId): void {

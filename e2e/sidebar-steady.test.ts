@@ -48,7 +48,7 @@ describe("a steady sidebar", () => {
 
 			await alex.goto(`${e2e.baseUrl}${base}/canvases/${sheet.id}`, { waitUntil: "domcontentloaded" });
 			// Recent folded: it reorders as pages are visited, which is not what this journey watches.
-			const recent = alex.locator("[data-sidebar='left'] [data-nav-section-fold='recent']");
+			const recent = alex.locator("[data-sidebar='left'] [data-pane-fold='recent']");
 			const list = await navSection(alex, "docs");
 			if ((await recent.getAttribute("aria-expanded")) === "true") await recent.click();
 			await list.locator("[data-nav-doc]").nth(20).waitFor(T);

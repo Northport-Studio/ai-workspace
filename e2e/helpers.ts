@@ -319,10 +319,10 @@ export async function openProjectsPage(page: Page): Promise<void> {
 }
 
 /**
- * A pane of the sidebar, unfolded: Projects (`[data-place-list='work']`) or Resources (`[data-place-list='library']`).
- * Both are always there; a folded one is opened by its header.
+ * A pane of the sidebar, unfolded: Projects (`[data-place-list='work']`), Recent (`[data-place-list='recent']`) or
+ * Resources (`[data-place-list='library']`). All are always there; a folded one is opened by its header.
  */
-export async function sidebarView(page: Page, view: "projects" | "resources"): Promise<Locator> {
+export async function sidebarView(page: Page, view: "projects" | "recent" | "resources"): Promise<Locator> {
 	await showProjects(page, "sidebar");
 	const sidebar = page.locator("[data-sidebar='left']").first();
 	const pane = sidebar.locator(`[data-sidebar-pane='${view}']`);
@@ -334,10 +334,10 @@ export async function sidebarView(page: Page, view: "projects" | "resources"): P
 }
 
 /**
- * A folder of Resources ("recent", "docs", "prototypes", "canvases", "repos", "research"), unfolded with every row
- * shown (its "Show all" pressed). Its rows are `[data-nav-doc]`.
+ * A folder of Resources ("docs", "prototypes", "canvases", "repos", "research"), unfolded with every row shown (its
+ * "Show all" pressed). Its rows are `[data-nav-doc]`. Recent is a pane of its own: `sidebarView(page, "recent")`.
  */
-export async function resourcesFolder(page: Page, folder: "recent" | "docs" | "prototypes" | "canvases" | "repos" | "research"): Promise<Locator> {
+export async function resourcesFolder(page: Page, folder: "docs" | "prototypes" | "canvases" | "repos" | "research"): Promise<Locator> {
 	const list = await sidebarView(page, "resources");
 	const fold = list.locator(`[data-nav-section-fold='${folder}']`).first();
 	await fold.waitFor({ timeout: 20_000 });

@@ -27,17 +27,21 @@
 		onmove: (ids: string[], id: string, by: -1 | 1) => void;
 		/** "Show all". */
 		onreset: () => void;
+		/** "Reset order": the panes and the folders back in their default order. Left out, there is no such button. */
+		onresetorder?: () => void;
+		/** The panes or the folders are in an order of the person's: "Reset order" can be pressed. */
+		reordered?: boolean;
 		onclose: () => void;
 	}
 
-	let { items, ontoggle, onmove, onreset, onclose }: Props = $props();
+	let { items, ontoggle, onmove, onreset, onresetorder, reordered = false, onclose }: Props = $props();
 
 	const anyHidden = $derived(items.some((item) => item.hidden));
 </script>
 
 <!-- Which folders Resources shows, and in which order. Hiding one only removes its folder: its things still open by their address and show on the overview. -->
 <Modal width={420} label="Customize sidebar" {onclose}>
-	<DialogHeader title="Customize sidebar" description="Choose which folders Resources shows, and in which order. Recent always comes first. A hidden kind's things still open by their address and show on the overview." />
+	<DialogHeader title="Customize sidebar" description="Choose which folders Resources shows, and in which order. Panes and folders also move by dragging their headers in the sidebar. A hidden kind's things still open by their address and show on the overview." />
 	<div class="flex flex-col gap-4 px-5 pb-4">
 		<section class="flex flex-col gap-1" aria-label="Folders in Resources">
 			<h3 class="m-0 text-small font-medium text-fg-muted">Folders in Resources</h3>
@@ -53,6 +57,7 @@
 		</section>
 	</div>
 	<DialogFooter>
+		{#if onresetorder}<Button variant="secondary" size="md" disabled={!reordered} onclick={onresetorder}>Reset order</Button>{/if}
 		<Button variant="secondary" size="md" disabled={!anyHidden} onclick={onreset}>Show all</Button>
 		<Button variant="primary" size="md" onclick={onclose}>Done</Button>
 	</DialogFooter>
