@@ -89,3 +89,34 @@ describe("lastGitLine", () => {
 		expect(lastGitLine("")).toBeNull();
 	});
 });
+
+describe("time limits", () => {
+	test("a command stopped by its time limit says it timed out and names the command, never git's last words", async () => {
+		const driver = fakeDriver((argv) => (argv.includes("version") ? { code: 0, stdout: "git-lfs/3.8.1" } : { code: 0, hang: true, stderr: "error: external filter 'git-lfs filter-process' failed\nfatal: x.blend: smudge filter lfs failed" }), { path: "/usr/bin", home: "/h", git: "/usr/bin/git" });
+		const err = (await new Git(driver).run(SPEC, "/x", ["worktree", "add", "/t", "main"], { timeoutMs: 50 }).catch((e: unknown) => e)) as GitError;
+		expect(err.code).toBe("git_timeout");
+		expect(err.message).toBe("git worktree took longer than 50 ms and was stopped.");
+		expect(err.message).not.toContain("lfs");
+		expect((err.detail as { timedOut: boolean; code: number | null }).timedOut).toBe(true);
+		expect((err.detail as { code: number | null }).code).toBeNull();
+	});
+
+	test("a worktree checkout gets 30 minutes, not the 2 of other commands", async () => {
+		const { CHECKOUT_TIMEOUT_MS, GitOps } = await import("./ops.ts");
+		const seen: { args: string[]; timeoutMs?: number }[] = [];
+		// A checkout that takes 3 minutes: past the old limit, inside the new one.
+		const git = {
+			run: async (_s: unknown, _c: string, args: string[], options: { timeoutMs?: number } = {}) => {
+				seen.push({ args, timeoutMs: options.timeoutMs });
+				const limit = options.timeoutMs ?? 120_000;
+				if (args[0] === "worktree" && args[1] === "add" && limit < 180_000) throw new Error("stopped by the time limit");
+				if (args[0] === "rev-parse") return { code: args.includes("refs/heads/project/x") ? 1 : 0, stdout: "abc\n", stderr: "", truncated: false };
+				return { code: 0, stdout: "", stderr: "", truncated: false };
+			},
+		};
+		await new GitOps(git as never).addWorktree(SPEC, "/nonexistent/primary", "/nonexistent/target", "project/x", "main");
+		const add = seen.find((s) => s.args[0] === "worktree" && s.args[1] === "add");
+		expect(add?.timeoutMs).toBe(CHECKOUT_TIMEOUT_MS);
+		expect(CHECKOUT_TIMEOUT_MS).toBe(30 * 60_000);
+	});
+});

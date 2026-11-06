@@ -257,6 +257,8 @@ export function setupErrorText(step: string, err: unknown): string {
 	// git's own words, quoted after any sentence Yard puts in their place: a guess must never hide what git said.
 	const said = gitLine(detail?.output);
 	const quoting = (text: string) => (said && !text.includes(said) ? `${text} (git said: ${said})` : text);
+	// Stopped by the runner's time limit: what a killed git printed last says nothing about why.
+	if (code === "git_timeout") return `${step}: ${message} A very large checkout can take that long; retry, and if it happens again send the Details.`;
 	if (code === "home_missing" || /files are missing on its runner/i.test(message)) return `${step}: this workspace's files are missing on its runner. Reset them from the workspace's page (Reset workspace files), then retry.`;
 	if (code === "runner_offline" || /runner is offline|runner disconnected/i.test(message)) return `${step}: the runner went offline. Retry once it is back.`;
 	if (code === "agent_not_connected" || /(claude|codex|cursor-agent)(\.exe)?['"]?: (command )?not found|no agent cli/i.test(message)) return `${step}: no agent CLI is installed on the runner's machine. Install Claude Code or Codex there (yard runner doctor --fix), then retry.`;

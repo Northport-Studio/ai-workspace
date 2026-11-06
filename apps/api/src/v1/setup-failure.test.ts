@@ -90,6 +90,14 @@ describe("setupErrorText and the stored detail", () => {
 		expect(setupErrorText("Creating the worktree for northport/game", err)).toBe("Creating the worktree for northport/game: git worktree failed: fatal: bad object main");
 	});
 
+	test("a git command stopped by its time limit says so, never that git-lfs is missing", () => {
+		const err = Object.assign(new Error("git worktree took longer than 30 minutes and was stopped."), { code: "git_timeout", detail: { output: "fatal: Art/hero.blend: smudge filter lfs failed", timedOut: true } });
+		const text = setupErrorText("Creating the worktree for northport/game", err);
+		expect(text).toStartWith("Creating the worktree for northport/game: git worktree took longer than 30 minutes and was stopped.");
+		expect(text).not.toContain("Git LFS is missing");
+		expect(text).not.toContain("git said");
+	});
+
 	test("the last fatal/error line is the one quoted", () => {
 		expect(gitLine("a\nerror: one\nfatal: two\nhint: x")).toBe("fatal: two");
 		expect(gitLine(undefined)).toBeNull();

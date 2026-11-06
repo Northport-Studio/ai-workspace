@@ -99,6 +99,12 @@ export function throttleProgress(report: (p: CloneProgress) => void, everyMs = 2
 	};
 }
 
+/**
+ * How long a checkout (`worktree add`, `switch`, `checkout`) may take: it writes every file of the tree, LFS ones
+ * through their filter, which for a repository of large assets on Windows takes minutes, not the 2 of other commands.
+ */
+export const CHECKOUT_TIMEOUT_MS = 30 * 60_000;
+
 /** What a repository says when it uses Git LFS and the runner has no git-lfs: its LFS files are pointers only. */
 export const LFS_MISSING = "Git LFS files were not downloaded: install git-lfs on the runner's machine (git lfs install), then fetch the repository again.";
 
@@ -645,7 +651,7 @@ export class GitOps {
 			if (known.code !== 0) throw new RpcError("unknown_branch", `The repository has no branch called ${branch}.`);
 			await this.lockPrimary(spec, dir, false);
 			try {
-				await this.git.run(spec, dir, ["checkout", "-q", "-f", "-B", branch, `origin/${branch}`]);
+				await this.git.run(spec, dir, ["checkout", "-q", "-f", "-B", branch, `origin/${branch}`], { timeoutMs: CHECKOUT_TIMEOUT_MS });
 			} finally {
 				await this.lockPrimary(spec, dir, true);
 			}
@@ -714,8 +720,8 @@ export class GitOps {
 			const remote = exists.code === 0 ? null : await this.git.run(spec, primary, ["rev-parse", "--verify", "-q", `refs/remotes/origin/${branch}`], { allowFail: true });
 			if (exists.code !== 0 && remote?.code !== 0 && !(await this.resolves(spec, primary, base))) {
 				// A repository without a commit yet: the branch starts unborn, and its first commit is the repository's first.
-				await this.git.run(spec, primary, ["worktree", "add", "-q", "--detach", target, await this.emptyCommit(spec, primary)]);
-				await this.git.run(spec, target, ["switch", "-q", "--orphan", branch]);
+				await this.git.run(spec, primary, ["worktree", "add", "-q", "--detach", target, await this.emptyCommit(spec, primary)], { timeoutMs: CHECKOUT_TIMEOUT_MS });
+				await this.git.run(spec, target, ["switch", "-q", "--orphan", branch], { timeoutMs: CHECKOUT_TIMEOUT_MS });
 			} else {
 				const args =
 					exists.code === 0
@@ -723,7 +729,7 @@ export class GitOps {
 						: remote?.code === 0
 							? ["worktree", "add", "-q", "--track", "-b", branch, target, `origin/${branch}`]
 							: ["worktree", "add", "-q", "--no-track", "-b", branch, target, base];
-				await this.git.run(spec, primary, args);
+				await this.git.run(spec, primary, args, { timeoutMs: CHECKOUT_TIMEOUT_MS });
 			}
 			await this.git.run(spec, target, ["config", "core.hooksPath", "/dev/null"], { allowFail: true });
 		});
@@ -776,7 +782,7 @@ export class GitOps {
 			await this.git.run(spec, primary, ["worktree", "prune"]);
 			if (existsSync(join(target, ".git"))) return;
 			const at = (await this.resolves(spec, primary, base)) ? base : await this.emptyCommit(spec, primary);
-			await this.git.run(spec, primary, ["worktree", "add", "-q", "--detach", target, at]);
+			await this.git.run(spec, primary, ["worktree", "add", "-q", "--detach", target, at], { timeoutMs: CHECKOUT_TIMEOUT_MS });
 		});
 	}
 
@@ -788,7 +794,7 @@ export class GitOps {
 			const exists = await this.git.run(spec, primary, ["rev-parse", "--verify", "-q", `refs/heads/${branch}`], { allowFail: true });
 			// A checkout of a repository that had no commit gets an unborn branch: the placeholder commit stays out of it.
 			const args = exists.code === 0 ? ["switch", "-q", branch] : (await this.onEmptyCommit(spec, target)) ? ["switch", "-q", "--orphan", branch] : ["switch", "-q", "--no-track", "-c", branch];
-			await this.git.run(spec, target, args);
+			await this.git.run(spec, target, args, { timeoutMs: CHECKOUT_TIMEOUT_MS });
 			await this.git.run(spec, target, ["config", "core.hooksPath", "/dev/null"], { allowFail: true });
 		});
 	}

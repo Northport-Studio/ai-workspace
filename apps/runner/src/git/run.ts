@@ -217,6 +217,12 @@ export class Git {
 		if (trace) log.info("git", { args: gitArgs(argv), cwd, code: result.code, durationMs, ...(result.timedOut ? { timedOut: true } : {}), stderr: gitOutput({ stdout: "", stderr: result.stderr }) });
 		const refused = options.auth ? authRefusal(result) : null;
 		if (refused) throw refused;
+		// Stopped by the time limit: said as that, not as whatever a killed git (or its LFS filter) printed last.
+		if (result.timedOut && !options.allowFail) {
+			const limit = options.timeoutMs ?? 120_000;
+			const minutes = limit >= 60_000 ? `${Math.round(limit / 60_000)} minute${limit >= 120_000 ? "s" : ""}` : limit >= 1000 ? `${Math.round(limit / 1000)} seconds` : `${limit} ms`;
+			throw new RpcError("git_timeout", `git ${args[0]} took longer than ${minutes} and was stopped.`, { ...(await this.failureDetail(spec, cwd, argv, result, durationMs)) });
+		}
 		if (result.code !== 0 && !options.allowFail) throw new GitError(args, result, await this.failureDetail(spec, cwd, argv, result, durationMs));
 		return result;
 	}
