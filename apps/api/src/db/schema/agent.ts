@@ -305,7 +305,8 @@ export const containerRepo = pgTable(
  * told the paths, as it is told the linked blocks.
  */
 /**
- * An edit an agent proposes to a doc (`yard doc edit`), instead of changing its file: applied on Accept, put back on Undo.
+ * An agent's edit to a doc (`yard doc edit`), never by changing its file. `direct`: applied when it was made (the doc's
+ * own chat, or a doc the person named), state `applied`. `proposed`: applied on Accept. Undo puts either back.
  */
 export const docEdit = pgTable(
 	"doc_edit",
@@ -318,13 +319,23 @@ export const docEdit = pgTable(
 		chatId: text("chat_id")
 			.notNull()
 			.references(() => chat.id, { onDelete: "cascade" }),
-		/** The text it replaces; empty: added at the end of the doc. */
+		/** The turn that made it: its card is drawn under that turn's reply. Null on rows from before. */
+		turnId: text("turn_id"),
+		/** Edits of one turn to one doc share it (`<turn>:<doc>`), and land in `position` order. */
+		batchId: text("batch_id").notNull().default(sql`''`),
+		position: integer("position").notNull().default(0),
+		mode: text("mode", { enum: ["direct", "proposed"] }).notNull().default("proposed"),
+		/** The agent provider that made it, for the doc's list of changes. */
+		agent: text("agent"),
+		/** Whose turn it was. */
+		userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+		/** The text it replaces; empty: added at the end of the doc (after the batch's previous edit, when there is one). */
 		before: text("before").notNull(),
 		after: text("after").notNull(),
-		state: text("state", { enum: ["proposed", "accepted", "undone"] }).notNull().default("proposed"),
+		state: text("state", { enum: ["proposed", "accepted", "applied", "undone"] }).notNull().default("proposed"),
 		createdAt: createdAt(),
 	},
-	(t) => [index("doc_edit_workspace_idx").on(t.workspaceId, t.docId), index("doc_edit_chat_idx").on(t.chatId)],
+	(t) => [index("doc_edit_workspace_idx").on(t.workspaceId, t.docId), index("doc_edit_chat_idx").on(t.chatId), index("doc_edit_batch_idx").on(t.batchId)],
 );
 
 export const containerAttachment = pgTable(

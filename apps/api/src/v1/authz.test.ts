@@ -384,6 +384,7 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/workspaces/{ws}/doc-edits": { policy: "ws.view" },
 	"POST /v1/doc-edits/{id}/accept": { policy: "ws.edit" },
 	"POST /v1/doc-edits/{id}/undo": { policy: "ws.edit" },
+	"POST /v1/workspaces/{ws}/doc-edit-batches/{batch}/accept": { policy: "ws.edit" },
 	"GET /v1/workspaces/{ws}/chats": { policy: "ws.view" },
 	"GET /v1/workspaces/{ws}/chats/all": { policy: "ws.view" },
 	"GET /v1/workspaces/{ws}/containers": { policy: "ws.view" },
@@ -865,7 +866,7 @@ beforeAll(async () => {
 	const [crw] = await db.insert(crewRule).values({ workspaceId: ws!.id, name: "Default", agentIds: [wag!.id], isDefault: true, position: 0 }).returning();
 	const [ctr] = await db.insert(container).values({ workspaceId: ws!.id, slug: "bulk-select", title: "Bulk select", instructions: "Add bulk select.", status: "draft" }).returning();
 	const [ch] = await db.insert(chat).values({ workspaceId: ws!.id, containerId: ctr!.id }).returning();
-	const [edit] = await db.insert(docEdit).values({ workspaceId: ws!.id, docId: "doc_none", chatId: ch!.id, before: "a", after: "b" }).returning();
+	const [edit] = await db.insert(docEdit).values({ workspaceId: ws!.id, docId: "doc_none", chatId: ch!.id, batchId: "turn_authz:doc_none", before: "a", after: "b" }).returning();
 	const [ghi] = await db.insert(githubInstallation).values({ orgId: org.id, installationId: 7, accountLogin: "northport" }).returning();
 	await db.insert(fileConflict).values({ id: "cfl_0000000000000000000000000a", workspaceId: ws!.id, container: null, path: "canvas/plan.md", kind: "text", source: "save", ours: { kind: "disk", name: "A change on disk" }, theirs: { kind: "person", name: "Member" } });
 	const [ntf] = await db.insert(notification).values({ userId: people.member.id, workspaceId: ws!.id, kind: "done", title: "Done", body: "", href: "/" }).returning();
@@ -922,6 +923,7 @@ beforeAll(async () => {
 		"id@conflicts": "cfl_0000000000000000000000000a",
 		"id@chats": ch!.id,
 		"id@doc-edits": edit!.id,
+		batch: "turn_authz:doc_none",
 		"id@workspace-agents": wag!.id,
 		"id@crew-rules": crw!.id,
 		"rule@crew": crw!.id,

@@ -18382,6 +18382,9 @@
 					"agentsMayMessage": {
 						"type": "boolean"
 					},
+					"askBeforeAgentDocEdits": {
+						"type": "boolean"
+					},
 					"agentTurnLimit": {
 						"type": "integer",
 						"minimum": 0,
@@ -18401,6 +18404,7 @@
 				"required": [
 					"crewNoOneLeft",
 					"agentsMayMessage",
+					"askBeforeAgentDocEdits",
 					"agentTurnLimit",
 					"delegateMaxChildren",
 					"delegateMaxDepth"
@@ -18417,6 +18421,9 @@
 						]
 					},
 					"agentsMayMessage": {
+						"type": "boolean"
+					},
+					"askBeforeAgentDocEdits": {
 						"type": "boolean"
 					},
 					"agentTurnLimit": {
@@ -28499,6 +28506,43 @@
 					"chatId": {
 						"type": "string"
 					},
+					"chatMessageId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"batchId": {
+						"type": "string"
+					},
+					"position": {
+						"type": "integer"
+					},
+					"mode": {
+						"type": "string",
+						"enum": [
+							"direct",
+							"proposed"
+						]
+					},
+					"agent": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"userId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"userName": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
 					"before": {
 						"type": "string"
 					},
@@ -28510,6 +28554,7 @@
 						"enum": [
 							"proposed",
 							"accepted",
+							"applied",
 							"undone"
 						]
 					},
@@ -28521,6 +28566,13 @@
 					"id",
 					"docId",
 					"chatId",
+					"chatMessageId",
+					"batchId",
+					"position",
+					"mode",
+					"agent",
+					"userId",
+					"userName",
 					"before",
 					"after",
 					"state",
@@ -93622,7 +93674,7 @@
 				"tags": [
 					"docs"
 				],
-				"summary": "Edits agents proposed to docs: of one doc, one chat, or one state",
+				"summary": "Edits agents made or proposed to docs: of one doc, one chat, or one state",
 				"parameters": [
 					{
 						"schema": {
@@ -93654,6 +93706,7 @@
 							"enum": [
 								"proposed",
 								"accepted",
+								"applied",
 								"undone"
 							]
 						},
@@ -93831,7 +93884,7 @@
 				"tags": [
 					"docs"
 				],
-				"summary": "Decline a proposed edit, or take back an accepted one",
+				"summary": "Decline a proposed edit, or take back an accepted or applied one",
 				"parameters": [
 					{
 						"schema": {
@@ -93849,6 +93902,106 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/DocEdit"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/doc-edit-batches/{batch}/accept": {
+			"post": {
+				"tags": [
+					"docs"
+				],
+				"summary": "Apply every proposed edit of one request to its doc, in the order they were made: all of them or none",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 200
+						},
+						"required": true,
+						"name": "batch",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/DocEditList"
 								}
 							}
 						}

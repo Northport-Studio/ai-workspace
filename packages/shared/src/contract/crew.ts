@@ -84,6 +84,8 @@ export const CrewSettings = z
 		/** At the end of a rule's list, with everyone out of usage: `ask` holds the message until a person chooses, `wait` starts it by itself at the reset. */
 		crewNoOneLeft: z.enum(["ask", "wait"]),
 		agentsMayMessage: z.boolean(),
+		/** Every agent edit to a doc waits for Accept. Off: edits asked for (in the doc's chat, or naming the doc) apply at once, with Undo. */
+		askBeforeAgentDocEdits: z.boolean(),
 		/** How many agent-to-agent messages a chat runs after a person's last message. */
 		agentTurnLimit: z.number().int().min(0).max(50),
 		/** Children at once per turn. */

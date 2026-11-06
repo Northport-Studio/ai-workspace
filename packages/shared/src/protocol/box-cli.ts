@@ -121,7 +121,7 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	z.object({ op: z.literal("canvases.create"), title: z.string().trim().min(1).max(80), doc: z.string().trim().min(1).max(200).optional(), after: z.string().trim().min(1).max(200).optional() }),
 	/** In a project's box the project is always that one; in the workspace's box it must be named. */
 	z.object({ op: z.literal("worktrees.list"), project: Slug.optional() }),
-	/** `yard doc edit <doc> --before <file> --after <file>`: an edit proposed to a doc, shown with Accept and Undo; the doc stays as it is until then. */
+	/** `yard doc edit <doc> --before <file> --after <file>`: an edit to a doc, applied at once (with Undo) when the person asked for it, else proposed for Accept. */
 	z.object({ op: z.literal("docs.edit"), doc: z.string().trim().min(1).max(200), before: z.string().max(200_000), after: z.string().max(200_000) }),
 	/** `yard worktree order <repo>…`: the order they deploy and merge in, first first. */
 	z.object({ op: z.literal("worktrees.order"), project: Slug.optional(), repos: z.array(z.string().max(120)).min(1).max(30) }),

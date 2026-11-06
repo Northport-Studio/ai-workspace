@@ -18,7 +18,7 @@ import { workspaceAccess } from "./workspace-scope.ts";
 import { agentSlug } from "./crew.ts";
 import { canvasPlace } from "./sheets.ts";
 import { createCanvas, placeCanvas } from "./canvases.ts";
-import { proposeDocEdit } from "./doc-edits.ts";
+import { makeDocEdit } from "./doc-edits.ts";
 import { chatScopeOf, type ChatRow, isSheetChat } from "./chat/engine.ts";
 import { isMonitorOp, monitorBoxOp } from "./monitors/box-ops.ts";
 import { goalBoxOp, isGoalOp } from "./goals/box-ops.ts";
@@ -426,13 +426,14 @@ export class BoxCli {
 				return { project: dto.slug, worktrees: dto.repos.map((r) => ({ repo: r.slug, fullName: r.fullName, mode: r.worktreeRemoved ? "removed" : r.mode, branch: r.branch, base: r.base, dirty: r.dirty, commits: r.commits })) };
 			}
 			case "docs.edit": {
-				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot propose an edit.");
+				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot edit a doc.");
 				const turnChat = claims.kind === "turn" ? this.deps.chats.chatOfTurn(claims.ref) : null;
 				const chatRow = turnChat ? await this.deps.chats.byId(turnChat) : null;
-				if (!chatRow) throw new RequestError(409, "not_in_a_turn", "An edit is proposed from a chat's turn.");
+				if (!chatRow) throw new RequestError(409, "not_in_a_turn", "A doc is edited from a chat's turn.");
 				if (!ws.runnerId) throw new RequestError(409, "runner_offline", "The workspace has no runner.");
-				const edit = await proposeDocEdit(this.deps, { workspaceId: ws.id, runnerId: ws.runnerId, doc: request.doc, chat: chatRow, before: request.before, after: request.after });
-				return { edit: edit.id, doc: edit.docId, state: edit.state };
+				const turn = this.deps.chats.turnOf(claims.ref);
+				const edit = await makeDocEdit(this.deps, { workspaceId: ws.id, runnerId: ws.runnerId, doc: request.doc, chat: chatRow, turnId: claims.ref, agent: turn?.agent?.provider ?? null, userId: turn?.userId ?? claims.userId, before: request.before, after: request.after });
+				return { edit: edit.id, doc: edit.docId, state: edit.state, mode: edit.mode };
 			}
 			case "worktrees.order": {
 				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot change the order.");
