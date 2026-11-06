@@ -745,7 +745,7 @@ describe("a chat", () => {
 	);
 
 	test(
-		"@ in a project's chat offers Resources before files; Enter or Tab picks one as a chip, once; the sent message carries it",
+		"@ in a project's chat offers Resources before files; Enter or Tab picks one as a chip, once; the sent message carries it; on the canvas, Mention in this chat and a clicked @ repository are chips, and the sent message's row names it",
 		journey("chat-mention-resources", pages, async () => {
 			await reopenProject(alex);
 			const sheetId = board.split("/").pop()!;
@@ -801,7 +801,15 @@ describe("a chat", () => {
 			expect(await text.inputValue()).toBe("About this");
 			await repoChip.locator("button[aria-label^='Remove']").click();
 			await repoChip.waitFor({ state: "detached", ...T });
-			await text.fill("");
+			// The repository picked with @ in the canvas's chat: sent, the message's chip row names it.
+			const repoName = (await row.innerText()).split("\n")[0]!.trim();
+			await text.fill(`Check @${repoName.slice(0, 3)}`);
+			await list.locator(`[role='option']:has([data-suggest-ref='repo:${repoId}'])`).click();
+			await repoChip.waitFor(T);
+			await send(alex, "Check the repository");
+			await status(alex, "idle");
+			const bubble = alex.locator(`${SIDEBAR} [data-chat-message='user']`, { hasText: "Check the repository" }).last();
+			await bubble.locator("[data-message-mentions] .mention-chip", { hasText: repoName }).waitFor(T);
 			await reopenProject(alex);
 		}),
 		90_000,
