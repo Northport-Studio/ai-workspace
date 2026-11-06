@@ -399,7 +399,7 @@ export class SidebarState {
 	});
 
 	/** Recent: what this person opened last in this workspace, every kind mixed; filled up from the newest of each kind. */
-	readonly #recent = $derived.by<NavDoc[]>(() => {
+	readonly recent = $derived.by<NavDoc[]>(() => {
 		const kinds = this.kinds;
 		const byKind: Record<string, NavDoc[]> = { doc: kinds.docs, prototype: kinds.prototypes, research: kinds.research };
 		const rows: NavDoc[] = [];
@@ -501,7 +501,7 @@ export class SidebarState {
 					.map((id) => ({ id, items: kinds[id].filter((item) => item.title.toLowerCase().includes(needle)) }))
 					.filter(({ items }) => items.length > 0)
 					.map(({ id, items }) => ({ id, label: FOLDER_LABEL[id], folder: true, items, folded: false }))
-			: [{ id: "recent", label: "Recent", folder: true, icon: "history", items: this.#recent, total: 0, folded: tree.folded("recent"), empty: "Nothing opened yet" }, ...this.folders.map(folder)];
+			: [{ id: "recent", label: "Recent", folder: true, icon: "history", items: this.recent, total: 0, folded: tree.folded("recent"), empty: "Nothing opened yet" }, ...this.folders.map(folder)];
 		const resources: NavPane = {
 			id: "resources",
 			label: "Resources",
