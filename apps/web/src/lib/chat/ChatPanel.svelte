@@ -621,7 +621,7 @@
 			return ref ? [{ id: item.id, label: item.label, group: item.badge, icon: item.icon, ref }] : [];
 		});
 		const side = sidebar();
-		return resourceMentions(side ? { kinds: side.kinds, folders: side.folders, recent: side.recent } : null, { first, skip: shownRoom.kind === "doc" && shownRoom.id ? [`doc:${shownRoom.id}`] : [] });
+		return resourceMentions(side ? { kinds: side.kinds, folders: side.folders, recent: side.recent } : null, { first, skip: shownRoom.id ? [`${shownRoom.kind}:${shownRoom.id}`] : [] });
 	});
 
 	function removeChip(id: string) {
