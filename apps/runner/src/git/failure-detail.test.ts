@@ -1,0 +1,91 @@
+/**
+ * A failed git command leaves behind what a person needs to find out why (`GitFailureDetail`): the command, where it
+ * ran, how long and how it ended, git's last lines, and in direct mode the PATH, HOME, git and git-lfs it had. Never a
+ * token, whether it was registered with `redact` or written into a remote URL.
+ */
+import { describe, expect, test } from "bun:test";
+import type { BoxDriver, BoxSpec, ExecHandle } from "../box/driver.ts";
+import { redact } from "../log.ts";
+import { Git, GitError, gitOutput, lastGitLine } from "./run.ts";
+
+const stream = (text: string) => new Response(text).body as ReadableStream<Uint8Array>;
+
+/** A driver whose every command ends with `code` and prints `stderr`; `git lfs version` answers `lfs`. */
+function fakeDriver(reply: (argv: string[]) => { code: number; stdout?: string; stderr?: string; hang?: boolean }, env?: { path: string; home: string; git: string | null }): BoxDriver {
+	return {
+		name: "process",
+		toolsDir: "/tools",
+		runPath: () => "/run",
+		describeEnv: env ? () => env : undefined,
+		exec: (_spec: BoxSpec, argv: string[]): ExecHandle => {
+			const r = reply(argv);
+			let kill: () => void = () => {};
+			const exited = r.hang ? new Promise<number>((resolve) => (kill = () => resolve(143))) : Promise.resolve(r.code);
+			return { stdout: stream(r.stdout ?? ""), stderr: stream(r.stderr ?? ""), exited, kill: () => kill() };
+		},
+	} as unknown as BoxDriver;
+}
+
+const SPEC = {} as BoxSpec;
+
+describe("GitError detail", () => {
+	test("carries the command, folder, exit code, duration and git's last lines", async () => {
+		const stderr = ["Updating files:  10% (1/10)\rUpdating files: 100% (10/10)", "Downloading big.blend (12 MB)", "Error downloading object: big.blend (abc): Smudge error", "error: external filter 'git-lfs filter-process' failed", "fatal: big.blend: smudge filter lfs failed"].join("\n");
+		const driver = fakeDriver((argv) => (argv.includes("version") ? { code: 0, stdout: "git-lfs/3.8.1 (GitHub; windows amd64)\n" } : { code: 128, stderr }), { path: "C:\\Program Files\\Git\\bin;C:\\Windows", home: "C:\\Users\\h\\yard\\ws", git: "C:\\Program Files\\Git\\bin\\git.exe" });
+		const err = await new Git(driver).run(SPEC, "/ws/repos/game", ["worktree", "add", "-q", "/ws/p/game", "main"]).catch((e: unknown) => e);
+		expect(err).toBeInstanceOf(GitError);
+		const detail = (err as GitError).failure!;
+		expect(detail.args).toContain("worktree");
+		expect(detail.args[0]).toBe("git");
+		expect(detail.cwd).toBe("/ws/repos/game");
+		expect(detail.code).toBe(128);
+		expect(detail.timedOut).toBe(false);
+		expect(typeof detail.durationMs).toBe("number");
+		// Progress lines collapse to what they ended as.
+		expect(detail.output).toContain("Updating files: 100% (10/10)");
+		expect(detail.output).not.toContain("10% (1/10)");
+		expect(detail.output).toContain("fatal: big.blend: smudge filter lfs failed");
+		expect(detail.git).toBe("C:\\Program Files\\Git\\bin\\git.exe");
+		expect(detail.gitLfs).toBe("git-lfs/3.8.1 (GitHub; windows amd64)");
+		expect(detail.path).toContain("Git\\bin");
+		expect(detail.home).toBe("C:\\Users\\h\\yard\\ws");
+	});
+
+	test("a git-lfs that does not run says how it failed", async () => {
+		const driver = fakeDriver((argv) => (argv.includes("version") ? { code: 1, stderr: "git: 'lfs' is not a git command. See 'git --help'." } : { code: 1, stderr: "fatal: nope" }), { path: "/usr/bin", home: "/home/w", git: "/usr/bin/git" });
+		const err = (await new Git(driver).run(SPEC, "/x", ["status"]).catch((e: unknown) => e)) as GitError;
+		expect(err.failure!.gitLfs).toContain("'lfs' is not a git command");
+	});
+
+	test("keeps at most 60 lines of output", () => {
+		const many = Array.from({ length: 200 }, (_, i) => `line ${i}`).join("\n");
+		const out = gitOutput({ stdout: "", stderr: many }).split("\n");
+		expect(out).toHaveLength(60);
+		expect(out.at(-1)).toBe("line 199");
+	});
+
+	test("never carries a token: registered secrets and credentials in a URL are redacted", async () => {
+		const token = "ghs_fakeToken1234567890abcdef";
+		redact(token);
+		const driver = fakeDriver(() => ({ code: 128, stderr: `fatal: unable to access 'https://x-access-token:${token}@github.com/acme/game.git/': 403\nremote: token ${token} refused` }), { path: "/usr/bin", home: "/home/w", git: "/usr/bin/git" });
+		const err = (await new Git(driver).run(SPEC, "/x", ["fetch", `https://x-access-token:${token}@github.com/acme/game.git`]).catch((e: unknown) => e)) as GitError;
+		const all = JSON.stringify(err.detail);
+		expect(all).not.toContain(token);
+		expect(all).toContain("[redacted]");
+	});
+
+	test("a Docker box (no describeEnv) leaves the direct-mode fields out", async () => {
+		const driver = fakeDriver(() => ({ code: 1, stderr: "fatal: no" }));
+		const err = (await new Git(driver).run(SPEC, "/x", ["status"]).catch((e: unknown) => e)) as GitError;
+		expect(err.failure!.path).toBeUndefined();
+		expect(err.failure!.gitLfs).toBeUndefined();
+	});
+});
+
+describe("lastGitLine", () => {
+	test("the last fatal/error line, else the last line", () => {
+		expect(lastGitLine("a\nerror: one\nfatal: two\nhint: three")).toBe("fatal: two");
+		expect(lastGitLine("a\nb")).toBe("b");
+		expect(lastGitLine("")).toBeNull();
+	});
+});

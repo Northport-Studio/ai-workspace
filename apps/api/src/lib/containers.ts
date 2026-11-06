@@ -1,4 +1,4 @@
-import type { ContextEntity } from "@yard/shared/contract";
+import type { ContextEntity, SetupFailureDetail } from "@yard/shared/contract";
 import { compareVersions, containerBranch, followUpDir, mainWorktreeSlug, criteriaAreas, criterionKey, isValidContainerSlug, progressFinished, projectHref, RequestError, slugify, titleFromInstructions } from "@yard/shared";
 import type { ProjectPlan } from "@yard/shared/protocol";
 import { listAttachments } from "./container-attachments.ts";
@@ -253,11 +253,33 @@ const canonical = (value: unknown): string => JSON.stringify(value, (_key, item:
 export function setupErrorText(step: string, err: unknown): string {
 	const code = (err as { code?: string } | null)?.code;
 	const message = err instanceof Error ? err.message : String(err);
+	const detail = (err as { detail?: SetupFailureDetail } | null)?.detail;
+	// git's own words, quoted after any sentence Yard puts in their place: a guess must never hide what git said.
+	const said = gitLine(detail?.output);
+	const quoting = (text: string) => (said && !text.includes(said) ? `${text} (git said: ${said})` : text);
 	if (code === "home_missing" || /files are missing on its runner/i.test(message)) return `${step}: this workspace's files are missing on its runner. Reset them from the workspace's page (Reset workspace files), then retry.`;
 	if (code === "runner_offline" || /runner is offline|runner disconnected/i.test(message)) return `${step}: the runner went offline. Retry once it is back.`;
 	if (code === "agent_not_connected" || /(claude|codex|cursor-agent)(\.exe)?['"]?: (command )?not found|no agent cli/i.test(message)) return `${step}: no agent CLI is installed on the runner's machine. Install Claude Code or Codex there (yard runner doctor --fix), then retry.`;
-	if (/git-lfs|smudge filter lfs/i.test(message) && !/uses Git LFS, and git-lfs is not installed/.test(message)) return `${step}: Git LFS is missing on the runner's machine. Install git-lfs there (git lfs install), then retry.`;
-	return `${step}: ${message}`;
+	if (/git-lfs|smudge filter lfs/i.test(message) && !/uses Git LFS, and git-lfs is not installed/.test(message)) return quoting(`${step}: Git LFS is missing on the runner's machine. Install git-lfs there (git lfs install), then retry.`);
+	return quoting(`${step}: ${message}`);
+}
+
+/** The line of git's output that says what went wrong: the last `fatal:` or `error:` line, else the last line. */
+export function gitLine(output: string | undefined): string | null {
+	const lines = (output ?? "")
+		.split("\n")
+		.map((line) => line.trim())
+		.filter(Boolean);
+	return ([...lines].reverse().find((line) => /^(fatal|error):/i.test(line)) ?? lines.at(-1))?.slice(0, 300) ?? null;
+}
+
+/** A setup failure's detail as stored: at most 8 KB, the output cut from its start (git's last lines matter most). */
+export function storedDetail(detail: SetupFailureDetail | undefined): SetupFailureDetail | null {
+	if (!detail) return null;
+	const out = { ...detail };
+	while (JSON.stringify(out).length > 8192 && out.output) out.output = out.output.slice(Math.ceil(out.output.length / 4));
+	if (JSON.stringify(out).length > 8192) out.path = out.path?.slice(0, 1000);
+	return out;
 }
 
 /**
@@ -350,6 +372,7 @@ export class Containers {
 			agentState: row.agentState,
 			error: row.error,
 			errorAuth: row.errorAuth,
+			errorDetail: row.errorDetail ?? null,
 			activity: this.activityOf(row),
 			setup: this.setupOf(row),
 			plan: row.plan,
@@ -419,7 +442,7 @@ export class Containers {
 
 	private announce(row: ContainerRow, deleted = false, tick = false): void {
 		const background = this.backgrounds.get(row.id);
-		const payload: ContainerStatusEvent = { workspaceId: row.workspaceId, containerId: row.id, slug: row.slug, status: row.status, agentState: row.agentState, error: row.error, errorAuth: row.errorAuth, activity: this.activityOf(row), setup: this.setupOf(row), ...(background ? { background } : {}), ...(tick ? { tick: true } : {}), ...(deleted ? { deleted: true } : {}), ...(row.closedAt ? { closed: true } : {}) };
+		const payload: ContainerStatusEvent = { workspaceId: row.workspaceId, containerId: row.id, slug: row.slug, status: row.status, agentState: row.agentState, error: row.error, errorAuth: row.errorAuth, errorDetail: row.errorDetail ?? null, activity: this.activityOf(row), setup: this.setupOf(row), ...(background ? { background } : {}), ...(tick ? { tick: true } : {}), ...(deleted ? { deleted: true } : {}), ...(row.closedAt ? { closed: true } : {}) };
 		this.deps.broker.publish(`ws:${row.workspaceId}`, "container.status", payload);
 	}
 
@@ -492,6 +515,8 @@ export class Containers {
 	private async set(id: string, values: Partial<ContainerRow>, options: { quiet?: boolean } = {}): Promise<ContainerRow> {
 		// A new error (or none) is not a sign-in problem unless it says so.
 		if ("error" in values && !("errorAuth" in values)) values = { ...values, errorAuth: false };
+		// The detail belongs to the error it came with: a new error (or none) without one clears it.
+		if ("error" in values && !("errorDetail" in values)) values = { ...values, errorDetail: null };
 		const [row] = await this.deps.db.update(container).set(values).where(eq(container.id, id)).returning();
 		if (!row) throw new RequestError(404, "container_not_found");
 		if (!options.quiet) this.announce(row);
@@ -811,8 +836,9 @@ export class Containers {
 			}
 		} catch (err) {
 			const message = setupErrorText(step, err);
-			await this.set(row.id, { agentState: "error", error: message.slice(0, 300), ...(input.convertedAt ? { status: "draft" as const, unstarted: true, convertedAt: input.convertedAt } : {}) }).catch(() => {});
-			console.error(JSON.stringify({ tag: "container_create_failed", containerId: row.id, step, error: err instanceof Error ? err.message : String(err) }));
+			const detail = storedDetail((err as { detail?: SetupFailureDetail } | null)?.detail);
+			await this.set(row.id, { agentState: "error", error: message.slice(0, 600), errorDetail: detail, ...(input.convertedAt ? { status: "draft" as const, unstarted: true, convertedAt: input.convertedAt } : {}) }).catch(() => {});
+			console.error(JSON.stringify({ tag: "container_create_failed", containerId: row.id, step, error: err instanceof Error ? err.message : String(err), ...(detail ? { detail } : {}) }));
 		} finally {
 			await this.setupAt(row, null).catch(() => {});
 			// Set up, or failed: what people sent meanwhile runs now (after a failure it fails as any turn would, and says why).

@@ -18,6 +18,8 @@ import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import type { ContainerView } from "#lib/container/view.svelte.ts";
 import { openAccount } from "#lib/account/tabs.ts";
 import { nextStep, signInTarget, type NextStepView } from "./next-step.ts";
+import { detailText } from "./setup-failure.ts";
+import { copyText } from "#lib/format/nav.ts";
 
 type WorktreeRepo = ContainerDto["repos"][number];
 
@@ -39,6 +41,9 @@ export class NextStepSystem {
 	confirmQueue = $state(false);
 	conflictFiles = $state.raw<Record<string, string[] | null>>({});
 	openedCards = $state<Record<string, boolean>>({});
+	/** The failed setup's Details are open, and Copy just worked. */
+	setupDetailOpen = $state(false);
+	setupDetailCopied = $state(false);
 	finishing = $state<string | null>(null);
 	gitBusy = $state<"resolve" | "abort" | null>(null);
 	now = $state(Date.now());
@@ -143,6 +148,17 @@ export class NextStepSystem {
 	readonly resolvingRepo = $derived(this.containers.resolving[this.container.id] ?? null);
 	/** More than one card above the bar: they start collapsed. A lone card is always open. */
 	readonly stacked = $derived(this.conflicting.length + (this.openCount > 0 ? 1 : 0) > 1);
+	/** Copies a failed setup's detail; "Copied" shows for two seconds. */
+	async copySetupDetail(): Promise<void> {
+		const detail = this.container.errorDetail;
+		if (!detail) return;
+		if (!(await copyText(detailText(detail)))) {
+			this.failure = { text: "The browser did not allow copying. Open Details and select the text instead.", code: null };
+			return;
+		}
+		this.setupDetailCopied = true;
+		setTimeout(() => (this.setupDetailCopied = false), 2000);
+	}
 	cardExpanded = (key: string) => !this.stacked || !!this.openedCards[key];
 	cardToggle = (key: string) => (this.stacked ? (expanded: boolean) => (this.openedCards = { ...this.openedCards, [key]: expanded }) : undefined);
 	readonly finishingRepo = $derived(this.finishing ? (this.pr.worktrees.find((repo) => repo.slug === this.finishing && repo.operation) ?? null) : null);

@@ -64794,6 +64794,7 @@ export interface components {
             agentState: "idle" | "running" | "awaiting_input" | "error" | "background";
             error: string | null;
             errorAuth: boolean;
+            errorDetail?: components["schemas"]["SetupFailureDetail"];
             activity: components["schemas"]["ContainerActivity"];
             setup?: string | null;
             plan: {
@@ -64862,6 +64863,20 @@ export interface components {
             createdAt: string;
             updatedAt: string;
         };
+        SetupFailureDetail: {
+            step?: string;
+            repo?: string;
+            args?: string[];
+            cwd?: string;
+            code?: number | null;
+            timedOut?: boolean;
+            durationMs?: number;
+            output?: string;
+            git?: string | null;
+            gitLfs?: string;
+            path?: string;
+            home?: string;
+        } | null;
         ContainerActivity: {
             text: string;
             steps: string[];

@@ -433,16 +433,17 @@ export async function createContainer(
 	deps.chown(dir, account);
 
 	const spec = await deps.boxes.ensure(deps.boxes.spec(account, input.slug, { gpu: input.gpu, kvm: input.kvm }));
-	await deps.gitOps.initHistoryRepo(spec, dir, CONTAINER_EXCLUDE);
+	await setupStep(input.slug, null, "history repo", () => deps.gitOps.initHistoryRepo(spec, dir, CONTAINER_EXCLUDE));
 
 	for (const repo of input.repos) {
 		if (!isValidRepoSlug(repo.slug)) throw new RpcError("invalid_repo", "invalid repo");
 		const primary = repoDir(account, cloneOf(repo.slug));
 		if (!existsSync(join(primary, ".git"))) throw new RpcError("repo_not_cloned", `${repo.slug} is not cloned in this workspace yet.`);
 		const target = worktreeDir(account, input.slug, repo.slug);
-		if (repo.mode === "worktree") await deps.gitOps.addWorktree(spec, primary, target, assertBranch(repo.branch), repo.base);
-		else await deps.gitOps.addDetachedWorktree(spec, primary, target, repo.base);
-		await withDependencies(deps, spec, account, primary, repo.slug, target);
+		await setupStep(input.slug, repo.slug, "worktree", () =>
+			repo.mode === "worktree" ? deps.gitOps.addWorktree(spec, primary, target, assertBranch(repo.branch), repo.base) : deps.gitOps.addDetachedWorktree(spec, primary, target, repo.base),
+		);
+		await setupStep(input.slug, repo.slug, "dependencies", () => withDependencies(deps, spec, account, primary, repo.slug, target));
 	}
 	deps.chown(join(dir, ".git", "info"), account);
 	// What it was made from, linked the way anything is linked later. An API from before plans names the blocks of one sheet.
@@ -451,6 +452,22 @@ export async function createContainer(
 }
 
 /** A checkout that has just been made gets the dependencies installed for its lockfile before (`deps-cache.ts`). */
+/**
+ * One step of setting a project up. A failure is logged as `container_setup_failed` with everything it left behind (a
+ * git failure's detail: the command, its output, the PATH it had) where the runner's log is read, the terminal of
+ * `yard runner start` included, and the error's detail names the step and repository for the API.
+ */
+async function setupStep<T>(slug: string, repo: string | null, step: string, run: () => Promise<T>): Promise<T> {
+	try {
+		return await run();
+	} catch (err) {
+		const detail = err instanceof RpcError ? err.detail : undefined;
+		log.error("container_setup_failed", { slug, repo, step, code: err instanceof RpcError ? err.code : "internal", error: err instanceof Error ? err.message : String(err), ...detail });
+		if (err instanceof RpcError) err.detail = { ...detail, step, ...(repo ? { repo } : {}) };
+		throw err;
+	}
+}
+
 async function withDependencies(deps: Pick<ContainerDeps, "boxes" | "gitOps">, spec: BoxSpec, account: WorkspaceAccount, primary: string, repo: string, target: string): Promise<void> {
 	const siblings = (await deps.gitOps.listWorktrees(spec, primary).catch(() => [])).map((w) => w.path);
 	await restoreNodeModules({ driver: deps.boxes.driver }, spec, account, repo, target, siblings);

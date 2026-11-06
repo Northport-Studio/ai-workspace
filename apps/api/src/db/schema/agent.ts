@@ -1,5 +1,5 @@
 import type { ChatStepRun, ChatAction, ChatContextCanvas, ChatContextLink, ChatFromChat, ChatPlace, ChatContextDoc, ChatFiledAction, ContextEntity, FeedbackContext, PrototypePrefs } from "@yard/shared/contract";
-import type { AgentLimitWindow, AgentTodo, ChatActivity, ChatBackgroundProcess, ChatContextRef, ChatFollowUp, ChatGitEvent, ChatLoadNotice, ChatMemoryNotice, ChatProjectRef, ChatResourcesNotice, ChatSubagent, ChatTurnUsage, ChatUsageNotice, CriteriaBreakdown, OpenCriterion, ProjectProgress, SkippedCriterion } from "@yard/shared/contract";
+import type { AgentLimitWindow, AgentTodo, ChatActivity, ChatBackgroundProcess, ChatContextRef, ChatFollowUp, ChatGitEvent, ChatLoadNotice, ChatMemoryNotice, ChatProjectRef, ChatResourcesNotice, ChatSubagent, ChatTurnUsage, ChatUsageNotice, CriteriaBreakdown, OpenCriterion, ProjectProgress, SetupFailureDetail, SkippedCriterion } from "@yard/shared/contract";
 import type { ChatFinding, ChatQuestion } from "@yard/shared/chat";
 import type { ContextManifestEntry } from "@yard/shared/protocol";
 import { sql } from "drizzle-orm";
@@ -152,6 +152,8 @@ export const container = pgTable(
 		error: text("error"),
 		/** The error was the agent account's sign-in being refused: it needs signing in again, not a retry. */
 		errorAuth: boolean("error_auth").notNull().default(false),
+		/** A failed setup's detail behind `error` (`SetupFailureDetail`: git's command and output), capped at 8 KB; cleared with `error`. */
+		errorDetail: jsonb("error_detail").$type<SetupFailureDetail>(),
 		plan: jsonb("plan").$type<AgentTodo[]>().notNull().default([]),
 		/** The agent's `.yard/progress.md`, parsed by the runner. Kept across turns: Start and Retry do not clear it. */
 		progress: jsonb("progress").$type<ProjectProgress>(),

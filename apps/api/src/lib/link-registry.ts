@@ -128,7 +128,12 @@ const HOSTING_BAD_REQUESTS = new Set(["refused", "unknown_table", "read_only", "
 
 /** Thrown when a runner cannot be reached or refuses a call; maps to an HTTP status for route handlers. */
 export class RunnerCallError extends RequestError {
-	constructor(code: string, message: string) {
+	constructor(
+		code: string,
+		message: string,
+		/** What the runner sent along with the error (a failed git command's detail, since 0.52.0); redacted there. */
+		public readonly detail?: Record<string, unknown>,
+	) {
 		super(
 			code === "runner_offline" || code === "runner_elsewhere"
 				? 409
@@ -456,7 +461,7 @@ export class LinkRegistry {
 				this.pending.delete(message.id);
 				clearTimeout(p.timer);
 				if (message.ok) p.resolve(message.result);
-				else p.reject(new RunnerCallError(message.error?.code ?? "runner_error", message.error?.message ?? "The runner reported an error."));
+				else p.reject(new RunnerCallError(message.error?.code ?? "runner_error", message.error?.message ?? "The runner reported an error.", message.error?.detail));
 				return;
 			}
 			case "rpc.req": {

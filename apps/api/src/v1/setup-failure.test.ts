@@ -1,0 +1,104 @@
+/**
+ * A project whose setup fails on the runner keeps what the failed git command left behind (its `detail`), quotes git's
+ * own last line in the message whatever sentence Yard puts in front, and forgets the detail once a retry succeeds.
+ */
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { repo, runner, workspace, workspaceRepo } from "../db/schema/index.ts";
+import { gitLine, setupErrorText, storedDetail } from "../lib/containers.ts";
+import { RunnerCallError } from "../lib/link-registry.ts";
+import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
+
+let t: TestApp;
+let alex: TestUser;
+let wsId: string;
+let repoId: string;
+let failNext = true;
+
+const DETAIL = {
+	step: "worktree",
+	repo: "game",
+	args: ["git", "-c", "credential.helper=", "worktree", "add", "-q", "--no-track", "-b", "project/x", "C:\\Users\\h\\yard\\ws\\project-x\\game", "main"],
+	cwd: "C:\\Users\\h\\yard\\ws\\repos\\game",
+	code: 128,
+	timedOut: false,
+	durationMs: 4200,
+	output: "Downloading Art/hero.blend (12 MB)\nerror: external filter 'git-lfs filter-process' failed\nfatal: Art/hero.blend: smudge filter lfs failed",
+	git: "C:\\Program Files\\Git\\bin\\git.exe",
+	gitLfs: "git-lfs/3.8.1 (GitHub; windows amd64)",
+	path: "C:\\Program Files\\Git\\bin;C:\\Windows",
+	home: "C:\\Users\\h\\yard\\ws",
+};
+
+beforeAll(async () => {
+	t = await createTestApp();
+	const { db, links } = t.deps;
+	alex = await t.signUp("alex@northport.dev", "Alex Kim");
+	const orgId = ((await (await alex.post("/v1/orgs", { name: "Northport" })).json()) as { id: string }).id;
+	const [r] = await db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.52.0", capabilities: { os: "win32", arch: "x64", hostname: "b", cpus: 1, memBytes: 1, docker: null, gpu: [], display: false, driver: "process", posixMode: "numeric" } }).returning();
+	const [ws] = await db.insert(workspace).values({ orgId, slug: "game", name: "Game", status: "ready", runnerId: r!.id, createdBy: alex.id }).returning();
+	wsId = ws!.id;
+	const [g] = await db.insert(repo).values({ orgId, slug: "game", fullName: "northport/game", cloneUrl: "https://github.com/northport/game.git" }).returning();
+	await db.insert(workspaceRepo).values({ workspaceId: wsId, repoId: g!.id, status: "ready" });
+	repoId = g!.id;
+	links.isOnline = () => true;
+	links.call = (async (_runner: string, method: string) => {
+		if (method === "container.create" && failNext) throw new RunnerCallError("git_failed", "git worktree failed: error: external filter 'git-lfs filter-process' failed fatal: Art/hero.blend: smudge filter lfs failed", DETAIL);
+		if (method === "repo.ensure") return { defaultBranch: "main", head: "abc123", warning: null };
+		return method === "container.create" ? { path: "/x" } : {};
+	}) as never;
+});
+afterAll(() => t.close());
+
+type Row = { status: string; agentState: string; error: string | null; errorDetail?: typeof DETAIL | null };
+
+async function waitFor(id: string, done: (row: Row) => boolean): Promise<Row> {
+	let row: Row | null = null;
+	for (let i = 0; i < 300; i++) {
+		row = (await (await alex.get(`/v1/containers/${id}`)).json()) as Row;
+		if (done(row)) return row;
+		await Bun.sleep(20);
+	}
+	return row!;
+}
+
+describe("a setup that fails on the runner", () => {
+	let id: string;
+
+	test("keeps git's detail and quotes git's own line in the message", async () => {
+		const res = await alex.post(`/v1/workspaces/${wsId}/containers`, { instructions: "Make a level", start: false, repos: [{ repoId, mode: "worktree" }] });
+		expect(res.status).toBe(200);
+		id = ((await res.json()) as { id: string }).id;
+		const row = await waitFor(id, (r) => r.agentState === "error");
+		expect(row.error).toContain("Creating the worktree for northport/game");
+		expect(row.error).toContain("(git said: fatal: Art/hero.blend: smudge filter lfs failed)");
+		expect(row.errorDetail).toMatchObject({ step: "worktree", code: 128, durationMs: 4200, gitLfs: DETAIL.gitLfs, cwd: DETAIL.cwd });
+		expect(row.errorDetail?.output).toContain("smudge filter lfs failed");
+	});
+
+	test("a retry that succeeds clears the error and its detail", async () => {
+		failNext = false;
+		expect((await alex.post(`/v1/containers/${id}/retry`, {})).status).toBeLessThan(300);
+		const row = await waitFor(id, (r) => r.agentState !== "error" && r.error === null);
+		expect(row.error).toBeNull();
+		expect(row.errorDetail ?? null).toBeNull();
+	});
+});
+
+describe("setupErrorText and the stored detail", () => {
+	test("git's line is quoted after any sentence, and not twice", () => {
+		const err = Object.assign(new Error("git worktree failed: fatal: bad object main"), { code: "git_failed", detail: { output: "fatal: bad object main" } });
+		expect(setupErrorText("Creating the worktree for northport/game", err)).toBe("Creating the worktree for northport/game: git worktree failed: fatal: bad object main");
+	});
+
+	test("the last fatal/error line is the one quoted", () => {
+		expect(gitLine("a\nerror: one\nfatal: two\nhint: x")).toBe("fatal: two");
+		expect(gitLine(undefined)).toBeNull();
+	});
+
+	test("a detail is stored in at most 8 KB, keeping git's last lines", () => {
+		const long = Array.from({ length: 2000 }, (_, i) => `line ${i}`).join("\n");
+		const kept = storedDetail({ ...DETAIL, output: `${long}\nfatal: the end` })!;
+		expect(JSON.stringify(kept).length).toBeLessThanOrEqual(8192);
+		expect(kept.output!.endsWith("fatal: the end")).toBe(true);
+	});
+});

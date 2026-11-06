@@ -3,7 +3,7 @@ import { askpassPath } from "./tooling-env.ts";
 import type { GitAuthor } from "@yard/shared/protocol";
 import type { BoxDriver, BoxSpec, ExecHandle, RunResult } from "../box/driver.ts";
 import { runInBox } from "../box/driver.ts";
-import { redact } from "../log.ts";
+import { debugging, log, redact, scrub } from "../log.ts";
 import { RpcError } from "../rpc.ts";
 
 export interface GitOptions {
@@ -78,20 +78,65 @@ export function authRefusal(result: Pick<RunResult, "code" | "stderr">): RpcErro
 	);
 }
 
+/**
+ * What a failed git command leaves behind for the person who has to find out why: the command as run, where, how it
+ * ended and git's own words. Travels to the API as the RPC error's `detail` and is logged as it is. Redacted.
+ */
+export interface GitFailureDetail {
+	/** git's arguments as run, `-c` options included. */
+	args: string[];
+	cwd: string;
+	/** Exit code; null when the runner stopped it. */
+	code: number | null;
+	timedOut: boolean;
+	durationMs: number;
+	/** The last lines of stderr, then stdout (progress lines collapsed). */
+	output: string;
+	/** Direct mode: the git that ran, the result of `git lfs version` there, and the PATH and HOME it had. */
+	git?: string | null;
+	gitLfs?: string;
+	path?: string;
+	home?: string;
+}
+
+/** git's own argv out of what was run (`python3 yard-git-auth.py git …` with a token). */
+const gitArgs = (argv: string[]): string[] => argv.slice(Math.max(0, argv.indexOf("git")));
+
+/** Lines of output kept in a failure's detail. */
+export const DETAIL_LINES = 60;
+
+/** `--progress` lines rewrite themselves with `\r`: only what each line ended as is kept, blank lines dropped. */
+const outputLines = (text: string): string[] =>
+	text
+		.split("\n")
+		.map((line) => line.split("\r").filter((part) => part.trim()).pop() ?? "")
+		.filter((line) => line.trim());
+
+/** git's output as a person reads it: the last `max` lines of stderr, then stdout. */
+export function gitOutput(result: Pick<RunResult, "stdout" | "stderr">, max = DETAIL_LINES): string {
+	return [...outputLines(result.stderr), ...outputLines(result.stdout)].slice(-max).join("\n");
+}
+
+/** The line that says what went wrong: the last `fatal:` or `error:` line, else the last line. Null for no output. */
+export function lastGitLine(output: string): string | null {
+	const lines = outputLines(output);
+	return [...lines].reverse().find((line) => /^\s*(fatal|error):/i.test(line))?.trim() ?? lines.at(-1)?.trim() ?? null;
+}
+
 export class GitError extends RpcError {
 	constructor(
 		public readonly args: string[],
 		public readonly result: RunResult,
+		detail?: GitFailureDetail,
 	) {
-		// `--progress` lines rewrite themselves with `\r`: only what each line ended as is kept.
-		const output = (result.stderr || result.stdout)
-			.split("\n")
-			.map((line) => line.split("\r").filter((part) => part.trim()).pop() ?? "")
-			.filter((line) => line.trim())
-			.join("\n")
-			.trim();
+		const output = outputLines(result.stderr || result.stdout).join("\n").trim();
 		const workflow = workflowRefusal(output);
-		super(workflow ? "github_workflow_permission" : "git_failed", workflow ?? `git ${args[0]} failed: ${output.split("\n").slice(-3).join(" ").slice(0, 400)}`);
+		super(workflow ? "github_workflow_permission" : "git_failed", workflow ?? `git ${args[0]} failed: ${output.split("\n").slice(-3).join(" ").slice(0, 400)}`, detail as Record<string, unknown> | undefined);
+	}
+
+	/** `detail`, typed. */
+	get failure(): GitFailureDetail | undefined {
+		return this.detail as GitFailureDetail | undefined;
 	}
 }
 
@@ -162,12 +207,36 @@ export class Git {
 
 	async run(spec: BoxSpec, cwd: string, args: string[], options: GitOptions = {}): Promise<RunResult> {
 		const { argv, env } = this.command(args, options);
+		const trace = debugging("git");
+		// `--debug` / YARD_DEBUG=git: git's (and git-lfs's) own trace, on stderr, which the log line below carries.
+		if (trace) Object.assign(env, { GIT_TRACE: "1", GIT_TRACE_SETUP: "1", GIT_TRACE_PERFORMANCE: "1" });
+		const started = Date.now();
 		// With a token, git runs as a job of its own (`isolated`): nothing in the box can read the token from `/proc`.
 		const result = await runInBox(this.driver, spec, argv, { cwd, env, stdin: options.stdin, timeoutMs: options.timeoutMs ?? 120_000, maxBytes: options.maxBytes, isolated: !!options.auth, onStderr: options.onStderr });
+		const durationMs = Date.now() - started;
+		if (trace) log.info("git", { args: gitArgs(argv), cwd, code: result.code, durationMs, ...(result.timedOut ? { timedOut: true } : {}), stderr: gitOutput({ stdout: "", stderr: result.stderr }) });
 		const refused = options.auth ? authRefusal(result) : null;
 		if (refused) throw refused;
-		if (result.code !== 0 && !options.allowFail) throw new GitError(args, result);
+		if (result.code !== 0 && !options.allowFail) throw new GitError(args, result, await this.failureDetail(spec, cwd, argv, result, durationMs));
 		return result;
+	}
+
+	/** What a failed command leaves behind (`GitFailureDetail`), redacted. In direct mode also the PATH, HOME, git and git-lfs it had. */
+	async failureDetail(spec: BoxSpec, cwd: string, argv: string[], result: RunResult, durationMs: number): Promise<GitFailureDetail> {
+		const detail: GitFailureDetail = {
+			args: gitArgs(argv).map(scrub),
+			cwd,
+			code: result.timedOut ? null : result.code,
+			timedOut: !!result.timedOut,
+			durationMs,
+			output: scrub(gitOutput(result)).slice(-8000),
+		};
+		const env = this.driver.describeEnv?.(spec);
+		if (!env) return detail;
+		Object.assign(detail, { git: env.git, path: scrub(env.path), home: env.home });
+		const lfs = await runInBox(this.driver, spec, ["git", "lfs", "version"], { cwd, timeoutMs: 10_000 }).catch((err: unknown) => ({ code: -1, stdout: "", stderr: String(err), truncated: false }));
+		detail.gitLfs = scrub(lfs.code === 0 ? lfs.stdout.trim() : `failed (${lfs.code}): ${lastGitLine(`${lfs.stderr}\n${lfs.stdout}`) ?? "no output"}`).slice(0, 500);
+		return detail;
 	}
 
 	/** Like `run`, with the output as a stream (a binary archive), for the caller to read and wait on. */

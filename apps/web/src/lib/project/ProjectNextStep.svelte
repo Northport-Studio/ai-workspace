@@ -1,6 +1,7 @@
 <script lang="ts">
 	import ConflictNotice from "./ConflictNotice.svelte";
 	import OpenCriteria from "./OpenCriteria.svelte";
+	import SetupFailureDetails from "./SetupFailureDetails.svelte";
 
 	/*
 	 * The next-step bar of a project, the only primary button it has, and what goes with it: a failure, conflict and
@@ -20,11 +21,15 @@
 	const container = $derived(project.container!);
 	const bar = $derived(step.bar);
 	const changes = $derived(project.changes);
-	const hasDetails = $derived((bar.state === "done" && (project.canEdit || step.conflicting.length > 0 || step.openCount > 0)) || (project.canEdit && changes.canFollowUp && project.tab === "changes"));
+	const setupDetail = $derived(bar.state === "setup-failed" ? (container.errorDetail ?? null) : null);
+	const hasDetails = $derived(!!setupDetail || (bar.state === "done" && (project.canEdit || step.conflicting.length > 0 || step.openCount > 0)) || (project.canEdit && changes.canFollowUp && project.tab === "changes"));
 	const LINK = "min-h-6 border-none bg-transparent p-0 text-small text-fg-muted underline decoration-line-strong underline-offset-2 hover:text-fg disabled:opacity-55 max-sm:min-h-11";
 </script>
 
 {#snippet details()}
+	{#if setupDetail}
+		<SetupFailureDetails detail={setupDetail} expanded={step.setupDetailOpen} ontoggle={(open) => (step.setupDetailOpen = open)} copied={step.setupDetailCopied} oncopy={() => void step.copySetupDetail()} />
+	{/if}
 	{#if bar.state === "done" && (step.conflicting.length > 0 || step.openCount > 0)}
 		<div class="flex flex-col gap-2">
 			{#each step.conflicting as repo (repo.slug)}
