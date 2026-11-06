@@ -42,7 +42,7 @@ export class NextStepSystem {
 	conflictFiles = $state.raw<Record<string, string[] | null>>({});
 	openedCards = $state<Record<string, boolean>>({});
 	/** The failed setup's Details are open, and Copy just worked. */
-	setupDetailOpen = $state(false);
+	setupDetailOpen = $state(true);
 	setupDetailCopied = $state(false);
 	finishing = $state<string | null>(null);
 	gitBusy = $state<"resolve" | "abort" | null>(null);

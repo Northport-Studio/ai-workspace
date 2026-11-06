@@ -100,7 +100,7 @@
 			busy={step.busy || project.offline}
 			onaction={(id) => step.action(id)}
 			details={hasDetails ? details : undefined}
-			attention={bar.state === "done" && (step.conflicting.length > 0 || step.openCount > 0)}
+			attention={!!setupDetail || (bar.state === "done" && (step.conflicting.length > 0 || step.openCount > 0))}
 			data={{ "data-working-bar": bar.state === "working" ? container.status : undefined, "data-working-agent": bar.state === "working" ? container.agentState : undefined, "data-working-line": bar.state === "watching" && bar.working ? container.agentState : undefined, "data-done-bar": bar.state === "done" ? step.done.kind : undefined, "data-spec-foot": bar.state === "draft" ? "" : undefined, "data-spec-stopped": bar.state === "stopped" || bar.state === "finished" || bar.state === "signed-out" || bar.state === "signed-in-again" ? bar.state : undefined, "data-setup-failed": bar.state === "setup-failed" ? "" : undefined }}
 		/>
 	</div>
