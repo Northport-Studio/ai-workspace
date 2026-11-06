@@ -28,6 +28,8 @@ import { agentTime, goalCost, goalState } from "#lib/goals/goal-page.ts";
 import { copyText } from "#lib/format/nav.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { relativeTime } from "./time.ts";
+import { refOfRow } from "#lib/chat/mentionables.ts";
+import { dropIntoChat } from "#lib/chat/drop-context.ts";
 import { when } from "#lib/state/when.svelte.ts";
 import { projectStatus } from "./project-groups.ts";
 import { projectState } from "./project-card.ts";
@@ -218,10 +220,8 @@ export class NavItemActions {
 
 	/** What a row stands for, as a chip of the work composer and on a drag. */
 	ref(item: NavDoc): WorkRef {
-		if (item.ref) return item.ref;
-		// A prototype is a block of the document it is kept in.
 		// Rows of no item (a chat, a monitor, a view) are never dragged: the sidebar refuses them before this.
-		return { kind: kindOf(item) as WorkRef["kind"], id: item.id, label: item.title, ...(kindOf(item) === "prototype" ? { sheetId: item.sheetId ?? null } : {}) };
+		return refOfRow(item);
 	}
 
 	/** The row a registered drop target stands for, named by its own title: the drop hands over only its kind and id. */
@@ -243,20 +243,24 @@ export class NavItemActions {
 		return { kind, id, label, ...(kind === "prototype" ? { sheetId: sheets?.homeOfPrototype(id) ?? null } : {}) };
 	}
 
-	/** "@<title> " at the end of the open chat composer: the doc chat column on a doc page, else the workspace chat while it is open. */
-	#mentionTarget(): { draft: string; set: (value: string) => void } | null {
+	/**
+	 * The open chat composer, to attach a row to its next message as a chip (what dropping the row on it does): the doc
+	 * chat column on a doc page (its new chat made first), else the workspace chat while it is open.
+	 */
+	#mentionTarget(): { add: (ref: WorkRef) => void } | null {
 		const screen = this.session.library;
 		if (screen && !screen.away) {
 			const tab = screen.chats.activeTab;
-			if (!tab) return { draft: screen.chats.draft, set: (value) => (screen.chats.draft = value) };
+			const room = screen.library.docId ? { kind: "doc" as const, id: screen.library.docId } : null;
+			if (!tab) return { add: (ref) => void screen.chats.ensureChat().then((chat) => chat && dropIntoChat(chat, [ref], room)) };
 			if (tab.kind === "chat") {
 				const chat = this.session.chats.controller(tab.id, null);
-				return { draft: chat.draft, set: (value) => (chat.draft = value) };
+				return { add: (ref) => void dropIntoChat(chat, [ref], room) };
 			}
 		}
 		const chat = this.session.chat;
 		if (!chat || this.session.layout.chat === "minimised") return null;
-		return { draft: chat.draft, set: (value) => (chat.draft = value) };
+		return { add: (ref) => void dropIntoChat(chat, [ref], this.session.chatRoomOf(null)) };
 	}
 
 	/** Where "Reference in…" can put a row: the docs on screen (the open one first), not the row itself. */
@@ -455,7 +459,7 @@ export class NavItemActions {
 		if (!entity) return void session.toast(`${source.label} cannot be attached to a project`, "error");
 		if (!(await state.linkThings(project.id, [contextEntityOf(entity)]))) return void session.toast("Could not attach to the project", "error");
 		const mention = this.#mentionTarget();
-		session.toast(`Added ${source.label} and what it depends on to ${target.label}`, "default", mention ? { label: "Mention in chat", run: () => mention.set(`${mention.draft ? `${mention.draft.replace(/\s*$/, " ")}` : ""}@${source.label} `) } : undefined);
+		session.toast(`Added ${source.label} and what it depends on to ${target.label}`, "default", mention ? { label: "Mention in chat", run: () => mention.add(source) } : undefined);
 	}
 
 	/** A copy of a doc on screen, with its page, at the end of its docs. */
@@ -590,10 +594,8 @@ export class NavItemActions {
 
 		/** The chat column of the item's docs: on the doc itself for a doc, else on the doc page as it is. */
 		const column = () => (kind === "doc" ? this.#open(home, this.#libraryHref(home, { doc: item.id }), item.id) : this.#open(home, this.#libraryHref(home)));
-		const mentionIn = (screen: LibraryScreen) => {
-			const at = `@${item.title} `;
-			screen.chats.draft = screen.chats.draft ? `${screen.chats.draft.replace(/\s*$/, " ")}${at}` : at;
-		};
+		/** The row as a chip of the doc page's new chat. */
+		const mentionIn = (screen: LibraryScreen) => void screen.chats.ensureChat().then((chat) => chat && dropIntoChat(chat, [ref], screen.library.docId ? { kind: "doc", id: screen.library.docId } : null));
 
 		return {
 			kind,
@@ -630,7 +632,7 @@ export class NavItemActions {
 								void this.#open(home, this.#libraryHref(home, { doc: item.id }), item.id).then((open) => open?.chats.newChat());
 							}),
 			onaddtocomposer: work?.showing ? () => session.work?.add(ref) : undefined,
-			onmention: mention ? () => mention.set(mention.draft ? `${mention.draft.replace(/\s*$/, " ")}@${item.title} ` : `@${item.title} `) : undefined,
+			onmention: mention ? () => mention.add(ref) : undefined,
 			onreference: targets.length ? (target) => this.#reference(home, item, target.id) : undefined,
 			oncopylink: () => void copyText(new URL(item.href, window.location.origin).href).then((ok) => session.toast(ok ? "Link copied" : "Could not copy the link", ok ? "default" : "error")),
 			onrename: kind === "block" || kind === "file" || kind === "repo" ? undefined : (kind === "project" || kind === "research" || kind === "canvas" ? !session.canEdit : !canEdit && !away) ? undefined : rename,
