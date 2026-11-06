@@ -1402,9 +1402,9 @@ export class Runner {
 
 		r.method("container.create", async (p) => {
 			const account = this.account(p.workspaceId);
-			const created = await createContainer(this.containerDeps(), account, p);
+			const created = await createContainer(this.containerDeps(), account, { ...p, repos: p.repos.map((repo) => ({ ...repo, auth: this.gitAuth(repo.auth) })) });
 			this.sync.schedule(account);
-			return { path: created.path };
+			return { path: created.path, ...(created.warnings.length ? { warnings: created.warnings.map((w) => ({ repo: w.repo, text: w.text.slice(0, 600) })) } : {}) };
 		});
 		r.method("link.preview", async (p) => {
 			const account = this.account(p.workspaceId);

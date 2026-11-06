@@ -16,7 +16,7 @@ import { safeCopy, safeList, safeRead, safeReadText, safeWrite } from "../fs/saf
 import { ARCHIVED_DIR, archivedDir, containerDir, isValidRepoSlug, repoDir, worktreeDir } from "../fs/layout.ts";
 import { ensureDir, type Owner } from "../fs/ops.ts";
 import { assertBranch, EMPTY_TREE, type GitOps } from "../git/ops.ts";
-import type { Git } from "../git/run.ts";
+import type { Git, GitOptions } from "../git/run.ts";
 import { log } from "../log.ts";
 import { parkNodeModules, restoreNodeModules } from "./deps-cache.ts";
 import { RpcError } from "../rpc.ts";
@@ -41,6 +41,14 @@ export interface ContainerRepo {
 	mode: "worktree" | "readonly";
 	branch: string;
 	base: string;
+	/** The repository's GitHub credentials, for its Git LFS files (`checkoutLfs`). Since 0.52.0. */
+	auth?: GitOptions["auth"];
+}
+
+/** A repository set up without all of its Git LFS files: the worktree has pointer files for those. */
+export interface SetupWarning {
+	repo: string;
+	text: string;
 }
 
 /** The clone a checkout comes from: a follow-up's directory (`<repo>--f<part>`) is the repository's second checkout. */
@@ -402,7 +410,7 @@ export async function createContainer(
 	deps: ContainerDeps,
 	account: WorkspaceAccount,
 	input: { slug: string; repos: ContainerRepo[]; blockIds: string[]; attachments: string[]; gpu?: boolean; kvm?: boolean; sheet?: string | null; sources?: string[]; spec?: string; plan?: ProjectPlan },
-): Promise<{ path: string; spec: BoxSpec }> {
+): Promise<{ path: string; spec: BoxSpec; warnings: SetupWarning[] }> {
 	assertSlug(input.slug);
 	const owner = deps.owner(account);
 	const dir = containerDir(account, input.slug);
@@ -435,20 +443,26 @@ export async function createContainer(
 	const spec = await deps.boxes.ensure(deps.boxes.spec(account, input.slug, { gpu: input.gpu, kvm: input.kvm }));
 	await setupStep(input.slug, null, "history repo", () => deps.gitOps.initHistoryRepo(spec, dir, CONTAINER_EXCLUDE));
 
+	const warnings: SetupWarning[] = [];
 	for (const repo of input.repos) {
 		if (!isValidRepoSlug(repo.slug)) throw new RpcError("invalid_repo", "invalid repo");
 		const primary = repoDir(account, cloneOf(repo.slug));
 		if (!existsSync(join(primary, ".git"))) throw new RpcError("repo_not_cloned", `${repo.slug} is not cloned in this workspace yet.`);
 		const target = worktreeDir(account, input.slug, repo.slug);
-		await setupStep(input.slug, repo.slug, "worktree", () =>
-			repo.mode === "worktree" ? deps.gitOps.addWorktree(spec, primary, target, assertBranch(repo.branch), repo.base) : deps.gitOps.addDetachedWorktree(spec, primary, target, repo.base),
+		const options = { auth: repo.auth };
+		const warning = await setupStep(input.slug, repo.slug, "worktree", () =>
+			repo.mode === "worktree" ? deps.gitOps.addWorktree(spec, primary, target, assertBranch(repo.branch), repo.base, options) : deps.gitOps.addDetachedWorktree(spec, primary, target, repo.base, options),
 		);
+		if (warning) {
+			log.warn("container_setup_lfs", { slug: input.slug, repo: repo.slug, warning });
+			warnings.push({ repo: repo.slug, text: warning });
+		}
 		await setupStep(input.slug, repo.slug, "dependencies", () => withDependencies(deps, spec, account, primary, repo.slug, target));
 	}
 	deps.chown(join(dir, ".git", "info"), account);
 	// What it was made from, linked the way anything is linked later. An API from before plans names the blocks of one sheet.
 	await applyPlan(deps, account, input.slug, input.plan ?? { blocks: [{ sheet: input.sheet ?? null, ids: input.blockIds }], files: [], generated: [], manifest: [] });
-	return { path: dir, spec };
+	return { path: dir, spec, warnings };
 }
 
 /** A checkout that has just been made gets the dependencies installed for its lockfile before (`deps-cache.ts`). */

@@ -5,6 +5,7 @@ import type { BoxDriver, BoxSpec, ExecHandle, RunResult } from "../box/driver.ts
 import { runInBox } from "../box/driver.ts";
 import { debugging, log, redact, scrub } from "../log.ts";
 import { RpcError } from "../rpc.ts";
+import { lfsFailure } from "./lfs-failure.ts";
 
 export interface GitOptions {
 	/**
@@ -123,6 +124,13 @@ export function lastGitLine(output: string): string | null {
 	return [...lines].reverse().find((line) => /^\s*(fatal|error):/i.test(line))?.trim() ?? lines.at(-1)?.trim() ?? null;
 }
 
+/** The git command's name in its arguments, past any leading `-c key=value`: `worktree` in `-c x=y worktree add …`. */
+export function gitSubcommand(args: string[]): string {
+	let i = 0;
+	while (args[i] === "-c") i += 2;
+	return args[i] ?? "";
+}
+
 export class GitError extends RpcError {
 	constructor(
 		public readonly args: string[],
@@ -131,7 +139,14 @@ export class GitError extends RpcError {
 	) {
 		const output = outputLines(result.stderr || result.stdout).join("\n").trim();
 		const workflow = workflowRefusal(output);
-		super(workflow ? "github_workflow_permission" : "git_failed", workflow ?? `git ${args[0]} failed: ${output.split("\n").slice(-3).join(" ").slice(0, 400)}`, detail as Record<string, unknown> | undefined);
+		// A Git LFS failure gets its own code and the line that says which (`lfsFailure`), wherever it is in the output.
+		const lfs = workflow ? null : lfsFailure(`${result.stderr}\n${result.stdout}`);
+		const name = gitSubcommand(args);
+		super(
+			workflow ? "github_workflow_permission" : lfs ? `git_lfs_${lfs.kind}` : "git_failed",
+			workflow ?? (lfs ? `git ${name} failed: ${lfs.line}` : `git ${name} failed: ${output.split("\n").slice(-3).join(" ").slice(0, 400)}`),
+			detail as Record<string, unknown> | undefined,
+		);
 	}
 
 	/** `detail`, typed. */
@@ -221,7 +236,7 @@ export class Git {
 		if (result.timedOut && !options.allowFail) {
 			const limit = options.timeoutMs ?? 120_000;
 			const minutes = limit >= 60_000 ? `${Math.round(limit / 60_000)} minute${limit >= 120_000 ? "s" : ""}` : limit >= 1000 ? `${Math.round(limit / 1000)} seconds` : `${limit} ms`;
-			throw new RpcError("git_timeout", `git ${args[0]} took longer than ${minutes} and was stopped.`, { ...(await this.failureDetail(spec, cwd, argv, result, durationMs)) });
+			throw new RpcError("git_timeout", `git ${gitSubcommand(args)} took longer than ${minutes} and was stopped.`, { ...(await this.failureDetail(spec, cwd, argv, result, durationMs)) });
 		}
 		if (result.code !== 0 && !options.allowFail) throw new GitError(args, result, await this.failureDetail(spec, cwd, argv, result, durationMs));
 		return result;

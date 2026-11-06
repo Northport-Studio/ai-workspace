@@ -42,7 +42,7 @@ beforeAll(async () => {
 	repoId = g!.id;
 	links.isOnline = () => true;
 	links.call = (async (_runner: string, method: string) => {
-		if (method === "container.create" && failNext) throw new RunnerCallError("git_failed", "git worktree failed: error: external filter 'git-lfs filter-process' failed fatal: Art/hero.blend: smudge filter lfs failed", DETAIL);
+		if (method === "container.create" && failNext) throw new RunnerCallError("git_lfs_other", "git worktree failed: error: external filter 'git-lfs filter-process' failed fatal: Art/hero.blend: smudge filter lfs failed", DETAIL);
 		if (method === "repo.ensure") return { defaultBranch: "main", head: "abc123", warning: null };
 		return method === "container.create" ? { path: "/x" } : {};
 	}) as never;
@@ -69,8 +69,8 @@ describe("a setup that fails on the runner", () => {
 		expect(res.status).toBe(200);
 		id = ((await res.json()) as { id: string }).id;
 		const row = await waitFor(id, (r) => r.agentState === "error");
-		expect(row.error).toContain("Creating the worktree for northport/game");
-		expect(row.error).toContain("(git said: fatal: Art/hero.blend: smudge filter lfs failed)");
+		expect(row.error).toBe("Creating the worktree for northport/game: Git LFS could not check out the files. (git said: fatal: Art/hero.blend: smudge filter lfs failed)");
+		expect(row.error).not.toContain("Install git-lfs");
 		expect(row.errorDetail).toMatchObject({ step: "worktree", code: 128, durationMs: 4200, gitLfs: DETAIL.gitLfs, cwd: DETAIL.cwd });
 		expect(row.errorDetail?.output).toContain("smudge filter lfs failed");
 	});
@@ -96,6 +96,22 @@ describe("setupErrorText and the stored detail", () => {
 		expect(text).toStartWith("Creating the worktree for northport/game: git worktree took longer than 30 minutes and was stopped.");
 		expect(text).not.toContain("Git LFS is missing");
 		expect(text).not.toContain("git said");
+	});
+
+	test("each kind of Git LFS failure reads as its own sentence; only a missing git-lfs says to install it", () => {
+		const step = "Creating the worktree for northport/game";
+		const of = (code: string, line: string) => setupErrorText(step, Object.assign(new Error(`git worktree failed: ${line}`), { code, detail: { output: `Downloading a.blend\n${line}` } }));
+		const missing = of("git_lfs_missing", "git: 'lfs' is not a git command. See 'git --help'.");
+		expect(missing).toContain("git-lfs is not installed where the runner runs git");
+		expect(missing).toContain("git said: git: 'lfs' is not a git command");
+		const auth = of("git_lfs_auth", "batch response: Authentication required: Authorization error");
+		expect(auth).toContain("GitHub refused the Git LFS download");
+		expect(auth).not.toContain("Install");
+		const notFound = of("git_lfs_not_found", "[abc] Object does not exist on the server: [404] Object does not exist on the server");
+		expect(notFound).toContain("are not on GitHub");
+		expect(notFound).not.toContain("Install");
+		const other = of("git_lfs_other", "error: external filter 'git-lfs filter-process' failed");
+		expect(other).toBe(`${step}: Git LFS could not check out the files. (git said: error: external filter 'git-lfs filter-process' failed)`);
 	});
 
 	test("the last fatal/error line is the one quoted", () => {

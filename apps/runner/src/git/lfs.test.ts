@@ -85,3 +85,101 @@ describe("clone progress", () => {
 		for (const e of events) expect(e).toMatchObject({ workspaceId: WS, repo: "game2", phase: expect.any(String), percent: expect.any(Number) });
 	});
 });
+
+/**
+ * A worktree of an LFS repository is checked out with its LFS files left as pointers, then gets them with
+ * `git lfs pull`: also the ones the primary clone never downloaded (a branch other than the default).
+ */
+describe("Git LFS in a project's worktree", () => {
+	const WS2 = "ws_lfswork000000000000000000";
+	let t2: TestRunner;
+	let home: string;
+	let lfsRemote: string;
+	const featureBytes = Buffer.from(Array.from({ length: 3000 }, (_, i) => (i * 7) % 251));
+
+	beforeAll(async () => {
+		t2 = createTestRunner();
+		home = (await t2.call("workspace.provision", { workspaceId: WS2, orgId: "org_x" })).home;
+		const work = mkdtempSync(join(tmpdir(), "yard-lfs-work-"));
+		const src = join(work, "src");
+		mkdirSync(src);
+		await git(src, "init", "-q", "-b", "main");
+		await git(src, "lfs", "install", "--local");
+		await git(src, "lfs", "track", "*.bin");
+		writeFileSync(join(src, "a.bin"), Buffer.from(Array.from({ length: 2000 }, (_, i) => i % 256)));
+		await git(src, "add", "-A");
+		await git(src, "commit", "-qm", "init");
+		await git(src, "checkout", "-qb", "feature");
+		writeFileSync(join(src, "b.bin"), featureBytes);
+		await git(src, "add", "b.bin");
+		await git(src, "commit", "-qm", "feature");
+		lfsRemote = join(work, "game.git");
+		await git(work, "init", "-q", "--bare", lfsRemote);
+		await git(src, "push", "-q", `file://${lfsRemote}`, "main", "feature");
+		await t2.call("repo.ensure", { workspaceId: WS2, slug: "game", url: `file://${lfsRemote}` });
+	});
+	afterAll(() => t2.stop());
+
+	test("a branch's LFS file the primary clone has not downloaded ends up in the worktree with its content", async () => {
+		const created = await t2.call("container.create", { workspaceId: WS2, slug: "lvl", repos: [{ slug: "game", mode: "worktree", branch: "feature", base: "origin/main" }], blockIds: [], attachments: [] });
+		expect(created.warnings ?? []).toEqual([]);
+		const { readFileSync } = await import("node:fs");
+		expect(Buffer.compare(readFileSync(join(home, "lvl", "game", "b.bin")), featureBytes)).toBe(0);
+		expect(readFileSync(join(home, "lvl", "game", "a.bin")).length).toBe(2000);
+	});
+});
+
+describe("how a worktree is checked out", () => {
+	type Call = { args: string[]; env?: Record<string, string>; auth?: unknown; timeoutMs?: number };
+	const fakeGit = (lfs: boolean, calls: Call[]) =>
+		({
+			run: async (_s: unknown, _c: string, args: string[], options: { env?: Record<string, string>; auth?: unknown; timeoutMs?: number } = {}) => {
+				calls.push({ args, env: options.env, auth: options.auth, timeoutMs: options.timeoutMs });
+				if (args[0] === "grep") return { code: lfs ? 0 : 1, stdout: "", stderr: "" };
+				if (args[0] === "rev-parse") return { code: args.some((a) => a.startsWith("refs/heads/") || a.startsWith("refs/remotes/")) ? 1 : 0, stdout: "abc\n", stderr: "" };
+				return { code: 0, stdout: "", stderr: "" };
+			},
+		}) as unknown as Git;
+
+	test("worktree add leaves LFS files as pointers and does not need git-lfs; git lfs pull then runs with the credentials", async () => {
+		const calls: Call[] = [];
+		const auth = { token: "ghs_x" };
+		expect(await new GitOps(fakeGit(true, calls)).addWorktree({} as never, "/none/primary", "/none/target", "project/x", "main", { auth })).toBeNull();
+		const add = calls.find((c) => c.args.includes("worktree") && c.args.includes("add"))!;
+		expect(add.env).toEqual({ GIT_LFS_SKIP_SMUDGE: "1" });
+		expect(add.args.slice(0, 2)).toEqual(["-c", "filter.lfs.required=false"]);
+		const pull = calls.find((c) => c.args[0] === "lfs" && c.args[1] === "pull")!;
+		expect(pull.auth).toEqual(auth);
+	});
+
+	test("a repository without LFS gets no git lfs command", async () => {
+		const calls: Call[] = [];
+		await new GitOps(fakeGit(false, calls)).addWorktree({} as never, "/none/primary", "/none/target", "project/x", "main");
+		expect(calls.some((c) => c.args[0] === "lfs")).toBe(false);
+	});
+
+	test("a failed LFS download is a warning that says why, not a failed setup", async () => {
+		const git = {
+			run: async (_s: unknown, _c: string, args: string[]) => {
+				if (args[0] === "grep" || (args[0] === "lfs" && args[1] === "version")) return { code: 0, stdout: "", stderr: "" };
+				if (args[0] === "lfs") return { code: 2, stdout: "", stderr: "batch response: Authentication required: Authorization error: https://github.com/acme/game.git/info/lfs/objects/batch" };
+				return { code: 0, stdout: "", stderr: "" };
+			},
+		} as unknown as Git;
+		const warning = await new GitOps(git).checkoutLfs({} as never, "/none/target", {});
+		expect(warning).toContain("GitHub refused the download");
+		expect(warning).toContain("Authentication required");
+	});
+});
+
+describe("lfsFailure", () => {
+	test("sorts git's LFS output into missing, auth, not found and other", async () => {
+		const { lfsFailure } = await import("./lfs-failure.ts");
+		expect(lfsFailure("git: 'lfs' is not a git command. See 'git --help'.")?.kind).toBe("missing");
+		expect(lfsFailure("git-lfs filter-process: git-lfs: command not found\nfatal: the remote end hung up unexpectedly")?.kind).toBe("missing");
+		expect(lfsFailure("Error downloading object: a.bin (abc): Smudge error: batch response: Authentication required\nerror: external filter 'git-lfs filter-process' failed")?.kind).toBe("auth");
+		expect(lfsFailure("[abc] Object does not exist on the server: [404] Object does not exist on the server\nfatal: a.bin: smudge filter lfs failed")?.kind).toBe("not_found");
+		expect(lfsFailure("error: external filter 'git-lfs filter-process' failed\nfatal: a.bin: smudge filter lfs failed")).toEqual({ kind: "other", line: "fatal: a.bin: smudge filter lfs failed" });
+		expect(lfsFailure("fatal: bad object main")).toBeNull();
+	});
+});

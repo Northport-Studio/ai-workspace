@@ -79,7 +79,9 @@ describe("a project on a repository that is not ready", () => {
 	test("known causes read as sentences with what to do", () => {
 		expect(setupErrorText("Starting the agent", Object.assign(new Error("x"), { code: "agent_not_connected" }))).toBe("Starting the agent: no agent CLI is installed on the runner's machine. Install Claude Code or Codex there (yard runner doctor --fix), then retry.");
 		expect(setupErrorText("Creating the worktree for northport/game", Object.assign(new Error("missing"), { code: "home_missing" }))).toContain("Reset workspace files");
-		expect(setupErrorText("Creating the worktree for northport/game", new Error("fatal: smudge filter lfs failed"))).toContain("Install git-lfs");
+		// An LFS failure that is not a missing git-lfs no longer reads "Install git-lfs": git's own words are shown.
+		expect(setupErrorText("Creating the worktree for northport/game", new Error("fatal: smudge filter lfs failed"))).toBe("Creating the worktree for northport/game: fatal: smudge filter lfs failed");
+		expect(setupErrorText("Creating the worktree for northport/game", Object.assign(new Error("git worktree failed: git: 'lfs' is not a git command."), { code: "git_lfs_missing" }))).toContain("Install it on the runner's machine");
 		expect(setupErrorText("Creating the worktree for northport/game", new Error("fatal: bad object"))).toBe("Creating the worktree for northport/game: fatal: bad object");
 	});
 });

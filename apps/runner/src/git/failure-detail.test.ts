@@ -109,13 +109,13 @@ describe("time limits", () => {
 			run: async (_s: unknown, _c: string, args: string[], options: { timeoutMs?: number } = {}) => {
 				seen.push({ args, timeoutMs: options.timeoutMs });
 				const limit = options.timeoutMs ?? 120_000;
-				if (args[0] === "worktree" && args[1] === "add" && limit < 180_000) throw new Error("stopped by the time limit");
+				if (args.includes("worktree") && args.includes("add") && limit < 180_000) throw new Error("stopped by the time limit");
 				if (args[0] === "rev-parse") return { code: args.includes("refs/heads/project/x") ? 1 : 0, stdout: "abc\n", stderr: "", truncated: false };
 				return { code: 0, stdout: "", stderr: "", truncated: false };
 			},
 		};
 		await new GitOps(git as never).addWorktree(SPEC, "/nonexistent/primary", "/nonexistent/target", "project/x", "main");
-		const add = seen.find((s) => s.args[0] === "worktree" && s.args[1] === "add");
+		const add = seen.find((s) => s.args.includes("worktree") && s.args.includes("add"));
 		expect(add?.timeoutMs).toBe(CHECKOUT_TIMEOUT_MS);
 		expect(CHECKOUT_TIMEOUT_MS).toBe(30 * 60_000);
 	});
