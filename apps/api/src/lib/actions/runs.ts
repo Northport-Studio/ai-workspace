@@ -10,12 +10,15 @@ import {
 	type ActionTemplateContext,
 	type RunActionBody,
 	evalCondition,
+	manifestRepos,
+	parseStepRepo,
 	renderTemplate,
 } from "@yard/shared/contract";
 import { canEditWorkspace, RequestError } from "@yard/shared";
 import { and, asc, desc, eq, inArray, isNotNull, lt, max, or, sql } from "drizzle-orm";
-import { action, actionRun, actionStepResult, chat, container, user } from "../../db/schema/index.ts";
+import { action, actionRun, actionStepResult, chat, container, repo, user, workspace, workspaceRepo } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
+import type { SendInput } from "../chat/engine.ts";
 import { notify, settle } from "../notify.ts";
 import { workspaceAccess } from "../workspace-scope.ts";
 import type { ActionRow, Actions, VersionRow } from "./index.ts";
@@ -261,9 +264,12 @@ export class ActionRuns {
 			// The run's folder: this version's files, and the file inputs copied in from where the caller has them.
 			const files = (run.inputs.__files as Record<string, string[]> | undefined) ?? {};
 			const { __files: _f, ...plain } = run.inputs;
-			const prepared = await this.actions.call(runnerId, "actions.prepare", { workspaceId: run.workspaceId, runId: run.id, slug: row.slug, commitSha: version.commitSha, inputs: plain, files, ...(run.fromRunId ? { fromRunId: run.fromRunId } : {}) }, 10 * 60_000);
+			// The repositories it reads, fetched now: every run uses their newest commit at the ref.
+			const wanted = await this.fetchRepos(run, manifest);
+			const prepared = await this.actions.call(runnerId, "actions.prepare", { workspaceId: run.workspaceId, runId: run.id, slug: row.slug, commitSha: version.commitSha, inputs: plain, files, ...(run.fromRunId ? { fromRunId: run.fromRunId } : {}), ...(wanted.length ? { repos: wanted.map(({ slug, ref }) => ({ slug, ref })) } : {}) }, 10 * 60_000);
 			const inputs = { ...plain, ...prepared.files };
-			const [prepped] = await db.update(actionRun).set({ stepIndex: 0, runnerId, inputs }).where(eq(actionRun.id, run.id)).returning();
+			const repos = wanted.map((w) => ({ ...w, sha: prepared.repos?.find((r) => r.slug === w.slug && r.ref === w.ref)?.sha ?? "" }));
+			const [prepped] = await db.update(actionRun).set({ stepIndex: 0, runnerId, inputs, repos }).where(eq(actionRun.id, run.id)).returning();
 			run = prepped!;
 		}
 		const ctx = await this.templateContext(run!, manifest);
@@ -308,6 +314,38 @@ export class ActionRuns {
 		await this.finish(run!.id, "succeeded", null);
 	}
 
+	/**
+	 * The repositories a run reads (`repos` and the steps' `repo`), each one of the workspace's, fetched on the runner
+	 * now so the run gets its newest commit. A fetch that fails (GitHub away) leaves the clone as it was: the run goes on
+	 * with that and says so. A repository the workspace does not have stops the run.
+	 */
+	private async fetchRepos(run: RunRow, manifest: ActionManifest): Promise<{ name: string; slug: string; ref: string; error: string | null }[]> {
+		const wanted = manifestRepos(manifest);
+		if (!wanted.length) return [];
+		const { db } = this.deps;
+		const [ws] = await db.select({ id: workspace.id, orgId: workspace.orgId, runnerId: workspace.runnerId }).from(workspace).where(eq(workspace.id, run.workspaceId));
+		const mounted = await db.select({ repo, link: workspaceRepo }).from(workspaceRepo).innerJoin(repo, eq(repo.id, workspaceRepo.repoId)).where(eq(workspaceRepo.workspaceId, run.workspaceId));
+		const out: { name: string; slug: string; ref: string; error: string | null }[] = [];
+		const fetched = new Set<string>();
+		for (const w of wanted) {
+			const m = mounted.find(({ repo: r }) => [r.slug, r.fullName, r.fullName.split("/").pop()].includes(w.repo));
+			if (!m) throw new RequestError(409, "repo_not_here", `This workspace has no repository ${w.repo}: add it under Repositories, or change the action's repos.`);
+			if (!fetched.has(m.repo.id) && ws) {
+				fetched.add(m.repo.id);
+				await this.deps.repos.sync(ws, m.repo, run.startedBy).catch(() => undefined);
+			}
+			const [link] = await db.select().from(workspaceRepo).where(and(eq(workspaceRepo.workspaceId, run.workspaceId), eq(workspaceRepo.repoId, m.repo.id)));
+			out.push({ name: w.repo, slug: m.repo.slug, ref: w.ref ?? m.link.branch ?? m.repo.defaultBranch, error: link?.status === "error" ? (link.error ?? "The last fetch failed.") : null });
+		}
+		return out;
+	}
+
+	/** The clone a step's `repo` names, among the run's repositories. */
+	private repoSlugOf(run: RunRow, stepRepo: string): string {
+		const { repo: name } = parseStepRepo(stepRepo);
+		return run.repos.find((r) => r.name === name || r.slug === name)?.slug ?? name;
+	}
+
 	private async templateContext(run: RunRow, manifest: ActionManifest): Promise<ActionTemplateContext> {
 		const rows = await this.deps.db.select().from(actionStepResult).where(eq(actionStepResult.runId, run.id));
 		const steps: NonNullable<ActionTemplateContext["steps"]> = {};
@@ -339,7 +377,7 @@ export class ActionRuns {
 				const result = await this.actions.call(
 					runnerId,
 					"actions.step",
-					{ workspaceId: run.workspaceId, runId: run.id, slug: row.slug, stepId: step.id, run: renderTemplate(step.run!, ctx), env: { ...env, ...inputEnv(ctx.inputs), YARD_RUN_NUMBER: String(run.number) }, ...(Object.keys(sealed).length ? { sealedEnv: sealed } : {}), secretNames, ...(step.wait ? { wait: step.wait } : {}), timeoutMs: step.timeoutMs },
+					{ workspaceId: run.workspaceId, runId: run.id, slug: row.slug, stepId: step.id, run: renderTemplate(step.run!, ctx), env: { ...env, ...inputEnv(ctx.inputs), YARD_RUN_NUMBER: String(run.number), ...(step.repo ? { YARD_STEP_REPO: this.repoSlugOf(run, step.repo) } : {}) }, ...(Object.keys(sealed).length ? { sealedEnv: sealed } : {}), secretNames, ...(step.wait ? { wait: step.wait } : {}), timeoutMs: step.timeoutMs },
 					step.timeoutMs + (step.wait?.timeoutMs ?? 0) + 120_000,
 				);
 				await this.actions.secrets.used(row, step);
@@ -453,7 +491,7 @@ export class ActionRuns {
 	 * "Describe an action": the description goes to the action's own chat, where the agent writes the scripts, tries
 	 * them on the attached files and proposes the first version on the draft branch. A person saves it.
 	 */
-	async buildFromDescription(row: ActionRow, userId: string, describe: string, agentId?: string): Promise<void> {
+	async buildFromDescription(row: ActionRow, userId: string, describe: string, agentId?: string, given: { context?: SendInput["context"]; contextPaths?: string[] } = {}): Promise<void> {
 		const chatRow = await this.actionChat(row, userId);
 		const [me] = await this.deps.db.select().from(user).where(eq(user.id, userId));
 		if (!chatRow || !me) return;
@@ -463,10 +501,11 @@ export class ActionRuns {
 			describe,
 			"",
 			`1. \`yard action edit ${row.slug} ~/work/${row.slug}\`, then write action.yaml (its form, steps, outputs) and the scripts there. Mark a step that needs an agent \`kind: agent\`; everything else runs as a script.`,
+			"   A repository the action works with (one given as context, or one the description names) goes in `repos:` (`- { repo: <name>, ref: <branch> }`): every run fetches it first and gets its newest commit at `$YARD_REPO_<NAME>`; a step can name one with `repo: <name>` to get it as `$YARD_REPO`. Never copy a repository's files into the action.",
 			`2. Propose it: \`yard action propose ${row.slug} ~/work/${row.slug} --summary "First version"\`, and try it on the files given above: \`yard action run ${row.slug} --version <acv_…> --param … --file …\`. Fix and propose again until it works.`,
 			"3. Say what it does and what the test run made, and ask whether it should run on its own (a schedule, files added to a folder, a tag) or only by hand. A person saves it on the action's page.",
 		].join("\n");
-		await this.deps.chats.send(chatRow, me, { text, ...(agentId ? { agentId } : {}) });
+		await this.deps.chats.send(chatRow, me, { text, ...(agentId ? { agentId } : {}), ...(given.context?.length ? { context: given.context } : {}), ...(given.contextPaths?.length ? { contextPaths: given.contextPaths } : {}) });
 	}
 
 	/** The run stops here until a person approves (or, for a wait without a script, says it is done). */
@@ -683,7 +722,7 @@ export class ActionRuns {
 			return toStepResult(r ?? null, s);
 		});
 		const { __files: _f, ...inputs } = run.inputs;
-		return { ...summary!, inputs, steps, diagnosis: run.diagnosis ?? null, runnerId: run.runnerId, canApprove: await this.canApprove(run, userId) };
+		return { ...summary!, inputs, steps, diagnosis: run.diagnosis ?? null, repos: run.repos.map(({ slug, ref, sha, error }) => ({ slug, ref, sha, error })), runnerId: run.runnerId, canApprove: await this.canApprove(run, userId) };
 	}
 
 	async log(run: RunRow, stepId: string): Promise<{ stepId: string; text: string; truncated: boolean }> {

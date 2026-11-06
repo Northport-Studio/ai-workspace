@@ -103,7 +103,7 @@ export function registerActionRoutes(v1: App, deps: AppDeps): void {
 		const body = c.req.valid("json");
 		const row = await actions().create({ id: scope.workspace.id, orgId: scope.org.id }, body, authorOf(scope));
 		// Described rather than written: the agent builds it in the action's chat.
-		if (body.describe?.trim() && !body.files.length) await actions().runs.buildFromDescription(row, scope.auth.user.id, body.describe, body.agentId).catch((err) => console.error(JSON.stringify({ tag: "action_describe_failed", actionId: row.id, error: String(err) })));
+		if (body.describe?.trim() && !body.files.length) await actions().runs.buildFromDescription(row, scope.auth.user.id, body.describe, body.agentId, { context: body.context, contextPaths: body.contextPaths }).catch((err) => console.error(JSON.stringify({ tag: "action_describe_failed", actionId: row.id, error: String(err) })));
 		return c.json(await actions().detail((await actions().byId(row.id)) ?? row, true), 200);
 	});
 

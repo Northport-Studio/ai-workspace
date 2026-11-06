@@ -72116,6 +72116,8 @@ export interface components {
             /** @default [] */
             triggers: components["schemas"]["ActionTrigger"][];
             tool?: components["schemas"]["ActionToolSettings"];
+            /** @default [] */
+            repos: components["schemas"]["ActionRepo"][];
         } | null;
         ActionStep: {
             id: components["schemas"]["ActionSlug"];
@@ -72160,6 +72162,10 @@ export interface components {
             name?: string;
             description?: string;
         };
+        ActionRepo: {
+            repo: string;
+            ref?: string;
+        };
         CreateActionBody: {
             title: string;
             slug?: components["schemas"]["ActionSlug"];
@@ -72171,6 +72177,8 @@ export interface components {
             /** @default [] */
             files: components["schemas"]["ActionFileWrite"][];
             describe?: string;
+            context?: components["schemas"]["ContextEntity"][];
+            contextPaths?: components["schemas"]["ContextPath"][];
             agentId?: string;
             runnerId?: string;
         };
@@ -72294,6 +72302,12 @@ export interface components {
             };
             steps: components["schemas"]["ActionStepResult"][];
             diagnosis: components["schemas"]["ActionDiagnosis"];
+            repos: {
+                slug: string;
+                ref: string;
+                sha: string;
+                error: string | null;
+            }[];
             runnerId: string | null;
             canApprove: boolean;
         };

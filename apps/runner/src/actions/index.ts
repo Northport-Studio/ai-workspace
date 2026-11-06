@@ -359,7 +359,28 @@ cd "$YH/$RUN/inputs/$IN" && find . -type f | sed 's#^\\./##' | sort`,
 			// Run again from a step: the earlier run's home, so the files of the steps before are there.
 			await this.sh(box, `[ -d "$YH/$FROM/home" ] && cp -a "$YH/$FROM/home/." "$YH/$RUN/home/" || true`, { FROM: `.yard/action-runs/${checkRef(p.fromRunId)}`, RUN: run });
 		}
-		return { dir: run, files };
+		// Repositories: the primary clone (just fetched by the API) at `ref`, copied into the run (a copy: what a step
+		// changes there is the run's own and never reaches the clone).
+		const repos: { slug: string; ref: string; sha: string }[] = [];
+		for (const r of p.repos ?? []) {
+			const slug = cleanRel(r.slug, "repository");
+			if (slug.includes("/")) throw new RpcError("invalid_params", `not a repository: ${r.slug}`);
+			const out = await this.sh(
+				box,
+				`cd "$YH/repos/$SLUG" 2>/dev/null || exit 6
+sha=$(git rev-parse -q --verify "refs/remotes/origin/$REF^{commit}" || git rev-parse -q --verify "refs/tags/$REF^{commit}" || git rev-parse -q --verify "$REF^{commit}") || exit 7
+mkdir -p "$YH/$RUN/repos/$SLUG"
+git archive "$sha" | tar -x -C "$YH/$RUN/repos/$SLUG"
+echo "$sha"`,
+				{ RUN: run, SLUG: slug, REF: checkRef(r.ref) },
+				10 * 60_000,
+			);
+			if (out.code === 6) throw new RpcError("not_found", `The repository ${slug} is not cloned in this workspace.`);
+			if (out.code === 7) throw new RpcError("not_found", `${slug} has no branch, tag or commit ${r.ref}.`);
+			if (out.code !== 0) throw new RpcError("action_run", `Could not copy ${slug}: ${out.stderr.trim().slice(-400)}`);
+			repos.push({ slug, ref: r.ref, sha: out.stdout.trim() });
+		}
+		return { dir: run, files, repos };
 	}
 
 	/**
@@ -395,6 +416,13 @@ cd "$YH/$RUN/inputs/$IN" && find . -type f | sed 's#^\\./##' | sort`,
 STATE="$YH/.yard/action-state/$SLUG/$STEP"
 R="$YH/$RUN"
 mkdir -p "$R/home" "$TOOLBOX/bin"
+# The run's repositories: $YARD_REPO_<NAME> each, and $YARD_REPO for the one the step names.
+for d in "$R"/repos/*/; do
+  [ -d "$d" ] || continue
+  n=$(basename "$d" | tr 'a-z' 'A-Z' | sed 's/[^A-Z0-9]/_/g')
+  export "YARD_REPO_$n=\${d%/}"
+done
+[ -n "\${YARD_STEP_REPO:-}" ] && export YARD_REPO="$R/repos/$YARD_STEP_REPO"
 if [ -n "$KEEP" ]; then while IFS= read -r k; do
   [ -n "$k" ] || continue
   if [ -e "$STATE/$k" ]; then mkdir -p "$(dirname "$R/home/$k")"; rm -rf "$R/home/$k"; mv "$STATE/$k" "$R/home/$k"; fi

@@ -14,6 +14,8 @@ let alex: Person;
 let sam: Person;
 let orgId: string;
 let wsId: string;
+/** The workspace home on the runner (the process driver: a folder of this machine). */
+let homeOf: () => string;
 
 type Schema = typeof import("../../api/src/db/schema/index.ts");
 let schema: Schema;
@@ -26,6 +28,7 @@ beforeAll(async () => {
 	orgId = (await alex.json<{ id: string }>("/v1/orgs", { json: { name: "Northport" } })).id;
 	const runner = await stack.startRunner(alex, orgId);
 	wsId = (await alex.json<{ id: string }>(`/v1/orgs/${orgId}/workspaces`, { json: { name: "Studio", runnerId: runner.runnerId } })).id;
+	homeOf = () => runner.test.runner.account(wsId).home;
 	await until(async () => (await alex.json<{ status: string }>(`/v1/workspaces/${wsId}`)).status === "ready", 15_000, "workspace");
 });
 afterAll(async () => {
@@ -337,6 +340,43 @@ steps:
 		expect((await alex.request(`/v1/actions/${action.id}`, { method: "DELETE" })).status).toBe(200);
 		expect((await alex.request(`/v1/actions/${action.id}`)).status).toBe(404);
 		expect((await alex.request(`/v1/actions/${action.id}/file?path=action.yaml&ref=main`)).status).toBe(404);
+	});
+
+	test("an action that names a repository gets its newest commit on every run", async () => {
+		// The workspace's clone of the repository (no remote here: the fetch before each run fails, and the run says so).
+		const clone = `${homeOf()}/repos/level-data`;
+		const git = (...args: string[]) => Bun.spawnSync(["git", "-c", "user.name=T", "-c", "user.email=t@t", "-C", clone, ...args], { env: { PATH: process.env.PATH ?? "" } });
+		Bun.spawnSync(["mkdir", "-p", clone]);
+		git("init", "-q", "-b", "main");
+		await Bun.write(`${clone}/version.txt`, "1\n");
+		git("add", "-A");
+		git("commit", "-q", "-m", "one");
+		const [rp] = await stack.api.deps.db.insert(schema.repo).values({ orgId, slug: "level-data", fullName: "northport/level-data", cloneUrl: "https://github.invalid/northport/level-data.git" }).returning();
+		await stack.api.deps.db.insert(schema.workspaceRepo).values({ workspaceId: wsId, repoId: rp!.id, status: "ready" });
+		const yaml = `kind: action
+title: Read levels
+repos: [{ repo: level-data }]
+steps:
+  - { id: all, name: All, kind: script, run: "cat \\"$YARD_REPO_LEVEL_DATA/version.txt\\"" }
+  - { id: own, name: Own, kind: script, repo: level-data, run: "cat \\"$YARD_REPO/version.txt\\"" }
+`;
+		const { action, proposal } = await create("Read levels", [{ path: "action.yaml", content: yaml }]);
+		await alex.json(`/v1/action-versions/${proposal.id}/apply`, { method: "POST" });
+		const first = await alex.json<Run>(`/v1/actions/${action.id}/runs`, { method: "POST", json: { inputs: {} } });
+		await settled(first.id, (r) => r.status === "succeeded" || r.status === "failed", "the first run");
+		expect((await alex.json<{ text: string }>(`/v1/action-runs/${first.id}/log?step=all`)).text).toBe("1\n");
+		expect((await alex.json<{ text: string }>(`/v1/action-runs/${first.id}/log?step=own`)).text).toBe("1\n");
+		// A new commit lands in the clone; the next run uses it without anyone changing the action.
+		await Bun.write(`${clone}/version.txt`, "2\n");
+		git("commit", "-q", "-am", "two");
+		const head = new TextDecoder().decode(git("rev-parse", "HEAD").stdout).trim();
+		const second = await alex.json<Run>(`/v1/actions/${action.id}/runs`, { method: "POST", json: { inputs: {} } });
+		const done = await settled(second.id, (r) => r.status === "succeeded" || r.status === "failed", "the second run");
+		expect(done.status).toBe("succeeded");
+		expect((await alex.json<{ text: string }>(`/v1/action-runs/${second.id}/log?step=all`)).text).toBe("2\n");
+		expect((done as unknown as { repos: { slug: string; ref: string; sha: string }[] }).repos).toMatchObject([{ slug: "level-data", ref: "main", sha: head }]);
+		// The run read a copy: the clone itself is as it was.
+		expect(await Bun.file(`${clone}/version.txt`).text()).toBe("2\n");
 	});
 
 	test("a run keeps the version it started on when a newer one is applied", async () => {

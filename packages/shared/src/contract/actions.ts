@@ -6,6 +6,7 @@
  */
 import { z } from "zod";
 import { SealedSecret } from "./vault.ts";
+import { CONTEXT_LIMIT, ContextEntity, ContextPath } from "./context.ts";
 
 // ---------------------------------------------------------------------------
 // The manifest (action.yaml)
@@ -124,6 +125,37 @@ export const ActionToolSettings = z
 	})
 	.meta({ id: "ActionToolSettings" });
 
+/** A repository an action reads: its name in the workspace (`godot-game` or `northport/godot-game`) and what of it. */
+export const ActionRepo = z
+	.object({
+		repo: z.string().min(1).max(200),
+		/** A branch (its newest commit, fetched before each run), a tag or a commit. Default: the branch the workspace reads. */
+		ref: z.string().max(200).optional(),
+	})
+	.meta({ id: "ActionRepo" });
+export type ActionRepo = z.infer<typeof ActionRepo>;
+
+/** `$YARD_REPO_<NAME>` for a repository: its name upper-cased, every other character an underscore. */
+export const repoEnvName = (slug: string) => `YARD_REPO_${slug.replace(/^.*\//, "").toUpperCase().replace(/[^A-Z0-9]/g, "_")}`;
+
+/** A step's `repo` (`godot-game@v0.9.3`) as a repository and ref. */
+export function parseStepRepo(text: string): ActionRepo {
+	const at = text.lastIndexOf("@");
+	return at > 0 ? { repo: text.slice(0, at), ref: text.slice(at + 1) || undefined } : { repo: text };
+}
+
+/** Every repository a manifest reads: its `repos` and its steps' `repo`, each repository and ref once. */
+export function manifestRepos(m: Pick<ActionManifest, "repos" | "steps">): ActionRepo[] {
+	const all = [...(m.repos ?? []), ...m.steps.flatMap((s) => (s.repo ? [parseStepRepo(s.repo)] : []))];
+	const seen = new Set<string>();
+	return all.filter((r) => {
+		const key = `${r.repo}@${r.ref ?? ""}`;
+		if (seen.has(key)) return false;
+		seen.add(key);
+		return true;
+	});
+}
+
 export const ActionManifest = z
 	.object({
 		kind: z.enum(["action", "workflow"]).default("action"),
@@ -135,6 +167,11 @@ export const ActionManifest = z
 		outputs: z.array(z.string().max(500)).max(20).default([]),
 		triggers: z.array(ActionTrigger).max(10).default([]),
 		tool: ActionToolSettings.optional(),
+		/**
+		 * Repositories of the workspace every run gets, fetched first so a run always uses their newest commit at `ref`
+		 * (the branch the workspace reads by default; a tag or commit pins it). Each is at `$YARD_REPO_<NAME>` (read-only copy).
+		 */
+		repos: z.array(ActionRepo).max(10).default([]),
 	})
 	.superRefine((m, ctx) => {
 		const ids = new Set<string>();
@@ -248,6 +285,9 @@ export const CreateActionBody = z
 		files: z.array(ActionFileWrite).max(50).default([]),
 		/** What a person described: kept as the draft's description for the agent to work from. */
 		describe: z.string().max(20_000).optional(),
+		/** What was attached to the description, given to the agent that builds it as a chat message's context is. */
+		context: z.array(ContextEntity).max(CONTEXT_LIMIT).optional(),
+		contextPaths: z.array(ContextPath).max(CONTEXT_LIMIT).optional(),
 		/** The workspace's agent that builds it from `describe` (`/v1/workspaces/{ws}/agents`); the workspace's rules otherwise. */
 		agentId: z.string().max(64).optional(),
 		/** The runner its runs start on while it is online; the workspace's (or Settings › Actions') otherwise. */
@@ -395,6 +435,8 @@ export const ActionRunDetail = ActionRunSummary.extend({
 	inputs: z.record(z.string(), z.unknown()),
 	steps: z.array(ActionStepResult),
 	diagnosis: ActionDiagnosis.nullable(),
+	/** The repositories the run read, at the commit it used. */
+	repos: z.array(z.object({ slug: z.string(), ref: z.string(), sha: z.string(), error: z.string().nullable() })),
 	runnerId: z.string().nullable(),
 	canApprove: z.boolean(),
 }).meta({ id: "ActionRunDetail" });

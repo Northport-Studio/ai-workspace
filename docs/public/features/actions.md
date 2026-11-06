@@ -53,6 +53,20 @@ steps:
 outputs: ["files/menus/out/{{inputs.name}}/*.pdf"]
 ```
 
+An action that works with a repository of the workspace names it, and every run fetches it first, so it always uses
+the newest commit:
+
+```yaml
+repos:
+  - { repo: godot-game, ref: main }   # ref: a branch (newest commit each run), a tag or a commit; default the branch the workspace reads
+steps:
+  - { id: export, name: Export Godot build, kind: script, run: export.sh, repo: godot-game }
+```
+
+Each repository is a copy at `$YARD_REPO_<NAME>` (`$YARD_REPO_GODOT_GAME`); a step with `repo:` also gets it as
+`$YARD_REPO`. The run page says which commit a run used. When the agent builds an action from a description, a
+repository you attach as context becomes one of its `repos`.
+
 A script gets the form's values as `INPUT_<NAME>` variables and as a JSON file at `$YARD_INPUTS`; file inputs are copied
 into the run first. It works from the workspace's folder, so it reads and writes shared files under `files/`. A line
 `::yard-summary <text>` sets what the step's card says.

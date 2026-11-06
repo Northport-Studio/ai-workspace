@@ -939,7 +939,7 @@ beforeAll(async () => {
 	const [idrf] = await db.insert(incidentDraft).values({ incidentId: inc.id, evidenceId: iev!.id, kind: "postmortem", status: "ready", draft: { observations: [], hypotheses: [], summary: "API errors for ten minutes." } }).returning();
 
 	const [act] = await db.insert(action).values({ orgId: org.id, workspaceId: ws!.id, slug: "vectorize-menu", kind: "action", title: "Vectorize menu", toolName: "vectorize_menu", liveAt: new Date() }).returning();
-	const manifest = { kind: "action" as const, title: "Vectorize menu", description: "", inputs: [], steps: [{ id: "run", name: "Run", kind: "script" as const, run: "run.sh", tools: [], reads: [], writes: [], secrets: [], optional: false, approvers: [], timeoutMs: 60_000 }], outputs: [], triggers: [] };
+	const manifest = { kind: "action" as const, title: "Vectorize menu", description: "", inputs: [], steps: [{ id: "run", name: "Run", kind: "script" as const, run: "run.sh", tools: [], reads: [], writes: [], secrets: [], optional: false, approvers: [], timeoutMs: 60_000 }], outputs: [], triggers: [], repos: [] };
 	const [acv] = await db.insert(actionVersion).values({ workspaceId: ws!.id, actionId: act!.id, number: 1, status: "applied", branch: "main", commitSha: "abc1234", manifest }).returning();
 	const [prop] = await db.insert(actionVersion).values({ workspaceId: ws!.id, actionId: act!.id, status: "proposed", branch: "edit/x", commitSha: "def5678", manifest }).returning();
 	await db.update(action).set({ currentVersionId: acv!.id });

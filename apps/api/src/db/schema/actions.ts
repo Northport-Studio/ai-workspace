@@ -139,6 +139,8 @@ export const actionRun = pgTable(
 		label: text("label"),
 		inputs: jsonb("inputs").$type<Record<string, unknown>>().notNull(),
 		outputs: jsonb("outputs").$type<ActionOutputFile[]>().notNull().default([]),
+		/** The repositories the run read: as the manifest names it, its clone, the ref and the commit it used. */
+		repos: jsonb("repos").$type<{ name: string; slug: string; ref: string; sha: string; error: string | null }[]>().notNull().default([]),
 		error: text("error"),
 		diagnosis: jsonb("diagnosis").$type<ActionDiagnosis | null>(),
 		runnerId: text("runner_id").references(() => runner.id, { onDelete: "set null" }),

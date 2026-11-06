@@ -7,6 +7,7 @@ import type { ActionRunSummary, ActionSummary } from "@yard/shared/contract";
 import type { ComposerAttachment, ComposerChip, WorkRef } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
 import { errorText } from "#lib/format/nav.ts";
+import { contextFields, sendContext } from "#lib/chat/send-context.ts";
 import { uploadFile } from "#lib/uploads.ts";
 import { titleOf } from "./format.ts";
 import { actionHref } from "./rows.ts";
@@ -215,7 +216,7 @@ export class ActionsPageState {
 		if (this.uploading) return this.options.toast("Wait until the files are uploaded.");
 		this.sending = true;
 		try {
-			const made = await unwrap(api.POST("/v1/workspaces/{ws}/actions", { params: { path: { ws: this.options.workspaceId } }, body: { title: titleOf(text), kind: "action", files: [], describe: this.describeText(), ...(this.agentId ? { agentId: this.agentId } : {}), ...(this.runnerId ? { runnerId: this.runnerId } : {}) } }));
+			const made = await unwrap(api.POST("/v1/workspaces/{ws}/actions", { params: { path: { ws: this.options.workspaceId } }, body: { title: titleOf(text), kind: "action", files: [], describe: this.describeText(), ...contextFields(sendContext(this.refs, this.attached.flatMap((a) => (a.path ? [a.path] : [])))), ...(this.agentId ? { agentId: this.agentId } : {}), ...(this.runnerId ? { runnerId: this.runnerId } : {}) } }));
 			this.draft = "";
 			this.refs = [];
 			this.attached = [];

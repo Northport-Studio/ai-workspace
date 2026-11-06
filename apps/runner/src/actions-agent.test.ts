@@ -77,6 +77,18 @@ describe("actions and agents", () => {
 		await until(async () => (await runOf(run.id)).status === "succeeded", 30_000, "the described action to run");
 	}, 120_000);
 
+	test("files attached to a description reach the agent as context, like any message's", async () => {
+		expect((await alex.request(`/v1/workspaces/${wsId}/fs/file?scope=workspace&path=uploads/menu-brunch.txt`, { method: "PUT", json: { content: "Brunch menu\n" } })).status).toBe(200);
+		const made = await alex.json<{ id: string; chatId: string }>(`/v1/workspaces/${wsId}/actions`, { json: { title: "Menus", describe: "Turn menu pictures into PDFs.\n@@context", contextPaths: ["uploads/menu-brunch.txt"] } });
+		let reply = "";
+		await until(async () => {
+			const chat = await alex.json<{ messages: Message[] }>(`/v1/chats/${made.chatId}`);
+			reply = chat.messages.filter((m) => m.role === "agent").at(-1)?.text ?? "";
+			return !!reply;
+		}, 60_000, "the agent's reply");
+		expect(reply).toContain("menu-brunch.txt");
+	}, 120_000);
+
 	test("an agent step is a turn in the action's chat; the step passes with what the agent said", async () => {
 		const id = await applied(
 			"Check menu",

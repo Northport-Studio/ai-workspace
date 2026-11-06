@@ -26055,6 +26055,14 @@
 					},
 					"tool": {
 						"$ref": "#/components/schemas/ActionToolSettings"
+					},
+					"repos": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ActionRepo"
+						},
+						"maxItems": 10,
+						"default": []
 					}
 				},
 				"required": [
@@ -26236,6 +26244,23 @@
 					}
 				}
 			},
+			"ActionRepo": {
+				"type": "object",
+				"properties": {
+					"repo": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 200
+					},
+					"ref": {
+						"type": "string",
+						"maxLength": 200
+					}
+				},
+				"required": [
+					"repo"
+				]
+			},
 			"CreateActionBody": {
 				"type": "object",
 				"properties": {
@@ -26266,6 +26291,20 @@
 					"describe": {
 						"type": "string",
 						"maxLength": 20000
+					},
+					"context": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ContextEntity"
+						},
+						"maxItems": 100
+					},
+					"contextPaths": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ContextPath"
+						},
+						"maxItems": 100
 					},
 					"agentId": {
 						"type": "string",
@@ -26837,6 +26876,35 @@
 					"diagnosis": {
 						"$ref": "#/components/schemas/ActionDiagnosis"
 					},
+					"repos": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"slug": {
+									"type": "string"
+								},
+								"ref": {
+									"type": "string"
+								},
+								"sha": {
+									"type": "string"
+								},
+								"error": {
+									"type": [
+										"string",
+										"null"
+									]
+								}
+							},
+							"required": [
+								"slug",
+								"ref",
+								"sha",
+								"error"
+							]
+						}
+					},
 					"runnerId": {
 						"type": [
 							"string",
@@ -26874,6 +26942,7 @@
 					"inputs",
 					"steps",
 					"diagnosis",
+					"repos",
 					"runnerId",
 					"canApprove"
 				]

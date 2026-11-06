@@ -64,8 +64,10 @@ export const actionMethods = {
 			/** Input name → paths relative to the workspace home (or absolute in the box). */
 			files: z.record(z.string(), z.array(z.string().max(1000)).max(200)),
 			fromRunId: z.string().optional(),
+			/** Primary clones (`repos/<slug>`, fetched by the API just before) copied into the run at `ref`. */
+			repos: z.array(z.object({ slug: z.string().max(100), ref: z.string().max(200) })).max(10).optional(),
 		}),
-		z.object({ dir: z.string(), files: z.record(z.string(), z.array(z.string())) }),
+		z.object({ dir: z.string(), files: z.record(z.string(), z.array(z.string())), repos: z.array(z.object({ slug: z.string(), ref: z.string(), sha: z.string() })).optional() }),
 	),
 	/** Runs one script step; resolves when it ends. Emits `action.output` for waits and events. */
 	"actions.step": defineMethod(

@@ -1,0 +1,1 @@
+ALTER TABLE "action_run" ADD COLUMN "repos" jsonb DEFAULT '[]'::jsonb NOT NULL;
