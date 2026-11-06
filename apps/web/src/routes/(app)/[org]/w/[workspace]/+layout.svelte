@@ -403,6 +403,10 @@
 	$effect(() => {
 		if (session) session.openTabs = tabs;
 	});
+	$effect(() => {
+		const side = sidebar;
+		if (session) session.resources = side ? () => ({ kinds: side.kinds, folders: side.folders, recent: side.recent }) : null;
+	});
 	function go(href: string) {
 		if (layout) layout.drawer = false;
 		return goto(href).catch(() => {});

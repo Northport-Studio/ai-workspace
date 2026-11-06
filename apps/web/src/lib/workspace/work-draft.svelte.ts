@@ -33,6 +33,7 @@ import { contextFields, sendContext, type SendContext } from "#lib/chat/send-con
 import { appendDictated, Dictation } from "#lib/chat/dictation.svelte.ts";
 import { ComposerAttachments, type ComposerFile } from "#lib/chat/composer-attachments.svelte.ts";
 import { sourcesOf } from "#lib/code/sources.svelte.ts";
+import { resourceMentions, type ResourceMention } from "#lib/chat/mentionables.ts";
 import { ALL_BRANCH_KINDS, BranchChoices } from "#lib/container/branch-choice.svelte.ts";
 import type { ContainerDto, CreateContainerInput } from "#lib/state/containers.svelte.ts";
 import type { CreateGoalBody } from "#lib/state/goals.svelte.ts";
@@ -588,10 +589,12 @@ export class WorkDraft {
 
 	// ── @ and Attach ─────────────────────────────────────────────────────
 
-	/** `@` offers the page's docs and blocks, then the repositories, then the files. */
-	get mentions(): (ComposerRef & { ref: WorkRef })[] {
-		const repos = sourcesOf(this.session.workspace!.id).repos.map((mounted) => ({ id: `repo:${mounted.repo.id}`, label: mounted.repo.fullName, group: "Repository", ref: { kind: "repo" as const, id: mounted.repo.id, repoId: mounted.repo.id, label: mounted.repo.fullName.split("/").pop() ?? mounted.repo.fullName } }));
-		return [...(this.place?.mentions?.() ?? []), ...repos];
+	/** `@` offers the page's docs and blocks, then everything under Resources (Recent first), then the files. */
+	get mentions(): ResourceMention[] {
+		const resources = this.session.resources?.();
+		// Without a sidebar (a page in a pane), the repositories at least.
+		const repos = resources ? [] : sourcesOf(this.session.workspace!.id).repos.map((mounted): ResourceMention => ({ id: `repo:${mounted.repo.id}`, label: mounted.repo.fullName, group: "Repos", icon: "repo", ref: { kind: "repo", id: mounted.repo.id, repoId: mounted.repo.id, label: mounted.repo.fullName.split("/").pop() ?? mounted.repo.fullName } }));
+		return resourceMentions(resources, { first: [...(this.place?.mentions?.() ?? []), ...repos] });
 	}
 
 	mention(id: string): void {

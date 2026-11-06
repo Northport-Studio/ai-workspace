@@ -240,6 +240,8 @@ export class WorkspaceSession {
 	quickStart = $state.raw<{ done: number; total: number } | null>(null);
 	/** The open tabs of this person here; Home lists them. Set by the workspace's frame. */
 	openTabs = $state.raw<import("#lib/workspace/tabs.svelte.ts").OpenTabs | null>(null);
+	/** What the sidebar lists under Resources, for `@` in the start box (set by the workspace layout); null without a sidebar. */
+	resources = $state.raw<(() => import("#lib/chat/mentionables.ts").ResourceSource) | null>(null);
 	/**
 	 * "Open its log" was pressed on a block an agent works on (a stat, a prototype): the chat panel shows that block's
 	 * own chat, titled with the block's name, until it is closed there. `chatId` is null while the chat is fetched.
