@@ -536,7 +536,7 @@ describe("workspace settings", () => {
 			const confirm = alex.locator("[data-dialog='purge-closed']");
 			await confirm.waitFor(T);
 			expect(await confirm.innerText()).toContain("Delete all 2 closed projects?");
-			const go = alex.getByRole("dialog", { name: "Delete all closed projects?" }).getByRole("button", { name: "Delete forever" });
+			const go = alex.getByRole("dialog", { name: "Delete all 2 closed projects?" }).getByRole("button", { name: "Delete forever" });
 			expect(await go.isDisabled()).toBe(true);
 			await confirm.locator("input[name='confirm-purge']").fill("delete");
 			expect(await go.isDisabled()).toBe(true);
@@ -547,11 +547,12 @@ describe("workspace settings", () => {
 			await until("no closed projects on the tab", () => projects.locator("[data-closed-project]").count(), (n) => n === 0);
 			expect(await projects.locator("[data-purge]").count()).toBe(0);
 			expect(await closedList()).toEqual([]);
-			// The open project was not touched, and the Projects page has no Done section any more.
+			// The open project was not touched, and the Projects page has no closed project any more.
 			expect(await projects.locator("[data-open-project]").evaluateAll((els) => els.map((el) => el.getAttribute("data-open-project")))).toEqual([project.slug]);
 			await closeDialog(alex);
 			await showProjects(alex);
-			await until("the Done section is gone", () => alex.locator("[data-closed-section]").count(), (n) => n === 0);
+			// Its Closed filter counts none.
+			await until("no closed project on the Projects page", () => alex.locator("[data-closed-section]").getAttribute("data-closed-count"), (n) => n === "0");
 		}),
 		120_000,
 	);

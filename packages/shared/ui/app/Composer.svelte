@@ -124,6 +124,8 @@
 		people?: CommentProps["mentions"];
 		/** The room a chat writes to: its chip, its words, what dropping does (`chat`). */
 		room?: PlaceRoom;
+		/** The page shows the room's context itself (a project's context row over its chat): no room chip, no "Reads" line. */
+		roomShown?: boolean;
 		/** The attach menu's search: the workspace's things, the place's first. */
 		attach?: PlaceAttachables | null;
 		/** "A screenshot": left out where the screen cannot be captured. */
@@ -354,6 +356,7 @@
 		banner,
 		people,
 		room,
+		roomShown = false,
 		attach = null,
 		onscreenshot,
 		onrepository,
@@ -380,7 +383,7 @@
 	const small = $derived(variant === "comment" || variant === "question");
 
 	// ── A chat's room ──
-	const roomChip = $derived<ComposerChip | null>(room ? { id: `room:${room.kind}:${room.id ?? ""}`, label: room.name, icon: CHAT_SCOPE_ICONS[room.kind], accent: true, fixed: true } : null);
+	const roomChip = $derived<ComposerChip | null>(room && !roomShown ? { id: `room:${room.kind}:${room.id ?? ""}`, label: room.name, icon: CHAT_SCOPE_ICONS[room.kind], accent: true, fixed: true } : null);
 	const chips = $derived(roomChip ? [roomChip, ...chipsProp] : chipsProp);
 	const attachFrom = $derived<ComposerAttachSource[]>(
 		room
@@ -958,9 +961,11 @@
 {:else if room}
 	<div class="flex min-w-0 flex-col gap-1.5" data-chat-drop data-place-composer={room.kind} use:canvasDrop={{ onover: (on) => (blocksOver = on), ondrop: (refs) => droppable && onrefs?.(refs) }}>
 		{@render box()}
-		<p class="m-0 px-0.5 text-small leading-5 text-fg-muted" data-chat-reads>
-			<Icon name={CHAT_SCOPE_ICONS[room.kind]} size={13} class="mr-1 inline-block align-[-2px]" />Reads <b class="font-medium text-fg">{room.reads.what}</b>{room.reads.after}{droppable ? " Drop anything here to attach it." : ""}
-		</p>
+		{#if !roomShown}
+			<p class="m-0 px-0.5 text-small leading-5 text-fg-muted" data-chat-reads>
+				<Icon name={CHAT_SCOPE_ICONS[room.kind]} size={13} class="mr-1 inline-block align-[-2px]" />Reads <b class="font-medium text-fg">{room.reads.what}</b>{room.reads.after}{droppable ? " Drop anything here to attach it." : ""}
+			</p>
+		{/if}
 	</div>
 {:else if ondropblocks}
 	<div class="contents" data-work-drop use:canvasDrop={{ onover: (on) => (blocksOver = on), ondrop: (refs) => ondropblocks(refs) }}>{@render box()}</div>

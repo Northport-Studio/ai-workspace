@@ -934,9 +934,12 @@ describe("the workspace canvas, shared by two people", () => {
 				})?.getAttribute("data-bid");
 			});
 			if (!inView) throw new Error("no block in full view");
-			const from = await grip(byId(alex, inView));
+			// From the block's middle: its top edge can sit under an edge's "N more" button.
+			const box = (await byId(alex, inView).boundingBox())!;
+			const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 			await drag(alex, from, { x: from.x + 120, y: from.y + 80 });
-			await until("panned by the drag", () => viewOf(alex), (v) => v.x === start.x + 120 && v.y === start.y + 80 && v.zoom === 1);
+			// (To a hundredth: the transform is written to three decimals, and 100% can leave the view at a fraction.)
+			await until("panned by the drag", () => viewOf(alex), (v) => Math.abs(v.x - (start.x + 120)) < 0.01 && Math.abs(v.y - (start.y + 80)) < 0.01 && v.zoom === 1);
 			// Blocks far off screen are not mounted, and the pan moved what is in view: compare each block both
 			// layouts have. The block the drag started on is in all of them.
 			const brief = placed.find((entry) => entry.startsWith(`${inView}@`))!;

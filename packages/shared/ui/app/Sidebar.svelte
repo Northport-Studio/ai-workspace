@@ -40,6 +40,8 @@
 		untitled?: boolean;
 		/** A second line under the title. */
 		detail?: string;
+		/** The title's tooltip when the title alone does not say which it is (two projects of one name): "Foundation, atlas, started 2h ago". */
+		tip?: string;
 		/** A small status dot at the right: waiting for an answer (warn), a healthy monitor (ok). */
 		dot?: StatusTone;
 		/** How many chats it has, at the right. */
@@ -659,11 +661,11 @@
 				{/if}
 				{#if doc.detail}
 					<span class="flex min-w-0 flex-1 flex-col py-1.5">
-						<span class={["truncate font-medium", doc.untitled && "italic"]} title={doc.title}>{doc.title}</span>
+						<span class={["truncate font-medium", doc.untitled && "italic"]} title={doc.tip ?? doc.title}>{doc.title}</span>
 						<span class={["truncate font-normal", aside(doc.current)]} data-nav-detail>{doc.detail}</span>
 					</span>
 				{:else}
-					<span class={["min-w-0 flex-1 truncate", doc.mono && "font-mono", (doc.untitled || doc.running) && "italic", doc.running && (doc.current ? "opacity-70" : "text-fg-muted")]} title={doc.title}>{doc.title}</span>
+					<span class={["min-w-0 flex-1 truncate", doc.mono && "font-mono", (doc.untitled || doc.running) && "italic", doc.running && (doc.current ? "opacity-70" : "text-fg-muted")]} title={doc.tip ?? doc.title}>{doc.title}</span>
 				{/if}
 				{#if over}
 					<span class="flex flex-none items-center gap-1 text-small font-medium text-fg" data-nav-drop-hint><Icon name="plus" size={14} />Add</span>

@@ -207,7 +207,25 @@
 			<HomeList rows={needsYou} label="Needs you" loading={loading ? 3 : 0} empty="Nothing needs you. Questions and reviews from agents show here." onopen={(row) => row.href && open(row.href)} />
 		</section>
 
-		<section class="flex flex-col gap-3" aria-labelledby="home-recent" data-home-section="recent">
+		<!-- Files from the computer dropped on Recent files (or on its empty box) go into uploads/, as Upload does. -->
+		<section
+			class={["flex flex-col gap-3 rounded-panel", filesOver && recent.length && "outline-2 outline-offset-4 outline-dashed outline-focus"]}
+			aria-labelledby="home-recent"
+			data-home-section="recent"
+			ondragover={(event) => {
+				if (!session.canEdit || !event.dataTransfer?.types.includes("Files")) return;
+				event.preventDefault();
+				filesOver = true;
+			}}
+			ondragleave={(event) => !event.currentTarget.contains(event.relatedTarget as Node | null) && (filesOver = false)}
+			ondrop={(event) => {
+				filesOver = false;
+				const files = [...(event.dataTransfer?.files ?? [])];
+				if (!files.length || !session.canEdit) return;
+				event.preventDefault();
+				void overview.upload(files);
+			}}
+		>
 			<div class="flex items-baseline gap-3">
 				<h2 id="home-recent" class="m-0 flex-1 text-h3 font-bold">{empty ? "Files" : "Recent files"}</h2>
 				{#if !empty}<a class="text-body font-medium text-accent-text no-underline hover:underline" href="{base}/files">All files</a>{/if}
@@ -221,19 +239,6 @@
 					role="region"
 					aria-label="Files"
 					data-home-files-empty
-					ondragover={(event) => {
-						if (!session.canEdit || !event.dataTransfer?.types.includes("Files")) return;
-						event.preventDefault();
-						filesOver = true;
-					}}
-					ondragleave={() => (filesOver = false)}
-					ondrop={(event) => {
-						filesOver = false;
-						const files = [...(event.dataTransfer?.files ?? [])];
-						if (!files.length) return;
-						event.preventDefault();
-						void overview.upload(files);
-					}}
 				>
 					<p class="m-0 min-w-[min(100%,240px)] flex-1 text-body"><b class="font-bold">No files yet.</b> <span class="text-fg-muted">Drop docs, images or PDFs here, or connect a repository.</span></p>
 					{#if session.canEdit}

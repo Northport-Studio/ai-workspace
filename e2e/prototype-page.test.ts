@@ -19,6 +19,11 @@ let protoUrl = "";
 const T = { timeout: 20_000 };
 const DOC_READY = "[data-doc-page] [data-doc-body] .paper-doc";
 const PAGE = "[data-prototype-page]";
+/** A command of the head's "More prototype actions" menu (Insert into a doc, Write spec, …). */
+async function moreCommand(command: "insert" | "spec") {
+	await alex.locator(`${PAGE} [aria-label='More prototype actions']`).click();
+	return alex.locator(`[role='menuitem']:has([data-prototype-command='${command}'])`);
+}
 
 beforeAll(async () => {
 	e2e = await startE2E();
@@ -57,7 +62,11 @@ describe("prototype page", () => {
 			expect(await alex.locator("[data-round-switcher]").innerText()).toMatch(/Round \d+\s+of \d+/);
 			// Where it stands, beside its name: nothing made from it yet (while the agent's turn ends, the round after is in the making).
 			expect(await alex.locator(`${PAGE} [data-prototype-stage]`).first().getAttribute("data-prototype-stage")).toMatch(/^(In review|Making round \d+)$/);
-			for (const name of ["Insert into", "Implement", "Write spec"]) expect(await alex.locator(`${PAGE} button:has-text('${name}')`).count()).toBeGreaterThan(0);
+			expect(await alex.locator(`${PAGE} button:has-text('Implement')`).count()).toBeGreaterThan(0);
+			// Insert into a doc and Write spec are under More.
+			expect(await (await moreCommand("insert")).innerText()).toContain("Insert into");
+			expect(await alex.locator("[role='menuitem']:has([data-prototype-command='spec'])").innerText()).toContain("Write spec");
+			await alex.keyboard.press("Escape");
 			expect(await alex.locator("[data-used-in]").count()).toBe(1);
 			const cards = alex.locator(`${PAGE} [data-screen-card]`);
 			expect(await cards.count()).toBeGreaterThanOrEqual(2);
@@ -203,7 +212,7 @@ describe("prototype page", () => {
 	test(
 		"placed in a doc it follows the latest round and shows only the kept screens",
 		journey("prototype-page-in-doc", () => [alex], async () => {
-			await alex.locator(`${PAGE} button:has-text('Insert into')`).click();
+			await (await moreCommand("insert")).click();
 			await openDoc(alex, "Main");
 			const embed = alex.locator(`${DOC_READY} [data-doc-embed='prototype']`);
 			await embed.waitFor(T);
@@ -217,7 +226,7 @@ describe("prototype page", () => {
 			await alex.goto(protoUrl.split("?")[0]!);
 			await alex.locator(`${PAGE} [data-screen-card]`).first().waitFor(T);
 			const id = (await alex.locator(PAGE).first().getAttribute("data-prototype-page"))!;
-			await alex.locator(`${PAGE} button:has-text('Write spec')`).click();
+			await (await moreCommand("spec")).click();
 			// No dialog: Home (the overview), its composer focused, the prototype a chip there and in the context box, "Create a spec first" on.
 			const create = alex.locator("[data-view='home'] [data-overview-composer] [data-composer='start']").first();
 			await create.waitFor(T);

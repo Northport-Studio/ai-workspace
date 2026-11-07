@@ -110,10 +110,10 @@ describe("the workspace frame", () => {
 			const card = alex.locator(`[data-workspace='${slug}']`);
 			await card.waitFor(T);
 			expect(await card.getAttribute("data-status")).toBe("ready");
-			// Its runner online and nothing running: Idle.
-			await until("the row's status", () => card.innerText(), (text) => text.includes("Idle"));
+			// Its runner online and nothing running (the one project is a draft): "Nothing running", as the organisation page draws it.
+			await until("the row's status", () => card.innerText(), (text) => text.includes("Nothing running"));
 			const text = await card.innerText();
-			for (const part of ["Asset library", "northport-gpu-01", "1 repository", "1 project"]) expect(text).toContain(part);
+			for (const part of ["Asset library", "northport-gpu-01"]) expect(text).toContain(part);
 
 			await alex.locator("[data-page='workspaces']").getByRole("button", { name: "New workspace" }).click();
 			const dialog = alex.locator("[data-dialog='new-workspace']");
@@ -158,7 +158,7 @@ describe("the workspace frame", () => {
 			await alex.waitForURL(new RegExp(`/${org}$`), T);
 			const created = alex.locator("[data-workspace='billing-portal'][data-status='ready']");
 			await created.waitFor(T);
-			await until("the new row's status", () => created.innerText(), (t) => t.includes("Idle"));
+			await until("the new row's status", () => created.innerText(), (t) => t.includes("Nothing running"));
 			expect(await alex.locator("[data-workspace]").count()).toBe(2);
 
 			await card.getByRole("link").click();
@@ -540,7 +540,9 @@ describe("the workspace frame", () => {
 			// The history chip says where the workspace stands.
 			const chip = alex.locator("[data-footer-history]");
 			const list = alex.locator("[data-footer-history-list]");
-			await chip.getByText(`${baseline.short} on main`).waitFor(T);
+			// "<hash> on main": the hash in code, then the branch.
+			const says = (short: string) => until(`the chip says ${short} on main`, () => chip.innerText().then((t) => t.replace(/\s+/g, " ").trim()), (t) => t === `${short} on main`, 20_000);
+			await says(baseline.short);
 			// Long enough for the page to let the canvas go: this journey's own return, after the revert, is the quick one.
 			await alex.waitForTimeout(2500);
 			await toBoard(alex);
@@ -567,7 +569,7 @@ describe("the workspace frame", () => {
 
 			const after = await until("the new head", history, (h) => h.head !== base.head && h.dirty.length === 0);
 			expect(after.commits[0]!.message).toBe("Moved the support thread");
-			await chip.getByText(`${after.commits[0]!.short} on main`).waitFor(T);
+			await says(after.commits[0]!.short);
 			await chip.click();
 			await list.locator("li").first().waitFor(T);
 			const top = list.locator("li").first();
@@ -1191,7 +1193,7 @@ describe("the workspace frame", () => {
 				const mine = list.locator(`[data-workspace='${slug}']`);
 				await mine.waitFor(T);
 				await until("the row says Busy", () => mine.innerText(), (t) => t.includes("Busy"));
-				expect(await list.locator("[data-workspace='billing-portal']").innerText()).toContain("Idle");
+				expect(await list.locator("[data-workspace='billing-portal']").innerText()).toContain("Nothing running");
 				await mine.getByRole("link").screenshot({ path: join(shots, "workspace-card-busy.png") });
 
 				// The machine at 98% CPU: three readings in a row, and every workspace on it.
@@ -1208,7 +1210,7 @@ describe("the workspace frame", () => {
 				// Below the threshold minus the margin, both go back.
 				e2e.stack.runner.fakeLoad({ host: idle, boxes: {} });
 				await until("the status is healthy again", () => status.getAttribute("data-footer-status"), (t) => t === "ok", 60_000);
-				await until("the row is Idle again", () => mine.innerText(), (t) => t.includes("Idle"), 30_000);
+				await until("the row is back to Nothing running", () => mine.innerText(), (t) => t.includes("Nothing running"), 30_000);
 				await list.context().close();
 			} finally {
 				e2e.stack.runner.fakeLoad(null);

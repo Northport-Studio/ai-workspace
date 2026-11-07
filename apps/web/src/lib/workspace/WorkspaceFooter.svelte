@@ -1,6 +1,6 @@
 <script lang="ts">
 	/*
-	 * The slim bar under the work. A phone has room for the branch, the unsaved pill and the status: the rest is in "…".
+	 * The slim bar under the work. A phone has room for the hash (its tooltip says the branch), the unsaved pill and the status: the rest is in "…".
 	 * What it does is `workspace-footer.svelte.ts`.
 	 */
 	import { ConfirmDialog, FooterBar, FooterButton, HealthCard, HistoryList, Icon, IconButton, Menu, MenuDivider, MenuItem, Popover, RunnerChip, SavePanel } from "@yard/shared/ui";
@@ -17,7 +17,7 @@
 
 <FooterBar>
 	{#snippet left()}
-		<FooterButton data={{ "data-footer-history": "" }} icon="branch" code={bar.headHash ?? undefined} label={bar.headHash ? "on main" : "No history"} active={open?.what === "history"} onclick={bar.fromEvent("history")} />
+		<FooterButton data={{ "data-footer-history": "" }} icon="branch" code={bar.headHash ?? undefined} label={bar.headHash ? (bar.phone ? "" : "on main") : "No history"} tip={bar.headHash && bar.phone ? `${bar.headHash} on main` : undefined} active={open?.what === "history"} onclick={bar.fromEvent("history")} />
 		{#if bar.canSave}
 			<FooterButton data={{ "data-footer-unsaved": "", "data-waiting": bar.away ? "" : undefined }} tip={bar.away ? bar.AWAY_TEXT : undefined} label={bar.unsavedLabel} tone="warn" active={open?.what === "save"} onclick={bar.fromEvent("save")} />
 		{/if}

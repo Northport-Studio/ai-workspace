@@ -79,6 +79,8 @@
 		const parts = [count("needs_you") && `${count("needs_you")} need you`, count("running") && `${count("running")} working`, count("review") && `${count("review")} ready to review`].filter(Boolean);
 		if (!parts.length && w.agentWorking) parts.push("Working");
 		if (!w.runner?.online) return { label: parts.length ? `${parts.join(", ")}, runner offline` : "Runner offline", tone: "neutral" };
+		// A runner under load (this workspace's limit or the whole machine): a warning, beside what is running.
+		if (w.runner.load && w.runner.load !== "normal") return { label: parts.length ? `${parts.join(", ")}, busy` : "Busy", tone: "warn", title: "Under high load" };
 		return { label: parts.length ? parts.join(", ") : "Nothing running" };
 	}
 

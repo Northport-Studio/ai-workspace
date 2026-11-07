@@ -594,6 +594,8 @@
 
 	/** The room as the composer says it; the workspace's reads what the account's defaults say (`place`), but not on a project's page, whose words are the project's. */
 	const shownRoom = $derived(room.kind === "project" && place && place !== "this project" ? { ...room, reads: { what: "this project", after: `: ${place}.` } } : room);
+	/** A project's page draws its context row over this chat (its chips, Add, drop): the composer does not say it again. */
+	const contextRow = $derived(!!pin?.project && !!pin.inline && shownRoom.kind === "project");
 
 	/** What the project of this room holds: its own blocks and repositories, which are not attached as links. */
 	const roomHas = $derived(scopeContainer ? { blocks: new Set(scopeContainer.links), repos: new Set(scopeContainer.repos.map((repo) => repo.repoId)) } : {});
@@ -929,7 +931,7 @@
 			{#if blocked}
 				<p class="m-0 text-small text-fg-muted" role="note" data-chat-blocked>{blocked}</p>
 			{/if}
-			{#if !othersChat && pin?.oneditcontext && !blocked}
+			{#if !othersChat && pin?.oneditcontext && !blocked && !contextRow}
 				<button type="button" class="flex min-h-8 flex-none items-center gap-1.5 self-start rounded-control border-none bg-transparent px-2 text-small font-medium text-fg hover:bg-surface-hover max-sm:min-h-11" data-chat-edit-context onclick={pin.oneditcontext}><Icon name="sliders" size={16} class="text-fg-muted" />Edit context</button>
 			{/if}
 		</div>
@@ -939,6 +941,7 @@
 		{:else}
 		<Composer
 			room={shownRoom}
+			roomShown={contextRow}
 			{...composer.props}
 			onremovechip={removeChip}
 			{attach}

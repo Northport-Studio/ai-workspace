@@ -146,7 +146,7 @@ test(
 		await workMode(request, "spec");
 		await until("the button follows the mode", () => submit.innerText(), (t) => t.startsWith("Start with a spec"));
 		await workMode(request, "work");
-		for (const part of ["[data-composer-text]", "[data-composer-submit]", "[data-composer-chip-add]"]) {
+		for (const part of ["[data-composer-text]", "[data-composer-submit]", "[data-composer-attach]"]) {
 			const box = await boxOf(request.locator(part));
 			expect({ part, inside: box.x >= 0 && box.x + box.width <= PHONE.width && box.y + box.height <= PHONE.height }).toEqual({ part, inside: true });
 		}
@@ -333,12 +333,12 @@ test(
 		await p.locator("[data-view='monitors']").waitFor(T);
 		expect(await overflow(p)).toEqual({ page: 0, clipped: [] });
 
-		// More in workspace has the other places, a finger tall, and the people and settings.
+		// More in workspace has the other places, a phone's 40px rows (44px is for the thumb bars), and the people and settings.
 		await menu.tap();
 		await drawer.locator("[data-sidebar-more]").tap();
 		const moreRows = await p.locator("[data-more-item]").evaluateAll((els) => els.map((el) => el.getAttribute("data-more-item")));
 		for (const id of ["repositories", "insights", "feedback", "history", "people", "settings"]) expect(moreRows).toContain(id);
-		for (const row of await p.getByRole("menu", { name: "More" }).getByRole("menuitem").all()) expect((await boxOf(row)).height).toBeGreaterThanOrEqual(44);
+		for (const row of await p.getByRole("menu", { name: "More" }).getByRole("menuitem").all()) expect((await boxOf(row)).height).toBeGreaterThanOrEqual(40);
 		await p.keyboard.press("Escape");
 		await p.getByRole("menu", { name: "More" }).waitFor({ state: "detached", ...T });
 		// The bottom bar has the branch and the status; the rest is behind its "…", and the panels open as a sheet (Git here: a live terminal's first try for a direct line is an expected 409, which this journey counts as an error).

@@ -41,8 +41,9 @@
 		<span class="flex flex-wrap items-center gap-x-3 gap-y-2">
 			<span class="min-w-[min(100%,240px)] flex-1">Agents here run on your own account. Bind one to this workspace.</span>
 			{#if options.length}
-				<span class="flex max-w-full flex-wrap items-center gap-2">
-					<span class="w-[220px] max-w-full flex-none"><Select label="Your account" hideLabel full value={picked} placeholder="Your account" options={options} disabled={crew.busy} onchange={(value) => (picked = value)} /></span>
+				<!-- Bind stays beside its account: on a phone the select gives up width, it never drops Bind to a row of its own. -->
+				<span class="flex min-w-0 max-w-full items-center gap-2 max-sm:w-full">
+					<span class="w-[220px] min-w-0 max-sm:flex-1"><Select label="Your account" hideLabel full value={picked} placeholder="Your account" options={options} disabled={crew.busy} onchange={(value) => (picked = value)} /></span>
 					<Button size="sm" disabled={!picked || crew.busy} onclick={() => void crew.bindOne(picked).then((ok) => ok && toast("Bound to this workspace"))}><span data-bind-prompt-bind>Bind</span></Button>
 				</span>
 			{:else}

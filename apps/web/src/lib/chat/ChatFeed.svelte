@@ -148,6 +148,7 @@
 
 	let scroller = $state<HTMLDivElement>();
 	let content = $state<HTMLDivElement>();
+	let root = $state<HTMLDivElement>();
 	/** Something arrived while the person was reading further up. */
 	let unseen = $state(false);
 	/** Tool steps that are expanded, by message id (`live` for the turn in progress). */
@@ -182,6 +183,8 @@
 
 	/** Where the feed was at the last look, to tell the person scrolling up from the feed growing under them. */
 	let lastTop = 0;
+	/** The feed is scrolled down from its first message: the bar at its top covers what scrolls under it. */
+	let scrolledDown = $state(false);
 
 	function toBottom() {
 		if (!scroller) return;
@@ -189,9 +192,40 @@
 		lastTop = scroller.scrollTop;
 	}
 
+	/** The gap between the feed's messages (`gap-[11px]`). */
+	const GAP = 11;
+	/** Room under the last message, so the feed opens on a whole message: what the top bar would slice goes under it. */
+	let tailRoom = $state(0);
+	/** Until when the feed, just opened, still settles on whole messages as what it shows takes its height. */
+	let settleUntil = 0;
+	let opened = false;
+
+	/**
+	 * The feed opens at its end, and the solid bar at its top ("Show earlier messages") would slice the message under it
+	 * ("…after a delete."). A little room under the last message lets the feed scroll that message under the bar, so the
+	 * first message in sight starts right under it. Never more than a third of the feed: a long message stays sliced.
+	 */
+	function settle() {
+		if (!scroller || !content || !pinned) return;
+		const bar = root?.querySelector<HTMLElement>("[data-chat-top-bar]");
+		if (!bar) return;
+		const edge = bar.getBoundingClientRect().bottom;
+		const items = [...content.children].filter((el): el is HTMLElement => el instanceof HTMLElement && !el.hasAttribute("data-chat-top-bar"));
+		const cut = items.find((el) => {
+			const box = el.getBoundingClientRect();
+			return box.top < edge - 1 && box.bottom + GAP > edge + 1;
+		});
+		if (!cut) return;
+		const room = tailRoom + cut.getBoundingClientRect().bottom + GAP - edge;
+		if (room > scroller.clientHeight / 3) return;
+		tailRoom = Math.round(room);
+		void tick().then(toBottom);
+	}
+
 	function onscroll() {
 		if (!scroller) return;
 		const top = scroller.scrollTop;
+		scrolledDown = top > 1;
 		// The person moved on from the turn they jumped to; the feed growing under it does not count.
 		if (jumped && Math.abs(top - jumped.top) > 1) jumped = null;
 		measureSoon();
@@ -220,6 +254,7 @@
 		const observer = new ResizeObserver(() => {
 			onscroll();
 			if (pinned) toBottom();
+			if (performance.now() < settleUntil) requestAnimationFrame(settle);
 		});
 		observer.observe(content);
 		observer.observe(scroller);
@@ -308,6 +343,13 @@
 		onscroll();
 		if (pinned || first) toBottom();
 		else unseen = true;
+		// The first messages drawn: settle on a whole one under the top bar (the bar shows once the feed is scrolled). Anything
+		// new after that gives the room back: the end of the feed is the new message.
+		if (!opened && chat.messages.length) {
+			opened = true;
+			settleUntil = performance.now() + 2000;
+			void tick().then(() => requestAnimationFrame(settle));
+		} else if (opened && tailRoom && performance.now() >= settleUntil) tailRoom = 0;
 		// A streamed reply is drawn again as it grows: a preview of a link that was replaced closes.
 		void tick().then(() => {
 			if (peek?.anchor && !peek.anchor.isConnected) peek.hide();
@@ -549,7 +591,19 @@
 	}}
 />
 
-<div class="relative flex min-h-0 flex-1 flex-col">
+{#snippet earlier(onclick: () => void, data: Record<string, string>)}
+	<button type="button" disabled={chat.loadingOlder} {onclick} class="flex h-8 items-center gap-1.5 rounded-control border-none bg-transparent px-2 text-small font-medium text-fg transition-colors duration-150 hover:bg-surface-hover" {...data}>
+		{#if chat.loadingOlder}<Spinner size={12} />Loading…{:else}<Icon name="chevron-up" size={16} />Show earlier messages{/if}
+	</button>
+{/snippet}
+
+<div bind:this={root} class="relative flex min-h-0 flex-1 flex-col">
+	{#if !chat.hasMore && chat.loaded && scrolledDown}
+		<!-- Every message is here but the first ones are scrolled away: the same solid bar covers the top, over the feed so nothing moves, and goes back to them. -->
+		<div class="absolute inset-x-0 top-0 z-10 flex justify-center border-b border-line bg-surface py-1" data-chat-top-bar>
+			{@render earlier(() => scroller?.scrollTo({ top: 0, behavior: "smooth" }), { "data-chat-to-start": "" })}
+		</div>
+	{/if}
 	<!-- svelte-ignore a11y_no_static_element_interactions (hears the keys of what is focused inside) -->
 	<div class="flex min-h-0 flex-1" onkeydown={turnKeys}>
 	{#if turns.length >= 2}
@@ -559,19 +613,11 @@
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 	<div bind:this={scroller} {onscroll} tabindex="0" role="region" aria-label="Messages" class="min-h-0 min-w-0 flex-1 overflow-auto [overflow-anchor:none]" data-chat-feed>
 		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (the links inside are what is pressed; this only hears about it) -->
-		<div bind:this={content} class="flex flex-col gap-[11px] p-[14px]" onclick={clicked} onpointerover={over} onpointerout={out} onfocusin={focused} onfocusout={() => (peek?.hide(), github?.hide(), mentions?.hide())} onpointerdown={(event) => (pressedWith = event.pointerType)} onkeydown={chipKeys}>
+		<div bind:this={content} class="flex flex-col gap-[11px] p-[14px]" style:padding-bottom={tailRoom ? `${14 + tailRoom}px` : undefined} onclick={clicked} onpointerover={over} onpointerout={out} onfocusin={focused} onfocusout={() => (peek?.hide(), github?.hide(), mentions?.hide())} onpointerdown={(event) => (pressedWith = event.pointerType)} onkeydown={chipKeys}>
 			{#if chat.hasMore}
 				<!-- A solid bar at the top: what scrolls under it is covered cleanly, never sliced. -->
-				<div class="sticky top-[-14px] z-10 -mx-[14px] -mt-[14px] flex justify-center border-b border-line bg-surface py-1">
-					<button
-						type="button"
-						disabled={chat.loadingOlder}
-						onclick={older}
-						class="flex h-8 items-center gap-1.5 rounded-control border-none bg-transparent px-2 text-small font-medium text-fg transition-colors duration-150 hover:bg-surface-hover"
-						data-chat-older
-					>
-						{#if chat.loadingOlder}<Spinner size={12} />Loading…{:else}<Icon name="chevron-up" size={16} />Show earlier messages{/if}
-					</button>
+				<div class="sticky top-[-14px] z-10 -mx-[14px] -mt-[14px] flex justify-center border-b border-line bg-surface py-1" data-chat-top-bar>
+					{@render earlier(older, { "data-chat-older": "" })}
 				</div>
 			{:else if chat.loaded && !chat.error}
 				<ChatMessage role="assistant" text={intro} />

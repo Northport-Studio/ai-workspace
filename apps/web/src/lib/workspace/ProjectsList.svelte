@@ -1,7 +1,7 @@
 <script lang="ts">
 	/*
 	 * The body of the Projects page: the merge queue, then every open project in one table grouped by what it needs
-	 * (Needs you, Working, Ready to review, Draft), or by repository, or not at all; Open, Mine and Closed above it.
+	 * (Needs you, Working, Ready to review, Ready to ship, Merged, Stopped, Draft), or by repository, or not at all; Open, Mine and Closed above it.
 	 * A row opens its project on a press; its box, ⌘/Ctrl- or Shift-click, X or Space pick it, and the bar at the
 	 * bottom acts on what is picked (merge, push, open PRs, start, stop, close). A row's ⋯ (or a right-click) has the
 	 * rest: rename, copy link, the chat log, the queue, start or stop, close and delete.
@@ -11,11 +11,12 @@
 	import { queueEntries, queueFolded, rememberQueueFold } from "#lib/container/merge-queue.ts";
 	import { openSettings } from "#lib/settings/tabs.ts";
 	import { copyText } from "#lib/format/nav.ts";
-	import { agentAtWork, backgroundCaption, containerProgress, testCaption } from "#lib/container/progress.ts";
+	import { agentAtWork, backgroundCaption, containerProgress, testCaption, type ContainerProgress } from "#lib/container/progress.ts";
+	import { progressText } from "@yard/shared/ui/container/plan-bar.ts";
 	import { workingCaption } from "#lib/container/working-steps.ts";
 	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
-	import { projectStatus } from "./project-groups.ts";
+	import { pageState } from "./project-groups.ts";
 	import ProjectBulkDialogs from "./ProjectBulkDialogs.svelte";
 	import { queueable } from "./project-bulk.svelte.ts";
 	import { agentOf, GROUP_BY_LABEL, repoOf, shortWhen, type ProjectRowGroup, type ProjectsGroupBy, type ProjectsPage, type ProjectsShow } from "./projects-page.svelte.ts";
@@ -33,8 +34,10 @@
 
 	let { session, page: list, showQueue = false, onnew }: Props = $props();
 
-	const COLUMNS = "minmax(0,1fr) 170px 150px 120px 96px 96px";
-	const CLOSED_COLUMNS = "minmax(0,1fr) 150px 120px 160px";
+	// The Repository column shows only when a listed project has one: a column of "None" says nothing.
+	const withRepo = $derived(list.found.some((container) => !!repoOf(container)));
+	const COLUMNS = $derived(withRepo ? "minmax(0,1fr) 170px 150px 120px 96px 96px" : "minmax(0,1fr) 170px 150px 96px 96px");
+	const CLOSED_COLUMNS = $derived(withRepo ? "minmax(0,1fr) 150px 120px 160px" : "minmax(0,1fr) 120px 160px");
 	const SHORTCUTS = "Select with X, a range with Shift, all with ⌘A";
 	/** A group lists this many rows before "Show N more". */
 	const GROUP_ROWS = 10;
@@ -147,6 +150,8 @@
 	function caption(container: ContainerDto): string | null {
 		return (agentAtWork(container) ? testCaption(container) : null) ?? backgroundCaption(container) ?? workingCaption(container) ?? containerProgress(container)?.current ?? null;
 	}
+	/** How far it is, in the numbers its project page counts: "2/4 steps done", "2/3 criteria done". */
+	const progressUnit = (progress: ContainerProgress) => (progress.source === "criteria" ? "criteria" : progress.source === "file" ? "steps" : "tasks");
 
 	function keys(event: KeyboardEvent) {
 		if ((event.metaKey || event.ctrlKey) && event.key === "a" && (event.target as Element | null)?.closest?.("[data-list-table]")) {
@@ -169,20 +174,23 @@
 {#snippet projectName(item: ListItem)}
 	{@const container = byId.get(item.id)!}
 	{@const said = caption(container)}
+	{@const progress = container.closedAt ? null : containerProgress(container)}
 	{#if renaming === container.id}
 		<!-- svelte-ignore a11y_autofocus -->
 		<input class="h-8 min-w-0 rounded-control border border-gray-9 bg-surface px-2 text-body text-fg" aria-label={`New name for ${container.title}`} title={`The folder and branch keep the name ${container.slug}`} value={container.title} autofocus onkeydown={(event) => (event.stopPropagation(), event.key === "Enter" ? void rename(container, event.currentTarget.value) : event.key === "Escape" && (renaming = null))} onblur={(event) => void rename(container, event.currentTarget.value)} />
 	{:else}
 		<span class="flex min-w-0 items-baseline gap-2">
 			<button type="button" class="min-h-8 min-w-0 flex-none shrink truncate border-none bg-transparent p-0 text-left text-body font-medium text-fg hover:underline max-sm:whitespace-normal" title={container.title} data-project-open>{container.title || container.slug}</button>
+			{#if progress}<span class={["flex-none text-small max-sm:hidden", progress.blocked ? "text-warn-text" : "text-fg-muted"]} title={progress.source === "criteria" ? `${progress.done} of ${progress.total} acceptance criteria ticked` : progressText(progress, progressUnit(progress))} data-progress-text data-blocked={progress.blocked || undefined}>{progressText(progress, progressUnit(progress), true)}</span>{/if}
 			{#if said}<span class="min-w-0 flex-1 truncate text-small text-fg-muted max-sm:hidden" data-progress-caption>{said}</span>{/if}
 		</span>
 	{/if}
 {/snippet}
 
+<!-- The word comes from the same mapping as the row's group, so it never contradicts the group's heading. -->
 {#snippet stateWord(container: ContainerDto)}
-	{@const status = projectStatus(container)}
-	<Status variant="plain" tone={container.agentState === "awaiting_input" ? "warn" : status.tone} label={container.agentState === "awaiting_input" ? "Needs input" : status.label} class="min-w-0 shrink" />
+	{@const state = pageState(container)}
+	<Status variant="plain" tone={state.tone} label={state.label} class="min-w-0 shrink" />
 {/snippet}
 
 {#snippet projectState(item: ListItem)}
@@ -199,7 +207,7 @@
 	{@const container = byId.get(item.id)!}
 	{@render projectState(item)}
 	<span class="truncate text-fg-muted">{agentOf(container)}</span>
-	<span class="truncate text-fg-muted" data-project-repo>{repoOf(container) ?? "None"}</span>
+	{#if withRepo}<span class="truncate text-fg-muted" data-project-repo>{repoOf(container) ?? "None"}</span>{/if}
 	{#if container.additions || container.deletions}
 		<span class="truncate font-mono text-small"><span class="text-ok-text">+{container.additions ?? 0}</span> <span class="text-danger-text">−{container.deletions ?? 0}</span></span>
 	{:else}
@@ -209,7 +217,7 @@
 
 {#snippet closedCells(item: ListItem)}
 	{@const container = byId.get(item.id)!}
-	<span class="truncate text-fg-muted">{repoOf(container) ?? "None"}</span>
+	{#if withRepo}<span class="truncate text-fg-muted">{repoOf(container) ?? "None"}</span>{/if}
 	<span class="flex min-w-0 items-center gap-1">
 		{#if allPrsMerged(worktreePrs(container.repos))}<span class="text-small text-ok-text" data-closed-merged>Merged</span>{:else}<span class="text-fg-muted">Closed</span>{/if}
 	</span>
@@ -271,7 +279,8 @@
 			<span class="sr-only">Find a project</span>
 			<input type="search" class="min-w-0 flex-1 border-none bg-transparent text-small text-fg outline-none! placeholder:text-fg-muted" placeholder="Find a project" bind:value={list.query} data-projects-find />
 		</label>
-		<div class="flex flex-wrap items-center gap-2" role="group" aria-label="Show">
+		<!-- On a phone the chips scroll in their own row, cut hard at its edge, as the Files page's do. -->
+		<div class="flex flex-wrap items-center gap-2 max-sm:basis-full max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:[scrollbar-width:thin]" role="group" aria-label="Show">
 			{#each SHOW as chip (chip.id)}
 				<Button variant="secondary" size="sm" class={cx("flex-none", list.show !== chip.id && "border-gray-9 text-fg-muted")} pressed={list.show === chip.id} onclick={() => list.setShow(list.show === chip.id && chip.id !== "open" ? "open" : chip.id)} data-projects-filter={chip.id} {...chip.id === "closed" ? { "data-closed-section": list.show === "closed" ? "open" : "folded", "data-closed-count": String(counts.closed) } : {}}>{chip.label} <span class="font-normal">{counts[chip.id]}</span></Button>
 			{/each}
@@ -316,7 +325,7 @@
 
 	{#if list.show === "closed"}
 		{#if list.found.length}
-			<ListTable label="Closed projects" columns={CLOSED_COLUMNS} heads={[{ label: "Name" }, { label: "Repository" }, { label: "State" }, { label: "Closed", end: true, sort: list.sort }]} onsort={() => (list.sort = list.sort === "desc" ? "asc" : "desc")} data={{ "data-closed-list": "" }}>
+			<ListTable label="Closed projects" columns={CLOSED_COLUMNS} heads={[{ label: "Name" }, ...(withRepo ? [{ label: "Repository" }] : []), { label: "State" }, { label: "Closed", end: true, sort: list.sort }]} onsort={() => (list.sort = list.sort === "desc" ? "asc" : "desc")} data={{ "data-closed-list": "" }}>
 				{#each list.found as container, at (container.id)}
 					<ListRow
 						item={{ id: container.id, title: container.title || container.slug }}
@@ -342,7 +351,7 @@
 			<p class="m-0 rounded-panel border border-line bg-surface px-6 py-8 text-body text-fg-muted" data-projects-empty>{list.closed.length ? "No closed project matches." : "No closed projects."}</p>
 		{/if}
 	{:else if list.found.length}
-		<ListTable label="Projects" columns={COLUMNS} heads={[{ label: "Name" }, { label: "State" }, { label: "Agents" }, { label: "Repository" }, { label: "Changes" }, { label: "Updated", end: true, sort: list.sort }]} grouped checkable onsort={() => (list.sort = list.sort === "desc" ? "asc" : "desc")}>
+		<ListTable label="Projects" columns={COLUMNS} heads={[{ label: "Name" }, { label: "State" }, { label: "Agents" }, ...(withRepo ? [{ label: "Repository" }] : []), { label: "Changes" }, { label: "Updated", end: true, sort: list.sort }]} grouped checkable onsort={() => (list.sort = list.sort === "desc" ? "asc" : "desc")}>
 			{#each list.groups as group (group.id)}
 				{#if list.groupBy === "none"}
 					<div role="listbox" aria-multiselectable="true" aria-label="Projects" data-project-group="all">{@render groupRows(group)}</div>

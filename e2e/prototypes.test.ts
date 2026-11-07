@@ -114,7 +114,7 @@ describe("prototypes", () => {
 			expect((await file(`${DIR}/round-2/selecting.html`)).content).toBe((await file(`${DIR}/round-1/selecting.html`)).content);
 			expect((await file(`${DIR}/round-2/bulk-bar.html`)).content).toContain("Reworked for round 2");
 			expect(await review().locator("[data-screen-card='bulk-bar']").getAttribute("data-badge")).toBe("Reworked");
-			expect((await review().locator("[data-screen-comments-button='bulk-bar']").innerText()).trim()).toBe("+");
+			expect((await review().locator("[data-screen-comments-button='bulk-bar']").innerText()).trim()).toBe("No comments");
 			await keepShot(alex, "impl-prototype-review-round-2");
 			// Round 1, with the comment its round was made from.
 			await review().locator("[data-round-switcher] [data-round]").click();

@@ -401,6 +401,14 @@ export class SidebarState {
 		return [{ id: "merge-queue", label, href: `${base}/projects?queue`, icon: "pull-request", count: active.length, ...(paused ? { tone: "warn" as const } : {}), ariaLabel: `${label}, ${plural(active.length, "project")}` }];
 	}
 
+	/** "Foundation, from Build my own Discord, atlas, started 2h ago": what tells a project from another of its name. */
+	#whichProject(container: ContainerDto): string {
+		const from = container.sourceSheetId ? this.#session.sheets?.byId(container.sourceSheetId)?.name : undefined;
+		const repos = container.repos.filter((repo) => !repo.worktreeRemoved).map((repo) => repo.fullName.split("/").pop() ?? repo.fullName);
+		const started = relativeTime(container.createdAt);
+		return [container.title || container.slug, from && `from ${from}`, repos.join(", "), started && `started ${started}`].filter(Boolean).join(", ");
+	}
+
 	/** Apps of the workspace that run: Runs' Apps row counts them (the layout follows them). */
 	appsRunning = $state(0);
 
@@ -415,7 +423,11 @@ export class SidebarState {
 		const pins = this.pinnedRows;
 		const open = this.#projectEntries;
 		const ordered = SIDEBAR_SECTIONS.flatMap(({ group }) => open.filter((entry) => !isEarlier(entry.container) && projectGroup(entry.container) === group));
-		const listed = ordered.filter((entry, at) => at < ACTIVE_ROWS || entry.row.current).map((entry) => ({ ...entry.row, detail: undefined, note: { label: stateWord(entry.container) } }));
+		// Two open projects can share a name (each goal has its own "Foundation"): their tooltips say which is which.
+		const shown = ordered.filter((entry, at) => at < ACTIVE_ROWS || entry.row.current);
+		const names = new Map<string, number>();
+		for (const entry of shown) names.set(entry.row.title, (names.get(entry.row.title) ?? 0) + 1);
+		const listed = shown.map((entry) => ({ ...entry.row, detail: undefined, note: { label: stateWord(entry.container) }, ...((names.get(entry.row.title) ?? 0) > 1 ? { tip: this.#whichProject(entry.container) } : {}) }));
 		const projects = session.containers.length;
 		const monitors = session.monitorsNav;
 		const sections: NavKindSection[] = [

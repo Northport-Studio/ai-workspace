@@ -101,7 +101,8 @@ describe("workspace setup screen", () => {
 			const state = alex.locator("[data-work-repo-state]").first();
 			await state.waitFor(T);
 			expect(await state.innerText()).toBe("Cloning 45%");
-			expect(await alex.getByRole("menuitem").filter({ has: state }).isDisabled()).toBe(true);
+			// Its rows are checked when the repository is in the context already (menuitemradio).
+			expect(await alex.getByRole("menuitemradio").filter({ has: state }).isDisabled()).toBe(true);
 			await keepShot(alex, "workspace-repo-menu-cloning");
 			await alex.keyboard.press("Escape");
 

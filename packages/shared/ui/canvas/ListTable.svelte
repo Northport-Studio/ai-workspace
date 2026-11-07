@@ -45,7 +45,7 @@
 </script>
 
 <div class={cx("min-w-0 rounded-panel border border-line bg-surface", klass)} data-list-table {...data}>
-	<div class="grid min-h-9 items-center gap-3 rounded-t-panel bg-bg-subtle pr-3 pl-6 text-small font-medium text-fg-muted max-sm:hidden" style="grid-template-columns:{onselectall || checkable ? '24px ' : ''}{columns}" role="toolbar" aria-label={`Select and sort ${label.toLowerCase()}`}>
+	<div class="grid min-h-9 items-center gap-3 rounded-t-panel bg-bg-subtle pr-3 pl-6 text-small sm:pr-10 font-medium text-fg-muted max-sm:hidden" style="grid-template-columns:{onselectall || checkable ? '24px ' : ''}{columns}" role="toolbar" aria-label={`Select and sort ${label.toLowerCase()}`}>
 		{#if onselectall}<span class="-mx-1 flex"><Checkbox checked={checked === true} mixed={checked === "mixed"} label="Select all" onchange={() => onselectall()} /></span>{:else if checkable}<span></span>{/if}
 		{#each heads as head (head.label)}
 			<span class={cx("flex min-w-0", head.end && "justify-end")}>

@@ -413,6 +413,8 @@ describe("the connection", () => {
 				// The card opens upwards and grows at the top: its tabs sit under the content and keep their place on every tab.
 				const tabRow = card.locator("[data-health-tabs]");
 				const tabsY = async () => (await tabRow.boundingBox())!.y;
+				// The card rises 4px as it opens: measured once it has.
+				await card.evaluate((el) => Promise.all(el.closest("[role='dialog']")!.getAnimations().map((animation) => animation.finished)));
 				const firstY = await tabsY();
 				const panelBox = (await card.getByRole("tabpanel").boundingBox())!;
 				expect(firstY).toBeGreaterThanOrEqual(panelBox.y + panelBox.height - 1);
@@ -618,11 +620,12 @@ describe("a steady frame", () => {
 				await page.locator(`[data-view='projects'] [data-container-row='${project()}']`).getByRole("button").first().click();
 				await page.locator("[data-view='container']").waitFor(T);
 				expect(await sidesOf()).toEqual(sides);
-				// Its work is at the left, and its chat the column to its right at the window's edge.
+				// Its chat is the column at the left, right of the sidebar, and its work runs from there to the window's edge.
 				const projectChat = await box(page, "[data-chat-window='open'][data-chat-docked]");
 				const work = await box(page, "[data-project-work]");
-				expect(Math.round(work.x + work.width)).toBe(Math.round(projectChat.x));
-				expect(Math.round(projectChat.x + projectChat.width)).toBe(WIDE.width);
+				expect(projectChat.x).toBeGreaterThanOrEqual(board.sidebar.x + board.sidebar.width - 1);
+				expect(Math.round(projectChat.x + projectChat.width)).toBe(Math.round(work.x));
+				expect(Math.round(work.x + work.width)).toBe(WIDE.width);
 				expect(await page.locator("[data-sheet-tabs]").count()).toBe(0);
 				await page.locator(`[data-tab-strip] [data-tab='project:${project()}'][data-tab-active]`).waitFor(T);
 				const projects = await sidebarView(page, "projects");

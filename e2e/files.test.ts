@@ -420,7 +420,9 @@ describe("previews of files on the canvas", () => {
 			await until("the preview follows the file", () => preview("preview.md").locator("h1").innerText(), (t) => t === "Rewritten heading", 15_000);
 
 			// Expanded, a file shows whole, with its download.
-			await fileBlock("main.rs").dblclick();
+			// Sent to the block itself: fitted, it sits at the foot of the canvas, where the selection bar its first click
+			// brings up would take a real second click.
+			await fileBlock("main.rs").dispatchEvent("dblclick");
 			const expanded = page.locator("[data-file-expanded='code']");
 			await expanded.waitFor(T);
 			expect(await expanded.innerText()).toContain("println!");

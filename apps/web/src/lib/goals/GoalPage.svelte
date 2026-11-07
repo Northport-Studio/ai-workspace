@@ -124,7 +124,12 @@
 		</div>
 		<dl class="m-0 flex basis-full flex-wrap gap-x-4 gap-y-1 text-small text-fg-muted" aria-label="How the goal runs" data-goal-facts>
 			{#each facts as fact (fact.key)}
-				<div class="flex min-w-0 max-w-full items-baseline gap-1" data-goal-fact={fact.key}><dt>{fact.label}</dt><dd class="m-0 min-w-0 truncate font-bold text-fg">{fact.value}</dd></div>
+				<!-- Done when is a sentence: at most two lines, the whole of it in the tooltip and on the Goal doc tab. -->
+				{#if fact.key === "done-when"}
+					<div class="flex min-w-0 max-w-full items-baseline gap-1" data-goal-fact={fact.key}><dt class="flex-none whitespace-nowrap">{fact.label}</dt><dd class="m-0 min-w-0 line-clamp-2 break-words font-bold text-fg" data-tip={fact.value}>{fact.value}</dd></div>
+				{:else}
+					<div class="flex min-w-0 max-w-full items-baseline gap-1" data-goal-fact={fact.key}><dt class="flex-none whitespace-nowrap">{fact.label}</dt><dd class="m-0 min-w-0 truncate font-bold text-fg">{fact.value}</dd></div>
+				{/if}
 			{/each}
 			{#if others.length}<div class="flex min-w-0 max-w-full items-baseline gap-1" data-goal-also><dt>Also running</dt><dd class="m-0 min-w-0 truncate text-fg">{others.join(", ")}</dd></div>{/if}
 		</dl>

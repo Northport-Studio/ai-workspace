@@ -94,6 +94,7 @@
 			where={bar.where}
 			head={bar.head}
 			text={bar.text}
+			note={bar.note}
 			working={bar.working}
 			failing={bar.failing}
 			tone={bar.tone}

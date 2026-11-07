@@ -65,7 +65,7 @@ describe("edits made while the runner was going away", () => {
 			expect(await posOf(page, id)).toEqual(moved);
 			// What changed waits for the runner: Save says why it cannot, instead of trying and failing.
 			const unsaved = page.locator("[data-footer-unsaved]");
-			await until("the footer says the changes wait", () => unsaved.innerText(), (t) => /\d+ waiting/.test(t));
+			await until("the footer says the changes wait", () => unsaved.innerText(), (t) => /\d+ (changes? )?waiting/.test(t));
 			await unsaved.click();
 			const blocked = page.locator("[data-save-blocked]");
 			await blocked.waitFor(T);

@@ -262,7 +262,9 @@ export class NavItemActions {
 	/** Where "Reference in…" can put a row: the docs on screen (the open one first), not the row itself. */
 	#targets(item: NavDoc): NavItemTarget[] {
 		const screen = this.session.library;
-		if (!screen || screen.library.readOnly) return [];
+		// Away from the doc page (the Files list, Home): every doc the library holds; picking one opens it to place the reference.
+		if (!screen) return (this.session.sheets?.library.docs ?? []).filter((doc) => doc.id !== item.id && !doc.archived).map((doc): NavItemTarget => ({ id: doc.id, title: doc.title || "Untitled", kind: "doc", icon: "file-text", group: "Docs" }));
+		if (screen.library.readOnly) return [];
 		const { library } = screen;
 		const name = library.host.homeName();
 		return library.active
@@ -296,6 +298,17 @@ export class NavItemActions {
 			if (!ref) this.session.toast(`${item.title} cannot be referenced in a doc.`, "error");
 		}
 		if (placed) this.session.toast(`Referenced "${item.title}" in "${title}"`);
+	}
+
+	/** "Reference in…" away from the doc page: the target doc's page opens, and the reference is placed there once it can be edited. */
+	async #referenceThere(home: string | null, item: NavDoc, target: string): Promise<void> {
+		const targetHome = this.session.sheets?.homeOfDoc(target) ?? null;
+		await this.navigate(this.#libraryHref(targetHome, { doc: target }));
+		const screen = await when(() => {
+			const open = this.session.library;
+			return open && !open.library.readOnly && open.library.docId === target ? open : null;
+		});
+		if (screen) this.#reference(home, item, target);
 	}
 
 	#link(screen: LibraryScreen, item: NavDoc, target: string, as?: { kind: string; target: string; title: string }): boolean {
@@ -638,7 +651,7 @@ export class NavItemActions {
 							}),
 			onaddtocomposer: work?.showing ? () => session.work?.add(ref) : undefined,
 			onmention: mention ? () => mention.set(mention.draft ? `${mention.draft.replace(/\s*$/, " ")}@${item.title} ` : `@${item.title} `) : undefined,
-			onreference: targets.length ? (target) => this.#reference(home, item, target.id) : undefined,
+			onreference: targets.length ? (target) => (session.library ? this.#reference(home, item, target.id) : void this.#referenceThere(home, item, target.id)) : undefined,
 			oncopylink: () => void copyText(new URL(item.href, window.location.origin).href).then((ok) => session.toast(ok ? "Link copied" : "Could not copy the link", ok ? "default" : "error")),
 			onrename: kind === "block" || kind === "file" || kind === "repo" ? undefined : (kind === "project" || kind === "research" || kind === "canvas" ? !session.canEdit : !canEdit && !away) ? undefined : rename,
 			onduplicate: kind === "doc" && canEdit && doc ? () => this.#duplicate(loaded!, item.id) : kind === "doc" && away ? docThere((screen) => this.#duplicate(screen, item.id)) : undefined,

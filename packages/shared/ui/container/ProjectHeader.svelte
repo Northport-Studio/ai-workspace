@@ -36,9 +36,10 @@
 	let { title, status, people = [], chat, titleSlot, onrename, actions, menu }: Props = $props();
 </script>
 
-<header class="flex min-w-0 flex-none flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-bg px-6 py-2.5 max-sm:gap-y-1 max-sm:px-4" data-project-header data-no-clip="project header">
+<!-- Out of room on a wide screen, the title gives up width first (it shrinks a hundred times faster), then the actions wrap. -->
+<header class="flex min-w-0 flex-none flex-wrap items-center gap-x-3 sm:flex-nowrap gap-y-2 border-b border-line bg-bg px-6 py-2.5 max-sm:gap-y-1 max-sm:px-4" data-project-header data-no-clip="project header">
 	{#if titleSlot}{@render titleSlot()}{:else}
-		<h1 class="m-0 min-w-0 max-w-full flex-[0_1_auto] truncate text-h2 font-bold text-fg max-sm:basis-full" {title} data-project-title>
+		<h1 class="m-0 min-w-0 max-w-full flex-[0_100_auto] truncate sm:min-w-40 text-h2 font-bold text-fg max-sm:basis-full" {title} data-project-title>
 			{#if onrename}<button type="button" class="block max-w-full cursor-text truncate rounded-control border-none bg-transparent p-0 text-left font-bold text-fg hover:underline hover:decoration-line-strong hover:underline-offset-2" aria-label="Rename {title}" data-tip="Rename" onclick={onrename}>{title}</button>{:else}{title}{/if}
 		</h1>
 	{/if}

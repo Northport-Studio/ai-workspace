@@ -58,10 +58,12 @@
 		header?: boolean;
 		/** With `header`: why nothing can be pressed now ("Merge waits for the runner"), instead of the bar's words. */
 		blocked?: string;
+		/** With `header`: the step in a few words ("Push, then open pull requests"), said instead of `head: text`, which become its tooltip. */
+		note?: string;
 		data?: Record<string, string | undefined>;
 	}
 
-	let { where, head, text, working = false, tone = "default", failing = false, actions = [], busy = false, onaction, details, attention = false, inline = false, header = false, blocked, data = {} }: Props = $props();
+	let { where, head, text, working = false, tone = "default", failing = false, actions = [], busy = false, onaction, details, attention = false, inline = false, header = false, blocked, note, data = {} }: Props = $props();
 
 	const TONE = { default: "text-fg", danger: "text-danger-text", warn: "text-warn-text", ok: "text-ok-text" } as const;
 	/** One button on the bar: the primary, or else what there is to do first. Never two primaries, whatever the caller says. */
@@ -72,6 +74,13 @@
 	/** In the header the main step's variants are in the panel too, so one chevron holds everything else. */
 	const variants = $derived(header ? (shown?.more ?? []) : []);
 	const hasMore = $derived(others.length > 0 || reasons.length > 0 || variants.length > 0 || !!details);
+	/** The bar's whole line: "Agent working: 0/6 tasks done, 1 in progress: …". */
+	const full = $derived(head && text ? `${head}: ${text}` : (text ?? head ?? ""));
+	/**
+	 * In the header, while the agent works, the header's status already says Working: on a wide screen the long line is
+	 * the tooltip of the main button (Stop), never a sentence truncated beside it. A failure or a reason stays in sight.
+	 */
+	const quiet = $derived(header && working && !!shown && !failing && !blocked && !shown.reason && !note);
 	let open = $state(false);
 	let moreOf = $state<{ id: string; anchor: HTMLElement } | null>(null);
 	const moreItems = $derived(moreOf ? (actions.find((action) => action.id === moreOf!.id)?.more ?? []) : []);
@@ -89,6 +98,7 @@
 			href={action.href}
 			loading={action.loading || action.pending}
 			disabled={busy || !!action.reason || !!action.pending}
+			data-tip={main && quiet && full ? full : undefined}
 			onclick={action.href ? undefined : () => onaction?.(action.id)}>{#if header && main && (busy || action.reason) && !action.pending}<Icon name="lock" size={16} />{/if}{action.label}</Button
 		>
 		{#if action.more?.length && !(header && main)}
@@ -123,10 +133,10 @@
 
 {#if header}
 	<!-- In the header: its words, its one button, the rest behind the chevron. The words wrap under the header on a phone. -->
-	{@const words = blocked ?? (shown?.reason || (head && text ? `${head}: ${text}` : (text ?? head ?? "")))}
+	{@const words = blocked ?? (shown?.reason || note || full)}
 	<span class="flex min-w-0 flex-[0_1_auto] items-center gap-2 max-sm:contents" data-next-floating data-next-header data-next-step {...data}>
 		{#if words}
-			<span class={["min-w-0 max-w-[320px] truncate text-small max-sm:order-last max-sm:max-w-none max-sm:basis-full max-sm:whitespace-normal", failing || tone === "danger" ? "text-danger-text" : "text-fg-muted"]} title={words} data-next-text data-working-failing={failing || undefined}>{#if working}<Spinner size={12} />{" "}{/if}{words}</span>
+			<span class={["min-w-0 max-w-[320px] truncate text-small max-sm:order-last max-sm:max-w-none max-sm:basis-full max-sm:whitespace-normal", quiet && "sm:sr-only", failing || tone === "danger" ? "text-danger-text" : "text-fg-muted"]} title={quiet ? undefined : words === full ? words : [words, full].filter(Boolean).join(". ")} data-next-text data-working-failing={failing || undefined}>{#if working}<Spinner size={12} />{" "}{/if}{words}</span>
 		{/if}
 		{#if where}<span class="sr-only" data-next-where>{where}</span>{/if}
 		<span class="relative flex flex-none items-stretch gap-1">

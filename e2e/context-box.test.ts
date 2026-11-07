@@ -55,6 +55,8 @@ async function newDoc(page: Page): Promise<void> {
 	await page.locator("[data-sidebar='left'] [data-sidebar-more]").click();
 	await page.locator("[data-more-item='new-doc']").click();
 	await page.locator("[data-doc-body] .ProseMirror").first().waitFor(T);
+	// The page opens on `/docs/new` and then on the doc it made, by its id.
+	await page.waitForURL((url) => /\/docs\/[^/]+$/.test(url.pathname) && !url.pathname.endsWith("/docs/new"), T);
 }
 
 async function menu(page: Page, action: "start" | "attach" | "pin" | "clear"): Promise<void> {

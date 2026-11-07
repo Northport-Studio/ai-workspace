@@ -77,5 +77,6 @@
 			<Button variant="ghost" haspopup="menu" expanded={adding} onclick={(event) => onadd(event.currentTarget as HTMLElement)}><Icon name="plus" size={16} />Add</Button>
 		{/if}
 	</div>
-	{#if onadd}<span class="min-w-0 truncate text-fg-muted max-md:hidden">{dropping ? "Drop to add it to the context" : "or drop anything here"}</span>{/if}
+	<!-- The hint takes what is left of the row and goes whole when that is too little: it wraps, after an empty first item, to the clipped second line of a one-line box, never pushing the row onto two lines. -->
+	{#if onadd}<span class="flex h-6 min-w-0 flex-[1_1_0] flex-wrap items-center overflow-hidden text-fg-muted max-md:hidden" data-project-context-hint><span class="h-6 w-0" aria-hidden="true"></span><span class="whitespace-nowrap leading-6">{dropping ? "Drop to add it to the context" : "or drop anything here"}</span></span>{/if}
 </div>

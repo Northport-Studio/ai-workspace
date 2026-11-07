@@ -86,14 +86,26 @@ const projectFrames = (page: Page) => top(page).filter({ hasText: "PROJECT" }).f
 const chatLogBlock = (page: Page, title: string) => top(page).filter({ hasText: "Chat log" }).filter({ hasText: title });
 /** A project's row on the Projects page, in that person's second window. */
 const row = (page: Page, slug: string) => listOf(page).locator(`[data-view='projects'] [data-container-row='${slug}']`);
-/** A project under "Done" on the Projects page (the section has to be unfolded first). */
+/** A closed project on the Projects page (listed once its "Closed" chip is pressed). */
 const closedRow = (page: Page, slug: string) => listOf(page).locator(`[data-view='projects'] [data-closed-row='${slug}']`);
+/** The Projects page's "Closed N" chip. */
 const closedSection = (page: Page) => listOf(page).locator("[data-view='projects'] [data-closed-section]");
-/** How many projects the Projects page lists as closed (0 when the section is not there). */
+/** How many projects the Projects page lists as closed (0 when the chip is not there). */
 const closedCount = async (page: Page) => Number((await closedSection(page).getAttribute("data-closed-count", { timeout: 500 }).catch(() => "0")) ?? 0);
 async function unfoldClosed(page: Page) {
 	await closedSection(page).waitFor(T);
 	if ((await closedSection(page).getAttribute("data-closed-section")) !== "open") await closedSection(page).click();
+}
+/** Back to the open projects (the "Closed" chip pressed again). */
+async function foldClosed(page: Page) {
+	if ((await closedSection(page).getAttribute("data-closed-section")) === "open") await closedSection(page).click();
+	await listOf(page).locator("[data-view='projects'] [data-closed-section='folded']").waitFor(T);
+}
+/** A closed row's menu ("Actions for <title>"). */
+async function closedRowMenu(page: Page, slug: string, title: string) {
+	await closedRow(page, slug).hover();
+	await closedRow(page, slug).getByRole("button", { name: `Actions for ${title}` }).click();
+	return listOf(page).getByRole("menu", { name: `Actions for ${title}` });
 }
 /** The project's stage (Explore, Draft, Working, Done), as its row's status says. */
 const STAGE_NAME: Record<string, string> = { creating: "Explore", draft: "Draft", ready: "Working", done: "Done" };
@@ -108,13 +120,20 @@ const specEditor = (page: Page) => page.locator("[data-spec-editor]");
 const section = (page: Page, id: "spec" | "worktrees" | "context" | "made") => page.locator(`[data-project-section='${id}']`);
 /** The next step, on every tab; a done project's report on Changes; what was given on Context. */
 const card = (page: Page, id: "report" | "context") => page.locator(`[data-view='container'] [data-project-card='${id}']`);
-const attachedCount = async () => (await alex.locator("[data-project-attached-count]").innerText()).trim();
+/** How many things the context row's "Context" says the project holds (its label says how many). */
+const attachedCount = async () => ((await alex.locator("[data-project-attached-count]").getAttribute("data-project-attached-count")) ?? "").trim();
 const contextTab = attachedCount;
 const nextStep = (page: Page) => page.locator("[data-view='container'] [data-spec-actions]");
-/** A tab of the page, by its address. */
+/** What the next step says: its few words in the header, and the whole line they stand for (their tooltip). */
+const nextSays = async (page: Page) => `${await nextStep(page).innerText()}\n${(await nextStep(page).locator("[data-next-text]").first().getAttribute("title")) ?? ""}`;
+/** A tab of the page, by its address; Overview and Context are views in the project menu. */
 async function workTab(page: Page, tab: "overview" | "changes" | "context" | "plan" | "files") {
 	if ((await page.locator("[data-view='container']").getAttribute("data-project-view")) === tab) return;
-	await page.locator("[data-project-tabs] a", { hasText: `${tab[0]!.toUpperCase()}${tab.slice(1)}` }).click();
+	const link = page.locator("[data-project-tabs] a", { hasText: `${tab[0]!.toUpperCase()}${tab.slice(1)}` });
+	if (tab === "overview" || tab === "context") {
+		await page.locator("[data-project-more] button").click();
+		await page.getByRole("menu", { name: "Project menu" }).locator(`[data-project-view-item='${tab}']`).click();
+	} else await link.click();
 	await page.locator(`[data-project-panel='${tab}']`).waitFor(T);
 }
 /** What the project was given and where it works, whichever form the page has. */
@@ -158,10 +177,9 @@ async function fit(page: Page, scope = "[data-view='canvas']") {
 async function toPage(page: Page) {
 	await projectPage(page);
 }
-/** "Rename" in the project's menu (More in its header), a new title, Enter. */
+/** A press on the title in the project's header renames it: a new title, Enter. */
 async function renameProject(page: Page, title: string) {
-	await page.locator("[data-project-header]").getByRole("button", { name: "More", exact: true }).click();
-	await page.getByRole("menu", { name: "Project menu" }).getByRole("menuitem", { name: "Rename" }).click();
+	await page.locator("[data-project-header] [data-project-title]").getByRole("button", { name: /^Rename / }).click();
 	const field = page.locator("[data-project-header] input[aria-label='Project name']");
 	await field.fill(title);
 	await field.press("Enter");
@@ -571,7 +589,8 @@ describe("a project from selection to merged pull request, then closed, reopened
 					await item.waitFor({ timeout: 10_000 });
 					expect(await item.locator("[data-progress-text]").innerText()).toBe("2/4 steps done");
 					expect(await item.locator("[data-progress-caption]").innerText()).toBe("Pick the grid");
-					expect(await item.locator("[data-progress-bar][data-blocked]").count()).toBe(1);
+					// Amber: the row's count reads as blocked (the table has no bar).
+					expect(await item.locator("[data-progress-text][data-blocked]").count()).toBe(1);
 				}
 				expect(await body.getAttribute("data-e2e-kept")).toBe("");
 				expect(reads).toBe(0);
@@ -600,12 +619,17 @@ describe("a project from selection to merged pull request, then closed, reopened
 			await workTab(alex, "changes");
 			expect(await nextStep(alex).locator("[data-next-where]").innerText()).toBe(`ctr/${slugA} into main`);
 			const worktree = alex.locator("[data-worktree='atlas']");
+			// The commits are listed beside the diff once "Show commits and files" is pressed.
+			const listToggle = worktree.locator("[data-changes-list-toggle] button");
+			if ((await listToggle.getAttribute("aria-expanded")) !== "true") await listToggle.click();
 			await worktree.locator("[data-commit-picker]").filter({ hasText: "Implement:" }).waitFor(T);
 			const diff = worktree.locator("[data-git-diff]");
 			await diff.filter({ hasText: "yard-changes.md" }).waitFor(T);
 			// The first changed file opens by itself, with what the agent wrote for each criterion.
 			await diff.filter({ hasText: "Existing behaviour is unchanged" }).waitFor(T);
-			expect(await diff.getByRole("button", { name: "yard-changes.md" }).getAttribute("aria-expanded")).toBe("true");
+			// (Its fold button, beside the name, says it is open: "Fold", not "Unfold".)
+			expect(await diff.getByRole("button", { name: "Fold yard-changes.md", exact: true }).count()).toBe(1);
+			expect(await diff.getByRole("button", { name: "Unfold yard-changes.md", exact: true }).count()).toBe(0);
 
 			// Files: the container's own files first (spec.md), then the worktree through the switcher.
 			await workTab(alex, "files");
@@ -622,7 +646,9 @@ describe("a project from selection to merged pull request, then closed, reopened
 			// The bar says what comes next, and why the step after it cannot be taken yet.
 			const bar = alex.locator("[data-done-bar]");
 			expect(await bar.getAttribute("data-done-bar")).toBe("push");
-			expect(await bar.innerText()).toContain("atlas has commits that are not on GitHub yet. Push them, then open pull requests.");
+			// In a few words in the header; the whole sentence is its tooltip.
+			expect(await bar.innerText()).toContain("Push, then open pull requests");
+			expect(await bar.locator("[data-next-text]").getAttribute("title")).toContain("atlas has commits that are not on GitHub yet. Push them, then open pull requests.");
 			expect(await specAction(alex, "Open PRs").isDisabled()).toBe(true);
 			expect(await alex.locator("[data-next-panel] [data-done-reasons]").innerText()).toContain("Open PRs: push first");
 			// Commits still to push: closing is not a step on the bar (the project menu still has it).
@@ -640,7 +666,7 @@ describe("a project from selection to merged pull request, then closed, reopened
 			await link.waitFor(T);
 			expect(await link.innerText()).toMatch(/atlas #\d+/);
 			expect(await link.getAttribute("href")).toContain("/pull/");
-			expect(await alex.locator("[data-spec-actions]").innerText()).toContain("PRs open");
+			expect(await nextSays(alex)).toContain("PRs open");
 			expect((await containerOf(idA)).repos[0]!.pr?.state).toBe("open");
 			// Merging and closing is the main button; merging alone is in its dropdown.
 			// Once GitHub has said whether the pull request can be merged ("Checking merge status…" until then).
@@ -648,12 +674,16 @@ describe("a project from selection to merged pull request, then closed, reopened
 			await openNextStep(alex);
 			await alex.locator("[data-next-variants]").getByRole("button", { name: "Merge PRs only" }).click();
 			await alex.locator("[role='dialog']").getByRole("button", { name: "Merge PRs", exact: true }).click();
+			// The links to the pull requests are under the next step's chevron.
+			await alex.locator("[data-done-bar='merged']").waitFor(T);
+			await openNextStep(alex);
 			await alex.locator("[data-pr-link='merged']").waitFor(T);
+			await alex.keyboard.press("Escape");
 			// Merged: closing is what is left, and it is the main button. Deleting is in the project menu.
 			await alex.locator("[data-done-bar='merged']").waitFor(T);
 			await specAction(alex, "View merged PRs").waitFor(T);
 			expect(await bar.locator("[data-primary]").innerText()).toBe("Close project");
-			expect(await bar.innerText()).toContain("Close the project to archive it; it can be reopened later.");
+			expect(await nextSays(alex)).toContain("Close the project to archive it; it can be reopened later.");
 			expect(await bar.getByRole("button", { name: /Delete/ }).count()).toBe(0);
 			await alex.locator("[data-project-more] button").click();
 			await alex.getByRole("menu", { name: "Project menu" }).locator("[data-project-command='delete']").waitFor(T);
@@ -701,7 +731,7 @@ describe("a project from selection to merged pull request, then closed, reopened
 
 			// From the row's menu on the Projects page the entry now reads "Show…": no second block. That page has no canvas, so its toast offers the way there.
 			const menu = await rowMenu(alex, slugA, TITLE_A);
-			expect(await menu.getByRole("menuitem").allInnerTexts()).toEqual(["Open project", "Copy link", "Rename", "Show chat log in the workspace", "Queue for merge", "Close project", "Delete…"]);
+			expect(await menu.getByRole("menuitem").allInnerTexts()).toEqual(["Open project", "Copy link", "Rename", "Select", "Show chat log in the workspace", "Queue for merge", "Close project", "Delete…"]);
 			await menu.getByRole("menuitem", { name: "Show chat log in the workspace" }).click();
 			const there = toast(listOf(alex), "The chat log is on the workspace canvas");
 			await there.waitFor(T);
@@ -732,9 +762,9 @@ describe("a project from selection to merged pull request, then closed, reopened
 			for (const page of pages()) {
 				await until("the row goes", () => row(page, slugA).count(), (n) => n === 0);
 				expect(await projectFrames(page).count()).toBe(0);
-				// Folded away under the projects: "Done", 1.
-				await until("the closed section counts it", () => closedCount(page), (n) => n === 1);
-				expect((await closedSection(page).innerText()).replace(/\s+/g, " ")).toContain("Done 1");
+				// Counted by the "Closed" chip above the open projects: "Closed", 1.
+				await until("the closed chip counts it", () => closedCount(page), (n) => n === 1);
+				expect((await closedSection(page).innerText()).replace(/\s+/g, " ")).toContain("Closed 1");
 				expect(await closedRow(page, slugA).count()).toBe(0);
 			}
 			// Nothing was deleted: the chat log is still on the canvas, the API lists the project among the closed ones only.
@@ -753,11 +783,15 @@ describe("a project from selection to merged pull request, then closed, reopened
 			await until("the badge goes", () => note(alex, "Open questions").first().innerText(), (t) => !/IN 1 (PROJECT|CONTAINER)/.test(t));
 			expect(await note(alex, "Open questions").first().innerText()).toContain(MARK);
 
-			// Unfolded, the section lists it with what can be done.
+			// The "Closed" chip lists it, and its row's menu has what can be done.
 			await unfoldClosed(hannah);
 			await closedRow(hannah, slugA).waitFor(T);
 			expect(await closedRow(hannah, slugA).innerText()).toContain(TITLE_A);
-			expect((await closedRow(hannah, slugA).getByRole("button").allInnerTexts()).map((text) => text.trim().split("\n")[0])).toEqual([TITLE_A, "Reopen", "Delete forever"]);
+			const closedMenu = await closedRowMenu(hannah, slugA, TITLE_A);
+			expect(await closedMenu.getByRole("menuitem").allInnerTexts()).toEqual(["Open project", "Reopen", "Delete forever"]);
+			await listOf(hannah).keyboard.press("Escape");
+			await closedMenu.waitFor({ state: "detached", ...T });
+			await foldClosed(hannah);
 
 			// Its address is a calm finished state, not "does not exist": the same sections to read, and a closed project takes no actions.
 			await hannah.goto(`${wsUrl}/c/${slugA}`, { waitUntil: "domcontentloaded" });
@@ -980,7 +1014,7 @@ describe("the other ways a project can go", () => {
 			// Accept as is: nothing is ticked, the warning goes and the project reads DONE.
 			await openNextStep(alex);
 			await card.getByRole("button", { name: "Accept as is" }).click();
-			await until("the row says Done", () => row(alex, created.slug).locator("[data-status-label]").innerText(), (t) => t === "Done");
+			await until("the row says Ready to review", () => row(alex, created.slug).locator("[data-status-label]").innerText(), (t) => t === "Ready to review");
 			await until("the card goes", () => alex.locator("[data-open-criteria]").count(), (n) => n === 0);
 			const accepted = await containerOf(created.id);
 			expect(accepted.criteria.done).toBe(2);
@@ -1057,7 +1091,8 @@ describe("the other ways a project can go", () => {
 				await until("done and pushed", () => containerOf(created.id), (c) => c.status === "done" && c.agentState !== "running" && !!c.repos[0]?.pushed && c.repos[0]!.unpushed === 0, 90_000);
 				await openContainer(alex, created.slug);
 				// The bar is headed with the count, not "Done".
-				await until("the bar says 2 of 3 met, 1 open", () => alex.locator("[data-spec-actions]").innerText(), (t) => t.includes("2 of 3 met, 1 open"));
+				// (In the header the step is said in a few words; the whole line, with its count, is their tooltip.)
+				await until("the bar says 2 of 3 met, 1 open", () => alex.locator("[data-spec-actions] [data-next-text]").getAttribute("title"), (t) => !!t?.includes("2 of 3 met, 1 open"));
 				await until("Open PRs is there", () => specAction(alex, "Open PRs").isDisabled(), (disabled) => !disabled);
 				await specAction(alex, "Open PRs").click();
 				const dialog = alex.locator("[role='dialog']");
@@ -1765,9 +1800,12 @@ describe("a project without a repository, and a project started from a finished 
 			// Nothing to push or merge, so no Changes tab of it. No dead Push / Open PRs buttons: a sentence, and the two things that make sense.
 			const bar = alex.locator("[data-done-bar='no-repo']");
 			await bar.waitFor(T);
-			expect(await bar.innerText()).toContain("No repository is attached, so there is nothing to push. What was made is in this project's files.");
+			// In a few words in the header; the whole sentence is its tooltip.
+			expect(await bar.innerText()).toContain("Nothing to push");
+			expect(await bar.locator("[data-next-text]").getAttribute("title")).toContain("No repository is attached, so there is nothing to push. What was made is in this project's files.");
 			await openNextStep(alex);
-			expect((await alex.locator("[data-next-floating] [data-next-action]").allInnerTexts()).map((t) => t.trim())).toEqual(["Take files into the workspace…", "Close project"]);
+			// (Close project is the header's button, the other one is in the panel under it.)
+			expect((await alex.locator("[data-next-floating] [data-next-action]").allInnerTexts()).map((t) => t.trim()).sort()).toEqual(["Close project", "Take files into the workspace…"]);
 			expect(await alex.locator("[data-next-floating] [data-next-action] button:disabled").count()).toBe(0);
 			expect(await bar.locator("[data-primary]").innerText()).toBe("Close project");
 			await nextButton(alex, "Continue working").waitFor(T);
@@ -1821,7 +1859,8 @@ describe("a project without a repository, and a project started from a finished 
 
 			const bar = alex.locator("[data-done-bar='criteria-open']");
 			await bar.waitFor(T);
-			expect(await bar.locator("[data-next-head]").innerText()).toBe("1 of 2 met, 1 open");
+			// Headed with the count: in the header it leads the line the words' tooltip holds.
+			expect(await bar.locator("[data-next-text]").getAttribute("title")).toContain("1 of 2 met, 1 open");
 			expect(await bar.locator("[data-primary]").innerText()).toBe("Review criteria");
 			await openNextStep(alex);
 			const offered = await alex.locator("[data-next-floating] [data-next-action]").evaluateAll((els) => els.map((el) => el.getAttribute("data-next-action")));
@@ -1829,7 +1868,7 @@ describe("a project without a repository, and a project started from a finished 
 			expect(offered).toContain("take-files");
 			expect(offered).not.toContain("close");
 			// Accepted as it is: closing is the next step again.
-			await alex.getByRole("button", { name: "Accept as is" }).click();
+			await alex.locator("[data-next-panel]").getByRole("button", { name: "Accept as is" }).click();
 			await alex.locator("[data-done-bar='no-repo']").waitFor(T);
 			expect(await alex.locator("[data-done-bar='no-repo'] [data-primary]").innerText()).toBe("Close project");
 		}),
@@ -1842,7 +1881,8 @@ describe("a project without a repository, and a project started from a finished 
 			const list = listOf(hannah);
 			// The toast is brief: it is looked for from the press on, and has to have been there by the time the page is back.
 			const said = toast(list, 'Reopened "Research notes"').waitFor(T);
-			await closedRow(hannah, plain.slug).getByRole("button", { name: "Reopen" }).click();
+			await unfoldClosed(hannah);
+			await (await closedRowMenu(hannah, plain.slug, "Research notes")).getByRole("menuitem", { name: "Reopen" }).click();
 			await said;
 			await list.waitForURL(new RegExp(`/c/${plain.slug}$`), { timeout: 60_000 });
 			await list.waitForSelector("[data-view='container'][data-container-status='done']", T);
@@ -1916,7 +1956,7 @@ describe("a project without a repository, and a project started from a finished 
 			await e2e.api("alex", `/v1/containers/${doomed.id}/close`, { json: {} });
 			await until("the row goes", () => row(alex, doomed.slug).count(), (n) => n === 0);
 			await unfoldClosed(alex);
-			await closedRow(alex, doomed.slug).getByRole("button", { name: "Delete forever" }).click();
+			await (await closedRowMenu(alex, doomed.slug, "Throwaway")).getByRole("menuitem", { name: "Delete forever" }).click();
 			const confirm = listOf(alex).locator("[role='dialog']").filter({ hasText: 'Delete project "Throwaway"?' });
 			await confirm.waitFor(T);
 			expect(await confirm.innerText()).toContain("This cannot be undone");

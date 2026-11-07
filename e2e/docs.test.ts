@@ -392,6 +392,12 @@ describe("docs", () => {
 			const docRow = (title: string) => pinned.locator("[data-nav-doc]").filter({ hasText: title }).first();
 			const tickOf = (title: string) => docRow(title).getAttribute("data-tick");
 			const idOf = (title: string) => docRow(title).getAttribute("data-nav-doc");
+			// Opened from those rows, so the doc page (and what it has picked) stays.
+			const openNavDoc = async (title: string) => {
+				await docRow(title).locator("a").first().click();
+				await until(`${title} is open`, () => alex.locator("[data-doc-crumb]").innerText().catch(() => ""), (crumb) => crumb === title, 20_000);
+				await alex.waitForSelector(DOC_READY, T);
+			};
 			await openNavDoc("Main");
 			await until("Main is open", () => alex.locator("[data-doc-crumb]").innerText(), (title) => title === "Main");
 			// Opening a doc ticks nothing.
@@ -479,7 +485,15 @@ describe("docs", () => {
 			// Deleted from there, then Main, the last doc.
 			await menuOf(named);
 			await confirmDelete();
-			await until("no archived doc", () => navDoc(named).count(), (n) => n === 0);
+			// Deleting it (where its doc page is) may leave the Files page: searched for there again, it is not found.
+			await alex.getByRole("button", { name: "Delete doc", exact: true }).waitFor({ state: "detached", ...T });
+			const searched = async () => {
+				if (!(await alex.locator(FILES_LIST).count())) await toDocsPage();
+				if ((await find().inputValue()) !== named) await find().fill(named);
+				return navDoc(named).count();
+			};
+			await until("no archived doc", searched, (n) => n === 0);
+			await until("it is gone from the library", () => libraryOf(e2e).then((library) => library.docs.some((doc) => doc.title === named)), (there) => !there);
 			await find().fill("");
 			await openNavDoc("Main");
 			await alex.waitForSelector(DOC_READY, T);

@@ -9,18 +9,24 @@ import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { bulkActions, ProjectBulk } from "./project-bulk.svelte.ts";
 import { projectState } from "./project-card.ts";
-import { projectGroup, type ProjectGroup } from "./project-groups.ts";
+import { pageState, type PageGroup } from "./project-groups.ts";
 import { Selection } from "./selection.svelte.ts";
 import { relativeTime } from "./time.ts";
 
 export type ProjectsShow = "open" | "mine" | "closed";
 export type ProjectsGroupBy = "state" | "repo" | "none";
 
-/** The page's groups, top to bottom: what needs you, what is at work, what is ready to review, the drafts. */
-export const PAGE_GROUPS: { id: ProjectGroup; label: string; tone: StatusTone; icon: IconName }[] = [
+/**
+ * The page's groups, top to bottom: what needs you, what is at work, what is ready to review, what waits to be shipped,
+ * what is merged, the stopped ones, the drafts. Which group a row is in, and the word it reads, is `pageState`'s.
+ */
+export const PAGE_GROUPS: { id: PageGroup; label: string; tone: StatusTone; icon: IconName }[] = [
 	{ id: "needs_you", label: "Needs you", tone: "warn", icon: "alert" },
 	{ id: "running", label: "Working", tone: "ok", icon: "loader" },
 	{ id: "review", label: "Ready to review", tone: "ok", icon: "check-circle" },
+	{ id: "ship", label: "Ready to ship", tone: "ok", icon: "upload" },
+	{ id: "merged", label: "Merged", tone: "ok", icon: "merge" },
+	{ id: "stopped", label: "Stopped", tone: "neutral", icon: "pause" },
 	{ id: "drafts", label: "Draft", tone: "neutral", icon: "circle" },
 ];
 export const GROUP_BY_LABEL: Record<ProjectsGroupBy, string> = { state: "Group: state", repo: "Group: repository", none: "Group: none" };
@@ -107,7 +113,7 @@ export class ProjectsPage {
 			const names = [...new Set(found.map((c) => repoOf(c) ?? "No repository"))].sort();
 			return names.map((name) => ({ id: `repo:${name}`, label: name, tone: "neutral" as const, icon: "repo" as const, items: found.filter((c) => (repoOf(c) ?? "No repository") === name) }));
 		}
-		return PAGE_GROUPS.map((group) => ({ id: group.id as string, label: group.label, tone: group.tone, icon: group.icon, items: found.filter((c) => projectGroup(c) === group.id) })).filter((group) => group.items.length > 0);
+		return PAGE_GROUPS.map((group) => ({ id: group.id as string, label: group.label, tone: group.tone, icon: group.icon, items: found.filter((c) => pageState(c).group === group.id) })).filter((group) => group.items.length > 0);
 	});
 
 	/** The rows as they are shown, which a Shift-click range follows. */

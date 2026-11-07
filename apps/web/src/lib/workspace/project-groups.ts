@@ -28,7 +28,7 @@ export const SIDEBAR_SECTIONS: readonly { id: NavKindSection["id"]; group: Proje
 /** `repos`, when given, lets a done project read where its branches stand, and "Merged" once its pull requests are all merged. */
 type ProjectLike = Pick<ContainerDto, "status" | "agentState" | "flow" | "criteria" | "setup"> & { repos?: ContainerDto["repos"] };
 
-export function projectStatus(container: ProjectLike): { label: string; tone: StatusTone; kind: ReturnType<typeof containerStatusInfo>["kind"] } {
+export function projectStatus(container: ProjectLike): { label: string; tone: StatusTone; kind: ReturnType<typeof containerStatusInfo>["kind"]; ship?: ReturnType<typeof containerStatusInfo>["ship"] } {
 	const info = containerStatusInfo(container.status, {
 		direct: container.flow === "direct",
 		settingUp: !!container.setup,
@@ -37,7 +37,44 @@ export function projectStatus(container: ProjectLike): { label: string; tone: St
 		ship: container.repos ? statusShip({ status: container.status, repos: container.repos }) : null,
 		prs: worktreePrs(container.repos),
 	});
-	return { label: info.label, tone: info.tone, kind: info.kind };
+	return { label: info.label, tone: info.tone, kind: info.kind, ...(info.ship && { ship: info.ship }) };
+}
+
+/**
+ * The Projects page's groups, finer than `ProjectGroup`: done work is split into what waits for a review, what waits
+ * to be shipped (push, PR, merge) and what is merged, and a stopped project is not listed under Draft.
+ */
+export type PageGroup = "needs_you" | "running" | "review" | "ship" | "merged" | "stopped" | "drafts";
+
+/**
+ * A project's group on the Projects page and the word its row reads, from one mapping, so the word always agrees with
+ * the group's heading: under "Ready to review" a row never reads "Ready to push" or "Finished".
+ */
+export function pageState(container: ProjectLike): { group: PageGroup; label: string; tone: StatusTone } {
+	if (container.agentState === "awaiting_input") return { group: "needs_you", label: "Needs input", tone: "warn" };
+	const status = projectStatus(container);
+	const word = { label: status.label, tone: status.tone };
+	switch (status.kind) {
+		case "needs_input":
+		case "setup_failed":
+		case "error":
+			return { group: "needs_you", ...word };
+		case "working":
+		case "background":
+		case "creating":
+			return { group: "running", ...word };
+		case "merged":
+			return { group: "merged", ...word };
+		case "done":
+			if (status.ship === "merged") return { group: "merged", ...word };
+			return status.ship ? { group: "ship", ...word } : { group: "review", label: "Ready to review", tone: "ok" };
+		case "done_open":
+			return { group: "review", ...word };
+		case "stopped":
+			return { group: "stopped", ...word };
+		default:
+			return { group: "drafts", ...word };
+	}
 }
 
 export function projectGroup(container: ProjectLike): ProjectGroup {

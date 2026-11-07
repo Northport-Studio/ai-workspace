@@ -289,7 +289,8 @@
 									<span class="flex" data-commit-revert><Button size="sm" variant="secondary" loading={git.busy === "revert"} onclick={() => { const commit = changes.selectedCommit!; changes.reverting = { sha: commit.sha, short: commit.short, message: commit.message }; }}>Revert commit</Button></span>
 								{/if}
 								{#if (git.pr ?? repo.pr)}{@const pr = git.pr ?? repo.pr!}<a href={pr.url} target="_blank" rel="noopener noreferrer" class="text-small text-accent-text underline underline-offset-2" data-git-pr={pr.state}>PR #{pr.number} {pr.state === "merged" ? "Merged" : pr.state === "closed" ? "Closed" : "Open"}</a>{/if}
-								{#if !readOnly && !resolving && (git.action === "push" || git.action === "pr" || git.action === "merge" || git.action === "finish" || git.action === "resolve")}
+								<!-- A done project's header carries its next step (Push branch, Open PRs, Merge): it is not offered twice. -->
+								{#if !readOnly && !resolving && (git.action === "finish" || git.action === "resolve" || ((git.action === "push" || git.action === "pr" || git.action === "merge") && container.status !== "done"))}
 									<span class="flex" data-git-action={git.action}><Button size="sm" variant="secondary" loading={git.busy === git.action} disabled={git.busy !== null} onclick={() => void act()}>{git.actionLabel}</Button></span>
 								{/if}
 								{#if !project.digestShown && project.reviewing}<a href={project.reviewHref(project.reviewTab)} class="text-small text-accent-text underline underline-offset-2" data-changes-digest>Review digest</a>{/if}
@@ -313,7 +314,8 @@
 										{:else if diff && !diff.loading}
 											{#if diff.lines.length}
 												{@const rows = git.rowsOf(file.path, diff.lines)}
-												<DiffLines lines={rows} numbers newOnly={project.phone} maxHeight={420} />
+												<!-- A phone wraps long lines inside the block: a sideways scroll there is easy to miss. -->
+												<DiffLines lines={rows} numbers newOnly={project.phone} wrap={project.phone} maxHeight={420} />
 												{#if rows.length < diff.lines.length}
 													<div class="flex items-center gap-2.5 border-t border-line px-3 py-2 text-small text-fg-muted" data-diff-budget>
 														<span class="flex-1">Showing {rows.length} of {diff.lines.length} lines.</span>

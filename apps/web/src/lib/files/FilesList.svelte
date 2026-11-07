@@ -21,7 +21,9 @@
 
 	let { list, browseHref, onuploaded }: Props = $props();
 
-	const COLUMNS = "minmax(0,1fr) 140px 150px 112px";
+	// "Edited by" shows only when a listed file knows who: a column with nothing in it says nothing.
+	const withBy = $derived(list.found.some((row) => !!row.by));
+	const COLUMNS = $derived(withBy ? "minmax(0,1fr) 140px 150px 112px" : "minmax(0,1fr) 140px 112px");
 	const SHORTCUTS = "Select with X, a range with Shift, all with ⌘A";
 	let picker = $state<HTMLInputElement>();
 	let newAt = $state<HTMLElement | null>(null);
@@ -55,7 +57,7 @@
 {#snippet cells(item: ListItem)}
 	{@const row = byKey.get(item.id)!}
 	<span class="truncate text-fg-muted" data-file-kind>{KIND_WORD[row.kind]}</span>
-	<span class="truncate text-fg-muted">{row.by ?? "None"}</span>
+	{#if withBy}<span class="truncate text-fg-muted">{row.by ?? ""}</span>{/if}
 {/snippet}
 
 {#snippet renameField(item: ListItem)}
@@ -79,7 +81,8 @@
 	<div class="flex flex-wrap items-center gap-2">
 		<TextField type="search" size="sm" class="w-[240px] max-sm:w-auto max-sm:flex-1" ariaLabel="Find a file" placeholder="Find a file" value={list.query} oninput={(value) => ((list.query = value), (list.showAll = false))} data={{ "data-files-find": "" }} />
 		<Button variant="secondary" size="sm" class="sm:hidden" onclick={() => list.selectAll()}>{list.allState === true ? "Select none" : "Select all"}</Button>
-		<div class="flex flex-wrap items-center gap-2 max-sm:basis-full max-sm:flex-nowrap max-sm:overflow-x-auto" role="group" aria-label="Kind">
+		<!-- On a phone the chips scroll in their own row, cut hard at its edge (no fade: the contract forbids them). -->
+		<div class="flex flex-wrap items-center gap-2 max-sm:basis-full max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:[scrollbar-width:thin]" role="group" aria-label="Kind">
 			{#each FILTERS as chip (chip.id)}
 				<Button variant="secondary" size="sm" class={cx("flex-none", list.filter !== chip.id && "border-gray-9 text-fg-muted")} pressed={list.filter === chip.id} onclick={() => ((list.filter = chip.id), (list.showAll = false))} data-files-filter={chip.id}>{chip.label} <span class="font-normal">{list.counts[chip.id]}</span></Button>
 			{/each}
@@ -88,7 +91,7 @@
 	</div>
 
 	{#if list.found.length}
-		<ListTable label="Files" columns={COLUMNS} heads={[{ label: "Name" }, { label: "Kind" }, { label: "Edited by" }, { label: "Edited", end: true, sort: list.sort }]} checked={list.allState} onselectall={() => list.selectAll()} onsort={() => (list.sort = list.sort === "desc" ? "asc" : "desc")}>
+		<ListTable label="Files" columns={COLUMNS} heads={[{ label: "Name" }, { label: "Kind" }, ...(withBy ? [{ label: "Edited by" }] : []), { label: "Edited", end: true, sort: list.sort }]} checked={list.allState} onselectall={() => list.selectAll()} onsort={() => (list.sort = list.sort === "desc" ? "asc" : "desc")}>
 			{#each list.shown as row, at (row.key)}
 				<ListRow
 					item={{ id: row.key, title: row.title, icon: row.icon }}

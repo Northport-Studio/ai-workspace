@@ -415,6 +415,8 @@ describe("resources and dragging", () => {
 			// A commit and a branch: the commit picker's row, a reference to a branch.
 			await put();
 			await p.goto(`${base}/c/${project().slug}?tab=changes`);
+			// The commit picker is behind "Show commits and files".
+			await p.locator("[data-changes-list-toggle] button[aria-expanded='false']").click(T);
 			const commit = p.locator("[data-commit-picker] [data-commit-row][data-resource-item]").first();
 			await commit.waitFor(T);
 			items.commit = await carried(commit);

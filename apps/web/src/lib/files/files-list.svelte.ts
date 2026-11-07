@@ -83,6 +83,9 @@ export class FilesList {
 		this.#session = session;
 		this.#sidebar = sidebar;
 		this.#files = files;
+		// The tree is made here, not first inside `rows`: state a derived creates is not one of its dependencies, so the
+		// uploads would never show once listed.
+		files?.tree(WORKSPACE);
 	}
 
 	/** Keeps the uploads listed while the page is on screen. Called from a component's effect. */
@@ -150,8 +153,9 @@ export class FilesList {
 	/** The head's box: every shown row selected, some, or none. */
 	readonly allState = $derived<boolean | "mixed">(this.picked.length === 0 ? false : this.shown.every((row) => this.selection.has(row.key)) ? true : "mixed");
 
+	/** When it was edited; nothing when that is not known (an upload, a repository). */
 	edited(row: FileRow): string {
-		return shortWhen(row.at) || "None";
+		return shortWhen(row.at);
 	}
 
 	/** Keeps the selection to what is listed. Called from a component's effect. */
@@ -364,9 +368,10 @@ export class FilesList {
 
 	// ── One row ─────────────────────────────────────────────────────────
 	/** The ⋯ menu of a docs, prototype, sheet, repository or research row, as the sidebar gives it. */
-	navMenu(row: FileRow) {
+	navMenu(row: FileRow | undefined) {
 		const sidebar = this.#sidebar();
-		if (!row.nav || !sidebar) return null;
+		// The row can be gone while its menu closes (a command that left the page): nothing to build then.
+		if (!row?.nav || !sidebar) return null;
 		return sidebar.items.menu(row.nav, () => (this.renaming = row.key));
 	}
 

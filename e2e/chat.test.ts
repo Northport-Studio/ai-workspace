@@ -120,7 +120,11 @@ describe("a chat", () => {
 		journey("chat-send", pages, async () => {
 			await toBoard(alex);
 			// The canvas is the context, as a whole: its own chip in the box, and a selected block adds none.
-			// By its corner: the chat box floats over the right of the canvas.
+			// By its corner: the chat box floats over the right of the canvas, so the canvas is moved left to show it.
+			const area = (await alex.locator("[data-view='canvas'] [data-canvas-area]").boundingBox())!;
+			await alex.mouse.move(area.x + 40, area.y + area.height - 60);
+			await alex.mouse.wheel(400, 0);
+			await until("the block is clear of the chat box", () => alex.locator(`${TOP}:has-text('Bulk select')`).boundingBox().then((box) => box?.x ?? 9999), (x) => x < 700);
 			await alex.locator(`${TOP}:has-text('Bulk select')`).click({ position: { x: 12, y: 12 } });
 			await alex.locator(`${SIDEBAR} [data-place-composer] [data-composer-chip]`, { hasText: "Planning" }).waitFor(T);
 			expect(await alex.locator(`${SIDEBAR} [data-place-composer] [data-composer-chip] [aria-label^='Remove ']`).count()).toBe(0);
@@ -597,7 +601,9 @@ describe("a chat", () => {
 			expect(ids.container).not.toBe(ids.workspace);
 			const scopeIs = async (scope: "workspace" | "container") => {
 				await alex.waitForSelector(`${SIDEBAR}[data-chat-id='${ids[scope]}']`, T);
-				await until("the box's first chip names whose room it is", () => alex.locator(`${SIDEBAR} [data-place-composer] [data-composer-chip]`).first().innerText(), (t) => t.trim() === (scope === "container" ? "Bulk select for assets" : "Planning"));
+				// A canvas's box names its room in its first chip; a project's page names it in the header over its chat (its context row says what it reads).
+				if (scope === "workspace") await until("the box's first chip names whose room it is", () => alex.locator(`${SIDEBAR} [data-place-composer] [data-composer-chip]`).first().innerText(), (t) => t.trim() === "Planning");
+				else await until("the project's header names whose room it is", () => alex.locator("[data-project-header] [data-project-title]").innerText(), (t) => t.trim() === "Bulk select for assets");
 			};
 			await scopeIs("workspace");
 			await alex.fill(`${SIDEBAR} textarea`, "a draft that must survive");
@@ -1186,8 +1192,8 @@ describe("a chat", () => {
 			const container = e2e.seeded.container!;
 			await alex.goto(`${base}/c/${container.slug}`, { waitUntil: "domcontentloaded" });
 			await alex.waitForSelector(`${SIDEBAR}[data-chat-status='idle'] textarea:not([disabled])`, T);
-			// On a project's page the box's first chip is the project's room.
-			await until("the container's chat is shown", () => alex.locator(`${SIDEBAR} [data-place-composer] [data-composer-chip]`).first().innerText(), (t) => t.trim() === "Bulk select for assets");
+			// On a project's page the header over its chat names the project's room.
+			await until("the container's chat is shown", () => alex.locator("[data-project-header] [data-project-title]").innerText(), (t) => t.trim() === "Bulk select for assets");
 			await send(alex, "@@write test.md\n# Test\n\nMade by the agent.\n@@end\n@@append atlas/yard-notes.md A note in the worktree.\n@@say test.md now exists at the root of the task directory, laid out as the spec describes. The worktree has `atlas/yard-notes.md`, and `example.com` is not a file.");
 			const made = alex.locator("[data-chat-message='agent']").filter({ hasText: "now exists at the root of the task directory" }).last();
 			await until("the file names become links", () => links(made).allInnerTexts(), (names) => names.length === 2, 20_000);

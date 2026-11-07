@@ -1,7 +1,7 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import { doneBar } from "#lib/container/done-bar.ts";
-import { nextStep, signInTarget, type NextStepFacts } from "./next-step.ts";
+import { doneNote, nextStep, signInTarget, type NextStepFacts } from "./next-step.ts";
 
 const done = { kind: "review", head: "Ready", text: "Merge it", actions: [{ id: "merge", label: "Merge", primary: true }, { id: "close", label: "Close" }] } as unknown as NextStepFacts["done"];
 const repo = { mode: "worktree", branch: "project/a", base: "origin/main", worktreeRemoved: false, slug: "atlas" };
@@ -99,5 +99,14 @@ describe("where Sign in again goes", () => {
 	test("else Account → Agents over this page", () => {
 		expect(signInTarget({ ...base, provider: null })).toEqual({ kind: "account" });
 		expect(signInTarget({ ...base, canSignInHere: false, refused: [{ id: "a1", provider: "codex" }] })).toEqual({ kind: "account" });
+	});
+});
+
+describe("the header's few words for a done project", () => {
+	test("say the step, not the sentence, which the done state keeps for its tooltip", () => {
+		expect(doneNote({ kind: "push", head: "Done" })).toBe("Push, then open pull requests");
+		expect(doneNote({ kind: "push", head: "Commits to push" })).toBe("Push the new commits");
+		expect(nextStep(facts({ status: "done" })).note).toBe("Merge when it is approved");
+		expect(nextStep(facts({ status: "done" })).text).toBe("Merge it");
 	});
 });

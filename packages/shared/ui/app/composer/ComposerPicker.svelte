@@ -2,7 +2,7 @@
 	/*
 	 * One of the composer's pickers in its bar: what it starts, who works on it, where. A quiet button that names the
 	 * choice and opens its menu. On a narrow composer the chevron and the detail (a branch) give way so the three fit
-	 * one row; the name wraps rather than spill.
+	 * one row; a long name ends in an ellipsis and its tooltip says it whole.
 	 */
 	import type { Snippet } from "svelte";
 	import { cx } from "../../cx.ts";
@@ -38,7 +38,7 @@
 	aria-haspopup="menu"
 	aria-expanded={open}
 	aria-label={ariaLabel}
-	data-tip={tip}
+	data-tip={tip && shrink ? `${tip}: ${label}${detail ? ` ${detail}` : ""}` : tip}
 	{...data}
 	onclick={(event) => onpick(event.currentTarget)}
 	class={cx(
@@ -48,7 +48,7 @@
 	)}
 >
 	{#if leading}{@render leading()}{:else if icon}<Icon name={icon} size={16} class="flex-none" />{/if}
-	<span class="min-w-0 text-left leading-5 @sm:truncate">{label}</span>
+	<span class="min-w-0 truncate text-left leading-5">{label}</span>
 	{#if detail}<span class="min-w-0 truncate font-mono font-normal text-fg-muted @max-sm:hidden">{detail}</span>{/if}
 	<Icon name="chevron-down" size={14} class="flex-none text-fg-muted @max-sm:hidden" />
 </button>
