@@ -192,7 +192,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "project-review-structure", path: "/:org/w/:workspace/c/:container?tab=changes&review=structure", waitFor: "[data-review-section='structure']", needsStack: true, as: "alex", steps: [...REVIEW_DONE, { waitFor: "[data-review-ledger]", long: true }, { click: "[data-ledger-row] button[aria-pressed] >> nth=0" }, { waitFor: "[data-change-detail]" }, { hover: "[data-review-stats]" }] },
 	{ id: "project-review-diff", path: "/:org/w/:workspace/c/:container?tab=changes&review=diff", waitFor: "[data-review-section='diff']", needsStack: true, as: "alex", steps: [...REVIEW_DONE, { waitFor: "[data-plain-diff]", long: true }, { hover: "[data-plain-range]" }] },
 	{ id: "marketing-git", marketing: "git", path: "/:org/w/:workspace/c/:container?tab=changes", waitFor: "[data-worktree] [role='listbox'] [role='option'] >> nth=1", needsStack: true, as: "alex", only: "desktop" },
-	// The workspace as it opens: Home with the box to say what needs doing, the sidebar, and where to pick up.
+	// The workspace as it opens: Home with its one composer, what needs you and recent files.
 	{
 		id: "marketing-board",
 		marketing: "board",
@@ -202,7 +202,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		as: "alex",
 		home: true,
 		only: "desktop",
-		steps: [{ waitFor: "[data-view='home'] h1" }, { clickIfPresent: "[data-bind-prompt] button[aria-label='Not now']" }, { clickIfVisible: "[data-bind-prompt] button[aria-label='Not now']" }, { waitFor: "[data-home-section='pick-up']" }],
+		steps: [{ waitFor: "[data-view='home'] h1" }, { clickIfPresent: "[data-bind-prompt] button[aria-label='Not now']" }, { clickIfVisible: "[data-bind-prompt] button[aria-label='Not now']" }, { waitFor: ":is([data-home-section='needs-you'], [data-home-section='recent'])" }],
 	},
 	{ id: "design-system", path: "/design-system", waitFor: "[data-component='Button']" },
 	{ id: "design-system-resources", path: "/design-system?section=resources", waitFor: "main" },
