@@ -20,7 +20,7 @@ import { api } from "#lib/api.ts";
 import { queueCaption } from "#lib/container/merge-queue.ts";
 import { planStep, projectPlan } from "#lib/container/progress.ts";
 import { holdCanvas, KEEP_MS } from "#lib/library/canvas-hold.ts";
-import { detachedCanvas } from "#lib/canvas/canvas.svelte.ts";
+import { detachedCanvas, type CanvasState } from "#lib/canvas/canvas.svelte.ts";
 import type { LibraryScreen } from "#lib/library/nav-props.svelte.ts";
 import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 import { goalStatus, type GoalDto } from "#lib/state/goals.svelte.ts";
@@ -502,13 +502,29 @@ export class NavItemActions {
 	async #deletePrototypeAway(home: string | null, item: NavDoc): Promise<void> {
 		const session = this.session;
 		const sheets = session.sheets;
-		if (session.view === "canvas" || session.library || !sheets) {
+		if (!this.#canEditAway() || !sheets) {
 			const screen = await this.#open(home, this.#libraryHref(home)).then((open) => (open ? when(() => (open.library.readOnly ? null : open)) : null));
 			if (!screen) return void session.toast("The prototype could not be deleted", "error");
 			screen.library.deletingPrototype = { id: item.id, title: item.title };
 			screen.library.removePrototype(item.id);
 			return sheets?.forgetPrototype(item.id);
 		}
+		if (!(await this.#editPrototypeAway(home, item, (state) => state.deleteBlocks([item.id]), "The prototype could not be deleted"))) return;
+		sheets.forgetPrototype(item.id);
+		session.toast(`Deleted "${item.title}"`);
+	}
+
+	/** A prototype's document can be opened in the background here: no canvas or doc page holds a document on screen. */
+	#canEditAway(): boolean {
+		return this.session.view !== "canvas" && !this.session.library && !!this.session.sheets;
+	}
+
+	/**
+	 * Changes a prototype's block in its document, opened in the background (`#canEditAway`) and let go after. False, with
+	 * `failed` as a toast, when the change could not be made.
+	 */
+	async #editPrototypeAway(home: string | null, item: NavDoc, change: (state: CanvasState) => boolean, failed: string): Promise<boolean> {
+		const session = this.session;
 		const before = session.sheetId;
 		// The document opened here announces its own selection to the chat: the page's comes back once it is let go.
 		const selection = [...session.selection];
@@ -522,9 +538,11 @@ export class NavItemActions {
 		const unlive = session.blockIndex.setLive({ docId, blocks: () => state.blocks, titleOf: (block) => state.titleOf(block), synced: () => state.sync === "synced" });
 		try {
 			const ready = await when(() => (state.sync === "synced" && !state.readOnly && state.byId.has(item.id) ? state : null));
-			if (!ready?.deleteBlocks([item.id])) return void session.toast("The prototype could not be deleted", "error");
-			sheets.forgetPrototype(item.id);
-			session.toast(`Deleted "${item.title}"`);
+			if (!ready || !change(ready)) {
+				session.toast(failed, "error");
+				return false;
+			}
+			return true;
 		} finally {
 			unlive();
 			held.release();
@@ -561,11 +579,17 @@ export class NavItemActions {
 			if (kind === "doc") screen.library.rename(item.id, title);
 			else if (kind === "prototype") screen.library.canvas.editLibrary((doc, origin) => void updateBlock(doc, item.id, { title } as Partial<Block>, origin), "rename");
 		};
-		// Renamed from Home or another page: the doc page is opened for it first.
 		const home = item.sheetId ?? null;
 		const screen = this.#loaded(home);
-		if (screen) apply(screen);
-		else void this.#open(home, this.#libraryHref(home)).then(apply);
+		if (screen) return apply(screen);
+		// A prototype renamed from the Prototypes list or Home: its document is changed in the background, the page stays.
+		if (kind === "prototype" && this.#canEditAway()) {
+			const rename = (state: CanvasState) => state.editLibrary((doc, origin) => void updateBlock(doc, item.id, { title } as Partial<Block>, origin), "rename");
+			void this.#editPrototypeAway(home, item, rename, "The prototype could not be renamed").then((done) => done && this.session.sheets?.retitlePrototype(item.id, title));
+			return;
+		}
+		// Renamed from another page: the doc page is opened for it first.
+		void this.#open(home, this.#libraryHref(home)).then(apply);
 	}
 
 	/** Puts what a row stands for on a drag, with its address: a composer takes it as a chip, a canvas as the block its kind becomes. */

@@ -382,13 +382,17 @@
 		feed.addEventListener("wheel", letGo, { once: true, passive: true });
 		feed.addEventListener("pointerdown", letGo, { once: true, passive: true });
 		const until = performance.now() + 1500;
+		// Where the hold left the feed: a scroll from anywhere else (keys, the scrollbar, a jump) is the person moving on.
+		let held = feed.scrollTop;
 		const hold = () => {
+			if (holding && Math.abs(feed.scrollTop - held) > 1) letGo();
 			if (holding && anchor?.isConnected) {
 				const drift = anchor.getBoundingClientRect().top - was;
 				if (Math.abs(drift) >= 1) {
 					feed.scrollTop += drift;
 					lastTop = feed.scrollTop;
 				}
+				held = feed.scrollTop;
 			}
 			if (holding && performance.now() < until) requestAnimationFrame(hold);
 			else {

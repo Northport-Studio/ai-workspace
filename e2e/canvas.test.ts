@@ -305,7 +305,8 @@ describe("the workspace canvas, shared by two people", () => {
 
 			await byId(hannah, ids.brief).locator("h2").dblclick();
 			await pane(hannah).waitFor({ timeout: 5000 });
-			await caretToEnd(hannah, pane(hannah).locator("h2"));
+			// The note's own heading, in its editor: the window's title over it is a heading too.
+			await caretToEnd(hannah, pane(hannah).locator(".ProseMirror h2"));
 			await hannah.keyboard.type(" HANNAH-TOO");
 			await until("alex sees hannah's text", () => byId(alex, ids.brief).locator("h2").innerText(), (t) => t.includes("HANNAH-TOO"));
 			await until("alex sees hannah's caret", () => byId(alex, ids.brief).locator(".collab-caret-label").allInnerTexts(), (l) => l.includes("Hannah"));

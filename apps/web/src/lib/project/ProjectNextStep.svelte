@@ -27,6 +27,8 @@
 		const main = bar.actions.find((action) => action.primary) ?? bar.actions[0];
 		return project.offline && main ? `${main.label} waits for the runner` : undefined;
 	});
+	/** The open-criteria card behind the chevron has Continue working and Accept as is: the main step does not repeat them as variants. */
+	const actions = $derived(bar.state === "done" && step.openCount > 0 ? bar.actions.map((action) => (action.id === "criteria" ? { ...action, more: undefined } : action)) : bar.actions);
 	const LINK = "min-h-6 border-none bg-transparent p-0 text-small text-fg-muted underline decoration-line-strong underline-offset-2 hover:text-fg disabled:opacity-55 max-sm:min-h-11";
 </script>
 
@@ -98,7 +100,7 @@
 			working={bar.working}
 			failing={bar.failing}
 			tone={bar.tone}
-			actions={bar.actions}
+			{actions}
 			busy={step.busy || project.offline}
 			header
 			{blocked}

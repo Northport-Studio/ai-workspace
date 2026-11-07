@@ -119,6 +119,12 @@ export class SheetsState {
 		this.library = { ...this.library, prototypes: this.library.prototypes.filter((proto) => proto.id !== id) };
 	}
 
+	/** A prototype just renamed shows its new name in the lists at once, before the server is read again. */
+	retitlePrototype(id: string, title: string): void {
+		if (!this.library.prototypes.some((proto) => proto.id === id)) return;
+		this.library = { ...this.library, prototypes: this.library.prototypes.map((proto) => (proto.id === id ? { ...proto, title } : proto)) };
+	}
+
 	/** Adds a canvas. Resolves to it, or rejects with a readable message. */
 	async create(name: string): Promise<SheetDto> {
 		const sheet = await unwrap(api.POST("/v1/workspaces/{ws}/sheets", { params: { path: { ws: this.workspaceId } }, body: { name } }));

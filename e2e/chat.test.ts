@@ -1203,13 +1203,21 @@ describe("a chat", () => {
 			expect(await links(made).nth(1).getAttribute("href")).toBe(`${e2e.path("/:org/w/:workspace")}/c/${container.slug}?tab=files&root=atlas&path=yard-notes.md`);
 			expect(await made.locator("a:not([data-file-link])").count()).toBe(0);
 
+			// On a project's page a file named in its chat opens in place, over the chat; Expand takes it to the Files tab.
+			const pane = alex.locator("[data-pane-overlay]");
+			const inPane = (path: string) => pane.locator(`[data-pane-file='${path}']`).innerText().catch(() => "");
 			await links(made).first().click();
+			await until("the container's file opens over the chat", () => inPane("test.md"), (text) => text.includes("Made by the agent."), 20_000);
+			await pane.locator("[data-pane-expand] button").click();
 			await alex.waitForURL(/\?tab=files&path=test\.md$/, T);
+			await pane.waitFor({ state: "detached", ...T });
 			await until("the container's file is open", () => openFile(alex, "container").innerText().catch(() => ""), (name) => name.includes("test.md"), 20_000);
 			const rendered = () => alex.locator("[data-file-workbench] [data-workbench-md-preview]").innerText().catch(() => "");
 			await until("its contents are shown", rendered, (text) => text.includes("Made by the agent."), 20_000);
-			// From the Files tab the other link switches to the worktree and opens the file there.
+			// From the Files tab the other link opens the worktree's file; expanded, the Files tab switches to the worktree.
 			await links(made).nth(1).click();
+			await until("the worktree's file opens over the chat", () => inPane("yard-notes.md"), (text) => text.includes("A note in the worktree."), 20_000);
+			await pane.locator("[data-pane-expand] button").click();
 			await alex.waitForURL(/\?tab=files&root=atlas&path=yard-notes\.md$/, T);
 			await until("the worktree's file is open", () => openFile(alex, "worktree").innerText().catch(() => ""), (name) => name.includes("yard-notes.md"), 20_000);
 			await until("its contents are shown", rendered, (text) => text.includes("A note in the worktree."), 20_000);

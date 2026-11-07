@@ -3,7 +3,7 @@ import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { openCanvasDoc } from "../apps/web/scripts/canvas-doc.ts";
 import { addOnCanvas, type E2E, startE2E, until } from "./harness.ts";
-import { byId, journey, requestComposer, openCanvas, requestFromBoard, selectionOf, showProjects, toWorkspaceCanvas, TOP, WIDE } from "./helpers.ts";
+import { byId, journey, libraryOf, requestComposer, openCanvas, requestFromBoard, selectionOf, showProjects, toWorkspaceCanvas, TOP, WIDE } from "./helpers.ts";
 
 /**
  * The acceptance criteria of the context-first redesign that no other journey checks in a browser. Each test is
@@ -585,13 +585,12 @@ describe("redesign criteria: prototypes", () => {
 			await toWorkspaceCanvas(alex);
 			const brief = e2e.seeded.blocks!.brief;
 			await showBlock(alex, brief);
-			// "Build prototype" in the request field, with the selected block as its context: it is listed at once, and opens as its page.
+			// "Build prototype" in the request field, with the selected block as its context: its page opens by itself, and it is listed.
 			await requestFromBoard(alex, "prototype", "Bulk select in the asset library");
-			const listed = alex.locator("[data-overview-card]").first();
-			await listed.waitFor({ timeout: 30_000 });
-			proto = (await listed.getAttribute("data-overview-card"))!;
-			await listed.locator("a").first().click();
-			await alex.waitForURL((url) => url.pathname.endsWith(`/prototypes/${proto}`), T);
+			await alex.waitForURL((url) => /\/prototypes\/[^/]+$/.test(url.pathname), { timeout: 30_000 });
+			proto = decodeURIComponent(new URL(alex.url()).pathname.split("/").pop()!);
+			expect(await review(alex).getAttribute("data-prototype-page")).toBe(proto);
+			expect((await libraryOf(e2e)).prototypes.map((p) => p.id)).toContain(proto);
 			protoUrl = alex.url();
 			const cards = review(alex).locator("[data-screen-card]");
 			await cards.first().waitFor({ timeout: 90_000 });
