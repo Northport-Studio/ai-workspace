@@ -5,7 +5,8 @@
 import { goto } from "$app/navigation";
 import { page } from "$app/state";
 import { untrack } from "svelte";
-import type { AccountPanelLink, ContextOrg, IconName, NavMenuAction, NavPlace } from "@yard/shared/ui";
+import type { AccountPanelLink, ContextOrg, IconName, NavMenuAction, NavPlace, SidebarCustomizeItem } from "@yard/shared/ui";
+import { FOLDER_ICON, FOLDER_LABEL, HIDEABLE } from "./nav-tree.svelte.ts";
 import { accountUrl, openAccount } from "#lib/account/tabs.ts";
 import { formatKeys, KEYS } from "#lib/hotkeys.svelte.ts";
 import { orgSettingsUrl } from "#lib/org-settings/tabs.ts";
@@ -156,6 +157,7 @@ export function sidebarHost(props: () => SidebarHostProps) {
 		],
 		sidebar.newResource.map((entry) => ({ id: `new-${entry.id}`, label: entry.label, icon: entry.icon, run: entry.onselect })),
 		[
+			{ id: "customize", label: "Customize sidebar", icon: "sliders", run: () => (customizing = true) },
 			{ id: "people", label: "People", icon: "users", run: onpeople, aside: peopleCount ? String(peopleCount) : undefined },
 			{ id: "settings", label: "Settings", icon: "gear", run: () => void openSettings("general") },
 		],
@@ -166,6 +168,15 @@ export function sidebarHost(props: () => SidebarHostProps) {
 		if (row.run) row.run();
 		else if (row.href) void goto(row.href);
 	}
+
+	// ── Customize sidebar ───────────────────────────────────────────────
+	// Which folders Resources shows, and in which order: More in workspace opens it, so hidden folders can always come back.
+	let customizing = $state(false);
+	const customizable = $derived<SidebarCustomizeItem[]>(
+		sidebar.tree
+			.sorted(HIDEABLE.map((id) => ({ id, label: FOLDER_LABEL[id], icon: FOLDER_ICON[id] })))
+			.map((entry) => ({ ...entry, hidden: sidebar.tree.isHidden(entry.id) })),
+	);
 
 	// ── Goals ───────────────────────────────────────────────────────────
 	let goalsAnchor = $state<HTMLElement | null>(null);
@@ -221,6 +232,9 @@ export function sidebarHost(props: () => SidebarHostProps) {
 		get moreAnchor() { return moreAnchor; },
 		set moreAnchor(value) { moreAnchor = value; },
 		get moreRows() { return moreRows; },
+		get customizing() { return customizing; },
+		set customizing(value) { customizing = value; },
+		get customizable() { return customizable; },
 		get goalsAnchor() { return goalsAnchor; },
 		set goalsAnchor(value) { goalsAnchor = value; },
 		get goalsWaiting() { return goalsWaiting; },

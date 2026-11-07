@@ -4,7 +4,8 @@
 	 * `sidebar-host.svelte.ts`; this draws the switcher, the places, the foot (Workspace settings, More in workspace, the
 	 * account and its bell), and the bars and dialogs of what is selected.
 	 */
-	import { AccountPanel, ConfirmDialog, ContextTray, ContextSwitcher, Icon, Menu, MenuDivider, MenuItem, NavItemMenu, SelectionBar, BulkMenu, Sidebar, type NavItemMenuArgs } from "@yard/shared/ui";
+	import { AccountPanel, ConfirmDialog, ContextTray, ContextSwitcher, Icon, Menu, MenuDivider, MenuItem, NavItemMenu, SelectionBar, BulkMenu, Sidebar, SidebarCustomizeDialog, type NavItemMenuArgs } from "@yard/shared/ui";
+	import type { NavItemId } from "./nav-tree.svelte.ts";
 	import NotificationsMenu from "./NotificationsMenu.svelte";
 	import ProjectBulkDialogs from "./ProjectBulkDialogs.svelte";
 	import { bulkActions } from "./project-bulk.svelte.ts";
@@ -149,6 +150,10 @@
 			</ul>
 		{/if}
 	</ConfirmDialog>
+{/if}
+
+{#if host.customizing}
+	<SidebarCustomizeDialog items={host.customizable} ontoggle={(id, hidden) => sidebar.tree.setHidden(id as NavItemId, hidden)} onmove={(ids, id, by) => sidebar.tree.move(ids, id, by)} onreset={() => (sidebar.tree.showAll(), sidebar.tree.resetOrder())} onclose={() => (host.customizing = false)} />
 {/if}
 
 <ProjectBulkDialogs bulk={sidebar.bulk} waitForChecks={!!workspace.mergeQueueWaitForChecks} queueBusy={!!store?.busy?.startsWith("queue:")} onsettings={() => host.openSettings("general")} />

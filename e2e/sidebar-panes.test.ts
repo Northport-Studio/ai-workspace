@@ -92,6 +92,19 @@ describe("the sidebar", () => {
 			await until("its row is the current one", () => doc.getAttribute("data-current"), (current) => current === "");
 			await docs.click();
 			expect(await docs.getAttribute("aria-expanded")).toBe("false");
+
+			// Customize sidebar (from More in workspace) hides a folder and moves another; Show all brings them back.
+			await sidebar(alex).locator("[data-sidebar-more]").click();
+			await alex.locator("[data-more-item='customize']").click();
+			const dialog = alex.getByRole("dialog", { name: "Customize sidebar" });
+			await dialog.waitFor(T);
+			await dialog.getByRole("switch", { name: "Show Sheets" }).click();
+			await dialog.getByRole("button", { name: "Move Repos up" }).click();
+			await until("Sheets is hidden and Repos comes before it", () => list.locator("[data-nav-folder]").evaluateAll((all) => all.map((el) => el.getAttribute("data-nav-folder"))), (ids) => ids.join() === "docs,prototypes,repos");
+			await dialog.getByRole("button", { name: "Show all" }).click();
+			await until("every folder is back in the first order", () => list.locator("[data-nav-folder]").evaluateAll((all) => all.map((el) => el.getAttribute("data-nav-folder"))), (ids) => ids.join() === "docs,prototypes,canvases,repos");
+			await alex.keyboard.press("Escape");
+			await dialog.waitFor({ state: "detached", ...T });
 			await alex.goto(`${e2e.baseUrl}${new URL(alex.url()).pathname.replace(/\/w\/([^/]+).*/, "/w/$1")}`);
 			await alex.locator("[data-view='home']").waitFor(T);
 		}),
@@ -109,7 +122,7 @@ describe("the sidebar", () => {
 			await more.click();
 			expect(await more.getAttribute("aria-expanded")).toBe("true");
 			const items = await alex.locator("[data-more-item]").evaluateAll((all) => all.map((el) => el.getAttribute("data-more-item")));
-			for (const id of ["repositories", "insights", "feedback", "history", "new-doc", "people", "settings"]) expect(items).toContain(id);
+			for (const id of ["repositories", "insights", "feedback", "history", "new-doc", "customize", "people", "settings"]) expect(items).toContain(id);
 			await alex.locator("[data-more-item='insights']").click();
 			await until("it went to Insights", () => Promise.resolve(alex.url()), (url) => /\/insights$/.test(url));
 			await alex.goto(`${e2e.baseUrl}${new URL(alex.url()).pathname.replace(/\/insights$/, "")}/uploads`);

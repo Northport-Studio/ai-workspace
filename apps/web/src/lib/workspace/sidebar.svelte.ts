@@ -22,7 +22,7 @@ import type { AttachTarget } from "./nav-attach.ts";
 import { counting, NavBulk, type BulkSection } from "./nav-bulk.svelte.ts";
 import { prototypeProjects } from "#lib/prototypes/projects.ts";
 import { goalRow, NavItemActions, projectRow, prototypeHref, prototypeRows } from "./nav-items.svelte.ts";
-import { HIDEABLE, NavTree, type NavItemId } from "./nav-tree.svelte.ts";
+import { FOLDER_LABEL, HIDEABLE, NavTree, type NavItemId } from "./nav-tree.svelte.ts";
 import { queueEntries } from "#lib/container/merge-queue.ts";
 import { openConnectRepos } from "#lib/repos/connect.ts";
 import { newDoc } from "./new-doc.ts";
@@ -43,7 +43,7 @@ const NO_DROP: ReadonlySet<string> = new Set(["chat", "monitor", "app", "insight
 const NEEDS_INPUT = { label: "Needs input", tone: "warn" } as const;
 /** Active lists this many open projects (and the one on screen); "All N projects" leads to the rest. */
 const ACTIVE_ROWS = 8;
-const FOLDER_LABEL: Record<NavItemId, string> = { docs: "Docs", prototypes: "Prototypes", canvases: "Sheets", repos: "Repos", research: "Research" };
+
 const FOLDER_EMPTY: Record<NavItemId, string> = { docs: "No docs yet", prototypes: "No prototypes yet", canvases: "No sheets yet", repos: "No repositories yet", research: "No research yet" };
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -464,7 +464,8 @@ export class SidebarState {
 				label: FOLDER_LABEL[id],
 				folder: true,
 				...(at === 0 ? { group: "Resources" } : {}),
-				items: rows,
+				// One step in, under the folder's heading, so a row never reads as another folder.
+				items: rows.map((row) => ({ ...row, depth: (row.depth ?? 0) + 1 })),
 				total: rows.length,
 				folded: this.tree.folded(id),
 				empty: FOLDER_EMPTY[id],
