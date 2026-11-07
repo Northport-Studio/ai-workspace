@@ -1,6 +1,6 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
-import { firstWorkTab, workTabCount, workTabDiff, workTabIds } from "./work-tabs.ts";
+import { firstWorkTab, rowTabIds, workTabCount, workTabDiff, workTabIds } from "./work-tabs.ts";
 
 const none = { worktrees: 0, proof: false, context: 0, plan: false, prototypes: 0, sheets: 0 };
 
@@ -27,10 +27,18 @@ describe("the work tabs", () => {
 		expect(workTabIds({ ...none, context: 1 })).toEqual(["context", "files", "apps", "crew"]);
 	});
 
-	test("a spec to review opens on Plan, anything else on the first tab", () => {
+	test("a spec to review opens on Plan, work on Changes, anything else on the first tab of the row", () => {
 		expect(firstWorkTab(["overview", "changes", "plan", "files"], true)).toBe("plan");
-		expect(firstWorkTab(["overview", "changes", "plan", "files"], false)).toBe("overview");
+		expect(firstWorkTab(["overview", "changes", "plan", "files"], false)).toBe("changes");
+		expect(firstWorkTab(["overview", "plan", "files"], false)).toBe("plan");
 		expect(firstWorkTab([], false)).toBe("files");
+	});
+
+	test("Overview, Context and Crew leave the row, and come back on it while one is open", () => {
+		const ids = workTabIds({ ...none, worktrees: 1, context: 2, plan: true });
+		expect(rowTabIds(ids, "changes")).toEqual(["plan", "changes", "files", "apps"]);
+		expect(rowTabIds(ids, "crew")).toEqual(["plan", "changes", "files", "apps", "crew"]);
+		expect(rowTabIds(["files", "apps", "crew"], "screens")).toEqual(["files", "apps", "screens"]);
 	});
 });
 

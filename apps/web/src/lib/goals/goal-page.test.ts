@@ -1,7 +1,8 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test`
 import { describe, expect, test } from "bun:test";
 import { dropAction, otherCard, projectCard, reviewNote, waitingCards, type GoalProjectCardDto } from "./board-cards.ts";
-import { alsoRunning, goalHref, goalNotice } from "./goal-page.ts";
+import { alsoRunning, goalControl, goalFacts, goalHref, goalNotice, goalProgress, metText, span, stallText, type GoalDto } from "./goal-page.ts";
+import { contextKind, withContext } from "./goal-context.ts";
 
 const project = (over: Partial<GoalProjectCardDto> = {}): GoalProjectCardDto => ({
 	kind: "project",
@@ -24,11 +25,19 @@ const project = (over: Partial<GoalProjectCardDto> = {}): GoalProjectCardDto => 
 const ids = (card: { actions: { id: string }[] }) => card.actions.map((action) => action.id);
 
 describe("a project's card", () => {
-	test("a plan to approve has Approve plan, Edit plan and Not now", () => {
+	test("a plan to approve has Approve plan, Edit and Later", () => {
 		const card = projectCard(project({ reason: "plan" }), "forYou", { plan: ["Signed links"] });
-		expect(card.label).toBe("New project");
+		expect(card.label).toBe("Plan");
 		expect(card.list?.lines).toEqual(["Signed links"]);
 		expect(ids(card)).toEqual(["approve-plan", "edit-plan", "not-now"]);
+		expect(card.actions.map((action) => action.label)).toEqual(["Approve plan", "Edit", "Later"]);
+	});
+
+	test("Done says when it was merged; Working names its agent, and reads Paused while the goal is held", () => {
+		expect(projectCard(project({ status: "done" }), "done", { at: "Oct 30" })).toMatchObject({ label: "Merged", body: "Oct 30" });
+		const working = projectCard(project({ status: "ready", criteria: { done: 2, total: 4 } }), "working", { working: "Claude working", agent: "claude" });
+		expect(working).toMatchObject({ agent: "claude", body: "Claude working, 2 of 4 met" });
+		expect(projectCard(project({ status: "ready", criteria: { done: 2, total: 4 } }), "working", { held: true }).body).toBe("Paused at 2 of 4 met");
 	});
 
 	test("ready to merge has Approve, See report and Send back, and says where it goes", () => {
@@ -95,5 +104,70 @@ describe("the page's words", () => {
 		expect(goalNotice({ state: "running", waitingFor: "stuck", stalls: 3, decisions: null })?.action?.id).toBe("retry");
 		expect(goalNotice({ state: "error", waitingFor: null, stalls: 0, decisions: null })?.action?.id).toBe("retry");
 		expect(goalNotice({ state: "running", waitingFor: null, stalls: 0, decisions: null })).toBeNull();
+	});
+});
+
+describe("the goal's header", () => {
+	const NOW = Date.parse("2026-11-07T12:00:00Z");
+	const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
+	const goal = (over: Partial<GoalDto> = {}): GoalDto =>
+		({
+			state: "running",
+			waitingFor: null,
+			closedAt: null,
+			projects: { total: 9, running: 1, review: 0, done: 3 },
+			waiting: [],
+			openQuestion: null,
+			createdAt: ago(432),
+			pausedAt: null,
+			updatedAt: ago(4),
+			iteration: null,
+			iterations: [{ id: "i", index: 1, reason: "first", detail: null, phase: "build", summary: null, startedAt: ago(10), endedAt: ago(4), outcome: "progress", running: false }],
+			usage: { agentMs: 0, costUsd: 18, turns: 3 },
+			statement: "the chat app runs for 100 users",
+			context: [],
+			...over,
+		}) as GoalDto;
+	const stalled = goal({ state: "waiting", waitingFor: "question", openQuestion: "Grow to 100k users without a rewrite?", projects: { total: 9, running: 0, review: 0, done: 3 }, iterations: [{ ...goal().iterations[0]!, endedAt: ago(42) }] });
+
+	test("spans read in hours and minutes", () => {
+		expect(span(432 * 60_000)).toBe("7 h 12 min");
+		expect(span(42 * 60_000)).toBe("42 min");
+		expect(span(26 * 3_600_000)).toBe("1 d 2 h");
+	});
+
+	test("a goal at work: 3 of 9 done, its facts, and Pause", () => {
+		expect(goalProgress(goal(), NOW).label).toBe("3 of 9 done");
+		expect(goalFacts(goal(), NOW).map((fact) => `${fact.label} ${fact.value}`)).toEqual(["Running for 7 h 12 min", "Spent $18", "Last progress 4 min ago", "Done when the chat app runs for 100 users"]);
+		expect(goalControl(goal(), NOW, true)).toEqual({ id: "pause", label: "Pause" });
+	});
+
+	test("stalled on a question: Stalled, Ran for, Resume off with the reason, and the band", () => {
+		expect(goalProgress(stalled, NOW)).toMatchObject({ label: "Stalled", tone: "warn" });
+		expect(goalFacts(stalled, NOW)[0]!.label).toBe("Ran for");
+		expect(goalControl(stalled, NOW, true)?.off?.short).toBe("Answer to resume");
+		expect(stallText(stalled, NOW)?.lead).toBe("No progress for 42 min.");
+		// Waiting a short while is not stalled.
+		expect(goalProgress({ ...stalled, iterations: goal().iterations }, NOW).label).toBe("3 of 9 done");
+	});
+
+	test("paused resumes, unless the runner is offline; a met goal says what shipped", () => {
+		expect(goalControl(goal({ state: "paused" }), NOW, true)).toEqual({ id: "resume", label: "Resume" });
+		expect(goalControl(goal({ state: "paused" }), NOW, false)?.off?.short).toBe("Runner offline");
+		const done = goal({ state: "done", waitingFor: "met", projects: { total: 9, running: 0, review: 0, done: 9 }, usage: { agentMs: 0, costUsd: 41, turns: 9 } });
+		expect(goalControl(done, NOW, true)).toBeNull();
+		expect(metText(done)?.lead).toBe("Done: the chat app runs for 100 users.");
+		expect(metText(done)?.text).toBe("9 projects merged in 7 h 8 min for $41.");
+	});
+});
+
+describe("the goal's context", () => {
+	test("a chip says its kind, and adding keeps what is there once", () => {
+		expect(contextKind({ kind: "doc", id: "d" })).toBe("doc");
+		expect(contextKind({ kind: "block", id: "b", blockType: "prototype" })).toBe("prototype");
+		expect(contextKind({ kind: "repo", id: "r", repo: { repoId: "r", ref: { type: "branch", name: "main" } } })).toBe("main");
+		const current = [{ ref: { kind: "doc" as const, id: "d" }, keptAs: "live" as const }];
+		expect(withContext(current, [{ kind: "doc", id: "d" }])).toBeNull();
+		expect(withContext(current, [{ kind: "goal", id: "g", label: "G" }])?.length).toBe(2);
 	});
 });

@@ -42,6 +42,9 @@
 	const workspace = $derived(session.workspace!);
 	const items = $derived(SETTINGS_TABS.map((item) => (item.value === "projects" && settings.projects.closed.length > 0 ? { ...item, count: settings.projects.closed.length } : { ...item })));
 
+	/** Tabs with no field that waits for Save: everything on them applies at once. */
+	const SAVES_AT_ONCE = new Set<SettingsTab>(["repositories", "processes", "projects", "access", "field-access"]);
+
 	async function save() {
 		if (!form.dirty) return onclose();
 		const saved = await form.save();
@@ -49,7 +52,7 @@
 	}
 </script>
 
-<SettingsDialogShell title="Workspace settings" subtitle={workspace.name} {items} value={tab} spacing="sections" onchange={(value) => ontab(value as SettingsTab)} onclose={() => !form.saving && onclose()} data-dialog="workspace-settings" data-settings-tab={tab}>
+<SettingsDialogShell title="Workspace settings" subtitle={workspace.name} {items} value={tab} spacing="sections" nav="picker" onchange={(value) => ontab(value as SettingsTab)} onclose={() => !form.saving && onclose()} data-dialog="workspace-settings" data-settings-tab={tab}>
 	<!-- A tab that fails to render says so here, instead of taking the whole page to the error screen. -->
 	<svelte:boundary onerror={(error) => console.error("workspace settings:", error)}>
 	{#if tab === "general"}
@@ -82,9 +85,9 @@
 	{#snippet footer()}
 		<DialogFooter justify="between">
 			<span class="min-w-0 truncate text-small text-fg-muted" data-settings-unsaved>
-				{#if form.dirty}Unsaved changes{:else if settings.resources.limitsDirty}Limits changed, not applied yet{/if}
+				{#if form.dirty}Unsaved changes{:else if settings.resources.limitsDirty}Limits changed, not applied yet{:else if SAVES_AT_ONCE.has(tab)}Changes save as you make them.{/if}
 			</span>
-			<Button variant="primary" size="sm" class="!px-[14px]" loading={form.saving} onclick={save}>{form.dirty ? "Save" : "Done"}</Button>
+			<Button variant={form.dirty ? "primary" : "secondary"} size="sm" class="!px-[14px]" loading={form.saving} onclick={save}>{form.dirty ? "Save" : "Done"}</Button>
 		</DialogFooter>
 	{/snippet}
 </SettingsDialogShell>

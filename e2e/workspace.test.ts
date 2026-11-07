@@ -28,7 +28,7 @@ afterAll(() => e2e?.stop());
 
 const T = { timeout: 15_000 };
 /** The tabs of the workspace settings, as the dialog lists them. */
-const SETTINGS_TABS = ["General", "Agents", "Repositories", "Runner", "Resources", "Processes", "Projects", "Access", "Field access"];
+const SETTINGS_TABS = ["General", "Agents", "Runner", "Resources", "Processes", "Repositories", "Access", "Field access", "Projects"];
 const pages = () => [alex, hannah];
 const tools = (page: Page) => page.getByRole("toolbar", { name: "Canvas tools" });
 const canvasStatus = (page: Page) => page.locator("[data-canvas-status]").innerText().catch(() => "");
@@ -115,7 +115,7 @@ describe("the workspace frame", () => {
 			const text = await card.innerText();
 			for (const part of ["Asset library", "northport-gpu-01", "1 repository", "1 project"]) expect(text).toContain(part);
 
-			await alex.locator("[data-page='workspaces']").getByRole("button", { name: "Create workspace" }).click();
+			await alex.locator("[data-page='workspaces']").getByRole("button", { name: "New workspace" }).click();
 			const dialog = alex.locator("[data-dialog='new-workspace']");
 			await dialog.waitFor(T);
 			// The online runner is the choice; the offline one cannot be picked.
@@ -288,10 +288,10 @@ describe("the workspace frame", () => {
 			expect(small.x).toBeGreaterThanOrEqual(smallFrame.x + 11);
 			expect(small.x + small.width).toBeLessThanOrEqual(smallFrame.x + smallFrame.width - 11);
 			await alex.setViewportSize({ width: 1100, height: 900 });
-			// A project at this width: the switch shows the chat or the work across the row.
+			// A project at this width: the chat is still a column at the left, beside the work.
 			await alex.goto(`${e2e.baseUrl}/${org}/w/${slug}/c/${e2e.seeded.container!.slug}`, { waitUntil: "domcontentloaded" });
-			await alex.locator("[data-project-pane-switch]").first().getByRole("tab", { name: "Chat" }).click();
-			await alex.locator("[data-chat-side='right']").waitFor(T);
+			await alex.locator("[data-chat-side='left'][data-chat-docked]").waitFor(T);
+			await alex.locator("[data-project-work]").waitFor(T);
 
 			// Back to how a new browser has them, for the tests that follow.
 			await alex.setViewportSize({ width: 1440, height: 900 });
@@ -447,8 +447,7 @@ describe("the workspace frame", () => {
 				await sidebar.waitFor(T);
 				const list = await boxOf(sidebar);
 				expect({ x: list.x, width: list.width }).toEqual({ x: open.x, width: open.width });
-				await sidebar.locator("[data-place-list='work']").waitFor(T);
-				expect(await sidebar.locator("[data-pane-fold='projects']").getAttribute("aria-expanded")).toBe("true");
+				await sidebar.locator("[data-nav-kind-section='active']").waitFor(T);
 				// The files too.
 				await page.goto(`${e2e.baseUrl}/${org}/w/${slug}/files`, { waitUntil: "domcontentloaded" });
 				await page.locator("[data-view='files']").waitFor(T);
@@ -809,8 +808,8 @@ describe("the workspace frame", () => {
 	test(
 		"Ctrl+K opens the command palette anywhere but a terminal: projects, blocks, settings and actions, with the keyboard",
 		journey("workspace-palette", pages, async () => {
-			const palette = alex.getByRole("dialog", { name: "Command palette" });
-			const search = palette.getByRole("combobox", { name: "Search commands" });
+			const palette = alex.getByRole("dialog", { name: "Search and run" });
+			const search = palette.getByRole("combobox", { name: /^Search / });
 			const openPalette = async () => {
 				await alex.keyboard.press("Control+K");
 				await palette.waitFor(T);
@@ -978,9 +977,9 @@ describe("the workspace frame", () => {
 
 			// A member who is not an admin of the organization finds no organization settings.
 			await hannah.keyboard.press("Control+K");
-			const hers = hannah.getByRole("dialog", { name: "Command palette" });
+			const hers = hannah.getByRole("dialog", { name: "Search and run" });
 			await hers.waitFor(T);
-			await hers.getByRole("combobox", { name: "Search commands" }).fill("organization settings");
+			await hers.getByRole("combobox", { name: /^Search / }).fill("organization settings");
 			expect((await hers.locator("[role='option']").allInnerTexts()).some((title) => title.includes("Organization settings"))).toBe(false);
 			await hannah.keyboard.press("Escape");
 			await hers.waitFor({ state: "detached", ...T });
@@ -1002,11 +1001,11 @@ describe("the workspace frame", () => {
 	test(
 		"the palette lists closed projects as closed, leaves New note and Open terminal out for a viewer, and signs out",
 		journey("workspace-palette-roles", pages, async () => {
-			const paletteOf = (page: Page) => page.getByRole("dialog", { name: "Command palette" });
+			const paletteOf = (page: Page) => page.getByRole("dialog", { name: "Search and run" });
 			const searchFor = async (page: Page, query: string) => {
 				await page.keyboard.press("Control+K");
 				await paletteOf(page).waitFor(T);
-				await paletteOf(page).getByRole("combobox", { name: "Search commands" }).fill(query);
+				await paletteOf(page).getByRole("combobox", { name: /^Search / }).fill(query);
 				return paletteOf(page);
 			};
 			const optionTitles = (page: Page) => paletteOf(page).locator("[role='option']").allInnerTexts();
@@ -1018,7 +1017,7 @@ describe("the workspace frame", () => {
 			await alex.locator("[data-canvas]").first().click({ position: { x: 5, y: 5 } });
 			let palette = await searchFor(alex, "retired");
 			await until("the closed project is listed", () => palette.locator("[role='option'][aria-selected='true']").innerText().catch(() => ""), (row) => row.includes("Retired importer"));
-			expect(await palette.locator("[role='option'][aria-selected='true']").innerText()).toContain("closed");
+			expect(await palette.locator("[role='option'][aria-selected='true']").innerText()).toContain("Closed");
 			await alex.keyboard.press("Enter");
 			await alex.waitForURL(new RegExp(`/${org}/w/${slug}/c/${created.slug}`), T);
 			await alex.goto(`${e2e.baseUrl}/${org}/w/${slug}`, { waitUntil: "domcontentloaded" });

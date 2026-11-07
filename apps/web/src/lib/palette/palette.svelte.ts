@@ -18,7 +18,36 @@ import { libraryHref } from "#lib/library/screen.svelte.ts";
 import { mainCanvasHref, tabHref } from "#lib/workspace/places.ts";
 import { goalDocIds } from "#lib/workspace/goal-docs.ts";
 import { goalHref, prototypeHref } from "#lib/workspace/nav-items.svelte.ts";
+import { formatKeys } from "#lib/hotkey-match.ts";
+import type { IconName } from "@yard/shared/ui";
 import { flatten, rank, type PaletteCommand, type PaletteSection } from "./rank.ts";
+
+/** The icon of a row whose command names none: what its section lists. */
+const SECTION_ICON: Record<string, IconName> = { Projects: "layers", Goals: "target", Docs: "file", Prototypes: "monitor", Sheets: "sheet", Chats: "chat", Blocks: "note", Settings: "gear", Actions: "plus", Workspaces: "grid" };
+/** ⌘↵ / Ctrl+↵ in the palette: start a project about what is typed. */
+export const ACT_KEYS = "Mod+Enter";
+/** The quick actions' own icons: where they go or what they make. */
+const ACTION_ICON: Record<string, IconName> = {
+	"new-note": "note",
+	"create-spec": "file-text",
+	"connect-repo": "repo",
+	share: "users",
+	terminal: "terminal",
+	sidebar: "panel-left",
+	chat: "chat",
+	home: "home",
+	projects: "layers",
+	canvas: "sheet",
+	repositories: "repo",
+	insights: "activity",
+	apps: "grid",
+	history: "history",
+	files: "folder",
+	monitors: "activity",
+	"feedback-inbox": "feedback",
+	shortcuts: "help",
+	signout: "logout",
+};
 
 /** What the palette acts through: the session and the frame around it. */
 export interface PaletteContext {
@@ -46,8 +75,19 @@ export class CommandPalette {
 
 	constructor(private readonly context: PaletteContext) {}
 
-	readonly commands: PaletteCommand[] = $derived.by(() => this.#build());
-	readonly sections: PaletteSection[] = $derived(rank(this.commands, this.query));
+	readonly commands: PaletteCommand[] = $derived.by(() => this.#build().map((command) => (command.icon ? command : { ...command, icon: ACTION_ICON[command.id.replace(/^action:/, "")] ?? SECTION_ICON[command.section] })));
+	/** Something is typed and a project can be started here: ⌘↵ starts one about it, and the last action says so. */
+	readonly canAct: boolean = $derived.by(() => {
+		const session = this.context.session();
+		return this.query.trim() !== "" && !!session?.canEdit && !!session.work;
+	});
+	readonly sections: PaletteSection[] = $derived.by(() => {
+		const ranked = rank(this.commands, this.query);
+		if (!this.canAct) return ranked;
+		const start: PaletteCommand = { id: "action:start-about", section: "Actions", title: `Start a project about ${this.query.trim()}`, icon: "plus", shortcut: formatKeys(ACT_KEYS), run: () => this.#startAbout() };
+		const actions = ranked.find((section) => section.section === "Actions");
+		return actions ? ranked.map((section) => (section === actions ? { ...section, items: [...section.items, start] } : section)) : [...ranked, { section: "Actions", items: [start] }];
+	});
 	readonly rows: PaletteCommand[] = $derived(flatten(this.sections));
 
 	show(): void {
@@ -85,6 +125,17 @@ export class CommandPalette {
 		command.run();
 	}
 
+	/** ⌘↵: a new project, its composer holding what was typed. */
+	act(): void {
+		if (!this.canAct) return;
+		this.close();
+		this.#startAbout();
+	}
+
+	#startAbout(): void {
+		this.context.session()?.work?.start({ mode: "work", text: this.query.trim() });
+	}
+
 	#build(): PaletteCommand[] {
 		const session = this.context.session();
 		const orgSlug = this.context.orgSlug();
@@ -98,23 +149,23 @@ export class CommandPalette {
 			commands.push({ id: `project:${container.id}`, section: "Projects", title: container.title, hint: container.slug, keywords: "project", suggested: i < RECENT_PROJECTS, run: () => session.openContainer(container.id, container.slug) });
 		});
 		for (const container of session.containerState?.closed ?? []) {
-			commands.push({ id: `project:${container.id}`, section: "Projects", title: container.title, hint: "closed", keywords: "project closed", run: () => session.openContainer(container.id, container.slug) });
+			commands.push({ id: `project:${container.id}`, section: "Projects", title: container.title, hint: "Closed", keywords: "project closed", run: () => session.openContainer(container.id, container.slug) });
 		}
 
 		// ── Goals, docs, prototypes, sheets ────────────────────────────
 		for (const goal of session.goals?.items ?? []) {
-			commands.push({ id: `goal:${goal.id}`, section: "Goals", title: goal.title || "Untitled goal", hint: "goal", keywords: "goal", run: () => void goto(goalHref(base, goal.id)) });
+			commands.push({ id: `goal:${goal.id}`, section: "Goals", title: goal.title || "Untitled goal", hint: "Goal", keywords: "goal", run: () => void goto(goalHref(base, goal.id)) });
 		}
 		const library = session.sheets?.library;
 		const goalDocs = goalDocIds(session.goals?.ownDocs);
 		for (const doc of library?.docs ?? []) {
-			if (!doc.archived && !goalDocs.has(doc.id)) commands.push({ id: `doc:${doc.id}`, section: "Docs", title: doc.title || "Untitled", hint: "doc", keywords: "doc document page", run: () => void goto(libraryHref(base, doc.sheetId, { doc: doc.id })) });
+			if (!doc.archived && !goalDocs.has(doc.id)) commands.push({ id: `doc:${doc.id}`, section: "Docs", title: doc.title || "Untitled", hint: "Doc", keywords: "doc document page", run: () => void goto(libraryHref(base, doc.sheetId, { doc: doc.id })) });
 		}
 		for (const row of library?.prototypes ?? []) {
-			if (!row.archived) commands.push({ id: `prototype:${row.id}`, section: "Prototypes", title: row.title, hint: "prototype", keywords: "prototype screens design", run: () => void goto(prototypeHref(base, row.sheetId, row.id)) });
+			if (!row.archived) commands.push({ id: `prototype:${row.id}`, section: "Prototypes", title: row.title, hint: "Prototype", keywords: "prototype screens design", run: () => void goto(prototypeHref(base, row.sheetId, row.id)) });
 		}
 		for (const canvas of session.sheets?.canvases ?? []) {
-			if (canvas.id) commands.push({ id: `canvas:${canvas.id}`, section: "Sheets", title: tabName(canvas), hint: "sheet", keywords: "canvas sheet", run: () => void goto(tabHref(base, canvas.id)) });
+			if (canvas.id) commands.push({ id: `canvas:${canvas.id}`, section: "Sheets", title: tabName(canvas), hint: "Sheet", keywords: "canvas sheet", run: () => void goto(tabHref(base, canvas.id)) });
 		}
 
 		// ── The chats of the project on screen ─────────────────────────
@@ -129,7 +180,7 @@ export class CommandPalette {
 		// ── Blocks of the workspace canvas ─────────────────────────────
 		for (const { block, title: name } of session.canvasBlocks ?? []) {
 			const title = titled(block, name);
-			if (title) commands.push({ id: `block:${block.id}`, section: "Blocks", title, hint: block.type, keywords: `block ${block.type}`, run: () => session.showOnCanvas(block.id) });
+			if (title) commands.push({ id: `block:${block.id}`, section: "Blocks", title, hint: block.type.charAt(0).toUpperCase() + block.type.slice(1), keywords: `block ${block.type}`, run: () => session.showOnCanvas(block.id) });
 		}
 
 		// ── Settings ───────────────────────────────────────────────────
@@ -147,7 +198,7 @@ export class CommandPalette {
 		commands.push({ id: "runners", section: "Settings", title: "Runners", keywords: "organization machines hosting apps domain", run: () => void goto(`/${orgSlug}/runners`) });
 
 		// ── Actions ────────────────────────────────────────────────────
-		const action = (id: string, title: string, run: () => void, extra: Partial<PaletteCommand> = {}) => commands.push({ id: `action:${id}`, section: "Actions", title, suggested: true, run, ...extra });
+		const action = (id: string, title: string, run: () => void, extra: Partial<PaletteCommand> = {}) => commands.push({ id: `action:${id}`, section: "Actions", title, suggested: true, icon: ACTION_ICON[id], run, ...extra });
 		if (session.canEdit) {
 			action("new-note", "New note", () => session.addNote(), { keywords: "add block canvas" });
 			action("create-spec", "Write spec", () => this.#createSpec(session), { keywords: "create new project" });

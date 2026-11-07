@@ -5,9 +5,10 @@ import { type E2E, startE2E, until } from "./harness.ts";
 import { gotoProject, journey, keepShot, toast, openNextStep } from "./helpers.ts";
 
 /**
- * A project's page: work tabs on the left, chat on the right with its head, one next step, Show the work. Changes: the
- * commit picker, Changed and All files, the commit box, discard, revert; numbered repositories, drag to reorder,
- * follow-up worktrees; Files in Monaco, Terminal and Apps as tabs; the phone's switch; offline saved state.
+ * A project's page: the header over everything with the next step, the context row, chat on the left and the work tabs
+ * on the right, the big chat from the menu. Changes: the commit picker behind "Commits and files", Changed and All
+ * files, the commit box, discard, revert; numbered repositories, drag to reorder, follow-up worktrees; Files in Monaco,
+ * Terminal and App as tabs, Crew from the menu; the phone's Chat button; offline saved state.
  */
 let e2e: E2E;
 let alex: Page;
@@ -26,6 +27,13 @@ const put = (path: string, content: string, repo = "atlas") =>
 
 const worktree = (slug = "atlas") => alex.locator(`[data-worktree='${slug}']`);
 const open = (query = "") => gotoProject(e2e, alex, project().slug, query);
+/** Changes: "Commits and files" opens the commit picker and the file list beside the diff. */
+const showCommits = async () => {
+	const toggle = alex.locator("[data-changes-list-toggle] button");
+	await toggle.waitFor(T);
+	if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+	await alex.locator("[data-commit-picker]").waitFor(T);
+};
 
 beforeAll(async () => {
 	e2e = await startE2E();
@@ -35,65 +43,63 @@ afterAll(() => e2e?.stop());
 
 describe("the project page", () => {
 	test(
-		"the work on the left, the chat on the right with its head, Show the work toggles a big chat, one primary button",
+		"the header over everything, the context row, the chat on the left and the work on the right, the big chat from the menu, one primary button",
 		journey("project-frame", () => [alex], async () => {
 			await open();
-			const chat = alex.locator("[data-chat-side='right']");
+			const chat = alex.locator("[data-chat-side='left']");
 			await chat.waitFor(T);
 			const work = alex.locator("[data-project-work]");
 			await work.waitFor(T);
-			const [left, right] = [await work.boundingBox(), await chat.boundingBox()];
+			const [left, right] = [await chat.boundingBox(), await work.boundingBox()];
 			expect(left!.x + left!.width).toBeLessThanOrEqual(right!.x + 1);
-			// Its grip is its left edge, as on every page whose chat is a column at the right.
-			expect(await chat.locator("[data-chat-resize]").evaluateAll((els) => els.map((el) => el.getAttribute("data-chat-resize")))).toEqual(["left"]);
-			// Dragged left it widens, dragged right it narrows, double-clicked it goes back; the width is the one every right-hand chat keeps.
-			const width0 = Math.round(right!.width);
-			const grip = (await chat.locator("[data-chat-resize='left']").boundingBox())!;
+			// Its grip is its right edge, against the work.
+			expect(await chat.locator("[data-chat-resize]").evaluateAll((els) => els.map((el) => el.getAttribute("data-chat-resize")))).toEqual(["right"]);
+			// Dragged right it widens, dragged left it narrows, double-clicked it goes back; the width is kept in this browser.
+			const width0 = Math.round(left!.width);
+			const grip = (await chat.locator("[data-chat-resize='right']").boundingBox())!;
 			const pull = async (from: number, to: number) => {
 				await alex.mouse.move(from, grip.y + 300);
 				await alex.mouse.down();
 				await alex.mouse.move(to, grip.y + 300, { steps: 5 });
 				await alex.mouse.up();
 			};
-			await pull(grip.x + 2, grip.x + 2 - 60);
+			await pull(grip.x + 2, grip.x + 2 + 60);
 			expect(Math.round((await chat.boundingBox())!.width)).toBe(width0 + 60);
-			expect(await alex.evaluate(() => JSON.parse(localStorage.getItem("yard:frame") ?? "{}").chatSize)).toEqual({ dockWidth: width0 + 60 });
-			await pull(grip.x + 2 - 60, grip.x + 2 - 20);
+			expect(await alex.evaluate(() => Number(localStorage.getItem("yard:project-chat-width")))).toBe(width0 + 60);
+			await pull(grip.x + 2 + 60, grip.x + 2 + 20);
 			expect(Math.round((await chat.boundingBox())!.width)).toBe(width0 + 20);
-			await chat.locator("[data-chat-resize='left']").dblclick();
+			await chat.locator("[data-chat-resize='right']").dblclick();
 			expect(Math.round((await chat.boundingBox())!.width)).toBe(width0);
-			const head = chat.locator("[data-project-header]");
+
+			// The header spans the chat and the work: the title, where it stands, Open app and the next step.
+			const head = alex.locator("[data-project-header]");
 			expect(await head.locator("[data-project-title]").innerText()).toBe("Bulk select for assets");
 			await head.locator("[data-status-pill]").waitFor(T);
-			await head.locator("[data-project-attached-count]").waitFor(T);
+			await head.locator("[data-project-open-app]").waitFor(T);
+			expect((await head.boundingBox())!.x).toBeLessThanOrEqual(left!.x + 1);
+			// The context row: a chip per thing the agent reads, with its kind.
+			await alex.locator("[data-project-context-row] [data-project-context-chip]").first().waitFor(T);
 
-			// The tabs are those of what exists.
+			// The tabs are those of what exists; Overview and Crew are in the project menu.
 			const tabs = await work.locator("[data-project-tabs] a").allInnerTexts();
-			for (const name of ["Changes", "Files", "Apps", "Crew"]) expect(tabs.map((t) => t.trim().split(/[\s\d+−,]/)[0])).toContain(name);
+			const names = tabs.map((t) => t.trim().split(/[\s\d+−,]/)[0]);
+			for (const name of ["Changes", "Files", "App"]) expect(names).toContain(name);
+			expect(names).not.toContain("Crew");
 
-			// The next step floats at the bottom of the work: the top of the pane is the tabs, the content has room under it.
-			const bar = work.locator("[data-next-step]");
-			const pane = (await work.boundingBox())!;
-			const barBox = (await bar.boundingBox())!;
-			expect(barBox.y + barBox.height).toBeGreaterThan(pane.y + pane.height - 40);
-			expect(barBox.height).toBeLessThanOrEqual(64);
-			const panel = work.locator("[data-project-panel]");
-			expect(Number.parseFloat(await panel.evaluate((el) => getComputedStyle(el).paddingBottom))).toBeGreaterThanOrEqual(barBox.height);
+			// The next step is in the header, with at most one primary button on the page.
+			await head.locator("[data-next-step]").waitFor(T);
+			expect(await alex.locator("[data-view='container'] [data-next-action] button.bg-accent").count()).toBeLessThanOrEqual(1);
 
-			// Primary buttons in the work: at most the next step.
-			await work.locator("[data-next-step]").waitFor(T);
-			expect(await work.locator("[data-next-step] [data-next-action] button.bg-accent").count()).toBeLessThanOrEqual(1);
-
-			// Big chat.
-			await head.getByRole("button", { name: "Big chat: put the work away" }).click();
+			// Big chat, from the project menu.
+			await alex.locator("[data-project-more] button").click();
+			await alex.locator("[data-project-command='big-chat']").click();
 			await work.waitFor({ state: "hidden", ...T });
-			const show = chat.locator("[data-show-work] button");
-			await show.waitFor(T);
 			await shot(alex, "project-big-chat-1440");
-			await show.click();
+			await alex.locator("[data-project-more] button").click();
+			await alex.locator("[data-project-command='show-work']").click();
 			await work.waitFor(T);
-			// The work comes back at the left of the chat.
-			expect((await work.boundingBox())!.x).toBeLessThan((await chat.boundingBox())!.x);
+			// The work comes back at the right of the chat.
+			expect((await work.boundingBox())!.x).toBeGreaterThan((await chat.boundingBox())!.x);
 			await shot(alex, "project-frame-1440");
 		}),
 		120_000,
@@ -105,6 +111,7 @@ describe("the project page", () => {
 			await put("apps/web/src/new-file.ts", "export const one: number = 1;\n");
 			await put("notes-to-throw-away.md", "away\n");
 			await open("?tab=changes");
+			await showCommits();
 			const picker = worktree().locator("[data-commit-picker]");
 			await picker.locator("[data-commit-row='uncommitted']").waitFor(T);
 			await worktree().and(alex.locator("[data-git-selected='uncommitted']")).waitFor(T);
@@ -171,7 +178,10 @@ describe("the project page", () => {
 				expect(await tab("changes").locator("[data-tab-diff] .text-danger-text").count()).toBe(1);
 				expect(await tab("changes").getByRole("tab").textContent()).toContain(`${plus} lines added, ${minus} removed`);
 				// Context: renamed from Attached, with its count.
+				// Context: opened from the project menu, it shows as a tab with its count while it is.
+				await open("?tab=context");
 				expect((await tab("context").innerText()).replace(/\s+/g, " ").trim()).toMatch(/^Context \d+$/);
+				await open("?tab=overview");
 				// Apps: one running and one building is Partial, with the breakdown in its tooltip.
 				const badge = tab("apps").locator("[data-tab-status] [data-status]");
 				await until("Partial", () => badge.innerText().catch(() => ""), (text) => text.trim() === "Partial");
@@ -208,6 +218,7 @@ describe("the project page", () => {
 			await open("?tab=changes");
 			const before = await current();
 			expect(await alex.locator("[data-repo-cards]").count()).toBe(0);
+			await showCommits();
 			// What the last step left uncommitted goes first: a follow-up starts from what is committed.
 			await worktree().locator("[data-commit-row='uncommitted']").click();
 			await worktree().locator("textarea").fill("Keep the notes");
@@ -284,11 +295,13 @@ describe("the project page", () => {
 			await alex.locator("[data-panel-close] button").click();
 			await terminal.waitFor({ state: "detached", ...T });
 
-			await alex.locator("[data-project-tabs] a", { hasText: "Apps" }).click();
+			await alex.locator("[data-project-tabs] a", { hasText: "App" }).click();
 			await alex.locator("[data-project-apps-panel]").waitFor(T);
 			await alex.locator("[data-project-ports-panel]").waitFor(T);
 
-			await alex.locator("[data-project-tabs] a", { hasText: "Crew" }).click();
+			// Crew is in the project menu, and shows as a tab while it is open.
+			await alex.locator("[data-project-more] button").click();
+			await alex.locator("[data-project-view-item='crew']").click();
 			await alex.locator("[data-project-crew]").waitFor(T);
 			await alex.locator("[data-crew-rule]").first().waitFor(T);
 		}),
@@ -301,7 +314,9 @@ describe("the project page", () => {
 			await open();
 			await alex.locator("[data-project-more] button").click();
 			const menu = alex.getByRole("menu", { name: "Project menu" });
-			expect((await menu.locator("[data-project-command]").evaluateAll((items) => items.map((item) => item.getAttribute("data-project-command"))))).toEqual(["close", "delete"]);
+			expect((await menu.locator("[data-project-command]").evaluateAll((items) => items.map((item) => item.getAttribute("data-project-command"))))).toEqual(["big-chat", "close", "delete"]);
+			// The views that are not tabs: Overview, all the context, Crew.
+			expect(await menu.locator("[data-project-view-item]").evaluateAll((items) => items.map((item) => item.getAttribute("data-project-view-item")))).toContain("crew");
 			await alex.keyboard.press("Escape");
 			// Rename on the title, the chat log with the chat, verification with Plan, files with Files, a screenshot with Attached.
 			await alex.locator("[data-project-title] button").waitFor(T);
@@ -313,18 +328,19 @@ describe("the project page", () => {
 			await alex.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
 			await alex.locator("[data-project-tabs] a", { hasText: "Files" }).click();
 			await alex.locator("[data-files-take] button").waitFor(T);
-			await alex.locator("[data-project-attached-count]").click();
+			await alex.locator("[data-project-more] button").click();
+			await alex.locator("[data-project-view-item='context']").click();
 			await alex.locator("[data-attached-screenshot]").waitFor(T);
 
 			const phone = await e2e.open("alex", `/:org/w/:workspace/c/${project().slug}`, { width: 390, height: 844 }, { touch: true, docs: true });
 			try {
-				const pane = phone.locator("[data-project-pane-switch]");
-				await pane.waitFor(T);
+				const toggle = phone.locator("[data-project-chat-toggle] button");
+				await toggle.waitFor(T);
 				await phone.locator("[data-project-work]").waitFor(T);
 				await phone.screenshot({ path: join(SHOTS, "project-work-390.png") });
-				await pane.getByRole("tab", { name: "Chat" }).click();
-				await phone.locator("[data-chat-side='right']").waitFor(T);
-				await phone.locator("[data-project-work]").waitFor({ state: "hidden", ...T });
+				await toggle.click();
+				await phone.locator("[data-chat-side='left'][data-chat-over]").waitFor(T);
+				expect(await phone.locator("[data-project-chat-toggle]").getAttribute("data-project-chat-toggle")).toBe("open");
 				await phone.screenshot({ path: join(SHOTS, "project-chat-390.png") });
 				const over = await phone.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 				expect(over).toBeLessThanOrEqual(0);
@@ -342,8 +358,10 @@ describe("the project page", () => {
 			await e2e.stack.runner.stop();
 			await alex.locator("[data-changes-saved]").waitFor({ timeout: 40_000 });
 			await alex.locator("[data-changes-saved-repo='atlas']").waitFor(T);
-			await alex.locator("[data-view-state='offline']").waitFor(T);
-			expect(plain(await alex.locator("[data-view-state='offline']").innerText())).toContain("offline");
+			await alex.locator("[data-changes-offline]").waitFor(T);
+			expect(plain(await alex.locator("[data-changes-offline] h3").innerText())).toBe("Changes can't load while the runner is offline");
+			// Open app is off while the runner is away.
+			await alex.locator("[data-project-open-app='off']").waitFor(T);
 			await shot(alex, "project-offline-1440");
 		}),
 		120_000,

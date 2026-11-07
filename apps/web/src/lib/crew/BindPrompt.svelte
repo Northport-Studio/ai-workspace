@@ -1,6 +1,6 @@
 <script lang="ts">
 	/* The one prompt a member with no account bound here sees: an account of theirs to bind, or where to sign one in. */
-	import { Button, Icon, IconButton, Select } from "@yard/shared/ui";
+	import { Banner, Button, Icon, IconButton, Select } from "@yard/shared/ui";
 	import type { AgentChoiceState } from "#lib/chat/agent-choice.svelte.ts";
 	import { CrewState } from "./crew.svelte.ts";
 
@@ -37,15 +37,18 @@
 </script>
 
 {#if shown}
-	<div class="flex flex-wrap items-center gap-2 rounded-panel border border-line bg-surface px-3 py-2" data-bind-prompt>
-		<Icon name="user" size={16} class="flex-none text-fg-muted" />
-		<span class="min-w-[min(100%-24px,240px)] flex-1 text-small text-fg">Agents here run on your own account. Bind one to this workspace.</span>
-		{#if options.length}
-			<span class="w-[220px] max-w-full flex-none"><Select label="Your account" hideLabel full value={picked} placeholder="Your account" options={options} disabled={crew.busy} onchange={(value) => (picked = value)} /></span>
-			<Button size="sm" disabled={!picked || crew.busy} onclick={() => void crew.bindOne(picked).then((ok) => ok && toast("Bound to this workspace"))}><span data-bind-prompt-bind>Bind</span></Button>
-		{:else}
-			<a class="text-small font-medium text-fg underline" href="/account#agents">Sign an account in</a>
-		{/if}
-		<IconButton label="Not now" size={28} onclick={close}><Icon name="close" size={14} /></IconButton>
-	</div>
+	<Banner tone="info" data-bind-prompt="">
+		<span class="flex flex-wrap items-center gap-x-3 gap-y-2">
+			<span class="min-w-[min(100%,240px)] flex-1">Agents here run on your own account. Bind one to this workspace.</span>
+			{#if options.length}
+				<span class="flex max-w-full flex-wrap items-center gap-2">
+					<span class="w-[220px] max-w-full flex-none"><Select label="Your account" hideLabel full value={picked} placeholder="Your account" options={options} disabled={crew.busy} onchange={(value) => (picked = value)} /></span>
+					<Button size="sm" disabled={!picked || crew.busy} onclick={() => void crew.bindOne(picked).then((ok) => ok && toast("Bound to this workspace"))}><span data-bind-prompt-bind>Bind</span></Button>
+				</span>
+			{:else}
+				<a class="text-small font-medium text-current underline" href="/account#agents">Sign an account in</a>
+			{/if}
+		</span>
+		{#snippet action()}<IconButton label="Not now" onclick={close}><Icon name="close" size={16} /></IconButton>{/snippet}
+	</Banner>
 {/if}

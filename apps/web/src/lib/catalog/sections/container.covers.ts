@@ -15,6 +15,7 @@ export const covers = [
 		"ShareAccessRow",
 	"NextStepBar",
 	"ProjectHeader",
+	"ProjectContextBar",
 	"ProofChecks",
 	"RepoCard",
 	"RepoCards",

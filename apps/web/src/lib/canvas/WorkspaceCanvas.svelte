@@ -38,6 +38,7 @@
 		UploadDropzone,
 		ZoomControl,
 		type ArchivedItem,
+		type SelectionAction,
 	} from "@yard/shared/ui";
 	import { takeDialogBody } from "#lib/files/take-blocks.ts";
 	import CanvasBlock from "./CanvasBlock.svelte";
@@ -290,6 +291,17 @@
 		moreAnchor = null;
 		if (id === "pin-nav" && navPinnable) navPins?.toggle({ id: navPinnable.id, type: navPinnable.type, title: canvas.titleOf(navPinnable) });
 		else if (anchor) selectionAction(id, anchor);
+	}
+	/** The selection's bar: Pin (one block), Remove from sheet, and the rest in More. */
+	const dockActions = $derived<SelectionAction[]>([
+		...(navPinnable ? [{ id: "pin-nav", label: navPins!.isPinned(navPinnable) ? "Unpin" : "Pin", icon: "pin" as const, title: navPins!.isPinned(navPinnable) ? "Unpin from the sidebar" : "Pin to the sidebar" }] : []),
+		{ id: "remove", label: "Remove from sheet", short: "Remove", icon: "trash", danger: true, keep: true, title: "Linked items stay in the workspace", data: { "data-selection-remove": "" } },
+		...sheetActions.map((action) => ({ id: action.id, label: action.label, title: action.title, more: true })),
+	]);
+	function dockAction(id: string, anchor: HTMLElement) {
+		if (id === "remove") canvas.askDelete();
+		else if (id === "pin-nav" && navPinnable) navPins?.toggle({ id: navPinnable.id, type: navPinnable.type, title: canvas.titleOf(navPinnable) });
+		else selectionAction(id, anchor);
 	}
 	/** With nothing selected a spec, a project and a chat message start from the instructions alone. */
 	const summary = $derived(selected.length ? selected.map((block) => canvas.titleOf(block)).join(", ") : "Start from instructions alone");
@@ -598,14 +610,18 @@
 	<!-- Only the field and the two pills take the pointer: the row the pills stand in is as wide as the field, and a block under its empty part must stay clickable. -->
 	<div class="pointer-events-none flex w-full flex-col gap-1" data-board-request>
 		{#if selected.length > 0 && !canvas.readOnly}
-			<SelectionBar
-				variant="float"
-				class="[&>*]:pointer-events-auto"
-				label="Selected blocks"
-				count={selected.length}
-				actions={moreEntries.length > 0 ? [{ id: "more", label: "More", menu: true, expanded: moreAnchor !== null, data: { "data-selection-more": "" } }] : []}
-				onaction={(_, anchor) => (moreAnchor = moreAnchor ? null : anchor)}
-			/>
+			<!-- One bar for what is selected: Pin, Remove from sheet, More, Clear and how to select; the dock hangs at the foot of this box. -->
+			<div class="pointer-events-auto relative h-16 w-full" data-canvas-selection-dock>
+				<SelectionBar
+					variant="dock"
+					label={`${selected.length} blocks selected`}
+					count={selected.length}
+					actions={dockActions}
+					shortcuts="Select more with Shift-click, all with {formatKeys(KEYS.selectAll)}"
+					onaction={dockAction}
+					onclear={() => canvas.select([])}
+				/>
+			</div>
 		{/if}
 		<div class="pointer-events-auto">{@render request?.()}</div>
 	</div>

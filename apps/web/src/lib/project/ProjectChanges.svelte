@@ -3,9 +3,11 @@
 	import ConflictNotice from "./ConflictNotice.svelte";
 
 	/*
-	 * Changes, only git (the report and pictures are on Overview): the numbered repositories, the branches of a stack, then what changed:
-	 * the picker (Uncommitted when any, All changes, each commit), the files (Changed or All files), and proof first, then
-	 * the diff, with the commit box on Uncommitted. Everything comes from `ChangesSystem` and `WorktreeGit`.
+	 * Changes, only git (the report and pictures are on Overview): the numbered repositories, the branches of a stack, then
+	 * the checks, how much changed on which branch and which changes show (Uncommitted, Last commit, Branch), how many are
+	 * viewed, Fold all and Next file (J), and the files' diffs, each with Viewed. "Commits and files" opens the picker of
+	 * every commit and the file list (Changed or All files) beside them. Offline it says why nothing loads and what to do.
+	 * Everything comes from `ChangesSystem` and `WorktreeGit`.
 	 */
 	import { tick } from "svelte";
 	import { BranchesPanel, Button, CommitBox, CommitPicker, ConfirmDialog, DiffLines, GitActionBar, GitOperationDialog, Icon, ProofChecks, RepoCards, Segmented, Select, Spinner, ViewState } from "@yard/shared/ui";
@@ -14,6 +16,8 @@
 	import { filesToResolve } from "#lib/code/resolve-files.ts";
 	import "#lib/code/highlight.css";
 	import { operationName } from "#lib/container/git-ladder.ts";
+	import { hotkeys } from "#lib/hotkeys.svelte.ts";
+	import { openSettings } from "#lib/settings/tabs.ts";
 	import ReviewSection from "#lib/review/ReviewSection.svelte";
 	import type { ProjectPage } from "./project.svelte.ts";
 
@@ -50,6 +54,42 @@
 		if (span.length) return `${span.length} commits · ${span[span.length - 1]!.short}..${span[0]!.short}`;
 		return git.commits.find((commit) => commit.sha === git.selected)?.message ?? "Commit";
 	});
+
+	// The checks, and the pull request with them.
+	const checks = $derived.by(() => {
+		const pr = git?.pr ?? repo?.pr;
+		if (!pr) return changes.checks;
+		const conflicting = git?.mergeable === "conflicting";
+		const word = pr.state === "merged" ? "merged" : pr.state === "closed" ? "closed" : conflicting ? "conflicts" : git?.mergeable === "mergeable" ? "no conflicts" : "open";
+		return [...changes.checks, { id: "pr", label: "Pull request", state: conflicting || pr.state === "closed" ? ("failed" as const) : ("passed" as const), note: `#${pr.number}, ${word}`, href: pr.url }];
+	});
+	const added = $derived((git?.files ?? []).reduce((sum, file) => sum + file.additions, 0));
+	const removed = $derived((git?.files ?? []).reduce((sum, file) => sum + file.deletions, 0));
+	// What the diff shows: what is not committed yet, the last commit, or the whole branch; another commit picked from the list.
+	const scope = $derived(git ? (git.selected.startsWith("range:") ? "all" : git.selected) : "all");
+	const scopes = $derived.by(() => {
+		if (!git) return [];
+		const last = git.commitItems[0];
+		const items = [...(git.dirty ? [{ value: "uncommitted", label: `Uncommitted ${git.dirty}` }] : []), ...(last ? [{ value: last.sha, label: "Last commit" }] : []), { value: "all", label: "Branch" }];
+		const picked = git.commitItems.find((commit) => commit.sha === scope);
+		return picked && !items.some((item) => item.value === scope) ? [...items, { value: picked.sha, label: picked.short }] : items;
+	});
+
+	/** The file last opened: Next file goes on from it. */
+	let current = $state<string | null>(null);
+	async function showNext() {
+		const next = changes.nextFile(current);
+		if (!next) return;
+		current = next;
+		await tick();
+		body?.querySelector(`[data-git-diff] [data-file-path="${CSS.escape(next)}"]`)?.scrollIntoView({ block: "start", behavior: "smooth" });
+	}
+	$effect(() =>
+		hotkeys.register([
+			{ keys: "J", label: "Next file", group: "Changes", when: () => (git?.files.length ?? 0) > 1, run: () => void showNext() },
+			{ keys: "V", label: "Mark the file viewed", group: "Changes", when: () => !!current, run: () => void (current && changes.toggleViewed(current)) },
+		]),
+	);
 
 	let body = $state<HTMLDivElement>();
 	let confirming = $state<{ kind: "merge" } | { kind: "discard"; path: string } | null>(null);
@@ -128,14 +168,28 @@
 		</ul>
 	{/if}
 
-	<ViewState viewState={project.offline ? "offline" : !repo && !changes.removed.length ? "empty" : "ready"} size="sm" emptyTitle="No worktree" emptyText="Nothing here changes code: this project has no repository of its own." offlineText="The runner is offline. This is the project as it was last known; worktrees can be read again when it is back." runnerName={project.session.workspace?.runner?.name}>
-		{#snippet children({ offline })}
-			{#if offline}
-				<ul class="m-0 flex list-none flex-col px-5 pb-4 max-sm:px-4" data-changes-saved>
-					{#each container.repos.filter((one) => one.mode === "worktree") as saved (saved.linkId)}
-						<li class="flex min-h-9 items-center gap-2 text-small" data-changes-saved-repo={saved.slug}><Icon name="branch" size={14} class="text-fg-muted" /><span class="min-w-0 flex-1 truncate font-mono">{saved.branch}</span><span class="font-mono"><span class="text-ok-text">+{saved.additions}</span> <span class="text-danger-text">-{saved.deletions}</span></span><span class="text-fg-muted">{plural(saved.commits, "commit")}</span></li>
-					{/each}
-				</ul>
+	<!-- Offline it is "ready": the card below says why nothing loads, so there is no second banner. -->
+	<ViewState viewState={project.offline ? "ready" : !repo && !changes.removed.length ? "empty" : "ready"} size="sm" emptyTitle="No worktree" emptyText="Nothing here changes code: this project has no repository of its own." offlineText="The runner is offline. This is the project as it was last known; worktrees can be read again when it is back." runnerName={project.session.workspace?.runner?.name}>
+		{#snippet children()}
+			{#if project.offline}
+				{@const saved = container.repos.filter((one) => one.mode === "worktree")}
+				{@const runner = project.session.workspace?.runner?.name ?? "the runner"}
+				<div class="flex min-w-0 flex-col gap-3 px-6 py-4 max-sm:px-4">
+					<ProofChecks checks={changes.checks} />
+					<section class="flex flex-col gap-3 rounded-panel border border-line bg-surface p-4" aria-labelledby="changes-offline" data-changes-offline>
+						<h3 id="changes-offline" class="m-0 text-body font-bold">Changes can't load while the runner is offline</h3>
+						<p class="m-0 text-small text-fg-muted">{saved.length === 1 ? `The branch has ${plural(saved[0]!.commits, "commit")}, +${saved[0]!.additions} −${saved[0]!.deletions}.` : `The ${saved.length} branches keep their changes.`} They show here again when <span class="font-mono">{runner}</span> is back, or when you move the project to another runner.</p>
+						<div class="flex flex-wrap items-center gap-2">
+							{#if project.session.isOwner}<Button variant="secondary" onclick={() => void openSettings("runner")}>Move to another runner</Button>{/if}
+							{#if saved[0]}{@const first = saved[0]}<Button variant="ghost" href={first.pr?.url ?? `https://github.com/${first.fullName}/tree/${first.branch}`} external>Open the branch on GitHub</Button>{/if}
+						</div>
+						<ul class="m-0 flex list-none flex-col p-0" data-changes-saved>
+							{#each saved as one (one.linkId)}
+								<li class="flex min-h-9 items-center gap-2 text-small" data-changes-saved-repo={one.slug}><Icon name="branch" size={14} class="text-fg-muted" /><span class="min-w-0 flex-1 truncate font-mono">{one.branch}</span><span class="font-mono"><span class="text-ok-text">+{one.additions}</span> <span class="text-danger-text">−{one.deletions}</span></span><span class="text-fg-muted">{plural(one.commits, "commit")}</span></li>
+							{/each}
+						</ul>
+					</section>
+				</div>
 			{:else if project.digestShown}
 				<div class="px-5 py-4 max-sm:px-4">
 					<a href={project.hrefFor("changes")} class="mb-3 inline-flex text-small text-accent-text underline underline-offset-2" data-changes-back-git>Back to the diff</a>
@@ -178,8 +232,8 @@
 							<ConflictNotice title={git.pr?.state === "open" && git.mergeable === "conflicting" ? `#${git.pr.number} conflicts with ${git.baseLabel}` : `${git.baseLabel} conflicts with this branch`} files={git.conflicts.files} loading={git.conflicts.loading} {resolving} busy={sending} readonly={readOnly} onresolve={() => void resolve()} />
 						</div>
 					{/if}
-					<div bind:this={body} class="grid min-w-0 grid-cols-[256px_minmax(0,1fr)] max-sm:grid-cols-1">
-						{#if project.phone}
+					<div bind:this={body} class={["grid min-w-0", changes.listOpen && !project.phone ? "grid-cols-[256px_minmax(0,1fr)]" : "grid-cols-1"]}>
+						{#if project.phone && changes.listOpen}
 							<div class="flex flex-col gap-2 border-b border-line p-3" data-git-pickers>
 								{#if !git.loaded}
 									<div class="flex items-center gap-2 text-small text-fg-muted"><Spinner />Reading the worktree…</div>
@@ -190,7 +244,7 @@
 									{/if}
 								{/if}
 							</div>
-						{:else}
+						{:else if changes.listOpen}
 							<div class="min-w-0 border-r border-line p-2" data-changes-side>
 								{#if !git.loaded}
 									<div class="flex items-center gap-2 px-2 py-2 text-small text-fg-muted"><Spinner />Reading the worktree…</div>
@@ -219,10 +273,18 @@
 								{/if}
 							</div>
 						{/if}
-						<div class="flex min-w-0 flex-col gap-2.5 p-3" data-git-diff>
-							<ProofChecks checks={changes.checks} />
-							<div class="flex min-h-8 min-w-0 flex-wrap items-center gap-2">
-								<span class="min-w-0 flex-1 truncate text-small font-medium text-fg-muted" data-git-heading>{heading}</span>
+						<div class="flex min-w-0 flex-col gap-3 px-6 py-4 max-sm:px-4" data-git-diff>
+							<ProofChecks checks={checks} />
+							<div class="flex min-w-0 flex-wrap items-center gap-2" data-changes-summary>
+								<span class="flex min-w-[min(100%,232px)] flex-1 flex-col">
+									<b class="truncate text-body font-bold">{plural(git.files.length, "file")} changed <span class="font-mono text-small font-normal"><span class="text-ok-text">+{added}</span> <span class="text-danger-text">−{removed}</span></span></b>
+									<span class="truncate text-small text-fg-muted">on <span class="font-mono">{repo.branch}</span></span>
+								</span>
+								{#if scopes.length > 1}<Segmented label="Which changes" items={scopes} value={scope} onchange={(value) => git.select(value)} />{/if}
+							</div>
+							<div class="flex min-h-8 min-w-0 flex-wrap items-center gap-2" data-changes-toolbar>
+								{#if git.files.length}<span class="text-small text-fg-muted max-sm:hidden" data-changes-viewed>{changes.viewedCount} of {git.files.length} viewed</span>{/if}
+								<span class={["min-w-0 truncate text-small text-fg-muted", !changes.selectedCommit && "sr-only"]} data-git-heading>{heading}</span>
 								{#if changes.selectedCommit && !readOnly}
 									<span class="flex" data-commit-revert><Button size="sm" variant="secondary" loading={git.busy === "revert"} onclick={() => { const commit = changes.selectedCommit!; changes.reverting = { sha: commit.sha, short: commit.short, message: commit.message }; }}>Revert commit</Button></span>
 								{/if}
@@ -231,6 +293,10 @@
 									<span class="flex" data-git-action={git.action}><Button size="sm" variant="secondary" loading={git.busy === git.action} disabled={git.busy !== null} onclick={() => void act()}>{git.actionLabel}</Button></span>
 								{/if}
 								{#if !project.digestShown && project.reviewing}<a href={project.reviewHref(project.reviewTab)} class="text-small text-accent-text underline underline-offset-2" data-changes-digest>Review digest</a>{/if}
+								<span class="flex-1"></span>
+								<span class="flex" data-changes-list-toggle><Button variant="ghost" size="sm" expanded={changes.listOpen} haspopup="listbox" onclick={() => (changes.listOpen = !changes.listOpen)}>{changes.listOpen ? "Hide" : "Show"} commits and files</Button></span>
+								{#if git.open.size}<span class="flex max-sm:hidden"><Button variant="ghost" size="sm" onclick={changes.foldAll}>Fold all</Button></span>{/if}
+								{#if git.files.length > 1}<Button variant="ghost" size="sm" label="Next file (J)" onclick={() => void showNext()}>Next file<kbd class="ml-1 rounded-control border border-line-strong px-1 font-sans text-small max-sm:hidden">J</kbd></Button>{/if}
 							</div>
 							{#if git.error}<p class="m-0 text-small text-danger-text">{git.error}</p>{/if}
 							{#if uncommitted && !readOnly}
@@ -239,7 +305,7 @@
 							{#each git.files as file (file.path)}
 								{@const diff = git.diffs.get(file.path)}
 								<div data-file-path={file.path}>
-									<DiffFile path={file.path} status={statusOf(file)} additions={file.additions} deletions={file.deletions} open={git.open.has(file.path)} loading={diff?.loading ?? false} ontoggle={() => git.toggleFile(file.path)} ondiscard={uncommitted && !readOnly && !git.operation ? () => (confirming = { kind: "discard", path: file.path }) : undefined}>
+									<DiffFile path={file.path} status={statusOf(file)} additions={file.additions} deletions={file.deletions} open={git.open.has(file.path)} loading={diff?.loading ?? false} viewed={changes.isViewed(file.path)} onviewed={() => changes.toggleViewed(file.path)} ontoggle={() => ((current = file.path), git.toggleFile(file.path))} ondiscard={uncommitted && !readOnly && !git.operation ? () => (confirming = { kind: "discard", path: file.path }) : undefined}>
 										{#if diff?.error}
 											<p class="m-0 px-3 py-2.5 text-small text-danger-text">{diff.error}</p>
 										{:else if file.binary}

@@ -102,18 +102,20 @@ describe("workspace settings", () => {
 			await settingsButton(alex).click();
 			await panel(alex, "general").waitFor(T);
 			expect(search(alex)).toBe("?settings=general");
-			expect(await dialog(alex).getByRole("tab").allInnerTexts()).toEqual(["General", "Agents", "Repositories", "Runner", "Resources", "Processes", "Projects", "Access", "Field access"]);
+			expect(await dialog(alex).getByRole("tab").allInnerTexts()).toEqual(["General", "Agents", "Runner", "Resources", "Processes", "Repositories", "Access", "Field access", "Projects"]);
 			expect(await tab(alex, "General").getAttribute("aria-selected")).toBe("true");
 			// The canvas under it was not torn down by the address changing.
 			expect(await alex.locator(CANVAS_READY).count()).toBeGreaterThan(0);
 
-			for (const [name, label] of [["repositories", "Repositories"], ["runner", "Runner"], ["resources", "Resources"], ["processes", "Processes"], ["projects", "Projects"], ["access", "Access"]] as const) {
+			for (const [name, label] of [["runner", "Runner"], ["resources", "Resources"], ["processes", "Processes"], ["repositories", "Repositories"], ["projects", "Projects"], ["access", "Access"]] as const) {
 				await show(alex, name, label);
 				expect(search(alex)).toBe(`?settings=${name}`);
 				expect(await tab(alex, label).getAttribute("aria-selected")).toBe("true");
 			}
 			// The arrow keys move along the tabs.
-			await tab(alex, "Access").press("ArrowUp");
+			await tab(alex, "Access").press("ArrowDown");
+			await panel(alex, "field-access").waitFor(T);
+			await tab(alex, "Field access").press("ArrowDown");
 			await panel(alex, "projects").waitFor(T);
 			expect(search(alex)).toBe("?settings=projects");
 
@@ -137,20 +139,21 @@ describe("workspace settings", () => {
 	);
 
 	test(
-		"a phone gets the whole window and a tab strip",
+		"a phone gets the whole window and a section picker",
 		journey("settings-phone", pages, async () => {
 			const phone = await e2e.open("alex", `/:org/w/:workspace?settings=projects`, { width: 390, height: 844 });
 			try {
 				await panel(phone, "projects").waitFor({ timeout: 20_000 });
 				const box = (await phone.getByRole("dialog", { name: "Workspace settings" }).boundingBox())!;
 				expect([box.x, box.y, box.width, box.height]).toEqual([0, 0, 390, 844]);
-				// The strip is one row, and the tab that is on is inside the window.
-				const strip = (await phone.getByRole("tablist", { name: "Settings" }).boundingBox())!;
-				expect(strip.height).toBeLessThan(60);
-				const on = (await tab(phone, "Projects").boundingBox())!;
-				expect(on.x).toBeGreaterThanOrEqual(0);
-				expect(on.x + on.width).toBeLessThanOrEqual(390);
-				await tab(phone, "General").click();
+				// The rail gives way to a picker that names the open section and lines up with the content.
+				expect(await phone.getByRole("tablist", { name: "Settings" }).isVisible()).toBe(false);
+				const picker = dialog(phone).getByRole("combobox", { name: "Section" });
+				expect((await picker.innerText()).trim()).toMatch(/^Projects/);
+				const box2 = (await picker.boundingBox())!;
+				expect([box2.x, box2.x + box2.width]).toEqual([16, 374]);
+				await picker.click();
+				await phone.getByRole("option", { name: "General" }).click();
 				await phone.locator("input[name='workspace-name']").waitFor(T);
 				expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 			} finally {

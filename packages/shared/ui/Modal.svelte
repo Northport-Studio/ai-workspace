@@ -166,7 +166,7 @@
 	use:portal={true}
 	class={[
 		"fixed inset-0 flex justify-center p-6",
-		align === "top" ? "items-start px-3 pt-3 min-[640px]:pt-[12vh]" : "items-center",
+		align === "top" ? "items-start max-sm:p-0 min-[640px]:pt-24" : "items-center",
 		modal ? "bg-scrim" : "pointer-events-none",
 		sheet && "max-sm:p-0",
 	]}
@@ -184,7 +184,7 @@
 		tabindex="-1"
 		class={[
 			"flex max-h-full w-full flex-col rounded-panel border border-line bg-surface text-fg shadow-overlay outline-none",
-			align === "top" && "h-fit",
+			align === "top" && "h-fit max-sm:rounded-none max-sm:border-x-0 max-sm:border-t-0",
 			placed ? "box-border" : "box-content",
 			!modal && "pointer-events-auto",
 			sheet && "max-sm:box-border max-sm:!h-full max-sm:!max-w-none max-sm:rounded-none max-sm:border-0",
@@ -193,7 +193,7 @@
 		onclick={(e) => e.stopPropagation()}
 		onpointerdowncapture={onPanelDown}
 	>
-		<div class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-panel">
+		<div class={["flex min-h-0 flex-1 flex-col overflow-hidden rounded-panel", align === "top" && "max-sm:rounded-none"]}>
 			{@render children()}
 		</div>
 		{#if resizable && placed}

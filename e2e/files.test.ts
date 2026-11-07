@@ -108,6 +108,11 @@ describe("the Files view of the workspace", () => {
 			await put("scope=workspace", "uploads/panel-note.md", "# Panel note\n\nFirst line.\n");
 			await put("scope=workspace", "uploads/.tool-cache", "hidden\n");
 			await page.goto(`${wsUrl}/files`, { waitUntil: "domcontentloaded" });
+			// The bare page lists every resource, uploads among them, hidden files left out; Browse folders shows the tree.
+			const listed = page.locator("[data-view='files'] [data-files-list]");
+			await listed.locator("[data-file-list-row='upload:uploads/panel-note.md']").waitFor(T);
+			expect(await listed.locator("[data-file-list-row='upload:uploads/.tool-cache']").count()).toBe(0);
+			await listed.locator("[data-files-browse]").click();
 			await tree().locator("[role='treeitem']").first().waitFor(T);
 			expect(new URL(page.url()).pathname).toMatch(/\/files$/);
 			expect(await page.locator("[data-view='home']").count()).toBe(0);

@@ -40,6 +40,15 @@
 	const providers = $derived(form.accounts.catalog.map((agent) => ({ value: agent.provider, label: agent.name })));
 	let adding = $state("");
 
+	/** Your accounts that can run here, as plain text with a tick (a warning when signed out). */
+	const signedIn = $derived(form.accounts.accounts.filter((account) => account.status !== "pending"));
+	/** The workspace's agents that need an account and have none of yours: each gets a Connect button. */
+	const unconnected = $derived(
+		[...new Set(crew.agents.map((agent) => agent.provider))]
+			.filter((provider) => !capabilitiesOf(provider).noAccount && !signedIn.some((account) => account.provider === provider))
+			.map((provider) => ({ provider, name: form.accounts.agentName(provider) })),
+	);
+
 	const accountsOf = (provider: string) => crew.accounts.filter((account) => account.provider === provider);
 	/** Your accounts of this provider that are not bound here yet. */
 	const unbound = (provider: string) => form.accounts.accounts.filter((account) => account.provider === provider && account.status !== "pending" && !crew.accounts.some((one) => one.accountId === account.id)).map((account) => ({ value: account.id, label: account.label }));
@@ -60,16 +69,36 @@
 	}
 </script>
 
-<SettingsSection title="Defaults" description="What new agents start with, and what a person who has picked nothing gets.">
-	<div class="flex flex-col gap-[8px]" role="group" aria-label="Default model for agents" data-default-agent>
-		<Select label="Default model" hideLabel full value={form.modelValue} options={form.modelChoices} placeholder="No default, each person picks" disabled={!canEdit} onchange={(value) => form.pickModel(value)} />
+<SettingsSection layout="field" title="Who builds" description="Used when nobody picks an agent in the composer.">
+	<div class="flex max-w-[320px] flex-col gap-[8px]" role="group" aria-label="Default model for agents" data-default-agent>
+		<Select label="Default model" hideLabel full size="sm" value={form.modelValue} options={form.modelChoices} placeholder="No default, each person picks" disabled={!canEdit} onchange={(value) => form.pickModel(value)} />
 		{#if form.effortChoices.length > 0}
-			<Select label="Default effort" hideLabel full value={form.agentDefaults.defaultEffort ?? ""} options={form.effortChoices} disabled={!canEdit} onchange={(value) => form.pickEffort(value)} />
+			<Select label="Default effort" hideLabel full size="sm" value={form.agentDefaults.defaultEffort ?? ""} options={form.effortChoices} disabled={!canEdit} onchange={(value) => form.pickEffort(value)} />
 		{/if}
 	</div>
 </SettingsSection>
 
-<SettingsSection title="Agents" description="Everyone here sees these, so instructions must not hold secrets. The accounts under each are yours alone.">
+<SettingsSection layout="field" title="Accounts" description="Agents run on these accounts in this workspace.">
+	<div class="flex flex-col items-start gap-2" data-agent-accounts-summary>
+		{#each signedIn as account (account.id)}
+			<span class="inline-flex min-w-0 max-w-full items-center gap-2 text-small font-medium text-fg" data-signed-in={account.provider}>
+				<Icon name={account.status === "expired" ? "alert" : "check-circle"} size={16} class={account.status === "expired" ? "flex-none text-warn-text" : "flex-none text-ok-text"} />
+				<span class="min-w-0 truncate">{form.accounts.agentName(account.provider)}, {account.label}{account.status === "expired" ? " (signed out)" : ""}</span>
+			</span>
+		{:else}
+			<span class="text-small text-fg-muted">None</span>
+		{/each}
+		{#if unconnected.length}
+			<div class="flex flex-wrap gap-2">
+				{#each unconnected as agent (agent.provider)}
+					<Button variant="secondary" size="sm" href="/account#agents">Connect {agent.name}</Button>
+				{/each}
+			</div>
+		{/if}
+	</div>
+</SettingsSection>
+
+<SettingsSection layout="field" title="Agents" description="Everyone here sees these, so instructions must not hold secrets. The accounts under each are yours alone.">
 	<ViewState viewState={crew.error ? "error" : !crew.loaded ? "loading" : crew.agents.length ? "ready" : "empty"} errorText={crew.error ?? undefined} onretry={() => void crew.load()} emptyText="No agents yet. Add one below." size="sm">
 		{#snippet children()}
 	<ul class="m-0 flex list-none flex-col gap-3 p-0" data-workspace-agents>
@@ -134,7 +163,7 @@
 
 {#if crew.settings}
 	{@const settings = crew.settings}
-	<SettingsSection title="Working together" description="Delegation runs on a person's subscription, so it stops at these limits.">
+	<SettingsSection layout="field" title="Working together" description="Delegation runs on a person's subscription, so it stops at these limits.">
 		<div class="flex flex-col gap-3" data-crew-limits>
 			<SettingRow label="Agents can message each other" description="And attach files. Everything they send stays in the chat."><Toggle label="Agents can message each other" checked={settings.agentsMayMessage} disabled={!canEdit || crew.busy} onchange={(on) => void crew.updateSettings({ agentsMayMessage: on })} /></SettingRow>
 			<div class="grid grid-cols-3 gap-2 max-sm:grid-cols-1">
@@ -151,7 +180,7 @@
 {/if}
 
 {#if form.pinnableAgents.length > 0}
-	<SettingsSection title="Your account here" description="Just for you: which of your own accounts runs here. A pinned account runs only in the workspaces it is pinned to.">
+	<SettingsSection layout="field" title="Your account here" description="Just for you: which of your own accounts runs here. A pinned account runs only in the workspaces it is pinned to.">
 		<div class="flex flex-col gap-[8px]" data-workspace-accounts>
 			{#each form.pinnableAgents as agent (agent.provider)}
 				<div class="flex flex-col gap-[6px]">

@@ -1,15 +1,16 @@
 <script lang="ts">
 	/*
-	 * The workspace overview (Home): what needs doing (the start box, on the workspace's one draft, whose context is the
-	 * sidebar's context box), the counts of its projects, what the person pinned (drop anything on it to pin it), a card
-	 * per kind of resource with its repositories and files, then where they left off. A workspace's first run has three
-	 * rows first: a machine, an agent, repositories. Old links with `?doc=`, `?sheet=` or `?canvas=` go to their pages.
+	 * The workspace's Home: its name with its people and settings, the one composer (the start box, on the workspace's
+	 * one draft) with the line saying what starting does, then Needs you (everything that waits on the person, each
+	 * with its one action) and Recent files. A new, empty workspace says where to start instead. A workspace's first
+	 * run with no agent signed in shows its rows above the composer. Pins live in the sidebar's Pinned (and on
+	 * /pinned). Old links with `?doc=`, `?sheet=` or `?canvas=` go to their pages.
 	 */
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import type { EntityRef } from "@yard/shared/entity";
-	import { Button, FirstRun, GoalSteps, Icon, OverviewTiles, PinnedGrid, ResourceCards, ResourceRow, Spinner, type FirstRunRow } from "@yard/shared/ui";
+	import { Button, FirstRun, GoalSteps, HomeList, Icon, IconButton, type FirstRunRow, type HomeListRow, type IconName } from "@yard/shared/ui";
 	import { openSettings } from "#lib/settings/tabs.ts";
 	import { OverviewState } from "#lib/workspace/overview.svelte.ts";
 	import { PeopleCount } from "#lib/workspace/people.svelte.ts";
@@ -18,16 +19,16 @@
 	import { openConnectRepos } from "#lib/repos/connect.ts";
 	import { runnerSettingsUrl } from "#lib/runners/settings-param.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
-	import { pickUpRows } from "#lib/workspace/home-rows.ts";
+	import { needsYouRows } from "#lib/workspace/home-lists.ts";
 	import { investigationHref, investigationsOf } from "#lib/workspace/investigations.ts";
 	import { libraryHref } from "#lib/library/screen.svelte.ts";
 	import { preferences } from "#lib/state/preferences.svelte.ts";
-	import { prototypeHref } from "#lib/workspace/nav-items.svelte.ts";
-	import { MAIN_SHEET } from "#lib/workspace/places.ts";
-	import { FREQUENT_AT, listFor } from "#lib/workspace/recent.ts";
+	import { goalHref, prototypeHref } from "#lib/workspace/nav-items.svelte.ts";
+	import { MAIN_SHEET, tabHref } from "#lib/workspace/places.ts";
+	import { listFor } from "#lib/workspace/recent.ts";
 	import { goalDocIds } from "#lib/workspace/goal-docs.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
-	import { projectGroup } from "#lib/workspace/project-groups.ts";
+	import type { WorkMode } from "@yard/shared/ui";
 	import StartBox from "#lib/workspace/StartBox.svelte";
 	import BindPrompt from "#lib/crew/BindPrompt.svelte";
 
@@ -59,64 +60,96 @@
 				field.focus();
 			});
 	});
-	const PLACEHOLDER = "What needs doing?";
+	const PLACEHOLDER = "What needs doing? Type @ to add context, / for actions.";
 	const sidebar = useSidebar();
 	const overview = untrack(() => new OverviewState(session, sidebar, () => base));
 	$effect(() => untrack(() => void overview.load()));
-	$effect(() => {
-		void sidebar()?.repoRows.length;
-		untrack(() => overview.loadRepos());
-	});
 	const people = new PeopleCount();
 	$effect(() => untrack(() => void people.load(workspace.id)));
-	const store = $derived(session.containerState);
-	const loading = $derived(!store?.loaded);
-	const needsYou = $derived(session.containers.filter((container) => ["needs_you", "review"].includes(projectGroup(container))).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)));
+	const loading = $derived(!session.containerState?.loaded);
+	const open = (href: string) => void goto(href);
 
+	// ── Needs you ───────────────────────────────────────────────────
+	const needsYou = $derived(needsYouRows(session.containers, session.goals?.items ?? [], { project: (slug) => `${base}/c/${slug}`, goal: (id) => goalHref(base, id) }, open));
+
+	// ── Recent files ────────────────────────────────────────────────
+	const KIND: Record<string, { word: string; icon: IconName }> = {
+		doc: { word: "Doc", icon: "note" },
+		prototype: { word: "Prototype", icon: "monitor" },
+		project: { word: "Project", icon: "layers" },
+		research: { word: "Research", icon: "search" },
+		canvas: { word: "Sheet", icon: "sheet" },
+		repo: { word: "Repository", icon: "repo" },
+		file: { word: "File", icon: "file" },
+	};
+	const IMAGE = /\.(png|jpe?g|gif|webp|svg|avif)$/i;
 	/**
 	 * What this person opened lately in this workspace (their account's list, so never another person's), each one
-	 * still there: a doc or prototype of the workspace, a project, an investigation. A file is kept as it was opened.
+	 * still there; then, to fill the list, the workspace's newest docs, prototypes, sheets and repositories.
 	 */
-	const recent = $derived.by(() => {
+	const recent = $derived.by((): HomeListRow[] => {
 		const sheets = session.sheets;
 		if (!sheets?.loaded || !session.containerState?.loaded) return [];
 		const { library } = sheets;
 		// A goal's goal.md is not a doc of its own here: its goal's page shows it.
 		const goalDocs = goalDocIds(session.goals?.ownDocs);
-		const rows: { key: string; ref: EntityRef; label: string; note: string; href: string }[] = [];
+		const rows: HomeListRow[] = [];
+		const seen = new Set<string>();
+		const push = (kind: string, ref: EntityRef, label: string, href: string, when: string, who?: string) => {
+			const key = `${kind}:${ref.id}`;
+			if (seen.has(key)) return;
+			seen.add(key);
+			const known = kind === "file" && IMAGE.test(label) ? { word: "Image", icon: "image" as const } : (KIND[kind] ?? KIND.file!);
+			rows.push({ key, ref, icon: known.icon, label, href, kind: known.word, who, when, data: { "data-home-row": ref.id } });
+		};
 		for (const item of listFor(preferences.value.recent ?? [], workspace.id)) {
-			const common = { key: `${item.kind}:${item.id}`, label: item.title, note: `${item.count >= FREQUENT_AT ? "Often, last " : "Opened "}${relativeTime(item.at)}` };
+			const when = relativeTime(item.at);
 			if (item.kind === "doc") {
 				const doc = library.docs.find((d) => d.id === item.id);
-				if (doc && !doc.archived && !goalDocs.has(doc.id)) rows.push({ ...common, label: doc.title, ref: { kind: "doc", id: item.id, label: doc.title }, href: libraryHref(base, doc.sheetId, { doc: item.id }) });
+				if (doc && !doc.archived && !goalDocs.has(doc.id)) push("doc", { kind: "doc", id: item.id, label: doc.title }, doc.title, libraryHref(base, doc.sheetId, { doc: item.id }), when);
 			} else if (item.kind === "prototype") {
 				const proto = library.prototypes.find((p) => p.id === item.id);
-				if (proto && !proto.archived) rows.push({ ...common, label: proto.title, ref: { kind: "prototype", id: item.id, label: proto.title }, href: prototypeHref(base, proto.sheetId, item.id) });
+				if (proto && !proto.archived) push("prototype", { kind: "prototype", id: item.id, label: proto.title }, proto.title, prototypeHref(base, proto.sheetId, item.id), when);
 			} else if (item.kind === "project") {
 				const container = session.containers.find((c) => c.id === item.id);
-				if (container) rows.push({ ...common, label: container.title, ref: { kind: "project", id: container.slug, label: container.title }, href: `${base}/c/${container.slug}` });
+				if (container) push("project", { kind: "project", id: container.slug, label: container.title }, container.title, `${base}/c/${container.slug}`, when, container.createdBy?.name);
 			} else if (item.kind === "research") {
 				const found = investigationsOf(sheets).find((i) => i.sheetId === item.id);
-				if (found) rows.push({ ...common, label: found.title, ref: { kind: "canvas", id: found.sheetId, label: found.title }, href: investigationHref(base, found, sheets) });
+				if (found) push("research", { kind: "canvas", id: found.sheetId, label: found.title }, found.title, investigationHref(base, found, sheets), when);
 			} else {
-				rows.push({ ...common, ref: { kind: "file", id: item.id, label: item.title }, href: `${base}/files?path=${encodeURIComponent(item.id)}` });
+				push("file", { kind: "file", id: item.id, label: item.title }, item.title, `${base}/files?path=${encodeURIComponent(item.id)}`, when);
 			}
 		}
-		return rows.slice(0, 8);
+		const newest = [...library.docs.filter((doc) => !doc.archived && !goalDocs.has(doc.id))].sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
+		for (const doc of newest) push("doc", { kind: "doc", id: doc.id, label: doc.title }, doc.title, libraryHref(base, doc.sheetId, { doc: doc.id }), relativeTime(doc.createdAt));
+		for (const proto of library.prototypes.filter((p) => !p.archived)) push("prototype", { kind: "prototype", id: proto.id, label: proto.title }, proto.title, prototypeHref(base, proto.sheetId, proto.id), "");
+		for (const sheet of sheets.canvases ?? []) if (sheet.id) push("canvas", { kind: "canvas", id: sheet.id, label: sheet.name || "Sheet" }, sheet.name || "Sheet", tabHref(base, sheet.id), relativeTime((sheet as { updatedAt?: string }).updatedAt));
+		for (const repo of sidebar()?.repoRows ?? []) push("repo", { kind: "repo", id: repo.id, label: repo.title }, repo.title, repo.href ?? `${base}/repos`, "");
+		return rows.slice(0, 5);
 	});
-	const leftOff = $derived(
-		pickUpRows({
-			waiting: needsYou.map((container) => ({
-				key: `project:${container.slug}`,
-				ref: { kind: "project", id: container.slug, label: container.title },
-				label: container.title,
-				note: projectGroup(container) === "review" ? "Ready to review" : container.agentState === "error" ? "Stopped with an error" : "Waits for your answer",
-				href: `${base}/c/${container.slug}`,
-			})),
-			tabs: (session.openTabs?.tabs ?? []).map((tab) => ({ key: tab.key, ref: tab.ref, label: tab.label, href: `${base}${tab.href}`, selected: tab.selection?.text, draft: tab.draft })),
-			recent,
-		}),
-	);
+
+	// ── A new, empty workspace ──────────────────────────────────────
+	const empty = $derived(!loading && !!session.sheets?.loaded && session.containers.length === 0 && (session.sheets?.library.docs.length ?? 0) === 0 && (session.sheets?.library.prototypes.length ?? 0) === 0);
+	const hasRepo = $derived(!!workspace.quickStart.steps.repo || (sidebar()?.repoRows.length ?? 0) > 0);
+	/** A Start here row: the composer in that mode, its field focused. */
+	function startIn(mode: WorkMode) {
+		const current = draft;
+		if (!current) return;
+		current.choose(mode);
+		current.inline[0]?.focus();
+	}
+	const starters = $derived.by((): HomeListRow[] => {
+		const agent = draft?.agent.provider ? (draft.agent.agents.find((entry) => entry.id === draft!.agent.provider)?.label ?? "The agent") : "The agent";
+		return [
+			...(hasRepo ? [] : [{ key: "repo", label: "Connect a repository", detail: "Agents work on its code, each in its own container. Ask, Project and Prototype need one.", action: { label: "Connect GitHub", primary: true, onclick: () => void openConnectRepos() }, data: { "data-home-start": "repo" } }]),
+			{ key: "ask", label: "Ask about your code", detail: `${agent} reads it and answers. Nothing is changed.`, action: { label: "Ask a question", onclick: () => startIn("ask") }, data: { "data-home-start": "ask" } },
+			{ key: "work", label: "Change your code", detail: "A project works on a new branch. You review the diff and merge.", action: { label: "Start a project", onclick: () => startIn("work") }, data: { "data-home-start": "work" } },
+			{ key: "prototype", label: "Mock up a screen", detail: "It draws screens on your product's own pages for people to comment on.", action: { label: "Make a prototype", onclick: () => startIn("prototype") }, data: { "data-home-start": "prototype" } },
+			{ key: "goal", label: "Set a goal", detail: "Agents plan it, start projects and keep going until it is done, within a budget.", action: { label: "Set a goal", onclick: () => startIn("goal") }, data: { "data-home-start": "goal" } },
+		];
+	});
+	let uploadPicker = $state<HTMLInputElement>();
+	let filesOver = $state(false);
 
 	// ── First run ───────────────────────────────────────────────────
 	const canAct = $derived(workspace.role !== "viewer" && session.canEdit);
@@ -137,60 +170,79 @@
 	}
 </script>
 
-<svelte:head><title>Overview · {workspace.name} · Yard</title></svelte:head>
+<svelte:head><title>Home · {workspace.name} · Yard</title></svelte:head>
 
-<div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="home" data-overview>
-	<header class="flex min-h-14 flex-none flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-6 py-2 max-sm:px-4" data-overview-head>
-		<span class="flex flex-none items-center gap-1.5 text-small text-fg-muted max-sm:hidden"><Icon name="home" size={14} />Workspace</span>
-		<h1 class="m-0 min-w-0 flex-1 truncate text-h2 font-bold" data-overview-name>{workspace.name}</h1>
-		<Button variant="secondary" size="sm" onclick={() => (shareRequest.open = true)}><Icon name="users" size={14} /><span class="max-sm:sr-only">{people.count === undefined ? "People" : `${people.count} ${people.count === 1 ? "person" : "people"}`}</span></Button>
-		{#if canAct}<Button variant="secondary" size="sm" onclick={() => void openSettings("general")}><Icon name="gear" size={14} /><span class="max-sm:sr-only">Settings</span></Button>{/if}
-	</header>
-	<div class="min-h-0 flex-1 overflow-y-auto" data-scroll>
-		<div class="mx-auto flex w-full max-w-[1080px] flex-col gap-6 px-8 pb-16 pt-6 max-sm:gap-4 max-sm:px-4 max-sm:pt-4">
-			{#if firstRun}
-				<FirstRun rows={firstRunRows} later onaction={firstRunAction} onlater={() => void session.setQuickStartHidden(true)} />
+<div class="min-h-0 min-w-0 flex-1 overflow-y-auto" data-view="home" data-overview data-scroll>
+	<div class="flex w-full max-w-[1064px] flex-col gap-8 px-6 pb-16 pt-8 max-sm:gap-6 max-sm:px-4 max-sm:pt-4">
+		<header class="flex min-h-9 items-center gap-2" data-overview-head>
+			<h1 class="m-0 min-w-0 flex-1 break-words text-h1 font-bold max-sm:text-h2" data-overview-name>{workspace.name}</h1>
+			<span class="max-sm:hidden"><Button variant="secondary" size="md" onclick={() => (shareRequest.open = true)}><Icon name="users" size={16} />{people.count === undefined ? "People" : `${people.count} ${people.count === 1 ? "person" : "people"}`}</Button></span>
+			{#if canAct}<span class="max-sm:hidden"><IconButton label="Workspace settings" variant="outline" size={36} onclick={() => void openSettings("general")}><Icon name="gear" size={16} /></IconButton></span>{/if}
+		</header>
+
+		{#if firstRun}
+			<FirstRun rows={firstRunRows} later onaction={firstRunAction} onlater={() => void session.setQuickStartHidden(true)} />
+		{:else}
+			{#if draft}
+				{#if session.canEdit}<BindPrompt workspaceId={session.workspace!.id} agent={draft.agent} toast={(text, tone) => session.toast(text, tone)} />{/if}
+				<div class="-mt-2" data-overview-composer><StartBox {draft} inline plain placeholder={PLACEHOLDER} rows={2} /></div>
+			{/if}
+			<!-- Goal mode: what a goal goes through, right under the composer. -->
+			{#if draft?.mode === "goal"}<GoalSteps />{/if}
+		{/if}
+
+		{#if empty && !firstRun}
+			<section class="flex flex-col gap-3" aria-labelledby="home-start" data-home-section="start">
+				<h2 id="home-start" class="m-0 text-h3 font-bold">Start here</h2>
+				<p class="m-0 text-body text-fg-muted">Yard runs agents on your repositories, each in its own container. Pick one to see how it works, or type above.</p>
+				<HomeList rows={starters} label="Start here" />
+			</section>
+		{/if}
+
+		<section class="flex flex-col gap-3" aria-labelledby="home-needs" data-home-section="needs-you">
+			<div class="flex items-baseline gap-3">
+				<h2 id="home-needs" class="m-0 flex-1 text-h3 font-bold">Needs you</h2>
+				{#if !empty}<a class="text-body font-medium text-accent-text no-underline hover:underline" href="{base}/projects">All projects</a>{/if}
+			</div>
+			<HomeList rows={needsYou} label="Needs you" loading={loading ? 3 : 0} empty="Nothing needs you. Questions and reviews from agents show here." onopen={(row) => row.href && open(row.href)} />
+		</section>
+
+		<section class="flex flex-col gap-3" aria-labelledby="home-recent" data-home-section="recent">
+			<div class="flex items-baseline gap-3">
+				<h2 id="home-recent" class="m-0 flex-1 text-h3 font-bold">{empty ? "Files" : "Recent files"}</h2>
+				{#if !empty}<a class="text-body font-medium text-accent-text no-underline hover:underline" href="{base}/files">All files</a>{/if}
+			</div>
+			{#if recent.length || loading}
+				<HomeList rows={recent} label="Recent files" loading={loading ? 5 : 0} onopen={(row) => row.href && open(row.href)} />
 			{:else}
-				{#if draft}
-					{#if session.canEdit}<BindPrompt workspaceId={session.workspace!.id} agent={draft.agent} toast={(text, tone) => session.toast(text, tone)} />{/if}
-					<div data-overview-composer><StartBox {draft} inline plain placeholder={PLACEHOLDER} rows={2} /></div>
-				{/if}
-				<!-- Goal mode: what a goal goes through, right under the composer. -->
-				{#if draft?.mode === "goal"}<GoalSteps />{/if}
-			{/if}
-			<OverviewTiles tiles={overview.tiles} onnavigate={(href) => void goto(href)} />
-			<section class="flex flex-col gap-3" aria-labelledby="overview-pinned" data-overview-section="pinned">
-				<div class="flex items-baseline gap-2">
-					<Icon name="pin" size={16} class="flex-none self-center" />
-					<h2 id="overview-pinned" class="m-0 text-h3 font-bold">Pinned</h2>
-					<span class="text-body text-fg-muted" data-overview-pinned-count>{overview.pinned.length}</span>
-					<span class="flex-1"></span>
-					{#if session.canEdit}<span class="text-small text-accent-text max-sm:hidden">Drag anything here to pin it</span>{/if}
+				<!-- Nothing yet: drop files here to upload them, or connect a repository. -->
+				<div
+					class={["flex flex-wrap items-center gap-3 rounded-panel border border-dashed p-6", filesOver ? "border-focus bg-accent-subtle" : "border-gray-9"]}
+					role="region"
+					aria-label="Files"
+					data-home-files-empty
+					ondragover={(event) => {
+						if (!session.canEdit || !event.dataTransfer?.types.includes("Files")) return;
+						event.preventDefault();
+						filesOver = true;
+					}}
+					ondragleave={() => (filesOver = false)}
+					ondrop={(event) => {
+						filesOver = false;
+						const files = [...(event.dataTransfer?.files ?? [])];
+						if (!files.length) return;
+						event.preventDefault();
+						void overview.upload(files);
+					}}
+				>
+					<p class="m-0 min-w-[min(100%,240px)] flex-1 text-body"><b class="font-bold">No files yet.</b> <span class="text-fg-muted">Drop docs, images or PDFs here, or connect a repository.</span></p>
+					{#if session.canEdit}
+						<input bind:this={uploadPicker} type="file" multiple class="hidden" tabindex="-1" aria-hidden="true" onchange={(event) => void overview.upload([...(event.currentTarget.files ?? [])])} />
+						<Button variant="secondary" loading={overview.uploading} onclick={() => uploadPicker?.click()}><Icon name="paperclip" size={16} />Upload</Button>
+						{#if !hasRepo}<Button variant="secondary" onclick={() => void openConnectRepos()}><Icon name="repo" size={16} />Connect a repository</Button>{/if}
+					{/if}
 				</div>
-				<PinnedGrid items={overview.pinned} missing={overview.missingPinned} canEdit={session.canEdit} onnavigate={(href) => void goto(href)} ondrop={(refs, at) => overview.pin(refs, at)} onunpin={(card) => overview.unpin(card)} />
-			</section>
-			<section class="flex flex-col gap-3" aria-labelledby="overview-resources" data-overview-section="resources">
-				<h2 id="overview-resources" class="m-0 text-h3 font-bold">Resources</h2>
-				<ResourceCards cards={overview.cards} onnavigate={(href) => void goto(href)} ondropfiles={(card, files) => card.id === "files" && void overview.upload(files)} />
-			</section>
-			{#if !firstRun}
-				{#if loading}
-					<p class="m-0 flex items-center gap-2 text-body text-fg-muted" role="status" data-home-state="loading"><Spinner size={14} />Loading where you left off.</p>
-				{:else if leftOff.length}
-					<section class="flex flex-col gap-2" aria-labelledby="home-left-off" data-home-section="pick-up">
-						<h2 id="home-left-off" class="m-0 text-h3 font-bold">Pick up where you left off</h2>
-						<ul class="m-0 flex list-none flex-col divide-y divide-line rounded-panel border border-line bg-surface p-0">
-							{#each leftOff as row (row.key)}
-								<li class="min-w-0" data-home-row={row.ref.id}>
-									<ResourceRow ref={row.ref as EntityRef} label={row.label} href={row.href} onopen={() => void goto(row.href)}>
-										{#snippet trailing()}<span class="truncate text-small text-fg-muted max-sm:max-w-[120px]" data-home-note>{row.note}</span>{/snippet}
-									</ResourceRow>
-								</li>
-							{/each}
-						</ul>
-					</section>
-				{/if}
 			{/if}
-		</div>
+		</section>
 	</div>
 </div>

@@ -9,9 +9,11 @@
 	let { signedIn = false }: Props = $props();
 
 	let scrollY = $state(0);
+	/** The phone's "Menu" panel. */
+	let menuOpen = $state(false);
 </script>
 
-<svelte:window bind:scrollY />
+<svelte:window bind:scrollY onkeydown={(event) => event.key === "Escape" && (menuOpen = false)} />
 
 <!-- The bar of the public pages. Mount it outside the page column: its border spans the window. -->
-<MarketingNav links={NAV_LINKS} signInHref="/signin" startHref={signedIn ? "/app" : ACCESS_CTA.href} startLabel={ACCESS_CTA.navLabel} {signedIn} scrolled={scrollY > 0} />
+<MarketingNav links={NAV_LINKS} signInHref="/signin" startHref={signedIn ? "/app" : ACCESS_CTA.href} startLabel={ACCESS_CTA.navLabel} {signedIn} scrolled={scrollY > 0} {menuOpen} onmenu={(open) => (menuOpen = open)} />

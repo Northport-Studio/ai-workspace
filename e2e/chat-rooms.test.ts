@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { addOnCanvas, type E2E, startE2E, until } from "./harness.ts";
-import { byId, grip, journey, requestComposer, keepShot, navSection, openCanvas, openDoc, toast } from "./helpers.ts";
+import { byId, grip, journey, requestComposer, keepShot, libraryOf, openCanvas, pinnedSection, openDoc, toast } from "./helpers.ts";
 
 /**
  * Every chat is in one place's room. The workspace's own chat has a stone band; a project's page has its project's
@@ -43,8 +43,9 @@ describe("chat rooms", () => {
 			expect(await alex.locator(`${PANEL} [data-place-composer] [data-composer-chip^='room:project']`).count()).toBe(1);
 			await keepShot(alex, "chat-rooms-project");
 
-			// A doc from the sidebar dropped on the project's composer: attached as a link, dashed, "from Docs".
-			const docRow = (await navSection(alex, "docs")).locator("[data-nav-doc][data-nav-kind='doc']").first();
+			// A doc from the sidebar (pinned) dropped on the project's composer: attached as a link, dashed, "from Docs".
+			const doc = (await libraryOf(e2e)).docs[0]!;
+			const docRow = (await pinnedSection(e2e, alex, [{ kind: "doc", id: doc.id, label: doc.title }])).locator(`[data-nav-doc='${doc.id}']`);
 			await docRow.waitFor(T);
 			await docRow.locator("a").first().dragTo(alex.locator(`${PANEL} [data-place-composer] [data-composer]`));
 			const linked = alex.locator(`${PANEL} [data-composer-chip][data-composer-linked='Docs']`);

@@ -230,12 +230,12 @@ describe("organization", () => {
 		}
 	}, 150_000);
 
-	test("the home lists workspaces as table rows, and a project ready for review shows under Needs you with a verb", async () => {
+	test("the home lists workspaces as rows, and a project ready for review shows under Needs you with its icon and a verb", async () => {
 		const page = await open("alex", `/${org}`);
 		try {
-			const row = page.locator(`table [data-workspace='${e2e.seeded.workspace!.slug}']`);
+			const row = page.locator(`[data-workspace-grid] [data-workspace='${e2e.seeded.workspace!.slug}']`);
 			await row.waitFor(T);
-			expect(await row.locator("td").count()).toBeGreaterThanOrEqual(4);
+			expect(await row.locator("a > span").count()).toBeGreaterThanOrEqual(4);
 			// Nothing waits for anyone yet: no section at all.
 			expect(await page.locator("[data-needs-you]").count()).toBe(0);
 
@@ -247,8 +247,8 @@ describe("organization", () => {
 			const needs = page.locator(`[data-needs-you-row='${project.slug}']`);
 			await needs.waitFor(T);
 			const text = await needs.innerText();
-			expect(text).toMatch(/^Review /);
-			expect(text).toContain("Ready for review");
+			expect(text).toContain("Ready to review");
+			expect(await needs.locator("svg").count()).toBeGreaterThanOrEqual(2);
 			await needs.getByRole("link", { name: "Review", exact: true }).waitFor(T);
 		} catch (err) {
 			await snapshotFailure("org-home-needs-you", [page]);

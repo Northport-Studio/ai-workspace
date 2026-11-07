@@ -1,22 +1,23 @@
 <script lang="ts">
 	import { investigationHref } from "#lib/workspace/investigations.ts";
 	/*
-	 * Monitors: the checks that run on the runner against any address, in two columns from 1150px. At the left the
-	 * ways to add one, the one line about drafts, the list of checks (a failing flow unfolds to its steps) and, folded
-	 * at the foot, alerts, status pages and incidents. At the right the environment editor (under the checks when the
-	 * window is narrower). Drafts are made in the workspace's documents and in projects; "Review drafts" lists where they wait. The header
-	 * has the two ways in: "New monitor" writes one by hand or from a file, live at once, and "Set up monitors" has the
-	 * agent draft them from the repositories (the same dialog the docs and canvases have).
+	 * Monitors: the checks that run on the runner against any address. The one line about drafts, the list of checks
+	 * (each with its last runs, its state, what the last run said and one next step: "Fix with an agent" on a failing
+	 * one, else "Open"; a failing flow unfolds to its steps) and, folded at the foot, alerts, status pages and
+	 * incidents. "Environments" opens the environment editor at the right (under the checks when the window is
+	 * narrower). Drafts are made in the workspace's documents and in projects; "Review drafts" lists where they wait.
+	 * "New check" has the three ways in: by hand or from an OpenAPI file, live at once, or drafted by the agent from
+	 * the repositories (the same dialog the docs and canvases have).
 	 */
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import type { FlowListItem } from "@yard/shared/contract";
-	import { Banner, Button, CheckRow, EmptyState, Icon, ListSection, Menu, MenuItem, MonitorRow, Segmented, Select, StepRow, PageHeader } from "@yard/shared/ui";
+	import { Banner, Button, CheckRow, EmptyState, Icon, IconButton, ListSection, Menu, MenuItem, MonitorRow, Segmented, Select, StepRow, PageHeader } from "@yard/shared/ui";
 	import { api, unwrap } from "#lib/api.ts";
 	import AlertsSection from "#lib/monitors/AlertsSection.svelte";
 	import { askAgentToCheck } from "#lib/monitors/changed.ts";
-	import { checkKind, checkSource, ChecksState, cronCheckLine, draftsSource, failingLine, flowLine } from "#lib/monitors/checks.svelte.ts";
+	import { checkKind, checkSource, ChecksState, cronCheckLine, cronResult, cronRuns, draftsSource, failingLine, flowLine, flowRuns } from "#lib/monitors/checks.svelte.ts";
 	import { kindCounts } from "#lib/monitors/draft-text.ts";
 	import EnvironmentEditor from "#lib/monitors/EnvironmentEditor.svelte";
 	import { count } from "#lib/monitors/format.ts";
@@ -88,6 +89,8 @@
 	// ── Filter and the folded foot ──────────────────────────────────────
 	let filter = $state<MonitorFilter>("running");
 	let alertsOpen = $state(false);
+	/** The environment editor: beside the list (under it when narrow) while "Environments" is pressed. */
+	let envOpen = $state(false);
 	/** The two lists of drafts, each folded by its heading. */
 	let foldedDrafts = $state.raw<ReadonlySet<"drafts" | "projects">>(new Set());
 	const foldDrafts = (group: "drafts" | "projects") => (foldedDrafts = new Set(foldedDrafts.has(group) ? [...foldedDrafts].filter((g) => g !== group) : [...foldedDrafts, group]));
@@ -103,7 +106,10 @@
 				alertsOpen = true;
 				void view.loadAlerts();
 				requestAnimationFrame(() => listEl?.querySelector(`[data-monitors-part="${target.section}"]`)?.scrollIntoView({ block: "start" }));
-			} else if (target.group === "environments") requestAnimationFrame(() => editorEl?.scrollIntoView({ block: "start" }));
+			} else if (target.group === "environments") {
+				envOpen = true;
+				requestAnimationFrame(() => editorEl?.scrollIntoView({ block: "start" }));
+			}
 		});
 	});
 	// Databases are on Insights now: their old address here leads there.
@@ -120,7 +126,7 @@
 	const loaded = $derived(store.loaded.has("flows") && store.loaded.has("cron") && store.loaded.has("waiting"));
 	const error = $derived(store.errors.flows ?? store.errors.cron ?? store.errors.waiting ?? null);
 	const nothing = $derived(loaded && !error && flows.length + crons.length + checks.environments.length + draftCount === 0);
-	const lead = $derived(`Checks that run on your runner against any address.${loaded && !error && flows.length + crons.length ? ` ${checks.passing} passing, ${failing} failing.` : ""}`);
+	const lead = $derived(`Checks run on your runner against any address.${loaded && !error && flows.length + crons.length + draftCount ? ` ${[`${checks.passing} passing`, `${failing} failing`, draftCount ? count(draftCount, "draft") : ""].filter(Boolean).join(", ")}.` : ""}`);
 	const alertsSummary = $derived([store.channels.length ? count(store.channels.length, "channel") : "", store.pages.length ? count(store.pages.length, "page") : "", store.incidents.filter((i) => i.status !== "resolved").length ? count(store.incidents.filter((i) => i.status !== "resolved").length, "open incident") : ""].filter(Boolean).join(", "));
 	const runnerNote = $derived(shell.runnerOnline ? "" : "The runner is offline: nothing runs until it is back.");
 	const filters = $derived([
@@ -132,14 +138,22 @@
 
 	// ── Actions ─────────────────────────────────────────────────────────
 	let busy = $state<string | null>(null);
-	/** "New monitor" is open: the ways a check is written without the agent. */
+	/** "New check" is open: the ways a check is written. */
 	let newAnchor = $state<HTMLElement | null>(null);
+	/** A row's "More" menu: the flow or cron monitor it is for. */
+	type RowMenu = { kind: "flow"; flow: FlowListItem } | { kind: "cron"; id: string; pingUrl: string | null };
+	let rowMenu = $state<(RowMenu & { anchor: HTMLElement }) | null>(null);
+	const openRowMenu = (event: MouseEvent, menu: RowMenu) => {
+		const anchor = event.currentTarget as HTMLElement;
+		rowMenu = rowMenu?.anchor === anchor ? null : { anchor, ...menu };
+	};
+	const FIX_TIP = "Starts a project that reads the failing run and the flow";
 
 	/** The three ways a check can be written. */
 	const WAYS = [
-		{ id: "hand", icon: "pencil", label: "Written by hand", menu: "Write one by hand", run: () => view.open("hand") },
-		{ id: "repository", icon: "repo", label: "Written from a repository", menu: "Write from a repository", run: () => monitorUi.draftMonitors() },
-		{ id: "openapi", icon: "file-text", label: "Written from an OpenAPI file", menu: "Write from an OpenAPI file", run: () => view.open("import", { format: "openapi" }) },
+		{ id: "hand", icon: "pencil", menu: "Write one by hand", run: () => view.open("hand") },
+		{ id: "openapi", icon: "file-text", menu: "Write from an OpenAPI file", run: () => view.open("import", { format: "openapi" }) },
+		{ id: "repository", icon: "repo", menu: "Draft from the repositories", run: () => monitorUi.draftMonitors() },
 	] as const;
 
 	async function turnOnTab(row: { sheetId: string | null; docId: string; name: string }) {
@@ -191,20 +205,14 @@
 <div class="@container flex min-h-0 min-w-0 flex-1 flex-col" data-view="monitors" data-monitors-filter={filter}>
 <div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto @min-[900px]:flex-row @min-[900px]:overflow-hidden" data-scroll>
 	<div class="min-w-0 flex-none @min-[900px]:min-h-0 @min-[900px]:flex-1 @min-[900px]:overflow-y-auto" data-scroll>
-		<div bind:this={listEl} class="flex w-full flex-col gap-4 px-6 pb-10 pt-6 max-sm:px-4 max-sm:pt-5" data-monitors-list>
-			<PageHeader bold title="Monitors" description={lead} leadData={{ "data-monitors-lead": "" }} action={canEdit ? monitorActions : undefined} />
+		<div bind:this={listEl} class="flex w-full max-w-[1064px] flex-col gap-4 px-6 pb-10 pt-6 max-sm:px-4 max-sm:pt-5" data-monitors-list>
+			<PageHeader bold title="Monitors" description={lead} leadData={{ "data-monitors-lead": "" }} action={monitorActions} />
 			{#snippet monitorActions()}
-				<span class="flex flex-none" data-add-check><Button variant="secondary" size="lg" onclick={(event) => (newAnchor = newAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="plus" size={16} />New monitor</Button></span>
-				<span class="flex flex-none" data-setup-monitors><Button variant="primary" size="lg" onclick={() => monitorUi.draftMonitors()}>Set up monitors</Button></span>
+				<span class="flex flex-none" data-environments-toggle><Button variant="secondary" size="lg" pressed={envOpen} onclick={() => (envOpen = !envOpen)}>Environments</Button></span>
+				{#if canEdit}
+					<span class="flex flex-none" data-add-check><Button variant="primary" size="lg" haspopup="menu" expanded={!!newAnchor} onclick={(event) => (newAnchor = newAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="plus" size={16} />New check</Button></span>
+				{/if}
 			{/snippet}
-			{#if canEdit}
-				<div class="flex flex-wrap items-center gap-2" data-check-ways>
-					<span class="text-small text-fg-muted">A check can be</span>
-					{#each WAYS as way (way.id)}
-						<span class="flex flex-none" data-check-way={way.id}><Button variant="secondary" size="sm" onclick={way.run}><Icon name={way.icon} size={16} class="flex-none text-fg-muted" />{way.label}</Button></span>
-					{/each}
-				</div>
-			{/if}
 
 			{#if runnerNote}<p class="m-0 text-small text-fg-muted" role="status">{runnerNote}</p>{/if}
 			{#if !loaded}
@@ -223,7 +231,7 @@
 
 				{#if nothing}
 					<EmptyState title="No checks yet" size="page">
-						<span data-monitors-state="empty">A health check asks one address and expects an answer, an API flow makes several requests in a row, and a cron monitor waits for a job to report. "New monitor" writes one by hand or reads one from an OpenAPI file. "Set up monitors" has the agent draft some from your repositories for you to review: a draft does not run until you turn it on.</span>
+						<span data-monitors-state="empty">A health check asks one address and expects an answer, an API flow makes several requests in a row, and a cron monitor waits for a job to report. "New check" writes one by hand, reads one from an OpenAPI file, or has the agent draft some from your repositories for you to review: a draft does not run until you turn it on.</span>
 					</EmptyState>
 				{/if}
 
@@ -251,7 +259,7 @@
 										{/snippet}
 									</MonitorRow>
 								{:else}
-									<p class="m-0 px-3 py-3 text-small text-fg-muted" data-monitors-none="drafts">No drafts. "Set up monitors" has the agent draft some from your repositories.</p>
+									<p class="m-0 px-3 py-3 text-small text-fg-muted" data-monitors-none="drafts">No drafts. "New check" can have the agent draft some from your repositories.</p>
 								{/each}
 							</ListSection>
 							<ListSection label="Waiting in projects" count={waiting?.projects.reduce((sum, row) => sum + row.count, 0) ?? 0} open={!foldedDrafts.has("projects")} ontoggle={() => foldDrafts("projects")} data={{ "data-monitors-group": "projects" }}>
@@ -281,19 +289,28 @@
 								{@const problem = checks.tryOutError(flow.id)}
 								<CheckRow
 									ref={{ kind: "monitor", id: flow.id, label: flow.name }}
-									kind={checkKind(flow, step)}
 									name={flow.name}
 									href={flowHref(flow)}
 									line={flowLine(flow, step)}
 									source={checkSource(flow.sources)}
 									changed={flow.changedCount}
-									status={state.status}
+									status={state.failing ? { label: "Failing", tone: "danger" } : state.status}
 									statusKey={state.key}
+									runs={runWithName ? null : flowRuns(flow)}
+									result={checks.flowResult(flow)}
 									open={checks.isOpen(flow.id)}
 									ontoggle={() => checks.toggle(flow.id)}
 									details={state.failing || problem ? details : undefined}
-									data={{ "data-flow-row": flow.id, "data-flow-name": flow.name }}
+									actions={flowActions}
+									data={{ "data-flow-row": flow.id, "data-flow-name": flow.name, "data-check-kind": checkKind(flow, step) }}
 								/>
+								{#snippet flowActions()}
+									{#if canEdit && state.failing && !runWithName}
+										<span class="flex flex-none" data-check-investigate><Button variant="secondary" loading={checks.investigating === flow.id} disabled={checks.investigating !== null} data-tip={FIX_TIP} onclick={() => void checks.investigate(flow)}>Fix with an agent</Button></span>
+									{/if}
+									<Button variant="secondary" href={flowHref(flow)}>Open</Button>
+									<IconButton label="More for {flow.name}" variant="outline" haspopup="menu" expanded={rowMenu?.kind === "flow" && rowMenu.flow.id === flow.id} onclick={(event) => openRowMenu(event, { kind: "flow", flow })}><Icon name="dots" size={16} /></IconButton>
+								{/snippet}
 								{#snippet details()}
 									{@const steps = problem ? [] : checks.steps(flow)}
 									{#if problem}
@@ -308,16 +325,17 @@
 									<div class="flex min-w-0 flex-wrap items-center gap-2">
 										<p class="m-0 min-w-0 flex-1 basis-[12rem] text-small text-fg-muted" data-check-since>{runWithName ? `One run with ${runWithName}.` : failingLine(flow)}</p>
 										{#if state.run}<Button variant="secondary" size="sm" href="{base}/monitors/runs/{state.run.id}">Open last run</Button>{/if}
-										{#if canEdit && !runWithName}
-											<span class="flex flex-none" data-check-investigate><Button variant="secondary" size="sm" loading={checks.investigating === flow.id} disabled={checks.investigating !== null} onclick={() => void checks.investigate(flow)}><Icon name="search" size={16} class="flex-none text-fg-muted" />Research project</Button></span>
-										{/if}
 									</div>
 								{/snippet}
 							{/each}
 							<span class="hidden" data-monitors-part="cron"></span>
 							{#each shownCrons as monitor (monitor.id)}
 								{@const state = checks.cronState(monitor)}
-								<CheckRow ref={{ kind: "monitor", id: monitor.id, label: monitor.name }} kind="Cron" name={monitor.name} href="{base}/monitors/cron/{monitor.id}" line={cronCheckLine(monitor)} source={checkSource(monitor.sources)} changed={monitor.changedCount} status={state.status} statusKey={state.key} data={{ "data-cron-row": monitor.id, "data-cron-name": monitor.name }} />
+								<CheckRow ref={{ kind: "monitor", id: monitor.id, label: monitor.name }} name={monitor.name} href="{base}/monitors/cron/{monitor.id}" line={cronCheckLine(monitor)} source={checkSource(monitor.sources)} changed={monitor.changedCount} status={state.status} statusKey={state.key} runs={cronRuns(monitor)} result={cronResult(monitor)} actions={cronActions} data={{ "data-cron-row": monitor.id, "data-cron-name": monitor.name }} />
+								{#snippet cronActions()}
+									<Button variant="secondary" href="{base}/monitors/cron/{monitor.id}">Open</Button>
+									<IconButton label="More for {monitor.name}" variant="outline" haspopup="menu" expanded={rowMenu?.kind === "cron" && rowMenu.id === monitor.id} onclick={(event) => openRowMenu(event, { kind: "cron", id: monitor.id, pingUrl: monitor.pingUrl })}><Icon name="dots" size={16} /></IconButton>
+								{/snippet}
 							{/each}
 							{#if shownFlows.length + shownCrons.length === 0}
 								<p class="m-0 px-4 py-3 text-small text-fg-muted" data-monitors-none="running">{filter === "failing" ? "Nothing is failing." : "Nothing runs yet. Turn on a draft, or write a check by hand."}</p>
@@ -346,17 +364,35 @@
 			{/if}
 		</div>
 	</div>
-	<aside bind:this={editorEl} aria-label="Environment editor" class="min-w-0 flex-none border-t border-line bg-surface p-4 max-sm:pb-10 @min-[900px]:min-h-0 @min-[900px]:w-[380px] @min-[900px]:overflow-y-auto @min-[900px]:border-l @min-[900px]:border-t-0" data-monitors-group="environments" data-open="true" data-scroll>
+	<aside bind:this={editorEl} aria-label="Environment editor" hidden={!envOpen} class="min-w-0 flex-none border-t border-line bg-surface p-4 max-sm:pb-10 @min-[900px]:min-h-0 @min-[900px]:w-[380px] @min-[900px]:overflow-y-auto @min-[900px]:border-l @min-[900px]:border-t-0" data-monitors-group="environments" data-open={envOpen ? "true" : "false"} data-scroll>
 		<EnvironmentEditor {checks} {canEdit} {toast} onnew={() => view.open("environment")} onask={(env) => askAgentToCheck(session, "environment", env)} />
 	</aside>
 </div>
 </div>
 
 {#if newAnchor}
-	<Menu anchor={newAnchor} placement="bottom-end" width={260} label="New monitor" onclose={() => (newAnchor = null)}>
-		{#each WAYS.filter((way) => way.id !== "repository") as way (way.id)}
+	<Menu anchor={newAnchor} placement="bottom-end" width={260} label="New check" onclose={() => (newAnchor = null)}>
+		{#each WAYS as way (way.id)}
 			<MenuItem onselect={() => ((newAnchor = null), way.run())}>{#snippet leading()}<Icon name={way.icon} size={16} class="text-fg-muted" />{/snippet}<span data-add-check-way={way.id}>{way.menu}</span></MenuItem>
 		{/each}
+	</Menu>
+{/if}
+
+{#if rowMenu}
+	{@const menu = rowMenu}
+	<Menu anchor={menu.anchor} placement="bottom-end" width={240} label="More" onclose={() => (rowMenu = null)}>
+		{#if menu.kind === "flow"}
+			{@const state = checks.flowState(menu.flow)}
+			{#if state.failing || checks.tryOutError(menu.flow.id)}
+				<MenuItem onselect={() => ((rowMenu = null), checks.toggle(menu.flow.id))}>{checks.isOpen(menu.flow.id) ? "Hide the steps" : "Show the steps"}</MenuItem>
+			{/if}
+			{#if menu.flow.lastRun}<MenuItem onselect={() => ((rowMenu = null), void goto(`${base}/monitors/runs/${menu.flow.lastRun!.id}`))}>Open last run</MenuItem>{/if}
+			{#if canEdit}<MenuItem onselect={() => ((rowMenu = null), void goto(`${flowHref(menu.flow)}/edit`))}>Edit steps</MenuItem>{/if}
+		{:else}
+			{@const url = menu.pingUrl}
+			{#if url}<MenuItem onselect={() => ((rowMenu = null), void navigator.clipboard.writeText(url).then(() => shell.toast("Copied the ping URL.")))}>Copy the ping URL</MenuItem>{/if}
+			<MenuItem onselect={() => ((rowMenu = null), void goto(`${base}/monitors/cron/${menu.id}`))}>Open its history</MenuItem>
+		{/if}
 	</Menu>
 {/if}
 

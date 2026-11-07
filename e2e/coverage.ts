@@ -491,8 +491,9 @@ export const RULES: readonly Rule[] = [
 			"apps/web/src/routes/(app)/*/w/*/+page.svelte",
 			"apps/web/src/routes/(app)/*/w/*/start/**",
 			"apps/web/src/lib/workspace/home.svelte.ts",
-			"apps/web/src/lib/workspace/home-rows.ts",
-			"packages/shared/ui/app/FirstRun.svelte",
+			"apps/web/src/lib/workspace/{home-lists,start-hint,intent}.ts",
+			"apps/web/src/routes/(app)/*/w/*/pinned/**",
+			"packages/shared/ui/app/{FirstRun,HomeList}.svelte",
 			"apps/api/src/lib/quick-start.ts",
 		],
 		run: ["home", "investigations", "stats", "canvas-tools", "prototypes", "keyboard", "mobile", "workspace", "redesign-criteria"],
@@ -548,7 +549,7 @@ export const RULES: readonly Rule[] = [
 			"packages/shared/ui/canvas/{StatBlock,StatForm}.svelte",
 			
 			
-			"apps/web/src/lib/workspace/home-rows.ts",
+			"apps/web/src/lib/workspace/home-lists.ts",
 			"apps/web/src/lib/canvas/{stat-blocks.svelte.ts,block-chats.svelte.ts,StatDialogs.svelte}",
 			"apps/web/src/lib/canvas/blocks/Stat.svelte",
 			"apps/web/src/routes/(app)/*/w/*/start/**",

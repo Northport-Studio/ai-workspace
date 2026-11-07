@@ -74,6 +74,8 @@ export function navBulkActions(section: BulkSection, rows: NavDoc[], facts: Bulk
 const NOUN: Record<BulkSection, [string, string]> = {
 	workspace: ["item", "items"],
 	quiet: ["project", "projects"],
+	active: ["project", "projects"],
+	runs: ["item", "items"],
 	needs_you: ["item", "items"],
 	uploads: ["upload", "uploads"],
 	earlier: ["project", "projects"],
@@ -181,6 +183,12 @@ export class NavBulk {
 		if (!ask) return;
 		await this.#run(ask.id, ask.section, ask.rows);
 		this.confirming = null;
+	}
+
+	/** Runs an action at once, without its confirm: the Files page asked once for a selection of several kinds. */
+	async run(action: NavBulkActionId, section: BulkSection, rows: NavDoc[]): Promise<void> {
+		const targets = navBulkTargets(section, rows, action, this.facts());
+		if (targets.length) await this.#run(action, section, targets);
 	}
 
 	async #run(id: NavBulkActionId, section: BulkSection, targets: NavDoc[]): Promise<void> {

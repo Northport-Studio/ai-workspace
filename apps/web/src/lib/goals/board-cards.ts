@@ -3,7 +3,7 @@
  * on another column does. Pure and tested on its own: the drag and the buttons read the same table.
  */
 import type { components } from "@yard/shared/client";
-import type { BoardCardAction, BoardCardItem } from "@yard/shared/ui";
+import type { BoardCardAction, BoardCardItem, IconName, StatusTone } from "@yard/shared/ui";
 import type { GoalDto } from "#lib/state/goals.svelte.ts";
 
 export type GoalBoardDto = components["schemas"]["GoalBoard"];
@@ -11,12 +11,16 @@ export type GoalBoardCardDto = components["schemas"]["GoalBoardCard"];
 export type GoalProjectCardDto = components["schemas"]["GoalProjectCard"];
 export type BoardColumnId = keyof GoalBoardDto["columns"];
 
-export const BOARD_COLUMNS: { id: BoardColumnId; title: string }[] = [
-	{ id: "forYou", title: "For you to review" },
-	{ id: "nextUp", title: "Next up" },
-	{ id: "working", title: "Working" },
-	{ id: "done", title: "Done" },
+/** The columns: their name, the shorter one of the phone's switch, and the status icon by the name. */
+export const BOARD_COLUMNS: { id: BoardColumnId; title: string; short: string; icon: IconName; tone: StatusTone }[] = [
+	{ id: "forYou", title: "For you", short: "For you", icon: "alert", tone: "warn" },
+	{ id: "nextUp", title: "Next up", short: "Next", icon: "clock", tone: "neutral" },
+	{ id: "working", title: "Working", short: "Working", icon: "loader", tone: "ok" },
+	{ id: "done", title: "Done", short: "Done", icon: "check-circle", tone: "ok" },
 ];
+
+/** Working while the goal is held (paused, stalled): what is in it waits. */
+export const PAUSED_COLUMN = { title: "Paused", short: "Paused", icon: "pause" as IconName, tone: "neutral" as StatusTone };
 
 export type BoardActionId = "approve-plan" | "edit-plan" | "not-now" | "bring-back" | "merge" | "see-report" | "send-back" | "open" | "connect" | "yes" | "no" | "talk" | "keep" | "undo" | "apply" | "reject" | "answer" | "set-secret";
 
@@ -31,6 +35,12 @@ export interface ProjectExtras {
 	into?: string | null;
 	/** Its plan's open criteria. */
 	plan?: string[];
+	/** The agent at work on it: `claude`. */
+	agent?: string | null;
+	/** "Oct 30": when it was merged or closed. */
+	at?: string | null;
+	/** The goal is held: what works waits. */
+	held?: boolean;
 }
 
 const act = (id: BoardActionId, label: string, quiet = false): BoardCardAction => ({ id, label, ...(quiet ? { quiet } : {}) });
@@ -38,8 +48,8 @@ const firstLine = (text: string): string => text.split("\n").find((line) => line
 
 function planList(card: GoalProjectCardDto, extras: ProjectExtras): BoardCardItem["list"] {
 	const total = card.criteria.total;
-	const lines = extras.plan?.length ? extras.plan.slice(0, 4) : total ? [`${total} criteria to meet`] : ["Open it to read the plan"];
-	return { heading: "Plan, written already", lines };
+	const lines = extras.plan?.length ? extras.plan.slice(0, 4) : total ? [`${total} criteria to meet`] : [];
+	return lines.length ? { lines } : undefined;
 }
 
 /** A project's card, by its column and why it is there. */
@@ -48,20 +58,23 @@ export function projectCard(card: GoalProjectCardDto, column: BoardColumnId, ext
 	const kind = card.research ? { label: "Research", icon: "search" as const } : { label: "Project", icon: "layers" as const };
 	if (card.reason === "no_account")
 		return { ...base, label: "No account", icon: "alert", tone: "warn", body: card.blockedReason ?? "Nobody has an agent account available for this project.", actions: [act("connect", "Connect an account"), act("approve-plan", "Try again"), act("not-now", "Not now", true)] };
-	if (card.reason === "plan") return { ...base, label: card.research ? "New research" : "New project", icon: kind.icon, list: planList(card, extras), actions: [act("approve-plan", "Approve plan"), act("edit-plan", "Edit plan"), act("not-now", "Not now", true)] };
+	if (card.reason === "plan")
+		return { ...base, label: card.research ? "Research plan" : "Plan", icon: "note", body: "Read the plan before it starts.", list: planList(card, extras), actions: [act("approve-plan", "Approve plan"), act("edit-plan", "Edit"), act("not-now", "Later")] };
 	if (card.reason === "ready")
-		return { ...base, label: "Ready to merge", icon: "merge", mono: extras.into ? `Into ${extras.into}` : undefined, actions: [act("merge", "Approve"), act("see-report", "See report"), act("send-back", "Send back", true)] };
+		return { ...base, label: "Review", icon: "eye", mono: extras.into ? `Into ${extras.into}` : undefined, actions: [act("merge", "Approve"), act("see-report", "See report"), act("send-back", "Send back")] };
 	if (column === "nextUp")
 		return { ...base, ...kind, body: card.deferred ? "Put off until someone brings it back" : card.approvedBy ? `Approved by ${card.approvedBy.name}, waits for room` : undefined, actions: card.deferred ? [act("bring-back", "Bring back")] : [] };
-	if (column === "done") return { ...base, label: card.status === "done" ? "Merged" : "Closed", icon: "check-circle", movable: false, actions: [] };
+	if (column === "done") return { ...base, label: card.status === "done" ? "Merged" : "Closed", icon: "check-circle", body: extras.at ?? undefined, movable: false, actions: [] };
 	if (card.agentState === "awaiting_input" || card.agentState === "error")
 		return { ...base, label: "Asks for help", icon: "alert", tone: "warn", body: card.agentState === "error" ? "Its last turn failed." : "Its agent waits for an answer.", actions: [act("open", "Open")] };
-	return { ...base, ...kind, body: extras.working ?? undefined, actions: [] };
+	const step = card.criteria.total ? `${card.criteria.done} of ${card.criteria.total} met` : null;
+	if (extras.held) return { ...base, ...kind, body: step ? `Paused at ${step}` : "Paused", actions: [] };
+	return { ...base, ...kind, agent: extras.agent ?? undefined, body: [extras.working, step].filter(Boolean).join(", ") || undefined, actions: [] };
 }
 
 /** The card of anything on the board that is not a project. */
 export function otherCard(card: Exclude<GoalBoardCardDto, GoalProjectCardDto>, goalDocId: string | null): BoardCardItem {
-	if (card.kind === "decision") return { id: card.id, label: "Decision", icon: "question", title: card.key, body: [card.value, card.why].filter(Boolean).join(" · ") || undefined, actions: [act("yes", "Yes"), act("no", "No"), act("talk", "Talk it through", true)] };
+	if (card.kind === "decision") return { id: card.id, label: "Decision", icon: "alert", title: card.key, body: [card.value, card.why].filter(Boolean).join(", ") || undefined, actions: [act("yes", "Yes"), act("no", "No"), act("talk", "Talk it through")] };
 	if (card.kind === "doc_edit") return { id: card.id, label: card.docId === goalDocId ? "Goal doc edit" : "Doc edit", icon: "file-text", title: firstLine(card.after) || "Takes this out", body: card.before ? `Was: ${firstLine(card.before)}` : undefined, movable: true, actions: [act("keep", "Keep"), act("undo", "Undo")] };
 	return { id: card.id, label: "App change", icon: "globe", title: `${card.change === "add" ? "New app" : "Change"} ${card.name}`, body: card.why ?? `In ${card.repo}`, list: card.lines.length ? { heading: "What changes", lines: card.lines.slice(0, 4).map((line) => `${line.op} ${line.key}: ${line.text}`) } : undefined, movable: true, actions: [act("apply", "Apply"), act("reject", "Reject")] };
 }
@@ -69,7 +82,7 @@ export function otherCard(card: Exclude<GoalBoardCardDto, GoalProjectCardDto>, g
 /** What waits for a person that is no card from the API: the agent's question, a secret without a value. */
 export function waitingCards(goal: Pick<GoalDto, "waiting">): BoardCardItem[] {
 	return goal.waiting.flatMap((item, index): BoardCardItem[] => {
-		if (item.kind === "question") return [{ id: `waiting:question:${index}`, label: "Question", icon: "question", title: item.title, body: item.detail, actions: [act("answer", "Answer")] }];
+		if (item.kind === "question") return [{ id: `waiting:question:${index}`, label: "Question", icon: "alert", title: item.title, body: item.detail, actions: [act("answer", "Answer")] }];
 		if (item.kind === "secret") return [{ id: `waiting:secret:${item.name ?? index}`, label: "Secret", icon: "key", title: item.title, body: item.detail, actions: [act("set-secret", "Set it")] }];
 		return [];
 	});

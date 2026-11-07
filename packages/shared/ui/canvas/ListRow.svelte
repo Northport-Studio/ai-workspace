@@ -28,6 +28,7 @@
 
 <script lang="ts">
 	import type { Snippet } from "svelte";
+	import { contextMenuAt, type MenuPoint } from "../controls/context-menu.ts";
 	import Icon from "../Icon.svelte";
 	import Status from "../Status.svelte";
 
@@ -48,10 +49,131 @@
 		ontoggle?: () => void;
 		/** At the right end of the row: one small action ("Remove"). */
 		trailing?: Snippet<[item: ListItem]>;
+		/**
+		 * A row of a table (`ListTable`): the grid columns after the checkbox, the same as the table's head
+		 * ("minmax(0,1fr) 140px 150px 112px"): the name, then `cells`, then `end`. The row is an option of its listbox.
+		 */
+		columns?: string;
+		/** Table: a box leads the row and ticks it (`selected`). With Shift held the caller selects a range. */
+		oncheck?: (event: MouseEvent | KeyboardEvent) => void;
+		/** Table: the row can be dragged (into a chat, a composer, a project); a grip shows on hover. */
+		ondragstart?: (event: DragEvent) => void;
+		/** Table: the name is a link to the item's page. */
+		href?: string;
+		/** Table: the cells between the name and `end`. A phone leaves them out. */
+		cells?: Snippet<[item: ListItem]>;
+		/** Table: the last cell, at the right ("2 min ago"); a phone keeps it. */
+		end?: string;
+		/** Table: the name cell in place of the icon and title (an open button, the field a rename types in). */
+		name?: Snippet<[item: ListItem]>;
+		/** Table: a line under the name on a phone, in place of the cells ("Asks a question"). */
+		sub?: Snippet<[item: ListItem]>;
+		/** Table: the row's ⋯ menu (a right-click opens it too, at the pointer). */
+		onmenu?: (anchor: HTMLElement, point?: MenuPoint) => void;
+		/** Table: the ⋯ menu is open. */
+		menuOpen?: boolean;
+		/** Table: something dragged over the row that it takes (`ondragover` prevents the default), and dropped on it. `dropping` draws the dashed drop edge. */
+		ondragover?: (event: DragEvent) => void;
+		ondragleave?: (event: DragEvent) => void;
+		ondrop?: (event: DragEvent) => void;
+		dropping?: boolean;
+		/** Table: set on the row, for tests and callers that look it up. */
+		data?: Record<string, string | undefined>;
 	}
 
-	let { item, depth = 0, selected = false, expanded, tabbable = false, compact = false, onselect, onopen, ontoggle, trailing }: Props = $props();
+	let { item, depth = 0, selected = false, expanded, tabbable = false, compact = false, onselect, onopen, ontoggle, trailing, columns, oncheck, ondragstart, href, cells, end, name, sub, onmenu, menuOpen = false, ondragover, ondragleave, ondrop, dropping = false, data = {} }: Props = $props();
+
+	let rowEl = $state<HTMLElement | null>(null);
+
+	/** Table keys: Enter opens, Space or X ticks, the arrows move to the row above or below (across groups). */
+	function tableKey(event: KeyboardEvent) {
+		if (event.target !== event.currentTarget) return;
+		if (event.key === "Enter") {
+			event.preventDefault();
+			onopen?.();
+		} else if ((event.key === " " || event.key === "x") && oncheck) {
+			event.preventDefault();
+			oncheck(event);
+		} else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+			const rows = [...(rowEl?.closest("[data-list-table]")?.querySelectorAll<HTMLElement>("[data-list-table-row]") ?? [])];
+			const next = rows[rows.indexOf(rowEl!) + (event.key === "ArrowDown" ? 1 : -1)];
+			if (!next) return;
+			event.preventDefault();
+			next.focus();
+		}
+	}
+
+	function tableMenu(event: MouseEvent) {
+		if (!onmenu || !rowEl) return;
+		const at = contextMenuAt(event);
+		if (at) onmenu(rowEl, at.point);
+	}
 </script>
+
+{#if columns}
+	<!-- A table row: the box, the grip and the ⋯ are for the pointer; the row itself takes the keys (Enter, Space or X, the arrows). -->
+	<!-- svelte-ignore a11y_click_events_have_key_events -->
+	<div
+		bind:this={rowEl}
+		role="option"
+		aria-selected={selected}
+		tabindex={tabbable ? 0 : -1}
+		draggable={ondragstart ? true : undefined}
+		class={[
+			"group/row relative grid min-h-10 min-w-0 cursor-default items-center gap-3 border-t border-line pr-3 pl-6 text-small transition-colors outline-offset-[-2px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus",
+			oncheck ? "max-sm:grid-cols-[24px_minmax(0,1fr)_auto]!" : "max-sm:grid-cols-[minmax(0,1fr)_auto]!",
+			"max-sm:min-h-14 max-sm:py-2 max-sm:pl-3",
+			selected ? "bg-accent-subtle" : "hover:bg-surface-hover",
+			dropping && "outline outline-2 -outline-offset-2 outline-dashed outline-focus",
+		]}
+		style="grid-template-columns:{oncheck ? '24px ' : ''}{columns}"
+		data-list-table-row={item.id}
+		data-selected={selected ? "true" : undefined}
+		{...data}
+		onclick={(event) => onselect?.(event)}
+		ondblclick={(event) => !(event.target as Element).closest("a, button, input") && onopen?.()}
+		onkeydown={tableKey}
+		oncontextmenu={tableMenu}
+		{ondragstart}
+		{ondragover}
+		{ondragleave}
+		{ondrop}
+	>
+		{#if ondragstart}
+			<span class="pointer-events-none absolute top-1/2 left-1 flex -translate-y-1/2 text-fg-muted opacity-0 group-hover/row:opacity-100 max-sm:hidden" aria-hidden="true" data-list-grip><Icon name="grip" size={16} /></span>
+		{/if}
+		{#if oncheck}
+			<!-- The row is the option and carries the state; the box is its picture, pressed with the pointer. -->
+			<!-- svelte-ignore a11y_no_static_element_interactions -->
+			<span class="group/check -mx-1 grid size-6 cursor-pointer place-items-center rounded-control" aria-hidden="true" data-list-check onclick={(event) => (event.stopPropagation(), oncheck(event))}>
+				<span class={["box-border grid size-4 place-items-center rounded-check border-[1.5px] transition-colors", selected ? "border-accent-text bg-accent-text text-bg" : "border-fg-muted bg-surface group-hover/check:border-fg"]}>
+					{#if selected}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M20 6 9 17l-5-5" /></svg>{/if}
+				</span>
+			</span>
+		{/if}
+		<span class="flex min-w-0 flex-col">
+			{#if name}
+				{@render name(item)}
+			{:else}
+				<svelte:element this={href ? "a" : "span"} {href} class="flex min-h-8 min-w-0 items-center gap-2 text-body font-medium text-fg no-underline" data-list-title>
+					{#if item.icon}<Icon name={item.icon} size={16} class="flex-none text-fg-muted" />{/if}
+					<span class={["min-w-0 truncate max-sm:whitespace-normal", item.mono && "font-mono"]} title={item.title}>{item.title}</span>
+				</svelte:element>
+			{/if}
+			{#if sub}<span class="min-w-0 text-small text-fg-muted sm:hidden">{@render sub(item)}</span>{/if}
+		</span>
+		{#if cells}<span class="contents max-sm:hidden">{@render cells(item)}</span>{/if}
+		<span class={["flex min-w-0 items-center justify-end gap-1 text-right text-fg-muted", sub && "max-sm:self-start max-sm:pt-1.5"]}>
+			{#if end}<span class="truncate" data-list-end>{end}</span>{/if}
+			{#if onmenu}
+				<!-- At the right edge, over the last cell, while the row is hovered or focused (a phone keeps it beside the cell). -->
+				<button type="button" class={["grid size-6 flex-none place-items-center rounded-control border-none text-fg-muted hover:bg-surface-active hover:text-fg sm:absolute sm:top-1/2 sm:right-2 sm:-translate-y-1/2 max-sm:-my-1 max-sm:-mr-1", selected ? "sm:bg-accent-subtle" : "sm:bg-surface-hover", !menuOpen && "sm:opacity-0 sm:group-focus-within/row:opacity-100 sm:group-hover/row:opacity-100"]} aria-label={`Actions for ${item.title}`} aria-haspopup="menu" aria-expanded={menuOpen} data-tip={`Actions for ${item.title}`} data-list-menu onclick={(event) => (event.stopPropagation(), onmenu(event.currentTarget))}>
+					<Icon name="dots" size={16} />
+				</button>
+			{/if}
+		</span>
+	</div>
+{:else}
 
 <!-- A treeitem: the list (`BoardList`) owns the keys. The fold button and the trailing action are for the pointer and keep out of the tab order of the rows. -->
 <!-- svelte-ignore a11y_click_events_have_key_events -->
@@ -101,3 +223,4 @@
 		{/if}
 	{/if}
 </div>
+{/if}

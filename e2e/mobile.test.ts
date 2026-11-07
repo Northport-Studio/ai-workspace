@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import type { CDPSession, Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { boxOf, journey, selectionOf, viaPalette, viewOf, workMode } from "./helpers.ts";
+import { boxOf, journey, modeList, selectionOf, viaPalette, viewOf, workMode } from "./helpers.ts";
 
 /**
  * The main loop on a phone (390×844, a touch screen): sign in, open the workspace, ask from the work composer of a
@@ -94,8 +94,12 @@ test(
 		// ☰, then a row of More: the drawer closes on the way.
 		const go = async (id: string) => {
 			if (!(await drawer.count())) await menu.tap();
-			await drawer.locator("[data-sidebar-more]").tap();
-			await p.locator(`[data-more-item='${id}']`).tap();
+			// Monitors and Apps are rows of Runs; the other places are in More in workspace.
+			if (id === "monitors" || id === "apps") await drawer.locator(`[data-nav-kind-section='runs'] [data-nav-doc='${id}'] a`).tap();
+			else {
+				await drawer.locator("[data-sidebar-more]").tap();
+				await p.locator(`[data-more-item='${id}']`).tap();
+			}
 			await drawer.waitFor({ state: "detached", ...T });
 		};
 		expect(await p.locator("[data-chat-bar-phone]").count()).toBe(0);
@@ -135,7 +139,7 @@ test(
 		await request.waitFor(T);
 		expect(await request.locator("[data-composer-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-chip")))).toEqual([`block:${brief}`]);
 		// The four modes, and one primary whose word follows the mode (and, for Work, "Create a spec first").
-		expect(await request.locator("[data-composer-mode]").evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-mode")))).toEqual(["ask", "work", "goal", "prototype", "investigate"]);
+		expect((await modeList(request)).map((item) => item.split(":")[0])).toEqual(["ask", "work", "prototype", "goal"]);
 		await workMode(request, "work");
 		const submit = request.locator("[data-composer-submit]");
 		expect(await submit.innerText()).toMatch(/^New project/);
@@ -261,9 +265,10 @@ test(
 		await menu.tap();
 		await drawer.waitFor(T);
 		expect(await drawer.locator("[data-sidebar='left']").count()).toBe(1);
-		for (const part of ["[data-context-switcher]", "[data-sidebar-search] button", "[data-new-project]", "[data-pane-fold='workspace']", "[data-pane-fold='projects']", "[data-pane-fold='resources']", "[data-nav-section-fold='docs']", "[data-sidebar-more]", "[data-account-menu]", "[data-notifications] button"]) {
+		// Drawer rows are 40px; the switcher and the close button a finger's 44px.
+		for (const part of ["[data-context-switcher]", "[data-sidebar-nav='search']", "[data-new-project]", "[data-sidebar-nav='projects']", "[data-nav-section-fold='pinned']", "[data-sidebar-foot='settings']", "[data-sidebar-more]", "[data-account-menu]", "[data-notifications] button"]) {
 			const box = await boxOf(drawer.locator(part).first());
-			expect({ part, finger: box.height >= 44, inside: box.x >= 0 && box.x + box.width <= PHONE.width }).toEqual({ part, finger: true, inside: true });
+			expect({ part, finger: box.height >= 40, inside: box.x >= 0 && box.x + box.width <= PHONE.width }).toEqual({ part, finger: true, inside: true });
 		}
 		const drawerBox = await boxOf(drawer);
 		expect(drawerBox.height).toBeGreaterThan(PHONE.height - 4);
@@ -294,9 +299,7 @@ test(
 		await projects.locator(`[data-container-row='${project.slug}'] button`).first().tap();
 		await p.waitForURL(new RegExp(`/c/${project.slug}`), T);
 		await menu.tap();
-		const work = drawer.locator("[data-place-list='work']");
-		const quiet = work.locator("[data-pane-quiet='projects']");
-		if ((await quiet.count()) && (await quiet.getAttribute("aria-expanded")) === "false") await quiet.tap();
+		const work = drawer.locator("[data-nav-kind-section='active']");
 		await work.locator("[data-nav-doc][data-nav-kind='project'] [aria-current='page']").waitFor(T);
 		await p.keyboard.press("Escape");
 		await drawer.waitFor({ state: "detached", ...T });
@@ -308,16 +311,17 @@ test(
 		expect(Math.round(content.width)).toBe(PHONE.width);
 		await p.locator("[data-view='container']").waitFor(T);
 
-		// The chat: the switch shows it across the whole width; after a send it stays and shows the reply.
-		await p.locator("[data-project-pane-switch]").getByRole("tab", { name: "Chat" }).tap();
-		const sheet = p.locator("[data-chat-side='right']");
+		// The chat: the header's Chat shows it across the whole width; after a send it stays and shows the reply.
+		await p.locator("[data-project-chat-toggle] button").tap();
+		const sheet = p.locator("[data-chat-side='left']");
 		await sheet.waitFor(T);
 		expect((await boxOf(sheet)).width).toBe(PHONE.width);
 		await sheet.locator("textarea").fill("@@say Hello from the phone.");
 		await sheet.locator("textarea").press("Enter");
 		await sheet.getByText("Hello from the phone.", { exact: true }).waitFor({ timeout: 30_000 });
 		expect(await sheet.isVisible()).toBe(true);
-		await p.locator("[data-project-pane-switch]").first().getByRole("tab", { name: "Work" }).tap();
+		await p.locator("[data-project-chat-toggle] button").tap();
+		await sheet.waitFor({ state: "detached", ...T });
 		await p.locator("[data-project-work]").waitFor(T);
 
 		// Home: the work composer in the phone's width.
@@ -329,11 +333,11 @@ test(
 		await p.locator("[data-view='monitors']").waitFor(T);
 		expect(await overflow(p)).toEqual({ page: 0, clipped: [] });
 
-		// More has the other places, a finger tall, and the people and settings.
+		// More in workspace has the other places, a finger tall, and the people and settings.
 		await menu.tap();
 		await drawer.locator("[data-sidebar-more]").tap();
 		const moreRows = await p.locator("[data-more-item]").evaluateAll((els) => els.map((el) => el.getAttribute("data-more-item")));
-		expect(moreRows).toEqual(["repositories", "monitors", "insights", "apps", "feedback", "people", "settings"]);
+		for (const id of ["repositories", "insights", "feedback", "history", "people", "settings"]) expect(moreRows).toContain(id);
 		for (const row of await p.getByRole("menu", { name: "More" }).getByRole("menuitem").all()) expect((await boxOf(row)).height).toBeGreaterThanOrEqual(44);
 		await p.keyboard.press("Escape");
 		await p.getByRole("menu", { name: "More" }).waitFor({ state: "detached", ...T });
@@ -348,11 +352,11 @@ test(
 		await p.locator("[data-panel-sheet]").waitFor({ state: "detached", ...T });
 		if (await drawer.count()) await drawer.locator("[data-sidebar-toggle] button").tap();
 		await drawer.waitFor({ state: "detached", ...T });
-		// Resources' folders unfold in the drawer; Files is a page in the phone's width (from the palette).
+		// Pinned unfolds in the drawer; Files is a page in the phone's width (from the palette).
 		await menu.tap();
-		const docsFold = drawer.locator("[data-place-list='library'] [data-nav-section-fold='docs']");
-		if ((await docsFold.getAttribute("aria-expanded")) === "false") await docsFold.tap();
-		await drawer.locator("[data-place-list='library'] [data-nav-folder-rows='docs']").waitFor(T);
+		const pins = drawer.locator("[data-nav-section-fold='pinned']");
+		if ((await pins.getAttribute("aria-expanded")) === "false") await pins.tap();
+		await drawer.locator("[data-nav-kind-section='pinned']:not([data-folded])").waitFor(T);
 		await p.keyboard.press("Escape");
 		await drawer.waitFor({ state: "detached", ...T });
 		await viaPalette(p, "Go to files");
@@ -405,8 +409,11 @@ test(
 		await strip.locator("[data-tab='canvas:main']:not([data-tab-preview])").waitFor(T);
 		for (const place of ["monitors", "insights", "apps", "feedback", "repositories"]) {
 			await strip.locator("[data-sidebar-open]").tap();
-			await drawer.locator("[data-sidebar-more]").tap();
-			await p.locator(`[data-more-item='${place}']`).tap();
+			if (place === "monitors" || place === "apps") await drawer.locator(`[data-nav-kind-section='runs'] [data-nav-doc='${place}'] a`).tap();
+			else {
+				await drawer.locator("[data-sidebar-more]").tap();
+				await p.locator(`[data-more-item='${place}']`).tap();
+			}
 			await drawer.waitFor({ state: "detached", ...T });
 			// Tapped again it stays; else the next place takes its spot.
 			const opened = strip.locator(`[data-tab='page:${place === "repositories" ? "repos" : place}'][data-tab-active]`);

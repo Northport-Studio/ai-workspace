@@ -13,8 +13,8 @@ export type WorkMode = "ask" | "work" | "goal" | "prototype" | "investigate" | "
 export const WORK_MODES: { value: WorkMode; label: string; icon: IconName }[] = [
 	{ value: "ask", label: "Ask", icon: "chat" },
 	{ value: "work", label: "Project", icon: "layers" },
-	{ value: "goal", label: "Goal", icon: "target" },
 	{ value: "prototype", label: "Prototype", icon: "monitor" },
+	{ value: "goal", label: "Goal", icon: "target" },
 	{ value: "investigate", label: "Research project", icon: "search" },
 	{ value: "refine", label: "Refine", icon: "refresh" },
 ];

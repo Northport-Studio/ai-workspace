@@ -265,7 +265,7 @@ describe("a project from selection to merged pull request, then closed, reopened
 			// (A repository block lists the project among its worktrees: that is not a block of the project.)
 			expect(await top(hannah).filter({ hasText: TITLE_A }).filter({ hasNotText: "Repository" }).count()).toBe(0);
 			expect(await row(hannah, slugA).innerText()).not.toContain("CONTAINER");
-			expect(await listOf(hannah).locator("[data-view='projects'] [data-projects-lead]").innerText()).toMatch(/^\d+ open/);
+			expect(await listOf(hannah).locator("[data-view='projects'] [data-projects-filter='open']").innerText()).toMatch(/^Open\s+\d+$/);
 
 			await alex.waitForSelector("[data-view='container'][data-container-status='draft']", T);
 			// A drafted spec is the page itself: the request it was written from, then the spec in its editor.
@@ -645,8 +645,8 @@ describe("a project from selection to merged pull request, then closed, reopened
 			// Merging and closing is the main button; merging alone is in its dropdown.
 			// Once GitHub has said whether the pull request can be merged ("Checking merge status…" until then).
 			await until("the merge button", () => bar.locator("[data-primary]").innerText(), (t) => t === "Merge PRs and finish", 45_000);
-			await bar.locator("[data-done-more='merge-close']").click();
-			await alex.getByRole("menu", { name: "More ways to finish" }).getByRole("menuitem", { name: "Merge PRs only" }).click();
+			await openNextStep(alex);
+			await alex.locator("[data-next-variants]").getByRole("button", { name: "Merge PRs only" }).click();
 			await alex.locator("[role='dialog']").getByRole("button", { name: "Merge PRs", exact: true }).click();
 			await alex.locator("[data-pr-link='merged']").waitFor(T);
 			// Merged: closing is what is left, and it is the main button. Deleting is in the project menu.
@@ -1452,8 +1452,8 @@ describe("a spec from the instructions alone, and the chat that opens when the a
 					await chatColumn(page).locator(`[data-sidebar='right'][data-chat-id='${created.chatId}'][data-chat-status='running']`).waitFor(T);
 				}
 				// On the phone the switch shows the chat, with the turn in it.
-				await phone.locator("[data-project-pane-switch]").getByRole("tab", { name: "Chat" }).click();
-				await phone.locator(`[data-chat-side='right'] [data-sidebar='right'][data-chat-id='${created.chatId}'][data-chat-status='running']`).waitFor(T);
+				await phone.locator("[data-project-chat-toggle] button").click();
+				await phone.locator(`[data-chat-side='left'] [data-sidebar='right'][data-chat-id='${created.chatId}'][data-chat-status='running']`).waitFor(T);
 			} finally {
 				await phone.context().close();
 			}

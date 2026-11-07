@@ -71,7 +71,8 @@ export function nextStep(facts: NextStepFacts): NextStepView {
 	if (working) return { state: "working", where, head: "Agent working", text: barText, working: true, failing, actions: [{ id: "stop", label: "Stop", danger: true }] };
 	if (container.status === "draft") return { state: "draft", text: startSentence(container.repos), actions: [{ id: "discard", label: "Discard" }, { id: "start", label: "Start work", primary: true, loading: starting }] };
 	if (container.agentState === "awaiting_input" && (container.status === "ready" || container.status === "done")) {
-		return { state: "needs-input", where, head: "Needs your input", text: "Answer the agent's questions in the chat.", tone: "warn", actions: [{ id: "stop", label: "Stop", danger: true }, { id: "answer", label: "Answer the agent", primary: true }] };
+		// Merge stays the step, locked with the reason beside it; answering is in the chat (or Answer the agent behind the chevron).
+		return { state: "needs-input", where, head: "Needs your input", text: "Answer the agent's questions in the chat.", tone: "warn", actions: [{ id: "merge", label: "Merge", primary: true, reason: "Answer the question to merge" }, { id: "answer", label: "Answer the agent" }, { id: "stop", label: "Stop", danger: true }] };
 	}
 	if (container.status === "ready") {
 		if (finished) return { state: "finished", where, head: "Every step is done", text: "but the project was not marked done", actions: [{ id: "back", label: "Back to draft" }, { id: "start", label: "Resume", loading: starting }, { id: "mark-done", label: "Mark done", primary: true }] };

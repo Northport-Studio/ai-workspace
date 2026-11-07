@@ -561,15 +561,18 @@
 		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (the links inside are what is pressed; this only hears about it) -->
 		<div bind:this={content} class="flex flex-col gap-[11px] p-[14px]" onclick={clicked} onpointerover={over} onpointerout={out} onfocusin={focused} onfocusout={() => (peek?.hide(), github?.hide(), mentions?.hide())} onpointerdown={(event) => (pressedWith = event.pointerType)} onkeydown={chipKeys}>
 			{#if chat.hasMore}
-				<button
-					type="button"
-					disabled={chat.loadingOlder}
-					onclick={older}
-					class="h-8 self-center rounded-control border border-line bg-transparent px-[9px] text-small text-fg-muted transition-colors duration-100 hover:bg-surface-hover hover:text-fg"
-					data-chat-older
-				>
-					{chat.loadingOlder ? "Loading…" : "Load earlier"}
-				</button>
+				<!-- A solid bar at the top: what scrolls under it is covered cleanly, never sliced. -->
+				<div class="sticky top-[-14px] z-10 -mx-[14px] -mt-[14px] flex justify-center border-b border-line bg-surface py-1">
+					<button
+						type="button"
+						disabled={chat.loadingOlder}
+						onclick={older}
+						class="flex h-8 items-center gap-1.5 rounded-control border-none bg-transparent px-2 text-small font-medium text-fg transition-colors duration-150 hover:bg-surface-hover"
+						data-chat-older
+					>
+						{#if chat.loadingOlder}<Spinner size={12} />Loading…{:else}<Icon name="chevron-up" size={16} />Show earlier messages{/if}
+					</button>
+				</div>
 			{:else if chat.loaded && !chat.error}
 				<ChatMessage role="assistant" text={intro} />
 			{/if}

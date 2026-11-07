@@ -1,0 +1,54 @@
+<script lang="ts">
+	/*
+	 * One of the composer's pickers in its bar: what it starts, who works on it, where. A quiet button that names the
+	 * choice and opens its menu. On a narrow composer the chevron and the detail (a branch) give way so the three fit
+	 * one row; the name wraps rather than spill.
+	 */
+	import type { Snippet } from "svelte";
+	import { cx } from "../../cx.ts";
+	import Icon from "../../Icon.svelte";
+	import type { IconName } from "../../icons.ts";
+
+	interface Props {
+		label: string;
+		/** Its accessible name when the label alone is not the whole of it: "Repository: atlas main". */
+		ariaLabel?: string;
+		icon?: IconName;
+		/** Instead of `icon`: agent marks. */
+		leading?: Snippet;
+		/** Said after the label, muted and in mono: the branch. */
+		detail?: string;
+		/** Its menu is open. */
+		open?: boolean;
+		disabled?: boolean;
+		/** The tooltip. */
+		tip?: string;
+		/** It gives up width on a narrow composer (a long agent or repository name); a short word (the mode) keeps its own. */
+		shrink?: boolean;
+		onpick: (anchor: HTMLElement) => void;
+		[key: `data-${string}`]: string | boolean | undefined;
+	}
+
+	let { label, ariaLabel, icon, leading, detail, open = false, disabled = false, tip, shrink = true, onpick, ...data }: Props = $props();
+</script>
+
+<button
+	type="button"
+	{disabled}
+	aria-haspopup="menu"
+	aria-expanded={open}
+	aria-label={ariaLabel}
+	data-tip={tip}
+	{...data}
+	onclick={(event) => onpick(event.currentTarget)}
+	class={cx(
+		shrink ? "min-w-0 flex-shrink" : "flex-none",
+		"inline-flex h-9 items-center gap-2 rounded-control border border-transparent bg-transparent px-2.5 text-small font-medium text-fg transition-colors duration-150 hover:bg-surface-hover disabled:opacity-50 @max-sm:gap-1.5 @max-sm:px-1.5 max-sm:min-h-11",
+		open && "bg-surface-active hover:bg-surface-active",
+	)}
+>
+	{#if leading}{@render leading()}{:else if icon}<Icon name={icon} size={16} class="flex-none" />{/if}
+	<span class="min-w-0 text-left leading-5 @sm:truncate">{label}</span>
+	{#if detail}<span class="min-w-0 truncate font-mono font-normal text-fg-muted @max-sm:hidden">{detail}</span>{/if}
+	<Icon name="chevron-down" size={14} class="flex-none text-fg-muted @max-sm:hidden" />
+</button>

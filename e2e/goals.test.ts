@@ -6,7 +6,7 @@ import { journey, startFrom, toast, WIDE, workMode } from "./helpers.ts";
 /**
  * A goal, from a sentence on Home to its board: Goal mode in the work composer sets the goal and opens its page, with the
  * goal picker, Agents work on this, Board, Doc and Settings. The scripted agent writes its first decisions into goal.md and
- * asks one question, which waits as a card. Its plans arrive as cards: Approve plan starts one, Not now puts it back in Next
+ * asks one question, which waits as a card. Its plans arrive as cards: Approve plan starts one, Later puts it back in Next
  * up, dragging it does the same as the buttons, and a card opens beside the board. Settings holds the review cap, how many
  * run at once, the repositories, what it was given and its apps. A section the agent adds to goal.md can be undone there.
  * On Autopilot the driver carries a goal from its sentence to its first project at work; paused, it starts no iteration.
@@ -29,8 +29,8 @@ const column = (name: string) => alex.locator(`[data-board-column='${name}']`);
 
 /** Tells the goal's agent through the steer box. */
 async function steer(text: string) {
-	await alex.fill("[data-goal-steer] input", text);
-	await alex.press("[data-goal-steer] input", "Enter");
+	await alex.fill("[data-goal-steer] [data-composer-text]", text);
+	await alex.press("[data-goal-steer] [data-composer-text]", "Enter");
 }
 
 beforeAll(async () => {
@@ -91,7 +91,7 @@ describe("goals", () => {
 	);
 
 	test(
-		"plans arrive as cards: Not now puts one in Next up, Bring back returns it, a drag does the same, Approve plan starts it, and it opens beside the board",
+		"plans arrive as cards: Later puts one in Next up, Bring back returns it, a drag does the same, Approve plan starts it, and it opens beside the board",
 		journey("goal-board", () => [alex], async () => {
 			const projects = await until("plans to approve", board, (b) => b.columns.forYou.filter((c) => c.kind === "project" && c.reason === "plan").length >= 2, 90_000);
 			const [first, second] = projects.columns.forYou.filter((c) => c.kind === "project" && c.reason === "plan");

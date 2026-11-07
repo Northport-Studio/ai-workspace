@@ -1,0 +1,81 @@
+<script lang="ts" module>
+	import type { EntityRef } from "../../src/entity/index.ts";
+	import type { IconName } from "../icons.ts";
+
+	/** One thing the project's agent reads: a doc, a prototype, a repository on its branch, an upload. */
+	export interface ProjectContextChip {
+		id: string;
+		ref?: EntityRef;
+		label: string;
+		/** What it is, after the name in the muted tone: "doc", "prototype", "upload", a repository's branch. */
+		kind: string;
+		icon?: IconName;
+		href?: string;
+		removable?: boolean;
+	}
+</script>
+
+<script lang="ts">
+	/*
+	 * The context row of a project, under its header: "Context", a chip per thing the agent reads (the one context chip,
+	 * each removable), "Add", and "or drop anything here". Something dragged over it is taken as context. On a phone it
+	 * folds into "Context, N items", which opens the chips under it. Stateless: the caller says what is open and dropped.
+	 */
+	import Button from "../Button.svelte";
+	import Icon from "../Icon.svelte";
+	import ResourceChip from "../resource/ResourceChip.svelte";
+
+	interface Props {
+		chips: ProjectContextChip[];
+		onremove?: (id: string) => void;
+		onopen?: (id: string) => void;
+		/** "Add": what can be added, hung from the button. Without it there is no Add (view access). */
+		onadd?: (anchor: HTMLElement) => void;
+		/** Whether its Add menu is open. */
+		adding?: boolean;
+		/** Something is dragged over the row that it takes. */
+		dropping?: boolean;
+		ondragover?: (event: DragEvent) => void;
+		ondragleave?: (event: DragEvent) => void;
+		ondrop?: (event: DragEvent) => void;
+		/** The label opens everything the project was given (the full list, with how each is kept); `count` is how many. */
+		onall?: () => void;
+		count?: number;
+		/** A phone: the chips are folded behind "Context, N items" unless `open`. */
+		open?: boolean;
+		ontoggle?: () => void;
+	}
+
+	let { chips, onremove, onopen, onadd, adding = false, dropping = false, ondragover, ondragleave, ondrop, onall, count: total, open = false, ontoggle }: Props = $props();
+	const count = $derived(`Context, ${chips.length} ${chips.length === 1 ? "item" : "items"}`);
+</script>
+
+<div
+	class={["relative flex min-w-0 flex-none flex-wrap items-center gap-2 border-b border-line bg-bg px-6 py-2 text-small max-sm:px-4", dropping && "outline outline-2 -outline-offset-2 outline-focus"]}
+	role="group"
+	aria-label="Context: what the agent reads"
+	data-project-context-row={chips.length}
+	{ondragover}
+	{ondragleave}
+	{ondrop}
+>
+	{#if onall}
+		<button type="button" class="mr-1 min-h-6 cursor-pointer rounded-control border-none bg-transparent p-0 text-small font-medium text-fg-muted hover:text-fg hover:underline max-sm:hidden" aria-label={`All context${total !== undefined ? `, ${total} ${total === 1 ? "item" : "items"}` : ""}`} data-tip="All context" data-project-attached-count={total} onclick={onall}>Context</button>
+	{:else}
+		<span class="mr-1 font-medium text-fg-muted max-sm:hidden">Context</span>
+	{/if}
+	{#if ontoggle}
+		<span class="hidden max-sm:flex">
+			<Button variant="secondary" haspopup="dialog" expanded={open} onclick={ontoggle}><Icon name="paperclip" size={16} />{count}<Icon name={open ? "chevron-up" : "chevron-down"} size={16} /></Button>
+		</span>
+	{/if}
+	<div class={["contents", ontoggle && !open && "max-sm:hidden"]} data-project-context-chips>
+		{#each chips as chip (chip.id)}
+			<ResourceChip ref={chip.ref} label={chip.label} note={chip.kind} icon={chip.icon} href={chip.href} removable={chip.removable && !!onremove} removeLabel={`Remove ${chip.label} from the context`} onremove={() => onremove?.(chip.id)} onopen={onopen ? () => onopen(chip.id) : undefined} data-project-context-chip={chip.id} />
+		{/each}
+		{#if onadd}
+			<Button variant="ghost" haspopup="menu" expanded={adding} onclick={(event) => onadd(event.currentTarget as HTMLElement)}><Icon name="plus" size={16} />Add</Button>
+		{/if}
+	</div>
+	{#if onadd}<span class="min-w-0 truncate text-fg-muted max-md:hidden">{dropping ? "Drop to add it to the context" : "or drop anything here"}</span>{/if}
+</div>

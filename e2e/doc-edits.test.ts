@@ -22,7 +22,7 @@ describe("a doc", () => {
 	test(
 		"Share and Invite are in its header; an edit arrives with Accept, Undo and Add to context, and the chat stays beside it with the context filled",
 		journey("doc-edits", () => [alex], async () => {
-			await sidebarView(alex, "resources");
+			await sidebarView(alex, "projects");
 			await openDoc(alex, "Main");
 			await alex.locator(BODY).waitFor(T);
 			await alex.locator("[data-doc-share] button").waitFor(T);

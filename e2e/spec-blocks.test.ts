@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { addOnCanvas, type E2E, startE2E, until } from "./harness.ts";
-import { barOf, boardRequest, byId, requestComposer, journey, keepShot, openCanvas, requestFromBoard, selectionOf, showProjects, specTab, TOP, WIDE } from "./helpers.ts";
+import { barOf, boardRequest, byId, requestComposer, journey, keepShot, modeList, openCanvas, requestFromBoard, selectionOf, showProjects, specTab, TOP, WIDE } from "./helpers.ts";
 
 /**
  * Specs as blocks on a board, and the ways from context to work that start there:
@@ -54,7 +54,7 @@ describe("spec blocks", () => {
 			await field.waitFor(T);
 			expect((await alex.locator("[data-board-request] [data-selection-count]").innerText()).trim()).toBe("2 selected");
 			expect(await field.locator("[data-composer-chip]").count()).toBe(2);
-			expect(await field.locator("[data-composer-mode]").evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-mode")))).toEqual(["ask", "work", "goal", "prototype", "investigate"]);
+			expect((await modeList(field)).map((item) => item.split(":")[0])).toEqual(["ask", "work", "prototype", "goal"]);
 			expect(await field.locator("[data-composer-spec-first]").getAttribute("data-composer-spec-first")).toBe("off");
 			expect(await field.locator("[data-composer-submit]").innerText()).toMatch(/^New project/);
 			// "Create spec" is not offered on a selection any more ("Create a spec first" in the composer makes the project at once):

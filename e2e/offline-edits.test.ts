@@ -51,7 +51,7 @@ describe("edits made while the runner was going away", () => {
 			await drag(page, first, { x: first.x - 40, y: first.y + 30 });
 			const start = await until("the block moved once", () => posOf(page, id), (at) => !!at);
 			await until("the runner has the block where it is", () => storedBlock(id), (b) => !!b && b.x === start.x && b.y === start.y, 15_000);
-			await sidebarView(page, "resources");
+			await sidebarView(page, "projects");
 			await page.locator("[data-footer-unsaved]").waitFor(T);
 			expect(await page.locator("[data-footer-unsaved]").innerText()).toMatch(/\d+ unsaved/);
 

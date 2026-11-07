@@ -97,8 +97,7 @@ describe("workspace setup screen", () => {
 			await alex.locator("[data-note-head]").first().click();
 			const request = alex.locator("[data-board-request]");
 			await request.waitFor(T);
-			await request.locator("[data-composer-attach]").click();
-			await alex.locator("[data-attach-from='repo']").click();
+			await request.locator("[data-composer-repo]").click();
 			const state = alex.locator("[data-work-repo-state]").first();
 			await state.waitFor(T);
 			expect(await state.innerText()).toBe("Cloning 45%");

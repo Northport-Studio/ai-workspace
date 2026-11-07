@@ -6,7 +6,7 @@ import { $, Glob } from "bun";
 import type { Locator, Page } from "@playwright/test";
 import { openCanvasDoc, type OpenCanvasDoc } from "../apps/web/scripts/canvas-doc.ts";
 import { type E2E, snapshotFailure, startE2E, until, addOnCanvas, blockAction, blockActionNames } from "./harness.ts";
-import { blockWith, boardRequest, requestComposer, boxOf, byId, CANVAS_READY, drag, grip, idOf, journey, layout, openCanvas, posOf, projectForm, projectPage, rememberCanvas, selectionOf, setRole, specTab, toast, topCount, viewOf, WIDE, barOf, workMode } from "./helpers.ts";
+import { blockWith, boardRequest, requestComposer, boxOf, byId, CANVAS_READY, drag, grip, idOf, journey, layout, openCanvas, posOf, projectForm, projectPage, rememberCanvas, selectionOf, setRole, specTab, toast, topCount, viewOf, WIDE, barOf, workMode, createEmpty } from "./helpers.ts";
 
 /**
  * Groups, projects without a frame on the canvas (linked into from a block's
@@ -682,7 +682,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			await create.waitFor({ timeout: 10_000 });
 			await create.locator("[data-composer-chip$='@pr:901']").waitFor({ timeout: 10_000 });
 			expect(await create.locator("[data-composer-text]").inputValue()).toContain("merge conflicts of pull request #901");
-			await create.locator("[data-composer-empty]").click();
+			await createEmpty(create);
 			// Not started, it is set up first (its worktree on the pull request's branch) and then opened.
 			await until("the project opened", () => page.url(), (url) => url.includes("/c/"), 45_000);
 			const slug = new URL(page.url()).pathname.split("/").pop()!;
@@ -708,7 +708,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			await again.locator("[data-repo-ref='pr:901']").getByRole("button", { name: "New project from this" }).click();
 			await again.locator("[data-repo-ref='pr:901'] [data-repo-ref-intent='work']").click();
 			await create.waitFor({ timeout: 10_000 });
-			await create.locator("[data-composer-empty]").click();
+			await createEmpty(create);
 			await toast(page, `“${made.title}” already works on fix/login-loop`).waitFor({ timeout: 20_000 });
 			await e2e.api("alex", `/v1/containers/${made.id}?force=true`, { method: "DELETE" });
 
@@ -746,7 +746,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			await until("back on the existing branch", () => branchButton.innerText(), (t) => t.trim() === "fix/login-loop");
 			// No instructions and not started: an empty project, on the branch as it is, with its commit.
 			await create.locator("[data-composer-text]").fill("");
-			await create.locator("[data-composer-empty]").click();
+			await createEmpty(create);
 			await until("the empty project opened", () => page.url(), (url) => url.includes("/c/"), 45_000);
 			const emptySlug = new URL(page.url()).pathname.split("/").pop()!;
 			const onBranch = await until("its worktree is on fix/login-loop", async () => containerOf((await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${emptySlug}`)).id) as Promise<Made>, (c) => c.status === "draft" && c.repos[0]?.branch === "fix/login-loop", 60_000);

@@ -29,6 +29,7 @@
 	import Icon from "../Icon.svelte";
 	import IconButton from "../IconButton.svelte";
 	import Menu from "../controls/Menu.svelte";
+	import MenuDivider from "../controls/MenuDivider.svelte";
 	import MenuItem from "../controls/MenuItem.svelte";
 	import Status from "../Status.svelte";
 
@@ -68,11 +69,17 @@
 		onfiles?: () => void;
 		/** "Delete": the page asks first. */
 		ondelete?: () => void;
+		/** Open comments on the round, said beside the name: "10 open comments". */
+		comments?: number;
 	}
 
-	let { title, subtitle, short, round, rounds, making = null, stage = null, usedIn, insertLabel = "Insert into a doc", canEdit = true, phone = false, onround, onused, oninsert, onstart, oncompose, composeLabel = "New project", onspec, onrefine, refineLabel = "Refine", refining = false, onfiles, ondelete }: Props = $props();
+	let { title, subtitle, short, round, rounds, making = null, stage = null, usedIn, insertLabel = "Insert into a doc", canEdit = true, phone = false, onround, onused, oninsert, onstart, oncompose, composeLabel = "New project", onspec, onrefine, refineLabel = "Refine", refining = false, onfiles, ondelete, comments }: Props = $props();
 
 	let menu = $state<HTMLElement | null>(null);
+	/** "More prototype actions": what the head keeps out of its row. */
+	let more = $state<HTMLElement | null>(null);
+	const hasMore = $derived(!!onfiles || (canEdit && (!!oninsert || !!onstart || !!onspec || !!ondelete)));
+	const pick = (run?: () => void) => ((more = null), run?.());
 	const at = $derived(rounds.indexOf(round));
 	const last = $derived(rounds.at(-1) ?? round);
 	const ICON = { doc: "file-text", spec: "file-text", project: "layers" } as const;
@@ -83,7 +90,7 @@
 {#snippet switcher()}
 	<div class="flex flex-none items-center gap-0.5" data-round-switcher>
 		{#if !phone}<IconButton label="Previous round" disabled={at <= 0} onclick={() => onround(rounds[at - 1]!)}><Icon name="chevron-left" size={16} /></IconButton>{/if}
-		<button type="button" class="inline-flex h-8 items-center gap-1.5 rounded-control border border-line-strong bg-surface px-2.5 text-small font-medium text-fg hover:bg-surface-hover" aria-haspopup="menu" data-round={round} onclick={(event) => (menu = event.currentTarget as HTMLElement)}>
+		<button type="button" class={["inline-flex items-center gap-2 rounded-control border border-line-strong bg-surface px-3 text-small font-medium text-fg hover:bg-surface-hover", phone ? "h-8" : "h-9"]} aria-haspopup="menu" aria-expanded={!!menu} data-round={round} onclick={(event) => (menu = menu ? null : (event.currentTarget as HTMLElement))}>
 			{#if making === round}<Icon name="loader" size={14} class="animate-spin text-fg-muted" />{:else}<Icon name="history" size={14} class="text-fg-muted" />{/if}
 			Round {round}<span class="font-normal text-fg-muted">of {last}</span><Icon name="chevron-down" size={14} class="text-fg-muted" />
 		</button>
@@ -115,21 +122,28 @@
 		{#if canEdit && ondelete}<IconButton label="Delete prototype" size={36} onclick={ondelete}><Icon name="trash" size={16} /></IconButton>{/if}
 	</div>
 {:else}
-	<div class="flex flex-col gap-3" data-prototype-header>
-		<div class="flex min-w-0 items-center gap-3">
-			<span class="grid size-9 flex-none place-items-center rounded-control border border-line bg-surface"><Icon name="grid" size={18} class="text-accent-text" /></span>
-			<span class="flex min-w-0 flex-1 flex-col">
-				<span class="flex min-w-0 items-center gap-2">
-					<h1 class="m-0 min-w-0 truncate text-h3 font-bold" data-prototype-title>{title}</h1>
-					{#if stage}<span class="flex flex-none" data-prototype-stage={stage.label}><Status label={stage.label} tone={stage.tone} title={stage.detail} /></span>{/if}
-				</span>
-				<span class="truncate text-small text-fg-muted" data-prototype-subtitle title={subtitle}>{subtitle}</span>
-				{#if stage?.detail}<span class="flex min-w-0" data-prototype-stage-detail>{@render stageDetail()}</span>{/if}
+	<div class="flex flex-col gap-2" data-prototype-header>
+		<!-- The page head: the name and its open comments, then the round, the next step and the rest under More. -->
+		<div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+			<h1 class="m-0 min-w-0 truncate text-h2 font-bold" data-prototype-title>{title}</h1>
+			{#if stage}<span class="flex flex-none" data-prototype-stage={stage.label}><Status label={stage.label} tone={stage.tone} title={stage.detail} /></span>{/if}
+			{#if comments !== undefined}
+				<span class="inline-flex flex-none items-center gap-2 text-small text-fg-muted" data-prototype-comments={comments}><Icon name="chat" size={16} />{comments === 0 ? "No open comments" : comments === 1 ? "1 open comment" : `${comments} open comments`}</span>
+			{/if}
+			<span class="flex-1"></span>
+			<span class="flex flex-none flex-wrap items-center gap-2">
+				{@render switcher()}
+				{#if canEdit}
+					{#if oncompose}<span class="inline-flex" data-start-work><Button variant={onrefine ? "secondary" : "primary"} onclick={oncompose}><Icon name="layers" size={16} />{composeLabel}</Button></span>{/if}
+					{#if onrefine}<span class="inline-flex" data-prototype-refine><Button variant="primary" loading={refining} label={refineLabel} onclick={onrefine}>Refine with comments</Button></span>{/if}
+				{/if}
+				{#if hasMore}<IconButton label="More prototype actions" variant="outline" size={36} haspopup="menu" expanded={!!more} onclick={(event) => (more = more ? null : (event.currentTarget as HTMLElement))}><Icon name="dots" size={16} /></IconButton>{/if}
 			</span>
-			{@render switcher()}
 		</div>
+		<span class="truncate text-small text-fg-muted" data-prototype-subtitle title={subtitle}>{subtitle}</span>
+		{#if stage?.detail}<span class="flex min-w-0" data-prototype-stage-detail>{@render stageDetail()}</span>{/if}
 		<div class="flex min-w-0 flex-wrap items-center gap-2">
-			<span class="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden whitespace-nowrap text-small text-fg-muted" data-used-in>
+			<span class="flex min-w-0 flex-1 items-center gap-2 overflow-hidden whitespace-nowrap text-small text-fg-muted" data-used-in>
 				{#if usedIn.length}
 					Used in
 					{#each usedIn as used (used.id)}
@@ -141,17 +155,18 @@
 					Not used in a doc yet
 				{/if}
 			</span>
-			{#if onfiles}<Button size="sm" onclick={onfiles}><Icon name="folder" size={16} class="text-fg-muted" />Files</Button>{/if}
-			{#if canEdit}
-				{#if onrefine}<span class="inline-flex" data-prototype-refine><Button size="sm" variant="primary" loading={refining} onclick={onrefine}><Icon name="refresh" size={16} />{refineLabel}</Button></span>{/if}
-				{#if oninsert}<Button size="sm" title={insertLabel} onclick={oninsert}><Icon name="plus" size={16} class="text-fg-muted" />Insert into a doc</Button>{/if}
-				{#if oncompose}<span class="inline-flex" data-start-work><Button size="sm" variant="primary" onclick={oncompose}><Icon name="play" size={16} />{composeLabel}</Button></span>{/if}
-				{#if onstart}<Button size="sm" onclick={onstart}><Icon name="play" size={16} class="text-fg-muted" />New project</Button>{/if}
-				{#if onspec}<Button size="sm" onclick={onspec}><Icon name="file-text" size={16} class="text-fg-muted" />Write spec</Button>{/if}
-				{#if ondelete}<Button size="sm" onclick={ondelete}><Icon name="trash" size={16} class="text-fg-muted" />Delete</Button>{/if}
-			{/if}
 		</div>
 	</div>
+{/if}
+
+{#if more}
+	<Menu anchor={more} placement="bottom-end" width={240} label="More prototype actions" onclose={() => (more = null)}>
+		{#if canEdit && oninsert}<MenuItem onselect={() => pick(oninsert)}><span data-prototype-command="insert" title={insertLabel}>{insertLabel}</span></MenuItem>{/if}
+		{#if canEdit && onspec}<MenuItem onselect={() => pick(onspec)}><span data-prototype-command="spec">Write spec</span></MenuItem>{/if}
+		{#if canEdit && onstart}<MenuItem onselect={() => pick(onstart)}><span data-prototype-command="start">New project</span></MenuItem>{/if}
+		{#if onfiles}<MenuItem onselect={() => pick(onfiles)}><span data-prototype-command="files">Files</span></MenuItem>{/if}
+		{#if canEdit && ondelete}<MenuDivider /><MenuItem tone="danger" onselect={() => pick(ondelete)}><span data-prototype-command="delete">Delete…</span></MenuItem>{/if}
+	</Menu>
 {/if}
 
 {#if menu}

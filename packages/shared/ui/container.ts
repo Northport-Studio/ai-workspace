@@ -8,6 +8,7 @@ export { default as RepoCards, deployWord, type RepoCardItem } from "./container
 export { default as BranchesPanel, type BranchRow } from "./container/BranchesPanel.svelte";
 export { default as ProofChecks, type ProofCheck } from "./container/ProofChecks.svelte";
 export { default as ProjectHeader, type ProjectHeaderPerson } from "./container/ProjectHeader.svelte";
+export { default as ProjectContextBar, type ProjectContextChip } from "./container/ProjectContextBar.svelte";
 export { default as FilePathBar } from "./container/FilePathBar.svelte";
 export { default as GitActionBar, type GitBarBusy, type GitBarMergeable, type GitBarPr } from "./container/GitActionBar.svelte";
 export { default as CriterionNote } from "./container/CriterionNote.svelte";

@@ -41,7 +41,7 @@ const bySlug = (slug: string) => e2e.api<Ctr>("alex", `/v1/workspaces/${ws()}/co
 const view = () => alex.locator("[data-view='container']");
 const card = (id: "spec" | "progress" | "app" | "context" | "changes" | "git") => alex.locator(`[data-view='container'] [data-project-panel] [data-project-card='${id}']`);
 /** A tab of the started project's page. */
-async function projectTab(id: "plan" | "changes" | "files" | "apps" | "context") {
+async function projectTab(id: "plan" | "changes" | "files" | "apps" | "context" | "overview") {
 	await alex.goto(`${alex.url().split("?")[0]!.split("#")[0]}?tab=${id}`, { waitUntil: "domcontentloaded" });
 	await view().locator(`[data-project-panel='${id}']`).waitFor(T);
 }
@@ -201,10 +201,12 @@ describe("the project page", () => {
 			expect((await head().locator("[data-project-title]").innerText()).trim().length).toBeGreaterThan(0);
 			expect(await head().locator("[data-status-pill]").count()).toBe(1);
 			expect(await head().locator("[data-status-pill]").innerText()).toBe("Working");
-			// The tabs: what it has. A direct project has no Plan until it has a plan; it opens on Overview, then Changes. No Docs tab.
+			// The tabs: what it has. A direct project has no Plan until it has a plan; it opens on Changes. No Docs tab;
+			// Overview, Context and Crew are in the project menu.
 			// A tab's label, without what follows it (a count, line changes, a badge).
 			const tabNames = () => view().locator("[data-project-tabs] a").allInnerTexts().then((names) => names.map((name) => name.trim().split(/[\s\d+−,]/)[0]!));
-			await until("the tabs", tabNames, (names) => names[0] === "Overview" && names[1] === "Changes" && names.includes("Context") && names.includes("Files") && names.includes("Apps") && names.includes("Crew") && !names.includes("Docs"));
+			await until("the tabs", tabNames, (names) => names[0] === "Changes" && names.includes("Files") && names.includes("App") && !names.includes("Overview") && !names.includes("Crew") && !names.includes("Docs"));
+			await projectTab("overview");
 			await view().locator("[data-project-overview] [data-overview-card='git'] [data-overview-repo='atlas']").waitFor(T);
 			await keepShot(alex, "project-overview");
 			await projectTab("changes");

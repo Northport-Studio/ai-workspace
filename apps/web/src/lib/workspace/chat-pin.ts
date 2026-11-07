@@ -30,6 +30,8 @@ export interface ChatPin {
 	context?: { count: number; body: Snippet };
 	/** A project's own chat: a column at the right of the page that is always there, with this head instead of its own band. */
 	project?: boolean;
+	/** The page draws its chat itself (a project: a column at its left, under its header); the frame draws nothing for it. */
+	inline?: boolean;
 	head?: Snippet;
 	/** It takes the whole row: the work is put away, or a phone is on Chat. */
 	fill?: boolean;

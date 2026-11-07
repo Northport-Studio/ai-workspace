@@ -452,8 +452,8 @@ describe("a chat", () => {
 			// On a phone the thread fills the chat and fits.
 			const phone = await e2e.open("alex", `/:org/w/:workspace/c/${e2e.seeded.container!.slug}`, { width: 390, height: 844 });
 			try {
-				// A phone shows chat or work: the switch.
-				await phone.locator("[data-project-pane-switch]").first().getByRole("tab", { name: "Chat" }).click();
+				// A phone shows the chat over the work: the header's Chat.
+				await phone.locator("[data-project-chat-toggle] button").click();
 				await phone.locator(`[data-chat-window='open'] ${SIDEBAR}`).waitFor(T);
 				// Both have ended: the message has one row for them, which lists them over the chat.
 				const endedRow = phone.locator(`${SIDEBAR} [data-subagents-completed]`).last();

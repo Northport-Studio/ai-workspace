@@ -9,10 +9,12 @@
 		RepoCard,
 		RepoCards,
 		ProjectHeader,
+		ProjectContextBar,
 		DiffLines,
 		FilePathBar,
 		GitActionBar,
 		GitOperationDialog,
+		Icon,
 		ImageViewer,
 		TerminalFrame,
 		ZoomButtons,
@@ -81,11 +83,30 @@
 	<div class="w-full max-w-[720px]">
 		<BranchesPanel repo="atlas-api" rows={[{ id: "1", part: 1, branch: "project/resumable-uploads", base: "main", title: "[1/2] Resumable uploads", status: { label: "Ready", tone: "ok" } }, { id: "2", part: 2, branch: "project/resumable-uploads-2", base: "project/resumable-uploads", title: "[2/2] Resumable uploads", status: { label: "Working", tone: "info" } }]} autoRebase={!!p.autoRebase} lastMove={p.lastMove || undefined} ontoggle={(on) => (note = String(on))} onsee={noteAct("see")} />
 	</div>
+{:else if kind === "ProjectContextBar"}
+	<div class="w-full max-w-[1000px]">
+		<ProjectContextBar
+			chips={[
+				{ id: "doc:1", ref: { kind: "doc", id: "1", label: "Main spec" }, label: "Main spec", kind: "doc", removable: true },
+				{ id: "prototype:2", ref: { kind: "prototype", id: "2", label: "Bulk bar" }, label: "Bulk bar", kind: "prototype", removable: true },
+				{ id: "repo:3", label: "atlas", kind: "main", icon: "repo" },
+				{ id: "attachment:4", label: "upload-flow.png", kind: "upload", icon: "image", removable: true },
+			]}
+			dropping={!!p.dropping}
+			open={!!p.open}
+			onremove={(id) => (note = `remove ${id}`)}
+			onadd={() => (note = "add")}
+			ontoggle={noteAct("toggle")}
+		/>
+	</div>
+	<span class="text-small text-fg-muted">Last action: {note}</span>
 {:else if kind === "ProofChecks"}
 	<div class="w-full max-w-[720px]"><ProofChecks checks={[{ id: "a", label: "signin-dialog.spec.ts", state: "passed", note: "Failed before, passes now" }, { id: "b", label: "bun test", state: "failed" }, { id: "c", label: "bun run e2e", state: "running" }]} /></div>
 {:else if kind === "ProjectHeader"}
-	<div class="w-full max-w-[560px]">
-		<ProjectHeader title="Resumable uploads" status={{ label: "Working in 3 repos", tone: "info" }} attached={7} agents={["claude", "codex"]} people={[{ id: "h", name: "Hannah Berg" }]} big={!!p.big} ontoggle={noteAct("toggle")} />
+	<div class="w-full max-w-[1000px]">
+		<ProjectHeader title="Bulk select for assets" status={{ label: "Asks a question", tone: "warn" }} people={[{ id: "h", name: "Hannah Berg" }]} chat={p.big ? { open: false, waiting: true, ontoggle: noteAct("chat") } : undefined}>
+			{#snippet actions()}<Button variant="secondary" onclick={noteAct("open app")}><Icon name="play" size={16} />Open app</Button>{/snippet}
+		</ProjectHeader>
 	</div>
 	<span class="text-small text-fg-muted">Last action: {note}</span>
 {:else if kind === "GitActionBar"}

@@ -17,7 +17,7 @@ describe("the next step", () => {
 		const cases: [Parameters<typeof facts>[0], string, string[]][] = [
 			[{ status: "draft" }, "draft", ["Start work"]],
 			[{ working: true }, "working", []],
-			[{ agentState: "awaiting_input" }, "needs-input", ["Answer the agent"]],
+			[{ agentState: "awaiting_input" }, "needs-input", ["Merge"]],
 			[{ finished: true }, "finished", ["Mark done"]],
 			[{ agentState: "error", error: "boom" }, "stopped", ["Retry"]],
 			[{ agentState: "idle" }, "stopped", ["Resume"]],

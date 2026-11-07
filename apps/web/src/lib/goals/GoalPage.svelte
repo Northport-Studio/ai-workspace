@@ -1,19 +1,27 @@
 <script lang="ts">
 	/*
-	 * A goal's page: the goal picker with what else runs, Agents work on this, and its Board, Doc and Settings. Its menu
-	 * closes and deletes it with the sidebar's confirm (`navBulkConfirm`), then goes Home.
+	 * A goal's page. The header: its name (a picker of the workspace's goals), where it stands ("3 of 9 done", Stalled,
+	 * Done), Pause or Resume (kept on a phone; when Resume is off, the reason in plain words beside it), the goal's agent
+	 * and the menu; under it how long it ran, what it spent, its last progress and when it is done. Then what it was given
+	 * (Context), the band of a stalled or met goal, and its views: Board, Goal doc, How it runs. Its menu closes and
+	 * deletes it with the sidebar's confirm (`navBulkConfirm`), then goes Home.
 	 */
 	import { goto } from "$app/navigation";
-	import { Banner, Button, ConfirmDialog, Icon, IconButton, Menu, MenuDivider, MenuItem, Picker, Tabs, Toggle } from "@yard/shared/ui";
+
+	import { Banner, Button, ConfirmDialog, Icon, IconButton, Menu, MenuDivider, MenuItem, Picker, Status, Tabs, workRefOfItem, type DragItem, type WorkRef } from "@yard/shared/ui";
+	import { entityOfRef } from "#lib/workspace/context-ref.ts";
 	import type { GoalDto } from "#lib/state/goals.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { errorText } from "#lib/format/nav.ts";
+	import ContextDialog from "#lib/workspace/ContextDialog.svelte";
 	import { navBulkConfirm } from "#lib/workspace/nav-bulk.svelte.ts";
 	import { GoalBoardSystem } from "./board.svelte.ts";
 	import GoalBoard from "./GoalBoard.svelte";
+	import GoalContextRow from "./GoalContextRow.svelte";
 	import GoalDoc from "./GoalDoc.svelte";
 	import GoalSettings from "./GoalSettings.svelte";
-	import { alsoRunning, GOAL_TAB_LABEL, GOAL_TABS, goalHref, goalNotice, type GoalTab } from "./goal-page.ts";
+	import { withContext } from "./goal-context.ts";
+	import { alsoRunning, GOAL_TAB_ICON, GOAL_TAB_LABEL, GOAL_TABS, goalControl, goalFacts, goalHref, goalNotice, goalProgress, metText, stallText, type GoalTab } from "./goal-page.ts";
 
 	interface Props {
 		session: WorkspaceSession;
@@ -30,7 +38,6 @@
 	let { session, goal, tab, base, chatOpen, onchat, phone }: Props = $props();
 
 	const canEdit = $derived(session.canEdit && session.workspace?.role !== "viewer");
-	const paused = $derived(goal.state === "paused");
 	const goals = $derived(session.goals!);
 	const others = $derived(alsoRunning(goals.items, goal.id));
 	const notice = $derived(goalNotice(goal));
@@ -40,8 +47,15 @@
 	const board = new GoalBoardSystem(session, () => goal, () => onchat(true), () => void goto(goalHref(base, goal.id, "settings")));
 	board.follow();
 
+	const progress = $derived(goalProgress(goal, board.now));
+	const facts = $derived(goalFacts(goal, board.now));
+	const control = $derived(canEdit ? goalControl(goal, board.now, session.runnerOnline) : null);
+	const stall = $derived(stallText(goal, board.now));
+	const met = $derived(metText(goal));
+
 	let busy = $state<string | null>(null);
 	let menuAnchor = $state<HTMLElement | null>(null);
+	let adding = $state(false);
 	/** The close or the delete waiting on its confirm. */
 	let confirming = $state<"close" | "delete" | null>(null);
 	const ask = $derived(confirming ? navBulkConfirm(confirming, "goals", [{ title: goal.title || "Untitled goal" }]) : null);
@@ -59,58 +73,139 @@
 	}
 
 	const setWorking = (on: boolean) => act("switch", () => (on ? goals.resume(goal.id) : goals.pause(goal.id)));
+	const saveContext = (context: GoalDto["context"] | null) => (context ? act("context", () => goals.update(goal.id, { context })) : undefined);
+
+	/** What was dropped or picked, as the things it names. */
+	const entitiesOf = (refs: WorkRef[]) => refs.flatMap((ref) => entityOfRef(ref) ?? []);
+
+	function giveDropped(items: DragItem[]) {
+		const given = entitiesOf(items.flatMap((item) => workRefOfItem(item) ?? []));
+		if (!given.length) return session.toast("Only things of this workspace can be given to a goal.", "error");
+		void saveContext(withContext(goal.context, given));
+	}
+
+	/** Shows a card of the board: the board's tab, the card's column on a phone, the card in view. */
+	async function showCard(id: string | null, column: "forYou" | "done") {
+		if (tab !== "board") await goto(goalHref(base, goal.id));
+		board.phoneColumn = column;
+		requestAnimationFrame(() => {
+			const target = document.querySelector<HTMLElement>(id ? `[data-board-card='${CSS.escape(id)}']` : `[data-board-column='${column}']`);
+			target?.scrollIntoView({ block: "center", behavior: "smooth" });
+			target?.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
+		});
+	}
 </script>
 
 <div class="relative flex min-h-0 min-w-0 flex-1 flex-col" data-goal-page={goal.id} data-goal-state={goal.state}>
-	<header class="flex min-w-0 flex-none flex-wrap items-center gap-x-3 gap-y-2 px-4 pb-1 pt-3" data-goal-header>
-		<Picker items={pickerItems} value={goal.id} label="Goal" search={pickerItems.length > 8} width={320} onchange={(value) => void goto(goalHref(base, value))}>
-			{#snippet trigger({ toggle })}
-				<button type="button" class="inline-flex h-9 min-w-0 max-w-[420px] items-center gap-2 rounded-control border border-line-strong bg-surface px-3 text-small font-medium text-fg hover:bg-surface-hover max-sm:h-11" aria-haspopup="listbox" data-goal-picker onclick={toggle}>
-					<Icon name="target" size={16} class="flex-none" /><span class="min-w-0 truncate" data-goal-title>{goal.title}</span><Icon name="chevron-down" size={14} class="flex-none" />
-				</button>
-			{/snippet}
-		</Picker>
-		{#if others.length}<span class="min-w-0 flex-1 basis-[160px] text-small text-fg-muted" data-goal-also>Also running: {others.join(", ")}</span>{:else}<span class="flex-1"></span>{/if}
-		<div class="flex flex-none items-center gap-2">
-			{#if canEdit && !goal.closedAt}
-				<span class="text-small text-fg" id="goal-agents-work">Agents work on this</span>
-				<span data-goal-switch={paused ? "off" : "on"}><Toggle label="Agents work on this" checked={!paused} disabled={busy === "switch" || (paused && !session.runnerOnline)} onchange={setWorking} /></span>
+	<header class="flex min-w-0 flex-none flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-6 py-2 max-md:px-4 max-sm:px-3" data-goal-header>
+		<h1 class="m-0 flex min-w-0 max-w-full items-center text-h2 font-bold max-sm:basis-full">
+			<Picker items={pickerItems} value={goal.id} label="Goal" search={pickerItems.length > 8} width={320} onchange={(value) => void goto(goalHref(base, value))}>
+				{#snippet trigger({ toggle })}
+					<button type="button" class="inline-flex min-h-10 min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-control border-none bg-transparent px-0 text-left text-h2 font-bold text-fg hover:bg-surface-hover" aria-haspopup="listbox" aria-label="Switch goal: {goal.title}" data-tip="Switch goal" data-goal-picker onclick={toggle}>
+						<span class="min-w-0 truncate" data-goal-title>{goal.title}</span><Icon name="chevron-down" size={16} class="flex-none text-fg-muted" />
+					</button>
+				{/snippet}
+			</Picker>
+		</h1>
+		<div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+			<span class="text-small text-fg-muted max-sm:hidden">Goal</span>
+			<span data-goal-progress><Status variant="plain" label={progress.label} tone={progress.tone} icon={progress.icon} /></span>
+			<span class="flex-1"></span>
+			{#if control}
+				{#if control.off}<span class="whitespace-nowrap text-small text-fg-muted" aria-hidden="true" data-goal-control-why>{control.off.short}</span>{/if}
+				<span data-goal-switch={control.id === "pause" ? "on" : "off"} data-goal-control={control.id}>
+					<Button size="md" disabled={!!control.off} loading={busy === "switch"} title={control.off?.why} label={control.off ? `${control.label}: ${control.off.why}` : undefined} onclick={() => void setWorking(control.id === "resume")}>
+						{#if control.off}<Icon name="lock" size={16} />{/if}{control.label}
+					</Button>
+				</span>
 			{/if}
-			<span data-goal-chat-toggle><Button variant={chatOpen ? "secondary" : "ghost"} size="sm" onclick={() => onchat(!chatOpen)}><Icon name="chat" size={16} />Goal agent</Button></span>
-			<span class="flex flex-none"><IconButton label="More" variant="outline" size={phone ? 44 : 32} onclick={(event) => (menuAnchor = menuAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="dots" size={20} /></IconButton></span>
+			<span class="max-sm:hidden" data-goal-chat-toggle><Button variant="secondary" size="md" pressed={chatOpen} onclick={() => onchat(!chatOpen)}><Icon name="chat" size={16} />Goal agent</Button></span>
+			<span class="flex flex-none"><IconButton label="More goal actions" variant="outline" size={phone ? 44 : 36} haspopup="menu" expanded={!!menuAnchor} onclick={(event) => (menuAnchor = menuAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="dots" size={20} /></IconButton></span>
 		</div>
+		<dl class="m-0 flex basis-full flex-wrap gap-x-4 gap-y-1 text-small text-fg-muted" aria-label="How the goal runs" data-goal-facts>
+			{#each facts as fact (fact.key)}
+				<div class="flex min-w-0 max-w-full items-baseline gap-1" data-goal-fact={fact.key}><dt>{fact.label}</dt><dd class="m-0 min-w-0 truncate font-bold text-fg">{fact.value}</dd></div>
+			{/each}
+			{#if others.length}<div class="flex min-w-0 max-w-full items-baseline gap-1" data-goal-also><dt>Also running</dt><dd class="m-0 min-w-0 truncate text-fg">{others.join(", ")}</dd></div>{/if}
+		</dl>
 	</header>
-	<Tabs variant="underline" label="Goal" class="flex-none px-4" value={tab} items={GOAL_TABS.map((id) => ({ value: id, label: GOAL_TAB_LABEL[id], icon: id === "board" ? ("table" as const) : id === "doc" ? ("file-text" as const) : ("sliders" as const) }))} onchange={(value) => void goto(goalHref(base, goal.id, value as GoalTab))} />
+
+	<GoalContextRow items={goal.context} canEdit={canEdit && !goal.closedAt} {phone} onremove={(index) => void saveContext(goal.context.filter((_, at) => at !== index))} onadd={() => (adding = true)} ondrop={giveDropped} />
+
 	{#if !session.runnerOnline}
-		<div class="flex-none px-4 pt-3" data-goal-offline><Banner tone="info">The runner is offline. This is the goal as it was last known; it carries on when the runner is back.</Banner></div>
+		<div class="flex-none px-6 pt-3 max-md:px-4 max-sm:px-3" data-goal-offline><Banner tone="info">The runner is offline. This is the goal as it was last known; it carries on when the runner is back.</Banner></div>
+	{/if}
+	{#if stall}
+		<div class="flex-none px-6 pt-3 max-md:px-4 max-sm:px-3" data-goal-stalled>
+			{#snippet goDecide()}<Button size="sm" onclick={() => void showCard(board.urgentCard, "forYou")}>Go to the decision</Button>{/snippet}
+			{#if phone}
+				<Banner tone="amber"><b>{stall.lead}</b> {stall.text}<span class="mt-2 flex">{@render goDecide()}</span></Banner>
+			{:else}
+				<Banner tone="amber" action={goDecide}><b>{stall.lead}</b> {stall.text}</Banner>
+			{/if}
+		</div>
+	{/if}
+	{#if met}
+		<div class="flex flex-none flex-col gap-3 px-6 pt-3 max-md:px-4 max-sm:px-3" data-goal-met>
+			<div class="flex items-start gap-3 rounded-panel border border-ok bg-ok-bg px-4 py-3 text-small text-fg" role="status">
+				<Icon name="check-circle" size={16} class="mt-0.5 flex-none text-ok-text" />
+				<span><b>{met.lead}</b> {met.text}</span>
+			</div>
+			<div class="flex flex-wrap items-center gap-2">
+				<Button size="md" onclick={() => void showCard(null, "done")}>See what shipped</Button>
+				{#if canEdit}<Button variant="ghost" size="md" onclick={() => (confirming = "close")}>Archive the goal</Button>{/if}
+			</div>
+		</div>
 	{/if}
 	{#if notice && canEdit}
-		<div class="flex flex-none flex-wrap items-center gap-3 px-4 pt-3" data-goal-notice={notice.action?.id ?? "info"}>
+		<div class="flex flex-none flex-wrap items-center gap-3 px-6 pt-3 max-md:px-4 max-sm:px-3" data-goal-notice={notice.action?.id ?? "info"}>
 			<span class="min-w-[200px] flex-1 text-small text-fg">{notice.text}</span>
 			{#if notice.action}<Button variant="secondary" size="sm" loading={busy === notice.action.id} onclick={() => act(notice!.action!.id, () => (notice!.action!.id === "retry" ? goals.retry(goal.id) : goals.decideAll(goal.id)))}>{notice.action.label}</Button>{/if}
 		</div>
 	{/if}
+
+	<Tabs variant="underline" label="Goal views" class="flex-none px-6 pt-2 max-md:px-4 max-sm:px-3" value={tab} items={GOAL_TABS.map((id) => ({ value: id, label: GOAL_TAB_LABEL[id], icon: GOAL_TAB_ICON[id] }))} onchange={(value) => void goto(goalHref(base, goal.id, value as GoalTab))} />
 	<div class="flex min-h-0 min-w-0 flex-1 flex-col" data-goal-panel={tab}>
 		{#if tab === "doc"}
 			<GoalDoc {session} {goal} {canEdit} {board} />
 		{:else if tab === "settings"}
 			<GoalSettings {session} {goal} {base} {canEdit} />
 		{:else}
-			<GoalBoard {board} {canEdit} online={session.runnerOnline} />
+			<GoalBoard {board} {canEdit} {phone} online={session.runnerOnline} />
 		{/if}
 	</div>
 </div>
 
 {#if menuAnchor}
 	<Menu anchor={menuAnchor} placement="bottom-end" label="Goal" onclose={() => (menuAnchor = null)}>
+		{#if phone}
+			<MenuItem onselect={() => onchat(!chatOpen)}>{chatOpen ? "Hide the goal agent" : "Goal agent"}</MenuItem>
+			<MenuDivider />
+		{/if}
 		{#if canEdit}
 			<MenuItem onselect={() => (confirming = "close")}>Close goal</MenuItem>
 			<MenuDivider />
 			<MenuItem tone="danger" onselect={() => (confirming = "delete")}>Delete…</MenuItem>
 		{:else}
-			<MenuItem onselect={() => goto(goalHref(base, goal.id, "settings"))}>Settings</MenuItem>
+			<MenuItem onselect={() => goto(goalHref(base, goal.id, "settings"))}>How it runs</MenuItem>
 		{/if}
 	</Menu>
+{/if}
+
+{#if adding}
+	<ContextDialog
+		{session}
+		title="Context for this goal"
+		description="Pick what the goal's agents should read. It stays where it is; the goal reads it live."
+		initial={[]}
+		confirm={(count) => (count === 1 ? "Add 1 item" : `Add ${count} items`)}
+		busy={busy === "context"}
+		onconfirm={(refs) => {
+			adding = false;
+			void saveContext(withContext(goal.context, entitiesOf(refs)));
+		}}
+		onclose={() => (adding = false)}
+	/>
 {/if}
 
 {#if confirming && ask}

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { openCanvasDoc } from "../apps/web/scripts/canvas-doc.ts";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, navSection, toast } from "./helpers.ts";
+import { journey, libraryOf, pinnedSection, resourcesFolder, toast } from "./helpers.ts";
 
 /**
  * A file of the workspace dragged out of the Files view, onto the places that take it without opening them: the
@@ -91,11 +91,13 @@ describe("a file dragged out of the Files view", () => {
 	);
 
 	test(
-		"dropped on a doc's row in the sidebar, the doc gets a reference to the file, not a link to the Files page",
+		"dropped on a doc's row in the sidebar (pinned), the doc gets a reference to the file, not a link to the Files page",
 		journey("files-drag-to-doc-row", near, async () => {
 			await put("drag-to-doc.md", "# Drag me to a doc\n");
 			await filesView();
-			const doc = (await navSection(alex, "docs")).locator("[data-nav-doc][data-nav-kind='doc']", { hasText: "Main" }).first();
+			const main = (await libraryOf(e2e)).docs.find((d) => d.title === "Main")!;
+			const doc = (await pinnedSection(e2e, alex, [{ kind: "doc", id: main.id, label: main.title }])).locator(`[data-nav-doc='${main.id}']`);
+			await fileRow("drag-to-doc.md").waitFor(T);
 			await doc.waitFor(T);
 			await fileRow("drag-to-doc.md").dragTo(doc);
 			// The doc opens, with the reference at its end; its file has it too.
@@ -108,28 +110,30 @@ describe("a file dragged out of the Files view", () => {
 	);
 
 	test(
-		"dropped on a canvas's row in the sidebar, it becomes a file block on that canvas without leaving the Files view",
+		"dropped on a sheet's row in the Files list, it becomes a file block on that sheet without leaving the Files page",
 		journey("files-drag-to-canvas-row", near, async () => {
 			const sheet = await e2e.api<{ id: string }>("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/sheets`, { method: "POST", json: { name: "Drop zone", kind: "canvas" } });
-			await put("drag-to-canvas.md", "# Drag me to a canvas\n");
-			await filesView();
-			const canvas = (await navSection(alex, "canvases")).locator(`[data-nav-doc='${sheet.id}'][data-nav-kind='canvas']`).first();
+			// An upload, on the Files list beside the sheet's own row: dragged from its row onto the sheet's.
+			await put("uploads/drag-to-canvas.md", "# Drag me to a canvas\n");
+			const list = await resourcesFolder(alex, "recent");
+			const canvas = list.locator(`[data-file-list-row='sheet:${sheet.id}']`);
 			await canvas.waitFor({ timeout: 20_000 });
-			await fileRow("drag-to-canvas.md").dragTo(canvas);
+			await list.locator("[data-file-list-row='upload:uploads/drag-to-canvas.md']").dragTo(canvas);
 			await toast(alex, "Added drag-to-canvas.md to Drop zone").waitFor(T);
 			expect(alex.url()).toContain("/files");
 			await alex.screenshot({ path: "test-results/screenshots/files-drag-to-canvas-row.png" });
-			await canvas.click();
+			await canvas.locator("a").first().click();
 			await alex.locator("[data-bid]", { hasText: "drag-to-canvas.md" }).first().waitFor({ timeout: 20_000 });
 		}),
 	);
 
 	test(
-		"dropped on a prototype's row in the sidebar, it goes beside the prototype, connected to it, without leaving the Files view; dropped again, nothing is added",
+		"dropped on a prototype's row in the sidebar (pinned), it goes beside the prototype, connected to it, without leaving the Files view; dropped again, nothing is added",
 		journey("files-drag-to-prototype-row", near, async () => {
 			await put("drag-to-prototype.md", "# Drag me to a prototype\n");
 			await filesView();
-			const row = (await navSection(alex, "prototypes")).locator(`[data-nav-doc='${prototypeId}'][data-nav-kind='prototype']`).first();
+			const row = (await pinnedSection(e2e, alex, [{ kind: "prototype", id: prototypeId, label: "Drop target" }])).locator(`[data-nav-doc='${prototypeId}']`);
+			await fileRow("drag-to-prototype.md").waitFor(T);
 			await row.waitFor({ timeout: 20_000 });
 			await fileRow("drag-to-prototype.md").dragTo(row);
 			await toast(alex, "Added drag-to-prototype.md to Drop target").waitFor(T);

@@ -73,7 +73,9 @@
 	{/if}
 {/snippet}
 
-{#if pin?.project}
+{#if pin?.project && pin.inline}
+	<!-- The page draws its chat itself. -->
+{:else if pin?.project}
 	<!-- A project: the right of the page, its chat always there; on a phone or with the work put away it is the whole row. -->
 	{#if docked || pin.fill}
 		<aside aria-label="Chat" class={["relative flex min-h-0 flex-col bg-bg", pin.fill ? "min-w-0 flex-1" : "flex-none border-l border-line"]} style={pin.fill ? undefined : `width:${width}px`} data-chat-window="open" data-chat-docked data-chat-pinned data-chat-side="right" data-chat-big={pin.big ? "" : undefined}>

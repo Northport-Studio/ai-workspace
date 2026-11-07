@@ -36,7 +36,7 @@ describe("prototype page", () => {
 			const composer = await openDock(alex);
 			await startFrom(composer, "prototype", "Bulk select in the asset library");
 			await alex.keyboard.press("Escape");
-			// Listed under the board's Prototypes in the sidebar; its row opens its page.
+			// Listed on the Files list's Prototypes; its row opens its page.
 			const tree = await navSection(alex, "prototypes");
 			const row = tree.locator("[data-nav-doc][data-nav-kind='prototype']").first();
 			await row.waitFor({ timeout: 60_000 });
@@ -48,8 +48,8 @@ describe("prototype page", () => {
 			await answerPrototypeQuestions(alex);
 			await alex.locator(`${PAGE} [data-screen-card]`).first().waitFor({ timeout: 90_000 });
 			protoUrl = alex.url();
-			// The sidebar shows where the page is: this prototype is the open row, and no doc is.
-			await until("the prototype is the open row", () => tree.locator(`[data-nav-doc='${id}']`).getAttribute("data-current"), (open) => open === "");
+			// The tabs show where the page is: this prototype's tab is the open one, and no doc is current in the sidebar.
+			await alex.locator(`[data-tab-strip] [data-tab='prototype:${id}'][data-tab-active]`).waitFor(T);
 			expect(await alex.locator("[data-sidebar='left'] [data-nav-doc][data-nav-kind='doc'][data-current]").count()).toBe(0);
 			// No composer docked on the page: "Implement" adds it to your context and goes to Home's composer; Refine is a button of its own.
 			expect(await alex.locator(`${PAGE} [data-composer='start']`).count()).toBe(0);

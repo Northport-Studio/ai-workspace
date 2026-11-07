@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { boardRequest, byId, journey, keepShot, openCanvas, requestFromBoard, selectionOf, toWorkspaceCanvas, WIDE } from "./helpers.ts";
+import { boardRequest, byId, journey, keepShot, modeList, openCanvas, requestFromBoard, selectionOf, toWorkspaceCanvas, WIDE } from "./helpers.ts";
 
 /**
  * A prototype, from a selection to a project: "Prototype" in the board's work composer makes a prototype of the
@@ -41,7 +41,7 @@ describe("prototypes", () => {
 			const field = boardRequest(alex);
 			await field.waitFor(T);
 			expect(await field.locator("[data-composer-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-chip")))).toEqual([`block:${brief}`]);
-			expect(await field.locator("[data-composer-mode]").evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-mode")))).toEqual(["ask", "work", "goal", "prototype", "investigate"]);
+			expect((await modeList(field)).map((item) => item.split(":")[0])).toEqual(["ask", "work", "prototype", "goal"]);
 			await requestFromBoard(alex, "prototype", "Bulk select in the asset library");
 			expect(await alex.locator("[data-dialog], [data-add-prototype]").count()).toBe(0);
 
@@ -143,7 +143,8 @@ describe("prototypes", () => {
 
 			const before = await containers();
 			// Write spec: no dialog; Home's composer, focused, with the prototype in the context and "Create a spec first" on.
-			await review().locator("[data-prototype-header]").getByRole("button", { name: "Write spec" }).click();
+			await review().locator("[data-prototype-header]").getByRole("button", { name: "More prototype actions" }).click();
+			await alex.getByRole("menuitem", { name: "Write spec" }).click();
 			const create = alex.locator("[data-view='home'] [data-overview-composer] [data-composer='start']").first();
 			await create.waitFor(T);
 			expect(await alex.locator("[role='dialog'][aria-label='Write spec']").count()).toBe(0);
@@ -247,7 +248,8 @@ describe("prototypes", () => {
 			const other = (await cards.first().getAttribute("data-overview-card"))!;
 			await cards.first().locator("a").click();
 			await alex.waitForURL((url) => url.pathname.endsWith(`/prototypes/${other}`), T);
-			await alex.getByRole("button", { name: "Delete", exact: true }).click();
+			await alex.getByRole("button", { name: "More prototype actions" }).click();
+			await alex.getByRole("menuitem", { name: "Delete…" }).click();
 			await alex.getByRole("button", { name: "Delete prototype" }).click();
 			await alex.waitForURL((url) => url.pathname === list, T);
 			await until("the list is empty", () => cards.count(), (n) => n === 0, 20_000);

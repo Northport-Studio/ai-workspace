@@ -37,6 +37,7 @@
 	 * workspace's docs, blocks, prototypes, canvases and goals follows, split into what is in the chat's place and what is
 	 * elsewhere (attached as a link: it stays where it is).
 	 */
+	import type { Snippet } from "svelte";
 	import Icon from "../../Icon.svelte";
 	import Menu from "../../controls/Menu.svelte";
 	import MenuItem from "../../controls/MenuItem.svelte";
@@ -45,10 +46,17 @@
 		anchor: HTMLElement | null;
 		sources: ComposerAttachSource[];
 		find?: ComposerAttachFind | null;
+		/** The menu's name: "Add". */
+		label?: string;
+		/** Said under the rows when there is no search; null for nothing. */
+		note?: string | null;
+		/** More rows after the sources: the start composer's "Before the agent starts" and "Create an empty project". */
+		extra?: Snippet;
+		placement?: "top-start" | "bottom-start";
 		onclose: () => void;
 	}
 
-	let { anchor, sources, find = null, onclose }: Props = $props();
+	let { anchor, sources, find = null, label = "Attach", placement = "top-start", note = "Up to 50 MB each. Paste or drop files on the box too.", extra, onclose }: Props = $props();
 
 	let query = $state("");
 	/** Rows per section while nothing is typed; a search lists more. */
@@ -72,7 +80,7 @@
 	</MenuItem>
 {/snippet}
 
-<Menu {anchor} placement="top-start" width={find ? 372 : 248} label="Attach" {onclose}>
+<Menu {anchor} {placement} width={find ? 372 : extra ? 320 : 248} {label} {onclose}>
 	{#each sources as source (source.id)}
 		<MenuItem onselect={() => (onclose(), source.run())}>
 			{#snippet leading()}<Icon name={source.icon} size={16} class="flex-none text-fg-muted" />{/snippet}
@@ -94,7 +102,8 @@
 			{#each elsewhere as item (item.id)}{@render row(item)}{/each}
 		{/if}
 		{#if !here.length && !elsewhere.length}<p class="m-0 px-2 py-2 text-small text-fg-muted">{query ? "Nothing matches." : "Nothing else in the workspace yet."}</p>{/if}
-	{:else}
-		<p class="m-0 px-3 pb-1 pt-1.5 text-small text-fg-muted">Up to 50 MB each. Paste or drop files on the box too.</p>
+	{:else if note}
+		<p class="m-0 px-3 pb-1 pt-1.5 text-small text-fg-muted">{note}</p>
 	{/if}
+	{#if extra}{@render extra()}{/if}
 </Menu>

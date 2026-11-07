@@ -3,7 +3,7 @@ import { Glob } from "bun";
 import type { Page } from "@playwright/test";
 import { servePreviewFixture } from "../apps/web/scripts/preview-fixture.ts";
 import { type E2E, startE2E, until, addOnCanvas, blockActionNames } from "./harness.ts";
-import { boardRequest, boxOf, byId, caretToEnd, drag, grip, journey, layout, openCanvas, posOf, selectionOf, TOP, topCount, viewOf, WIDE, workMode } from "./helpers.ts";
+import { boardRequest, boxOf, byId, caretToEnd, drag, grip, journey, layout, modeList, openCanvas, posOf, selectionOf, TOP, topCount, viewOf, WIDE, workMode } from "./helpers.ts";
 
 /**
  * The canvas's own tools, with two people on it: a note is written in the pane beside the canvas (never on the
@@ -286,7 +286,7 @@ describe("canvas tools", () => {
 			const field = boardRequest(alex);
 			const submit = () => field.locator("[data-composer-submit]").innerText().then((t) => t.replace(/\s*⌘↵\s*$/, "").trim());
 			expect((await field.locator("[data-composer-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-chip")!))).sort()).toEqual([`block:${brief}`, `block:${thread}`].sort());
-			expect(await field.locator("[data-composer-mode]").evaluateAll((els) => els.map((el) => `${el.getAttribute("data-composer-mode")}:${el.getAttribute("aria-checked")}`))).toEqual(["ask:false", "work:true", "goal:false", "prototype:false", "investigate:false"]);
+			expect(await modeList(field)).toEqual(["ask:false", "work:true", "prototype:false", "goal:false"]);
 			expect(await submit()).toBe("New project");
 			for (const [kind, word] of [["spec", "Start with a spec"], ["prototype", "Build prototype"], ["investigate", "Research project"], ["work", "New project"]] as const) {
 				await workMode(field, kind);
@@ -294,7 +294,7 @@ describe("canvas tools", () => {
 			}
 			// Nothing is sent without words.
 			expect(await field.locator("[data-composer-submit]").isDisabled()).toBe(true);
-			await field.locator("[data-composer-chip-add]").waitFor();
+			await field.locator("[data-composer-attach]").waitFor();
 			// A chip's × takes its block out of the selection.
 			await field.locator(`[data-composer-chip='block:${thread}']`).getByRole("button").click();
 			await until("the thread is not selected any more", () => selectionOf(alex), (ids) => ids.join() === brief);

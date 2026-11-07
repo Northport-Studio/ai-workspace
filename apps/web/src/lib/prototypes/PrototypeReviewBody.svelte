@@ -86,6 +86,7 @@
 		refining: proto.refining,
 		onfiles: actions.onfiles,
 		ondelete: actions.ondelete,
+		comments: proto.refineCount,
 	});
 </script>
 

@@ -75,17 +75,25 @@ test(
 		await page.locator("[data-canvas-surface], [data-canvas]").first().click({ position: { x: 5, y: 5 } });
 		await page.keyboard.press("Control+a");
 		await until("blocks selected", () => page.locator("[data-board-request] [data-selection-count]").innerText().catch(() => ""), (text) => /^\d+ selected$/.test(text.trim()));
-		// The board's work composer has them as its context. Its modes are one radio group: Tab reaches the chosen one, the
-		// arrows move. A spec is Work with "Create a spec first" switched on.
+		// The board's work composer has them as its context. What it starts is a menu: Tab reaches its button, Enter opens
+		// it, the arrows move and Enter picks. A spec is Work with "Write a spec first" ticked in Start's menu.
 		const field = "[data-board-request] [data-composer='start']";
 		await tabTo(page, `${field} [data-composer-text]`, 200);
 		await page.keyboard.type("Keyboard only project");
-		await tabTo(page, `${field} [data-composer-mode][tabindex='0']`, 200);
+		await tabTo(page, `${field} [data-composer-modes]`, 200);
 		const mode = () => page.locator(`${field} [data-composer-mode-now]`).getAttribute("data-composer-mode-now");
-		for (let i = 0; i < 5 && (await mode()) !== "work"; i++) await page.keyboard.press("ArrowRight");
+		await page.keyboard.press("Enter");
+		await page.locator("[role='menu'] [data-composer-mode]").first().waitFor({ timeout: 10_000 });
+		for (let i = 0; i < 5 && (await page.evaluate(() => document.activeElement?.getAttribute("data-composer-mode"))) !== "work"; i++) await page.keyboard.press("ArrowDown");
+		await page.keyboard.press("Enter");
 		await until("Work is the mode", mode, (now) => now === "work", 10_000);
-		await tabTo(page, `${field} [data-composer-spec-first] [role='switch']`, 200);
-		if ((await page.locator(`${field} [data-composer-spec-first]`).getAttribute("data-composer-spec-first")) !== "on") await page.keyboard.press("Space");
+		await tabTo(page, `${field} [data-composer-start-menu]`, 200);
+		await page.keyboard.press("Enter");
+		await page.locator("[role='menu'] [data-composer-spec-first-item]").waitFor({ timeout: 10_000 });
+		if ((await page.locator(`${field} [data-composer-spec-first]`).getAttribute("data-composer-spec-first")) !== "on") {
+			for (let i = 0; i < 3 && !(await page.evaluate(() => document.activeElement?.hasAttribute("data-composer-spec-first-item"))); i++) await page.keyboard.press("ArrowDown");
+			await page.keyboard.press("Enter");
+		} else await page.keyboard.press("Escape");
 		await until("a spec comes first", () => page.locator(`${field} [data-composer-spec-first]`).getAttribute("data-composer-spec-first"), (on) => on === "on");
 		await tabTo(page, `${field} [data-composer-submit='work']:has-text('Start with a spec')`, 200);
 		await page.keyboard.press("Enter");

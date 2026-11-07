@@ -108,8 +108,10 @@
 	import SpecifyPrefs from "./composer/SpecifyPrefs.svelte";
 	import GoalAlwaysAsk, { type GoalAlwaysAskItem } from "./composer/GoalAlwaysAsk.svelte";
 	import GoalAutonomy, { type GoalAutonomyValue } from "./composer/GoalAutonomy.svelte";
-	import Segmented from "../controls/Segmented.svelte";
-	import { specFirstLine, workAction, type ComposerPrefs, type WorkMode } from "./composer/work.ts";
+	import Menu from "../controls/Menu.svelte";
+	import ComposerPicker from "./composer/ComposerPicker.svelte";
+	import AgentLogo from "../resource/AgentLogo.svelte";
+	import { workAction, type ComposerPrefs, type WorkMode } from "./composer/work.ts";
 
 	type CommentProps = ComponentProps<typeof CommentField>;
 
@@ -146,6 +148,14 @@
 		modelLabel?: string;
 		/** The agent: its logo on the model button. */
 		modelProvider?: string | null;
+		/** More agents working on it besides `modelProvider` (the start composer's "Claude Code and Codex"): their marks too. */
+		moreProviders?: string[];
+		/** The agent menu hanging from the agent button is open. */
+		modelOpen?: boolean;
+		/** The start composer's repository and branch, a picker in its bar: "atlas" and "main". */
+		repository?: { label: string; detail?: string; open?: boolean; onpick: (anchor: HTMLElement) => void } | null;
+		/** The start composer's line under the box: what starting does ("Project: works on a new branch of atlas…"). */
+		hint?: string | null;
 		attachments?: ComposerAttachment[] | NonNullable<CommentProps["attachments"]>;
 		/** Messages waiting for the agent to finish its current turn. */
 		queued?: QueuedMessage[];
@@ -272,6 +282,10 @@
 		disabled = false,
 		modelLabel,
 		modelProvider,
+		moreProviders = [],
+		modelOpen = false,
+		repository = null,
+		hint = null,
 		attachments: attachmentList = [],
 		queued = [],
 		oninput,
@@ -433,6 +447,22 @@
 		...attachFrom,
 	]);
 
+	// ── The start composer's bar: +, what it starts, who, where, and Start with its options ──
+	let modeAnchor = $state<HTMLElement | null>(null);
+	let startAnchor = $state<HTMLElement | null>(null);
+	// Research is an Ask: the menu offers no Research of its own (a host may still start one, from `/investigate`).
+	const modeItems = $derived(WORK_MODES.filter((item) => modes.includes(item.value) && (item.value !== "investigate" || mode === "investigate")));
+	const modeNow = $derived(modeItems.find((item) => item.value === mode) ?? WORK_MODES.find((item) => item.value === mode)!);
+	/** The + menu of the start composer: files, context, then the places it attaches from. */
+	const addSources = $derived<ComposerAttachSource[]>([
+		{ id: "device", label: "Attach files", icon: "paperclip", hint: "⌘U", run: () => picker?.click() },
+		...(onaddchip || canMention ? [{ id: "context", label: "Add context", icon: "at" as const, hint: "@", run: () => (onaddchip ? onaddchip(attachButton!) : void startMention()) }] : []),
+		...attachFrom,
+	]);
+	const menuRow = "flex min-h-8 w-full items-center gap-2 rounded-control border-none bg-transparent px-2 py-1.5 text-left text-small text-fg transition-colors duration-150 hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:-outline-offset-2 active:bg-surface-active disabled:opacity-50 max-sm:min-h-10";
+	const specOption = $derived(work && mode === "work" && !!onspecfirst);
+	const startOptions = $derived(specOption || !!onempty);
+
 	/** The `/` button: a `/` in an empty box opens the commands; with words already there, they stay after it. */
 	async function startCommand() {
 		const next = value.startsWith("/") ? value : `/${value}`;
@@ -532,8 +562,19 @@
 			onescape();
 			return;
 		}
-		if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
 		const mod = event.metaKey || event.ctrlKey;
+		// ⌘U attaches files (the + menu says so); ⌘⇧↵ makes the empty project (the Start menu says so).
+		if (mod && !event.shiftKey && event.key.toLowerCase() === "u" && !disabled) {
+			event.preventDefault();
+			picker?.click();
+			return;
+		}
+		if (work && mod && event.shiftKey && event.key === "Enter" && onempty && !disabled && !blocked && !sending) {
+			event.preventDefault();
+			onempty();
+			return;
+		}
+		if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
 		// Work: Enter is a new line, ⌘↵ starts. Chat: Enter sends, ⌘↵ steers while the agent works.
 		if (work && !mod) return;
 		event.preventDefault();
@@ -597,8 +638,96 @@
 	const dragging = $derived(dragDepth > 0 || dropHint);
 	const tool = "inline-flex h-8 flex-none items-center gap-1.5 rounded-control border-none bg-transparent px-2 text-small text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg disabled:opacity-60";
 	const secondary = "flex h-8 flex-none items-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 text-small font-medium text-fg transition-colors duration-150 enabled:hover:bg-surface-hover disabled:opacity-60";
-	const showChips = $derived(chips.length > 0 || !!onaddchip || !!chipsNote || (dragging && (dragRef || dropHint)));
+	const showChips = $derived(chips.length > 0 || !!chipsNote || (!work && (!!onaddchip || (dragging && (dragRef || dropHint)))));
 </script>
+
+{#snippet workBar()}
+	<!-- The start composer's bar: + (context and actions), what it starts, who works on it, where, then Start and its options. -->
+	<div class="flex flex-none flex-wrap items-center gap-2 border-t border-line p-2 @sm:flex-nowrap @max-sm:gap-1 @max-sm:gap-y-1" data-composer-toolbar>
+		<button
+			bind:this={attachButton}
+			type="button"
+			{disabled}
+			class={cx("inline-grid size-9 flex-none place-items-center rounded-control border-none bg-transparent text-fg transition-colors duration-150 hover:bg-surface-hover disabled:opacity-50 max-sm:size-11", attachMenu && "bg-surface-active hover:bg-surface-active")}
+			aria-label="Add"
+			data-tip="Add"
+			aria-haspopup="menu"
+			aria-expanded={attachMenu}
+			data-composer-attach
+			onclick={() => (attachMenu = !attachMenu)}
+		>
+			<Icon name="plus" size={16} />
+		</button>
+		<input bind:this={picker} type="file" multiple class="hidden" tabindex="-1" aria-hidden="true" data-composer-picker onchange={picked} />
+		<!-- What, who and where stay on one row; on a narrow composer each gives up width and a long name wraps. -->
+		<span class="flex min-w-0 flex-wrap items-center gap-2 @max-sm:flex-1 @max-sm:flex-nowrap @max-sm:gap-0.5">
+		{#if onmode && modeItems.length > 1}
+			<ComposerPicker shrink={false} label={modeNow.label} icon={modeNow.icon} ariaLabel="What it starts: {modeNow.label}" tip="What it starts" open={!!modeAnchor} {disabled} data-composer-modes="" onpick={(anchor) => (modeAnchor = modeAnchor ? null : anchor)} />
+		{/if}
+		{#if modelLabel !== undefined && onpickmodel}
+			<ComposerPicker label={modelLabel} ariaLabel="Agent: {modelLabel}" tip="Who works on it" open={modelOpen} {disabled} data-composer-model="" onpick={onpickmodel}>
+				{#snippet leading()}
+					{#each [modelProvider, ...moreProviders].filter((p): p is string => !!p) as provider (provider)}<AgentLogo {provider} size={16} />{/each}
+				{/snippet}
+			</ComposerPicker>
+		{/if}
+		{#if repository}
+			<ComposerPicker icon="repo" label={repository.label} detail={repository.detail} ariaLabel="Repository: {repository.label}{repository.detail ? ` ${repository.detail}` : ''}" tip="Repository and branch" open={!!repository.open} {disabled} data-composer-repo="" onpick={repository.onpick} />
+		{/if}
+		</span>
+		<span class="flex-1 @max-sm:hidden"></span>
+		{#if dragging}<span class="min-w-0 shrink truncate px-1 text-small font-medium text-accent-text @max-sm:hidden" data-composer-drop-hint>{dropLabel ?? "Drop to add as context"}</span>{/if}
+		{#if dictation}<span class="contents max-sm:hidden"><DictationButton listening={dictation.listening} supported={dictation.supported} busy={dictation.busy} {disabled} onclick={dictation.ontoggle} /></span>{/if}
+		<span class="inline-flex flex-none @max-sm:flex-auto @max-sm:basis-full" data-composer-split>
+			<button
+				type="button"
+				disabled={!canSend}
+				title={blocked ?? undefined}
+				aria-keyshortcuts="Meta+Enter"
+				class={cx(
+					"inline-flex h-9 flex-none items-center justify-center gap-2 border-none bg-accent px-3 text-small font-semibold text-accent-contrast transition-colors duration-150 enabled:hover:bg-accent-hover disabled:cursor-not-allowed disabled:bg-surface-active disabled:text-fg-muted @max-sm:flex-1 max-sm:h-11",
+					startOptions ? "rounded-l-control" : "rounded-control",
+				)}
+				data-composer-send
+				data-composer-submit={mode}
+				onclick={onsend}
+			>
+				{#if sending}<Spinner size={12} />{/if}{editing ? "Save" : (startLabel ?? workAction(mode, specFirst))}<span class="font-medium opacity-70 @max-sm:hidden" aria-hidden="true">⌘↵</span>
+			</button>
+			{#if startOptions}
+				<button
+					type="button"
+					disabled={disabled || sending}
+					aria-label="More ways to start"
+					data-tip="More ways to start"
+					aria-haspopup="menu"
+					aria-expanded={!!startAnchor}
+					class={cx(
+						"inline-grid h-9 w-9 flex-none place-items-center rounded-r-control border-y-0 border-l border-r-0 border-accent-contrast/30 bg-accent text-accent-contrast transition-colors duration-150 enabled:hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50 max-sm:h-11 max-sm:w-11",
+						!canSend && "border-line bg-surface-active text-fg-muted enabled:hover:bg-surface-hover",
+					)}
+					data-composer-start-menu
+					onclick={(event) => (startAnchor = startAnchor ? null : event.currentTarget)}
+				>
+					<Icon name="chevron-down" size={16} />
+				</button>
+			{/if}
+		</span>
+	</div>
+{/snippet}
+
+{#snippet specRow()}
+	<button type="button" role="menuitemcheckbox" aria-checked={specFirst} class={menuRow} data-composer-spec-first-item onclick={() => onspecfirst?.(!specFirst)}>
+		<span class={cx("box-border grid size-4 flex-none place-items-center rounded-check border-[1.5px]", specFirst ? "border-accent-text bg-accent-text text-bg" : "border-fg-muted bg-surface")} aria-hidden="true">{#if specFirst}<Icon name="check" size={12} />{/if}</span>
+		<span class="min-w-0 flex-1">Write a spec first</span><span class="flex-none text-fg-muted">/spec</span>
+	</button>
+{/snippet}
+
+{#snippet emptyRow()}
+	<button type="button" role="menuitem" class={menuRow} disabled={disabled || !!blocked || sending} data-tip="The project and its worktrees, with no agent turn until your first message" data-composer-empty onclick={() => onempty?.()}>
+		<Icon name="layers" size={16} class="flex-none" /><span class="min-w-0 flex-1">Create an empty project</span><span class="flex-none text-fg-muted">⌘⇧↵</span>
+	</button>
+{/snippet}
 
 {#snippet box()}
 <div class="flex min-w-0 flex-col gap-1.5" data-composer={variant}>
@@ -622,13 +751,14 @@
 		data-field="box"
 		data-composer-mode-now={work ? mode : undefined}
 		data-composer-dropping={dragging ? (dragRef || dropHint ? "ref" : "files") : undefined}
+		data-composer-spec-first={specOption ? (specFirst ? "on" : "off") : undefined}
 		ondragenter={dragenter}
 		ondragover={dragover}
 		ondragleave={dragleave}
 		ondrop={drop}
 		class={cx(
-			"@container relative flex flex-none flex-col rounded-panel border transition-colors duration-150",
-			dragging ? (dragRef || dropHint ? "border-accent-text bg-surface" : "border-dashed border-focus bg-accent-subtle") : "border-line-strong bg-surface",
+			"@container relative flex flex-none flex-col rounded-panel border border-gray-9 has-[[data-composer-text]:focus]:outline-2 has-[[data-composer-text]:focus]:outline-offset-2 has-[[data-composer-text]:focus]:outline-focus has-[[data-composer-text]:focus]:outline-solid",
+			dragging ? "bg-accent-subtle outline-2 outline-offset-2 outline-focus outline-dashed" : "bg-surface",
 			disabled && "opacity-60",
 		)}
 	>
@@ -640,9 +770,9 @@
 			<p class="m-2.5 mb-0 flex items-center gap-2 rounded-control bg-surface-hover px-2.5 py-1.5 text-small text-fg-muted" role="status"><Spinner size={12} />Back online: sending the draft…</p>
 		{/if}
 		{#if showChips || roundChip}
-			<div class="flex flex-wrap items-center gap-1.5 px-2.5 pt-2.5">
-				{#if roundChip}<span class="inline-flex h-7 flex-none items-center gap-1.5 rounded-control border border-line bg-bg px-2 text-small text-fg" data-composer-round><Icon name="grid" size={13} class="text-fg-muted" />{roundChip}</span>{/if}
-				{#if showChips}<ComposerChips {chips} onremove={onremovechip} onadd={onaddchip} addLabel={addChipLabel} {onbranch} note={chipsNote} dropping={dragging && (dragRef || dropHint)} {dropLabel} {disabled} />{/if}
+			<div class="flex flex-wrap items-center gap-2 px-3 pt-3">
+				{#if roundChip}<span class="inline-flex h-8 flex-none items-center gap-2 rounded-control border border-gray-9 bg-bg-subtle px-2 text-small text-fg" data-composer-round><Icon name="grid" size={16} />{roundChip}</span>{/if}
+				{#if showChips}<ComposerChips {chips} onremove={onremovechip} onadd={work ? undefined : onaddchip} addLabel={addChipLabel} {onbranch} note={chipsNote} dropping={!work && dragging && (dragRef || dropHint)} {dropLabel} {disabled} />{/if}
 			</div>
 		{/if}
 		{#if items.length > 0}
@@ -676,7 +806,7 @@
 			}}
 			onkeydown={keydown}
 			onpaste={paste}
-			class="box-border w-full resize-none overflow-y-auto border-none bg-transparent px-2.5 pb-1 pt-2.5 text-body text-fg outline-none placeholder:text-fg-muted"
+			class={cx("box-border w-full resize-none overflow-y-auto border-none bg-transparent text-body text-fg outline-none placeholder:text-fg-muted", work ? "px-4 py-3" : "px-3 pb-1 pt-2.5")}
 		></textarea>
 
 		{#if attachments.length > 0}
@@ -736,32 +866,33 @@
 			<div class="px-2.5 pt-1.5"><GoalAlwaysAsk items={alwaysAsk} onchange={onalwaysask} {disabled} /></div>
 		{/if}
 
-		{#if work && onmode}
-			<!-- What to start, and where the project goes. -->
-			<div class="flex flex-wrap items-center gap-2 px-2.5 pt-2" data-composer-work-row>
-				<Segmented role="radio" size="lg" variant="raised" label="What to start" data-composer-modes items={WORK_MODES.filter((item) => modes.includes(item.value)).map((item) => ({ value: item.value, label: item.label, icon: item.icon, data: { "data-composer-mode": item.value } }))} value={mode} onchange={(next) => onmode?.(next as WorkMode)} {disabled} />
+		{#if work && (((mode === "prototype" || mode === "goal") && specify) || (mode === "goal" && onautonomy))}
+			<!-- What only a prototype or a goal asks for: its Specify, and whether the goal's decisions wait for you. -->
+			<div class="flex flex-wrap items-center gap-2 px-3 pt-2" data-composer-work-row>
+				{#if specify}<button type="button" class={cx(secondary, specify.open && "bg-surface-active")} aria-expanded={specify.open} data-composer-specify-toggle onclick={() => specify.ontoggle(!specify.open)}><Icon name="sliders" size={14} />Specify</button>{/if}
 				<span class="flex-1"></span>
 				{#if mode === "goal" && onautonomy}<GoalAutonomy value={autonomy} onchange={onautonomy} {disabled} />{/if}
 			</div>
 		{/if}
 
-		<div class={cx("flex flex-none flex-wrap items-center gap-1.5 p-1.5", work && "mx-1 mt-2 border-t border-line pt-2")} data-composer-toolbar>
+		{#if work}{@render workBar()}{:else}
+		<div class="flex flex-none flex-wrap items-center gap-1.5 p-1.5" data-composer-toolbar>
 			<button
 				bind:this={attachButton}
 				type="button"
 				{disabled}
 				class={cx(tool, "w-8 justify-center px-0", attachMenu && "bg-surface-active text-fg")}
-				aria-label="Attach"
-				title="Attach files, a workspace file, a board or a repository"
+				aria-label="Add"
+				data-tip="Add files, a workspace file, a board or a repository"
 				aria-haspopup="menu"
 				aria-expanded={attachMenu}
 				data-composer-attach
 				onclick={() => (sources.length > 1 || attachFind ? (attachMenu = !attachMenu) : picker?.click())}
 			>
-				<Icon name="paperclip" size={16} />
+				<Icon name="plus" size={16} />
 			</button>
 			<input bind:this={picker} type="file" multiple class="hidden" tabindex="-1" aria-hidden="true" data-composer-picker onchange={picked} />
-			{#if attachMenu}<ComposerAttachMenu anchor={attachButton ?? null} {sources} find={attachFind} onclose={() => (attachMenu = false)} />{/if}
+
 			{#if canMention}
 				<button type="button" {disabled} class={cx(tool, "w-8 justify-center px-0")} aria-label="Add with @" title="Add a doc, a block, a repository or a file (@)" data-composer-mention onclick={() => void startMention()}><Icon name="at" size={16} /></button>
 			{/if}
@@ -770,11 +901,7 @@
 			{/if}
 			{#if dictation}<DictationButton listening={dictation.listening} supported={dictation.supported} busy={dictation.busy} {disabled} onclick={dictation.ontoggle} />{/if}
 			<div class="flex-1"></div>
-			{#if work && (mode === "prototype" || mode === "goal") && specify}
-				<button type="button" class={cx(secondary, specify.open && "bg-surface-active")} aria-expanded={specify.open} data-composer-specify-toggle onclick={() => specify.ontoggle(!specify.open)}><Icon name="sliders" size={14} />Specify</button>
-			{/if}
-			{#if work && mode === "work" && onspecfirst}<SpecFirstToggle checked={specFirst} onchange={onspecfirst} {disabled} line={false} />{/if}
-			
+
 			{#if usage?.context?.value != null}<UsageRing value={usage.context.value} label="Context in this chat" onclick={(event) => (usageAnchor = usageAnchor ? null : (event.currentTarget as HTMLElement))} data-usage-context={usage.context.value} />{/if}
 			{#if usage?.plan?.value != null}<UsageRing value={usage.plan.value} label="Your subscription" name={usage.plan.name} onclick={(event) => (usageAnchor = usageAnchor ? null : (event.currentTarget as HTMLElement))} data-usage-meter={usage.plan.level} data-usage-percent={usage.plan.value} />{/if}
 			{#if modelLabel !== undefined && onpickmodel}
@@ -795,20 +922,6 @@
 					</button>
 				{/if}
 				{#if onstop}<button type="button" onclick={onstop} class={cx(secondary, "text-danger-text hover:bg-danger-bg @max-xs:px-2")} data-composer-stop><Icon name="stop" size={16} class="@max-xs:hidden" />Stop</button>{/if}
-			{:else if work}
-				{#if onempty}<button type="button" class={secondary} disabled={disabled || !!blocked || sending} title="The project and its worktrees, with no agent turn until your first message" data-composer-empty onclick={onempty}>Create empty</button>{/if}
-				<button
-					type="button"
-					disabled={!canSend}
-					title={blocked ?? undefined}
-					aria-keyshortcuts="Meta+Enter"
-					class="inline-flex h-9 flex-none items-center gap-2 rounded-control border-none bg-accent px-3 text-small font-semibold text-accent-contrast transition-[filter] duration-150 enabled:hover:brightness-95 disabled:cursor-not-allowed disabled:bg-surface-hover disabled:text-fg-muted"
-					data-composer-send
-					data-composer-submit={mode}
-					onclick={onsend}
-				>
-					{#if sending}<Spinner size={12} />{:else if mode === "goal"}<Icon name="target" size={14} />{/if}{editing ? "Save" : (startLabel ?? workAction(mode, specFirst))}<span class="text-small font-medium opacity-70 @max-sm:hidden">⌘↵</span>
-				</button>
 			{:else if sendLabel}
 				<button type="button" disabled={!canSend} onclick={onsend} class={secondary} data-composer-send>{editing ? "Save" : sendLabel}</button>
 			{:else}
@@ -825,10 +938,15 @@
 				</button>
 			{/if}
 		</div>
-		{#if work && (blocked || line || note || (mode === "work" && onspecfirst) || mode === "goal")}
-			<p class={cx("m-0 px-3 pb-2 text-small", blocked ? "text-warn-text" : "text-fg-muted")} role={blocked ? "status" : undefined} data-composer-line>{#if blocked}{blocked}{:else if line}{@render line()}{:else if note}{note}{:else if mode === "goal"}{GOAL_LINE}{:else}{specFirstLine(specFirst)}{/if}</p>
 		{/if}
 	</div>
+	{#if work && (blocked || line || note || hint || mode === "goal")}
+		<!-- What starting does, under the box: one short line. -->
+		<p class={cx("m-0 flex items-start gap-2 px-1 text-small", blocked ? "text-warn-text" : "text-fg-muted")} role={blocked ? "status" : undefined} data-composer-line>
+			<Icon name={blocked ? "alert" : "branch"} size={16} class="mt-0.5 flex-none" />
+			<span class="min-w-0">{#if blocked}{blocked}{:else if line}{@render line()}{:else if note}{note}{:else if hint}{hint}{:else}{GOAL_LINE}{/if}</span>
+		</p>
+	{/if}
 	{#if statusLine}<p class="m-0 flex items-center gap-1.5 px-1 text-small text-fg-muted" role="status" data-composer-sending><Spinner size={10} />{statusLine}</p>{/if}
 </div>
 {/snippet}
@@ -848,6 +966,44 @@
 	<div class="contents" data-work-drop use:canvasDrop={{ onover: (on) => (blocksOver = on), ondrop: (refs) => ondropblocks(refs) }}>{@render box()}</div>
 {:else}
 	{@render box()}
+{/if}
+
+{#if work && attachMenu}
+	<ComposerAttachMenu anchor={attachButton ?? null} sources={addSources} label="Add" placement="bottom-start" note={null} onclose={() => (attachMenu = false)}>
+		{#snippet extra()}
+			{#if specOption}
+				<div class="my-1 h-px bg-line" role="separator"></div>
+				<div role="group" aria-labelledby="composer-before-{uid}">
+					<p class="m-0 px-2 pb-1 pt-2 text-small font-medium text-fg-muted" id="composer-before-{uid}">Before the agent starts</p>
+					{@render specRow()}
+				</div>
+			{/if}
+			{#if onempty}
+				<div class="my-1 h-px bg-line" role="separator"></div>
+				{@render emptyRow()}
+			{/if}
+		{/snippet}
+	</ComposerAttachMenu>
+{:else if attachMenu}
+	<ComposerAttachMenu anchor={attachButton ?? null} {sources} find={attachFind} onclose={() => (attachMenu = false)} />
+{/if}
+
+{#if modeAnchor}
+	<Menu anchor={modeAnchor} placement="bottom-start" width={240} label="What it starts" onclose={() => (modeAnchor = null)}>
+		{#each modeItems as item (item.value)}
+			<button type="button" role="menuitemradio" aria-checked={item.value === mode} class={cx(menuRow, item.value === mode && "bg-surface-active")} data-composer-mode={item.value} onclick={() => onmode?.(item.value)}>
+				<Icon name={item.icon} size={16} class="flex-none" /><span class="min-w-0 flex-1">{item.label}</span>
+				<span class="grid w-4 flex-none place-items-center text-accent-text" aria-hidden="true">{#if item.value === mode}<Icon name="check" size={16} />{/if}</span>
+			</button>
+		{/each}
+	</Menu>
+{/if}
+
+{#if startAnchor}
+	<Menu anchor={startAnchor} placement="bottom-end" width={300} label="More ways to start" onclose={() => (startAnchor = null)}>
+		{#if specOption}{@render specRow()}{/if}
+		{#if onempty}{@render emptyRow()}{/if}
+	</Menu>
 {/if}
 
 {#if usage && usageAnchor}
