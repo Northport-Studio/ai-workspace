@@ -111,6 +111,12 @@
 		empty?: string;
 		/** Pinned: refs dropped on it are pinned (`onpindrop`). */
 		pins?: boolean;
+		/** A quiet heading drawn above it, over the folders that follow: "Resources". */
+		group?: string;
+		/** A folder of Resources: a folder icon on its heading, and no gap above it under its group. */
+		folder?: boolean;
+		/** A "+" at the right of its heading: what it makes ("New doc"). */
+		add?: { label: string; onselect: () => void };
 	}
 
 	/** A place at the top of the sidebar: Home, Projects, Goals, Files, Search. */
@@ -176,7 +182,8 @@
 <script lang="ts">
 	/*
 	 * The one sidebar of a workspace, on stone: the switcher, the context box and New, the places (Home, Projects,
-	 * Goals, Files, Search), then Active (the open projects with their state in a word), Pinned (folded to its count)
+	 * Goals, Files, Search), then Active (the open projects with their state in a word), Pinned (folded to its count),
+	 * Resources (a folder per kind, each with its "+")
 	 * and Runs, and at its foot Workspace settings and the account. Every row keeps its hover card, ⋯ menu, rename,
 	 * selection of several, drag into the composer, drop onto Pinned and drop onto a project. Beside the page (32px
 	 * rows), or a `drawer` on a narrow window or a phone (40px rows, the close button at its edge).
@@ -718,7 +725,7 @@
 	{@const pinnedHere = pinsOf(section)}
 	{@const folds = section.folded !== undefined}
 	<section
-		class={["flex flex-none flex-col gap-px pt-3", pinnedHere && pinAt !== null && "rounded-control bg-accent-subtle"]}
+		class={["flex flex-none flex-col gap-px", section.folder && !section.group ? "" : "pt-3", pinnedHere && pinAt !== null && "rounded-control bg-accent-subtle"]}
 		aria-label={section.label}
 		data-sidebar-section={section.id}
 		data-nav-kind-section={section.id}
@@ -728,20 +735,25 @@
 		ondragleave={pinnedHere ? (event) => !(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null) && (pinAt = null) : undefined}
 		ondrop={pinnedHere ? dropPinned : undefined}
 	>
+		{#if section.group}<h3 class={[ROW, row, "m-0 font-medium text-fg-muted"]} data-nav-group={section.id}>{section.group}</h3>{/if}
 		{#if section.headless}
 			<!-- Its rows only. -->
 		{:else if folds}
-			<button
-				type="button"
-				class={[ROW, row, "border-none bg-transparent text-left font-medium text-fg-muted hover:bg-surface-hover hover:text-fg", !onkindfold && "pointer-events-none"]}
-				aria-expanded={!section.folded}
-				data-nav-section-fold={section.id}
-				onclick={() => onkindfold?.(section.id)}
-			>
-				<h3 class="m-0 min-w-0 flex-1 truncate text-small font-medium">{section.label}</h3>
-				<span class="flex-none font-normal" data-nav-count>{section.total ?? section.items.length}</span>
-				<Icon name={section.folded ? "chevron-right" : "chevron-down"} size={16} class="flex-none" />
-			</button>
+			<div class="group/fold flex min-w-0 items-center" data-nav-folder={section.folder ? section.id : undefined} data-open={section.folder && !section.folded ? "" : undefined}>
+				<button
+					type="button"
+					class={[ROW, row, "min-w-0 flex-1 border-none bg-transparent text-left font-medium hover:bg-surface-hover hover:text-fg", section.folder ? "text-fg" : "text-fg-muted", !onkindfold && "pointer-events-none"]}
+					aria-expanded={!section.folded}
+					data-nav-section-fold={section.id}
+					onclick={() => onkindfold?.(section.id)}
+				>
+					{#if section.folder}<Icon name={section.folded ? "folder" : "folder-open"} size={16} class="flex-none text-fg-muted" />{/if}
+					<svelte:element this={section.group || section.folder ? "h4" : "h3"} class="m-0 min-w-0 flex-1 truncate text-small font-medium">{section.label}</svelte:element>
+					<span class="flex-none font-normal text-fg-muted" data-nav-count>{section.total ?? section.items.length}</span>
+					<Icon name={section.folded ? "chevron-right" : "chevron-down"} size={16} class="flex-none text-fg-muted" />
+				</button>
+				{#if section.add}<span class="mr-1 flex flex-none" data-nav-folder-add={section.id}><IconButton label={section.add.label} size={roomy ? 44 : 24} onclick={section.add.onselect}><Icon name="plus" size={14} /></IconButton></span>{/if}
+			</div>
 		{:else}
 			<h3 class={[ROW, row, "m-0 font-medium text-fg-muted"]}>{section.label}</h3>
 		{/if}

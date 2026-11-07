@@ -22,8 +22,9 @@ import type { AttachTarget } from "./nav-attach.ts";
 import { counting, NavBulk, type BulkSection } from "./nav-bulk.svelte.ts";
 import { prototypeProjects } from "#lib/prototypes/projects.ts";
 import { goalRow, NavItemActions, projectRow, prototypeHref, prototypeRows } from "./nav-items.svelte.ts";
-import { NavTree, type NavItemId } from "./nav-tree.svelte.ts";
+import { HIDEABLE, NavTree, type NavItemId } from "./nav-tree.svelte.ts";
 import { queueEntries } from "#lib/container/merge-queue.ts";
+import { openConnectRepos } from "#lib/repos/connect.ts";
 import { newDoc } from "./new-doc.ts";
 import { agentOf, needsYouRows } from "./place-lists.ts";
 import { tabHref, type WorkspacePlace } from "./places.ts";
@@ -42,6 +43,8 @@ const NO_DROP: ReadonlySet<string> = new Set(["chat", "monitor", "app", "insight
 const NEEDS_INPUT = { label: "Needs input", tone: "warn" } as const;
 /** Active lists this many open projects (and the one on screen); "All N projects" leads to the rest. */
 const ACTIVE_ROWS = 8;
+const FOLDER_LABEL: Record<NavItemId, string> = { docs: "Docs", prototypes: "Prototypes", canvases: "Sheets", repos: "Repos", research: "Research" };
+const FOLDER_EMPTY: Record<NavItemId, string> = { docs: "No docs yet", prototypes: "No prototypes yet", canvases: "No sheets yet", repos: "No repositories yet", research: "No research yet" };
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** The second line of a project's row: where it works, and where it stands. */
@@ -414,7 +417,8 @@ export class SidebarState {
 
 	/**
 	 * The sidebar under its places: Active (the open projects, by what they wait for, the one on screen always among
-	 * them), Pinned (folded to its count until unfolded) and Runs (Monitors and Apps).
+	 * them), Pinned (folded to its count until unfolded), Resources (a folder per kind: Docs, Prototypes, Sheets, Repos,
+	 * Research when there is any, each folding, with its "+", its rows draggable) and Runs (Monitors and Apps).
 	 */
 	readonly list = $derived.by<NavKindSection[]>(() => {
 		const base = this.#base();
@@ -433,6 +437,7 @@ export class SidebarState {
 		const sections: NavKindSection[] = [
 			{ id: "active", label: "Active", items: listed, empty: "No open projects", links: this.#queueLink(base), more: { label: `All ${plural(projects, "project")}`, href: `${base}/projects` } },
 			{ id: "pinned", label: "Pinned", items: pins, total: pins.length, folded: this.tree.pinsFolded, pins: true, empty: "Drag things here to pin them", more: { label: "All pinned", href: `${base}/pinned` } },
+			...this.#folders(),
 			{
 				id: "runs",
 				label: "Runs",
@@ -445,6 +450,38 @@ export class SidebarState {
 		const once = (rows: NavDoc[]) => rows.filter((row, at) => rows.findIndex((other) => other.id === row.id) === at);
 		return sections.map((section) => ({ ...section, items: once(section.items).map((item) => (section.id === this.rowsSection && this.rows.has(item.id) ? { ...item, selected: true } : item)) }));
 	});
+
+	/** Resources: a folder per kind, in the person's order, under one quiet heading; Research only once there is any. */
+	#folders(): NavKindSection[] {
+		const kinds = this.kinds;
+		const ids = this.tree.sorted(HIDEABLE.map((id) => ({ id }))).map(({ id }) => id).filter((id) => !this.tree.isHidden(id) && (id !== "research" || kinds.research.length > 0));
+		return ids.map((id, at): NavKindSection => {
+			// Every row, so none comes and goes as pages change; the folder folds, and the list scrolls.
+			const rows = kinds[id].filter((row) => !row.archived);
+			const add = this.#folderAdd(id);
+			return {
+				id,
+				label: FOLDER_LABEL[id],
+				folder: true,
+				...(at === 0 ? { group: "Resources" } : {}),
+				items: rows,
+				total: rows.length,
+				folded: this.tree.folded(id),
+				empty: FOLDER_EMPTY[id],
+				...(add ? { add } : {}),
+			};
+		});
+	}
+
+	/** A folder's "+": what it makes. */
+	#folderAdd(id: NavItemId): NavKindSection["add"] {
+		const session = this.#session;
+		if (id === "docs" && session.canEdit && session.sheets?.loaded) return { label: "New doc", onselect: () => void this.newDoc() };
+		if (id === "canvases" && session.canEdit && session.sheets) return { label: "New sheet", onselect: () => void this.newCanvas() };
+		if (id === "prototypes" && session.canEdit && session.work) return { label: "New prototype", onselect: () => session.work?.start({ mode: "prototype" }) };
+		if (id === "repos" && session.canEdit) return { label: "Connect a repository", onselect: () => void openConnectRepos() };
+		return undefined;
+	}
 
 	/** How many resources the workspace holds (docs, prototypes, sheets, repositories, research): the Files place counts them. */
 	readonly fileCount = $derived(Object.values(this.kinds).reduce((all, rows) => all + rows.filter((row) => !row.archived).length, 0));

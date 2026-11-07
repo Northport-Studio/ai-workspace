@@ -5,7 +5,8 @@ import { journey } from "./helpers.ts";
 
 /**
  * The sidebar of places (round 38): New, then Home, Projects, Goals, Files and Search; Active (the open projects with
- * their state in a word), All N projects, Pinned folded to its count (and kept folded or open across a reload), Runs;
+ * their state in a word), All N projects, Pinned folded to its count (and kept folded or open across a reload),
+ * Resources (a folder each for Docs, Prototypes, Sheets and Repos, folded until opened, rows draggable), Runs;
  * Workspace settings and More in workspace at its foot, which reaches every place the old panes and More reached.
  * `/uploads` is the uploads/ folder of Files.
  */
@@ -33,7 +34,7 @@ describe("the sidebar", () => {
 			expect(await place(alex, "home").getAttribute("aria-current")).toBe("page");
 			expect(await sidebar(alex).locator("[data-sidebar-pane], [data-pane-fold]").count()).toBe(0);
 			const sections = await sidebar(alex).locator("[data-nav-kind-section]").evaluateAll((all) => all.map((el) => el.getAttribute("data-nav-kind-section")));
-			expect(sections).toEqual(["active", "pinned", "runs"]);
+			expect(sections).toEqual(["active", "pinned", "docs", "prototypes", "canvases", "repos", "runs"]);
 			const project = sidebar(alex).locator(`[data-nav-kind-section='active'] [data-nav-doc='${e2e.seeded.container!.id}']`);
 			await project.waitFor(T);
 			expect((await project.locator("[data-nav-note]").innerText()).trim()).toMatch(/^(asks|failed|working|ready|draft|stopped)$/);
@@ -64,6 +65,35 @@ describe("the sidebar", () => {
 			expect(await fold.getAttribute("aria-expanded")).toBe("true");
 			await fold.click();
 			expect(await fold.getAttribute("aria-expanded")).toBe("false");
+		}),
+	);
+
+	test(
+		"Resources: a folder per kind under one heading, folded to its count; unfolded it lists its rows, which drag and open, and stays open after a reload",
+		journey("sidebar-resources", () => [alex], async () => {
+			const list = sidebar(alex).locator("[data-sidebar-list]");
+			expect((await list.locator("[data-nav-group='docs']").innerText()).trim()).toBe("Resources");
+			const folders = await list.locator("[data-nav-folder]").evaluateAll((all) => all.map((el) => el.getAttribute("data-nav-folder")));
+			expect(folders).toEqual(["docs", "prototypes", "canvases", "repos"]);
+			const docs = list.locator("[data-nav-section-fold='docs']");
+			expect(await docs.getAttribute("aria-expanded")).toBe("false");
+			expect(Number((await docs.locator("[data-nav-count]").innerText()).trim())).toBeGreaterThan(0);
+			expect(await list.locator("[data-nav-folder-add='docs'] button").getAttribute("aria-label")).toBe("New doc");
+			await docs.click();
+			const doc = list.locator("[data-nav-kind-section='docs'] [data-nav-doc]").first();
+			await doc.waitFor(T);
+			expect(await list.locator("[data-nav-kind-section='docs'] [draggable='true']").count()).toBeGreaterThan(0);
+			await alex.reload({ waitUntil: "domcontentloaded" });
+			await docs.waitFor(T);
+			expect(await docs.getAttribute("aria-expanded")).toBe("true");
+			const home = alex.url();
+			await doc.click();
+			await until("the doc opened", () => Promise.resolve(alex.url()), (url) => url !== home);
+			await until("its row is the current one", () => doc.getAttribute("data-current"), (current) => current === "");
+			await docs.click();
+			expect(await docs.getAttribute("aria-expanded")).toBe("false");
+			await alex.goto(`${e2e.baseUrl}${new URL(alex.url()).pathname.replace(/\/w\/([^/]+).*/, "/w/$1")}`);
+			await alex.locator("[data-view='home']").waitFor(T);
 		}),
 	);
 
