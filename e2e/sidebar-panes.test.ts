@@ -37,7 +37,7 @@ describe("the sidebar", () => {
 			expect(sections).toEqual(["active", "pinned", "docs", "prototypes", "canvases", "repos", "runs"]);
 			const project = sidebar(alex).locator(`[data-nav-kind-section='active'] [data-nav-doc='${e2e.seeded.container!.id}']`);
 			await project.waitFor(T);
-			expect((await project.locator("[data-nav-note]").innerText()).trim()).toMatch(/^(asks|failed|working|ready|draft|stopped)$/);
+			expect((await project.locator("[data-nav-note]").innerText()).trim()).toMatch(/^(asks|failed|working|ready|review|draft|stopped)$/);
 			await sidebar(alex).locator("[data-nav-section-more='active']").click();
 			await alex.locator("[data-view='projects']").waitFor(T);
 			expect(await place(alex, "projects").getAttribute("aria-current")).toBe("page");
@@ -83,6 +83,18 @@ describe("the sidebar", () => {
 			const doc = list.locator("[data-nav-kind-section='docs'] [data-nav-doc]").first();
 			await doc.waitFor(T);
 			expect(await list.locator("[data-nav-kind-section='docs'] [draggable='true']").count()).toBeGreaterThan(0);
+			// ⌘/Ctrl-click selects a doc row, and the sidebar's bulk bar counts it; Clear lets it go.
+			await doc.locator("a").first().click({ modifiers: ["ControlOrMeta"] });
+			const rowsBar = alex.locator("[data-selection-rows] [data-selection-bar='1']");
+			await rowsBar.waitFor(T);
+			await rowsBar.locator("[data-selection-clear]").click();
+			await rowsBar.waitFor({ state: "detached", ...T });
+			// Repos' ⋯: connect one, or manage them in Settings.
+			await list.locator("[data-nav-folder-menu='repos'] button").click();
+			const reposMenu = alex.locator("[data-nav-folder-menu-open='repos']");
+			for (const item of ["connect", "manage"]) await reposMenu.locator(`[data-nav-folder-menu-item='${item}']`).waitFor(T);
+			await alex.keyboard.press("Escape");
+			await reposMenu.waitFor({ state: "detached", ...T });
 			await alex.reload({ waitUntil: "domcontentloaded" });
 			await docs.waitFor(T);
 			expect(await docs.getAttribute("aria-expanded")).toBe("true");

@@ -105,8 +105,11 @@ describe("your context", () => {
 			expect(await modeList(box)).toEqual(["ask:false", "work:true", "prototype:false", "goal:false"]);
 			await box.locator("[data-composer-spec-first='off']").waitFor(T);
 			expect(await box.locator("[data-composer-setup]").count()).toBe(0);
-			// Create empty is in Start's menu.
+			// Start's arrow menu: other ways to start the same text, as menus.html draws; Create empty is in the + menu.
 			await box.locator("[data-composer-start-menu]").click();
+			for (const way of ["open", "stay", "later"]) await alex.locator(`[role='menu'] [data-composer-start-way='${way}']`).waitFor(T);
+			await alex.keyboard.press("Escape");
+			await box.locator("[data-composer-attach]").click();
 			await alex.locator("[role='menu'] [data-composer-empty]").waitFor(T);
 			await alex.keyboard.press("Escape");
 			expect((await box.locator("[data-composer-send]").innerText()).trim()).toContain("Start");

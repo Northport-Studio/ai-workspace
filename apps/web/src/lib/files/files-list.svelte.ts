@@ -58,6 +58,9 @@ export type FilesBulkId = "chat" | "project" | "pin" | "unpin" | "move" | "delet
 
 const files = (n: number) => `${n} ${n === 1 ? "file" : "files"}`;
 
+/** The Files list on screen, while it is: the palette offers what its selection bar does with the rows selected. */
+export const filesOnScreen = $state<{ list: FilesList | null }>({ list: null });
+
 export class FilesList {
 	query = $state("");
 	filter = $state<FileFilter>("all");
@@ -88,9 +91,26 @@ export class FilesList {
 		files?.tree(WORKSPACE);
 	}
 
-	/** Keeps the uploads listed while the page is on screen. Called from a component's effect. */
+	/** Keeps the uploads listed while the page is on screen, and lends its selection to the palette. Called from a component's effect. */
 	use(): () => void {
-		return this.#files?.tree(WORKSPACE).use() ?? (() => {});
+		filesOnScreen.list = this;
+		const stop = this.#files?.tree(WORKSPACE).use();
+		return () => {
+			if (filesOnScreen.list === this) filesOnScreen.list = null;
+			stop?.();
+		};
+	}
+
+	/** How many selected rows the bar's "Add to a chat…" or "Add to a project…" takes: the palette's selection rows. */
+	offers(id: "chat" | "project"): number {
+		return this.#targets(id, this.picked).length;
+	}
+
+	/** The palette's selection row: the bar's action, its project list hung from the bar's own button. */
+	askFromPalette(id: "chat" | "project"): void {
+		const bar = document.querySelector<HTMLElement>("[data-files-selection]");
+		const anchor = bar?.querySelector<HTMLElement>(`[data-bulk-action='${id}']`) ?? bar;
+		if (anchor) this.ask(id, anchor);
 	}
 
 	get canEdit(): boolean {

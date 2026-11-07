@@ -21,6 +21,7 @@
 	 * each removable), "Add", and "or drop anything here". Something dragged over it is taken as context. On a phone it
 	 * folds into "Context, N items", which opens the chips under it. Stateless: the caller says what is open and dropped.
 	 */
+	import type { Snippet } from "svelte";
 	import Button from "../Button.svelte";
 	import Icon from "../Icon.svelte";
 	import ResourceChip from "../resource/ResourceChip.svelte";
@@ -44,9 +45,15 @@
 		/** A phone: the chips are folded behind "Context, N items" unless `open`. */
 		open?: boolean;
 		ontoggle?: () => void;
+		/** More after Add, in the same row: a doc's "Add repo". */
+		extra?: Snippet;
+		/** Said at the end instead of "or drop anything here", with or without Add: what the row cannot do on this page. */
+		hint?: string;
+		/** On the row, for tests and captures: `data-doc-context`, `data-sheet-context`. */
+		data?: Record<`data-${string}`, string | number | undefined>;
 	}
 
-	let { chips, onremove, onopen, onadd, adding = false, dropping = false, ondragover, ondragleave, ondrop, onall, count: total, open = false, ontoggle }: Props = $props();
+	let { chips, onremove, onopen, onadd, adding = false, dropping = false, ondragover, ondragleave, ondrop, onall, count: total, open = false, ontoggle, extra, hint, data = {} }: Props = $props();
 	const count = $derived(`Context, ${chips.length} ${chips.length === 1 ? "item" : "items"}`);
 </script>
 
@@ -55,6 +62,7 @@
 	role="group"
 	aria-label="Context: what the agent reads"
 	data-project-context-row={chips.length}
+	{...data}
 	{ondragover}
 	{ondragleave}
 	{ondrop}
@@ -74,9 +82,10 @@
 			<ResourceChip ref={chip.ref} label={chip.label} note={chip.kind} icon={chip.icon} href={chip.href} removable={chip.removable && !!onremove} removeLabel={`Remove ${chip.label} from the context`} onremove={() => onremove?.(chip.id)} onopen={onopen ? () => onopen(chip.id) : undefined} data-project-context-chip={chip.id} />
 		{/each}
 		{#if onadd}
-			<Button variant="ghost" haspopup="menu" expanded={adding} onclick={(event) => onadd(event.currentTarget as HTMLElement)}><Icon name="plus" size={16} />Add</Button>
+			<span class="inline-flex" data-context-add><Button variant="ghost" haspopup="menu" expanded={adding} onclick={(event) => onadd(event.currentTarget as HTMLElement)}><Icon name="plus" size={16} />Add</Button></span>
 		{/if}
+		{#if extra}{@render extra()}{/if}
 	</div>
 	<!-- The hint takes what is left of the row and goes whole when that is too little: it wraps, after an empty first item, to the clipped second line of a one-line box, never pushing the row onto two lines. -->
-	{#if onadd}<span class="flex h-6 min-w-0 flex-[1_1_0] flex-wrap items-center overflow-hidden text-fg-muted max-md:hidden" data-project-context-hint><span class="h-6 w-0" aria-hidden="true"></span><span class="whitespace-nowrap leading-6">{dropping ? "Drop to add it to the context" : "or drop anything here"}</span></span>{/if}
+	{#if onadd || hint}<span class="flex h-6 min-w-0 flex-[1_1_0] flex-wrap items-center overflow-hidden text-fg-muted max-md:hidden" title={hint} data-project-context-hint><span class="h-6 w-0" aria-hidden="true"></span><span class="whitespace-nowrap leading-6">{dropping ? "Drop to add it to the context" : (hint ?? "or drop anything here")}</span></span>{/if}
 </div>

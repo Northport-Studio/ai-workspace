@@ -7,14 +7,13 @@
 	 */
 	import { isPaneFrame } from "#lib/workspace/pane.svelte.ts";
 	import type { Snippet } from "svelte";
-	import { AvatarStack, Button, dragKinds, Icon, IconButton, Menu, MenuItem, MenuDivider, ResourceChip, Spinner, type IconName, type LinkedWork } from "@yard/shared/ui";
-	import type { EntityRef } from "@yard/shared/entity";
+	import { AvatarStack, Button, dragKinds, Icon, IconButton, Menu, MenuItem, MenuDivider, ProjectContextBar, Segmented, Spinner, type LinkedWork, type ProjectContextChip } from "@yard/shared/ui";
 	import RichEditor from "#lib/editor/RichEditor.svelte";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { pageFragment } from "@yard/shared/canvas";
 	import { fragmentToMarkdown } from "@yard/shared/doc";
 	import { exportNote } from "#lib/files/export-markdown.ts";
-	import { blockIcon, type LibraryState } from "./library.svelte.ts";
+	import { blockContextChip, type LibraryState } from "./library.svelte.ts";
 	import type { DocPageState } from "./doc-page.svelte.ts";
 
 	interface Props {
@@ -32,8 +31,8 @@
 		picked?: { count: number; onclear: () => void };
 		/** A phone: a shorter bar (the breadcrumb, the chats, ⋯), narrower margins. */
 		phone?: boolean;
-		/** A phone: the chats button, with how many the doc has. */
-		chats?: { count: number; onopen: () => void };
+		/** A phone: the "Doc | Chat" switch under the context, with how many chats the doc has; `open` while the chats are shown. */
+		chats?: { count: number; onopen: () => void; open?: boolean };
 		/** "Chat N" in the header, while the chat column is hidden: shows it again. */
 		chatHidden?: { count: number; onshow: () => void } | null;
 		/** The projects started from this doc, under the header. */
@@ -96,18 +95,22 @@
 	});
 
 	/** What the doc refers to, as chips: a repository says its branch, everything else its kind. */
-	const KIND: Partial<Record<string, string>> = { note: "note", image: "upload", file: "upload", link: "link", code: "code", repo: "repository", prototype: "prototype", spec: "spec", container: "project", tree: "tree", stat: "stat", goal: "goal" };
-	const contextChips = $derived.by(() => {
+	const contextChips = $derived.by((): ProjectContextChip[] => {
 		if (!meta) return [];
 		return library.referenced(meta.id).flatMap((id) => {
 			const block = canvas.byId.get(id);
-			if (!block) return [];
-			const label = library.titleOf(block) || "Untitled";
-			const ref: EntityRef = { kind: "block", id, label, blockType: block.type, scope: { sheetId: library.host.homeId() } };
-			const icon: IconName = blockIcon(block);
-			return [{ id, ref, label, icon, note: block.type === "repo" ? block.branch || KIND.repo : (KIND[block.type] ?? block.type) }];
+			return block ? [blockContextChip(block, library.titleOf(block), library.host.homeId(), !library.readOnly)] : [];
 		});
 	});
+
+	/** A chip's ×: its cards, embeds and mentions leave the doc's text (a repository by its slug too), as one undo. */
+	function removeFromContext(id: string) {
+		const block = canvas.byId.get(id);
+		const label = block ? library.titleOf(block) || "Untitled" : "It";
+		const refs = [{ kind: "block", target: id }, ...(block?.type === "repo" && block.slug ? [{ kind: "repo", target: block.slug }] : [])];
+		const gone = pageEditor?.removeReferences(refs) ?? 0;
+		if (gone) docState.session.toast(`Took ${label} out of the context: ${gone === 1 ? "its mention left" : `its ${gone} mentions left`} the doc. Undo with ⌘Z.`);
+	}
 	/** A phone: the chips behind "Context, N items". */
 	let contextOpen = $state(false);
 
@@ -186,22 +189,19 @@
 		{#if chatHidden && !phone}
 			<span class="flex-none" data-doc-show-chat><Button title="Show the chat (⌘.)" onclick={chatHidden.onshow}><Icon name="chat" size={16} />Chat<span class="font-normal text-fg-muted">{chatHidden.count}</span></Button></span>
 		{/if}
-		{#if chats}
-			<button type="button" class="relative grid size-11 flex-none place-items-center rounded-control border-none bg-transparent text-fg hover:bg-surface-hover" aria-label={`Chats on this doc: ${chats.count}`} data-tip="Chats on this doc" data-phone-chats onclick={chats.onopen}>
-				<Icon name="chat" size={18} />
-				{#if chats.count}<span class="absolute right-0.5 top-0.5 grid min-w-5 place-items-center rounded-full bg-accent px-1 text-small font-semibold leading-5 text-accent-contrast">{chats.count}</span>{/if}
-			</button>
-		{/if}
 		<IconButton label="More doc actions" variant={phone ? "bare" : "outline"} size={phone ? 44 : 36} haspopup="menu" expanded={!!menu} onclick={(event) => (menu = menu ? null : (event.currentTarget as HTMLElement))}><Icon name="dots" size={16} /></IconButton>
 	</div>
 	{#if meta && !isPaneFrame()}
 		<!-- The doc's context: what it refers to, so what an agent reads when work starts from it. Add mentions more at its end. -->
-		<!-- svelte-ignore a11y_no_static_element_interactions -->
-		<div
-			class={["flex flex-none flex-wrap items-center gap-2 border-b border-line bg-bg py-2 text-small", phone ? "px-4" : "px-6"]}
-			role="group"
-			aria-label="Context: what the agent reads"
-			data-doc-context={contextChips.length}
+		<!-- The one context row (a project's, a goal's, a sheet's): each chip's × takes it out of the doc's text. -->
+		<ProjectContextBar
+			chips={contextChips}
+			data={{ "data-doc-context": contextChips.length }}
+			onopen={(id) => library.openFile(id)}
+			onremove={library.readOnly ? undefined : removeFromContext}
+			onadd={library.readOnly ? undefined : () => pageEditor?.slashAtEnd()}
+			open={contextOpen}
+			ontoggle={() => (contextOpen = !contextOpen)}
 			ondragover={(event) => {
 				if (library.readOnly || !dragKinds(event.dataTransfer?.types).items) return;
 				event.preventDefault();
@@ -209,21 +209,27 @@
 			}}
 			ondrop={(event) => void pageEditor?.dropAtEnd(event)}
 		>
-			{#if phone}
-				<Button size="sm" haspopup="dialog" expanded={contextOpen} onclick={() => (contextOpen = !contextOpen)}><Icon name="paperclip" size={16} />Context, {contextChips.length} {contextChips.length === 1 ? "item" : "items"}<Icon name="chevron-down" size={16} class="text-fg-muted" /></Button>
-			{:else}
-				<span class="mr-1 flex-none font-medium text-fg-muted">Context</span>
-			{/if}
-			{#if !phone || contextOpen}
-				{#each contextChips as chip (chip.id)}
-					<ResourceChip ref={chip.ref} label={chip.label} icon={chip.icon} note={chip.note} title={`${chip.label}: open it`} onopen={() => library.openFile(chip.id)} class="min-w-0 flex-none" data-doc-context-chip={chip.id} />
-				{/each}
+			{#snippet extra()}
 				{#if !library.readOnly}
-					<span class="flex-none" data-doc-add-reference><Button variant="ghost" size="sm" title="Add a reference at the end of the doc" onclick={() => pageEditor?.slashAtEnd()}><Icon name="plus" size={16} />Add</Button></span>
-					<span class="flex-none" data-doc-add-repo><Button variant="ghost" size="sm" title="Mention a repository of the workspace at the end of the doc: work started from the doc begins with the repositories it references" onclick={() => pageEditor?.pickRepoAtEnd()}><Icon name="repo" size={16} />Add repo</Button></span>
-					{#if !phone}<span class="min-w-0 truncate text-fg-muted" data-doc-context-hint>or drop anything here</span>{/if}
+					<span class="flex-none" data-doc-add-repo><Button variant="ghost" title="Mention a repository of the workspace at the end of the doc: work started from the doc begins with the repositories it references" onclick={() => pageEditor?.pickRepoAtEnd()}><Icon name="repo" size={16} />Add repo</Button></span>
 				{/if}
-			{/if}
+			{/snippet}
+		</ProjectContextBar>
+	{/if}
+	{#if chats && meta}
+		<!-- A phone: the doc or its chats, full screen. -->
+		<div class="flex-none border-b border-line bg-bg px-4 py-2" data-doc-phone-switch>
+			<Segmented
+				label="Doc or chat"
+				size="lg"
+				class="w-full [&>button]:flex-1 [&>button]:justify-center"
+				items={[
+					{ value: "doc", label: "Doc" },
+					{ value: "chat", label: chats.count ? `Chat ${chats.count}` : "Chat", title: "Chats on this doc", data: { "data-phone-chats": "" } },
+				]}
+				value={chats.open ? "chat" : "doc"}
+				onchange={(next) => next === "chat" && chats.onopen()}
+			/>
 		</div>
 	{/if}
 	{#if band}{@render band()}{/if}

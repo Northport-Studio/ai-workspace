@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Icon } from "@yard/shared/ui";
 	import type { DocAnswer, DocAnswerStatus } from "./feedback.svelte.ts";
 
 	interface Props {
@@ -6,10 +7,12 @@
 		status: DocAnswerStatus;
 		/** Where "Sign in" goes, back to this page after. */
 		signInHref: string;
+		/** "Edit this page", at the right of the row: the page's Markdown file on GitHub. */
+		editHref?: string | null;
 		onanswer: (answer: DocAnswer) => void;
 	}
 
-	let { answer, status, signInHref, onanswer }: Props = $props();
+	let { answer, status, signInHref, editHref = null, onanswer }: Props = $props();
 
 	const said = $derived(status === "sent" ? "Thanks, the team will read it." : status === "failed" ? "That did not send. Try again." : null);
 </script>
@@ -37,4 +40,7 @@
 			{said}
 		{/if}
 	</span>
+	{#if editHref}
+		<a href={editHref} target="_blank" rel="noopener noreferrer" class="ml-auto inline-flex min-h-9 items-center gap-1.5 text-small text-fg-muted no-underline hover:text-fg hover:underline max-sm:min-h-11" data-docs-edit>Edit this page<Icon name="external" size={14} /></a>
+	{/if}
 </div>

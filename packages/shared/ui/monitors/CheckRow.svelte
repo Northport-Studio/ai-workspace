@@ -6,10 +6,13 @@
 	import Icon from "../Icon.svelte";
 	import type { IconName } from "../icons.ts";
 	import Status, { type StatusTone } from "../Status.svelte";
+	import Tag from "../Tag.svelte";
 	import ChangedFilesNotice from "./ChangedFilesNotice.svelte";
 	import HistoryBars, { type HistoryBar } from "./HistoryBars.svelte";
 
 	interface Props {
+		/** What kind of check it is, as a tag beside the name: "Health check", "API flow", "Cron". */
+		kind?: string;
 		name: string;
 		/** Where the name leads. Absent: plain text. */
 		href?: string;
@@ -38,29 +41,33 @@
 		ref?: EntityRef;
 	}
 
-	let { name, href, line, source = null, changed = 0, status = null, statusKey, runs = null, result = null, actions, details, open = false, ontoggle, data = {}, ref }: Props = $props();
+	let { kind, name, href, line, source = null, changed = 0, status = null, statusKey, runs = null, result = null, actions, details, open = false, ontoggle, data = {}, ref }: Props = $props();
 	const uid = $props.id();
 	const failed = $derived(result?.tone === "danger");
 </script>
 
 <!--
-	One check of the Monitors list: its name over what it asks, its last runs and state, what the last run said and
+	One check of the Monitors list: its name and kind over what it asks and where it came from, its last runs and state, what the last run said and
 	its buttons. Where the list is narrow (a phone, or a column beside an open chat: under 760px) they stack: the
 	name, the runs with the state, the buttons, and why it fails under them.
 -->
 <div class={["group relative @container flex min-w-0 flex-col", ref && "cursor-grab"]} data-check-row data-monitor-row {...data} {...ref ? resourceDrag(ref) : {}}>
 	<div class="grid min-h-14 min-w-0 grid-cols-[minmax(0,1fr)] items-center gap-x-3 gap-y-2 py-2 pl-4 pr-3 @min-[760px]:grid-cols-[minmax(0,1fr)_184px_minmax(0,216px)_248px] @min-[760px]:pl-6">
 		<span class="flex min-w-0 flex-col">
-			{#if href}
-				<a {href} class="min-w-0 truncate text-body font-medium text-fg no-underline hover:underline max-sm:whitespace-normal" title={name} data-monitor-name>{name}</a>
-			{:else}
-				<span class="min-w-0 truncate text-body font-medium text-fg max-sm:whitespace-normal" title={name} data-monitor-name>{name}</span>
-			{/if}
-			<span class="flex min-w-0 items-baseline gap-3 text-small text-fg-muted max-sm:hidden">
-				{#if line}<span class="min-w-0 flex-[0_1_auto] truncate" title={line} data-monitor-detail>{line}</span>{/if}
+			<span class="flex min-w-0 items-center gap-2">
+				{#if href}
+					<a {href} class="min-w-0 truncate text-body font-medium text-fg no-underline hover:underline max-sm:whitespace-normal" title={name} data-monitor-name>{name}</a>
+				{:else}
+					<span class="min-w-0 truncate text-body font-medium text-fg max-sm:whitespace-normal" title={name} data-monitor-name>{name}</span>
+				{/if}
+				{#if kind}<span class="flex flex-none" data-check-kind-tag={kind}><Tag>{kind}</Tag></span>{/if}
+			</span>
+			<!-- What it asks and where it came from; where the row is narrow (a phone) the source goes under the line. -->
+			<span class="flex min-w-0 items-baseline gap-3 text-small text-fg-muted @max-[759px]:flex-col @max-[759px]:items-start @max-[759px]:gap-0">
+				{#if line}<span class="min-w-0 max-w-full flex-[0_1_auto] truncate" title={line} data-monitor-detail>{line}</span>{/if}
 				<!-- Where it came from gives way first when the line needs the room. -->
 				{#if source}
-					<span class="hidden min-w-8 flex-[0_100_auto] items-center gap-1.5 @min-[900px]:flex" title={source.title ?? source.label} data-check-source>
+					<span class="hidden min-w-8 max-w-full flex-[0_100_auto] items-center gap-1.5 @max-[759px]:flex @min-[900px]:flex" title={source.title ?? source.label} data-check-source>
 						<Icon name={source.icon} size={14} class="flex-none self-center" /><span class={["min-w-0 truncate", source.mono && "font-mono"]}>{source.label}</span>
 					</span>
 				{/if}

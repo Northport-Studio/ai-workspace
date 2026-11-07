@@ -152,14 +152,18 @@ export class ProjectsPage {
 
 	/**
 	 * The bar's buttons: what `bulkActions` offers (queue for merge, push, open PRs, start, stop, close), in the bar's
-	 * words. Merge and Close stay on the bar; the rest are in More. On a phone, Merge and Close stay.
+	 * words. Review (projects ready for one), Merge and Close stay on the bar; the rest are in More. On a phone, Review
+	 * is the bar's one action when it is there, else Merge and Close stay.
 	 */
 	readonly actions = $derived.by<SelectionAction[]>(() => {
 		if (!this.#session.canEdit) return [];
-		return bulkActions(this.picked).map((action): SelectionAction => {
+		const actions = bulkActions(this.picked);
+		const reviews = actions.some((action) => action.id === "review");
+		return actions.map((action): SelectionAction => {
 			const n = action.count ?? 0;
-			if (action.id === "queue") return { ...action, label: `Merge ${n}`, short: "Merge", icon: "merge", keep: true };
-			if (action.id === "close") return { ...action, label: `Close ${n}`, short: "Close", icon: "archive", keep: true };
+			if (action.id === "review") return { ...action, short: "Review", icon: "eye", keep: true };
+			if (action.id === "queue") return { ...action, label: `Merge ${n}`, short: "Merge", icon: "merge", keep: !reviews };
+			if (action.id === "close") return { ...action, label: `Close ${n}`, short: "Close", icon: "archive", keep: !reviews };
 			return { ...action, more: true };
 		});
 	});

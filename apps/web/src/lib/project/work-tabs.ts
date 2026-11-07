@@ -53,22 +53,14 @@ export function firstWorkTab(ids: ProjectViewId[], specPage: boolean): ProjectVi
 	return ids.find((id) => !MORE_VIEWS.includes(id)) ?? "files";
 }
 
-/** The number on a tab: what holds the merge on Plan, what Context holds. None at 0 (Apps has its badge instead). */
-export function workTabCount(id: ProjectViewId, facts: { holding: number; context: number }): number | null {
-	const count = id === "plan" ? facts.holding : id === "context" ? facts.context : 0;
+/**
+ * The number on a tab: what holds the merge on Plan, the files changed on Changes ("Changes 7", once its git has been
+ * read; the lines added and removed are on the tab's own "7 files changed +212 −40"), what Context holds. None at 0
+ * (Apps has its badge instead).
+ */
+export function workTabCount(id: ProjectViewId, facts: { holding: number; context: number; changed?: number | null }): number | null {
+	const count = id === "plan" ? facts.holding : id === "context" ? facts.context : id === "changes" ? (facts.changed ?? 0) : 0;
 	return count > 0 ? count : null;
-}
-
-/** The line changes on the Changes tab: summed over the project's worktrees, as Overview shows them. Null when none. */
-export function workTabDiff(repos: { mode: string; worktreeRemoved?: boolean; additions: number; deletions: number }[]): { additions: number; deletions: number } | null {
-	let additions = 0;
-	let deletions = 0;
-	for (const repo of repos) {
-		if (repo.mode !== "worktree" || repo.worktreeRemoved) continue;
-		additions += repo.additions;
-		deletions += repo.deletions;
-	}
-	return additions || deletions ? { additions, deletions } : null;
 }
 
 /** The pane's names where they differ from the view's: a project runs one app at a time, so it is App. */

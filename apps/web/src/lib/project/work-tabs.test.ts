@@ -1,6 +1,6 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
-import { firstWorkTab, rowTabIds, workTabCount, workTabDiff, workTabIds } from "./work-tabs.ts";
+import { firstWorkTab, rowTabIds, workTabCount, workTabIds } from "./work-tabs.ts";
 
 const none = { worktrees: 0, proof: false, context: 0, plan: false, prototypes: 0, sheets: 0 };
 
@@ -42,16 +42,10 @@ describe("the work tabs", () => {
 	});
 });
 
-describe("the Changes tab's line counts", () => {
-	test("sum the worktrees, leave out read-only and removed ones, and are null at nothing", () => {
-		const repos = [
-			{ mode: "worktree", additions: 120, deletions: 4 },
-			{ mode: "worktree", additions: 3, deletions: 30 },
-			{ mode: "readonly", additions: 999, deletions: 999 },
-			{ mode: "worktree", worktreeRemoved: true, additions: 50, deletions: 50 },
-		];
-		expect(workTabDiff(repos)).toEqual({ additions: 123, deletions: 34 });
-		expect(workTabDiff([{ mode: "worktree", additions: 0, deletions: 0 }])).toBeNull();
-		expect(workTabDiff([])).toBeNull();
+describe("the Changes tab's count", () => {
+	test("is the files changed, once known, and none at 0", () => {
+		expect(workTabCount("changes", { holding: 9, context: 4, changed: 7 })).toBe(7);
+		expect(workTabCount("changes", { holding: 9, context: 4, changed: 0 })).toBeNull();
+		expect(workTabCount("changes", { holding: 9, context: 4, changed: null })).toBeNull();
 	});
 });

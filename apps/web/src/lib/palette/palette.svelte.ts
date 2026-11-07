@@ -18,6 +18,9 @@ import { libraryHref } from "#lib/library/screen.svelte.ts";
 import { mainCanvasHref, tabHref } from "#lib/workspace/places.ts";
 import { goalDocIds } from "#lib/workspace/goal-docs.ts";
 import { goalHref, prototypeHref } from "#lib/workspace/nav-items.svelte.ts";
+import { projectNeed } from "#lib/workspace/home-lists.ts";
+import { projectStatus } from "#lib/workspace/project-groups.ts";
+import { filesOnScreen } from "#lib/files/files-list.svelte.ts";
 import { formatKeys } from "#lib/hotkey-match.ts";
 import type { IconName } from "@yard/shared/ui";
 import { flatten, rank, type PaletteCommand, type PaletteSection } from "./rank.ts";
@@ -144,9 +147,10 @@ export class CommandPalette {
 		const base = `/${orgSlug}/w/${workspace.slug}`;
 		const commands: PaletteCommand[] = [];
 
-		// ── Projects ───────────────────────────────────────────────────
+		// ── Projects, each with where it stands ("Asks a question", "Working") ──
 		session.containers.forEach((container, i) => {
-			commands.push({ id: `project:${container.id}`, section: "Projects", title: container.title, hint: container.slug, keywords: "project", suggested: i < RECENT_PROJECTS, run: () => session.openContainer(container.id, container.slug) });
+			const state = projectNeed(container)?.label ?? projectStatus(container).label;
+			commands.push({ id: `project:${container.id}`, section: "Projects", title: container.title, hint: state, keywords: `project ${container.slug}`, suggested: i < RECENT_PROJECTS, run: () => session.openContainer(container.id, container.slug) });
 		});
 		for (const container of session.containerState?.closed ?? []) {
 			commands.push({ id: `project:${container.id}`, section: "Projects", title: container.title, hint: "Closed", keywords: "project closed", run: () => session.openContainer(container.id, container.slug) });
@@ -199,6 +203,15 @@ export class CommandPalette {
 
 		// ── Actions ────────────────────────────────────────────────────
 		const action = (id: string, title: string, run: () => void, extra: Partial<PaletteCommand> = {}) => commands.push({ id: `action:${id}`, section: "Actions", title, suggested: true, icon: ACTION_ICON[id], run, ...extra });
+		// Rows selected in Files: what its selection bar does with them (Add to a chat…, Add to a project…).
+		const list = filesOnScreen.list;
+		if (list?.picked.length) {
+			const said = (n: number) => (n === 1 ? "the selected file" : `the ${n} selected files`);
+			const chat = list.offers("chat");
+			const project = list.offers("project");
+			if (chat) action("selection-chat", `Add ${said(chat)} to the chat`, () => list.askFromPalette("chat"), { hint: "Selection", icon: "at", keywords: "selection selected files chat context" });
+			if (project) action("selection-project", `Add ${said(project)} to a project`, () => list.askFromPalette("project"), { hint: "Selection", icon: "layers", keywords: "selection selected files project attach" });
+		}
 		if (session.canEdit) {
 			action("new-note", "New note", () => session.addNote(), { keywords: "add block canvas" });
 			action("create-spec", "Write spec", () => this.#createSpec(session), { keywords: "create new project" });

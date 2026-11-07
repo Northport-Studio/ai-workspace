@@ -260,6 +260,10 @@
 		startLabel?: string;
 		/** "Create empty" beside it: the project with no agent turn yet. */
 		onempty?: () => void;
+		/** Start's arrow menu: "Start and stay here" (⌥↵), the project starts and the page on screen stays. */
+		onstay?: () => void;
+		/** Start's arrow menu: "Start later", the project is made as a draft and starts with its first message. */
+		onlater?: () => void;
 		/** Said under the toolbar. */
 		note?: string;
 		/** The request is being sent: the primary button spins. */
@@ -347,6 +351,8 @@
 		onautonomy,
 		startLabel,
 		onempty,
+		onstay,
+		onlater,
 		note,
 		sending = false,
 		ready = false,
@@ -464,7 +470,9 @@
 	]);
 	const menuRow = "flex min-h-8 w-full items-center gap-2 rounded-control border-none bg-transparent px-2 py-1.5 text-left text-small text-fg transition-colors duration-150 hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:-outline-offset-2 active:bg-surface-active disabled:opacity-50 max-sm:min-h-10";
 	const specOption = $derived(work && mode === "work" && !!onspecfirst);
-	const startOptions = $derived(specOption || !!onempty);
+	/** The arrow menu as drawn: other ways to start the same text (open it, stay here, later). */
+	const startWays = $derived(work && (!!onstay || !!onlater));
+	const startOptions = $derived(startWays || specOption || !!onempty);
 
 	/** The `/` button: a `/` in an empty box opens the commands; with words already there, they stay after it. */
 	async function startCommand() {
@@ -575,6 +583,12 @@
 		if (work && mod && event.shiftKey && event.key === "Enter" && onempty && !disabled && !blocked && !sending) {
 			event.preventDefault();
 			onempty();
+			return;
+		}
+		// ⌥↵ starts and stays on this page (the Start menu says so).
+		if (work && event.altKey && !mod && !event.shiftKey && event.key === "Enter" && onstay && canSend) {
+			event.preventDefault();
+			onstay();
 			return;
 		}
 		if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
@@ -998,6 +1012,7 @@
 		{#each modeItems as item (item.value)}
 			<button type="button" role="menuitemradio" aria-checked={item.value === mode} class={cx(menuRow, item.value === mode && "bg-surface-active")} data-composer-mode={item.value} onclick={() => onmode?.(item.value)}>
 				<Icon name={item.icon} size={16} class="flex-none" /><span class="min-w-0 flex-1">{item.label}</span>
+				{#if item.hint}<span class="flex-none text-small text-fg-muted" data-composer-mode-hint>{item.hint}</span>{/if}
 				<span class="grid w-4 flex-none place-items-center text-accent-text" aria-hidden="true">{#if item.value === mode}<Icon name="check" size={16} />{/if}</span>
 			</button>
 		{/each}
@@ -1006,8 +1021,25 @@
 
 {#if startAnchor}
 	<Menu anchor={startAnchor} placement="bottom-end" width={300} label="More ways to start" onclose={() => (startAnchor = null)}>
-		{#if specOption}{@render specRow()}{/if}
-		{#if onempty}{@render emptyRow()}{/if}
+		{#if startWays}
+			<!-- Other ways to start the same text; Write a spec first and Create an empty project stay in the + menu. -->
+			<button type="button" role="menuitem" class={menuRow} disabled={!canSend} data-composer-start-way="open" onclick={() => ((startAnchor = null), onsend())}>
+				<Icon name="branch" size={16} class="flex-none" /><span class="min-w-0 flex-1">Start and open the project</span><span class="flex-none text-fg-muted">⌘↵</span>
+			</button>
+			{#if onstay}
+				<button type="button" role="menuitem" class={menuRow} disabled={!canSend} data-tip="The project starts; you stay on this page" data-composer-start-way="stay" onclick={() => ((startAnchor = null), onstay())}>
+					<Icon name="eye" size={16} class="flex-none" /><span class="min-w-0 flex-1">Start and stay here</span><span class="flex-none text-fg-muted">⌥↵</span>
+				</button>
+			{/if}
+			{#if onlater}
+				<button type="button" role="menuitem" class={menuRow} disabled={disabled || !!blocked || sending} data-tip="Made as a draft: its agent starts with your first message in it" data-composer-start-way="later" onclick={() => ((startAnchor = null), onlater())}>
+					<Icon name="clock" size={16} class="flex-none" /><span class="min-w-0 flex-1">Start later</span>
+				</button>
+			{/if}
+		{:else}
+			{#if specOption}{@render specRow()}{/if}
+			{#if onempty}{@render emptyRow()}{/if}
+		{/if}
 	</Menu>
 {/if}
 

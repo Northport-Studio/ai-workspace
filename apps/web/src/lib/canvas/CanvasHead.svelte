@@ -6,8 +6,9 @@
 	 */
 	import { tick } from "svelte";
 	import { goto } from "$app/navigation";
-	import { ConfirmDialog, Icon, IconButton, Menu, MenuDivider, MenuItem } from "@yard/shared/ui";
+	import { Button, ConfirmDialog, Icon, IconButton, Menu, MenuDivider, MenuItem } from "@yard/shared/ui";
 	import { tabName } from "#lib/format/sheets.ts";
+	import { shareRequest } from "#lib/workspace/home.svelte.ts";
 	import { SheetActions } from "./sheet-actions.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 
@@ -91,6 +92,10 @@
 		<span class="flex-none whitespace-nowrap text-small text-fg-muted" data-canvas-count>{count === 1 ? "1 item" : `${count} items`}</span>
 	{/if}
 	<span class="flex-1"></span>
+	{#if !compact && session.canEdit}
+		<!-- A sheet is open to everyone in the workspace: Share is the workspace's Share dialog (who has access, invite, the link). -->
+		<span class="flex-none" data-canvas-share><Button title="Everyone in the workspace can open this sheet: invite people to the workspace" onclick={() => (shareRequest.open = true)}><Icon name="users" size={16} />Share</Button></span>
+	{/if}
 	{#if canEdit || canManage || stats}
 		<IconButton label="More sheet actions" variant={compact ? "bare" : "outline"} size={compact ? 44 : 36} haspopup="menu" expanded={!!menu} onclick={(event) => (menu = menu ? null : (event.currentTarget as HTMLElement))} data-canvas-menu-button><Icon name="dots" size={16} /></IconButton>
 	{/if}

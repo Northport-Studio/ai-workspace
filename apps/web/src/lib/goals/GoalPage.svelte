@@ -98,7 +98,8 @@
 
 <div class="relative flex min-h-0 min-w-0 flex-1 flex-col" data-goal-page={goal.id} data-goal-state={goal.state}>
 	<header class="flex min-w-0 flex-none flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-6 py-2 max-md:px-4 max-sm:px-3" data-goal-header>
-		<h1 class="m-0 flex min-w-0 max-w-full items-center text-h2 font-bold max-sm:basis-full">
+		<!-- Below 1280px (a tablet, a phone) the title has a row of its own, and what follows shares the row under it. -->
+		<h1 class="m-0 flex min-w-0 max-w-full items-center text-h2 font-bold max-xl:basis-full">
 			<Picker items={pickerItems} value={goal.id} label="Goal" search={pickerItems.length > 8} width={320} onchange={(value) => void goto(goalHref(base, value))}>
 				{#snippet trigger({ toggle })}
 					<button type="button" class="inline-flex min-h-10 min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-control border-none bg-transparent px-0 text-left text-h2 font-bold text-fg hover:bg-surface-hover" aria-haspopup="listbox" aria-label="Switch goal: {goal.title}" data-tip="Switch goal" data-goal-picker onclick={toggle}>

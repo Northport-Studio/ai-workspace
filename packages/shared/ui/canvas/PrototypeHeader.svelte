@@ -71,9 +71,11 @@
 		ondelete?: () => void;
 		/** Open comments on the round, said beside the name: "10 open comments". */
 		comments?: number;
+		/** "Compare with today": the screens beside the capture of the page as it is today. Absent: the round has no capture. */
+		oncompare?: () => void;
 	}
 
-	let { title, subtitle, short, round, rounds, making = null, stage = null, usedIn, insertLabel = "Insert into a doc", canEdit = true, phone = false, onround, onused, oninsert, onstart, oncompose, composeLabel = "New project", onspec, onrefine, refineLabel = "Refine", refining = false, onfiles, ondelete, comments }: Props = $props();
+	let { title, subtitle, short, round, rounds, making = null, stage = null, usedIn, insertLabel = "Insert into a doc", canEdit = true, phone = false, onround, onused, oninsert, onstart, oncompose, composeLabel = "New project", onspec, onrefine, refineLabel = "Refine", refining = false, onfiles, ondelete, comments, oncompare }: Props = $props();
 
 	let menu = $state<HTMLElement | null>(null);
 	/** "More prototype actions": what the head keeps out of its row. */
@@ -117,6 +119,7 @@
 		{#if canEdit && oninsert}<IconButton label={insertLabel} size={36} onclick={oninsert}><Icon name="plus" size={16} /></IconButton>{/if}
 		{#if canEdit && oncompose}<IconButton label={composeLabel} size={36} onclick={oncompose}><Icon name="play" size={16} /></IconButton>{/if}
 		{#if canEdit && onstart}<IconButton label="New project" size={36} onclick={onstart}><Icon name="play" size={16} /></IconButton>{/if}
+		{#if oncompare}<span class="inline-flex" data-prototype-compare><IconButton label="Compare with today" size={36} onclick={oncompare}><Icon name="eye" size={16} /></IconButton></span>{/if}
 		{#if canEdit && onrefine}<IconButton label={refineLabel} size={36} disabled={refining} onclick={onrefine}><Icon name="refresh" size={16} /></IconButton>{/if}
 		{#if onfiles}<IconButton label="Files" size={36} onclick={onfiles}><Icon name="folder" size={16} /></IconButton>{/if}
 		{#if canEdit && ondelete}<IconButton label="Delete prototype" size={36} onclick={ondelete}><Icon name="trash" size={16} /></IconButton>{/if}
@@ -133,6 +136,7 @@
 			<span class="flex-1"></span>
 			<span class="flex flex-none flex-wrap items-center gap-2">
 				{@render switcher()}
+				{#if oncompare}<span class="inline-flex" data-prototype-compare><Button variant="secondary" onclick={oncompare}><Icon name="eye" size={16} />Compare with today</Button></span>{/if}
 				{#if canEdit}
 					{#if oncompose}<span class="inline-flex" data-start-work><Button variant={onrefine ? "secondary" : "primary"} onclick={oncompose}><Icon name="layers" size={16} />{composeLabel}</Button></span>{/if}
 					{#if onrefine}<span class="inline-flex" data-prototype-refine><Button variant="primary" loading={refining} label={refineLabel} onclick={onrefine}>Refine with comments</Button></span>{/if}

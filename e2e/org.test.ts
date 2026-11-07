@@ -236,11 +236,15 @@ describe("organization", () => {
 			const row = page.locator(`[data-workspace-grid] [data-workspace='${e2e.seeded.workspace!.slug}']`);
 			await row.waitFor(T);
 			expect(await row.locator("a > span").count()).toBeGreaterThanOrEqual(4);
-			// Nothing waits for anyone yet: no section at all.
-			expect(await page.locator("[data-needs-you]").count()).toBe(0);
+			// Each row says how many repositories the workspace has.
+			expect(await row.locator("[data-workspace-repos]").innerText()).toMatch(/^(No repositories|\d+ repositor(y|ies))$/);
+			// The seeded project is a draft whose spec waits for review: Needs you lists it, as the workspace's Home does.
+			const project = e2e.seeded.container!;
+			const draft = page.locator(`[data-needs-you-row='${project.slug}']`);
+			await draft.waitFor(T);
+			expect(await draft.innerText()).toContain("Spec waits for review");
 
 			// The project's work finishes: it is ready for review.
-			const project = e2e.seeded.container!;
 			await e2e.api("alex", `/v1/containers/${project.id}/start`, { json: {} });
 			await until("the work is done", () => e2e.api<{ status: string }>("alex", `/v1/containers/${project.id}`).then((c) => c.status), (s) => s === "done", 120_000);
 			await page.reload({ waitUntil: "domcontentloaded" });

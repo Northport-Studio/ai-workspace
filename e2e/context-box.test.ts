@@ -66,7 +66,7 @@ async function menu(page: Page, action: "start" | "attach" | "pin" | "clear"): P
 
 describe("the context box", () => {
 	test(
-		"it shows while something is dragged, even empty, and takes the drop as a chip",
+		"it is there while something is dragged, even empty, lights up only under the pointer, and takes the drop as a chip",
 		journey("context-box-drop", () => [alex], async () => {
 			expect(await box(alex).count()).toBe(0);
 			await resourcesFolder(alex, "docs");
@@ -76,6 +76,10 @@ describe("the context box", () => {
 			await row.locator("a").first().dispatchEvent("dragstart", { dataTransfer });
 			await box(alex).locator("[data-context-drop]").waitFor(T);
 			expect(await box(alex).getAttribute("data-dragging")).toBe("");
+			// R31: only the target under the pointer lights up; the box waits until the pointer reaches it.
+			expect(await box(alex).getAttribute("data-drop-lit")).toBeNull();
+			await box(alex).dispatchEvent("dragenter", { dataTransfer });
+			await until("the box lit up under the pointer", () => box(alex).getAttribute("data-drop-lit"), (lit) => lit === "");
 			await alex.evaluate(() => window.dispatchEvent(new DragEvent("dragend")));
 			await until("the empty box went with the drag", () => box(alex).count(), (n) => n === 0);
 			const key = await gather(alex);

@@ -471,7 +471,8 @@ describe("the sidebar", () => {
 			const tree = await navSection(alex, "projects");
 			const projectRow = (id: string) => tree.locator(`[data-nav-doc='${id}'][data-nav-kind='project']`);
 			// Needs you: the rows in the warning colour, first in Projects' one list.
-			const needsYou = tree.locator("[data-nav-kind='project']:has([data-nav-status='warn'])");
+			// (A draft whose spec waits for review is warn too, as on Home; only the rows that ask count here.)
+			const needsYou = tree.locator("[data-nav-kind='project']:has([data-nav-status='warn'])").filter({ has: alex.locator("[data-nav-note]", { hasText: /^(asks|failed)$/ }) });
 			const answer = async (id: string) => {
 				const { chatId } = await e2e.api<{ chatId: string }>("alex", `/v1/containers/${id}`);
 				await e2e.api("alex", `/v1/chats/${chatId}/messages`, { json: { text: "The first one.", provider: "fake" } });

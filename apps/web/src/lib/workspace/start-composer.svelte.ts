@@ -176,6 +176,13 @@ export function startComposer(get: () => StartComposerOptions): { props: Compone
 		get onempty() {
 			return plain() ? () => void draft().createEmpty() : undefined;
 		},
+		get onstay() {
+			return plain() ? () => void draft().startHere() : undefined;
+		},
+		// Start later: made as a draft, which starts with its first message (no scheduling: the API has none).
+		get onlater() {
+			return plain() ? () => void draft().createEmpty() : undefined;
+		},
 		get note() {
 			return undefined;
 		},

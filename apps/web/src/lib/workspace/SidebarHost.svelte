@@ -122,7 +122,7 @@
 	selection={selectionBar}
 	onkindfold={(kind) => sidebar.fold(kind)}
 	{itemMenu}
-	selectable={["project", "pinned"]}
+	selectable={["project", "pinned", "goals", "docs", "prototypes", "repos", "canvases"]}
 	onitemselect={(item, how, section) => sidebar.select(item, how, section)}
 	selecting={sidebar.selecting}
 	onitemrename={(item, title) => sidebar.items.rename(item, title)}
@@ -210,6 +210,8 @@
 		<BulkMenu {anchor} {point} count={bulk.count} text={bulk.text} label={bulk.label} actions={bulk.actions} running={bulk.running} onaction={(id) => bulk.onaction(id)} ondeselect={select} onclear={bulk.onclear} onclose={closeMenu} />
 	{:else}
 		{@const model = sidebar.items.menu(item, rename)}
-		<NavItemMenu {anchor} {point} href={item.onselect ? undefined : item.href} title={item.title} icon={item.icon} onclose={closeMenu} {...model} selected={!!item.selected} onselect={select} />
+		<!-- A goal's row: Close goal and Delete goal, through the same confirm as the goal's own page. -->
+		{@const goal = item.kind === "goal" && canEdit ? { archiveLabel: "Close goal", onarchive: () => sidebar.rowsBulk.ask("close", "goals", [item]), ondelete: () => sidebar.rowsBulk.ask("delete", "goals", [item]) } : {}}
+		<NavItemMenu {anchor} {point} href={item.onselect ? undefined : item.href} title={item.title} icon={item.icon} onclose={closeMenu} {...model} {...goal} selected={!!item.selected} onselect={select} />
 	{/if}
 {/snippet}

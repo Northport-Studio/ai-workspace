@@ -44,6 +44,11 @@ describe("a canvas gathers", () => {
 			await head.waitFor(T);
 			expect((await head.locator("[data-canvas-name]").innerText()).trim()).toBe("Moodboard");
 			expect(await head.locator("[data-canvas-head-up]").getAttribute("href")).toEndWith("/canvases");
+			// Share: a sheet is open to the whole workspace, so it is the workspace's Share dialog.
+			await head.locator("[data-canvas-share] button").click();
+			await alex.getByRole("dialog").waitFor(T);
+			await alex.keyboard.press("Escape");
+			await alex.getByRole("dialog").waitFor({ state: "detached", timeout: 5000 });
 			expect(await alex.locator("[data-board-dock], [data-sheet-tabs]").count()).toBe(0);
 			await until("it holds nothing yet", () => head.locator("[data-canvas-count]").innerText(), (text) => text.trim() === "0 items");
 		}),

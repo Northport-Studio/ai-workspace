@@ -308,6 +308,7 @@ describe("monitors", () => {
 			await row.waitFor({ timeout: 15_000 });
 			// The row says what it waits for and that the job reported on time (when it last ran is on the block and its own page).
 			expect((await row.locator("[data-monitor-detail]").innerText()).trim()).toMatch(/^Expects a ping /);
+			expect((await row.locator("[data-check-kind-tag]").innerText()).trim()).toBe("Cron");
 			expect(await row.locator("[data-monitor-status]").getAttribute("data-monitor-status")).toBe("Healthy");
 			expect((await row.locator("[data-monitor-status]").innerText()).trim()).toBe("Passing");
 			await alex.setViewportSize({ width: 1440, height: 900 });
@@ -414,6 +415,8 @@ describe("the checks list", () => {
 			await row.waitFor({ timeout: 15_000 });
 			expect(new URL(page.url()).pathname.endsWith("/monitors")).toBe(true);
 			await until("the row's kind", () => row.getAttribute("data-check-kind"), (kind) => kind === "Health check", 10_000);
+			// … and says so, as a tag beside its name.
+			expect((await row.locator("[data-check-kind-tag]").innerText()).trim()).toBe("Health check");
 			await until("the row's line", async () => (await row.locator("[data-monitor-detail]").innerText()).trim(), (line) => line.startsWith(`GET ${HOST.replace("http://", "")}/health`), 10_000);
 			expect((await row.locator("[data-check-source]").innerText()).trim()).toBe("Written by hand");
 			// Through the API: a live flow of one GET step, on its schedule.
@@ -464,6 +467,7 @@ describe("the checks list", () => {
 			const row = checkRow(page, "Shop API");
 			await row.waitFor({ timeout: 20_000 });
 			expect(await row.getAttribute("data-check-kind")).toBe("API flow");
+			expect((await row.locator("[data-check-kind-tag]").innerText()).trim()).toBe("API flow");
 			expect((await row.locator("[data-monitor-detail]").innerText()).trim()).toMatch(/^3 steps/);
 		}),
 		90_000,

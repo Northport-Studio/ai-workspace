@@ -37,13 +37,26 @@ export function goalNeeds(goal: Pick<GoalDto, "needsYou" | "waitingFor" | "state
 /** Questions first, then specs and goals, then what is ready to review; newest first within each. */
 const ORDER: Record<string, number> = { "Asks a question": 0, "Stopped with an error": 0, "Spec waits for review": 1, "Goal waits for a decision": 1, "Ready to review": 2 };
 
-export function needsYouRows(
+/** A row of Needs you with when it last changed, to sort by; the organisation's page merges these from every workspace. */
+export type NeedsYouEntry = HomeListRow & { at: string };
+
+/** Questions first, then specs and goals, then what is ready to review; newest first within each. */
+export function sortNeedsYou<T extends { at: string }>(rows: T[], status: (row: T) => HomeListRow["status"]): T[] {
+	const rank = (row: T) => ORDER[status(row)?.label ?? ""] ?? 3;
+	return rows.sort((a, b) => rank(a) - rank(b) || b.at.localeCompare(a.at));
+}
+
+/** A row that waits for an answer or a decision, not one only ready to review. */
+export const waitsOnYou = (row: Pick<HomeListRow, "status">): boolean => (ORDER[row.status?.label ?? ""] ?? 3) < 2;
+
+/** Needs you's rows of one workspace, unsorted (see `sortNeedsYou`). */
+export function needsYouEntries(
 	containers: readonly ContainerDto[],
 	goals: readonly GoalDto[],
 	links: { project: (slug: string) => string; goal: (id: string) => string },
 	open: (href: string) => void,
-): HomeListRow[] {
-	const rows: (HomeListRow & { at: string })[] = [];
+): NeedsYouEntry[] {
+	const rows: NeedsYouEntry[] = [];
 	for (const container of containers) {
 		if (container.closedAt) continue;
 		const need = projectNeed(container);
@@ -57,5 +70,14 @@ export function needsYouRows(
 		const href = links.goal(goal.id);
 		rows.push({ key: `goal:${goal.id}`, ref: { kind: "goal", id: goal.id, label: goal.title }, icon: "target", label: goal.title, href, status: { label: "Goal waits for a decision", tone: "warn" }, who: "Goal", action: { label: "Answer", onclick: () => open(href) }, data: { "data-home-row": goal.id }, at: goal.updatedAt });
 	}
-	return rows.sort((a, b) => (ORDER[a.status!.label] ?? 3) - (ORDER[b.status!.label] ?? 3) || b.at.localeCompare(a.at)).map(({ at: _, ...row }) => row);
+	return rows;
+}
+
+export function needsYouRows(
+	containers: readonly ContainerDto[],
+	goals: readonly GoalDto[],
+	links: { project: (slug: string) => string; goal: (id: string) => string },
+	open: (href: string) => void,
+): HomeListRow[] {
+	return sortNeedsYou(needsYouEntries(containers, goals, links, open), (row) => row.status).map(({ at: _, ...row }) => row);
 }

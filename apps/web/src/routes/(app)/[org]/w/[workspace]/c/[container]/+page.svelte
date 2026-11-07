@@ -86,7 +86,7 @@
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="container" data-container={project.slug} data-container-status={container?.status} data-container-agent={container?.agentState} data-project-view={project.tab} data-project-form={container ? (project.specPage ? "spec" : "project") : undefined}>
 	{#if container}
 		<PageWithChat {session} project inline pane={project.chatPane} head={chatHead} big={project.big} status={project.headStatus.label ? { label: project.headStatus.label, tone: project.headStatus.tone } : undefined} chips={project.askedChips} onremovechip={project.removeChip} {placeholder} oneditcontext={project.specPage ? undefined : () => (project.picking = true)}>
-			<ProjectHeader title={container.title} status={project.headStatus} people={project.faces} chat={project.narrow ? { open: project.pane === "chat", waiting: !!project.question, ontoggle: () => (project.pane = project.pane === "chat" ? "work" : "chat") } : undefined} titleSlot={project.renaming ? nameField : undefined} onrename={project.canEdit ? () => (project.renaming = true) : undefined} {actions} {menu} />
+			<ProjectHeader title={container.title} status={project.headStatus} people={project.faces} agents={project.agents} chat={project.narrow ? { open: project.pane === "chat", waiting: !!project.question, ontoggle: () => (project.pane = project.pane === "chat" ? "work" : "chat") } : undefined} titleSlot={project.renaming ? nameField : undefined} onrename={project.canEdit ? () => (project.renaming = true) : undefined} {actions} {menu} />
 			<ProjectContextBar
 				chips={project.contextChips}
 				onremove={project.canEdit ? project.removeContext : undefined}

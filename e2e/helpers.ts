@@ -183,10 +183,10 @@ export async function pickMode(composer: Locator, mode: string): Promise<void> {
 	await composer.locator(`[data-composer-mode-now='${mode}']`).waitFor({ timeout: 10_000 });
 }
 
-/** Ticks or unticks "Write a spec first" in the start composer's Start menu. */
+/** Ticks or unticks "Write a spec first" in the start composer's + menu ("Before the agent starts"). */
 export async function setSpecFirst(composer: Locator, on: boolean): Promise<void> {
 	if ((await composer.locator("[data-composer-spec-first]").getAttribute("data-composer-spec-first")) === (on ? "on" : "off")) return;
-	await composer.locator("[data-composer-start-menu]").click();
+	await composer.locator("[data-composer-attach]").click();
 	await composer.page().locator("[role='menu'] [data-composer-spec-first-item]").click();
 }
 
@@ -201,9 +201,9 @@ export async function modeList(composer: Locator): Promise<string[]> {
 	return list;
 }
 
-/** "Create an empty project", from the start composer's Start menu. */
+/** "Create an empty project", from the start composer's + menu. */
 export async function createEmpty(composer: Locator): Promise<void> {
-	await composer.locator("[data-composer-start-menu]").click();
+	await composer.locator("[data-composer-attach]").click();
 	await composer.page().locator("[role='menu'] [data-composer-empty]").click();
 }
 
@@ -235,7 +235,7 @@ export async function answerPrototypeQuestions(page: Page): Promise<void> {
 /** An entry of the selection's "More" menu on a board: Pin to the sidebar, Frame, Show on sheet, Draft monitors. */
 export async function selectionAction(page: Page, action: "pin-nav" | "frame" | "show-on-sheet" | "draft-monitors"): Promise<void> {
 	await page.locator("[data-selection-more]").first().click();
-	await page.locator(`[data-selection-action='${action}']`).click();
+	await page.locator(`[data-selection-menu] [data-bulk-action='${action}']`).click();
 }
 
 /**

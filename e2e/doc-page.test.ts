@@ -46,7 +46,7 @@ describe("the doc page", () => {
 		journey("doc-page-header", () => [alex], async () => {
 			const page = alex.locator("[data-doc-page]");
 			await page.locator("[data-doc-add-repo]").waitFor(T);
-			await page.locator("[data-doc-add-reference]").waitFor(T);
+			await page.locator("[data-doc-context] [data-context-add]").waitFor(T);
 			await alex.locator("[data-doc-chats]").waitFor(T);
 			expect(await page.locator("[data-doc-show-chat]").count()).toBe(0);
 
@@ -86,6 +86,13 @@ describe("the doc page", () => {
 			await until("the mention is stored", async () => file(await mainFile()).then((f) => f.content).catch(() => ""), (text) => text.includes("[[repo:"), 20_000);
 			await reloadDoc();
 			await alex.locator("[data-doc-page] p [data-reference='repo']").filter({ hasText: name }).first().waitFor(T);
+
+			// The repository is in the Context row; its × takes every mention of it out of the doc.
+			const chip = alex.locator("[data-doc-context] [data-project-context-chip]").filter({ hasText: name }).first();
+			await chip.waitFor(T);
+			await chip.getByRole("button", { name: /Remove .* from the context/ }).click();
+			await chip.waitFor({ state: "detached", ...T });
+			expect(await alex.locator("[data-doc-page] p [data-reference='repo']").filter({ hasText: name }).count()).toBe(0);
 		}),
 	);
 

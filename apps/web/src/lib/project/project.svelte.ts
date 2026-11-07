@@ -43,7 +43,7 @@ import type { WorkspaceShell } from "#lib/workspace/shell.ts";
 import { relativeTime } from "#lib/workspace/time.ts";
 import { criteriaNarrowed, projectCriteriaHref, projectRedirect, projectSectionOf, projectViewHref, projectViewOf, sectionTab, type ProjectViewId } from "#lib/workspace/views.svelte.ts";
 import { ChangesSystem } from "./changes.svelte.ts";
-import { firstWorkTab, MORE_VIEW_LABEL, MORE_VIEWS, rowTabIds, workTab, workTabCount, workTabDiff, workTabIds } from "./work-tabs.ts";
+import { firstWorkTab, MORE_VIEW_LABEL, MORE_VIEWS, rowTabIds, workTab, workTabCount, workTabIds } from "./work-tabs.ts";
 import { appsStatus } from "./apps-status.ts";
 import { attachmentRows, workRefOf } from "./attachment-rows.ts";
 
@@ -245,16 +245,18 @@ export class ProjectPage {
 		if (asked) return asked;
 		return firstWorkTab(this.tabIds, this.specPage);
 	});
-	/** The line changes of the worktrees, on the Changes tab. */
-	readonly diff = $derived(workTabDiff(this.container?.repos ?? []));
+	/** The files changed on the Changes tab, once its git has been read (null before). */
+	get changedFiles(): number | null {
+		const git = this.changes.git;
+		return git?.loaded ? git.files.length : null;
+	}
 	readonly tabItems = $derived.by(() => {
 		const tab = this.tab;
 		return rowTabIds(this.tabIds, tab).map((id) => {
 			const { label, icon } = workTab(id);
-			const count = workTabCount(id, { holding: this.container ? openCriteria(this.container) : 0, context: this.contextCount });
-			const diff = id === "changes" ? this.diff : null;
+			const count = workTabCount(id, { holding: this.container ? openCriteria(this.container) : 0, context: this.contextCount, changed: this.changedFiles });
 			const status = id === "apps" ? this.appsBadge : null;
-			return { value: id as string, label: id === "apps" && this.container?.projectApps ? `${label} · Only here` : label, icon, href: this.hrefFor(id), ...(count ? { count } : {}), ...(diff ? { diff } : {}), ...(status ? { status } : {}) };
+			return { value: id as string, label: id === "apps" && this.container?.projectApps ? `${label} · Only here` : label, icon, href: this.hrefFor(id), ...(count ? { count } : {}), ...(status ? { status } : {}) };
 		});
 	});
 	hrefFor = (next: ProjectViewId | null, root?: string) => projectViewHref(this.base, this.slug, next, root);

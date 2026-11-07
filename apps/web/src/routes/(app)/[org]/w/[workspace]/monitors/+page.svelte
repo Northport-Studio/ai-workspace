@@ -289,6 +289,7 @@
 								{@const problem = checks.tryOutError(flow.id)}
 								<CheckRow
 									ref={{ kind: "monitor", id: flow.id, label: flow.name }}
+									kind={checkKind(flow, step)}
 									name={flow.name}
 									href={flowHref(flow)}
 									line={flowLine(flow, step)}
@@ -331,7 +332,7 @@
 							<span class="hidden" data-monitors-part="cron"></span>
 							{#each shownCrons as monitor (monitor.id)}
 								{@const state = checks.cronState(monitor)}
-								<CheckRow ref={{ kind: "monitor", id: monitor.id, label: monitor.name }} name={monitor.name} href="{base}/monitors/cron/{monitor.id}" line={cronCheckLine(monitor)} source={checkSource(monitor.sources)} changed={monitor.changedCount} status={state.status} statusKey={state.key} runs={cronRuns(monitor)} result={cronResult(monitor)} actions={cronActions} data={{ "data-cron-row": monitor.id, "data-cron-name": monitor.name }} />
+								<CheckRow ref={{ kind: "monitor", id: monitor.id, label: monitor.name }} kind="Cron" name={monitor.name} href="{base}/monitors/cron/{monitor.id}" line={cronCheckLine(monitor)} source={checkSource(monitor.sources)} changed={monitor.changedCount} status={state.status} statusKey={state.key} runs={cronRuns(monitor)} result={cronResult(monitor)} actions={cronActions} data={{ "data-cron-row": monitor.id, "data-cron-name": monitor.name }} />
 								{#snippet cronActions()}
 									<Button variant="secondary" href="{base}/monitors/cron/{monitor.id}">Open</Button>
 									<IconButton label="More for {monitor.name}" variant="outline" haspopup="menu" expanded={rowMenu?.kind === "cron" && rowMenu.id === monitor.id} onclick={(event) => openRowMenu(event, { kind: "cron", id: monitor.id, pingUrl: monitor.pingUrl })}><Icon name="dots" size={16} /></IconButton>

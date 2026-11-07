@@ -10,11 +10,12 @@ import type { IconName } from "../../icons.ts";
 /** What sending starts: an answer in a chat, a project, a goal, a prototype, an investigation, or a prototype's next round. */
 export type WorkMode = "ask" | "work" | "goal" | "prototype" | "investigate" | "refine";
 
-export const WORK_MODES: { value: WorkMode; label: string; icon: IconName }[] = [
-	{ value: "ask", label: "Ask", icon: "chat" },
-	{ value: "work", label: "Project", icon: "layers" },
-	{ value: "prototype", label: "Prototype", icon: "monitor" },
-	{ value: "goal", label: "Goal", icon: "target" },
+/** Each mode, with `hint`: what it does in a word or two, at the end of its row in the mode menu. */
+export const WORK_MODES: { value: WorkMode; label: string; icon: IconName; hint?: string }[] = [
+	{ value: "ask", label: "Ask", icon: "chat", hint: "Answers only" },
+	{ value: "work", label: "Project", icon: "layers", hint: "Changes code" },
+	{ value: "prototype", label: "Prototype", icon: "monitor", hint: "Mocks screens" },
+	{ value: "goal", label: "Goal", icon: "target", hint: "Keeps going" },
 	{ value: "investigate", label: "Research project", icon: "search" },
 	{ value: "refine", label: "Refine", icon: "refresh" },
 ];

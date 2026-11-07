@@ -25,8 +25,10 @@ import { goalRow, NavItemActions, projectRow, prototypeHref, prototypeRows } fro
 import { FOLDER_LABEL, HIDEABLE, NavTree, type NavItemId } from "./nav-tree.svelte.ts";
 import { queueEntries } from "#lib/container/merge-queue.ts";
 import { openConnectRepos } from "#lib/repos/connect.ts";
+import { openSettings } from "#lib/settings/tabs.ts";
 import { newDoc } from "./new-doc.ts";
 import { agentOf, needsYouRows } from "./place-lists.ts";
+import { projectNeed } from "./home-lists.ts";
 import { tabHref, type WorkspacePlace } from "./places.ts";
 import { bulkActions, ProjectBulk } from "./project-bulk.svelte.ts";
 import { nextStep, projectGroup, projectStatus, SIDEBAR_SECTIONS } from "./project-groups.ts";
@@ -60,12 +62,16 @@ export function projectLine(container: ContainerDto): string {
 const isEarlier = (container: ContainerDto): boolean => !!(container as ContainerDto & { convertedAt?: string | null }).convertedAt;
 
 /** A project's state in one short word, at the right of its row in Active: asks, failed, working, ready, draft, stopped. */
+const specWaits = (container: ContainerDto): boolean => projectNeed(container)?.label === "Spec waits for review";
+
 export function stateWord(container: ContainerDto): string {
 	const group = projectGroup(container);
 	const { kind } = projectStatus(container);
 	if (group === "needs_you") return kind === "setup_failed" || kind === "error" ? "failed" : "asks";
 	if (group === "running") return "working";
 	if (group === "review") return "ready";
+	// A draft whose spec waits for review waits on you, as Home's Needs you says.
+	if (specWaits(container)) return "review";
 	return kind === "stopped" ? "stopped" : "draft";
 }
 
@@ -214,7 +220,7 @@ export class SidebarState {
 				running: false,
 				// A finished project can be waiting for an answer too: its badge elsewhere says Done, its row here says so.
 				// A failed one carries why ("Setup failed: …") as its tooltip and accessible name.
-				status: container.agentState === "awaiting_input" ? NEEDS_INPUT : { label: status.label, tone: status.tone, spin: projectGroup(container) === "running", ...(container.agentState === "error" && container.error ? { title: container.error } : {}) },
+				status: container.agentState === "awaiting_input" ? NEEDS_INPUT : specWaits(container) ? { label: "Spec waits for review", tone: "warn" } : { label: status.label, tone: status.tone, spin: projectGroup(container) === "running", ...(container.agentState === "error" && container.error ? { title: container.error } : {}) },
 				selected: this.selection.has(container.id),
 				pinned: this.#pinnedKeys.has(`project:${container.id}`),
 				...(this.#shownPrototype?.projects.has(container.id) ? { related: true, mark: { icon: "monitor" as const, label: `${this.#shownPrototype.title} is on screen` } } : {}),
@@ -456,9 +462,12 @@ export class SidebarState {
 		const kinds = this.kinds;
 		const ids = this.tree.sorted(HIDEABLE.map((id) => ({ id }))).map(({ id }) => id).filter((id) => !this.tree.isHidden(id) && (id !== "research" || kinds.research.length > 0));
 		return ids.map((id, at): NavKindSection => {
-			// Every row, so none comes and goes as pages change; the folder folds, and the list scrolls.
-			const rows = kinds[id].filter((row) => !row.archived);
+			// Every row, so none comes and goes as pages change; the folder folds, and the list scrolls. Archived rows are
+			// listed apart, behind the folder's "Archived N".
+			const rows = kinds[id];
+			const live = rows.filter((row) => !row.archived).length;
 			const add = this.#folderAdd(id);
+			const menu = this.#folderMenu(id);
 			return {
 				id,
 				label: FOLDER_LABEL[id],
@@ -466,10 +475,12 @@ export class SidebarState {
 				...(at === 0 ? { group: "Resources" } : {}),
 				// One step in, under the folder's heading, so a row never reads as another folder.
 				items: rows.map((row) => ({ ...row, depth: (row.depth ?? 0) + 1 })),
-				total: rows.length,
+				total: live,
 				folded: this.tree.folded(id),
 				empty: FOLDER_EMPTY[id],
 				...(add ? { add } : {}),
+				...(menu ? { menu } : {}),
+				...(id === "prototypes" && live > 0 ? { more: { label: "All prototypes", href: `${this.#base()}/prototypes` } } : {}),
 			};
 		});
 	}
@@ -482,6 +493,14 @@ export class SidebarState {
 		if (id === "prototypes" && session.canEdit && session.work) return { label: "New prototype", onselect: () => session.work?.start({ mode: "prototype" }) };
 		if (id === "repos" && session.canEdit) return { label: "Connect a repository", onselect: () => void openConnectRepos() };
 		return undefined;
+	}
+
+	/** A folder's ⋯: Repos' connect one, or manage them in Settings (a viewer has only the latter). */
+	#folderMenu(id: NavItemId): NavKindSection["menu"] {
+		if (id !== "repos") return undefined;
+		const session = this.#session;
+		const manage = { id: "manage", label: "Manage repositories", icon: "gear" as const, hint: "Settings", divider: session.canEdit, onselect: () => void openSettings("repositories") };
+		return session.canEdit ? [{ id: "connect", label: "Connect a repository…", icon: "plus", onselect: () => void openConnectRepos() }, manage] : [manage];
 	}
 
 	/** How many resources the workspace holds (docs, prototypes, sheets, repositories, research): the Files place counts them. */

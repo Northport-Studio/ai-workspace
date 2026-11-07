@@ -692,7 +692,20 @@ export class WorkDraft {
 		return this.contextRepos;
 	}
 
-	/** Create empty: the project and its worktrees, and no agent turn until the first message. */
+	/** Start and stay here: the project starts as Start makes it, and the page on screen stays (a toast opens it). */
+	protected stay = false;
+
+	async startHere(): Promise<boolean> {
+		this.mode = "work";
+		this.stay = true;
+		try {
+			return await this.send();
+		} finally {
+			this.stay = false;
+		}
+	}
+
+	/** Create empty, and Start later: the project and its worktrees, and no agent turn until the first message. */
 	async createEmpty(): Promise<boolean> {
 		this.mode = "work";
 		this.empty = true;
@@ -917,7 +930,9 @@ export class WorkDraft {
 		// Awaited, so a page that reloads its entries once this resolves (the Feedback dialog) lists the project.
 		if (feedback) await this.#linkFeedback(feedback.ids, container.id);
 		if (this.place?.onproject) this.place.onproject(container);
-		else if (feedback && container.flow === "direct" && session.view === "feedback") {
+		else if (this.stay) {
+			session.toast(`Project "${container.title}" started.`, "default", { label: "Open project", run: () => session.openContainer(container.id, container.slug) });
+		} else if (feedback && container.flow === "direct" && session.view === "feedback") {
 			// "Start work" from the inbox: it stays open, to go on with the next entry; the entry lists the project.
 			const next = container.unstarted ? "its agent starts with your first message or spec.md edit" : "its agent starts working once it is set up";
 			session.toast(`Project "${container.title}" made: ${next}.`, "default", { label: "Open project", run: () => session.openContainer(container.id, container.slug) });

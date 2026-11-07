@@ -145,7 +145,9 @@ describe("a chat", () => {
 			await status(alex, "idle");
 			await alex.waitForSelector("[data-chat-live]", { state: "detached", ...T });
 			const summary = alex.locator("[data-chat-activity]").last();
-			expect(await summary.innerText()).toContain("Edited 1 file");
+			// The tool row in short ("1 edited"), with the lines the edit added and removed.
+			expect(await summary.innerText()).toContain("1 edited");
+			expect(await summary.locator("[data-activity-lines]").innerText()).toMatch(/^\+\d+ −\d+$/);
 			await summary.locator("button").click();
 			await until("the tool step names the file", () => summary.innerText(), (t) => /check-one\.md/.test(t));
 
@@ -1083,6 +1085,8 @@ describe("a chat", () => {
 			const feed = alex.locator("[data-chat-feed]");
 			const messages = alex.locator("[data-chat-message]");
 			const before = await messages.count();
+			// The bar says how many are not loaded yet.
+			expect(await button.innerText()).toMatch(/^Show \d+ earlier messages?$/);
 			// A freshly opened chat starts at the end.
 			await until("the feed opens at its end", () => fromEnd(alex), (px) => px < 40);
 			// The person moves up and stays there; the page is still settling after the reload, so look again after a frame.

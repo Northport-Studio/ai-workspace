@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { BoardList, Segmented, BOARD_VIEW_ITEMS, type BoardView, EmptyState, Icon, IconButton, InvestigationBar } from "@yard/shared/ui";
+	import { BoardList, Segmented, BOARD_VIEW_ITEMS, type BoardView, EmptyState, Icon, IconButton, InvestigationBar, ProjectContextBar } from "@yard/shared/ui";
 	import CanvasTabs from "#lib/canvas/CanvasTabs.svelte";
 	import CanvasHead from "#lib/canvas/CanvasHead.svelte";
 	import PageWithChat from "#lib/workspace/PageWithChat.svelte";
@@ -38,12 +38,16 @@
 		<!-- A phone's tool row has no room for the tabs: they are a row of their own over it, and scroll sideways. -->
 		<div class="flex h-11 flex-none items-stretch overflow-x-auto border-b border-line bg-bg px-2" data-board-tabs-row><h1 class="sr-only">{page.tabTitle}</h1><CanvasTabs {session} onCanvas {base} /></div>
 	{/if}
+	{#if canvas && !investigation}
+		<!-- The Context row, as on a doc: what work given this sheet reads. A sheet keeps no list of its own, so it is its blocks, and the row says so. -->
+		<ProjectContextBar chips={page.contextChips} data={{ "data-sheet-context": page.contextChips.length }} onopen={page.openContext} open={page.contextOpen} ontoggle={page.toggleContext} hint="Its blocks. A sheet keeps no context list of its own yet: add or remove blocks to change it." />
+	{/if}
 	<div class="relative min-h-0 min-w-0 flex-1">
 		<!-- Keyed: the canvas component binds its gestures to the state it was created with. -->
 		{#key canvas}
 			{#if canvas}
 				{@const state = canvas}
-				<WorkspaceCanvas {canvas} {phone} narrow={page.narrow} notice={drafts} list={view === "list" ? list : undefined} tabs={heading} toolsRight={!phone} end={phone ? undefined : viewSwitch} request={session.workspace?.role === "viewer" ? undefined : requestField} requestOpen={page.requesting} onrequestopen={() => (page.requesting = true)} />
+				<WorkspaceCanvas {canvas} {phone} narrow={page.narrow} notice={drafts} list={view === "list" ? list : undefined} tabs={heading} toolsRight={!phone} end={phone ? undefined : viewSwitch} request={session.workspace?.role === "viewer" ? undefined : requestField} requestOpen={page.requesting} onrequestopen={() => (page.requesting = true)} onrequestmode={session.work && session.workspace?.role !== "viewer" ? page.requestAs : undefined} />
 				{#snippet requestField()}
 					{#if session.work}
 						{@const closable = state.contextualSelection.length === 0 || phone}

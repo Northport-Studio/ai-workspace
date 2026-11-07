@@ -117,6 +117,8 @@
 		folder?: boolean;
 		/** A "+" at the right of its heading: what it makes ("New doc"). */
 		add?: { label: string; onselect: () => void };
+		/** A folder's ⋯ beside its "+": more ways to add, and where its kind is managed. `divider` draws a line above the item; `hint` is a quiet word at its right. */
+		menu?: { id: string; label: string; icon: IconName; hint?: string; divider?: boolean; onselect: () => void }[];
 	}
 
 	/** A place at the top of the sidebar: Home, Projects, Goals, Files, Search. */
@@ -196,6 +198,9 @@
 	import Icon from "../Icon.svelte";
 	import IconButton from "../IconButton.svelte";
 	import { contextMenuAt } from "../controls/context-menu.ts";
+	import Menu from "../controls/Menu.svelte";
+	import MenuDivider from "../controls/MenuDivider.svelte";
+	import MenuItem from "../controls/MenuItem.svelte";
 
 	interface Props {
 		/** `beside` the page; a `drawer` over it (roomier rows). */
@@ -330,6 +335,17 @@
 		event.preventDefault();
 		ask(width + by);
 		resize?.onend();
+	}
+
+	// ── A folder's ⋯, and its archived rows ─────────────────────────────
+	let folderMenu = $state.raw<{ section: NavKindSection; anchor: HTMLElement } | null>(null);
+	/** Folders whose archived rows are unfolded. */
+	let archivedOpen = $state.raw<ReadonlySet<string>>(new Set());
+
+	function toggleArchived(section: string) {
+		const next = new Set(archivedOpen);
+		if (!next.delete(section)) next.add(section);
+		archivedOpen = next;
 	}
 
 	// ── Selecting rows ──────────────────────────────────────────────────
@@ -724,6 +740,10 @@
 {#snippet kindSection(section: NavKindSection)}
 	{@const pinnedHere = pinsOf(section)}
 	{@const folds = section.folded !== undefined}
+	<!-- A folder lists its archived rows apart, behind "Archived N" (unfolded while one of them is on screen). -->
+	{@const live = section.folder ? section.items.filter((item) => !item.archived) : section.items}
+	{@const archived = section.folder ? section.items.filter((item) => item.archived) : []}
+	{@const archivedShown = archivedOpen.has(section.id) || archived.some((item) => item.current)}
 	<section
 		class={["flex flex-none flex-col gap-px", section.folder && !section.group ? "" : "pt-3", pinnedHere && pinAt !== null && "rounded-control bg-accent-subtle"]}
 		aria-label={section.label}
@@ -752,13 +772,22 @@
 					<span class="flex-none font-normal text-fg-muted" data-nav-count>{section.total ?? section.items.length}</span>
 					<Icon name={section.folded ? "chevron-right" : "chevron-down"} size={16} class="flex-none text-fg-muted" />
 				</button>
-				{#if section.add}<span class="mr-1 flex flex-none" data-nav-folder-add={section.id}><IconButton label={section.add.label} size={roomy ? 44 : 24} onclick={section.add.onselect}><Icon name="plus" size={14} /></IconButton></span>{/if}
+				{#if section.add}<span class={["flex flex-none", !section.menu?.length && "mr-1"]} data-nav-folder-add={section.id}><IconButton label={section.add.label} size={roomy ? 44 : 24} onclick={section.add.onselect}><Icon name="plus" size={14} /></IconButton></span>{/if}
+				{#if section.menu?.length}<span class="mr-1 flex flex-none" data-nav-folder-menu={section.id}><IconButton label={`More for ${section.label}`} size={roomy ? 44 : 24} active={folderMenu?.section.id === section.id} onclick={(event: MouseEvent) => (folderMenu = folderMenu?.section.id === section.id ? null : { section, anchor: event.currentTarget as HTMLElement })}><Icon name="dots" size={14} /></IconButton></span>{/if}
 			</div>
 		{:else}
 			<h3 class={[ROW, row, "m-0 font-medium text-fg-muted"]}>{section.label}</h3>
 		{/if}
 		{#if !section.folded}
-			{#each section.items as item, index (item.id)}{@render docRow(item, pinnedHere ? index : null, section.id)}{/each}
+			{#each live as item, index (item.id)}{@render docRow(item, pinnedHere ? index : null, section.id)}{/each}
+			{#if archived.length}
+				<button type="button" class={[ROW, row, "border-none bg-transparent text-left text-fg-muted hover:bg-surface-hover"]} style:padding-left="24px" aria-expanded={archivedShown} data-nav-archived={section.id} onclick={() => toggleArchived(section.id)}>
+					<Icon name={archivedShown ? "chevron-down" : "chevron-right"} size={14} class="flex-none" />
+					<span class="min-w-0 flex-1 truncate">Archived</span>
+					<span class="flex-none">{archived.length}</span>
+				</button>
+				{#if archivedShown}{#each archived as item (item.id)}{@render docRow(item, null, section.id)}{/each}{/if}
+			{/if}
 			{#if !section.items.length && section.empty}
 				<span class={[ROW, row, "text-fg-muted"]} data-nav-empty={section.id}>{section.empty}</span>
 			{/if}
@@ -842,6 +871,17 @@
 	{/if}
 </aside>
 </div>
+
+{#if folderMenu?.section.menu?.length}
+	<Menu anchor={folderMenu.anchor} placement="bottom-start" label="More for {folderMenu.section.label}" onclose={() => (folderMenu = null)} data={{ "data-nav-folder-menu-open": folderMenu.section.id }}>
+		{#each folderMenu.section.menu as entry (entry.id)}
+			{#if entry.divider}<MenuDivider />{/if}
+			<span class="contents" data-nav-folder-menu-item={entry.id}>
+				<MenuItem icon={entry.icon} hint={entry.hint} onselect={() => ((folderMenu = null), entry.onselect())}>{entry.label}</MenuItem>
+			</span>
+		{/each}
+	</Menu>
+{/if}
 
 {#if itemOpen && itemMenu}
 	{@const { item, anchor, point, section } = itemOpen ?? itemLast.open!}

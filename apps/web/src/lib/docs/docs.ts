@@ -57,6 +57,12 @@ const slugs = new Set(
 
 export const docHref = (slug: string): string => (slug === "index" ? "/docs" : `/docs/${slug}`);
 
+/** Where the docs' Markdown is kept: "Edit this page" opens a page's file there. */
+const DOCS_REPO = "https://github.com/Northport-Studio/ai-workspace/blob/main/docs/public";
+
+/** "Edit this page": the page's Markdown file on GitHub; null for an address that is not a page of `docs/public` (the API reference). */
+export const docEditHref = (slug: string): string | null => (pages.some((page) => page.slug === slug) ? `${DOCS_REPO}/${slug}.md` : null);
+
 interface Env {
 	file: string;
 	slug: string;

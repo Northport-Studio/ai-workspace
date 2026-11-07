@@ -76,6 +76,11 @@ describe("prototypes", () => {
 			await review().locator("[data-screen-view='bulk-bar']").waitFor(T);
 			expect(await review().locator("[data-screen-view] a[title='Open page']").getAttribute("target")).toBe("_blank");
 			expect(await review().getByRole("button", { name: /approve|reject/i }).count()).toBe(0);
+			// "Compare with today": the capture of the page as it is now, beside the screen, and away again.
+			await review().locator("[data-screen-compare='off']").click();
+			await review().locator("[data-screen-today] img").waitFor(T);
+			await review().locator("[data-screen-compare='on']").click();
+			await until("the comparison is closed", () => review().locator("[data-screen-today]").count(), (n) => n === 0);
 			// The open screen can be looked into: zoomed and fitted again.
 			const zoom = () => review().locator("[data-zoom-image]").getAttribute("data-zoom");
 			const fitted = await zoom();

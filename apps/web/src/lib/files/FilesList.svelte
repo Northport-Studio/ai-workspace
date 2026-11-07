@@ -120,8 +120,15 @@
 				{#if list.found.length > FIRST_ROWS}<Button variant="ghost" size="xs" onclick={() => (list.showAll = !list.showAll)}>{list.showAll ? "Show fewer" : `Show all ${list.found.length}`}</Button>{/if}
 			{/snippet}
 		</ListTable>
+	{:else if list.rows.length}
+		<!-- A search or a kind with nothing in it: it says so, and offers the way back to every file. -->
+		<div class="flex flex-col items-start gap-2 rounded-panel border border-line bg-surface px-6 py-6" data-files-empty="search">
+			<b class="text-body font-semibold text-fg">{list.query.trim() ? `No files match "${list.query.trim()}"` : "No files of this kind"}</b>
+			<span class="text-small text-fg-muted">{list.query.trim() ? "Try fewer words, or look in all kinds." : "Look in all kinds."}</span>
+			<Button variant="secondary" size="sm" onclick={() => (list.query.trim() ? (list.query = "") : (list.filter = "all"))} data-files-clear-search>{list.query.trim() ? "Clear the search" : "Show all kinds"}</Button>
+		</div>
 	{:else}
-		<p class="m-0 rounded-panel border border-line bg-surface px-6 py-8 text-body text-fg-muted" data-files-empty>{list.rows.length ? "No file matches." : "No files yet. Upload one, or make a doc, a sheet or a prototype."}</p>
+		<p class="m-0 rounded-panel border border-line bg-surface px-6 py-8 text-body text-fg-muted" data-files-empty>No files yet. Upload one, or make a doc, a sheet or a prototype.</p>
 	{/if}
 </div>
 

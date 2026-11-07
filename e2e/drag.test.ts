@@ -96,7 +96,10 @@ describe("resources and dragging", () => {
 			await until("only what matches", () => repoRows().allInnerTexts(), (rows) => rows.length > 0 && rows.every((row) => /atl/i.test(row)));
 			await filter.fill("no such repository at all");
 			await until("nothing left", () => repoRows().count(), (n) => n === 0);
-			await filter.fill("");
+			// The empty search says so and offers the way back.
+			await list.locator("[data-files-clear-search]").click();
+			await until("the search is cleared", () => filter.inputValue(), (value) => value === "");
+			await atlas.waitFor(T);
 
 			// Its page opens on the overview; the files are the Files tab, README among them.
 			await atlas.locator("a").first().click();

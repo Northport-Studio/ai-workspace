@@ -121,7 +121,7 @@ test(
 			const box = await boxOf(section);
 			expect(box.x >= 0 && box.x + box.width <= PHONE.width).toBe(true);
 		}
-		// A tap on a row selects its block: one line docks above the bottom bars (the count, "More", "Ask for something"), so the board keeps its height.
+		// A tap on a row selects its block: the one phone bulk bar docks above the bottom bars ("1 selected", "Project…", "Remove", More), so the board keeps its height.
 		const brief = e2e.seeded.blocks!.brief;
 		await list.locator(`[data-list-row='${brief}']`).tap();
 		await until("the row's block is selected", () => selectionOf(p), (ids) => ids.join() === brief);
@@ -129,12 +129,12 @@ test(
 		await until("the line says so", () => bar.locator("[data-selection-count]").innerText().catch(() => ""), (t) => t.trim() === "1 selected");
 		expect(await bar.getAttribute("data-board-request")).toBe("closed");
 		expect(await bar.locator("[data-composer]").count()).toBe(0);
-		expect((await bar.locator("button").evaluateAll((els) => els.map((el) => el.textContent?.trim()))).join()).toBe("More,Ask for something");
+		expect((await bar.locator("button").evaluateAll((els) => els.map((el) => el.textContent?.trim()))).join()).toBe("Project…,Remove,More");
 		expect((await boxOf(bar)).height).toBeLessThanOrEqual(64);
-		expect((await boxOf(bar.locator("[data-request-open]"))).height).toBeGreaterThanOrEqual(44);
+		expect((await boxOf(bar.locator("[data-selection-project]"))).height).toBeGreaterThanOrEqual(44);
 		expect(await overflow(p)).toEqual({ page: 0, clipped: [] });
-		// "Ask for something" opens the whole work composer, with the block as a chip.
-		await bar.locator("[data-request-open]").tap();
+		// "Project…" opens the whole work composer in Work, with the block as a chip.
+		await bar.locator("[data-selection-project]").tap();
 		const request = p.locator("[data-canvas-selection-bar='docked'] [data-board-request] [data-composer='start']");
 		await request.waitFor(T);
 		expect(await request.locator("[data-composer-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-chip")))).toEqual([`block:${brief}`]);
@@ -154,18 +154,21 @@ test(
 		// Its Close collapses it to the one line again.
 		await request.getByRole("button", { name: "Close" }).tap();
 		await p.locator("[data-canvas-selection-bar='docked'][data-board-request='closed']").waitFor(T);
-		// Pinning to the sidebar and the rest are in "More", a finger tall.
+		// Add to a chat, Pin and the rest are in "More", a finger tall, and Clear ends it.
 		expect((await boxOf(bar.locator("[data-selection-more]"))).height).toBeGreaterThanOrEqual(44);
 		await bar.locator("[data-selection-more]").tap();
-		const moreMenu = p.getByRole("menu", { name: "More for the selection" });
+		const moreMenu = p.locator("[data-selection-menu]");
 		await moreMenu.waitFor({ timeout: 10_000 });
-		expect((await moreMenu.locator("[data-selection-action]").first().innerText()).trim()).toBe("Pin to the sidebar");
+		const inMore = await moreMenu.locator("[data-bulk-action]").evaluateAll((els) => els.map((el) => el.textContent?.trim()));
+		expect(inMore.slice(0, 2)).toEqual(["Add to a chat…", "Pin"]);
+		expect(inMore).toContain("Ask for something");
+		await moreMenu.locator("[data-selection-menu-clear]").waitFor();
 		// From there it is pinned to the sidebar, and the menu then offers to unpin it; that puts it back as it was.
-		await moreMenu.locator("[data-selection-action='pin-nav']").tap();
+		await moreMenu.locator("[data-bulk-action='pin-nav']").tap();
 		await moreMenu.waitFor({ state: "detached", timeout: 10_000 });
 		await bar.locator("[data-selection-more]").tap();
-		await until("the menu offers Unpin", () => moreMenu.locator("[data-selection-action='pin-nav']").innerText().catch(() => ""), (t) => t.trim() === "Unpin from the sidebar");
-		await moreMenu.locator("[data-selection-action='pin-nav']").tap();
+		await until("the menu offers Unpin", () => moreMenu.locator("[data-bulk-action='pin-nav']").innerText().catch(() => ""), (t) => t.trim() === "Unpin");
+		await moreMenu.locator("[data-bulk-action='pin-nav']").tap();
 		await moreMenu.waitFor({ state: "detached", timeout: 10_000 });
 		// A section folds from its heading.
 		const firstSection = list.locator("section[data-list-section]").first();

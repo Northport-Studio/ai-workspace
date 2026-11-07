@@ -2,7 +2,7 @@
 	import { onMount } from "svelte";
 	import { page } from "$app/state";
 	import { CommandPalette, Icon, Logo } from "@yard/shared/ui";
-	import { docNav, docSearchIndex } from "#lib/docs/docs.ts";
+	import { docEditHref, docNav, docSearchIndex } from "#lib/docs/docs.ts";
 	import DocsFeedback from "#lib/docs/DocsFeedback.svelte";
 	import DocsSearchButton from "#lib/docs/DocsSearch.svelte";
 	import DocsSidebar from "#lib/docs/DocsSidebar.svelte";
@@ -98,7 +98,7 @@
 		</aside>
 		<main class="docs min-w-0 pb-24 pt-6 min-[900px]:pt-10">
 			{@render children()}
-			<DocsFeedback answer={feedback.answer} status={feedback.status} signInHref="/signin?next={encodeURIComponent(page.url.pathname)}" onanswer={(answer) => feedback.send(answer, signedIn)} />
+			<DocsFeedback answer={feedback.answer} status={feedback.status} signInHref="/signin?next={encodeURIComponent(page.url.pathname)}" editHref={docEditHref(current)} onanswer={(answer) => feedback.send(answer, signedIn)} />
 		</main>
 	</div>
 	<SiteFooter theme={appearance.theme} ontheme={(theme) => appearance.setTheme(theme)} links={DOCS_FOOTER_LINKS} wide />

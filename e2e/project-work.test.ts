@@ -157,7 +157,7 @@ describe("the project page", () => {
 	);
 
 	test(
-		"the tabs say what they hold: Changes its line changes as on Overview, Context its count, Apps one badge (Live, Partial, Offline, Failed)",
+		"the tabs say what they hold: Changes its files changed, Context its count, Apps one badge (Live, Partial, Offline, Failed)",
 		journey("project-tab-indicators", () => [alex], async () => {
 			// Git counts lines in tracked files only: a line changed and two added in the README, put back at the end.
 			const readme = (await e2e.api<{ content: string }>("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/fs/file?scope=worktree&container=${project().slug}&repo=atlas&path=README.md`)).content;
@@ -169,14 +169,12 @@ describe("the project page", () => {
 			let apps = [app("web", "running"), app("api", "building")];
 			await alex.route(`**/v1/containers/${project().id}/apps`, (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ apps, hidden: [], runsOn: null, blocked: null }) }));
 			try {
-				await open("?tab=overview");
+				// Changes: the files changed ("Changes 1"), not the lines: those are on the tab's own "1 file changed +2 −1".
+				await open("?tab=changes");
 				const tab = (id: string) => alex.locator(`[data-project-tabs] [data-tab='${id}']`);
-				const stats = await until("Overview's totals", () => alex.locator("[data-overview-repo='atlas'] [data-overview-stats] .font-mono").first().innerText().catch(() => ""), (text) => /\+\d+/.test(text));
-				const [plus, minus] = [/\+(\d+)/.exec(stats)![1], /−(\d+)/.exec(stats)![1]];
-				await until("the Changes tab's line changes", () => tab("changes").locator("[data-tab-diff]").innerText().catch(() => ""), (text) => text.includes(`+${plus}`) && text.includes(`−${minus}`));
-				expect(await tab("changes").locator("[data-tab-diff] .text-ok-text").count()).toBe(1);
-				expect(await tab("changes").locator("[data-tab-diff] .text-danger-text").count()).toBe(1);
-				expect(await tab("changes").getByRole("tab").textContent()).toContain(`${plus} lines added, ${minus} removed`);
+				await until("the Changes tab's file count", () => tab("changes").innerText().catch(() => ""), (text) => /^Changes [1-9]\d*$/.test(text.replace(/\s+/g, " ").trim()));
+				expect(await tab("changes").locator("[data-tab-diff]").count()).toBe(0);
+				await open("?tab=overview");
 				// Context: renamed from Attached, with its count.
 				// Context: opened from the project menu, it shows as a tab with its count while it is.
 				await open("?tab=context");
@@ -190,7 +188,7 @@ describe("the project page", () => {
 				await keepShot(alex, "project-tab-indicators");
 				// On a phone the tabs wrap or scroll within the bar: the page itself is no wider than the screen.
 				await alex.setViewportSize({ width: 390, height: 844 });
-				await tab("changes").locator("[data-tab-diff]").waitFor(T);
+				await tab("changes").waitFor(T);
 				expect(await alex.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 				await shot(alex, "project-tab-indicators-390");
 				await alex.setViewportSize(WIDE);

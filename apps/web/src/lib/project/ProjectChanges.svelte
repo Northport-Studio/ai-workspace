@@ -314,8 +314,8 @@
 										{:else if diff && !diff.loading}
 											{#if diff.lines.length}
 												{@const rows = git.rowsOf(file.path, diff.lines)}
-												<!-- A phone wraps long lines inside the block: a sideways scroll there is easy to miss. -->
-												<DiffLines lines={rows} numbers newOnly={project.phone} wrap={project.phone} maxHeight={420} />
+												<!-- Each line stays one row, on a phone too, so the code keeps its shape: a long one scrolls sideways within the block. -->
+												<DiffLines lines={rows} numbers newOnly={project.phone} maxHeight={420} />
 												{#if rows.length < diff.lines.length}
 													<div class="flex items-center gap-2.5 border-t border-line px-3 py-2 text-small text-fg-muted" data-diff-budget>
 														<span class="flex-1">Showing {rows.length} of {diff.lines.length} lines.</span>

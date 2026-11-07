@@ -17,7 +17,7 @@
 	import { ChatTurnRail, DragHandle, resourceDrag } from "@yard/shared/ui";
 	import type { ChatActivityDto, ChatController, ChatMessageDto, ChatSubagentDto } from "./chat.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
-	import { activeTurn, activitySummary, chatTurns, clockTime, completedAgents, fileName, gitTone, linkSteps, subagentsTitle } from "./feed.ts";
+	import { activeTurn, activityLines, activitySummary, type TurnTests, chatTurns, clockTime, completedAgents, fileName, gitTone, linkSteps, subagentsTitle } from "./feed.ts";
 	import type { FilePeek as FilePeeks } from "./file-peek.svelte.ts";
 	import type { MentionPeeks } from "./mention-peek.svelte.ts";
 	import { messageMentions, referenceChipOf } from "./message-mentions.ts";
@@ -210,17 +210,43 @@
 		const bar = root?.querySelector<HTMLElement>("[data-chat-top-bar]");
 		if (!bar) return;
 		const edge = bar.getBoundingClientRect().bottom;
-		const items = [...content.children].filter((el): el is HTMLElement => el instanceof HTMLElement && !el.hasAttribute("data-chat-top-bar"));
-		const cut = items.find((el) => {
-			const box = el.getBoundingClientRect();
-			return box.top < edge - 1 && box.bottom + GAP > edge + 1;
+		// A message is one entry (`data-chat-entry`, laid out as `contents`): its name row, reply and steps go under the bar together.
+		const boxes = [...content.children].flatMap((el) => {
+			if (!(el instanceof HTMLElement) || el.hasAttribute("data-chat-top-bar")) return [];
+			const parts = el.hasAttribute("data-chat-entry") ? [...el.children].map((part) => part.getBoundingClientRect()).filter((box) => box.height > 0) : [el.getBoundingClientRect()];
+			if (!parts.length) return [];
+			return [{ el, top: Math.min(...parts.map((box) => box.top)), bottom: Math.max(...parts.map((box) => box.bottom)) }];
 		});
+		const index = boxes.findIndex((box) => box.top < edge - 1 && box.bottom + GAP > edge + 1);
+		const cut = boxes[index];
 		if (!cut) return;
-		const room = tailRoom + cut.getBoundingClientRect().bottom + GAP - edge;
-		if (room > scroller.clientHeight / 3) return;
-		tailRoom = Math.round(room);
-		void tick().then(toBottom);
+		const room = tailRoom + cut.bottom + GAP - edge;
+		if (room <= scroller.clientHeight / 3) {
+			tailRoom = Math.round(room);
+			void tick().then(toBottom);
+			return;
+		}
+		// The newest message is taller than the feed shows under the bar: the feed opens on its head (the agent's name row)
+		// instead. A turn going on (`data-chat-live`) is no message yet: the feed keeps following its end. A feed not laid
+		// out yet (no height) waits for the next look.
+		const view = scroller.getBoundingClientRect().bottom - edge;
+		if (view < 80 || cut.bottom - cut.top <= view) return;
+		if (cut.el !== boxes.findLast((box) => box.el.matches("[data-chat-entry], [data-chat-live]"))?.el || cut.el.hasAttribute("data-chat-live")) return;
+		pinned = false;
+		scroller.scrollTop -= Math.ceil(edge - cut.top + GAP);
+		lastTop = held = scroller.scrollTop;
 	}
+	/**
+	 * "Show 12 earlier messages": a chat's messages are numbered from 1 with no gaps, so the first one loaded says how
+	 * many are not loaded yet. With all of them loaded, the bar goes back up over the ones scrolled away (`above`).
+	 */
+	let above = $state(0);
+	const earlierLabel = $derived.by(() => {
+		const count = chat.hasMore ? (chat.messages[0]?.seq ?? 1) - 1 : above;
+		return count > 0 ? `Show ${count} earlier message${count === 1 ? "" : "s"}` : "Show earlier messages";
+	});
+	/** Where `settle` put the feed on the newest message's head: being that close to the end does not pin it again. */
+	let held: number | null = null;
 
 	function onscroll() {
 		if (!scroller) return;
@@ -230,7 +256,8 @@
 		if (jumped && Math.abs(top - jumped.top) > 1) jumped = null;
 		measureSoon();
 		// Only moving up lets go of the end: new content makes the distance grow without anyone scrolling.
-		if (scroller.scrollHeight - top - scroller.clientHeight < NEAR) pinned = true;
+		if (held !== null && Math.abs(top - held) > 1) held = null;
+		if (held === null && scroller.scrollHeight - top - scroller.clientHeight < NEAR) pinned = true;
 		else if (top < lastTop - 1) pinned = false;
 		lastTop = top;
 		if (pinned) unseen = false;
@@ -279,6 +306,12 @@
 		measureFrame = requestAnimationFrame(() => {
 			measureFrame = 0;
 			if (!scroller || !content) return;
+			// The messages that start above the top of the feed, for "Show 3 earlier messages" once all are loaded.
+			const feedTop = scroller.getBoundingClientRect().top;
+			above = [...content.querySelectorAll<HTMLElement>("[data-chat-entry]")].filter((entry) => {
+				const first = [...entry.children].find((part) => part.getBoundingClientRect().height > 0);
+				return !!first && first.getBoundingClientRect().top < feedTop - 1;
+			}).length;
 			if (jumped && turnElement(jumped.id)) {
 				activeId = jumped.id;
 				return;
@@ -469,6 +502,14 @@
 	});
 
 	/** The main agent's own steps: a subagent's are shown in its thread. Its `Delegated:` step opens that thread. */
+	/** The tests a reply's turn ran (the agent's runs of this chat since the message before it): how the last one came out. */
+	function turnTests(message: ChatMessageDto): TurnTests | null {
+		const at = chat.messages.indexOf(message);
+		const since = Date.parse(chat.messages.slice(0, at).findLast((m) => m.role === "user")?.createdAt ?? "") || 0;
+		const until = Date.parse(message.createdAt);
+		const run = runs.filter((one) => one.chatId === chat.id && one.origin === "agent" && one.state !== "running" && Date.parse(one.startedAt) > since && Date.parse(one.startedAt) <= until).at(-1);
+		return run ? { passed: run.passed, failed: run.failed, unit: run.unit } : null;
+	}
 	const mainSteps = (steps: ChatActivityDto[], subagents: ChatSubagentDto[] | undefined) =>
 		linkSteps(steps.filter((step) => !step.parent), fileHref, fileSrc, subagents).map((step) => (subagents?.some((s) => s.id === step.id) ? { ...step, opens: true } : step));
 	const openSubagent = (id: string) => (chat.openSubagent = id);
@@ -597,7 +638,7 @@
 
 {#snippet earlier(onclick: () => void, data: Record<string, string>)}
 	<button type="button" disabled={chat.loadingOlder} {onclick} class="flex h-8 items-center gap-1.5 rounded-control border-none bg-transparent px-2 text-small font-medium text-fg transition-colors duration-150 hover:bg-surface-hover" {...data}>
-		{#if chat.loadingOlder}<Spinner size={12} />Loading…{:else}<Icon name="chevron-up" size={16} />Show earlier messages{/if}
+		{#if chat.loadingOlder}<Spinner size={12} />Loading…{:else}<Icon name="chevron-up" size={16} />{earlierLabel}{/if}
 	</button>
 {/snippet}
 
@@ -637,6 +678,8 @@
 			{/if}
 
 			{#each chat.messages as message (message.id)}
+				<!-- One message's parts (agent name row, reply, steps, cards) as one entry for `settle`; `contents` keeps them flex items of the feed. -->
+				<div class="contents" data-chat-entry={message.id}>
 				{#if message.role === "user"}
 					{@const mentioned = sentWith(message)}
 					{#if docs && message.context.some((c) => c.type === "doc")}
@@ -769,7 +812,7 @@
 					{#if message.activity.some((step) => !step.parent)}
 						{@const steps = mainSteps(message.activity, message.subagents)}
 						<div data-chat-activity>
-							<ChatActivity {steps} running={false} summary={activitySummary(steps)} open={!!expanded[message.id]} ontoggle={() => toggle(message.id)} onopen={openSubagent} />
+							<ChatActivity {steps} running={false} summary={activitySummary(steps, turnTests(message))} lines={activityLines(steps)} open={!!expanded[message.id]} ontoggle={() => toggle(message.id)} onopen={openSubagent} />
 						</div>
 					{/if}
 					{#if filed && message.filed?.items.length}
@@ -866,6 +909,7 @@
 						</div>
 					{/if}
 				{/if}
+				</div>
 			{/each}
 
 			{#if chat.background.length > 0}
@@ -984,7 +1028,7 @@
 						</div>
 					{/if}
 					{#if live.activity.length > 0}
-						<div data-chat-activity="live"><ChatActivity steps={live ? mainSteps(live.activity, live.subagents) : []} running open={!!expanded.live} ontoggle={() => toggle("live")} onopen={openSubagent} /></div>
+						<div data-chat-activity="live"><ChatActivity steps={live ? mainSteps(live.activity, live.subagents) : []} lines={live ? activityLines(mainSteps(live.activity, live.subagents)) : null} running open={!!expanded.live} ontoggle={() => toggle("live")} onopen={openSubagent} /></div>
 					{:else if !live.text && live.queuedPosition === null && (!chat.inTerminal || chat.terminalBusy)}
 						<div class="flex items-center gap-[8px] text-small text-fg-muted"><Spinner size={10} />{chat.stopping ? "Stopping…" : "Working…"}</div>
 					{/if}

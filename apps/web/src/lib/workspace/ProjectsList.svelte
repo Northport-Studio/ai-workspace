@@ -6,17 +6,17 @@
 	 * bottom acts on what is picked (merge, push, open PRs, start, stop, close). A row's ⋯ (or a right-click) has the
 	 * rest: rename, copy link, the chat log, the queue, start or stop, close and delete.
 	 */
-	import { allPrsMerged, BulkMenu, Button, cx, Icon, ListRow, ListTable, ListTableGroup, Menu, MenuDivider, MenuItem, resourceDrag, SelectionBar, Status, worktreePrs, type ListItem, type MenuPoint } from "@yard/shared/ui";
+	import { allPrsMerged, BulkMenu, Button, cx, Icon, IconButton, ListRow, ListTable, ListTableGroup, Menu, MenuDivider, MenuItem, resourceDrag, SelectionBar, Status, worktreePrs, type ListItem, type MenuPoint } from "@yard/shared/ui";
 	import { untrack } from "svelte";
-	import { queueEntries, queueFolded, rememberQueueFold } from "#lib/container/merge-queue.ts";
+	import { ordinal, queueCaption, queueEntries, queueFolded, rememberQueueFold } from "#lib/container/merge-queue.ts";
 	import { openSettings } from "#lib/settings/tabs.ts";
 	import { copyText } from "#lib/format/nav.ts";
-	import { agentAtWork, backgroundCaption, containerProgress, testCaption, type ContainerProgress } from "#lib/container/progress.ts";
+	import { agentAtWork, backgroundCaption, containerProgress, testCaption, testsFailing, type ContainerProgress } from "#lib/container/progress.ts";
 	import { progressText } from "@yard/shared/ui/container/plan-bar.ts";
 	import { workingCaption } from "#lib/container/working-steps.ts";
 	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
-	import { pageState } from "./project-groups.ts";
+	import { pageState, pageWhere } from "./project-groups.ts";
 	import ProjectBulkDialogs from "./ProjectBulkDialogs.svelte";
 	import { queueable } from "./project-bulk.svelte.ts";
 	import { agentOf, GROUP_BY_LABEL, repoOf, shortWhen, type ProjectRowGroup, type ProjectsGroupBy, type ProjectsPage, type ProjectsShow } from "./projects-page.svelte.ts";
@@ -124,6 +124,13 @@
 	const inQueue = $derived(queue.filter((entry) => !entry.failed));
 	const queuePaused = $derived(inQueue.some((entry) => entry.paused));
 	const QUEUE_TONE = { accent: "neutral", amber: "warn", red: "danger" } as const;
+	/** A row's place in the merge queue: "Queued 2nd" while it waits, else what the queue does with it now. */
+	function rowQueue(container: ContainerDto) {
+		const caption = queueCaption(container);
+		const place = container.mergeQueue;
+		return caption && place?.state === "queued" && !place.paused ? { ...caption, label: `Queued ${ordinal(place.position)}` } : caption;
+	}
+	const WHERE_TONE = { muted: "text-fg-muted", warn: "text-warn-text", danger: "text-danger-text" } as const;
 
 	function foldQueue() {
 		queueOpen = !queueOpen;
@@ -166,6 +173,14 @@
 		{ id: "mine", label: "Mine" },
 		{ id: "closed", label: "Closed" },
 	];
+	/** "5 open, 2 need you. …", or what a project is while there are none. */
+	const lead = $derived.by(() => {
+		const open = list.containers.length;
+		// As many as the "Needs you" group lists.
+		const needsYou = list.containers.filter((container) => pageState(container).group === "needs_you").length;
+		if (open === 0) return "Each piece of work is a project: an agent in its own branch, with its spec and its chat.";
+		return `${open} open${needsYou ? `, ${needsYou} ${needsYou === 1 ? "needs" : "need"} you` : ""}. Each one is an agent in its own branch, with its spec and its chat.`;
+	});
 	const counts = $derived<Record<ProjectsShow, number>>({ open: list.containers.length, mine: list.mine.length, closed: list.closed.length });
 </script>
 
@@ -175,6 +190,8 @@
 	{@const container = byId.get(item.id)!}
 	{@const said = caption(container)}
 	{@const progress = container.closedAt ? null : containerProgress(container)}
+	{@const place = container.closedAt ? null : rowQueue(container)}
+	{@const starts = startLabel(container)}
 	{#if renaming === container.id}
 		<!-- svelte-ignore a11y_autofocus -->
 		<input class="h-8 min-w-0 rounded-control border border-gray-9 bg-surface px-2 text-body text-fg" aria-label={`New name for ${container.title}`} title={`The folder and branch keep the name ${container.slug}`} value={container.title} autofocus onkeydown={(event) => (event.stopPropagation(), event.key === "Enter" ? void rename(container, event.currentTarget.value) : event.key === "Escape" && (renaming = null))} onblur={(event) => void rename(container, event.currentTarget.value)} />
@@ -182,23 +199,42 @@
 		<span class="flex min-w-0 items-baseline gap-2">
 			<button type="button" class="min-h-8 min-w-0 flex-none shrink truncate border-none bg-transparent p-0 text-left text-body font-medium text-fg hover:underline max-sm:whitespace-normal" title={container.title} data-project-open>{container.title || container.slug}</button>
 			{#if progress}<span class={["flex-none text-small max-sm:hidden", progress.blocked ? "text-warn-text" : "text-fg-muted"]} title={progress.source === "criteria" ? `${progress.done} of ${progress.total} acceptance criteria ticked` : progressText(progress, progressUnit(progress))} data-progress-text data-blocked={progress.blocked || undefined}>{progressText(progress, progressUnit(progress), true)}</span>{/if}
-			{#if said}<span class="min-w-0 flex-1 truncate text-small text-fg-muted max-sm:hidden" data-progress-caption>{said}</span>{/if}
+			{#if said}
+				<!-- A test of a run still going failed: the caption, which says how many, turns red. -->
+				{@const failing = agentAtWork(container) && testsFailing(container)}
+				<span class={["flex min-w-0 flex-1 items-center gap-1 text-small max-sm:hidden", failing ? "text-danger-text" : "text-fg-muted"]} data-progress-caption data-failing={failing || undefined}>{#if failing}<Icon name="x-circle" size={14} class="flex-none" />{/if}<span class="min-w-0 truncate" title={said}>{said}</span></span>
+			{:else}<span class="flex-1"></span>{/if}
+			{#if place}
+				<!-- Its place in the merge queue ("Queued 2nd", "Merge failed"), as the queue strip says it. -->
+				<span class="flex-none text-small max-sm:hidden" title="Merge queue" data-merge-queue={place.label}><Status variant="plain" tone={QUEUE_TONE[place.tone]} label={place.label} /></span>
+			{/if}
+			{#if canEdit && !container.closedAt}
+				<!-- Quick buttons while the pointer is on the row (Stop, Start work or Resume, Close); the ⋯ menu has them too, and a phone uses that. -->
+				<span class="flex flex-none items-center gap-0.5 self-center opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 max-sm:hidden" data-row-actions>
+					{#if stoppable(container)}<IconButton label="Stop the agent" size={24} disabled={!!store?.isBusy(container.id)} onclick={(event) => (event.stopPropagation(), void stop(container))} data-row-action="stop"><Icon name="stop" size={14} /></IconButton>{/if}
+					{#if starts}<IconButton label={starts} size={24} disabled={!!store?.isBusy(container.id)} onclick={(event) => (event.stopPropagation(), void start(container))} data-row-action="start"><Icon name="play" size={14} /></IconButton>{/if}
+					<IconButton label="Close project" size={24} onclick={(event) => (event.stopPropagation(), session.closeContainer(container.id, container.slug))} data-row-action="close"><Icon name="archive" size={14} /></IconButton>
+				</span>
+			{/if}
 		</span>
 	{/if}
 {/snippet}
 
-<!-- The word comes from the same mapping as the row's group, so it never contradicts the group's heading. -->
+<!--
+	Where the work is, in muted words ("Asks a question", "Step 3 of 5", "Tests pass"): the group's heading already says
+	what it needs. The group's own word stays for a screen reader (and the tests), from the same mapping as the group.
+-->
 {#snippet stateWord(container: ContainerDto)}
-	{@const state = pageState(container)}
-	<Status variant="plain" tone={state.tone} label={state.label} class="min-w-0 shrink" />
+	{@const where = pageWhere(container)}
+	<span class={["min-w-0 truncate", WHERE_TONE[where.tone]]} title={container.agentState === "error" ? (container.error ?? where.label) : where.label} data-project-where={where.tone}>{where.label}</span>
 {/snippet}
 
 {#snippet projectState(item: ListItem)}
 	{@const container = byId.get(item.id)!}
-	<span class="inline-flex min-w-0 max-w-full" title={container.agentState === "error" ? (container.error ?? undefined) : undefined} data-status-label>{@render stateWord(container)}</span>
+	<span class="inline-flex min-w-0 max-w-full"><span class="sr-only" data-status-label>{pageState(container).label}</span>{@render stateWord(container)}</span>
 {/snippet}
 
-<!-- A phone's line under the name: the same word, without the hook tests read the row's state by. -->
+<!-- A phone's line under the name: the same words, without the hook tests read the row's state by. -->
 {#snippet projectSub(item: ListItem)}
 	{@render stateWord(byId.get(item.id)!)}
 {/snippet}
@@ -271,6 +307,7 @@
 	<div class="flex flex-wrap items-center gap-2">
 		<h1 class="m-0 min-w-0 flex-1 text-h1 font-bold max-sm:text-h2">Projects</h1>
 		{#if onnew}<span class="flex flex-none" data-new-project><Button variant="primary" class="max-sm:h-11" onclick={onnew}><Icon name="plus" size={16} class="flex-none" />New project</Button></span>{/if}
+		<p class="m-0 basis-full text-body text-fg-muted" data-projects-lead>{lead}</p>
 	</div>
 
 	<div class="flex flex-wrap items-center gap-2">
