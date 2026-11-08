@@ -8,7 +8,7 @@
 	import { onMount, setContext, type Snippet } from "svelte";
 	import { overlayArea, portal } from "./anchor.ts";
 	import { dialogZ, focusables, isTopmost, onDialogsChange, raiseDialog, registerDialog, trapTab } from "./dialog-stack.ts";
-	import { centered, clampRect, EDGES, moveRect, resizeRect, type Edge, type Rect } from "./window-geometry.ts";
+	import { centered, centeredIn, clampRect, EDGES, moveRect, resizeRect, type Edge, type Rect } from "./window-geometry.ts";
 	import { PHONE_BELOW } from "./breakpoints.ts";
 
 	interface Props {
@@ -30,6 +30,8 @@
 		minHeight?: number;
 		/** `top`: hangs near the top of the window instead of in its middle (the command palette, whose list grows downward). */
 		align?: "center" | "top";
+		/** A window (`draggable`/`resizable`) opens inside this element, inset from its edges and shrunk to fit, centred on the page as far as that allows: the canvas a block's window opens over, so the page's head stays clear. */
+		within?: HTMLElement | null;
 		/** Clicking the scrim or pressing Escape calls this. Omit to make the dialog modal-only. */
 		onclose?: () => void;
 		children: Snippet;
@@ -37,7 +39,7 @@
 		[data: `data-${string}`]: string | undefined;
 	}
 
-	let { width = 520, height, sheet = false, draggable = false, resizable = false, modal = true, minWidth = 320, minHeight = 200, align = "center", label, onclose, children, ...data }: Props = $props();
+	let { width = 520, height, sheet = false, draggable = false, resizable = false, modal = true, minWidth = 320, minHeight = 200, align = "center", within, label, onclose, children, ...data }: Props = $props();
 
 	const uid = $props.id();
 	const title = $state<DialogTitle>({ id: `${uid}-title`, present: false });
@@ -63,7 +65,8 @@
 		measure();
 		if (windowed && panel) {
 			const natural = height ?? panel.offsetHeight;
-			rect = centered(width, natural, overlayArea(panel).width, overlayArea(panel).height);
+			const { width: vw, height: vh } = overlayArea(panel);
+			rect = within ? centeredIn(width, natural, vw, vh, areaOf(within, panel)) : centered(width, natural, vw, vh);
 		}
 		// A field marked `data-autofocus` (the text of a dialog that is mostly typing) takes the focus, else the first control.
 		queueMicrotask(() => (panel ? (panel.querySelector<HTMLElement>("[data-autofocus]") ?? focusables(panel)[0] ?? panel).focus() : undefined));
@@ -93,6 +96,13 @@
 			if (!active || active === document.body || panel?.contains(active)) previous?.focus?.();
 		};
 	});
+
+	/** Where `element` is, in the coordinates of the layer the window is fixed in. */
+	function areaOf(element: HTMLElement, node: HTMLElement): Rect {
+		const box = element.getBoundingClientRect();
+		const origin = node.closest<HTMLElement>("[data-portal-root]")?.getBoundingClientRect() ?? { left: 0, top: 0 };
+		return { x: box.left - origin.left, y: box.top - origin.top, w: box.width, h: box.height };
+	}
 
 	/** Follows the pointer from `event` until it is released, with the distance moved so far. */
 	function track(event: PointerEvent, move: (dx: number, dy: number) => void, cursor: string): void {

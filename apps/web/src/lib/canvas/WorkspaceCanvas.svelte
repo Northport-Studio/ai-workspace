@@ -583,7 +583,7 @@
 	{#if canvas.expanded}
 		<!-- Over the canvas, not beside it: a window, or the whole canvas where that would be too narrow. The frame's corner buttons stay clear of it. The window is moved to the end of <body> and carries `data-expand-pane` itself. -->
 		<div class="contents" data-expand-pane={overlay ? undefined : "full"} style="--expand-edge-left:var(--edge-left,0px);--expand-edge-right:var(--edge-right,0px)">
-			<ExpandOverlay {canvas} variant={overlay ? "overlay" : "full"} />
+			<ExpandOverlay {canvas} variant={overlay ? "overlay" : "full"} within={area} />
 		</div>
 	{/if}
 

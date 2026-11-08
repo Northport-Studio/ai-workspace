@@ -39,8 +39,8 @@
 		<div class="flex h-11 flex-none items-stretch overflow-x-auto border-b border-line bg-bg px-2" data-board-tabs-row><h1 class="sr-only">{page.tabTitle}</h1><CanvasTabs {session} onCanvas {base} /></div>
 	{/if}
 	{#if canvas && !investigation}
-		<!-- The Context row, as on a doc: what work given this sheet reads. A sheet keeps no list of its own, so it is its blocks, and the row says so. -->
-		<ProjectContextBar chips={page.contextChips} data={{ "data-sheet-context": page.contextChips.length }} onopen={page.openContext} open={page.contextOpen} ontoggle={page.toggleContext} hint="Its blocks. A sheet keeps no context list of its own yet: add or remove blocks to change it." />
+		<!-- The Context row, as on a doc: what work given this sheet reads. A sheet keeps no list of its own, so it is its blocks. One line, as on a doc: the chips say it, and only an empty row says where they come from. -->
+		<ProjectContextBar chips={page.contextChips} data={{ "data-sheet-context": page.contextChips.length }} onopen={page.openContext} open={page.contextOpen} ontoggle={page.toggleContext} scroll hint={page.contextChips.length ? undefined : "Nothing yet: the sheet's blocks are its context."} />
 	{/if}
 	<div class="relative min-h-0 min-w-0 flex-1">
 		<!-- Keyed: the canvas component binds its gestures to the state it was created with. -->

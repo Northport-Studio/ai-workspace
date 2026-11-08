@@ -49,16 +49,18 @@
 		extra?: Snippet;
 		/** Said at the end instead of "or drop anything here", with or without Add: what the row cannot do on this page. */
 		hint?: string;
+		/** The chips stay on one line and scroll sideways instead of wrapping: a sheet's row (a chip per block), so the canvas under it never moves as blocks come and go. */
+		scroll?: boolean;
 		/** On the row, for tests and captures: `data-doc-context`, `data-sheet-context`. */
 		data?: Record<`data-${string}`, string | number | undefined>;
 	}
 
-	let { chips, onremove, onopen, onadd, adding = false, dropping = false, ondragover, ondragleave, ondrop, onall, count: total, open = false, ontoggle, extra, hint, data = {} }: Props = $props();
+	let { chips, onremove, onopen, onadd, adding = false, dropping = false, ondragover, ondragleave, ondrop, onall, count: total, open = false, ontoggle, extra, hint, scroll = false, data = {} }: Props = $props();
 	const count = $derived(`Context, ${chips.length} ${chips.length === 1 ? "item" : "items"}`);
 </script>
 
 <div
-	class={["relative flex min-w-0 flex-none flex-wrap items-center gap-2 border-b border-line bg-bg px-6 py-2 text-small max-sm:px-4", dropping && "outline outline-2 -outline-offset-2 outline-focus"]}
+	class={["relative flex min-w-0 flex-none items-center gap-2 border-b", scroll ? "max-sm:flex-wrap" : "flex-wrap", "border-line bg-bg px-6 py-2 text-small max-sm:px-4", dropping && "outline outline-2 -outline-offset-2 outline-focus"]}
 	role="group"
 	aria-label="Context: what the agent reads"
 	data-project-context-row={chips.length}
@@ -77,7 +79,8 @@
 			<Button variant="secondary" haspopup="dialog" expanded={open} onclick={ontoggle}><Icon name="paperclip" size={16} />{count}<Icon name={open ? "chevron-up" : "chevron-down"} size={16} /></Button>
 		</span>
 	{/if}
-	<div class={["contents", ontoggle && !open && "max-sm:hidden"]} data-project-context-chips>
+	<!-- `scroll`: one line, a chip high even when empty, that scrolls sideways on a wide screen; a phone's opened list wraps as usual. -->
+	<div class={[scroll ? "-my-1 flex min-h-8 min-w-0 flex-[0_1_auto] items-center gap-2 overflow-x-auto py-1 [scrollbar-width:thin] [&>*]:flex-none" : "contents", ontoggle && !open ? "max-sm:hidden" : scroll && "max-sm:contents"]} data-project-context-chips>
 		{#each chips as chip (chip.id)}
 			<ResourceChip ref={chip.ref} label={chip.label} note={chip.kind} icon={chip.icon} href={chip.href} removable={chip.removable && !!onremove} removeLabel={`Remove ${chip.label} from the context`} onremove={() => onremove?.(chip.id)} onopen={onopen ? () => onopen(chip.id) : undefined} data-project-context-chip={chip.id} />
 		{/each}
