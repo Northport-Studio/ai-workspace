@@ -282,8 +282,8 @@ export default [
 		render: ContainerGGit,
 		surface: "canvas",
 		argTypes: {},
-		args: { kind: "ProjectHeader", big: false },
-		presets: { Wide: {}, "With Chat": { big: true } },
+		args: { kind: "ProjectHeader", big: false, working: false },
+		presets: { Wide: {}, "With Chat": { big: true }, "Agent working": { working: true } },
 	}),
 	defineStory({
 		component: "CommitPicker",

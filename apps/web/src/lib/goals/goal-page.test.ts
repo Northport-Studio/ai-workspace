@@ -142,20 +142,23 @@ describe("the goal's header", () => {
 		expect(goalControl(goal(), NOW, true)).toEqual({ id: "pause", label: "Pause" });
 	});
 
-	test("stalled on a question: Stalled, Ran for, Resume off with the reason, and the band", () => {
+	test("stalled on a question: Stalled, Ran for, Pause still offered, and the band", () => {
 		expect(goalProgress(stalled, NOW)).toMatchObject({ label: "Stalled", tone: "warn" });
 		expect(goalFacts(stalled, NOW)[0]!.label).toBe("Ran for");
-		expect(goalControl(stalled, NOW, true)?.off?.short).toBe("Answer to resume");
+		expect(goalControl(stalled, NOW, true)).toEqual({ id: "pause", label: "Pause" });
+		expect(goalControl(stalled, NOW, false)).toEqual({ id: "pause", label: "Pause" });
 		expect(stallText(stalled, NOW)?.lead).toBe("No progress for 42 min.");
 		// Waiting a short while is not stalled.
 		expect(goalProgress({ ...stalled, iterations: goal().iterations }, NOW).label).toBe("3 of 9 done");
 	});
 
-	test("paused resumes, unless the runner is offline; a met goal says what shipped", () => {
+	test("paused resumes, unless the runner is offline; a met goal still open can be paused and resumed; a closed one has no control", () => {
 		expect(goalControl(goal({ state: "paused" }), NOW, true)).toEqual({ id: "resume", label: "Resume" });
 		expect(goalControl(goal({ state: "paused" }), NOW, false)?.off?.short).toBe("Runner offline");
 		const done = goal({ state: "done", waitingFor: "met", projects: { total: 9, running: 0, review: 0, done: 9 }, usage: { agentMs: 0, costUsd: 41, turns: 9 } });
-		expect(goalControl(done, NOW, true)).toBeNull();
+		expect(goalControl(done, NOW, true)).toEqual({ id: "pause", label: "Pause" });
+		expect(goalControl({ ...done, state: "paused" }, NOW, true)).toEqual({ id: "resume", label: "Resume" });
+		expect(goalControl({ ...done, closedAt: ago(1) }, NOW, true)).toBeNull();
 		expect(metText(done)?.lead).toBe("Done: the chat app runs for 100 users.");
 		expect(metText(done)?.text).toBe("9 projects merged in 7 h 8 min for $41.");
 	});

@@ -63,6 +63,21 @@ export function workTabCount(id: ProjectViewId, facts: { holding: number; contex
 	return count > 0 ? count : null;
 }
 
+/**
+ * The lines added and removed over the project's worktrees, as the repos report them: the Changes tab's badge until its
+ * own git has been read (a project that opens on Plan still says what changed). Null when none.
+ */
+export function workTabDiff(repos: { mode: string; worktreeRemoved?: boolean; additions: number; deletions: number }[]): { additions: number; deletions: number } | null {
+	let additions = 0;
+	let deletions = 0;
+	for (const repo of repos) {
+		if (repo.mode !== "worktree" || repo.worktreeRemoved) continue;
+		additions += repo.additions;
+		deletions += repo.deletions;
+	}
+	return additions || deletions ? { additions, deletions } : null;
+}
+
 /** The pane's names where they differ from the view's: a project runs one app at a time, so it is App. */
 const ROW_LABEL: Partial<Record<ProjectViewId, string>> = { apps: "App" };
 export const workTab = (id: ProjectViewId) => ({ id, label: ROW_LABEL[id] ?? PROJECT_VIEW_LABEL[id], icon: PROJECT_VIEW_ICON[id] });

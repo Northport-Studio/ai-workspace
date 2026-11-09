@@ -1,6 +1,6 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
-import { firstWorkTab, rowTabIds, workTabCount, workTabIds } from "./work-tabs.ts";
+import { firstWorkTab, rowTabIds, workTabCount, workTabDiff, workTabIds } from "./work-tabs.ts";
 
 const none = { worktrees: 0, proof: false, context: 0, plan: false, prototypes: 0, sheets: 0 };
 
@@ -47,5 +47,10 @@ describe("the Changes tab's count", () => {
 		expect(workTabCount("changes", { holding: 9, context: 4, changed: 7 })).toBe(7);
 		expect(workTabCount("changes", { holding: 9, context: 4, changed: 0 })).toBeNull();
 		expect(workTabCount("changes", { holding: 9, context: 4, changed: null })).toBeNull();
+	});
+	test("until then, the worktrees' lines added and removed stand in", () => {
+		const repo = (mode: string, additions: number, deletions: number, worktreeRemoved?: boolean) => ({ mode, additions, deletions, worktreeRemoved });
+		expect(workTabDiff([repo("worktree", 12, 3), repo("worktree", 8, 0), repo("reference", 99, 99), repo("worktree", 50, 50, true)])).toEqual({ additions: 20, deletions: 3 });
+		expect(workTabDiff([repo("worktree", 0, 0)])).toBeNull();
 	});
 });

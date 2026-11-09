@@ -8,6 +8,7 @@
 		ProofChecks,
 		RepoCard,
 		RepoCards,
+		NextStepBar,
 		ProjectHeader,
 		ProjectContextBar,
 		DiffLines,
@@ -104,8 +105,8 @@
 	<div class="w-full max-w-[720px]"><ProofChecks checks={[{ id: "a", label: "signin-dialog.spec.ts", state: "passed", note: "Failed before, passes now" }, { id: "b", label: "bun test", state: "failed" }, { id: "c", label: "bun run e2e", state: "running" }]} /></div>
 {:else if kind === "ProjectHeader"}
 	<div class="w-full max-w-[1000px]">
-		<ProjectHeader title="Bulk select for assets" status={{ label: "Asks a question", tone: "warn" }} people={[{ id: "h", name: "Hannah Berg" }]} chat={p.big ? { open: false, waiting: true, ontoggle: noteAct("chat") } : undefined}>
-			{#snippet actions()}<Button variant="secondary" onclick={noteAct("open app")}><Icon name="play" size={16} />Open app</Button>{/snippet}
+		<ProjectHeader title="Bulk select for assets" status={p.working ? { label: "Working", tone: "info" } : { label: "Asks a question", tone: "warn" }} people={[{ id: "h", name: "Hannah Berg" }]} chat={p.big ? { open: false, waiting: !p.working, ontoggle: noteAct("chat") } : undefined}>
+			{#snippet actions()}<Button variant="secondary" onclick={noteAct("open app")}><Icon name="play" size={16} />Open app</Button>{#if p.working}<NextStepBar header head="Agent working" text="3/6 tasks done, 1 in progress: selection state and shift-range" working actions={[{ id: "stop", label: "Stop", danger: true }]} onaction={(id) => (note = id)} />{/if}{/snippet}
 		</ProjectHeader>
 	</div>
 	<span class="text-small text-fg-muted">Last action: {note}</span>

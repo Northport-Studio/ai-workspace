@@ -7,7 +7,7 @@
 	 */
 	import { isPaneFrame } from "#lib/workspace/pane.svelte.ts";
 	import type { Snippet } from "svelte";
-	import { AvatarStack, Button, dragKinds, Icon, IconButton, Menu, MenuItem, MenuDivider, ProjectContextBar, Segmented, Spinner, type LinkedWork, type ProjectContextChip } from "@yard/shared/ui";
+	import { AvatarStack, Button, dragKinds, Icon, IconButton, LinkedWorkBand, Menu, MenuItem, MenuDivider, ProjectContextBar, Segmented, Spinner, type LinkedWork, type ProjectContextChip } from "@yard/shared/ui";
 	import RichEditor from "#lib/editor/RichEditor.svelte";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { pageFragment } from "@yard/shared/canvas";
@@ -254,15 +254,8 @@
 						</div>
 					{/if}
 					<p class="m-0 pb-4 text-small text-fg-muted" data-doc-meta>{metaLine}</p>
-					{#if linked.length}
-						<!-- The projects that read this doc: a link to each, its state in the tooltip. -->
-						<p class="m-0 flex flex-wrap items-center gap-2 pb-4 text-small text-fg-muted" data-linked-work={linked.length}>
-							Used by
-							{#each linked as item (item.id)}
-								<button type="button" class="inline-flex h-8 min-w-0 max-w-full items-center gap-2 rounded-control border border-line bg-transparent px-2 text-small font-medium text-fg hover:bg-surface-hover" data-tip={[item.state, item.step].filter(Boolean).join(", ")} aria-label={`${item.title}, ${item.state}`} data-linked-project={item.id} onclick={item.onopen}><Icon name="layers" size={16} class="flex-none" /><span class="truncate">{item.title}</span></button>
-							{/each}
-						</p>
-					{/if}
+					<!-- The projects that read this doc: each one's state, how far it is, and Open project. -->
+					<LinkedWorkBand items={linked} inline />
 					{#if meta.archived}
 						<p class="m-0 mb-2 flex items-center gap-2 rounded-control bg-surface px-3 py-2 text-small text-fg-muted" data-doc-archived>
 							<Icon name="archive" size={14} class="flex-none" /><span class="flex-1">This doc is archived: it is listed under "Archived", not with the library's docs.</span>

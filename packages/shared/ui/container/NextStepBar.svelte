@@ -77,8 +77,8 @@
 	/** The bar's whole line: "Agent working: 0/6 tasks done, 1 in progress: …". */
 	const full = $derived(head && text ? `${head}: ${text}` : (text ?? head ?? ""));
 	/**
-	 * In the header, while the agent works, the header's status already says Working: on a wide screen the long line is
-	 * the tooltip of the main button (Stop), never a sentence truncated beside it. A failure or a reason stays in sight.
+	 * In the header, while the agent works, the header's status already says Working: the long line ("3/6 tasks done, 1 in
+	 * progress: …") is a muted second line of its own under the status, truncated, never squeezed beside Stop.
 	 */
 	const quiet = $derived(header && working && !!shown && !failing && !blocked && !shown.reason && !note);
 	let open = $state(false);
@@ -98,7 +98,6 @@
 			href={action.href}
 			loading={action.loading || action.pending}
 			disabled={busy || !!action.reason || !!action.pending}
-			data-tip={main && quiet && full ? full : undefined}
 			onclick={action.href ? undefined : () => onaction?.(action.id)}>{#if header && main && (busy || action.reason) && !action.pending}<Icon name="lock" size={16} />{/if}{action.label}</Button
 		>
 		{#if action.more?.length && !(header && main)}
@@ -132,11 +131,14 @@
 {/snippet}
 
 {#if header}
-	<!-- In the header: its words, its one button, the rest behind the chevron. The words wrap under the header on a phone. -->
+	<!--
+		In the header: its words, its one button, the rest behind the chevron. The words wrap under the header on a phone;
+		while the agent works they are a line of their own under the status on any screen.
+	-->
 	{@const words = blocked ?? (shown?.reason || note || full)}
-	<span class="flex min-w-0 flex-[0_1_auto] items-center gap-2 max-sm:contents" data-next-floating data-next-header data-next-step {...data}>
+	<span class={["min-w-0 flex-[0_1_auto] items-center gap-2", quiet ? "contents" : "flex max-sm:contents"]} data-next-floating data-next-header data-next-step {...data}>
 		{#if words}
-			<span class={["min-w-0 max-w-[320px] truncate text-small max-sm:order-last max-sm:max-w-none max-sm:basis-full max-sm:whitespace-normal", quiet && "sm:sr-only", failing || tone === "danger" ? "text-danger-text" : "text-fg-muted"]} title={quiet ? undefined : words === full ? words : [words, full].filter(Boolean).join(". ")} data-next-text data-working-failing={failing || undefined}>{#if working}<Spinner size={12} />{" "}{/if}{words}</span>
+			<span class={["min-w-0 truncate text-small", quiet ? "order-last basis-full max-sm:whitespace-normal" : "max-w-[320px] max-sm:order-last max-sm:max-w-none max-sm:basis-full max-sm:whitespace-normal", failing || tone === "danger" ? "text-danger-text" : "text-fg-muted"]} title={words === full ? words : [words, full].filter(Boolean).join(". ")} data-next-text data-next-progress={quiet || undefined} data-working-failing={failing || undefined}>{#if working}<Spinner size={12} />{" "}{/if}{words}</span>
 		{/if}
 		{#if where}<span class="sr-only" data-next-where>{where}</span>{/if}
 		<span class="relative flex flex-none items-stretch gap-1">

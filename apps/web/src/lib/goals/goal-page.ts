@@ -164,10 +164,13 @@ export interface GoalControl {
 	off?: { short: string; why: string };
 }
 
-/** The header's one button: Pause while it works, Resume while it is held; when Resume is off, why. */
-export function goalControl(goal: GoalLine, now: number, online: boolean): GoalControl | null {
-	if (goal.closedAt || isMet(goal)) return null;
-	if (isStalled(goal, now)) return { id: "resume", label: "Resume", off: { short: "Answer to resume", why: "Resume is off until the question is answered." } };
+/**
+ * The header's one button, for any open goal: Resume while it is paused (off, and why, while the runner is offline),
+ * else Pause: while it works, while it waits on your answer (stalled: pausing keeps it from carrying on once you answer),
+ * and once it is met but still open. A closed goal has none.
+ */
+export function goalControl(goal: GoalLine, _now: number, online: boolean): GoalControl | null {
+	if (goal.closedAt) return null;
 	if (goal.state === "paused") return online ? { id: "resume", label: "Resume" } : { id: "resume", label: "Resume", off: { short: "Runner offline", why: "Resume is off until the runner is back online." } };
 	return { id: "pause", label: "Pause" };
 }

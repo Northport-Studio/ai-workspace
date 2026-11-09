@@ -43,7 +43,7 @@ import type { WorkspaceShell } from "#lib/workspace/shell.ts";
 import { relativeTime } from "#lib/workspace/time.ts";
 import { criteriaNarrowed, projectCriteriaHref, projectRedirect, projectSectionOf, projectViewHref, projectViewOf, sectionTab, type ProjectViewId } from "#lib/workspace/views.svelte.ts";
 import { ChangesSystem } from "./changes.svelte.ts";
-import { firstWorkTab, MORE_VIEW_LABEL, MORE_VIEWS, rowTabIds, workTab, workTabCount, workTabIds } from "./work-tabs.ts";
+import { firstWorkTab, MORE_VIEW_LABEL, MORE_VIEWS, rowTabIds, workTab, workTabCount, workTabDiff, workTabIds } from "./work-tabs.ts";
 import { appsStatus } from "./apps-status.ts";
 import { attachmentRows, workRefOf } from "./attachment-rows.ts";
 
@@ -250,13 +250,17 @@ export class ProjectPage {
 		const git = this.changes.git;
 		return git?.loaded ? git.files.length : null;
 	}
+	/** The worktrees' lines added and removed: the Changes tab's badge until its git has been read. */
+	readonly diff = $derived(workTabDiff(this.container?.repos ?? []));
 	readonly tabItems = $derived.by(() => {
 		const tab = this.tab;
+		const changed = this.changedFiles;
 		return rowTabIds(this.tabIds, tab).map((id) => {
 			const { label, icon } = workTab(id);
-			const count = workTabCount(id, { holding: this.container ? openCriteria(this.container) : 0, context: this.contextCount, changed: this.changedFiles });
+			const count = workTabCount(id, { holding: this.container ? openCriteria(this.container) : 0, context: this.contextCount, changed });
+			const diff = id === "changes" && changed === null ? this.diff : null;
 			const status = id === "apps" ? this.appsBadge : null;
-			return { value: id as string, label: id === "apps" && this.container?.projectApps ? `${label} · Only here` : label, icon, href: this.hrefFor(id), ...(count ? { count } : {}), ...(status ? { status } : {}) };
+			return { value: id as string, label: id === "apps" && this.container?.projectApps ? `${label} · Only here` : label, icon, href: this.hrefFor(id), ...(count ? { count } : {}), ...(diff ? { diff } : {}), ...(status ? { status } : {}) };
 		});
 	});
 	hrefFor = (next: ProjectViewId | null, root?: string) => projectViewHref(this.base, this.slug, next, root);
