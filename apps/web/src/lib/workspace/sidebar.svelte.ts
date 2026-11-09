@@ -28,7 +28,7 @@ import { openConnectRepos } from "#lib/repos/connect.ts";
 import { openSettings } from "#lib/settings/tabs.ts";
 import { newDoc } from "./new-doc.ts";
 import { agentOf, needsYouRows } from "./place-lists.ts";
-import { projectNeed } from "./home-lists.ts";
+import { projectNeed, type AskingItem } from "./home-lists.ts";
 import { tabHref, type WorkspacePlace } from "./places.ts";
 import { bulkActions, ProjectBulk } from "./project-bulk.svelte.ts";
 import { nextStep, projectGroup, projectStatus, SIDEBAR_SECTIONS } from "./project-groups.ts";
@@ -353,17 +353,23 @@ export class SidebarState {
 		return (this.#session.goals?.items ?? []).map((goal) => goalRow(base, goal, goal.id === open || goal.slug === open));
 	});
 
+	/** Docs, prototypes, research and sheets whose chat asks the person something: Active and Home's Needs you list them. */
+	readonly #asked = $derived.by(() => {
+		const { docs, prototypes, research, canvases } = this.sections;
+		const asked = (rows: NavDoc[], kind: AskingItem["kind"], word: string) => rows.filter((row) => row.note === NEEDS_INPUT && !row.archived).map((row) => ({ row, kind, word }));
+		return [...asked(prototypes, "prototype", "Prototype"), ...asked(docs, "doc", "Doc"), ...asked(research, "research", "Research"), ...asked(canvases, "canvas", "Sheet")];
+	});
+	readonly asking = $derived<AskingItem[]>(this.#asked.map(({ row, kind }) => ({ kind, id: row.id, title: row.title, href: row.href })));
+
 	/** What waits for you beyond the projects: goals, things whose chat asks something, conflicts. */
 	readonly #waiting = $derived.by<NavDoc[]>(() => {
 		const session = this.#session;
-		const { docs, prototypes, research, canvases } = this.sections;
 		const waiting: { row: NavDoc; kind: string; why: string }[] = [];
 		for (const goal of session.goals?.items ?? []) {
 			const row = this.goalRows.find((entry) => entry.id === goal.id);
 			if (row && goal.needsYou) waiting.push({ row, kind: "Goal", why: goal.openQuestion ?? "waits for you" });
 		}
-		const asked = (rows: NavDoc[], kind: string) => rows.filter((row) => row.note === NEEDS_INPUT && !row.archived).map((row) => ({ row, kind, why: "waits for an answer" }));
-		waiting.push(...asked(prototypes, "Prototype"), ...asked(docs, "Doc"), ...asked(research, "Project"), ...asked(canvases, "Canvas"));
+		waiting.push(...this.#asked.map(({ row, word }) => ({ row, kind: word, why: "waits for an answer" })));
 		const rows = needsYouRows(waiting);
 		const conflicts = session.conflicts?.count ?? 0;
 		if (conflicts > 0) rows.push({ id: "conflicts", title: `${conflicts} conflict${conflicts === 1 ? "" : "s"}`, href: session.conflictsHref(), icon: "alert", kind: "view", detail: "Two changes to one file", dot: "danger" });
@@ -437,7 +443,12 @@ export class SidebarState {
 		const shown = ordered.filter((entry, at) => at < ACTIVE_ROWS || entry.row.current);
 		const names = new Map<string, number>();
 		for (const entry of shown) names.set(entry.row.title, (names.get(entry.row.title) ?? 0) + 1);
-		const listed = shown.map((entry) => ({ ...entry.row, detail: undefined, note: { label: stateWord(entry.container) }, ...((names.get(entry.row.title) ?? 0) > 1 ? { tip: this.#whichProject(entry.container) } : {}) }));
+		const listed: NavDoc[] = shown.map((entry) => ({ ...entry.row, detail: undefined, note: { label: stateWord(entry.container) }, ...((names.get(entry.row.title) ?? 0) > 1 ? { tip: this.#whichProject(entry.container) } : {}) }));
+		// What else waits for you (a goal, a doc or prototype whose chat asks, conflicts) goes right after the projects
+		// that ask, each with its word, so everything the ☰ badge counts is listed; the tooltip says what it is.
+		const asks = shown.filter((entry) => projectGroup(entry.container) === "needs_you").length;
+		const waiting = this.#waiting.map((row): NavDoc => ({ ...row, detail: undefined, dot: undefined, tip: `${row.title}: ${row.detail ?? ""}`, ...(row.id === "conflicts" ? { status: { label: "Conflict", tone: "danger" as const } } : { status: NEEDS_INPUT, note: { label: "asks" } }) }));
+		listed.splice(asks, 0, ...waiting);
 		const projects = session.containers.length;
 		const monitors = session.monitorsNav;
 		const sections: NavKindSection[] = [

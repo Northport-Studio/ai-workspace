@@ -49,12 +49,28 @@ export function sortNeedsYou<T extends { at: string }>(rows: T[], status: (row: 
 /** A row that waits for an answer or a decision, not one only ready to review. */
 export const waitsOnYou = (row: Pick<HomeListRow, "status">): boolean => (ORDER[row.status?.label ?? ""] ?? 3) < 2;
 
+/** A doc, prototype, research or sheet whose chat asks the person something (the sidebar's `asking`). */
+export interface AskingItem {
+	kind: "doc" | "prototype" | "research" | "canvas";
+	id: string;
+	title: string;
+	href: string;
+}
+
+const ASKING: Record<AskingItem["kind"], { word: string; icon: NonNullable<HomeListRow["icon"]>; ref: EntityRef["kind"] }> = {
+	doc: { word: "Doc", icon: "note", ref: "doc" },
+	prototype: { word: "Prototype", icon: "monitor", ref: "prototype" },
+	research: { word: "Research", icon: "search", ref: "canvas" },
+	canvas: { word: "Sheet", icon: "sheet", ref: "canvas" },
+};
+
 /** Needs you's rows of one workspace, unsorted (see `sortNeedsYou`). */
 export function needsYouEntries(
 	containers: readonly ContainerDto[],
 	goals: readonly GoalDto[],
 	links: { project: (slug: string) => string; goal: (id: string) => string },
 	open: (href: string) => void,
+	asking: readonly AskingItem[] = [],
 ): NeedsYouEntry[] {
 	const rows: NeedsYouEntry[] = [];
 	for (const container of containers) {
@@ -70,6 +86,11 @@ export function needsYouEntries(
 		const href = links.goal(goal.id);
 		rows.push({ key: `goal:${goal.id}`, ref: { kind: "goal", id: goal.id, label: goal.title }, icon: "target", label: goal.title, href, status: { label: "Goal waits for a decision", tone: "warn" }, who: "Goal", action: { label: "Answer", onclick: () => open(href) }, data: { "data-home-row": goal.id }, at: goal.updatedAt });
 	}
+	// Its chat's question has no time of its own here: these sort after the projects that ask.
+	for (const item of asking) {
+		const known = ASKING[item.kind];
+		rows.push({ key: `${item.kind}:${item.id}`, ref: { kind: known.ref, id: item.id, label: item.title }, icon: known.icon, label: item.title, href: item.href, status: { label: "Asks a question", tone: "warn" }, who: known.word, action: { label: "Answer", onclick: () => open(item.href) }, data: { "data-home-row": item.id }, at: "" });
+	}
 	return rows;
 }
 
@@ -78,6 +99,7 @@ export function needsYouRows(
 	goals: readonly GoalDto[],
 	links: { project: (slug: string) => string; goal: (id: string) => string },
 	open: (href: string) => void,
+	asking: readonly AskingItem[] = [],
 ): HomeListRow[] {
-	return sortNeedsYou(needsYouEntries(containers, goals, links, open), (row) => row.status).map(({ at: _, ...row }) => row);
+	return sortNeedsYou(needsYouEntries(containers, goals, links, open, asking), (row) => row.status).map(({ at: _, ...row }) => row);
 }

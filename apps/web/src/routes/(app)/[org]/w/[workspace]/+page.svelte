@@ -1,8 +1,8 @@
 <script lang="ts">
 	/*
-	 * The workspace's Home: its name with its people and settings, the one composer (the start box, on the workspace's
-	 * one draft) with the line saying what starting does, then Needs you (everything that waits on the person, each
-	 * with its one action) and Recent files. A new, empty workspace says where to start instead. A workspace's first
+	 * The workspace's Home: its name with its projects' counts, its people and settings, the one composer (the start box,
+	 * on the workspace's one draft) with the line saying what starting does, then Needs you (everything that waits on the
+	 * person, each with its one action) and Recent files (led by open tabs left unfinished). A new, empty workspace says where to start instead. A workspace's first
 	 * run with no agent signed in shows its rows above the composer. Pins live in the sidebar's Pinned (and on
 	 * /pinned). Old links with `?doc=`, `?sheet=` or `?canvas=` go to their pages.
 	 */
@@ -10,7 +10,7 @@
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import type { EntityRef } from "@yard/shared/entity";
-	import { Button, FirstRun, GoalSteps, HomeList, Icon, IconButton, type FirstRunRow, type HomeListRow, type IconName } from "@yard/shared/ui";
+	import { Button, FirstRun, GoalSteps, HomeList, Icon, IconButton, OverviewTiles, type FirstRunRow, type HomeListRow, type IconName } from "@yard/shared/ui";
 	import { openSettings } from "#lib/settings/tabs.ts";
 	import { OverviewState } from "#lib/workspace/overview.svelte.ts";
 	import { PeopleCount } from "#lib/workspace/people.svelte.ts";
@@ -25,7 +25,8 @@
 	import { preferences } from "#lib/state/preferences.svelte.ts";
 	import { goalHref, prototypeHref } from "#lib/workspace/nav-items.svelte.ts";
 	import { MAIN_SHEET, tabHref } from "#lib/workspace/places.ts";
-	import { listFor } from "#lib/workspace/recent.ts";
+	import { FREQUENT_AT, listFor } from "#lib/workspace/recent.ts";
+	import { kindNote, pickUpRows } from "#lib/workspace/home-rows.ts";
 	import { goalDocIds } from "#lib/workspace/goal-docs.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import type { WorkMode } from "@yard/shared/ui";
@@ -70,7 +71,8 @@
 	const open = (href: string) => void goto(href);
 
 	// ── Needs you ───────────────────────────────────────────────────
-	const needsYou = $derived(needsYouRows(session.containers, session.goals?.items ?? [], { project: (slug) => `${base}/c/${slug}`, goal: (id) => goalHref(base, id) }, open));
+	// Projects and goals, and the docs, prototypes, research and sheets whose chat asks something (as the sidebar's Active).
+	const needsYou = $derived(needsYouRows(session.containers, session.goals?.items ?? [], { project: (slug) => `${base}/c/${slug}`, goal: (id) => goalHref(base, id) }, open, sidebar()?.asking ?? []));
 
 	// ── Recent files ────────────────────────────────────────────────
 	const KIND: Record<string, { word: string; icon: IconName }> = {
@@ -81,6 +83,7 @@
 		canvas: { word: "Sheet", icon: "sheet" },
 		repo: { word: "Repository", icon: "repo" },
 		file: { word: "File", icon: "file" },
+		goal: { word: "Goal", icon: "target" },
 	};
 	const IMAGE = /\.(png|jpe?g|gif|webp|svg|avif)$/i;
 	/**
@@ -95,15 +98,18 @@
 		const goalDocs = goalDocIds(session.goals?.ownDocs);
 		const rows: HomeListRow[] = [];
 		const seen = new Set<string>();
+		let often = false;
 		const push = (kind: string, ref: EntityRef, label: string, href: string, when: string, who?: string) => {
 			const key = `${kind}:${ref.id}`;
 			if (seen.has(key)) return;
 			seen.add(key);
 			const known = kind === "file" && IMAGE.test(label) ? { word: "Image", icon: "image" as const } : (KIND[kind] ?? KIND.file!);
-			rows.push({ key, ref, icon: known.icon, label, href, kind: known.word, who, when, data: { "data-home-row": ref.id } });
+			rows.push({ key, ref, icon: known.icon, label, href, kind: kindNote(known.word, often), who, when, data: { "data-home-row": ref.id } });
 		};
 		for (const item of listFor(preferences.value.recent ?? [], workspace.id)) {
 			const when = relativeTime(item.at);
+			// Opened often lately: "Doc · opened often", as listFor puts these first.
+			often = item.count >= FREQUENT_AT;
 			if (item.kind === "doc") {
 				const doc = library.docs.find((d) => d.id === item.id);
 				if (doc && !doc.archived && !goalDocs.has(doc.id)) push("doc", { kind: "doc", id: item.id, label: doc.title }, doc.title, libraryHref(base, doc.sheetId, { doc: item.id }), when);
@@ -120,12 +126,19 @@
 				push("file", { kind: "file", id: item.id, label: item.title }, item.title, `${base}/files?path=${encodeURIComponent(item.id)}`, when);
 			}
 		}
+		often = false;
 		const newest = [...library.docs.filter((doc) => !doc.archived && !goalDocs.has(doc.id))].sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
 		for (const doc of newest) push("doc", { kind: "doc", id: doc.id, label: doc.title }, doc.title, libraryHref(base, doc.sheetId, { doc: doc.id }), relativeTime(doc.createdAt));
 		for (const proto of library.prototypes.filter((p) => !p.archived)) push("prototype", { kind: "prototype", id: proto.id, label: proto.title }, proto.title, prototypeHref(base, proto.sheetId, proto.id), "");
 		for (const sheet of sheets.canvases ?? []) if (sheet.id) push("canvas", { kind: "canvas", id: sheet.id, label: sheet.name || "Sheet" }, sheet.name || "Sheet", tabHref(base, sheet.id), relativeTime((sheet as { updatedAt?: string }).updatedAt));
 		for (const repo of sidebar()?.repoRows ?? []) push("repo", { kind: "repo", id: repo.id, label: repo.title }, repo.title, repo.href ?? `${base}/repos`, "");
-		return rows.slice(0, 5);
+		// The open tabs left unfinished lead (unsent text, a selection), each saying how it was left; then 5 of the rest.
+		const tabs = (session.openTabs?.tabs ?? []).map((tab) => ({ key: tab.key, ref: tab.ref, label: tab.label, href: `${base}${tab.href}`, selected: tab.selection?.text, draft: tab.draft }));
+		return pickUpRows(tabs, rows, (tab) => {
+			const known = KIND[tab.ref.kind] ?? KIND.file!;
+			const label = rows.find((row) => row.ref?.kind === tab.ref.kind && row.ref.id === tab.ref.id)?.label ?? tab.label;
+			return { key: `tab:${tab.key}`, ref: tab.ref, icon: known.icon, label, href: tab.href, kind: known.word, when: "Open tab", data: { "data-home-row": tab.ref.id, "data-home-tab": tab.key } };
+		});
 	});
 
 	// ── A new, empty workspace ──────────────────────────────────────
@@ -175,7 +188,11 @@
 <div class="min-h-0 min-w-0 flex-1 overflow-y-auto" data-view="home" data-overview data-scroll>
 	<div class="flex w-full max-w-[1064px] flex-col gap-8 px-6 pb-16 pt-8 max-sm:gap-6 max-sm:px-4 max-sm:pt-4">
 		<header class="flex min-h-9 items-center gap-2" data-overview-head>
-			<h1 class="m-0 min-w-0 flex-1 break-words text-h1 font-bold max-sm:text-h2" data-overview-name>{workspace.name}</h1>
+			<div class="flex min-w-0 flex-1 flex-col gap-1">
+				<h1 class="m-0 min-w-0 break-words text-h1 font-bold max-sm:text-h2" data-overview-name>{workspace.name}</h1>
+				<!-- The projects' counts in one line of links, "2 need you · 1 working · 3 ready to review · 2 goals"; none when all are 0. -->
+				{#if !loading && !empty}<OverviewTiles tiles={overview.tiles} variant="line" onnavigate={open} />{/if}
+			</div>
 			<span class="max-sm:hidden"><Button variant="secondary" size="md" onclick={() => (shareRequest.open = true)}><Icon name="users" size={16} />{people.count === undefined ? "People" : `${people.count} ${people.count === 1 ? "person" : "people"}`}</Button></span>
 			{#if canAct}<span class="max-sm:hidden"><IconButton label="Workspace settings" variant="outline" size={36} onclick={() => void openSettings("general")}><Icon name="gear" size={16} /></IconButton></span>{/if}
 		</header>

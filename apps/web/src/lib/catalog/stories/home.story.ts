@@ -28,7 +28,7 @@ const stories: Story[] = [
 		component: "HomeList",
 		title: "HomeList",
 		section,
-		note: "Home's lists: Needs you (state with its icon, the agent, one action), Recent files (kind, who, when), Start here (a sentence and a button); rows keep their height while loading; a phone stacks the state under the name",
+		note: "Home's lists: Needs you (state with its icon, the agent or kind, one action; a doc whose chat asks too), Recent files (open tabs left unfinished first, saying how; kind, with 'opened often', who, when), Start here (a sentence and a button); rows keep their height while loading; a phone stacks the state under the name",
 		render: HomeStory,
 		argTypes: { list: { control: "select", options: ["needs", "files", "start", "empty"], label: "List" }, loading: { control: "boolean", label: "Loading" } },
 		args: { kind: "HomeList", list: "needs", loading: false },

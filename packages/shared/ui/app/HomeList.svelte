@@ -13,6 +13,8 @@
 		href?: string;
 		/** A sentence under the name (the Start here rows). */
 		detail?: string;
+		/** A short muted line under the name that keeps the row's columns: how an open tab was left ("You selected “…”"). */
+		note?: string;
 		/** Where it stands, with its icon: "Asks a question". */
 		status?: { label: string; tone: StatusTone };
 		/** Its kind, muted: "Doc", "Prototype". */
@@ -99,6 +101,7 @@
 						<span class="min-w-0 max-md:break-words md:truncate" data-home-list-name>{row.label}</span>
 					</a>
 					{#if row.detail}<span class="text-small text-fg-muted">{row.detail}</span>{/if}
+					{#if row.note && !row.detail}<span class="-mt-1 min-w-0 truncate pb-1 pl-6 text-small text-fg-muted" title={row.note} data-home-list-note>{row.note}</span>{/if}
 					{#if row.status}<span class="md:hidden"><Status label={row.status.label} tone={row.status.tone} variant="plain" /></span>{/if}
 				</span>
 				{#if !row.detail}

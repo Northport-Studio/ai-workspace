@@ -14,7 +14,6 @@
 	import { RecoverFlow } from "#lib/workspace/recover.svelte.ts";
 	import { getOrgNav } from "#lib/workspace/nav.svelte.ts";
 	import { projectGroup } from "#lib/workspace/project-groups.ts";
-	import { waitsOnYou } from "#lib/workspace/home-lists.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 
 	const org = getOrgState();
@@ -71,21 +70,28 @@
 
 	const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-	/** What is going on in a workspace, in a few words: "5 need you, 1 working", "Nothing running"; or what keeps it from working. */
+	/**
+	 * What is going on in a workspace, in a few words, after how many projects it has: "3 projects · 1 needs you, 1
+	 * working", "1 project · Nothing running"; or what keeps it from working. As before the round-38 pass, "need you"
+	 * counts the projects whose agent asks (or stopped with an error): a draft whose spec waits for review is listed
+	 * under Needs you above, but it is not running and does not make the workspace's row say so.
+	 */
 	function summaryOf(w: WorkspaceDto): { label: string; tone?: StatusTone; title?: string } {
 		if (w.status === "provisioning") return { label: "Setting up", tone: "info", title: `Setting up on ${w.runner?.name ?? "its runner"}` };
 		if (w.status === "error") return { label: "Setup failed", tone: "danger", title: w.error ?? undefined };
-		const projects = nav?.projects[w.id] ?? [];
-		const running = projects.filter((p) => projectGroup(p) === "running").length;
-		// The same count as the workspace's Home lists under Needs you; only reviews: said as such.
-		const rows = needsYou.filter((entry) => entry.workspace.id === w.id);
-		const needs = rows.length && (rows.some((entry) => waitsOnYou(entry.row)) ? `${rows.length} need you` : `${rows.length} ready to review`);
-		const parts = [needs, running && `${running} working`].filter(Boolean);
+		const projects = (nav?.projects[w.id] ?? []).filter((p) => !p.closedAt);
+		const count = (group: ReturnType<typeof projectGroup>) => projects.filter((p) => projectGroup(p) === group).length;
+		const asks = count("needs_you");
+		const running = count("running");
+		const ready = count("review");
+		const parts = [asks && `${asks} ${asks === 1 ? "needs" : "need"} you`, running && `${running} working`, ready && `${ready} ready to review`].filter(Boolean);
 		if (!parts.length && w.agentWorking) parts.push("Working");
-		if (!w.runner?.online) return { label: parts.length ? `${parts.join(", ")}, runner offline` : "Runner offline", tone: "neutral" };
+		const total = w.containerCount ? plural(w.containerCount, "project") : "No projects";
+		const say = (rest: string) => `${total} · ${rest}`;
+		if (!w.runner?.online) return { label: say(parts.length ? `${parts.join(", ")}, runner offline` : "Runner offline"), tone: "neutral" };
 		// A runner under load (this workspace's limit or the whole machine): a warning, beside what is running.
-		if (w.runner.load && w.runner.load !== "normal") return { label: parts.length ? `${parts.join(", ")}, busy` : "Busy", tone: "warn", title: "Under high load" };
-		return { label: parts.length ? parts.join(", ") : "Nothing running" };
+		if (w.runner.load && w.runner.load !== "normal") return { label: say(parts.length ? `${parts.join(", ")}, busy` : "Busy"), tone: "warn", title: "Under high load" };
+		return { label: parts.length ? say(parts.join(", ")) : w.containerCount ? say("Nothing running") : total };
 	}
 </script>
 
@@ -102,13 +108,14 @@
 			<h2 id="needs-you" class="m-0 text-h3 font-bold">Needs you</h2>
 			<ul class="m-0 flex list-none flex-col overflow-hidden rounded-panel border border-line p-0">
 				<!-- The rows each workspace's Home lists (`home-lists.ts`), with the workspace they are in. -->
-				{#each needsYou as { workspace, row } (`${workspace.id}:${row.key}`)}
-					<li class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 border-b border-line px-4 py-1.5 last:border-b-0 hover:bg-bg-subtle sm:grid-cols-[minmax(0,1fr)_180px_220px_auto] max-sm:py-3" data-needs-you-row={row.data?.["data-home-row"] ?? row.key}>
+				{#each needsYou as { workspace, row, at } (`${workspace.id}:${row.key}`)}
+					{@const updated = relativeTime(at)}
+					<li class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 border-b border-line px-4 py-1.5 last:border-b-0 hover:bg-bg-subtle sm:grid-cols-[minmax(0,1fr)_240px_200px_auto] max-sm:py-3" data-needs-you-row={row.data?.["data-home-row"] ?? row.key}>
 						<a href={row.href} class="flex min-w-0 items-center gap-2 text-body font-medium text-fg no-underline hover:underline" title={row.action ? `${row.action.label}: ${row.label}` : row.label}>
 							<Icon name={row.icon ?? "layers"} size={16} class="flex-none" label={row.icon === "target" ? "Goal" : "Project"} />
 							<span class="min-w-0 sm:truncate">{row.label}</span>
 						</a>
-						<span class="col-start-1 truncate text-small text-fg-muted sm:col-start-auto">{workspace.name}</span>
+						<span class="col-start-1 truncate text-small text-fg-muted sm:col-start-auto" title={updated ? `${workspace.name}, updated ${updated}` : workspace.name} data-needs-you-updated={at}>{workspace.name}{updated ? `, updated ${updated}` : ""}</span>
 						<span class="col-start-1 sm:col-start-auto">{#if row.status}<Status variant="plain" label={row.status.label} tone={row.status.tone} />{/if}</span>
 						<span class="col-start-2 row-span-3 row-start-1 flex justify-end sm:col-start-auto sm:row-span-1 sm:row-start-auto">{#if row.action}<Button variant="secondary" size="sm" href={row.href}>{row.action.label}</Button>{/if}</span>
 					</li>

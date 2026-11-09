@@ -44,10 +44,13 @@
 		{ key: "a", icon: "layers", label: "Bulk select for assets", href: "#", status: { label: "Asks a question", tone: "warn" }, who: "Claude Code", action: { label: "Answer", onclick: () => (note = "answer") } },
 		{ key: "b", icon: "layers", label: "Rename buckets to spaces", href: "#", status: { label: "Spec waits for review", tone: "warn" }, who: "Claude Code", action: { label: "Review spec", onclick: () => (note = "review spec") } },
 		{ key: "c", icon: "target", label: "Build my own Discord", href: "#", status: { label: "Goal waits for a decision", tone: "warn" }, who: "Goal", action: { label: "Answer", onclick: () => (note = "answer goal") } },
+		{ key: "h", icon: "note", label: "Pricing page copy", href: "#", status: { label: "Asks a question", tone: "warn" }, who: "Doc", action: { label: "Answer", onclick: () => (note = "answer doc") } },
 		{ key: "d", icon: "layers", label: "Search across sheets", href: "#", status: { label: "Ready to review", tone: "ok" }, who: "Codex", action: { label: "Review", onclick: () => (note = "review") } },
 	];
 	const FILES: HomeListRow[] = [
-		{ key: "e", ref: { kind: "doc", id: "doc_mainspec", label: "Main spec" }, icon: "note", label: "Main spec", href: "#", kind: "Doc", who: "Hannah", when: "2 min ago" },
+		{ key: "tab:doc:doc_limits", ref: { kind: "doc", id: "doc_limits", label: "Upload limits" }, icon: "note", label: "Upload limits", href: "#", kind: "Doc", when: "Open tab", note: "You wrote something and did not send it" },
+		{ key: "tab:project:bulk", ref: { kind: "project", id: "bulk", label: "Bulk select for assets" }, icon: "layers", label: "Bulk select for assets", href: "#", kind: "Project", when: "Open tab", note: "You selected “Reuse the action bar from the users…”" },
+		{ key: "e", ref: { kind: "doc", id: "doc_mainspec", label: "Main spec" }, icon: "note", label: "Main spec", href: "#", kind: "Doc · opened often", who: "Hannah", when: "2 min ago" },
 		{ key: "f", icon: "monitor", label: "Bulk bar", href: "#", kind: "Prototype", who: "Claude Code", when: "1 h ago" },
 		{ key: "g", icon: "repo", label: "atlas", href: "#", kind: "Repository", who: "Alex", when: "today" },
 	];
