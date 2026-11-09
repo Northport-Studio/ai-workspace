@@ -197,8 +197,9 @@
 		<input class="h-8 min-w-0 rounded-control border border-gray-9 bg-surface px-2 text-body text-fg" aria-label={`New name for ${container.title}`} title={`The folder and branch keep the name ${container.slug}`} value={container.title} autofocus onkeydown={(event) => (event.stopPropagation(), event.key === "Enter" ? void rename(container, event.currentTarget.value) : event.key === "Escape" && (renaming = null))} onblur={(event) => void rename(container, event.currentTarget.value)} />
 	{:else}
 		<span class="flex min-w-0 items-baseline gap-2">
-			<button type="button" class="min-h-8 min-w-0 flex-none shrink truncate border-none bg-transparent p-0 text-left text-body font-medium text-fg hover:underline max-sm:whitespace-normal" title={container.title} data-project-open>{container.title || container.slug}</button>
-			{#if progress}<span class={["flex-none text-small max-sm:hidden", progress.blocked ? "text-warn-text" : "text-fg-muted"]} title={progress.source === "criteria" ? `${progress.done} of ${progress.total} acceptance criteria ticked` : progressText(progress, progressUnit(progress))} data-progress-text data-blocked={progress.blocked || undefined}>{progressText(progress, progressUnit(progress), true)}</span>{/if}
+			<!-- The name never gives up all its room to the progress words and the quick buttons (which keep their place while hidden): those truncate first. -->
+			<button type="button" class="min-h-8 min-w-[min(100%,5rem)] flex-none shrink truncate border-none bg-transparent p-0 text-left text-body font-medium text-fg hover:underline max-sm:whitespace-normal" title={container.title} data-project-open>{container.title || container.slug}</button>
+			{#if progress}<span class={["min-w-0 shrink truncate text-small max-sm:hidden", progress.blocked ? "text-warn-text" : "text-fg-muted"]} title={progress.source === "criteria" ? `${progress.done} of ${progress.total} acceptance criteria ticked` : progressText(progress, progressUnit(progress))} data-progress-text data-blocked={progress.blocked || undefined}>{progressText(progress, progressUnit(progress), true)}</span>{/if}
 			{#if said}
 				<!-- A test of a run still going failed: the caption, which says how many, turns red. -->
 				{@const failing = agentAtWork(container) && testsFailing(container)}

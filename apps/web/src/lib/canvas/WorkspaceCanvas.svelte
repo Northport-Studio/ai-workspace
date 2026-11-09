@@ -137,6 +137,17 @@
 	// The cursor mode sits in the corner where a block near the top-left opens its action bar, and the canvas's own
 	// layer cannot paint over it: the switch makes way while the two would overlap (V and H still switch).
 	let area = $state<HTMLDivElement>();
+	// How far down the page frame the canvas itself starts (under a sheet's head, its Context row and the toolbar row):
+	// a canvas tab's floating chat box (PageChat) stays below it, so it never covers the zoom or the tools.
+	$effect(() => {
+		const el = area;
+		void width;
+		void height;
+		const frame = el?.closest<HTMLElement>("[data-content-frame]");
+		if (!el || !frame) return;
+		frame.style.setProperty("--canvas-top", `${Math.max(0, Math.round(el.getBoundingClientRect().top - frame.getBoundingClientRect().top))}px`);
+		return () => frame.style.removeProperty("--canvas-top");
+	});
 	/** The pointer mode lives in the toolbar row above the board now: it never has to make way for a block. */
 	const modeYields = false;
 

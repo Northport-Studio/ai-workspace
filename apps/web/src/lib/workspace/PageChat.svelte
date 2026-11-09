@@ -152,13 +152,13 @@
 {/if}
 
 <style>
-	/* The floating box stands 12px over the bottom of the page, and over the board's strip of tabs where the page has one (40px). It never reaches the canvas's toolbar row (48px). */
+	/* The floating box stands 12px over the bottom of the page, and over the board's strip of tabs where the page has one (40px). It stays 12px under where the canvas starts (`--canvas-top`, set by the canvas: under a sheet's head, its Context row and the toolbar row; 48px, the toolbar row, until it is measured). */
 	:global([data-content-frame] > [data-chat-floating]) {
 		bottom: 12px;
-		max-height: calc(100% - 72px);
+		max-height: calc(100% - 24px - var(--canvas-top, 48px));
 	}
 	:global([data-content-frame]:has([data-board-dock]) > [data-chat-floating]) {
 		bottom: 52px;
-		max-height: calc(100% - 112px);
+		max-height: calc(100% - 64px - var(--canvas-top, 48px));
 	}
 </style>

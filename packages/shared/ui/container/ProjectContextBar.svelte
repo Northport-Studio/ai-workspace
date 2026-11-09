@@ -79,8 +79,8 @@
 			<Button variant="secondary" haspopup="dialog" expanded={open} onclick={ontoggle}><Icon name="paperclip" size={16} />{count}<Icon name={open ? "chevron-up" : "chevron-down"} size={16} /></Button>
 		</span>
 	{/if}
-	<!-- `scroll`: one line, a chip high even when empty, that scrolls sideways on a wide screen; a phone's opened list wraps as usual. -->
-	<div class={[scroll ? "-my-1 flex min-h-8 min-w-0 flex-[0_1_auto] items-center gap-2 overflow-x-auto py-1 [scrollbar-width:thin] [&>*]:flex-none" : "contents", ontoggle && !open ? "max-sm:hidden" : scroll && "max-sm:contents"]} data-project-context-chips>
+	<!-- `scroll`: one line exactly a chip high, empty or not, that scrolls sideways on a wide screen (so the canvas under it never moves as its chips arrive); a phone's opened list wraps as usual. -->
+	<div class={[scroll ? "-my-1 flex h-10 min-w-0 flex-[0_1_auto] items-center gap-2 overflow-x-auto overflow-y-hidden py-1 [scrollbar-width:thin] [&>*]:flex-none" : "contents", ontoggle && !open ? "max-sm:hidden" : scroll && "max-sm:contents"]} data-project-context-chips>
 		{#each chips as chip (chip.id)}
 			<ResourceChip ref={chip.ref} label={chip.label} note={chip.kind} icon={chip.icon} href={chip.href} removable={chip.removable && !!onremove} removeLabel={`Remove ${chip.label} from the context`} onremove={() => onremove?.(chip.id)} onopen={onopen ? () => onopen(chip.id) : undefined} data-project-context-chip={chip.id} />
 		{/each}
