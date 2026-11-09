@@ -91,7 +91,7 @@
 		if (!w.runner?.online) return { label: say(parts.length ? `${parts.join(", ")}, runner offline` : "Runner offline"), tone: "neutral" };
 		// A runner under load (this workspace's limit or the whole machine): a warning, beside what is running.
 		if (w.runner.load && w.runner.load !== "normal") return { label: say(parts.length ? `${parts.join(", ")}, busy` : "Busy"), tone: "warn", title: "Under high load" };
-		return { label: parts.length ? say(parts.join(", ")) : w.containerCount ? say("Nothing running") : total };
+		return { label: say(parts.length ? parts.join(", ") : "Nothing running") };
 	}
 </script>
 
