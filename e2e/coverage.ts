@@ -84,6 +84,21 @@ export const RULES: readonly Rule[] = [
 		run: "none",
 	},
 	{
+		why: "Yard for desktop (its own window, backend and shell; covered by desktop.test.ts and its fixture screenshots, not by the web app's journeys)",
+		paths: ["apps/desktop/**", "apps/runner/src/desktop/**", "apps/runner/src/desktop-update.ts"],
+		run: "none",
+	},
+	{
+		why: "the setup's checks, installs, error catalog and JSON lines (covered by deps.test.ts, setup-json.test.ts and runner-errors.test.ts)",
+		paths: ["apps/runner/src/deps/**", "apps/runner/src/setup-steps.ts", "apps/runner/src/docker-install.ts", "packages/shared/src/runner-errors.ts", "packages/shared/src/release-signing.ts"],
+		run: "none",
+	},
+	{
+		why: "local control on a runner's machine: approvals, Pause, the activity log and its socket (control.test.ts runs a runner with it); refused calls reach the terminal and chat journeys",
+		paths: ["apps/runner/src/control/**", "packages/shared/src/protocol/control.ts", "apps/api/src/lib/requested-by.ts"],
+		run: ["runner-settings", "chat", "agent-terminal"],
+	},
+	{
 		why: "several orgs in one runner process: add-org, org sessions and who owns a data directory (covered by orgs.test.ts, org-sessions.test.ts and the stack test data-safety.test.ts)",
 		paths: ["apps/runner/src/orgs.ts", "apps/runner/src/org-sessions.ts", "apps/runner/src/data-dir-owner.ts"],
 		run: "none",
@@ -364,7 +379,7 @@ export const RULES: readonly Rule[] = [
 	},
 	{
 		why: "the runner's load gate: its settings, the queue view, and what the chat says while a turn waits for load",
-		paths: ["apps/web/src/lib/runners/**", "apps/web/src/routes/(app)/admin/runners/**", "apps/runner/src/load.ts", "apps/runner/src/host-stats.ts", "apps/runner/src/box/manager.ts"],
+		paths: ["apps/web/src/lib/runners/**", "apps/web/src/lib/format/runners.ts", "apps/web/src/routes/(app)/admin/runners/**", "apps/runner/src/load.ts", "apps/runner/src/host-stats.ts", "apps/runner/src/box/manager.ts"],
 		run: ["runner-load", "runner-settings", "settings", "org", "runner-promotion", "vault-approval"],
 	},
 	{

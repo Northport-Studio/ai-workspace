@@ -104,7 +104,7 @@ export class RunnersState {
 		try {
 			this.releases = await unwrap(api.GET("/v1/runner/releases"));
 		} catch {
-			this.releases = { latest: null, installScript: { sh: "", ps1: "" }, composeFile: "", composeVersion: 0 };
+			this.releases = { latest: null, installScript: { sh: "", ps1: "" }, composeFile: "", composeVersion: 0, desktop: null };
 		}
 	}
 

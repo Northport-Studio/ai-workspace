@@ -13,7 +13,9 @@
 	import { orgSettingsUrl } from "#lib/org-settings/tabs.ts";
 	import { cancelRunnerUpdate, restartRunner, updateRunner } from "#lib/runners/update.ts";
 	import RunnerUpdateConfirm from "#lib/runners/RunnerUpdateConfirm.svelte";
-	import { loadMachineMode, type MachineMode, type Platform, setupAgain } from "#lib/runners/register-steps.ts";
+	import { desktopDownloads, loadMachineMode, type MachineMode, type Platform, setupAgain } from "#lib/runners/register-steps.ts";
+	import DesktopOption from "#lib/runners/DesktopOption.svelte";
+	import { controlLabel, PAUSED_NOTICE } from "#lib/format/runners.ts";
 	import RunnerSetupSteps from "#lib/runners/RunnerSetupSteps.svelte";
 
 	const org = getOrgState();
@@ -234,11 +236,11 @@
 					name={runner.name}
 					kind={runner.kind}
 					owner={runner.kind === "personal" ? (runner.owner?.name ?? undefined) : undefined}
-					spec={runnerSpec(runner)}
+					spec={[runnerSpec(runner), controlLabel(runner.capabilities?.control)].filter(Boolean).join(" · ")}
 					workspaces={runner.workspaceCount}
 					online={runner.online}
 					lastSeen={runner.online ? undefined : relativeTime(runner.lastSeenAt, now) || undefined}
-					notice={manages(runner) ? (runnerUpdateNotice(runner, latest?.version, runners.updating[runner.id]?.to) ?? again?.notice ?? undefined) : undefined}
+					notice={runner.online && runner.capabilities?.control?.paused ? PAUSED_NOTICE : manages(runner) ? (runnerUpdateNotice(runner, latest?.version, runners.updating[runner.id]?.to) ?? again?.notice ?? undefined) : undefined}
 					compose={composeNotice(runner)}
 					problem={runner.capabilities?.dataDirProblem ?? undefined}
 					warning={runner.online && runner.capabilities ? (belowMinimum(runner.capabilities) ?? undefined) : undefined}
@@ -289,6 +291,8 @@
 		{#if !created}
 			<DialogHeader title="Register runner" description="A runner is a machine with Docker that hosts workspaces: a server, a cloud VM or your own PC (macOS, Linux or Windows). It connects out to Yard; no inbound port is needed." />
 			<DialogBody>
+				<DesktopOption downloads={desktopDownloads(runners.releases?.desktop, typeof navigator === "undefined" ? "" : navigator.userAgent)} />
+				<p class="m-0 text-small font-medium text-fg" data-register-command-heading>Or a server, a VM or another machine, with a command</p>
 				{#if org.isAdmin}
 					<Segmented items={KIND_ITEMS} value={registerKind} onchange={(v) => (registerKind = v as "org" | "personal")} label="Who can use it" />
 				{/if}

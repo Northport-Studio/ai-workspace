@@ -64359,6 +64359,12 @@ export interface components {
             };
             composeFile: string;
             composeVersion: number;
+            desktop?: {
+                macArm: string;
+                macIntel: string;
+                windows: string;
+                linux: string;
+            } | null;
         };
         RunnerReleaseFile: {
             name: string;

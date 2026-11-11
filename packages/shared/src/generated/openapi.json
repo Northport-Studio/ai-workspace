@@ -5650,6 +5650,32 @@
 					},
 					"composeVersion": {
 						"type": "integer"
+					},
+					"desktop": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"macArm": {
+								"type": "string"
+							},
+							"macIntel": {
+								"type": "string"
+							},
+							"windows": {
+								"type": "string"
+							},
+							"linux": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"macArm",
+							"macIntel",
+							"windows",
+							"linux"
+						]
 					}
 				},
 				"required": [

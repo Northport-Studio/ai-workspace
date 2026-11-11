@@ -12,6 +12,7 @@ import {
 	type RunnerCapabilities,
 	APPROVAL_TIMEOUT_MS,
 	OWNER_GATED,
+	controlErrorText,
 	type RunnerControlState,
 	runnerEvents,
 	type RunnerEvent,
@@ -132,8 +133,12 @@ const HOSTING_BAD_REQUESTS = new Set(["refused", "unknown_table", "read_only", "
 /** Thrown when a runner cannot be reached or refuses a call; maps to an HTTP status for route handlers. */
 export class RunnerCallError extends RequestError {
 	constructor(code: string, message: string) {
+		// Local control: the owner of the runner's machine paused it, or did not (yet) allow this. Said in their words.
+		const control = controlErrorText(code);
 		super(
-			code === "runner_offline" || code === "runner_elsewhere"
+			control !== null || code === "runner_updating"
+				? 409
+				: code === "runner_offline" || code === "runner_elsewhere"
 				? 409
 				: code === "timeout"
 					? 504
@@ -149,7 +154,7 @@ export class RunnerCallError extends RequestError {
 									? 422
 									: 502,
 			code,
-			message,
+			control && control !== message ? `${control} ${message}` : message,
 		);
 	}
 }
