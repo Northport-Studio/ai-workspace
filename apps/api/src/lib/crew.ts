@@ -90,10 +90,10 @@ export class Crew {
 	async overview(workspaceId: string, containerId?: string | null): Promise<CrewOverview> {
 		const [ws] = await this.deps.db.select().from(workspace).where(eq(workspace.id, workspaceId));
 		if (!ws) throw new RequestError(404, "workspace_not_found");
-		const { crewNoOneLeft, agentsMayMessage, agentTurnLimit, delegateMaxChildren, delegateMaxDepth } = ws;
+		const { crewNoOneLeft, agentsMayMessage, agentTurnLimit, delegateMaxChildren, delegateMaxDepth, askBefore, reviewerAgentId } = ws;
 		// A project's list keeps the rules it deleted, marked, so they are counted and Reset brings them back.
 		const rules = await this.rules(workspaceId, containerId, { withRemoved: true });
-		return { rules: rules.map((r) => ruleDto(containerId ? r : { ...r, changed: undefined, removed: undefined })), settings: { crewNoOneLeft, agentsMayMessage, agentTurnLimit, delegateMaxChildren, delegateMaxDepth } };
+		return { rules: rules.map((r) => ruleDto(containerId ? r : { ...r, changed: undefined, removed: undefined })), settings: { crewNoOneLeft, agentsMayMessage, agentTurnLimit, delegateMaxChildren, delegateMaxDepth, askBefore, reviewerAgentId } };
 	}
 
 	/** That these ids are agents of the workspace: a rule cannot name another workspace's. */

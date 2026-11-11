@@ -12,9 +12,11 @@
 		canvas: CanvasState;
 		/** `overlay`: a panel over the canvas on a wide screen. `full`: the whole canvas on a narrow one. */
 		variant?: "overlay" | "full";
+		/** `overlay`: the canvas area the window opens inside, clear of the page's head. */
+		within?: HTMLElement | null;
 	}
 
-	let { canvas, variant = "overlay" }: Props = $props();
+	let { canvas, variant = "overlay", within }: Props = $props();
 
 	// A linked item of the workspace shows what is in the library: its text is written there, for every canvas and doc that has it.
 	const item = $derived(canvas.expandedItem);
@@ -43,7 +45,7 @@
 
 
 {#if block}
-	<ExpandShell kind={kindOf(block.type)} title={canvas.titleOf(canvas.expanded ?? block)} {variant} oncollapse={() => canvas.collapse()} data-expand-pane={variant === "overlay" ? "overlay" : undefined}>
+	<ExpandShell kind={kindOf(block.type)} title={canvas.titleOf(canvas.expanded ?? block)} {variant} {within} oncollapse={() => canvas.collapse()} data-expand-pane={variant === "overlay" ? "overlay" : undefined}>
 		{#snippet tools()}
 			{@const usage = canvas.expanded ? canvas.badgeFor(canvas.expanded) : undefined}
 			{@const tone = canvas.expanded ? canvas.badgeTone(canvas.expanded) : "accent"}

@@ -41,6 +41,8 @@ export interface DocPage {
 	headings: DocHeading[];
 	/** The page's words without markup, for search. */
 	text: string;
+	/** Minutes to read it, at about 200 words a minute; at least one. */
+	minutes: number;
 }
 
 const ROOT = "../../../../../docs/public/";
@@ -54,6 +56,12 @@ const slugs = new Set(
 );
 
 export const docHref = (slug: string): string => (slug === "index" ? "/docs" : `/docs/${slug}`);
+
+/** Where the docs' Markdown is kept: "Edit this page" opens a page's file there. */
+const DOCS_REPO = "https://github.com/Northport-Studio/ai-workspace/blob/main/docs/public";
+
+/** "Edit this page": the page's Markdown file on GitHub; null for an address that is not a page of `docs/public` (the API reference). */
+export const docEditHref = (slug: string): string | null => (pages.some((page) => page.slug === slug) ? `${DOCS_REPO}/${slug}.md` : null);
 
 interface Env {
 	file: string;
@@ -184,7 +192,8 @@ function read(path: string, source: string): DocPage {
 	if (!Array.isArray(covers) || covers.length === 0) throw new Error(`${file}: front matter needs a \`covers\` list`);
 	const env: Env = { file, slug, headings: [] };
 	const parts = render(body, env);
-	return { slug, title: text("title"), description: text("description"), section, group, order, updated, covers, parts, headings: env.headings, text: plain(parts) };
+	const words = plain(parts);
+	return { slug, title: text("title"), description: text("description"), section, group, order, updated, covers, parts, headings: env.headings, text: words, minutes: Math.max(1, Math.round(words.split(" ").length / 200)) };
 }
 
 /** The rendered HTML as plain words: tags dropped, entities read, space collapsed. */
@@ -215,19 +224,30 @@ export function docPage(slug: string): DocPage | undefined {
 	return pages.find((p) => p.slug === slug);
 }
 
+/** A headed list in the sidebar: a section, or one How-to task ("How-to: plan in docs"). */
 export interface DocNavSection {
+	/** Its heading. */
+	label: string;
 	section: Section;
-	/** The pages, under task headings for How-to and under one unnamed group elsewhere. */
-	groups: { group?: string; pages: { slug: string; title: string }[] }[];
+	pages: { slug: string; title: string }[];
 }
 
-/** The sidebar: each section with its pages, in reading order. */
+/** Where a page is listed: its section, or for a How-to page its task ("How-to: run a project"). */
+export function docPlace(page: Pick<DocPage, "section" | "group">): string {
+	return page.section === "How-to" && page.group ? `How-to: ${page.group.charAt(0).toLowerCase()}${page.group.slice(1)}` : page.section;
+}
+
+/** The sidebar: headed lists in reading order, Start, Tutorials, each How-to task, Reference, Install. */
 export function docNav(): DocNavSection[] {
-	return SECTIONS.map((section) => {
-		const inSection = pages.filter((p) => p.section === section);
-		const groups = section === "How-to" ? HOWTO_GROUPS.map((group) => ({ group, pages: inSection.filter((p) => p.group === group) })) : [{ pages: inSection }];
-		return { section, groups: groups.map((g) => ({ ...g, pages: g.pages.map(({ slug, title }) => ({ slug, title })) })).filter((g) => g.pages.length > 0) };
-	}).filter((s) => s.groups.length > 0);
+	const lists: DocNavSection[] = [];
+	for (const page of pages) {
+		const label = docPlace(page);
+		const last = lists.at(-1);
+		const entry = { slug: page.slug, title: page.title };
+		if (last?.label === label) last.pages.push(entry);
+		else lists.push({ label, section: page.section, pages: [entry] });
+	}
+	return lists;
 }
 
 /** One searchable entry per page and per heading, built when the site is built. */
@@ -236,6 +256,8 @@ export interface DocSearchEntry {
 	title: string;
 	/** Where it is: the page's section, or the page a heading is on. */
 	where: string;
+	/** The sidebar list it is under (`docPlace`): search results are grouped by it. */
+	place: string;
 	href: string;
 	/** Words it is also found by. */
 	text: string;
@@ -244,16 +266,24 @@ export interface DocSearchEntry {
 export function docSearchIndex(): DocSearchEntry[] {
 	const entries: DocSearchEntry[] = [];
 	for (const page of pages) {
-		entries.push({ id: page.slug, title: page.title, where: page.group ?? page.section, href: docHref(page.slug), text: `${page.description} ${page.text}`.slice(0, 4000) });
-		for (const heading of page.headings) entries.push({ id: `${page.slug}#${heading.id}`, title: heading.text, where: page.title, href: `${docHref(page.slug)}#${heading.id}`, text: "" });
+		const place = docPlace(page);
+		entries.push({ id: page.slug, title: page.title, where: page.section, place, href: docHref(page.slug), text: `${page.description} ${page.text}`.slice(0, 4000) });
+		for (const heading of page.headings) entries.push({ id: `${page.slug}#${heading.id}`, title: heading.text, where: page.title, place, href: `${docHref(page.slug)}#${heading.id}`, text: "" });
 	}
 	return entries;
 }
 
+/** A page another one points to: the next-page cards. */
+export interface DocLink {
+	slug: string;
+	title: string;
+	description: string;
+}
+
 /** The pages before and after this one in reading order. */
-export function neighbours(slug: string): { prev?: { slug: string; title: string }; next?: { slug: string; title: string } } {
+export function neighbours(slug: string): { prev?: DocLink; next?: DocLink } {
 	const i = pages.findIndex((p) => p.slug === slug);
-	const pick = (p: DocPage | undefined) => (p ? { slug: p.slug, title: p.title } : undefined);
+	const pick = (p: DocPage | undefined) => (p ? { slug: p.slug, title: p.title, description: p.description } : undefined);
 	return i < 0 ? {} : { prev: pick(pages[i - 1]), next: pick(pages[i + 1]) };
 }
 

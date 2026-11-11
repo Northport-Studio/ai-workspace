@@ -8,6 +8,8 @@
 		chatCount: number;
 		/** A phone: the chats full screen. */
 		openChats: () => void;
+		/** A phone: the chats are open full screen. */
+		chatsOpen: boolean;
 		/** A question to the chats beside the page: the chat column, or full screen on a phone. */
 		ask: (text: string) => void;
 		/** The chat column is hidden (⌘.); `showChats` brings it back. */
@@ -95,7 +97,7 @@
 		chatsOpen = phone;
 	}
 
-	const frame = $derived<LibraryFrame>({ saved, phone, chatCount, openChats: () => (chatsOpen = true), ask, chatHidden, showChats: () => layout.setDocChat(true) });
+	const frame = $derived<LibraryFrame>({ saved, phone, chatCount, openChats: () => (chatsOpen = true), chatsOpen, ask, chatHidden, showChats: () => layout.setDocChat(true) });
 
 	// The chats column's left edge is dragged to resize it; the layout keeps the width asked for and fits it to the page.
 	let rowWidth = $state(0);

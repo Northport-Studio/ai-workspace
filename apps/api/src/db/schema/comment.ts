@@ -2,6 +2,7 @@ import { index, jsonb, pgTable, text } from "drizzle-orm/pg-core";
 import type { CommentAnchor, CommentAttachmentDto } from "@yard/shared/contract";
 import { createdAt, id, ts } from "./_columns.ts";
 import { user } from "./auth.ts";
+import { workspaceAgent } from "./agent.ts";
 import { workspace } from "./workspace.ts";
 
 /**
@@ -34,6 +35,9 @@ export const comment = pgTable(
 			.notNull()
 			.references(() => commentThread.id, { onDelete: "cascade" }),
 		userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+		/** Written by the workspace's reviewer ("Who reviews"), not a person: the agent, and its name as it was then. */
+		agentId: text("agent_id").references(() => workspaceAgent.id, { onDelete: "set null" }),
+		agentName: text("agent_name"),
 		body: text("body").notNull(),
 		/** Files, docs and blocks the comment attaches. */
 		attachments: jsonb("attachments").$type<CommentAttachmentDto[]>().notNull().default([]),

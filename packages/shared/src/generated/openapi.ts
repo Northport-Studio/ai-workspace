@@ -22106,6 +22106,105 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/goals/{id}/budget": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set, raise or clear what a goal's agents may spend in all (null: no limit)
+         * @description Spend is the agent cost of the goal's chat and its projects' chats (`usage.costUsd`). When it reaches the budget the goal pauses with `pausedReason: budget`: nothing new starts and its projects stop after the step they are on. A budget at or below the spend answers 409 `goal_budget_below_spend`. A goal paused by its budget resumes once the budget is above its spend; one a person paused stays paused. Resume answers 409 `goal_budget_reached` while the spend is at the budget.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["GoalBudgetBody"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Goal"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/goals/{id}/close": {
         parameters: {
             query?: never;
@@ -27222,6 +27321,106 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": components["schemas"]["DiscardBody"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Ok"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{ws}/git/revert-hunk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take one hunk of a diff back out of the working tree, uncommitted (refused when the file no longer has it) */
+        post: {
+            parameters: {
+                query: {
+                    scope: "workspace" | "container" | "worktree" | "repo";
+                    container?: string;
+                    repo?: string;
+                };
+                header?: never;
+                path: {
+                    ws: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["RevertHunkBody"];
                 };
             };
             responses: {
@@ -68223,6 +68422,7 @@ export interface components {
                 error: string | null;
                 paused: boolean;
             } | null;
+            review?: components["schemas"]["ProjectReview"];
             additions: number;
             deletions: number;
             /** @default 0 */
@@ -68469,6 +68669,18 @@ export interface components {
         };
         /** @enum {string} */
         MergeQueueState: "queued" | "preparing" | "resolving" | "waiting" | "checks" | "merging" | "merged" | "failed" | "removed";
+        /** @default null */
+        ProjectReview: {
+            /** @enum {string} */
+            state: "reviewing" | "done" | "failed";
+            agent: string;
+            agentId: string;
+            chatId: string | null;
+            comments: number;
+            summary: string | null;
+            error: string | null;
+            at: string;
+        } | null;
         ContainerAttachment: {
             id: string;
             name: string;
@@ -68516,6 +68728,9 @@ export interface components {
                 id: string;
                 name: string;
             } | null;
+            /** @enum {string|null} */
+            pausedReason: "person" | "budget" | null;
+            budgetCents: number | null;
             chatId: string | null;
             docId: string | null;
             repos: {
@@ -68724,6 +68939,9 @@ export interface components {
                 repoId: string;
                 branch: string | null;
             }[];
+        };
+        GoalBudgetBody: {
+            budgetCents: number | null;
         };
         GoalApps: {
             repos: string[];
@@ -69412,6 +69630,10 @@ export interface components {
         };
         DiscardBody: {
             paths: string[];
+        };
+        RevertHunkBody: {
+            path: string;
+            hunk: string;
         };
         GitPullResult: {
             updated: boolean;
@@ -70409,6 +70631,8 @@ export interface components {
             agentTurnLimit: number;
             delegateMaxChildren: number;
             delegateMaxDepth: number;
+            askBefore: components["schemas"]["GoalAlwaysAsk"][];
+            reviewerAgentId: string | null;
         };
         UpdateCrewSettingsBody: {
             /** @enum {string} */
@@ -70417,6 +70641,8 @@ export interface components {
             agentTurnLimit?: number;
             delegateMaxChildren?: number;
             delegateMaxDepth?: number;
+            askBefore?: components["schemas"]["GoalAlwaysAsk"][];
+            reviewerAgentId?: string | null;
         };
         CreateCrewRuleBody: {
             name: string;
@@ -73259,6 +73485,15 @@ export interface components {
                 from?: string;
                 to?: string;
                 quote: string;
+            } | {
+                /** @enum {string} */
+                kind: "diff";
+                repo: string;
+                path: string;
+                line: number;
+                /** @enum {string} */
+                side: "old" | "new";
+                quote: string;
             };
             resolved: boolean;
             resolvedBy: {
@@ -73317,6 +73552,15 @@ export interface components {
                 blockId?: string;
                 from?: string;
                 to?: string;
+                quote: string;
+            } | {
+                /** @enum {string} */
+                kind: "diff";
+                repo: string;
+                path: string;
+                line: number;
+                /** @enum {string} */
+                side: "old" | "new";
                 quote: string;
             };
             /** @default  */

@@ -145,20 +145,25 @@ export class WorkbenchState {
 		}
 	}
 
-	async loadFiles(): Promise<void> {
-		// The tree does not wait for the change badges: on a busy runner those take several git commands.
+	/** The change badges, after the listing: the tree does not wait for them (on a busy runner they take several git commands). */
+	#loadBadges(): void {
 		void unwrap(api.GET("/v1/workspaces/{ws}/git/diff-files", { params: { path: this.#params.path, query: { ...this.#params.query, target: "uncommitted" } } }))
 			// Not every root is a git checkout; without one there are simply no badges.
 			.catch(() => ({ files: [] }))
 			.then((changes) => {
 				this.#badges = new Map(changes.files.map((change) => [change.path, change.status === "A" || change.status === "U" ? "A" : change.status === "D" ? "D" : "M"]));
 			});
+	}
+
+	async loadFiles(): Promise<void> {
 		try {
 			const list = await unwrap(api.GET("/v1/workspaces/{ws}/fs/files", { params: this.#params }));
 			// The runner's own bookkeeping is never shown, hidden files on or off.
 			this.files = list.files.filter((file) => !INTERNAL.test(file));
 			this.truncated = list.truncated;
 			this.listError = null;
+			// No files (a project whose folder is not made yet): nothing to badge, and no git to ask.
+			if (this.files.length) this.#loadBadges();
 		} catch (err) {
 			if (this.files.length === 0) this.listError = (err as Error)?.message || "Could not list the files.";
 		} finally {

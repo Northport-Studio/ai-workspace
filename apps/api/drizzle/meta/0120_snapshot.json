@@ -1,6 +1,6 @@
 {
-  "id": "cd268939-c299-4637-8eb0-9a3723d1c0e0",
-  "prevId": "ce6f254b-e00c-434b-aa92-067e279e90be",
+  "id": "cbe614aa-a598-4c6b-8ca0-8574f86b78be",
+  "prevId": "e93dd673-1d39-49b4-8ecc-d3204f8c4830",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -2967,6 +2967,19 @@
           "notNull": true,
           "default": 1
         },
+        "ask_before": {
+          "name": "ask_before",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[{\"kind\":\"delete-data\",\"label\":\"Deleting data\"},{\"kind\":\"secrets\",\"label\":\"New secrets\"},{\"kind\":\"merge\",\"label\":\"Merging to main\"}]'::jsonb"
+        },
+        "reviewer_agent_id": {
+          "name": "reviewer_agent_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "use_gpu": {
           "name": "use_gpu",
           "type": "boolean",
@@ -5368,6 +5381,12 @@
         "verification_depth": {
           "name": "verification_depth",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "review": {
+          "name": "review",
+          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         },
@@ -8673,6 +8692,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "agent_id": {
+          "name": "agent_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "agent_name": {
+          "name": "agent_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "body": {
           "name": "body",
           "type": "text",
@@ -8743,6 +8774,19 @@
           "tableTo": "user",
           "columnsFrom": [
             "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "comment_agent_id_workspace_agent_id_fk": {
+          "name": "comment_agent_id_workspace_agent_id_fk",
+          "tableFrom": "comment",
+          "tableTo": "workspace_agent",
+          "columnsFrom": [
+            "agent_id"
           ],
           "columnsTo": [
             "id"
@@ -17341,6 +17385,18 @@
         "paused_by": {
           "name": "paused_by",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "paused_reason": {
+          "name": "paused_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "budget_cents": {
+          "name": "budget_cents",
+          "type": "integer",
           "primaryKey": false,
           "notNull": false
         },

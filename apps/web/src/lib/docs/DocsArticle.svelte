@@ -1,15 +1,16 @@
 <script lang="ts">
 	import { SITE } from "#lib/marketing/content.ts";
 	import Seo from "#lib/marketing/Seo.svelte";
+	import { Icon } from "@yard/shared/ui";
 	import type { Snippet } from "svelte";
 	import DemoHost from "./DemoHost.svelte";
 	import "./prose.css";
-	import { docHref, updatedDate, type DocHeading, type DocPage } from "./docs.ts";
+	import { docHref, docPlace, updatedDate, type DocHeading, type DocLink, type DocPage } from "./docs.ts";
 
 	interface Props {
 		page: DocPage;
-		prev?: { slug: string; title: string };
-		next?: { slug: string; title: string };
+		prev?: DocLink;
+		next?: DocLink;
 		/** "On this page" in place of the page's own headings, for a page with generated content (the API reference). */
 		headings?: DocHeading[];
 		/** Generated content after the page's own text. */
@@ -68,23 +69,27 @@
 <Seo title={page.slug === "index" ? "Yard docs" : `${page.title}, Yard docs`} description={page.description} {path} {schema} />
 
 <div class="flex gap-12">
+	<div class="min-w-0 max-w-[72ch] flex-1">
+	<!-- Under 1200px "On this page" is a disclosure above the article instead of a column beside it. -->
+	{#if headings.length >= 2}
+		<details class="toc-inline min-[1200px]:hidden" data-docs-toc-inline>
+			<summary>On this page<Icon name="chevron-down" size={18} class="chevron flex-none" /></summary>
+			<ul>
+				{#each headings as heading, i (i)}
+					<li class={heading.level === 3 ? "sub" : ""}><a href="#{heading.id}">{heading.text}</a></li>
+				{/each}
+			</ul>
+		</details>
+	{/if}
 	<!-- The HTML comes from docs/public at build time, rendered without raw HTML (docs.ts). -->
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-	<article class="min-w-0 max-w-[72ch] flex-1" onclick={copy}>
+	<article onclick={copy}>
+		<nav aria-label="Breadcrumb" class="crumb">
+			{#if page.slug === "index"}<span aria-current="page">Docs</span>{:else}<a href="/docs">Docs</a> / {docPlace(page)}{/if}
+		</nav>
 		<h1>{page.title}</h1>
 		<p class="lead">{page.description}</p>
-		<p class="meta">Updated {updatedDate(page)}</p>
-
-		{#if headings.length >= 2}
-			<details class="toc-inline xl:hidden">
-				<summary>On this page</summary>
-				<ul>
-					{#each headings as heading, i (i)}
-						<li class={heading.level === 3 ? "sub" : ""}><a href="#{heading.id}">{heading.text}</a></li>
-					{/each}
-				</ul>
-			</details>
-		{/if}
+		<p class="meta">Updated {updatedDate(page)} · {page.minutes} min read</p>
 
 		{#each page.parts as part, i (i)}
 			{#if part.kind === "html"}
@@ -97,20 +102,18 @@
 
 		{#if prev || next}
 			<nav aria-label="More pages" class="pager">
-				{#if prev}
-					<a href={docHref(prev.slug)} rel="prev"><span>Previous</span>{prev.title}</a>
-				{:else}
-					<span></span>
-				{/if}
-				{#if next}
-					<a href={docHref(next.slug)} rel="next" class="next"><span>Next</span>{next.title}</a>
-				{/if}
+				{#each [["Next", next, "next"], ["Previous", prev, "prev"]] as const as [label, link, rel] (rel)}
+					{#if link}
+						<a href={docHref(link.slug)} {rel}><span>{label}</span><b>{link.title}</b><span>{link.description}</span></a>
+					{/if}
+				{/each}
 			</nav>
 		{/if}
 	</article>
+	</div>
 
 	{#if headings.length >= 2}
-		<aside class="hidden w-[220px] flex-none xl:block">
+		<aside class="hidden w-[224px] flex-none min-[1200px]:block">
 			<nav aria-label="On this page" class="toc sticky top-24">
 				<h2>On this page</h2>
 				<ul>
@@ -128,11 +131,27 @@
 		font-size: 1.125rem;
 		line-height: 1.75rem;
 	}
+	.crumb {
+		margin: 0 0 8px;
+		font-size: 0.875rem;
+		line-height: 1.25rem;
+		color: var(--text-muted);
+	}
+	.crumb a {
+		color: var(--text-muted);
+		font-weight: 500;
+	}
 	h1 {
-		margin: 0 0 12px;
+		margin: 0 0 16px;
 		font-size: 2rem;
 		line-height: 2.5rem;
 		font-weight: 700;
+	}
+	@media (min-width: 640px) {
+		h1 {
+			font-size: 2.5rem;
+			line-height: 3rem;
+		}
 	}
 	.lead {
 		margin: 0 0 8px;
@@ -146,17 +165,26 @@
 		color: var(--text-muted);
 	}
 	.toc-inline {
-		margin: 0 0 32px;
+		margin: 0 0 24px;
 		border: 1px solid var(--line);
 		border-radius: var(--radius-panel);
 		padding: 0 16px;
+		font-size: 1rem;
 	}
 	.toc-inline summary {
 		display: flex;
 		min-height: 44px;
 		align-items: center;
+		justify-content: space-between;
 		cursor: pointer;
 		font-weight: 700;
+		list-style: none;
+	}
+	.toc-inline summary::-webkit-details-marker {
+		display: none;
+	}
+	.toc-inline[open] :global(.chevron) {
+		rotate: 180deg;
 	}
 	.toc-inline ul,
 	.toc ul {
@@ -220,9 +248,7 @@
 		display: grid;
 		grid-template-columns: 1fr 1fr;
 		gap: 12px;
-		margin-top: 56px;
-		border-top: 1px solid var(--line);
-		padding-top: 24px;
+		margin-top: 48px;
 	}
 	.pager a {
 		display: flex;
@@ -230,9 +256,9 @@
 		gap: 2px;
 		border: 1px solid var(--line);
 		border-radius: var(--radius-panel);
-		padding: 12px 16px;
+		padding: 16px;
 		font-size: 1rem;
-		font-weight: 700;
+		line-height: 1.5rem;
 		color: var(--text);
 		text-decoration: none;
 	}
@@ -240,12 +266,14 @@
 		background: var(--surface-hover);
 	}
 	.pager a span {
-		font-size: 0.875rem;
-		font-weight: 400;
 		color: var(--text-muted);
 	}
-	.pager a.next {
-		grid-column: 2;
-		text-align: right;
+	.pager a span:first-child {
+		font-size: 0.875rem;
+	}
+	@media (max-width: 639px) {
+		.pager {
+			grid-template-columns: minmax(0, 1fr);
+		}
 	}
 </style>

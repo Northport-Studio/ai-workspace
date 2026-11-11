@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { notFound, RequestError } from "@yard/shared";
-import { CreateGoalBody, Goal, GoalApps, GoalBoard, GoalList, GoalStageFeedbackBody, MoveGoalProjectBody, Ok, UpdateGoalBody } from "@yard/shared/contract";
+import { CreateGoalBody, Goal, GoalApps, GoalBoard, GoalBudgetBody, GoalList, GoalStageFeedbackBody, MoveGoalProjectBody, Ok, UpdateGoalBody } from "@yard/shared/contract";
 import type { Context } from "hono";
 import type { App, AppEnv } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
@@ -32,6 +32,16 @@ const get = createRoute({ method: "get", path: "/goals/{id}", tags, summary: "A 
 const update = createRoute({ method: "patch", path: "/goals/{id}", tags, summary: "Rename a goal, or change how much it decides on its own, what it always asks, its review cap, how many projects run at once, its context and the board's doc side", request: { params: IdParam, body: jsonBody(UpdateGoalBody) }, responses: { 200: jsonRes(Goal), ...errorResponses } });
 const pause = createRoute({ method: "post", path: "/goals/{id}/pause", tags, summary: "Pause a goal: its projects stop after the step they are on, its apps keep running", request: { params: IdParam }, responses: { 200: jsonRes(Goal), ...errorResponses } });
 const resume = createRoute({ method: "post", path: "/goals/{id}/resume", tags, summary: "Resume a paused goal where it stopped", request: { params: IdParam }, responses: { 200: jsonRes(Goal), ...errorResponses } });
+const budget = createRoute({
+	method: "put",
+	path: "/goals/{id}/budget",
+	tags,
+	summary: "Set, raise or clear what a goal's agents may spend in all (null: no limit)",
+	description:
+		"Spend is the agent cost of the goal's chat and its projects' chats (`usage.costUsd`). When it reaches the budget the goal pauses with `pausedReason: budget`: nothing new starts and its projects stop after the step they are on. A budget at or below the spend answers 409 `goal_budget_below_spend`. A goal paused by its budget resumes once the budget is above its spend; one a person paused stays paused. Resume answers 409 `goal_budget_reached` while the spend is at the budget.",
+	request: { params: IdParam, body: jsonBody(GoalBudgetBody) },
+	responses: { 200: jsonRes(Goal), ...errorResponses },
+});
 const close = createRoute({ method: "post", path: "/goals/{id}/close", tags, summary: "Close a goal: it is paused and leaves the sidebar; its projects and goal.md stay", request: { params: IdParam }, responses: { 200: jsonRes(Goal), ...errorResponses } });
 const remove = createRoute({ method: "delete", path: "/goals/{id}", tags, summary: "Delete a goal: it is paused, and its canvas block, goal.md, its chat and the goal go; its projects stay", request: { params: IdParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const undo = createRoute({ method: "post", path: "/goals/{id}/changes/{change}/undo", tags, summary: "Take back a section the goal's agent added to goal.md from a chat message; a plan of stages from before answers 410", request: { params: ChangeParam }, responses: { 200: jsonRes(Goal), ...errorResponses } });
@@ -100,6 +110,12 @@ export function registerGoalRoutes(v1: App, deps: AppDeps): void {
 		const { goal, scope } = await requireGoal(c, c.req.valid("param").id, "edit");
 		requireLive(scope, (id) => links.isOnline(id));
 		return c.json(await chats.goals.resume(goal, scope.auth.user), 200);
+	});
+
+	v1.openapi(budget, async (c) => {
+		const { goal, scope } = await requireGoal(c, c.req.valid("param").id, "edit");
+		if (goal.closedAt) throw new RequestError(409, "goal_closed", "The goal is closed.");
+		return c.json(await chats.goals.setBudget(goal, c.req.valid("json").budgetCents, scope.auth.user), 200);
 	});
 
 	v1.openapi(close, async (c) => {

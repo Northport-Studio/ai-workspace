@@ -3,7 +3,7 @@ import { Glob } from "bun";
 import type { Page } from "@playwright/test";
 import { servePreviewFixture } from "../apps/web/scripts/preview-fixture.ts";
 import { type E2E, startE2E, until, addOnCanvas, blockActionNames } from "./harness.ts";
-import { boardRequest, boxOf, byId, caretToEnd, drag, grip, journey, layout, openCanvas, posOf, selectionOf, TOP, topCount, viewOf, WIDE, workMode } from "./helpers.ts";
+import { boardRequest, boxOf, byId, caretToEnd, drag, grip, journey, layout, modeList, openCanvas, posOf, selectionOf, TOP, topCount, viewOf, WIDE, workMode } from "./helpers.ts";
 
 /**
  * The canvas's own tools, with two people on it: a note is written in the pane beside the canvas (never on the
@@ -273,6 +273,8 @@ describe("canvas tools", () => {
 			await until("two blocks selected", () => selectionOf(alex), (ids) => ids.length === 2);
 			await until("the field counts them", () => alex.locator("[data-canvas-selection-bar] [data-selection-count]").innerText().catch(() => ""), (t) => t.trim() === "2 selected");
 			expect(await boxOf(tools(alex))).toEqual(at);
+			// The bar: Start a project and Add to a chat… first, then Remove from sheet.
+			expect((await alex.locator("[data-canvas-selection-dock] [data-bulk-action]").evaluateAll((els) => els.map((el) => el.textContent?.trim()))).slice(0, 3)).toEqual(["Start a project", "Add to a chat…", "Remove from sheet"]);
 			// At the bottom of the canvas, centred in the room the chat and the projects panel leave, over neither of them.
 			const area = await boxOf(alex.locator("[data-canvas-area]"));
 			const room = await boxOf(alex.locator("[data-canvas-selection-bar]"));
@@ -286,7 +288,7 @@ describe("canvas tools", () => {
 			const field = boardRequest(alex);
 			const submit = () => field.locator("[data-composer-submit]").innerText().then((t) => t.replace(/\s*⌘↵\s*$/, "").trim());
 			expect((await field.locator("[data-composer-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-chip")!))).sort()).toEqual([`block:${brief}`, `block:${thread}`].sort());
-			expect(await field.locator("[data-composer-mode]").evaluateAll((els) => els.map((el) => `${el.getAttribute("data-composer-mode")}:${el.getAttribute("aria-checked")}`))).toEqual(["ask:false", "work:true", "goal:false", "prototype:false", "investigate:false"]);
+			expect(await modeList(field)).toEqual(["ask:false", "work:true", "prototype:false", "goal:false"]);
 			expect(await submit()).toBe("New project");
 			for (const [kind, word] of [["spec", "Start with a spec"], ["prototype", "Build prototype"], ["investigate", "Research project"], ["work", "New project"]] as const) {
 				await workMode(field, kind);
@@ -294,7 +296,7 @@ describe("canvas tools", () => {
 			}
 			// Nothing is sent without words.
 			expect(await field.locator("[data-composer-submit]").isDisabled()).toBe(true);
-			await field.locator("[data-composer-chip-add]").waitFor();
+			await field.locator("[data-composer-attach]").waitFor();
 			// A chip's × takes its block out of the selection.
 			await field.locator(`[data-composer-chip='block:${thread}']`).getByRole("button").click();
 			await until("the thread is not selected any more", () => selectionOf(alex), (ids) => ids.join() === brief);
@@ -344,10 +346,10 @@ describe("canvas tools", () => {
 				const corner = await boxOf(tools(narrow));
 				await byId(narrow, brief).click({ position: { x: 200, y: 12 } });
 				await until("selected", () => selectionOf(narrow), (ids) => ids.length === 1);
-				// Under 640px it is one line under the board (the count, "More", "Ask for something"), which opens the field.
+				// Under 640px it is the one phone bulk bar under the board ("1 selected", "Project…", "Remove", More), which opens the field.
 				const bar = narrow.locator("[data-canvas-selection-bar='docked'][data-board-request='closed']");
 				await bar.waitFor({ timeout: 5000 });
-				await bar.locator("[data-request-open]").waitFor();
+				await bar.locator("[data-selection-project]").waitFor();
 				expect(await boxOf(tools(narrow))).toEqual(corner);
 				const box = await boxOf(bar);
 				const narrowArea = await boxOf(narrow.locator("[data-canvas-area]"));

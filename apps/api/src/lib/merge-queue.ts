@@ -17,7 +17,13 @@ type UserRef = { id: string; name: string; email: string };
 type Method = ItemRow["method"];
 
 /** Items the queue still works on, in `position` order. Only the first is worked on at a time. */
-export const ACTIVE: MergeQueueState[] = ["queued", "preparing", "resolving", "waiting", "checks", "merging"];
+/** The workspace's "Ask before" has Merging to main: only a person's Merge queues a project, never an agent or autopilot. */
+export async function mergeNeedsPerson(db: AppDeps["db"], workspaceId: string): Promise<boolean> {
+	const [ws] = await db.select({ askBefore: workspace.askBefore }).from(workspace).where(eq(workspace.id, workspaceId));
+	return !!ws?.askBefore.some((a) => a.kind === "merge");
+}
+
+export const ACTIVE: MergeQueueState[] =["queued", "preparing", "resolving", "waiting", "checks", "merging"];
 /** Items that still hold their project: it cannot be queued a second time (a failed one is retried instead). */
 const HELD: MergeQueueState[] = [...ACTIVE, "failed"];
 /** Turns the agent gets to resolve one project's conflicts. */
@@ -165,10 +171,12 @@ export class MergeQueue {
 	 * of nothing) are 404; projects that cannot be merged (not done, closed, nothing to merge, already queued) are
 	 * skipped with the reason. A failed one is retried: it moves to the end. A Done project whose spec still has open
 	 * criteria (other than those blocked by the base branch, and unless someone accepted it as it is) is refused, as the
-	 * Done bar holds it back, unless `force`.
+	 * Done bar holds it back, unless `force`. `autopilot`: nobody pressed Merge (a goal's autopilot); refused with 409
+	 * `merge_needs_person` while the workspace asks before merging ("Ask before": Merging to main).
 	 */
-	async enqueue(ws: WorkspaceRow, containerIds: string[], actor: UserRef, options: { method: Method; closeAfter: boolean; force?: boolean }): Promise<{ skipped: { containerId: string; reason: string }[] }> {
+	async enqueue(ws: WorkspaceRow, containerIds: string[], actor: UserRef, options: { method: Method; closeAfter: boolean; force?: boolean; by?: "person" | "autopilot" }): Promise<{ skipped: { containerId: string; reason: string }[] }> {
 		const { db, containers } = this.deps;
+		if (options.by === "autopilot" && (await mergeNeedsPerson(db, ws.id))) throw new RequestError(409, "merge_needs_person", "This workspace asks before merging: a person presses Merge.");
 		const ids = [...new Set(containerIds)];
 		const rows = await db.select().from(container).where(and(eq(container.workspaceId, ws.id), inArray(container.id, ids), isNull(container.deletedAt)));
 		if (rows.length !== ids.length) throw new RequestError(404, "container_not_found");

@@ -319,7 +319,9 @@ chat whose block id is the goal's id (`isGoalChat`), with mode `goal` (`goalSect
 (`lib/goals/box-ops.ts`), and adds draft projects with their plan as spec through `yard goal project
 add`. `lib/goals/driver.ts` wakes it when the goal is set, answered or resumed, or a project finishes
 or gets stuck, starts approved projects up to `concurrency`, stops at `reviewCap`, and keeps the stall
-limit and spend check. `lib/goals/model.ts` says which board column a project is in. A project runs on
+limit and spend check. A goal's `budget_cents` is held by `Goals.enforceBudget` before every driver step and every
+approval: at the budget (the cost `Goals.usage` sums) the goal pauses with `paused_reason = 'budget'`, Resume answers 409
+until `PUT /v1/goals/{id}/budget` raises it, and raising it resumes the goal. `lib/goals/model.ts` says which board column a project is in. A project runs on
 the account of whoever approved it, else the goal's creator; with neither it becomes a review card.
 Its pull requests go into the goal's branch for that repository, created if missing. The web's board
 is `apps/web/src/lib/goals` (`GoalBoardSystem`) with stateless `BoardColumn`, `BoardCard`, `ReportPanel`.

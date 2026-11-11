@@ -38,7 +38,7 @@ afterAll(() => e2e?.stop());
 
 describe("actions", () => {
 	test(
-		"the sidebar has Actions under Overview with its count, and it unfolds to list the actions",
+		"the sidebar has Actions under Runs with its count, and it unfolds to list the actions",
 		journey("actions-sidebar", () => [alex], async () => {
 			alex = await e2e.open("alex", "/:org/w/:workspace/actions", WIDE, { docs: true });
 			const row = alex.locator("[data-nav-doc='actions']");

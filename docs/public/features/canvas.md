@@ -5,7 +5,7 @@ description: The workspace holds its docs, prototypes, work and canvases directl
 section: How-to
 group: Plan in docs
 order: 1
-updated: 2026-11-04
+updated: 2026-11-07
 covers:
   - apps/web/src/lib/library/**
   - apps/api/src/lib/docs-merge.ts
@@ -60,10 +60,10 @@ These are the workspace's kinds of things, side by side, held by the
 workspace itself: there are no boards. On a canvas the list is that canvas:
 **Find on this canvas** and **On this tab**, its blocks as a tree, with a link
 back to the Library. Under them, **From the Library** (folded at first) keeps
-the docs and prototypes at hand, to drag onto the canvas. **Customize sidebar** (in the Projects pane's filter menu) hides a
+the docs and prototypes at hand, to drag onto the canvas. **Customize sidebar** (in **More in workspace**) hides a
 folder of Resources (Docs, Prototypes, Sheets, Repos, Research) and puts them in
-your order; Recent always comes first, and a hidden kind's things still open by
-their address and show on the overview. The button in the list's header (or `⌘\`/`Ctrl+\`, and
+your order; a hidden folder's things still open by their address and show in
+Files. The button in the list's header (or `⌘\`/`Ctrl+\`, and
 `⌘B`/`Ctrl+B`) hides the list, leaving the rail, and its right edge is dragged
 to make it wider. The keys `1` to `3` go to Home, Work and Monitors.
 

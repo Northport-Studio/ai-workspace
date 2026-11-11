@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Locator, Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { navSection, boardRequest, byId, journey, moreItem, openCanvas, openProjectsPage, selectionOf, showProjects, TOP, WIDE, workMode } from "./helpers.ts";
+import { addContext, navSection, boardRequest, byId, journey, moreItem, openCanvas, openProjectsPage, selectionOf, showProjects, TOP, WIDE, workMode } from "./helpers.ts";
 
 /**
  * Home: the workspace overview, where a workspace opens for a browser that has not been here: the workspace's name
@@ -102,7 +102,7 @@ describe("Home", () => {
 			await field(alex).waitFor(T);
 			expect((await alex.locator("[data-overview-head] [data-overview-name]").innerText()).trim()).not.toBe("");
 			expect(await alex.locator("[data-view='home'] h1").count()).toBe(1);
-			expect(await alex.locator("[data-overview-composer] :is([placeholder='What needs doing?'], [aria-placeholder='What needs doing?'], [data-placeholder='What needs doing?'])").count()).toBeGreaterThan(0);
+			expect(await alex.locator("[data-overview-composer] [placeholder='What needs doing? Type @ to add context, / for actions.']").count()).toBeGreaterThan(0);
 			expect(await alex.locator("[data-getting-started]").count()).toBe(0);
 			// What it starts as and the spec switch are there from the first look.
 			expect(await field(alex).locator("[data-composer-modes]").count()).toBe(1);
@@ -223,20 +223,21 @@ describe("Home", () => {
 			const running = await e2e.api<{ sheetId: string; docId: string }>("alex", `/v1/workspaces/${ws}/investigations`, { json: { question: "Why is the list slow?\n@@sleep 40000" } });
 			await until("the project's agent is at work", async () => (await containers()).find((c) => c.id === works.id)?.agentState ?? null, (state) => state === "running", 90_000);
 			await toHome(alex);
-			// Home picks up what waits; the sidebar's one list of projects says it: needs you in the warning colour, working with a turning icon.
-			const pickUp = alex.locator("[data-home-section='pick-up']");
+			// Home's Needs you lists what waits; the sidebar's one list of projects says it: needs you in the warning colour, working with a turning icon.
+			const pickUp = alex.locator("[data-home-section='needs-you']");
 			const tree = await navSection(alex, "projects");
-			const inGroup = (group: "needs_you" | "working", id: string) => tree.locator(`[data-nav-kind-section='projects'] [data-nav-doc='${id}'][data-nav-kind='project']:has(${group === "needs_you" ? "[data-nav-status='warn']" : "[data-nav-status] .animate-spin"})`);
+			const inGroup = (group: "needs_you" | "working", id: string) => tree.locator(`[data-nav-doc='${id}'][data-nav-kind='project']:has(${group === "needs_you" ? "[data-nav-status='warn']" : "[data-nav-status] .animate-spin"})`);
 			// The agent's question.
 			const answer = pickUp.locator(`[data-home-row='${asks.slug}']`);
 			await answer.waitFor(T);
-			expect((await answer.locator("[data-home-note]").innerText()).trim()).toBe("Waits for your answer");
+			expect((await answer.locator("[data-home-list-state]").innerText()).trim()).toBe("Asks a question");
+			expect((await answer.getByRole("button").innerText()).trim()).toBe("Answer");
 			await inGroup("needs_you", asks.id).waitFor(T);
-			expect(await inGroup("needs_you", asks.id).locator("[data-nav-detail]").innerText()).toContain("Answer the agent");
+			expect((await inGroup("needs_you", asks.id).locator("[data-nav-note]").innerText()).trim()).toBe("asks");
 			// Finished work waits for a review: the project made from Home earlier.
-			await until("something to review", () => pickUp.locator("[data-home-note]").allInnerTexts(), (notes) => notes.some((note) => note.trim() === "Ready to review"));
+			await until("something to review", () => pickUp.locator("[data-home-list-state]").allInnerTexts(), (notes) => notes.some((note) => note.trim() === "Ready to review"));
 			// The questions come first.
-			expect((await pickUp.locator("[data-home-note]").first().innerText()).trim()).toBe("Waits for your answer");
+			expect((await pickUp.locator("[data-home-list-state]").first().innerText()).trim()).toBe("Asks a question");
 			// What is under way: the project.
 			await inGroup("working", works.id).waitFor(T);
 			// The running investigation is a doc of its own, which opens.
@@ -261,7 +262,7 @@ describe("Home", () => {
 			await toHome(alex);
 			const chips = () => field(alex).locator("[data-composer-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-chip")!));
 			await until("only the pins", chips, (ids) => ids.length === 1 && ids[0] === "pinned", 20_000);
-			await field(alex).locator("[data-composer-chip-add]").click();
+			await addContext(field(alex));
 			const dialog = alex.locator("[data-dialog='context-selector']");
 			await dialog.waitFor(T);
 			const category = (id: string) => dialog.locator(`[data-selector-category='${id}']`);
@@ -318,7 +319,7 @@ describe("Home", () => {
 			expect(await field(alex).locator(`[data-composer-chip='project:${one}']`).innerText()).toContain(title);
 
 			// Opened again, it starts from what the composer has; Cancel changes nothing.
-			await field(alex).locator("[data-composer-chip-add]").click();
+			await addContext(field(alex));
 			await dialog.waitFor(T);
 			expect(await foot()).toEqual([`project:${one}`, `repo:${repo}`]);
 			await dialog.getByRole("button", { name: "Cancel" }).click();
@@ -333,14 +334,13 @@ describe("Home", () => {
 	);
 
 	test(
-		"a doc dragged from the sidebar onto Context for this work lands as a chip in its foot",
+		"a doc dragged from Home's Recent files onto Context for this work lands as a chip in its foot",
 		journey("home-context-drag", () => [alex], async () => {
 			await toHome(alex);
-			const resources = await navSection(alex, "docs");
-			const docRow = resources.locator("[data-nav-doc][data-nav-kind='doc'] a").first();
+			const docRow = alex.locator("[data-home-section='recent'] [data-home-row]", { hasText: "Doc" }).first();
 			await docRow.waitFor(T);
-			const docId = (await docRow.locator("xpath=ancestor::*[@data-nav-doc][1]").getAttribute("data-nav-doc"))!;
-			await field(alex).locator("[data-composer-chip-add]").click();
+			const docId = (await docRow.getAttribute("data-home-row"))!;
+			await addContext(field(alex));
 			const dialog = alex.locator("[data-dialog='context-selector']");
 			await dialog.waitFor(T);
 			const dataTransfer = await alex.evaluateHandle(() => new DataTransfer());
@@ -362,7 +362,7 @@ describe("Home", () => {
 			await toHome(alex);
 			const chips = () => field(alex).locator("[data-composer-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-chip")!));
 			await until("only the pins", chips, (ids) => ids.join() === "pinned", 20_000);
-			await field(alex).locator("[data-composer-chip-add]").click();
+			await addContext(field(alex));
 			const dialog = alex.locator("[data-dialog='context-selector']");
 			await dialog.waitFor(T);
 			const row = dialog.locator(`[data-selector-list] [data-selector-row='${canvas.id}']`);
@@ -471,7 +471,8 @@ describe("the sidebar", () => {
 			const tree = await navSection(alex, "projects");
 			const projectRow = (id: string) => tree.locator(`[data-nav-doc='${id}'][data-nav-kind='project']`);
 			// Needs you: the rows in the warning colour, first in Projects' one list.
-			const needsYou = tree.locator("[data-nav-kind-section='projects'] [data-nav-kind='project']:has([data-nav-status='warn'])");
+			// (A draft whose spec waits for review is warn too, as on Home; only the rows that ask count here.)
+			const needsYou = tree.locator("[data-nav-kind='project']:has([data-nav-status='warn'])").filter({ has: alex.locator("[data-nav-note]", { hasText: /^(asks|failed)$/ }) });
 			const answer = async (id: string) => {
 				const { chatId } = await e2e.api<{ chatId: string }>("alex", `/v1/containers/${id}`);
 				await e2e.api("alex", `/v1/chats/${chatId}/messages`, { json: { text: "The first one.", provider: "fake" } });
@@ -479,13 +480,13 @@ describe("the sidebar", () => {
 			};
 			for (const waiting of (await containers()).filter((c) => c.agentState === "awaiting_input")) await answer(waiting.id);
 			await until("no project needs you", () => needsYou.count(), (n) => n === 0, 20_000);
-			// One project asks a question: it is under Needs you, its second line says what to do, and Home's badge counts it.
+			// One project asks a question: it comes first in Active, its word says it asks, and Home's badge counts it.
 			const asks = await e2e.api<Ctr>("alex", `/v1/workspaces/${ws}/containers`, { json: { instructions: "Rename the import\n@@ask Which name? | load | read", start: true, flow: "direct", blockIds: [], repos: [] } });
 			await projectRow(asks.id).waitFor(T);
 			await until("the agent asked", async () => (await containers()).find((c) => c.id === asks.id)?.agentState ?? null, (state) => state === "awaiting_input", 90_000);
-			await tree.locator(`[data-nav-kind-section='projects'] [data-nav-doc='${asks.id}'] [data-nav-status='warn']`).waitFor(T);
-			expect(await tree.locator("[data-nav-kind-section='projects'] [data-nav-doc]").first().getAttribute("data-nav-doc")).toBe(asks.id);
-			expect(await projectRow(asks.id).locator("[data-nav-detail]").innerText()).toContain("Answer the agent");
+			await tree.locator(`[data-nav-doc='${asks.id}'] [data-nav-status='warn']`).waitFor(T);
+			expect(await tree.locator("[data-nav-doc]").first().getAttribute("data-nav-doc")).toBe(asks.id);
+			expect((await projectRow(asks.id).locator("[data-nav-note]").innerText()).trim()).toBe("asks");
 			// Answered, nothing waits any more.
 			await answer(asks.id);
 			await until("the row no longer asks", () => needsYou.count(), (n) => n === 0, 20_000);

@@ -108,7 +108,7 @@ describe("composer", () => {
 			await workMode(composer(), "ask");
 			await composer().locator("[data-composer-attach]").click();
 			const from = await alex.locator("[data-attach-from]").evaluateAll((els) => els.map((el) => el.getAttribute("data-attach-from")));
-			expect(from).toEqual(["device", "workspace", "board", "repo", "screenshot"]);
+			expect(from).toEqual(["device", "context", "screenshot"]);
 			await alex.keyboard.press("Escape");
 			await alex.locator("[data-attach-from]").first().waitFor({ state: "detached", ...T });
 			await openComposer();

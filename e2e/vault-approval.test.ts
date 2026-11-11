@@ -45,7 +45,7 @@ async function openProject(page: Page, phone = false) {
 	// The chat is read by its id, or as the person's chat of the project.
 	await page.route(/\/v1\/(chats\/cht_[a-z0-9]+|workspaces\/[a-z0-9_]+\/chat)(\?.*)?$/, (route) => (route.request().method() === "GET" ? asVaultRefusal(route) : route.continue()));
 	await page.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}/c/${e2e.seeded.container!.slug}`, { waitUntil: "domcontentloaded" });
-	if (phone) await page.locator("[data-project-pane-switch]").first().getByRole("tab", { name: "Chat" }).click(T);
+	if (phone) await page.locator("[data-project-chat-toggle] button").click(T);
 	await page.waitForSelector(`${SIDEBAR}[data-chat-id]`, T);
 }
 const chatId = (page: Page) => page.locator(`${SIDEBAR}[data-chat-id]`).first().getAttribute("data-chat-id");

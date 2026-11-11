@@ -1,0 +1,195 @@
+<script lang="ts">
+	/*
+	 * The Files page: every resource of the workspace in one table. A search and chips by kind over it; a row opens on
+	 * a press, is picked with its box (or ⌘/Ctrl- or Shift-click, X, Space), dragged into a chat, a composer or a
+	 * project by its grip, and has the sidebar's ⋯ menu. What is picked is acted on from the bar at the bottom.
+	 */
+	import { goto } from "$app/navigation";
+	import { BulkMenu, Button, cx, type ListItem, Icon, ListRow, ListTable, Menu, MenuDivider, MenuItem, NavItemMenu, SelectionBar, TextField } from "@yard/shared/ui";
+	import { openConnectRepos } from "#lib/repos/connect.ts";
+	import { openSettings } from "#lib/settings/tabs.ts";
+	import { actsOnSelection } from "#lib/workspace/selection-menu.ts";
+	import { FILTERS, FIRST_ROWS, KIND_WORD, type FileRow, type FilesList } from "./files-list.svelte.ts";
+
+	interface Props {
+		list: FilesList;
+		/** "Browse folders": the workspace's own files as a tree, with the editor. */
+		browseHref: string;
+		/** An upload arrived: the page may open it. */
+		onuploaded?: (path: string) => void;
+	}
+
+	let { list, browseHref, onuploaded }: Props = $props();
+
+	// "Edited by" shows only when a listed file knows who: a column with nothing in it says nothing.
+	const withBy = $derived(list.found.some((row) => !!row.by));
+	const COLUMNS = $derived(withBy ? "minmax(0,1fr) 140px 150px 112px" : "minmax(0,1fr) 140px 112px");
+	const SHORTCUTS = "Select with X, a range with Shift, all with ⌘A";
+	let picker = $state<HTMLInputElement>();
+	let newAt = $state<HTMLElement | null>(null);
+	const menuRow = $derived(list.menu ? list.found.find((row) => row.key === list.menu!.key) : undefined);
+	const selected = $derived(list.selection.set);
+	const byKey = $derived(new Map(list.found.map((row) => [row.key, row])));
+
+	function rowClick(row: FileRow, event: MouseEvent) {
+		if (event.metaKey || event.ctrlKey || event.shiftKey) {
+			event.preventDefault();
+			list.pick(row, event.shiftKey);
+		}
+	}
+
+	async function upload(files: FileList | null) {
+		const path = await list.upload(files);
+		if (picker) picker.value = "";
+		if (path) onuploaded?.(path);
+	}
+
+	function keys(event: KeyboardEvent) {
+		if ((event.metaKey || event.ctrlKey) && event.key === "a" && (event.target as Element | null)?.closest?.("[data-list-table]")) {
+			event.preventDefault();
+			list.selectAll();
+		} else if (event.key === "Escape" && list.picked.length && !list.menu && !list.picking && !newAt) list.selection.clear();
+	}
+</script>
+
+<svelte:window onkeydown={keys} />
+
+{#snippet cells(item: ListItem)}
+	{@const row = byKey.get(item.id)!}
+	<span class="truncate text-fg-muted" data-file-kind>{KIND_WORD[row.kind]}</span>
+	{#if withBy}<span class="truncate text-fg-muted">{row.by ?? ""}</span>{/if}
+{/snippet}
+
+{#snippet renameField(item: ListItem)}
+	{@const row = byKey.get(item.id)!}
+	<!-- svelte-ignore a11y_autofocus -->
+	<input class="h-8 min-w-0 rounded-control border border-gray-9 bg-surface px-2 text-body text-fg" aria-label={`New name for ${row.title}`} value={row.title} autofocus onclick={(event) => event.stopPropagation()} onkeydown={(event) => (event.stopPropagation(), event.key === "Enter" ? list.rename(row, event.currentTarget.value) : event.key === "Escape" && (list.renaming = null))} onblur={(event) => list.rename(row, event.currentTarget.value)} />
+{/snippet}
+
+<div class="flex flex-col gap-4" data-files-list>
+	<div class="flex flex-wrap items-center gap-2">
+		<h1 class="m-0 min-w-0 flex-1 text-h1 font-bold max-sm:text-h2" data-view-bar>Files</h1>
+		{#if list.canEdit}
+			<Button variant="secondary" loading={list.uploading} onclick={() => picker?.click()} data-files-upload-button>{#if !list.uploading}<Icon name="upload" size={16} class="flex-none" />{/if}Upload</Button>
+			<input bind:this={picker} type="file" multiple hidden aria-hidden="true" tabindex="-1" onchange={(event) => void upload(event.currentTarget.files)} data-files-upload />
+			{#if list.makes.length}
+				<Button variant="primary" haspopup="menu" expanded={!!newAt} onclick={(event) => (newAt = newAt ? null : (event.currentTarget as HTMLElement))} data-files-new><Icon name="plus" size={16} class="flex-none" />New file</Button>
+			{/if}
+		{/if}
+	</div>
+
+	<div class="flex flex-wrap items-center gap-2">
+		<TextField type="search" size="sm" class="w-[240px] max-sm:w-auto max-sm:flex-1" ariaLabel="Find a file" placeholder="Find a file" value={list.query} oninput={(value) => ((list.query = value), (list.showAll = false))} data={{ "data-files-find": "" }} />
+		<Button variant="secondary" size="sm" class="sm:hidden" onclick={() => list.selectAll()}>{list.allState === true ? "Select none" : "Select all"}</Button>
+		<!-- On a phone the chips scroll in their own row, cut hard at its edge (no fade: the contract forbids them). -->
+		<div class="flex flex-wrap items-center gap-2 max-sm:basis-full max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:[scrollbar-width:thin]" role="group" aria-label="Kind">
+			{#each FILTERS as chip (chip.id)}
+				<Button variant="secondary" size="sm" class={cx("flex-none", list.filter !== chip.id && "border-gray-9 text-fg-muted")} pressed={list.filter === chip.id} onclick={() => ((list.filter = chip.id), (list.showAll = false))} data-files-filter={chip.id}>{chip.label} <span class="font-normal">{list.counts[chip.id]}</span></Button>
+			{/each}
+		</div>
+		<a href={browseHref} class="ml-auto inline-flex h-8 items-center gap-2 rounded-control px-2 text-small font-medium text-fg-muted no-underline hover:bg-surface-hover hover:text-fg max-sm:order-last max-sm:ml-0 max-sm:h-11" data-files-browse><Icon name="folder" size={16} />Browse folders</a>
+	</div>
+
+	{#if list.found.length}
+		<ListTable label="Files" columns={COLUMNS} heads={[{ label: "Name" }, { label: "Kind" }, ...(withBy ? [{ label: "Edited by" }] : []), { label: "Edited", end: true, sort: list.sort }]} checked={list.allState} onselectall={() => list.selectAll()} onsort={() => (list.sort = list.sort === "desc" ? "asc" : "desc")}>
+			{#each list.shown as row, at (row.key)}
+				<ListRow
+					item={{ id: row.key, title: row.title, icon: row.icon }}
+					columns={COLUMNS}
+					href={row.href}
+					tabbable={at === 0}
+					selected={selected.has(row.key)}
+					oncheck={(event) => list.pick(row, event.shiftKey)}
+					onselect={(event) => rowClick(row, event)}
+					onopen={() => void goto(row.href)}
+					ondragstart={(event) => list.drag(row, event)}
+					ondragover={(event) => list.dropOver(row, event)}
+					ondragleave={() => list.dropping === row.key && (list.dropping = null)}
+					ondrop={(event) => list.dropOn(row, event)}
+					dropping={list.dropping === row.key}
+					{cells}
+					name={list.renaming === row.key ? renameField : undefined}
+					end={list.edited(row)}
+					onmenu={(anchor, point) => (list.menu = { key: row.key, anchor, point })}
+					menuOpen={list.menu?.key === row.key}
+					data={{ "data-file-list-row": row.key, "data-kind": row.kind, "data-nav-doc": row.nav?.id, "data-nav-kind": row.nav ? (row.nav.kind ?? "doc") : undefined }}
+				/>
+			{/each}
+			{#snippet foot()}
+				<span>{list.shown.length} of {list.found.length} {list.found.length === 1 ? "file" : "files"}</span>
+				{#if list.found.length > FIRST_ROWS}<Button variant="ghost" size="xs" onclick={() => (list.showAll = !list.showAll)}>{list.showAll ? "Show fewer" : `Show all ${list.found.length}`}</Button>{/if}
+			{/snippet}
+		</ListTable>
+	{:else if list.rows.length}
+		<!-- A search or a kind with nothing in it: it says so, and offers the way back to every file. -->
+		<div class="flex flex-col items-start gap-2 rounded-panel border border-line bg-surface px-6 py-6" data-files-empty="search">
+			<b class="text-body font-semibold text-fg">{list.query.trim() ? `No files match "${list.query.trim()}"` : "No files of this kind"}</b>
+			<span class="text-small text-fg-muted">{list.query.trim() ? "Try fewer words, or look in all kinds." : "Look in all kinds."}</span>
+			<Button variant="secondary" size="sm" onclick={() => (list.query.trim() ? (list.query = "") : (list.filter = "all"))} data-files-clear-search>{list.query.trim() ? "Clear the search" : "Show all kinds"}</Button>
+		</div>
+	{:else}
+		<p class="m-0 rounded-panel border border-line bg-surface px-6 py-8 text-body text-fg-muted" data-files-empty>No files yet. Upload one, or make a doc, a sheet or a prototype.</p>
+	{/if}
+</div>
+
+{#if list.picked.length}
+	<SelectionBar variant="dock" label={`${list.picked.length} files selected`} count={list.picked.length} actions={list.actions} running={list.running} shortcuts={SHORTCUTS} onaction={(id, anchor) => list.ask(id, anchor)} onclear={() => list.selection.clear()} data={{ "data-files-selection": "" }} />
+{/if}
+
+{#if newAt}
+	<Menu anchor={newAt} placement="bottom-end" width={220} label="New file" onclose={() => (newAt = null)}>
+		{#each list.makes as make (make.id)}
+			<MenuItem onselect={() => ((newAt = null), make.onselect())}>
+				{#snippet leading()}<Icon name={make.icon} size={16} class="flex-none text-fg-muted" />{/snippet}
+				<span data-new-resource={make.id}>{make.label}</span>
+			</MenuItem>
+		{/each}
+		<MenuDivider />
+		<MenuItem onselect={() => ((newAt = null), void openConnectRepos())}>
+			{#snippet leading()}<Icon name="repo" size={16} class="flex-none text-fg-muted" />{/snippet}
+			<span data-new-resource="repo">Connect a repository…</span>
+		</MenuItem>
+		<MenuItem onselect={() => ((newAt = null), void openSettings("repositories"))}>
+			{#snippet leading()}<Icon name="gear" size={16} class="flex-none text-fg-muted" />{/snippet}
+			Manage repositories
+		</MenuItem>
+	</Menu>
+{/if}
+
+{#if list.picking}
+	{@const id = list.picking.id}
+	<Menu anchor={list.picking.anchor} placement="top-start" width={280} label={id === "project" ? "Add to a project" : "Move to a project"} onclose={() => (list.picking = null)}>
+		{#each list.projects as project (project.id)}
+			<MenuItem onselect={() => void (id === "project" ? list.toProject(project) : list.moveTo(project))}>
+				{#snippet leading()}<Icon name="layers" size={16} class="flex-none text-fg-muted" />{/snippet}
+				<span class="truncate" data-files-target={project.slug}>{project.title}</span>
+			</MenuItem>
+		{/each}
+	</Menu>
+{/if}
+
+{#if list.menu && menuRow}
+	{@const row = menuRow}
+	{@const close = () => (list.menu = null)}
+	{#if actsOnSelection(row.key, { ids: list.picked.map((r) => r.key), actionable: list.actions.length > 0 })}
+		<BulkMenu anchor={list.menu.anchor} point={list.menu.point} count={list.picked.length} text={`${list.picked.length} files selected`} actions={list.actions} running={list.running} onaction={(id, anchor) => list.ask(id, anchor)} ondeselect={() => list.selection.toggle(row.key)} onclear={() => list.selection.clear()} onclose={close} />
+	{:else if row.nav}
+		{@const model = list.navMenu(row)}
+		{#if model}
+			<NavItemMenu anchor={list.menu.anchor} point={list.menu.point} href={row.href} title={row.title} icon={row.icon} onclose={close} {...model} selected={selected.has(row.key)} onselect={() => list.pick(row, false)} />
+		{/if}
+	{:else}
+		<Menu anchor={list.menu.anchor} point={list.menu.point} placement="bottom-end" width={228} label={`Actions for ${row.title}`} onclose={close}>
+			<MenuItem onselect={() => void goto(row.href)}>Open</MenuItem>
+			<MenuItem onselect={() => list.download(row)}>Download</MenuItem>
+			<MenuItem onselect={() => list.copyPath(row)}>Copy path</MenuItem>
+			<MenuItem onselect={() => list.togglePin(row)}>{list.isPinned(row) ? "Unpin" : "Pin"}</MenuItem>
+			<MenuItem onselect={() => list.pick(row, false)}>{selected.has(row.key) ? "Deselect" : "Select"}</MenuItem>
+			{#if list.canEdit}
+				<MenuDivider />
+				<MenuItem tone="danger" onselect={() => list.remove(row)}>Delete</MenuItem>
+			{/if}
+		</Menu>
+	{/if}
+{/if}
+

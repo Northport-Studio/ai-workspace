@@ -30,19 +30,43 @@ export function workTabIds(facts: WorkFacts): ProjectViewId[] {
 	return PROJECT_VIEWS.filter((id) => has[id]);
 }
 
-/** The tab a project opens on: its spec while that waits for a review, else the first it has. */
-export function firstWorkTab(ids: ProjectViewId[], specPage: boolean): ProjectViewId {
-	if (specPage && ids.includes("plan")) return "plan";
-	return ids[0] ?? "files";
+/**
+ * The views that are not tabs of their own: the summary, the full context list and the crew. The header, the context
+ * row and the plan say what they hold; the project menu opens them, and the open one shows as a tab while it is.
+ */
+export const MORE_VIEWS: ProjectViewId[] = ["overview", "context", "crew"];
+/** Their names in the project menu: "Context" there is the full list behind the context row. */
+export const MORE_VIEW_LABEL: Record<string, string> = { overview: "Overview", context: "All context", crew: "Crew" };
+/** The row's order: what was asked for, what changed, what was made, then the files and the app. */
+const ROW_ORDER: ProjectViewId[] = ["plan", "changes", "screens", "sheet", "files", "apps"];
+
+/** The tabs on the row: the project's own work (Plan, Changes, Screens, Sheet, Files, App), and the view open from the menu. */
+export function rowTabIds(ids: ProjectViewId[], current: ProjectViewId): ProjectViewId[] {
+	const main = ROW_ORDER.filter((id) => ids.includes(id));
+	return main.includes(current) ? main : [...main, current];
 }
 
-/** The number on a tab: what holds the merge on Plan, what Context holds. None at 0 (Apps has its badge instead). */
-export function workTabCount(id: ProjectViewId, facts: { holding: number; context: number }): number | null {
-	const count = id === "plan" ? facts.holding : id === "context" ? facts.context : 0;
+/** The tab a project opens on: its spec while that waits for a review, else its changes, else the first on the row. */
+export function firstWorkTab(ids: ProjectViewId[], specPage: boolean): ProjectViewId {
+	if (specPage && ids.includes("plan")) return "plan";
+	if (ids.includes("changes")) return "changes";
+	return ids.find((id) => !MORE_VIEWS.includes(id)) ?? "files";
+}
+
+/**
+ * The number on a tab: what holds the merge on Plan, the files changed on Changes ("Changes 7", once its git has been
+ * read; the lines added and removed are on the tab's own "7 files changed +212 −40"), what Context holds. None at 0
+ * (Apps has its badge instead).
+ */
+export function workTabCount(id: ProjectViewId, facts: { holding: number; context: number; changed?: number | null }): number | null {
+	const count = id === "plan" ? facts.holding : id === "context" ? facts.context : id === "changes" ? (facts.changed ?? 0) : 0;
 	return count > 0 ? count : null;
 }
 
-/** The line changes on the Changes tab: summed over the project's worktrees, as Overview shows them. Null when none. */
+/**
+ * The lines added and removed over the project's worktrees, as the repos report them: the Changes tab's badge until its
+ * own git has been read (a project that opens on Plan still says what changed). Null when none.
+ */
 export function workTabDiff(repos: { mode: string; worktreeRemoved?: boolean; additions: number; deletions: number }[]): { additions: number; deletions: number } | null {
 	let additions = 0;
 	let deletions = 0;
@@ -54,4 +78,6 @@ export function workTabDiff(repos: { mode: string; worktreeRemoved?: boolean; ad
 	return additions || deletions ? { additions, deletions } : null;
 }
 
-export const workTab = (id: ProjectViewId) => ({ id, label: PROJECT_VIEW_LABEL[id], icon: PROJECT_VIEW_ICON[id] });
+/** The pane's names where they differ from the view's: a project runs one app at a time, so it is App. */
+const ROW_LABEL: Partial<Record<ProjectViewId, string>> = { apps: "App" };
+export const workTab = (id: ProjectViewId) => ({ id, label: ROW_LABEL[id] ?? PROJECT_VIEW_LABEL[id], icon: PROJECT_VIEW_ICON[id] });

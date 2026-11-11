@@ -1,16 +1,17 @@
 import { describeReviewChanges } from "../review-context.ts";
 import { REVIEW_EXPLAIN_MARK } from "../review-explain.ts";
+import { DIFF_REVIEW_MARK } from "../diff-reviewer.ts";
 import { driverLine, GOAL_DRIVER_MARK } from "../goals/model.ts";
 import { boxExitedText, compareVersions, effectiveLimits, memoryKillText, newId, RequestError, smallBox } from "@yard/shared";
 import { blockTitle, contextual, keepsDocs, DEFAULT_FILING_RULES, docIds, docSlugs, folderCounts, getBlock, hasNoteText, isMonitorBlock, monitorIdOf, noteFragmentName, prototypePrefsText, readBlocks, readDocs, readSettings, resolveSpecFiles, SPEC_FRAGMENT, splitContextIds, titleOfBlock } from "@yard/shared/canvas";
 import { GENERATED_DIR, type Given } from "@yard/shared/entity";
 import { type ChatQuestion, chatTitle, gitEventText, parseChatActions, parseChatFindings, parseChatQuestions, parseChatSteps } from "@yard/shared/chat";
-import { type AgentChoice, capabilitiesOf, AGENT_CATALOG, type AgentEvent, type AgentLimits, type AgentLimitWindow, type AgentTodo, type BackgroundProcess, type Chat, type ChatAction, type ChatBackgroundProcess, type ChatActivity, type ChatDelta, type ChatGitEvent, type ChatLive, type ChatLoadNotice, type ChatMemoryNotice, type ChatMessage, type ChatResourcesNotice, type ChatQueueItem, type ChatStatus, type ChatSubagent, type ChatTerminal, type ChatSummary, type ChatOverview, type ChatUsage, type ChatContextCanvas, type ChatContextDoc, type ChatContextLink, type ContextEntity, type ChatFromChat, type ChatPlace, type ChatScopeKind, type ChatFiledAction, type PrototypePrefs, type QueueReason, TOOL_TEXT_MAX, waitsOn } from "@yard/shared/contract";
+import { type AgentChoice, capabilitiesOf, AGENT_CATALOG, type AgentEvent, type AgentLimits, type AgentLimitWindow, type AgentTodo, type BackgroundProcess, type Chat, type ChatAction, type ChatBackgroundProcess, type ChatActivity, type ChatDelta, type ChatGitEvent, type ChatLive, type ChatLoadNotice, type ChatMemoryNotice, type ChatMessage, type ChatResourcesNotice, type ChatQueueItem, type ChatStatus, type ChatSubagent, type ChatTerminal, type ChatSummary, type ChatOverview, type ChatUsage, type ChatContextCanvas, type ChatContextDoc, type ChatContextLink, type ContextEntity, type ChatFromChat, type ChatPlace, type ChatScopeKind, type ChatFiledAction, type PrototypePrefs, type QueueReason, TOOL_TEXT_MAX, joinAsks, waitsOn } from "@yard/shared/contract";
 import { fragmentToMarkdown } from "@yard/shared/doc";
 import type { AgentTerminalParams, AgentTurnParams, LoadPolicy, RootRef, RunnerCapabilities } from "@yard/shared/protocol";
 import type * as Y from "yjs";
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
-import { agentLimitSnapshot, agentUsage, agentUsageLimit, boxOomKill, canvasSheet, chat, chatMessage, type ChatCliSession, type ChatMessageMeta, type ChatSessionSeen, chatQueue, type DraftMonitorsChoice, container, containerRepo, goal, org, repo, runner, type StoredBackground, type TurnMode, user, userPreference, workspace, workspaceRepo } from "../../db/schema/index.ts";
+import { agentLimitSnapshot, agentUsage, agentUsageLimit, boxOomKill, canvasSheet, chat, chatMessage, type ChatCliSession, type ChatMessageMeta, type ChatSessionSeen, chatQueue, type DraftMonitorsChoice, container, containerRepo, goal, goal as goalTable, org, repo, runner, type StoredBackground, type TurnMode, user, userPreference, workspace, workspaceRepo } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
 import type { ResolvedAgent } from "../agents.ts";
 import { BOX_SESSION_TTL } from "../box-session.ts";
@@ -1624,7 +1625,7 @@ export class ChatEngine {
 	 * an investigation's), and not a spec or an implementation, Yard's own carrying on, or another project's or chat's.
 	 */
 	private terminalItem(row: ChatRow, item: QueueRow): boolean {
-		return item.mode === "chat" && !!row.userId && item.userId === row.userId && !item.resumesTurnId && !item.fromContainerId && !item.fromChat && !row.blockId && !isSheetChat(row) && !item.text.startsWith(REVIEW_EXPLAIN_MARK);
+		return item.mode === "chat" && !!row.userId && item.userId === row.userId && !item.resumesTurnId && !item.fromContainerId && !item.fromChat && !row.blockId && !isSheetChat(row) && !item.text.startsWith(REVIEW_EXPLAIN_MARK) && !item.text.startsWith(DIFF_REVIEW_MARK);
 	}
 
 	/** The message starts the chat's terminal session and runs in it: one it can take, on an agent `CHAT_TERMINAL_AGENTS` names and a runner that takes turns there. */
@@ -2074,6 +2075,8 @@ export class ChatEngine {
 			else if (item.resumesTurnId) await this.post(row, { role: "system", text: RESUME_LINES[0]!, meta: { mode: item.mode, resume: true } });
 			// Yard's own request for the review brief's words: one line in the chat, not the digest it carries.
 			else if (item.text.startsWith(REVIEW_EXPLAIN_MARK)) await this.post(row, { role: "system", text: "Yard asked the agent to explain the review digest.", meta: { mode: item.mode } });
+			// The workspace's reviewer asked to read the diff: one line, not the request it carries.
+			else if (item.text.startsWith(DIFF_REVIEW_MARK)) await this.post(row, { role: "system", text: "Yard asked the reviewer to read the diff and comment on its lines.", meta: { mode: item.mode } });
 			// The goal driver carrying its goal on: the one line it wrote for the chat, not what it tells the agent.
 			else if (item.text.startsWith(GOAL_DRIVER_MARK)) await this.post(row, { role: "system", text: driverLine(item.text), meta: { mode: item.mode } });
 			else if (item.text.trim()) await this.post(row, { role: "user", userId: sender.id, text: item.text, fromAgentId: item.fromChat?.agentId, toAgentId: item.fromChat?.agentId ? item.workspaceAgentId : null, meta: { context, attachments: item.attachments, mode: item.mode, ...(fromProject ? { fromProject } : {}), ...(item.fromChat ? { fromChat: item.fromChat } : {}), ...(item.draftMonitors ? { draftMonitors: item.draftMonitors } : {}), ...(item.monitorIds.length ? { monitorIds: item.monitorIds } : {}), ...(item.statIds.length ? { statIds: item.statIds } : {}), ...(item.allStats ? { allStats: true } : {}), ...(item.reviewChanges.length ? { reviewChanges: item.reviewChanges } : {}), ...(item.contextDocs?.length ? { contextDocs: item.contextDocs } : {}), ...(item.contextCanvases?.length ? { contextCanvases: item.contextCanvases } : {}), ...(item.contextLinks?.length ? { contextLinks: item.contextLinks } : {}), ...(item.context?.length ? { given: item.context } : {}), ...(item.contextPaths?.length ? { givenPaths: item.contextPaths } : {}), ...(item.prototypePrefs ? { prototypePrefs: item.prototypePrefs } : {}) } });
@@ -2359,6 +2362,8 @@ export class ChatEngine {
 				...(item.contextLinks?.length ? { links: await this.linksOf(ws.id, item.contextLinks) } : {}),
 				crew: await this.crewPrompt(ws.id, ctr?.id ?? null, turn.agent, links.version(ws.runnerId)),
 				actionTools: await this.actionToolsPrompt(ws.id, ctr?.id ?? null, row.id),
+				// What the project's agent stops and asks about: the workspace's "Ask before", and its goal's own list.
+				...(ctr ? { askBefore: joinAsks(ws.askBefore, ctr.goalId ? ((await db.select({ alwaysAsk: goalTable.alwaysAsk }).from(goalTable).where(eq(goalTable.id, ctr.goalId)))[0]?.alwaysAsk ?? []) : []) } : {}),
 			});
 			// The work it picks up is done with: ended and stopped entries go; anything still running stays followed.
 			if (item.resumesTurnId && item.text) await this.setBackground(row, runningBackground(row.background));

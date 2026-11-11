@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { findInFiles, journey, keepShot, openDoc, openDock, openFilesPage, newDocFromSidebar, resourcesFolder } from "./helpers.ts";
+import { findInFiles, journey, keepShot, libraryOf, openDoc, pinnedSection, openDock, openFilesPage, newDocFromSidebar } from "./helpers.ts";
 
 /**
  * Chats belong to the doc they were started on: a question from a doc's composer makes a chat stored with that doc,
@@ -78,7 +78,8 @@ describe("chats per doc", () => {
 			expect(await alex.locator("[data-chat-history]").innerText()).toContain("A chat belongs to the doc it was started on, and opens with it.");
 			await alex.keyboard.press("Escape");
 			await alex.locator("[aria-label='All chats by doc']").click();
-			// Counted on the doc's row in the sidebar.
+			// Counted on the doc's row in the sidebar (pinned, so the sidebar lists it).
+			await pinnedSection(e2e, alex, [{ kind: "doc", id: docId!, label: "Doc" }]);
 			await until("the doc's row counts its chat", () => alex.locator(`[data-sidebar='left'] [data-nav-doc='${docId}'] [data-nav-doc-chats] >> nth=0`).innerText(), (n) => n.trim() === "1");
 			// Opened from the doc page's "All chats by doc": it is the panel's open tab.
 			if (!(await alex.locator("[data-chat-history]").count())) await alex.locator("[aria-label='All chats by doc']").click();
@@ -107,8 +108,7 @@ describe("chats per doc", () => {
 	test(
 		"a turn that filed things shows the board's rules it followed, and Link it in <doc> places the write-up in the doc, marked New",
 		journey("doc-chats-filed", () => [alex], async () => {
-			await resourcesFolder(alex, "docs");
-			await alex.locator("[data-sidebar='left'] [data-nav-doc]").filter({ hasText: "Main" }).first().locator("a").click();
+			await openDoc(alex, "Main");
 			await until("Main is open", () => alex.locator("[data-doc-crumb]").innerText(), (title) => title === "Main");
 			await ask(
 				[
@@ -135,7 +135,7 @@ describe("chats per doc", () => {
 			const hits = await findInFiles(alex, "editors-compared");
 			expect(await hits.allInnerTexts()).toContainEqual(expect.stringContaining("Research/editors-compared"));
 			// Back to the doc for the journeys after this one.
-			await alex.goBack();
+			await openDoc(alex, "Main");
 			await alex.waitForSelector(DOC_READY, T);
 		}),
 	);
@@ -312,9 +312,9 @@ describe("chats per doc", () => {
 	test(
 		"a chat tab closed with × stays closed after a reload and a trip to another doc, and opens again from All chats by doc",
 		journey("doc-chats-closed", () => [alex], async () => {
-			await resourcesFolder(alex, "docs");
-			const main = alex.locator("[data-sidebar='left'] [data-nav-doc]").filter({ hasText: "Main" }).first().locator("a").first();
-			const other = alex.locator("[data-sidebar='left'] [data-nav-doc]").filter({ hasNotText: "Main" }).first().locator("a").first();
+			// Main, and another doc to go to and back (the docs are on the Files page; a doc page has no list of them).
+			const other = (await libraryOf(e2e)).docs.find((doc) => doc.title !== "Main")!;
+			await openDoc(alex, "Main");
 			await alex.locator("[data-doc-chats] [data-chat-new-tab]").click();
 			await ask("@@say Put this one away.");
 			const chat = await until("the chat", () => chats().then((list) => list.find((c) => !!c.title?.includes("Put this one away"))), (c) => !!c, 30_000);
@@ -328,9 +328,9 @@ describe("chats per doc", () => {
 			await alex.waitForSelector(DOC_READY, T);
 			await alex.waitForTimeout(500);
 			expect(await tab.count()).toBe(0);
-			await other.click();
+			await openDoc(alex, other.title);
 			await alex.waitForTimeout(300);
-			await main.click();
+			await openDoc(alex, "Main");
 			await until("Main is open", () => alex.locator("[data-doc-crumb]").innerText(), (title) => title === "Main");
 			await alex.waitForTimeout(500);
 			expect(await tab.count()).toBe(0);

@@ -4,14 +4,15 @@
  * they hold no state of their own beyond a popover being open.
  */
 import { PaneStack } from "#lib/workspace/pane.svelte.ts";
-import { chatDocks } from "#lib/state/layout.svelte.ts";
+
 import { CrewState } from "#lib/crew/crew.svelte.ts";
 import { tick, untrack } from "svelte";
 import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 import { page } from "$app/state";
 import type { Block } from "@yard/shared/canvas";
 import type { AttachmentKeptAs, AttachmentsSince, ReviewChange } from "@yard/shared/contract";
-import type { ProjectHeaderPerson, SelectOption, WorkRef } from "@yard/shared/ui";
+import type { ProjectContextChip, ProjectHeaderPerson, SelectOption, WorkRef } from "@yard/shared/ui";
+import { baseName } from "#lib/container/git-ladder.ts";
 import { api, unwrap } from "#lib/api.ts";
 import { AppsView } from "#lib/apps/apps.svelte.ts";
 import { askToSetUpApps } from "#lib/apps/setup.ts";
@@ -42,7 +43,8 @@ import type { WorkspaceShell } from "#lib/workspace/shell.ts";
 import { relativeTime } from "#lib/workspace/time.ts";
 import { criteriaNarrowed, projectCriteriaHref, projectRedirect, projectSectionOf, projectViewHref, projectViewOf, sectionTab, type ProjectViewId } from "#lib/workspace/views.svelte.ts";
 import { ChangesSystem } from "./changes.svelte.ts";
-import { firstWorkTab, workTab, workTabCount, workTabDiff, workTabIds } from "./work-tabs.ts";
+import { DiffReview } from "./diff-review.svelte.ts";
+import { firstWorkTab, MORE_VIEW_LABEL, MORE_VIEWS, rowTabIds, workTab, workTabCount, workTabDiff, workTabIds } from "./work-tabs.ts";
 import { appsStatus } from "./apps-status.ts";
 import { attachmentRows, workRefOf } from "./attachment-rows.ts";
 
@@ -55,6 +57,20 @@ type AskChip = { id: string; label: string; change?: { repo: string; changeId: s
 export const LINKED_ICON = { doc: "file-text", prototype: "monitor", file: "file", project: "layers", research: "search" } as const;
 export const LINKED_KIND = { doc: "Doc", prototype: "Prototype", file: "File", project: "Project", research: "Research" } as const;
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/** Below this the chat is not a column beside the work but opens over it. */
+export const NARROW_BELOW = 900;
+const CHAT_WIDTH_KEY = "yard:project-chat-width";
+function storedWidth(): number | null {
+	try {
+		const value = Number(localStorage.getItem(CHAT_WIDTH_KEY));
+		return value > 0 ? value : null;
+	} catch {
+		return null;
+	}
+}
+const AGENT_NAMES: Record<string, string> = { claude: "Claude Code", codex: "Codex", cursor: "Cursor", fake: "Scripted agent" };
+/** The chat column: its narrowest, and its widest share of the row. */
+export const CHAT_COLUMN = { min: 320, share: 0.36, max: 0.6 } as const;
 
 export class ProjectPage {
 	session!: WorkspaceSession;
@@ -74,8 +90,8 @@ export class ProjectPage {
 	readonly canEdit = $derived(this.session.canEdit);
 	readonly offline = $derived(!this.session.runnerOnline);
 	readonly phone = $derived(viewport.phone);
-	/** No room for the chat beside the work: the switch shows one or the other. */
-	readonly narrow = $derived(!chatDocks(viewport.width));
+	/** No room for the chat beside the work (below 900px): the header's Chat opens it over the work. */
+	readonly narrow = $derived(viewport.width < NARROW_BELOW);
 
 
 	// ── Finding the project ───────────────────────────────────────────
@@ -106,12 +122,41 @@ export class ProjectPage {
 	big = $state(false);
 	/** On a narrow window chat and work take turns. */
 	pane = $state<"chat" | "work">("work");
-	readonly chatFills = $derived(this.narrow ? this.pane === "chat" : this.big);
+
 	toggleBig = () => (this.big = !this.big);
 	showChat = () => {
 		if (this.narrow) this.pane = "chat";
 		else this.big = false;
 	};
+	/** The chat is on screen: always as a column, when opened below 900px. */
+	readonly chatShown = $derived(!this.narrow || this.pane === "chat");
+	/** The chat column's width, as dragged (kept in this browser); null: its share of the row. */
+	chatWidth = $state<number | null>(storedWidth());
+	setChatWidth = (width: number | null) => {
+		this.chatWidth = width === null ? null : Math.round(width);
+		try {
+			if (width === null) localStorage.removeItem(CHAT_WIDTH_KEY);
+			else localStorage.setItem(CHAT_WIDTH_KEY, String(this.chatWidth));
+		} catch {
+			// Storage off (a private window): the width lasts as long as the page.
+		}
+	};
+	columnWidth = (row: number) => Math.round(Math.min(Math.max(this.chatWidth ?? row * CHAT_COLUMN.share, CHAT_COLUMN.min), row * CHAT_COLUMN.max));
+	/** The agent's open question, in a line, for the banner shown while the chat is closed. */
+	readonly question = $derived(this.session.chat?.openQuestions?.questions[0]?.question ?? null);
+	/** Who the project's agent is, as the chat and the header name it. */
+	readonly agentLabel = $derived(AGENT_NAMES[this.container?.agent.provider ?? ""] ?? "The agent");
+
+	// ── Open app ──────────────────────────────────────────────────────
+	/** Where Open app goes: the first address of a running app, else a published port; null with why it cannot. */
+	readonly openApp = $derived.by((): { href: string | null; reason: string | null } => {
+		if (this.offline) return { href: null, reason: "The app is stopped while the runner is offline" };
+		const running = (this.apps?.apps ?? []).flatMap((app) => (app.instance && (app.instance.state === "running" || app.instance.state === "sleeping") ? app.instance.urls : []));
+		const href = running[0]?.url ?? this.previews?.published[0]?.url ?? null;
+		return href ? { href, reason: null } : { href: null, reason: this.appsBadge ? "The app is not running. Start it on App" : "No app runs on this branch yet" };
+	});
+	/** Overview, the full context and the crew: not tabs, opened from the project menu. */
+	readonly moreViews = $derived(MORE_VIEWS.filter((id) => this.tabIds.includes(id)).map((id) => ({ id, label: MORE_VIEW_LABEL[id] ?? id })));
 
 	// ── Repositories it can still get ─────────────────────────────────
 	readonly sources = $derived(this.container ? sourcesOf(this.container.workspaceId) : null);
@@ -201,15 +246,20 @@ export class ProjectPage {
 		if (asked) return asked;
 		return firstWorkTab(this.tabIds, this.specPage);
 	});
-	/** The line changes of the worktrees, on the Changes tab. */
+	/** The files changed on the Changes tab, once its git has been read (null before). */
+	get changedFiles(): number | null {
+		const git = this.changes.git;
+		return git?.loaded ? git.files.length : null;
+	}
+	/** The worktrees' lines added and removed: the Changes tab's badge until its git has been read. */
 	readonly diff = $derived(workTabDiff(this.container?.repos ?? []));
 	readonly tabItems = $derived.by(() => {
 		const tab = this.tab;
-		const ids = this.tabIds.includes(tab) ? this.tabIds : [...this.tabIds, tab];
-		return ids.map((id) => {
+		const changed = this.changedFiles;
+		return rowTabIds(this.tabIds, tab).map((id) => {
 			const { label, icon } = workTab(id);
-			const count = workTabCount(id, { holding: this.container ? openCriteria(this.container) : 0, context: this.contextCount });
-			const diff = id === "changes" ? this.diff : null;
+			const count = workTabCount(id, { holding: this.container ? openCriteria(this.container) : 0, context: this.contextCount, changed });
+			const diff = id === "changes" && changed === null ? this.diff : null;
 			const status = id === "apps" ? this.appsBadge : null;
 			return { value: id as string, label: id === "apps" && this.container?.projectApps ? `${label} · Only here` : label, icon, href: this.hrefFor(id), ...(count ? { count } : {}), ...(diff ? { diff } : {}), ...(status ? { status } : {}) };
 		});
@@ -387,6 +437,34 @@ export class ProjectPage {
 		if (found) return projectStatus(found).label;
 		return this.containers.closed.some((other) => other.id === id) ? "Closed" : "";
 	};
+	/**
+	 * The context row under the header: one chip per thing given (not what came along with it), with its kind (doc,
+	 * prototype, upload) and the repositories with their branch. Removable when it can be taken out here.
+	 */
+	readonly contextChips = $derived.by((): ProjectContextChip[] => {
+		const container = this.container;
+		if (!container) return [];
+		const chips: ProjectContextChip[] = this.attachmentRows.filter((row) => !row.depth).map((row) => {
+			const block = row.key.startsWith("block:") ? this.linkedBlocks.find((one) => row.key === `block:${one.id}`) : null;
+			const attachment = row.key.startsWith("attachment:") ? row.key.slice("attachment:".length) : null;
+			const kind = block ? this.blockKind(block).toLowerCase() : attachment ? "upload" : row.ref.kind === "file" ? "file" : row.ref.kind;
+			const removable = this.canEdit && (block ? this.linkedIds.has(block.id) : !!attachment);
+			return { id: row.key, ref: row.ref, label: row.label, kind, ...(row.href ? { href: row.href } : {}), removable };
+		});
+		for (const repo of this.repos) chips.push({ id: `repo:${repo.linkId}`, ref: { kind: "repo", id: repo.repoId, label: repo.slug }, label: repo.slug, kind: repo.mode === "readonly" ? "read-only" : baseName(repo.base), icon: "repo", removable: false });
+		return chips;
+	});
+	removeContext = (id: string) => {
+		const container = this.container;
+		if (!container) return;
+		if (id.startsWith("block:")) void this.unlinkBlock(id.slice("block:".length));
+		else if (id.startsWith("attachment:")) void this.attachments.remove(container.id, id.slice("attachment:".length));
+	};
+	/** The context row's "+ Add": blocks from a board, a repository, or files from the device. */
+	addAnchor = $state<HTMLElement | null>(null);
+	/** A phone's context row is folded behind "Context, N items". */
+	contextOpen = $state(false);
+
 	/** Add all to context: everything in the table goes in the context box, to start another project with. */
 	addAllToContext() {
 		const refs = this.attachmentRows.flatMap((row) => workRefOf(row.ref, row.label));
@@ -561,6 +639,27 @@ export class ProjectPage {
 
 	// ── Crew ──────────────────────────────────────────────────────────
 	/** The Crew tab: the rules as this project has them, and what runs. */
+	// ── Comments on the diff ──────────────────────────────────────────
+	#diffReview: DiffReview | null = null;
+	/** The Changes tab's comments on diff lines, for the project on screen. */
+	get diffReview(): DiffReview | null {
+		const container = this.container;
+		if (!container) return null;
+		if (this.#diffReview?.containerId !== container.id) {
+			const slug = container.slug;
+			this.#diffReview = new DiffReview({
+				workspaceId: container.workspaceId,
+				container: { id: container.id, slug },
+				agent: () => this.agentLabel,
+				ask: (text) => this.session.askProject(slug, text),
+				toast: (text, tone) => this.session.toast(text, tone),
+				members: () => this.view?.canvas.members ?? [],
+				me: () => this.session.user.id,
+			});
+		}
+		return this.#diffReview;
+	}
+
 	#crew: CrewState | null = null;
 	get crew(): CrewState {
 		return (this.#crew ??= new CrewState({ workspaceId: this.session.workspace!.id, containerId: () => this.container?.id ?? null, toast: (text, tone) => this.session.toast(text, tone) }));

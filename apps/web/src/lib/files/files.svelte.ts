@@ -623,17 +623,22 @@ export class WorkspaceFiles {
 		return false;
 	}
 
-	/** Deletes files and folders of one root; a folder goes with everything in it. */
-	async remove(root: CodeRoot, paths: string[]): Promise<boolean> {
+	/**
+	 * Deletes files and folders of one root; a folder goes with everything in it. `quiet`: no toast says so (the
+	 * Files list's Undo toast said it already); `keepalive`: the request outlives the tab closing.
+	 */
+	async remove(root: CodeRoot, paths: string[], options: { quiet?: boolean; keepalive?: boolean } = {}): Promise<boolean> {
 		const session = this.session;
 		this.removing = true;
 		try {
-			await unwrap(api.POST("/v1/workspaces/{ws}/fs/remove", { params: { path: { ws: this.#ws }, query: rootQuery(root) }, body: { paths } }));
+			await unwrap(api.POST("/v1/workspaces/{ws}/fs/remove", { params: { path: { ws: this.#ws }, query: rootQuery(root) }, body: { paths }, ...(options.keepalive ? { keepalive: true } : {}) }));
 			const tree = this.#trees.get(rootKey(root));
 			tree?.clearSelection();
-			// The runner announces the change; the tree on screen does not wait for it.
-			tree?.refresh();
-			session.toast(paths.length === 1 ? `Deleted ${nameOf(paths[0]!)}` : `Deleted ${paths.length} items`);
+			// The runner announces the change; the tree on screen does not wait for it. Quiet, the list was hiding
+			// them: it is read now, so they do not come back for a moment.
+			if (options.quiet) await tree?.load();
+			else tree?.refresh();
+			if (!options.quiet) session.toast(paths.length === 1 ? `Deleted ${nameOf(paths[0]!)}` : `Deleted ${paths.length} items`);
 			return true;
 		} catch (err) {
 			session.toast(this.#errorText(err, paths.length === 1 ? `${nameOf(paths[0]!)} could not be deleted.` : "The items could not be deleted."), "error");

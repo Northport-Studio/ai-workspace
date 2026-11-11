@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Locator, Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, navSection, openCanvas, toast, TOP } from "./helpers.ts";
+import { journey, navSection, openCanvas, openDoc, toast, TOP } from "./helpers.ts";
 
 /**
  * Drops through the kind registry: what a dragged thing becomes is its kind's (`becomes`), on every surface. A doc
@@ -51,12 +51,21 @@ beforeAll(async () => {
 }, 180_000);
 afterAll(() => e2e?.stop());
 
+/** The first doc of the workspace, from the API: the sidebar lists projects and pins, not docs. */
+const firstDoc = async () => (await e2e.api<{ docs: { id: string; title: string }[] }>("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/library`)).docs[0]!;
+
 describe("drops through each kind's becomes", () => {
 	test(
-		"a doc dragged from the sidebar onto a canvas lands as a block, and so do a prototype and a file",
+		"a doc dragged from Pinned in the sidebar onto a canvas lands as a block, and so do a prototype and a file",
 		journey("drops-canvas", () => [board], async () => {
-			// The sidebar's Resources stay beside the canvas, to drag from.
-			const row = (await navSection(board, "docs")).locator("[data-nav-kind='doc'] a").first();
+			// A pinned doc is a row of the sidebar beside the canvas, to drag from.
+			const pinnedDoc = await firstDoc();
+			await e2e.api("alex", "/v1/auth/me/preferences", { method: "PATCH", json: { pins: { [e2e.seeded.workspace!.id]: [{ kind: "doc", id: pinnedDoc.id, label: pinnedDoc.title }] } } });
+			await board.reload({ waitUntil: "domcontentloaded" });
+			const pinned = board.locator("[data-sidebar='left'] [data-nav-kind-section='pinned']");
+			if ((await pinned.locator("[data-nav-section-fold='pinned']").getAttribute("aria-expanded")) === "false") await pinned.locator("[data-nav-section-fold='pinned']").click();
+			const row = pinned.locator(`[data-nav-doc='${pinnedDoc.id}'] a`);
+			await row.waitFor(T);
 			const title = (await row.innerText()).trim();
 			const before = await kinds();
 			// The row itself, dragged with the pointer: what the sidebar puts on the drag is what the canvas reads.
@@ -83,10 +92,7 @@ describe("drops through each kind's becomes", () => {
 			const other = await make("Another project to drop");
 			// A doc of the Library, dropped on the project's row in Work's list (two places now, so the doc is carried as
 			// a drag does): the project gets it as context.
-			const docs = await navSection(alex, "docs");
-			const doc = docs.locator("[data-nav-doc]").first();
-			const docId = (await doc.getAttribute("data-nav-doc"))!;
-			const docTitle = (await doc.innerText()).trim();
+			const { id: docId, title: docTitle } = await firstDoc();
 			const projects = await navSection(alex, "projects");
 			const row = projects.locator(`[data-nav-doc='${target.id}'][data-nav-kind='project']`);
 			await row.waitFor(T);
@@ -102,8 +108,7 @@ describe("drops through each kind's becomes", () => {
 	test(
 		"a block of another sheet dropped into a doc is a link card, not a placement",
 		journey("drops-doc-other-sheet", () => [alex], async () => {
-			const docs = await navSection(alex, "docs");
-			await docs.locator("[data-nav-doc] a").first().click();
+			await openDoc(alex);
 			await alex.locator(DOC_READY).waitFor(T);
 			const id = "blk_othersheet000000000000000";
 			await dropItems(alex.locator(`${DOC_READY} > :first-child`), [{ type: "block:note", id, label: "Note on another tab", source: { sheetId: "sht_othertab00000000000000000" }, data: { href: "https://example.com/other-tab-note" } }]);

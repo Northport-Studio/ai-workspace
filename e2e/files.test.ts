@@ -108,6 +108,11 @@ describe("the Files view of the workspace", () => {
 			await put("scope=workspace", "uploads/panel-note.md", "# Panel note\n\nFirst line.\n");
 			await put("scope=workspace", "uploads/.tool-cache", "hidden\n");
 			await page.goto(`${wsUrl}/files`, { waitUntil: "domcontentloaded" });
+			// The bare page lists every resource, uploads among them, hidden files left out; Browse folders shows the tree.
+			const listed = page.locator("[data-view='files'] [data-files-list]");
+			await listed.locator("[data-file-list-row='upload:uploads/panel-note.md']").waitFor(T);
+			expect(await listed.locator("[data-file-list-row='upload:uploads/.tool-cache']").count()).toBe(0);
+			await listed.locator("[data-files-browse]").click();
 			await tree().locator("[role='treeitem']").first().waitFor(T);
 			expect(new URL(page.url()).pathname).toMatch(/\/files$/);
 			expect(await page.locator("[data-view='home']").count()).toBe(0);
@@ -263,6 +268,55 @@ describe("the Files view of the workspace", () => {
 	);
 
 	test(
+		"Delete on the Files list's bar asks nothing: the toast's Undo (or Ctrl+Z) brings the files back, and once it is no longer offered they are gone",
+		journey("files-list-delete-undo", pages, async () => {
+			const names = ["undo-one.md", "undo-two.md"];
+			for (const name of names) writeFileSync(join(home, "uploads", name), `# ${name}\n`);
+			const listRow = (name: string) => page.locator(`[data-file-list-row='upload:uploads/${name}']`);
+			const onDisk = () => names.filter((name) => existsSync(join(home, "uploads", name))).length;
+			await page.goto(`${wsUrl}/files`, { waitUntil: "domcontentloaded" });
+			await listRow(names[1]!).waitFor({ timeout: 20_000 });
+			const pickBoth = async () => {
+				for (const name of names) await listRow(name).click({ modifiers: ["ControlOrMeta"], position: { x: 420, y: 12 } });
+				const bar = page.locator("[data-files-selection]");
+				await bar.waitFor(T);
+				await bar.locator("[data-bulk-action='delete']").click();
+				const said = toast(page, "2 files deleted");
+				await said.waitFor(T);
+				for (const name of names) await listRow(name).waitFor({ state: "detached", ...T });
+				return said;
+			};
+
+			// No confirm: the rows go at once, and the toast offers Undo with its keys.
+			const said = await pickBoth();
+			expect(await page.getByRole("dialog").count()).toBe(0);
+			expect(await said.locator("[data-toast-keys]").innerText()).toBe("Ctrl Z");
+			expect(await said.locator("[data-toast-action]").getAttribute("aria-keyshortcuts")).toBe("Control+Z");
+			await page.screenshot({ path: "test-results/screenshots/files-list-delete-undo.png" });
+			// Held back for the window: nothing is deleted yet.
+			expect(onDisk()).toBe(2);
+			await said.locator("[data-toast-action]").click();
+			await toast(page, "Restored 2 files").waitFor(T);
+			for (const name of names) await listRow(name).waitFor(T);
+
+			// Ctrl+Z does the same while the toast shows.
+			await pickBoth();
+			await page.keyboard.press("ControlOrMeta+z");
+			for (const name of names) await listRow(name).waitFor(T);
+			expect(onDisk()).toBe(2);
+
+			// Left alone, the window ends and the files are deleted for good.
+			await pickBoth();
+			await until("the files are deleted on the runner", async () => onDisk(), (n) => n === 0, 30_000);
+			await toast(page, "2 files deleted").waitFor({ state: "detached", ...T });
+			await page.reload();
+			await page.locator("[data-files-list]").waitFor(T);
+			for (const name of names) expect(await listRow(name).count()).toBe(0);
+		}),
+		90_000,
+	);
+
+	test(
 		"a row's menu deletes a file, after asking, and closes its tab; a folder goes with what is in it",
 		journey("files-view-delete", pages, async () => {
 			await put("scope=workspace", "scratch.md", "To be deleted.\n");
@@ -415,7 +469,9 @@ describe("previews of files on the canvas", () => {
 			await until("the preview follows the file", () => preview("preview.md").locator("h1").innerText(), (t) => t === "Rewritten heading", 15_000);
 
 			// Expanded, a file shows whole, with its download.
-			await fileBlock("main.rs").dblclick();
+			// Sent to the block itself: fitted, it sits at the foot of the canvas, where the selection bar its first click
+			// brings up would take a real second click.
+			await fileBlock("main.rs").dispatchEvent("dblclick");
 			const expanded = page.locator("[data-file-expanded='code']");
 			await expanded.waitFor(T);
 			expect(await expanded.innerText()).toContain("println!");

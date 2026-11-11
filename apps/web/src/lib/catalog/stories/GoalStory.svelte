@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { GoalAlwaysAsk, GoalAutonomy, GoalSteps, PlanChangeCard, type GoalAlwaysAskItem, type GoalAutonomyValue } from "@yard/shared/ui";
+	import { GoalAlwaysAsk, GoalAutonomy, GoalBudgetForm, GoalSteps, PlanChangeCard, type GoalAlwaysAskItem, type GoalAutonomyValue } from "@yard/shared/ui";
 
 	let { kind = "GoalAlwaysAsk", sample = "Default", autonomy = "ask", disabled = false }: { kind?: string; sample?: string; autonomy?: string; disabled?: boolean } = $props();
 
@@ -27,6 +27,12 @@
 	$effect.pre(() => {
 		value = autonomy === "autopilot" ? "autopilot" : "ask";
 	});
+	// The Budget popover's form: the amount as typed, and its error once it is at or under the $18 spent.
+	let amount = $state("");
+	$effect.pre(() => {
+		amount = sample === "No limit" ? "" : sample === "Too low" ? "12" : "50";
+	});
+	const amountError = $derived(amount.trim() && Number(amount.replace(/^\$/, "")) <= 18 ? "It spent $18 already: set more than that, or pause the goal." : null);
 </script>
 
 {#if kind === "GoalAlwaysAsk"}
@@ -35,6 +41,10 @@
 	</div>
 {:else if kind === "GoalAutonomy"}
 	<GoalAutonomy {value} onchange={(next) => (value = next)} {disabled} />
+{:else if kind === "GoalBudgetForm"}
+	<div class="w-full max-w-[320px] rounded-panel border border-line-strong bg-surface p-3">
+		<GoalBudgetForm value={amount} spent="$18" current={sample === "No limit" ? null : "$50"} error={amountError} {disabled} onchange={(next) => (amount = next)} onsave={() => {}} onclear={() => (amount = "")} />
+	</div>
 {:else if kind === "PlanChangeCard"}
 	<div class="w-full max-w-[340px]">
 		<PlanChangeCard

@@ -12,6 +12,7 @@ CREATE TABLE "action" (
 	"tool_access" text DEFAULT 'all' NOT NULL,
 	"tool_projects" jsonb DEFAULT '[]'::jsonb NOT NULL,
 	"tool_chats" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"runner_id" text,
 	"paused_at" timestamp with time zone,
 	"archived_at" timestamp with time zone,
 	"live_at" timestamp with time zone,
@@ -56,6 +57,7 @@ CREATE TABLE "action_run" (
 	"label" text,
 	"inputs" jsonb NOT NULL,
 	"outputs" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"repos" jsonb DEFAULT '[]'::jsonb NOT NULL,
 	"error" text,
 	"diagnosis" jsonb,
 	"runner_id" text,
@@ -159,6 +161,7 @@ CREATE TABLE "action_version" (
 --> statement-breakpoint
 ALTER TABLE "action" ADD CONSTRAINT "action_org_id_org_id_fk" FOREIGN KEY ("org_id") REFERENCES "public"."org"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "action" ADD CONSTRAINT "action_workspace_id_workspace_id_fk" FOREIGN KEY ("workspace_id") REFERENCES "public"."workspace"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "action" ADD CONSTRAINT "action_runner_id_runner_id_fk" FOREIGN KEY ("runner_id") REFERENCES "public"."runner"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "action" ADD CONSTRAINT "action_container_id_container_id_fk" FOREIGN KEY ("container_id") REFERENCES "public"."container"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "action" ADD CONSTRAINT "action_created_by_user_id_fk" FOREIGN KEY ("created_by") REFERENCES "public"."user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "action_folder" ADD CONSTRAINT "action_folder_workspace_id_workspace_id_fk" FOREIGN KEY ("workspace_id") REFERENCES "public"."workspace"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint

@@ -27,7 +27,7 @@
 
 	interface Props {
 		items: ContextTrayItem[];
-		/** Something is being dragged: the box shows it takes it, even when empty. */
+		/** Something is being dragged: the box is there to take it, even when empty, and lights up once the pointer is on it. */
 		dragging?: boolean;
 		/** Roomier rows (a phone's drawer). */
 		roomy?: boolean;
@@ -48,6 +48,15 @@
 	let menuAt = $state<HTMLElement | null>(null);
 	const count = $derived(items.length);
 	const shown = $derived(count > 0);
+	/** Enters minus leaves while a drag is on: only the target under the pointer lights up (R31), as the composer's does. */
+	let depth = $state(0);
+	const lit = $derived(dragging && depth > 0);
+	$effect(() => {
+		if (!dragging) depth = 0;
+	});
+	const enter = () => (depth += 1);
+	const leave = () => (depth = Math.max(0, depth - 1));
+	const dropped = () => (depth = 0);
 
 	function close(then?: () => void) {
 		menuAt = null;
@@ -56,15 +65,22 @@
 </script>
 
 {#if count === 0 && dragging}
-	<!-- Empty while a drag is on: laid over New project, so nothing under the pointer moves. -->
+	<!-- Empty while a drag is on: laid over New project, so nothing under the pointer moves. It shows once the pointer is on it. -->
 	<div class="relative mx-3 h-0 flex-none">
 		<div
-			class="absolute inset-x-0 top-0 z-20 flex h-10 items-center gap-1.5 rounded-control border border-dashed border-accent-text bg-accent-subtle px-3 text-small text-accent-text"
+			class={[
+				"absolute inset-x-0 top-0 z-20 flex h-10 items-center gap-1.5 rounded-control border border-dashed px-3 text-small",
+				lit ? "border-accent-text bg-accent-subtle text-accent-text" : "border-transparent bg-transparent text-transparent",
+			]}
 			role="region"
 			aria-label="Your context"
 			data-drop-target="context"
 			data-context-box="0"
 			data-dragging=""
+			data-drop-lit={lit ? "" : undefined}
+			ondragenter={enter}
+			ondragleave={leave}
+			ondrop={dropped}
 		>
 			<Icon name="plus" size={14} class="flex-none" /><span class="min-w-0 truncate" data-context-drop>Drop to add to your context</span>
 		</div>
@@ -74,13 +90,17 @@
 		bind:this={box}
 		class={[
 			"mx-3 mb-2 flex flex-none flex-col gap-1.5 rounded-control border px-2 pb-2 pt-1",
-			dragging ? "border-dashed border-accent-text bg-accent-subtle" : menuAt ? "border-accent" : "border-line-strong",
+			lit ? "border-dashed border-accent-text bg-accent-subtle" : menuAt ? "border-accent" : "border-line-strong",
 		]}
 		role="region"
 		aria-label="Your context"
 		data-drop-target="context"
 		data-context-box={count}
 		data-dragging={dragging ? "" : undefined}
+		data-drop-lit={lit ? "" : undefined}
+		ondragenter={enter}
+		ondragleave={leave}
+		ondrop={dropped}
 	>
 		<div class="flex items-center gap-1">
 			{#if ongroupdrag}
@@ -103,9 +123,9 @@
 				data-context-head
 				onclick={() => (menuAt = menuAt ? null : (box ?? null))}
 			>
-				<Icon name={dragging ? "plus" : "paperclip"} size={14} class={dragging ? "flex-none text-accent-text" : "flex-none"} />
-				<!-- While a drag is on, the head says it takes it: the box keeps its size, so nothing under the pointer moves. -->
-				{#if dragging}<span class="min-w-0 flex-1 truncate text-accent-text" data-context-drop>Drop to add</span>{:else}<span class="min-w-0 flex-1 truncate">Context</span>{/if}
+				<Icon name={lit ? "plus" : "paperclip"} size={14} class={lit ? "flex-none text-accent-text" : "flex-none"} />
+				<!-- With a drag on it, the head says it takes it: the box keeps its size, so nothing under the pointer moves. -->
+				{#if lit}<span class="min-w-0 flex-1 truncate text-accent-text" data-context-drop>Drop to add</span>{:else}<span class="min-w-0 flex-1 truncate">Context</span>{/if}
 				<span class="flex flex-none items-center gap-0.5 font-normal text-fg-muted" data-context-count>{count}<Icon name={menuAt ? "chevron-down" : "chevron-right"} size={14} /></span>
 			</button>
 		</div>

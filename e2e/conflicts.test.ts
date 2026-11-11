@@ -89,7 +89,7 @@ describe("a note two people saved from the same starting point", () => {
 
 			const badge = byId(page, e2e.seeded.blocks!.brief).locator("[data-block-badge]");
 			await badge.filter({ hasText: "Conflict" }).waitFor(T);
-			await sidebarView(page, "resources");
+			await sidebarView(page, "projects");
 			await page.locator("[data-footer-conflicts]").filter({ hasText: "1 conflict" }).waitFor(T);
 			await badge.click();
 
@@ -155,7 +155,7 @@ describe("a picture changed in a project and in the workspace", () => {
 			expect(conflict.kind).toBe("image");
 			expect(readFileSync(join(home, "uploads", "hero.png")).equals(workspaceVersion)).toBe(true);
 
-			await sidebarView(page, "resources");
+			await sidebarView(page, "projects");
 			await page.locator("[data-footer-conflicts]").filter({ hasText: "1 conflict" }).click(T);
 			await page.waitForURL(/\/conflicts/, T);
 			const view = page.locator(`[data-conflict="${conflict.id}"]`);

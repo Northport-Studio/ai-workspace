@@ -398,6 +398,12 @@ export const runnerMethods = {
 	"git.commit": defineMethod(z.object({ root: RootRef, message: z.string(), author: GitAuthor }), z.object({ sha: z.string().nullable() })),
 	"git.revert": defineMethod(z.object({ root: RootRef, sha: z.string(), author: GitAuthor }), z.object({ sha: z.string() })),
 	"git.discard": defineMethod(z.object({ root: RootRef, paths: z.array(z.string()) }), OkResult),
+	/**
+	 * Takes one hunk of a diff back out of the working tree (`git apply -R`), nothing committed. `hunk` is the hunk as
+	 * `git diff` printed it, from its `@@` line on; the runner writes the file header itself, so it touches `path` only.
+	 * Refused with `hunk_stale` when the file no longer has that change.
+	 */
+	"git.revertHunk": defineMethod(z.object({ root: RootRef, path: z.string().max(1000), hunk: z.string().max(4_000_000) }), OkResult),
 	/** `url` is the repository's URL as the API stores it: the push goes there, never to whatever `origin` says now. */
 	"git.push": defineMethod(z.object({ root: RootRef, auth: GitAuth, url: z.string().max(500), branch: z.string().optional() }), z.object({ branch: z.string() })),
 	/** Refreshes `origin/*` of a checkout; nothing in the tree moves. */

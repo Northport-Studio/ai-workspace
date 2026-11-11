@@ -200,8 +200,8 @@ describe("the chat's agent in a terminal", () => {
 			await board.evaluate(() => localStorage.setItem("yard:workspace-frame", JSON.stringify({ chat: "open", sidebarOpen: true })));
 			await board.reload();
 			await newDocFromSidebar(board);
-			// It is listed under Docs; opening it there shows the doc with the board's chat column.
-			await board.locator("[data-sidebar='left']").getByText("Untitled", { exact: true }).first().click(T);
+			// It opens: the doc with its chat column.
+			await until("the new doc is open", () => board.locator("[data-doc-crumb]").innerText().catch(() => ""), (title) => title === "Untitled", 20_000);
 			await board.waitForSelector("[data-doc-page] [data-doc-body] .paper-doc", T);
 			await board.locator("[data-composer-text]").first().click();
 			await board.locator("[data-composer-text]").first().fill("@@say On the doc.");
