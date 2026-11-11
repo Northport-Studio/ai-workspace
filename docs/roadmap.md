@@ -135,6 +135,16 @@ below (the number in brackets is how those checks refer to it).
 - **Apps of the workspace, the rest** (the Apps page, [hosting.md](hosting.md#apps-of-the-workspace)): a domain of one customer runner used for apps hosted on another (only the edge proxies today, so the Apps page offers the hosting runner's domains and the edge's); a workspace app follows the base branch only when someone restarts it (no restart on merge); the data browser for a database of the workspace (the routes exist for projects only); live log lines for a workspace app (the page reads `…/logs?since=` every two seconds); a runner's "More domains" for an official runner; a domain a runner had before the list existed is served again until someone removes it there; the journey `e2e/apps-page.test.ts`.
 - **Operations for `yrd.sh`** (not code; [hosting.md](hosting.md#operations-tasks-not-code)): submit `yrd.sh` to the Public Suffix List; DNS for `yrd.sh`, `*.yrd.sh` and `edge.yrd.sh`; the edge runner's dns-01 wildcard certificate, then **Public edge** on
 
+### Remote runs, the rest
+
+Projects run checks on another runner of the org (docs/runner.md → Remote runs). Still open:
+
+- **Needs from the repository.** The agent declares a need (`yard needs set`); nothing reads it from the files yet (`*.xcodeproj`, a `.sln` with WinForms or WPF, Electron).
+- **A live view of the remote screen.** Runs give screenshots and logs only: no stream of the desktop, no mouse or keyboard.
+- **The probe's blank check.** A probe passes when a screenshot was taken; a black virtual display or a locked screen still counts.
+- **Secrets on a run.** No app variables or secrets go with a remote run, so checks that need a service's key cannot run there.
+- **The chat card on a phone** is checked in the design system only: the full stack with two runners is not in the browser journeys yet.
+
 ### Monitors, the rest
 
 Flows, cron monitors, environments, insights and alerts ported from Internalize run on the workspace's runner (`packages/monitors`, `apps/api/src/lib/monitors/`, docs/public/features/monitors.md). Still open:
