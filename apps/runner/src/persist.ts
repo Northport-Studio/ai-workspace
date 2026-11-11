@@ -48,6 +48,11 @@ const PersistedConfig = z.object({
 		)
 		.optional(),
 	/**
+	 * Set up by the desktop app: it updates itself without asking, installing only signed builds and putting the
+	 * previous one back when a new one does not come online (`desktop-update.ts`).
+	 */
+	desktop: z.boolean().optional(),
+	/**
 	 * Local control (docs/runner.md → Trust model): set on this machine only, by the desktop app or `yard runner config
 	 * set control`. Absent: `org`, everything the API sends runs, as before local control.
 	 */

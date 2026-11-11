@@ -2703,6 +2703,26 @@
 									"agents",
 									"terminals"
 								]
+							},
+							"control": {
+								"type": "object",
+								"properties": {
+									"level": {
+										"type": "string",
+										"enum": [
+											"ask",
+											"approved",
+											"org"
+										]
+									},
+									"paused": {
+										"type": "boolean"
+									}
+								},
+								"required": [
+									"level",
+									"paused"
+								]
 							}
 						},
 						"required": [
@@ -5664,6 +5684,9 @@
 						"type": "integer"
 					},
 					"sha256": {
+						"type": "string"
+					},
+					"signature": {
 						"type": "string"
 					},
 					"url": {
@@ -31023,6 +31046,26 @@
 									"gitLfs",
 									"agents",
 									"terminals"
+								]
+							},
+							"control": {
+								"type": "object",
+								"properties": {
+									"level": {
+										"type": "string",
+										"enum": [
+											"ask",
+											"approved",
+											"org"
+										]
+									},
+									"paused": {
+										"type": "boolean"
+									}
+								},
+								"required": [
+									"level",
+									"paused"
 								]
 							}
 						},

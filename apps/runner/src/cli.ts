@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
-import { accessSync, chmodSync, closeSync, constants, existsSync, openSync, readdirSync, readFileSync, readSync } from "node:fs";
-import { homedir, hostname, userInfo } from "node:os";
+import { accessSync, chmodSync, closeSync, constants, existsSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, rmSync, statfsSync } from "node:fs";
+import { cpus, homedir, hostname, tmpdir, totalmem, userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { materializeBoxContext } from "./box/context.ts";
 import { checkoutRoot, compiled } from "./compiled.ts";
@@ -14,7 +14,12 @@ import { missingToolsAction, toolChecks, toolLines } from "./setup-tools.ts";
 import { defaultDataDir, directToolsDir, isRoot, isYardDataDir, loadConfig, orgRoot, type RunnerConfig, validateDataDir } from "./config.ts";
 import { configView, envWinsNotice, formatConfigView, isConfigKey, CONFIG_KEYS, setToken, type TokenCheck } from "./config-command.ts";
 import { type DockerGroup, dockerGroup, dockerPlan, dockerProblem, yes } from "./docker-install.ts";
-import { commandChain, detailLine, failureCause, headerLine, type SetupStep, nextLine, noUserSessionLines, preflight, prompt, resumeSkips, stepLine, tildePath, yesNoPrompt } from "./setup-steps.ts";
+import { commandChain, detailLine, emitSetup, failureCause, imageProgress, headerLine, type SetupStep, nextLine, noUserSessionLines, preflight, prompt, resumeSkips, setSetupSink, stepErrorCode, stepLine, tildePath, yesNoPrompt } from "./setup-steps.ts";
+import { dockerErrorCode, type RunnerErrorCode, runnerError, windowsToolErrorCode } from "@yard/shared";
+import { checkLine, checksReady, type Probe, runChecks } from "./deps/check.ts";
+import { decideUpdate, type GuardPlan, guardPlanPath, loadHistory, readGuardPlan, runGuard, saveHistory, UPDATE_POLICY } from "./desktop-update.ts";
+import { RELEASE_PUBLIC_KEYS, verifyRelease } from "@yard/shared/release-signing";
+import { checkFor, DEPS, installPlan, isDep } from "./deps/install.ts";
 import { hostCwd, hostExec, resolveProgram, spawnError, unrunnableOnPath } from "./exec.ts";
 import { encryptionKeyFingerprint } from "./vault/keys.ts";
 import { acquireInstanceLock, clearRuntimeStatus, heartbeatInstanceLock, heldByOtherRunner, readRuntimeStatus, otherInstance, releaseInstanceLock, type RuntimeStatus, runningInstance, writeRuntimeStatus } from "./instance-lock.ts";
@@ -29,7 +34,7 @@ import { readOwner, releaseOwner } from "./data-dir-owner.ts";
 import { loadDevice } from "./device.ts";
 import { Link } from "./link.ts";
 import { log, muteLog, redact } from "./log.ts";
-import { configPath, currentToken, loadPersistedConfig, RunnerMode, updatePersistedConfig } from "./persist.ts";
+import { configPath, currentToken, loadPersistedConfig, RunnerMode, updatePersistedConfig, writeFileAtomic } from "./persist.ts";
 import { RpcError, RpcRegistry } from "./rpc.ts";
 import { adoptOrgLayout, applyAddOrg, listOrgs, orgNamespace, type OrgTokenCheck, planAddOrg, removeOrg, rollbackOrgLayout } from "./orgs.ts";
 import { OrgSessions } from "./org-sessions.ts";
@@ -103,6 +108,11 @@ Usage:
                                                   then start the previous version)
   yard runner doctor                              Check this machine can host workspaces
   yard runner doctor --fix                        Check git, git-lfs and an agent CLI (direct mode), and offer to install what is missing
+  yard runner check [--mode docker|direct] [--json]
+                                                  What this computer has and lacks to host workspaces, each with its error code and guide
+  yard runner install docker|git|python|wsl [--yes] [--json]
+                                                  Install what check found missing (winget, the Docker Desktop download, get.docker.com)
+  yard runner config set control ask|approved|org What Yard may do on this computer without asking you (local control)
   yard runner status                              Show the saved configuration
   yard runner adopt-data-dir --yes                Let the next runner to connect claim this data directory (it belonged to another runner)
   yard runner adopt-data-dir --org <id> --yes     The same for one added org's directory (<data-dir>/orgs/<id>)
@@ -151,7 +161,23 @@ const has = (name: string) => process.argv.includes(`--${name}`);
 /** What a service should run to get this same program. */
 const selfArgv = () => [...(compiled ? [process.execPath] : [process.execPath, import.meta.path]), "runner"];
 
-const say = (line: string) => console.log(line);
+/** `--json` on `up`, `setup`, `check` and `install`: stdout carries only JSON lines (`SetupEvent`); people's text goes to stderr. */
+let structured = false;
+const jsonMode = () => structured;
+
+/** Turns on JSON lines for a setup command that was given `--json`. */
+function startJson(): void {
+	if (!has("json")) return;
+	structured = true;
+	setSetupSink((event) => process.stdout.write(`${JSON.stringify(event)}\n`));
+}
+
+/** The last JSON line of a setup command: how it ended. */
+function jsonDone(exitCode: number): number {
+	if (structured) emitSetup({ type: "done", ok: exitCode === 0, exitCode });
+	return exitCode;
+}
+const say = (line: string) => (jsonMode() ? console.error(line) : console.log(line));
 const fail = (line: string) => console.error(line);
 /** `--verbose`: also what host commands said when the setup has its own words for it. */
 const verbose = () => has("verbose");
@@ -317,8 +343,140 @@ async function enroll(config: RunnerConfig, apiUrl: string, token: string): Prom
 	return result.ok ? { ok: true, runnerId: result.runnerId, confirmed: true } : { ok: true, confirmed: false, reason: result.reason };
 }
 
+/**
+ * Starts the update guard: the build that worked (`<exe>.prev`), detached, so it outlives this process. It puts that
+ * build back when the new one is not online within 2 minutes (`desktop-update.ts`).
+ */
+function startUpdateGuard(dataDir: string, target: string, update: AvailableUpdate): void {
+	const previous = `${target}.prev`;
+	const plan: GuardPlan = { dataDir, target, previous, from: update.current, to: update.latest, deadline: new Date(Date.now() + UPDATE_POLICY.onlineWithinMs + 30_000).toISOString() };
+	writeFileAtomic(guardPlanPath(dataDir), `${JSON.stringify(plan)}\n`, 0o600);
+	try {
+		Bun.spawn([previous, "runner", "update-guard", "--data-dir", dataDir], { stdin: "ignore", stdout: "ignore", stderr: "ignore", env: { ...process.env, BUN_BE_BUN: undefined } }).unref();
+		log.info("update_guard_started", { from: update.current, to: update.latest });
+	} catch (err) {
+		log.warn("update_guard_failed", { error: String(err instanceof Error ? err.message : err) });
+	}
+}
+
+/** `yard runner update-guard`: started by `startUpdateGuard` from the previous build; waits, then keeps or puts back. */
+async function updateGuardCommand(): Promise<number> {
+	const config = loadConfig();
+	const plan = readGuardPlan(config.dataDir);
+	if (!plan) return 0;
+	const t = currentTarget();
+	const inst = findInstance(config.dataDir, t);
+	const outcome = await runGuard(plan, {
+		readStatus: () => readRuntimeStatus(plan.dataDir),
+		restore: async () => {
+			await controlService("stop", hostExec, t, inst).catch(() => {});
+			await Bun.write(plan.target, Bun.file(plan.previous));
+			chmodSync(plan.target, 0o755);
+		},
+		restart: () => controlService("start", hostExec, t, inst),
+	});
+	rmSync(guardPlanPath(plan.dataDir), { force: true });
+	log.info("update_guard_done", { from: plan.from, to: plan.to, outcome, ...(outcome === "rolled_back" ? { code: "YRD-UPDATE-001" } : {}) });
+	return 0;
+}
+
+/** What `yard runner check` and `install` ask this machine. */
+function hostProbe(): Probe {
+	return {
+		platform: process.platform,
+		cpus: cpus().length,
+		memBytes: totalmem(),
+		diskFree: (dir) => {
+			// The data directory may not exist yet: its nearest existing parent is on the same disk.
+			for (let d = resolve(dir); ; d = dirname(d)) {
+				try {
+					const s = statfsSync(d);
+					return Number(s.bavail) * Number(s.bsize);
+				} catch {
+					if (dirname(d) === d) return null;
+				}
+			}
+		},
+		run: (argv, timeoutMs) => hostExec(argv, { timeoutMs }),
+		which: (tool) => resolveProgram(tool),
+	};
+}
+
+/** `yard runner check [--json]`: what this computer has and lacks (`deps/check.ts`). Exits 0 when it can host workspaces. */
+async function checkCommand(): Promise<number> {
+	const config = loadConfig();
+	const checks = await runChecks(hostProbe(), { dataDir: config.dataDir, mode: (arg("mode") as "docker" | "direct" | undefined) ?? config.mode, boxImage: config.boxImage });
+	for (const c of checks) {
+		emitSetup({ type: "check", result: c });
+		say(checkLine(c));
+	}
+	const ready = checksReady(checks);
+	if (!ready) {
+		const first = checks.find((c) => c.install) ?? checks.find((c) => c.error);
+		if (first) fail(nextLine(first.install ? `yard runner install ${first.install}` : "follow the guide, then run: yard runner check", first.error?.code ?? null));
+	}
+	return ready ? 0 : 1;
+}
+
+/** `yard runner install <docker|git|python|wsl> [--yes]`: installs one missing dependency, then checks again. */
+async function installCommand(): Promise<number> {
+	const dep = process.argv[4];
+	if (!isDep(dep)) {
+		fail(`usage: yard runner install ${DEPS.join("|")} [--yes] [--json]`);
+		return 1;
+	}
+	const probe = hostProbe();
+	const wslPresent = process.platform === "win32" ? (await probe.run(["wsl", "--status"], 15_000)).code === 0 : false;
+	const plan = installPlan(dep, { platform: process.platform, arch: process.arch, root: isRoot(), wslPresent, tmpDir: mkdtempSync(join(tmpdir(), "yard-install-")) });
+	if (!plan.ok) {
+		emitSetup({ type: "install", dep, label: `Install ${dep}`, state: "failed", error: runnerError(plan.code, plan.reason) });
+		fail(`cannot install ${dep} here: ${plan.reason}`);
+		fail(nextLine(`install ${dep} yourself`, plan.code));
+		return 1;
+	}
+	// Consent: the desktop app asked already and passes --yes; a terminal is asked here; anything else is refused.
+	if (!has("yes")) {
+		const answer = ask(yesNoPrompt(`Install ${dep}: ${plan.steps.map((s) => s.label.toLowerCase()).join(", then ")}?`));
+		if (answer === null) {
+			fail(`not installed: nobody was asked. Run it in a terminal, or add --yes once you agreed to install ${dep}.`);
+			return 1;
+		}
+		if (!yes(answer)) {
+			fail("not installed.");
+			return 1;
+		}
+	}
+	for (const step of plan.steps) {
+		emitSetup({ type: "install", dep, label: step.label, state: "running", error: null });
+		say(`${step.label}…${step.elevated ? " (your computer may ask for an administrator)" : ""}`);
+		const code = await streamCommand(step.argv, (line) => say(detailLine(line)));
+		if (code !== 0 && !step.okCodes?.includes(code)) {
+			const err = runnerError(dep === "docker" ? "YRD-DOCKER-001" : dep === "git" ? "YRD-GIT-001" : dep === "python" ? "YRD-PY-001" : "YRD-WSL-001", `${step.argv.join(" ")} exited with code ${code}`);
+			emitSetup({ type: "install", dep, label: step.label, state: "failed", error: err });
+			fail(`${step.label} failed (exit code ${code}).`);
+			fail(nextLine(`install ${dep} yourself`, err.code));
+			return 1;
+		}
+		emitSetup({ type: "install", dep, label: step.label, state: "done", error: null });
+	}
+	if (plan.after) say(plan.after);
+	// Checked again with the same check that found it missing.
+	const config = loadConfig();
+	const id = checkFor(dep);
+	if (id === "python") return (await probe.run(process.platform === "win32" ? ["py", "-3", "--version"] : ["python3", "--version"], 10_000)).code === 0 ? 0 : 1;
+	const after = (await runChecks(probe, { dataDir: config.dataDir, mode: dep === "git" ? "direct" : "docker", boxImage: config.boxImage })).find((c) => c.id === id);
+	if (after) {
+		emitSetup({ type: "check", result: after });
+		say(checkLine(after));
+	}
+	// Docker Desktop installed but not started yet is still progress: the app starts it next.
+	return !after || after.state === "ready" || (dep === "docker" && after.error?.code === "YRD-DOCKER-002") ? 0 : 1;
+}
+
 /** One line typed by the person at the terminal, or null when there is no terminal to ask (a service, CI, a pipe with no tty). */
 function ask(question: string): string | null {
+	// The desktop app asks its own questions and passes the answers as flags.
+	if (jsonMode()) return null;
 	let fd: number | null = null;
 	let own = false;
 	try {
@@ -433,7 +591,7 @@ async function setupDirect(config: RunnerConfig): Promise<boolean> {
 	const missing: string[] = [];
 	for (const tool of ["git", "python3", "bash", "tar"]) if (!(await present(tool))) missing.push(tool);
 	if (missing.length) {
-		failStep("Box image", `direct mode needs these on this machine: ${missing.join(", ")}`, [], `install ${missing.join(", ")}, then run "${upCommand}"`);
+		failStep("Box image", `direct mode needs these on this machine: ${missing.join(", ")}`, [], `install ${missing.join(", ")}, then run "${upCommand}"`, windowsToolErrorCode(missing[0]!));
 		return false;
 	}
 	const dir = await materializeBoxContext(directToolsDir(config.dataDir));
@@ -468,7 +626,7 @@ async function setupDirectWindows(config: RunnerConfig): Promise<boolean> {
 	if (!found.tools || !git) {
 		const missing = [...found.missing];
 		if (!git && !missing.some((m) => m.tool === "Git for Windows")) missing.unshift({ tool: "Git for Windows", why: "git itself (git.exe is not on Path)", install: ["Install it again with the default options, so git.exe is on Path:", "  winget install --id Git.Git -e"] });
-		failStep("Box image", `direct mode on Windows needs: ${missing.map((m) => m.tool).join(", ")}`, [], `install ${missing.map((m) => m.tool).join(" and ")} (see above), then run "${upCommand}" in a new PowerShell window`);
+		failStep("Box image", `direct mode on Windows needs: ${missing.map((m) => m.tool).join(", ")}`, [], `install ${missing.map((m) => m.tool).join(" and ")} (see above), then run "${upCommand}" in a new PowerShell window`, windowsToolErrorCode(missing[0]!.tool));
 		fail(missingToolsBlock(missing, upCommand));
 		return false;
 	}
@@ -579,7 +737,7 @@ function chooseHomeRoot(config: RunnerConfig, tty: boolean): boolean {
 	if (!dir) return true;
 	const problem = homeRootProblem(dir);
 	if (problem) {
-		failStep("Mode", problem, [], `${upCommand} --home-root <folder>`);
+		failStep("Mode", problem, [], `${upCommand} --home-root <folder>`, "YRD-DATADIR-001");
 		return false;
 	}
 	const target = resolve(dir);
@@ -591,10 +749,10 @@ function chooseHomeRoot(config: RunnerConfig, tty: boolean): boolean {
 const dockerVersion = () => hostExec(["docker", "version", "--format", "{{.Server.Version}}"], { timeoutMs: 15_000 });
 
 /** A failed step: its line, what to do under it, and the one `Next:` line every failed run ends with. */
-function failStep(step: SetupStep, headline: string, details: string[], next: string): void {
+function failStep(step: SetupStep, headline: string, details: string[], next: string, code: RunnerErrorCode | null = stepErrorCode(step)): void {
 	fail(stepLine(step, "failed", headline));
 	for (const line of details) fail(detailLine(line));
-	fail(nextLine(next));
+	fail(nextLine(next, code));
 }
 
 /** The account the runner runs as, by name: `$USER`, which a shell from `su` may not have, else the password database's. */
@@ -687,11 +845,11 @@ async function checkDocker(): Promise<boolean> {
 		});
 		if (plan.action === "fail") {
 			const shown = problem === "unknown" || problem === "cannot-exec" || !verbose() || !error ? plan.lines : [...plan.lines, `(docker said: ${error})`];
-			failStep("Docker", plan.headline, shown, plan.next);
+			failStep("Docker", plan.headline, shown, plan.next, dockerErrorCode(problem));
 			return false;
 		}
 		if (plan.action === "ask" && !yes(ask(plan.question))) {
-			failStep("Docker", `not changed. To ${plan.what} yourself, run:`, plan.commands.map((argv) => `  ${argv[0] === "sh" ? argv[2] : argv.join(" ")}`), `run those, then "${upCommand}"`);
+			failStep("Docker", `not changed. To ${plan.what} yourself, run:`, plan.commands.map((argv) => `  ${argv[0] === "sh" ? argv[2] : argv.join(" ")}`), `run those, then "${upCommand}"`, dockerErrorCode(problem));
 			return false;
 		}
 		for (const argv of plan.commands) {
@@ -699,7 +857,7 @@ async function checkDocker(): Promise<boolean> {
 			say(detailLine(`$ ${shown}`));
 			const code = await streamCommand(argv, (line) => say(detailLine(`  ${line}`)));
 			if (code !== 0) {
-				failStep("Docker", `${shown} exited with code ${code}`, ["Install Docker Engine by hand: https://docs.docker.com/engine/install/"], `install Docker Engine, then run "${upCommand}"`);
+				failStep("Docker", `${shown} exited with code ${code}`, ["Install Docker Engine by hand: https://docs.docker.com/engine/install/"], `install Docker Engine, then run "${upCommand}"`, dockerErrorCode(problem));
 				return false;
 			}
 		}
@@ -716,7 +874,7 @@ async function checkDocker(): Promise<boolean> {
 		}
 		if (problem !== "ok") {
 			const error = res.stderr.trim().split("\n")[0];
-			failStep("Docker", `still not running after trying to ${plan.what}`, error ? [`(${error})`] : [], process.platform === "linux" ? `look at "systemctl status docker", then run "${upCommand}"` : `look at Docker Desktop (it may still be starting), then run "${upCommand}"`);
+			failStep("Docker", `still not running after trying to ${plan.what}`, error ? [`(${error})`] : [], process.platform === "linux" ? `look at "systemctl status docker", then run "${upCommand}"` : `look at Docker Desktop (it may still be starting), then run "${upCommand}"`, dockerErrorCode(problem));
 			return false;
 		}
 	}
@@ -732,7 +890,18 @@ async function setup(config: RunnerConfig, force: boolean): Promise<boolean> {
 	const caps = await detectCapabilities(config);
 	const gpu = caps.gpu.length > 0 && !has("no-gpu");
 	try {
-		const result = await ensureBoxImage({ image: config.boxImage, contextDir: join(config.dataDir, "box"), gpu, force, exec: hostExec, onLine: (l) => say(detailLine(l)) });
+		const result = await ensureBoxImage({
+			image: config.boxImage,
+			contextDir: join(config.dataDir, "box"),
+			gpu,
+			force,
+			exec: hostExec,
+			onLine: (l) => {
+				const progress = imageProgress(l);
+				if (progress) emitSetup({ type: "progress", step: "Box image", ...progress });
+				say(detailLine(l));
+			},
+		});
 		say(stepLine("Box image", "done", `${config.boxImage} ${result}`));
 		if (gpu && result === "built") {
 			const gpuImage = `${config.boxImage.replace(/:[^/]*$/, "")}:gpu`;
@@ -975,10 +1144,12 @@ async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: str
 		const apply = async (update: AvailableUpdate) => {
 			installing = true;
 			try {
-				await installUpdate(update, process.execPath, hostExec);
+				// The desktop app's runners: signed builds only, and the previous build kept for the guard.
+				await installUpdate(update, process.execPath, hostExec, config.desktop ? { requireSignature: RELEASE_PUBLIC_KEYS, keepPrevious: true } : {});
 			} finally {
 				installing = false;
 			}
+			if (config.desktop) startUpdateGuard(config.dataDir, process.execPath, update);
 			log.info("updated", { from: update.current, to: update.latest, restart: restartBy });
 			state.outcome = "updated";
 		};
@@ -1025,6 +1196,24 @@ async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: str
 					noticed = update.latest;
 					log.warn("update_available", { current: update.current, latest: update.latest, kind: update.kind, run: compiled ? "yard update" : `${checkoutUpdateLine(checkoutRoot ?? ".")} (or: yard update --pull), then restart the runner` });
 				}
+				if (config.desktop && compiled && !installing && state.outcome !== "updated") {
+					// No prompt and no switch: when idle, or new turns wait after 24 hours (`desktop-update.ts`).
+					const history = loadHistory(config.dataDir);
+					const decision = decideUpdate({ latest: update.latest, current: update.current, busy: runner.boxes.anyBusy(), now: new Date(), history, signed: !!update.file && verifyRelease(update.file) });
+					if (decision.action === "none") {
+						if (decision.reason) log.warn("update_skipped", { latest: update.latest, reason: decision.reason });
+						return;
+					}
+					if (decision.action === "wait") {
+						saveHistory(config.dataDir, { ...history, waiting: { version: update.latest, since: decision.since } });
+						runner.updateDrain = decision.drain;
+						runner.setUpdatePending(true);
+						return;
+					}
+					await apply(update);
+					resolve();
+					return;
+				}
 				// Only between jobs: a terminal or an agent turn is never cut off for an update.
 				if (!config.autoUpdate || !compiled || installing || state.outcome === "updated" || runner.boxes.anyBusy()) return;
 				await apply(update);
@@ -1034,7 +1223,7 @@ async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: str
 			}
 		};
 		setTimeout(check, 30_000).unref?.();
-		setInterval(check, config.autoUpdate ? UPDATE_CHECK_EVERY_MS / 6 : UPDATE_CHECK_EVERY_MS).unref?.();
+		setInterval(check, config.desktop ? UPDATE_POLICY.checkEveryMs : config.autoUpdate ? UPDATE_CHECK_EVERY_MS / 6 : UPDATE_CHECK_EVERY_MS).unref?.();
 	});
 	await stopped;
 	controlSocket.close();
@@ -1334,7 +1523,7 @@ async function followService(config: RunnerConfig, inst: ServiceInstance, from: 
 		fail(detailLine("last log lines:"));
 		for (const line of shown) fail(detailLine(`  ${readableLog(line)}`));
 	}
-	fail(nextLine(failure.fix));
+	fail(nextLine(failure.fix, failure.code ?? null));
 	return 1;
 }
 
@@ -2323,8 +2512,17 @@ async function main(): Promise<number> {
 				return 1;
 			}
 		}
+		case "update-guard":
+			return updateGuardCommand();
+		case "check":
+			startJson();
+			return jsonDone(await checkCommand());
+		case "install":
+			startJson();
+			return jsonDone(await installCommand());
 		case "setup":
-			return (await setup(loadConfig(), has("rebuild"))) ? 0 : 1;
+			startJson();
+			return jsonDone((await setup(loadConfig(), has("rebuild"))) ? 0 : 1);
 		case "direct":
 			return directCommand(loadConfig());
 		case "hosting":
@@ -2355,7 +2553,8 @@ async function main(): Promise<number> {
 			return 0;
 		}
 		case "up":
-			return up();
+			startJson();
+			return jsonDone(await up());
 		case "list":
 			return listCommand();
 		case "config":

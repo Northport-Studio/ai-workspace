@@ -5,7 +5,7 @@ description: Open a shell in a workspace or a project's container from a tab, an
 section: How-to
 group: Run a project
 order: 9
-updated: 2026-11-03
+updated: 2026-11-11
 covers:
   - apps/web/src/lib/terminal/**
   - apps/web/src/lib/terminal/TerminalPanel.svelte
@@ -80,6 +80,13 @@ People who can edit the workspace can open terminals; viewers cannot (see
 terminal can no longer edit the workspace, the terminal ends. The prompt names you and the
 workspace, for example `alex@asset-library`, so it is clear whose shell it
 is.
+
+A workspace on someone's own computer (a personal runner set up with Yard
+for desktop) may ask its owner first: at the **Workspaces I approved** and
+**Ask me first** levels, a terminal opened by anyone else waits until the
+owner allows it on that computer, and fails with "Waiting for the owner of
+this computer to approve" when they do not answer within 5 minutes. A
+paused computer opens no terminals. See [Yard for desktop](/docs/install/desktop#control).
 
 When the runner goes offline the panel says "Runner offline. The terminal
 comes back when it reconnects." A dropped connection is retried by itself;

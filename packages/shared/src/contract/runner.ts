@@ -314,6 +314,8 @@ export const RunnerReleaseFile = z
 		arch: z.enum(["x64", "arm64"]),
 		size: z.number().int(),
 		sha256: z.string(),
+		/** The release pipeline's Ed25519 signature of this file (`release-signing.ts`); absent on unsigned builds. */
+		signature: z.string().optional(),
 		url: z.string(),
 	})
 	.meta({ id: "RunnerReleaseFile" });

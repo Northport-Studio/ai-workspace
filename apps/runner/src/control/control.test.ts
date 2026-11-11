@@ -204,7 +204,7 @@ describe("local control in a running runner", () => {
 
 		control.setPaused(true);
 		expect(await t.call("box.ensure", { workspaceId: "ws_desk" }).catch((e) => e)).toMatchObject({ code: CONTROL_ERRORS.paused });
-		expect(await t.call("fs.list", { root: { workspaceId: "ws_desk", scope: "home" }, path: "" }).catch((e) => e)).not.toMatchObject({ code: CONTROL_ERRORS.paused });
+		expect(await t.call("fs.list", { root: { workspaceId: "ws_desk", scope: "workspace" }, path: "" }).catch((e) => e)).not.toMatchObject({ code: CONTROL_ERRORS.paused });
 		expect((await t.runner.registry.dispatch("runner.info", {}).then((i) => (i as { control?: unknown }).control))).toEqual({ level: "approved", paused: true });
 
 		const outcomes = control.activity.read().map((e) => `${e.method}:${e.outcome}`);

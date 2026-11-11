@@ -137,6 +137,8 @@ export interface RunnerConfig {
 	keepAwake: boolean;
 	/** Install a newer runner build by itself when the API offers one and nothing is running. */
 	autoUpdate: boolean;
+	/** Set up by the desktop app: automatic, signed-only updates with a rollback guard (`desktop-update.ts`). */
+	desktop?: boolean;
 	/** The version of `runner-compose.yml` this runner was deployed from (`composeFileVersion`); null when it was not. */
 	composeFile?: number | null;
 	/** Direct runner domain: `host:port` to serve browsers on, and TLS files (or a proxy in front). Null: off. */
@@ -226,7 +228,8 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
 		housekeepingPingUrl: env.RUNNER_HOUSEKEEPING_PING_URL?.trim() || null,
 		keepAwake: env.RUNNER_KEEP_AWAKE === undefined ? true : flag(env.RUNNER_KEEP_AWAKE),
 		blockMetadata: env.RUNNER_BLOCK_METADATA === undefined ? true : flag(env.RUNNER_BLOCK_METADATA),
-		autoUpdate: flag(env.RUNNER_AUTO_UPDATE),
+		autoUpdate: flag(env.RUNNER_AUTO_UPDATE) || persisted?.desktop === true,
+		desktop: persisted?.desktop === true,
 		composeFile: composeFileVersion(env, inContainer()),
 		directListen: env.RUNNER_DIRECT_LISTEN ?? persisted?.direct?.listen ?? null,
 		directCert: env.RUNNER_DIRECT_CERT ?? persisted?.direct?.cert ?? null,

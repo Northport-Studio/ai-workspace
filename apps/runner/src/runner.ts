@@ -235,6 +235,11 @@ export class Runner {
 	selfUpdate: ((force?: boolean) => Promise<{ from: string; to: string; restart: "service" | "container" | "self" }>) | null = null;
 	/** An update asked for "when idle" (`runner.update` with `whenIdle`): installed once nothing holds a box. Kept in memory only. */
 	updatePending = false;
+	/**
+	 * A desktop runner's update waited 24 hours for the runner to be idle (`desktop-update.ts`): new turns and test runs
+	 * wait (refused with `runner_updating`) while the running ones finish, then it installs.
+	 */
+	updateDrain = false;
 	/** Told whenever `updatePending` changes (the daemon writes it into its status file). */
 	onUpdatePending?: (pending: boolean) => void;
 
@@ -790,6 +795,8 @@ export class Runner {
 		const r = this.registry;
 		r.guard = (name, params) => {
 			this.refuseFrozen(name, params);
+			if (this.updateDrain && this.updatePending && (name === "agent.turn" || name === "tests.run"))
+				throw new RpcError("runner_updating", "This computer installs an update as soon as its running work finishes. Try again in a few minutes.");
 			return this.options.control?.check(name, params);
 		};
 		r.observe = (name, params, { note, error }) => this.options.control?.record(name, params, error ? LocalControl.outcomeOf(error) : note === "approved" ? "approved" : "ok");
