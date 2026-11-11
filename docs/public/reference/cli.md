@@ -4,7 +4,7 @@ slug: reference/cli
 description: Every yard command and flag, for signing in, working with workspaces, running a runner and hosting apps on it.
 section: Reference
 order: 2
-updated: 2026-11-04
+updated: 2026-11-11
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/cli/*.ts
@@ -273,6 +273,9 @@ everything it can do needs edit access to the workspace anyway.
 | `yard project list` | The open projects. |
 | `yard project create --title "<title>" [--instructions <file>\|-] [--repo <repo>[@<branch>]]… [--base <branch>] [--attach <path>]…` | Create a follow-up project, set up but not started. The instructions (a file, or `-` for stdin) are its spec draft: its spec.md holds them from the start, and it starts only when someone sends a message or changes spec.md. Without them the project is empty. Each repository gets a new `ctr/…` branch from `<base>`, by default the workspace's main branch of the repository (its default branch unless someone picked another), fetched first, so work merged since is in it; `--repo <repo>@<branch>` works on that existing branch as it is instead. `--repo` defaults to the calling project's repositories, and its linked blocks go with it; `--attach` adds a file (a path relative to `~/workspace`). It prints the new project's name and URL, and the calling project's chat links to it. Needs edit access; at most three per turn or terminal. |
 | `yard project message <project> (--file <path>\|-) [--no-wake]` | From a project's box: send a message to another open project's agent. It appears in that project's chat, marked "From <project>" with a link back, and starts its agent on it (after its current turn when it is busy). `--no-wake` only delivers it; a project not started yet only gets it, and is not started by it; the message also goes on that project's canvas as a note, so its agent reads it in full when it starts. A turn that was itself started by a project message can answer, but its messages never wake the other agent. The sending chat gets a "Message sent to …" line. Needs edit access; at most ten per turn or terminal. |
+| `yard comments list [--all]` | From a project's box: the comments people left on lines of the project's diff (its Changes tab). Each thread with its id, repository, `path:line` and side, the line as it read, whether it is outdated (the diff no longer has that line as it read), whether and when it was sent to the agent, and who said what. Only open threads; `--all` lists resolved ones too. |
+| `yard comments resolve <thread> [--note "<what was done>"]` | From a project's box: resolve one of its diff threads once it is addressed. `--note` answers in the thread first. From an agent's turn the thread is resolved by that agent ("Resolved by Claude Code"), and the note is the agent's comment; from a terminal, by you. The Changes tab updates at once and the thread's notifications settle, as with **Resolve** there. Needs edit access. |
+| `yard comments reply <thread> "<text>"` | From a project's box: answer in one of its diff threads without resolving it; an answer opens a resolved thread again, and the others in the thread are told. Needs edit access. |
 | `yard chat list` | The chats you may write to: id, what each is about, status. |
 | `yard chat message <chat\|canvas:<id>\|doc:<id>\|project:<slug>> (--file <path>\|-) [--no-wake]` | Send a message to another chat of the workspace (a doc's, a canvas's or a project's). It is shown there as from this chat and starts that chat's agent on it; `--no-wake` only delivers it. |
 | `yard goal show \| iteration` | A goal's agent: the goal with its decisions and projects, or the iteration this turn is and why it started. |
@@ -359,6 +362,11 @@ A project's agent can also hand work to another open project, or coordinate
 work that overlaps, with `yard project message` (a hand-over or a question,
 which wakes that project's agent) and `yard project note` (material to keep,
 on its canvas). Both work while the other project's session is not running.
+
+A project's agent works through the comments people leave on lines of its
+diff with `yard comments list`, and resolves what it addressed with
+`yard comments resolve <thread> --note "<what was done>"`. These see only the
+box's own project's comments, and do not work in the workspace's box.
 
 ## Environment variables
 

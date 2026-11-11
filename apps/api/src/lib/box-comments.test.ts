@@ -24,6 +24,8 @@ const caps: RunnerCapabilities = { os: "linux", arch: "x64", hostname: "box-01",
 const DIFF = ["diff --git a/src/AssetGrid.svelte b/src/AssetGrid.svelte", "--- a/src/AssetGrid.svelte", "+++ b/src/AssetGrid.svelte", "@@ -42,1 +42,2 @@", " <AssetCard {asset} />", "+onselect={select}", ""].join("\n");
 
 type Answer = { ok: true; data: Record<string, any> } | { ok: false; code: string; error: string };
+/** The threads of a `comments.list` answer (none when it was refused). */
+const listed = (answer: Answer): { id: string; resolved: boolean; outdated: boolean | null; url: string }[] => (answer.ok ? answer.data.threads : []);
 type Thread = { id: string; resolved: boolean; resolvedBy: { name: string; agent?: boolean } | null; sent: { agent: string; chatId: string | null; messageId: string | null; by: { id: string } | null } | null; comments: { body: string; author: { name: string } | null }[] };
 
 /** What the runner relays from a box (`container`: its project; null: the workspace's box), for a turn or terminal of `who`. */
@@ -111,7 +113,7 @@ describe("yard comments", () => {
 		await startThread("kitchen", 43, "onselect={select}", "Kitchen's own.");
 		const answer = await call({ op: "comments.list" });
 		expect(answer.ok).toBe(true);
-		const threads = (answer as { data: { threads: { id: string; outdated: boolean | null; repo: string; path: string; line: number; comments: { author: string; text: string }[]; url: string }[] } }).data.threads;
+		const threads = listed(answer);
 		const mine = new Set((await t.deps.db.select().from(commentThread).where(eq(commentThread.containerId, ids.menu!))).map((r) => r.id));
 		expect(threads.every((x) => mine.has(x.id))).toBe(true);
 		expect(threads.find((x) => x.id === current)).toMatchObject({ outdated: false, repo: "atlas", path: "src/AssetGrid.svelte", line: 43, comments: [{ author: "Alex Kim", text: "Range select, please." }] });
@@ -172,8 +174,8 @@ describe("yard comments", () => {
 	});
 
 	test("list --all includes the resolved ones", async () => {
-		const open = ((await call({ op: "comments.list" })) as { data: { threads: { resolved: boolean }[] } }).data.threads;
-		const all = ((await call({ op: "comments.list", all: true })) as { data: { threads: { resolved: boolean }[] } }).data.threads;
+		const open = listed(await call({ op: "comments.list" }));
+		const all = listed(await call({ op: "comments.list", all: true }));
 		expect(open.every((x) => !x.resolved)).toBe(true);
 		expect(all.some((x) => x.resolved)).toBe(true);
 		expect(all.length).toBeGreaterThan(open.length);
