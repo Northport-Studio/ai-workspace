@@ -238,8 +238,12 @@
 		onattachdrop?: (target: NavDoc, ref: WorkRef) => void;
 		/** An item was held over a row long enough: open what the row stands for, so the item can be dropped on its page. */
 		onholdopen?: (target: NavDoc) => void;
-		/** Whether things can be attached to this row (a project). */
-		attachable?: (target: NavDoc) => boolean;
+		/** Whether things can be attached to this row (a project); with `dragged`, a row of this sidebar, whether that one can. */
+		attachable?: (target: NavDoc, dragged?: NavDoc | null) => boolean;
+		/** Whether a row dragged within `section` can be put before or after `target` there (Active's projects). */
+		rowmovable?: (section: NavKindSection["id"], dragged: NavDoc, target: NavDoc) => boolean;
+		/** A row was dropped before (or `after`) another of its section, where `rowmovable` lets it. */
+		onrowmove?: (section: NavKindSection["id"], dragged: NavDoc, target: NavDoc, after: boolean) => void;
 		/** A row was clicked with ⌘/Ctrl or Shift, or held on a touch screen: the host selects it in the section it is listed in. The click then goes nowhere. */
 		onitemselect?: (item: NavDoc, how: NavSelectHow, section: NavKindSection["id"] | null) => void;
 		/** The section whose rows are being picked by touch: a plain tap on one of its rows selects it or takes it out instead of opening it. */
@@ -276,6 +280,8 @@
 		onattachdrop,
 		onholdopen,
 		attachable,
+		rowmovable,
+		onrowmove,
 		onnavigate,
 		onitemselect,
 		selectable = [],
@@ -486,6 +492,10 @@
 	let pinAt = $state<number | null>(null);
 	/** The row a dragged item would be added to (dropped now); null over the edges of a pinned row, where it pins. */
 	let attaching = $state<string | null>(null);
+	/** The row of this sidebar being dragged, and the section it is listed in; null for a drag from elsewhere. */
+	let dragged: { doc: NavDoc; section: NavKindSection["id"] | null } | null = null;
+	/** Where a row dragged within its section would go: before or after the row `id`. */
+	let moveAt = $state<{ id: string; after: boolean } | null>(null);
 	/** The row whose hold already opened its target, so a long hold opens it once. */
 	let opened: string | null = null;
 	/** The shared hold machine: a row is armed after `HOLD_MS`, and its target is opened once (`onholdopen`). */
@@ -501,51 +511,74 @@
 	});
 	const holdTargets = new Map<string, NavDoc>();
 	const isRefDrag = (event: DragEvent) => dragKinds(event.dataTransfer?.types).items;
-	const canAttach = (doc: NavDoc) => !!onattachdrop && (attachable?.(doc) ?? false);
+	const canAttach = (doc: NavDoc, from?: NavDoc | null) => !!onattachdrop && (attachable?.(doc, from) ?? false);
 	function endDrag() {
 		hold.end();
 		pinAt = null;
 		attaching = null;
+		moveAt = null;
+		dragged = null;
 	}
+	/** A row of `section` dragged over `doc` of the same section, where the host lets it be put. */
+	const canMove = (doc: NavDoc, section: NavKindSection["id"] | null) => !!section && !!onrowmove && !!dragged && dragged.section === section && dragged.doc.id !== doc.id && (rowmovable?.(section, dragged.doc, doc) ?? false);
 	/**
 	 * An item is over a row. Dropped at once, it is added at the target's natural place (`onattachdrop`). Held for
 	 * `HOLD_MS`, the target is opened (`onholdopen`), so the item can be placed exactly on its page.
 	 */
-	function overRow(event: DragEvent, doc: NavDoc, pinnedIndex: number | null, element: HTMLElement) {
+	function overRow(event: DragEvent, doc: NavDoc, pinnedIndex: number | null, element: HTMLElement, section: NavKindSection["id"] | null) {
 		if (!isRefDrag(event)) return;
-		const attach = canAttach(doc);
+		// A row of this sidebar is taken only by a row that takes that one: over any other it is put in place, never refused.
+		const attach = canAttach(doc, dragged?.doc);
 		const pin = pinnedIndex !== null && !!onpindrop;
-		if (!attach && !pin) return;
-		if (hover?.id !== doc.id) {
+		const move = !pin && canMove(doc, section);
+		if (!attach && !pin && !move) return;
+		// Held, a row that takes things opens; one that does not is only a place to put the dragged row.
+		if (attach && hover?.id !== doc.id) {
 			opened = null;
 			holdTargets.set(doc.id, doc);
 			hold.over(doc.id);
 		}
 		const box = element.getBoundingClientRect();
-		// A pinned row that takes things takes them over its middle; near its top or bottom edge the drop pins there instead.
-		const nearEdge = pin && Math.min(event.clientY - box.top, box.bottom - event.clientY) < box.height / 4;
+		const below = event.clientY > box.top + box.height / 2;
+		// A row that takes things takes them over its middle; near its top or bottom edge the drop pins or moves there instead.
+		const nearEdge = (pin || move) && Math.min(event.clientY - box.top, box.bottom - event.clientY) < box.height / 4;
 		if (attach && (hover?.armed || !nearEdge)) {
 			event.preventDefault();
 			event.stopPropagation();
 			pinAt = null;
+			moveAt = null;
 			attaching = doc.id;
 			return;
 		}
 		attaching = null;
+		if (move) {
+			event.preventDefault();
+			event.stopPropagation();
+			moveAt = { id: doc.id, after: below };
+			return;
+		}
 		if (pin) {
 			// The Pinned list takes it, before or after this row by the pointer's side.
 			event.preventDefault();
 			event.stopPropagation();
-			pinAt = pinnedIndex! + (event.clientY > box.top + box.height / 2 ? 1 : 0);
+			pinAt = pinnedIndex! + (below ? 1 : 0);
 		}
 	}
-	function dropOnRow(event: DragEvent, doc: NavDoc, pinnedIndex: number | null) {
+	function dropOnRow(event: DragEvent, doc: NavDoc, pinnedIndex: number | null, section: NavKindSection["id"] | null) {
 		const onIt = attaching === doc.id;
 		const at = pinAt;
+		const moving = moveAt?.id === doc.id ? moveAt : null;
+		const from = dragged;
 		endDrag();
+		if (moving && from && section) {
+			event.preventDefault();
+			event.stopPropagation();
+			onrowmove?.(section, from.doc, doc, moving.after);
+			return;
+		}
 		const refs = refsOfDrop(event.dataTransfer);
 		if (!refs.length) return;
-		if (canAttach(doc) && (onIt || pinnedIndex === null)) {
+		if (canAttach(doc, from?.doc) && (onIt || pinnedIndex === null)) {
 			event.preventDefault();
 			event.stopPropagation();
 			for (const ref of refs) onattachdrop!(doc, ref);
@@ -560,6 +593,7 @@
 		if ((event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) return;
 		hold.leave(doc.id);
 		if (attaching === doc.id) attaching = null;
+		if (moveAt?.id === doc.id) moveAt = null;
 	}
 	/** Over the Pinned section's heading or its empty space: the end of the list. */
 	function overPinned(event: DragEvent, count: number) {
@@ -627,16 +661,17 @@
 			doc.related && !over && "outline outline-1 -outline-offset-1 outline-accent",
 			pinnedIndex !== null && pinAt === pinnedIndex && "shadow-[0_-2px_0_0_var(--color-focus)]",
 			pinnedIndex !== null && pinAt === pinnedIndex + 1 && pinAt === pinnedCount && "shadow-[0_2px_0_0_var(--color-focus)]",
+			moveAt?.id === doc.id && (moveAt.after ? "shadow-[0_2px_0_0_var(--color-focus)]" : "shadow-[0_-2px_0_0_var(--color-focus)]"),
 		]}
-		ondragover={(event) => overRow(event, doc, pinnedIndex, event.currentTarget)}
+		ondragover={(event) => overRow(event, doc, pinnedIndex, event.currentTarget, section)}
 		ondragleave={(event) => leaveRow(event, doc)}
-		ondrop={(event) => dropOnRow(event, doc, pinnedIndex)}
+		ondrop={(event) => dropOnRow(event, doc, pinnedIndex, section)}
 		onmouseenter={(event) => doc.card && showCard(doc, event.currentTarget)}
 		onmouseleave={hideCard}
 		onfocusin={(event) => doc.card && showCard(doc, event.currentTarget)}
 		onfocusout={hideCard}
 		oncontextmenu={(event) => openAt(event, doc, section)}
-		data-drop={over ? "attach" : undefined}
+		data-drop={over ? "attach" : moveAt?.id === doc.id ? (moveAt.after ? "move-after" : "move-before") : undefined}
 		data-nav-doc={doc.id} data-nav-kind={kind} data-current={doc.current ? "" : undefined} data-archived={doc.archived ? "" : undefined} data-untitled={doc.untitled ? "" : undefined} data-tick={kind === "doc" && doc.menu ? (doc.ticked ? "on" : "off") : undefined}
 		data-selected={doc.selected ? "" : undefined}
 		data-pinned={doc.pinned ? "" : undefined}
@@ -674,7 +709,7 @@
 				onpointercancel={pressEnd}
 				ontouchend={(event) => pressed === doc.id && event.preventDefault()}
 				oncontextmenu={(event) => holding(doc) && event.preventDefault()}
-				ondragstart={onitemdrag && ((event) => (holding(doc) ? event.preventDefault() : onitemdrag(doc, event)))}
+				ondragstart={onitemdrag && ((event) => (holding(doc) ? event.preventDefault() : (onitemdrag(doc, event), (dragged = event.defaultPrevented ? null : { doc, section }))))}
 				ondragend={endDrag}
 			>
 				{#if doc.status}

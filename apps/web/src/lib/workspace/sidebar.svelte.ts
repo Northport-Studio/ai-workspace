@@ -18,7 +18,8 @@ import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { registerNavDropTargets } from "./drop-targets.ts";
 import { goalDocIds } from "./goal-docs.ts";
 import { investigationHref, investigationOf } from "./investigations.ts";
-import type { AttachTarget } from "./nav-attach.ts";
+import { dropRefusal, type AttachTarget } from "./nav-attach.ts";
+import { placeInOrder, sortByOrder } from "./row-order.ts";
 import { counting, NavBulk, type BulkSection } from "./nav-bulk.svelte.ts";
 import { prototypeProjects } from "#lib/prototypes/projects.ts";
 import { goalRow, NavItemActions, projectRow, prototypeHref, prototypeRows } from "./nav-items.svelte.ts";
@@ -437,8 +438,7 @@ export class SidebarState {
 		const place = this.#place();
 		const session = this.#session;
 		const pins = this.pinnedRows;
-		const open = this.#projectEntries;
-		const ordered = SIDEBAR_SECTIONS.flatMap(({ group }) => open.filter((entry) => !isEarlier(entry.container) && projectGroup(entry.container) === group));
+		const ordered = this.#activeEntries;
 		// Two open projects can share a name (each goal has its own "Foundation"): their tooltips say which is which.
 		const shown = ordered.filter((entry, at) => at < ACTIVE_ROWS || entry.row.current);
 		const names = new Map<string, number>();
@@ -466,6 +466,19 @@ export class SidebarState {
 		];
 		const once = (rows: NavDoc[]) => rows.filter((row, at) => rows.findIndex((other) => other.id === row.id) === at);
 		return sections.map((section) => ({ ...section, items: once(section.items).map((item) => (section.id === this.rowsSection && this.rows.has(item.id) ? { ...item, selected: true } : item)) }));
+	});
+
+	/** Active's open projects: by what they wait for, and in each group in the order the person dragged them into. */
+	readonly #activeEntries = $derived.by(() => {
+		const open = this.#projectEntries;
+		const order = this.tree.projectOrder;
+		return SIDEBAR_SECTIONS.flatMap(({ group }) =>
+			sortByOrder(
+				open.filter((entry) => !isEarlier(entry.container) && projectGroup(entry.container) === group),
+				(entry) => entry.container.id,
+				order,
+			),
+		);
 	});
 
 	/** Resources: a folder per kind, in the person's order, under one quiet heading; Research only once there is any. */
@@ -641,7 +654,27 @@ export class SidebarState {
 	}
 
 	draggable = (item: NavDoc): boolean => (!!item.menu || !!item.ref) && !this.goalRows.some((goal) => goal.id === item.id) && !UNDRAGGABLE.has(item.kind ?? "doc");
-	attachable = (target: NavDoc): boolean => !NO_DROP.has(target.kind ?? "doc") && !!dropTargetOf(target.kind ?? "doc");
+	/** Whether `target` takes a drop; with the row being `dragged` in the sidebar, whether it takes that one. */
+	attachable = (target: NavDoc, dragged?: NavDoc | null): boolean => {
+		if (NO_DROP.has(target.kind ?? "doc") || !dropTargetOf(target.kind ?? "doc")) return false;
+		return !dragged || !dropRefusal({ kind: (target.kind ?? "doc") as WorkRef["kind"], id: target.id }, dragged.ref ?? ({ kind: dragged.kind ?? "doc", id: dragged.id } as WorkRef));
+	};
+
+	/** Whether `dragged` can be put before or after `target` in `section`: Active's projects, among those of one group. */
+	movable = (section: NavKindSection["id"], dragged: NavDoc, target: NavDoc): boolean => {
+		if (section !== "active" || dragged.kind !== "project" || target.kind !== "project" || dragged.id === target.id) return false;
+		const of = (id: string) => this.#activeEntries.find((entry) => entry.container.id === id)?.container;
+		const from = of(dragged.id);
+		const to = of(target.id);
+		return !!from && !!to && projectGroup(from) === projectGroup(to);
+	};
+
+	/** Puts `dragged` before (or `after`) `target` in Active, and remembers that order in this browser. */
+	move(section: NavKindSection["id"], dragged: NavDoc, target: NavDoc, after: boolean): void {
+		if (!this.movable(section, dragged, target)) return;
+		const next = placeInOrder(this.#activeEntries.map((entry) => entry.container.id), this.tree.projectOrder, dragged.id, target.id, after);
+		if (next) this.tree.setProjectOrder(next);
+	}
 
 	/** A drop on a row, through the row kind's registered target: what it takes goes to its natural place, a refusal says why. */
 	async drop(target: NavDoc, ref: WorkRef): Promise<void> {

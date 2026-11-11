@@ -5,7 +5,7 @@ description: The workspace holds its docs, prototypes, work and canvases directl
 section: How-to
 group: Plan in docs
 order: 1
-updated: 2026-11-07
+updated: 2026-11-11
 covers:
   - apps/web/src/lib/library/**
   - apps/api/src/lib/docs-merge.ts
@@ -88,6 +88,11 @@ also be dragged onto the work composer, a chat's reply box, a doc, a canvas
 or a project to add it as context. A project's row in the sidebar takes docs,
 prototypes, blocks, files and repositories; what it does not take (another
 project, for one) is refused, and a note says why.
+
+Projects in the sidebar's **Active** list are grouped by what they wait for.
+Within a group, drag a project above or below another to put them in your
+own order; this browser remembers it. In the sidebar's **Pinned**, drag a row
+onto another to move it there.
 
 **Pinned**, on the workspace overview (the sidebar's **Overview** row, which
 shows how many you pinned), lists what you pinned from a row's menu or by

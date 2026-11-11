@@ -23,6 +23,8 @@ const WORDS: readonly string[] = ["text", "message", "file-lines", "url"];
 const LINKED: readonly string[] = ["chat", "monitor", "stat", "goal", "upload"];
 const FROM_OS = "Files from your computer go on a chat, your context, a doc or Files";
 const FOREIGN = "This belongs to another workspace, and nothing crosses workspaces.";
+/** Sidebar sections whose rows are put in order by dragging them within the section (`Sidebar`'s `onrowmove`, Pinned). */
+const ORDERED_SECTIONS: readonly string[] = ["active", "pinned"];
 /** Carried on every drag as a type of its own: a type can be read while dragging, the data only at the drop. */
 const WORKSPACE_TYPE = "application/x-yard-workspace+";
 
@@ -74,6 +76,8 @@ export class DragSystem {
 	#base: () => string;
 	#ghost: HTMLElement | null = null;
 	#fromStrip = false;
+	/** The sidebar section a dragged row is listed in; null for a drag from anywhere else. */
+	#fromSection: string | null = null;
 
 	/** What is being dragged; `files` when it comes from the computer. */
 	items = $state.raw<DragItem[] | null>(null);
@@ -197,6 +201,10 @@ export class DragSystem {
 		// A row of a tree, a tab dragged along its strip: not a place to drop.
 		if (!isTab && (!kind || !ATTACHABLE.includes(kind))) return null;
 		if (isTab && this.#fromStrip) return null;
+		// A sidebar row over Pinned, or over its own Active or Pinned: the sidebar pins it or puts it in place there (or
+		// attaches it to a row that takes it) and draws that itself, so a row that does not take it is never refused.
+		const over = isTab ? null : htmlEl.closest("[data-sidebar-section]")?.getAttribute("data-sidebar-section");
+		if (this.#fromSection && over && (over === "pinned" || (over === this.#fromSection && ORDERED_SECTIONS.includes(over)))) return null;
 		const title = htmlEl.textContent?.trim() || "this";
 		if (!kind || !id || !ATTACHABLE.includes(kind)) return { rect, row: true, label: "", refusal: `${title} takes nothing dropped on it`, mine: isTab };
 		if (files) return { rect, row: true, label: "", refusal: FROM_OS, mine: isTab };
@@ -328,6 +336,7 @@ export class DragSystem {
 		const target = event.target as Element | null;
 		this.closeAttach();
 		this.#fromStrip = !!target?.closest?.("[data-tab-strip]");
+		this.#fromSection = (target?.closest?.("[data-nav-doc]") && target.closest("[data-sidebar-section]")?.getAttribute("data-sidebar-section")) || null;
 		let items: DragItem[] = [];
 		const offer = this.selection;
 		if (offer && target?.closest?.("[data-selection-menu]")) {
@@ -437,6 +446,7 @@ export class DragSystem {
 		this.files = false;
 		this.verdict = null;
 		this.#fromStrip = false;
+		this.#fromSection = null;
 		this.#ghost?.remove();
 		this.#ghost = null;
 	};
