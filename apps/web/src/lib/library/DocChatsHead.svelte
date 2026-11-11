@@ -14,10 +14,9 @@
 		collapseShortcut?: string;
 		/** Where the history opens, under the head. */
 		top: number;
-		docTitle: string;
 	}
 
-	let { session, chats, oncollapse, collapseShortcut, top, docTitle }: Props = $props();
+	let { session, chats, oncollapse, collapseShortcut, top }: Props = $props();
 
 	const me = $derived(session.user.id);
 	const tab = $derived(chats.activeTab);
@@ -45,13 +44,6 @@
 		</div>
 	</div>
 
-{#if chats.elsewhere}
-		<div class="flex flex-none items-center gap-2 border-b border-line bg-info-bg px-3 py-2 text-small text-info-text" data-chat-elsewhere>
-			<Icon name="file-text" size={14} class="flex-none" />
-			<span class="min-w-0 flex-1">This chat is on <strong>{chats.elsewhere.title}</strong>. You have {docTitle} open.</span>
-			<button type="button" class="inline-flex h-7 flex-none items-center gap-1 rounded-control border border-line bg-bg px-2 text-small text-fg hover:bg-surface-hover" data-open-doc-chats onclick={() => chats.showDocChats()}><Icon name="chat" size={12} />{docTitle}'s chats</button>
-		</div>
-{/if}
 
 	{#if chats.historyOpen}
 		<div class="absolute right-2 z-20 flex w-[min(360px,calc(100%-16px))] flex-col overflow-hidden rounded-panel border border-line-strong bg-surface shadow-overlay" style="top:{headHeight + 8}px;max-height:calc(100% - {headHeight + 16}px)" data-chat-history>
