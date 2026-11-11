@@ -12,7 +12,7 @@ import { gotoProject, journey } from "./helpers.ts";
 let e2e: E2E;
 let alex: Page;
 const T = { timeout: 20_000 };
-const SHOTS = join(import.meta.dir, "../../.yard/screenshots");
+const SHOTS = join(import.meta.dir, "../test-results/screenshots");
 const shot = (p: Page, name: string) => p.screenshot({ path: join(SHOTS, `${name}.png`) });
 
 const FILE = "src/lib/assets/grid.ts";
