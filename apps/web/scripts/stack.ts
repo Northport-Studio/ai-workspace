@@ -9,7 +9,7 @@ import { mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type FakeGithub, startFakeGithub } from "@yard/shared/testing";
-import { seed, seedAgents, seedGithub, seedWorkspace, type Seeded } from "./seed.ts";
+import { seed, seedAgents, seedGithub, seedMonkey, seedWorkspace, type Seeded } from "./seed.ts";
 
 /** What the live runner reports with its next pongs instead of its own numbers: its machine, and boxes by workspace id. */
 export interface FakeLoad {
@@ -43,7 +43,8 @@ export interface DemoStack {
 	stop(): Promise<void>;
 }
 
-export async function bootDemoStack(options: { webUrl: string; apiPort?: number }): Promise<DemoStack> {
+/** `monkey`: also seeds the monkey workspace (`seedMonkey`), every edge case of the corpus in one place. */
+export async function bootDemoStack(options: { webUrl: string; apiPort?: number; monkey?: boolean }): Promise<DemoStack> {
 	const apiSrc = join(import.meta.dir, "..", "..", "api", "src");
 	const { bootApi } = await import(join(apiSrc, "index.ts"));
 	const { loadEnv } = await import(join(apiSrc, "env.ts"));
@@ -106,6 +107,7 @@ export async function bootDemoStack(options: { webUrl: string; apiPort?: number 
 	let runner: { stop(): Promise<void>; link: unknown; load: { force(sample: unknown): void } } | null = await boot();
 	await seedWorkspace(seeded, options.webUrl);
 	await seedAgents(seeded, options.webUrl);
+	if (options.monkey) seeded.monkey = await seedMonkey(seeded, options.webUrl);
 
 	return {
 		apiUrl: api.url,

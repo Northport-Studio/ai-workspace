@@ -3,7 +3,10 @@
  * in-memory Postgres, a stand-in GitHub, one runner with a scripted agent,
  * the seeded Northport organization, and the built web app.
  *
- *   bun run build:web && bun run demo [--port 4173]
+ *   bun run build:web && bun run demo [--port 4173] [--monkey]
+ *
+ * `--monkey` also seeds the monkey workspace: every edge case of the corpus (long, short and odd titles, odd images
+ * and file names) in one place, to click through by hand.
  *
  * Nothing here is isolated or persistent: the runner uses the test-only
  * process driver (commands run as you, in a temp directory) and everything
@@ -25,14 +28,15 @@ if (!existsSync(join(build, "200.html"))) {
 const config: { apiUrl?: string } = {};
 const server = serveBuild(build, port, config);
 const webUrl = `http://localhost:${server.port}`;
-const stack = await bootDemoStack({ webUrl });
+const monkey = process.argv.includes("--monkey");
+const stack = await bootDemoStack({ webUrl, monkey });
 config.apiUrl = stack.apiUrl;
 
 const { seeded } = stack;
 console.log(`
 Yard demo is running.
 
-  Open       ${webUrl}/${seeded.org.slug}/w/${seeded.workspace?.slug ?? ""}
+  Open       ${webUrl}/${seeded.org.slug}/w/${seeded.workspace?.slug ?? ""}${seeded.monkey ? `\n  Monkey     ${webUrl}/${seeded.org.slug}/w/${seeded.monkey.workspace.slug}` : ""}
   Sign in    alex@northport.dev   (owner)
              hannah@northport.dev (member)
              sam@northport.dev    (admin, nothing connected yet)

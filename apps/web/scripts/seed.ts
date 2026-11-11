@@ -22,6 +22,8 @@ export interface Seeded {
 	blocks?: { brief: string; thread: string };
 	/** Set by `seedAgents`: a container whose spec has been drafted. */
 	container?: { id: string; slug: string };
+	/** Set by `seedMonkey`: the monkey workspace and what is in it. */
+	monkey?: MonkeySeeded;
 }
 
 const PASSWORD = "correct horse battery";
@@ -266,4 +268,151 @@ export async function seedAgents(seeded: Seeded, origin: string): Promise<void> 
 	// A project no longer puts its chat log on the canvas by itself. The demo canvas shows one, as the design does: someone pressed "Add chat log to canvas".
 	await call(apiUrl, origin, `/v1/containers/${created.id}/chat-log-block`, { json: {}, cookie: cookies.alex });
 	seeded.container = created;
+}
+
+/** Ids `seedMonkey` made, for the capture targets and the monkey journey. */
+export interface MonkeySeeded {
+	workspace: { id: string; slug: string };
+	/** A second workspace named with emoji only. */
+	emojiWorkspace: { id: string; slug: string };
+	/** Projects by corpus id. */
+	projects: Record<string, { id: string; slug: string }>;
+	/** Canvas blocks by what they show: `note:<case>`, `image:<fixture>`, `file:<case>`. */
+	blocks: Record<string, string>;
+	/** Where each upload was stored, by the same keys as its block (`image:<fixture>`, `file:<case>`). */
+	files: Record<string, string>;
+}
+
+/**
+ * The monkey workspace: every edge case of `@yard/shared/testing/edge-cases.ts` put where people would type or drop
+ * it, through the same HTTP and realtime paths a browser uses. Next to the Northport demo, which stays as it is. Call
+ * after `seedAgents` (the projects' scripted agent needs Alex's agent account).
+ */
+export async function seedMonkey(seeded: Seeded, origin: string): Promise<MonkeySeeded> {
+	const { readFileSync } = await import("node:fs");
+	const { join } = await import("node:path");
+	const { addBlock, docIds, moveIntoContext, noteFragmentName } = await import("@yard/shared/canvas");
+	const { applyMarkdownToFragment } = await import("@yard/shared/doc");
+	const { DocProvider, HubSocket } = await import("@yard/shared/realtime");
+	const E = await import("@yard/shared/testing/edge-cases");
+	const Y = await import("yjs");
+	const { apiUrl, cookies, org } = seeded;
+	const json = async <T>(path: string, init: Parameters<typeof call>[3] = {}) => (await (await call(apiUrl, origin, path, { cookie: cookies.alex, ...init })).json()) as T;
+	const pick = (list: { id: string; value: string }[], id: string) => list.find((c) => c.id === id)!.value;
+	const until = async (what: string, check: () => Promise<boolean>) => {
+		for (let i = 0; i < 600; i++) {
+			if (await check()) return;
+			await new Promise((r) => setTimeout(r, 50));
+		}
+		throw new Error(`seedMonkey: timed out waiting for ${what}`);
+	};
+
+	// People whose names are at the edge: they show in avatars, mentions and member lists.
+	const join2 = async (email: string, name: string) => {
+		const created = await json<{ url: string }>(`/v1/orgs/${org.id}/invites`, { json: { email, role: "member" } });
+		const cookie = cookieOf(await call(apiUrl, origin, "/v1/auth/signup", { json: { email, name, password: seeded.password } }));
+		const { messages } = (await (await call(apiUrl, origin, `/v1/test/outbox?to=${encodeURIComponent(email)}`)).json()) as { messages: { text: string }[] };
+		await call(apiUrl, origin, "/v1/auth/verify", { json: { code: messages.at(-1)?.text.match(/\b(\d{6})\b/)?.[1] }, cookie });
+		await call(apiUrl, origin, "/v1/auth/me/onboarding", { method: "POST", cookie });
+		await call(apiUrl, origin, `/v1/invites/${created.url.split("/invite/")[1]}/accept`, { method: "POST", json: {}, cookie });
+	};
+	await join2("longname@northport.dev", pick(E.EDGE_LENGTH, "person-name-max"));
+	await join2("rtl@northport.dev", "مرحبا שלום");
+	// An org whose name is at its max: the switcher lists it.
+	await json(`/v1/orgs`, { json: { name: pick(E.EDGE_LENGTH, "name-max") } });
+
+	const workspace = async (name: string) => {
+		const created = await json<{ id: string; slug: string }>(`/v1/orgs/${org.id}/workspaces`, { json: { name, runnerId: seeded.runners.online.id } });
+		await until(`workspace ${created.slug}`, async () => (await json<{ status: string }>(`/v1/workspaces/${created.id}`)).status === "ready");
+		await json(`/v1/workspaces/${created.id}/quick-start`, { method: "PUT", json: { hidden: true } });
+		return created;
+	};
+	const ws = await workspace(pick(E.EDGE_LENGTH, "name-max"));
+	const emojiWorkspace = await workspace(pick(E.EDGE_SCRIPTS, "emoji-only"));
+
+	// Files go in as a browser drops them: a ticket, then the bytes relayed through the API.
+	const fixtures = join(import.meta.dir, "..", "..", "..", "e2e", "fixtures", "monkey");
+	const upload = async (name: string, bytes: Uint8Array<ArrayBuffer>) => {
+		const ticket = await json<{ url: string; path: string }>(`/v1/workspaces/${ws.id}/uploads`, { json: { name, size: bytes.length, contentType: "application/octet-stream", purpose: "uploads" } });
+		const res = await fetch(ticket.url, { method: "PUT", headers: { origin, cookie: cookies.alex }, body: bytes });
+		if (!res.ok) throw new Error(`upload ${name} → ${res.status} ${await res.text()}`);
+		return ticket.path;
+	};
+
+	const socket = new HubSocket({ url: `${apiUrl.replace(/^http/, "ws")}/ws`, headers: { cookie: cookies.alex, origin } });
+	socket.start();
+	const doc = new Y.Doc();
+	const provider = new DocProvider(socket, docIds.workspace(ws.id), doc);
+	await provider.whenSynced();
+	const blocks: Record<string, string> = {};
+	const files: Record<string, string> = {};
+
+	// One column per kind of block, one row per case: titles that wrap, cut or overflow show side by side.
+	const titles = E.EDGE_TITLES.filter((c) => c.value.length <= 200);
+	titles.forEach((c, i) => {
+		const y = 60 + i * 200;
+		const note = addBlock(doc, { type: "note", x: 40, y, w: 300, by: "Alex" });
+		applyMarkdownToFragment(doc.getXmlFragment(noteFragmentName(note.id)), `## ${c.value}\n\n${c.value} — ${c.why}\n`, "seed");
+		blocks[`note:${c.id}`] = note.id;
+		blocks[`link:${c.id}`] = addBlock(doc, { type: "link", x: 380, y, w: 230, title: c.value, url: c.id === "long-url" ? c.value : `https://example.com/${encodeURIComponent(c.id)}`, by: "Sam" }).id;
+		const ctx = addBlock(doc, { type: "context", x: 650, y, w: 300, h: 180, title: c.value, by: "Hannah" });
+		blocks[`context:${c.id}`] = ctx.id;
+	});
+	// Long bodies: a note at 20 000 characters and one with a 200-character word, inside a context.
+	for (const c of [...E.EDGE_LONG_WORDS, E.EDGE_LENGTH.find((l) => l.id === "note-20k")!]) {
+		const note = addBlock(doc, { type: "note", x: 1000, y: 60 + Object.keys(blocks).filter((k) => k.startsWith("body:")).length * 260, w: 300, by: "Alex" });
+		applyMarkdownToFragment(doc.getXmlFragment(noteFragmentName(note.id)), `${c.value}\n`, "seed");
+		blocks[`body:${c.id}`] = note.id;
+	}
+	const longContext = addBlock(doc, { type: "context", x: 1000, y: -320, w: 300, h: 240, title: pick(E.EDGE_LONG_WORDS, "long-word"), by: "Hannah" });
+	blocks["context:long-word"] = longContext.id;
+	const inner = addBlock(doc, { type: "note", x: 0, y: 0, w: 240, by: "Hannah" });
+	applyMarkdownToFragment(doc.getXmlFragment(noteFragmentName(inner.id)), `**${pick(E.EDGE_LONG_WORDS, "long-word")}**\n`, "seed");
+	moveIntoContext(doc, [inner.id], longContext.id);
+
+	// Images and files, as the canvas makes them from a drop: an image block for an image type, else a file block.
+	const imageAt = { x: 1360, y: 60 };
+	for (const img of E.EDGE_IMAGES) {
+		const path = await upload(img.file, new Uint8Array(readFileSync(join(fixtures, img.file))));
+		const block = addBlock(doc, { type: "image", x: imageAt.x, y: imageAt.y, w: 260, title: img.file, file: path, by: "Alex" });
+		blocks[`image:${img.id}`] = block.id;
+		files[`image:${img.id}`] = path;
+		imageAt.y += 300;
+	}
+	const fileAt = { x: 1660, y: 60 };
+	for (const f of E.EDGE_FILE_NAMES) {
+		const path = await upload(f.value, new TextEncoder().encode(`${f.id}: ${f.why}\n`));
+		files[`file:${f.id}`] = path;
+		blocks[`file:${f.id}`] = addBlock(doc, { type: "file", x: fileAt.x, y: fileAt.y, w: 260, title: f.value, file: path, size: f.value.length, by: "Alex" }).id;
+		fileAt.y += 120;
+	}
+	await new Promise((r) => setTimeout(r, 400));
+	provider.destroy();
+	socket.stop();
+
+	// Comments at the edges, on the note that is one long word.
+	const thread = await json<{ id: string }>(`/v1/workspaces/${ws.id}/comments`, { json: { anchor: { kind: "block", blockId: blocks["body:long-word"]! }, body: pick(E.EDGE_LENGTH, "comment-max") } });
+	for (const c of [...E.EDGE_LONG_WORDS, ...E.EDGE_MARKUP, ...E.EDGE_SCRIPTS]) await json(`/v1/comment-threads/${thread.id}/comments`, { json: { body: c.value } });
+
+	// Projects titled with the edge cases. Only one runs its scripted agent (the spec and chat below); the rest are set up and idle.
+	const projects: Record<string, { id: string; slug: string }> = {};
+	const project = async (key: string, title: string | undefined, instructions: string, start = false) => {
+		projects[key] = await json<{ id: string; slug: string }>(`/v1/workspaces/${ws.id}/containers`, { json: { ...(title ? { title } : {}), instructions, start, x: 40, y: -400 } });
+	};
+	const titled = ["project-title-max", "one-char", "cjk", "emoji-only", "rtl-mixed", "zalgo", "script-tag", "img-onerror", "long-word", "accented"];
+	for (const id of titled) await project(id, E.EDGE_TEXT.find((c) => c.id === id)!.value.slice(0, E.EDGE_LIMITS.projectTitle), `Edge case ${id}`);
+	await project("version", undefined, pick(E.EDGE_PUNCTUATION, "version"));
+	await project("same-title-1", "Same title", "One of two with the same title");
+	await project("same-title-2", "Same title", "The other one");
+	await project("unaccented", "Unicode facade", "Differs from the accented one only in its accents");
+
+	// One project with a spec and a chat full of edge cases: 150 criteria, one long word, emoji, a wide code block.
+	const longWord = pick(E.EDGE_LONG_WORDS, "long-word");
+	const criteria = [`- [ ] ${longWord} (must)`, "- [ ] 🚀🚀🚀 (should)", `- [x] ${pick(E.EDGE_MARKUP, "img-onerror")} (must)`, ...Array.from({ length: 147 }, (_, i) => `- [ ] Criterion ${i + 1}: ${i % 7 === 0 ? pick(E.EDGE_SCRIPTS, "rtl-mixed") : "plain text"}`)];
+	const spec = ["@@write spec.md", `# ${longWord}`, "", "## Goal", "", pick(E.EDGE_LONG_WORDS, "long-url"), "", "```", `const wide = "${"x".repeat(300)}";`, "```", "", "## Acceptance criteria", "", "### Edge", "", ...criteria, "@@end"];
+	const says = [...E.EDGE_LONG_WORDS, ...E.EDGE_MARKUP, ...E.EDGE_SCRIPTS].map((c) => `@@say ${c.value}`);
+	await project("chatty", "Chatty edge cases", [...spec, ...says].join("\n"), true);
+	await until("the chatty project's spec", async () => (await json<{ status: string }>(`/v1/containers/${projects.chatty!.id}`)).status === "draft");
+
+	return { workspace: ws, emojiWorkspace, projects, blocks, files };
 }

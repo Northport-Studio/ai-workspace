@@ -19,6 +19,7 @@
     "./ui/base.css": "./ui/base.css",
     "./ui/*": "./ui/*",
     "./testing": "./src/testing/index.ts",
+    "./testing/edge-cases": "./src/testing/edge-cases.ts",
     "./doc": "./src/doc/index.ts",
     "./entity": "./src/entity/index.ts",
     "./canvas": "./src/canvas/index.ts",
