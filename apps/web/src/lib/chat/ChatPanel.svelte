@@ -52,6 +52,8 @@
 	import { isWorkspacePath } from "@yard/shared/doc";
 	import type { WorkRef } from "@yard/shared/ui";
 	import { attachables } from "#lib/chat/attachables.ts";
+	import { resourceMentions, type ResourceMention } from "#lib/chat/mentionables.ts";
+	import { useSidebar } from "#lib/workspace/sidebar.svelte.ts";
 	import { DROPPED_ICONS } from "#lib/chat/chat-room.ts";
 	import { chatComposerModel } from "#lib/chat/chat-composer.svelte.ts";
 	import { DocEdits, type DocEdit as DocEditDto } from "#lib/chat/doc-edits.svelte.ts";
@@ -621,6 +623,17 @@
 	);
 
 
+	/** What `@` offers besides files: the room's own things first, then Resources as the sidebar lists them. */
+	const sidebar = useSidebar();
+	const atResources = $derived.by((): ResourceMention[] => {
+		const first = attach.items.flatMap((item): ResourceMention[] => {
+			const ref = item.inPlace ? attach.refOf(item.id) : null;
+			return ref ? [{ id: item.id, label: item.label, group: item.badge, icon: item.icon, ref }] : [];
+		});
+		const side = sidebar();
+		return resourceMentions(side ? { kinds: side.kinds, folders: side.folders } : null, { first, skip: shownRoom.id ? [`${shownRoom.kind}:${shownRoom.id}`] : [] });
+	});
+
 	function removeChip(id: string) {
 		if (pin?.chips?.some((chip) => chip.id === id)) return pin.onremovechip?.(id);
 		chat?.removeContext(id);
@@ -649,6 +662,7 @@
 		dictate: (append) => {
 			setDraft(append(draft));
 		},
+		mentions: () => atResources,
 		extraChips: () => (pin?.chips ?? []).map((chip) => ({ id: chip.id, label: chip.label })),
 		toast: (text) => session.toast(text),
 	});

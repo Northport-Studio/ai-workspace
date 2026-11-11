@@ -572,11 +572,18 @@ export class SidebarState {
 		return sections.map((section) => ({ ...section, items: once(section.items).map((item) => (section.id === this.rowsSection && this.rows.has(item.id) ? { ...item, selected: true } : item)) }));
 	});
 
+	/** The folders of Resources in the person's order, without the hidden ones (and Research while it holds nothing). */
+	readonly folders = $derived.by<NavItemId[]>(() =>
+		this.tree
+			.sorted(HIDEABLE.map((id) => ({ id })))
+			.map(({ id }) => id)
+			.filter((id) => !this.tree.isHidden(id) && (id !== "research" || this.kinds.research.length > 0)),
+	);
+
 	/** Resources: a folder per kind, in the person's order, under one quiet heading; Research only once there is any. */
 	#folders(): NavKindSection[] {
 		const kinds = this.kinds;
-		const ids = this.tree.sorted(HIDEABLE.map((id) => ({ id }))).map(({ id }) => id).filter((id) => !this.tree.isHidden(id) && (id !== "research" || kinds.research.length > 0));
-		return ids.map((id, at): NavKindSection => {
+		return this.folders.map((id, at): NavKindSection => {
 			// Every row, so none comes and goes as pages change; the folder folds, and the list scrolls. Archived rows are
 			// listed apart, behind the folder's "Archived N".
 			const rows = kinds[id];

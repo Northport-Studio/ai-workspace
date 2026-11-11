@@ -11,6 +11,7 @@ import type { ChatController } from "./chat.svelte.ts";
 import { DROPPED_ICONS, type ChatRoom } from "./chat-room.ts";
 import { appendDictated, type Dictation } from "./dictation.svelte.ts";
 import { dropIntoChat, refusedText, type RoomHas } from "./drop-context.ts";
+import type { ResourceMention } from "./mentionables.ts";
 import { canCaptureScreen } from "./screen-capture.ts";
 
 export interface ChatComposerOptions {
@@ -31,6 +32,8 @@ export interface ChatComposerOptions {
 	dictation: () => Dictation;
 	/** Adds dictated words to the draft. */
 	dictate: (append: (draft: string) => string) => void;
+	/** What `@` offers besides files (`resourceMentions`): picked, each goes in the context as a drop of it would. */
+	mentions?: () => readonly ResourceMention[];
 	/** Chips the place adds before the chat's own (a pin's). */
 	extraChips?: () => ComposerChip[];
 	toast: (text: string) => void;
@@ -103,6 +106,15 @@ export function chatComposerModel(options: ChatComposerOptions) {
 		/** An `@file`: a file of the chat's directory, attached as it is. */
 		async onmention(path: string): Promise<void> {
 			(await ensure())?.addPaths([{ name: path.split("/").pop() || path, path: homePath(options.root(), path) }]);
+		},
+		/** What `@` offers besides files: Resources, the place's own first. None while writing is held. */
+		get mentions(): ResourceMention[] {
+			return blocked() ? [] : [...(options.mentions?.() ?? [])];
+		},
+		/** An `@` resource: into the context, the same as dropping its row on the box. */
+		onmentionref(id: string): void {
+			const found = options.mentions?.().find((entry) => entry.id === id);
+			if (found) void props.onrefs([found.ref]);
 		},
 		get onremovequeued() {
 			const chat = options.chat();

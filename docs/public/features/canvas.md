@@ -77,8 +77,8 @@ Launch · edited 2h ago") and three tiles: **Start work** (the [work
 composer](#start-work) with the item in its context), **New chat** (a chat
 on it in the chat column) and **Open beside** (a tab in the chat column).
 Under **Use it as context**: **Add to the open composer** (while one is
-open), **Mention in this chat** (puts an `@` mention in the open chat's
-message), **Add to…** (a doc or an open project: the same as dropping the row
+open), **Mention in this chat** (attaches the item to the open chat's next
+message as a chip), **Add to…** (a doc or an open project: the same as dropping the row
 on it) and **Reference in…**, a searchable list of docs (**Open now** first),
 which puts a reference to the item at the end of the doc you pick. Then **Pin
 to the sidebar** (**Unpin**), **Copy link**, **Rename**, **Duplicate** (docs),
@@ -280,8 +280,9 @@ and a chat on the doc reads it anyway.
 Every box you write in to start something or to reply is the same composer, in
 one of two variants. Both have the same tools: the paperclip's **Attach**
 menu (this device, a workspace file with `@`, and, where they apply, blocks,
-a repository or a screenshot), `@` to add a doc, a block, a repository or a
-file, `/` commands, the microphone, the model pill (the agent, model and
+a repository or a screenshot), `@` to add anything under **Resources** in the
+sidebar (docs, prototypes, sheets, repositories, research), a block of the
+page, or a file, `/` commands, the microphone, the model pill (the agent, model and
 effort), what the conversation used, and **Queue**, **Steer** and **Stop**
 while an agent works. Pasting or dropping files attaches them, up to 50 MB
 each; a file that is too large, or whose upload stops, stays out and the
