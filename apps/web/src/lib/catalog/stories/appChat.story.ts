@@ -139,10 +139,10 @@ export default [
 	}),
 	chat({
 		component: "ComposerSuggest",
-		note: "what a composer offers while typing: /commands at the start, @files after a space; the highlighted row is picked with Enter or Tab",
-		argTypes: { variant: select(["commands", "files"], "Offers"), active: { control: "range", min: 0, max: 3, step: 1, label: "Highlighted" }, placement: select(["above", "below"]) },
+		note: "what a composer offers while typing: /commands at the start; after @, Resources (each with its kind's icon and folder) before the files; the highlighted row is picked with Enter or Tab",
+		argTypes: { variant: select(["commands", "resources", "files"], "Offers"), active: { control: "range", min: 0, max: 3, step: 1, label: "Highlighted" }, placement: select(["above", "below"]) },
 		args: { variant: "commands", active: 1, placement: "below" },
-		presets: { Commands: {}, Files: { variant: "files", active: 0 } },
+		presets: { Commands: {}, Resources: { variant: "resources", active: 0 }, Files: { variant: "files", active: 0 } },
 		frame: { height: 320 },
 	}),
 	chat({

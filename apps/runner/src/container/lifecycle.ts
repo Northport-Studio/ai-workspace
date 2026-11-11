@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, lchownSync, mkdirSync, renameSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { isValidContainerSlug, mainWorktreeSlug, PROGRESS_FILE, parseProgressFile, readReport, REPORT_FILE } from "@yard/shared";
+import { isValidContainerSlug, mainWorktreeSlug, PROGRESS_FILE, parseProgressFile, readReport, REPORT_FILE, SCRATCH_DIR } from "@yard/shared";
 import { Block, type BlockOf, linkable, BlockPath, blocksMap, emptySpot, hasNoteText, type MeasureBlock, NOTE_MAX_HEIGHT, nearestFreeSpot, noteFilePath, noteFragmentName, noteHeightFor, parseDocId, PROTOTYPE_MANIFEST, PrototypeDir, readBlocks, roundDir, specImages } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import { ContextManifestEntry, type ConflictActor, type ConflictRecord, type ProjectPlan, type WorkspaceAccount } from "@yard/shared/protocol";
@@ -22,7 +22,20 @@ import { parkNodeModules, restoreNodeModules } from "./deps-cache.ts";
 import { RpcError } from "../rpc.ts";
 
 /** What a container's own history repo tracks: its spec and canvas, never its worktrees. */
-export const CONTAINER_EXCLUDE = ["/*", "!/spec.md", "!/canvas", "!/uploads", "!/prototypes", "!/.yard", "/.yard/docs/", "/.yard/run/", "/.yard/snapshot.json", "/.yard/bases/", "/.yard/conflicts/", "node_modules/"].join("\n");
+export const CONTAINER_EXCLUDE = ["/*", "!/spec.md", "!/canvas", "!/uploads", "!/prototypes", "!/.yard", "/.yard/docs/", "/.yard/run/", "/.yard/snapshot.json", "/.yard/bases/", "/.yard/conflicts/", `/${SCRATCH_DIR}/`, "node_modules/"].join("\n");
+
+/**
+ * A project's scratch folder (`.yard/scratch/`), where its agent keeps throwaway files and its CLI's scratchpad: made
+ * for the workspace user (group-writable like the rest of the directory, so every member's agent can write there),
+ * and left out of history. A project made before the folder existed gets it, and its exclude list, on its next turn.
+ */
+export function ensureScratch(account: WorkspaceAccount, slug: string, owner: Owner): void {
+	assertSlug(slug);
+	ensureDir(account.home, join(slug, SCRATCH_DIR), owner);
+	const dir = containerDir(account, slug);
+	const exclude = safeReadText(dir, ".git/info/exclude");
+	if (exclude !== null && !exclude.split("\n").includes(`/${SCRATCH_DIR}/`)) safeWrite(dir, ".git/info/exclude", `${CONTAINER_EXCLUDE}\n`);
+}
 
 export interface ContainerDeps {
 	boxes: BoxManager;
@@ -406,7 +419,7 @@ export async function createContainer(
 	assertSlug(input.slug);
 	const owner = deps.owner(account);
 	const dir = containerDir(account, input.slug);
-	for (const sub of ["", "canvas", ".yard", ".yard/canvas", ".yard/docs", ".yard/attachments"]) ensureDir(account.home, join(input.slug, sub), owner);
+	for (const sub of ["", "canvas", ".yard", ".yard/canvas", ".yard/docs", ".yard/attachments", SCRATCH_DIR]) ensureDir(account.home, join(input.slug, sub), owner);
 
 	for (const path of input.attachments) {
 		try {
@@ -630,6 +643,7 @@ export async function reopenContainer(deps: ContainerDeps, account: WorkspaceAcc
 		if (!existsSync(from)) throw new RpcError("not_found", "This container's files are no longer in the archive.");
 		renameSync(from, dir);
 	}
+	ensureScratch(account, input.slug, deps.owner(account));
 	await restoreWorktrees(deps, account, input);
 }
 

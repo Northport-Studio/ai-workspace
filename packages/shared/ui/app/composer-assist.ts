@@ -4,6 +4,7 @@
  * repositories) and workspace files. Plain functions; the composers
  * keep which entry is highlighted. Ported from Eye of Horus's `mentions.ts`.
  */
+import type { IconName } from "../icons.ts";
 
 export interface ComposerCommand {
 	/** Typed after the `/`, e.g. `stop`. */
@@ -23,6 +24,8 @@ export interface ComposerRef {
 	label: string;
 	/** Said at the right of its row: "Docs", "Uploads", "Repository". */
 	group?: string;
+	/** Drawn before the label: the kind's icon. */
+	icon?: IconName;
 }
 
 export type ComposerSuggestion = { kind: "command"; command: ComposerCommand } | { kind: "ref"; ref: ComposerRef } | { kind: "file"; path: string };
@@ -54,14 +57,24 @@ export function filterFiles(files: readonly string[], query: string, limit = 8):
 		.slice(0, limit);
 }
 
-/** Refs whose label contains `query`, labels that start with it first. */
+/** How well a label matches: 0 it starts with the query, 1 a word of it does (`road` in "Product roadmap"), 2 it holds it, else -1. */
+function refRank(label: string, q: string): number {
+	const text = label.toLowerCase();
+	if (text.startsWith(q)) return 0;
+	if (text.split(/[^\p{L}\p{N}]+/u).some((word) => word.startsWith(q))) return 1;
+	return text.includes(q) ? 2 : -1;
+}
+
+/** Refs whose label holds `query`: labels that start with it first, then those with a word that does, then the rest. */
 export function filterRefs(refs: readonly ComposerRef[], query: string, limit = 8): ComposerRef[] {
 	const q = query.toLowerCase();
 	if (!q) return refs.slice(0, limit);
 	return refs
-		.filter((ref) => ref.label.toLowerCase().includes(q))
-		.sort((a, b) => Number(!a.label.toLowerCase().startsWith(q)) - Number(!b.label.toLowerCase().startsWith(q)))
-		.slice(0, limit);
+		.map((ref) => ({ ref, rank: refRank(ref.label, q) }))
+		.filter((entry) => entry.rank >= 0)
+		.sort((a, b) => a.rank - b.rank)
+		.slice(0, limit)
+		.map((entry) => entry.ref);
 }
 
 /** What to offer for the text and caret, or nothing. After `@`: the refs first, then the files. */
