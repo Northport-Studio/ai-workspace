@@ -53,6 +53,8 @@ export const RULES: readonly Rule[] = [
 		run: "none",
 	},
 	{ why: "the CI job that runs the browser tests", paths: [".github/workflows/checks.yml"], run: "all" },
+	{ why: "the edge-case corpus and its pictures, which the monkey workspace is seeded from", paths: ["packages/shared/src/testing/edge-cases.ts", "e2e/fixtures/monkey/**"], run: ["monkey"] },
+	{ why: "pictures on the canvas and in its lightbox, and how a picture that cannot be drawn shows", paths: ["packages/shared/ui/canvas/{ImageBlock,ZoomImage}.svelte", "packages/shared/ui/container/ImageViewer.svelte"], run: ["monkey", "canvas", "files", "screenshot", "uploads"] },
 	{ why: "choosing which browser tests to run (its unit test covers it)", paths: ["e2e/coverage.ts", "scripts/e2e-changed.ts", "scripts/lib/e2e-select.ts"], run: "none" },
 	{
 		why: "deployment, images and build tooling the test stack does not use",

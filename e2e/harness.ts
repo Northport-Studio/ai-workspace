@@ -166,11 +166,12 @@ export interface E2E {
 	stop(): Promise<void>;
 }
 
-export async function startE2E(): Promise<E2E> {
+/** `monkey`: the stack also seeds the monkey workspace (`seedMonkey`): `seeded.monkey` says what is in it. */
+export async function startE2E(options: { monkey?: boolean } = {}): Promise<E2E> {
 	keepStackLog();
 	stackLog.push(`--- ${testFile()}: the stack starts ---`);
 	try {
-		return await boot();
+		return await boot(options);
 	} catch (err) {
 		// Nothing ran yet, so no test writes this out: the server side's log says why the stack did not come up.
 		mkdirSync(failures, { recursive: true });
@@ -180,7 +181,7 @@ export async function startE2E(): Promise<E2E> {
 	}
 }
 
-async function boot(): Promise<E2E> {
+async function boot(options: { monkey?: boolean }): Promise<E2E> {
 	const built = join(root, "apps", "web", "build");
 	await buildFinished();
 	if (!existsSync(join(built, "200.html"))) throw new Error("No web build. Run `bun run build:web` first.");
@@ -191,7 +192,7 @@ async function boot(): Promise<E2E> {
 	const config: { apiUrl?: string } = {};
 	const server = serveBuild(build, 0, config);
 	const baseUrl = `http://localhost:${server.port}`;
-	const stack = await bootDemoStack({ webUrl: baseUrl });
+	const stack = await bootDemoStack({ webUrl: baseUrl, monkey: options.monkey });
 	config.apiUrl = stack.apiUrl;
 	const { seeded } = stack;
 
