@@ -32,6 +32,7 @@ import { projectNeed, type AskingItem } from "./home-lists.ts";
 import { tabHref, type WorkspacePlace } from "./places.ts";
 import { bulkActions, ProjectBulk } from "./project-bulk.svelte.ts";
 import { nextStep, projectGroup, projectStatus, SIDEBAR_SECTIONS } from "./project-groups.ts";
+import { descendants, holds, projectTree, urgentRank, type ProjectNode } from "./project-tree.ts";
 import { recordVisit } from "./recent.svelte.ts";
 import { Selection } from "./selection.svelte.ts";
 import { relativeTime } from "./time.ts";
@@ -438,15 +439,45 @@ export class SidebarState {
 		const session = this.#session;
 		const pins = this.pinnedRows;
 		const open = this.#projectEntries;
-		const ordered = SIDEBAR_SECTIONS.flatMap(({ group }) => open.filter((entry) => !isEarlier(entry.container) && projectGroup(entry.container) === group));
+		// Sub-projects fold under their parent: Active lists the top level, each parent in the group of whatever under it
+		// is most urgent (a sub-project that asks puts its parent under Needs you).
+		const tree = projectTree(open.filter((entry) => !isEarlier(entry.container)).map((entry) => ({ id: entry.container.id, parentId: entry.container.parentId, entry })));
+		const rank = (node: { entry: (typeof open)[number] }) => SIDEBAR_SECTIONS.findIndex(({ group }) => group === projectGroup(node.entry.container));
+		const ordered = SIDEBAR_SECTIONS.flatMap((_, at) => tree.filter((node) => urgentRank(node, rank) === at));
+		const current = open.find((entry) => entry.row.current)?.container.id ?? null;
 		// Two open projects can share a name (each goal has its own "Foundation"): their tooltips say which is which.
-		const shown = ordered.filter((entry, at) => at < ACTIVE_ROWS || entry.row.current);
+		const shown = ordered.filter((node, at) => at < ACTIVE_ROWS || holds(node, current));
 		const names = new Map<string, number>();
-		for (const entry of shown) names.set(entry.row.title, (names.get(entry.row.title) ?? 0) + 1);
-		const listed: NavDoc[] = shown.map((entry) => ({ ...entry.row, detail: undefined, note: { label: stateWord(entry.container) }, ...((names.get(entry.row.title) ?? 0) > 1 ? { tip: this.#whichProject(entry.container) } : {}) }));
+		for (const node of shown) names.set(node.item.entry.row.title, (names.get(node.item.entry.row.title) ?? 0) + 1);
+		// The project on screen is always shown: its parents unfold to it.
+		const isOpen = (node: ProjectNode<{ id: string; entry: (typeof open)[number] }>) => this.tree.projectOpen(node.item.id) || node.children.some((child) => holds(child, current));
+		const rowOf = (node: ProjectNode<{ id: string; entry: (typeof open)[number] }>, depth: number): NavDoc => {
+			const { entry } = node.item;
+			const below = descendants(node).map((one) => one.entry.container);
+			const unfolded = isOpen(node);
+			// A parent says what its most urgent sub-project needs, when that is more than its own state.
+			const word = below.some((one) => projectGroup(one) === "needs_you") && projectGroup(entry.container) !== "needs_you" ? "asks" : stateWord(entry.container);
+			return {
+				...entry.row,
+				detail: undefined,
+				note: { label: word },
+				...(depth ? { depth } : {}),
+				...((names.get(entry.row.title) ?? 0) > 1 ? { tip: this.#whichProject(entry.container) } : {}),
+				...(node.children.length
+					? {
+							count: below.length,
+							unfolds: unfolded ? ("open" as const) : ("folded" as const),
+							foldsWhat: "sub-projects",
+							onfold: () => this.tree.foldProject(node.item.id, !unfolded),
+							...(unfolded ? { children: node.children.map((child) => rowOf(child, depth + 1)) } : {}),
+						}
+					: {}),
+			};
+		};
+		const listed: NavDoc[] = shown.map((node) => rowOf(node, 0));
 		// What else waits for you (a goal, a doc or prototype whose chat asks, conflicts) goes right after the projects
 		// that ask, each with its word, so everything the ☰ badge counts is listed; the tooltip says what it is.
-		const asks = shown.filter((entry) => projectGroup(entry.container) === "needs_you").length;
+		const asks = shown.filter((node) => urgentRank(node, rank) === 0).length;
 		const waiting = this.#waiting.map((row): NavDoc => ({ ...row, detail: undefined, dot: undefined, tip: `${row.title}: ${row.detail ?? ""}`, ...(row.id === "conflicts" ? { status: { label: "Conflict", tone: "danger" as const } } : { status: NEEDS_INPUT, note: { label: "asks" } }) }));
 		listed.splice(asks, 0, ...waiting);
 		const projects = session.containers.length;

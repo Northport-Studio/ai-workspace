@@ -98,6 +98,8 @@ export interface PromptInput {
 	history: { who: string; text: string }[];
 	/** Projects made from this chat's spec cards: a project of this list is addressed as `project:<slug>`. */
 	madeProjects?: { id: string; slug: string; title: string; status: string }[];
+	/** A project's family: its parent, its siblings and its own sub-projects (open ones), when it has any. */
+	family?: { parent: PromptFamilyMember | null; siblings: PromptFamilyMember[]; children: PromptFamilyMember[] };
 	sender: string;
 	message: string;
 	/** What this chat is scoped to, when it is not a project's: it reads that item only, and hands anything else over (`yard chat message`). */
@@ -770,10 +772,14 @@ When a person asks for a follow-up round, a next iteration or "a new project for
 
 \`\`\`
 yard project create --title "<short title>" --instructions <file> [--repo <repo>]… [--base <branch>] [--attach <path>]…
+yard project create --batch <items.jsonl>     # many at once: one {"title", "instructions"} per line
 \`\`\`
 
+- What you create here is a **sub-project** of this project: it is listed under it, and each repository's branch starts from this project's branch (pushed first; uncommitted changes are refused), so it builds on this work even before it is merged, and follows it as it moves. Once this project's branch is merged, it starts from the main branch. \`--top-level\` makes a project of its own instead, from the main branch; \`--parent <project>\` puts it under another project.
+- Sub-projects are projects of their own, with their own box, branch, spec and chat, that a person starts. They are not crew children (\`yard crew run\`), which help inside your turn.
 - Write the instructions to a file first (e.g. \`.yard/sources/follow-up.md\`) or pass \`--instructions -\` and pipe them in. They become the new project's spec draft, so make them complete and concrete: what is left to do (the open criteria, the review comments, what the person listed), with target paths, names and constraints. The new project does not see this chat.
-- Each repository gets a fresh \`ctr/…\` branch from the workspace's main branch of it (where pull requests go), fetched first, so the merged work is in it. \`--repo\` defaults to this project's repositories and \`--base\` to that main branch; \`--repo <repo>@<branch>\` works on that existing branch as it is instead. This project's linked blocks go with it, \`--attach <path>\` adds a file (a path relative to ~/workspace, such as \`<this project's directory>/uploads/chart.png\`).
+- For many items (findings of a review, a list of fixes), use one \`--batch\` call rather than many creates: up to 100 sub-projects per turn. Group related small items into one sub-project rather than one per line.
+- \`--base <branch>\` starts from that branch instead; \`--repo <repo>@<branch>\` works on that existing branch as it is. This project's linked blocks go with it, \`--attach <path>\` adds a file (a path relative to ~/workspace, such as \`<this project's directory>/uploads/chart.png\`).
 - It is set up but not started: its agent writes the spec once a person opens it and sends a message or edits spec.md. Do not try to start it, and do not do its work here.
 - Then say in your reply what you created: its title and the URL the command printed.
 
@@ -962,6 +968,39 @@ function testRunsSection(runs: PromptInput["testRuns"], now = Date.now()): strin
 		return `- \`${r.command.length > 120 ? `${r.command.slice(0, 119)}…` : r.command}\`${r.repo ? ` in ${r.repo}${r.dir ? `/${r.dir}` : ""}` : ""}: ${testRunLine(r, now).replace(`${r.label}: `, "")}${how}.${failing}${onBase}${quiet}`;
 	});
 	return `# Test runs\n\nHow far this project's test runs are, as Yard reads them. Do not start one again that is still running; read a finished one's failures here before rerunning anything.\n\n${lines.join("\n")}`;
+}
+
+/** A project of the agent's family, as `familySection` lists it. */
+export interface PromptFamilyMember {
+	slug: string;
+	title: string;
+	status: string;
+	branch: string | null;
+}
+
+/** The family a project's prompt lists at most, per kind; past it, "and N more". */
+export const FAMILY_LISTED = 20;
+
+/**
+ * "Your project family": the parent, siblings and sub-projects of this project, and when to reach them. Sub-projects are
+ * projects of their own (their own box, branch and chat), not crew children. Nothing for a project with no family.
+ */
+export function familySection(family: PromptInput["family"]): string {
+	if (!family || (!family.parent && !family.siblings.length && !family.children.length)) return "";
+	const line = (m: PromptFamilyMember) => `- ${m.slug} · “${m.title}” · ${m.status}${m.branch ? ` · ${m.branch}` : ""}`;
+	const list = (members: PromptFamilyMember[]) => [...members.slice(0, FAMILY_LISTED).map(line), ...(members.length > FAMILY_LISTED ? [`- and ${members.length - FAMILY_LISTED} more (\`yard project family\` lists them all)`] : [])].join("\n");
+	const parts = [
+		family.parent ? `Parent (this project is one of its sub-projects, and its branch starts from the parent's):\n${line(family.parent)}` : "",
+		family.siblings.length ? `Siblings (the parent's other sub-projects):\n${list(family.siblings)}` : "",
+		family.children.length ? `Sub-projects of this project:\n${list(family.children)}` : "",
+	].filter(Boolean);
+	return `# Your project family
+
+These are projects of their own, each with its own box, branch, spec and chat; they are not crew children. ${parts.join("\n\n")}
+
+- Before you change files a sibling is likely to change too, on finding something a sibling or the parent needs, or when your work depends on another one's branch, tell them: \`yard project message --siblings --file <path>\` (or \`--parent\`, \`--children\`, or one project by name). One call reaches all of them.
+- \`yard project family\` shows them with their state, branch and what each is about. \`yard project note --siblings --title "<title>" --file <path>\` puts material on their canvases.
+- Do not do their work here.`;
 }
 
 function madeProjectsSection(projects: PromptInput["madeProjects"]): string {
@@ -1444,7 +1483,7 @@ export function buildPrompt(input: PromptInput): string {
 		: !input.container && input.sheet ? `Nothing was selected, so no block of sheet “${input.sheet.name}” is given as context. Open ${input.sheet.dir}canvas/ or run \`yard-canvas list\` in ${input.sheet.dir} when the message is about something on it.` : NO_CONTEXT;
 	const context = [contextSection(input.context, input.attachments, whole, noContext), input.container ? addedSection(input.added) : "", linksSection(input.links)].filter(Boolean).join("\n\n");
 	const handoff = input.handoff?.trim() ? `# What happened here while you were away\n\nAnother agent or account worked in this chat since you last did. This is what you have not seen; Yard's chat is the source of truth:\n\n${input.handoff.trim()}` : "";
-	const history = [handoff, madeProjectsSection(input.madeProjects), historySection(input.history), backgroundSection(input.background), testRunsSection(input.testRuns)].filter(Boolean).join("\n\n");
+	const history = [handoff, familySection(input.family), madeProjectsSection(input.madeProjects), historySection(input.history), backgroundSection(input.background), testRunsSection(input.testRuns)].filter(Boolean).join("\n\n");
 	const environment = environmentSection(input.environment);
 	// A prototype's own chat carries the full instructions for its block instead of the general ones.
 	const prototypes = input.block?.prototype ? [] : [PROTOTYPES];

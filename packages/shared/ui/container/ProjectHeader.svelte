@@ -34,9 +34,11 @@
 		/** Open app, the next step: right of the status. */
 		actions?: Snippet;
 		menu?: Snippet;
+		/** A sub-project's parents, top first: a breadcrumb over the title, each a link to its project. */
+		parents?: { title: string; href: string }[];
 	}
 
-	let { title, status, people = [], agents = [], chat, titleSlot, onrename, actions, menu }: Props = $props();
+	let { title, status, people = [], agents = [], chat, titleSlot, onrename, actions, menu, parents = [] }: Props = $props();
 </script>
 
 <!--
@@ -44,6 +46,18 @@
 	Below 1280px (a tablet, a phone, a narrow window) the title has a row of its own, written out, and what follows
 	shares the row under it.
 -->
+<!-- A sub-project's parents: a line of its own over the head, so the title keeps its room. -->
+{#if parents.length}
+	<nav class="flex min-w-0 flex-none items-center gap-1 bg-bg px-6 pt-2 text-small text-fg-muted max-sm:px-4" aria-label="Parent projects" data-project-parents>
+		<Icon name="layers" size={14} class="flex-none" />
+		{#each parents as parent, at (parent.href)}
+			{#if at}<Icon name="chevron-right" size={14} class="flex-none" />{/if}
+			<a class="min-w-0 truncate text-accent-text no-underline hover:underline" href={parent.href} data-project-parent-link>{parent.title}</a>
+		{/each}
+		<Icon name="chevron-right" size={14} class="flex-none" />
+		<span class="min-w-0 truncate" aria-current="page">{title}</span>
+	</nav>
+{/if}
 <header class="flex min-w-0 flex-none flex-wrap items-center gap-x-3 xl:flex-nowrap gap-y-2 border-b border-line bg-bg px-6 py-2.5 max-sm:gap-y-1 max-sm:px-4" data-project-header data-no-clip="project header">
 	{#if titleSlot}{@render titleSlot()}{:else}
 		<h1 class="m-0 min-w-0 max-w-full flex-[0_100_auto] truncate text-h2 font-bold text-fg max-xl:basis-full xl:min-w-40" {title} data-project-title>
