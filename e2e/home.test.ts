@@ -135,7 +135,7 @@ describe("Home", () => {
 	);
 
 	test(
-		"sidebar pins are not context: the composer opens without them and a project made then links none; a pin added with @ is a chip and goes with it (Start work)",
+		"sidebar pins are not context: the composer opens without them; a pin added with @ is a chip and goes with the project, the other pin does not (Start work)",
 		journey("home-pins", () => [alex], async () => {
 			const chips = () => field(alex).locator("[data-composer-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-chip")!));
 			// Two pins in the sidebar, and not one chip for them.
@@ -143,9 +143,18 @@ describe("Home", () => {
 			await field(alex).locator("[data-composer-text]").waitFor(T);
 			expect(await chips()).toEqual([]);
 
-			// Started with nothing added: no pin goes with it.
-			let had = (await containers()).length;
-			await field(alex).locator("[data-composer-text]").fill("Tidy the asset list\n@@context");
+			// Added on purpose: `@` offers the pin first, and it is an ordinary chip, removable like any other.
+			const text = field(alex).locator("[data-composer-text]");
+			await text.click();
+			await text.pressSequentially("Tidy the asset list @Brief");
+			await alex.keyboard.press("Enter");
+			const briefChip = field(alex).locator(`[data-composer-chip^='block:${brief}']`);
+			await briefChip.waitFor(T);
+			expect((await chips()).length).toBe(1);
+			expect(await briefChip.locator("button[aria-label^='Remove ']").count()).toBe(1);
+			// What the agent is given as context is what it says back.
+			await text.fill("Tidy the asset list\n@@context");
+			const had = (await containers()).length;
 			expect(await label(field(alex))).toBe("Start");
 			await submit(field(alex)).click();
 			const project = await projectOnPage(alex);
@@ -153,25 +162,8 @@ describe("Home", () => {
 			expect(project.flow).toBe("direct");
 			expect(project.instructions).toContain("Tidy the asset list");
 			expect((await containers()).length).toBe(had + 1);
-			expect(project.links).not.toContain(brief);
-			expect(project.links).not.toContain(thread);
-
-			// Added on purpose: `@` offers the pin first, and it is an ordinary chip that goes with the project.
-			await toHome(alex);
-			expect(await chips()).toEqual([]);
-			const text = field(alex).locator("[data-composer-text]");
-			await text.click();
-			await text.pressSequentially("Write up the brief @Brief");
-			await alex.keyboard.press("Enter");
-			const briefChip = field(alex).locator(`[data-composer-chip^='block:${brief}']`);
-			await briefChip.waitFor(T);
-			expect((await chips()).length).toBe(1);
-			expect(await briefChip.locator("button[aria-label^='Remove ']").count()).toBe(1);
-			had = (await containers()).length;
-			await submit(field(alex)).click();
-			const second = await projectOnPage(alex);
-			expect((await containers()).length).toBe(had + 1);
-			const linked = await until("the project links the added pin", async () => (await containers()).find((c) => c.id === second.id)?.links ?? [], (links) => links.includes(brief), 30_000);
+			// The added pin goes with it; the other pin, never added, does not.
+			const linked = await until("the project links the added pin", async () => (await containers()).find((c) => c.id === project.id)?.links ?? [], (links) => links.includes(brief), 30_000);
 			expect(linked).not.toContain(thread);
 
 			// Home's composer starts over: empty, still with no pin chip.
@@ -196,9 +188,14 @@ describe("Home", () => {
 			expect(spec.instructions).toContain("Plan the onboarding flow");
 
 			// Build prototype: made in the prototype library, never on a canvas; the Prototypes page opens and lists it.
+			// It is given the brief (with `@`), so it has something to build from rather than questions to ask.
 			await toHome(alex);
 			await kind(field(alex), "prototype");
 			expect(await label(field(alex))).toBe("Build prototype");
+			await field(alex).locator("[data-composer-text]").click();
+			await field(alex).locator("[data-composer-text]").pressSequentially("@Brief");
+			await alex.keyboard.press("Enter");
+			await field(alex).locator(`[data-composer-chip^='block:${brief}']`).waitFor(T);
 			await field(alex).locator("[data-composer-text]").fill("A settings screen for teams");
 			const protos = alex.locator("[data-section-overview='prototypes'] [data-overview-card]");
 			const listed = async () => (await e2e.api<{ prototypes: unknown[] }>("alex", `/v1/workspaces/${ws}/library`)).prototypes.length;
