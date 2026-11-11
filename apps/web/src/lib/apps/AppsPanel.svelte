@@ -151,6 +151,8 @@
 								onrestart={() => void view.restartApp(ref)}
 								hostRename={app.hostRename}
 								onrename={() => void view.renameApp(ref)}
+								onrotatelink={() => void view.rotateLink(ref)}
+								linkWarning={app.linkWarning}
 								onlogs={() => view.toggleLogs(ref)}
 								onbrowse={() => view.toggleData(ref)}
 								onreset={() => view.askReset(ref)}

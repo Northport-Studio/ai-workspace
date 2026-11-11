@@ -160,13 +160,23 @@ export interface PlannedHost {
 	portNumber: number;
 	host: string;
 	url: string;
-	visibility: "team" | "public";
+	visibility: HostVisibility;
 	/** Under the runner's own verified domain, or a free name on the public edge. */
 	kind: "domain" | "edge";
 }
 
+/** Who may open a host: `link` is `public` at an address of random characters. */
+export type HostVisibility = "team" | "public" | "link";
+
 /** The public http/ws ports of an app: the ones that get URLs. */
 export const publicPorts = (spec: AppSpec) => (spec.kind === "database" ? [] : spec.ports.filter((p) => p.public && p.protocol !== "tcp"));
+
+/** Who may open a port: what the port says, else what the app says, else (an app that says `team`) the default given. */
+export const portVisibility = (spec: AppSpec, port: { visibility?: HostVisibility }, defaultVisibility: "team" | "public" = "team"): HostVisibility =>
+	port.visibility ?? (spec.visibility === "team" ? defaultVisibility : spec.visibility);
+
+/** What a runner is told: a `link` host is public to its proxy and the edge, its address is what keeps it to itself. */
+export const runnerVisibility = (v: HostVisibility): "team" | "public" => (v === "team" ? "team" : "public");
 
 /**
  * The hosted URLs of an app: per public http/ws port, one under the runner's verified domain (a single public port has
@@ -192,6 +202,8 @@ export function plannedHosts(
 		domain: string | null;
 		https: boolean;
 		edge?: { domain: string; https: boolean; label: (port: string) => string | null } | null;
+		/** A `link` port's stored label (`<app>-<random>`), used under the domain too; without one the port has no URL yet. */
+		label?: (port: string) => string | null;
 		defaultVisibility?: "team" | "public";
 		/** The labels as they were before names were kept from looking like domains (an app that already runs under one). */
 		legacy?: boolean;
@@ -199,7 +211,7 @@ export function plannedHosts(
 ): PlannedHost[] {
 	const ports = publicPorts(spec);
 	const out: PlannedHost[] = [];
-	const visibilityOf = (p: (typeof ports)[number]) => p.visibility ?? (spec.visibility === "public" ? "public" : (names.defaultVisibility ?? "team"));
+	const visibilityOf = (p: (typeof ports)[number]) => portVisibility(spec, p, names.defaultVisibility ?? "team");
 	const label = names.legacy ? hostLabelLegacy : hostLabel;
 	const labelOf = (port: string | null) =>
 		names.project !== null
@@ -209,7 +221,9 @@ export function plannedHosts(
 				: label(names.app, port, [names.repo, names.workspace ?? "workspace"].filter(Boolean).join("-"), null);
 	if (names.domain) {
 		for (const p of ports) {
-			const host = `${labelOf(ports.length > 1 ? p.name : null)}.${names.domain}`;
+			const random = visibilityOf(p) === "link" ? (names.label?.(p.name) ?? null) : null;
+			if (visibilityOf(p) === "link" && !random) continue;
+			const host = `${random ?? labelOf(ports.length > 1 ? p.name : null)}.${names.domain}`;
 			out.push({ port: p.name, portNumber: p.port, host, url: `${names.https ? "https" : "http"}://${host}`, visibility: visibilityOf(p), kind: "domain" });
 		}
 	}
@@ -245,7 +259,7 @@ export interface SiblingInfo {
 	alias: string;
 	url: string | null;
 	/** Visibility of its first port; absent when unknown. */
-	visibility?: "team" | "public";
+	visibility?: HostVisibility;
 	kind: AppSpec["kind"];
 	engine: AppSpec["engine"];
 	port: number | null;
@@ -323,7 +337,7 @@ export function browserLinkNotes(vars: EnvVar[], siblings: SiblingInfo[]): strin
 		notes.push(
 			target.visibility === "team"
 				? `note: ${v.name} points the browser at the team app ${target.name}; the browser has no cookie for that host and is sent to sign-in. Use a same-origin path instead: set "forward": [{ "path": "/api", "app": "${target.name}" }] on this app's port and point ${v.name} at /api (or proxy it in this app's own server to http://{{app.${target.name}.host}}:${target.port ?? "<port>"}), or make ${target.name}'s port public with its own auth and CORS. See docs/hosting.md, "Web calls api".`
-				: `note: ${v.name} points the browser at the public app ${target.name}: anyone can reach it, so it needs its own auth and CORS.`,
+				: `note: ${v.name} points the browser at the ${target.visibility === "link" ? "link-only" : "public"} app ${target.name}: anyone ${target.visibility === "link" ? "with the link " : ""}can reach it, so it needs its own auth and CORS.`,
 		);
 	}
 	return notes;

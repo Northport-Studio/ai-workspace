@@ -53,8 +53,11 @@ export const AppPort = z.object({
 	protocol: z.enum(["http", "ws", "tcp"]).default("http"),
 	/** Gets a hosted URL. `tcp` ports are reachable by sibling apps only. */
 	public: z.boolean().default(true),
-	/** Who may open the URL: `team` needs a Yard sign-in with access to the project, `public` is anyone. Defaults to the app's. */
-	visibility: z.enum(["team", "public"]).optional(),
+	/**
+	 * Who may open the URL: `team` needs a Yard sign-in with access to the project, `public` is anyone, `link` is anyone
+	 * with the link, at an unguessable address (`<app>-<10 random characters>`) a phone can open. Defaults to the app's.
+	 */
+	visibility: z.enum(["team", "public", "link"]).optional(),
 	/**
 	 * Same-origin paths: requests to `<this host><path>/…` go to a sibling app of the project (with the path
 	 * stripped), behind this host's own sign-in, so browser code calls it without CORS or a second cookie.
@@ -106,7 +109,7 @@ export const AppSpec = z.object({
 	healthcheck: AppHealthcheck.nullable().default(null),
 	/** Named volumes kept across restarts and deleted by Reset. */
 	volumes: z.array(z.object({ name: AppName, path: z.string().max(300).regex(/^\//) })).max(8).default([]),
-	visibility: z.enum(["team", "public"]).default("team"),
+	visibility: z.enum(["team", "public", "link"]).default("team"),
 	/** Hides an app inherited from a higher layer. */
 	disabled: z.boolean().default(false),
 });

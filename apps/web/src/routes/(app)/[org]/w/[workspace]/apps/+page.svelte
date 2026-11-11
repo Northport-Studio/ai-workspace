@@ -147,6 +147,8 @@
 									onrestart={() => void apps.restartApp(ref)}
 									hostRename={app.hostRename}
 									onrename={() => void apps.renameApp(ref)}
+									onrotatelink={() => void apps.rotateLink(ref)}
+									linkWarning={app.linkWarning}
 									onlogs={() => apps.openLogs(ref)}
 									onterminal={app.spec.kind === "database" ? undefined : () => apps.openTerminal(ref)}
 									onreset={() => apps.askReset(ref)}

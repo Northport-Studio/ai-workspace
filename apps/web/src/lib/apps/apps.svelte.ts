@@ -14,7 +14,7 @@ import { SvelteMap } from "svelte/reactivity";
 import { channels } from "@yard/shared/protocol";
 import { hub } from "#lib/realtime/hub.ts";
 import { copyText, errorText } from "#lib/format/nav.ts";
-import { appsApi, type AppAction } from "./client.ts";
+import { appsApi, type AppAction, type AppRowAction } from "./client.ts";
 import { AppEnvState } from "./app-env.svelte.ts";
 import { ConfigEditor, type ConfigLayer } from "./config-editor.svelte.ts";
 import { EnvLayer } from "./env.svelte.ts";
@@ -195,7 +195,7 @@ export class AppsView {
 	}
 
 	// ── Actions ───────────────────────────────────────────────────────
-	async act(ref: AppRef, action: AppAction, keepData?: boolean, renameHost?: boolean): Promise<boolean> {
+	async act(ref: AppRef, action: AppRowAction, keepData?: boolean, renameHost?: boolean): Promise<boolean> {
 		const key = appKey(ref);
 		if (this.busy.get(key)) return false;
 		this.busy.set(key, action);
@@ -216,6 +216,8 @@ export class AppsView {
 	restartApp = (ref: AppRef) => this.act(ref, "restart");
 	/** Restarts under the address the naming rules make (the one it kept spells a domain): the old address stops working. */
 	renameApp = (ref: AppRef) => this.act(ref, "restart", undefined, true);
+	/** New random addresses for the app's `link` ports; the old ones stop answering. */
+	rotateLink = (ref: AppRef) => this.act(ref, "rotate-link");
 
 	async all(action: "start" | "stop" | "reset", keepData?: boolean): Promise<boolean> {
 		if (this.allBusy) return false;

@@ -41744,6 +41744,104 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/containers/{id}/apps/{repo}/{name}/rotate-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Give an app's ports open to anyone with the link new random addresses; the old ones stop answering. A running app is restarted on the new ones. 409 `no_link_port` when no port is `link`. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    repo: string;
+                    name: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AppActionBody"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProjectApps"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/containers/{id}/apps/start": {
         parameters: {
             query?: never;
@@ -42520,6 +42618,104 @@ export interface paths {
         get?: never;
         put?: never;
         /** Remove a workspace app's container, image and logs, and its data unless keepData */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    ws: string;
+                    repo: string;
+                    name: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AppActionBody"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WorkspaceApps"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{ws}/apps/{repo}/{name}/rotate-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Give a workspace app's ports open to anyone with the link new random addresses; the old ones stop answering */
         post: {
             parameters: {
                 query?: never;
@@ -64304,7 +64500,7 @@ export interface components {
             /** @enum {string|null} */
             state: "pending" | "fetching" | "building" | "starting" | "running" | "sleeping" | "stopped" | "error" | null;
             /** @enum {string|null} */
-            visibility: "team" | "public" | null;
+            visibility: "team" | "public" | "link" | null;
             runner: {
                 id: string;
                 name: string;
@@ -65628,7 +65824,7 @@ export interface components {
                     /** @default true */
                     public: boolean;
                     /** @enum {string} */
-                    visibility?: "team" | "public";
+                    visibility?: "team" | "public" | "link";
                     forward?: {
                         path: string;
                         app: string;
@@ -65663,7 +65859,7 @@ export interface components {
                  * @default team
                  * @enum {string}
                  */
-                visibility: "team" | "public";
+                visibility: "team" | "public" | "link";
                 /** @default false */
                 disabled: boolean;
             };
@@ -65676,6 +65872,7 @@ export interface components {
                 from: string;
                 to: string;
             } | null;
+            linkWarning?: string | null;
         };
         /** @enum {string} */
         AppConfigLayer: "org" | "workspace" | "project";
@@ -65694,7 +65891,7 @@ export interface components {
             port: string;
             url: string;
             /** @enum {string} */
-            visibility: "team" | "public";
+            visibility: "team" | "public" | "link";
             /** @enum {string} */
             kind: "domain" | "edge";
         };
@@ -65749,7 +65946,7 @@ export interface components {
                     /** @default true */
                     public: boolean;
                     /** @enum {string} */
-                    visibility?: "team" | "public";
+                    visibility?: "team" | "public" | "link";
                     forward?: {
                         path: string;
                         app: string;
@@ -65784,7 +65981,7 @@ export interface components {
                  * @default team
                  * @enum {string}
                  */
-                visibility: "team" | "public";
+                visibility: "team" | "public" | "link";
                 /** @default false */
                 disabled: boolean;
             };
@@ -66529,7 +66726,7 @@ export interface components {
                         /** @default true */
                         public: boolean;
                         /** @enum {string} */
-                        visibility?: "team" | "public";
+                        visibility?: "team" | "public" | "link";
                         forward?: {
                             path: string;
                             app: string;
@@ -66564,7 +66761,7 @@ export interface components {
                      * @default team
                      * @enum {string}
                      */
-                    visibility: "team" | "public";
+                    visibility: "team" | "public" | "link";
                     /** @default false */
                     disabled: boolean;
                 };
@@ -67699,7 +67896,7 @@ export interface components {
                     /** @default true */
                     public: boolean;
                     /** @enum {string} */
-                    visibility?: "team" | "public";
+                    visibility?: "team" | "public" | "link";
                     forward?: {
                         path: string;
                         app: string;
@@ -67734,7 +67931,7 @@ export interface components {
                  * @default team
                  * @enum {string}
                  */
-                visibility: "team" | "public";
+                visibility: "team" | "public" | "link";
                 /** @default false */
                 disabled: boolean;
             };
@@ -67782,7 +67979,7 @@ export interface components {
                     /** @default true */
                     public: boolean;
                     /** @enum {string} */
-                    visibility?: "team" | "public";
+                    visibility?: "team" | "public" | "link";
                     forward?: {
                         path: string;
                         app: string;
@@ -67817,7 +68014,7 @@ export interface components {
                  * @default team
                  * @enum {string}
                  */
-                visibility: "team" | "public";
+                visibility: "team" | "public" | "link";
                 /** @default false */
                 disabled: boolean;
             };
@@ -67901,7 +68098,7 @@ export interface components {
                     /** @default true */
                     public: boolean;
                     /** @enum {string} */
-                    visibility?: "team" | "public";
+                    visibility?: "team" | "public" | "link";
                     forward?: {
                         path: string;
                         app: string;
@@ -67936,7 +68133,7 @@ export interface components {
                  * @default team
                  * @enum {string}
                  */
-                visibility: "team" | "public";
+                visibility: "team" | "public" | "link";
                 /** @default false */
                 disabled: boolean;
             };

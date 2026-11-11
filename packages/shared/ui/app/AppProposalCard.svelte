@@ -1,6 +1,6 @@
 <script lang="ts" module>
 	export type AppProposalKind = "service" | "static" | "dockerfile" | "database";
-	export type AppProposalAccess = "team" | "public";
+	export type AppProposalAccess = "team" | "public" | "link";
 	export type AppProposalLayer = "workspace" | "project";
 
 	/**
@@ -179,8 +179,10 @@
 	];
 	const ACCESS = [
 		{ value: "team", label: "Team" },
+		{ value: "link", label: "Link" },
 		{ value: "public", label: "Public" },
 	];
+	const ACCESS_WORDS: Record<AppProposalAccess, string> = { team: "Team: Yard sign-in", link: "Link: anyone with the link, at a random address", public: "Public: anyone" };
 </script>
 
 <!-- An app the agent proposes: edited here, saved to a layer only when the person confirms it. -->
@@ -238,7 +240,7 @@
 						{:else if editable}
 							<Segmented label={`Who may open the ${port.name ?? "web"} URL`} items={ACCESS} value={access(port)} onchange={(value) => setPort(i, { visibility: value as AppProposalAccess })} />
 						{:else}
-							<span class="pb-2 text-small text-fg-muted">{access(port) === "public" ? "Public: anyone with the link" : "Team: Yard sign-in"}</span>
+							<span class="pb-2 text-small text-fg-muted">{ACCESS_WORDS[access(port)]}</span>
 						{/if}
 						{#if editable}<Button variant="ghost" size="sm" label={`Remove port ${port.name ?? "web"}`} onclick={() => set({ ports: ports.filter((_, j) => j !== i) })}><Icon name="close" size={14} /></Button>{/if}
 					</div>

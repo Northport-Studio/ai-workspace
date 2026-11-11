@@ -25,7 +25,7 @@ import { keys } from "../storage.ts";
 import { workspaceAccess } from "../workspace-scope.ts";
 import { planIncludes } from "../official-runners.ts";
 import { envSecretName, storedOrgSecretNames, storedSecretRows } from "./env.ts";
-import { dependenciesOf, type EnvVar, envRows, layerRows, type MergedApp, mergeLayers, missingLine, browserLinkNotes, networkAlias, plannedHosts, publicPorts, renderEnv, requiredPaths, type SiblingInfo, startOrder } from "./resolve.ts";
+import { dependenciesOf, type EnvVar, envRows, layerRows, type MergedApp, mergeLayers, missingLine, browserLinkNotes, networkAlias, plannedHosts, portVisibility, publicPorts, runnerVisibility, renderEnv, requiredPaths, type SiblingInfo, startOrder } from "./resolve.ts";
 
 type ContainerRow = typeof container.$inferSelect;
 type WorkspaceRow = typeof workspace.$inferSelect;
@@ -148,6 +148,8 @@ interface Place {
 
 const labelKey = (repoId: string, app: string, port: string) => `${repoId}\u0000${app}\u0000${port}`;
 const LABEL_ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789";
+/** The random part of a `link` port's address: 10 of 32 characters, about 50 bits. */
+export const LINK_LABEL_CHARS = 10;
 const randomLabelPart = (n = 8) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => LABEL_ALPHABET[b % LABEL_ALPHABET.length]).join("");
 
 const b64u = (buf: Buffer) => buf.toString("base64url");
@@ -388,6 +390,16 @@ export class Apps {
 		});
 	}
 
+	/**
+	 * A `link` address under a domain whose certificates are issued one host at a time (`http01`) is written in public
+	 * Certificate Transparency logs, so its random name is no secret: said on the app's row and in `yard app list`.
+	 */
+	private linkWarningOf(ctx: ProjectContext, app: { repoId: string; name: string; spec: AppSpec }): string | null {
+		if (ctx.host?.hostingTls !== "http01") return null;
+		const listed = this.hostsOf(ctx, app).filter((h) => h.visibility === "link" && h.kind === "domain");
+		return listed.length ? `${listed.map((h) => h.host).join(", ")} is listed publicly in certificate logs; use the ${ctx.edge?.domain ?? "yrd.sh"} name or a wildcard certificate.` : null;
+	}
+
 	/** The address an app keeps and the one a rename would give it, when they differ (a domain-shaped label); else null. */
 	private hostRenameOf(ctx: ProjectContext, app: { repoId: string; name: string; spec: AppSpec }): { from: string; to: string } | null {
 		const kept = this.hostsOf(ctx, app);
@@ -412,6 +424,7 @@ export class Apps {
 			domain: ctx.domain,
 			https: !!ctx.domain && !/(^|\.)localhost$/.test(ctx.domain),
 			edge: ctx.edge ? { ...ctx.edge, label: (port: string) => ctx.labels.get(labelKey(app.repoId, app.name, port)) ?? null } : null,
+			label: (port: string) => ctx.labels.get(labelKey(app.repoId, app.name, port)) ?? null,
 		};
 	}
 
@@ -427,19 +440,24 @@ export class Apps {
 
 	/**
 	 * Gives each public port of an app its name on the edge, once: `<app>-<random id>`, or `<app>-<repo>-<org>` when the
-	 * org opted into readable names. Refused past the org's cap of public names.
+	 * org opted into readable names. Refused past the org's cap of public names. A `link` port always gets
+	 * `<app>-<10 random characters>`, also without an edge: it is its address under the runner's domain too.
 	 */
 	private async ensureLabels(ctx: ProjectContext, app: MergedApp): Promise<void> {
-		if (!ctx.edge) return;
+		const isLink = (p: AppSpec["ports"][number]) => portVisibility(app.spec, p, ctx.row ? ctx.ws.appsPreviewVisibility : "team") === "link";
+		const wanted = publicPorts(app.spec).filter((p) => ctx.edge || isLink(p));
+		if (!wanted.length) return;
 		const { db, hosting } = this.deps;
-		const missing = publicPorts(app.spec).filter((p) => !ctx.labels.has(labelKey(app.repoId, app.name, p.name)));
+		const missing = wanted.filter((p) => !ctx.labels.has(labelKey(app.repoId, app.name, p.name)));
 		const [o] = await db.select({ readable: org.publicReadableNames, suspended: org.publicSuspendedAt }).from(org).where(eq(org.id, ctx.ws.orgId));
-		if (o?.suspended) throw new RequestError(409, "public_suspended", `This organization's free names on ${ctx.edge.domain} are suspended by the instance's admins.`);
+		if (ctx.edge && o?.suspended) throw new RequestError(409, "public_suspended", `This organization's free names on ${ctx.edge.domain} are suspended by the instance's admins.`);
 		if (missing.length === 0) return;
-		const limits = await hosting.limits();
-		const [held] = await db.select({ n: count() }).from(publicHost).where(eq(publicHost.orgId, ctx.ws.orgId));
-		if ((held?.n ?? 0) + missing.length > limits.orgLabels) {
-			throw new RequestError(409, "public_name_limit", `This organization already has ${held?.n ?? 0} of its ${limits.orgLabels} free names on ${ctx.edge.domain}. Reset an app that has one, or give the runner a domain of your own.`);
+		if (ctx.edge) {
+			const limits = await hosting.limits();
+			const [held] = await db.select({ n: count() }).from(publicHost).where(eq(publicHost.orgId, ctx.ws.orgId));
+			if ((held?.n ?? 0) + missing.length > limits.orgLabels) {
+				throw new RequestError(409, "public_name_limit", `This organization already has ${held?.n ?? 0} of its ${limits.orgLabels} free names on ${ctx.edge.domain}. Reset an app that has one, or give the runner a domain of your own.`);
+			}
 		}
 		const repoSlug = this.slugOf(ctx, app.repoId);
 		const several = publicPorts(app.spec).length > 1;
@@ -448,11 +466,12 @@ export class Apps {
 			const base = tidy([app.name, several ? p.name : null].filter(Boolean).join("-"));
 			// An app of the workspace itself asks for `<app>-<workspace>` first, as under a domain of its own; taken, it gets a suffix.
 			const readable = !ctx.row ? tidy([base, ctx.environment?.slug, ctx.ws.slug].filter(Boolean).join("-")) : o?.readable ? tidy([base, repoSlug, ctx.orgSlug].join("-")) : null;
+			const link = isLink(p);
 			for (let attempt = 0; attempt < 8; attempt++) {
-				const suffix = randomLabelPart(attempt < 4 ? 8 : 12);
-				const label = tidy(
-					readable && attempt === 0 ? readable.slice(0, 63) : readable && attempt < 4 ? `${readable.slice(0, 54)}-${suffix.slice(0, 4)}` : `${base.slice(0, 63 - suffix.length - 1)}-${suffix}`,
-				);
+				const suffix = randomLabelPart(link ? LINK_LABEL_CHARS : attempt < 4 ? 8 : 12);
+				const label = link
+					? `${tidy(base.slice(0, 63 - suffix.length - 1)) || "app"}-${suffix}`
+					: tidy(readable && attempt === 0 ? readable.slice(0, 63) : readable && attempt < 4 ? `${readable.slice(0, 54)}-${suffix.slice(0, 4)}` : `${base.slice(0, 63 - suffix.length - 1)}-${suffix}`);
 				if (!validEdgeLabel(label)) continue;
 				const [made] = await db.insert(publicHost).values({ label, orgId: ctx.ws.orgId, containerId: ctx.row?.id ?? null, workspaceId: ctx.row ? null : ctx.ws.id, environmentId: ctx.environment?.id ?? null, repoId: app.repoId, appName: app.name, port: p.name }).onConflictDoNothing().returning();
 				const kept = made ?? (await db.select().from(publicHost).where(and(this.owned(publicHost, ctx), eq(publicHost.repoId, app.repoId), eq(publicHost.appName, app.name), eq(publicHost.port, p.name))))[0];
@@ -564,6 +583,7 @@ export class Apps {
 				envIssues: envIssues.get(`${a.repoId}\u0000${a.name}`) ?? 0,
 				instance: instance ? this.instanceDto(instance) : null,
 				hostRename: this.hostRenameOf(ctx, a),
+				linkWarning: this.linkWarningOf(ctx, a),
 			};
 		});
 		const h = ctx.host;
@@ -573,6 +593,29 @@ export class Apps {
 			runsOn: h ? { id: h.id, name: h.name, kind: h.scope === "personal" ? "personal" : "org", online: this.deps.links.isOnline(h.id), domain: ctx.domain, edgeDomain: ctx.edge?.domain ?? null } : null,
 			blocked: this.blockedReason(ctx),
 		};
+	}
+
+	/**
+	 * New random addresses for an app's `link` ports: their stored labels go, so the old addresses stop answering, and a
+	 * running app restarts on new ones (its routes are replaced). A stopped one gets them at its next start.
+	 */
+	async rotateLink(owner: AppsOwner, target: AppTarget, actor: { id: string } | null): Promise<ProjectApps> {
+		const { db } = this.deps;
+		const ctx = await this.context(owner);
+		const [app] = this.pick(ctx, target);
+		const ports = publicPorts(app!.spec)
+			.filter((p) => portVisibility(app!.spec, p, ctx.row ? ctx.ws.appsPreviewVisibility : "team") === "link")
+			.map((p) => p.name);
+		if (!ports.length) throw new RequestError(409, "no_link_port", `${target.repo}/${target.name} has no port open to anyone with the link ("visibility": "link").`);
+		await db.delete(publicHost).where(and(this.owned(publicHost, ctx), eq(publicHost.repoId, app!.repoId), eq(publicHost.appName, app!.name), inArray(publicHost.port, ports)));
+		this.deps.hosting.scheduleEdgeSync();
+		const instance = ctx.instances.find((i) => i.repoId === app!.repoId && i.appName === app!.name);
+		if (instance && instance.state !== "stopped") return this.start(owner, target, actor, { restart: true });
+		if (instance) {
+			const [next] = await db.update(hostedInstance).set({ urls: instance.urls.filter((u) => !ports.includes(u.port)) }).where(eq(hostedInstance.id, instance.id)).returning();
+			await this.announce(next!);
+		}
+		return this.view(owner);
 	}
 
 	private pick(ctx: ProjectContext, target: AppTarget | null): MergedApp[] {
@@ -960,7 +1003,7 @@ export class Apps {
 					instanceId: inst!.id,
 					app: { ...app.spec, containerId: ctx.key, repo: repoSlug, name: app.name },
 					network: hostedNames.network(ctx.key),
-					hosts: hosts.map((x) => ({ port: x.port, host: x.host, visibility: x.visibility, edge: x.kind === "edge" })),
+					hosts: hosts.map((x) => ({ port: x.port, host: x.host, visibility: runnerVisibility(x.visibility), edge: x.kind === "edge" })),
 					forwards: this.forwardsOf(ctx, app),
 					env: rendered.env,
 					sealed: rendered.sealed,

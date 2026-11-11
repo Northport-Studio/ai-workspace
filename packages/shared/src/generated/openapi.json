@@ -5404,6 +5404,7 @@
 						"enum": [
 							"team",
 							"public",
+							"link",
 							null
 						]
 					},
@@ -11446,7 +11447,8 @@
 											"type": "string",
 											"enum": [
 												"team",
-												"public"
+												"public",
+												"link"
 											]
 										},
 										"forward": {
@@ -11575,7 +11577,8 @@
 								"type": "string",
 								"enum": [
 									"team",
-									"public"
+									"public",
+									"link"
 								],
 								"default": "team"
 							},
@@ -11633,6 +11636,12 @@
 						"required": [
 							"from",
 							"to"
+						]
+					},
+					"linkWarning": {
+						"type": [
+							"string",
+							"null"
 						]
 					}
 				},
@@ -11734,7 +11743,8 @@
 						"type": "string",
 						"enum": [
 							"team",
-							"public"
+							"public",
+							"link"
 						]
 					},
 					"kind": {
@@ -11935,7 +11945,8 @@
 											"type": "string",
 											"enum": [
 												"team",
-												"public"
+												"public",
+												"link"
 											]
 										},
 										"forward": {
@@ -12064,7 +12075,8 @@
 								"type": "string",
 								"enum": [
 									"team",
-									"public"
+									"public",
+									"link"
 								],
 								"default": "team"
 							},
@@ -15341,7 +15353,8 @@
 																"type": "string",
 																"enum": [
 																	"team",
-																	"public"
+																	"public",
+																	"link"
 																]
 															},
 															"forward": {
@@ -15470,7 +15483,8 @@
 													"type": "string",
 													"enum": [
 														"team",
-														"public"
+														"public",
+														"link"
 													],
 													"default": "team"
 												},
@@ -20527,7 +20541,8 @@
 											"type": "string",
 											"enum": [
 												"team",
-												"public"
+												"public",
+												"link"
 											]
 										},
 										"forward": {
@@ -20656,7 +20671,8 @@
 								"type": "string",
 								"enum": [
 									"team",
-									"public"
+									"public",
+									"link"
 								],
 								"default": "team"
 							},
@@ -20831,7 +20847,8 @@
 											"type": "string",
 											"enum": [
 												"team",
-												"public"
+												"public",
+												"link"
 											]
 										},
 										"forward": {
@@ -20960,7 +20977,8 @@
 								"type": "string",
 								"enum": [
 									"team",
-									"public"
+									"public",
+									"link"
 								],
 								"default": "team"
 							},
@@ -21292,7 +21310,8 @@
 											"type": "string",
 											"enum": [
 												"team",
-												"public"
+												"public",
+												"link"
 											]
 										},
 										"forward": {
@@ -21421,7 +21440,8 @@
 								"type": "string",
 								"enum": [
 									"team",
-									"public"
+									"public",
+									"link"
 								],
 								"default": "team"
 							},
@@ -77632,6 +77652,122 @@
 				}
 			}
 		},
+		"/v1/containers/{id}/apps/{repo}/{name}/rotate-link": {
+			"post": {
+				"tags": [
+					"apps"
+				],
+				"summary": "Give an app's ports open to anyone with the link new random addresses; the old ones stop answering. A running app is restarted on the new ones. 409 `no_link_port` when no port is `link`.",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "repo",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "name",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/AppActionBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ProjectApps"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/v1/containers/{id}/apps/start": {
 			"post": {
 				"tags": [
@@ -78466,6 +78602,122 @@
 					"apps"
 				],
 				"summary": "Remove a workspace app's container, image and logs, and its data unless keepData",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "repo",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "name",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/AppActionBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/WorkspaceApps"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/apps/{repo}/{name}/rotate-link": {
+			"post": {
+				"tags": [
+					"apps"
+				],
+				"summary": "Give a workspace app's ports open to anyone with the link new random addresses; the old ones stop answering",
 				"parameters": [
 					{
 						"schema": {

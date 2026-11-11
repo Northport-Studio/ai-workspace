@@ -19,7 +19,7 @@ import { hub } from "#lib/realtime/hub.ts";
 import { copyText, errorText } from "#lib/format/nav.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { type AppRef, appKey } from "./apps.svelte.ts";
-import { appsApi, type AppAction } from "./client.ts";
+import { appsApi, type AppAction, type AppRowAction } from "./client.ts";
 import { AppEnvState } from "./app-env.svelte.ts";
 import { ConfigEditor } from "./config-editor.svelte.ts";
 import { EnvLayer } from "./env.svelte.ts";
@@ -281,7 +281,7 @@ export class AppsPage {
 	}
 
 	// ── Lifecycle ─────────────────────────────────────────────────────
-	async #act(ref: AppRef, kind: AppAction, keepData?: boolean, renameHost?: boolean): Promise<boolean> {
+	async #act(ref: AppRef, kind: AppRowAction, keepData?: boolean, renameHost?: boolean): Promise<boolean> {
 		const key = appKey(ref);
 		if (this.busy.get(key)) return false;
 		this.busy.set(key, kind);
@@ -302,6 +302,8 @@ export class AppsPage {
 	restartApp = (ref: AppRef) => this.#act(ref, "restart");
 	/** Restarts under the address the naming rules make (the one it kept spells a domain): the old address stops working. */
 	renameApp = (ref: AppRef) => this.#act(ref, "restart", undefined, true);
+	/** New random addresses for the app's `link` ports; the old ones stop answering. */
+	rotateLink = (ref: AppRef) => this.#act(ref, "rotate-link");
 
 	askReset(ref: AppRef): void {
 		this.keepData = true;

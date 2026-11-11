@@ -425,6 +425,69 @@ describe("apps in projects", () => {
 		expect((await alex.json<{ spec: { start: string } }>(`/v1/workspaces/${wsId}/apps/atlas/web`)).spec.start).toBe("bun server.ts");
 	}, 90_000);
 
+	test("a link port gets <app>-<10 random> with no sign-in, kept across restarts and a closed project, new on New link and on reset", async () => {
+		const LINK = new RegExp(`^web-[a-z2-9]{10}\\.${DOMAIN.replace(/\./g, "\\.")}$`);
+		const kept = (await alex.json<{ spec: unknown }>(`/v1/workspaces/${wsId}/apps/atlas/web`)).spec;
+		await alex.json(`/v1/workspaces/${wsId}/apps/atlas/web`, { method: "PUT", json: { spec: { ...web, ports: [{ port: 3000, visibility: "link" }] } } });
+		const started = await post(projectA, "atlas/web/start");
+		expect([started.status, started.status === 200 ? "" : await started.text()]).toEqual([200, ""]);
+		const first = (hosting.last("app.start") as HostedAppRequest).hosts;
+		expect(first).toHaveLength(1);
+		expect(first[0]!.host).toMatch(LINK);
+		// The runner serves it as public: no forward-auth.
+		expect(first[0]!.visibility).toBe("public");
+		await until(async () => (await app(projectA, "web"))?.instance?.state === "running", 5000, "running");
+		expect((await app(projectA, "web"))!.instance!.urls).toEqual([{ port: "web", url: `https://${first[0]!.host}`, visibility: "link", kind: "domain" }]);
+		// The env's own address is the link too.
+		expect((hosting.last("app.start") as HostedAppRequest).env.PUBLIC_URL).toBe(`https://${first[0]!.host}`);
+		// No certificate warning: this runner's TLS is not http01.
+		expect((await app(projectA, "web"))!.linkWarning ?? null).toBeNull();
+
+		const host = first[0]!.host;
+		await post(projectA, "atlas/web/restart");
+		expect((hosting.last("app.restart") as HostedAppRequest).hosts[0]!.host).toBe(host);
+		await post(projectA, "atlas/web/stop");
+		await post(projectA, "atlas/web/start");
+		expect((hosting.last("app.start") as HostedAppRequest).hosts[0]!.host).toBe(host);
+		await alex.json(`/v1/containers/${projectA.id}/close?force=true`, { method: "POST", json: {} });
+		await alex.json(`/v1/containers/${projectA.id}/reopen`, { method: "POST", json: {} });
+		await until(async () => !(await alex.json<Container>(`/v1/containers/${projectA.id}`)).closedAt, 30_000, "reopened");
+		// The fixture's folder was never committed: closing let it go, so it is written again.
+		const home = runner.test.runner.account(wsId).home;
+		await until(() => existsSync(join(home, projectA.slug, "atlas")), 30_000, "the worktree back");
+		mkdirSync(join(home, projectA.slug, "atlas", "web"), { recursive: true });
+		writeFileSync(join(home, projectA.slug, "atlas", "web", "server.ts"), "Bun.serve({ port: 3000 }) // uncommitted\n");
+		const reopened = await post(projectA, "atlas/web/start");
+		expect([reopened.status, reopened.status === 200 ? "" : await reopened.text()]).toEqual([200, ""]);
+		expect((hosting.last("app.start") as HostedAppRequest).hosts[0]!.host).toBe(host);
+
+		// New link: another address, and the old one is no longer known to Yard.
+		expect((await post(projectA, "atlas/web/rotate-link")).status).toBe(200);
+		const rotated = (hosting.last("app.restart") as HostedAppRequest).hosts[0]!.host;
+		expect(rotated).toMatch(LINK);
+		expect(rotated).not.toBe(host);
+		const labels = await stack.api.deps.db.query.publicHost.findMany();
+		expect(labels.map((l) => l.label)).not.toContain(host.split(".")[0]!);
+		expect(labels.map((l) => l.label)).toContain(rotated.split(".")[0]!);
+		// An app with no link port has nothing to rotate.
+		expect((await post(projectA, "atlas/db/rotate-link")).status).toBe(409);
+
+		// Reset without keeping data drops it too.
+		await post(projectA, "atlas/web/reset", { keepData: false });
+		await post(projectA, "atlas/web/start");
+		const afterReset = (hosting.last("app.start") as HostedAppRequest).hosts[0]!.host;
+		expect(afterReset).toMatch(LINK);
+		expect(afterReset).not.toBe(rotated);
+
+		// Under a domain whose certificates are per host (http01), the name is in public logs: the row says so.
+		const hostingSettings = (tls: "http01" | "off") => alex.json(`/v1/orgs/${orgId}/runners/${hostingRunnerId}/hosting`, { method: "PUT", json: { enabled: true, domain: DOMAIN, acceptsWorkspaces: false, tls } });
+		await hostingSettings("http01");
+		expect((await app(projectA, "web"))!.linkWarning).toContain("certificate logs");
+		await hostingSettings("off");
+		expect((await app(projectA, "web"))!.linkWarning ?? null).toBeNull();
+		await alex.json(`/v1/workspaces/${wsId}/apps/atlas/web`, { method: "PUT", json: { spec: kept } });
+	}, 90_000);
+
 	test("reset keeps or drops a database's data; closing a project stops its apps, deleting it removes them", async () => {
 		const creds = () => stack.api.deps.db.query.hostedDbCredential.findMany();
 		await post(projectA, "atlas/db/reset", { keepData: true });
