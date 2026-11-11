@@ -8,6 +8,7 @@ import { EnvVarName, FlowStep } from "./monitors.ts";
 import { SealedSecretCopy } from "./vault.ts";
 import { VerificationDepth } from "./workspace.ts";
 import { CONTEXT_LIMIT, ContextEntity, ContextManifestEntry, ContextPath } from "./context.ts";
+import { Need } from "../needs.ts";
 
 /** `VerificationDepth` where it may be null: a named schema would lose its null in the generated client. */
 const ProjectVerificationDepth = z.enum(VerificationDepth.options).nullable();
@@ -278,6 +279,14 @@ export const ChatAction = z.discriminatedUnion("kind", [
 		/** One or two sentences on why this is the step to take. */
 		why: z.string().max(500).default(""),
 		suggest: z.enum(["work", "spec", "prototype"]),
+	}),
+	/**
+	 * What a project needs from a machine (`yard needs set`, docs/runner.md → Remote runs): posted by Yard as a system
+	 * line in the project's chat. The card lists the org's runners that could run its checks and lets a person pick one.
+	 */
+	z.object({
+		kind: z.literal("needs"),
+		need: Need,
 	}),
 ]);
 export type ChatAction = z.infer<typeof ChatAction>;
