@@ -309,7 +309,7 @@ describe("history, files and terminals over HTTP", () => {
 	test("without a bucket, uploads are relayed to the runner; files are served as inert downloads unless they are images", async () => {
 		const ticket = await alex.json<{ id: string; mode: string; url: string; path: string }>(`/v1/workspaces/${wsId}/uploads`, { json: { name: "../../Hannah's sketch (1).png", size: 4, contentType: "image/png" } });
 		expect(ticket.mode).toBe("relay");
-		expect(ticket.path).toMatch(/^uploads\/[a-z0-9]{8}-Hannah-s-sketch-1-\.png$/);
+		expect(ticket.path).toMatch(/^uploads\/[a-z0-9]{8}-Hannah-s-sketch-1\.png$/);
 		const put = await fetch(ticket.url, { method: "PUT", headers: { origin: ORIGIN, cookie: alex.cookie }, body: new Uint8Array([137, 80, 78, 71]) });
 		expect(put.status).toBe(200);
 		expect([...readFileSync(join(home, ticket.path))]).toEqual([137, 80, 78, 71]);
@@ -320,9 +320,9 @@ describe("history, files and terminals over HTTP", () => {
 		expect(image.headers.get("content-type")).toBe("image/png");
 		expect(image.headers.get("x-content-type-options")).toBe("nosniff");
 		expect(image.headers.get("content-disposition")).toBe("inline");
-		// Asked as a download, a picture is saved under its own name instead of shown.
+		// Asked as a download, a picture is saved under its own name instead of shown: without the upload's id.
 		const saved = await alex.request(`/v1/workspaces/${wsId}/file?path=${encodeURIComponent(ticket.path)}&download=1`);
-		expect(saved.headers.get("content-disposition")).toStartWith(`attachment; filename="${ticket.path.split("/").pop()}"`);
+		expect(saved.headers.get("content-disposition")).toStartWith(`attachment; filename="Hannah-s-sketch-1.png"`);
 		writeFileSync(join(home, "uploads", "page.html"), "<script>alert(1)</script>");
 		const html = await alex.request(`/v1/workspaces/${wsId}/file?path=uploads/page.html`);
 		expect(html.headers.get("content-disposition")).toStartWith("attachment");

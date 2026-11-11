@@ -36,6 +36,7 @@ Postgres.
 | `bun run capture -- --all [--split]` | screenshots at 1440×900 and 390×844 into `test-results/screenshots/` |
 | `bun run check` | typecheck, tests, codegen, docs and catalog checks |
 | `bun run demo` | the whole product on this machine with seeded data, a stand-in GitHub and a scripted agent (needs `bun run build:web` first) |
+| `bun run demo --monkey` | the same, plus a workspace of edge cases (long, empty-looking, right-to-left and markup-looking titles, odd pictures and file names; `packages/shared/src/testing/edge-cases.ts`) to click through by hand. `e2e/monkey.test.ts` and the `monkey-*` capture targets run over it |
 | `bun run e2e:changed` | the browser journeys (`e2e/`) the changes on this branch can break; see [Browser tests](#browser-tests-e2e) |
 | `bun run e2e:step` | the journeys the uncommitted work can break, without fanning out to every journey (one work step) |
 | `bun run e2e` | every browser journey against the built app (CI on `main`, before a release, infrastructure changes) |
