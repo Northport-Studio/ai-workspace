@@ -80,11 +80,11 @@ spec** (`⌘/Ctrl+Enter`). See [the work composer](canvas.md#work-composer).
 The project is made at once, without a dialog, and you land on [its spec
 page](#the-spec-page) while the agent writes the plan (from a doc's or a
 prototype's page it opens as a tab of the chat column instead). The context
-is what the chips show: what you added or dragged in, what is selected on
-the page, and your **Pinned** items (one chip, **N Pinned**, that lists them;
-remove one there to leave it out of this message, it stays pinned).
+is what the chips show: what you added or dragged in, and what is selected on
+the page. Your **Pinned** items are not added by themselves; `@` lists them
+first.
 Repositories among them are checked out, as a worktree unless the workspace
-has them read-only; a pinned or dropped branch or pull request is where that
+has them read-only; a branch or pull request added as a chip is where that
 repository's project starts. A doc among the chips goes with its text, and
 the project keeps it: the doc shows it as [linked
 work](canvas.md#linked-work). A project is not made on a canvas: everything in

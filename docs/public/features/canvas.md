@@ -5,7 +5,7 @@ description: The workspace holds its docs, prototypes, work and canvases directl
 section: How-to
 group: Plan in docs
 order: 1
-updated: 2026-11-07
+updated: 2026-11-11
 covers:
   - apps/web/src/lib/library/**
   - apps/api/src/lib/docs-merge.ts
@@ -95,8 +95,10 @@ dragging it onto Pinned (docs, prototypes, projects, research, repositories,
 pull requests, branches, issues, pushes, blocks, files), in your order: a card
 dropped among the others goes where you drop it. A repository pinned at
 another branch is a card of its own with the branch. Every card can be
-unpinned from its menu. Pins are yours; the work
-composer offers them as one **Pinned** chip you can unselect per message.
+unpinned from its menu. Pins are yours, and they are bookmarks: the agent
+never reads them unless you add one to a message. In the work composer, `@`
+lists them first, under **Pinned**, and a row dragged from the sidebar's
+Pinned section is added like any other.
 Blocks that were pinned on a canvas for the agent's context before canvas
 pins went were moved here, for everyone who may open their tab.
 
@@ -338,8 +340,8 @@ see [below](#context-picker)), `@`, **Attach** (**Blocks** opens the same
 picker; **A repository** lists the workspace's repositories), a drag from the
 sidebar, the Files panel, a canvas or a chat tab, or **Add this doc**.
 On a doc, what is ticked (or, on a canvas, selected) shows as chips too,
-and removing such a chip unticks it. Your sidebar **Pinned** items go along
-as one **Pinned** chip; open it to leave one out of this message. For **Work**, each repository chip shows where the project
+and removing such a chip unticks it. Your sidebar **Pinned** items are not
+added by themselves: `@` offers them first. For **Work**, each repository chip shows where the project
 starts in it (`new from main` by default); see [the branch a project starts
 from](repositories-and-git.md#the-branch-a-project-starts-from).
 

@@ -11,8 +11,9 @@ import { addContext, navSection, boardRequest, byId, journey, moreItem, openCanv
  * workspace holds, only the first open row primary; a row's button opens its thing, an "Ask for something" row brings
  * the work composer up over the guide with its mode chosen, and "Hide the guide" leaves the composer.
  *
- * The composer: the person's sidebar pins are one chip ("2 Pinned") that lists them, and every one of them goes with
- * the project that is made; each mode goes straight to its result without a dialog (a working project, a spec to review, a
+ * The composer: the person's sidebar pins are bookmarks, never context: it opens with no chip for them and a project
+ * made from it links none, while `@` offers them first ("Pinned") and one picked there goes with the project; each mode
+ * goes straight to its result without a dialog (a working project, a spec to review, a
  * prototype block, an investigation's doc). Its "+" opens "Context for this work", where rows are ticked by category,
  * narrowed to "Selected only" and dropped, and what is confirmed becomes the composer's chips. (The block picker is the
  * project chat's Attach › Blocks, in `project-page.test.ts`.) Under the composer: "Needs you"
@@ -134,20 +135,25 @@ describe("Home", () => {
 	);
 
 	test(
-		"the sidebar pins are one chip, \"2 Pinned\", that lists them, and both go with the project, which is made without a dialog (Start work)",
+		"the sidebar pins are not context: the composer opens with no chip for them, @ offers them first, and the project links only the pin picked (Start work, no dialog)",
 		journey("home-pins", () => [alex], async () => {
-			// The pins are one chip that stands for both; a click lists them, each with its own remove button.
-			const pins = field(alex).locator("[data-composer-chip='pinned']");
-			const pinsText = async () => ((await pins.count()) ? (await pins.innerText()).trim() : "");
-			await until("the pins are one chip", pinsText, (text) => text === "2 Pinned", 20_000);
-			expect(await field(alex).locator("[data-composer-chip]").count()).toBe(1);
-			await pins.getByRole("button", { name: "2 Pinned" }).click();
-			await until("it lists both", () => pins.locator("[data-composer-group-item]").count(), (n) => n === 2);
-			await pins.getByRole("button", { name: "2 Pinned" }).click();
-			await pins.locator("[data-composer-group-list]").waitFor({ state: "detached", ...T });
+			const chips = () => field(alex).locator("[data-composer-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-chip")!));
+			// Two items are pinned, and the composer has no chip at all: no "Pinned" chip, none for either pin.
+			await field(alex).locator("[data-composer-text]").waitFor(T);
+			expect(await chips()).toEqual([]);
 			const had = (await containers()).length;
 			// What the agent is given as context is what it says back.
-			await field(alex).locator("[data-composer-text]").fill("Tidy the asset list\n@@context");
+			const text = field(alex).locator("[data-composer-text]");
+			await text.fill("Tidy the asset list\n@@context\n");
+			// `@` offers the pins first, under "Pinned".
+			await text.pressSequentially("@");
+			const options = field(alex).locator("[data-composer-suggest='ref'] [role='option']");
+			await until("the pins come first", () => options.allInnerTexts(), (rows) => rows.length >= 2 && rows.slice(0, 2).every((row) => row.includes("Pinned")), 20_000);
+			// Narrowed to the brief, the pin is the first row: Enter picks it.
+			await text.pressSequentially("Brief");
+			await until("the brief's pin is first", () => options.first().locator("[data-suggest-ref]").getAttribute("data-suggest-ref"), (id) => id === `pin:block:${brief}`, 20_000);
+			await text.press("Enter");
+			await until("the picked pin is a chip", chips, (ids) => ids.join() === `block:${brief}`, 20_000);
 			expect(await label(field(alex))).toBe("Start");
 			await submit(field(alex)).click();
 			const project = await projectOnPage(alex);
@@ -155,13 +161,13 @@ describe("Home", () => {
 			expect(project.flow).toBe("direct");
 			expect(project.instructions).toContain("Tidy the asset list");
 			expect((await containers()).length).toBe(had + 1);
-			// Both pins go with it: it links them.
-			const linked = await until("the project links both pins", async () => (await containers()).find((c) => c.id === project.id)?.links ?? [], (links) => links.includes(brief) && links.includes(thread), 30_000);
-			expect(linked).toContain(brief);
-			// Home's composer starts over: empty, and the pins still the one chip.
+			// The pin picked goes with it; the other pin, never added, does not.
+			const links = await until("the project links the picked pin", async () => (await containers()).find((c) => c.id === project.id)?.links ?? [], (ids) => ids.includes(brief), 30_000);
+			expect(links).not.toContain(thread);
+			// Home's composer starts over: empty, and still no chip for the pins.
 			await toHome(alex);
-			await until("the pins are the chip again", pinsText, (text) => text === "2 Pinned", 20_000);
-			expect(await field(alex).locator("[data-composer-text]").inputValue()).toBe("");
+			expect(await text.inputValue()).toBe("");
+			await until("the composer has no chips", chips, (ids) => ids.length === 0, 20_000);
 		}),
 		150_000,
 	);
@@ -183,7 +189,13 @@ describe("Home", () => {
 			await toHome(alex);
 			await kind(field(alex), "prototype");
 			expect(await label(field(alex))).toBe("Build prototype");
-			await field(alex).locator("[data-composer-text]").fill("A settings screen for teams");
+			// Built from the brief, added on purpose: with nothing to go on, the agent would ask first.
+			const prompt = field(alex).locator("[data-composer-text]");
+			await prompt.fill("A settings screen for teams ");
+			await prompt.pressSequentially("@Brief");
+			await until("the brief's pin is first", () => field(alex).locator("[data-composer-suggest='ref'] [data-suggest-ref]").first().getAttribute("data-suggest-ref"), (id) => id === `pin:block:${brief}`, 20_000);
+			await prompt.press("Enter");
+			await field(alex).locator(`[data-composer-chip='block:${brief}']`).waitFor(T);
 			const protos = alex.locator("[data-section-overview='prototypes'] [data-overview-card]");
 			const listed = async () => (await e2e.api<{ prototypes: unknown[] }>("alex", `/v1/workspaces/${ws}/library`)).prototypes.length;
 			const before = await listed();
@@ -257,11 +269,11 @@ describe("Home", () => {
 	);
 
 	test(
-		"\"+\" in the composer opens Context for this work: rows ticked by category, narrowed to Selected, one dropped, and what is confirmed lands as chips beside the pins",
+		"\"+\" in the composer opens Context for this work: rows ticked by category, narrowed to Selected, one dropped, and what is confirmed lands as chips",
 		journey("home-context", () => [alex], async () => {
 			await toHome(alex);
 			const chips = () => field(alex).locator("[data-composer-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-chip")!));
-			await until("only the pins", chips, (ids) => ids.length === 1 && ids[0] === "pinned", 20_000);
+			await until("no chips", chips, (ids) => ids.length === 0, 20_000);
 			await addContext(field(alex));
 			const dialog = alex.locator("[data-dialog='context-selector']");
 			await dialog.waitFor(T);
@@ -312,10 +324,10 @@ describe("Home", () => {
 			expect((await only.innerText()).trim()).toBe("Selected only (2)");
 			expect(await confirmText()).toBe("Use 2 items");
 
-			// Confirmed: the dialog goes, and the composer has the two as chips after the pins, in the order they were chosen.
+			// Confirmed: the dialog goes, and the composer has the two as chips, in the order they were chosen.
 			await confirm.click();
 			await dialog.waitFor({ state: "detached", ...T });
-			await until("the chips", chips, (ids) => ids.join() === ["pinned", `project:${one}`, `repo:${repo}`].join());
+			await until("the chips", chips, (ids) => ids.join() === [`project:${one}`, `repo:${repo}`].join());
 			expect(await field(alex).locator(`[data-composer-chip='project:${one}']`).innerText()).toContain(title);
 
 			// Opened again, it starts from what the composer has; Cancel changes nothing.
@@ -324,11 +336,11 @@ describe("Home", () => {
 			expect(await foot()).toEqual([`project:${one}`, `repo:${repo}`]);
 			await dialog.getByRole("button", { name: "Cancel" }).click();
 			await dialog.waitFor({ state: "detached", ...T });
-			expect(await chips()).toEqual(["pinned", `project:${one}`, `repo:${repo}`]);
+			expect(await chips()).toEqual([`project:${one}`, `repo:${repo}`]);
 
 			// Removed again, for the journeys that follow.
 			for (const key of [`project:${one}`, `repo:${repo}`]) await field(alex).locator(`[data-composer-chip='${key}'] button[aria-label^='Remove ']`).click();
-			await until("only the pins again", chips, (ids) => ids.join() === "pinned");
+			await until("no chips again", chips, (ids) => ids.length === 0);
 		}),
 		120_000,
 	);
@@ -361,7 +373,7 @@ describe("Home", () => {
 			const canvas = { id: (await e2e.api<Sheet>("alex", `/v1/workspaces/${ws}/sheets`, { method: "POST", json: { name: "Salon moodboard", kind: "canvas" } })).id! };
 			await toHome(alex);
 			const chips = () => field(alex).locator("[data-composer-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-chip")!));
-			await until("only the pins", chips, (ids) => ids.join() === "pinned", 20_000);
+			await until("no chips", chips, (ids) => ids.length === 0, 20_000);
 			await addContext(field(alex));
 			const dialog = alex.locator("[data-dialog='context-selector']");
 			await dialog.waitFor(T);
@@ -390,9 +402,9 @@ describe("Home", () => {
 			// Confirmed: the composer has it as a chip, sent as a canvas thing that the API reads block by block.
 			await dialog.locator("[data-selector-confirm] button").click();
 			await dialog.waitFor({ state: "detached", ...T });
-			await until("the canvas chip", chips, (ids) => ids.join() === ["pinned", `canvas:${canvas.id}`].join());
+			await until("the canvas chip", chips, (ids) => ids.join() === `canvas:${canvas.id}`);
 			await field(alex).locator(`[data-composer-chip='canvas:${canvas.id}'] button[aria-label^='Remove ']`).click();
-			await until("only the pins again", chips, (ids) => ids.join() === "pinned");
+			await until("no chips again", chips, (ids) => ids.length === 0);
 		}),
 		120_000,
 	);
