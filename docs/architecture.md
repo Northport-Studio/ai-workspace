@@ -125,7 +125,9 @@ was sent from (`ChatPlace`, `whereSection` in `lib/chat/prompt.ts`); with nothin
 the message, or, when the sender's account chose the whole workspace, every
 document that person may open (`otherTabs` in `lib/sheets.ts`). Canvas
 context pins are gone: a workspace's old ones were moved once into its
-people's sidebar pins (`lib/pins-migration.ts`). A block shown on another sheet is a `mirror` block there: its own place
+people's sidebar pins (`lib/pins-migration.ts`). Sidebar pins are each person's
+bookmarks and never context: no composer adds them by itself, and the agent
+reads a pinned item only when someone adds it to a message (`@` offers pins first). A block shown on another sheet is a `mirror` block there: its own place
 and size, its content read live from `source` (the source block in its own
 document). Restriction stops at the API and the UI: the agent and anyone with
 a terminal in the workspace box can read `~/sheets/<id>/` on disk. The API keeps an in-memory replica

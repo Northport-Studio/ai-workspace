@@ -91,7 +91,7 @@ describe("chat rooms on the canvas", () => {
 	test(
 		"selecting a block leaves the chat panel alone; a block dropped on a project's block is linked into it",
 		journey("chat-rooms-canvas", () => [board], async () => {
-			// Nothing pinned (the journey before pinned a doc): the work composer would take the pins as its context.
+			// Nothing pinned (the journey before pinned a doc), so the sidebar is as the journey expects it.
 			await e2e.api("alex", "/v1/auth/me/preferences", { method: "PATCH", json: { pins: { [e2e.seeded.workspace!.id]: [] } } });
 			const page = (board = await openCanvas(e2e, "alex"));
 			const { brief, thread } = e2e.seeded.blocks!;

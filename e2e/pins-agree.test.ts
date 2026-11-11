@@ -5,7 +5,8 @@ import { type E2E, startE2E, until } from "./harness.ts";
 import { journey, WIDE } from "./helpers.ts";
 
 /**
- * The sidebar's Pinned heading, the composer's "N Pinned" chip and the overview's Pinned cards count the same pins.
+ * The sidebar's Pinned heading and the overview's Pinned cards count the same pins; the composer has no chip for them
+ * (pins are bookmarks, never context).
  * A doc pinned on a board tab that was merged into the workspace's document (its pin still names the tab) is a card
  * and opens editable; a pin whose target is gone is a muted card of its own, counted nowhere, and Unpin takes it off.
  */
@@ -48,11 +49,12 @@ afterAll(() => e2e?.stop());
 
 describe("pins agree", () => {
 	test(
-		"sidebar, composer and overview count the two live pins; the gone one is a muted card that Unpin removes; the old board's doc opens editable",
+		"sidebar and overview count the two live pins and the composer has none of them; the gone one is a muted card that Unpin removes; the old board's doc opens editable",
 		journey("pins-agree", () => [alex], async () => {
-			// Home's composer has the pins as one chip; the Pinned page has a card each.
-			const chip = () => alex.locator("[data-view='home'] [data-composer='start'] [data-composer-chip='pinned']").first().innerText();
-			await until("the composer chip says 2 Pinned", chip, (text) => text.trim() === "2 Pinned", 30_000);
+			// Home's composer reads no pins: no chip for them. The Pinned page has a card each.
+			const composer = alex.locator("[data-view='home'] [data-composer='start']").first();
+			await composer.locator("[data-composer-text]").waitFor({ timeout: 30_000 });
+			expect(await composer.locator("[data-composer-chip]").count()).toBe(0);
 			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/pinned")}`);
 			const overview = alex.locator("[data-view='pinned'] [data-overview-section='pinned']");
 			const cardCount = () => overview.locator("[data-overview-pinned-count]").innerText();
