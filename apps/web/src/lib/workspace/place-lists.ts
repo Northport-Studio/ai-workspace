@@ -44,13 +44,14 @@ export function workSections(rows: readonly { row: NavDoc; container: ContainerD
 export const ACTIVE_ROWS = 8;
 
 /**
- * Active's rows: every one when `all`, else the first `rows` and the one on screen wherever it is. `toggle` is the row
- * under them: "Show N more" while some are left out, "Show less" while unfolded past `rows`, none when all fit.
+ * Active's rows: every one when `all`, else the first `rows` and those `keep` says must stay (the one holding the
+ * project on screen) wherever they are. `toggle` is the row under them: "Show N more" while some are left out,
+ * "Show less" while unfolded past `rows`, none when all fit.
  */
-export function cutActive<T extends { row: { current?: boolean } }>(ordered: readonly T[], all: boolean, rows = ACTIVE_ROWS): { shown: T[]; toggle: { label: string; expanded: boolean } | null } {
+export function cutActive<T>(ordered: readonly T[], all: boolean, keep: (item: T) => boolean, rows = ACTIVE_ROWS): { shown: T[]; toggle: { label: string; expanded: boolean } | null } {
 	if (ordered.length <= rows) return { shown: [...ordered], toggle: null };
 	if (all) return { shown: [...ordered], toggle: { label: "Show less", expanded: true } };
-	const shown = ordered.filter((entry, at) => at < rows || entry.row.current);
+	const shown = ordered.filter((item, at) => at < rows || keep(item));
 	return { shown, toggle: { label: `Show ${ordered.length - shown.length} more`, expanded: false } };
 }
 

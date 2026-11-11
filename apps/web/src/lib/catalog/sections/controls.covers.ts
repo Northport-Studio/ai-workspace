@@ -25,4 +25,5 @@ export const covers = [
 	"ExportMenu",
 	"BulkMenu",
 	"WindowHeader",
+	"RemovedRow",
 ];

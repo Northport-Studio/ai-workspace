@@ -102,6 +102,8 @@ export const runner = pgTable(
 		hostingEdge: boolean("hosting_edge").notNull().default(false),
 		/** False: a hosting-only runner that never takes workspaces (what one carried over from before hosting was part of runners is). */
 		acceptsWorkspaces: boolean("accepts_workspaces").notNull().default(true),
+		/** Takes commands of other workspaces' projects of its org (docs/runner.md → Remote runs). Off until an admin or its owner turns it on. */
+		acceptsRemoteRuns: boolean("accepts_remote_runs").notNull().default(false),
 		hostingCapabilities: jsonb("hosting_capabilities").$type<HostingCapabilities>(),
 		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
 		createdAt: createdAt(),

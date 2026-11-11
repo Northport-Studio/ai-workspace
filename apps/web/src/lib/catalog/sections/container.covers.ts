@@ -12,6 +12,7 @@ export const covers = [
 	"PaperPane",
 	"PlanBar",
 		"ProjectSpecSummary",
+		"NeedsCard",
 		"ShareAccessRow",
 	"NextStepBar",
 	"ProjectHeader",

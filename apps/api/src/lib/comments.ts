@@ -1,0 +1,127 @@
+/**
+ * Comment threads, as every writer of them shares them: the web's routes (`v1/comments.ts`), the "sent to the agent"
+ * record of a chat message (`v1/chats.ts`), and a project's agent working through its diff comments
+ * (`yard comments`, `lib/box-cli.ts`). Each change is announced to everyone looking at the workspace
+ * (`comment.thread`), so the Changes tab and the canvas update live whoever made it.
+ */
+import { projectHref, workspaceHref } from "@yard/shared";
+import { type CommentAttachmentDto, type CommentThread, mentionsIn } from "@yard/shared/contract";
+import { and, asc, eq, inArray } from "drizzle-orm";
+import { comment, commentThread, container, org, orgMember, user, workspace } from "../db/schema/index.ts";
+import type { AppDeps } from "../deps.ts";
+import { notify, settle, subjects } from "./notify.ts";
+import { workspaceAccess } from "./workspace-scope.ts";
+
+export type ThreadRow = typeof commentThread.$inferSelect;
+
+/** Who writes or resolves: a person, or a project's agent in a turn (its workspace agent when it is one, and its name). */
+export type CommentActor = { userId: string } | { agent: { id: string | null; name: string } };
+
+const MAX_MENTIONS = 10;
+
+/** The thread as the API answers it. */
+export async function threadDto(deps: Pick<AppDeps, "db">, row: ThreadRow): Promise<CommentThread> {
+	const { db } = deps;
+	const rows = await db.select({ c: comment, author: { id: user.id, name: user.name } }).from(comment).leftJoin(user, eq(user.id, comment.userId)).where(eq(comment.threadId, row.id)).orderBy(asc(comment.createdAt));
+	const people = [row.resolvedBy, row.sentBy].filter((id): id is string => !!id);
+	const named = people.length ? await db.select({ id: user.id, name: user.name }).from(user).where(inArray(user.id, people)) : [];
+	const person = (id: string | null) => named.find((u) => u.id === id) ?? null;
+	const resolvedBy = row.resolvedBy ? person(row.resolvedBy) : row.resolvedByAgentName ? { id: row.resolvedByAgentId ?? "agent", name: row.resolvedByAgentName, agent: true } : null;
+	return {
+		id: row.id,
+		workspaceId: row.workspaceId,
+		containerId: row.containerId,
+		anchor: row.anchor,
+		resolved: !!row.resolvedAt,
+		resolvedBy,
+		createdAt: row.createdAt.toISOString(),
+		comments: rows.map(({ c, author }) => ({
+			id: c.id,
+			author: author?.id ? author : c.agentName ? { id: c.agentId ?? "agent", name: c.agentName } : null,
+			body: c.deletedAt ? "" : c.body,
+			attachments: c.deletedAt ? [] : c.attachments,
+			createdAt: c.createdAt.toISOString(),
+			editedAt: c.editedAt?.toISOString() ?? null,
+			deleted: !!c.deletedAt,
+		})),
+		sent: row.sentAt ? { at: row.sentAt.toISOString(), by: person(row.sentBy), agent: row.sentAgent ?? "the agent", chatId: row.sentChatId, messageId: row.sentMessageId } : null,
+	};
+}
+
+/** Tells everyone looking at the workspace, and returns the thread as it is now. */
+export async function announceThread(deps: Pick<AppDeps, "db" | "broker">, row: ThreadRow): Promise<CommentThread> {
+	const dto = await threadDto(deps, row);
+	deps.broker.publish(`ws:${row.workspaceId}`, "comment.thread", dto);
+	return dto;
+}
+
+/**
+ * Notifies the people `@`-mentioned in `body` and, for a reply, the others in the thread. `authorName` is who it is
+ * from ("Alex Kim", "Claude Code"); `authorId` is never told.
+ */
+export async function tellAboutComment(deps: AppDeps, at: { orgId: string; workspaceName: string }, row: ThreadRow, author: { id: string | null; name: string }, body: string, isReply: boolean): Promise<void> {
+	const { db } = deps;
+	const members = await db.select({ id: user.id, name: user.name, email: user.email }).from(orgMember).innerJoin(user, eq(user.id, orgMember.userId)).where(eq(orgMember.orgId, at.orgId));
+	const mentioned = new Set(mentionsIn(body));
+	// `@email` names one person. `@first-name` only when exactly one member is called that: "@anna" in an org with
+	// two Annas tells neither (write the email then). At most ten people per comment, as Eye of Horus does.
+	const first = (m: { name: string }) => m.name.split(/\s+/)[0]!.toLowerCase();
+	const unique = (word: string) => members.filter((m) => first(m) === word).length === 1;
+	const to = new Set(members.filter((m) => mentioned.has(m.email.toLowerCase()) || (mentioned.has(first(m)) && unique(first(m)))).slice(0, MAX_MENTIONS).map((m) => m.id));
+	if (isReply) for (const r of await db.selectDistinct({ id: comment.userId }).from(comment).where(eq(comment.threadId, row.id))) if (r.id) to.add(r.id);
+	if (author.id) to.delete(author.id);
+	if (to.size === 0) return;
+	const [ws] = await db.select({ slug: workspace.slug, orgSlug: org.slug }).from(workspace).innerJoin(org, eq(org.id, workspace.orgId)).where(eq(workspace.id, row.workspaceId));
+	const [ctr] = row.containerId ? await db.select({ slug: container.slug }).from(container).where(eq(container.id, row.containerId)) : [];
+	const href = !ws ? "/" : ctr ? projectHref(ws.orgSlug, ws.slug, ctr.slug, { ...(row.anchor.kind === "diff" ? { tab: "changes" } : {}), comment: row.id }) : workspaceHref(ws.orgSlug, ws.slug, { comment: row.id });
+	for (const userId of to) {
+		// Only people who can still see the workspace are told.
+		if (!(await workspaceAccess(db, userId, row.workspaceId))) continue;
+		await notify(deps, { userId, workspaceId: row.workspaceId, kind: "needs_input", title: `${author.name} ${mentioned.size && !isReply ? "mentioned you" : "commented"} in ${at.workspaceName}`, body: body.slice(0, 280), href, email: "comments", subject: subjects.thread(row.id) }).catch(() => {});
+	}
+}
+
+/** Adds a comment to a thread; an answer in a resolved thread opens it again. Answers with the thread as it is now (not yet announced). */
+export async function addComment(deps: Pick<AppDeps, "db">, row: ThreadRow, by: CommentActor, body: string, attachments: CommentAttachmentDto[] = []): Promise<ThreadRow> {
+	const { db } = deps;
+	await db.insert(comment).values({ threadId: row.id, body, attachments, ...("userId" in by ? { userId: by.userId } : { userId: null, agentId: by.agent.id, agentName: by.agent.name }) });
+	if (!row.resolvedAt) return row;
+	const [next] = await db.update(commentThread).set({ resolvedAt: null, resolvedBy: null, resolvedByAgentId: null, resolvedByAgentName: null }).where(eq(commentThread.id, row.id)).returning();
+	return next!;
+}
+
+/**
+ * Resolves a thread (or opens it again), and tells everyone looking. Resolved: the mentions and replies in it no
+ * longer ask for anyone (reopening does not bring them back).
+ */
+export async function setThreadResolved(deps: AppDeps, row: ThreadRow, resolved: boolean, by: CommentActor): Promise<CommentThread> {
+	const who = !resolved ? { resolvedBy: null, resolvedByAgentId: null, resolvedByAgentName: null } : "userId" in by ? { resolvedBy: by.userId, resolvedByAgentId: null, resolvedByAgentName: null } : { resolvedBy: null, resolvedByAgentId: by.agent.id, resolvedByAgentName: by.agent.name };
+	const [next] = await deps.db
+		.update(commentThread)
+		.set({ resolvedAt: resolved ? new Date() : null, ...who })
+		.where(eq(commentThread.id, row.id))
+		.returning();
+	if (resolved) await settle(deps, subjects.thread(row.id));
+	return announceThread(deps, next!);
+}
+
+/**
+ * Records that a project's diff threads went to its agent in a chat message ("Send to <agent>"), and tells everyone
+ * looking. Threads that are not this project's diff threads are left out (the caller refuses them first).
+ */
+export async function markThreadsSent(deps: AppDeps, containerId: string, ids: readonly string[], sent: { by: string; agent: string; chatId: string; messageId: string }): Promise<void> {
+	if (!ids.length) return;
+	const rows = await deps.db
+		.update(commentThread)
+		.set({ sentAt: new Date(), sentBy: sent.by, sentAgent: sent.agent, sentChatId: sent.chatId, sentMessageId: sent.messageId })
+		.where(and(eq(commentThread.containerId, containerId), inArray(commentThread.id, [...ids])))
+		.returning();
+	for (const row of rows) await announceThread(deps, row);
+}
+
+/** A project's diff threads among `ids`: the ones a chat message may say it sends. */
+export async function diffThreadsOf(deps: Pick<AppDeps, "db">, containerId: string, ids: readonly string[]): Promise<ThreadRow[]> {
+	if (!ids.length) return [];
+	const rows = await deps.db.select().from(commentThread).where(and(eq(commentThread.containerId, containerId), inArray(commentThread.id, [...ids])));
+	return rows.filter((r) => r.anchor.kind === "diff");
+}

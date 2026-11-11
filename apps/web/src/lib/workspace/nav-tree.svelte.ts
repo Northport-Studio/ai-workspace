@@ -15,6 +15,8 @@ const KINDS: readonly NavGroup[] = ["goals", "docs", "prototypes", "research", "
 const FOLDED_FIRST: readonly NavGroup[] = ["docs", "prototypes", "canvases", "repos", "research", "library"];
 const HIDDEN_KEY = "yard:sidebar-hidden";
 const ORDER_KEY = "yard:sidebar-order";
+/** The order the person dragged Active's projects into. */
+const PROJECT_ORDER_KEY = "yard:sidebar-project-order";
 
 /** What a person can hide and order: the folders of Resources (Recent stays first). */
 export const HIDEABLE = ["docs", "prototypes", "canvases", "repos", "research"] as const;
@@ -58,6 +60,8 @@ export const FOLDER_ICON: Record<NavItemId, IconName> = { docs: "file-text", pro
 interface Stored {
 	/** Kinds folded to their header. */
 	kinds?: string[];
+	/** Projects whose sub-projects the person unfolded (a parent is folded by default). */
+	projects?: string[];
 }
 
 function read(key: string): unknown {
@@ -73,6 +77,9 @@ export class NavTree {
 	/** Kinds folded to their header. */
 	kinds = $state.raw<ReadonlySet<NavGroup>>(new Set());
 
+	/** Parent projects unfolded to their sub-projects in Active; every other parent is folded. */
+	unfoldedProjects = $state.raw<ReadonlySet<string>>(new Set());
+
 	/** Rows the person hid from the sidebar (their pages still open). Remembered in this browser, per workspace. */
 	hidden = $state.raw<ReadonlySet<NavItemId>>(new Set());
 
@@ -81,6 +88,9 @@ export class NavTree {
 
 	/** The order the person gave their rows: ids, first to last. A row not listed keeps its default place after those. */
 	order = $state.raw<readonly string[]>([]);
+
+	/** The order the person dragged Active's projects into: project ids, first to last (`row-order.ts`). */
+	projectOrder = $state.raw<readonly string[]>([]);
 
 	/** Workspace, Projects and Resources: folds, sizes and Projects' quiet line. */
 	panes = $state.raw<PaneState>(paneStateOf(null));
@@ -91,6 +101,7 @@ export class NavTree {
 	#activeAllKey: string;
 	#hiddenKey: string;
 	#orderKey: string;
+	#projectOrderKey: string;
 	/** What `reveal` last saw on screen: it unfolds only when that changes. */
 	#item: string | null = null;
 
@@ -107,6 +118,9 @@ export class NavTree {
 		this.#orderKey = `${ORDER_KEY}:${workspace}`;
 		const order = read(this.#orderKey);
 		if (Array.isArray(order)) this.order = order.filter((id): id is string => ORDERABLE.includes(id as string));
+		this.#projectOrderKey = `${PROJECT_ORDER_KEY}:${workspace}`;
+		const projectOrder = read(this.#projectOrderKey);
+		if (Array.isArray(projectOrder)) this.projectOrder = projectOrder.filter((id): id is string => typeof id === "string").slice(0, 500);
 		const hidden = read(this.#hiddenKey);
 		if (Array.isArray(hidden)) this.hidden = new Set(hidden.filter((id): id is NavItemId => HIDEABLE.includes(id as NavItemId)));
 		const stored = read(this.#key);
@@ -116,11 +130,28 @@ export class NavTree {
 		const chip = typeof panes?.chip === "string" ? panes.chip : null;
 		const first = FOLDED_FIRST.filter((kind) => kind !== chip);
 		this.kinds = new Set((Array.isArray(kinds) ? kinds : first).filter((kind): kind is NavGroup => KINDS.includes(kind as NavGroup)));
+		const projects = stored && typeof stored === "object" ? (stored as Stored).projects : undefined;
+		if (Array.isArray(projects)) this.unfoldedProjects = new Set(projects.filter((id): id is string => typeof id === "string").slice(0, 200));
+	}
+
+	/** Whether a parent project shows its sub-projects in Active. */
+	projectOpen(id: string): boolean {
+		return this.unfoldedProjects.has(id);
+	}
+
+	/** Unfolds a parent project to its sub-projects, or folds it again. */
+	foldProject(id: string, open = !this.projectOpen(id)): void {
+		if (open === this.projectOpen(id)) return;
+		const next = new Set(this.unfoldedProjects);
+		if (open) next.add(id);
+		else next.delete(id);
+		this.unfoldedProjects = next;
+		this.#save();
 	}
 
 	#save(): void {
 		try {
-			localStorage.setItem(this.#key, JSON.stringify({ kinds: [...this.kinds] } satisfies Stored));
+			localStorage.setItem(this.#key, JSON.stringify({ kinds: [...this.kinds], projects: [...this.unfoldedProjects] } satisfies Stored));
 		} catch {
 			// Not remembered, then.
 		}
@@ -227,6 +258,16 @@ export class NavTree {
 		this.order = [...next, ...this.order.filter((other) => !next.includes(other))];
 		try {
 			localStorage.setItem(this.#orderKey, JSON.stringify(this.order));
+		} catch {
+			// Kept for this page's life only.
+		}
+	}
+
+	/** Keeps the order Active's projects were dragged into; remembered in this browser, per workspace. */
+	setProjectOrder(ids: readonly string[]): void {
+		this.projectOrder = ids.slice(0, 500);
+		try {
+			localStorage.setItem(this.#projectOrderKey, JSON.stringify(this.projectOrder));
 		} catch {
 			// Kept for this page's life only.
 		}

@@ -135,6 +135,28 @@ below (the number in brackets is how those checks refer to it).
 - **Apps of the workspace, the rest** (the Apps page, [hosting.md](hosting.md#apps-of-the-workspace)): a domain of one customer runner used for apps hosted on another (only the edge proxies today, so the Apps page offers the hosting runner's domains and the edge's); a workspace app follows the base branch only when someone restarts it (no restart on merge); the data browser for a database of the workspace (the routes exist for projects only); live log lines for a workspace app (the page reads `…/logs?since=` every two seconds); a runner's "More domains" for an official runner; a domain a runner had before the list existed is served again until someone removes it there; the journey `e2e/apps-page.test.ts`.
 - **Operations for `yrd.sh`** (not code; [hosting.md](hosting.md#operations-tasks-not-code)): submit `yrd.sh` to the Public Suffix List; DNS for `yrd.sh`, `*.yrd.sh` and `edge.yrd.sh`; the edge runner's dns-01 wildcard certificate, then **Public edge** on
 
+### Remote runs, the rest
+
+Projects run checks on another runner of the org (docs/runner.md → Remote runs). Still open:
+
+- **Needs from the repository.** The agent declares a need (`yard needs set`); nothing reads it from the files yet (`*.xcodeproj`, a `.sln` with WinForms or WPF, Electron).
+- **A live view of the remote screen.** Runs give screenshots and logs only: no stream of the desktop, no mouse or keyboard.
+- **The probe's blank check.** A probe passes when a screenshot was taken; a black virtual display or a locked screen still counts.
+- **Secrets on a run.** No app variables or secrets go with a remote run, so checks that need a service's key cannot run there.
+- **The chat card on a phone** is checked in the design system only: the full stack with two runners is not in the browser journeys yet.
+
+### Actions, the rest
+
+Repeatable scripts, forms and workflows (`apps/api/src/lib/actions/`, `apps/runner/src/actions/`, `yard action`, docs/public/features/actions.md). Still open:
+
+- A run is walked step by step by the API process that started it. After an API restart, a run still `running` goes on from its step on the next scheduler tick (`resumeOrphans`), which starts that step again from the top; a step's script is not told it was interrupted.
+- Applying a proposal replaces the action's whole folder with the proposal's (what was reviewed lands): two proposals made from the same version, applied one after the other, keep only the second one's files. A three-way merge per folder, with a conflict shown on the Versions tab, would keep both.
+- Pushing to and pulling from a remote repository needs the GitHub App installed on that repository (`installationWriteToken`); there is no push with a person's own token yet, and pulling happens when someone asks (`POST …/action-settings/pull`), not on GitHub's push webhook.
+- Agent steps and the diagnosis of a failed run are turns in the action's own chat, run as the person who started the run; a run started by a schedule or a tag uses the action's creator. They need that person's agent account to work.
+- A `files` trigger lists its folder once a minute; a folder with more than 2000 files compares only the first 2000.
+- Toolbox programs are installed per runner when added; a workspace that moves to another runner installs them again only when someone adds them again (the install scripts stay in `actions/.toolbox/`).
+- Windows ContentBuilder paths (`..\content\windows`) in an imported script are not rewritten: the agent's diagnosis says so, and the fix is the script's.
+
 ### Monitors, the rest
 
 Flows, cron monitors, environments, insights and alerts ported from Internalize run on the workspace's runner (`packages/monitors`, `apps/api/src/lib/monitors/`, docs/public/features/monitors.md). Still open:
@@ -217,7 +239,8 @@ Plans and seats (`packages/shared/src/plans.ts`, `apps/api/src/lib/billing.ts`, 
 Comments on diff lines and "Revert this change" on a hunk are on a project's Changes tab ([repositories-and-git.md](public/features/repositories-and-git.md#comments-on-lines)). Still open:
 
 - A comment is on one line; a range (Shift-click a second line) is not built.
-- "Send to the agent" is not remembered on the thread: nothing shows it was sent, and the agent cannot read or resolve diff comments itself (a `yard comments` command in the box would let it reply and resolve).
+- The project prompt tells every project's agent about `yard comments` (runner 0.53.0 and later); on an older runner the command is missing and the agent gets "unknown command". The prompt does not yet leave it out by runner version, as it does for `yard crew`.
+- `yard comments list` says a thread is outdated against the branch's whole diff (Changes → Branch); the Changes tab places threads against the scope on screen (Uncommitted, Last commit), so the two can differ while that scope is picked.
 - Threads on lines past the first 400 rows of a long diff show only once "Show the remaining" is pressed (the file's count includes them).
 - The workspace's Git panel, the commit overlay and the review digest's plain diff show no comments and no Revert.
 - A reverted uncommitted hunk cannot be undone from Yard; an Undo toast that re-applies the same hunk would make it safe without the confirm dialog.

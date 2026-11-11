@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Locator, Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { addContext, navSection, boardRequest, byId, journey, moreItem, openCanvas, openProjectsPage, selectionOf, showProjects, TOP, WIDE, workMode } from "./helpers.ts";
+import { addContext, navSection, boardRequest, byId, journey, moreItem, openCanvas, openProjectsPage, pickMode, selectionOf, showProjects, TOP, WIDE, workMode } from "./helpers.ts";
 
 /**
  * Home: the workspace overview, where a workspace opens for a browser that has not been here: the workspace's name
@@ -110,6 +110,34 @@ describe("Home", () => {
 			expect(await field(alex).locator("[data-composer-spec-first]").getAttribute("data-composer-spec-first")).toBe("off");
 			expect(await label(field(alex))).toBe("Start");
 			expect(await submit(field(alex)).isDisabled()).toBe(true);
+			// "Write a spec first" is Project's checkbox in the mode menu: ticked from Ask it picks Project, the menu stays open,
+			// and the closed picker says so. Unticked, Project stays. Neither + nor Start's arrow lists it any more.
+			await pickMode(field(alex), "ask");
+			await field(alex).locator("[data-composer-modes]").click();
+			const specItem = alex.locator("[role='menu'] [data-composer-spec-first-item]");
+			expect(await specItem.getAttribute("role")).toBe("menuitemcheckbox");
+			expect(await specItem.getAttribute("aria-checked")).toBe("false");
+			await specItem.click();
+			await field(alex).locator("[data-composer-mode-now='work'][data-composer-spec-first='on']").waitFor(T);
+			expect(await specItem.getAttribute("aria-checked")).toBe("true");
+			expect(await label(field(alex))).toBe("Start with a spec");
+			await alex.keyboard.press("Escape");
+			await specItem.waitFor({ state: "detached", ...T });
+			expect(await field(alex).locator("[data-composer-modes]").getAttribute("aria-label")).toBe("What it starts: Project, with a spec first");
+			expect((await field(alex).locator("[data-composer-modes] [data-composer-picker-detail]").innerText()).trim()).toBe("with spec");
+			await field(alex).locator("[data-composer-modes]").click();
+			await specItem.click();
+			await field(alex).locator("[data-composer-mode-now='work'][data-composer-spec-first='off']").waitFor(T);
+			await alex.keyboard.press("Escape");
+			expect(await field(alex).locator("[data-composer-modes] [data-composer-picker-detail]").count()).toBe(0);
+			for (const opener of ["[data-composer-attach]", "[data-composer-start-menu]"]) {
+				await field(alex).locator(opener).click();
+				await alex.locator("[role='menu']").first().waitFor(T);
+				expect(await alex.locator("[data-composer-spec-first-item]").count()).toBe(0);
+				expect(await alex.locator("[role='menu']", { hasText: "Before the agent starts" }).count()).toBe(0);
+				if (opener === "[data-composer-attach]") expect(await alex.locator("[role='menu'] [data-composer-empty]").count()).toBe(1);
+				await alex.keyboard.press("Escape");
+			}
 			// The bare address is Home each time; the place visited is its tab, still open, and it reopens there.
 			const tab = (name: string) => alex.locator("[data-tab-strip] [data-tab]", { hasText: name }).first();
 			await openProjectsPage(alex);
@@ -351,6 +379,39 @@ describe("Home", () => {
 			await until("the doc is a chip in the foot", () => dialog.locator("[data-picker-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-picker-chip")!)), (keys) => keys.join() === `doc:${docId}`);
 			await alex.keyboard.press("Escape");
 			await dialog.waitFor({ state: "hidden", ...T });
+		}),
+		120_000,
+	);
+
+	test(
+		"a right-click on a row of Home opens the thing's rich menu: what it is, Open in new tab, and Attach to… with your context, projects and docs",
+		journey("home-row-menu", () => [alex], async () => {
+			await toHome(alex);
+			const docRow = alex.locator("[data-home-section='recent'] [data-home-row]", { hasText: "Doc" }).first();
+			await docRow.waitFor(T);
+			const docId = (await docRow.getAttribute("data-home-row"))!;
+			const title = (await docRow.locator("[data-home-list-name]").innerText()).trim();
+			await docRow.locator("[data-home-list-name]").click({ button: "right" });
+			// The sidebar row's menu, not the bare list of "Attach to" targets.
+			const menu = alex.locator("[data-nav-item-menu='doc']");
+			await menu.waitFor(T);
+			expect(await menu.getAttribute("aria-label")).toBe(`Doc ${title}`);
+			expect(await menu.locator("[data-nav-item-meta]").innerText()).toContain("Doc");
+			const newTab = menu.locator("[data-doc-command='open-new-tab']");
+			expect(await newTab.getAttribute("target")).toBe("_blank");
+			expect(await newTab.getAttribute("href")).toContain(`/docs/${docId}`);
+			// Attach to… lists your context first, then the projects and docs, and attaches with no question asked.
+			await menu.locator("[data-nav-item-attach]").click();
+			const targets = alex.locator("[data-nav-item-targets]");
+			await targets.waitFor(T);
+			expect(await targets.locator("[data-attach-target]").first().getAttribute("data-attach-target")).toBe("context");
+			expect(await targets.locator(`[data-attach-target='${docId}']`).count()).toBe(0);
+			await targets.locator("[data-attach-target='context']").click();
+			await menu.waitFor({ state: "detached", ...T });
+			const chip = field(alex).locator(`[data-composer-chip='doc:${docId}']`);
+			await chip.waitFor(T);
+			await chip.locator("button[aria-label^='Remove ']").click();
+			await chip.waitFor({ state: "detached", ...T });
 		}),
 		120_000,
 	);

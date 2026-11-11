@@ -39,6 +39,34 @@ async function dropItems(target: Locator, items: Item[]): Promise<void> {
 	}, items);
 }
 
+/**
+ * Drags the sidebar row `from` (its link, where a drag starts) over `to`, near its bottom edge or over its middle, as
+ * the browser does: the row puts what it stands for on the drag. `check` runs while it is over `to`, before the drop.
+ */
+async function dragRow(from: Locator, to: Locator, check: () => Promise<void>, where: "bottom" | "middle" = "bottom"): Promise<void> {
+	await from.evaluate((node) => {
+		const dt = new DataTransfer();
+		(window as unknown as { __rowDrag: DataTransfer }).__rowDrag = dt;
+		const rect = node.getBoundingClientRect();
+		node.dispatchEvent(new DragEvent("dragstart", { dataTransfer: dt, bubbles: true, cancelable: true, clientX: rect.left + 10, clientY: rect.top + rect.height / 2 }));
+	});
+	// Near the bottom edge of `to`, where a row goes after it; or over its middle, where a row that takes it takes it.
+	const fire = (types: string[]) =>
+		to.evaluate(
+			(node, { list, middle }) => {
+				const dt = (window as unknown as { __rowDrag: DataTransfer }).__rowDrag;
+				const rect = node.getBoundingClientRect();
+				const clientY = middle ? rect.top + rect.height / 2 + 1 : rect.bottom - 3;
+				for (const type of list) node.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true, clientX: rect.left + rect.width / 2, clientY }));
+			},
+			{ list: types, middle: where === "middle" },
+		);
+	await fire(["dragenter", "dragover"]);
+	await check();
+	await fire(["dragover", "drop"]);
+	await from.evaluate((node) => node.dispatchEvent(new DragEvent("dragend", { dataTransfer: (window as unknown as { __rowDrag: DataTransfer }).__rowDrag, bubbles: true })));
+}
+
 const kinds = () => board.locator(TOP).evaluateAll((els) => els.map((el) => el.getAttribute("data-kind") ?? ""));
 const count = (list: string[], kind: string) => list.filter((k) => k === kind).length;
 
@@ -102,6 +130,69 @@ describe("drops through each kind's becomes", () => {
 			// Another project is not something a project takes: nothing is added, and the reason is said.
 			await dropItems(row, [{ type: "project", id: other.id, label: other.title || "Another project", source: {} }]);
 			await toast(alex, /does not take a project/i).waitFor(T);
+		}),
+	);
+
+	test(
+		"a project dragged onto another in Active goes after it, with no refusal, and keeps that place after a reload",
+		journey("drops-project-order", () => [alex], async () => {
+			const ws = e2e.seeded.workspace!.id;
+			const make = (instructions: string) => e2e.api<{ id: string }>("alex", `/v1/workspaces/${ws}/containers`, { json: { instructions, start: false } });
+			const first = await make("First project to put in order");
+			const second = await make("Second project to put in order");
+			const active = await navSection(alex, "projects");
+			const rowOf = (id: string) => active.locator(`[data-nav-doc='${id}'][data-nav-kind='project']`);
+			// A new project is "working" while its box is made: both are drafts, one group, before they are put in order.
+			const notes = () => Promise.all([first.id, second.id].map((id) => rowOf(id).locator("[data-nav-note]").innerText().catch(() => "")));
+			await until("both are drafts", notes, (words) => words.every((word) => word === "draft"), 30_000);
+			const order = () => active.locator("[data-nav-kind='project']").evaluateAll((els) => els.map((el) => el.getAttribute("data-nav-doc")));
+			const before = await order();
+			// The test before leaves its own refusal on screen for a while: none is added.
+			const refusals = await alex.locator("[role='status'], [role='alert']").filter({ hasText: /does not take/i }).count();
+			// Oldest first, until the person moves them.
+			expect(before.indexOf(first.id)).toBeLessThan(before.indexOf(second.id));
+			await dragRow(rowOf(first.id).locator("a").first(), rowOf(second.id), async () => {
+				// Over the other project: a line where it goes, not "A project does not take a project".
+				await rowOf(second.id).and(alex.locator("[data-drop='move-after']")).waitFor(T);
+				expect(await alex.locator("[data-drop-layer='refused']").count()).toBe(0);
+			});
+			await until("the first goes after the second", order, (ids) => ids.indexOf(first.id) === ids.indexOf(second.id) + 1);
+			expect(await alex.locator("[role='status'], [role='alert']").filter({ hasText: /does not take/i }).count()).toBeLessThanOrEqual(refusals);
+			// Remembered in this browser.
+			await alex.reload();
+			const again = await navSection(alex, "projects");
+			const ids = () => again.locator("[data-nav-kind='project']").evaluateAll((els) => els.map((el) => el.getAttribute("data-nav-doc")));
+			await until("the order holds after a reload", ids, (list) => list.includes(first.id) && list.indexOf(first.id) === list.indexOf(second.id) + 1);
+		}),
+	);
+
+	test(
+		"a pinned project dropped over the middle of another pinned project moves there, not refused",
+		journey("drops-pinned-order", () => [alex], async () => {
+			const ws = e2e.seeded.workspace!.id;
+			const make = (instructions: string) => e2e.api<{ id: string }>("alex", `/v1/workspaces/${ws}/containers`, { json: { instructions, start: false } });
+			const first = await make("First pinned project");
+			const second = await make("Second pinned project");
+			await e2e.api("alex", "/v1/auth/me/preferences", { method: "PATCH", json: { pins: { [ws]: [{ kind: "project", id: first.id, label: "First" }, { kind: "project", id: second.id, label: "Second" }] } } });
+			await alex.reload();
+			const pinned = alex.locator("[data-sidebar='left'] [data-nav-kind-section='pinned']");
+			await pinned.waitFor(T);
+			const fold = pinned.locator("[data-nav-section-fold='pinned']");
+			if ((await fold.getAttribute("aria-expanded")) === "false") await fold.click();
+			const rowOf = (id: string) => pinned.locator(`[data-nav-doc='${id}']`);
+			await rowOf(second.id).waitFor(T);
+			await dragRow(
+				rowOf(first.id).locator("a").first(),
+				rowOf(second.id),
+				async () => {
+					// The whole row is a place in Pinned: it marks where the project goes, and nothing is refused.
+					await pinned.and(alex.locator("[data-drop='pin']")).waitFor(T);
+					expect(await alex.locator("[data-drop-layer='refused']").count()).toBe(0);
+				},
+				"middle",
+			);
+			const pinsOf = async () => (await e2e.api<{ preferences: { pins?: Record<string, { id: string }[]> } }>("alex", "/v1/auth/me/preferences")).preferences.pins?.[ws]?.map((pin) => pin.id) ?? [];
+			await until("the first goes after the second", pinsOf, (ids) => ids.join() === [second.id, first.id].join());
 		}),
 	);
 

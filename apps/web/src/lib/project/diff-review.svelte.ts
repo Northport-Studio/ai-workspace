@@ -7,6 +7,7 @@
 import type { DiffLine } from "@yard/shared/ui";
 import { CommentsState, type CommentThread } from "#lib/comments/comments.svelte.ts";
 import { commentMentions, LEFT, threadItems, type CommentMember } from "#lib/comments/thread-items.ts";
+import { relativeTime } from "#lib/workspace/time.ts";
 
 export type DiffAnchor = Extract<CommentThread["anchor"], { kind: "diff" }>;
 type DiffThread = CommentThread & { anchor: DiffAnchor };
@@ -16,8 +17,8 @@ export interface DiffReviewOptions {
 	container: { id: string; slug: string };
 	/** The project's agent, as the chat names it ("Claude Code"). */
 	agent: () => string;
-	/** Sends a message to the project's chat (`askProject`). */
-	ask: (text: string) => Promise<boolean>;
+	/** Sends a message to the project's chat (`askProject`), naming the threads it sends so they are recorded as sent. */
+	ask: (text: string, threadIds: string[]) => Promise<boolean>;
 	toast: (text: string, tone?: "default" | "error") => void;
 	members?: () => readonly CommentMember[];
 	me?: () => string | undefined;
@@ -68,10 +69,38 @@ export class DiffReview {
 		return this.threads.filter((t) => !t.resolved && t.anchor.repo === repo && t.anchor.path === path).length;
 	}
 
-	/** Open threads of a repository's files, oldest first: what "Send N comments" sends. */
+	/** Open threads of a repository's files, oldest first. */
 	openIn(repo: string, paths: readonly string[]): DiffThread[] {
 		const shown = new Set(paths);
 		return this.threads.filter((t) => !t.resolved && t.anchor.repo === repo && shown.has(t.anchor.path)).sort(byAge);
+	}
+
+	/** Open threads of a repository's files that are not with the agent already: what "Send N comments" sends. */
+	toSendIn(repo: string, paths: readonly string[]): DiffThread[] {
+		return this.openIn(repo, paths).filter((t) => !this.withAgent(t));
+	}
+
+	/** Open threads sent to the agent and not answered since: "Send N comments" leaves them out. */
+	sentIn(repo: string, paths: readonly string[]): DiffThread[] {
+		return this.openIn(repo, paths).filter((t) => this.withAgent(t));
+	}
+
+	/** Sent to the agent, and nobody has written in it since. */
+	withAgent(thread: CommentThread): boolean {
+		const sent = thread.sent;
+		return !!sent && !thread.resolved && !thread.comments.some((c) => !c.deleted && c.createdAt > sent.at);
+	}
+
+	/** "Sent to Claude Code 2 min ago" on an open thread that was sent; nothing once it is resolved. */
+	sentLabel(thread: CommentThread): string | undefined {
+		const sent = thread.sent;
+		if (!sent || thread.resolved) return undefined;
+		return `Sent to ${sent.agent} ${relativeTime(sent.at)}${sent.by && sent.by.id !== this.options.me?.() ? ` by ${sent.by.name}` : ""}`;
+	}
+
+	/** "Resolved by Claude Code" when the agent resolved it (`yard comments resolve`); a person's name otherwise. */
+	resolvedLabel(thread: CommentThread): string | undefined {
+		return thread.resolved && thread.resolvedBy ? `Resolved by ${thread.resolvedBy.name}` : undefined;
 	}
 
 	/**
@@ -161,31 +190,35 @@ export class DiffReview {
 	}
 
 	// ── Sending to the agent ────────────────────────────────────────────
-	/** One thread as the agent reads it: the file and line, the line as it read, and who said what. */
+	/** One thread as the agent reads it: its id, the file and line, the line as it read, and who said what. */
 	#quote(thread: DiffThread): string {
 		const a = thread.anchor;
 		const said = thread.comments.filter((c) => !c.deleted && c.body.trim()).map((c) => `${c.author?.name ?? LEFT}: ${c.body.trim()}`);
-		return [`${a.path}:${a.line} (${a.repo}${a.side === "old" ? ", a removed line" : ""})`, `> ${a.quote}`, ...said].join("\n");
+		return [`${a.path}:${a.line} (${a.repo}${a.side === "old" ? ", a removed line" : ""}) · ${thread.id}`, `> ${a.quote}`, ...said].join("\n");
 	}
+
+	/** What the agent is told to do with them: work through them, and resolve what it addressed. */
+	static readonly HOW = "`yard comments list` shows the open ones with their ids; once you addressed one, resolve it with `yard comments resolve <id> --note \"<what you changed>\"` (answer without resolving with `yard comments reply <id> \"<text>\"`).";
 
 	/** Posts the thread to the project's chat; the agent acts on it there. */
 	async send(thread: DiffThread): Promise<boolean> {
-		return this.#send(thread.id, `A review comment on the diff:\n\n${this.#quote(thread)}\n\nPlease address it.`, `Sent to ${this.agent}`);
+		return this.#send(thread.id, [thread.id], `A review comment on the diff:\n\n${this.#quote(thread)}\n\nPlease address it. ${DiffReview.HOW}`, `Sent to ${this.agent}`);
 	}
 
-	/** Every open thread of the repository's shown files, in one message. */
+	/** Every open thread of the repository's shown files not with the agent already, in one message. */
 	async sendAll(repo: string, paths: readonly string[]): Promise<boolean> {
-		const threads = this.openIn(repo, paths);
+		const threads = this.toSendIn(repo, paths);
 		if (!threads.length) return false;
-		const text = threads.length === 1 ? `A review comment on the diff:\n\n${this.#quote(threads[0]!)}\n\nPlease address it.` : `${threads.length} review comments on the diff:\n\n${threads.map((t) => this.#quote(t)).join("\n\n")}\n\nPlease address them.`;
-		return this.#send(`all:${repo}`, text, `Sent ${threads.length} comment${threads.length === 1 ? "" : "s"} to ${this.agent}`);
+		const text = threads.length === 1 ? `A review comment on the diff:\n\n${this.#quote(threads[0]!)}\n\nPlease address it. ${DiffReview.HOW}` : `${threads.length} review comments on the diff:\n\n${threads.map((t) => this.#quote(t)).join("\n\n")}\n\nPlease address them. ${DiffReview.HOW}`;
+		const before = this.sentIn(repo, paths).length;
+		return this.#send(`all:${repo}`, threads.map((t) => t.id), text, `Sent ${threads.length} comment${threads.length === 1 ? "" : "s"} to ${this.agent}${before ? ` (${before} sent before left out)` : ""}`);
 	}
 
-	async #send(key: string, text: string, done: string): Promise<boolean> {
+	async #send(key: string, threadIds: string[], text: string, done: string): Promise<boolean> {
 		if (this.sending) return false;
 		this.sending = key;
 		try {
-			const ok = await this.options.ask(text);
+			const ok = await this.options.ask(text, threadIds);
 			this.options.toast(ok ? done : `${this.agent} could not be asked.`, ok ? "default" : "error");
 			return ok;
 		} finally {
