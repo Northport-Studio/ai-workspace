@@ -18,6 +18,8 @@
 		leading?: Snippet;
 		/** Said after the label, muted and in mono: the branch. */
 		detail?: string;
+		/** The detail in mono (a branch); off for words ("with spec"). */
+		mono?: boolean;
 		/** Its menu is open. */
 		open?: boolean;
 		disabled?: boolean;
@@ -29,7 +31,7 @@
 		[key: `data-${string}`]: string | boolean | undefined;
 	}
 
-	let { label, ariaLabel, icon, leading, detail, open = false, disabled = false, tip, shrink = true, onpick, ...data }: Props = $props();
+	let { label, ariaLabel, icon, leading, detail, mono = true, open = false, disabled = false, tip, shrink = true, onpick, ...data }: Props = $props();
 </script>
 
 <button
@@ -49,6 +51,6 @@
 >
 	{#if leading}{@render leading()}{:else if icon}<Icon name={icon} size={16} class="flex-none" />{/if}
 	<span class="min-w-0 truncate text-left leading-5">{label}</span>
-	{#if detail}<span class="min-w-0 truncate font-mono font-normal text-fg-muted @max-sm:hidden">{detail}</span>{/if}
+	{#if detail}<span class={cx("min-w-0 truncate font-normal text-fg-muted @max-sm:hidden", mono && "font-mono")} data-composer-picker-detail>{detail}</span>{/if}
 	<Icon name="chevron-down" size={14} class="flex-none text-fg-muted @max-sm:hidden" />
 </button>

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page, Route } from "@playwright/test";
 import { type E2E, startE2E, until, type Who } from "./harness.ts";
-import { journey, keepShot, requestComposer, setRole, TOP, userId, viaPalette } from "./helpers.ts";
+import { journey, keepShot, requestComposer, resourcesFolder, setRole, TOP, userId, viaPalette } from "./helpers.ts";
 
 /**
  * The chat of a project and of a canvas, and the notifications menu, with the
@@ -747,6 +747,77 @@ describe("a chat", () => {
 			await chip.click();
 			await alex.waitForURL(/[?&]path=/, T);
 			expect(decodeURIComponent(alex.url())).toContain("brief.txt");
+			await reopenProject(alex);
+		}),
+		90_000,
+	);
+
+	test(
+		"@ in a project's chat offers Resources before files; Enter or Tab picks one as a chip, once; the sent message carries it; on the canvas, Mention in this chat and a clicked @ repository are chips, and the sent message's row names it",
+		journey("chat-mention-resources", pages, async () => {
+			await reopenProject(alex);
+			const sheetId = board.split("/").pop()!;
+			const text = alex.locator(`${SIDEBAR} textarea`);
+			const list = alex.locator(`${SIDEBAR} [data-composer-suggest='ref']`);
+			const option = list.locator(`[role='option']:has([data-suggest-ref='canvas:${sheetId}'])`);
+			// A word's start is enough: "Planning" is a sheet, listed with its folder and icon, before any file.
+			await text.fill("Look at @plan");
+			await option.waitFor(T);
+			expect(await option.getAttribute("aria-label")).toBe("Planning, Sheets");
+			expect(await option.locator("svg").count()).toBe(1);
+			const kinds = await list.locator("[role='option']").evaluateAll((els) => els.map((el) => (el.querySelector("[data-suggest-ref]") ? "ref" : "file")));
+			expect(kinds.indexOf("file") === -1 || kinds.lastIndexOf("ref") < kinds.indexOf("file")).toBe(true);
+			expect(await text.getAttribute("aria-activedescendant")).toBeTruthy();
+			await keepShot(alex, "chat-mention-resources");
+			// Escape closes the list and keeps the words.
+			await text.press("Escape");
+			await list.waitFor({ state: "detached", ...T });
+			expect(await text.inputValue()).toBe("Look at @plan");
+			// Typed again, Enter picks it: the @query goes and the sheet is a chip, attached as a link from elsewhere.
+			await text.fill("Look at @Plann");
+			await option.waitFor(T);
+			await text.press("Enter");
+			const chip = alex.locator(`${SIDEBAR} [data-composer-chip='${sheetId}']`);
+			await chip.waitFor(T);
+			expect((await text.inputValue()).trim()).toBe("Look at");
+			expect(await chip.getAttribute("data-composer-linked")).toBeTruthy();
+			// Picked again with Tab: still one chip.
+			await text.fill("Look at @Plann");
+			await option.waitFor(T);
+			await text.press("Tab");
+			await list.waitFor({ state: "detached", ...T });
+			expect(await alex.locator(`${SIDEBAR} [data-composer-chip='${sheetId}']`).count()).toBe(1);
+			// Sent, the message gives the sheet as context, the way a drop of its row does; the chip goes with it.
+			const request = alex.waitForRequest((req) => req.method() === "POST" && /\/chats\/[^/]+\/messages/.test(req.url()) && (req.postData() ?? "").includes("Look at the sheet"), T);
+			await send(alex, "Look at the sheet");
+			const body = (await request).postDataJSON() as { context?: { kind: string; id: string }[] };
+			expect(body.context?.some((thing) => thing.id === sheetId)).toBe(true);
+			await alex.locator(`${SIDEBAR} [data-composer-chip='${sheetId}']`).waitFor({ state: "detached", ...T });
+			await status(alex, "idle");
+			// On the canvas, the sidebar's "Mention in this chat" attaches a row as a chip too, and leaves the words as they are.
+			await toBoard(alex);
+			await text.fill("About this");
+			const row = (await resourcesFolder(alex, "repos")).locator("[data-nav-doc][data-nav-kind='repo']").first();
+			const repoId = (await row.getAttribute("data-nav-doc"))!;
+			await row.hover();
+			await row.locator("[data-doc-menu]").click();
+			const menu = alex.locator("[data-nav-item-menu='repo']");
+			await menu.waitFor(T);
+			await menu.locator("[data-doc-command='mention']").click();
+			const repoChip = alex.locator(`${SIDEBAR} [data-composer-chip='${repoId}']`);
+			await repoChip.waitFor(T);
+			expect(await text.inputValue()).toBe("About this");
+			await repoChip.locator("button[aria-label^='Remove']").click();
+			await repoChip.waitFor({ state: "detached", ...T });
+			// The repository picked with @ in the canvas's chat: sent, the message's chip row names it.
+			const repoName = (await row.innerText()).split("\n")[0]!.trim();
+			await text.fill(`Check @${repoName.slice(0, 3)}`);
+			await list.locator(`[role='option']:has([data-suggest-ref='repo:${repoId}'])`).click();
+			await repoChip.waitFor(T);
+			await send(alex, "Check the repository");
+			await status(alex, "idle");
+			const bubble = alex.locator(`${SIDEBAR} [data-chat-message='user']`, { hasText: "Check the repository" }).last();
+			await bubble.locator("[data-message-mentions] .mention-chip", { hasText: repoName }).waitFor(T);
 			await reopenProject(alex);
 		}),
 		90_000,

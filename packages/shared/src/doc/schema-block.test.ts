@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { markdownToNode, nodeToMarkdown } from "./markdown.ts";
 import { docSchema } from "./schema.ts";
-import { constraintTags, readSchema, schemaAttrs, schemaOf, writeSchema, type SchemaTable } from "./schema-block.ts";
+import { constraintTags, readSchema, SCHEMA_FOLDED_ROWS, schemaAttrs, schemaFolds, schemaOf, tableFolds, writeSchema, type SchemaTable } from "./schema-block.ts";
 
 const SCHEMA = "```schema\n## users | Who signs in\nemail | text | unique, not null | Sign-in address\npassword_hash | text | | Bun.password, argon2id\nlocale | text\n\n## memberships\nuser_id | uuid | → users\nrole | owner or staff | not null\n```";
 const PAGE = `# Salons\n\n## Data model\n\nEvery tenant table has a salon_id.\n\n${SCHEMA}\n\n## Empty\n\n\`\`\`schema\n\`\`\`\n`;
@@ -98,5 +98,25 @@ describe("a schema in a doc", () => {
 			{ text: "references users(id)", kind: "ref" },
 			{ text: "unique", kind: "plain" },
 		]);
+	});
+});
+
+describe("a folded schema", () => {
+	const table = (name: string, count: number): SchemaTable => ({ name, note: "", fields: Array.from({ length: count }, (_, i) => ({ name: `f${i}`, type: "text", constraints: "", note: "" })) });
+
+	test("a single table of at most six fields is shown in full", () => {
+		expect(schemaFolds([])).toBe(false);
+		expect(schemaFolds([table("a", 1)])).toBe(false);
+		expect(schemaFolds([table("a", 6)])).toBe(false);
+		expect(tableFolds([table("a", 6)], table("a", 6))).toBe(false);
+		expect(schemaFolds([table("a", 7)])).toBe(true);
+		expect(tableFolds([table("a", 7)], table("a", 7))).toBe(true);
+	});
+
+	test("in a schema of several tables only tables of more than four fields fold", () => {
+		const tables = [table("a", 4), table("b", 5), table("c", 2)];
+		expect(schemaFolds(tables)).toBe(true);
+		expect(tables.map((t) => tableFolds(tables, t))).toEqual([false, true, false]);
+		expect(SCHEMA_FOLDED_ROWS).toBe(3);
 	});
 });

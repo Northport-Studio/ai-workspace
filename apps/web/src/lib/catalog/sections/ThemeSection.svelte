@@ -131,7 +131,7 @@
 		{ id: "search", label: "Search", icon: "search", onselect: noop, keys: "Ctrl K" },
 	];
 	const sections: NavKindSection[] = [
-		{ id: "active", label: "Active", items: [{ id: "c1", title: "Fix invite emails", href: "#c1", icon: "layers", kind: "project", status: { label: "Working", tone: "ok", spin: true }, note: { label: "working" } }], more: { label: "All 3 projects", href: "#projects" } },
+		{ id: "active", label: "Active", items: [{ id: "c1", title: "Fix invite emails", href: "#c1", icon: "layers", kind: "project", status: { label: "Working", tone: "ok", spin: true }, note: { label: "working" } }], more: { label: "Show 2 more", expanded: false, onselect: noop } },
 		{ id: "pinned", label: "Pinned", items: [{ id: "d1", title: "Bulk select", href: "#d1", icon: "file-text", current: true }], total: 1, folded: false, pins: true },
 		{ id: "runs", label: "Runs", items: [{ id: "monitors", title: "Monitors", href: "#monitors", icon: "activity", kind: "monitor", note: { label: "1 failing", tone: "danger" } }] },
 	];

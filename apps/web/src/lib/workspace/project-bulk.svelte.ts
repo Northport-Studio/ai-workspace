@@ -17,6 +17,9 @@ import type { SelectionAction } from "@yard/shared/ui";
 
 export type BulkActionId = "review" | "queue" | "push" | "prs" | "start" | "stop" | "close";
 
+/** Starting more projects than this at once asks first: each one is an agent at work. */
+export const START_CONFIRM_ABOVE = 5;
+
 /** One button of the selection bar (`SelectionBar`). */
 export interface BulkAction extends SelectionAction {
 	id: BulkActionId;
@@ -75,6 +78,8 @@ export class ProjectBulk {
 	queueing = $state.raw<{ items: ContainerDto[]; skipped: number; held: QueueHeld[] } | null>(null);
 	/** The projects waiting for the close confirm. */
 	closing = $state.raw<ContainerDto[] | null>(null);
+	/** More than `START_CONFIRM_ABOVE` projects waiting for the start confirm. */
+	starting = $state.raw<ContainerDto[] | null>(null);
 	/** The action going through the selected projects now. */
 	running = $state<BulkActionId | null>(null);
 
@@ -97,7 +102,16 @@ export class ProjectBulk {
 			const { ready, held } = splitForQueue(this.#selection.inPickOrder(targets), `/${this.#session.orgSlug}/w/${this.#session.workspace?.slug ?? this.#session.slug}`);
 			this.queueing = { items: ready, skipped: picked.length - targets.length, held };
 		} else if (id === "close") this.closing = targets;
+		else if (id === "start" && targets.length > START_CONFIRM_ABOVE) this.starting = targets;
 		else void this.#run(id, targets);
+	}
+
+	/** Starts the confirmed projects. */
+	async start(): Promise<void> {
+		const targets = this.starting;
+		if (!targets) return;
+		await this.#run("start", targets);
+		this.starting = null;
 	}
 
 	async queue(options: { method: "merge" | "squash" | "rebase"; closeAfter: boolean }): Promise<void> {

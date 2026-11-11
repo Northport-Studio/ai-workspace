@@ -14,6 +14,8 @@ let alex: Page;
 const T = { timeout: 20_000 };
 const SHOTS = join(import.meta.dir, "../test-results/screenshots");
 const shot = (p: Page, name: string) => p.screenshot({ path: join(SHOTS, `${name}.png`) });
+/** The box's `yard`, as the scripted agent runs it from a shell. */
+const YARD = `bun ${join(import.meta.dir, "../docker/box/yard.ts")}`;
 
 const FILE = "src/lib/assets/grid.ts";
 const BEFORE = Array.from({ length: 14 }, (_, i) => `export const line${i + 1} = ${i + 1};`);
@@ -65,9 +67,14 @@ describe("diff review", () => {
 			await thread.getByRole("button", { name: "Answer" }).click();
 			await thread.getByText("Agreed, keep it 13.").waitFor(T);
 
-			// Sent to the agent: the project's chat gets the file, the line and what was said.
+			// Sent to the agent: the project's chat gets the file, the line and what was said, and how to resolve it.
 			await thread.getByRole("button", { name: /^Send to / }).click();
-			await until("the message in the project's chat", () => alex.locator("[data-chat-side]").innerText().catch(() => ""), (text) => text.includes(`${FILE}:13`));
+			await until("the message in the project's chat", () => alex.locator("[data-chat-side]").innerText().catch(() => ""), (text) => text.includes(`${FILE}:13`) && text.includes("yard comments resolve"));
+			// The thread says it was sent; Send N comments leaves it out until someone writes in it again.
+			await thread.locator("[data-diff-thread-sent]").getByText(/^Sent to .+ just now$/).waitFor(T);
+			await thread.getByRole("button", { name: "Send again" }).waitFor(T);
+			await alex.locator("[data-diff-send-all]").waitFor({ state: "detached", ...T });
+			await alex.locator("[data-diff-sent-before]").getByText(/^1 sent to /).waitFor(T);
 			await shot(alex, "diff-review-thread-1440");
 
 			// Resolved, then reopened; resolved, the file's head counts no open comment.
@@ -87,6 +94,17 @@ describe("diff review", () => {
 			await file().locator("[data-diff-outdated] [data-diff-thread][data-outdated]").waitFor(T);
 			expect(await file().locator("[data-diff-outdated]").innerText()).toContain("export const line13 = 'thirteen';");
 			await shot(alex, "diff-review-outdated-1440");
+
+			// The agent works through it: `yard comments resolve <id> --note …` from its turn, and the thread shows it
+			// resolved by the agent, with its note, live.
+			const { threads } = await e2e.api<{ threads: { id: string; anchor: { line: number } }[] }>("alex", `${ws()}/comments?container=${project().slug}`);
+			const id = threads.find((t) => t.anchor.line === 13)!.id;
+			const chat = await e2e.api<{ id: string }>("alex", `${ws()}/chat?container=${project().id}`);
+			await e2e.api("alex", `/v1/chats/${chat.id}/messages`, { json: { text: `@@run ${YARD} comments resolve ${id} --note "Kept line 13 as a number."`, provider: "fake" } });
+			const resolved = file().locator("[data-diff-thread][data-resolved]");
+			await resolved.getByText(/^Resolved by Scripted agent/).waitFor({ timeout: 60_000 });
+			await resolved.getByText("Kept line 13 as a number.").waitFor(T);
+			await shot(alex, "diff-review-resolved-by-agent-1440");
 		}),
 		180_000,
 	);

@@ -66,9 +66,9 @@ describe("every feature has a place in the new frame", () => {
 			await account.getByRole("menuitem", { name: /sign out/i }).or(account.getByRole("button", { name: /sign out/i })).first().waitFor(T);
 			await p.keyboard.press("Escape");
 
-			// Active: All N projects goes to the Projects page, which holds the closed ones too.
+			// The Projects place goes to the Projects page, which holds the closed ones too.
 			await sidebarView(p, "projects");
-			await sidebar.locator("[data-nav-section-more='active']").click();
+			await sidebar.locator("[data-sidebar-places] [data-sidebar-nav='projects']").click();
 			await p.waitForURL(/\/projects$/, T);
 			await notLost(p);
 

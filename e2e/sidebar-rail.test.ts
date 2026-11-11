@@ -148,8 +148,8 @@ describe("the sidebar", () => {
 			const { containers } = await e2e.api<{ containers: { id: string; status: string }[] }>("alex", `/v1/workspaces/${ws()}/containers`);
 			for (const draft of containers.filter((c) => c.status === "draft" && order.includes(c.id))) expect(order.indexOf(draft.id)).toBeLessThan(order.indexOf(working.id));
 
-			// All N projects leads to the Projects page, which holds the closed ones too.
-			await sidebar(alex).locator("[data-nav-section-more='active']").click();
+			// The Projects place leads to the Projects page, which holds the closed ones too.
+			await sidebar(alex).locator("[data-sidebar-places] [data-sidebar-nav='projects']").click();
 			await alex.locator("[data-view='projects']").waitFor(T);
 		}),
 		120_000,

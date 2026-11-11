@@ -18,6 +18,7 @@
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { pageState, pageWhere } from "./project-groups.ts";
 	import ProjectBulkDialogs from "./ProjectBulkDialogs.svelte";
+	import ProjectHoverCard from "./ProjectHoverCard.svelte";
 	import { queueable } from "./project-bulk.svelte.ts";
 	import { agentOf, GROUP_BY_LABEL, repoOf, shortWhen, type ProjectRowGroup, type ProjectsGroupBy, type ProjectsPage, type ProjectsShow } from "./projects-page.svelte.ts";
 
@@ -56,6 +57,26 @@
 	let queueOpen = $state(!queueFolded());
 	/** The project whose title is being typed anew in its row. */
 	let renaming = $state<string | null>(null);
+
+	// ── The hover card: a project's state under its name, as the sidebar shows it beside its row ──
+	/** The project whose card shows, and the name it hangs under. */
+	let peek = $state.raw<{ id: string; anchor: HTMLElement } | null>(null);
+	let peekTimer: ReturnType<typeof setTimeout> | undefined;
+	/** Touch screens have no hover: a tap opens the project. */
+	const canHover = () => window.matchMedia?.("(hover: hover) and (pointer: fine)").matches ?? false;
+	function showPeek(container: ContainerDto, anchor: HTMLElement, now = false) {
+		clearTimeout(peekTimer);
+		if (now) peek = { id: container.id, anchor };
+		else if (canHover()) peekTimer = setTimeout(() => (peek = { id: container.id, anchor }), 450);
+	}
+	function hidePeek() {
+		clearTimeout(peekTimer);
+		peek = null;
+	}
+	$effect(() => {
+		if (menu || renaming) untrack(hidePeek);
+	});
+	$effect(() => () => clearTimeout(peekTimer));
 
 	async function rename(container: ContainerDto, title: string) {
 		renaming = null;
@@ -196,9 +217,27 @@
 		<!-- svelte-ignore a11y_autofocus -->
 		<input class="h-8 min-w-0 rounded-control border border-gray-9 bg-surface px-2 text-body text-fg" aria-label={`New name for ${container.title}`} title={`The folder and branch keep the name ${container.slug}`} value={container.title} autofocus onkeydown={(event) => (event.stopPropagation(), event.key === "Enter" ? void rename(container, event.currentTarget.value) : event.key === "Escape" && (renaming = null))} onblur={(event) => void rename(container, event.currentTarget.value)} />
 	{:else}
-		<span class="flex min-w-0 items-baseline gap-2">
+		{@const line = list.lineOf(container)}
+		<!-- A sub-project sits indented under its parent, which folds it; one whose parent is elsewhere says the parent's title first. -->
+		<!-- Indented a fold button's width per level, so a sub-project's title lines up under its parent's. -->
+		<span class="flex min-w-0 items-baseline gap-2" style:padding-left={line.depth ? `${line.depth * 32}px` : undefined} data-project-depth={line.depth}>
+			{#if line.fold}
+				{@const what = line.count === 1 ? "1 sub-project" : `${line.count} sub-projects`}
+				<button type="button" class="grid size-6 flex-none place-items-center self-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-active hover:text-fg max-sm:size-11" aria-expanded={line.fold === "open"} aria-label={`${line.fold === "open" ? "Fold" : "Unfold"} the ${what} of ${container.title}`} data-tip={`${line.fold === "open" ? "Fold" : "Unfold"} ${what}`} data-project-fold={container.slug} data-project-children={line.count} onclick={(event) => (event.stopPropagation(), list.foldParent(container.id))}><Icon name={line.fold === "open" ? "chevron-down" : "chevron-right"} size={16} /></button>
+			{/if}
+			{#if line.prefix}<span class="min-w-0 max-w-[35%] flex-none shrink truncate text-small text-fg-muted" title={`A sub-project of ${line.prefix}`} data-project-parent>{line.prefix} ›</span>{/if}
 			<!-- The name never gives up all its room to the progress words and the quick buttons (which keep their place while hidden): those truncate first. -->
-			<button type="button" class="min-h-8 min-w-[min(100%,5rem)] flex-none shrink truncate border-none bg-transparent p-0 text-left text-body font-medium text-fg hover:underline max-sm:whitespace-normal" title={container.title} data-project-open>{container.title || container.slug}</button>
+			<!-- Resting on the name shows the project's state in a card under it (as the sidebar does beside its row), so the name keeps no tooltip of its own. -->
+			<button
+				type="button"
+				class="min-h-8 min-w-[min(100%,5rem)] flex-none shrink truncate border-none bg-transparent p-0 text-left text-body font-medium text-fg hover:underline max-sm:whitespace-normal"
+				data-project-open
+				onpointerenter={(event) => showPeek(container, event.currentTarget)}
+				onpointerleave={hidePeek}
+				onpointerdown={hidePeek}
+				onfocus={(event) => event.currentTarget.matches(":focus-visible") && showPeek(container, event.currentTarget, true)}
+				onblur={hidePeek}>{container.title || container.slug}</button
+			>
 			{#if progress}<span class={["min-w-0 shrink truncate text-small max-sm:hidden", progress.blocked ? "text-warn-text" : "text-fg-muted"]} title={progress.source === "criteria" ? `${progress.done} of ${progress.total} acceptance criteria ticked` : progressText(progress, progressUnit(progress))} data-progress-text data-blocked={progress.blocked || undefined}>{progressText(progress, progressUnit(progress), true)}</span>{/if}
 			{#if said}
 				<!-- A test of a run still going failed: the caption, which says how many, turns red. -->
@@ -406,7 +445,7 @@
 </div>
 
 {#if list.picked.length > 0}
-	<SelectionBar variant="dock" label={`${list.picked.length} projects selected`} count={list.picked.length} actions={list.actions} running={list.running} shortcuts={SHORTCUTS} onaction={(id) => list.bulk.ask(id, list.picked)} onclear={() => list.selection.clear()} />
+	<SelectionBar variant="dock" label={`${list.picked.length} projects selected`} count={list.picked.length} actions={list.actions} running={list.running} shortcuts={SHORTCUTS} onaction={(id) => list.act(id)} onclear={() => list.selection.clear()} />
 {/if}
 
 {#if filterAt}
@@ -433,7 +472,7 @@
 
 {#if menu && canEdit && list.show !== "closed" && actsOnSelection(menu.container.id, { ids: list.picked.map((container) => container.id), actionable: list.actions.length > 0 })}
 	<!-- A row of a selection of several: what the selection bar does, where the pointer is. -->
-	<BulkMenu anchor={menu.anchor} point={menu.point} count={list.picked.length} text={`${list.picked.length} projects selected`} label={`Actions for ${list.picked.length} selected projects`} actions={list.actions} running={list.running} onaction={(id) => list.bulk.ask(id, list.picked)} ondeselect={() => menu && list.selection.toggle(menu.container.id)} onclear={() => list.selection.clear()} onclose={() => (menu = null)} />
+	<BulkMenu anchor={menu.anchor} point={menu.point} count={list.picked.length} text={`${list.picked.length} projects selected`} label={`Actions for ${list.picked.length} selected projects`} actions={list.actions} running={list.running} onaction={(id) => list.act(id)} ondeselect={() => menu && list.selection.toggle(menu.container.id)} onclear={() => list.selection.clear()} onclose={() => (menu = null)} />
 {:else if menu && list.show === "closed"}
 	{@const target = menu.container}
 	<Menu anchor={menu.anchor} point={menu.point} placement="bottom-end" width={228} label={`Actions for ${target.title}`} onclose={() => (menu = null)}>
@@ -466,6 +505,11 @@
 		<MenuItem onselect={() => session.closeContainer(target.id, target.slug)}>Close project</MenuItem>
 		<MenuItem tone="danger" onselect={() => session.deleteContainer(target.id, target.slug)}>Delete…</MenuItem>
 	</Menu>
+{/if}
+
+<!-- Only while its name is still on the page: a row that moves to another group draws a new one. -->
+{#if peek && byId.get(peek.id) && peek.anchor.isConnected}
+	<ProjectHoverCard container={byId.get(peek.id)!} anchor={peek.anchor} />
 {/if}
 
 <ProjectBulkDialogs bulk={list.bulk} waitForChecks={!!workspace.mergeQueueWaitForChecks} queueBusy={!!store?.busy?.startsWith("queue:")} onsettings={() => void openSettings("general")} />

@@ -57,6 +57,7 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 	if (env.NODE_ENV !== "test") deps.direct.startChecks();
 	if (env.NODE_ENV !== "test") deps.hosting.start();
 	if (env.NODE_ENV !== "test") deps.monitors.start();
+	if (env.NODE_ENV !== "test") deps.actions.start();
 	if (env.NODE_ENV !== "test") deps.status.start();
 	if (env.NODE_ENV !== "test") deps.billing.start();
 	deps.links.handle("api.time", () => ({ time: new Date().toISOString() }));

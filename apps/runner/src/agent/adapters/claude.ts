@@ -427,6 +427,9 @@ export const claude: AgentAdapter = {
 		if (request.credsDir) env.CLAUDE_CONFIG_DIR = request.credsDir;
 		if (request.apiKey) env.ANTHROPIC_API_KEY = request.apiKey;
 		if (request.effort) env.CLAUDE_CODE_EFFORT_LEVEL = request.effort;
+		// Its own temp files only (the scratchpad, background task output), under `claude-<uid>/` there
+		// (`__fixtures__/claude-tmpdir-layout.txt`). Not TMPDIR: builds and package managers keep using /tmp.
+		if (request.scratchDir) env.CLAUDE_CODE_TMPDIR = request.scratchDir;
 		return env;
 	},
 

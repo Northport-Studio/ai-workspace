@@ -57,6 +57,12 @@ takes props and gives callbacks. `scripts/check-stateless.ts` keeps the existing
     canvas/  .yard/                 (its notes, block metadata, Yjs state)
   .yard/archive/sheets/<sheet-id>/  a deleted sheet, kept in the history
   goals/<slug>/                     a goal agent's own files
+  actions/                          the workspace's actions, a git repo: one folder per action
+    <slug>/action.yaml              (its manifest) and its scripts; .toolbox/ holds install scripts
+  files/                            folders actions, projects and agents share (files/builds/, …)
+  .yard/toolbox/                    programs the toolbox installed (bin/ on every step's PATH)
+  .yard/action-runs/<run>/          a run: action/ (its version's files), inputs/, home/
+  .yard/action-state/<slug>/<step>/ folders a step keeps between runs (a sign-in)
   repos/<repo>/                     primary clones (reference only)
   <container-slug>/                 one per project, its own git repo
     spec.md

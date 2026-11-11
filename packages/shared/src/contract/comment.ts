@@ -58,6 +58,21 @@ export const CommentDto = z
 	.meta({ id: "Comment" });
 export type CommentDto = z.infer<typeof CommentDto>;
 
+/**
+ * When a diff thread was last sent to the project's agent ("Send to <agent>"): who sent it, the agent as the chat named
+ * it, and the chat and message it went into (the queued message keeps its id once its turn starts).
+ */
+export const CommentThreadSent = z
+	.object({
+		at: z.string(),
+		by: z.object({ id: z.string(), name: z.string() }).nullable(),
+		agent: z.string(),
+		chatId: z.string().nullable(),
+		messageId: z.string().nullable(),
+	})
+	.meta({ id: "CommentThreadSent" });
+export type CommentThreadSent = z.infer<typeof CommentThreadSent>;
+
 export const CommentThread = z
 	.object({
 		id: z.string(),
@@ -66,9 +81,12 @@ export const CommentThread = z
 		containerId: z.string().nullable(),
 		anchor: CommentAnchor,
 		resolved: z.boolean(),
-		resolvedBy: z.object({ id: z.string(), name: z.string() }).nullable(),
+		/** A person, or a project's agent that resolved it with `yard comments resolve` (`agent: true`, its name as it was then). */
+		resolvedBy: z.object({ id: z.string(), name: z.string(), agent: z.boolean().optional() }).nullable(),
 		createdAt: z.string(),
 		comments: z.array(CommentDto),
+		/** Last sent to the project's agent; null when it never was. */
+		sent: CommentThreadSent.nullable(),
 	})
 	.meta({ id: "CommentThread" });
 export type CommentThread = z.infer<typeof CommentThread>;

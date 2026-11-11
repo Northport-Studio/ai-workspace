@@ -240,6 +240,8 @@ export class WorkspaceSession {
 	quickStart = $state.raw<{ done: number; total: number } | null>(null);
 	/** The open tabs of this person here; Home lists them. Set by the workspace's frame. */
 	openTabs = $state.raw<import("#lib/workspace/tabs.svelte.ts").OpenTabs | null>(null);
+	/** What the sidebar lists under Resources, for `@` in the start box (set by the workspace layout); null without a sidebar. */
+	resources = $state.raw<(() => import("#lib/chat/mentionables.ts").ResourceSource) | null>(null);
 	/**
 	 * "Open its log" was pressed on a block an agent works on (a stat, a prototype): the chat panel shows that block's
 	 * own chat, titled with the block's name, until it is closed there. `chatId` is null while the chat is fetched.
@@ -1106,14 +1108,14 @@ export class WorkspaceSession {
 	 * One message to a project's agent, in this person's chat of that project ("Refine" on a prototype the project
 	 * made). The chat opens so the work can be watched. Resolves to whether it was sent.
 	 */
-	async askProject(slug: string, text: string, blockIds: string[] = []): Promise<boolean> {
+	async askProject(slug: string, text: string, blockIds: string[] = [], options: { commentThreads?: string[] } = {}): Promise<boolean> {
 		const containerId = this.containers.find((c) => c.slug === slug)?.id;
 		if (!containerId) return false;
 		const tabs = this.chats.tabs(containerId);
 		if (!tabs.loaded) await tabs.load();
 		if (!tabs.mineId) return false;
 		tabs.select(tabs.mineId);
-		const sent = await this.chats.controller(tabs.mineId, containerId).send(text, sendContext(blockIds.map((id) => ({ kind: "block", id }))));
+		const sent = await this.chats.controller(tabs.mineId, containerId).send(text, { ...sendContext(blockIds.map((id) => ({ kind: "block", id }))), ...(options.commentThreads?.length ? { commentThreads: options.commentThreads } : {}) });
 		if (sent) this.showAgentWork();
 		return sent;
 	}
@@ -1292,6 +1294,17 @@ export class WorkspaceSession {
 		if (this.blockLog?.blockId === blockId && this.blockLog.chatId === chatId) return;
 		this.blockLog = { blockId, sheetId, title, kind: "investigation", chatId, error: chatId ? null : "This project's chat is gone." };
 		this.chatFocus = { kind: "investigation", title };
+	}
+
+	/**
+	 * An action's page is on screen: the action's own chat (where its agent changes it, in the workspace's box) is the
+	 * one the chat column shows. Leaving the page gives the workspace's chats back (`closeBlockLog`).
+	 */
+	openActionChat(actionId: string, chatId: string, title: string): void {
+		if (this.blockLog?.blockId === actionId && this.blockLog.chatId === chatId) return;
+		this.blockLog = { blockId: actionId, sheetId: null, title, kind: "action", chatId, error: null };
+		this.chatFocus = { kind: "action", title };
+		void this.chats.controller(chatId, null).load();
 	}
 
 	/**

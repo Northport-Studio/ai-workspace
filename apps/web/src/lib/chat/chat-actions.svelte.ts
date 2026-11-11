@@ -14,6 +14,7 @@ import { openProjectResources, openSettings, type SettingsTab } from "#lib/setti
 import type { SpecSource } from "#lib/state/workspace.svelte.ts";
 import { AppProposals } from "./app-proposals.svelte.ts";
 import { MonitorProposals } from "./monitor-proposals.svelte.ts";
+import { type ProjectRemote, projectRemote } from "#lib/container/remote-runs.svelte.ts";
 import type { AgentChoice, ChatController, ChatMessageDto } from "./chat.svelte.ts";
 
 export type ChatAction = ChatMessageDto["actions"][number];
@@ -24,6 +25,7 @@ export type ConfigureAction = Extract<ChatAction, { kind: "configure" }>;
 export type FeedbackAction = Extract<ChatAction, { kind: "feedback" }>;
 export type AppAction = Extract<ChatAction, { kind: "app" }>;
 export type MonitorAction = Extract<ChatAction, { kind: "monitor" }>;
+export type NeedsAction = Extract<ChatAction, { kind: "needs" }>;
 type OrgStorage = components["schemas"]["OrgStorage"];
 
 /** What the chat's cards need from the workspace they are in. Functions: the workspace loads after the sidebar is made. */
@@ -61,6 +63,8 @@ export interface ChatActionsHost {
 	/** The workspace's Monitors view (`/<org>/w/<workspace>/monitors`), where a created monitor opens. */
 	monitorsBase(): string;
 	navigate(href: string): void;
+	/** A file of the project whose chat is shown, to show (a remote run's screenshot); null in the workspace's. */
+	projectFileUrl?(path: string): string | null;
 }
 
 /** A suggestion as the person is editing it. */
@@ -229,6 +233,19 @@ export class ChatActionsState {
 
 	get canManage(): boolean {
 		return this.host.canManage();
+	}
+
+	// ── Remote runs (the Needs card) ─────────────────────────────────────
+
+	/** The remote runs of the project whose chat is shown; null in the workspace's chat. */
+	remote(): ProjectRemote | null {
+		const project = this.host.chatProject();
+		return project ? projectRemote(project.id) : null;
+	}
+
+	/** Where a project file (a probe's screenshot) is shown from. */
+	fileUrl(path: string): string | null {
+		return this.host.projectFileUrl?.(path) ?? null;
 	}
 
 	/** "Open settings" on a configure card: the workspace's settings dialog, on the tab that changes it. */
