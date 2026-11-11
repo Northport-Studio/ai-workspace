@@ -127,7 +127,7 @@ export interface ChatContextBlock {
  * whole where the chat can), or a project, goal, repository or chat (told to the agent as a link).
  */
 export interface ChatDroppedDoc {
-	kind: "doc" | "canvas" | "project" | "goal" | "repo" | "chat" | "research" | "file";
+	kind: "doc" | "canvas" | "project" | "goal" | "repo" | "chat" | "research" | "file" | "action";
 	/** The doc's id, the canvas tab's sheet id, the project's, goal's, repository's or chat's id. */
 	id: string;
 	label: string;

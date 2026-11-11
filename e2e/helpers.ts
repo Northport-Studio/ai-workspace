@@ -183,11 +183,14 @@ export async function pickMode(composer: Locator, mode: string): Promise<void> {
 	await composer.locator(`[data-composer-mode-now='${mode}']`).waitFor({ timeout: 10_000 });
 }
 
-/** Ticks or unticks "Write a spec first" in the start composer's + menu ("Before the agent starts"). */
+/** Ticks or unticks "Write a spec first", Project's checkbox in the start composer's mode menu (the menu stays open on it). */
 export async function setSpecFirst(composer: Locator, on: boolean): Promise<void> {
 	if ((await composer.locator("[data-composer-spec-first]").getAttribute("data-composer-spec-first")) === (on ? "on" : "off")) return;
-	await composer.locator("[data-composer-attach]").click();
-	await composer.page().locator("[role='menu'] [data-composer-spec-first-item]").click();
+	await composer.locator("[data-composer-modes]").click();
+	const item = composer.page().locator("[role='menu'] [data-composer-spec-first-item]");
+	await item.click();
+	await item.and(composer.page().locator(`[aria-checked='${on}']`)).waitFor({ timeout: 10_000 });
+	await composer.page().keyboard.press("Escape");
 }
 
 /** The modes a start composer's menu offers, each as `mode:checked`, read from the open menu (closed again after). */

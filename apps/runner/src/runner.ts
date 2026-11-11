@@ -24,7 +24,7 @@ import { BoxPortProxy, listBoxPorts } from "./box/port-proxy.ts";
 import { type TurnBox, TurnRunner } from "./agent/turn.ts";
 import type { AgentSessionParams } from "./agent/setup.ts";
 import { AgentTerminal } from "./agent/terminal.ts";
-import { applyPlan, attachRepos, closeContainer, containerStatus, copyBlocks, createContainer, dropWorktrees, reopenContainer, removeContainer, renameWorktreeBranch, restoreWorktrees, scanWorktrees, syncAttachments, type ContainerDeps } from "./container/lifecycle.ts";
+import { applyPlan, attachRepos, closeContainer, containerStatus, copyBlocks, createContainer, dropWorktrees, ensureScratch, reopenContainer, removeContainer, renameWorktreeBranch, restoreWorktrees, scanWorktrees, syncAttachments, type ContainerDeps } from "./container/lifecycle.ts";
 import { forgetOrigin, originOf, recordOrigin, updateOriginBase } from "./conflicts/bases.ts";
 import { decide, digest } from "./conflicts/reconcile.ts";
 import { ConflictStore } from "./conflicts/store.ts";
@@ -50,6 +50,7 @@ import { startDirectServer } from "./direct/server.ts";
 import { Hosting, type HostingOptions } from "./hosting/index.ts";
 import { hostingDir } from "./hosting/migrate.ts";
 import { storeSource } from "./hosting/preflight.ts";
+import { isInternalWorkspace, REMOTE_RUNS_WORKSPACE, RemoteRunner, unpackArtifacts } from "./remote/run.ts";
 import { Link, nullChannel } from "./link.ts";
 import { log, redact } from "./log.ts";
 import { loadPersistedConfig, saveRotatedToken, updatePersistedConfig } from "./persist.ts";
@@ -59,6 +60,7 @@ import { PosixAccounts } from "./posix/accounts.ts";
 import { initialPosixState, PosixAllocator } from "./posix/alloc.ts";
 import { fetchPreview } from "./preview.ts";
 import { checkInsightDisplay, queryInsight, runMonitor } from "./monitors.ts";
+import { ActionsHost } from "./actions/index.ts";
 import { BoxLoadSampler, boxProcesses, boxUsage, diskUsage, parseGpu } from "./usage.ts";
 import { PtyRegistry } from "./pty/session.ts";
 import { type BoxCliCall, BoxCliRelay } from "./box/cli-relay.ts";
@@ -180,6 +182,16 @@ export class Runner {
 	/** Boxes whose containers ended without the runner stopping them, reported as `box.exited`. */
 	readonly exits: BoxExitWatcher;
 	private exitBacklog: BoxExited[] = [];
+	/** Actions (docs/public/features/actions.md): their git repository, run folders and script steps, all in the workspace box. */
+	readonly actions = new ActionsHost({
+		driver: { exec: (...a) => this.driver.exec(...a), boxPath: (...a) => this.driver.boxPath(...a) } as BoxDriver,
+		box: async (workspaceId) => {
+			const account = this.account(workspaceId);
+			return { spec: await this.boxes.ensure(this.boxes.spec(account, null)), home: account.home };
+		},
+		open: (sealed) => this.vault.openAll(sealed),
+		emit: (payload) => this.api.emit("action.output", payload),
+	});
 	readonly testRuns = new TestRunTracker((report) => this.api.emit("tests.progress", report), undefined, { stalledMs: (ms) => this.loopLag.worstWithin(ms) });
 	/** What a turn or terminal holds while it runs in a box: the `yard` command is answered, and test runs are followed. */
 	private readonly boxWatch = {
@@ -222,6 +234,8 @@ export class Runner {
 	direct: ReturnType<typeof startDirectServer> | null = null;
 	/** Hosting: apps behind this machine's proxy, and the public edge (docs/hosting.md). Off until the API configures it. */
 	readonly hosting: Hosting;
+	/** Remote runs (docs/runner.md → Remote runs): commands of other workspaces' projects of this org, run here. */
+	readonly remote: RemoteRunner;
 	/** Tests: pretend to be another machine. */
 	deviceOverride: { machineId?: string | null; hostname?: string } | undefined;
 	/** How handlers reach the API. A no-op until the link is up. */
@@ -474,6 +488,17 @@ export class Runner {
 			...options.hosting,
 		});
 		this.hosting.register(this.registry);
+		this.remote = new RemoteRunner({
+			driver: this.driver,
+			// One account that belongs to no workspace: its box sees run directories only, never a workspace's files.
+			box: async ({ gpu, kvm }) => {
+				const account = await this.accounts.ensureWorkspace({ workspaceId: REMOTE_RUNS_WORKSPACE, orgId: "org_remoteruns" });
+				const spec = await this.boxes.ensure(this.boxes.spec(account, null, { gpu, kvm }));
+				return { spec, release: this.boxes.hold(spec.id) };
+			},
+			chown: (spec, path) => this.accounts.chownTree(path, this.account(spec.workspaceId)),
+			emit: (name: "remote.log" | "remote.status", payload: never) => this.api.emit(name, payload),
+		});
 		this.vault = new RunnerVault(orgRoot(config), () => this.link?.runnerId ?? null);
 		this.vault.register(this.registry);
 		this.registerHandlers();
@@ -482,7 +507,7 @@ export class Runner {
 		for (const workspaceId of this.accounts.workspaceIds()) {
 			// A workspace made before member uids gets its own group and a shared home (its files follow in its box).
 			void this.accounts.upgradeWorkspace(workspaceId).catch((err) => log.warn("workspace_upgrade_failed", { workspaceId, error: String(err) }));
-			if (workspaceId === "ws_agentlogin") continue;
+			if (isInternalWorkspace(workspaceId)) continue;
 			const account = this.accounts.lookup(workspaceId);
 			if (account && !existsSync(account.home)) {
 				// A home under another folder than the configured one: the home root changed (a new `yard runner up` answer),
@@ -499,7 +524,7 @@ export class Runner {
 			}
 		}
 		// No workspace mapped, but workspace files on the machine: this data directory was reset, copied or swapped.
-		if (!this.accounts.workspaceIds().some((id) => id !== "ws_agentlogin")) {
+		if (!this.accounts.workspaceIds().some((id) => !isInternalWorkspace(id))) {
 			const count = (dir: string) => (existsSync(dir) ? readdirSync(dir).filter((name) => name.startsWith("yws-")).length : 0);
 			const homes = count(config.homeRoot);
 			const archived = count(dirs.archive);
@@ -838,7 +863,22 @@ export class Runner {
 
 		r.method("workspace.provision", (p) => provisionWorkspace({ accounts: this.accounts, boxes: this.boxes, gitOps: this.gitOps, owner: (a) => this.owner(a) }, p));
 		// The sign-in sandbox has an account too, but it is not a workspace.
-		r.method("workspace.list", () => ({ workspaceIds: this.accounts.workspaceIds().filter((id) => id !== "ws_agentlogin") }));
+		r.method("workspace.list", () => ({ workspaceIds: this.accounts.workspaceIds().filter((id) => !isInternalWorkspace(id)) }));
+		// Remote runs: a project of another workspace of this org runs a command here; its output comes back into the
+		// project through the workspace's runner (docs/runner.md → Remote runs).
+		r.method("remote.run", (p) => this.remote.start(p));
+		r.method("remote.cancel", (p) => this.remote.cancel(p.runId));
+		r.method("container.remoteArtifacts", async (p) => {
+			const { account, root } = this.located({ workspaceId: p.workspaceId, scope: "container", container: p.slug });
+			const written: string[] = [];
+			const result = await unpackArtifacts(p, (rel, data) => {
+				ensureDir(root, dirnameRel(root, assertChildOfRoot(root, rel)), this.owner(account));
+				written.push(safeWrite(root, rel, data));
+			});
+			for (const path of written) this.accounts.chownTree(path, account);
+			this.changed(account, { workspaceId: p.workspaceId, scope: "container", container: p.slug }, [`.yard/remote/${p.runId}`, ...result.screenshots]);
+			return result;
+		});
 		r.method("workspace.status", (p) => {
 			const account = this.accounts.lookup(p.workspaceId);
 			return { provisioned: !!account, account, homeMissing: !!account && !existsSync(account.home) };
@@ -1428,6 +1468,14 @@ export class Runner {
 			const spec = await this.boxes.ensure(this.boxes.spec(account, null));
 			return runMonitor(this.driver, spec, { ...p, env, sealedEnv: undefined }, (step) => this.api.emit("monitor.step", { workspaceId: p.workspaceId, runId: p.runId, step }));
 		});
+		r.method("actions.git", (p) => this.actions.git(p));
+		r.method("actions.prepare", (p) => this.actions.prepare(p));
+		r.method("actions.step", (p) => this.actions.step(p));
+		r.method("actions.outputs", (p) => this.actions.outputs(p));
+		r.method("actions.cancel", async (p) => this.actions.cancel(p));
+		r.method("actions.sweep", (p) => this.actions.sweep(p));
+		r.method("actions.tool", (p) => this.actions.installTool(p));
+		r.method("actions.folders", (p) => this.actions.folderSizes(p));
 		r.method("insight.query", async (p) => {
 			const account = this.account(p.workspaceId);
 			const url = p.sealedUrl ? await this.vault.open(p.sealedUrl.sealed, p.sealedUrl.aad) : p.url;
@@ -1840,6 +1888,8 @@ export class Runner {
 			// The agent runs as the member uid of the person whose credentials it carries.
 			const spec = await this.asPerson(base, p.member);
 			await this.boxes.ensure(spec);
+			// Where the agent's CLI keeps its scratchpad (`AgentSetup`): there before the CLI starts, also in a project made before it existed.
+			if (container !== null) ensureScratch(account, container, this.owner(account));
 			this.runOwners.set(spec.runDir, account);
 			release = this.boxes.hold(spec.id, { kind: "turn", workspaceId: p.workspaceId, container, turnId: p.turnId });
 			const stopped = await this.stopLeftovers(spec, p.turnId, p.keepBackground ?? [], emit, p.supersedes);
@@ -2048,7 +2098,7 @@ export class Runner {
 		this.boxes.gpuAvailable = found.gpu.length > 0;
 		this.boxes.dockerAvailable = !!found.sandboxedDocker;
 		this.boxes.kvmGid = found.kvm?.gid ?? null;
-		return { ...found, hosting: await this.hosting.capabilities(), vault: true, loginTerminal: true, quota: this.quota.report() };
+		return { ...found, hosting: await this.hosting.capabilities(), vault: true, loginTerminal: true, remoteRuns: true, quota: this.quota.report() };
 	}
 
 	/** Records whether an update waits for the runner to be idle, and tells the API when that changes. */

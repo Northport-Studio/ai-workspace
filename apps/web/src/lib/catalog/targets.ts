@@ -11,6 +11,7 @@ import { DEMO_HOME_MOCKS } from "./home-demo.ts";
 import { DEMO_FAILING_FLOW, DEMO_MONITORS_MOCKS } from "./monitors-demo.ts";
 import { DEMO_VAULT, DEMO_VAULT_STUCK } from "./vault-demo.ts";
 import { DEMO_INSIGHTS_MOCKS, DEMO_INSIGHTS_NO_STAT_MOCKS } from "./insights-demo.ts";
+import { DEMO_ACTIONS_MOCKS } from "./actions-demo.ts";
 import { DEMO_FEEDBACK_MOCKS, demoAdminFeedbackMocks } from "./feedback-demo.ts";
 import { DEMO_APP_ENV, DEMO_ENV, DEMO_LOGS, DEMO_ORG_CONFIGS, DEMO_PROJECT_APPS, DEMO_PROJECT_APPS_EMPTY, DEMO_ROWS, DEMO_TABLES, DEMO_WORKSPACE_APPS, DEMO_WORKSPACE_APPS_EMPTY, DEMO_WORKSPACE_APPS_EMPTY_SETTINGS, DEMO_WORKSPACE_APPS_SETTINGS, DEMO_WORKSPACE_CONFIGS, DEMO_WORKSPACE_ENV } from "./apps-demo.ts";
 
@@ -103,7 +104,7 @@ const ASK_ON_BOARD = (kind: "work" | "spec" | "prototype" | "investigate", text:
 	...(kind === "investigate"
 		? [{ fill: ["[data-board-request] [data-composer-text]", "/investigate"] }, { press: "Enter" }]
 		: [{ unless: [`[data-board-request] [data-composer-mode-now='${kind === "spec" ? "work" : kind}']`, [{ click: "[data-board-request] [data-composer-modes]" }, { click: `[role='menu'] [data-composer-mode='${kind === "spec" ? "work" : kind}']` }]] }]) as Steps,
-	...(kind === "spec" ? [{ unless: ["[data-board-request] [data-composer-spec-first='on']", [{ click: "[data-board-request] [data-composer-start-menu]" }, { click: "[role='menu'] [data-composer-spec-first-item]" }]] } as Steps[number]] : []),
+	...(kind === "spec" ? [{ unless: ["[data-board-request] [data-composer-spec-first='on']", [{ click: "[data-board-request] [data-composer-modes]" }, { click: "[role='menu'] [data-composer-spec-first-item]" }, { press: "Escape" }]] } as Steps[number]] : []),
 	{ fill: ["[data-board-request] [data-composer-text]", text] },
 	{ click: "[data-board-request] [data-composer-submit]" },
 ];
@@ -1896,6 +1897,17 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 			{ gone: "[aria-live='polite'] > [role='status']" },
 		],
 	},
+	// Actions: the API answers come from actions-demo.ts (the seed has no actions, and runs need a runner).
+	{ id: "design-system-actions", path: "/design-system?section=actions", waitFor: "[data-section-index='actions']" },
+	{ id: "actions", path: "/:org/w/:workspace/actions", waitFor: "[data-view='actions'] [data-actions-list] [data-action-row]", needsStack: true, as: "alex", mocks: DEMO_ACTIONS_MOCKS },
+	{ id: "actions-menu", path: "/:org/w/:workspace/actions", waitFor: "[data-action-menu]", needsStack: true, as: "alex", mocks: DEMO_ACTIONS_MOCKS, steps: [{ waitFor: "[data-action-row='Vectorize menu']" }, { hover: "[data-action-row='Vectorize menu']" }, { click: "[data-action-row='Vectorize menu'] [data-action-more] button" }] },
+	{ id: "actions-runs", path: "/:org/w/:workspace/actions?tab=runs", waitFor: "[data-view='actions'] [data-action-runs] [data-action-run-row]", needsStack: true, as: "alex", mocks: DEMO_ACTIONS_MOCKS },
+	{ id: "action-form", path: "/:org/w/:workspace/actions/vectorize-menu", waitFor: "[data-view='action'] [data-action-form]", needsStack: true, as: "alex", mocks: DEMO_ACTIONS_MOCKS },
+	{ id: "action-workflow", path: "/:org/w/:workspace/actions/publish-to-steam", waitFor: "[data-view='action'] [data-action-steps]", needsStack: true, as: "alex", mocks: DEMO_ACTIONS_MOCKS },
+	{ id: "action-tool", path: "/:org/w/:workspace/actions/vectorize-menu?tab=tool", waitFor: "[data-view='action'] [data-action-tool]", needsStack: true, as: "alex", mocks: DEMO_ACTIONS_MOCKS },
+	{ id: "action-versions", path: "/:org/w/:workspace/actions/publish-to-steam?tab=versions", waitFor: "[data-view='action'] [data-action-versions] [data-action-version]", needsStack: true, as: "alex", mocks: DEMO_ACTIONS_MOCKS },
+	{ id: "action-run", path: "/:org/w/:workspace/actions/publish-to-steam/runs/run_14", waitFor: "[data-view='action-run'] [data-run-log] pre", needsStack: true, as: "alex", mocks: DEMO_ACTIONS_MOCKS },
+	{ id: "settings-actions", path: "/:org/w/:workspace/actions?settings=actions", waitFor: "[data-dialog='workspace-settings'][data-settings-tab='actions']", needsStack: true, as: "alex", mocks: DEMO_ACTIONS_MOCKS },
 	// Doc pages (round 38): a doc's page head, its context bar and Used by; a new sheet's head; a prototype's review head and cards.
 	{ id: "docpages-doc", path: "/:org/w/:workspace", waitFor: "[data-doc-page] [data-doc-body] .paper-doc", needsStack: true, as: "alex", docs: true, steps: [{ waitFor: "[data-view]" }, { click: "a[href*='/docs/']:visible >> nth=0" }] },
 	// As people open it now (`docs`): a sheet is a page of its own with its head, a phone's too (the old canvas has tabs there instead).
@@ -2026,6 +2038,17 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "goal-budget-reached", path: "/:org/w/:workspace/g/gol_demo", waitFor: "[data-goal-budget-reached]", needsStack: true, as: "alex", mocks: GOAL_MOCKS("budget"), steps: [{ waitFor: "[data-board-card]" }] },
 	{ id: "goal-budget-popover", path: "/:org/w/:workspace/g/gol_demo", waitFor: "[data-goal-page] [data-board-card]", needsStack: true, as: "alex", only: "desktop", mocks: GOAL_MOCKS("running"), steps: [{ click: "[data-goal-budget-button] button" }, { waitFor: "[data-goal-budget-form]" }] },
 	{ id: "goal-budget-popover-phone", path: "/:org/w/:workspace/g/gol_demo", waitFor: "[data-goal-page] [data-board-card]", needsStack: true, as: "alex", only: "mobile", mocks: GOAL_MOCKS("running"), steps: [{ click: "[data-goal-header] [aria-label='More goal actions']" }, { click: "[role='menu'] [role='menuitem']:has-text('Budget')" }, { waitFor: "[data-goal-budget-form]" }] },
+	// Feedback: an entry deleted from its More menu, collapsed to a removed row with Undo in its place (the delete waits
+	// for the Undo to run out, so nothing is sent while the shot is taken).
+	{
+		id: "workspace-feedback-removed",
+		path: "/:org/w/:workspace/feedback",
+		waitFor: "[data-feedback-removed='fbe_demo2'] [data-removed-undo]",
+		needsStack: true,
+		as: "alex",
+		mocks: DEMO_FEEDBACK_MOCKS,
+		steps: [{ waitFor: "[data-feedback-entry-id='fbe_demo2']" }, { click: "[data-feedback-states] [role='tab']:has-text('All')" }, { click: "[data-feedback-entry-id='fbe_demo2'] [data-feedback-more] button" }, { click: "[role='menu'] [role='menuitem']:has-text('Delete')" }, { gone: "[role='menu']" }],
+	},
 ];
 
 /** The sidebar's Resources with an archived doc and prototype beside the live ones. */

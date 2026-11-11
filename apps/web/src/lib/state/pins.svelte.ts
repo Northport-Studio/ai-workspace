@@ -72,9 +72,27 @@ export class PinsState {
 		preferences.update({ pins: { [this.workspace]: next } });
 	}
 
+	/**
+	 * Where the gap before the `at`th pin shown (the sidebar and the overview list only the live ones) is in the stored
+	 * list, which holds the archived, gone and not yet read ones too. Without the sidebar's reading, `at` as it is.
+	 */
+	#storedAt(at: number): number {
+		const live = this.#resolver?.().live.map((entry) => pinKey(entry.pin));
+		if (!live) return at;
+		const keys = this.list.map(pinKey);
+		const before = live[at];
+		if (before !== undefined) {
+			const found = keys.indexOf(before);
+			return found < 0 ? at : found;
+		}
+		const last = live.length ? keys.indexOf(live[live.length - 1]!) : -1;
+		return last < 0 ? keys.length : last + 1;
+	}
+
+	/** Pins `ref` before the `at`th pin shown (the end without it); a pin already there is moved. */
 	pin(ref: WorkRef, at?: number): void {
 		if (this.isPinned(ref)) return at === undefined ? undefined : this.move(ref, at);
-		this.#set(addPin(this.list, ref, at));
+		this.#set(addPin(this.list, ref, at === undefined ? undefined : this.#storedAt(at)));
 	}
 
 	unpin(ref: Pick<WorkRef, "kind" | "id" | "path" | "ref" | "repoId">): void {
@@ -86,7 +104,8 @@ export class PinsState {
 		else this.pin(ref);
 	}
 
+	/** Moves `ref` to the gap before the `to`th pin shown. */
 	move(ref: Pick<WorkRef, "kind" | "id" | "path" | "ref" | "repoId">, to: number): void {
-		this.#set(movePin(this.list, ref, to));
+		this.#set(movePin(this.list, ref, this.#storedAt(to)));
 	}
 }

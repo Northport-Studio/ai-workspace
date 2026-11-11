@@ -5,6 +5,7 @@ import ContainerGForm from "./ContainerGForm.svelte";
 import ContainerGConflict from "./ContainerGConflict.svelte";
 import ContainerGBoard from "./ContainerGBoard.svelte";
 import ProjectDialogsStory from "./ProjectDialogsStory.svelte";
+import NeedsCardStory from "./NeedsCardStory.svelte";
 import { DONE_KINDS } from "./ContainerGData.ts";
 
 const container = "container";
@@ -114,6 +115,16 @@ export default [
 			...Object.fromEntries(doneKinds.map((k) => [`Done: ${k}`, { state: "done", doneKind: k }])),
 			"Done, busy": { state: "done", busy: true },
 		},
+	}),
+	defineStory({
+		component: "NeedsCard",
+		title: "NeedsCard",
+		section: container,
+		note: "remote runs: what a project needs from a machine, the organization's runners for it (confirmed, reported, not accepting runs, doesn't match), probes and the project's runs",
+		render: NeedsCardStory,
+		argTypes: { view: { control: "select", options: ["pick", "picked", "here", "none", "loading", "viewer"] } },
+		args: { view: "pick" },
+		presets: presetsOf("view", ["pick", "picked", "here", "none", "loading", "viewer"]),
 	}),
 	defineStory({
 		component: "ProjectSpecSummary",

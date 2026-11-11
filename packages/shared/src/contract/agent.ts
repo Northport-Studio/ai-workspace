@@ -8,6 +8,7 @@ import { EnvVarName, FlowStep } from "./monitors.ts";
 import { SealedSecretCopy } from "./vault.ts";
 import { VerificationDepth } from "./workspace.ts";
 import { CONTEXT_LIMIT, ContextEntity, ContextManifestEntry, ContextPath } from "./context.ts";
+import { Need } from "../needs.ts";
 
 /** `VerificationDepth` where it may be null: a named schema would lose its null in the generated client. */
 const ProjectVerificationDepth = z.enum(VerificationDepth.options).nullable();
@@ -279,6 +280,14 @@ export const ChatAction = z.discriminatedUnion("kind", [
 		why: z.string().max(500).default(""),
 		suggest: z.enum(["work", "spec", "prototype"]),
 	}),
+	/**
+	 * What a project needs from a machine (`yard needs set`, docs/runner.md → Remote runs): posted by Yard as a system
+	 * line in the project's chat. The card lists the org's runners that could run its checks and lets a person pick one.
+	 */
+	z.object({
+		kind: z.literal("needs"),
+		need: Need,
+	}),
 ]);
 export type ChatAction = z.infer<typeof ChatAction>;
 
@@ -504,7 +513,16 @@ export const ChatFromChat = z
 	.meta({ id: "ChatFromChat" });
 export type ChatFromChat = z.infer<typeof ChatFromChat>;
 
-export const ChatProjectRef = z.object({ containerId: z.string(), slug: z.string(), title: z.string(), href: z.string() }).meta({ id: "ChatProjectRef" });
+export const ChatProjectRef = z
+	.object({
+		containerId: z.string(),
+		slug: z.string(),
+		title: z.string(),
+		href: z.string(),
+		/** What the sending project is to this one (a message from its family): its parent, a sibling, or one of its sub-projects. */
+		relation: z.enum(["parent", "sibling", "sub-project"]).optional(),
+	})
+	.meta({ id: "ChatProjectRef" });
 export type ChatProjectRef = z.infer<typeof ChatProjectRef>;
 
 /** What a turn filed into the workspace's library (`yard-canvas file`): each block with its title and the folder it went to, and the doc the chat is on. */
@@ -596,6 +614,10 @@ export const ChatMessage = z
 		secondOpinion: z.object({ chatId: z.string(), state: z.enum(["asked", "answered", "sent", "dismissed"]) }).optional(),
 		/** A system line about a child this chat started. */
 		childChat: z.object({ chatId: z.string(), title: z.string() }).optional(),
+		/** A system line: the agent proposed a change to an action (`yard action propose|create`). Its card has Apply and View diff. */
+		actionVersion: z.object({ actionId: z.string(), versionId: z.string(), title: z.string(), branch: z.string(), files: z.array(z.object({ path: z.string(), added: z.number().int(), removed: z.number().int() })), problems: z.array(z.string()) }).optional(),
+		/** A system line: the agent called an action as a tool (`yard action run`). Its card follows the run. */
+		actionRun: z.object({ actionId: z.string(), runId: z.string(), title: z.string(), toolName: z.string(), params: z.record(z.string(), z.string()) }).optional(),
 		/** A system line: an agent-to-agent exchange stopped at this limit. */
 		turnLimit: z.number().int().optional(),
 		/** A system line saying a rule fell through to the next agent or account, and why. */
@@ -1301,6 +1323,23 @@ export type AttachOriginBody = z.infer<typeof AttachOriginBody>;
 export const ContainerRepoOrderBody = z.object({ repos: z.array(z.string().max(120)).min(1).max(30) }).meta({ id: "ContainerRepoOrderBody" });
 /** Starts a follow-up of a worktree: a new branch on top of `link`'s. */
 export const CreateFollowUpBody = z.object({ linkId: z.string().max(64) }).meta({ id: "CreateFollowUpBody" });
+/** How many sub-projects one `POST /v1/containers/{id}/children` creates at most. */
+export const SUB_PROJECTS_PER_CALL = 50;
+/**
+ * Sub-projects of a project, made in one call: each set up but not started (no agent turn runs until someone opens
+ * it), with its instructions as its spec draft and the parent's repositories, linked blocks and agent choice.
+ * `base: "parent"` (the default) starts each worktree from the parent's branch where the parent has an unmerged one;
+ * `"main"` from the workspace's branch, as a top-level project does.
+ */
+export const CreateSubProjectsBody = z
+	.object({
+		items: z
+			.array(z.object({ title: z.string().trim().min(1).max(80), instructions: z.string().trim().max(20_000).default("") }))
+			.min(1)
+			.max(SUB_PROJECTS_PER_CALL),
+		base: z.enum(["parent", "main"]).default("parent"),
+	})
+	.meta({ id: "CreateSubProjectsBody" });
 export const UpdateFollowUpBody = z.object({ autoRebase: z.boolean() }).meta({ id: "UpdateFollowUpBody" });
 export const UpdateAttachmentBody = z.object({ keptAs: AttachmentKeptAs.optional(), pinnedRef: z.string().regex(/^[0-9a-f]{7,64}$/).nullable().optional() }).meta({ id: "UpdateAttachmentBody" });
 /** Copies the origin again. Local edits are kept (`local_edits`) unless `force`: that is what discards them. */
@@ -1418,6 +1457,10 @@ export const Container = z
 		context: z.array(ContextManifestEntry).default([]),
 		/** Set while it is closed: off the canvas and the sidebar, its directory in the workspace's archive, reopenable. */
 		closedAt: z.string().nullable(),
+		/** The project this one is a sub-project of; null at the top level. Sub-projects are full projects, not crew children. */
+		parentId: z.string().nullable().default(null),
+		/** Its sub-projects: the open ones and all of them (closed included). */
+		childCount: z.object({ open: z.number().int(), total: z.number().int() }).default({ open: 0, total: 0 }),
 		/** Created without starting: no agent turn has run yet. The first chat message or spec.md edit starts it. */
 		unstarted: z.boolean(),
 		/** Made from an old chat: listed under Earlier, with no directory or box until its next message. */
@@ -1444,6 +1487,8 @@ export const Container = z
 	})
 	.meta({ id: "Container" });
 export type Container = z.infer<typeof Container>;
+/** Sub-projects just made, or a project's children. */
+export const SubProjects = z.object({ containers: z.array(Container) }).meta({ id: "SubProjects" });
 
 export const CreateContainerBody = z
 	.object({
@@ -1454,6 +1499,8 @@ export const CreateContainerBody = z
 		/** `direct` skips the spec: the agent starts working as soon as the project is set up. */
 		flow: ContainerFlow.default("spec"),
 		title: z.string().trim().min(1).max(80).optional(),
+		/** Make it a sub-project of this project of the same workspace (at most three levels deep). */
+		parentId: z.string().max(40).optional(),
 		blockIds: z.array(z.string()).max(100).default([]),
 		/** The sheet `blockIds` are on. Null or absent: the first sheet (the workspace canvas). */
 		sheetId: z.string().max(40).nullable().optional(),
@@ -1518,8 +1565,15 @@ export const CreateContainerBody = z
 
 /** Rename a project, or (owners) give its box limits of its own; its box restarts with them. */
 export const UpdateContainerBody = z
-	.object({ title: z.string().trim().min(1).max(80).optional(), limits: ContainerLimits.optional(), /** The project's own verification depth; null: the workspace's again. */ verificationDepth: ProjectVerificationDepth.optional() })
-	.refine((body) => body.title !== undefined || body.limits !== undefined || body.verificationDepth !== undefined, "Nothing to change.")
+	.object({
+		title: z.string().trim().min(1).max(80).optional(),
+		limits: ContainerLimits.optional(),
+		/** The project's own verification depth; null: the workspace's again. */
+		verificationDepth: ProjectVerificationDepth.optional(),
+		/** Move it under another project of the workspace (a sub-project), or back to the top level with null. */
+		parentId: z.string().max(40).nullable().optional(),
+	})
+	.refine((body) => body.title !== undefined || body.limits !== undefined || body.verificationDepth !== undefined || body.parentId !== undefined, "Nothing to change.")
 	.meta({ id: "UpdateContainerBody" });
 /** Repositories to check out in a project that exists: new ones, or read-only ones made writable (`worktree`). */
 export const AttachContainerReposBody = z
@@ -1653,15 +1707,29 @@ export const Notification = z
 	.meta({ id: "Notification" });
 export type Notification = z.infer<typeof Notification>;
 
-/** An edit an agent proposes to a doc: `before` replaced with `after` (`before` empty: added at the end), on Accept. */
+/**
+ * An agent's edit to a doc: `before` replaced with `after` (`before` empty: added at the end, after the batch's previous
+ * edit). `direct`: applied when it was made (state `applied`); `proposed`: applied on Accept. Undo puts either back.
+ */
 export const DocEdit = z
 	.object({
 		id: z.string(),
 		docId: z.string(),
 		chatId: z.string(),
+		/** The agent reply of the turn that made it, once saved: the card is drawn under it. */
+		chatMessageId: z.string().nullable(),
+		/** Edits of one turn to one doc; `position` is their order. */
+		batchId: z.string(),
+		position: z.number().int(),
+		mode: z.enum(["direct", "proposed"]),
+		/** The agent provider that made it. */
+		agent: z.string().nullable(),
+		/** Whose turn it was. */
+		userId: z.string().nullable(),
+		userName: z.string().nullable(),
 		before: z.string(),
 		after: z.string(),
-		state: z.enum(["proposed", "accepted", "undone"]),
+		state: z.enum(["proposed", "accepted", "applied", "undone"]),
 		createdAt: z.string(),
 	})
 	.meta({ id: "DocEdit" });

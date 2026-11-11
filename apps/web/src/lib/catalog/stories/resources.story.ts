@@ -14,7 +14,7 @@ import TabsStory from "./TabsStory.svelte";
 import UsagePopoverStory from "./UsagePopoverStory.svelte";
 import RuleCardStory from "./RuleCardStory.svelte";
 import AttachmentTableStory from "./AttachmentTableStory.svelte";
-import { EditProposalCard } from "@yard/shared/ui";
+import EditProposalCardStory from "./EditProposalCardStory.svelte";
 import ImplementDialogStory from "./ImplementDialogStory.svelte";
 import ViewStateStory from "./ViewStateStory.svelte";
 
@@ -201,11 +201,11 @@ export default [
 		component: "EditProposalCard",
 		title: "EditProposalCard",
 		section,
-		note: "an edit an agent proposes to a doc: nothing changes until someone accepts; Accept, Undo, Add to context",
-		render: EditProposalCard,
-		argTypes: { state: { control: "select", options: ["proposed", "accepted", "undone"] } },
-		args: { title: "Edit to this doc", before: "about 200 MB", after: "about 180 MB, measured over 30 days", state: "proposed" },
-		presets: { Proposed: {}, Accepted: { state: "accepted" }, Undone: { state: "undone" } },
+		note: "an agent's edits to a doc from one request: applied ones with Undo, proposed ones with Accept (Accept all for several); one line once decided",
+		render: EditProposalCardStory,
+		argTypes: { state: { control: "select", options: ["proposed", "accepted", "applied", "undone"] }, batch: { control: "boolean" }, canEdit: { control: "boolean" } },
+		args: { state: "proposed", batch: false, canEdit: true },
+		presets: { Proposed: {}, Applied: { state: "applied" }, Undone: { state: "undone" }, "Batch proposed": { batch: true }, "Batch applied": { batch: true, state: "applied" } },
 	}),
 	defineStory({
 		component: "AttachmentTable",

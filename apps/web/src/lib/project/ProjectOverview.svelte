@@ -9,6 +9,10 @@
 	import { worktreeLine } from "#lib/container/project-page.ts";
 	import ReportCard from "#lib/container/ReportCard.svelte";
 	import ScreenshotsCard from "#lib/container/ScreenshotsCard.svelte";
+	import { NeedsCard } from "@yard/shared/ui";
+	import { projectRemote } from "#lib/container/remote-runs.svelte.ts";
+	import { openSettings } from "#lib/settings/tabs.ts";
+	import SubProjectsCard from "./SubProjectsCard.svelte";
 	import type { ProjectPage } from "./project.svelte.ts";
 
 	interface Props {
@@ -42,6 +46,10 @@
 	const shots = $derived(project.screenshots);
 	const empty = $derived(!hasReport && !shots.length && !hasPlan && !worktrees.length && !removed.length && !attachedRows.length);
 	const percent = $derived(criteria.total ? Math.round((criteria.done / criteria.total) * 100) : 0);
+	// Remote runs (docs/runner.md → Remote runs): the project's need, the runner picked for it, and its runs.
+	const remote = $derived(projectRemote(container.id));
+	$effect(() => remote.watch());
+	const needs = $derived(remote.needs);
 </script>
 
 <div class="flex min-w-0 flex-col gap-4 p-5 max-sm:p-4" data-project-overview>
@@ -53,8 +61,44 @@
 		<div id="report" data-overview-card="report"><ReportCard session={project.session} {container} base={project.base} /></div>
 	{/if}
 
+	{#if needs?.need}
+		<div data-overview-card="needs">
+			<NeedsCard
+				label={needs.needLabel ?? ""}
+				why={needs.need.why}
+				metHere={needs.metHere}
+				runners={needs.runners}
+				chosenId={needs.chosen?.id ?? null}
+				runs={remote.runs}
+				canAct={project.canEdit && needs.canChoose}
+				loaded={remote.loaded}
+				busy={remote.busy}
+				error={remote.error}
+				openRun={remote.openRun}
+				log={remote.log}
+				fileUrl={project.srcOf}
+				onchoose={(id) => void remote.choose(id)}
+				onprobe={(id) => void remote.probe(id)}
+				oncancel={(id) => void remote.cancel(id)}
+				ontogglelog={(id) => void remote.toggleLog(id)}
+			/>
+		</div>
+	{/if}
+
 	{#if shots.length}
 		<div data-overview-card="screenshots"><ScreenshotsCard paths={shots} srcOf={project.srcOf} hrefOf={project.shotHref} /></div>
+	{/if}
+
+	{#if project.subProjects.children.length || project.canEdit}
+		<SubProjectsCard
+			subs={project.subProjects}
+			branch={worktrees.find((repo) => repo.mode === "worktree")?.branch ?? null}
+			canEdit={project.canEdit}
+			hrefOf={(child) => project.session.containerHref(child.slug)}
+			waitForChecks={!!project.session.workspace?.mergeQueueWaitForChecks}
+			queueBusy={!!project.containers.busy?.startsWith("queue:")}
+			onsettings={() => void openSettings("general")}
+		/>
 	{/if}
 
 	<div class="grid min-w-0 grid-cols-2 gap-4 max-lg:grid-cols-1">

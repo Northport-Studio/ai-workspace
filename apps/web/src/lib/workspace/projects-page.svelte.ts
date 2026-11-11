@@ -10,11 +10,12 @@ import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { bulkActions, ProjectBulk } from "./project-bulk.svelte.ts";
 import { projectState } from "./project-card.ts";
 import { pageState, type PageGroup } from "./project-groups.ts";
+import { descendants, projectLines, projectTree, type ProjectNode } from "./project-tree.ts";
 import { Selection } from "./selection.svelte.ts";
 import { relativeTime } from "./time.ts";
 
 export type ProjectsShow = "open" | "mine" | "closed";
-export type ProjectsGroupBy = "state" | "repo" | "none";
+export type ProjectsGroupBy = "state" | "repo" | "parent" | "none";
 
 /**
  * The page's groups, top to bottom: what needs you, what is at work, what is ready to review, what waits to be shipped,
@@ -29,7 +30,20 @@ export const PAGE_GROUPS: { id: PageGroup; label: string; tone: StatusTone; icon
 	{ id: "stopped", label: "Stopped", tone: "neutral", icon: "pause" },
 	{ id: "drafts", label: "Draft", tone: "neutral", icon: "circle" },
 ];
-export const GROUP_BY_LABEL: Record<ProjectsGroupBy, string> = { state: "Group: state", repo: "Group: repository", none: "Group: none" };
+export const GROUP_BY_LABEL: Record<ProjectsGroupBy, string> = { state: "Group: state", repo: "Group: repository", parent: "Group: parent", none: "Group: none" };
+
+/**
+ * How a row sits in the table's tree of sub-projects: how deep, the parent's title when the parent is listed elsewhere
+ * (another group, or filtered out), and whether it folds sub-projects under it (with how many).
+ */
+export interface ProjectRowLine {
+	depth: number;
+	/** The parent's title, as a muted prefix ("Security review ›"), when the row is not under it here. */
+	prefix: string | null;
+	/** Its sub-projects in this group: shown (`open`) or folded. Null without any. */
+	fold: "open" | "folded" | null;
+	count: number;
+}
 
 /** A group of rows as the table shows it. */
 export interface ProjectRowGroup {
@@ -69,6 +83,8 @@ export class ProjectsPage {
 	sort = $state<"desc" | "asc">("desc");
 	/** Groups whose rows are folded past the first few (drafts): "Show 10 more drafts" unfolds them. */
 	unfolded = $state<string[]>([]);
+	/** Parents whose sub-projects the person folded on this page (they are shown by default). */
+	foldedParents = $state<string[]>([]);
 	readonly selection = new Selection();
 	readonly bulk: ProjectBulk;
 
@@ -106,15 +122,78 @@ export class ProjectsPage {
 			.sort((a, b) => dir * (this.show === "closed" ? (a.closedAt ?? "").localeCompare(b.closedAt ?? "") : a.updatedAt.localeCompare(b.updatedAt)) || a.id.localeCompare(b.id));
 	});
 
-	readonly groups = $derived.by<ProjectRowGroup[]>(() => {
+	/** Each group's rows, unnested: which projects are in which group. */
+	readonly #flatGroups = $derived.by<ProjectRowGroup[]>(() => {
 		const found = this.found;
 		if (this.groupBy === "none" || this.show === "closed") return [{ id: "all", label: "All", tone: "neutral", items: found }];
 		if (this.groupBy === "repo") {
 			const names = [...new Set(found.map((c) => repoOf(c) ?? "No repository"))].sort();
 			return names.map((name) => ({ id: `repo:${name}`, label: name, tone: "neutral" as const, icon: "repo" as const, items: found.filter((c) => (repoOf(c) ?? "No repository") === name) }));
 		}
+		if (this.groupBy === "parent") {
+			// Each project with sub-projects is a group of itself and everything under it; the others are listed after.
+			const roots = projectTree(found);
+			const families = roots.filter((node) => node.children.length > 0);
+			const lone = roots.filter((node) => node.children.length === 0).map((node) => node.item);
+			return [
+				...families.map((node) => ({ id: `parent:${node.item.id}`, label: node.item.title || node.item.slug, tone: "neutral" as const, icon: "layers" as const, items: [node.item, ...descendants(node)] })),
+				...(lone.length ? [{ id: "parent:none", label: "No sub-projects", tone: "neutral" as const, items: lone }] : []),
+			];
+		}
 		return PAGE_GROUPS.map((group) => ({ id: group.id as string, label: group.label, tone: group.tone, icon: group.icon, items: found.filter((c) => pageState(c).group === group.id) })).filter((group) => group.items.length > 0);
 	});
+
+	/**
+	 * The groups as the table shows them: in each, a project's sub-projects of the same group are under it, indented,
+	 * unless the person folded them; a sub-project whose parent is elsewhere is at the top with the parent's title.
+	 */
+	readonly #nested = $derived.by(() => {
+		const lines = new Map<string, ProjectRowLine>();
+		const titleOf = new Map([...this.containers, ...this.closed].map((c) => [c.id, c.title || c.slug]));
+		const groups = this.#flatGroups.map((group) => {
+			const shown = projectLines(projectTree(group.items), (node) => !this.foldedParents.includes(node.item.id));
+			const ids = new Set(group.items.map((c) => c.id));
+			for (const line of shown) {
+				const parentId = line.item.parentId ?? null;
+				const hasKids = group.items.some((c) => c.parentId === line.item.id);
+				lines.set(line.item.id, { depth: line.depth, prefix: line.depth === 0 && parentId && !ids.has(parentId) ? (titleOf.get(parentId) ?? null) : null, fold: hasKids ? (line.open ? "open" : "folded") : null, count: line.count });
+			}
+			return { ...group, items: shown.map((line) => line.item) };
+		});
+		return { groups, lines };
+	});
+
+	readonly groups = $derived(this.#nested.groups);
+
+	/** Where a row sits in the tree (depth, parent prefix, fold). */
+	lineOf(container: ContainerDto): ProjectRowLine {
+		return this.#nested.lines.get(container.id) ?? { depth: 0, prefix: null, fold: null, count: 0 };
+	}
+
+	/** Folds a parent's sub-projects on this page, or unfolds them. */
+	foldParent(id: string): void {
+		this.foldedParents = this.foldedParents.includes(id) ? this.foldedParents.filter((one) => one !== id) : [...this.foldedParents, id];
+	}
+
+	/** The open sub-projects (at every level) of the selected projects that are not selected yet. */
+	readonly unpickedChildren = $derived.by(() => {
+		const picked = new Set(this.picked.map((c) => c.id));
+		const tree = projectTree(this.containers);
+		const under = (nodes: ProjectNode<ContainerDto>[]): ContainerDto[] => nodes.flatMap((node) => (picked.has(node.item.id) ? descendants(node) : under(node.children)));
+		return [...new Set(under(tree))].filter((c) => !picked.has(c.id));
+	});
+
+	/** "Select sub-projects": adds every open sub-project of the selected projects to the selection. */
+	selectChildren(): void {
+		const more = this.unpickedChildren.map((c) => c.id);
+		if (more.length) this.selection.replace([...this.selection.ids, ...more]);
+	}
+
+	/** A press on the bar: "Select sub-projects" here, every other action is `ProjectBulk`'s. */
+	act(id: string): void {
+		if (id === "children") this.selectChildren();
+		else this.bulk.ask(id, this.picked);
+	}
 
 	/** The rows as they are shown, which a Shift-click range follows. */
 	readonly order = $derived(this.groups.flatMap((group) => group.items.map((c) => c.id)));
@@ -159,13 +238,15 @@ export class ProjectsPage {
 		if (!this.#session.canEdit) return [];
 		const actions = bulkActions(this.picked);
 		const reviews = actions.some((action) => action.id === "review");
-		return actions.map((action): SelectionAction => {
+		const children = this.unpickedChildren.length;
+		const select: SelectionAction[] = children ? [{ id: "children", label: `Select ${children === 1 ? "1 sub-project" : `${children} sub-projects`}`, short: "Sub-projects", icon: "layers", tone: "ghost", data: { "data-select-sub-projects": String(children) } }] : [];
+		return [...select, ...actions.map((action): SelectionAction => {
 			const n = action.count ?? 0;
 			if (action.id === "review") return { ...action, short: "Review", icon: "eye", keep: true };
 			if (action.id === "queue") return { ...action, label: `Merge ${n}`, short: "Merge", icon: "merge", keep: !reviews };
 			if (action.id === "close") return { ...action, label: `Close ${n}`, short: "Close", icon: "archive", keep: !reviews };
 			return { ...action, more: true };
-		});
+		})];
 	});
 
 	get running(): string | null {
