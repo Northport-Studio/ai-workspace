@@ -8688,6 +8688,32 @@
 							"null"
 						]
 					},
+					"parentId": {
+						"type": [
+							"string",
+							"null"
+						],
+						"default": null
+					},
+					"childCount": {
+						"type": "object",
+						"properties": {
+							"open": {
+								"type": "integer"
+							},
+							"total": {
+								"type": "integer"
+							}
+						},
+						"default": {
+							"open": 0,
+							"total": 0
+						},
+						"required": [
+							"open",
+							"total"
+						]
+					},
 					"unstarted": {
 						"type": "boolean"
 					},
@@ -18996,6 +19022,10 @@
 						"minLength": 1,
 						"maxLength": 80
 					},
+					"parentId": {
+						"type": "string",
+						"maxLength": 40
+					},
 					"blockIds": {
 						"type": "array",
 						"items": {
@@ -19156,6 +19186,59 @@
 						"maxLength": 60
 					}
 				}
+			},
+			"SubProjects": {
+				"type": "object",
+				"properties": {
+					"containers": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/Container"
+						}
+					}
+				},
+				"required": [
+					"containers"
+				]
+			},
+			"CreateSubProjectsBody": {
+				"type": "object",
+				"properties": {
+					"items": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"title": {
+									"type": "string",
+									"minLength": 1,
+									"maxLength": 80
+								},
+								"instructions": {
+									"type": "string",
+									"maxLength": 20000,
+									"default": ""
+								}
+							},
+							"required": [
+								"title"
+							]
+						},
+						"minItems": 1,
+						"maxItems": 50
+					},
+					"base": {
+						"type": "string",
+						"enum": [
+							"parent",
+							"main"
+						],
+						"default": "parent"
+					}
+				},
+				"required": [
+					"items"
+				]
 			},
 			"ContainerOutputs": {
 				"type": "object",
@@ -19409,6 +19492,13 @@
 							"thorough",
 							null
 						]
+					},
+					"parentId": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 40
 					}
 				}
 			},
@@ -68973,7 +69063,7 @@
 				"tags": [
 					"containers"
 				],
-				"summary": "Containers in a workspace (open ones, or the closed ones with closed=true)",
+				"summary": "Containers in a workspace (open ones, or the closed ones with closed=true); with parentId, only that project's sub-projects",
 				"parameters": [
 					{
 						"schema": {
@@ -68993,6 +69083,15 @@
 						},
 						"required": false,
 						"name": "closed",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"maxLength": 40
+						},
+						"required": false,
+						"name": "parentId",
 						"in": "query"
 					}
 				],
@@ -69824,7 +69923,7 @@
 				"tags": [
 					"containers"
 				],
-				"summary": "Close a container: it is archived and can be reopened. With unmerged monitors it needs `outputs=merge|delete` (409 `unmerged_outputs` without)",
+				"summary": "Close a container: it is archived and can be reopened. With unmerged monitors it needs `outputs=merge|delete` (409 `unmerged_outputs` without). Its open sub-projects are closed too with `children=close`, or move up a level (`keep`, the default)",
 				"parameters": [
 					{
 						"schema": {
@@ -69857,6 +69956,18 @@
 						"required": false,
 						"name": "outputs",
 						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"enum": [
+								"close",
+								"keep"
+							]
+						},
+						"required": false,
+						"name": "children",
+						"in": "query"
 					}
 				],
 				"responses": {
@@ -69866,6 +69977,194 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/Container"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/containers/{id}/children": {
+			"post": {
+				"tags": [
+					"containers"
+				],
+				"summary": "Sub-projects of this project, made in one call (at most 50): each set up but not started, its instructions as its spec draft, with the parent's repositories (from the parent's branch unless `base: main`), linked blocks and agent choice. No agent turn runs for any of them",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CreateSubProjectsBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/SubProjects"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"get": {
+				"tags": [
+					"containers"
+				],
+				"summary": "This project's open sub-projects",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/SubProjects"
 								}
 							}
 						}

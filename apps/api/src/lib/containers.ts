@@ -16,7 +16,7 @@ import { resolveContext } from "@yard/shared/entity";
 import { and, asc, count, eq, gte, inArray, isNull, isNotNull, desc, ne, sql } from "drizzle-orm";
 import type { z } from "zod";
 import type * as Y from "yjs";
-import type { CreateContainerBody } from "@yard/shared/contract";
+import { CreateContainerBody } from "@yard/shared/contract";
 import { appConfig, chat, chatMessage, container, containerCheck, containerCriterion, containerRepo, org, repo, user, workspace, workspaceRepo, type CommitShas, notification } from "../db/schema/index.ts";
 import { type CriterionLine, criteriaLines, setCriterion, tickByText, ticksToReapply } from "./criteria.ts";
 import { readOnlyError } from "./repos.ts";
@@ -30,6 +30,7 @@ import { followUpEntries, markMergedFrom, markStartedFrom } from "./feedback-inb
 import { notify, settle, subjects } from "./notify.ts";
 import { BLOCK_FAILURES } from "./test-baselines.ts";
 import { provisionInput } from "./workspaces.ts";
+import { checkParent, childCountOf, liftChildren, openChildren } from "./sub-projects.ts";
 import type { WorkspaceRow } from "./workspace-scope.ts";
 
 
@@ -368,6 +369,8 @@ export class Containers {
 			linkedItems: row.linkedItems ?? [],
 			context: row.context ?? [],
 			closedAt: row.closedAt?.toISOString() ?? null,
+			parentId: row.parentId ?? null,
+			childCount: await childCountOf(db, row.id),
 			unstarted: row.unstarted,
 			convertedAt: row.convertedAt?.toISOString() ?? null,
 			agent: { provider: row.provider, model: row.model, effort: row.effort },
@@ -625,10 +628,12 @@ export class Containers {
 		if (start && !instructions.trim() && linkable.length === 0 && pickedElsewhere === 0 && chosen.length === 0 && !spec?.markdown.trim()) throw new RequestError(400, "nothing_to_work_from", "Write what the project is for, or link at least one block or repository.");
 		// With nothing written, a project made from a prototype is called what the prototype is.
 		const title = body.title ?? (spec?.title.slice(0, 80) || titleFromInstructions(body.instructions?.trim() || prototypeTitle || instructions));
+		// A sub-project: its parent is checked against this workspace before anything is made.
+		const parentId = body.parentId ? (await checkParent(db, ws.id, body.parentId)).id : null;
 		const slug = await this.freeSlug(ws.id, title);
 		const [row] = await db
 			.insert(container)
-			.values({ workspaceId: ws.id, slug, title, instructions, flow: body.flow, provider: body.provider ?? null, model: body.model ?? null, effort: body.effort ?? null, createdBy: creator.id, unstarted: !start, sourceSheetId: place.sheetId, sourceDocId: body.docId ?? null, linkedItems: (body.linkedItems ?? []).filter((item, at, all) => all.findIndex((other) => other.kind === item.kind && other.id === item.id) === at), specBlockId: spec ? body.specBlockId! : null })
+			.values({ workspaceId: ws.id, slug, title, instructions, parentId, flow: body.flow, provider: body.provider ?? null, model: body.model ?? null, effort: body.effort ?? null, createdBy: creator.id, unstarted: !start, sourceSheetId: place.sheetId, sourceDocId: body.docId ?? null, linkedItems: (body.linkedItems ?? []).filter((item, at, all) => all.findIndex((other) => other.kind === item.kind && other.id === item.id) === at), specBlockId: spec ? body.specBlockId! : null })
 			.returning();
 		if (chosen.length) {
 			await db.insert(containerRepo).values(
@@ -2596,7 +2601,96 @@ export class Containers {
 	 * moves to the workspace's archive. Nothing is deleted, and `reopen` brings
 	 * it back. Refuses to drop worktree changes that are not on GitHub, unless forced.
 	 */
-	async close(row: ContainerRow, options: { force: boolean; outputs?: "merge" | "delete"; actorId?: string | null }): Promise<ContainerRow> {
+	/**
+	 * Closes the project. Its open sub-projects are closed too with `children: "close"` (each with the same choices, so
+	 * one with unpushed work stops it all unless `force`); with `"keep"` (the default) they move up a level.
+	 */
+	async close(row: ContainerRow, options: { force: boolean; outputs?: "merge" | "delete"; actorId?: string | null; children?: "close" | "keep" }): Promise<ContainerRow> {
+		if (row.closedAt) return row;
+		if (options.children === "close") for (const child of await openChildren(this.deps.db, row.id)) await this.close(child, options);
+		const closed = await this.closeOne(row, options);
+		await this.liftAndAnnounce(closed, { open: true });
+		return closed;
+	}
+
+	/** Children of a project leaving the tree move up a level, and everyone hears it. */
+	private async liftAndAnnounce(row: ContainerRow, only?: { open?: boolean }): Promise<void> {
+		const moved = await liftChildren(this.deps.db, row, only);
+		for (const id of moved) {
+			const child = await this.byId(id);
+			if (child) this.announce(child);
+		}
+	}
+
+	/**
+	 * Moves a project under another one of its workspace (a sub-project), or back to the top level (`null`). The rules
+	 * (same workspace, open parent, no cycle, at most `MAX_PROJECT_DEPTH` levels) are `checkParent`'s.
+	 */
+	async setParent(row: ContainerRow, parentId: string | null): Promise<ContainerRow> {
+		if (parentId === (row.parentId ?? null)) return row;
+		if (parentId) await checkParent(this.deps.db, row.workspaceId, parentId, row);
+		const moved = await this.set(row.id, { parentId });
+		this.announce(moved);
+		return moved;
+	}
+
+	/**
+	 * The worktrees a sub-project of `parent` starts with: each of the parent's repositories, in its mode. With
+	 * `base: "parent"`, a repository whose branch the parent works on and has not merged starts from that branch (pushed
+	 * first when it has commits GitHub does not have), and the child's worktree follows the parent's (`followsId`), so it
+	 * is rebased as the parent moves and moves onto the base when the parent merges. Uncommitted changes in the parent
+	 * are refused (409): they would not be in the child. A branch with no commits yet, a merged one, or `base: "main"`
+	 * starts from the workspace's branch as a top-level project does.
+	 */
+	async childRepos(parent: ContainerRow, actor: UserRef, base: "parent" | "main" = "parent"): Promise<{ repos: { repoId: string; mode: "worktree" | "readonly"; base?: string }[]; follows: Map<string, { linkId: string; sha: string | null }> }> {
+		const follows = new Map<string, { linkId: string; sha: string | null }>();
+		let rows = (await this.repoRows(parent.id)).filter(({ link }) => !link.stats?.removed && !link.dir);
+		const stacked = (r: (typeof rows)[number]) => base === "parent" && r.link.mode === "worktree" && r.link.prState !== "merged";
+		if (rows.some(stacked) && !parent.convertedAt && parent.status !== "creating") {
+			const fresh = await this.refresh(parent).catch(() => parent);
+			rows = (await this.repoRows(fresh.id)).filter(({ link }) => !link.stats?.removed && !link.dir);
+			const dirty = rows.filter((r) => stacked(r) && (r.link.stats?.dirty ?? 0) > 0);
+			if (dirty.length) throw new RequestError(409, "uncommitted_changes", `“${parent.title}” has uncommitted changes in ${dirty.map((r) => r.repo.slug).join(", ")}. Commit or discard them first: a sub-project starts from what is on its branch.`);
+			const ahead = rows.filter((r) => stacked(r) && (r.link.stats?.commits ?? 0) > 0);
+			if (ahead.some((r) => !r.link.stats?.pushed || (r.link.stats?.unpushed ?? 0) > 0)) {
+				await this.push(fresh, actor);
+				rows = (await this.repoRows(fresh.id)).filter(({ link }) => !link.stats?.removed && !link.dir);
+			}
+		}
+		const repos = rows.map((r) => {
+			const onParent = stacked(r) && (r.link.stats?.commits ?? 0) > 0;
+			if (onParent) follows.set(r.link.repoId, { linkId: r.link.id, sha: r.link.stats?.head ?? null });
+			return { repoId: r.link.repoId, mode: r.link.mode, ...(onParent ? { base: r.link.branch } : {}) };
+		});
+		// One worktree per repository: a follow-up worktree of the parent's is not given twice.
+		return { repos: repos.filter((r, at) => repos.findIndex((o) => o.repoId === r.repoId) === at), follows };
+	}
+
+	/**
+	 * Sub-projects of `parent`, made in one go: each unstarted (no agent turn runs for any of them until someone opens
+	 * it), with its instructions as its spec draft, the parent's repositories (`childRepos`), linked blocks and agent
+	 * choice. These are projects of their own, not crew children of the parent's turn.
+	 */
+	async createChildren(parent: ContainerRow, actor: UserRef, items: { title: string; instructions: string }[], options: { base?: "parent" | "main"; fromBox?: boolean; repos?: string[] } = {}): Promise<ContainerRow[]> {
+		const { db } = this.deps;
+		if (parent.closedAt) throw new RequestError(409, "parent_closed", `“${parent.title}” is closed. Reopen it first.`);
+		await checkParent(db, parent.workspaceId, parent.id);
+		const ws = await this.workspaceOf(parent);
+		const { repos, follows } = await this.childRepos(parent, actor, options.base ?? "parent");
+		const chosen = options.repos ? repos.filter((r) => options.repos!.includes(r.repoId)) : repos;
+		const choice = { ...(parent.provider ? { provider: parent.provider } : {}), ...(parent.model ? { model: parent.model } : {}), ...(parent.effort ? { effort: parent.effort } : {}) };
+		const made: ContainerRow[] = [];
+		for (const item of items) {
+			const body = CreateContainerBody.parse({ title: item.title, instructions: item.instructions, start: false, flow: "spec", parentId: parent.id, repos: chosen, blockIds: parent.links, ...choice });
+			const row = await this.create(ws, actor, body, { instructionsAsSpec: true, basesMade: true, fromBox: options.fromBox });
+			for (const [repoId, from] of follows) await db.update(containerRepo).set({ followsId: from.linkId, followsSha: from.sha }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, repoId)));
+			made.push(row);
+		}
+		this.announce(parent);
+		return made;
+	}
+
+	private async closeOne(row: ContainerRow, options: { force: boolean; outputs?: "merge" | "delete"; actorId?: string | null }): Promise<ContainerRow> {
 		const { links, rooms, chats } = this.deps;
 		if (row.closedAt) return row;
 		// Monitors it made and never merged: the person says what happens to them, before anything is stopped (409 `unmerged_outputs`).
@@ -2819,7 +2913,16 @@ export class Containers {
 			if (row.blockId) await rooms.edit(docIds.workspace(ws.id), runnerId, (doc) => deleteBlocks(doc, [row.blockId!])).catch(() => {});
 		}
 		rooms.drop(docIds.container(ws.id, row.slug));
-		const [gone] = await db.update(container).set({ deletedAt: new Date(), agentState: "idle" }).where(eq(container.id, row.id)).returning();
+		// Its sub-projects are not deleted with it: they move up to its parent, in the same transaction as the delete.
+		let lifted: string[] = [];
+		const [gone] = await db.transaction(async (tx) => {
+			lifted = await liftChildren(tx as unknown as typeof db, row);
+			return tx.update(container).set({ deletedAt: new Date(), agentState: "idle", parentId: null }).where(eq(container.id, row.id)).returning();
+		});
+		for (const id of lifted) {
+			const child = await this.byId(id);
+			if (child) this.announce(child);
+		}
 		if (gone) this.announce(gone, true);
 		await this.settleAsks(row.id);
 	}

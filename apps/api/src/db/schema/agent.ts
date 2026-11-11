@@ -218,6 +218,11 @@ export const container = pgTable(
 		linkedItems: jsonb("linked_items").$type<{ kind: "doc" | "prototype" | "file" | "project" | "research"; id: string; label?: string }[]>().notNull().default([]),
 		/** What it was given as context, and why (`ContextManifestEntry[]`), as `.yard/context.json` in its directory has it: merged on every link. */
 		context: jsonb("context").$type<ContextManifestEntry[]>().notNull().default([]),
+		/**
+		 * The project this one is a sub-project of, in the same workspace (`lib/sub-projects.ts` checks it): null at the
+		 * top level. At most `MAX_PROJECT_DEPTH` levels. When the parent is deleted its children move up a level.
+		 */
+		parentId: text("parent_id").references((): AnyPgColumn => container.id, { onDelete: "set null" }),
 		/** The goal this project is part of (`goal.id`); null for any other project. */
 		goalId: text("goal_id"),
 		/** @deprecated Not read since the goal backfill; kept with `goal_stage` so the data can be recovered, dropped in a later release. */
@@ -238,7 +243,7 @@ export const container = pgTable(
 		createdAt: createdAt(),
 		updatedAt: updatedAt(),
 	},
-	(t) => [index("container_workspace_idx").on(t.workspaceId, t.slug)],
+	(t) => [index("container_workspace_idx").on(t.workspaceId, t.slug), index("container_parent_idx").on(t.workspaceId, t.parentId)],
 );
 
 export interface RepoStats {

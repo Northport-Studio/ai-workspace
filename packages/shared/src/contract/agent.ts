@@ -1296,6 +1296,23 @@ export type AttachOriginBody = z.infer<typeof AttachOriginBody>;
 export const ContainerRepoOrderBody = z.object({ repos: z.array(z.string().max(120)).min(1).max(30) }).meta({ id: "ContainerRepoOrderBody" });
 /** Starts a follow-up of a worktree: a new branch on top of `link`'s. */
 export const CreateFollowUpBody = z.object({ linkId: z.string().max(64) }).meta({ id: "CreateFollowUpBody" });
+/** How many sub-projects one `POST /v1/containers/{id}/children` creates at most. */
+export const SUB_PROJECTS_PER_CALL = 50;
+/**
+ * Sub-projects of a project, made in one call: each set up but not started (no agent turn runs until someone opens
+ * it), with its instructions as its spec draft and the parent's repositories, linked blocks and agent choice.
+ * `base: "parent"` (the default) starts each worktree from the parent's branch where the parent has an unmerged one;
+ * `"main"` from the workspace's branch, as a top-level project does.
+ */
+export const CreateSubProjectsBody = z
+	.object({
+		items: z
+			.array(z.object({ title: z.string().trim().min(1).max(80), instructions: z.string().trim().max(20_000).default("") }))
+			.min(1)
+			.max(SUB_PROJECTS_PER_CALL),
+		base: z.enum(["parent", "main"]).default("parent"),
+	})
+	.meta({ id: "CreateSubProjectsBody" });
 export const UpdateFollowUpBody = z.object({ autoRebase: z.boolean() }).meta({ id: "UpdateFollowUpBody" });
 export const UpdateAttachmentBody = z.object({ keptAs: AttachmentKeptAs.optional(), pinnedRef: z.string().regex(/^[0-9a-f]{7,64}$/).nullable().optional() }).meta({ id: "UpdateAttachmentBody" });
 /** Copies the origin again. Local edits are kept (`local_edits`) unless `force`: that is what discards them. */
@@ -1413,6 +1430,10 @@ export const Container = z
 		context: z.array(ContextManifestEntry).default([]),
 		/** Set while it is closed: off the canvas and the sidebar, its directory in the workspace's archive, reopenable. */
 		closedAt: z.string().nullable(),
+		/** The project this one is a sub-project of; null at the top level. Sub-projects are full projects, not crew children. */
+		parentId: z.string().nullable().default(null),
+		/** Its sub-projects: the open ones and all of them (closed included). */
+		childCount: z.object({ open: z.number().int(), total: z.number().int() }).default({ open: 0, total: 0 }),
 		/** Created without starting: no agent turn has run yet. The first chat message or spec.md edit starts it. */
 		unstarted: z.boolean(),
 		/** Made from an old chat: listed under Earlier, with no directory or box until its next message. */
@@ -1439,6 +1460,8 @@ export const Container = z
 	})
 	.meta({ id: "Container" });
 export type Container = z.infer<typeof Container>;
+/** Sub-projects just made, or a project's children. */
+export const SubProjects = z.object({ containers: z.array(Container) }).meta({ id: "SubProjects" });
 
 export const CreateContainerBody = z
 	.object({
@@ -1449,6 +1472,8 @@ export const CreateContainerBody = z
 		/** `direct` skips the spec: the agent starts working as soon as the project is set up. */
 		flow: ContainerFlow.default("spec"),
 		title: z.string().trim().min(1).max(80).optional(),
+		/** Make it a sub-project of this project of the same workspace (at most three levels deep). */
+		parentId: z.string().max(40).optional(),
 		blockIds: z.array(z.string()).max(100).default([]),
 		/** The sheet `blockIds` are on. Null or absent: the first sheet (the workspace canvas). */
 		sheetId: z.string().max(40).nullable().optional(),
@@ -1513,8 +1538,15 @@ export const CreateContainerBody = z
 
 /** Rename a project, or (owners) give its box limits of its own; its box restarts with them. */
 export const UpdateContainerBody = z
-	.object({ title: z.string().trim().min(1).max(80).optional(), limits: ContainerLimits.optional(), /** The project's own verification depth; null: the workspace's again. */ verificationDepth: ProjectVerificationDepth.optional() })
-	.refine((body) => body.title !== undefined || body.limits !== undefined || body.verificationDepth !== undefined, "Nothing to change.")
+	.object({
+		title: z.string().trim().min(1).max(80).optional(),
+		limits: ContainerLimits.optional(),
+		/** The project's own verification depth; null: the workspace's again. */
+		verificationDepth: ProjectVerificationDepth.optional(),
+		/** Move it under another project of the workspace (a sub-project), or back to the top level with null. */
+		parentId: z.string().max(40).nullable().optional(),
+	})
+	.refine((body) => body.title !== undefined || body.limits !== undefined || body.verificationDepth !== undefined || body.parentId !== undefined, "Nothing to change.")
 	.meta({ id: "UpdateContainerBody" });
 /** Repositories to check out in a project that exists: new ones, or read-only ones made writable (`worktree`). */
 export const AttachContainerReposBody = z
