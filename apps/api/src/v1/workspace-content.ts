@@ -198,7 +198,9 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 
 	/** The header that saves a file under its own name: an ASCII name for old browsers, the real one (`filename*`) for the rest. */
 	const attachment = (path: string) => {
-		const name = safeFileName(path);
+		// An upload is stored as `uploads/<8 id characters>-<name>`: it saves under the name it came with.
+		const upload = /(?:^|\/)(?:uploads|\.yard\/attachments)\/[0-9a-z]{8}-([^/]+)$/.exec(path);
+		const name = safeFileName(upload ? upload[1]! : path);
 		return `attachment; filename="${name.replace(/[^\x20-\x7e]/g, "_")}"; filename*=UTF-8''${encodeURIComponent(name)}`;
 	};
 
