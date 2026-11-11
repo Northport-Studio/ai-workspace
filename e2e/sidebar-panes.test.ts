@@ -5,7 +5,7 @@ import { journey } from "./helpers.ts";
 
 /**
  * The sidebar of places (round 38): New, then Home, Projects, Goals, Files and Search; Active (the open projects with
- * their state in a word), All N projects, Pinned folded to its count (and kept folded or open across a reload),
+ * their state in a word, Show N more / Show less past the first eight), Pinned folded to its count (and kept folded or open across a reload),
  * Resources (a folder each for Docs, Prototypes, Sheets and Repos, folded until opened, rows draggable), Runs;
  * Workspace settings and More in workspace at its foot, which reaches every place the old panes and More reached.
  * `/uploads` is the uploads/ folder of Files.
@@ -27,7 +27,7 @@ const place = (page: Page, id: string) => sidebar(page).locator(`[data-sidebar-p
 
 describe("the sidebar", () => {
 	test(
-		"the places in order, Active with the open project and its state word, All projects, Runs; no panes",
+		"the places in order, Active with the open project and its state word, Runs; no panes",
 		journey("sidebar-places", () => [alex], async () => {
 			const ids = await sidebar(alex).locator("[data-sidebar-places] [data-sidebar-nav]").evaluateAll((all) => all.map((el) => el.getAttribute("data-sidebar-nav")));
 			expect(ids).toEqual(["home", "projects", "goals", "files", "search"]);
@@ -38,7 +38,9 @@ describe("the sidebar", () => {
 			const project = sidebar(alex).locator(`[data-nav-kind-section='active'] [data-nav-doc='${e2e.seeded.container!.id}']`);
 			await project.waitFor(T);
 			expect((await project.locator("[data-nav-note]").innerText()).trim()).toMatch(/^(asks|failed|working|ready|review|draft|stopped)$/);
-			await sidebar(alex).locator("[data-nav-section-more='active']").click();
+			// Few open projects: no Show more, and no link away to the Projects page; the Projects place goes there.
+			expect(await sidebar(alex).locator("[data-nav-section-more='active']").count()).toBe(0);
+			await place(alex, "projects").click();
 			await alex.locator("[data-view='projects']").waitFor(T);
 			expect(await place(alex, "projects").getAttribute("aria-current")).toBe("page");
 			for (const id of ["monitors", "apps"]) await sidebar(alex).locator(`[data-nav-kind-section='runs'] [data-nav-doc='${id}']`).waitFor(T);
@@ -50,6 +52,46 @@ describe("the sidebar", () => {
 			await place(alex, "home").click();
 			await alex.locator("[data-view='home']").waitFor(T);
 		}),
+	);
+
+	test(
+		"Active past eight open projects: Show N more lists them in place, stays unfolded after a reload, Show less folds them",
+		journey("sidebar-active-more", () => [alex], async () => {
+			const workspaceId = e2e.seeded.workspace!.id;
+			const made: string[] = [];
+			for (let at = 0; at < 9; at++) {
+				const created = await e2e.api<{ id: string }>("alex", `/v1/workspaces/${workspaceId}/containers`, { json: { title: `Extra project ${at + 1}`, instructions: `Extra project ${at + 1}.`, blockIds: [], repos: [] } });
+				made.push(created.id);
+			}
+			try {
+				const active = sidebar(alex).locator("[data-nav-kind-section='active']");
+				const rows = active.locator("[data-nav-doc]");
+				const toggle = active.locator("[data-nav-section-more='active']");
+				const { containers } = await e2e.api<{ containers: { id: string; status: string }[] }>("alex", `/v1/workspaces/${workspaceId}/containers`);
+				const open = containers.filter((c) => c.status !== "closed").length;
+				await until("Show N more under Active", () => toggle.innerText().catch(() => ""), (text) => text.trim() === `Show ${open - 8} more`, 60_000);
+				expect(await toggle.evaluate((el) => el.tagName)).toBe("BUTTON");
+				expect(await toggle.getAttribute("aria-expanded")).toBe("false");
+				expect(await rows.count()).toBe(8);
+				const at = alex.url();
+				// By keyboard: it is a button, Enter unfolds it in place.
+				await toggle.focus();
+				await alex.keyboard.press("Enter");
+				await until("every open project listed", () => rows.count(), (n) => n === open);
+				expect(alex.url()).toBe(at);
+				expect((await toggle.innerText()).trim()).toBe("Show less");
+				expect(await toggle.getAttribute("aria-expanded")).toBe("true");
+				await alex.reload({ waitUntil: "domcontentloaded" });
+				await until("still unfolded after a reload", () => rows.count(), (n) => n === open, 60_000);
+				expect((await toggle.innerText()).trim()).toBe("Show less");
+				await toggle.click();
+				await until("folded back to eight", () => rows.count(), (n) => n === 8);
+				expect(await toggle.getAttribute("aria-expanded")).toBe("false");
+			} finally {
+				for (const id of made) await e2e.api("alex", `/v1/containers/${id}/close?force=true`, { method: "POST" }).catch(() => undefined);
+			}
+		}),
+		180_000,
 	);
 
 	test(
