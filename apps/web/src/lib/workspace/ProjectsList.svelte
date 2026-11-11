@@ -18,6 +18,7 @@
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { pageState, pageWhere } from "./project-groups.ts";
 	import ProjectBulkDialogs from "./ProjectBulkDialogs.svelte";
+	import ProjectHoverCard from "./ProjectHoverCard.svelte";
 	import { queueable } from "./project-bulk.svelte.ts";
 	import { agentOf, GROUP_BY_LABEL, repoOf, shortWhen, type ProjectRowGroup, type ProjectsGroupBy, type ProjectsPage, type ProjectsShow } from "./projects-page.svelte.ts";
 
@@ -56,6 +57,26 @@
 	let queueOpen = $state(!queueFolded());
 	/** The project whose title is being typed anew in its row. */
 	let renaming = $state<string | null>(null);
+
+	// ── The hover card: a project's state under its name, as the sidebar shows it beside its row ──
+	/** The project whose card shows, and the name it hangs under. */
+	let peek = $state.raw<{ id: string; anchor: HTMLElement } | null>(null);
+	let peekTimer: ReturnType<typeof setTimeout> | undefined;
+	/** Touch screens have no hover: a tap opens the project. */
+	const canHover = () => window.matchMedia?.("(hover: hover) and (pointer: fine)").matches ?? false;
+	function showPeek(container: ContainerDto, anchor: HTMLElement, now = false) {
+		clearTimeout(peekTimer);
+		if (now) peek = { id: container.id, anchor };
+		else if (canHover()) peekTimer = setTimeout(() => (peek = { id: container.id, anchor }), 450);
+	}
+	function hidePeek() {
+		clearTimeout(peekTimer);
+		peek = null;
+	}
+	$effect(() => {
+		if (menu || renaming) untrack(hidePeek);
+	});
+	$effect(() => () => clearTimeout(peekTimer));
 
 	async function rename(container: ContainerDto, title: string) {
 		renaming = null;
@@ -198,7 +219,17 @@
 	{:else}
 		<span class="flex min-w-0 items-baseline gap-2">
 			<!-- The name never gives up all its room to the progress words and the quick buttons (which keep their place while hidden): those truncate first. -->
-			<button type="button" class="min-h-8 min-w-[min(100%,5rem)] flex-none shrink truncate border-none bg-transparent p-0 text-left text-body font-medium text-fg hover:underline max-sm:whitespace-normal" title={container.title} data-project-open>{container.title || container.slug}</button>
+			<!-- Resting on the name shows the project's state in a card under it (as the sidebar does beside its row), so the name keeps no tooltip of its own. -->
+			<button
+				type="button"
+				class="min-h-8 min-w-[min(100%,5rem)] flex-none shrink truncate border-none bg-transparent p-0 text-left text-body font-medium text-fg hover:underline max-sm:whitespace-normal"
+				data-project-open
+				onpointerenter={(event) => showPeek(container, event.currentTarget)}
+				onpointerleave={hidePeek}
+				onpointerdown={hidePeek}
+				onfocus={(event) => event.currentTarget.matches(":focus-visible") && showPeek(container, event.currentTarget, true)}
+				onblur={hidePeek}>{container.title || container.slug}</button
+			>
 			{#if progress}<span class={["min-w-0 shrink truncate text-small max-sm:hidden", progress.blocked ? "text-warn-text" : "text-fg-muted"]} title={progress.source === "criteria" ? `${progress.done} of ${progress.total} acceptance criteria ticked` : progressText(progress, progressUnit(progress))} data-progress-text data-blocked={progress.blocked || undefined}>{progressText(progress, progressUnit(progress), true)}</span>{/if}
 			{#if said}
 				<!-- A test of a run still going failed: the caption, which says how many, turns red. -->
@@ -466,6 +497,11 @@
 		<MenuItem onselect={() => session.closeContainer(target.id, target.slug)}>Close project</MenuItem>
 		<MenuItem tone="danger" onselect={() => session.deleteContainer(target.id, target.slug)}>Delete…</MenuItem>
 	</Menu>
+{/if}
+
+<!-- Only while its name is still on the page: a row that moves to another group draws a new one. -->
+{#if peek && byId.get(peek.id) && peek.anchor.isConnected}
+	<ProjectHoverCard container={byId.get(peek.id)!} anchor={peek.anchor} />
 {/if}
 
 <ProjectBulkDialogs bulk={list.bulk} waitForChecks={!!workspace.mergeQueueWaitForChecks} queueBusy={!!store?.busy?.startsWith("queue:")} onsettings={() => void openSettings("general")} />

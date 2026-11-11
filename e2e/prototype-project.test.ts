@@ -165,6 +165,15 @@ describe("the project a prototype is in", () => {
 			await alex.locator(`[data-nav-card='${project.id}']`).waitFor(T);
 			await alex.mouse.move(800, 600);
 
+			// The Projects page shows the same card under a project's name, and leaving the name closes it.
+			const name = alex.locator(`[data-view='projects'] [data-container-row='${project.slug}'] [data-project-open]`);
+			await name.hover();
+			const card = alex.locator(`[data-project-card='${project.slug}']`);
+			await card.locator("[data-project-state-title]").waitFor(T);
+			await keepShot(alex, "projects-hover-card");
+			await alex.mouse.move(800, 20);
+			await card.waitFor({ state: "detached", ...T });
+
 			// ⋯ menu: Pin to the sidebar marks the row pinned.
 			await row.hover();
 			await row.locator(`[data-doc-menu='${project.id}']`).click();
