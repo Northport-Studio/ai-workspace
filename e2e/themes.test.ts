@@ -81,7 +81,8 @@ describe("themes", () => {
 			await guest.goto(`${e2e.baseUrl}/`);
 			const footer = guest.locator("[data-theme-switch]");
 			await footer.waitFor(T);
-			expect(await footer.getByRole("radio").count()).toBe(3);
+			expect(await footer.getByRole("button").count()).toBe(3);
+			expect(await footer.locator("button[aria-pressed='true']").count()).toBe(1);
 			expect(await guest.locator("[data-fun-theme-switch]").count()).toBe(0);
 			await guest.context().close();
 		}),

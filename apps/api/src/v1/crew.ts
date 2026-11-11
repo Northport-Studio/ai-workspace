@@ -128,8 +128,11 @@ export function registerCrewRoutes(v1: App, deps: AppDeps): void {
 	});
 
 	v1.openapi(settings, async (c) => {
-		const scope = await requireWorkspace(c, c.req.valid("param").ws, "own");
 		const body = c.req.valid("json");
+		// "Ask before" and "Who reviews" are the editors' to change; the limits and the end of a list are the owners'.
+		const ownersOnly = Object.keys(body).some((key) => key !== "askBefore" && key !== "reviewerAgentId");
+		const scope = await requireWorkspace(c, c.req.valid("param").ws, ownersOnly ? "own" : "edit");
+		if (body.reviewerAgentId) await crew.requireAgents(scope.workspace.id, [body.reviewerAgentId]);
 		if (Object.keys(body).length) await db.update(workspace).set(body).where(eq(workspace.id, scope.workspace.id));
 		return c.json(await crew.overview(scope.workspace.id), 200);
 	});

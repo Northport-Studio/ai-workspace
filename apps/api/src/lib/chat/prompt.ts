@@ -122,6 +122,19 @@ export interface PromptInput {
 	handoff?: string;
 	/** Who runs this turn and what the workspace's rules are (`crewSection`). */
 	crew?: PromptCrew;
+	/** A project turn: what its agent stops and asks about first, in the person's words (the workspace's "Ask before", and its goal's "Always asks"). */
+	askBefore?: { kind: string; label: string }[];
+}
+
+/** What a project's agent stops and asks about, also when it could go on: the workspace's "Ask before" (and its goal's list). */
+export function askBeforeSection(asks: { kind: string; label: string }[]): string {
+	const list = asks.map((a) => `- ${a.label}`).join("\n");
+	const merging = asks.some((a) => a.kind === "merge") ? "\n\nMerging is a person's: do not merge a branch or a pull request into the base branch, and do not ask Yard to. When the work is done, say it is ready for review; a person presses Merge." : "";
+	return `# Ask before
+
+This workspace's agents stop and ask before these, on every project. When the next step would do one of them, do not do it: ask with a \`chat-questions\` block and end your turn, saying what you would do and why.
+
+${list}${merging}`;
 }
 
 /** The workspace's agent running a turn, the rule that picked it, and the rules it can start work under. */
@@ -1435,7 +1448,7 @@ export function buildPrompt(input: PromptInput): string {
 	const environment = environmentSection(input.environment);
 	// A prototype's own chat carries the full instructions for its block instead of the general ones.
 	const prototypes = input.block?.prototype ? [] : [PROTOTYPES];
-	const crew = input.crew ? [crewSection(input.crew)] : [];
+	const crew = [...(input.crew ? [crewSection(input.crew)] : []), ...(input.container && input.askBefore?.length ? [askBeforeSection(input.askBefore)] : [])];
 	// On the docs there is no canvas: the agent is told how to file things instead. A project's canvas keeps the canvas tools.
 	const canvas = !input.container && input.where?.library ? filingSection(input.where.library) : CANVAS;
 	const parts: string[] = input.container ? [head, layout, REFERENCES, DATA_MODELS, tools(true), WORKTREES, CANVAS, ...prototypes, ACTIONS, MONITORS_ACTION, environment, ...crew] : [head, layout, tools(false), canvas, DATA_MODELS, ...prototypes, ACTIONS, environment, SPEC_ACTION, APPS_ACTION, MONITORS_ACTION, ...crew];

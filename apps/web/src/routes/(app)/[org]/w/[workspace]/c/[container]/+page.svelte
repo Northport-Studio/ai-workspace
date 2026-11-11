@@ -1,23 +1,28 @@
 <script lang="ts">
 	/*
-	 * One project: its work on the left (`ProjectWork`), which Show the work toggles, and its chat on the right, with the
-	 * head that says what it is and where it stands. The logic is `ProjectPage`; a finished project shows read-only as
-	 * `ClosedProject`.
+	 * One project: its header over everything (what it is, where it stands, Open app and the next step), the context row,
+	 * then its chat at the left and its work at the right (`ProjectWork`). Below 900px the chat opens over the work from
+	 * the header's Chat, and a question the agent waits on shows as a banner. The logic is `ProjectPage`; a finished
+	 * project shows read-only as `ClosedProject`.
 	 */
 	import DiscardChangesDialog from "#lib/files/DiscardChangesDialog.svelte";
-	import { Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, IconButton, Icon, ImageLightbox, Menu, MenuItem, Modal, ProjectHeader, Segmented, Select, Spinner } from "@yard/shared/ui";
+	import { Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, IconButton, Icon, ImageLightbox, Menu, MenuItem, Modal, ProjectContextBar, ProjectHeader, ResizeHandle, Select, Spinner } from "@yard/shared/ui";
 	import ExpandOverlay from "#lib/canvas/ExpandOverlay.svelte";
+	import ChatPanel from "#lib/chat/ChatPanel.svelte";
 	import ClosedProject from "#lib/container/ClosedProject.svelte";
 	import ScreenshotPopover from "#lib/container/ScreenshotPopover.svelte";
 	import { takeDialogBody } from "#lib/files/take-blocks.ts";
 	import { ProjectPage } from "#lib/project/project.svelte.ts";
 	import ProjectMenu from "#lib/project/ProjectMenu.svelte";
+	import ProjectNextStep from "#lib/project/ProjectNextStep.svelte";
 	import ProjectWork from "#lib/project/ProjectWork.svelte";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
+	import { chatPlaceLabel } from "#lib/workspace/chat-place.ts";
 	import ContextDialog from "#lib/workspace/ContextDialog.svelte";
 	import { blockRefs } from "#lib/workspace/context-ref.ts";
 	import PageWithChat from "#lib/workspace/PageWithChat.svelte";
+	import PaneHost from "#lib/workspace/PaneHost.svelte";
 	import { useShell } from "#lib/workspace/shell.ts";
 
 	const session = useSession();
@@ -30,38 +35,110 @@
 	$effect(() => {
 		if (project.renaming) titleInput?.select();
 	});
-	const placeholder = $derived(project.askedChips.length ? "Ask about this change" : project.specPage ? "Say what to change in the spec" : container?.status === "done" ? "Ask for a change, or about the work" : "Steer the agent");
+	const placeholder = $derived(project.askedChips.length ? "Ask about this change" : project.specPage ? "Say what to change in the spec" : project.offline ? "Reply. It is sent when the runner is back." : project.question ? "Answer in your own words, or type @ to add context" : container?.status === "done" ? "Ask for a change, or about the work" : "Steer the agent");
+	const place = $derived(chatPlaceLabel({ place: "project", project: true, focus: session.chatFocus }));
+
+	// The chat column, dragged by its right edge.
+	let rowWidth = $state(0);
+	let origin = 0;
+	const chatWidth = $derived(project.columnWidth(rowWidth));
+	// Dropped on the context row: files from the device are attached.
+	let dropping = $state(false);
+	let fileInput = $state<HTMLInputElement | null>(null);
+	const takesFiles = (event: DragEvent) => !!project.canEdit && !!event.dataTransfer?.types.includes("Files");
 </script>
 
 <svelte:head><title>{container ? `${container.title}, ` : closed ? `${closed.title}, ` : ""}{session.workspace?.name ?? "Workspace"}, Yard</title></svelte:head>
 
 {#snippet nameField()}
-	<input bind:this={titleInput} class="h-7 min-w-0 rounded-control border border-focus bg-surface px-2 text-body font-bold text-fg outline-none!" aria-label="Project name" value={container?.title} onkeydown={(event) => {
+	<input bind:this={titleInput} class="h-9 min-w-0 flex-[0_1_420px] rounded-control border border-focus bg-surface px-2 text-h3 font-bold text-fg outline-none!" aria-label="Project name" value={container?.title} onkeydown={(event) => {
 		if (event.key === "Enter") ((project.renaming = false), void project.rename(event.currentTarget.value.trim() || container!.title));
 		if (event.key === "Escape") project.renaming = false;
 	}} onblur={() => (project.renaming = false)} />
 {/snippet}
 
 {#snippet menu()}
-	<span class="flex flex-none" data-project-more><IconButton label="More" variant="outline" size={project.phone ? 44 : 32} onclick={(event) => (project.menuAnchor = project.menuAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="dots" size={20} /></IconButton></span>
+	<span class="flex flex-none" data-project-more><IconButton label="More project actions" variant="outline" size={36} haspopup="menu" expanded={!!project.menuAnchor} onclick={(event) => (project.menuAnchor = project.menuAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="dots" size={20} /></IconButton></span>
 {/snippet}
 
-{#snippet head()}
-	{#if container}
-		<ProjectHeader title={container.title} status={project.headStatus} attached={project.attachedCount} agents={project.agents} people={project.faces} big={project.big} phone={project.narrow} ontoggle={project.toggleBig} onattached={() => project.go("context")} titleSlot={project.renaming ? nameField : undefined} onrename={project.canEdit ? () => (project.renaming = true) : undefined} menu={project.canEdit ? menu : undefined} />
-		{#if project.narrow}
-			<div class="flex flex-none items-center border-b border-line bg-bg px-4 py-2" data-project-pane-switch={project.pane}>
-				<Segmented label="Chat or work" items={[{ value: "work", label: "Work" }, { value: "chat", label: "Chat" }]} value={project.pane} onchange={(value) => (project.pane = value as "chat" | "work")} />
-			</div>
-		{/if}
+{#snippet actions()}
+	{@const app = project.openApp}
+	<!-- A stopped app's disabled Open app stays off a phone's header: its reason is on the App tab. -->
+	<span class={["flex flex-none", !app.href && "max-sm:hidden"]} data-project-open-app={app.href ? "" : "off"} data-tip={app.reason ?? undefined}>
+		<Button variant="secondary" href={app.href ?? undefined} external disabled={!app.href} label={app.reason ? `Open app: ${app.reason}` : undefined}><Icon name="play" size={16} />Open app</Button>
+	</span>
+	{#if !(project.tab === "screens" && project.canImplement)}<ProjectNextStep {project} />{/if}
+{/snippet}
+
+{#snippet chatHead()}
+	{#if project.narrow}
+		<div class="flex min-h-12 items-center gap-2 border-b border-line px-4 font-bold" data-project-chat-head>
+			<span class="flex-1">Chat</span>
+			<IconButton label="Close the chat" size={36} onclick={() => (project.pane = "work")}><Icon name="close" size={20} /></IconButton>
+		</div>
 	{/if}
+{/snippet}
+
+{#snippet chat()}
+	<PaneHost pane={project.chatPane}><ChatPanel {session} {place} pin={session.chatPin} fixed onminimise={() => {}} /></PaneHost>
 {/snippet}
 
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="container" data-container={project.slug} data-container-status={container?.status} data-container-agent={container?.agentState} data-project-view={project.tab} data-project-form={container ? (project.specPage ? "spec" : "project") : undefined}>
 	{#if container}
-		<PageWithChat {session} project pane={project.chatPane} {head} fill={project.chatFills} big={project.big} status={project.headStatus.label ? { label: project.headStatus.label, tone: project.headStatus.tone } : undefined} chips={project.askedChips} onremovechip={project.removeChip} {placeholder} oneditcontext={project.specPage ? undefined : () => (project.picking = true)}>
-			{#if project.narrow && project.pane === "work"}{@render head()}{/if}
-			<ProjectWork {project} />
+		<PageWithChat {session} project inline pane={project.chatPane} head={chatHead} big={project.big} status={project.headStatus.label ? { label: project.headStatus.label, tone: project.headStatus.tone } : undefined} chips={project.askedChips} onremovechip={project.removeChip} {placeholder} oneditcontext={project.specPage ? undefined : () => (project.picking = true)}>
+			<ProjectHeader title={container.title} status={project.headStatus} people={project.faces} agents={project.agents} chat={project.narrow ? { open: project.pane === "chat", waiting: !!project.question, ontoggle: () => (project.pane = project.pane === "chat" ? "work" : "chat") } : undefined} titleSlot={project.renaming ? nameField : undefined} onrename={project.canEdit ? () => (project.renaming = true) : undefined} {actions} {menu} />
+			<ProjectContextBar
+				chips={project.contextChips}
+				onremove={project.canEdit ? project.removeContext : undefined}
+				onopen={() => project.go("context")}
+				onall={() => project.go("context")}
+				count={project.attachedCount}
+				onadd={project.canEdit ? (anchor) => (project.addAnchor = project.addAnchor ? null : anchor) : undefined}
+				adding={!!project.addAnchor}
+				{dropping}
+				open={project.contextOpen}
+				ontoggle={project.phone ? () => (project.contextOpen = !project.contextOpen) : undefined}
+				ondragover={(event) => {
+					if (!takesFiles(event)) return;
+					event.preventDefault();
+					dropping = true;
+				}}
+				ondragleave={() => (dropping = false)}
+				ondrop={(event) => {
+					dropping = false;
+					if (!takesFiles(event)) return;
+					event.preventDefault();
+					project.attachFiles([...(event.dataTransfer?.files ?? [])]);
+				}}
+			/>
+			{#if project.narrow && project.pane !== "chat" && project.question}
+				<div class="mx-6 my-2 flex flex-none items-center gap-2 rounded-panel border border-warn bg-warn-bg py-2 pl-3 pr-2 text-small max-sm:mx-4" role="status" data-project-question>
+					<Icon name="question" size={16} class="flex-none" />
+					<span class="min-w-0 flex-1"><b>{project.agentLabel} asks:</b> {project.question} Merge waits for your answer.</span>
+					<Button variant="secondary" onclick={() => (project.pane = "chat")}>Answer</Button>
+				</div>
+			{/if}
+			<div class="relative flex min-h-0 min-w-0 flex-1" bind:clientWidth={rowWidth} data-project-body>
+				{#if !project.narrow}
+					<section aria-label="Chat" class={["relative flex min-h-0 flex-col bg-bg", project.big ? "min-w-0 flex-1" : "flex-none border-r border-line"]} style={project.big ? undefined : `width:${chatWidth}px`} data-chat-window="open" data-chat-docked data-chat-pinned data-chat-side="left" data-chat-big={project.big ? "" : undefined}>
+						{@render chat()}
+						{#if !project.big}
+							<ResizeHandle direction="horizontal" side="right" overlay class="absolute inset-y-0 -right-[3px] z-10 w-[5px]" label="Resize chat and work" value={chatWidth} min={320} max={Math.round(rowWidth * 0.6)} title="Drag to resize, double-click to reset" data={{ "data-chat-resize": "right" }} ondragstart={() => (origin = chatWidth)} ondrag={(dx) => project.setChatWidth(origin + dx)} onreset={() => project.setChatWidth(null)} />
+						{/if}
+					</section>
+					{#if !project.big}<ProjectWork {project} />{/if}
+				{:else}
+					<ProjectWork {project} />
+					{#if project.pane === "chat"}
+						<button type="button" class="absolute inset-0 z-20 cursor-default border-none bg-scrim max-sm:hidden" aria-label="Close the chat" tabindex="-1" onclick={() => (project.pane = "work")}></button>
+						<section aria-label="Chat" class="absolute inset-y-0 right-0 z-30 flex w-[min(420px,100%)] min-h-0 flex-col border-l border-line bg-bg shadow-overlay max-sm:w-full max-sm:border-l-0 max-sm:shadow-none" data-chat-window="open" data-chat-pinned data-chat-side="left" data-chat-over>
+							{@render chat()}
+						</section>
+					{:else}
+						<ChatPanel {session} headless onminimise={() => {}} />
+					{/if}
+				{/if}
+			</div>
 		</PageWithChat>
 	{:else if closed}
 		<!-- Finished is a state, not an error: the same sections, read-only, from the archive, and one button brings it back. -->
@@ -86,6 +163,11 @@
 	{/if}
 </div>
 
+<input bind:this={fileInput} type="file" multiple class="hidden" aria-hidden="true" tabindex="-1" onchange={(event) => {
+	project.attachFiles([...(event.currentTarget.files ?? [])]);
+	event.currentTarget.value = "";
+}} />
+
 {#if project.view?.canvas.expanded}
 	<ExpandOverlay canvas={project.view.canvas} />
 {/if}
@@ -98,6 +180,15 @@
 
 {#if project.picking && container}
 	<ContextDialog {session} only="blocks" title="Add blocks" description="Pick the blocks this project should work from. The agent reads what you add at its next step." initial={[]} taken={container.links} confirm={(count) => (count === 1 ? "Add 1 block" : `Add ${count} blocks`)} busy={project.linking} onconfirm={(refs) => void project.linkPicked(blockRefs(refs))} onclose={() => (project.picking = false)} />
+{/if}
+
+{#if project.addAnchor && container}
+	{@const anchor = project.addAnchor}
+	<Menu {anchor} placement="bottom-start" width={260} label="Add to the context" onclose={() => (project.addAnchor = null)}>
+		<MenuItem onselect={() => ((project.addAnchor = null), (project.picking = true))}><span data-context-row-add="blocks">Blocks from a board…</span></MenuItem>
+		<MenuItem onselect={() => ((project.addAnchor = null), (project.repoAnchor = anchor))}><span data-context-row-add="repo">A repository…</span></MenuItem>
+		<MenuItem onselect={() => ((project.addAnchor = null), fileInput?.click())}><span data-context-row-add="files">Files from this device…</span></MenuItem>
+	</Menu>
 {/if}
 
 {#if project.repoAnchor && container}

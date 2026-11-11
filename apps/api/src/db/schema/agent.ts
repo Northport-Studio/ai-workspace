@@ -9,6 +9,9 @@ import { user } from "./auth.ts";
 import { repo } from "./github.ts";
 import { canvasSheet, workspace } from "./workspace.ts";
 
+/** `container.review`: the contract's `ProjectReview`, and the diffs it read (a hash) so an unchanged diff is not read twice. */
+export type ProjectReviewRow = import("@yard/shared/contract").ProjectReview & { fingerprint: string };
+
 const PROVIDERS = ["claude", "codex", "cursor", "grok", "fake"] as const;
 
 /**
@@ -195,6 +198,8 @@ export const container = pgTable(
 		startedBy: text("started_by").references(() => user.id, { onDelete: "set null" }),
 		/** The project's own verification depth, over the workspace's. Null: the workspace's. */
 		verificationDepth: text("verification_depth", { enum: ["quick", "standard", "thorough"] }),
+		/** The workspace's reviewer on its diff (`lib/diff-reviewer.ts`), with the diff it read (`fingerprint`). Null: not reviewed. */
+		review: jsonb("review").$type<ProjectReviewRow>(),
 		/** The project's own limits for its box, over the workspace's (`limitCpus`…). Null: the workspace's. */
 		limitCpus: real("limit_cpus"),
 		limitMemoryMb: integer("limit_memory_mb"),

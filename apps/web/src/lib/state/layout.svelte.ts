@@ -42,7 +42,7 @@ export function chatFloatHeight(frameHeight: number): number {
 }
 
 /** The sidebar: what a new browser starts with, and how far its right edge is dragged. */
-export const NAV_SIDEBAR = { width: 272, min: 200, max: 480 } as const;
+export const NAV_SIDEBAR = { width: 264, min: 200, max: 480 } as const;
 
 /** How wide the sidebar is drawn: the chosen width or the default, never more than a third of the window (a row not measured yet limits nothing). */
 export function navSidebarWidth(rowWidth: number, wanted: number | null = null): number {

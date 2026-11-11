@@ -8783,6 +8783,9 @@
 							"paused"
 						]
 					},
+					"review": {
+						"$ref": "#/components/schemas/ProjectReview"
+					},
 					"additions": {
 						"type": "integer"
 					},
@@ -9961,6 +9964,63 @@
 					"removed"
 				]
 			},
+			"ProjectReview": {
+				"type": [
+					"object",
+					"null"
+				],
+				"properties": {
+					"state": {
+						"type": "string",
+						"enum": [
+							"reviewing",
+							"done",
+							"failed"
+						]
+					},
+					"agent": {
+						"type": "string"
+					},
+					"agentId": {
+						"type": "string"
+					},
+					"chatId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"comments": {
+						"type": "integer"
+					},
+					"summary": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"error": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"at": {
+						"type": "string"
+					}
+				},
+				"default": null,
+				"required": [
+					"state",
+					"agent",
+					"agentId",
+					"chatId",
+					"comments",
+					"summary",
+					"error",
+					"at"
+				]
+			},
 			"ContainerAttachment": {
 				"type": "object",
 				"properties": {
@@ -10165,6 +10225,23 @@
 						"required": [
 							"id",
 							"name"
+						]
+					},
+					"pausedReason": {
+						"type": [
+							"string",
+							"null"
+						],
+						"enum": [
+							"person",
+							"budget",
+							null
+						]
+					},
+					"budgetCents": {
+						"type": [
+							"integer",
+							"null"
 						]
 					},
 					"chatId": {
@@ -10394,6 +10471,8 @@
 					"state",
 					"pausedAt",
 					"pausedBy",
+					"pausedReason",
+					"budgetCents",
 					"chatId",
 					"docId",
 					"repos",
@@ -11124,6 +11203,22 @@
 						"maxItems": 10
 					}
 				}
+			},
+			"GoalBudgetBody": {
+				"type": "object",
+				"properties": {
+					"budgetCents": {
+						"type": [
+							"integer",
+							"null"
+						],
+						"minimum": 100,
+						"maximum": 100000000
+					}
+				},
+				"required": [
+					"budgetCents"
+				]
 			},
 			"GoalApps": {
 				"type": "object",
@@ -14052,6 +14147,25 @@
 				},
 				"required": [
 					"paths"
+				]
+			},
+			"RevertHunkBody": {
+				"type": "object",
+				"properties": {
+					"path": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 1000
+					},
+					"hunk": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 4000000
+					}
+				},
+				"required": [
+					"path",
+					"hunk"
 				]
 			},
 			"GitPullResult": {
@@ -18396,6 +18510,20 @@
 						"type": "integer",
 						"minimum": 0,
 						"maximum": 5
+					},
+					"askBefore": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/GoalAlwaysAsk"
+						},
+						"maxItems": 20
+					},
+					"reviewerAgentId": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 60
 					}
 				},
 				"required": [
@@ -18403,7 +18531,9 @@
 					"agentsMayMessage",
 					"agentTurnLimit",
 					"delegateMaxChildren",
-					"delegateMaxDepth"
+					"delegateMaxDepth",
+					"askBefore",
+					"reviewerAgentId"
 				]
 			},
 			"UpdateCrewSettingsBody": {
@@ -18433,6 +18563,20 @@
 						"type": "integer",
 						"minimum": 0,
 						"maximum": 5
+					},
+					"askBefore": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/GoalAlwaysAsk"
+						},
+						"maxItems": 20
+					},
+					"reviewerAgentId": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 60
 					}
 				}
 			},
@@ -28601,6 +28745,50 @@
 									"doc",
 									"quote"
 								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"enum": [
+											"diff"
+										]
+									},
+									"repo": {
+										"type": "string",
+										"pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+									},
+									"path": {
+										"type": "string",
+										"minLength": 1,
+										"maxLength": 1000
+									},
+									"line": {
+										"type": "integer",
+										"minimum": 1,
+										"maximum": 10000000
+									},
+									"side": {
+										"type": "string",
+										"enum": [
+											"old",
+											"new"
+										]
+									},
+									"quote": {
+										"type": "string",
+										"maxLength": 300
+									}
+								},
+								"required": [
+									"kind",
+									"repo",
+									"path",
+									"line",
+									"side",
+									"quote"
+								]
 							}
 						]
 					},
@@ -28855,6 +29043,50 @@
 								"required": [
 									"kind",
 									"doc",
+									"quote"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"enum": [
+											"diff"
+										]
+									},
+									"repo": {
+										"type": "string",
+										"pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+									},
+									"path": {
+										"type": "string",
+										"minLength": 1,
+										"maxLength": 1000
+									},
+									"line": {
+										"type": "integer",
+										"minimum": 1,
+										"maximum": 10000000
+									},
+									"side": {
+										"type": "string",
+										"enum": [
+											"old",
+											"new"
+										]
+									},
+									"quote": {
+										"type": "string",
+										"maxLength": 300
+									}
+								},
+								"required": [
+									"kind",
+									"repo",
+									"path",
+									"line",
+									"side",
 									"quote"
 								]
 							}
@@ -55296,6 +55528,107 @@
 				}
 			}
 		},
+		"/v1/goals/{id}/budget": {
+			"put": {
+				"tags": [
+					"goals"
+				],
+				"summary": "Set, raise or clear what a goal's agents may spend in all (null: no limit)",
+				"description": "Spend is the agent cost of the goal's chat and its projects' chats (`usage.costUsd`). When it reaches the budget the goal pauses with `pausedReason: budget`: nothing new starts and its projects stop after the step they are on. A budget at or below the spend answers 409 `goal_budget_below_spend`. A goal paused by its budget resumes once the budget is above its spend; one a person paused stays paused. Resume answers 409 `goal_budget_reached` while the spend is at the budget.",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/GoalBudgetBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Goal"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/v1/goals/{id}/close": {
 			"post": {
 				"tags": [
@@ -61038,6 +61371,136 @@
 						"application/json": {
 							"schema": {
 								"$ref": "#/components/schemas/DiscardBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Ok"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/git/revert-hunk": {
+			"post": {
+				"tags": [
+					"files and git"
+				],
+				"summary": "Take one hunk of a diff back out of the working tree, uncommitted (refused when the file no longer has it)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"enum": [
+								"workspace",
+								"container",
+								"worktree",
+								"repo"
+							]
+						},
+						"required": true,
+						"name": "scope",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": false,
+						"name": "container",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": false,
+						"name": "repo",
+						"in": "query"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/RevertHunkBody"
 							}
 						}
 					}

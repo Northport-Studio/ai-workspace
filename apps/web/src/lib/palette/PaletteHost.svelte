@@ -2,7 +2,7 @@
 	/* Draws a command palette and owns its key (⌘K / Ctrl+K): the organisation and the workspace layouts each mount one. */
 	import { CommandPalette as PaletteView } from "@yard/shared/ui";
 	import { formatKeys, hotkeys, KEYS, matches } from "#lib/hotkeys.svelte.ts";
-	import type { CommandPalette } from "./palette.svelte.ts";
+	import { ACT_KEYS, type CommandPalette } from "./palette.svelte.ts";
 
 	interface Props {
 		palette: CommandPalette;
@@ -37,6 +37,8 @@
 		onmove={(delta) => palette.move(delta)}
 		onpick={(index) => palette.pick(index)}
 		onclose={() => palette.close()}
+		onact={palette.canAct ? () => palette.act() : undefined}
+		actShortcut={formatKeys(ACT_KEYS)}
 		onshortcut={(event) => {
 			if (!matches(KEYS.palette, event)) return false;
 			palette.close();

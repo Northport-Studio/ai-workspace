@@ -15,6 +15,7 @@ export const covers = [
 		"ShareAccessRow",
 	"NextStepBar",
 	"ProjectHeader",
+	"ProjectContextBar",
 	"ProofChecks",
 	"RepoCard",
 	"RepoCards",
@@ -25,4 +26,6 @@ export const covers = [
 	"ZoomButtons",
 	"QueueMergeDialog",
 	"CloseProjectsDialog",
+	"DiffThread",
+	"ReviewerStatus",
 ];

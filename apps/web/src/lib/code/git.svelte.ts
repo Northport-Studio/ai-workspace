@@ -10,7 +10,7 @@ import { api, unwrap } from "#lib/api.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
 import { baseName, gitStep, operationName, type GitStep } from "#lib/container/git-ladder.ts";
-import { countChanges, highlightDiff, parseDiff, splitDiff, startsClosed } from "./diff.ts";
+import { countChanges, highlightDiff, hunkTexts, parseDiff, splitDiff, startsClosed } from "./diff.ts";
 import { eventTouches, relativeTime, type CodeRoot } from "./roots.ts";
 
 type GitStatus = components["schemas"]["GitStatus"];
@@ -22,6 +22,8 @@ type GitDiff = components["schemas"]["GitDiff"];
 
 export interface FileDiff {
 	lines: DiffLine[];
+	/** The diff text the lines came from: its hunks are what "Revert this change" sends. */
+	raw?: string;
 	truncated: boolean;
 	loading: boolean;
 	error: string | null;
@@ -64,7 +66,7 @@ function failure(err: unknown, what: string): string {
 	// The browser lost the response (the connection dropped, or a proxy in front answered without letting it through).
 	if (e.code === "network") return `${what} The connection to Yard dropped (it may have taken too long). Try again.`;
 	// What git refuses on purpose says itself what is in the way.
-	if (e.code === "upstream_diverged" || e.code === "git_operation_in_progress" || e.code === "uncommitted_changes" || e.code === "no_upstream" || e.code === "pr_conflicts" || e.code === "pr_checking") return e.message ?? what;
+	if (e.code === "upstream_diverged" || e.code === "git_operation_in_progress" || e.code === "uncommitted_changes" || e.code === "no_upstream" || e.code === "pr_conflicts" || e.code === "pr_checking" || e.code === "hunk_stale" || e.code === "runner_outdated") return e.message ?? what;
 	if (e.status === 403) return "You have view access to this workspace.";
 	return `${what} ${e.message ?? ""}`.trim();
 }
@@ -98,7 +100,9 @@ export class WorktreeGit {
 	readonly full = new SvelteSet<string>();
 
 	message = $state("");
-	busy = $state<GitAction | "discard" | "revert" | "fetch" | "pull" | "update" | "abort" | null>(null);
+	busy = $state<GitAction | "discard" | "revert" | "revert-hunk" | "fetch" | "pull" | "update" | "abort" | null>(null);
+	/** The hunk "Revert this change" is taking out, as `<path>:<n>`. */
+	revertingHunk = $state<string | null>(null);
 
 	#picked = false;
 	/** The person chose what the diff shows: the first look no longer moves it. */
@@ -377,7 +381,7 @@ export class WorktreeGit {
 		const counted = countChanges(parsed);
 		if (counted.additions !== file.additions || counted.deletions !== file.deletions) return false;
 		const lines = await highlightDiff(parsed, file.path);
-		if (target === this.#target) this.diffs.set(file.path, { lines, truncated: false, loading: false, error: null });
+		if (target === this.#target) this.diffs.set(file.path, { lines, raw: body, truncated: false, loading: false, error: null });
 		return true;
 	}
 
@@ -406,9 +410,9 @@ export class WorktreeGit {
 			const result = await unwrap(api.GET("/v1/workspaces/{ws}/git/diff", { params: { path: this.#params.path, query: { ...this.#params.query, target, path } } }));
 			const lines = await highlightDiff(parseDiff(result.diff), path);
 			if (target !== this.#target) return;
-			this.diffs.set(path, { lines, truncated: result.truncated, loading: false, error: null });
+			this.diffs.set(path, { lines, raw: result.diff, truncated: result.truncated, loading: false, error: null });
 		} catch (err) {
-			if (target === this.#target) this.diffs.set(path, { lines: before?.lines ?? [], truncated: false, loading: false, error: failure(err, "Could not load this diff.") });
+			if (target === this.#target) this.diffs.set(path, { lines: before?.lines ?? [], raw: before?.raw, truncated: false, loading: false, error: failure(err, "Could not load this diff.") });
 		}
 	}
 
@@ -449,6 +453,38 @@ export class WorktreeGit {
 			this.#toast(failure(err, "Could not discard the change."), "error");
 		} finally {
 			this.busy = null;
+		}
+	}
+
+	/**
+	 * "Revert this change": the `hunk`th hunk of `path`'s diff on screen is taken back out of the worktree, left
+	 * uncommitted (a commit's hunk too). Refused, with the reason, when the file no longer has it; the diff is read
+	 * again either way.
+	 */
+	async revertHunk(path: string, hunk: number): Promise<boolean> {
+		if (this.busy) return false;
+		if (this.commitRefused) {
+			this.#toast(this.commitRefused, "error");
+			return false;
+		}
+		const text = hunkTexts(this.diffs.get(path)?.raw ?? "")[hunk];
+		if (!text) {
+			this.#toast("This change is not loaded in full: load the full diff, then revert it.", "error");
+			return false;
+		}
+		this.busy = "revert-hunk";
+		this.revertingHunk = `${path}:${hunk}`;
+		try {
+			await unwrap(api.POST("/v1/workspaces/{ws}/git/revert-hunk", { params: this.#params, body: { path, hunk: text } }));
+			this.#toast("Change reverted. It is uncommitted.");
+			return true;
+		} catch (err) {
+			this.#toast(failure(err, "Could not revert the change."), "error");
+			return false;
+		} finally {
+			this.busy = null;
+			this.revertingHunk = null;
+			await this.load();
 		}
 	}
 

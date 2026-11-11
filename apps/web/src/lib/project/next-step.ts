@@ -28,6 +28,8 @@ export interface NextStepView {
 	where?: string;
 	head?: string;
 	text?: string;
+	/** What the header says in a few plain words ("Push, then open pull requests"); `head` and `text` are its tooltip. */
+	note?: string;
 	working?: boolean;
 	failing?: boolean;
 	tone?: "default" | "danger" | "warn" | "ok";
@@ -71,7 +73,8 @@ export function nextStep(facts: NextStepFacts): NextStepView {
 	if (working) return { state: "working", where, head: "Agent working", text: barText, working: true, failing, actions: [{ id: "stop", label: "Stop", danger: true }] };
 	if (container.status === "draft") return { state: "draft", text: startSentence(container.repos), actions: [{ id: "discard", label: "Discard" }, { id: "start", label: "Start work", primary: true, loading: starting }] };
 	if (container.agentState === "awaiting_input" && (container.status === "ready" || container.status === "done")) {
-		return { state: "needs-input", where, head: "Needs your input", text: "Answer the agent's questions in the chat.", tone: "warn", actions: [{ id: "stop", label: "Stop", danger: true }, { id: "answer", label: "Answer the agent", primary: true }] };
+		// Merge stays the step, locked with the reason beside it; answering is in the chat (or Answer the agent behind the chevron).
+		return { state: "needs-input", where, head: "Needs your input", text: "Answer the agent's questions in the chat.", tone: "warn", actions: [{ id: "merge", label: "Merge", primary: true, reason: "Answer the question to merge" }, { id: "answer", label: "Answer the agent" }, { id: "stop", label: "Stop", danger: true }] };
 	}
 	if (container.status === "ready") {
 		if (finished) return { state: "finished", where, head: "Every step is done", text: "but the project was not marked done", actions: [{ id: "back", label: "Back to draft" }, { id: "start", label: "Resume", loading: starting }, { id: "mark-done", label: "Mark done", primary: true }] };
@@ -95,7 +98,27 @@ export function nextStep(facts: NextStepFacts): NextStepView {
 			actions: [{ id: "back", label: "Back to draft" }, { id: "mark-done", label: "Mark done" }, { id: "start", label: container.agentState === "error" ? "Retry" : "Resume", primary: true, loading: starting }],
 		};
 	}
-	return { state: "done", where, head: done.head, text: done.text, tone: "ok", actions: done.actions.map((action) => ({ id: action.id, label: action.label, primary: action.primary, reason: action.reason, pending: action.pending, more: action.more })) };
+	return { state: "done", where, head: done.head, text: done.text, note: doneNote(done), tone: "ok", actions: done.actions.map((action) => ({ id: action.id, label: action.label, primary: action.primary, reason: action.reason, pending: action.pending, more: action.more })) };
+}
+
+/** A done project's step in a few words, for the header: the sentence of `done.text` is its tooltip. */
+export function doneNote(done: Pick<DoneBar, "kind" | "head">): string {
+	const NOTES: Record<DoneBar["kind"], string> = {
+		"no-repo": "Nothing to push",
+		"no-commits": "Nothing to push",
+		operation: "Finish the merge or rebase first",
+		uncommitted: "Commit the changes to push them",
+		push: done.head === "Done" ? "Push, then open pull requests" : "Push the new commits",
+		conflict: "Resolve the conflicts to merge",
+		checking: "GitHub is checking the pull requests",
+		"open-prs": "Open pull requests for review",
+		review: "Merge when it is approved",
+		"criteria-open": "Criteria are still open",
+		merged: "Merged",
+		queued: done.head,
+		"queue-failed": done.head,
+	};
+	return NOTES[done.kind];
 }
 
 /** Where "Sign in again" goes: the agent's sign-in dialog on this page, or Account → Agents over this page. Never another page. */

@@ -1,5 +1,5 @@
 import { isGitBranchName, isValidContainerSlug, SCREENSHOTS_DIR } from "@yard/shared";
-import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { dirname, join, posix, resolve } from "node:path";
 import type { AgentEvent, AgentLoginEvent, TestRun } from "@yard/shared/contract";
 import type { AgentTerminalParams, ConflictActor, ConflictRecord, GitAuthor, LinkPreviousExit, LoadPolicy, RootRef, SealTarget, WorkspaceAccount } from "@yard/shared/protocol";
@@ -33,7 +33,7 @@ import { compiled } from "./compiled.ts";
 import { directToolsDir, orgRoot, paths, type RunnerConfig } from "./config.ts";
 import { QuotaLedger } from "./quota.ts";
 import { hostExec, type HostExec } from "./exec.ts";
-import { assertChildOfRoot, assertUnderRoot } from "./fs/jail.ts";
+import { assertChildOfRoot, assertEntryUnderRoot, assertUnderRoot } from "./fs/jail.ts";
 import { safeMkdir, safeRead, safeReadText, safeWrite, safeWriteStream } from "./fs/safe.ts";
 import { ARCHIVED_DIR, archivedSheetPath, isValidRepoSlug, repoDir, resolveRoot, sheetPath, USER_HOME_DIR, WORKSPACE_EXCLUDE } from "./fs/layout.ts";
 import { ensureDir, listDir, listFiles, movePath, transferPath, type Owner, readFile, removePath, statPath, writeFile } from "./fs/ops.ts";
@@ -1043,6 +1043,17 @@ export class Runner {
 			const { account, root, spec } = await this.rooted(p.root);
 			await this.gitOps.discard(spec, root, p.paths);
 			this.changed(account, p.root, p.paths);
+			return { ok: true as const };
+		});
+		r.method("git.revertHunk", async (p) => {
+			if (p.root.scope === "repo") throw new RpcError("read_only", "Reference clones are read-only.");
+			const { account, root, spec } = await this.rooted(p.root);
+			if (!isRepoPath(p.path)) throw new RpcError("invalid_path", "invalid path");
+			// The folders on the way must stay inside the checkout, and the file itself is a file, not a link out of it.
+			const entry = assertEntryUnderRoot(root, p.path);
+			if (existsSync(entry) && lstatSync(entry).isSymbolicLink()) throw new RpcError("invalid_path", "That path is a symbolic link.");
+			await this.gitOps.revertHunk(spec, root, p.path, p.hunk);
+			this.changed(account, p.root, [p.path]);
 			return { ok: true as const };
 		});
 		r.method("git.push", async (p) => {

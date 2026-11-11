@@ -295,7 +295,11 @@
 			{#each shown as group (group.heading)}
 				<p class="m-0 px-2.5 pb-1 pt-2 text-small font-semibold text-fg-muted">{group.heading}</p>
 				{#each group.items as target (target.id)}
-					<button type="button" role="menuitem" class={ROW} data-nav-item-target={target.id} onclick={() => choose(() => (listing === "attach" ? onattach : onreference)?.(target))}>
+					<button type="button" role="menuitem" class={ROW} data-nav-item-target={target.id} onclick={() => {
+						// Read before the menu closes: a host that drops the menu's props on close would lose it.
+						const act = listing === "attach" ? onattach : onreference;
+						choose(() => act?.(target));
+					}}>
 						<Icon name={target.icon} size={16} class="flex-none text-fg-muted" />
 						<span class="min-w-0 flex-1 truncate">{target.title}</span>
 						{#if target.kind !== "doc"}<span class="flex-none text-small text-fg-muted">{target.kind}</span>{/if}

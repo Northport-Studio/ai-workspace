@@ -6,7 +6,7 @@ import { journey, openDoc, toast } from "./helpers.ts";
 /**
  * Uploads: everything uploaded, pasted or dropped lands in the workspace's `uploads/` folder first. The Uploads page
  * went: its address (and a board's old `b/<board>/uploads`) opens that folder on the Files page (`files?dir=uploads`),
- * and the overview's Files card lists the folder. A file there is placed in the doc it was dropped on, and is deleted
+ * and the Files page's Uploads lists the folder; files dropped on Home's Recent files go there too. A file there is placed in the doc it was dropped on, and is deleted
  * from its row's menu on the Files page.
  */
 let e2e: E2E;
@@ -39,7 +39,7 @@ afterAll(() => e2e?.stop());
 
 describe("uploads", () => {
 	test(
-		"files dropped on the doc or on the overview's Files card land in the uploads folder, which the old Uploads address and the card open; the doc shows them where they were dropped",
+		"files dropped on the doc or on Home's Recent files land in the uploads folder, which the old Uploads address opens and the Files page's Uploads lists; the doc shows them where they were dropped",
 		journey("uploads-move", () => [alex], async () => {
 			// Two files dropped on the doc: both are in uploads/, placed in the doc where they were dropped.
 			await alex.locator(DOC_READY).waitFor(T);
@@ -56,22 +56,27 @@ describe("uploads", () => {
 			await uploadRow("interview-notes.md").waitFor(T);
 			await uploadRow("pricing-tiers.csv").waitFor(T);
 
-			// The overview's Files card: the uploads folder, counting them, opens the same place.
+			// The Files page lists every upload: its Uploads filter counts them and shows them.
+			const listed = alex.locator("[data-view='files'] [data-files-list]");
+			const uploadsChip = listed.locator("[data-files-filter='upload']");
+			const listedUpload = (name: string) => listed.locator(`[data-file-list-row^='upload:uploads/'][data-file-list-row$='${name}']`).first();
+			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}/files`);
+			await until("the Files page counts the uploads", () => uploadsChip.innerText().catch(() => ""), (text) => /Uploads\s+[2-9]/.test(text));
+			// A file from the computer dropped on Home's Recent files goes into uploads/ too; All files lists it there.
 			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`);
-			const card = alex.locator("[data-overview] [data-resource-card='files']");
-			const folder = card.locator("[data-resource-card-row='uploads/']");
-			await until("the card counts the uploads", () => folder.innerText().catch(() => ""), (text) => /· [2-9]/.test(text));
-			// A file from the computer dropped on the card goes into uploads/ too, and the card lists it first.
+			const recent = alex.locator("[data-overview] [data-home-section='recent']");
+			await recent.locator("[data-home-row]").first().waitFor(T);
 			await alex.evaluate(() => {
 				const dt = new DataTransfer();
 				dt.items.add(new File(["kick-off\n"], "kickoff-notes.txt", { type: "text/plain" }));
-				const target = document.querySelector("[data-overview] [data-resource-card='files']")!;
+				const target = document.querySelector("[data-overview] [data-home-section='recent']")!;
 				for (const type of ["dragenter", "dragover", "drop"]) target.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true }));
 			});
-			await card.locator("[data-resource-card-row^='uploads/'][data-resource-card-row$='kickoff-notes.txt']").waitFor(T);
-			await until("the card counts it", () => folder.innerText().catch(() => ""), (text) => /· [3-9]/.test(text));
-			await folder.locator("a").first().click();
-			await alex.waitForURL((url) => url.pathname.endsWith("/files") && url.searchParams.get("dir") === "uploads", T);
+			await toast(alex, /Uploaded .*kickoff-notes\.txt/).waitFor(T);
+			await recent.getByRole("link", { name: "All files" }).click();
+			await until("the Files page counts it", () => uploadsChip.innerText().catch(() => ""), (text) => /Uploads\s+[3-9]/.test(text));
+			await uploadsChip.click();
+			for (const name of ["kickoff-notes.txt", "interview-notes.md", "pricing-tiers.csv"]) await listedUpload(name).waitFor(T);
 
 			// The doc still shows them.
 			await openDoc(alex, "Main");

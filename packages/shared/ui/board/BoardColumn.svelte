@@ -9,15 +9,20 @@
 	 */
 	import type { Snippet } from "svelte";
 	import { cx } from "../cx.ts";
+	import type { IconName } from "../icons.ts";
+	import Status, { type StatusTone } from "../Status.svelte";
 	import { BOARD_CARD_TYPE } from "./board-card-type.ts";
 
 	interface Props {
 		id: string;
 		title: string;
-		/** At the right of the name: "4 of 8, then work pauses". */
+		/** At the right of the count: "4 of 8, then work pauses". */
 		note?: string;
 		count?: number;
-		/** The column that asks something of you. */
+		/** The name as a status: its icon and tone ("For you" waits, "Working" turns, "Done" is ticked). */
+		icon?: IconName;
+		tone?: StatusTone;
+		/** The column that asks something of you: a lichen panel around it (an older board's look). */
 		accent?: boolean;
 		/** Said when it has no cards. */
 		empty?: string;
@@ -28,7 +33,7 @@
 		children?: Snippet;
 	}
 
-	let { id, title, note, count, accent = false, empty, droppable = true, ondropcard, class: klass = "", children }: Props = $props();
+	let { id, title, note, count, icon, tone = "neutral", accent = false, empty, droppable = true, ondropcard, class: klass = "", children }: Props = $props();
 
 	let depth = $state(0);
 	let list = $state<HTMLElement | null>(null);
@@ -47,7 +52,7 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <section
-	class={cx("flex min-h-0 min-w-0 flex-col gap-2 rounded-panel border p-2.5 max-md:flex-none", accent ? "border-accent bg-accent-subtle" : "border-transparent bg-bg-subtle", depth > 0 && "outline-2 outline-focus", klass)}
+	class={cx("flex min-h-0 min-w-0 flex-col gap-2 rounded-panel max-md:flex-none", accent ? "border border-accent bg-accent-subtle p-2.5" : "", depth > 0 && "outline-2 outline-offset-2 outline-focus", klass)}
 	aria-label={title}
 	data-board-column={id}
 	data-board-drop-over={depth > 0 ? "" : undefined}
@@ -72,9 +77,12 @@
 		if (card) ondropcard?.(card, indexAt(event));
 	}}
 >
-	<header class="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 px-1">
-		<h3 class="m-0 text-body font-semibold text-fg">{title}</h3>
-		{#if note}<span class="text-small text-fg-muted" data-board-column-note>{note}</span>{:else if count !== undefined}<span class="text-small text-fg-muted" data-board-column-count>{count}</span>{/if}
+	<header class="flex min-h-8 min-w-0 flex-wrap items-center gap-x-2 text-small">
+		<h3 class="m-0 text-small font-bold">
+			{#if icon}<Status variant="plain" label={title} {tone} {icon} spin={false} />{:else}<span class="text-fg">{title}</span>{/if}
+		</h3>
+		{#if count !== undefined}<span class="text-fg-muted" data-board-column-count>{count}</span>{/if}
+		{#if note}<span class="ml-auto text-fg-muted" data-board-column-note>{note}</span>{/if}
 	</header>
 	<div bind:this={list} class="flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-y-auto" data-scroll>
 		{@render children?.()}

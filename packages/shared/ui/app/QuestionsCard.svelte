@@ -159,9 +159,10 @@
 		{/if}
 	</div>
 {:else}
-	<div class="flex flex-col gap-3 rounded-panel border border-line-strong bg-surface p-3">
-		<span class="flex items-center gap-2 text-body font-semibold text-fg">
-			<Icon name="alert" size={16} class="flex-none text-warn-text" />The agent needs input
+	<!-- A question waiting is yellow, like every "needs input"; its choices keep their own surfaces. -->
+	<div class="flex flex-col gap-3 rounded-panel border border-warn bg-warn-bg p-3" data-questions-pending>
+		<span class="flex items-center gap-2 text-body font-bold text-fg">
+			<Icon name="question" size={16} class="flex-none" />The agent needs input
 		</span>
 		{#each questions as q (q.id)}
 			<div class="flex flex-col gap-[6px]">

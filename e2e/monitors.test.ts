@@ -7,9 +7,9 @@ import { type E2E, startE2E, until } from "./harness.ts";
 import { journey, keepShot, openCanvas, WIDE } from "./helpers.ts";
 
 /**
- * Monitors in the web app, set up by hand: "New monitor" (or "Written by hand" under it) makes a health check, a flow
+ * Monitors in the web app, set up by hand: "New check", then "Write one by hand", makes a health check, a flow
  * or a cron monitor in one dialog, and the environment editor at the right makes an environment; they run at once.
- * "Set up monitors", the one primary button, opens the agent's dialog. The flow is written in the editor (`{{env.HOST}}` completed from the environment) and run against
+ * "Draft from the repositories" under "New check" opens the agent's dialog. The flow is written in the editor (`{{env.HOST}}` completed from the environment) and run against
  * a stand-in server: it passes, the server goes down, it fails, and the one Monitors list says so under Running. Then
  * the flow on the board: an agent puts it and a second environment there (`yard-canvas monitor`) and connects them,
  * which sets the flow's environment; the block runs it. "Run now" on the flow's page runs a paused flow and leaves
@@ -78,9 +78,15 @@ async function homeOf(): Promise<string> {
 	return dirname(dirname(dirname(meta!)));
 }
 
-/** "Written by hand", then the kind: the one dialog that makes a health check, a flow or a cron monitor that runs at once. */
+/** One of the ways in under "New check": by hand, from an OpenAPI file, or drafted by the agent from the repositories. */
+async function newCheck(page: Page, way: "hand" | "openapi" | "repository") {
+	await page.locator("[data-add-check] button").click();
+	await page.locator(`[data-add-check-way='${way}']`).click();
+}
+
+/** "Write one by hand", then the kind: the one dialog that makes a health check, a flow or a cron monitor that runs at once. */
 async function byHand(page: Page, kind: "health" | "flow" | "cron") {
-	await page.locator("[data-check-way='hand'] button").click();
+	await newCheck(page, "hand");
 	const dialog = page.locator("[data-monitor-dialog='hand']");
 	await dialog.waitFor({ timeout: 10_000 });
 	await dialog.getByRole("tab", { name: { health: "Health check", flow: "API flow", cron: "Cron" }[kind], exact: true }).click();
@@ -96,22 +102,22 @@ describe("monitors", () => {
 	test(
 		"by hand: an environment and a flow that run at once; the flow passes, then fails, and its row in the list says at which step, since when, and links the run",
 		journey("monitors", () => [alex], async () => {
-			// With nothing there the page says so: no list and no filters. Two ways in: "New monitor" without the agent (a menu), and the one primary button, "Set up monitors", for the agent. Under them the three ways to write a check.
+			// With nothing there the page says so: no list and no filters. The one primary button, "New check", is a menu of the three ways in: by hand, from an OpenAPI file, or drafted by the agent.
 			expect(await alex.locator("[data-monitors-filters]").count()).toBe(0);
-			expect((await alex.locator("[data-add-check] button").innerText()).trim()).toBe("New monitor");
+			expect((await alex.locator("[data-add-check] button").innerText()).trim()).toBe("New check");
 			await alex.locator("[data-add-check] button").click();
-			expect(await alex.locator("[data-add-check-way]").evaluateAll((els) => els.map((el) => el.getAttribute("data-add-check-way")))).toEqual(["hand", "openapi"]);
+			expect(await alex.locator("[data-add-check-way]").evaluateAll((els) => els.map((el) => el.getAttribute("data-add-check-way")))).toEqual(["hand", "openapi", "repository"]);
 			await alex.keyboard.press("Escape");
 			await alex.locator("[data-add-check-way]").first().waitFor({ state: "detached" });
-			await alex.locator("[data-setup-monitors] button").click();
+			await newCheck(alex, "repository");
 			const setup = alex.locator("[data-draft-monitors-dialog]");
 			await setup.getByRole("heading", { name: "Set up monitors from your repositories" }).waitFor({ timeout: 10_000 });
 			await setup.getByRole("button", { name: "Cancel" }).click();
 			await setup.waitFor({ state: "detached" });
-			expect(await alex.locator("[data-check-ways] [data-check-way]").evaluateAll((els) => els.map((el) => el.getAttribute("data-check-way")))).toEqual(["hand", "repository", "openapi"]);
 
-			// An environment with the stand-in's address: the editor at the right is always open.
-			const editor = alex.locator("[data-monitors-group='environments'] [data-environment-editor]");
+			// An environment with the stand-in's address: "Environments" opens the editor at the right.
+			await alex.locator("[data-environments-toggle] button").click();
+			const editor = alex.locator("[data-monitors-group='environments'][data-open='true'] [data-environment-editor]");
 			await editor.locator("[data-environment-none]").getByRole("button", { name: "New environment" }).click();
 			const dialog = alex.locator("[data-monitor-dialog='environment']");
 			await dialog.getByLabel("Name").fill("production");
@@ -161,13 +167,15 @@ describe("monitors", () => {
 			await until("the flow fails", () => status(alex).getAttribute("data-flow-status").catch(() => null), (s) => s === "Failing", 30_000);
 			await alex.locator("[data-run-step][data-step-status='failed']").filter({ hasText: "got 503" }).first().waitFor({ timeout: 5000 });
 
-			// The list says so too: the row says at which step, unfolds to its steps, since when, and links the run.
+			// The list says so too: the row says at which step and why, unfolds to its steps, since when, and links the run.
 			await alex.locator("[data-monitors-back]").click();
 			const row = alex.locator(`[data-monitors-group='running'] [data-flow-row='${flowId}']`);
 			await row.locator("[data-monitor-status='Failing']").waitFor({ timeout: 10_000 });
-			expect((await row.locator("[data-monitor-status]").innerText()).trim()).toBe("Failing at step 1");
+			expect((await row.locator("[data-monitor-status]").innerText()).trim()).toBe("Failing");
+			await until("why it fails", async () => (await row.locator("[data-check-result]").innerText()).trim(), (why) => why.startsWith("Step 1: expected 200, got 503"), 15_000);
 			expect((await row.locator("[data-check-source]").innerText()).trim()).toBe("Written by hand");
 			const details = row.locator("[data-check-details]");
+			await row.locator("[data-check-toggle]").click();
 			await details.locator("[data-check-steps] [data-step-row='1']").waitFor({ timeout: 15_000 });
 			expect(await details.locator("[data-check-steps] [data-step-row]").count()).toBe(1);
 			expect((await details.locator("[data-step-row='1']").innerText()).replace(/\s+/g, " ")).toContain("Expected 200, got 503");
@@ -176,7 +184,7 @@ describe("monitors", () => {
 			const last = (await flows()).find((flow) => flow.id === flowId)!.lastRun!;
 			expect(last).toMatchObject({ status: "failed", failedStep: 0 });
 			expect(await details.getByRole("link", { name: "Open last run" }).getAttribute("href")).toContain(`/monitors/runs/${last.id}`);
-			await details.locator("[data-check-investigate] button").waitFor();
+			await row.locator("[data-check-investigate] button").waitFor();
 			// The chevron folds the steps away and brings them back.
 			await row.locator("[data-check-toggle]").click();
 			await details.waitFor({ state: "detached", timeout: 5000 });
@@ -300,6 +308,7 @@ describe("monitors", () => {
 			await row.waitFor({ timeout: 15_000 });
 			// The row says what it waits for and that the job reported on time (when it last ran is on the block and its own page).
 			expect((await row.locator("[data-monitor-detail]").innerText()).trim()).toMatch(/^Expects a ping /);
+			expect((await row.locator("[data-check-kind-tag]").innerText()).trim()).toBe("Cron");
 			expect(await row.locator("[data-monitor-status]").getAttribute("data-monitor-status")).toBe("Healthy");
 			expect((await row.locator("[data-monitor-status]").innerText()).trim()).toBe("Passing");
 			await alex.setViewportSize({ width: 1440, height: 900 });
@@ -320,9 +329,9 @@ describe("monitors", () => {
 				await phone.locator("[data-monitors-group='alerts'][data-open='true'] [data-monitors-part='alerts'] [data-monitors-alerts]").waitFor({ timeout: 20_000 });
 				await phone.goto(phone.url().replace("section=alerts", "section=flows"));
 				await phone.locator(`[data-monitors-group='running'][data-open='true'] [data-flow-row='${flowId}']`).waitFor({ timeout: 20_000 });
-				await phone.locator("[data-add-check] button").waitFor();
-				await phone.locator("[data-setup-monitors] button").waitFor();
-				await phone.locator("[data-check-way='repository'] button").waitFor();
+				await phone.locator("[data-add-check] button").click();
+				await phone.locator("[data-add-check-way='repository']").waitFor();
+				await phone.keyboard.press("Escape");
 				await keepShot(phone, "impl-monitors-page-phone");
 				expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 			} finally {
@@ -401,11 +410,13 @@ describe("the checks list", () => {
 			await dialog.getByLabel("Every N minutes").fill("5");
 			await add.click();
 			await dialog.waitFor({ state: "detached", timeout: 15_000 });
-			// It stays on the list: the check is there, tagged as what it is.
+			// It stays on the list: the check is there, known as what it is; its line says the one request.
 			const row = checkRow(page, "API is up");
 			await row.waitFor({ timeout: 15_000 });
 			expect(new URL(page.url()).pathname.endsWith("/monitors")).toBe(true);
-			await until("the row's tag", async () => (await row.locator("span").first().innerText()).trim(), (tag) => tag === "Health check", 10_000);
+			await until("the row's kind", () => row.getAttribute("data-check-kind"), (kind) => kind === "Health check", 10_000);
+			// … and says so, as a tag beside its name.
+			expect((await row.locator("[data-check-kind-tag]").innerText()).trim()).toBe("Health check");
 			await until("the row's line", async () => (await row.locator("[data-monitor-detail]").innerText()).trim(), (line) => line.startsWith(`GET ${HOST.replace("http://", "")}/health`), 10_000);
 			expect((await row.locator("[data-check-source]").innerText()).trim()).toBe("Written by hand");
 			// Through the API: a live flow of one GET step, on its schedule.
@@ -431,7 +442,7 @@ describe("the checks list", () => {
 				servers: [{ url: HOST }],
 				paths: { "/health": { get: { summary: "Health", responses: { "200": { description: "ok" } } } }, "/orders": { get: { summary: "List orders", responses: { "200": { description: "ok" } } }, post: { summary: "Create order", responses: { "201": { description: "made" } } } } },
 			});
-			await page.locator("[data-check-way='openapi'] button").click();
+			await newCheck(page, "openapi");
 			const dialog = page.locator("[data-monitor-dialog='import']");
 			await dialog.waitFor({ timeout: 10_000 });
 			expect(await dialog.getAttribute("data-import-format")).toBe("openapi");
@@ -455,7 +466,8 @@ describe("the checks list", () => {
 			await page.goto(monitorsUrl());
 			const row = checkRow(page, "Shop API");
 			await row.waitFor({ timeout: 20_000 });
-			expect((await row.locator("span").first().innerText()).trim()).toBe("API flow");
+			expect(await row.getAttribute("data-check-kind")).toBe("API flow");
+			expect((await row.locator("[data-check-kind-tag]").innerText()).trim()).toBe("API flow");
 			expect((await row.locator("[data-monitor-detail]").innerText()).trim()).toMatch(/^3 steps/);
 		}),
 		90_000,
@@ -484,6 +496,7 @@ describe("the checks list", () => {
 			await until("the flow's try-out failed", () => row.locator("[data-monitor-status]").getAttribute("data-monitor-status"), (state) => state === "Failing", 60_000);
 			await until("every try-out is back", async () => (await page.locator("[data-run-with-note]").innerText()).trim(), (note) => note.startsWith("These are the results of one run with broken."), 60_000);
 			expect((await page.locator("[data-run-with-note]").innerText()).trim()).toContain("The checks keep their own environment");
+			await row.locator("[data-check-toggle]").click();
 			expect((await row.locator("[data-check-details] [data-check-since]").innerText()).trim()).toBe("One run with broken.");
 			// Investigate is about the flow's own runs: not offered for a try-out.
 			expect(await row.locator("[data-check-investigate]").count()).toBe(0);
@@ -506,6 +519,8 @@ describe("the checks list", () => {
 			const editor = page.locator("[data-environment-editor]");
 			type Env = { id: string; name: string; vars: { name: string; secret: boolean; value: string | null; set?: boolean }[] };
 			const envs = async () => (await e2e.api<{ environments: Env[] }>("alex", `/v1/workspaces/${ws}/monitors/environments`)).environments;
+			// "Environments" opens the editor beside the list.
+			await page.locator("[data-view='monitors'] [data-environments-toggle] button").click();
 			// The other environments are one press away: "staging".
 			await editor.locator("[data-environment-other='staging']").click();
 			const staging = editor.locator("[data-environment='staging']");
@@ -540,6 +555,7 @@ describe("the checks list", () => {
 			expect(kept.value ?? null).toBeNull();
 			// After a reload too, and in nothing the API answered this browser.
 			await page.reload();
+			await page.locator("[data-view='monitors'] [data-environments-toggle] button").click();
 			await page.locator("[data-environment-editor] [data-environment-other='staging']").click();
 			await page.locator("[data-environment='staging'] [data-env-var='API_TOKEN'] [data-secret-state]").waitFor({ timeout: 20_000 });
 			expect(await page.locator("body").innerText()).not.toContain(SECRET);
@@ -571,8 +587,9 @@ describe("the checks list", () => {
 			await page.goto(monitorsUrl());
 			const row = page.locator(`[data-checks] [data-flow-row='${flowId}']`);
 			await row.locator("[data-monitor-status='Failing']").waitFor({ timeout: 20_000 });
-			expect((await row.locator("[data-monitor-status]").innerText()).trim()).toBe("Failing at step 1");
-			// One of the flow's own runs failed: the row says since when, and how many runs.
+			expect((await row.locator("[data-monitor-status]").innerText()).trim()).toBe("Failing");
+			// One of the flow's own runs failed: unfolded, the row says since when, and how many runs.
+			await row.locator("[data-check-toggle]").click();
 			expect((await row.locator("[data-check-details] [data-check-since]").innerText()).trim()).toMatch(/^Failing since \d\d:\d\d, 1 run\.$/);
 			await row.locator("[data-check-details]").getByRole("link", { name: "Open last run" }).waitFor();
 			type Sheet = { id: string | null; kind: string; investigation: { question: string } | null };

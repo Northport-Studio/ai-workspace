@@ -212,6 +212,27 @@ Plans and seats (`packages/shared/src/plans.ts`, `apps/api/src/lib/billing.ts`, 
 - The explanation request is a visible message in the project's chat, sent as the project's creator; a system turn of its own would keep the chat cleaner.
 - Ticks are personal; sharing them between reviewers, or showing who read what, is out of scope so far.
 
+### Diff review, the rest
+
+Comments on diff lines and "Revert this change" on a hunk are on a project's Changes tab ([repositories-and-git.md](public/features/repositories-and-git.md#comments-on-lines)). Still open:
+
+- A comment is on one line; a range (Shift-click a second line) is not built.
+- "Send to the agent" is not remembered on the thread: nothing shows it was sent, and the agent cannot read or resolve diff comments itself (a `yard comments` command in the box would let it reply and resolve).
+- Threads on lines past the first 400 rows of a long diff show only once "Show the remaining" is pressed (the file's count includes them).
+- The workspace's Git panel, the commit overlay and the review digest's plain diff show no comments and no Revert.
+- A reverted uncommitted hunk cannot be undone from Yard; an Undo toast that re-applies the same hunk would make it safe without the confirm dialog.
+- A hunk that adds a whole executable file is reverted with a patch that says mode 100644 (git warns and deletes it anyway); a mode-only change has no hunk to revert.
+
+### Who reviews and Ask before, the rest
+
+The workspace's reviewer and its Ask before list are on the Agents tab ([agents.md](public/features/agents.md#review)). Still open:
+
+- The reviewer runs on the account of the person whose turn changed the diff; without an account of theirs for that agent the review fails (shown on Changes). A workspace or team account to fall back on is not built.
+- A change made while a review runs is reviewed only after the next turn that changes the diff; a newer diff does not stop or restart the running review.
+- The review reads the diff against the base (Branch), all repositories at once; it is not told the spec or the turn's summary, and the comments it left on earlier diffs are not given to it, so it may repeat itself.
+- "Merging to main" is enforced where Yard merges by itself (a goal's Autopilot, the merge queue asked by no person); an agent with its own GitHub credentials in a box is told not to merge, nothing more. Other Ask before items are told to agents, not enforced.
+- The reviewer's comments notify nobody; the project's chat line is the only signal outside the Changes tab.
+
 ### Merge conflicts, the rest
 
 - Renumbering clashing migrations knows drizzle only (`apps/runner/src/git/migrations.ts`); Prisma, Rails and Alembic number theirs differently.
@@ -369,6 +390,11 @@ The sidebar of places, Home with the work composer, the context picker, investig
 - **Activity.** Built from the goal's changes, stages, health and pause; phase moves and approvals are not recorded
   as events of their own.
 - **Cost** is shown in US dollars, as `agent_usage` keeps it; turns whose CLI reports no cost count as zero.
+- **Budget.** Spend is counted when a turn ends, so a goal can pass its budget by the turns at work when it is
+  reached, and each project at work still finishes its step (at most 10 minutes) before it stops. A message a person
+  writes to a goal paused by its budget, or to one of its projects, still runs a turn. The scripted agent reports no
+  cost, so the budget-reached band is covered by the API test and the `goal-budget-reached` capture, not a journey.
+  A budget cannot be set in the composer when the goal is made, only on its page.
 - **The goal block** is not listed under a board's "On this tab".
 
 ### Checked edits for agents, the rest
@@ -786,6 +812,11 @@ terminal resize fix on macOS: all under "Needs a manual check" below,
 each with the command to run.
 
 ## Needs a manual check
+
+### Round of 2026-11-11 — Undo after a bulk delete
+
+- **Built:** no confirm for Delete on the Files list's bar (desktop and phone), the sidebar's selection (docs, prototypes, sheets) and a sheet's Remove from sheet; the toast offers Undo for 10 s (held while pointed at or focused), ⌘Z/Ctrl+Z while it shows (`apps/web/src/lib/state/undo-delete.svelte.ts`). Docs, prototypes and blocks are restored in their shared document; sheets and uploads are a delayed commit (no restore without a migration or runner work: a sheet's delete drops its row and archives its files, an upload's is `rm`), so other viewers still see them for the 10 s, and a tab killed without `pagehide` leaves them undeleted.
+- **Still open:** a real restore for sheets (soft delete with `deleted_at` + an unarchive on the runner) and uploads (a trash folder the runner empties); goals keep their confirm (their delete takes goal.md, a block and a chat); a project's Close keeps its confirm (it does not delete); a single file deleted from the Files tree's row menu still asks. By hand: ⌘Z on a Mac, a screen reader announcing the toast, and the sidebar Uploads tree hiding an upload while its delete waits (only the Files list hides it now).
 
 ### Round of 2026-10-21 — Work as a place, and the project strip on a prototype
 

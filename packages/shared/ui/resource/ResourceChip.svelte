@@ -28,8 +28,10 @@
 		icon?: IconName;
 		/** A picture's thumbnail, instead of any icon. */
 		thumb?: string;
-		/** Said after the name in a lighter tone: "Canvas", "from Docs". */
+		/** Said after the name in a lighter tone, its kind or branch: "doc", "prototype", "main", "from Docs". */
 		note?: string;
+		/** Its details are open (a popover hangs from it): a fill with a strong edge, never the focus ring. */
+		open?: boolean;
 		/** Makes the name a link. */
 		href?: string;
 		/** The tooltip; else what kind it is. */
@@ -50,7 +52,7 @@
 		[attr: `data-${string}`]: unknown;
 	}
 
-	let { ref, label, size = "md", removable = false, state = "default", tone = "default", icon, thumb, note, href, title, progress, onretry, slug, onopen, onremove, removeLabel, trailing, class: klass = "", ...rest }: Props = $props();
+	let { ref, label, size = "md", removable = false, state = "default", tone = "default", icon, thumb, note, open = false, href, title, progress, onretry, slug, onopen, onremove, removeLabel, trailing, class: klass = "", ...rest }: Props = $props();
 
 	/** A plain chip is a kind nobody registered: it draws, and does nothing else. */
 	const target = $derived<EntityRef>(ref ?? { kind: "plain" as EntityKind, id: label ?? "", label });
@@ -67,10 +69,10 @@
 <span
 	{...rest}
 	class={cx(
-		"group relative inline-flex max-w-full items-center gap-1.5 overflow-hidden whitespace-nowrap rounded-control border align-middle text-small font-medium transition-colors duration-150",
-		size === "sm" ? "h-6 pl-1.5 pr-1.5" : "h-7 pl-2 pr-2",
-		tone === "accent" ? "border-transparent bg-accent-subtle font-bold text-accent-text" : tone === "linked" ? "border-dashed border-info bg-info-bg" : state === "failed" ? "border-danger bg-danger-bg text-danger-text" : "bg-surface",
-		tone === "default" && state !== "failed" && (state === "changed" ? "border-warn" : state === "missing" ? "border-danger" : "border-line-strong"),
+		"group relative inline-flex max-w-full items-center gap-2 overflow-hidden whitespace-nowrap rounded-control border align-middle text-small text-fg transition-colors duration-150",
+		size === "sm" ? "h-6 px-2" : cx("h-8 pl-2", removable || trailing || (state === "failed" && onretry) ? "pr-1" : "pr-2"),
+		tone === "accent" ? "border-transparent bg-accent-subtle font-medium text-accent-text" : tone === "linked" ? "border-dashed border-info bg-info-bg" : state === "failed" ? "border-danger bg-danger-bg text-danger-text" : open ? "bg-surface-active" : "bg-bg-subtle",
+		tone === "default" && state !== "failed" && (state === "changed" ? "border-warn" : state === "missing" ? "border-danger" : open ? "border-fg-muted" : "border-gray-9"),
 		canDrag && "cursor-grab hover:bg-surface-hover active:cursor-grabbing",
 		klass,
 	)}
@@ -96,20 +98,20 @@
 			<img src={thumb} alt="" class="size-4 flex-none rounded-control object-cover" />
 		{:else if ref || icon}
 			<DragIcon icon={icon ?? view.icon} draggable={canDrag}>
-				{#if state === "loading"}<Spinner size={14} />{:else}<Icon name={icon ?? view.icon} size={14} class={tone === "linked" ? "text-info-text" : ""} />{/if}
+				{#if state === "loading"}<Spinner size={14} />{:else}<Icon name={state === "failed" ? "x-circle" : (icon ?? view.icon)} size={16} class={tone === "linked" ? "text-info-text" : ""} />{/if}
 			</DragIcon>
 		{/if}
 		{#if href}<a class="min-w-0 truncate text-fg no-underline hover:underline" draggable="false" {href}>{view.label}</a>{:else}<span class={cx("min-w-0 truncate", view.mono && "font-mono font-normal")}>{view.label}</span>{/if}
-		{#if note}<span class={cx("flex-none font-normal", tone === "linked" ? "text-info-text" : "text-fg-muted")}>· {note}</span>{/if}
+		{#if note}<span class={cx("flex-none font-normal", state === "failed" ? "text-danger-text" : tone === "linked" ? "text-info-text" : "text-fg-muted")} data-chip-kind>{note}</span>{/if}
 		{#if word}<span class={state === "changed" ? "flex-none text-warn-text" : "flex-none text-danger-text"}>{word}</span>{/if}
 		{#if uploading}<span class="flex-none font-normal tabular-nums text-fg-muted">{percent}%</span>{/if}
 	</span>
 	{#if trailing}{@render trailing()}{/if}
 	{#if state === "failed" && onretry}
-		<button type="button" draggable="false" class="flex-none cursor-pointer rounded-control border-none bg-transparent px-1 text-small font-medium text-current hover:bg-surface-hover" data-attachment-retry onclick={onretry}>Retry</button>
+		<button type="button" draggable="false" aria-label="Retry {view.label}" data-tip="Retry" class="inline-grid size-6 flex-none cursor-pointer place-items-center rounded-control border-none bg-transparent text-current hover:bg-surface-active" data-attachment-retry onclick={onretry}><Icon name="refresh" size={14} /></button>
 	{/if}
 	{#if removable}
-		<button type="button" aria-label={removeLabel ?? `Remove ${view.label}`} data-tip="Remove" draggable="false" class="-mr-0.5 inline-grid h-5 w-5 flex-none cursor-pointer place-items-center rounded-control text-fg-muted transition-colors duration-150 hover:bg-surface-active hover:text-fg max-sm:h-6 max-sm:w-6" onclick={() => onremove?.(target)}>
+		<button type="button" aria-label={removeLabel ?? `Remove ${view.label}`} data-tip="Remove" draggable="false" class="inline-grid size-6 flex-none cursor-pointer place-items-center rounded-control border-none bg-transparent text-fg-muted transition-colors duration-150 hover:bg-surface-active hover:text-fg" onclick={() => onremove?.(target)}>
 			<Icon name="close" size={14} />
 		</button>
 	{/if}

@@ -42,6 +42,8 @@ export { default as EnvironmentBlock } from "./canvas/EnvironmentBlock.svelte";
 export { default as BoardList, type ListGroup } from "./canvas/BoardList.svelte";
 export { default as ListRow, type ListItem } from "./canvas/ListRow.svelte";
 export { default as ListSection } from "./canvas/ListSection.svelte";
+export { default as ListTable, type ListColumn } from "./canvas/ListTable.svelte";
+export { default as ListTableGroup } from "./canvas/ListTableGroup.svelte";
 export { default as SpecBlock } from "./canvas/SpecBlock.svelte";
 export { default as SpecPanel, type SpecLink } from "./canvas/SpecPanel.svelte";
 export { default as AddMenu, type AddTile } from "./canvas/AddMenu.svelte";

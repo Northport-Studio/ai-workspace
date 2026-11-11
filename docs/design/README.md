@@ -93,10 +93,16 @@ export default [
    its shortcut, and is at least 32px (24px inline in a row).
 10. **Plain copy.** Buttons start with a verb ("Write spec", "Start work",
    "Push branch"). Sentence case everywhere. An empty value reads "None".
-11. **Motion only when it means something.** 120 to 160ms colour and opacity
-   transitions on controls. No entrance animation, hover lift or pulse; a
-   running state is a still icon with text. Everything is off under
-   `prefers-reduced-motion`.
+11. **Motion only when it means something.** Hover, press and select change
+   colour only, over 140ms. Menus, popovers, the bulk bar and toasts fade in
+   and rise 4px over 120ms and leave at once; nothing else enters with an
+   animation. No hover lift or pulse; a running state is a still icon with
+   text. Everything is off under `prefers-reduced-motion`.
+12. **States look the same everywhere** ([tokens.md](tokens.md#states)).
+   Pressed is a fill step with a stronger edge (the main button a lichen step
+   with a dark edge, never a shadow). Disabled is the control's own shape and
+   colour at half strength, never a hover fill; a disabled main button loses
+   its colour (a flat neutral fill), and the reason sits beside it.
 
 ## Accessibility
 
@@ -106,7 +112,12 @@ export default [
   112.5%.
 - Text meets WCAG 2.2 AA: 4.5:1 for text, muted text included, in both
   themes and on stone (the checked pairs are in [tokens.md](tokens.md)). There is no fainter text colour than `text-fg-muted`.
-- Primary actions are 44px tall; every other target is at least 24px.
+- Controls follow one height scale ([tokens.md](tokens.md#heights)): 24px
+  inline in a row, 32px in bars, lists and menus, 36px for the composer row
+  and page actions (the main button included), 40px list rows, and 44px only
+  for a phone's thumb bars. No target is under 24px.
+- A button that opens a menu says so (`aria-haspopup`, `aria-expanded`).
+- A checkbox has 4px corners, so it never reads as a radio.
 - Everything is reachable by keyboard, and focus is always visible: a 2px
   ring, 2px away from the element: olive on light, lichen on stone and in
   dark (at least 3:1 everywhere).

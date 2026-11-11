@@ -78,6 +78,7 @@
 	/* Lines */
 	--color-line: var(--line);
 	--color-line-strong: var(--line-strong);
+	--color-line-overlay: var(--line-overlay);
 
 	/* Text. There is no fainter text than muted, and muted reaches 4.5:1 on every surface. */
 	--color-fg: var(--text);
@@ -86,6 +87,8 @@
 	/* Lichen: the primary button and the current place, as a fill with dark text. Links and focus on light use the olive accent-text. */
 	--color-accent: var(--accent);
 	--color-accent-hover: var(--accent-hover);
+	/* The pressed main button: a lichen step under the hover, with a dark edge (`border-accent-contrast`). */
+	--color-accent-pressed: var(--accent-pressed);
 	--color-accent-contrast: var(--accent-contrast);
 	--color-accent-text: var(--accent-text);
 	--color-accent-subtle: var(--accent-subtle);
@@ -124,6 +127,8 @@
 	--radius-*: initial;
 	--radius-control: 6px;
 	--radius-panel: 12px;
+	/* A checkbox's box: the 6px control radius reads as a circle at 16px, so a checkbox never looks like a radio. */
+	--radius-check: 4px;
 	--radius-full: 9999px;
 
 	/* One shadow, for overlays only (menus, dialogs, the palette, the floating chat). */
@@ -133,10 +138,23 @@
 	--shadow-selected: 0 0 0 2px var(--focus);
 
 	--animate-spin-fast: hspin 0.8s linear infinite;
+	/* Menus, popovers, the bulk bar and toasts: fade in and rise 4px over 120ms; they leave at once. Off under reduced motion (base.css). */
+	--animate-rise-in: rise-in 120ms ease-out;
+
+	/* Hover, press and select change colour only, over 140ms: `transition-colors` with no duration takes these. */
+	--default-transition-duration: 140ms;
+	--default-transition-timing-function: ease-out;
 
 	@keyframes hspin {
 		to {
 			transform: rotate(360deg);
+		}
+	}
+
+	@keyframes rise-in {
+		from {
+			opacity: 0;
+			translate: 0 4px;
 		}
 	}
 }
@@ -175,6 +193,7 @@
 	/* Lichen: a fill with dark text on it. On white the accent's text, lines and focus are olive. */
 	--accent: #c6dd5e;
 	--accent-hover: #b4cd45;
+	--accent-pressed: #a8c03a;
 	--accent-contrast: #1b2110;
 	--accent-text: #4f630c;
 	--accent-subtle: #f0f6d6;
@@ -215,6 +234,8 @@
 	--code-title: #1a52a6;
 	--code-tag: #8e1f8a;
 
+	/* The edge of what floats (menus, popovers, the bulk bar, toasts): the line in light, a stronger step in dark. */
+	--line-overlay: var(--gray-5);
 	--overlay-shadow: 0 10px 28px rgb(27 33 30 / 0.16), 0 1px 3px rgb(27 33 30 / 0.1);
 	--grid-dot: var(--gray-6);
 }
@@ -249,6 +270,7 @@
 		--scrim: rgb(0 0 0 / 0.6);
 		--accent: #c6dd5e;
 		--accent-hover: #d4e87a;
+		--accent-pressed: #b4cd45;
 		--accent-contrast: #1b2110;
 		--accent-text: #cfe36f;
 		--accent-subtle: #262e17;
@@ -279,6 +301,7 @@
 		--code-number: #fad84a;
 		--code-title: #9cc5ff;
 		--code-tag: #e7a6f0;
+		--line-overlay: var(--gray-9);
 		--overlay-shadow: 0 12px 32px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(255 255 255 / 0.06);
 		--grid-dot: #29312c;
 	}
@@ -314,6 +337,7 @@
 	--scrim: rgb(0 0 0 / 0.6);
 	--accent: #c6dd5e;
 	--accent-hover: #d4e87a;
+	--accent-pressed: #b4cd45;
 	--accent-contrast: #1b2110;
 	--accent-text: #cfe36f;
 	--accent-subtle: #262e17;
@@ -344,6 +368,7 @@
 	--code-number: #fad84a;
 	--code-title: #9cc5ff;
 	--code-tag: #e7a6f0;
+	--line-overlay: var(--gray-9);
 	--overlay-shadow: 0 12px 32px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(255 255 255 / 0.06);
 	--grid-dot: #29312c;
 }

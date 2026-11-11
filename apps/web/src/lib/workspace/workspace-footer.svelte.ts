@@ -51,7 +51,8 @@ export function workspaceFooter(props: () => WorkspaceFooterProps) {
 	const away = $derived(session.ready && !session.runnerOnline && workspace.role !== "viewer");
 	const unsavedLabel = $derived(away ? (phone ? `${dirty.length} waiting` : `${plural(dirty.length, "change")} waiting for the runner`) : `${dirty.length} unsaved`);
 	const commits = $derived<Commit[]>((history?.commits ?? []).map((commit) => ({ sha: commit.sha, short: commit.short, message: commit.message, author: commit.author, isHead: commit.isHead, when: relativeTime(commit.date) })));
-	const headLabel = $derived(`${history?.shortHead ?? session.head?.slice(0, 7) ?? "No history"} on main`);
+	const headHash = $derived(history?.shortHead ?? session.head?.slice(0, 7) ?? null);
+	const headLabel = $derived(`${headHash ?? "No history"} on main`);
 	const synced = $derived(relativeTime(session.lastSyncedAt));
 
 	// ── How the connection is ───────────────────────────────────────────
@@ -66,7 +67,8 @@ export function workspaceFooter(props: () => WorkspaceFooterProps) {
 		if (lag) return { label: "Lagging, read-only", dot: "warn" };
 		// A warning, not a failure: red stays for offline, and nothing becomes read-only because of it.
 		if (load) return { label: "Under load", dot: "warn" };
-		return { label: "Connected", dot: "ok" };
+		// The runner's name stands beside it: "northport-gpu-01 online".
+		return { label: "online", dot: "ok" };
 	});
 
 	// ── The runner ──────────────────────────────────────────────────────
@@ -195,6 +197,7 @@ export function workspaceFooter(props: () => WorkspaceFooterProps) {
 		get away() { return away; },
 		get unsavedLabel() { return unsavedLabel; },
 		get headLabel() { return headLabel; },
+		get headHash() { return headHash; },
 		get commits() { return commits; },
 		get canRevert() { return workspace.role !== "viewer"; },
 		get status() { return status; },

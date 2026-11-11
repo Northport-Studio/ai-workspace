@@ -5,7 +5,7 @@ description: Start work or a spec from the work composer, review the spec on its
 section: How-to
 group: Run a project
 order: 6
-updated: 2026-11-05
+updated: 2026-11-11
 covers:
   - apps/web/src/lib/container/**
   - apps/web/src/lib/workspace/ProjectsList.svelte
@@ -812,7 +812,10 @@ with the [merge queue](#merge-queue) when someone queues a project.
 ## Merge queue
 
 The merge queue merges finished projects one at a time, in the order they
-were queued, on the server: it carries on with every page closed.
+were queued, on the server: it carries on with every page closed. While the
+workspace's **Ask before** has **Merging to main** ([Agents
+settings](agents.md#review)), only a person queues a project: a goal on
+Autopilot does not, and its agents are told merging is yours.
 
 - **Queue several at once.** On the Projects page, **⌘-click** (Ctrl-click on
   Windows and Linux) rows to pick them, or **Shift-click** to pick every row

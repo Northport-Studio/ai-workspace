@@ -7,61 +7,69 @@
 
 <script lang="ts">
 	/*
-	 * The head of a project's chat: its title and status, how many things are attached, the agents on it, and the faces
-	 * of whoever else is here. With the work put away it also has Show the work; beside it, the way to put it away.
+	 * The head of a project's page, over its chat and its work: the title, "Project" and where it stands (an icon and a
+	 * word), who else is here, then what moves it on (the caller's `actions`: Open app, the next step) and its menu. Below
+	 * 900px a Chat button opens the chat over the work, with a dot while the agent waits for an answer.
 	 */
 	import type { Snippet } from "svelte";
 	import type { StatusTone } from "../Status.svelte";
 	import Avatar from "../Avatar.svelte";
+	import AgentLogo from "../resource/AgentLogo.svelte";
 	import Button from "../Button.svelte";
 	import Icon from "../Icon.svelte";
-	import IconButton from "../IconButton.svelte";
-	import AgentLogo from "../resource/AgentLogo.svelte";
 	import Status from "../Status.svelte";
 
 	interface Props {
 		title: string;
 		status: { label: string; tone: StatusTone; kind?: string; title?: string };
-		attached: number;
-		agents: string[];
 		people?: ProjectHeaderPerson[];
-		/** The work beside the chat is put away: Show the work brings it back. */
-		big?: boolean;
-		phone?: boolean;
-		ontoggle?: () => void;
-		onattached?: () => void;
+		/** The agents on it, by provider: one logo each, after where it stands. */
+		agents?: string[];
+		/** The chat opens over the work (below 900px): its button, whether it is open, and whether a question waits. */
+		chat?: { open: boolean; waiting?: boolean; ontoggle: () => void };
 		/** The title being renamed, in its place. */
 		titleSlot?: Snippet;
 		/** The title can be renamed: pressing it starts that. */
 		onrename?: () => void;
+		/** Open app, the next step: right of the status. */
+		actions?: Snippet;
 		menu?: Snippet;
 	}
 
-	let { title, status, attached, agents, people = [], big = false, phone = false, ontoggle, onattached, titleSlot, onrename, menu }: Props = $props();
+	let { title, status, people = [], agents = [], chat, titleSlot, onrename, actions, menu }: Props = $props();
 </script>
 
-<header class="flex min-h-[64px] min-w-0 flex-none items-center gap-2 border-b border-line bg-bg py-2 pl-5 pr-3 max-sm:pl-4" data-project-header data-no-clip="project header">
-	<div class="flex min-w-0 flex-1 flex-col gap-0.5">
-		{#if titleSlot}{@render titleSlot()}{:else}<h1 class="m-0 min-w-0 truncate text-body font-bold text-fg" {title} data-project-title>{#if onrename}<button type="button" class="block max-w-full cursor-text truncate rounded-control border-none bg-transparent p-0 text-left font-bold text-fg hover:underline hover:decoration-line-strong hover:underline-offset-2" aria-label="Rename {title}" title="Rename" onclick={onrename}>{title}</button>{:else}{title}{/if}</h1>{/if}
-		<span class="flex min-w-0 text-small" title={status.title} data-status-pill={status.kind}><Status variant="plain" label={status.label} tone={status.tone} /></span>
-	</div>
-	<button type="button" class="flex h-8 flex-none items-center gap-1 rounded-control border border-line bg-surface px-2 text-small font-medium text-fg hover:bg-surface-hover max-sm:h-11" aria-label="{attached} in context" title="What the project has in its context" data-project-attached-count={attached} onclick={() => onattached?.()}><Icon name="paperclip" size={14} />{attached}</button>
-	{#if agents.length}
-		<span class="flex flex-none items-center gap-1" data-project-agents>
-			{#each agents as provider (provider)}<AgentLogo {provider} size={20} />{/each}
-		</span>
+<!--
+	Out of room on a wide screen, the title gives up width first (it shrinks a hundred times faster), then the actions wrap.
+	Below 1280px (a tablet, a phone, a narrow window) the title has a row of its own, written out, and what follows
+	shares the row under it.
+-->
+<header class="flex min-w-0 flex-none flex-wrap items-center gap-x-3 xl:flex-nowrap gap-y-2 border-b border-line bg-bg px-6 py-2.5 max-sm:gap-y-1 max-sm:px-4" data-project-header data-no-clip="project header">
+	{#if titleSlot}{@render titleSlot()}{:else}
+		<h1 class="m-0 min-w-0 max-w-full flex-[0_100_auto] truncate text-h2 font-bold text-fg max-xl:basis-full xl:min-w-40" {title} data-project-title>
+			{#if onrename}<button type="button" class="block max-w-full cursor-text truncate rounded-control border-none bg-transparent p-0 text-left font-bold text-fg hover:underline hover:decoration-line-strong hover:underline-offset-2" aria-label="Rename {title}" data-tip="Rename" onclick={onrename}>{title}</button>{:else}{title}{/if}
+		</h1>
 	{/if}
-	{#if people.length}
-		<span class="flex flex-none items-center -space-x-1 max-sm:hidden" aria-label="Also here" data-project-faces>
-			{#each people.slice(0, 4) as person (person.id)}<span title={person.name}><Avatar name={person.name} size={24} /></span>{/each}
-		</span>
-	{/if}
-	{#if ontoggle && !phone}
-		{#if big}
-			<span class="flex flex-none" data-show-work><Button variant="secondary" size="sm" onclick={ontoggle}><Icon name="panel-left" size={16} />Show the work</Button></span>
-		{:else}
-			<span class="flex flex-none" data-hide-work><IconButton label="Big chat: put the work away" size={32} onclick={ontoggle}><Icon name="panel-left" size={16} /></IconButton></span>
+	<div class="flex min-w-0 flex-[1_1_auto] flex-wrap items-center gap-2">
+		<span class="text-small text-fg-muted max-sm:hidden">Project</span>
+		<span class="flex min-w-0 text-small font-medium" title={status.title} data-status-pill={status.kind}><Status variant="plain" label={status.label} tone={status.tone} /></span>
+		{#if agents.length}
+			<span class="flex flex-none items-center gap-1 max-sm:hidden" data-project-agents>
+				{#each agents as provider (provider)}<AgentLogo {provider} size={20} />{/each}
+			</span>
 		{/if}
-	{/if}
-	{#if menu}{@render menu()}{/if}
+		{#if people.length}
+			<span class="flex flex-none items-center -space-x-1 max-sm:hidden" aria-label="Also here" data-project-faces>
+				{#each people.slice(0, 4) as person (person.id)}<span data-tip={person.name}><Avatar name={person.name} size={24} /></span>{/each}
+			</span>
+		{/if}
+		<span class="flex-1"></span>
+		{#if chat}
+			<span class="flex flex-none" data-project-chat-toggle={chat.open ? "open" : "closed"}>
+				<Button variant="secondary" pressed={chat.open} label={chat.waiting ? "Chat, a question waits" : "Chat"} onclick={chat.ontoggle}><Icon name="chat" size={16} />Chat{#if chat.waiting}<span class="size-2 flex-none rounded-control bg-warn" aria-hidden="true"></span>{/if}</Button>
+			</span>
+		{/if}
+		{#if actions}{@render actions()}{/if}
+		{#if menu}{@render menu()}{/if}
+	</div>
 </header>

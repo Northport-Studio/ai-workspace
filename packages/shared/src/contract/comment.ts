@@ -28,6 +28,19 @@ export const CommentAnchor = z.discriminatedUnion("kind", [
 		to: z.string().max(200).optional(),
 		quote: z.string().max(300),
 	}),
+	/**
+	 * A line of a project's diff (the Changes tab): `repo` is the worktree's slug, `line` its number on the `side` the
+	 * row shows (`new` for added and unchanged lines, `old` for removed ones), and `quote` the line as it read, so a
+	 * comment whose line has changed since is listed as outdated instead of landing on another line.
+	 */
+	z.object({
+		kind: z.literal("diff"),
+		repo: z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/),
+		path: z.string().min(1).max(1000),
+		line: z.number().int().min(1).max(10_000_000),
+		side: z.enum(["old", "new"]),
+		quote: z.string().max(300),
+	}),
 ]);
 export type CommentAnchor = z.infer<typeof CommentAnchor>;
 
