@@ -29,7 +29,7 @@ export default [
 		component: "Sidebar",
 		title: "Sidebar",
 		section: "navigation",
-		note: "the one sidebar of a workspace, on stone: the switcher, New, the places (Home, Projects, Goals, Files, Search), Active (the open projects with their state in a word, the current one lichen), All N projects, Pinned folded to its count, Runs (Monitors, Apps), and Workspace settings and the account at its foot; an item dragged over a project shows the dashed drop row with Add; resized by its right edge, a drawer on a narrow window or a phone (40px rows, close at its edge)",
+		note: "the one sidebar of a workspace, on stone: the switcher, New, the places (Home, Projects, Goals, Files, Search), Active (the open projects with their state in a word, the current one lichen), Show N more / Show less to unfold the rest in place, Pinned folded to its count, Runs (Monitors, Apps), and Workspace settings and the account at its foot; an item dragged over a project shows the dashed drop row with Add; resized by its right edge, a drawer on a narrow window or a phone (40px rows, close at its edge)",
 		render: LastNav,
 		surface: "deep",
 		frame: { height: 780 },

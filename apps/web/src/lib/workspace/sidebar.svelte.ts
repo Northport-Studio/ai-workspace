@@ -28,7 +28,7 @@ import { queueEntries } from "#lib/container/merge-queue.ts";
 import { openConnectRepos } from "#lib/repos/connect.ts";
 import { openSettings } from "#lib/settings/tabs.ts";
 import { newDoc } from "./new-doc.ts";
-import { agentOf, needsYouRows } from "./place-lists.ts";
+import { agentOf, cutActive, needsYouRows } from "./place-lists.ts";
 import { projectNeed, type AskingItem } from "./home-lists.ts";
 import { tabHref, type WorkspacePlace } from "./places.ts";
 import { bulkActions, ProjectBulk } from "./project-bulk.svelte.ts";
@@ -47,8 +47,7 @@ const UNDRAGGABLE: ReadonlySet<string> = new Set(["view"]);
 /** What a row of these kinds stands for takes nothing dropped on it. */
 const NO_DROP: ReadonlySet<string> = new Set(["chat", "monitor", "app", "insight", "view", "file", "action"]);
 const NEEDS_INPUT = { label: "Needs input", tone: "warn" } as const;
-/** Active lists this many open projects (and the one on screen); "All N projects" leads to the rest. */
-const ACTIVE_ROWS = 8;
+
 /** A project of Active's tree, with its row. */
 type ActiveNode = ProjectNode<{ id: string; entry: { container: ContainerDto; row: NavDoc } }>;
 /** Where a project's own state puts it among Active's groups (lower is more urgent). */
@@ -519,7 +518,7 @@ export class SidebarState {
 		const ordered = this.#activeTree;
 		const current = open.find((entry) => entry.row.current)?.container.id ?? null;
 		// Two open projects can share a name (each goal has its own "Foundation"): their tooltips say which is which.
-		const shown = ordered.filter((node, at) => at < ACTIVE_ROWS || holds(node, current));
+		const { shown, toggle } = cutActive(ordered, this.tree.activeAll, (node) => holds(node, current));
 		const names = new Map<string, number>();
 		for (const node of shown) names.set(node.item.entry.row.title, (names.get(node.item.entry.row.title) ?? 0) + 1);
 		// The project on screen is always shown: its parents unfold to it.
@@ -553,10 +552,9 @@ export class SidebarState {
 		const asks = shown.filter((node) => urgentRank(node, activeRank) === 0).length;
 		const waiting = this.#waiting.map((row): NavDoc => ({ ...row, detail: undefined, dot: undefined, tip: `${row.title}: ${row.detail ?? ""}`, ...(row.id === "conflicts" ? { status: { label: "Conflict", tone: "danger" as const } } : { status: NEEDS_INPUT, note: { label: "asks" } }) }));
 		listed.splice(asks, 0, ...waiting);
-		const projects = session.containers.length;
 		const monitors = session.monitorsNav;
 		const sections: NavKindSection[] = [
-			{ id: "active", label: "Active", items: listed, empty: "No open projects", links: this.#queueLink(base), more: { label: `All ${plural(projects, "project")}`, href: `${base}/projects` } },
+			{ id: "active", label: "Active", items: listed, empty: "No open projects", links: this.#queueLink(base), ...(toggle ? { more: { ...toggle, onselect: () => this.tree.showAllActive() } } : {}) },
 			{ id: "pinned", label: "Pinned", items: pins, total: pins.length, folded: this.tree.pinsFolded, pins: true, empty: "Drag things here to pin them", more: { label: "All pinned", href: `${base}/pinned` } },
 			...this.#folders(),
 			{

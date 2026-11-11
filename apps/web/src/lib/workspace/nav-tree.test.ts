@@ -149,6 +149,17 @@ describe("NavTree", () => {
 		expect(tree.order).toEqual(["docs"]);
 	});
 
+	test("Active shows its first rows until unfolded, remembered per workspace", () => {
+		const tree = new NavTree("ws1");
+		expect(tree.activeAll).toBe(false);
+		tree.showAllActive();
+		expect(tree.activeAll).toBe(true);
+		expect(new NavTree("ws1").activeAll).toBe(true);
+		expect(new NavTree("ws2").activeAll).toBe(false);
+		tree.showAllActive(false);
+		expect(new NavTree("ws1").activeAll).toBe(false);
+	});
+
 	test("a broken stored value is ignored", () => {
 		store.set("yard:sidebar-folders:ws1", "{not json");
 		const tree = new NavTree("ws1");

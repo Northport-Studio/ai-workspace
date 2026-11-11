@@ -110,8 +110,11 @@
 		dot?: StatusTone;
 		/** Folds to its heading (the heading is then a button with the count and a chevron); left out, it never folds. */
 		folded?: boolean;
-		/** A link under its rows to everything of its kind: "All 24 projects". */
-		more?: { label: string; href: string };
+		/**
+		 * A row under its rows: a link to everything of its kind ("All pinned"), or a toggle that shows more of its rows in
+		 * place ("Show 3 more" / "Show less", `expanded` once they show).
+		 */
+		more?: { label: string; href: string } | { label: string; onselect: () => void; expanded: boolean };
 		/** Links under its rows, before `more`: "Merge queue 3". */
 		links?: NavSectionLink[];
 		/** Said when it holds nothing; nothing is said when left out. */
@@ -298,6 +301,7 @@
 		resize,
 	}: Props = $props();
 
+	const uid = $props.id();
 	const roomy = $derived(variant !== "beside");
 	/** 32px rows beside the page, 40px in a drawer. */
 	const row = $derived(roomy ? "min-h-10" : "min-h-8");
@@ -801,6 +805,7 @@
 	{@const archived = section.folder ? section.items.filter((item) => item.archived) : []}
 	{@const archivedShown = archivedOpen.has(section.id) || archived.some((item) => item.current)}
 	<section
+		id={`${uid}-section-${section.id}`}
 		class={["flex flex-none flex-col gap-px", section.folder && !section.group ? "" : "pt-3", pinnedHere && pinAt !== null && "rounded-control bg-accent-subtle"]}
 		aria-label={section.label}
 		data-sidebar-section={section.id}
@@ -848,8 +853,15 @@
 				<span class={[ROW, row, "text-fg-muted"]} data-nav-empty={section.id}>{section.empty}</span>
 			{/if}
 			{#each section.links ?? [] as link (link.id)}{@render navLink(link)}{/each}
-			{#if section.more}
-				<a href={section.more.href} class={[ROW, row, "text-fg hover:bg-surface-hover"]} data-nav-section-more={section.id} onclick={(event) => go(event, section.more!.href)}>{section.more.label}</a>
+			{#if section.more && "onselect" in section.more}
+				{@const toggle = section.more}
+				<button type="button" class={[ROW, row, "border-none bg-transparent text-left text-fg hover:bg-surface-hover"]} aria-expanded={toggle.expanded} aria-controls={`${uid}-section-${section.id}`} data-nav-section-more={section.id} data-expanded={toggle.expanded ? "" : undefined} onclick={toggle.onselect}>
+					<Icon name={toggle.expanded ? "chevron-up" : "chevron-down"} size={14} class="flex-none text-fg-muted" />
+					<span class="min-w-0 flex-1 truncate">{toggle.label}</span>
+				</button>
+			{:else if section.more}
+				{@const link = section.more}
+				<a href={link.href} class={[ROW, row, "text-fg hover:bg-surface-hover"]} data-nav-section-more={section.id} onclick={(event) => go(event, link.href)}>{link.label}</a>
 			{/if}
 		{/if}
 	</section>

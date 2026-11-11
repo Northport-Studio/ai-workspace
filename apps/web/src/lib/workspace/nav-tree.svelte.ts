@@ -23,6 +23,7 @@ export const HIDEABLE = ["docs", "prototypes", "canvases", "repos", "research"] 
 
 const PANES_KEY = "yard:sidebar-panes";
 const PINS_KEY = "yard:sidebar-pins-folded";
+const ACTIVE_ALL_KEY = "yard:sidebar-active-all";
 export type PaneId = "workspace" | "projects" | "resources";
 export const PANE_IDS: readonly PaneId[] = ["workspace", "projects", "resources"];
 /** A folder of Resources: the rows last opened, or one kind. */
@@ -97,6 +98,7 @@ export class NavTree {
 	#key: string;
 	#panesKey: string;
 	#pinsKey: string;
+	#activeAllKey: string;
 	#hiddenKey: string;
 	#orderKey: string;
 	#projectOrderKey: string;
@@ -109,6 +111,8 @@ export class NavTree {
 		this.#panesKey = `${PANES_KEY}:${workspace}`;
 		this.#pinsKey = `${PINS_KEY}:${workspace}`;
 		this.pinsFolded = read(this.#pinsKey) !== false;
+		this.#activeAllKey = `${ACTIVE_ALL_KEY}:${workspace}`;
+		this.activeAll = read(this.#activeAllKey) === true;
 		this.panes = paneStateOf(read(this.#panesKey));
 		this.#hiddenKey = `${HIDDEN_KEY}:${workspace}`;
 		this.#orderKey = `${ORDER_KEY}:${workspace}`;
@@ -170,6 +174,19 @@ export class NavTree {
 		this.pinsFolded = folded;
 		try {
 			localStorage.setItem(this.#pinsKey, JSON.stringify(folded));
+		} catch {
+			// Kept for this page's life only.
+		}
+	}
+
+	/** Active lists every open project (its "Show less"), or its first rows (its "Show N more"); remembered in this browser, per workspace. */
+	activeAll = $state(false);
+
+	/** Lists every open project in Active, or only its first rows. */
+	showAllActive(all = !this.activeAll): void {
+		this.activeAll = all;
+		try {
+			localStorage.setItem(this.#activeAllKey, JSON.stringify(all));
 		} catch {
 			// Kept for this page's life only.
 		}
