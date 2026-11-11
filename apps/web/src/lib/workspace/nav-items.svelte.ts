@@ -15,7 +15,7 @@ import { tick } from "svelte";
 import * as Y from "yjs";
 import { addDoc, docsMap, pageFragment, updateBlock, type Block, type DocMeta } from "@yard/shared/canvas";
 import type { Reference } from "@yard/shared/doc";
-import { docNodeOf, itemOfWorkRef, setItemDrag, type NavDoc, type NavItemKind, type NavItemTarget, type StatusTone, type WorkRef } from "@yard/shared/ui";
+import { docNodeOf, itemOfWorkRef, setItemDrag, type NavDoc, type NavItemFact, type NavItemKind, type NavItemTarget, type StatusTone, type WorkRef } from "@yard/shared/ui";
 import { api } from "#lib/api.ts";
 import { queueCaption } from "#lib/container/merge-queue.ts";
 import { planStep, projectPlan } from "#lib/container/progress.ts";
@@ -129,6 +129,9 @@ export function prototypeRows(screen: LibraryScreen, base: string): NavDoc[] {
 
 const kindOf = (item: NavDoc): NavItemKind => item.kind ?? "doc";
 
+/** The id of "Your context" among the targets of "Attach to…". */
+const CONTEXT_TARGET = "context";
+
 /** What the ⋯ menu shows and does for one row. Every command is left out where it cannot act. */
 export interface NavItemMenuModel {
 	kind: NavItemKind;
@@ -136,8 +139,12 @@ export interface NavItemMenuModel {
 	place?: string;
 	edited?: string;
 	references?: number;
+	/** A line of its words: a doc's opening. */
+	summary?: string;
+	/** What the menu's head tells about it besides its kind (`detailsOf`). */
+	facts?: NavItemFact[];
 	targets: NavItemTarget[];
-	/** "Add to…": the docs and projects it can be attached to; the same action as dropping it on their row. */
+	/** "Attach to…": your context, the projects and the docs it can be attached to; the same action as dropping it on them. */
 	attachTargets?: NavItemTarget[];
 	onattach?: (target: NavItemTarget) => void;
 	pinned?: boolean;
@@ -327,13 +334,56 @@ export class NavItemActions {
 		}, "reference");
 	}
 
-	/** Where "Add to…" can attach `ref`: the docs on screen and the open projects. */
+	/**
+	 * Where "Attach to…" can attach `ref`: your context (the box above New project), the open projects, and the docs (those
+	 * on screen, or every doc away from the doc page: picking one opens it to place the reference).
+	 */
 	#attachTargets(ref: WorkRef): NavItemTarget[] {
-		const docs = this.session.library && !this.session.library.library.readOnly ? this.#targets({ id: ref.id } as NavDoc) : [];
+		const docs = !this.session.library?.library.readOnly ? this.#targets({ id: ref.id } as NavDoc) : [];
 		const projects = this.session.containers
 			.filter((c) => c.status !== "done")
 			.map((c): NavItemTarget => ({ id: c.id, title: c.title || c.slug, kind: "project", icon: "layers", group: "Projects" }));
-		return [...docs, ...projects].filter((t) => routeDrop({ kind: t.kind as WorkRef["kind"], id: t.id }, ref) !== "rejected");
+		const context: NavItemTarget[] = this.session.work ? [{ id: CONTEXT_TARGET, title: "Your context", kind: "view", icon: "paperclip", group: "", detail: "" }] : [];
+		return [...context, ...[...projects, ...docs].filter((t) => routeDrop({ kind: t.kind as WorkRef["kind"], id: t.id }, ref) !== "rejected")];
+	}
+
+	/**
+	 * What the menu's head tells about a row besides its kind: where a project stands, its plan, criteria, repositories,
+	 * changes and who started it; a doc's opening words and when it was written; a prototype's round.
+	 */
+	details(item: NavDoc): { summary?: string; facts: NavItemFact[] } {
+		const { session } = this;
+		const kind = kindOf(item);
+		const fact = (label: string, value: string | false | null | undefined): NavItemFact[] => (value ? [{ label, value }] : []);
+		if (kind === "project") {
+			const project = session.containers.find((c) => c.id === item.id);
+			if (!project) return { facts: [] };
+			const step = planStep(projectPlan(project));
+			return {
+				facts: [
+					...fact("Status", (queueNote(project) ?? workNote(project)).label),
+					...fact("Plan", step && `step ${step.at} of ${step.of}`),
+					...fact("Criteria", project.criteria?.total ? `${project.criteria.done} of ${project.criteria.total} met` : null),
+					...fact("Repositories", project.repos.map((repo) => repo.repoSlug).join(", ")),
+					...fact("Changes", project.additions || project.deletions ? `+${project.additions} −${project.deletions}` : null),
+					...fact("Started", [project.createdBy?.name, relativeTime(project.createdAt)].filter(Boolean).join(", ")),
+				],
+			};
+		}
+		if (kind === "doc") {
+			const doc = session.sheets?.library.docs.find((row) => row.id === item.id);
+			return { summary: doc?.excerpt.trim() || undefined, facts: fact("Created", doc?.createdAt && relativeTime(doc.createdAt)) };
+		}
+		if (kind === "prototype") {
+			const proto = session.sheets?.library.prototypes.find((row) => row.id === item.id);
+			return { facts: fact("Round", proto?.round ? String(proto.round) : null) };
+		}
+		if (kind === "research") {
+			const research = investigationOf(session.sheets?.byId(item.id), session.sheets);
+			const state = research ? { running: "Working", finished: "Answered", failed: "Failed" }[research.state] : null;
+			return { summary: research?.answer?.trim() || undefined, facts: fact("Status", state) };
+		}
+		return { facts: [] };
 	}
 
 	/** The address a dropped ref stands for, for a link card. */
@@ -646,9 +696,12 @@ export class NavItemActions {
 			place,
 			edited: project ? relativeTime(project.updatedAt) || undefined : undefined,
 			references: kind === "doc" && loaded ? loaded.library.referenced(item.id).length : kind === "prototype" && loaded ? loaded.library.placedIn(item.id).length : undefined,
+			...this.details(item),
 			targets,
 			attachTargets,
-			onattach: attachTargets.length ? (target) => void this.attach({ kind: target.kind as WorkRef["kind"], id: target.id, label: target.title }, ref) : undefined,
+			onattach: attachTargets.length
+				? (target) => (target.id === CONTEXT_TARGET ? session.work?.gather([ref]) : void this.attach({ kind: target.kind as WorkRef["kind"], id: target.id, label: target.title }, ref))
+				: undefined,
 			pinned: session.pins.isPinned(ref),
 			onpin: pinnable ? () => session.pins.toggle(ref) : undefined,
 			ticked: item.ticked,
@@ -734,6 +787,7 @@ export class NavItemActions {
 		return {
 			kind: "goal",
 			edited: goal ? relativeTime(goal.updatedAt) || undefined : undefined,
+			...(goal ? { summary: goal.openQuestion ?? goal.statement ?? undefined, facts: goalRow(this.base, goal, false).card?.facts ?? [] } : {}),
 			targets: [],
 			oncopylink: () => void copyText(new URL(item.href, window.location.origin).href).then((ok) => session.toast(ok ? "Link copied" : "Could not copy the link", ok ? "default" : "error")),
 			onrename: session.canEdit ? rename : undefined,

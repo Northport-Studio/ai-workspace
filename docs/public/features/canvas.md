@@ -71,17 +71,24 @@ The **Docs**, **Prototypes** and **Canvases** pages show
 every item as a card with a search field and a **New …** button; a card has
 the same **⋯** menu as its sidebar row.
 
-Every row of a doc, prototype, project or research has a **⋯** menu. It
+Every row of a doc, prototype, project or research has a **⋯** menu, and a
+right-click on the same thing anywhere else (a row of Home's **Needs you** or
+**Recent files**, a tab, a chip) opens the same menu at the pointer. It
 starts with what the item is ("Doc · Launch · 3 references", "Project ·
-Launch · edited 2h ago") and three tiles: **Start work** (the [work
+Launch · edited 2h ago") and what else there is to know about it: a doc's
+opening words and when it was created, a project's status, plan step,
+criteria, repositories, changes and who started it, a prototype's round.
+Then three tiles: **Start work** (the [work
 composer](#start-work) with the item in its context), **New chat** (a chat
 on it in the chat column) and **Open beside** (a tab in the chat column).
 Under **Use it as context**: **Add to the open composer** (while one is
 open), **Mention in this chat** (attaches the item to the open chat's next
-message as a chip), **Add to…** (a doc or an open project: the same as dropping the row
-on it) and **Reference in…**, a searchable list of docs (**Open now** first),
-which puts a reference to the item at the end of the doc you pick. Then **Pin
-to the sidebar** (**Unpin**), **Copy link**, **Rename**, **Duplicate** (docs),
+message as a chip), **Attach to…**, a searchable list of **Your context** (the
+box above New project), the open projects and the docs (the same as dropping
+the row on them) and **Reference in…**, a searchable list of docs (**Open now**
+first), which puts a reference to the item at the end of the doc you pick.
+Then **Open in new tab**, **Pin to the sidebar** (**Unpin**), **Copy link**,
+**Rename**, **Duplicate** (docs),
 **Tick the whole doc** (docs), **Archive** or **Restore** (docs; **Close
 project** for a project) and **Delete…** (docs and prototypes). A row can
 also be dragged onto the work composer, a chat's reply box, a doc, a canvas
