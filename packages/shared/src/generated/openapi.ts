@@ -34070,11 +34070,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Containers in a workspace (open ones, or the closed ones with closed=true) */
+        /** Containers in a workspace (open ones, or the closed ones with closed=true); with parentId, only that project's sub-projects */
         get: {
             parameters: {
                 query?: {
                     closed?: "true" | "false";
+                    parentId?: string;
                 };
                 header?: never;
                 path: {
@@ -34790,12 +34791,13 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Close a container: it is archived and can be reopened. With unmerged monitors it needs `outputs=merge|delete` (409 `unmerged_outputs` without) */
+        /** Close a container: it is archived and can be reopened. With unmerged monitors it needs `outputs=merge|delete` (409 `unmerged_outputs` without). Its open sub-projects are closed too with `children=close`, or move up a level (`keep`, the default) */
         post: {
             parameters: {
                 query?: {
                     force?: "true" | "false";
                     outputs?: "merge" | "delete";
+                    children?: "close" | "keep";
                 };
                 header?: never;
                 path: {
@@ -34812,6 +34814,178 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["Container"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/containers/{id}/children": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** This project's open sub-projects */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SubProjects"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Sub-projects of this project, made in one call (at most 50): each set up but not started, its instructions as its spec draft, with the parent's repositories (from the parent's branch unless `base: main`), linked blocks and agent choice. No agent turn runs for any of them */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateSubProjectsBody"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SubProjects"];
                     };
                 };
                 /** @description Invalid request */
@@ -68404,6 +68578,18 @@ export interface components {
             /** @default [] */
             context: components["schemas"]["ContextManifestEntry"][];
             closedAt: string | null;
+            /** @default null */
+            parentId: string | null;
+            /**
+             * @default {
+             *       "open": 0,
+             *       "total": 0
+             *     }
+             */
+            childCount: {
+                open: number;
+                total: number;
+            };
             unstarted: boolean;
             convertedAt: string | null;
             agent: {
@@ -70264,6 +70450,8 @@ export interface components {
             slug: string;
             title: string;
             href: string;
+            /** @enum {string} */
+            relation?: "parent" | "sibling" | "sub-project";
         };
         ChatFromChat: {
             chatId: string;
@@ -70732,6 +70920,7 @@ export interface components {
              */
             flow: "spec" | "direct";
             title?: string;
+            parentId?: string;
             /** @default [] */
             blockIds: string[];
             sheetId?: string | null;
@@ -70769,6 +70958,21 @@ export interface components {
             accountId?: string;
             agentId?: string;
             ruleId?: string;
+        };
+        SubProjects: {
+            containers: components["schemas"]["Container"][];
+        };
+        CreateSubProjectsBody: {
+            items: {
+                title: string;
+                /** @default  */
+                instructions: string;
+            }[];
+            /**
+             * @default parent
+             * @enum {string}
+             */
+            base: "parent" | "main";
         };
         ContainerOutputs: {
             outputs: components["schemas"]["MonitorOutput"][];
@@ -70822,6 +71026,7 @@ export interface components {
             limits?: components["schemas"]["ContainerLimits"];
             /** @enum {string|null} */
             verificationDepth?: "quick" | "standard" | "thorough" | null;
+            parentId?: string | null;
         };
         AttachContainerReposBody: {
             repos: {

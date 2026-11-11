@@ -1,4 +1,4 @@
-import { escapeSections, SCREENSHOTS_DIR, untrustedBlock } from "@yard/shared";
+import { escapeSections, SCRATCH_DIR, SCREENSHOTS_DIR, SOURCES_DIR, untrustedBlock } from "@yard/shared";
 import { COMPACT_PROMPT } from "@yard/shared/chat";
 import type { ActionToolSpec, TestRun } from "@yard/shared/contract";
 import { sameMarkdown } from "@yard/shared/doc";
@@ -98,6 +98,8 @@ export interface PromptInput {
 	history: { who: string; text: string }[];
 	/** Projects made from this chat's spec cards: a project of this list is addressed as `project:<slug>`. */
 	madeProjects?: { id: string; slug: string; title: string; status: string }[];
+	/** A project's family: its parent, its siblings and its own sub-projects (open ones), when it has any. */
+	family?: { parent: PromptFamilyMember | null; siblings: PromptFamilyMember[]; children: PromptFamilyMember[] };
 	sender: string;
 	message: string;
 	/** What this chat is scoped to, when it is not a project's: it reads that item only, and hands anything else over (`yard chat message`). */
@@ -659,7 +661,12 @@ function tools(project: boolean): string {
 - Stop every server you started only for your own checks (a dev server for a screenshot, an API for a test) before you finish: one left running holds its port and memory. Leave running what the person asked for or should look at (see "Servers you start in the box" below).
 - Show the pictures you made in your reply: embed each one as \`![<what it shows>](<path>)\`, the path relative to your working directory (\`![Bulk bar, phone](${shots}/bulk-bar-phone.png)\`). Put the pictures of one set on lines one after another: the chat shows them as thumbnails that open in a lightbox people step through. A message can come back with a picture attached and \`On \`<path>\`: <comment>\` lines: each comment is about that picture.
 - A file made for people to take away (a PDF, a spreadsheet, a deck, an archive): link it in your reply as \`[menu.pdf](uploads/menu.pdf)\`, the path relative to your working directory. The chat puts a Download button next to the link (for a code or Markdown file only when the link's title is \`"download"\`: \`[spec](spec.md "download")\`).
-- Keep what you make a picture or file from (a diagram's source, a script that draws a chart) under \`.yard/sources/<name>/\`, not in \`/tmp\` or a scratchpad: it is kept with the workspace, so it can be opened, changed and rendered again later. Dependencies are not kept there: \`node_modules\` is left out of the workspace's history, and can be installed again. Say where it is when you report.
+- Keep what you make a picture or file from (a diagram's source, a script that draws a chart) under \`${SOURCES_DIR}/<name>/\`, not in \`/tmp\` or a scratchpad: it is kept with the workspace, so it can be opened, changed and rendered again later. Dependencies are not kept there: \`node_modules\` is left out of the workspace's history, and can be installed again. Say where it is when you report.${
+		project
+			? `
+- Throwaway files (intermediate output, a script for a one-off check, a download, notes to yourself) go in \`${SCRATCH_DIR}/\`, not in \`/tmp\` or a scratchpad elsewhere: people see it in the project's Files tab, so they can follow what you do, and it is never kept in history. A picture always goes in \`${SCREENSHOTS_DIR}/\`, wherever you take it.`
+			: ""
+	}
 - A mockup of a product page is a prototype, not a loose picture: its pages go under \`prototypes/<slug>/\` and it becomes a block people review screen by screen (see "Prototypes" below).
 - \`yard project list\`, \`yard repo list\` and \`yard worktree list [--project <name>]\` show the projects, repositories and checkouts of this workspace.`;
 }
@@ -807,10 +814,14 @@ When a person asks for a follow-up round, a next iteration or "a new project for
 
 \`\`\`
 yard project create --title "<short title>" --instructions <file> [--repo <repo>]… [--base <branch>] [--attach <path>]…
+yard project create --batch <items.jsonl>     # many at once: one {"title", "instructions"} per line
 \`\`\`
 
+- What you create here is a **sub-project** of this project: it is listed under it, and each repository's branch starts from this project's branch (pushed first; uncommitted changes are refused), so it builds on this work even before it is merged, and follows it as it moves. Once this project's branch is merged, it starts from the main branch. \`--top-level\` makes a project of its own instead, from the main branch; \`--parent <project>\` puts it under another project.
+- Sub-projects are projects of their own, with their own box, branch, spec and chat, that a person starts. They are not crew children (\`yard crew run\`), which help inside your turn.
 - Write the instructions to a file first (e.g. \`.yard/sources/follow-up.md\`) or pass \`--instructions -\` and pipe them in. They become the new project's spec draft, so make them complete and concrete: what is left to do (the open criteria, the review comments, what the person listed), with target paths, names and constraints. The new project does not see this chat.
-- Each repository gets a fresh \`ctr/…\` branch from the workspace's main branch of it (where pull requests go), fetched first, so the merged work is in it. \`--repo\` defaults to this project's repositories and \`--base\` to that main branch; \`--repo <repo>@<branch>\` works on that existing branch as it is instead. This project's linked blocks go with it, \`--attach <path>\` adds a file (a path relative to ~/workspace, such as \`<this project's directory>/uploads/chart.png\`).
+- For many items (findings of a review, a list of fixes), use one \`--batch\` call rather than many creates: up to 100 sub-projects per turn. Group related small items into one sub-project rather than one per line.
+- \`--base <branch>\` starts from that branch instead; \`--repo <repo>@<branch>\` works on that existing branch as it is. This project's linked blocks go with it, \`--attach <path>\` adds a file (a path relative to ~/workspace, such as \`<this project's directory>/uploads/chart.png\`).
 - It is set up but not started: its agent writes the spec once a person opens it and sends a message or edits spec.md. Do not try to start it, and do not do its work here.
 - Then say in your reply what you created: its title and the URL the command printed.
 
@@ -1001,6 +1012,39 @@ function testRunsSection(runs: PromptInput["testRuns"], now = Date.now()): strin
 	return `# Test runs\n\nHow far this project's test runs are, as Yard reads them. Do not start one again that is still running; read a finished one's failures here before rerunning anything.\n\n${lines.join("\n")}`;
 }
 
+/** A project of the agent's family, as `familySection` lists it. */
+export interface PromptFamilyMember {
+	slug: string;
+	title: string;
+	status: string;
+	branch: string | null;
+}
+
+/** The family a project's prompt lists at most, per kind; past it, "and N more". */
+export const FAMILY_LISTED = 20;
+
+/**
+ * "Your project family": the parent, siblings and sub-projects of this project, and when to reach them. Sub-projects are
+ * projects of their own (their own box, branch and chat), not crew children. Nothing for a project with no family.
+ */
+export function familySection(family: PromptInput["family"]): string {
+	if (!family || (!family.parent && !family.siblings.length && !family.children.length)) return "";
+	const line = (m: PromptFamilyMember) => `- ${m.slug} · “${m.title}” · ${m.status}${m.branch ? ` · ${m.branch}` : ""}`;
+	const list = (members: PromptFamilyMember[]) => [...members.slice(0, FAMILY_LISTED).map(line), ...(members.length > FAMILY_LISTED ? [`- and ${members.length - FAMILY_LISTED} more (\`yard project family\` lists them all)`] : [])].join("\n");
+	const parts = [
+		family.parent ? `Parent (this project is one of its sub-projects, and its branch starts from the parent's):\n${line(family.parent)}` : "",
+		family.siblings.length ? `Siblings (the parent's other sub-projects):\n${list(family.siblings)}` : "",
+		family.children.length ? `Sub-projects of this project:\n${list(family.children)}` : "",
+	].filter(Boolean);
+	return `# Your project family
+
+These are projects of their own, each with its own box, branch, spec and chat; they are not crew children. ${parts.join("\n\n")}
+
+- Before you change files a sibling is likely to change too, on finding something a sibling or the parent needs, or when your work depends on another one's branch, tell them: \`yard project message --siblings --file <path>\` (or \`--parent\`, \`--children\`, or one project by name). One call reaches all of them.
+- \`yard project family\` shows them with their state, branch and what each is about. \`yard project note --siblings --title "<title>" --file <path>\` puts material on their canvases.
+- Do not do their work here.`;
+}
+
 function madeProjectsSection(projects: PromptInput["madeProjects"]): string {
 	if (!projects?.length) return "";
 	return `<projects-from-this-chat>\nProjects made from this chat's spec cards (id, slug, title, status). Follow up on one with \`yard chat message project:<slug> --file <path>\`:\n\n${projects.map((p) => `- ${p.id} · ${p.slug} · “${p.title}” · ${p.status}`).join("\n")}\n</projects-from-this-chat>`;
@@ -1146,6 +1190,7 @@ You are the agent for the project “${c.title}” in the Yard workspace “${in
 - docs/, prototypes/ — the docs and prototypes this task was given, copied here with what they depend on.
 - .yard/context.json — everything this task was given as context: each thing, its files here, and what pulled it in. \`yard context add <path>\` brings in more (a doc, a note, a prototype of the workspace, with what it depends on).
 - ${SCREENSHOTS_DIR}/ — the pictures you take; the project's page shows them.
+- ${SOURCES_DIR}/ and ${SCRATCH_DIR}/ — what you make pictures and files from (kept), and your throwaway files (not kept). The Files tab shows both.
 ${lines.length ? lines.join("\n") : "- (no repositories are attached to this task: run `yard worktree add <repo>` if the task needs one)"}
 
 # Rules
@@ -1481,7 +1526,7 @@ export function buildPrompt(input: PromptInput): string {
 		: !input.container && input.sheet ? `Nothing was selected, so no block of sheet “${input.sheet.name}” is given as context. Open ${input.sheet.dir}canvas/ or run \`yard-canvas list\` in ${input.sheet.dir} when the message is about something on it.` : NO_CONTEXT;
 	const context = [contextSection(input.context, input.attachments, whole, noContext), input.container ? addedSection(input.added) : "", linksSection(input.links)].filter(Boolean).join("\n\n");
 	const handoff = input.handoff?.trim() ? `# What happened here while you were away\n\nAnother agent or account worked in this chat since you last did. This is what you have not seen; Yard's chat is the source of truth:\n\n${input.handoff.trim()}` : "";
-	const history = [handoff, madeProjectsSection(input.madeProjects), historySection(input.history), backgroundSection(input.background), testRunsSection(input.testRuns)].filter(Boolean).join("\n\n");
+	const history = [handoff, familySection(input.family), madeProjectsSection(input.madeProjects), historySection(input.history), backgroundSection(input.background), testRunsSection(input.testRuns)].filter(Boolean).join("\n\n");
 	const environment = environmentSection(input.environment);
 	// A prototype's own chat carries the full instructions for its block instead of the general ones.
 	const prototypes = input.block?.prototype ? [] : [PROTOTYPES];

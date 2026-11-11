@@ -30,6 +30,7 @@ import { Goals, isGoalChat } from "../goals/goals.ts";
 import { attachmentPaths, refreshLive } from "../container-attachments.ts";
 import { readQuickStart } from "../quick-start.ts";
 import { buildPrompt, type PromptActionTools, type PromptCrew, type PromptLibrary, type PromptLink, type PromptWhere, type PromptEnvironment, type PromptInput, type PromptInvestigation, type PromptGoal, type PromptRepo, steerMessage } from "./prompt.ts";
+import { familyOf, relationOf } from "../sub-projects.ts";
 
 export type ChatRow = typeof chat.$inferSelect;
 type MessageRow = typeof chatMessage.$inferSelect;
@@ -1054,6 +1055,18 @@ export class ChatEngine {
 	 * kills count; other system lines do not.
 	 */
 	/** The projects created from this chat's spec cards (newest first, at most 20), with the card each came from. */
+	/** The project's family for its prompt (`familySection`): undefined when it has none. */
+	private async familyForPrompt(ctr: typeof container.$inferSelect): Promise<PromptInput["family"] | undefined> {
+		const { db } = this.deps;
+		const family = await familyOf(db, ctr);
+		if (!family.parent && !family.siblings.length && !family.children.length) return undefined;
+		const member = async (r: typeof container.$inferSelect) => {
+			const [link] = await db.select({ branch: containerRepo.branch }).from(containerRepo).where(and(eq(containerRepo.containerId, r.id), eq(containerRepo.mode, "worktree"))).limit(1);
+			return { slug: r.slug, title: r.title, status: r.unstarted ? "not started" : r.agentState === "running" ? "working" : r.status, branch: link?.branch ?? null };
+		};
+		return { parent: family.parent ? await member(family.parent) : null, siblings: await Promise.all(family.siblings.map(member)), children: await Promise.all(family.children.map(member)) };
+	}
+
 	private async projectsFromCards(row: ChatRow): Promise<{ messageId: string; card: string; id: string; slug: string; title: string; status: string }[]> {
 		const { db } = this.deps;
 		const messages = await db
@@ -2062,7 +2075,9 @@ export class ChatEngine {
 		if (!sender || !ws) return;
 		// Sent by another project's agent: that project, as the message is marked and the prompt names it.
 		const [fromCtr] = item.fromContainerId ? await db.select().from(container).where(eq(container.id, item.fromContainerId)) : [];
-		const fromProject = fromCtr ? { containerId: fromCtr.id, slug: fromCtr.slug, title: fromCtr.title, href: await this.deps.containers.href(fromCtr) } : null;
+		const [toCtr] = fromCtr && row.containerId ? await db.select().from(container).where(eq(container.id, row.containerId)) : [];
+		const relation = fromCtr && toCtr ? relationOf(fromCtr, toCtr) : null;
+		const fromProject = fromCtr ? { containerId: fromCtr.id, slug: fromCtr.slug, title: fromCtr.title, href: await this.deps.containers.href(fromCtr), ...(relation ? { relation } : {}) } : null;
 
 		/** The chat's live terminal session, when it takes this turn. */
 		let session: LiveTurn | null = null;
@@ -2280,6 +2295,8 @@ export class ChatEngine {
 			const names = await this.names(earlier.map((m) => m.userId));
 			// Projects made from this chat's spec cards: told after the card's message and kept as a list beside the history, which is cut.
 			const madeProjects = ctr ? [] : await this.projectsFromCards(row);
+			// A sub-project, or a project with sub-projects: its agent is told its family, and how to reach it.
+			const family = ctr ? await this.familyForPrompt(ctr) : undefined;
 			const projectLine = new Map<string, string>();
 			for (const m of madeProjects) {
 				const line = `Yard: project “${m.title}” was created from the card “${m.card}” — id ${m.id}, slug ${m.slug}; send follow-ups with \`yard chat message project:${m.slug}\`.`;
@@ -2347,6 +2364,7 @@ export class ChatEngine {
 				// A live terminal session has the conversation already.
 				history: session ? [] : history,
 				...(madeProjects.length ? { madeProjects: madeProjects.map(({ id, slug, title, status }) => ({ id, slug, title, status })) } : {}),
+				...(family ? { family } : {}),
 				sender: item.resumesTurnId ? "Yard" : item.fromChat?.agentName ? `${item.fromChat.agentName}, another agent of this workspace,` : sender.name,
 				// The composer's prototype mode is told with the message, not shown in the chat.
 				message: item.resumesTurnId ? item.text || RESUME_MESSAGE : prototypePrefsText(item.prototypePrefs) ? `${item.text}\n\n${prototypePrefsText(item.prototypePrefs)}` : item.text,

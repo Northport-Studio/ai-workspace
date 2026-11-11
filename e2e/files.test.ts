@@ -540,17 +540,36 @@ describe("between a project and the workspace", () => {
 	);
 
 	test(
-		"a project's report is listed in its Files tab (nothing else of .yard/ is), and its pictures and links are read from the project's directory",
+		"a project's report and its agent's work folders are listed in its Files tab (nothing else of .yard/ is), and its pictures and links are read from the project's directory",
 		journey("files-project-report", pages, async () => {
 			mkdirSync(join(project, ".yard"), { recursive: true });
 			mkdirSync(join(project, "uploads"), { recursive: true });
 			writeFileSync(join(project, "uploads", "report-shot.png"), PNG);
 			writeFileSync(join(project, ".yard", "progress.md"), "---\nstate: done\n---\n");
 			writeFileSync(join(project, ".yard", "report.md"), "# The report\n\n![The shot](uploads/report-shot.png)\n\nSee [the spec](spec.md).\n");
+			// What the agent makes while it works: pictures, their sources, throwaway files, Claude Code's scratchpad and its own bookkeeping.
+			const cli = join(project, ".yard", "scratch", "claude-1001", "-home-ws-app", "s1");
+			for (const dir of ["screenshots", "sources/chart"]) mkdirSync(join(project, ".yard", dir), { recursive: true });
+			for (const dir of ["scratchpad", "tasks"]) mkdirSync(join(cli, dir), { recursive: true });
+			writeFileSync(join(project, ".yard", "screenshots", "after.png"), PNG);
+			writeFileSync(join(project, ".yard", "sources", "chart", "draw.py"), "print('chart')\n");
+			writeFileSync(join(project, ".yard", "scratch", "out.json"), "{}\n");
+			writeFileSync(join(cli, "scratchpad", "notes.md"), "Notes.\n");
+			writeFileSync(join(cli, "tasks", "b1.output"), "output of a background shell\n");
 			await openFiles(`c/${slug}?tab=files`);
 			await row(".yard").locator("[role='treeitem']").click();
 			await row(".yard/report.md").waitFor(T);
-			expect((await rowPaths()).filter((path) => path.startsWith(".yard/"))).toEqual([".yard/report.md"]);
+			// Every folder under .yard/ unfolded (a chain of single folders is one row), then its files read off the tree.
+			const folded = tree().locator("[data-dir='true'][data-file-row^='.yard/'] [role='treeitem'][aria-expanded='false']");
+			while ((await folded.count()) > 0) await folded.first().click();
+			const files = () => tree().locator("[data-file-row^='.yard/']:not([data-dir])").evaluateAll((els) => els.map((el) => el.getAttribute("data-file-row") ?? "").sort());
+			const session = ".yard/scratch/claude-1001/-home-ws-app/s1";
+			// The CLI's `tasks/` is not listed: only the agent's scratchpad.
+			await until("the agent's work files are listed, and nothing else of .yard/", files, (paths) => JSON.stringify(paths) === JSON.stringify([".yard/report.md", ".yard/scratch/out.json", `${session}/scratchpad/notes.md`, ".yard/screenshots/after.png", ".yard/sources/chart/draw.py"].sort()));
+			await page.screenshot({ path: "test-results/screenshots/files-project-work-folders.png" });
+			// A picture there opens in the preview like any other.
+			await row(".yard/screenshots/after.png").locator("[role='treeitem']").click();
+			await until("the picture is previewed", () => page.locator("[data-file-workbench] img").first().evaluate((img) => (img as HTMLImageElement).naturalWidth).catch(() => 0), (width) => width === 1);
 
 			await row(".yard/report.md").locator("[role='treeitem']").click();
 			const md = page.locator("[data-workbench-md-preview]");

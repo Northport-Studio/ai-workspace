@@ -266,6 +266,8 @@
 	const org = getOrgState();
 	/** Whose room the panel shows: the band, the room switch and the composer's words. */
 	const docTitle = $derived(doc ? (doc.library.current ? doc.library.current.title || "Untitled" : "this library") : "");
+	/** The tab shown is not on the open doc: the notice over the reply box says where it is. */
+	const detached = $derived(doc?.chats.detached ?? null);
 	const room = $derived(doc ? roomOf({ workspace: { name: session.workspace?.name ?? "Workspace", org: org.org?.name ?? null }, doc: doc.library.current && doc.library.docId ? { id: doc.library.docId, title: docTitle } : null }) : session.chatRoomOf(org.org?.name ?? null));
 	// A turn that waits in the runner's queue. An organization's or a person's own runner is theirs to load; an
 	// official one is shared, so only an instance admin starts a turn ahead of its queue or changes its limit.
@@ -818,7 +820,7 @@
 				{#if onclose}<IconButton label="Close chats" onclick={onclose}><Icon name="close" size={20} /></IconButton>{/if}
 			{/snippet}
 		</ChatHead>
-		<DocChatsHead chats={doc.chats} library={doc.library} {session} {oncollapse} {collapseShortcut} top={headHeight} {docTitle} />
+		<DocChatsHead chats={doc.chats} library={doc.library} {session} {oncollapse} {collapseShortcut} top={headHeight} />
 	{:else if pin?.head}{@render pin.head()}{:else}
 	<ChatHead kind={room.kind} tag={room.tag} name={room.name} path={room.path} placeId={room.id} subtitle={room.id === null ? (pin?.title ?? room.subtitle) : room.subtitle} live={!!chat?.running} {sheet} onback={room.back ? () => session.closeBlockLog() : undefined}>
 		{#snippet extra()}
@@ -968,6 +970,14 @@
 			{#if blocked}
 				<p class="m-0 text-small text-fg-muted" role="note" data-chat-blocked>{blocked}</p>
 			{/if}
+			<!-- The tab shown is not on the open doc: said where the reply is written, with the way back to the doc's chats. -->
+			{#if detached && doc}
+				<div role="status" class="flex flex-none items-center gap-2 rounded-control bg-warn-bg px-3 py-2 text-small text-warn-text" data-chat-elsewhere>
+					<Icon name="file-text" size={14} class="flex-none" />
+					<span class="min-w-0 flex-1"><strong>Not attached to {docTitle}.</strong> {detached.title ? `This chat is on ${detached.title}.` : "This chat is not on any doc."}</span>
+					<button type="button" class="inline-flex h-7 flex-none items-center gap-1 rounded-control border border-line bg-bg px-2 text-small text-fg hover:bg-surface-hover max-sm:h-11" data-open-doc-chats onclick={() => doc.chats.showDocChats()}><Icon name="chat" size={12} />{docTitle}'s chats</button>
+				</div>
+			{/if}
 			{#if !othersChat && pin?.oneditcontext && !blocked && !contextRow}
 				<button type="button" class="flex min-h-8 flex-none items-center gap-1.5 self-start rounded-control border-none bg-transparent px-2 text-small font-medium text-fg hover:bg-surface-hover max-sm:min-h-11" data-chat-edit-context onclick={pin.oneditcontext}><Icon name="sliders" size={16} class="text-fg-muted" />Edit context</button>
 			{/if}
@@ -988,7 +998,7 @@
 			value={draft}
 			sendLabel={pin?.sendLabel}
 			rows={doc ? 1 : undefined}
-			placeholder={blocked ? "Chat is read-only" : docProject ? `Message the ${docProject.title} project…` : chat && !chat.mine ? `Continue ${chat.owner?.name ?? "their"}'s chat…` : shownRoom.id === null && pin?.placeholder ? pin.placeholder : undefined}
+			placeholder={blocked ? "Chat is read-only" : detached ? (detached.title ? `Reply in the chat on ${detached.title}…` : `Reply in this chat (not on ${docTitle})…`) : docProject ? `Message the ${docProject.title} project…` : chat && !chat.mine ? `Continue ${chat.owner?.name ?? "their"}'s chat…` : shownRoom.id === null && pin?.placeholder ? pin.placeholder : undefined}
 			working={!!chat?.working && blocked === null}
 			disabled={blocked !== null}
 			busy={chat?.live?.queuedReason === "load" ? "Runner busy" : settingUp ? (scopeContainer?.setup ? `${scopeContainer.setup}…` : "Setting up the project…") : null}

@@ -573,6 +573,17 @@ describe("prompts", () => {
 		expect(workspace).toContain("- Save pictures worth showing under `uploads/`: they appear on the canvas.");
 	});
 
+	test("a project's agent keeps throwaway files in .yard/scratch/, which the Files tab shows; the workspace's agent is not told of it", () => {
+		const container = { slug: "bulk-select", title: "Bulk select", status: "ready" as const, instructions: "Add bulk select.", spec: "" };
+		const project = buildPrompt({ ...base, container, mode: "chat", context: none, history: [], message: "x" });
+		expect(project).toContain("- Throwaway files (intermediate output, a script for a one-off check, a download, notes to yourself) go in `.yard/scratch/`, not in `/tmp`");
+		expect(project).toContain("- .yard/sources/ and .yard/scratch/ — what you make pictures and files from (kept), and your throwaway files (not kept). The Files tab shows both.");
+		expect(project).toContain("under `.yard/sources/<name>/`");
+		const workspace = buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x" });
+		expect(workspace).not.toContain(".yard/scratch/");
+		expect(workspace).toContain("under `.yard/sources/<name>/`");
+	});
+
 	test("the implementing agent ends with a report in .yard/report.md, and a follow-up that changes code keeps it up to date", () => {
 		const container = { slug: "bulk-select", title: "Bulk select", status: "ready" as const, instructions: "Add bulk select.", spec: "# Bulk select\n\n- [ ] Works" };
 		const repos = [{ slug: "atlas", fullName: "northport/atlas", branch: "ctr/bulk-select", mode: "worktree" as const }];
