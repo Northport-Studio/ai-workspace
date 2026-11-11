@@ -38,6 +38,11 @@
 	let row = $state<HTMLElement>();
 	let undoButton = $state<HTMLButtonElement>();
 	let held = $state(new Set<"pointer" | "focus">());
+	/**
+	 * Undo got the focus by itself (`focus`), not because someone went to it: that does not hold the time, or a row
+	 * removed from the keyboard would wait for ever. Once the focus leaves and comes back, it holds.
+	 */
+	let autoFocused = false;
 
 	function hold(by: "pointer" | "focus", on: boolean) {
 		if (held.has(by) === on) return;
@@ -52,7 +57,12 @@
 
 	onMount(() => {
 		// After the menu that removed the row has handed the focus back to its (gone) button.
-		if (focus) requestAnimationFrame(() => undoButton?.isConnected && undoButton.focus());
+		if (focus)
+			requestAnimationFrame(() => {
+				if (!undoButton?.isConnected) return;
+				autoFocused = true;
+				undoButton.focus();
+			});
 		return () => {
 			if (row && row.contains(document.activeElement)) onleave?.(row);
 		};
@@ -68,8 +78,18 @@
 	data-removed-row
 	onpointerenter={() => hold("pointer", true)}
 	onpointerleave={() => hold("pointer", false)}
-	onfocusin={() => hold("focus", true)}
-	onfocusout={(event: FocusEvent) => leaving(event) && hold("focus", false)}
+	onfocusin={() => !autoFocused && hold("focus", true)}
+	onfocusout={(event: FocusEvent) => {
+		if (!leaving(event)) return;
+		autoFocused = false;
+		hold("focus", false);
+	}}
+	onkeydown={(event: KeyboardEvent) => {
+		// A key pressed in the row (Tab, Shift+Tab, Space) is someone there: from now on the focus holds the time.
+		if (!autoFocused || event.key === "Enter" || event.key === " ") return;
+		autoFocused = false;
+		hold("focus", true);
+	}}
 	{...data}
 >
 	<Icon name={icon} size={16} class="flex-none" />

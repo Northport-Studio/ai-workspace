@@ -2026,6 +2026,17 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "goal-budget-reached", path: "/:org/w/:workspace/g/gol_demo", waitFor: "[data-goal-budget-reached]", needsStack: true, as: "alex", mocks: GOAL_MOCKS("budget"), steps: [{ waitFor: "[data-board-card]" }] },
 	{ id: "goal-budget-popover", path: "/:org/w/:workspace/g/gol_demo", waitFor: "[data-goal-page] [data-board-card]", needsStack: true, as: "alex", only: "desktop", mocks: GOAL_MOCKS("running"), steps: [{ click: "[data-goal-budget-button] button" }, { waitFor: "[data-goal-budget-form]" }] },
 	{ id: "goal-budget-popover-phone", path: "/:org/w/:workspace/g/gol_demo", waitFor: "[data-goal-page] [data-board-card]", needsStack: true, as: "alex", only: "mobile", mocks: GOAL_MOCKS("running"), steps: [{ click: "[data-goal-header] [aria-label='More goal actions']" }, { click: "[role='menu'] [role='menuitem']:has-text('Budget')" }, { waitFor: "[data-goal-budget-form]" }] },
+	// Feedback: an entry deleted from its More menu, collapsed to a removed row with Undo in its place (the delete waits
+	// for the Undo to run out, so nothing is sent while the shot is taken).
+	{
+		id: "workspace-feedback-removed",
+		path: "/:org/w/:workspace/feedback",
+		waitFor: "[data-feedback-removed='fbe_demo2'] [data-removed-undo]",
+		needsStack: true,
+		as: "alex",
+		mocks: DEMO_FEEDBACK_MOCKS,
+		steps: [{ waitFor: "[data-feedback-entry-id='fbe_demo2']" }, { click: "[data-feedback-states] [role='tab']:has-text('All')" }, { click: "[data-feedback-entry-id='fbe_demo2'] [data-feedback-more] button" }, { click: "[role='menu'] [role='menuitem']:has-text('Delete')" }, { gone: "[role='menu']" }],
+	},
 ];
 
 /** The sidebar's Resources with an archived doc and prototype beside the live ones. */
