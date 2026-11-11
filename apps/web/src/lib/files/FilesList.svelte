@@ -5,7 +5,7 @@
 	 * project by its grip, and has the sidebar's ⋯ menu. What is picked is acted on from the bar at the bottom.
 	 */
 	import { goto } from "$app/navigation";
-	import { BulkMenu, Button, ConfirmDialog, cx, type ListItem, Icon, ListRow, ListTable, Menu, MenuDivider, MenuItem, NavItemMenu, SelectionBar, TextField } from "@yard/shared/ui";
+	import { BulkMenu, Button, cx, type ListItem, Icon, ListRow, ListTable, Menu, MenuDivider, MenuItem, NavItemMenu, SelectionBar, TextField } from "@yard/shared/ui";
 	import { openConnectRepos } from "#lib/repos/connect.ts";
 	import { openSettings } from "#lib/settings/tabs.ts";
 	import { actsOnSelection } from "#lib/workspace/selection-menu.ts";
@@ -48,7 +48,7 @@
 		if ((event.metaKey || event.ctrlKey) && event.key === "a" && (event.target as Element | null)?.closest?.("[data-list-table]")) {
 			event.preventDefault();
 			list.selectAll();
-		} else if (event.key === "Escape" && list.picked.length && !list.menu && !list.picking && !list.deleting && !newAt) list.selection.clear();
+		} else if (event.key === "Escape" && list.picked.length && !list.menu && !list.picking && !newAt) list.selection.clear();
 	}
 </script>
 
@@ -187,19 +187,9 @@
 			<MenuItem onselect={() => list.pick(row, false)}>{selected.has(row.key) ? "Deselect" : "Select"}</MenuItem>
 			{#if list.canEdit}
 				<MenuDivider />
-				<MenuItem tone="danger" onselect={() => list.askDelete(row)}>Delete…</MenuItem>
+				<MenuItem tone="danger" onselect={() => list.remove(row)}>Delete</MenuItem>
 			{/if}
 		</Menu>
 	{/if}
 {/if}
 
-{#if list.deleting}
-	{@const text = list.deleteText}
-	<ConfirmDialog title={text.title} body={text.body} confirmLabel={text.confirmLabel} tone="danger" busy={list.running === "delete"} onconfirm={() => void list.confirmDelete()} oncancel={() => (list.deleting = null)} data-files-delete-confirm="">
-		{#if list.deleting.length > 1}
-			<ul class="m-0 flex max-h-[160px] list-none flex-col gap-1 overflow-y-auto rounded-panel bg-bg p-2">
-				{#each list.deleting as row (row.key)}<li class="min-w-0 truncate text-small text-fg">{row.title}</li>{/each}
-			</ul>
-		{/if}
-	</ConfirmDialog>
-{/if}

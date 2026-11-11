@@ -310,7 +310,7 @@
 		...sheetActions.map((action) => ({ id: action.id, label: action.label, title: action.title, more: true })),
 	]);
 	function dockAction(id: string, anchor: HTMLElement) {
-		if (id === "remove") canvas.askDelete();
+		if (id === "remove") canvas.removeWithUndo([...canvas.selection]);
 		else if (id === "project") onrequestmode?.("work");
 		else if (id === "chat") onrequestmode?.("ask");
 		else if (id === "request") onrequestopen?.();

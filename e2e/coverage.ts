@@ -455,6 +455,11 @@ export const RULES: readonly Rule[] = [
 		run: ["drops", "sidebar-select", "merge-queue"],
 	},
 	{
+		why: "Undo after a bulk delete: the toast's 10 s window, ⌘Z, held-back deletes committed when it ends (the Files list, the sidebar's selection, a sheet's Remove from sheet)",
+		paths: ["apps/web/src/lib/state/undo-delete.svelte.ts", "apps/web/src/lib/state/countdown.ts", "apps/web/src/lib/state/sheets.svelte.ts"],
+		run: ["files", "sidebar-select", "canvas"],
+	},
+	{
 		why: "the merge queue: queuing from the sidebar's selection, and the server merging one project at a time",
 		paths: ["apps/web/src/lib/workspace/selection.svelte.ts", "packages/shared/ui/container/QueueMergeDialog.svelte", "apps/web/src/lib/container/merge-queue.ts", "apps/api/src/lib/merge-queue.ts", "apps/api/src/v1/merge-queue.ts"],
 		run: ["merge-queue", "spec-flow"],

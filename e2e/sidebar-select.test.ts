@@ -2,11 +2,11 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { openCanvasDoc } from "../apps/web/scripts/canvas-doc.ts";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, libraryOf, navSection, pinnedSection } from "./helpers.ts";
+import { journey, libraryOf, navSection, pinnedSection, toast } from "./helpers.ts";
 
 /**
  * Several rows selected at once, outside Active: two sheets picked on the Files list with Ctrl-click and Shift-click,
- * the selection bar, and Delete on both after its confirm; two docs archived together from the Files list; on a phone,
+ * the selection bar, and Delete on both with the toast's Undo, then for good once it ends; two docs archived together from the Files list; on a phone,
  * two pinned docs picked in the drawer with a long press, a tap and "Select" in a row's ⋯ menu, then unpinned; two
  * projects picked in Active, and a right-click on one of them offering the selection bar's actions.
  */
@@ -68,10 +68,13 @@ describe("selecting several rows of the sidebar", () => {
 			await alex.keyboard.press("Escape");
 			await menu.waitFor({ state: "detached", ...T });
 			await bar.locator("[data-bulk-action='delete']").click();
-			const dialog = alex.getByRole("dialog");
-			await dialog.getByRole("button", { name: /^Delete \d+ / }).click();
-			await until("both sheets are gone", () => e2e.api<{ sheets: { id: string }[] }>("alex", sheetsUrl()), ({ sheets }) => !sheets.some((sheet) => sheet.id === one.id || sheet.id === two.id));
+			// No confirm: they leave the list, and the toast offers Undo; a sheet is deleted only once it no longer is.
+			await toast(alex, /\d+ files deleted/).waitFor(T);
+			expect(await alex.getByRole("dialog").count()).toBe(0);
 			await row(one.id).waitFor({ state: "detached", ...T });
+			const listed = () => e2e.api<{ sheets: { id: string }[] }>("alex", sheetsUrl());
+			expect((await listed()).sheets.filter((sheet) => sheet.id === one.id || sheet.id === two.id).length).toBe(2);
+			await until("both sheets are gone", listed, ({ sheets }) => !sheets.some((sheet) => sheet.id === one.id || sheet.id === two.id), 30_000);
 			expect(await alex.locator("[data-files-selection]").count()).toBe(0);
 		}),
 	);

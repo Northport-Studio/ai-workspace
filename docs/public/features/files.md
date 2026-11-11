@@ -5,7 +5,7 @@ description: Upload files, preview them on a canvas, browse the workspace's file
 section: How-to
 group: Plan in docs
 order: 3
-updated: 2026-11-03
+updated: 2026-11-11
 covers:
   - apps/web/src/lib/files/**
   - apps/web/src/lib/uploads.ts
@@ -85,6 +85,17 @@ open the page at that file. On a project's page Files is the project's
   **Copy path** and **Delete…**. Delete asks first; a folder goes with everything in it, and
   the file's tabs close. What Yard keeps for itself (a project's folder,
   `repos/`, `.yard/`) has no Delete.
+- On the list of every file (the page without a file open), select several
+  rows with their boxes, `⌘`/`Ctrl`-click or `Shift`-click, and **Delete** on
+  the bar takes them away at once, without asking. The toast ("4 files
+  deleted") offers **Undo** for 10 seconds, or `⌘Z`/`Ctrl+Z` while it shows;
+  pointing at it or tabbing into it stops the clock. Docs and prototypes are
+  restored where they were, for everyone; uploads and sheets are only deleted
+  once Undo is no longer offered (when the toast goes, you leave the workspace
+  or close the tab), so other people still see them for those seconds. The
+  same goes for **Delete** on several rows selected in the sidebar (goals still
+  ask first), and for **Remove from sheet** on a sheet's selection bar, unless
+  a selected block stands for a monitor.
 - Drag a file row (of the workspace or of a repository) to use it
   elsewhere:
   - onto the context box above **New project** to add it to your

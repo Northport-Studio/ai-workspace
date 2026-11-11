@@ -1,6 +1,7 @@
 import type { components } from "@yard/shared/client";
 import { api, unwrap } from "#lib/api.ts";
 import { errorText } from "#lib/format/nav.ts";
+import { undoDeletes } from "./undo-delete.svelte.ts";
 export { FIRST_TAB_NAME, tabName, placeName } from "#lib/format/sheets.ts";
 
 export type SheetDto = components["schemas"]["Sheet"];
@@ -49,10 +50,10 @@ export class SheetsState {
 
 	/**
 	 * The canvases (sheets of kind `canvas`). An investigation from before investigations answered in docs posted to a
-	 * sheet of its own: that sheet is a canvas too.
+	 * sheet of its own: that sheet is a canvas too. One deleted a moment ago, still waiting for its Undo, is left out.
 	 */
 	get canvases(): SheetDto[] {
-		return this.items.filter((sheet) => sheet.kind === "canvas" || (sheet.kind === "investigation" && !sheet.investigation?.docId));
+		return this.items.filter((sheet) => (sheet.kind === "canvas" || (sheet.kind === "investigation" && !sheet.investigation?.docId)) && !undoDeletes.isHidden(`sheet:${sheet.id}`));
 	}
 
 	/** The document a doc is kept in (null: the workspace's own); undefined while the library does not know it. */
@@ -154,8 +155,9 @@ export class SheetsState {
 		await unwrap(api.PATCH("/v1/sheets/{id}", { params: { path: { id } }, body: { position: this.items.filter((tab) => tab.id !== null).findIndex((tab) => tab.id === id) } })).finally(() => this.load());
 	}
 
-	async remove(id: string): Promise<void> {
-		await unwrap(api.DELETE("/v1/sheets/{id}", { params: { path: { id } } }));
+	/** `keepalive`: the request outlives the tab closing (a delete whose Undo was still offered). */
+	async remove(id: string, options: { keepalive?: boolean } = {}): Promise<void> {
+		await unwrap(api.DELETE("/v1/sheets/{id}", { params: { path: { id } }, ...(options.keepalive ? { keepalive: true } : {}) }));
 		await this.load();
 	}
 }

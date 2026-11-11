@@ -268,6 +268,55 @@ describe("the Files view of the workspace", () => {
 	);
 
 	test(
+		"Delete on the Files list's bar asks nothing: the toast's Undo (or Ctrl+Z) brings the files back, and once it is no longer offered they are gone",
+		journey("files-list-delete-undo", pages, async () => {
+			const names = ["undo-one.md", "undo-two.md"];
+			for (const name of names) writeFileSync(join(home, "uploads", name), `# ${name}\n`);
+			const listRow = (name: string) => page.locator(`[data-file-list-row='upload:uploads/${name}']`);
+			const onDisk = () => names.filter((name) => existsSync(join(home, "uploads", name))).length;
+			await page.goto(`${wsUrl}/files`, { waitUntil: "domcontentloaded" });
+			await listRow(names[1]!).waitFor({ timeout: 20_000 });
+			const pickBoth = async () => {
+				for (const name of names) await listRow(name).click({ modifiers: ["ControlOrMeta"], position: { x: 420, y: 12 } });
+				const bar = page.locator("[data-files-selection]");
+				await bar.waitFor(T);
+				await bar.locator("[data-bulk-action='delete']").click();
+				const said = toast(page, "2 files deleted");
+				await said.waitFor(T);
+				for (const name of names) await listRow(name).waitFor({ state: "detached", ...T });
+				return said;
+			};
+
+			// No confirm: the rows go at once, and the toast offers Undo with its keys.
+			const said = await pickBoth();
+			expect(await page.getByRole("dialog").count()).toBe(0);
+			expect(await said.locator("[data-toast-keys]").innerText()).toBe("Ctrl Z");
+			expect(await said.locator("[data-toast-action]").getAttribute("aria-keyshortcuts")).toBe("Control+Z");
+			await page.screenshot({ path: "test-results/screenshots/files-list-delete-undo.png" });
+			// Held back for the window: nothing is deleted yet.
+			expect(onDisk()).toBe(2);
+			await said.locator("[data-toast-action]").click();
+			await toast(page, "Restored 2 files").waitFor(T);
+			for (const name of names) await listRow(name).waitFor(T);
+
+			// Ctrl+Z does the same while the toast shows.
+			await pickBoth();
+			await page.keyboard.press("ControlOrMeta+z");
+			for (const name of names) await listRow(name).waitFor(T);
+			expect(onDisk()).toBe(2);
+
+			// Left alone, the window ends and the files are deleted for good.
+			await pickBoth();
+			await until("the files are deleted on the runner", async () => onDisk(), (n) => n === 0, 30_000);
+			await toast(page, "2 files deleted").waitFor({ state: "detached", ...T });
+			await page.reload();
+			await page.locator("[data-files-list]").waitFor(T);
+			for (const name of names) expect(await listRow(name).count()).toBe(0);
+		}),
+		90_000,
+	);
+
+	test(
 		"a row's menu deletes a file, after asking, and closes its tab; a folder goes with what is in it",
 		journey("files-view-delete", pages, async () => {
 			await put("scope=workspace", "scratch.md", "To be deleted.\n");

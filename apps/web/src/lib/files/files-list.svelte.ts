@@ -3,7 +3,8 @@
  * research, and what was uploaded to `uploads/`), filtered by kind and by name, sorted by when it was edited, and
  * selected several at once. What the selection bar does (add to a chat or a project, pin, move, delete, archive …)
  * goes through what the sidebar already does to its rows (`NavItemActions`, `NavBulk`) and through the workspace's
- * files (`WorkspaceFiles`) for uploads. One per page.
+ * files (`WorkspaceFiles`) for uploads. Delete asks nothing: one toast offers Undo for every kind deleted together
+ * (`undo-delete.svelte.ts`); uploads are only left out of the list until it ends. One per page.
  */
 import { dragKinds, itemOfWorkRef, refsOfDrop, setItemDrag, type IconName, type NavDoc, type SelectionAction, type WorkRef } from "@yard/shared/ui";
 import type { CodeRoot } from "#lib/code/roots.ts";
@@ -12,7 +13,8 @@ import type { BulkSection } from "#lib/workspace/nav-bulk.svelte.ts";
 import { Selection } from "#lib/workspace/selection.svelte.ts";
 import type { SidebarState } from "#lib/workspace/sidebar.svelte.ts";
 import { shortWhen } from "#lib/workspace/projects-page.svelte.ts";
-import { countedLabel } from "#lib/workspace/bulk-run.ts";
+import { bulkSummary, countedLabel, type BulkFailure } from "#lib/workspace/bulk-run.ts";
+import { undoDeletes, type DeletePart } from "#lib/state/undo-delete.svelte.ts";
 import type { WorkspaceFiles } from "./files.svelte.ts";
 
 export type FileKind = "doc" | "prototype" | "sheet" | "repo" | "research" | "upload";
@@ -72,8 +74,6 @@ export class FilesList {
 	menu = $state.raw<{ key: string; anchor: HTMLElement; point?: { x: number; y: number } } | null>(null);
 	/** A bar button that opens a list of projects (Add to a project…, Move), while it is open. */
 	picking = $state.raw<{ id: "project" | "move"; anchor: HTMLElement } | null>(null);
-	/** The rows the delete confirm waits on. */
-	deleting = $state.raw<FileRow[] | null>(null);
 	running = $state<FilesBulkId | null>(null);
 	/** The row whose name is being typed anew. */
 	renaming = $state<string | null>(null);
@@ -142,7 +142,7 @@ export class FilesList {
 		for (const path of tree?.files ?? []) {
 			if (!path.startsWith(UPLOADS) || path.endsWith("/") || path.slice(UPLOADS.length).includes("/")) continue;
 			const name = path.slice(UPLOADS.length);
-			if (name.startsWith(".")) continue;
+			if (name.startsWith(".") || undoDeletes.isHidden(`upload:${path}`)) continue;
 			rows.push({ key: `upload:${path}`, kind: "upload", title: name, href: `${this.base}/files?path=${encodeURIComponent(path)}`, icon: IMAGE.test(name) ? "image" : "file", path });
 		}
 		return rows;
@@ -292,7 +292,7 @@ export class FilesList {
 		const session = this.#session;
 		const sidebar = this.#sidebar();
 		if (id === "project" || id === "move") this.picking = this.picking?.id === id ? null : { id, anchor };
-		else if (id === "delete") this.deleting = rows;
+		else if (id === "delete") void this.#delete(rows);
 		else if (id === "chat") {
 			session.work?.open(rows.map((row) => this.ref(row)!).filter(Boolean));
 		} else if (id === "pin" || id === "unpin") {
@@ -307,7 +307,7 @@ export class FilesList {
 	}
 
 	/** Runs a sidebar bulk action over rows of several sections, one section after the other. */
-	async #navEach(id: "work" | "archive" | "restore" | "delete", rows: FileRow[]): Promise<void> {
+	async #navEach(id: "work" | "archive" | "restore", rows: FileRow[]): Promise<void> {
 		const sidebar = this.#sidebar();
 		if (!sidebar) return;
 		const bySection = new Map<BulkSection, NavDoc[]>();
@@ -352,33 +352,37 @@ export class FilesList {
 		this.selection.clear();
 	}
 
-	/** The delete confirm said yes: docs, prototypes and sheets go as the sidebar deletes them, uploads from the workspace's files. */
-	async confirmDelete(): Promise<void> {
-		const rows = this.deleting;
-		if (!rows) return;
+	/**
+	 * Delete, without asking: docs and prototypes go now as the sidebar deletes them (Undo restores them in their
+	 * document); sheets and uploads leave the list and are deleted when the toast's Undo is no longer offered.
+	 */
+	async #delete(rows: FileRow[]): Promise<void> {
+		const sidebar = this.#sidebar();
+		const store = this.#files;
+		const parts: DeletePart[] = [];
+		const failed: BulkFailure[] = [];
 		this.running = "delete";
 		try {
 			const uploads = rows.filter((row) => row.path).map((row) => row.path!);
-			if (uploads.length) await this.#files?.remove(WORKSPACE, uploads);
+			if (uploads.length && store) {
+				// A failure says so itself (WorkspaceFiles' error toast) and the uploads come back into the list.
+				const commit = async ({ keepalive }: { keepalive: boolean }) => (await store.remove(WORKSPACE, uploads, { quiet: true, keepalive }), []);
+				parts.push({ count: uploads.length, hides: uploads.map((path) => `upload:${path}`), commit });
+			}
+			const bySection = new Map<BulkSection, NavDoc[]>();
+			for (const row of rows) if (row.nav && row.section) bySection.set(row.section, [...(bySection.get(row.section) ?? []), row.nav]);
+			for (const [section, navs] of bySection) {
+				const result = await sidebar?.rowsBulk.deleteParts(section, navs);
+				parts.push(...(result?.parts ?? []));
+				failed.push(...(result?.failed ?? []));
+			}
 		} finally {
 			this.running = null;
 		}
-		await this.#navEach(
-			"delete",
-			rows.filter((row) => row.nav),
-		);
-		this.deleting = null;
-	}
-
-	/** What the delete confirm says. */
-	get deleteText(): { title: string; body: string; confirmLabel: string } {
-		const rows = this.deleting ?? [];
-		const one = rows.length === 1;
-		return {
-			title: one ? `Delete “${rows[0]?.title}”?` : `Delete ${files(rows.length)}?`,
-			body: `${one ? "It is" : "They are"} deleted for everyone. A sheet goes with every block on it. Deleted docs and prototypes can be brought back from the toast's Undo.`,
-			confirmLabel: one ? "Delete" : `Delete ${files(rows.length)}`,
-		};
+		const count = parts.reduce((all, part) => all + part.count, 0);
+		if (count) this.selection.clear();
+		undoDeletes.offer({ text: `${files(count)} deleted`, noun: files, parts, scope: this.base });
+		if (failed.length) this.#session.toast(bulkSummary(count, failed, "Deleted", files), "error");
 	}
 
 	/** The open projects, for Add to a project… and Move. */
@@ -416,8 +420,9 @@ export class FilesList {
 		const ref = this.ref(row);
 		return !!ref && this.#session.pins.isPinned(ref);
 	}
-	askDelete(row: FileRow): void {
-		this.deleting = [row];
+	/** An upload row's Delete: gone at once, with the toast's Undo. */
+	remove(row: FileRow): void {
+		void this.#delete([row]);
 	}
 
 	// ── Making ──────────────────────────────────────────────────────────

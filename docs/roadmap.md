@@ -792,6 +792,11 @@ each with the command to run.
 
 ## Needs a manual check
 
+### Round of 2026-11-11 — Undo after a bulk delete
+
+- **Built:** no confirm for Delete on the Files list's bar (desktop and phone), the sidebar's selection (docs, prototypes, sheets) and a sheet's Remove from sheet; the toast offers Undo for 10 s (held while pointed at or focused), ⌘Z/Ctrl+Z while it shows (`apps/web/src/lib/state/undo-delete.svelte.ts`). Docs, prototypes and blocks are restored in their shared document; sheets and uploads are a delayed commit (no restore without a migration or runner work: a sheet's delete drops its row and archives its files, an upload's is `rm`), so other viewers still see them for the 10 s, and a tab killed without `pagehide` leaves them undeleted.
+- **Still open:** a real restore for sheets (soft delete with `deleted_at` + an unarchive on the runner) and uploads (a trash folder the runner empties); goals keep their confirm (their delete takes goal.md, a block and a chat); a project's Close keeps its confirm (it does not delete); a single file deleted from the Files tree's row menu still asks. By hand: ⌘Z on a Mac, a screen reader announcing the toast, and the sidebar Uploads tree hiding an upload while its delete waits (only the Files list hides it now).
+
 ### Round of 2026-10-21 — Work as a place, and the project strip on a prototype
 
 - **Covered by `e2e/prototype-project.test.ts`**: the quiet strip, Link to a project, the in-project strip, the breadcrumb through Work, the sidebar's marks, Start work, and the rows under Work (hover card, Pin, a drop that attaches, Ctrl-click with the selection bar). Still by hand: the "2 projects" menu and the done-only strip in the real app (seen in `/design-system` only).

@@ -1146,6 +1146,26 @@ describe("the workspace canvas, shared by two people", () => {
 		}),
 		90_000,
 	);
+
+	test(
+		"Remove on the selection bar asks nothing; the toast's Undo puts both blocks back, for everyone",
+		journey("canvas-remove-undo", both, async () => {
+			const count = await topCount(alex);
+			await byId(alex, ids.thread).click({ position: { x: 100, y: 12 } });
+			await byId(alex, ids.brief).click({ modifiers: ["Shift"], position: { x: 100, y: 12 } });
+			await until("both selected", () => selectionOf(alex), (sel) => sel.length === 2);
+			await alex.locator("[data-selection-remove]").first().click();
+			const said = alex.locator("[role='status']").filter({ hasText: /2 (blocks deleted|items removed from the sheet)/ }).first();
+			await said.waitFor({ timeout: 10_000 });
+			expect(await alex.getByRole("dialog").count()).toBe(0);
+			// Gone for Hannah too: the delete is real, and so is the restore.
+			await until("gone on Hannah's screen", () => byId(hannah, ids.thread).count(), (n) => n === 0);
+			await said.locator("[data-toast-action]").click();
+			await until("back on Hannah's screen", () => Promise.all([byId(hannah, ids.thread).count(), byId(hannah, ids.brief).count()]), ([a, b]) => a === 1 && b === 1);
+			expect(await topCount(alex)).toBe(count);
+		}),
+		60_000,
+	);
 });
 
 test("no page asked for groups of other workspaces", () => {
