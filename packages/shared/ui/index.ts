@@ -17,4 +17,5 @@ export * from "./dnd.ts";
 export * from "./resource.ts";
 export * from "./draft.ts";
 export * from "./board.ts";
+export { collapse, flip, reducedMotion, scrollBehavior, COLLAPSE_MS } from "./motion.ts";
 export * from "./actions.ts";
