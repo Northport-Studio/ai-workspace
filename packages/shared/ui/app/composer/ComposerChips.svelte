@@ -17,8 +17,6 @@
 		branch?: { label: string; open: boolean; reading?: boolean };
 		/** Shown in the accent tone: the page the message is about ("This doc"). */
 		accent?: boolean;
-		/** One chip standing for several ("3 Pinned"): a click lists them, each with its own remove (and branch) button. */
-		group?: ComposerChip[];
 		/** Attached from elsewhere in the workspace, not part of the chat's place: a dashed chip with a link, "from Docs". */
 		linked?: { from: string };
 		/** Stays on every message (the chat's own place): no remove button. */
@@ -69,44 +67,10 @@
 		if (chip.kind) return { word: chip.kind };
 		return ref ? kindWord(ref, chip.label) : {};
 	}
-
-	/** The group chip whose list is open. */
-	let open = $state<string | null>(null);
 </script>
 
 <div class="flex min-w-0 flex-wrap items-center gap-2" data-composer-chips>
 	{#each chips as chip (chip.id)}
-		{#if chip.group}
-			<span class="relative inline-flex flex-none" data-composer-chip={chip.id} data-composer-group>
-				<button
-					type="button"
-					aria-haspopup="dialog"
-					aria-expanded={open === chip.id}
-					class={["inline-flex h-8 items-center gap-2 rounded-control border px-2 text-small text-fg hover:bg-surface-hover", open === chip.id ? "border-fg-muted bg-surface-active" : "border-gray-9 bg-bg-subtle"]}
-					onclick={() => (open = open === chip.id ? null : chip.id)}
-				>
-					<Icon name="pin" size={16} class="flex-none" />{chip.label}<Icon name="chevron-down" size={14} class="flex-none text-fg-muted" />
-				</button>
-				{#if open === chip.id}
-					<div role="dialog" aria-label={chip.label} class="absolute left-0 top-8 z-20 flex w-72 max-w-[80vw] flex-col gap-0.5 rounded-panel border border-line bg-bg p-1 shadow-overlay" data-composer-group-list>
-						{#each chip.group as member (member.id)}
-							<div class="flex min-w-0 items-center gap-1.5 rounded-control px-1.5 py-1 text-small hover:bg-surface-hover" data-composer-group-item={member.id}>
-								{#if member.icon}<Icon name={member.icon} size={14} class="flex-none opacity-70" />{/if}
-								<span class="min-w-0 flex-1 truncate" title={member.label}>{member.label}</span>
-								{#if member.branch}
-									<button type="button" class="inline-flex h-6 min-w-0 items-center gap-1 rounded-control border border-line bg-transparent px-1.5 font-mono text-small text-fg hover:bg-surface-hover" data-composer-chip-branch={member.branch.label} aria-label="{member.branch.reading ? 'Branch to read in' : 'Where the project starts in'} {member.label}: {member.branch.label}" onclick={(event) => onbranch?.(member.id, event.currentTarget)}>
-										<Icon name="branch" size={12} class="flex-none text-fg-muted" /><span class="max-w-[110px] truncate">{member.branch.label}</span>
-									</button>
-								{/if}
-								{#if onremove && !disabled}
-									<button type="button" aria-label="Remove {member.label} from this message" title="Remove for this message (stays pinned)" class="grid size-6 flex-none place-items-center rounded-control border-none bg-transparent text-current opacity-70 hover:opacity-100" onclick={() => onremove(member.id)}><Icon name="close" size={12} /></button>
-								{/if}
-							</div>
-						{/each}
-					</div>
-				{/if}
-			</span>
-		{:else}
 		{@const ref = chipRef(chip)}
 		{@const kind = chipKind(chip, ref)}
 		<ResourceChip
@@ -141,7 +105,6 @@
 				{/if}
 			{/snippet}
 		</ResourceChip>
-		{/if}
 	{/each}
 	{#if note}<span class="text-small text-fg-muted" data-composer-chips-note>{note}</span>{/if}
 	{#if dropping}
