@@ -239,7 +239,8 @@ Plans and seats (`packages/shared/src/plans.ts`, `apps/api/src/lib/billing.ts`, 
 Comments on diff lines and "Revert this change" on a hunk are on a project's Changes tab ([repositories-and-git.md](public/features/repositories-and-git.md#comments-on-lines)). Still open:
 
 - A comment is on one line; a range (Shift-click a second line) is not built.
-- "Send to the agent" is not remembered on the thread: nothing shows it was sent, and the agent cannot read or resolve diff comments itself (a `yard comments` command in the box would let it reply and resolve).
+- The project prompt tells every project's agent about `yard comments` (runner 0.53.0 and later); on an older runner the command is missing and the agent gets "unknown command". The prompt does not yet leave it out by runner version, as it does for `yard crew`.
+- `yard comments list` says a thread is outdated against the branch's whole diff (Changes → Branch); the Changes tab places threads against the scope on screen (Uncommitted, Last commit), so the two can differ while that scope is picked.
 - Threads on lines past the first 400 rows of a long diff show only once "Show the remaining" is pressed (the file's count includes them).
 - The workspace's Git panel, the commit overlay and the review digest's plain diff show no comments and no Revert.
 - A reverted uncommitted hunk cannot be undone from Yard; an Undo toast that re-applies the same hunk would make it safe without the confirm dialog.

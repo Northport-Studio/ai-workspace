@@ -71315,6 +71315,7 @@ export interface components {
             contextPaths?: components["schemas"]["ContextPath"][];
             prototypePrefs?: components["schemas"]["PrototypePrefs"];
             added?: components["schemas"]["ChatAdded"];
+            commentThreads?: string[];
             /** @enum {string} */
             provider?: "claude" | "codex" | "cursor" | "grok" | "fake";
             model?: string;
@@ -74439,9 +74440,11 @@ export interface components {
             resolvedBy: {
                 id: string;
                 name: string;
+                agent?: boolean;
             } | null;
             createdAt: string;
             comments: components["schemas"]["Comment"][];
+            sent: components["schemas"]["CommentThreadSent"];
         };
         Comment: {
             id: string;
@@ -74478,6 +74481,16 @@ export interface components {
             /** @default  */
             name: string;
         };
+        CommentThreadSent: {
+            at: string;
+            by: {
+                id: string;
+                name: string;
+            } | null;
+            agent: string;
+            chatId: string | null;
+            messageId: string | null;
+        } | null;
         StartThreadBody: {
             container?: string;
             anchor: {

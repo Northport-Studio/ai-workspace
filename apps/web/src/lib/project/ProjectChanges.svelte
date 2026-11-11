@@ -97,7 +97,9 @@
 	// Comments on diff lines, and Send to the agent.
 	const review = $derived(project.diffReview);
 	$effect(() => review?.start());
-	const toSend = $derived(review && repo && git ? review.openIn(repo.slug, git.files.map((file) => file.path)) : []);
+	const toSend = $derived(review && repo && git ? review.toSendIn(repo.slug, git.files.map((file) => file.path)) : []);
+	// Open threads already with the agent and not answered since: left out of Send N, and said so.
+	const sentBefore = $derived(review && repo && git ? review.sentIn(repo.slug, git.files.map((file) => file.path)).length : 0);
 
 	let body = $state<HTMLDivElement>();
 	let confirming = $state<{ kind: "merge" } | { kind: "discard"; path: string } | { kind: "hunk"; path: string; hunk: number; row: number; lines: string } | null>(null);
@@ -309,6 +311,7 @@
 								{#if review && toSend.length && !readOnly}
 									<span class="flex" data-diff-send-all><Button size="xs" variant="secondary" loading={review.sending === `all:${repo.slug}`} onclick={() => void review.sendAll(repo.slug, git.files.map((file) => file.path))}><Icon name="chat" size={14} />Send {plural(toSend.length, "comment")} to {review.agent}</Button></span>
 								{/if}
+								{#if review && sentBefore}<span class="text-small text-fg-muted" data-diff-sent-before>{sentBefore} sent to {review.agent}, not answered yet</span>{/if}
 								<span class={["min-w-0 truncate text-small text-fg-muted", !changes.selectedCommit && "sr-only"]} data-git-heading>{heading}</span>
 								{#if changes.selectedCommit && !readOnly}
 									<span class="flex" data-commit-revert><Button size="sm" variant="secondary" loading={git.busy === "revert"} onclick={() => { const commit = changes.selectedCommit!; changes.reverting = { sha: commit.sha, short: commit.short, message: commit.message }; }}>Revert commit</Button></span>
@@ -402,6 +405,8 @@
 			agent={review.agent}
 			onsend={readOnly ? undefined : () => void review.send(thread as never)}
 			sending={review.sending === thread.id}
+			sent={review.sentLabel(thread)}
+			resolvedLabel={review.resolvedLabel(thread)}
 			onresolve={(resolved) => void review.resolve(thread.id, resolved)}
 			replying={review.replying === thread.id}
 			onreplying={(open) => (review.replying = open ? thread.id : null)}

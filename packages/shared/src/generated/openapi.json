@@ -17930,6 +17930,14 @@
 					"added": {
 						"$ref": "#/components/schemas/ChatAdded"
 					},
+					"commentThreads": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 40
+						},
+						"maxItems": 100
+					},
 					"provider": {
 						"type": "string",
 						"enum": [
@@ -32008,6 +32016,9 @@
 							},
 							"name": {
 								"type": "string"
+							},
+							"agent": {
+								"type": "boolean"
 							}
 						},
 						"required": [
@@ -32023,6 +32034,9 @@
 						"items": {
 							"$ref": "#/components/schemas/Comment"
 						}
+					},
+					"sent": {
+						"$ref": "#/components/schemas/CommentThreadSent"
 					}
 				},
 				"required": [
@@ -32033,7 +32047,8 @@
 					"resolved",
 					"resolvedBy",
 					"createdAt",
-					"comments"
+					"comments",
+					"sent"
 				]
 			},
 			"Comment": {
@@ -32179,6 +32194,57 @@
 							"id"
 						]
 					}
+				]
+			},
+			"CommentThreadSent": {
+				"type": [
+					"object",
+					"null"
+				],
+				"properties": {
+					"at": {
+						"type": "string"
+					},
+					"by": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"id",
+							"name"
+						]
+					},
+					"agent": {
+						"type": "string"
+					},
+					"chatId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"messageId": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"at",
+					"by",
+					"agent",
+					"chatId",
+					"messageId"
 				]
 			},
 			"StartThreadBody": {

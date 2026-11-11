@@ -24,6 +24,9 @@ const RepoSlug = z
 	.regex(/^[A-Za-z0-9._-]{1,100}$/)
 	.refine((r) => r !== "." && r !== "..", "not a repository");
 
+/** A comment thread's id (`cth_…`), as `yard comments list` prints it. */
+const CommentThreadId = z.string().regex(/^cth_[A-Za-z0-9_-]{1,60}$/, "not a comment thread id (yard comments list shows them)");
+
 /** `<repo>/<app>`. */
 const AppRef = z.object({ repo: RepoSlug, name: AppName });
 
@@ -112,6 +115,19 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	 * posted. A turn that a project message started never wakes another agent.
 	 */
 	z.object({ op: z.literal("projects.message"), to: Slug.optional(), family: z.enum(["parent", "siblings", "children"]).optional(), text: z.string().trim().min(1).max(20_000), wake: z.boolean().optional() }),
+	/**
+	 * `yard comments list [--all]`: the box's project's comment threads on lines of its diff (open ones; `all`: resolved
+	 * too), answered as `BoxCommentsList`. Only in a project's box.
+	 */
+	z.object({ op: z.literal("comments.list"), all: z.boolean().optional() }),
+	/**
+	 * `yard comments resolve <thread> [--note "<what was done>"]`: resolves one of the project's diff threads, as the
+	 * turn's agent (the person, in a terminal); `note` is added first as a comment by the same author. Answered as
+	 * `BoxCommentThread`. Not for a viewer.
+	 */
+	z.object({ op: z.literal("comments.resolve"), thread: CommentThreadId, note: z.string().trim().min(1).max(8000).optional() }),
+	/** `yard comments reply <thread> "<text>"`: answers in one of the project's diff threads, as `comments.resolve` writes; an answer opens a resolved thread again. */
+	z.object({ op: z.literal("comments.reply"), thread: CommentThreadId, text: z.string().trim().min(1).max(8000) }),
 	/** `yard chat list`: the chats of the workspace this person may write to (their own, and block and investigation chats), with what each is about. */
 	z.object({ op: z.literal("chat.list") }),
 	/**
@@ -345,6 +361,30 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	z.object({ op: z.literal("remote.cancel"), run: z.string().max(64) }),
 ]);
 export type BoxCliOp = z.infer<typeof BoxCliOp>;
+
+/** One diff comment thread as `yard comments` prints it. */
+export const BoxCommentThread = z.object({
+	id: z.string(),
+	repo: z.string(),
+	path: z.string(),
+	line: z.number().int(),
+	side: z.enum(["old", "new"]),
+	/** The line as it read when the comment was written. */
+	quote: z.string(),
+	/** The diff no longer has that line as it read; null when the diff could not be read (the runner is offline). */
+	outdated: z.boolean().nullable(),
+	resolved: z.boolean(),
+	resolvedBy: z.string().nullable(),
+	sentAt: z.string().nullable(),
+	comments: z.array(z.object({ author: z.string(), agent: z.boolean(), text: z.string(), at: z.string() })),
+	/** The thread in the Changes tab. */
+	url: z.string(),
+});
+export type BoxCommentThread = z.infer<typeof BoxCommentThread>;
+
+/** `comments.list`'s answer: the project and its threads, oldest first. */
+export const BoxCommentsList = z.object({ project: z.string(), threads: z.array(BoxCommentThread) });
+export type BoxCommentsList = z.infer<typeof BoxCommentsList>;
 
 /** What the box writes. `session` is `$YARD_BOX_SESSION`, handed to the turn or terminal the command runs in. */
 /**

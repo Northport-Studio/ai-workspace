@@ -29,6 +29,7 @@ covers:
   - apps/web/src/lib/code/git.svelte.ts
   - apps/web/src/lib/terminal/TerminalPanel.svelte
   - apps/web/src/lib/project/diff-review.svelte.ts
+  - apps/api/src/lib/comments-box.ts
   - apps/runner/src/git/hunk.ts
   - apps/web/src/lib/state/github.svelte.ts
   - packages/shared/ui/canvas/RepoBlock.svelte
@@ -440,11 +441,23 @@ is written; `@name` tells someone. Under it:
 
 - **Send to Claude Code** (or whichever agent the project has) posts the
   comment to the project's chat, quoting the file, the line as it read and
-  what was said, and the agent works on it there. **Send N comments to …**
-  above the files sends every open comment of the repository in one message.
+  what was said, and the agent works on it there. The thread then says
+  "Sent to Claude Code 2m ago" (and who sent it, when it was someone else),
+  and its button reads **Send again**. **Send N comments to …** above the
+  files sends every open comment of the repository in one message, leaving
+  out the ones already sent that nobody has written in since; the toolbar
+  says how many those are.
 - **Answer** adds to the thread.
 - **Resolve** marks it done; **Reopen** brings it back. Answering a resolved
   thread opens it again.
+
+The agent reads the comments with `yard comments list` (each with its id, the
+line as it read and whether it is outdated) and resolves what it addressed
+with `yard comments resolve <thread> --note "<what was done>"`. The thread
+then shows **Resolved by Claude Code**, with the note as the agent's answer,
+and the people in the thread are told. The agent can also answer without
+resolving (`yard comments reply`). See the
+[CLI reference](../reference/cli.md).
 
 A file's head counts its open comments. When the line a comment is on no
 longer reads as it did (the agent changed it, or the change was reverted),

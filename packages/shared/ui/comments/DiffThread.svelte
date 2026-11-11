@@ -25,6 +25,10 @@
 		agent?: string;
 		onsend?: () => void;
 		sending?: boolean;
+		/** "Sent to Claude Code 2m ago": it went to the agent (Send to <agent> then reads Send again). */
+		sent?: string;
+		/** "Resolved by Claude Code": who resolved it, in place of the plain "Resolved". */
+		resolvedLabel?: string;
 		onresolve?: (resolved: boolean) => void;
 		/** The answer box is open (a new thread's always is). */
 		replying?: boolean;
@@ -38,7 +42,7 @@
 		mentions?: CommentMention[];
 	}
 
-	let { title, comments, resolved = false, outdated = false, quote, canWrite = false, agent, onsend, sending = false, onresolve, replying = false, onreplying, draft, busy = false, ondraft, onreply, ondelete, mentions = [] }: Props = $props();
+	let { title, comments, resolved = false, outdated = false, quote, canWrite = false, agent, onsend, sending = false, sent, resolvedLabel, onresolve, replying = false, onreplying, draft, busy = false, ondraft, onreply, ondelete, mentions = [] }: Props = $props();
 	const fresh = $derived(comments.length === 0);
 	const boxOpen = $derived(canWrite && (fresh || replying));
 </script>
@@ -47,7 +51,8 @@
 	<div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
 		<b class="min-w-0 text-small font-bold">{title}</b>
 		{#if outdated}<span class="rounded-control bg-bg-subtle px-1.5 text-small text-fg-muted">Outdated</span>{/if}
-		{#if resolved}<Status tone="ok" label="Resolved" />{/if}
+		{#if resolved}<Status tone="ok" label={resolvedLabel ?? "Resolved"} />{/if}
+		{#if sent && !resolved}<span class="text-small text-fg-muted" data-diff-thread-sent>{sent}</span>{/if}
 	</div>
 	{#if outdated && quote}<code class="block min-w-0 truncate rounded-control bg-bg-subtle px-2 py-1 font-mono text-small text-fg-muted" title={quote}>{quote}</code>{/if}
 	{#each comments as comment, i (comment.id)}
@@ -69,7 +74,7 @@
 		</Composer>
 	{:else if !fresh}
 		<div class="flex flex-wrap items-center gap-2">
-			{#if onsend && agent && !resolved}<Button size="sm" variant="secondary" loading={sending} onclick={onsend}>Send to {agent}</Button>{/if}
+			{#if onsend && agent && !resolved}<Button size="sm" variant="secondary" loading={sending} onclick={onsend}>{sent ? "Send again" : `Send to ${agent}`}</Button>{/if}
 			{#if canWrite}
 				<Button size="sm" variant="ghost" onclick={() => onreplying?.(true)}>Answer</Button>
 				{#if onresolve}<Button size="sm" variant="ghost" disabled={busy} onclick={() => onresolve(!resolved)}>{resolved ? "Reopen" : "Resolve"}</Button>{/if}

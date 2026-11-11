@@ -677,7 +677,7 @@ export class ProjectPage {
 				workspaceId: container.workspaceId,
 				container: { id: container.id, slug },
 				agent: () => this.agentLabel,
-				ask: (text) => this.session.askProject(slug, text),
+				ask: (text, threadIds) => this.session.askProject(slug, text, [], { commentThreads: threadIds }),
 				toast: (text, tone) => this.session.toast(text, tone),
 				members: () => this.view?.canvas.members ?? [],
 				me: () => this.session.user.id,

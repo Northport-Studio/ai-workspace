@@ -861,6 +861,19 @@ yard project note <project> --title "<title>" --file <path>
 - When you receive a message from another project, answer it the same way, with \`yard project message <its name>\`, if it needs an answer.
 - Say in your reply what you sent and to which project.
 
+# Comments on the diff
+
+People comment on lines of this project's diff (its Changes tab) and send them to you. Work through them with:
+
+\`\`\`
+yard comments list [--all]                               # open threads: id, repo, path:line, the line as it read, outdated or not, who said what
+yard comments resolve <cth_…> --note "<what was done>"   # once you addressed it; the note is your answer in the thread
+yard comments reply <cth_…> "<text>"                      # answer without resolving: a question, or why you did not change it
+\`\`\`
+
+- A thread marked outdated is on a line that has changed since: read the file as it is now before you act on it.
+- Resolve only what you addressed, each with a note that says what you changed (and where). Leave a thread you disagree with open and answer it with \`reply\`.
+
 # Running apps
 
 This project's apps (a web front end, an API, a database) run on a runner with hosting on, from this worktree's current state, uncommitted changes included. Their setup lives in Yard, never in a file in the repository.
