@@ -5,7 +5,7 @@ description: Health checks for any address, flows that check your APIs step by s
 section: How-to
 group: Run a project
 order: 20
-updated: 2026-11-02
+updated: 2026-11-07
 covers:
   - packages/monitors/src/*.ts
   - packages/shared/src/contract/monitors.ts
@@ -185,44 +185,44 @@ sent over https to public addresses only.
 **Monitors** is under **More** in the workspace's sidebar (or **Go to
 monitors** in the command palette).
 
-From a window 1150px wide the page has two columns: the checks at the left
-and the [environment editor](#environments) at the right. Below that the
-editor is under the checks.
+**Environments** opens the [environment editor](#environments): from a
+window 1150px wide at the right of the checks, below that under them.
 
-- The header says "Checks that run on your runner against any address. 6
-  passing, 1 failing." It has two buttons: **New monitor** opens a menu of
-  the ways to write one yourself (by hand, or from an OpenAPI file), and
-  **Set up monitors**, the one filled button, has the agent draft them from
-  your repositories. Under them, **A check can be** offers all three ways:
-  - **Written by hand** opens one dialog with **Health check**, **API flow**
+- The header says "Checks run on your runner against any address. 6
+  passing, 1 failing, 3 drafts." It has two buttons: **Environments**, and
+  **New check**, the one filled button, a menu of the three ways to write a
+  check:
+  - **Write one by hand** opens one dialog with **Health check**, **API flow**
     and **Cron**. A health check asks for a name, a method, an address (any
     address, or one built from the environment: `{{env.HOST}}/health`) and
     **Every N minutes**. It passes when the answer is 200 and runs from the
     moment you add it. An API flow is named there and gets its steps in the
     flow editor. A cron monitor asks for its schedule, time zone and grace
     period.
-  - **Written from a repository** opens **Set up monitors** (below).
-  - **Written from an OpenAPI file** opens the import dialog: choose a file
+  - **Write from an OpenAPI file** opens the import dialog: choose a file
     or paste it, **Read steps**, then **Create flow**. It also reads a
     Postman collection or a curl command.
+  - **Draft from the repositories** opens **Set up monitors** (below).
 - **Drafts** are announced in one line: "The agent wrote 3 draft checks from
   atlas. They do not run until you turn them on." **Review drafts** shows
   them: **Drafts**, one row per canvas, with **Open canvas** (**Open docs**
   for the workspace's main canvas) and **Turn on N** for the ready ones, and **Waiting in projects**, one row per
   project with monitors it has not merged, with **Open project** and
   **Merge N**.
-- **Checks** is one list of flows and cron monitors. Each row has its kind
-  (**Health check**, **API flow** or **Cron**), its name, one line in mono
-  with its request or number of steps and its schedule ("GET
-  api.example.com/health, every 5 min"), where it came from (the repository
-  or file it was written from, else "Written by hand") and its status:
-  Passing, Failing, Paused, Inconclusive or Not run yet. A check whose
-  linked files changed says so in blue. The name opens the check's page.
-- **A failing flow** reads "Failing at step 3" and unfolds to its steps,
-  each with what it answered in the last run ("200, token kept", "Expected
-  201, got 500", "Not run"). Under them: "Failing since Monday 08:00, 12
-  runs.", **Open last run** and **Investigate**, which asks an agent why it
-  fails and opens the [investigation](investigations.md)'s tab.
+- **Checks** is one list of flows and cron monitors. Each row has its name
+  over its request or number of steps and its schedule ("GET /health, every
+  minute") and, on a wide window, where it came from (the repository or file
+  it was written from, else "Written by hand"); its last ten runs as small
+  bars (a failure is a tall red one); its status (Passing, Failing, Paused,
+  Inconclusive or Not run yet); what the last run said ("200 in 84 ms",
+  "Pinged 03:02"); **Open** and a **More** menu. A check whose linked files
+  changed says so in blue. The name opens the check's page.
+- **A failing flow** says why on its row ("Step 3: expected 201, got 500")
+  and has **Fix with an agent**, which starts a project that reads the
+  failing run and the flow (an [investigation](investigations.md)) and opens
+  it. **Failing** unfolds the row to its steps, each with what it answered in
+  the last run ("200, token kept", "Expected 201, got 500", "Not run"), under
+  them "Failing since Monday 08:00, 12 runs." and **Open last run**.
 - **Running**, **Failing** and **Drafts**, each with its count, narrow the
   list to what runs, what is failing, or what waits to be turned on or
   merged. **Run with** is at the right of the same row (see
@@ -232,10 +232,10 @@ editor is under the checks.
   kept, the status pages and their incidents.
 
 Links from before still work: `…/monitors?section=cron` opens the list,
-`?section=environments` goes to the editor and `?section=alerts` opens the
+`?section=environments` opens the editor and `?section=alerts` opens the
 foot.
 
-**Set up monitors** (also from **Written from a repository**) has the
+**Set up monitors** (**New check**, then **Draft from the repositories**) has the
 workspace's agent do it: tick the repositories, what to look for (API routes
 and OpenAPI documents as flows, scheduled jobs as cron monitors, env example
 files as environments), the canvas the drafts go on (**Put the drafts on**),
@@ -251,10 +251,14 @@ as one sentence
 ("Draft monitors for atlas: flows and cron monitors, in the canvas Monitors.")
 with your line under it.
 
-- **A flow's page** has **Edit steps** and **Run now** in its title bar at
-  every width. Under it: the notice when a linked file changed, its
-  [linked files](#linked-files), its steps with each step's last result (live
-  while it runs), and the last runs with **Last run** (when, and how long it
+- **A flow's page** has its name and state ("Failing since 08:57"), **Edit
+  steps**, **Run now** and, while it fails, **Fix with an agent** in its
+  title bar at every width. Under it: the notice when a linked file changed;
+  the last runs as a strip (a failed one carries a dot; picking one shows its
+  steps) with how many passed and failed; the steps of that run, each with
+  its method, its path and what it answered (live while it runs); the
+  response of the step that failed; **Recent runs**, each with **Open**; then
+  its [linked files](#linked-files) and **Last run** (when, and how long it
   took), the schedule, the environment and the canvas its block is on. A
   draft says so, and which values it needs before it can run.
 - **The flow editor** (**Edit steps**) has the steps on the left (with the

@@ -149,7 +149,7 @@
 	type="button"
 	class={cx(
 		"relative inline-flex min-w-0 items-center gap-2 rounded-control border text-body transition-colors duration-150",
-		phone ? "h-11 px-1.5" : "h-10 px-2",
+		sidebar ? (phone ? "h-11 w-full px-2" : "h-9 w-full px-2") : phone ? "h-11 px-1.5" : "h-10 px-2",
 		open ? "border-line-strong bg-surface-active" : "border-transparent hover:bg-surface-hover",
 		current && "after:absolute after:inset-x-2 after:-bottom-2 after:h-0.5 after:bg-accent-text",
 		klass,
@@ -160,12 +160,13 @@
 	aria-current={current ? "page" : undefined}
 	aria-label={buttonLabel}
 	data-context-switcher={part === "org" ? undefined : ""}
+	data-tip={sidebar ? "Switch workspace" : undefined}
 	data-org-switcher={part === "org" ? (title ? "admin" : "") : undefined}
 	onclick={() => ontoggle(!open)}
 >
 	{#if sidebar}
 		<Logo markOnly size={22} />
-		<span class="min-w-0 truncate text-body font-bold text-fg">{workspace}</span>
+		<span class="min-w-0 flex-1 truncate text-left text-body font-bold text-fg">{workspace}</span>
 		{#if sidebar.dot}<span class={cx("size-2 flex-none rounded-full", sidebar.dot === "ok" ? "bg-ok" : sidebar.dot === "warn" ? "bg-warn" : "bg-danger")} role="img" aria-label={sidebar.dotLabel} data-runner-dot={sidebar.dot}></span>{/if}
 	{:else if part === "org" && title}
 		<Icon name={title.icon} size={16} class="flex-none text-fg-muted" />

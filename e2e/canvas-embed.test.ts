@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, keepShot, sidebarView } from "./helpers.ts";
+import { journey, keepShot, libraryOf, navSection, openDoc, sidebarView } from "./helpers.ts";
 
 /**
  * A canvas placed in a doc (`[[canvas:<sheet id>]](label)`): one row with its name, block count and last change; Expand
@@ -35,9 +35,9 @@ beforeAll(async () => {
 	alex = await e2e.open("alex", "/:org/w/:workspace", { width: 1440, height: 900 }, { docs: true });
 	await alex.evaluate(() => localStorage.setItem("yard:workspace-frame", JSON.stringify({ chat: "open", sidebarOpen: true })));
 	await alex.reload();
-	// The workspace may open on Home: the doc is in the sidebar.
-	await sidebarView(alex, "resources");
-	await alex.locator("[data-nav-doc][data-nav-kind='doc']", { hasText: "Main" }).first().click(T);
+	// The workspace may open on Home: the doc opens from the Files page.
+	await sidebarView(alex, "projects");
+	await openDoc(alex, "Main");
 	await alex.waitForSelector(DOC_READY, T);
 }, 180_000);
 afterAll(() => e2e?.stop());
@@ -120,14 +120,13 @@ describe("a canvas in a doc", () => {
 	);
 
 	test(
-		"a canvas referenced from its sidebar row lands in the doc as a canvas embed, not a link to the workspace",
+		"a canvas referenced from its row on the Files list lands in the doc as a canvas embed, not a link to the workspace",
 		journey("canvas-embed-sidebar", () => [alex], async () => {
-			const main = alex.locator("[data-sidebar='left'] [data-nav-doc][data-nav-kind='doc']", { hasText: "Main" }).first();
-			const mainId = (await main.getAttribute("data-nav-doc"))!;
+			const mainId = (await libraryOf(e2e)).docs.find((doc) => doc.title === "Main")!.id;
 			const before = (await file(await mainFile())).content.split(`[[canvas:${canvasId}]]`).length - 1;
-			const row = alex.locator(`[data-sidebar='left'] [data-nav-doc='${canvasId}'][data-nav-kind='canvas']`).first();
+			const row = (await navSection(alex, "canvases")).locator(`[data-nav-doc='${canvasId}'][data-nav-kind='canvas']`).first();
 			await row.hover();
-			await row.locator("[data-doc-menu]").click();
+			await row.locator("[data-list-menu]").click();
 			const menu = alex.locator("[data-nav-item-menu='canvas']");
 			await menu.waitFor(T);
 			await menu.locator("[data-nav-item-refer]", { hasText: "Reference in" }).click();

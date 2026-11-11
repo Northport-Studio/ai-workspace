@@ -5,6 +5,7 @@ import type { GitAuthor, GitCommit, GitFileChange, GitOperation, GitStatus } fro
 import type { BoxSpec } from "../box/driver.ts";
 import { RpcError } from "../rpc.ts";
 import { parseLastCommit, parseLsTree } from "./blobs.ts";
+import { hunkPatch } from "./hunk.ts";
 import { MigrationRenumber, onlyMigrations, renumberMessage, type Renumbered } from "./migrations.ts";
 import type { Git, GitOptions } from "./run.ts";
 import { lfsFailure } from "./lfs-failure.ts";
@@ -597,6 +598,19 @@ export class GitOps {
 			const staged = await this.git.run(spec, dir, ["diff", "--cached", "--quiet"], { allowFail: true });
 			if (staged.code !== 0) await this.git.run(spec, dir, ["commit", "-q", "-m", `Revert sheet to ${target.slice(0, 7)}`], { author });
 			return (await this.head(spec, dir))!;
+		});
+	}
+
+	/**
+	 * Takes one hunk back out of the working tree (`git apply -R`), nothing staged or committed. Checked first, so a
+	 * hunk the file no longer has (the diff moved on) changes nothing and says so.
+	 */
+	revertHunk(spec: BoxSpec, dir: string, path: string, hunk: string): Promise<void> {
+		const patch = hunkPatch(path, hunk);
+		return withLock(dir, async () => {
+			const check = await this.git.run(spec, dir, ["apply", "-R", "--check", "-"], { stdin: patch, allowFail: true });
+			if (check.code !== 0) throw new RpcError("hunk_stale", `${path} no longer has this change as shown: the diff has moved on. Look at it again before reverting.`);
+			await this.git.run(spec, dir, ["apply", "-R", "-"], { stdin: patch });
 		});
 	}
 

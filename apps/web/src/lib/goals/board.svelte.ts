@@ -20,12 +20,21 @@ import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 import type { GoalDto } from "#lib/state/goals.svelte.ts";
 import { errorText } from "#lib/format/nav.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
-import { dropAction, dropRefusal, otherCard, projectCard, reviewNote, waitingCards, BOARD_COLUMNS, type BoardActionId, type BoardColumnId, type GoalBoardCardDto, type GoalProjectCardDto } from "./board-cards.ts";
+import type { IconName, StatusTone } from "@yard/shared/ui";
+import { dropAction, dropRefusal, otherCard, projectCard, reviewNote, waitingCards, BOARD_COLUMNS, PAUSED_COLUMN, type BoardActionId, type BoardColumnId, type GoalBoardCardDto, type GoalProjectCardDto } from "./board-cards.ts";
 import { GoalAppsState } from "./goal-apps.svelte.ts";
+import { isStalled } from "./goal-page.ts";
+import { GoalSteer } from "./steer.svelte.ts";
+
+const DAY = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
 
 export interface BoardColumnView {
 	id: BoardColumnId;
 	title: string;
+	/** The phone's column switch: "Next". */
+	short: string;
+	icon: IconName;
+	tone: StatusTone;
 	note?: string;
 	count: number;
 	cards: BoardCardItem[];
@@ -44,8 +53,12 @@ export class GoalBoardSystem {
 	/** The card open beside the board: a project's id. */
 	selected = $state<string | null>(null);
 	panelTab = $state<ReportPanelTab>("report");
-	steerText = $state("");
-	steering = $state(false);
+	/** The column a phone shows: one at a time, picked by the switch over them. */
+	phoneColumn = $state<BoardColumnId>("forYou");
+	/** The clock the goal's times read (how long it ran, since when it is stalled), a tick a minute. */
+	now = $state(Date.now());
+	/** The Steer box: the goal chat's composer. */
+	readonly steer: GoalSteer;
 	/** `<card>:<action>` on its way. */
 	busy = $state<string | null>(null);
 	/** Send back, waiting for what to change. */
@@ -63,7 +76,15 @@ export class GoalBoardSystem {
 		this.goToSettings = goToSettings;
 		this.#edits = new DocEdits(session.workspace!.id, (text, tone) => session.toast(text, tone));
 		this.#apps = new GoalAppsState(goal().id);
+		this.steer = new GoalSteer(session, goal);
+		// A met goal opens on what shipped.
+		if (goal().state === "done" || goal().waitingFor === "met") this.phoneColumn = "done";
 	}
+
+	/** Waits on a person with nothing moving: its decision stands out, and what works is paused. */
+	readonly stalled = $derived(isStalled(this.goal(), this.now));
+	/** Nothing is at work: Working reads Paused. */
+	readonly held = $derived(this.goal().state === "paused" || this.stalled);
 
 	readonly board = $derived(this.session.goals?.boards[this.goal().id] ?? null);
 	readonly error = $derived(this.session.goals?.boardErrors[this.goal().id] ?? null);
@@ -126,18 +147,31 @@ export class GoalBoardSystem {
 			working: this.#working(container),
 			into: this.#into(container),
 			plan: container?.criteria.open.map((row) => row.text),
+			agent: container?.agentState === "running" ? container.agent.provider : null,
+			at: column === "done" && container?.closedAt ? DAY.format(new Date(container.closedAt)) : null,
+			held: column === "working" && this.held,
 		});
 	}
 
 	readonly columns = $derived.by((): BoardColumnView[] => {
 		const board = this.board;
 		const goal = this.goal();
-		return BOARD_COLUMNS.map(({ id, title }) => {
+		return BOARD_COLUMNS.map((column) => {
+			const { id } = column;
 			const cards = (board?.columns[id] ?? []).map((card) => this.#view(card, id));
-			const all = id === "forYou" ? [...cards, ...waitingCards(goal)] : cards;
-			return { id, title, note: id === "forYou" && board ? reviewNote(board) : undefined, count: all.length, cards: all, empty: all.length ? undefined : EMPTY[id] };
+			let all = id === "forYou" ? [...cards, ...waitingCards(goal)] : cards;
+			// A stalled goal: the card that unblocks it (its question or decision) stands out.
+			if (id === "forYou" && this.stalled) {
+				const first = all.findIndex((card) => card.label === "Question" || card.label === "Decision");
+				if (first >= 0) all = all.map((card, index) => (index === first ? { ...card, tone: "urgent" } : card));
+			}
+			const named = id === "working" && this.held ? { ...column, ...PAUSED_COLUMN } : column;
+			return { id, title: named.title, short: named.short, icon: named.icon, tone: named.tone, note: id === "forYou" && board ? reviewNote(board) : undefined, count: all.length, cards: all, empty: all.length ? undefined : EMPTY[id] };
 		});
 	});
+
+	/** The card a stalled goal waits on, to scroll to from its band. */
+	readonly urgentCard = $derived(this.columns.find((column) => column.id === "forYou")?.cards.find((card) => card.tone === "urgent")?.id ?? null);
 
 	/** How a column reads when the panel is open: only the ones that fit. */
 	readonly shownColumns = $derived(this.selected ? this.columns.filter((column) => column.id === "forYou" || column.id === (this.#columnOf(this.selected!) ?? "done")) : this.columns);
@@ -155,6 +189,11 @@ export class GoalBoardSystem {
 
 	/** Reads the screenshots of what is on the board, and follows what changes the board but is not a goal's own event. */
 	follow(): void {
+		$effect(() => {
+			const tick = setInterval(() => (this.now = Date.now()), 30_000);
+			return () => clearInterval(tick);
+		});
+		$effect(() => untrack(() => this.steer.start()));
 		$effect(() => {
 			const goalId = this.#goalId;
 			return hub.subscribe(`ws:${this.session.workspace!.id}`, (event) => {
@@ -257,20 +296,6 @@ export class GoalBoardSystem {
 		return this.session.chats.controller(goal.chatId, null).send(text);
 	}
 
-	/** The steer box: the note goes to the goal's agent, which plans around it. */
-	async steer(): Promise<void> {
-		const text = this.steerText.trim();
-		if (!text || this.steering) return;
-		this.steering = true;
-		try {
-			if (await this.#goalChat(text)) {
-				this.steerText = "";
-				this.session.toast("Told the goal's agent");
-			}
-		} finally {
-			this.steering = false;
-		}
-	}
 
 	async #run(key: string, work: () => Promise<unknown>): Promise<void> {
 		if (this.busy) return;

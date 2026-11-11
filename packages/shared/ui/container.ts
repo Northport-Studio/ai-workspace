@@ -8,6 +8,7 @@ export { default as RepoCards, deployWord, type RepoCardItem } from "./container
 export { default as BranchesPanel, type BranchRow } from "./container/BranchesPanel.svelte";
 export { default as ProofChecks, type ProofCheck } from "./container/ProofChecks.svelte";
 export { default as ProjectHeader, type ProjectHeaderPerson } from "./container/ProjectHeader.svelte";
+export { default as ProjectContextBar, type ProjectContextChip } from "./container/ProjectContextBar.svelte";
 export { default as FilePathBar } from "./container/FilePathBar.svelte";
 export { default as GitActionBar, type GitBarBusy, type GitBarMergeable, type GitBarPr } from "./container/GitActionBar.svelte";
 export { default as CriterionNote } from "./container/CriterionNote.svelte";
@@ -15,6 +16,7 @@ export { default as GitOperationDialog } from "./container/GitOperationDialog.sv
 export { default as DiffLines, type DiffLine } from "./container/DiffLines.svelte";
 export { default as CommitPicker, type CommitPickerItem } from "./container/CommitPicker.svelte";
 export { default as CommitBox } from "./container/CommitBox.svelte";
+export { default as ReviewerStatus } from "./container/ReviewerStatus.svelte";
 export { default as ImageViewer } from "./container/ImageViewer.svelte";
 export { default as ZoomButtons } from "./container/ZoomButtons.svelte";
 export { default as WorktreeChecklist, type WorktreeMode, type WorktreeRepo } from "./container/WorktreeChecklist.svelte";
@@ -24,3 +26,4 @@ export { default as ProjectSpecSummary, type SpecSummaryCriterion } from "./cont
 export { default as ProjectBranchChoice, type ProjectBranchKind } from "./container/ProjectBranchChoice.svelte";
 export { default as QueueMergeDialog, type QueueHeld, type QueueMergeMethod } from "./container/QueueMergeDialog.svelte";
 export { default as CloseProjectsDialog } from "./container/CloseProjectsDialog.svelte";
+export { default as NeedsCard, type NeedsRun, type NeedsRunner } from "./container/NeedsCard.svelte";

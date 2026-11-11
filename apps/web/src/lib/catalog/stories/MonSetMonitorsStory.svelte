@@ -15,6 +15,8 @@
 		EnvVarList,
 		FlowBlock,
 		HistoryBars,
+		Icon,
+		IconButton,
 		IncidentTimeline,
 		InsightBlock,
 		InsightCard,
@@ -151,6 +153,7 @@
 	let outputsPicked = $state.raw<ReadonlySet<string>>(new Set(["o1", "o2"]));
 	let outputsTab = $state("monitors");
 	let checkOpen = $state<boolean | null>(null);
+	let stripPicked = $state<number | undefined>(undefined);
 	const TABS = [
 		{ value: "monitors", label: "Dev, tab Monitors" },
 		{ value: "context", label: "Dev, tab Context" },
@@ -179,7 +182,11 @@
 </script>
 
 {#if kind === "StepRow"}
-	{#if a.variant === "line"}
+	{#if a.variant === "result"}
+		<div role="list" class="flex w-full max-w-[720px] flex-col rounded-panel border border-line bg-surface">
+			<StepRow variant="result" number={a.number} method={a.method} target={a.target} status={lineStatus} time={a.time || undefined} />
+		</div>
+	{:else if a.variant === "line"}
 		<div role="list" class="flex w-full max-w-[560px] flex-col rounded-control bg-bg-subtle px-4 py-3">
 			<StepRow variant="line" number={a.number} method={a.method} target={a.target} status={lineStatus} />
 		</div>
@@ -207,7 +214,7 @@
 		<RunTimeline steps={a.running ? RESULTS.slice(0, 1) : RESULTS} selected={a.running ? undefined : selStep} waiting={a.running ? ["Cart", "Checkout"] : undefined} />
 	</div>
 {:else if kind === "HistoryBars"}
-	<HistoryBars bars={bars(a.pattern)} label={a.label} slots={a.slots} />
+	<div class="w-full max-w-[720px]"><HistoryBars variant={a.variant} bars={bars(a.pattern)} label={a.label} slots={a.slots} selected={a.variant === "strip" ? stripPicked : undefined} onselect={(i) => (stripPicked = i)} /></div>
 {:else if kind === "PingUrl"}
 	<div class="w-full max-w-[480px]">
 		<PingUrl url={a.hasUrl ? "https://api.useyard.app/v1/ping/k7Qx2mP9fT2" : null} command={a.command || undefined} />
@@ -353,22 +360,27 @@
 		{/if}
 	</div>
 {:else if kind === "CheckRow"}
-	<div class="flex w-full max-w-[720px] flex-col divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
+	<div class="flex w-full max-w-[1016px] flex-col divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
 		{#if a.failing}
-			<CheckRow kind={a.kindLabel} name={a.name} href="#" line={a.line} source={{ icon: "repo", label: "atlas" }} changed={a.changed || undefined} status={{ label: "Failing at step 3", tone: "danger" }} statusKey="Failing" open={checkOpen ?? true} ontoggle={() => (checkOpen = !(checkOpen ?? true))}>
+			<CheckRow kind="API flow" name={a.name} href="#" line={a.line} source={{ icon: "repo", label: "atlas" }} changed={a.changed || undefined} status={{ label: "Failing", tone: "danger" }} statusKey="Failing" runs={bars("oooooxxxxx")} result={{ label: "Step 3: expected 201, got 500", tone: "danger" }} open={checkOpen ?? a.open} ontoggle={() => (checkOpen = !(checkOpen ?? a.open))} actions={checkActions}>
 				{#snippet details()}
 					<div role="list" class="flex flex-col">
 						<StepRow variant="line" number={1} method="POST" target={"{{env.HOST}}/auth/login"} status={{ label: "200", tone: "ok" }} />
 						<StepRow variant="line" number={2} method="POST" target={"{{env.HOST}}/workspaces"} status={{ label: "Expected 201, got 500", tone: "danger" }} />
 						<StepRow variant="line" number={3} method="DELETE" target={"{{env.HOST}}/workspaces/{{steps.1.body.id}}"} status={{ label: "Not run", tone: "neutral" }} />
 					</div>
-					<div class="flex flex-wrap items-center gap-2"><p class="m-0 min-w-0 flex-1 basis-[12rem] text-small text-fg-muted">Failing since 09:42, 3 runs.</p><Button variant="secondary" size="sm">Open last run</Button><Button variant="secondary" size="sm">Investigate</Button></div>
+					<div class="flex flex-wrap items-center gap-2"><p class="m-0 min-w-0 flex-1 basis-[12rem] text-small text-fg-muted">Failing since 09:42, 3 runs.</p><Button variant="secondary" size="sm">Open last run</Button></div>
 				{/snippet}
 			</CheckRow>
 		{:else}
-			<CheckRow kind={a.kindLabel} name={a.name} href="#" line={a.line} source={{ icon: "repo", label: "atlas" }} changed={a.changed || undefined} status={{ label: "Passing", tone: "ok" }} />
+			<CheckRow kind="Health check" name={a.name} href="#" line={a.line} source={{ icon: "repo", label: "atlas" }} changed={a.changed || undefined} status={{ label: "Passing", tone: "ok" }} runs={bars("oooooooooo")} result={{ label: "200 in 84 ms" }} actions={checkActions} />
 		{/if}
 	</div>
+	{#snippet checkActions()}
+		{#if a.failing}<Button variant="secondary" data-tip="Starts a project that reads the failing run and the flow">Fix with an agent</Button>{/if}
+		<Button variant="secondary" href="#">Open</Button>
+		<IconButton label="More for {a.name}" variant="outline" haspopup="menu" expanded={false} onclick={noop}><Icon name="dots" size={16} /></IconButton>
+	{/snippet}
 {:else if kind === "MonitorRow"}
 	<div class="flex w-full max-w-[720px] flex-col divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
 		{#if a.row === "tab"}

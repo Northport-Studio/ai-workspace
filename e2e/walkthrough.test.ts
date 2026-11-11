@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E } from "./harness.ts";
-import { journey, resourcesFolder, sidebarView } from "./helpers.ts";
+import { journey, sidebarView } from "./helpers.ts";
 
 /**
  * The spec's table of where every existing feature went, walked as a person would: everything from the sidebar, its
@@ -53,7 +53,7 @@ describe("every feature has a place in the new frame", () => {
 			await p.keyboard.press("Escape");
 
 			// Search and the palette.
-			await sidebar.locator("[data-sidebar-search] button, button[data-sidebar-search]").first().click();
+			await sidebar.locator("[data-sidebar-search], button[data-sidebar-search]").first().click();
 			await p.locator("[data-palette-item]").first().waitFor(T);
 			await p.keyboard.press("Escape");
 
@@ -66,20 +66,17 @@ describe("every feature has a place in the new frame", () => {
 			await account.getByRole("menuitem", { name: /sign out/i }).or(account.getByRole("button", { name: /sign out/i })).first().waitFor(T);
 			await p.keyboard.press("Escape");
 
-			// Projects' filter: All, Mine, All projects, Closed projects, Customize.
+			// The Projects place goes to the Projects page, which holds the closed ones too.
 			await sidebarView(p, "projects");
-			await sidebar.locator("[data-projects-filter] button").click();
-			for (const item of ["[data-projects-filter-item='all']", "[data-projects-filter-item='mine']", "[data-sidebar-customize]"]) await p.locator(item).waitFor(T);
-			await p.getByRole("menuitem", { name: "Closed projects" }).click();
-			await p.waitForURL(/\/projects\?closed=1/, T);
+			await sidebar.locator("[data-sidebar-places] [data-sidebar-nav='projects']").click();
+			await p.waitForURL(/\/projects$/, T);
 			await notLost(p);
 
-			// Resources: a folder each for docs, repositories and sheets, each unfolding its rows; New doc and New sheet in its + menu.
-			const resources = await sidebarView(p, "resources");
-			for (const kind of ["docs", "repos", "canvases", "recent"] as const) await resourcesFolder(p, kind);
-			await resources.locator("[data-place-list-add] button").first().click();
-			await p.getByRole("menuitem", { name: "New doc" }).waitFor(T);
-			await p.getByRole("menuitem", { name: "New sheet" }).waitFor(T);
+			// Files holds every resource; New doc and New sheet are in More in workspace.
+			await (await sidebarView(p, "resources")).waitFor(T);
+			await sidebar.locator("[data-sidebar-more]").click();
+			await p.locator("[data-more-item='new-doc']").waitFor(T);
+			await p.locator("[data-more-item='new-canvas']").waitFor(T);
 			await p.keyboard.press("Escape");
 
 			// Every page under More opens, on a tab of its own.
@@ -137,14 +134,17 @@ describe("every feature has a place in the new frame", () => {
 			await p.getByRole("dialog", { name: "Notifications" }).waitFor(T);
 			await p.keyboard.press("Escape");
 
-			// Pins: what is pinned to the account is listed under Pinned, on the overview; its row in the sidebar carries the pin. (The over-seats banner is `billing`'s.)
+			// Pins: what is pinned to the account is listed under Pinned, in the sidebar and on the Pinned page. (The over-seats banner is `billing`'s.)
 			const container = e2e.seeded.container!;
 			const ws = e2e.seeded.workspace!.id;
 			await e2e.api("alex", "/v1/auth/me/preferences", { method: "PATCH", json: { pins: { [ws]: [{ kind: "project", id: container.id, label: "Bulk select for assets" }] } } });
 			await go(base);
-			await sidebar.locator("[data-sidebar-pane='workspace'] [data-nav-doc='overview'] a").click();
+			// Pinned in the sidebar: its count, its rows once unfolded, and All pinned for the Pinned page.
+			const pinned = sidebar.locator("[data-nav-kind-section='pinned']");
+			if ((await pinned.locator("[data-nav-section-fold='pinned']").getAttribute("aria-expanded")) === "false") await pinned.locator("[data-nav-section-fold='pinned']").click();
+			await pinned.locator(`[data-nav-doc='${container.id}']`).waitFor(T);
+			await pinned.locator("[data-nav-section-more='pinned']").click();
 			await p.locator(`[data-overview-section='pinned'] [data-pinned-card*='${container.id}']`).waitFor(T);
-			expect(await sidebar.locator("[data-nav-kind-section='pinned']").count()).toBe(0);
 
 			// A project: faces in the header, each work tab, the chat switcher, plan changes and Context.
 			await go(`${base}/c/${container.slug}`);

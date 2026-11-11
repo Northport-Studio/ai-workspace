@@ -619,6 +619,8 @@ export const DocMeta = z.object({
 	sheet: z.string().max(40).optional().catch(undefined),
 	/** Put away: kept with its page, listed under "Archived" instead of with the board's docs. */
 	archived: z.boolean().optional().catch(undefined),
+	/** How agents' edits to it land: `ask` waits for Accept, `direct` applies those asked for at once. Unset: as the workspace says. */
+	agentEdits: z.enum(["ask", "direct"]).optional().catch(undefined),
 });
 export type DocMeta = z.infer<typeof DocMeta>;
 export const pageFragmentName = (docId: string) => `page:${docId}`;

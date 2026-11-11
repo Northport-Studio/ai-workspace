@@ -12,7 +12,8 @@
 	}
 
 	let { editor, onclose }: Props = $props();
-	const LAYER = { org: "Org default", workspace: "Workspace", project: "Project" } as const;
+	/** Where the config lives, after the repository: "From atlas, for this workspace". */
+	const LAYER = { org: "as the org default", workspace: "for this workspace", project: "for this project only" } as const;
 	const KINDS = [
 		{ value: "service", label: "Service", hint: "A process that keeps running: a web app, an API, a worker" },
 		{ value: "static", label: "Static site", hint: "Built once, then a folder is served" },
@@ -36,7 +37,7 @@
 
 <Modal width={680} sheet label={editor.isNew ? "New app" : `Edit ${editor.name}`} onclose={() => !editor.saving && onclose()}>
 	<div class="flex min-h-0 flex-1 flex-col" data-dialog="app-config" data-layer={editor.layer}>
-		<DialogHeader title={editor.isNew ? "New app" : `Edit ${editor.name}`} description="{editor.repo} · {LAYER[editor.layer]}" />
+		<DialogHeader title={editor.isNew ? "New app" : `Edit ${editor.name}`} description="From {editor.repo}, {LAYER[editor.layer]}" />
 		<DialogBody class="flex-1 gap-[10px] pt-1.5 pb-[14px]">
 			{#if editor.note}<p class="m-0 text-small text-fg-muted">{editor.note}</p>{/if}
 			{#if editor.isNew}

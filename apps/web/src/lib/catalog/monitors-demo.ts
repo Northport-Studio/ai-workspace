@@ -151,8 +151,11 @@ const result = (index: number, s: FlowStep, status: StepResult["status"], status
 const SIGN_IN_RUN: FlowRunDetail = {
 	...run(SIGN_IN.id, 2, "failed", 2),
 	stepCount: 4,
-	steps: [result(0, SIGN_IN.steps[0]!, "passed", 200), result(1, SIGN_IN.steps[1]!, "passed", 200), result(2, SIGN_IN.steps[2]!, "failed", 500), result(3, SIGN_IN.steps[3]!, "skipped", null, { skipReason: "previous_failure" })],
+	steps: [result(0, SIGN_IN.steps[0]!, "passed", 200), result(1, SIGN_IN.steps[1]!, "passed", 200), result(2, SIGN_IN.steps[2]!, "failed", 500, { responseBody: '{ "error": "workspace_quota", "code": "quota_exceeded" }' }), result(3, SIGN_IN.steps[3]!, "skipped", null, { skipReason: "previous_failure" })],
 };
+
+/** The flow page's strip: 27 runs every 15 minutes, newest first as the API answers; one failed midway, the last 5 in a row. The newest is SIGN_IN_RUN. */
+const SIGN_IN_RUNS: FlowRunSummary[] = Array.from({ length: 27 }, (_, k) => run(SIGN_IN.id, 2 + k * 15, k < 5 || k === 12 ? "failed" : "passed", k < 5 || k === 12 ? 2 : null));
 
 const CRON: CronMonitor[] = [
 	{
@@ -166,6 +169,7 @@ const CRON: CronMonitor[] = [
 		status: "healthy",
 		lastPingAt: at(-402),
 		lastDurationMs: 128_000,
+		recent: Array.from({ length: 10 }, (_, i) => ({ id: `cex_demo${i}`, status: "succeeded", startedAt: at(-402 - (9 - i) * 60 * 24), finishedAt: at(-400 - (9 - i) * 60 * 24), durationMs: 128_000, slow: false })),
 		liveAt: at(-60 * 24 * 20),
 		containerId: null,
 		docId: null,
@@ -227,4 +231,10 @@ export const DEMO_MONITORS_MOCKS: { path: string; method: "GET" | "POST"; body: 
 	// The other flows' last runs (read with each flow), and the fetch of the repository their files are linked from.
 	{ path: `^/v1/monitors/runs/(?!${SIGN_IN_RUN.id}$)[^/]+$`, method: "GET", body: { ...run(HEALTH.id, 2, "passed"), stepCount: 1, steps: [] } },
 	{ path: "^/v1/workspaces/[^/]+/repos/repo_demoatlas/fetch$", method: "POST", body: { ok: true } },
+	// Playwright tries the last route first: the catch-all comes before the one flow with runs.
+	{ path: "^/v1/monitors/flows/[^/]+/runs$", method: "GET", body: { runs: [], nextCursor: null } },
+	{ path: `^/v1/monitors/flows/${SIGN_IN.id}/runs$`, method: "GET", body: { runs: SIGN_IN_RUNS, nextCursor: null } },
 ];
+
+/** The address of the failing demo flow's page. */
+export const DEMO_FAILING_FLOW = SIGN_IN.id;

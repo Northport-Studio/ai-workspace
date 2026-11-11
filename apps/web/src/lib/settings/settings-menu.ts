@@ -33,6 +33,7 @@ const WORKSPACE: Record<(typeof SETTINGS_TABS)[number]["value"], About> = {
 	resources: { detail: "CPU, memory, /dev/shm", icon: "sliders", keywords: "limits ram" },
 	processes: { detail: "What runs in the box", icon: "activity", keywords: "ports services" },
 	projects: { detail: "Defaults for new projects", icon: "layers", keywords: "closed" },
+	actions: { detail: "Git, runs, agents", icon: "zap", keywords: "scripts workflows git remote runs" },
 	access: { detail: "People and roles", icon: "users", keywords: "members invite share" },
 	"field-access": { detail: "Who sees which fields", icon: "lock", keywords: "privacy" },
 };

@@ -33,6 +33,7 @@ import {
 	parseDocId,
 	readBlocks,
 	recordTakeBack,
+	blocksScope,
 	updateBlock,
 	AUTO_HEIGHT_CAPPED,
 	DEFAULT_HEIGHT,
@@ -50,6 +51,7 @@ import { applyMarkdownToFragment, applyNodeToFragment, docLines, docText, emptyN
 import { DocProvider, type DocSyncState } from "@yard/shared/realtime";
 import { avatarColor, canvasBlockOf, type DragItem, type NotePreviewLine, type BlockAction, type CanvasMode, type ResizeGrip, type WorkRef } from "@yard/shared/ui";
 import { rangeText } from "#lib/code/roots.ts";
+import { undoDeletes } from "#lib/state/undo-delete.svelte.ts";
 import { API_URL } from "#lib/env.ts";
 import { CommentsState } from "#lib/comments/comments.svelte.ts";
 import { FRAME_NOTICE, frameTarget } from "./frame.ts";
@@ -2937,6 +2939,40 @@ export class CanvasState {
 
 	deleteSelection(): void {
 		this.deleteBlocks(this.selectedBlocks.map((block) => block.id));
+	}
+
+	/**
+	 * The selection bar's "Remove from sheet": the blocks go at once, as one step, and the toast's Undo (or ⌘Z) puts
+	 * exactly them back. What only ends with them (a stat's saved query, a note just made and left empty) goes once Undo
+	 * is no longer offered. Blocks that stand for monitors ask first (`askDelete`): whether the monitors go too.
+	 */
+	removeWithUndo(ids: string[]): void {
+		if (this.readOnly) return this.refused();
+		const blocks = ids.flatMap((id) => this.byId.get(id) ?? []);
+		if (!blocks.length) return;
+		if (this.monitors.monitorsOf(blocks).length) return this.askDelete(ids);
+		const blank = this.#blankNotesOf(ids);
+		const undo = this.editLibraryUndoable((doc, origin) => deleteBlocks(doc, ids, origin).length > 0, "delete", blocksScope);
+		if (!undo) return;
+		const library = this.#library;
+		const linked = blocks.every((block) => this.isLinkedItem(block));
+		const noun = (n: number) => `${n} ${linked ? (n === 1 ? "item" : "items") : n === 1 ? "block" : "blocks"}`;
+		undoDeletes.offer({
+			text: `${noun(blocks.length)} ${linked ? "removed from the sheet" : "deleted"}`,
+			noun,
+			parts: [
+				{
+					count: blocks.length,
+					undo,
+					lostWhy: "the sheet is no longer open here. Its history has them.",
+					commit: async () => {
+						this.stats.deleteCards(blocks);
+						if (library && blank.length) library.doc.transact(() => void deleteBlocks(library.doc, blank, this.#libraryOrigin), this.#libraryOrigin);
+						return [];
+					},
+				},
+			],
+		});
 	}
 
 	/**

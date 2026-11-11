@@ -8,7 +8,9 @@ import { RunnersState } from "#lib/state/runners.svelte.ts";
 import { BucketsState } from "#lib/state/buckets.svelte.ts";
 import { handOver, type WorkspaceDto, type WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { WorkspacesState } from "#lib/state/workspaces.svelte.ts";
-import { GROUP_HEADING, GroupOrder, groupProjects, nextStep, projectGroup, projectStatus } from "./project-groups.ts";
+import type { GoalDto } from "#lib/state/goals.svelte.ts";
+import type { HomeListRow } from "@yard/shared/ui";
+import { needsYouEntries, sortNeedsYou, waitsOnYou } from "./home-lists.ts";
 
 /** The top bar's menus: the breadcrumb's two switchers, Settings, and the menus of a level (Runners; Projects, Files). */
 export type MenuName = "org" | "workspace" | "runners" | "settings" | "projects" | "files";
@@ -19,13 +21,12 @@ const matches = (query: string, ...text: (string | null | undefined)[]) => {
 	return !q || text.some((t) => t?.toLowerCase().includes(q));
 };
 
-/** A project of some workspace that waits for someone: an answer or a review. */
+/** Something of some workspace that waits for someone, as Home lists it: a question, a spec or a goal to decide, a review. */
 export interface NeedsYouRow {
 	workspace: WorkspaceDto;
-	project: ContainerDto;
-	/** "Answer the agent in …", "Review …". */
-	action: string;
-	href: string;
+	/** Home's row for it (`home-lists.ts`): its icon, name, link, state and one action. */
+	row: HomeListRow;
+	at: string;
 }
 
 /**
@@ -45,6 +46,8 @@ export class WorkspaceNav {
 	createError = $state<string | null>(null);
 	/** Open projects of every workspace, read when the "All workspaces" menu or the home page needs them. */
 	projects = $state.raw<Record<string, ContainerDto[]>>({});
+	/** Open goals of every workspace, read with the projects: a goal waiting for a decision needs you too. */
+	goals = $state.raw<Record<string, GoalDto[]>>({});
 	projectsLoaded = $state(false);
 	/** The organisation hovered in the switcher: its workspaces show at the right until the panel closes. Null shows this organisation's. */
 	preview = $state<{ id: string; slug: string } | null>(null);
@@ -52,8 +55,7 @@ export class WorkspaceNav {
 	previewWorkspaces = $state.raw<Record<string, WorkspaceDto[]>>({});
 	previewError = $state<string | null>(null);
 	#previewSeq = 0;
-	/** Keeps "Needs you" in a steady order while projects settle (see `GroupOrder`). */
-	#order = new GroupOrder();
+
 
 	readonly workspaces: WorkspacesState;
 	readonly runners: RunnersState;
@@ -93,41 +95,49 @@ export class WorkspaceNav {
 		this.queries[menu] = query;
 	}
 
-	/** Reads the open projects of every ready workspace (the existing per-workspace list), for "Needs you". */
+	/** Reads the open projects and goals of every ready workspace (the existing per-workspace lists), for "Needs you". */
 	async loadProjects(): Promise<void> {
-		const ready = this.workspaces.workspaces.filter((ws) => ws.status === "ready" && ws.containerCount > 0).slice(0, 30);
+		const ready = this.workspaces.workspaces.filter((ws) => ws.status === "ready").slice(0, 30);
 		const entries = await Promise.all(
 			ready.map(async (ws) => {
-				try {
-					const { containers } = await unwrap(api.GET("/v1/workspaces/{ws}/containers", { params: { path: { ws: ws.id } } }));
-					return [ws.id, containers as ContainerDto[]] as const;
-				} catch {
-					return [ws.id, this.projects[ws.id] ?? []] as const;
-				}
+				const [containers, goals] = await Promise.all([
+					ws.containerCount > 0
+						? unwrap(api.GET("/v1/workspaces/{ws}/containers", { params: { path: { ws: ws.id } } })).then(
+								(read) => read.containers as ContainerDto[],
+								() => this.projects[ws.id] ?? [],
+							)
+						: Promise.resolve([] as ContainerDto[]),
+					unwrap(api.GET("/v1/workspaces/{ws}/goals", { params: { path: { ws: ws.id } } })).then(
+						(read) => read.goals,
+						() => this.goals[ws.id] ?? [],
+					),
+				]);
+				return { id: ws.id, containers, goals };
 			}),
 		);
-		this.projects = Object.fromEntries(entries);
+		this.projects = Object.fromEntries(entries.map((e) => [e.id, e.containers]));
+		this.goals = Object.fromEntries(entries.map((e) => [e.id, e.goals]));
 		this.projectsLoaded = true;
 	}
 
-	/** Projects waiting for an answer or a review, across the organisation's workspaces. */
-	get needsYou(): NeedsYouRow[] {
-		const rows: NeedsYouRow[] = [];
-		for (const ws of this.workspaces.workspaces) {
-			for (const project of this.projects[ws.id] ?? []) {
-				const group = projectGroup(project);
-				if (group !== "needs_you" && group !== "review") continue;
-				const step = nextStep(project);
-				const action = group === "review" ? `Review ${project.title}` : `${step} in ${project.title}`;
-				rows.push({ workspace: ws, project, action, href: `/${this.orgSlug()}/w/${ws.slug}/c/${project.slug}` });
-			}
-		}
-		return rows.sort((a, b) => (projectGroup(a.project) === "needs_you" ? 0 : 1) - (projectGroup(b.project) === "needs_you" ? 0 : 1) || this.#order.since(b.project).localeCompare(this.#order.since(a.project)));
+	/** One workspace's rows of Needs you, as its Home lists them. */
+	#needsYouOf(ws: WorkspaceDto): NeedsYouRow[] {
+		const base = `/${this.orgSlug()}/w/${ws.slug}`;
+		// Each row is a link here: its action's button goes to `row.href`.
+		// A goal's address as `goalHref` (nav-items) makes it, without that module's editor weight on the organisation's page.
+		const goal = (id: string) => `${base}/g/${encodeURIComponent(id)}`;
+		return needsYouEntries(this.projects[ws.id] ?? [], this.goals[ws.id] ?? [], { project: (slug) => `${base}/c/${slug}`, goal }, () => {}).map(({ at, ...row }) => ({ workspace: ws, row, at }));
 	}
 
-	/** How many projects of one workspace wait for someone. */
+	/** Everything that waits for someone across the organisation's workspaces: the same rows as each workspace's Home. */
+	get needsYou(): NeedsYouRow[] {
+		return sortNeedsYou(this.workspaces.workspaces.flatMap((ws) => this.#needsYouOf(ws)), (entry) => entry.row.status);
+	}
+
+	/** How many things of one workspace wait for an answer or a decision (not those only ready to review). */
 	needsYouIn(workspaceId: string): number {
-		return (this.projects[workspaceId] ?? []).filter((p) => projectGroup(p) === "needs_you").length;
+		const ws = this.workspaces.workspaces.find((w) => w.id === workspaceId);
+		return ws ? this.#needsYouOf(ws).filter((entry) => waitsOnYou(entry.row)).length : 0;
 	}
 
 	/**
@@ -215,7 +225,7 @@ export class WorkspaceNav {
 
 	/** Projects that need you across the organisation: the count on "All workspaces". */
 	get needsYouCount(): number {
-		return this.needsYou.filter((row) => projectGroup(row.project) === "needs_you").length;
+		return this.needsYou.filter((entry) => waitsOnYou(entry.row)).length;
 	}
 
 	openNew(): void {

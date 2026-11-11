@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, keepShot, navSection, openCanvas, setRole, showProjects } from "./helpers.ts";
+import { journey, keepShot, navSection, openCanvas, openNextStep, setRole, showProjects } from "./helpers.ts";
 
 /**
  * The merge queue from the Projects page: two Done projects picked with Ctrl-click, queued from the selection bar, and
@@ -65,7 +65,7 @@ describe("the merge queue", () => {
 			// A right-click on a picked row offers the bar's actions where the pointer is.
 			await row(second.slug).locator("button").first().click({ button: "right" });
 			const menu = alex.locator("[data-selection-menu='2']");
-			expect(await menu.locator("[data-bulk-action='queue']").innerText(T)).toBe("Queue 2 for merge");
+			expect(await menu.locator("[data-bulk-action='queue']").innerText(T)).toBe("Merge 2");
 			await alex.keyboard.press("Escape");
 			await menu.waitFor({ state: "detached", ...T });
 
@@ -114,9 +114,9 @@ describe("the merge queue", () => {
 			await doneBar.waitFor(T);
 			expect(await doneBar.getAttribute("data-done-bar")).not.toBe("queued");
 
-			// On this bar "Queue for merge" is one of the ways to finish beside "Push branch".
-			await alex.locator("[data-done-more='push']").click(T);
-			await alex.getByRole("menuitem", { name: "Queue for merge" }).click(T);
+			// "Queue for merge" is one of the ways to finish beside "Push branch", behind the step's chevron.
+			await openNextStep(alex);
+			await alex.locator("[data-next-variants]").getByRole("button", { name: "Queue for merge" }).click(T);
 			const dialog = alex.locator("[role='dialog']").filter({ has: alex.locator("[data-queue-dialog]") });
 			await dialog.getByRole("button", { name: "Queue for merge" }).click(T);
 

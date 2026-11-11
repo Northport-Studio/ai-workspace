@@ -18,8 +18,10 @@
 		body?: string;
 		/** `code` in a mono face: "Into goal/big-assets". */
 		mono?: string;
-		/** A list under a rule, with its heading: the plan already written. */
-		list?: { heading: string; lines: string[] };
+		/** A list under a rule, with its heading when it has one: the plan already written. */
+		list?: { heading?: string; lines: string[] };
+		/** The agent at work on it (`claude`): its logo before the line. */
+		agent?: string;
 		/** The latest screenshot. */
 		picture?: string;
 		/** It has a report.md to open. */
@@ -28,7 +30,8 @@
 		openable?: boolean;
 		/** It can be moved between columns. */
 		movable?: boolean;
-		tone?: "default" | "warn" | "danger";
+		/** `urgent`: the card that unblocks the board (a stalled goal's decision), filled to stand out. */
+		tone?: "default" | "warn" | "danger" | "urgent";
 		actions: BoardCardAction[];
 	}
 </script>
@@ -41,6 +44,7 @@
 	import Button from "../Button.svelte";
 	import { cx } from "../cx.ts";
 	import Icon from "../Icon.svelte";
+	import AgentLogo from "../resource/AgentLogo.svelte";
 	import ResourceChip from "../resource/ResourceChip.svelte";
 	import { BOARD_CARD_TYPE } from "./board-card-type.ts";
 
@@ -63,8 +67,9 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <article
 	class={cx(
-		"group flex min-w-0 flex-none flex-col gap-1.5 rounded-panel border bg-surface p-3 text-small text-fg",
-		selected ? "border-focus" : card.tone === "danger" ? "border-danger" : card.tone === "warn" ? "border-warn" : "border-line",
+		"group flex min-w-0 flex-none flex-col gap-2 rounded-panel border p-3 text-small text-fg",
+		card.tone === "urgent" ? "bg-warn-bg" : "bg-surface",
+		selected ? "border-focus" : card.tone === "danger" ? "border-danger" : card.tone === "warn" || card.tone === "urgent" ? "border-warn" : "border-line",
 		movable && "cursor-grab active:cursor-grabbing",
 	)}
 	draggable={movable}
@@ -77,21 +82,25 @@
 		event.dataTransfer.setData(BOARD_CARD_TYPE, card.id);
 	}}
 >
-	<div class="flex min-w-0 items-center gap-1.5 text-fg-muted">
-		<Icon name={card.icon} size={14} class="flex-none" />
+	<div class="flex min-w-0 items-center gap-2 text-fg-muted">
+		<Icon name={card.icon} size={16} class="flex-none" />
 		<span class="min-w-0 flex-1 truncate">{card.label}</span>
 		{#if movable}<Icon name="grip" size={14} class="flex-none" />{/if}
 	</div>
 	{#if card.openable && onopen}
-		<button type="button" class="m-0 min-w-0 border-none bg-transparent p-0 text-left text-small font-semibold text-fg [overflow-wrap:anywhere] hover:underline max-sm:min-h-11" data-board-card-open onclick={onopen}>{card.title}</button>
+		<button type="button" class="m-0 min-w-0 cursor-pointer border-none bg-transparent p-0 text-left text-body font-bold text-fg [overflow-wrap:anywhere] hover:underline max-sm:min-h-11" data-board-card-open onclick={onopen}>{card.title}</button>
 	{:else}
-		<span class="min-w-0 font-semibold [overflow-wrap:anywhere]">{card.title}</span>
+		<span class="min-w-0 text-body font-bold [overflow-wrap:anywhere]">{card.title}</span>
 	{/if}
-	{#if card.body}<p class="m-0 min-w-0 text-fg-muted [overflow-wrap:anywhere]">{card.body}</p>{/if}
+	{#if card.body}
+		<p class="m-0 flex min-w-0 items-center gap-1.5 text-fg-muted [overflow-wrap:anywhere]">
+			{#if card.agent}<AgentLogo provider={card.agent} size={16} class="flex-none" />{/if}<span class="min-w-0">{card.body}</span>
+		</p>
+	{/if}
 	{#if card.mono}<p class="m-0 min-w-0 truncate font-mono text-fg-muted">{card.mono}</p>{/if}
 	{#if card.list}
-		<div class="flex min-w-0 flex-col gap-1 border-t border-line pt-2">
-			<span class="font-medium">{card.list.heading}</span>
+		<div class={cx("flex min-w-0 flex-col gap-1", card.list.heading && "border-t border-line pt-2")}>
+			{#if card.list.heading}<span class="font-medium">{card.list.heading}</span>{/if}
 			{#each card.list.lines as line (line)}<span class="min-w-0 text-fg-muted [overflow-wrap:anywhere]">{line}</span>{/each}
 		</div>
 	{/if}
@@ -102,7 +111,7 @@
 		<ResourceChip class="self-start" ref={{ kind: "file", id: "report.md", label: "report.md" }} onopen={onopen ? () => onopen() : undefined} />
 	{/if}
 	{#if card.actions.length && !readOnly}
-		<div class="mt-1 flex min-w-0 flex-wrap items-center gap-1.5">
+		<div class="flex min-w-0 flex-wrap items-center gap-2">
 			{#each card.actions as action (action.id)}
 				<span data-board-action={action.id}>
 					<Button variant={action.quiet ? "ghost" : "secondary"} size="sm" loading={busy === action.id} disabled={!!busy} onclick={() => onaction?.(action.id)}>{action.label}</Button>

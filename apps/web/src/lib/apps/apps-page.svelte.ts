@@ -58,12 +58,25 @@ export function appSummary(app: Pick<ResolvedApp, "spec">): string {
 	return [KIND[spec.kind] ?? spec.kind, ports.length ? `${ports.length === 1 ? "port" : "ports"} ${ports.join(", ")}` : null].filter(Boolean).join(", ");
 }
 
-/** "apps/web: bun run dev", "postgres:16": where an app runs from. */
+/** "apps/web, bun run dev", "postgres 16": where an app runs from. */
 export function appRunsFrom(app: Pick<ResolvedApp, "spec">): string {
 	const spec = app.spec;
-	if (spec.kind === "database") return spec.engine ? `${DB_ENGINES[spec.engine].image}:${spec.version ?? DB_ENGINES[spec.engine].version}` : "";
+	if (spec.kind === "database") return spec.engine ? `${DB_ENGINES[spec.engine].image} ${spec.version ?? DB_ENGINES[spec.engine].version}` : "";
 	const what = spec.kind === "static" ? (spec.publishDir ? `publishes ${spec.publishDir}` : spec.build) : spec.kind === "dockerfile" ? (spec.file ?? "Dockerfile") : spec.start;
-	return [spec.workdir?.replace(/\/+$/, "") || null, what].filter(Boolean).join(": ");
+	return [spec.workdir?.replace(/\/+$/, "") || null, what].filter(Boolean).join(", ");
+}
+
+/**
+ * The page's lead: "Apps from atlas, on main, hosted by northport-gpu-01. Each project gets its own copy on its branch."
+ * Several repositories on different base branches each name theirs; without a runner that hosts, it says so.
+ */
+export function appsLead(repos: { slug: string; base?: string | null }[], runner: string | null): string {
+	const list = (items: string[]) => (items.length < 2 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
+	const bases = new Set(repos.map((r) => r.base).filter(Boolean));
+	const from =
+		bases.size === 1 ? `${list(repos.map((r) => r.slug))}, on ${[...bases][0]}` : bases.size > 1 ? list(repos.map((r) => (r.base ? `${r.slug} on ${r.base}` : r.slug))) : list(repos.map((r) => r.slug));
+	const where = runner ? `hosted by ${runner}` : "with no runner hosting them yet";
+	return `Apps from ${from}, ${where}. Each project gets its own copy on its branch.`;
 }
 
 export class AppsPage {

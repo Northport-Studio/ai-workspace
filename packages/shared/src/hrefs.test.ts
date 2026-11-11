@@ -39,6 +39,6 @@ describe("hrefs", () => {
 		expect(page(join(app, "[org]/settings/[[section]]")) || existsSync(join(app, "[org]/[[section]]"))).toBe(true);
 		expect(page(join(routes, APP_HOME_HREF.slice(1)))).toBe(true);
 		expect(page(join(app, ADMIN_RUNNERS_HREF.slice(1)))).toBe(true);
-		for (const dir of ["c/[container]", "g/[goal]", "conflicts", "monitors/flows/[id]", "monitors/cron/[id]", "canvases/[sheet]", "docs/[doc]"]) expect(existsSync(join(app, "[org]/w/[workspace]", dir))).toBe(true);
+		for (const dir of ["c/[container]", "g/[goal]", "conflicts", "monitors/flows/[id]", "monitors/cron/[id]", "canvases/[sheet]", "docs/[doc]", "actions/[action]/runs/[run]"]) expect(existsSync(join(app, "[org]/w/[workspace]", dir))).toBe(true);
 	});
 });

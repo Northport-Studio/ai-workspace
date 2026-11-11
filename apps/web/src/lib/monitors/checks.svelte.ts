@@ -9,7 +9,8 @@ import type { CronMonitor, Flow, FlowListItem, FlowRunDetail, FlowStep, MonitorE
 import type { EnvVarItem, IconName, StatusTone } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
 import { looksSecret } from "./draft-text.ts";
-import { count, cronStatus, flowStatus, schedulePhrase, shortDateTime, type StatusWord } from "./format.ts";
+import type { HistoryBar } from "@yard/shared/ui";
+import { barTone, count, cronStatus, durationText, flowStatus, runStatus, schedulePhrase, shortDateTime, type StatusWord } from "./format.ts";
 import type { WorkspaceMonitors } from "./store.svelte.ts";
 
 /** Where a check came from, as its row says it. */
@@ -64,9 +65,24 @@ export function checkKind(flow: Pick<FlowListItem, "stepCount">, step: Pick<Flow
 
 /** A flow's one line: its request when it has one step, else how many steps; then its schedule. */
 export function flowLine(flow: Pick<FlowListItem, "stepCount" | "schedule">, step: Pick<FlowStep, "method" | "url"> | undefined): string {
-	const what = flow.stepCount === 1 && step ? `${step.method} ${step.url.replace(/^https?:\/\//, "")}` : count(flow.stepCount, "step");
+	// The environment's host is the same for every check: the path says what it asks.
+	const what = flow.stepCount === 1 && step ? `${step.method} ${step.url.replace(/^\{\{\s*env\.[A-Za-z0-9_]+\s*\}\}(?=\/)/, "").replace(/^https?:\/\//, "")}` : count(flow.stepCount, "step");
 	return `${what}, ${schedulePhrase(flow.schedule)}`;
 }
+
+/** A flow's last runs for its row, oldest first. */
+export const flowRuns = (flow: Pick<FlowListItem, "recent">): HistoryBar[] => (flow.recent ?? []).slice(-10).map((run) => ({ tone: barTone(run.status), label: `${runStatus(run.status).label}, ${durationText(run.responseTimeMs)}` }));
+
+/** A cron monitor's last executions for its row, oldest first. */
+export const cronRuns = (monitor: Pick<CronMonitor, "recent">): HistoryBar[] =>
+	// A list from an older API has no executions.
+	[...(monitor.recent ?? [])]
+		.sort((a, b) => (a.startedAt ?? "").localeCompare(b.startedAt ?? ""))
+		.slice(-10)
+		.map((run) => ({ tone: barTone(run.status), label: `${run.status.charAt(0).toUpperCase()}${run.status.slice(1)}${run.durationMs !== null ? `, ${durationText(run.durationMs)}` : ""}` }));
+
+/** What a cron monitor's row says it last heard: "Pinged 03:02". */
+export const cronResult = (monitor: Pick<CronMonitor, "lastPingAt">, now = Date.now()): { label: string } => ({ label: monitor.lastPingAt ? `Pinged ${sinceText(monitor.lastPingAt, now)}` : "No ping yet" });
 
 /** A cron monitor's one line. */
 export const cronCheckLine = (monitor: Pick<CronMonitor, "schedule">): string => `Expects a ping ${schedulePhrase(monitor.schedule)}`;
@@ -237,9 +253,26 @@ export class ChecksState {
 		return { status: status.label === "Healthy" ? { label: "Passing", tone: "ok" } : status, key: status.label };
 	}
 
-	/** A failing row is unfolded until the person folds it. */
+	/** A failing row says why on its own line; its steps unfold when the person asks. */
 	isOpen(flowId: string): boolean {
-		return !this.toggled.has(flowId);
+		return this.toggled.has(flowId);
+	}
+
+	/** What the row's last run said: why it fails ("Step 3: expected 201, got 500") or how it passed ("200 in 84 ms"). */
+	flowResult(flow: FlowListItem): { label: string; tone?: StatusTone } | null {
+		const problem = this.tryOutError(flow.id);
+		if (problem) return { label: problem, tone: "warn" };
+		const state = this.flowState(flow);
+		if (state.failing) {
+			const failed = this.steps(flow)?.find((step) => step.status.tone === "danger");
+			const at = state.run?.failedStep ?? null;
+			if (failed) return { label: `Step ${failed.number}: ${failed.status.label.charAt(0).toLowerCase()}${failed.status.label.slice(1)}`, tone: "danger" };
+			return { label: at === null ? "The last run failed" : `Step ${at + 1} failed`, tone: "danger" };
+		}
+		if (this.runWithId || !flow.lastRun || flow.lastRun.status !== "passed") return null;
+		const only = flow.stepCount === 1 ? this.store.lastSteps.get(flow.id)?.[0] : undefined;
+		if (only?.statusCode && only.responseTimeMs !== null) return { label: `${only.statusCode} in ${durationText(only.responseTimeMs)}` };
+		return { label: `Passed in ${durationText(flow.lastRun.durationMs)}` };
 	}
 
 	toggle(flowId: string): void {

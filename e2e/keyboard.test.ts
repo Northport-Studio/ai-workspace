@@ -75,18 +75,22 @@ test(
 		await page.locator("[data-canvas-surface], [data-canvas]").first().click({ position: { x: 5, y: 5 } });
 		await page.keyboard.press("Control+a");
 		await until("blocks selected", () => page.locator("[data-board-request] [data-selection-count]").innerText().catch(() => ""), (text) => /^\d+ selected$/.test(text.trim()));
-		// The board's work composer has them as its context. Its modes are one radio group: Tab reaches the chosen one, the
-		// arrows move. A spec is Work with "Create a spec first" switched on.
+		// The board's work composer has them as its context. What it starts is a menu: Tab reaches its button, Enter opens
+		// it, the arrows move and Enter picks. A spec is Project with "Write a spec first", the row under it, ticked.
 		const field = "[data-board-request] [data-composer='start']";
 		await tabTo(page, `${field} [data-composer-text]`, 200);
 		await page.keyboard.type("Keyboard only project");
-		await tabTo(page, `${field} [data-composer-mode][tabindex='0']`, 200);
+		await tabTo(page, `${field} [data-composer-modes]`, 200);
 		const mode = () => page.locator(`${field} [data-composer-mode-now]`).getAttribute("data-composer-mode-now");
-		for (let i = 0; i < 5 && (await mode()) !== "work"; i++) await page.keyboard.press("ArrowRight");
-		await until("Work is the mode", mode, (now) => now === "work", 10_000);
-		await tabTo(page, `${field} [data-composer-spec-first] [role='switch']`, 200);
-		if ((await page.locator(`${field} [data-composer-spec-first]`).getAttribute("data-composer-spec-first")) !== "on") await page.keyboard.press("Space");
+		await page.keyboard.press("Enter");
+		await page.locator("[role='menu'] [data-composer-mode]").first().waitFor({ timeout: 10_000 });
+		// The checkbox sits right under Project: ticking it picks Project too, and the menu stays open on it.
+		for (let i = 0; i < 6 && !(await page.evaluate(() => document.activeElement?.hasAttribute("data-composer-spec-first-item"))); i++) await page.keyboard.press("ArrowDown");
+		if ((await page.locator("[role='menu'] [data-composer-spec-first-item]").getAttribute("aria-checked")) !== "true") await page.keyboard.press("Enter");
 		await until("a spec comes first", () => page.locator(`${field} [data-composer-spec-first]`).getAttribute("data-composer-spec-first"), (on) => on === "on");
+		expect(await page.locator("[role='menu'] [data-composer-spec-first-item]").getAttribute("aria-checked")).toBe("true");
+		await page.keyboard.press("Escape");
+		await until("Work is the mode", mode, (now) => now === "work", 10_000);
 		await tabTo(page, `${field} [data-composer-submit='work']:has-text('Start with a spec')`, 200);
 		await page.keyboard.press("Enter");
 		// Straight to the project: no dialog asks again.

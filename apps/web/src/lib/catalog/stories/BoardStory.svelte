@@ -4,10 +4,12 @@
 	let { kind = "card", sample = "Plan", readOnly = false, accent = true, empty = false, reportState = "read" }: { kind?: string; sample?: string; readOnly?: boolean; accent?: boolean; empty?: boolean; reportState?: "read" | "loading" | "none" | "error" } = $props();
 
 	const CARDS: Record<string, BoardCardItem> = {
-		Decision: { id: "d", label: "Decision", icon: "question", title: "Move thumbnails to the CDN?", body: "Costs a little more, halves load time.", actions: [{ id: "yes", label: "Yes" }, { id: "no", label: "No" }, { id: "talk", label: "Talk it through", quiet: true }] },
-		Plan: { id: "p", label: "New project", icon: "layers", title: "Share links for outside the team", movable: true, openable: true, list: { heading: "Plan, written already", lines: ["Signed links in atlas-api", "Share dialog in atlas", "Expiry and revoke, with tests"] }, actions: [{ id: "approve", label: "Approve plan" }, { id: "edit", label: "Edit plan" }, { id: "not", label: "Not now", quiet: true }] },
-		Ready: { id: "r", label: "Ready to merge", icon: "merge", title: "Resumable uploads, 3 repositories", mono: "Into goal/big-assets", movable: true, openable: true, report: true, actions: [{ id: "merge", label: "Approve" }, { id: "report", label: "See report" }, { id: "back", label: "Send back", quiet: true }] },
-		Working: { id: "w", label: "Project", icon: "layers", title: "Search index across libraries", body: "atlas-api, Claude working", movable: true, openable: true, report: true, actions: [] },
+		Decision: { id: "d", label: "Decision", icon: "alert", title: "Grow to 100k users without a rewrite?", body: "Asked in the chat at 9:12", actions: [{ id: "yes", label: "Yes" }, { id: "no", label: "No" }, { id: "talk", label: "Talk it through" }] },
+		Urgent: { id: "u", label: "Decision", icon: "alert", tone: "urgent", title: "Grow to 100k users without a rewrite?", body: "Asked in the chat at 9:12", actions: [{ id: "yes", label: "Yes" }, { id: "no", label: "No" }, { id: "talk", label: "Talk it through" }] },
+		Plan: { id: "p", label: "Plan", icon: "note", title: "Foundation", body: "Rooms, messages and sign-in. Read the plan before it starts.", movable: true, openable: true, actions: [{ id: "approve", label: "Approve plan" }, { id: "edit", label: "Edit" }, { id: "not", label: "Later" }] },
+		Ready: { id: "r", label: "Review", icon: "eye", title: "Text chat", body: "7 files, tests pass", mono: "Into goal/discord", movable: true, openable: true, report: true, actions: [{ id: "merge", label: "Approve" }, { id: "report", label: "See report" }, { id: "back", label: "Send back" }] },
+		Working: { id: "w", label: "Project", icon: "layers", title: "Presence", agent: "claude", body: "Claude working, 2 of 4 met", movable: true, openable: true, actions: [] },
+		Done: { id: "m", label: "Merged", icon: "check-circle", title: "Accounts", body: "Oct 30", openable: true, actions: [] },
 		"No account": { id: "n", label: "No account", icon: "alert", tone: "warn", title: "Retry budget across the SDK", body: "Nobody has an agent account available for this project.", movable: true, actions: [{ id: "connect", label: "Connect an account" }, { id: "try", label: "Try again" }, { id: "not", label: "Not now", quiet: true }] },
 	};
 	let tab = $state<ReportPanelTab>("report");
@@ -18,10 +20,13 @@
 	<div class="w-full max-w-[340px]"><BoardCard card={CARDS[sample] ?? CARDS.Plan!} {readOnly} onopen={() => {}} /></div>
 {:else if kind === "column"}
 	<div class="flex w-full max-w-[340px]">
-		<BoardColumn class="w-full" id="story" title={accent ? "For you to review" : "Done"} note={accent ? "4 of 8, then work pauses" : undefined} count={empty ? 0 : 2} {accent} empty={empty ? "Nothing here yet." : undefined}>
-			{#if !empty}
+		<BoardColumn class="w-full" id="story" title={accent ? "For you" : "Done"} icon={accent ? "alert" : "check-circle"} tone={accent ? "warn" : "ok"} note={accent ? "2 of 8, then work pauses" : undefined} count={empty ? 0 : 2} empty={empty ? "Nothing here yet." : undefined}>
+			{#if !empty && accent}
 				<BoardCard card={CARDS.Decision!} />
 				<BoardCard card={CARDS.Ready!} onopen={() => {}} />
+			{:else if !empty}
+				<BoardCard card={CARDS.Done!} onopen={() => {}} />
+				<BoardCard card={{ ...CARDS.Done!, id: "m2", title: "Workspace shell", body: "Oct 29" }} onopen={() => {}} />
 			{/if}
 		</BoardColumn>
 	</div>

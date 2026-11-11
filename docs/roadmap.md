@@ -135,6 +135,28 @@ below (the number in brackets is how those checks refer to it).
 - **Apps of the workspace, the rest** (the Apps page, [hosting.md](hosting.md#apps-of-the-workspace)): a domain of one customer runner used for apps hosted on another (only the edge proxies today, so the Apps page offers the hosting runner's domains and the edge's); a workspace app follows the base branch only when someone restarts it (no restart on merge); the data browser for a database of the workspace (the routes exist for projects only); live log lines for a workspace app (the page reads `…/logs?since=` every two seconds); a runner's "More domains" for an official runner; a domain a runner had before the list existed is served again until someone removes it there; the journey `e2e/apps-page.test.ts`.
 - **Operations for `yrd.sh`** (not code; [hosting.md](hosting.md#operations-tasks-not-code)): submit `yrd.sh` to the Public Suffix List; DNS for `yrd.sh`, `*.yrd.sh` and `edge.yrd.sh`; the edge runner's dns-01 wildcard certificate, then **Public edge** on
 
+### Remote runs, the rest
+
+Projects run checks on another runner of the org (docs/runner.md → Remote runs). Still open:
+
+- **Needs from the repository.** The agent declares a need (`yard needs set`); nothing reads it from the files yet (`*.xcodeproj`, a `.sln` with WinForms or WPF, Electron).
+- **A live view of the remote screen.** Runs give screenshots and logs only: no stream of the desktop, no mouse or keyboard.
+- **The probe's blank check.** A probe passes when a screenshot was taken; a black virtual display or a locked screen still counts.
+- **Secrets on a run.** No app variables or secrets go with a remote run, so checks that need a service's key cannot run there.
+- **The chat card on a phone** is checked in the design system only: the full stack with two runners is not in the browser journeys yet.
+
+### Actions, the rest
+
+Repeatable scripts, forms and workflows (`apps/api/src/lib/actions/`, `apps/runner/src/actions/`, `yard action`, docs/public/features/actions.md). Still open:
+
+- A run is walked step by step by the API process that started it. After an API restart, a run still `running` goes on from its step on the next scheduler tick (`resumeOrphans`), which starts that step again from the top; a step's script is not told it was interrupted.
+- Applying a proposal replaces the action's whole folder with the proposal's (what was reviewed lands): two proposals made from the same version, applied one after the other, keep only the second one's files. A three-way merge per folder, with a conflict shown on the Versions tab, would keep both.
+- Pushing to and pulling from a remote repository needs the GitHub App installed on that repository (`installationWriteToken`); there is no push with a person's own token yet, and pulling happens when someone asks (`POST …/action-settings/pull`), not on GitHub's push webhook.
+- Agent steps and the diagnosis of a failed run are turns in the action's own chat, run as the person who started the run; a run started by a schedule or a tag uses the action's creator. They need that person's agent account to work.
+- A `files` trigger lists its folder once a minute; a folder with more than 2000 files compares only the first 2000.
+- Toolbox programs are installed per runner when added; a workspace that moves to another runner installs them again only when someone adds them again (the install scripts stay in `actions/.toolbox/`).
+- Windows ContentBuilder paths (`..\content\windows`) in an imported script are not rewritten: the agent's diagnosis says so, and the fix is the script's.
+
 ### Monitors, the rest
 
 Flows, cron monitors, environments, insights and alerts ported from Internalize run on the workspace's runner (`packages/monitors`, `apps/api/src/lib/monitors/`, docs/public/features/monitors.md). Still open:
@@ -211,6 +233,28 @@ Plans and seats (`packages/shared/src/plans.ts`, `apps/api/src/lib/billing.ts`, 
 - Inside a changed symbol the diff is by lines; a node-level edit script (GumTree-style) would show moves inside a body.
 - The explanation request is a visible message in the project's chat, sent as the project's creator; a system turn of its own would keep the chat cleaner.
 - Ticks are personal; sharing them between reviewers, or showing who read what, is out of scope so far.
+
+### Diff review, the rest
+
+Comments on diff lines and "Revert this change" on a hunk are on a project's Changes tab ([repositories-and-git.md](public/features/repositories-and-git.md#comments-on-lines)). Still open:
+
+- A comment is on one line; a range (Shift-click a second line) is not built.
+- The project prompt tells every project's agent about `yard comments` (runner 0.53.0 and later); on an older runner the command is missing and the agent gets "unknown command". The prompt does not yet leave it out by runner version, as it does for `yard crew`.
+- `yard comments list` says a thread is outdated against the branch's whole diff (Changes → Branch); the Changes tab places threads against the scope on screen (Uncommitted, Last commit), so the two can differ while that scope is picked.
+- Threads on lines past the first 400 rows of a long diff show only once "Show the remaining" is pressed (the file's count includes them).
+- The workspace's Git panel, the commit overlay and the review digest's plain diff show no comments and no Revert.
+- A reverted uncommitted hunk cannot be undone from Yard; an Undo toast that re-applies the same hunk would make it safe without the confirm dialog.
+- A hunk that adds a whole executable file is reverted with a patch that says mode 100644 (git warns and deletes it anyway); a mode-only change has no hunk to revert.
+
+### Who reviews and Ask before, the rest
+
+The workspace's reviewer and its Ask before list are on the Agents tab ([agents.md](public/features/agents.md#review)). Still open:
+
+- The reviewer runs on the account of the person whose turn changed the diff; without an account of theirs for that agent the review fails (shown on Changes). A workspace or team account to fall back on is not built.
+- A change made while a review runs is reviewed only after the next turn that changes the diff; a newer diff does not stop or restart the running review.
+- The review reads the diff against the base (Branch), all repositories at once; it is not told the spec or the turn's summary, and the comments it left on earlier diffs are not given to it, so it may repeat itself.
+- "Merging to main" is enforced where Yard merges by itself (a goal's Autopilot, the merge queue asked by no person); an agent with its own GitHub credentials in a box is told not to merge, nothing more. Other Ask before items are told to agents, not enforced.
+- The reviewer's comments notify nobody; the project's chat line is the only signal outside the Changes tab.
 
 ### Merge conflicts, the rest
 
@@ -369,6 +413,11 @@ The sidebar of places, Home with the work composer, the context picker, investig
 - **Activity.** Built from the goal's changes, stages, health and pause; phase moves and approvals are not recorded
   as events of their own.
 - **Cost** is shown in US dollars, as `agent_usage` keeps it; turns whose CLI reports no cost count as zero.
+- **Budget.** Spend is counted when a turn ends, so a goal can pass its budget by the turns at work when it is
+  reached, and each project at work still finishes its step (at most 10 minutes) before it stops. A message a person
+  writes to a goal paused by its budget, or to one of its projects, still runs a turn. The scripted agent reports no
+  cost, so the budget-reached band is covered by the API test and the `goal-budget-reached` capture, not a journey.
+  A budget cannot be set in the composer when the goal is made, only on its page.
 - **The goal block** is not listed under a board's "On this tab".
 
 ### Checked edits for agents, the rest
@@ -773,7 +822,7 @@ service; they are listed so they are picked up where those exist.
 - **Git LFS project setup on a Windows direct runner** — a report from a
   Windows direct-mode runner (0.51.0, Godot repository of 2.5 GB in LFS):
   setup failed with "Git LFS is missing" while git-lfs worked in PowerShell.
-  0.52.0 checks worktrees out with the LFS filter off, then runs `git lfs
+  0.55.0 checks worktrees out with the LFS filter off, then runs `git lfs
   pull` with credentials, finds git-lfs from the registry `Path`, says which
   LFS failure it was, and shows git's command and output under the setup
   error's Details. Still to prove on that Windows machine: setup succeeds,
@@ -795,6 +844,11 @@ terminal resize fix on macOS: all under "Needs a manual check" below,
 each with the command to run.
 
 ## Needs a manual check
+
+### Round of 2026-11-11 — Undo after a bulk delete
+
+- **Built:** no confirm for Delete on the Files list's bar (desktop and phone), the sidebar's selection (docs, prototypes, sheets) and a sheet's Remove from sheet; the toast offers Undo for 10 s (held while pointed at or focused), ⌘Z/Ctrl+Z while it shows (`apps/web/src/lib/state/undo-delete.svelte.ts`). Docs, prototypes and blocks are restored in their shared document; sheets and uploads are a delayed commit (no restore without a migration or runner work: a sheet's delete drops its row and archives its files, an upload's is `rm`), so other viewers still see them for the 10 s, and a tab killed without `pagehide` leaves them undeleted.
+- **Still open:** a real restore for sheets (soft delete with `deleted_at` + an unarchive on the runner) and uploads (a trash folder the runner empties); goals keep their confirm (their delete takes goal.md, a block and a chat); a project's Close keeps its confirm (it does not delete); a single file deleted from the Files tree's row menu still asks. By hand: ⌘Z on a Mac, a screen reader announcing the toast, and the sidebar Uploads tree hiding an upload while its delete waits (only the Files list hides it now).
 
 ### Round of 2026-10-21 — Work as a place, and the project strip on a prototype
 

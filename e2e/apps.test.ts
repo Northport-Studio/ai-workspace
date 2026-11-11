@@ -209,7 +209,8 @@ describe("apps", () => {
 			// The workspace settings have no Apps tab any more: the workspace's apps are a page of their own.
 			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/apps")}`, { waitUntil: "domcontentloaded" });
 			await alex.locator("[data-view='apps'][data-apps-loaded='true'] [data-apps-repo='atlas']").waitFor(T);
-			await alex.locator("[data-apps-repo='atlas']").getByRole("button", { name: "More for atlas" }).click();
+			// One repository: its menu is in the page header.
+			await alex.locator("[data-view='apps']").getByRole("button", { name: "More for atlas" }).click();
 			await alex.locator("[data-repo-command='agent']").click();
 			// A project of its own: the first setup's project keeps its card, and this one starts anew.
 			await alex.waitForURL((url) => /\/c\/set-up-apps-?\d/.test(url.pathname), T);

@@ -25,6 +25,7 @@
 		SettingRow,
 		Skeleton,
 		Status,
+		Tabs,
 		Tag,
 		TextField,
 		Toaster,
@@ -150,7 +151,89 @@
 		["models", "Models"],
 		["storage", "Storage & git"],
 	] as const;
+
+	// The control states sheet
+	const STATES = ["default", "hover", "pressed", "focus", "disabled"] as const;
+	type SheetState = (typeof STATES)[number];
+	const shown = (s: SheetState) => (s === "default" || s === "disabled" ? undefined : s);
+	let sheetSelect = $state("codex");
+	const AGENTS = [
+		{ value: "codex", label: "Codex" },
+		{ value: "claude", label: "Claude Code" },
+	];
 </script>
+
+<!-- Every control in each state, still (docs/design/tokens.md, States): hover and press change colour only, disabled is the control at half strength. -->
+<Demo name="Control states" note="ghost, danger, icon, filter chip, segment, pane tab, menu item, select and search in each state" column>
+	{#snippet children()}
+		<table class="border-collapse text-left" data-states="controls">
+			<thead>
+				<tr class="text-small text-fg-muted">
+					<th></th>
+					{#each ["Default", "Hover", "Pressed", "Focus", "Disabled", "Invalid"] as head (head)}<th class="px-1.5 pb-1 font-medium">{head}</th>{/each}
+				</tr>
+			</thead>
+			<tbody>
+				<tr>
+					<td class="pr-2 text-small text-fg-muted">Ghost</td>
+					{#each STATES as s (s)}<td class="px-1.5 py-2"><Button variant="ghost" size="sm" show={shown(s)} disabled={s === "disabled"}>Clear</Button></td>{/each}
+					<td class="px-1.5 py-2 text-small text-fg-muted">n/a</td>
+				</tr>
+				<tr>
+					<td class="pr-2 text-small text-fg-muted">Danger</td>
+					{#each STATES as s (s)}<td class="px-1.5 py-2"><Button variant="danger" size="sm" show={shown(s)} disabled={s === "disabled"}><Icon name="trash" size={16} />Delete</Button></td>{/each}
+					<td class="px-1.5 py-2 text-small text-fg-muted">n/a</td>
+				</tr>
+				<tr>
+					<td class="pr-2 text-small text-fg-muted">Icon</td>
+					{#each STATES as s (s)}<td class="px-1.5 py-2"><IconButton label="More" variant="outline" show={shown(s)} disabled={s === "disabled"}><Icon name="dots" size={16} /></IconButton></td>{/each}
+					<td class="px-1.5 py-2 text-small text-fg-muted">n/a</td>
+				</tr>
+				<tr>
+					<td class="pr-2 text-small text-fg-muted">Filter chip</td>
+					{#each STATES as s (s)}<td class="px-1.5 py-2"><Button size="sm" pressed={false} show={shown(s)} disabled={s === "disabled"}>Docs <span class="font-normal">14</span></Button></td>{/each}
+					<td class="px-1.5 py-2 text-small text-fg-muted">n/a</td>
+				</tr>
+				<tr>
+					<td class="pr-2 text-small text-fg-muted">Segment</td>
+					{#each STATES as s (s)}<td class="px-1.5 py-2"><Segmented role="radio" label="Scope" value="" items={[{ value: "last", label: "Last turn", disabled: s === "disabled", data: { "data-show-state": shown(s) } }]} onchange={() => {}} /></td>{/each}
+					<td class="px-1.5 py-2 text-small text-fg-muted">n/a</td>
+				</tr>
+				<tr>
+					<td class="pr-2 text-small text-fg-muted">Pane tab</td>
+					{#each STATES as s (s)}<td class="px-1.5 py-2"><Tabs class="w-fit" variant="underline" label="Pane" value="" items={[{ value: "plan", label: "Plan", icon: "list", show: shown(s), disabled: s === "disabled" }]} /></td>{/each}
+					<td class="px-1.5 py-2 text-small text-fg-muted">n/a</td>
+				</tr>
+				<tr>
+					<td class="pr-2 text-small text-fg-muted">Menu item</td>
+					{#each STATES as s (s)}<td class="px-1.5 py-2 [&>button]:w-fit"><MenuItem icon="pin" show={shown(s)} disabled={s === "disabled"} onselect={() => {}}>Pin</MenuItem></td>{/each}
+					<td class="px-1.5 py-2 text-small text-fg-muted">n/a</td>
+				</tr>
+				<tr>
+					<td class="pr-2 text-small text-fg-muted">Select</td>
+					{#each STATES as s (s)}<td class="px-1.5 py-2"><Select size="sm" label="Agent" hideLabel value={sheetSelect} options={AGENTS} show={shown(s)} disabled={s === "disabled"} onchange={(v) => (sheetSelect = v)} /></td>{/each}
+					<td class="px-1.5 py-2 align-top"><Select size="sm" label="Reviewer" hideLabel value="" placeholder="Pick one" options={AGENTS} error="Pick a reviewer" onchange={() => {}} /></td>
+				</tr>
+				<tr>
+					<td class="pr-2 text-small text-fg-muted">Search</td>
+					{#each STATES as s (s)}<td class="px-1.5 py-2"><span class="inline-flex rounded-control" data-show-state={s === "focus" ? "focus" : undefined}><TextField class="w-24" size="sm" type="search" ariaLabel="Find a file" placeholder="Find" value="" disabled={s === "disabled"} /></span></td>{/each}
+					<td class="px-1.5 py-2 align-top"><TextField class="w-24" size="sm" type="search" ariaLabel="Find a file" value="a((" error="Close the bracket" /></td>
+				</tr>
+			</tbody>
+		</table>
+	{/snippet}
+</Demo>
+
+<Demo name="MenuItem" note="filled tiles: an icon, the label, and what it does or its shortcut at the end">
+	{#snippet children()}
+		<div class="flex w-80 flex-col rounded-panel border border-line-overlay bg-surface p-1.5 shadow-overlay" role="menu" aria-label="Mode">
+			<MenuItem icon="chat" hint="Answers only" checked={false} onselect={() => {}}>Ask</MenuItem>
+			<MenuItem icon="layers" checked onselect={() => {}}>Project</MenuItem>
+			<MenuItem icon="monitor" hint="Mocks screens" checked={false} onselect={() => {}}>Prototype</MenuItem>
+			<MenuItem icon="target" hint="Keeps going" checked={false} onselect={() => {}}>Goal</MenuItem>
+		</div>
+	{/snippet}
+</Demo>
 
 
 

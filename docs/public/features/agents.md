@@ -5,7 +5,7 @@ description: Connect Claude Code, Codex, Cursor or Grok with your own account, s
 section: How-to
 group: Run a project
 order: 7
-updated: 2026-11-04
+updated: 2026-11-11
 covers:
   - apps/web/src/routes/(app)/account/agents/**
   - apps/web/src/lib/org-settings/ModelsSection.svelte
@@ -27,6 +27,10 @@ covers:
   - apps/runner/src/box/headroom.ts
   - apps/runner/src/container/deps-cache.ts
   - apps/web/src/lib/settings/ResourcesTab.svelte
+  - apps/web/src/lib/settings/AgentsSettingsTab.svelte
+  - apps/web/src/lib/crew/reviewer.ts
+  - apps/api/src/lib/diff-reviewer.ts
+  - packages/shared/ui/container/ReviewerStatus.svelte
   - apps/runner/src/agent/background.ts
   - apps/runner/src/agent/adapters/**
   - packages/shared/ui/app/BackgroundWorkList.svelte
@@ -125,6 +129,32 @@ the parent's turn. By default at most 5 children run at once per turn, one
 level deep; both are settings on the **Agents** tab. When the next turn runs on
 another agent or account, it is told what it has not seen, and the chat shows
 that as a line.
+
+### Who builds, who reviews, ask before {#review}
+
+The top of the **Agents** tab has four rows, and changes save as you make them:
+
+- **Who builds**: the model used when nobody picks an agent in the composer.
+- **Who reviews**: an agent of the workspace, or **Nobody** (the default).
+  When a turn of a project's agent ends having changed the project's diff, the
+  reviewer reads that diff before you do, in the project's container, on the
+  account of the person whose turn it was. It leaves its comments on the lines
+  they are about, as ordinary diff comments written in its name, which you
+  answer, send to the project's agent or resolve on the **Changes** tab, and
+  the project's chat gets one line saying how many it left. While it reads,
+  **Changes** says "Codex is reviewing…"; if it cannot (no account of yours
+  for that agent, an answer it could not read), it says why. One review runs
+  at a time per project, a turn that leaves the diff as it was is not reviewed
+  again, and nothing ever waits on a review.
+- **Accounts**: the accounts agents run on here.
+- **Ask before**: what agents stop and ask about on every project, in the
+  same words as a goal's **Always asks**. A new workspace starts with
+  **Deleting data**, **New secrets** and **Merging to main**; **+ Add** types
+  your own, and **×** removes one. Every project's agent is told the list with
+  every turn (a goal's own list adds to it). With **Merging to main** on it, a
+  finished project waits for a person's **Merge**: a goal on **Autopilot**
+  does not queue it for merge, and the API refuses a merge nobody pressed.
+  Editors change these two rows; the limits below stay the owners'.
 
 ## Models and effort
 

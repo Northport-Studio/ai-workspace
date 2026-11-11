@@ -6,8 +6,8 @@
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { AppEnvList, AppRow, Banner, Button, Checkbox, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, DomainOptionRow, EmptyState, EnvEditor, EnvironmentRow, Icon, IconButton, LogView, Menu, MenuItem, Modal, Select, Spinner, PageHeader, TextField, WindowHeader } from "@yard/shared/ui";
-	import { AppsPage, appRunsFrom, appSummary } from "#lib/apps/apps-page.svelte.ts";
+	import { AppEnvList, AppRow, Banner, Button, Checkbox, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, DomainOptionRow, EmptyState, EnvEditor, EnvironmentRow, Icon, IconButton, LogView, Menu, MenuItem, Modal, Select, Spinner, TextField, WindowHeader } from "@yard/shared/ui";
+	import { AppsPage, appRunsFrom, appsLead, appSummary } from "#lib/apps/apps-page.svelte.ts";
 	import ConfigDialog from "#lib/apps/ConfigDialog.svelte";
 	import { runnerSettingsUrl } from "#lib/runners/settings-param.ts";
 	import Terminal from "#lib/terminal/Terminal.svelte";
@@ -45,8 +45,18 @@
 		void goto(hostedOn ? runnerSettingsUrl(page.url.href, hostedOn.id, "hosting") : `/${page.params.org}/runners`);
 	}
 
-	// A repository's own menu: one at a time.
+	// A repository's own menu: one at a time. With one repository it is the page header's, as the lead names it.
 	let repoMenu = $state<{ repo: string; anchor: HTMLElement } | null>(null);
+	const toggleRepoMenu = (repo: string, event: MouseEvent) => (repoMenu = repoMenu?.repo === repo ? null : { repo, anchor: event.currentTarget as HTMLElement });
+	const onlyGroup = $derived(apps.groups.length === 1 ? apps.groups[0]! : null);
+	const lead = $derived(
+		apps.groups.length
+			? appsLead(
+					apps.groups.map((group) => ({ slug: group.repo, base: apps.environments.repos.find((repo) => repo.slug === group.repo)?.base })),
+					hostedOn?.name ?? null,
+				)
+			: "Run what a repository contains on your runner. Every app gets a name under the runner's domain, so there is no DNS to set up per app.",
+	);
 
 	// The workspace's environments: its apps again, from a branch per repository, with no project.
 	const envs = $derived(apps.environments);
@@ -72,9 +82,17 @@
 
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="apps" data-apps-loaded={apps.loaded} data-apps-count={apps.apps.length}>
 	<div class="min-h-0 flex-1 overflow-y-auto" data-scroll>
-		<div class="mx-auto flex w-full max-w-[1000px] flex-col gap-5 px-8 pb-16 pt-6 max-sm:gap-4 max-sm:px-4 max-sm:pt-5">
-			<PageHeader bold title="Apps" description="Run what a repository contains on your runner. Every app gets a name under the runner's domain, so there is no DNS to set up per app." action={apps.canEdit ? addApp : undefined} />
-			{#snippet addApp()}<span class="flex flex-none" data-add-app><Button variant="primary" disabled={apps.repos.length === 0} title={apps.repos.length === 0 ? "Add a repository to the workspace first." : undefined} onclick={() => apps.add()}>Add app</Button></span>{/snippet}
+		<div class="flex w-full max-w-[1064px] flex-col gap-4 px-6 pb-24 pt-8 max-sm:px-4 max-sm:pt-4">
+			<div class="flex min-h-11 flex-wrap items-center gap-2" data-page-header="page">
+				<h1 class="m-0 min-w-0 flex-1 text-h1 font-bold text-fg max-sm:text-h2">Apps</h1>
+				{#if apps.canEdit && onlyGroup}
+					<IconButton label="More for {onlyGroup.repo}" variant="outline" haspopup="menu" expanded={repoMenu?.repo === onlyGroup.repo} onclick={(event) => toggleRepoMenu(onlyGroup.repo, event)}><Icon name="dots" size={16} /></IconButton>
+				{/if}
+				{#if apps.canEdit}
+					<span class="flex flex-none" data-add-app><Button variant="primary" disabled={apps.repos.length === 0} title={apps.repos.length === 0 ? "Add a repository to the workspace first." : undefined} onclick={() => apps.add()}><Icon name="plus" size={16} class="flex-none" />Add app</Button></span>
+				{/if}
+			</div>
+			<p class="m-0 max-w-[72ch] text-body text-fg-muted" data-apps-lead>{lead}</p>
 
 			{#if apps.error && !apps.data}
 				<Banner tone="red">
@@ -93,18 +111,16 @@
 					</div>
 				{/if}
 
-				{#if apps.groups.length}
-					<h2 class="m-0 -mb-3 text-small font-medium text-fg-muted max-sm:-mb-2" data-apps-base>Base branch</h2>
-				{/if}
-				{#each apps.groups as group, index (group.repo)}
-					<section class="flex flex-col" data-apps-repo={group.repo}>
-						<div class="flex min-h-9 flex-wrap items-center gap-2 pb-2">
-							<h2 class="m-0 min-w-0 flex-1 truncate text-body font-bold max-sm:basis-full">{group.title}</h2>
-							{@render hosted(index === 0)}
-							{#if apps.canEdit}
-								<IconButton label="More for {group.repo}" active={repoMenu?.repo === group.repo} onclick={(event) => (repoMenu = repoMenu?.repo === group.repo ? null : { repo: group.repo, anchor: event.currentTarget as HTMLElement })}><Icon name="dots" size={16} /></IconButton>
-							{/if}
-						</div>
+				{#each apps.groups as group (group.repo)}
+					<section class="flex flex-col" data-apps-repo={group.repo} aria-label={onlyGroup ? `Apps of ${group.title}` : undefined}>
+						{#if !onlyGroup}
+							<div class="flex min-h-9 flex-wrap items-center gap-2 pb-2">
+								<h2 class="m-0 min-w-0 flex-1 truncate text-body font-bold">{group.title}</h2>
+								{#if apps.canEdit}
+									<IconButton label="More for {group.repo}" variant="outline" haspopup="menu" expanded={repoMenu?.repo === group.repo} onclick={(event) => toggleRepoMenu(group.repo, event)}><Icon name="dots" size={16} /></IconButton>
+								{/if}
+							</div>
+						{/if}
 						<div class="flex flex-col divide-y divide-line rounded-panel border border-line bg-surface">
 							{#each group.apps as app (`${app.repo}/${app.name}`)}
 								{@const ref = { repo: app.repo, name: app.name }}
@@ -143,8 +159,7 @@
 				{:else}
 					<section class="flex flex-col" data-apps-empty>
 						<div class="flex min-h-9 flex-wrap items-center gap-2 pb-2">
-							<h2 class="m-0 min-w-0 flex-1 truncate text-body font-bold max-sm:basis-full">Apps of this workspace</h2>
-							{@render hosted(true)}
+							<h2 class="m-0 min-w-0 flex-1 truncate text-body font-bold">Apps of this workspace</h2>
 						</div>
 						<EmptyState size="page" title="No apps yet">
 							An app is one thing a repository runs: a web front end, an API, a worker, a database. It runs from the workspace's copy of the repository, on its base branch, and every project can start a preview of it from its own branch.
@@ -169,7 +184,7 @@
 					</div>
 				{/if}
 
-				<section class="flex flex-col" data-apps-environments={envs.list.length}>
+				<section class="mt-4 flex flex-col" data-apps-environments={envs.list.length}>
 					<div class="flex min-h-9 flex-wrap items-center gap-2 pb-2">
 						<h2 class="m-0 min-w-0 flex-1 text-body font-bold">Environments</h2>
 						<span class="text-small text-fg-muted max-sm:order-last max-sm:basis-full">More copies of these apps, from a branch you choose, without a project</span>
@@ -246,10 +261,10 @@
 					{/if}
 				</section>
 
-				<section class="flex flex-col" data-apps-domains data-apps-domain={settings?.domain ?? ""}>
-					<div class="flex min-h-9 flex-wrap items-center gap-x-2 pb-2">
+				<section class="mt-4 flex flex-col" data-apps-domains data-apps-domain={settings?.domain ?? ""}>
+					<div class="flex min-h-9 flex-wrap items-center gap-2 pb-2">
 						<h2 class="m-0 flex-1 text-body font-bold">Domain</h2>
-						<span class="text-small text-fg-muted">Addresses are <span class="font-mono">{"{app}-{workspace}.{domain}"}</span></span>
+						{@render hosted(true)}
 					</div>
 					<div class="flex flex-col divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
 						{#if apps.domains.length}
@@ -270,13 +285,13 @@
 							</div>
 						{/if}
 						<div class="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2">
-							<p class="m-0 min-w-0 flex-1 basis-[260px] text-small text-fg-muted">A domain is set up once per runner, with one wildcard record. A runner can have several.</p>
+							<p class="m-0 min-w-0 flex-1 basis-[260px] text-small text-fg-muted">Addresses are <span class="font-mono">{"{app}-{workspace}.{domain}"}</span>. A domain is set up once per runner, with one wildcard record. A runner can have several.</p>
 							<span class="flex flex-none" data-open-runner-settings><Button variant="ghost" size="sm" onclick={openRunnerSettings}><Icon name="server" size={16} class="flex-none text-fg-muted" />Open runner settings</Button></span>
 						</div>
 					</div>
 				</section>
 
-				<section class="flex flex-col" data-apps-previews={apps.previews.length}>
+				<section class="mt-4 flex flex-col" data-apps-previews={apps.previews.length}>
 					<div class="flex min-h-9 flex-wrap items-center gap-2 pb-2">
 						<h2 class="m-0 flex-1 text-body font-bold">Project previews</h2>
 						<span class="text-small text-fg-muted">Who can open them</span>
@@ -297,7 +312,7 @@
 				</section>
 
 				{#if apps.apps.length}
-					<section class="flex flex-col" data-apps-env>
+					<section class="mt-4 flex flex-col" data-apps-env>
 						<div class="flex min-h-9 flex-wrap items-center gap-x-2 pb-2">
 							<h2 class="m-0 flex-1 text-body font-bold">Environment</h2>
 							<span class="text-small text-fg-muted">Values for all apps, a repository or one app. An app's settings list everything it gets</span>

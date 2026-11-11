@@ -1,5 +1,5 @@
 {
-  "id": "0ee36346-4474-4db2-af76-f91a286b4e35",
+  "id": "07f60247-9017-4421-a743-49620257ebbc",
   "prevId": "2a40f399-cf4f-470a-afba-77fd3e812933",
   "version": "7",
   "dialect": "postgresql",
@@ -5218,12 +5218,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
-        },
-        "error_detail": {
-          "name": "error_detail",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
         },
         "plan": {
           "name": "plan",
@@ -15684,6 +15678,18 @@
         "paused_by": {
           "name": "paused_by",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "paused_reason": {
+          "name": "paused_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "budget_cents": {
+          "name": "budget_cents",
+          "type": "integer",
           "primaryKey": false,
           "notNull": false
         },

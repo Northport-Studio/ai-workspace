@@ -33,12 +33,14 @@ import { contextFields, sendContext, type SendContext } from "#lib/chat/send-con
 import { appendDictated, Dictation } from "#lib/chat/dictation.svelte.ts";
 import { ComposerAttachments, type ComposerFile } from "#lib/chat/composer-attachments.svelte.ts";
 import { sourcesOf } from "#lib/code/sources.svelte.ts";
+import { resourceMentions, type ResourceMention } from "#lib/chat/mentionables.ts";
 import { ALL_BRANCH_KINDS, BranchChoices } from "#lib/container/branch-choice.svelte.ts";
 import type { ContainerDto, CreateContainerInput } from "#lib/state/containers.svelte.ts";
 import type { CreateGoalBody } from "#lib/state/goals.svelte.ts";
 import { errorText } from "#lib/format/nav.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { isRepoChip, projectRepos, readRefs } from "./request-repos.ts";
+import { modeFromText } from "./intent.ts";
 
 const storage = {
 	get(key: string): string | null {
@@ -181,6 +183,10 @@ export class WorkDraft {
 	/** See `WorkOrigin`. */
 	origin = $state.raw<WorkOrigin | null>(null);
 	mode = $state<WorkMode>("work");
+	/** The mode was picked by hand: what is written no longer picks it (`type`). */
+	modeChosen = $state(false);
+	/** The mode now is the draft's own pick from the words (a question made it Ask). */
+	modeAuto = $state(false);
 	/** Work mode: the project writes its spec before any code. */
 	specFirst = $state(false);
 	/** The context, in the order it was added. */
@@ -336,6 +342,8 @@ export class WorkDraft {
 	 */
 	start(opts: { mode: WorkMode; specFirst?: boolean; text?: string; refs?: WorkRef[]; feedback?: WorkFeedback }): void {
 		this.mode = opts.mode;
+		this.modeChosen = true;
+		this.modeAuto = false;
 		if (opts.specFirst !== undefined) this.specFirst = opts.specFirst;
 		if (opts.text) this.text = opts.text;
 		if (opts.feedback) this.feedback = opts.feedback;
@@ -588,10 +596,12 @@ export class WorkDraft {
 
 	// ── @ and Attach ─────────────────────────────────────────────────────
 
-	/** `@` offers the page's docs and blocks, then the repositories, then the files. */
-	get mentions(): (ComposerRef & { ref: WorkRef })[] {
-		const repos = sourcesOf(this.session.workspace!.id).repos.map((mounted) => ({ id: `repo:${mounted.repo.id}`, label: mounted.repo.fullName, group: "Repository", ref: { kind: "repo" as const, id: mounted.repo.id, repoId: mounted.repo.id, label: mounted.repo.fullName.split("/").pop() ?? mounted.repo.fullName } }));
-		return [...(this.place?.mentions?.() ?? []), ...repos];
+	/** `@` offers the page's docs and blocks, then everything under Resources (Recent first), then the files. */
+	get mentions(): ResourceMention[] {
+		const resources = this.session.resources?.();
+		// Without a sidebar (a page in a pane), the repositories at least.
+		const repos = resources ? [] : sourcesOf(this.session.workspace!.id).repos.map((mounted): ResourceMention => ({ id: `repo:${mounted.repo.id}`, label: mounted.repo.fullName, group: "Repos", icon: "repo", ref: { kind: "repo", id: mounted.repo.id, repoId: mounted.repo.id, label: mounted.repo.fullName.split("/").pop() ?? mounted.repo.fullName } }));
+		return resourceMentions(resources, { first: [...(this.place?.mentions?.() ?? []), ...repos] });
 	}
 
 	mention(id: string): void {
@@ -636,7 +646,8 @@ export class WorkDraft {
 
 	get modes(): WorkMode[] {
 		if (this.#options.modes) return this.#options.modes;
-		return this.place?.refine ? ["ask", "work", "goal", "prototype", "investigate", "refine"] : ["ask", "work", "goal", "prototype", "investigate"];
+		// Research is an Ask: the mode menu has no Research of its own, though `/investigate` still opens an investigation.
+		return this.place?.refine ? ["ask", "work", "prototype", "goal", "investigate", "refine"] : ["ask", "work", "prototype", "goal", "investigate"];
 	}
 
 	get placeholder(): string {
@@ -684,7 +695,20 @@ export class WorkDraft {
 		return this.contextRepos;
 	}
 
-	/** Create empty: the project and its worktrees, and no agent turn until the first message. */
+	/** Start and stay here: the project starts as Start makes it, and the page on screen stays (a toast opens it). */
+	protected stay = false;
+
+	async startHere(): Promise<boolean> {
+		this.mode = "work";
+		this.stay = true;
+		try {
+			return await this.send();
+		} finally {
+			this.stay = false;
+		}
+	}
+
+	/** Create empty, and Start later: the project and its worktrees, and no agent turn until the first message. */
 	async createEmpty(): Promise<boolean> {
 		this.mode = "work";
 		this.empty = true;
@@ -703,8 +727,25 @@ export class WorkDraft {
 		return !!this.text.trim() || files || (this.mode === "work" && !!this.origin?.specBlockId) || this.mode === "refine" || (this.mode === "ask" && this.context.length > 0);
 	}
 
+	/** What was typed: a question switches Project to Ask, and back, until a mode is picked by hand. */
+	type(value: string): void {
+		this.text = value;
+		const next = modeFromText(value, this.mode, this.modeChosen, this.modeAuto);
+		this.modeAuto = next.auto;
+		if (next.mode !== this.mode) this.mode = next.mode;
+	}
+
+	/** A mode picked by hand: it stays whatever is written. */
+	choose(mode: WorkMode): void {
+		this.mode = mode;
+		this.modeChosen = true;
+		this.modeAuto = false;
+	}
+
 	reset(): void {
 		this.text = "";
+		this.modeChosen = false;
+		this.modeAuto = false;
 		this.origin = null;
 		this.refs = [];
 		this.feedback = null;
@@ -892,7 +933,9 @@ export class WorkDraft {
 		// Awaited, so a page that reloads its entries once this resolves (the Feedback dialog) lists the project.
 		if (feedback) await this.#linkFeedback(feedback.ids, container.id);
 		if (this.place?.onproject) this.place.onproject(container);
-		else if (feedback && container.flow === "direct" && session.view === "feedback") {
+		else if (this.stay) {
+			session.toast(`Project "${container.title}" started.`, "default", { label: "Open project", run: () => session.openContainer(container.id, container.slug) });
+		} else if (feedback && container.flow === "direct" && session.view === "feedback") {
 			// "Start work" from the inbox: it stays open, to go on with the next entry; the entry lists the project.
 			const next = container.unstarted ? "its agent starts with your first message or spec.md edit" : "its agent starts working once it is set up";
 			session.toast(`Project "${container.title}" made: ${next}.`, "default", { label: "Open project", run: () => session.openContainer(container.id, container.slug) });
@@ -962,6 +1005,7 @@ const FEEDBACK_CHIP = "feedback";
 
 
 const REF_ICON: Record<WorkRef["kind"], ComposerChip["icon"]> = {
+	action: "zap",
 	goal: "target",
 	doc: "file-text",
 	prototype: "grid",

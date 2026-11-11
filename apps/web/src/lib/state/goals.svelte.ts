@@ -170,6 +170,13 @@ export class GoalsState {
 		return goal;
 	}
 
+	/** Sets, raises or clears (null) what the goal may spend; a goal its budget paused goes on once it is above the spend. */
+	async setBudget(id: string, budgetCents: number | null): Promise<GoalDto> {
+		const goal = await unwrap(api.PUT("/v1/goals/{id}/budget", { params: { path: { id } }, body: { budgetCents } }));
+		this.#keep(goal);
+		return goal;
+	}
+
 	async close(id: string): Promise<GoalDto> {
 		const goal = await unwrap(api.POST("/v1/goals/{id}/close", { params: { path: { id } } }));
 		this.#keep(goal);

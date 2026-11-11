@@ -97,6 +97,34 @@ export function splitDiff(diff: string): Map<string, string> {
 	return files;
 }
 
+/**
+ * The hunks of one file's diff text, each from its `@@` line to the next, as `git diff` printed them (the
+ * `\ No newline at end of file` lines kept): what "Revert this change" sends. The `n`th is the `n`th `@@` row of
+ * `parseDiff`.
+ */
+export function hunkTexts(diff: string): string[] {
+	const hunks: string[] = [];
+	let current: string[] | null = null;
+	for (const raw of diff.split("\n")) {
+		if (HUNK.test(raw.replace(/\r$/, ""))) {
+			if (current) hunks.push(`${current.join("\n")}\n`);
+			current = [raw];
+		} else if (raw.startsWith("diff --git ")) {
+			if (current) hunks.push(`${current.join("\n")}\n`);
+			current = null;
+		} else if (current && (raw.startsWith(" ") || raw.startsWith("+") || raw.startsWith("-") || raw.startsWith("\\"))) current.push(raw);
+	}
+	if (current) hunks.push(`${current.join("\n")}\n`);
+	return hunks;
+}
+
+/** Which `@@` hunk (counted from 0) the row at `index` of `parseDiff`'s rows is or belongs to; -1 before the first. */
+export function hunkOf(lines: DiffLine[], index: number): number {
+	let n = -1;
+	for (let i = 0; i <= index && i < lines.length; i++) if (lines[i]!.type === "hunk" && (lines[i]!.text ?? "").startsWith("@@")) n++;
+	return n;
+}
+
 /** Added and removed lines of parsed diff rows: equal to the file's numstat when the diff is complete. */
 export function countChanges(lines: DiffLine[]): { additions: number; deletions: number } {
 	let additions = 0;

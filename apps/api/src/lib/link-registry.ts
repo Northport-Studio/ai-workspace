@@ -131,7 +131,7 @@ export class RunnerCallError extends RequestError {
 	constructor(
 		code: string,
 		message: string,
-		/** What the runner sent along with the error (a failed git command's detail, since 0.52.0); redacted there. */
+		/** What the runner sent along with the error (a failed git command's detail, since 0.55.0); redacted there. */
 		public readonly detail?: Record<string, unknown>,
 	) {
 		super(

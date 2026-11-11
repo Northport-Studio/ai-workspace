@@ -1,24 +1,25 @@
 <script lang="ts">
 	/*
 	 * The sidebar of a workspace on screen: what it lists comes from `sidebar.svelte.ts`, and everything around it from
-	 * `sidebar-host.svelte.ts`; this draws the switcher, More, the account and its bell, and the
-	 * bars and dialogs of what is selected.
+	 * `sidebar-host.svelte.ts`; this draws the switcher, the places, the foot (Workspace settings, More in workspace, the
+	 * account and its bell), and the bars and dialogs of what is selected.
 	 */
-	import { AccountPanel, ConfirmDialog, ContextTray, ContextSwitcher, Icon, IconButton, Menu, MenuDivider, MenuItem, NavItemMenu, SelectionBar, BulkMenu, Sidebar, SidebarCustomizeDialog, type NavItemMenuArgs } from "@yard/shared/ui";
+	import { AccountPanel, ConfirmDialog, ContextTray, ContextSwitcher, Icon, Menu, MenuDivider, MenuItem, NavItemMenu, SelectionBar, BulkMenu, Sidebar, SidebarCustomizeDialog, type NavItemMenuArgs } from "@yard/shared/ui";
+	import type { NavItemId } from "./nav-tree.svelte.ts";
 	import NotificationsMenu from "./NotificationsMenu.svelte";
 	import ProjectBulkDialogs from "./ProjectBulkDialogs.svelte";
 	import { bulkActions } from "./project-bulk.svelte.ts";
-	import type { NavItemId } from "./nav-tree.svelte.ts";
 	import { sidebarHost, type SidebarHostProps } from "./sidebar-host.svelte.ts";
 
 	let props: SidebarHostProps = $props();
 	const host = sidebarHost(() => props);
-	const { session, sidebar, nav, orgSlug, org, variant, width, resize, onnew, onsearch, onfeedback, onquickstart, onclose, onnavigate } = $derived(props);
+	const { session, sidebar, nav, orgSlug, org, variant, width, resize, onnew, onfeedback, onquickstart, onclose, onnavigate } = $derived(props);
 	const phone = $derived(host.phone);
 	const canEdit = $derived(host.canEdit);
 	const store = $derived(host.store);
 	const workspace = $derived(host.workspace);
 	const moreAnchor = $derived(host.moreAnchor);
+	const FOOT_ROW = "mx-2 flex items-center gap-2 rounded-control border-none bg-transparent px-2 text-left text-small font-medium text-fg hover:bg-surface-hover";
 </script>
 
 {#snippet switcher()}
@@ -48,7 +49,7 @@
 	<ContextTray
 		items={host.context.items}
 		dragging={!!props.dragging}
-		roomy={phone}
+		roomy={variant === "drawer"}
 		onremove={(key) => host.context.remove(key)}
 		onstart={() => host.context.start()}
 		onattach={(anchor) => (host.context.attachAt = anchor)}
@@ -58,34 +59,28 @@
 	/>
 {/snippet}
 
-{#snippet goalsSnippet()}
-	<button type="button" class={["flex h-9 w-full items-center gap-2 rounded-control border-none px-2 text-left text-small font-medium text-fg hover:bg-surface-hover max-sm:h-11", host.onGoal ? "bg-surface-hover" : "bg-transparent"]} data-goals-row aria-haspopup={sidebar.goalRows.length > 1 ? "menu" : undefined} onclick={host.goalsRow}>
-		<Icon name="target" size={16} class="flex-none" /><span class="min-w-0 flex-1 truncate">Goals</span>
-		{#if host.goalsWaiting}<span class="size-2 flex-none rounded-full bg-warn" aria-label="{host.goalsWaiting} need you" role="img"></span>{/if}
-		<span class="flex-none font-normal text-fg-muted" data-goals-running={host.goalsRunning}>{host.goalsRunning ? `${host.goalsRunning} running` : sidebar.goalRows.length}</span>
-	</button>
-{/snippet}
-
-{#snippet projectsActions()}
-	<span class="flex" data-projects-filter><IconButton label="Filter projects" size={phone ? 44 : 24} active={sidebar.mine} onclick={(event: MouseEvent) => (host.filterAnchor = host.filterAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="sliders" size={14} /></IconButton></span>
-	{#if canEdit && onnew && session.work}<span class="flex" data-projects-new><IconButton label="New project" size={phone ? 44 : 24} onclick={onnew}><Icon name="plus" size={14} /></IconButton></span>{/if}
-{/snippet}
-
-{#snippet resourcesActions()}
-	<span class="flex" data-resources-search><IconButton label="Filter resources" shortcut="/" size={phone ? 44 : 24} active={sidebar.filtering || !!sidebar.query} onclick={() => ((sidebar.filtering = !sidebar.filtering), sidebar.filtering || (sidebar.query = ""))}><Icon name="search" size={14} /></IconButton></span>
-	{#if sidebar.newResource.length}<span class="flex" data-place-list-add><IconButton label="New resource" size={phone ? 44 : 24} onclick={(event: MouseEvent) => (host.addAnchor = host.addAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="plus" size={14} /></IconButton></span>{/if}
-{/snippet}
-
-{#snippet moreSnippet()}
-	<button type="button" class={["flex h-9 w-full items-center gap-2.5 rounded-control border-none px-2 text-left text-small font-medium text-fg max-sm:h-11", moreAnchor ? "bg-surface-active" : "bg-transparent hover:bg-surface-hover"]} aria-haspopup="menu" aria-expanded={!!moreAnchor} data-sidebar-more onclick={(event) => (host.moreAnchor = moreAnchor ? null : (event.currentTarget as HTMLElement))}>
-		<Icon name="grid" size={16} class="flex-none" /><span class="min-w-0 flex-1 truncate">More in workspace</span>
-		{#if session.monitorsNav?.note?.tone === "danger"}<span class="size-2 flex-none rounded-full bg-danger" role="img" aria-label={session.monitorsNav.note.label}></span>{/if}
-		<Icon name={moreAnchor ? "chevron-down" : "chevron-up"} size={14} class="flex-none text-fg-muted" />
-	</button>
-{/snippet}
-
-{#snippet accountSnippet()}
-	<div class="flex items-center gap-1" data-sidebar-account>
+{#snippet foot()}
+	<div class="flex items-center gap-1 pr-2">
+		<button type="button" class={[FOOT_ROW, "mr-0 min-w-0 flex-1", variant === "drawer" ? "min-h-10" : "min-h-8"]} data-sidebar-foot="settings" onclick={() => host.openSettings("general")}>
+			<Icon name="gear" size={16} class="flex-none" /><span class="min-w-0 flex-1 truncate">Workspace settings</span>
+		</button>
+		<span class="relative flex" data-sidebar-more-wrap>
+			<button
+				type="button"
+				class={["grid flex-none place-items-center rounded-control border-none text-fg-muted hover:bg-surface-hover hover:text-fg", variant === "drawer" ? "size-10" : "size-8", moreAnchor ? "bg-surface-active text-fg" : "bg-transparent"]}
+				aria-label="More in workspace"
+				data-tip="More in workspace"
+				aria-haspopup="menu"
+				aria-expanded={!!moreAnchor}
+				data-sidebar-more
+				onclick={(event) => (host.moreAnchor = moreAnchor ? null : (event.currentTarget as HTMLElement))}
+			>
+				<Icon name="dots" size={16} />
+				{#if session.feedbackNew}<span class="absolute right-1 top-1 size-2 rounded-full bg-info" aria-hidden="true"></span>{/if}
+			</button>
+		</span>
+	</div>
+	<div class="mx-2 flex items-center gap-1" data-sidebar-account>
 		{#if host.user}
 			<AccountPanel
 				user={{ id: host.user.id, name: host.user.name, email: host.user.email }}
@@ -117,20 +112,15 @@
 
 <Sidebar
 	{variant}
-	switcher={switcher}
-	{onsearch}
-	searchKeys={host.searchKeys}
+	{switcher}
 	context={canEdit && session.work ? contextSnippet : undefined}
 	onnew={canEdit && session.work ? onnew : undefined}
-	newKeys="Ctrl J"
-	goals={sidebar.goalRows.length ? goalsSnippet : undefined}
+	newKeys={host.newKeys}
+	places={host.places}
+	sections={sidebar.list}
+	{foot}
 	selection={selectionBar}
-	more={moreSnippet}
-	account={accountSnippet}
-	panes={sidebar.panes.map((pane) => ({ ...pane, actions: pane.id === "projects" ? projectsActions : pane.id === "resources" ? resourcesActions : undefined }))}
-	onpanefold={(id) => sidebar.foldPane(id)}
-	onpaneresize={(sizes) => sidebar.tree.sizePanes(sizes)}
-	onkindfold={(kind) => sidebar.tree.fold(kind)}
+	onkindfold={(kind) => sidebar.fold(kind)}
 	{itemMenu}
 	selectable={["project", "pinned", "goals", "docs", "prototypes", "repos", "canvases"]}
 	onitemselect={(item, how, section) => sidebar.select(item, how, section)}
@@ -138,10 +128,12 @@
 	onitemrename={(item, title) => sidebar.items.rename(item, title)}
 	renaming={sidebar.renaming}
 	rowdraggable={(item) => sidebar.draggable(item)}
-	onitemdrag={(item, event) => (sidebar.draggable(item) ? sidebar.items.drag(item, event) : event.preventDefault())}
+	onitemdrag={(item, event, section) => (sidebar.draggable(item) ? sidebar.items.drag(sidebar.dragSet(item, section), event) : event.preventDefault())}
 	onpindrop={canEdit ? (ref, at) => session.pins.pin(ref, at) : undefined}
 	onattachdrop={canEdit ? (target, ref) => void sidebar.drop(target, ref) : undefined}
-	attachable={(target) => sidebar.attachable(target)}
+	attachable={(target, dragged) => sidebar.attachable(target, dragged)}
+	rowmovable={(section, dragged, target) => sidebar.movable(section, dragged, target)}
+	onrowmove={(section, dragged, target, after) => sidebar.move(section, dragged, target, after)}
 	onholdopen={(target) => {
 		if (sidebar.attachable(target) && target.href) onnavigate(target.href);
 	}}
@@ -162,14 +154,14 @@
 	</ConfirmDialog>
 {/if}
 
-<ProjectBulkDialogs bulk={sidebar.bulk} waitForChecks={!!workspace.mergeQueueWaitForChecks} queueBusy={!!store?.busy?.startsWith("queue:")} onsettings={() => host.openSettings("general")} />
-
 {#if host.customizing}
 	<SidebarCustomizeDialog items={host.customizable} ontoggle={(id, hidden) => sidebar.tree.setHidden(id as NavItemId, hidden)} onmove={(ids, id, by) => sidebar.tree.move(ids, id, by)} onreset={() => (sidebar.tree.showAll(), sidebar.tree.resetOrder())} onclose={() => (host.customizing = false)} />
 {/if}
 
+<ProjectBulkDialogs bulk={sidebar.bulk} waitForChecks={!!workspace.mergeQueueWaitForChecks} queueBusy={!!store?.busy?.startsWith("queue:")} onsettings={() => host.openSettings("general")} />
+
 {#if moreAnchor}
-	<Menu anchor={moreAnchor} placement="top-start" width={248} label="More in workspace" onclose={() => (host.moreAnchor = null)}>
+	<Menu anchor={moreAnchor} placement="top-start" width={248} label="More" onclose={() => (host.moreAnchor = null)}>
 		{#each host.moreRows as group, at (at)}
 			{#if at > 0}<MenuDivider />{/if}
 			{#each group as row (row.id)}
@@ -178,17 +170,6 @@
 					<span class="flex min-w-0 items-baseline gap-2" data-more-item={row.id} data-current={row.current ? "" : undefined}><span class="min-w-0 flex-1 truncate">{row.label}</span>{#if row.aside}<span class="flex-none text-small text-fg-muted">{row.aside}</span>{/if}</span>
 				</MenuItem>
 			{/each}
-		{/each}
-	</Menu>
-{/if}
-
-{#if host.addAnchor}
-	<Menu anchor={host.addAnchor} placement="bottom-end" width={220} label="New resource" onclose={() => (host.addAnchor = null)}>
-		{#each sidebar.newResource as entry (entry.id)}
-			<MenuItem onselect={() => ((host.addAnchor = null), entry.onselect())}>
-				{#snippet leading()}<Icon name={entry.icon} size={14} />{/snippet}
-				<span data-new-resource={entry.id}>{entry.label}</span>
-			</MenuItem>
 		{/each}
 	</Menu>
 {/if}
@@ -206,18 +187,6 @@
 	</Menu>
 {/if}
 
-{#if host.filterAnchor}
-	<Menu anchor={host.filterAnchor} placement="bottom-end" width={220} label="Filter projects" onclose={() => (host.filterAnchor = null)}>
-		<MenuItem checked={!sidebar.mine} onselect={() => ((host.filterAnchor = null), (sidebar.mine = false))}><span data-projects-filter-item="all">All</span></MenuItem>
-		<MenuItem checked={sidebar.mine} onselect={() => ((host.filterAnchor = null), (sidebar.mine = true))}><span data-projects-filter-item="mine">Mine</span></MenuItem>
-		<MenuDivider />
-		<MenuItem onselect={() => ((host.filterAnchor = null), onnavigate(`${props.base}/projects`))}>All projects</MenuItem>
-		<MenuItem onselect={() => ((host.filterAnchor = null), onnavigate(`${props.base}/projects?closed=1`))}>Closed projects</MenuItem>
-		<MenuDivider />
-		<MenuItem onselect={() => ((host.filterAnchor = null), (host.customizing = true))}><span data-sidebar-customize>Customize sidebar</span></MenuItem>
-	</Menu>
-{/if}
-
 {#if host.goalsAnchor}
 	<Menu anchor={host.goalsAnchor} placement="bottom-start" width={248} label="Goals" onclose={() => (host.goalsAnchor = null)}>
 		{#each sidebar.goalRows as goal (goal.id)}
@@ -226,6 +195,13 @@
 				<span class="truncate" data-goal-item={goal.id}>{goal.title}</span>
 			</MenuItem>
 		{/each}
+		{#if canEdit && session.work}
+			<MenuDivider />
+			<MenuItem onselect={() => ((host.goalsAnchor = null), session.work?.start({ mode: "goal" }))}>
+				{#snippet leading()}<Icon name="plus" size={16} class="flex-none text-fg-muted" />{/snippet}
+				<span data-goal-item="new">Set a goal</span>
+			</MenuItem>
+		{/if}
 	</Menu>
 {/if}
 
@@ -236,7 +212,8 @@
 		<BulkMenu {anchor} {point} count={bulk.count} text={bulk.text} label={bulk.label} actions={bulk.actions} running={bulk.running} onaction={(id) => bulk.onaction(id)} ondeselect={select} onclear={bulk.onclear} onclose={closeMenu} />
 	{:else}
 		{@const model = sidebar.items.menu(item, rename)}
-		{@const goal = item.kind === "goal" && canEdit ? { onarchive: () => sidebar.rowsBulk.ask("close", "goals", [item]), ondelete: () => sidebar.rowsBulk.ask("delete", "goals", [item]) } : {}}
+		<!-- A goal's row: Close goal and Delete goal, through the same confirm as the goal's own page. -->
+		{@const goal = item.kind === "goal" && canEdit ? { archiveLabel: "Close goal", onarchive: () => sidebar.rowsBulk.ask("close", "goals", [item]), ondelete: () => sidebar.rowsBulk.ask("delete", "goals", [item]) } : {}}
 		<NavItemMenu {anchor} {point} href={item.onselect ? undefined : item.href} title={item.title} icon={item.icon} onclose={closeMenu} {...model} {...goal} selected={!!item.selected} onselect={select} />
 	{/if}
 {/snippet}

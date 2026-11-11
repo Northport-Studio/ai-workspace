@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page, Route } from "@playwright/test";
 import { type E2E, startE2E, until, type Who } from "./harness.ts";
-import { journey, keepShot, requestComposer, setRole, TOP, userId, viaPalette } from "./helpers.ts";
+import { journey, keepShot, requestComposer, resourcesFolder, setRole, TOP, userId, viaPalette } from "./helpers.ts";
 
 /**
  * The chat of a project and of a canvas, and the notifications menu, with the
@@ -120,7 +120,11 @@ describe("a chat", () => {
 		journey("chat-send", pages, async () => {
 			await toBoard(alex);
 			// The canvas is the context, as a whole: its own chip in the box, and a selected block adds none.
-			// By its corner: the chat box floats over the right of the canvas.
+			// By its corner: the chat box floats over the right of the canvas, so the canvas is moved left to show it.
+			const area = (await alex.locator("[data-view='canvas'] [data-canvas-area]").boundingBox())!;
+			await alex.mouse.move(area.x + 40, area.y + area.height - 60);
+			await alex.mouse.wheel(400, 0);
+			await until("the block is clear of the chat box", () => alex.locator(`${TOP}:has-text('Bulk select')`).boundingBox().then((box) => box?.x ?? 9999), (x) => x < 700);
 			await alex.locator(`${TOP}:has-text('Bulk select')`).click({ position: { x: 12, y: 12 } });
 			await alex.locator(`${SIDEBAR} [data-place-composer] [data-composer-chip]`, { hasText: "Planning" }).waitFor(T);
 			expect(await alex.locator(`${SIDEBAR} [data-place-composer] [data-composer-chip] [aria-label^='Remove ']`).count()).toBe(0);
@@ -141,7 +145,9 @@ describe("a chat", () => {
 			await status(alex, "idle");
 			await alex.waitForSelector("[data-chat-live]", { state: "detached", ...T });
 			const summary = alex.locator("[data-chat-activity]").last();
-			expect(await summary.innerText()).toContain("Edited 1 file");
+			// The tool row in short ("1 edited"), with the lines the edit added and removed.
+			expect(await summary.innerText()).toContain("1 edited");
+			expect(await summary.locator("[data-activity-lines]").innerText()).toMatch(/^\+\d+ −\d+$/);
 			await summary.locator("button").click();
 			await until("the tool step names the file", () => summary.innerText(), (t) => /check-one\.md/.test(t));
 
@@ -452,8 +458,8 @@ describe("a chat", () => {
 			// On a phone the thread fills the chat and fits.
 			const phone = await e2e.open("alex", `/:org/w/:workspace/c/${e2e.seeded.container!.slug}`, { width: 390, height: 844 });
 			try {
-				// A phone shows chat or work: the switch.
-				await phone.locator("[data-project-pane-switch]").first().getByRole("tab", { name: "Chat" }).click();
+				// A phone shows the chat over the work: the header's Chat.
+				await phone.locator("[data-project-chat-toggle] button").click();
 				await phone.locator(`[data-chat-window='open'] ${SIDEBAR}`).waitFor(T);
 				// Both have ended: the message has one row for them, which lists them over the chat.
 				const endedRow = phone.locator(`${SIDEBAR} [data-subagents-completed]`).last();
@@ -597,7 +603,9 @@ describe("a chat", () => {
 			expect(ids.container).not.toBe(ids.workspace);
 			const scopeIs = async (scope: "workspace" | "container") => {
 				await alex.waitForSelector(`${SIDEBAR}[data-chat-id='${ids[scope]}']`, T);
-				await until("the box's first chip names whose room it is", () => alex.locator(`${SIDEBAR} [data-place-composer] [data-composer-chip]`).first().innerText(), (t) => t.trim() === (scope === "container" ? "Bulk select for assets" : "Planning"));
+				// A canvas's box names its room in its first chip; a project's page names it in the header over its chat (its context row says what it reads).
+				if (scope === "workspace") await until("the box's first chip names whose room it is", () => alex.locator(`${SIDEBAR} [data-place-composer] [data-composer-chip]`).first().innerText(), (t) => t.trim() === "Planning");
+				else await until("the project's header names whose room it is", () => alex.locator("[data-project-header] [data-project-title]").innerText(), (t) => t.trim() === "Bulk select for assets");
 			};
 			await scopeIs("workspace");
 			await alex.fill(`${SIDEBAR} textarea`, "a draft that must survive");
@@ -739,6 +747,77 @@ describe("a chat", () => {
 			await chip.click();
 			await alex.waitForURL(/[?&]path=/, T);
 			expect(decodeURIComponent(alex.url())).toContain("brief.txt");
+			await reopenProject(alex);
+		}),
+		90_000,
+	);
+
+	test(
+		"@ in a project's chat offers Resources before files; Enter or Tab picks one as a chip, once; the sent message carries it; on the canvas, Mention in this chat and a clicked @ repository are chips, and the sent message's row names it",
+		journey("chat-mention-resources", pages, async () => {
+			await reopenProject(alex);
+			const sheetId = board.split("/").pop()!;
+			const text = alex.locator(`${SIDEBAR} textarea`);
+			const list = alex.locator(`${SIDEBAR} [data-composer-suggest='ref']`);
+			const option = list.locator(`[role='option']:has([data-suggest-ref='canvas:${sheetId}'])`);
+			// A word's start is enough: "Planning" is a sheet, listed with its folder and icon, before any file.
+			await text.fill("Look at @plan");
+			await option.waitFor(T);
+			expect(await option.getAttribute("aria-label")).toBe("Planning, Sheets");
+			expect(await option.locator("svg").count()).toBe(1);
+			const kinds = await list.locator("[role='option']").evaluateAll((els) => els.map((el) => (el.querySelector("[data-suggest-ref]") ? "ref" : "file")));
+			expect(kinds.indexOf("file") === -1 || kinds.lastIndexOf("ref") < kinds.indexOf("file")).toBe(true);
+			expect(await text.getAttribute("aria-activedescendant")).toBeTruthy();
+			await keepShot(alex, "chat-mention-resources");
+			// Escape closes the list and keeps the words.
+			await text.press("Escape");
+			await list.waitFor({ state: "detached", ...T });
+			expect(await text.inputValue()).toBe("Look at @plan");
+			// Typed again, Enter picks it: the @query goes and the sheet is a chip, attached as a link from elsewhere.
+			await text.fill("Look at @Plann");
+			await option.waitFor(T);
+			await text.press("Enter");
+			const chip = alex.locator(`${SIDEBAR} [data-composer-chip='${sheetId}']`);
+			await chip.waitFor(T);
+			expect((await text.inputValue()).trim()).toBe("Look at");
+			expect(await chip.getAttribute("data-composer-linked")).toBeTruthy();
+			// Picked again with Tab: still one chip.
+			await text.fill("Look at @Plann");
+			await option.waitFor(T);
+			await text.press("Tab");
+			await list.waitFor({ state: "detached", ...T });
+			expect(await alex.locator(`${SIDEBAR} [data-composer-chip='${sheetId}']`).count()).toBe(1);
+			// Sent, the message gives the sheet as context, the way a drop of its row does; the chip goes with it.
+			const request = alex.waitForRequest((req) => req.method() === "POST" && /\/chats\/[^/]+\/messages/.test(req.url()) && (req.postData() ?? "").includes("Look at the sheet"), T);
+			await send(alex, "Look at the sheet");
+			const body = (await request).postDataJSON() as { context?: { kind: string; id: string }[] };
+			expect(body.context?.some((thing) => thing.id === sheetId)).toBe(true);
+			await alex.locator(`${SIDEBAR} [data-composer-chip='${sheetId}']`).waitFor({ state: "detached", ...T });
+			await status(alex, "idle");
+			// On the canvas, the sidebar's "Mention in this chat" attaches a row as a chip too, and leaves the words as they are.
+			await toBoard(alex);
+			await text.fill("About this");
+			const row = (await resourcesFolder(alex, "repos")).locator("[data-nav-doc][data-nav-kind='repo']").first();
+			const repoId = (await row.getAttribute("data-nav-doc"))!;
+			await row.hover();
+			await row.locator("[data-doc-menu]").click();
+			const menu = alex.locator("[data-nav-item-menu='repo']");
+			await menu.waitFor(T);
+			await menu.locator("[data-doc-command='mention']").click();
+			const repoChip = alex.locator(`${SIDEBAR} [data-composer-chip='${repoId}']`);
+			await repoChip.waitFor(T);
+			expect(await text.inputValue()).toBe("About this");
+			await repoChip.locator("button[aria-label^='Remove']").click();
+			await repoChip.waitFor({ state: "detached", ...T });
+			// The repository picked with @ in the canvas's chat: sent, the message's chip row names it.
+			const repoName = (await row.innerText()).split("\n")[0]!.trim();
+			await text.fill(`Check @${repoName.slice(0, 3)}`);
+			await list.locator(`[role='option']:has([data-suggest-ref='repo:${repoId}'])`).click();
+			await repoChip.waitFor(T);
+			await send(alex, "Check the repository");
+			await status(alex, "idle");
+			const bubble = alex.locator(`${SIDEBAR} [data-chat-message='user']`, { hasText: "Check the repository" }).last();
+			await bubble.locator("[data-message-mentions] .mention-chip", { hasText: repoName }).waitFor(T);
 			await reopenProject(alex);
 		}),
 		90_000,
@@ -1077,6 +1156,8 @@ describe("a chat", () => {
 			const feed = alex.locator("[data-chat-feed]");
 			const messages = alex.locator("[data-chat-message]");
 			const before = await messages.count();
+			// The bar says how many are not loaded yet.
+			expect(await button.innerText()).toMatch(/^Show \d+ earlier messages?$/);
 			// A freshly opened chat starts at the end.
 			await until("the feed opens at its end", () => fromEnd(alex), (px) => px < 40);
 			// The person moves up and stays there; the page is still settling after the reload, so look again after a frame.
@@ -1186,8 +1267,8 @@ describe("a chat", () => {
 			const container = e2e.seeded.container!;
 			await alex.goto(`${base}/c/${container.slug}`, { waitUntil: "domcontentloaded" });
 			await alex.waitForSelector(`${SIDEBAR}[data-chat-status='idle'] textarea:not([disabled])`, T);
-			// On a project's page the box's first chip is the project's room.
-			await until("the container's chat is shown", () => alex.locator(`${SIDEBAR} [data-place-composer] [data-composer-chip]`).first().innerText(), (t) => t.trim() === "Bulk select for assets");
+			// On a project's page the header over its chat names the project's room.
+			await until("the container's chat is shown", () => alex.locator("[data-project-header] [data-project-title]").innerText(), (t) => t.trim() === "Bulk select for assets");
 			await send(alex, "@@write test.md\n# Test\n\nMade by the agent.\n@@end\n@@append atlas/yard-notes.md A note in the worktree.\n@@say test.md now exists at the root of the task directory, laid out as the spec describes. The worktree has `atlas/yard-notes.md`, and `example.com` is not a file.");
 			const made = alex.locator("[data-chat-message='agent']").filter({ hasText: "now exists at the root of the task directory" }).last();
 			await until("the file names become links", () => links(made).allInnerTexts(), (names) => names.length === 2, 20_000);
@@ -1197,13 +1278,21 @@ describe("a chat", () => {
 			expect(await links(made).nth(1).getAttribute("href")).toBe(`${e2e.path("/:org/w/:workspace")}/c/${container.slug}?tab=files&root=atlas&path=yard-notes.md`);
 			expect(await made.locator("a:not([data-file-link])").count()).toBe(0);
 
+			// On a project's page a file named in its chat opens in place, over the chat; Expand takes it to the Files tab.
+			const pane = alex.locator("[data-pane-overlay]");
+			const inPane = (path: string) => pane.locator(`[data-pane-file='${path}']`).innerText().catch(() => "");
 			await links(made).first().click();
+			await until("the container's file opens over the chat", () => inPane("test.md"), (text) => text.includes("Made by the agent."), 20_000);
+			await pane.locator("[data-pane-expand] button").click();
 			await alex.waitForURL(/\?tab=files&path=test\.md$/, T);
+			await pane.waitFor({ state: "detached", ...T });
 			await until("the container's file is open", () => openFile(alex, "container").innerText().catch(() => ""), (name) => name.includes("test.md"), 20_000);
 			const rendered = () => alex.locator("[data-file-workbench] [data-workbench-md-preview]").innerText().catch(() => "");
 			await until("its contents are shown", rendered, (text) => text.includes("Made by the agent."), 20_000);
-			// From the Files tab the other link switches to the worktree and opens the file there.
+			// From the Files tab the other link opens the worktree's file; expanded, the Files tab switches to the worktree.
 			await links(made).nth(1).click();
+			await until("the worktree's file opens over the chat", () => inPane("yard-notes.md"), (text) => text.includes("A note in the worktree."), 20_000);
+			await pane.locator("[data-pane-expand] button").click();
 			await alex.waitForURL(/\?tab=files&root=atlas&path=yard-notes\.md$/, T);
 			await until("the worktree's file is open", () => openFile(alex, "worktree").innerText().catch(() => ""), (name) => name.includes("yard-notes.md"), 20_000);
 			await until("its contents are shown", rendered, (text) => text.includes("A note in the worktree."), 20_000);

@@ -46,6 +46,27 @@ export const DEFAULT_ALWAYS_ASK: GoalAlwaysAsk[] = [
 export const MERGE_ALWAYS_ASK: GoalAlwaysAsk = { kind: "merge", label: "Merging a project into the base branch" };
 
 /**
+ * A workspace's "Ask before" (workspace settings → Agents): what agents stop and ask about on every project, in the
+ * same words as a goal's "Always asks". A goal's own list adds to it. With `merge` on it, a finished project waits for
+ * a person's Merge: nothing merges it by itself, a goal's autopilot included.
+ */
+export const DEFAULT_ASK_BEFORE: GoalAlwaysAsk[] = [
+	{ kind: "delete-data", label: "Deleting data" },
+	{ kind: "secrets", label: "New secrets" },
+	{ kind: "merge", label: "Merging to main" },
+];
+
+/** The workspace's and a goal's lists together, each kind or custom label once, the workspace's first. */
+export function joinAsks(workspace: readonly GoalAlwaysAsk[], goal: readonly GoalAlwaysAsk[] = []): GoalAlwaysAsk[] {
+	const out: GoalAlwaysAsk[] = [];
+	for (const item of [...workspace, ...goal]) {
+		const same = out.some((one) => (item.kind === "custom" ? one.kind === "custom" && one.label.toLowerCase() === item.label.toLowerCase() : one.kind === item.kind));
+		if (!same) out.push(item);
+	}
+	return out;
+}
+
+/**
  * Why the driver wakes a goal, or why an iteration of it started: its first turn, the driver carrying it on
  * (`continue`), the person answering or writing a note, a project finished or stuck, app changes settled, a resume,
  * the last check before the goal is met (`verify`), or Try again (`retry`).
@@ -185,6 +206,10 @@ export const Goal = z
 		state: GoalState,
 		pausedAt: z.string().nullable(),
 		pausedBy: z.object({ id: z.string(), name: z.string() }).nullable(),
+		/** Why it is paused: a person paused it, or its spend reached its budget. Null while it is not paused. */
+		pausedReason: z.enum(["person", "budget"]).nullable(),
+		/** What its agents may spend in all, in US cents (compared with `usage.costUsd`); null: no limit. */
+		budgetCents: z.number().int().nullable(),
 		chatId: z.string().nullable(),
 		docId: z.string().nullable(),
 		/** The repositories it builds in. Empty: none yet (the agent asks once the stack is decided). */
@@ -303,6 +328,14 @@ export const UpdateGoalBody = z
 			.optional(),
 	})
 	.meta({ id: "UpdateGoalBody" });
+
+/**
+ * Sets, raises or clears a goal's budget (`null`: no limit). A budget at or below what it spent already is refused with
+ * 409 `goal_budget_below_spend`; a goal paused by its budget goes on once the new one is above its spend.
+ */
+export const GoalBudgetBody = z
+	.object({ budgetCents: z.number().int().min(100).max(100_000_000).nullable() })
+	.meta({ id: "GoalBudgetBody" });
 
 /** @deprecated The route refuses with 410 `goal_stages_removed`. */
 export const GoalStageFeedbackBody = z.object({ text: z.string().trim().min(1).max(20_000) }).meta({ id: "GoalStageFeedbackBody" });

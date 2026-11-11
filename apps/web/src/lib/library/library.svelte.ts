@@ -10,6 +10,7 @@ import * as Y from "yjs";
 import {
 	addDoc,
 	archiveDoc,
+	setDocAgentEdits,
 	autoNameDoc,
 	type Block,
 	blocksScope,
@@ -37,7 +38,7 @@ import {
 	suggestDocNames,
 } from "@yard/shared/canvas";
 import { fragmentToMarkdown } from "@yard/shared/doc";
-import type { IconName } from "@yard/shared/ui";
+import type { IconName, ProjectContextChip } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
 import type { CanvasState } from "#lib/canvas/canvas.svelte.ts";
 import { errorText } from "#lib/format/nav.ts";
@@ -110,6 +111,22 @@ export function blockIcon(block: Block): IconName {
 		default:
 			return "activity";
 	}
+}
+
+/** What a context chip says after the name: a repository its branch, everything else its kind. */
+const CONTEXT_KIND: Partial<Record<string, string>> = { note: "note", image: "upload", file: "upload", link: "link", code: "code", repo: "repository", prototype: "prototype", spec: "spec", container: "project", tree: "tree", stat: "stat", goal: "goal" };
+
+/** A block as a chip of a Context row (a doc's, a sheet's): its name, its kind, its icon, opening it as a block of `sheetId`. */
+export function blockContextChip(block: Block, title: string, sheetId: string | null, removable: boolean): ProjectContextChip {
+	const label = title || "Untitled";
+	return {
+		id: block.id,
+		ref: { kind: "block", id: block.id, label, blockType: block.type, scope: { sheetId } },
+		label,
+		icon: blockIcon(block),
+		kind: (block.type === "repo" ? block.branch || CONTEXT_KIND.repo : CONTEXT_KIND[block.type]) ?? block.type,
+		removable,
+	};
 }
 
 export function formatBytes(bytes: number | undefined): string {
@@ -333,6 +350,12 @@ export class LibraryState {
 		}
 		if (!this.canvas.readOnly) this.host.toast(`"${title}" could not be restored: its canvas is no longer open here. The canvas's history has it.`, "error");
 		return false;
+	}
+
+	/** How agents' edits to a doc land: ask first, apply directly when asked, or (null) as the workspace says. */
+	setAgentEdits(docId: string, mode: "ask" | "direct" | null): void {
+		if (!this.canvas.editLibrary((doc, origin) => void setDocAgentEdits(doc, docId, mode, origin), "doc agent edits")) return;
+		this.host.toast(mode === "ask" ? "Agents ask before editing this doc" : mode === "direct" ? "Agents edit this doc directly when asked" : "This doc follows the workspace for agent edits");
 	}
 
 	/** Puts a doc away under "Archived", or brings it back to the library's docs. */
