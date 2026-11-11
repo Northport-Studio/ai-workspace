@@ -53,6 +53,11 @@ export interface CaptureTarget {
 	marketing?: string;
 	/** The browser has no first place of its own: the bare workspace address opens Home, as for someone new. */
 	home?: boolean;
+	/**
+	 * Of the monkey workspace (`seedMonkey`, every edge case of the corpus): the stack seeds it when a target asks.
+	 * In `path`, `:monkey` becomes its slug and `:monkey.<key>` the slug of its project `<key>` (`:monkey.chatty`).
+	 */
+	monkey?: boolean;
 	/** A board as its docs. Without it a board shows its old canvas (`?canvas=1`), which the canvas shots are of. */
 	docs?: boolean;
 }
@@ -2026,7 +2031,32 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "goal-budget-reached", path: "/:org/w/:workspace/g/gol_demo", waitFor: "[data-goal-budget-reached]", needsStack: true, as: "alex", mocks: GOAL_MOCKS("budget"), steps: [{ waitFor: "[data-board-card]" }] },
 	{ id: "goal-budget-popover", path: "/:org/w/:workspace/g/gol_demo", waitFor: "[data-goal-page] [data-board-card]", needsStack: true, as: "alex", only: "desktop", mocks: GOAL_MOCKS("running"), steps: [{ click: "[data-goal-budget-button] button" }, { waitFor: "[data-goal-budget-form]" }] },
 	{ id: "goal-budget-popover-phone", path: "/:org/w/:workspace/g/gol_demo", waitFor: "[data-goal-page] [data-board-card]", needsStack: true, as: "alex", only: "mobile", mocks: GOAL_MOCKS("running"), steps: [{ click: "[data-goal-header] [aria-label='More goal actions']" }, { click: "[role='menu'] [role='menuitem']:has-text('Budget')" }, { waitFor: "[data-goal-budget-form]" }] },
+	...MONKEY_TARGETS(),
 ];
+
+/**
+ * The monkey workspace's pages: long, short, empty-looking, right-to-left and markup-looking titles, odd pictures and
+ * file names, a spec of 150 criteria and a chat of long words. The capture's own checks (sideways overflow, clipped
+ * bars, console errors, small text and tap targets) are what these shots are for.
+ */
+function MONKEY_TARGETS(): CaptureTarget[] {
+	const at = { needsStack: true, as: "alex" as const, monkey: true };
+	const project = (key: string, label: string): CaptureTarget => ({ id: `monkey-project-${label}`, path: `/:org/w/:monkey/c/:monkey.${key}`, waitFor: "[data-view='container'] [data-project-header]", ...at });
+	return [
+		{ id: "monkey-home", path: "/:org/w/:monkey", waitFor: "[data-view='home'] h1", home: true, ...at },
+		{ id: "monkey-canvas", path: "/:org/w/:monkey/canvases/main", waitFor: "[data-canvas] [data-bid]", ...at },
+		{ id: "monkey-projects", path: "/:org/w/:monkey/projects", waitFor: "[data-view='projects'] [data-projects-list]", ...at },
+		{ id: "monkey-files", path: "/:org/w/:monkey/files", waitFor: "[data-view='files'] [data-files-list]", ...at },
+		{ id: "monkey-members", path: "/:org/settings/members", waitFor: "[data-page='settings-members'] ul li", ...at },
+		project("chatty", "chatty"),
+		project("project-title-max", "longest-title"),
+		project("long-word", "long-word"),
+		project("cjk", "cjk"),
+		project("rtl-mixed", "rtl"),
+		project("img-onerror", "markup"),
+		project("one-char", "one-char"),
+	];
+}
 
 /** The sidebar's Resources with an archived doc and prototype beside the live ones. */
 function SIDEBAR_RESOURCES_MOCKS(): Mocks {

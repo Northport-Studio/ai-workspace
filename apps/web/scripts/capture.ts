@@ -77,7 +77,7 @@ if (!baseUrl) {
 let seeded: Seeded | undefined;
 let stack: DemoStack | undefined;
 if (withStack) {
-	stack = await bootDemoStack({ webUrl: baseUrl, apiPort: Number(opt("api-port") ?? 0) || undefined });
+	stack = await bootDemoStack({ webUrl: baseUrl, apiPort: Number(opt("api-port") ?? 0) || undefined, monkey: targets.some((t) => t.monkey) });
 	// The served build reads the API origin from /config.js.
 	webConfig.apiUrl = stack.apiUrl;
 	seeded = stack.seeded;
@@ -143,7 +143,11 @@ for (const target of targets) {
 			consoleErrors.push(failedPath ? `${msg.text()}: ${failedPath}` : msg.text());
 		});
 		page.on("pageerror", (err) => consoleErrors.push(String(err)));
-		const path = target.path.replace(":org", seeded?.org.slug ?? "").replace(":workspace", seeded?.workspace?.slug ?? "").replace(":container", seeded?.container?.slug ?? "").replace(":inviteToken", seeded?.inviteUrl.split("/invite/")[1] ?? "").replace(":runner", seeded?.runners.online.id ?? "");
+		const monkey = seeded?.monkey;
+		const path = target.path
+			.replace(/:monkey\.([\w-]+)/, (_, key: string) => monkey?.projects[key]?.slug ?? key)
+			.replace(":monkey", monkey?.workspace.slug ?? "")
+			.replace(":org", seeded?.org.slug ?? "").replace(":workspace", seeded?.workspace?.slug ?? "").replace(":container", seeded?.container?.slug ?? "").replace(":inviteToken", seeded?.inviteUrl.split("/invite/")[1] ?? "").replace(":runner", seeded?.runners.online.id ?? "");
 		// Stand-in API answers (see `mocks` in targets.ts), with the CORS headers a credentialed cross-origin call needs.
 		for (const mock of target.mocks ?? []) {
 			const pattern = new RegExp(mock.path);
