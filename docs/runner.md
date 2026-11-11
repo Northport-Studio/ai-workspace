@@ -1327,6 +1327,48 @@ What runs where:
   from (see "The runner's machine" below), so a leaked token alone does not
   let another machine receive workspace files or agent turns.
 
+### Local control
+
+Whoever controls the API can ask a runner to do anything its methods allow.
+**Local control** lets the owner of the machine limit that from the machine
+itself (`apps/runner/src/control/`, `packages/shared/src/protocol/control.ts`):
+
+| Level | Waits for the owner on this machine | Refused |
+| --- | --- | --- |
+| `org` (the CLI's default) | nothing | nothing: everything runs, as before local control |
+| `approved` (the desktop app's default) | putting a workspace here that is not on the allowlist (`workspace.provision`, `restore`, `unarchive`, `recover`); a terminal (`pty.open`) of anyone but the owner; every agent sign-in (`agent.login`) | anything for a workspace the owner removed |
+| `ask` | the above, plus agent turns and test runs of anyone but the owner (or of Yard itself, such as a baseline run) | the same |
+
+- **Set on the machine only.** `yard runner config set control <ask|approved|org>`
+  or the desktop app. It is saved in `config.json` under `control`; no RPC
+  method or API route changes it (a runner test checks the method list). The
+  runner tells the API its level and whether it is paused (`runner.control`),
+  only so the web app can explain a refused call.
+- **Approvals** wait up to 5 minutes, then the call fails with
+  `needs_owner_approval`. A yes to a workspace puts it on the allowlist; a
+  yes to a terminal or an `ask` turn holds for that person in that workspace
+  until the runner restarts; a sign-in is asked every time. Leaving `org`
+  approves the workspaces already on the machine.
+- **Pause** refuses everything that starts work (`agent.turn`,
+  `agent.terminal`, `pty.open`, `tests.run`, `monitor.run`, `box.ensure`,
+  `container.create`, `preview.open`, `insight.query`) with `runner_paused`,
+  at every level. Files, git and documents stay readable.
+- **Activity log**: `<dataDir>/logs/activity.jsonl` (0600), one line per call:
+  time, method, workspace, who asked (`requestedBy`) and outcome (`ok`,
+  `approved`, `denied`, `refused`, `error`). Never params or file contents,
+  and never sent to the API. Moved to `activity.1.jsonl` at 10 MB.
+- **The control socket** is how the app talks to the runner:
+  `<dataDir>/control.sock` (0600; a named pipe on Windows). Every request
+  carries the key in `<dataDir>/control.key` (0600, new at every start), so
+  only the account that can read the data directory is answered. Requests
+  are one JSON line each: `status`, `control`, `activity`, `approvals`,
+  `answer`, `level`, `pause`, `resume`, `allow`, `block`, `owner`.
+- **Who asked** comes from the API (`requestedBy` on `agent.turn`,
+  `pty.open`, `agent.login`, `tests.run`, `workspace.provision`). It is the
+  API's word, not proof: an API that lies about it gets past "anyone but the
+  owner". Who the owner is is saved on the machine (`control.owner`) by the
+  desktop app when it signs in, not taken from the API.
+
 Direct mode (the `process` driver) has no containers, so the points about
 boxes do not apply to it: a workspace is separated from the machine only by
 its POSIX user where there is one (root on Linux), and by nothing at all

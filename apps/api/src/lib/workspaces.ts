@@ -9,6 +9,7 @@ import { planIncludes } from "./official-runners.ts";
 import { keys, RUNNER_URL_SECONDS } from "./storage.ts";
 import { runnerKind, type WorkspaceRow } from "./workspace-scope.ts";
 import { liveSharesOf, revokeShares } from "./doc-share/shares.ts";
+import { requestedBy } from "./requested-by.ts";
 
 /** How the error of a workspace its runner does not know starts; such a workspace turns ready again once the runner has it back. */
 const MISSING_ON_RUNNER = "This workspace's files are not on runner";
@@ -71,7 +72,8 @@ export async function projectLimits(db: AppDeps["db"], workspaceId: string): Pro
 
 /** `provisionParams` with the projects' own limits, read from the database. */
 export async function provisionInput(db: AppDeps["db"], row: WorkspaceRow) {
-	return { ...provisionParams(row), projects: await projectLimits(db, row.id) };
+	// Who made the workspace: a runner whose owner approves new workspaces on the machine shows the name.
+	return { ...provisionParams(row), projects: await projectLimits(db, row.id), ...(row.createdBy ? { requestedBy: await requestedBy(db, row.createdBy) } : {}) };
 }
 
 /** Everything about workspaces that is not an HTTP handler: DTOs, provisioning, and what runner events mean. */

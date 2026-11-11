@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
+import { ControlLevel, RequestedBy } from "@yard/shared/protocol";
 
 /** How workspaces run on this machine: each in its own Docker container, or as plain processes on the machine itself. */
 export const RunnerMode = z.enum(["docker", "direct"]);
@@ -45,6 +46,19 @@ const PersistedConfig = z.object({
 				failed: z.object({ reason: z.string(), at: z.string(), token: z.string(), owner: z.string().nullable() }).optional(),
 			}),
 		)
+		.optional(),
+	/**
+	 * Local control (docs/runner.md → Trust model): set on this machine only, by the desktop app or `yard runner config
+	 * set control`. Absent: `org`, everything the API sends runs, as before local control.
+	 */
+	control: z
+		.object({
+			level: ControlLevel,
+			paused: z.boolean().default(false),
+			approvedWorkspaces: z.array(z.string()).default([]),
+			blockedWorkspaces: z.array(z.string()).default([]),
+			owner: RequestedBy.optional(),
+		})
 		.optional(),
 	/** Direct runner domain: where this runner listens for browsers (`yard runner direct set`). */
 	direct: z.object({ listen: z.string(), cert: z.string().optional(), key: z.string().optional() }).optional(),

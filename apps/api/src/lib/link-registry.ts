@@ -10,6 +10,9 @@ import {
 	type MethodParams,
 	type MethodResult,
 	type RunnerCapabilities,
+	APPROVAL_TIMEOUT_MS,
+	OWNER_GATED,
+	type RunnerControlState,
 	runnerEvents,
 	type RunnerEvent,
 	runnerMethods,
@@ -190,6 +193,21 @@ export class LinkRegistry {
 		return this.connections.get(runnerId)?.capabilities ?? null;
 	}
 
+	/** The runner's owner changed its local control (`runner.control`): kept with its capabilities. */
+	setControl(runnerId: string, control: RunnerControlState): void {
+		const conn = this.connections.get(runnerId);
+		if (conn?.capabilities) conn.capabilities = { ...conn.capabilities, control };
+	}
+
+	/**
+	 * How long to wait for a call: a runner whose owner answers approvals on the machine (local control) may hold a
+	 * gated call for up to APPROVAL_TIMEOUT_MS, so the call waits at least that long (and a little more) for its answer.
+	 */
+	private timeoutFor(runnerId: string, method: string, timeoutMs: number): number {
+		const level = this.capabilities(runnerId)?.control?.level;
+		return level && level !== "org" && OWNER_GATED.has(method) ? Math.max(timeoutMs, APPROVAL_TIMEOUT_MS + 30_000) : timeoutMs;
+	}
+
 	/** The link protocol of the runner connected to this process, or null when it is not. */
 	protocol(runnerId: string): number | null {
 		return this.connections.get(runnerId)?.protocol ?? null;
@@ -360,8 +378,9 @@ export class LinkRegistry {
 		return { ...p, ...(p.auth ? { auth: stamp(p.auth) } : {}), ...(p.github ? { github: stamp(p.github) } : {}) };
 	}
 
-	private request(runnerId: string, method: string, rawParams: unknown, timeoutMs: number, id = `a${this.nextId++}`): Promise<{ id: string; result: unknown }> {
+	private request(runnerId: string, method: string, rawParams: unknown, askedMs: number, id = `a${this.nextId++}`): Promise<{ id: string; result: unknown }> {
 		const params = this.withGitHost(rawParams);
+		const timeoutMs = this.timeoutFor(runnerId, method, askedMs);
 		// Held by another API process: the call goes there (not for streams, whose frames must stay on one process).
 		const holder = this.connections.has(runnerId) ? undefined : this.elsewhere?.holder(runnerId);
 		if (holder && this.elsewhere) {

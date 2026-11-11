@@ -7,6 +7,7 @@ import { blockMetadata } from "./box/metadata-block.ts";
 import { DockerDriver } from "./box/docker.ts";
 import type { BoxDriver, BoxSpec } from "./box/driver.ts";
 import { asMember, boxCliEnv, runInBox } from "./box/driver.ts";
+import { LocalControl } from "./control/local-control.ts";
 import { BoxManager } from "./box/manager.ts";
 import { type BoxOom, OomWatcher } from "./box/oom.ts";
 import { type BoxExited, BoxExitWatcher } from "./box/exits.ts";
@@ -144,6 +145,8 @@ export interface RunnerOptions {
 	onTokenRotated?: (previous: string | null, token: string) => void;
 	/** Hosting's stand-ins in tests: Docker, the proxy, the health probe, ports. */
 	hosting?: Partial<Pick<HostingOptions, "docker" | "proxy" | "probe" | "fetcher" | "pollMs" | "internalPort" | "edgePort" | "tunnelBackoffMs" | "edgeUsageMs">>;
+	/** Local control of this machine, one per process and shared by its org sessions (`control/local-control.ts`). Left out: everything runs, as before local control. */
+	control?: LocalControl;
 }
 
 /** Everything a runner is, assembled once. Later features register more RPC handlers on `registry`. */
@@ -785,7 +788,11 @@ export class Runner {
 
 	private registerHandlers(): void {
 		const r = this.registry;
-		r.guard = (name, params) => this.refuseFrozen(name, params);
+		r.guard = (name, params) => {
+			this.refuseFrozen(name, params);
+			return this.options.control?.check(name, params);
+		};
+		r.observe = (name, params, { note, error }) => this.options.control?.record(name, params, error ? LocalControl.outcomeOf(error) : note === "approved" ? "approved" : "ok");
 
 		r.method("runner.info", () => this.capabilities());
 		// Saved before answering: the API revokes the old token as soon as this returns.
@@ -2048,7 +2055,17 @@ export class Runner {
 		this.boxes.gpuAvailable = found.gpu.length > 0;
 		this.boxes.dockerAvailable = !!found.sandboxedDocker;
 		this.boxes.kvmGid = found.kvm?.gid ?? null;
-		return { ...found, hosting: await this.hosting.capabilities(), vault: true, loginTerminal: true, quota: this.quota.report() };
+		return { ...found, hosting: await this.hosting.capabilities(), vault: true, loginTerminal: true, quota: this.quota.report(), ...(this.options.control ? { control: this.options.control.state() } : {}) };
+	}
+
+	/** CPU, memory and disk of this machine, for the desktop app's status page (`control/status.ts`). */
+	machineStats() {
+		return this.hostSampler.sample();
+	}
+
+	/** The owner changed the control level or paused this machine: the API shows it on the runner. */
+	reportControl(): void {
+		if (this.options.control) this.api.emit("runner.control", this.options.control.state());
 	}
 
 	/** Records whether an update waits for the runner to be idle, and tells the API when that changes. */

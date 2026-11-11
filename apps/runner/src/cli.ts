@@ -62,6 +62,10 @@ import {
 } from "./service.ts";
 import { type AvailableUpdate, checkForUpdate, checkoutUpdateCommands, checkoutUpdateLine, installUpdate, pathNotice, shadowingYard, shadowWarning, updateNotice } from "./update.ts";
 import { RUNNER_VERSION } from "./version.ts";
+import { LocalControl } from "./control/local-control.ts";
+import { ControlSocket } from "./control/socket.ts";
+import { machineStatus } from "./control/status.ts";
+import { CONTROL_LEVEL_TEXT, setControlLevel } from "./control/command.ts";
 
 const USAGE = `yard ${RUNNER_VERSION}
 
@@ -894,8 +898,11 @@ async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: str
 			return configExit();
 		}
 	}
-	const runner = new Runner(config);
+	// Local control: one per machine, shared by every org session; changed only through its socket on this machine.
+	const control = new LocalControl(config.dataDir);
+	const runner = new Runner(config, { control });
 	runner.previousExit = previousExit;
+	control.knownWorkspaces = () => runner.accounts.workspaceIds();
 	log.info("runner_starting", { version: RUNNER_VERSION, api: config.apiUrl, mode: config.mode, posixMode: config.posixMode, dataDir: config.dataDir });
 	if (config.mode === "direct") log.warn("not_containerized", { note: "direct mode: workspaces run as processes on this machine" });
 	else if (config.driver === "docker") {
@@ -919,12 +926,19 @@ async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: str
 	// Orgs added with `yard runner add-org` are served by this process too, each in a session of its own.
 	const sessions: OrgSessions = new OrgSessions(runner, config, {
 		apiUrl: config.apiUrl,
+		runner: () => ({ control }),
 		onChange: () => {
 			runtime.orgs = sessions.status();
 			writeRuntimeStatus(config.dataDir, runtime);
 		},
 	});
 	sessions.watch();
+	control.onChange = () => {
+		runner.reportControl();
+		for (const { runner: session } of sessions.runners()) session.reportControl();
+	};
+	const controlSocket = new ControlSocket(config.dataDir, control, () => machineStatus({ runtime, runners: [{ org: config.orgId ?? "default", runner }, ...sessions.runners()] }));
+	await controlSocket.listen().catch((err) => log.warn("control_socket_failed", { error: String(err instanceof Error ? err.message : err), note: "the desktop app cannot reach this runner; local control still applies" }));
 	const state: { outcome: "stopped" | "fatal" | "updated" } = { outcome: "stopped" };
 	/** Who starts the new executable once this one stops. */
 	const restartBy: "service" | "container" | "self" = by ? "service" : existsSync("/.dockerenv") ? "container" : "self";
@@ -1023,6 +1037,8 @@ async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: str
 		setInterval(check, config.autoUpdate ? UPDATE_CHECK_EVERY_MS / 6 : UPDATE_CHECK_EVERY_MS).unref?.();
 	});
 	await stopped;
+	controlSocket.close();
+	control.close();
 	await sessions.stop();
 	await runner.stop();
 	clearRuntimeStatus(config.dataDir);
@@ -1926,8 +1942,18 @@ async function configCommand(): Promise<number> {
 	const key = process.argv[4];
 	const raw = process.argv[5];
 	const value = raw && !raw.startsWith("--") ? raw : undefined;
+	// Local control: this machine's owner only (docs/runner.md → Trust model). Not a service setting: no restart.
+	if (key === "control") {
+		const result = await setControlLevel(config.dataDir, value ?? "");
+		if (!result.ok) {
+			fail(result.error);
+			return 1;
+		}
+		say(`control: ${result.level}, ${CONTROL_LEVEL_TEXT[result.level]}.${result.live ? "" : " Saved; it applies when the runner starts."}`);
+		return 0;
+	}
 	if (!isConfigKey(key)) {
-		fail(`unknown setting "${key ?? ""}". Settings: ${CONFIG_KEYS.join(", ")}`);
+		fail(`unknown setting "${key ?? ""}". Settings: ${CONFIG_KEYS.join(", ")}, control`);
 		fail(usage);
 		return 1;
 	}

@@ -4,6 +4,7 @@
  * long-lived output (terminals, agent turns, logins) flows over streams.
  */
 import { z } from "zod";
+import { RunnerControlState } from "./control.ts";
 
 /**
  * 2: the hello names the runner's device, and the API checks it with a
@@ -116,6 +117,8 @@ export const RunnerCapabilities = z.object({
 			terminals: z.boolean(),
 		})
 		.optional(),
+	/** Local control, set on the machine only (`protocol/control.ts`). Absent from runners before it. */
+	control: RunnerControlState.optional(),
 });
 export type RunnerCapabilities = z.infer<typeof RunnerCapabilities>;
 
