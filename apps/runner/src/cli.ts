@@ -21,7 +21,7 @@ import { DesktopBackend } from "./desktop/backend.ts";
 import { hostDesktopDeps } from "./desktop/host.ts";
 import { type Fixture, FIXTURES, fixtureDeps } from "./desktop/fixtures.ts";
 import { serveDesktop } from "./desktop/server.ts";
-import { decideUpdate, type GuardPlan, guardPlanPath, loadHistory, readGuardPlan, runGuard, saveHistory, UPDATE_POLICY } from "./desktop-update.ts";
+import { autoUpdateOn, decideUpdate, type GuardPlan, guardPlanPath, loadHistory, readGuardPlan, runGuard, saveHistory, setAutoUpdate, UPDATE_POLICY } from "./desktop-update.ts";
 import { RELEASE_PUBLIC_KEYS, verifyRelease } from "@yard/shared/release-signing";
 import { checkFor, DEPS, installPlan, isDep } from "./deps/install.ts";
 import { hostCwd, hostExec, resolveProgram, spawnError, unrunnableOnPath } from "./exec.ts";
@@ -117,6 +117,7 @@ Usage:
   yard runner install docker|git|python|wsl [--yes] [--json]
                                                   Install what check found missing (winget, the Docker Desktop download, get.docker.com)
   yard runner config set control ask|approved|org What Yard may do on this computer without asking you (local control)
+  yard runner config set auto-update on|off       Desktop runners: install signed updates by themselves (on), or only offer them (off)
   yard runner status                              Show the saved configuration
   yard runner adopt-data-dir --yes                Let the next runner to connect claim this data directory (it belonged to another runner)
   yard runner adopt-data-dir --org <id> --yes     The same for one added org's directory (<data-dir>/orgs/<id>)
@@ -1243,9 +1244,17 @@ async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: str
 					log.warn("update_available", { current: update.current, latest: update.latest, kind: update.kind, run: compiled ? "yard update" : `${checkoutUpdateLine(checkoutRoot ?? ".")} (or: yard update --pull), then restart the runner` });
 				}
 				if (config.desktop && compiled && !installing && state.outcome !== "updated") {
-					// No prompt and no switch: when idle, or new turns wait after 24 hours (`desktop-update.ts`).
+					// No prompt: when idle, or new turns wait after 24 hours (`desktop-update.ts`). Unless the person turned
+					// automatic updates off: then the build is only offered, and installs on their "Update now".
 					const history = loadHistory(config.dataDir);
-					const decision = decideUpdate({ latest: update.latest, current: update.current, busy: runner.boxes.anyBusy(), now: new Date(), history, signed: !!update.file && verifyRelease(update.file) });
+					const auto = autoUpdateOn(config.dataDir);
+					const decision = decideUpdate({ latest: update.latest, current: update.current, busy: runner.boxes.anyBusy(), now: new Date(), history, signed: !!update.file && verifyRelease(update.file), auto });
+					if (decision.action === "offer") {
+						if (history.available?.version !== update.latest) saveHistory(config.dataDir, { ...history, waiting: undefined, available: { version: update.latest, since: new Date().toISOString() } });
+						runner.updateDrain = false;
+						runner.setUpdatePending(false);
+						return;
+					}
 					if (decision.action === "none") {
 						if (decision.reason) log.warn("update_skipped", { latest: update.latest, reason: decision.reason });
 						return;
@@ -1267,6 +1276,15 @@ async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: str
 			} catch (err) {
 				log.warn("update_check_failed", { error: String(err instanceof Error ? err.message : err) });
 			}
+		};
+		// "Update now" from the desktop app while automatic updates are off: this version installs, this once.
+		controlSocket.onUpdateNow = async () => {
+			if (!config.desktop || !compiled) throw new Error("only a desktop runner's installed build updates from here");
+			const update = await checkForUpdate(config.apiUrl!);
+			if (!update) return { upToDate: true, version: RUNNER_VERSION };
+			saveHistory(config.dataDir, { ...loadHistory(config.dataDir), installNow: update.latest });
+			void check();
+			return { installing: update.latest };
 		};
 		setTimeout(check, 30_000).unref?.();
 		setInterval(check, config.desktop ? UPDATE_POLICY.checkEveryMs : config.autoUpdate ? UPDATE_CHECK_EVERY_MS / 6 : UPDATE_CHECK_EVERY_MS).unref?.();
@@ -2188,8 +2206,22 @@ async function configCommand(): Promise<number> {
 		say(`control: ${result.level}, ${CONTROL_LEVEL_TEXT[result.level]}.${result.live ? "" : " Saved; it applies when the runner starts."}`);
 		return 0;
 	}
+	// Desktop runners' automatic updates. Read at every update check: no restart.
+	if (key === "auto-update") {
+		if (value !== "on" && value !== "off") {
+			fail(`usage: yard runner config set auto-update on|off${d}`);
+			return 1;
+		}
+		if (loadPersistedConfig(config.dataDir)?.desktop !== true) {
+			fail(`auto-update is a desktop runner's setting; other runners use RUNNER_AUTO_UPDATE=1 (docs/runner.md)${d}`);
+			return 1;
+		}
+		setAutoUpdate(config.dataDir, value === "on");
+		say(value === "on" ? "auto-update: on. Signed updates install when no agent is working." : "auto-update: off. A new version is only offered; install it from the desktop app's Help & logs, or with yard update.");
+		return 0;
+	}
 	if (!isConfigKey(key)) {
-		fail(`unknown setting "${key ?? ""}". Settings: ${CONFIG_KEYS.join(", ")}, control`);
+		fail(`unknown setting "${key ?? ""}". Settings: ${CONFIG_KEYS.join(", ")}, control, auto-update`);
 		fail(usage);
 		return 1;
 	}

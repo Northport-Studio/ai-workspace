@@ -4,7 +4,8 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { signRelease, verifyRelease } from "@yard/shared/release-signing";
-import { decideUpdate, type GuardPlan, loadHistory, record, runGuard, saveHistory, UPDATE_POLICY, type UpdateHistory } from "./desktop-update.ts";
+import { autoUpdateOn, decideUpdate, type GuardPlan, loadHistory, record, runGuard, saveHistory, setAutoUpdate, UPDATE_POLICY, type UpdateHistory } from "./desktop-update.ts";
+import { loadPersistedConfig, updatePersistedConfig } from "./persist.ts";
 import { installUpdate } from "./update.ts";
 
 const empty: UpdateHistory = { entries: [], failures: {} };
@@ -33,6 +34,32 @@ describe("when a desktop runner updates", () => {
 		h = record(h, { from: "0.14.0", to: "0.15.0", at: now.toISOString(), outcome: "rolled_back" });
 		expect(decideUpdate({ latest: "0.15.0", current: "0.14.0", busy: false, now, history: h, signed: true })).toMatchObject({ action: "none" });
 		expect(decideUpdate({ latest: "0.15.1", current: "0.14.0", busy: false, now, history: h, signed: true })).toEqual({ action: "install" });
+	});
+
+	test("with automatic updates off, a signed build is only offered until the person presses Update now", () => {
+		expect(decideUpdate({ latest: "0.15.0", current: "0.14.0", busy: false, now, history: empty, signed: true, auto: false })).toEqual({ action: "offer" });
+		// Never offered unsigned, nor when there is nothing newer.
+		expect(decideUpdate({ latest: "0.15.0", current: "0.14.0", busy: false, now, history: empty, signed: false, auto: false })).toMatchObject({ action: "none" });
+		expect(decideUpdate({ latest: "0.14.0", current: "0.14.0", busy: false, now, history: empty, signed: true, auto: false })).toEqual({ action: "none" });
+		// "Update now" for this version: installs like an automatic update (when idle), this once.
+		const asked: UpdateHistory = { ...empty, available: { version: "0.15.0", since: now.toISOString() }, installNow: "0.15.0" };
+		expect(decideUpdate({ latest: "0.15.0", current: "0.14.0", busy: false, now, history: asked, signed: true, auto: false })).toEqual({ action: "install" });
+		expect(decideUpdate({ latest: "0.15.0", current: "0.14.0", busy: true, now, history: asked, signed: true, auto: false })).toMatchObject({ action: "wait" });
+		expect(decideUpdate({ latest: "0.16.0", current: "0.14.0", busy: false, now, history: asked, signed: true, auto: false })).toEqual({ action: "offer" });
+		const done = record(asked, { from: "0.14.0", to: "0.15.0", at: now.toISOString(), outcome: "installed" });
+		expect(done.available).toBeNull();
+		expect(done.installNow).toBeNull();
+	});
+
+	test("the switch is saved in config.json, on unless turned off, and keeps the other settings", () => {
+		const dir = tmp();
+		updatePersistedConfig(dir, { desktop: true });
+		expect(autoUpdateOn(dir)).toBe(true);
+		setAutoUpdate(dir, false);
+		expect(autoUpdateOn(dir)).toBe(false);
+		expect(loadPersistedConfig(dir)).toMatchObject({ desktop: true, autoUpdate: false });
+		setAutoUpdate(dir, true);
+		expect(autoUpdateOn(dir)).toBe(true);
 	});
 
 	test("a signature holds only for its own file, checksum and key", () => {

@@ -8,7 +8,7 @@ import { apiUrl, unwrap } from "../cli/api.ts";
 import { readKey, saveLogin } from "../cli/credentials.ts";
 import { controlRequest } from "../control/socket.ts";
 import { type CheckResult, type Probe, runChecks } from "../deps/check.ts";
-import { loadHistory } from "../desktop-update.ts";
+import { autoUpdateOn, loadHistory, setAutoUpdate } from "../desktop-update.ts";
 import { startDockerDesktop } from "../docker-install.ts";
 import { hostExec } from "../exec.ts";
 import { loadPersistedConfig, updatePersistedConfig } from "../persist.ts";
@@ -132,7 +132,9 @@ export function hostDesktopDeps(input: { version: string; compiled: boolean; def
 		recentLogs: (dataDir) => recentLogs(hostExec, dataDir, undefined, 50),
 		updates(dataDir) {
 			const h = loadHistory(dataDir);
-			return { notice: h.notice ?? null, entries: h.entries.slice(-20) };
+			const auto = autoUpdateOn(dataDir);
+			return { notice: h.notice ?? null, entries: h.entries.slice(-20), auto, available: auto ? null : (h.available?.version ?? null) };
 		},
+		setAutoUpdate,
 	};
 }

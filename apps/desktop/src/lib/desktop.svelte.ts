@@ -88,6 +88,14 @@ export class Desktop {
 	private tray(): void {
 		const tauri = (globalThis as { __TAURI__?: { core?: { invoke?: (cmd: string, args: unknown) => Promise<unknown> } } }).__TAURI__;
 		void tauri?.core?.invoke?.("set_tray", { state: trayState(this.state) }).catch(() => {});
+		// The shell updates itself only while automatic updates are on, like the runner.
+		if (this.state) void tauri?.core?.invoke?.("set_auto_update", { on: this.state.updates.auto }).catch(() => {});
+	}
+
+	/** Tells the shell to install its own newer build now ("Update now"); outside the shell, nothing. */
+	private shellUpdateNow(): void {
+		const tauri = (globalThis as { __TAURI__?: { core?: { invoke?: (cmd: string, args: unknown) => Promise<unknown> } } }).__TAURI__;
+		void tauri?.core?.invoke?.("update_now", {}).catch(() => {});
 	}
 
 	check = () => this.act("/api/check");
@@ -102,6 +110,11 @@ export class Desktop {
 	resume = () => this.act("/api/control/resume");
 	block = (workspaceId: string) => this.act("/api/control/block", { workspaceId });
 	allow = (workspaceId: string) => this.act("/api/control/allow", { workspaceId });
+	setAutoUpdate = (on: boolean) => this.act("/api/updates/auto", { on });
+	updateNow = async () => {
+		await this.act("/api/updates/now");
+		this.shellUpdateNow();
+	};
 
 	async createWorkspace(org: string, name: string): Promise<void> {
 		await this.act("/api/workspace", { org, name });

@@ -66,7 +66,18 @@ export interface DesktopDeps {
 	prepareDataDir(dataDir: string, owner: RequestedBy): void;
 	existingRunners(): ExistingRunner[];
 	recentLogs(dataDir: string): Promise<string[]>;
-	updates(dataDir: string): { notice: { to: string; at: string } | null; entries: unknown[] };
+	updates(dataDir: string): DesktopUpdates;
+	/** Saves the "Automatic updates" switch (config.json; the runner reads it at every check). */
+	setAutoUpdate(dataDir: string, on: boolean): void;
+}
+
+export interface DesktopUpdates {
+	notice: { to: string; at: string } | null;
+	entries: unknown[];
+	/** False when the person turned automatic updates off. */
+	auto: boolean;
+	/** With automatic updates off: the newer version waiting for "Update now". */
+	available: string | null;
 }
 
 /** Tokens and keys in support text, whatever the process redacted already. */
@@ -236,6 +247,18 @@ export class DesktopBackend {
 
 	control(req: ControlRequest) {
 		return this.d.control(this.dataDir, req);
+	}
+
+	setAutoUpdate(on: boolean): void {
+		this.d.setAutoUpdate(this.dataDir, on);
+	}
+
+	/** "Update now" with automatic updates off: the running runner installs the newest build (signed only). */
+	async updateNow() {
+		const res = await this.d.control(this.dataDir, { op: "update-now" });
+		if (!res) throw new Error("Yard is not running in the background; start it first");
+		if (!res.ok) throw new Error(res.error ?? "the update did not start");
+		return res.result;
 	}
 
 	/** "Copy details for support": version, OS, checks and recent log lines, with tokens taken out. */

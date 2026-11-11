@@ -53,6 +53,11 @@ const PersistedConfig = z.object({
 	 */
 	desktop: z.boolean().optional(),
 	/**
+	 * Desktop runners: false when the person turned automatic updates off (the desktop app's Help & logs, or `yard runner
+	 * config set auto-update off`). Absent: on. The runner reads it at every check, so a change needs no restart.
+	 */
+	autoUpdate: z.boolean().optional(),
+	/**
 	 * Local control (docs/runner.md → Trust model): set on this machine only, by the desktop app or `yard runner config
 	 * set control`. Absent: `org`, everything the API sends runs, as before local control.
 	 */

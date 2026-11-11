@@ -63,13 +63,13 @@
 			</nav>
 			<main class="min-w-0 flex-1 p-4 md:p-8">
 				{#if app.page === "computer"}
-					<Computer desk={s!} name={s!.account ? `${s!.account.user.name.split(" ")[0]}'s computer` : "This computer"} onfix={app.fix} onpause={app.pause} onresume={app.resume} onlevel={app.setLevel} onopen={(p?: string) => app.openYard(p)} oncreate={(org: string, name: string) => app.createWorkspace(org, name)} oncontrol={() => go("control")} />
+					<Computer desk={s!} name={s!.account ? `${s!.account.user.name.split(" ")[0]}'s computer` : "This computer"} onfix={app.fix} onpause={app.pause} onresume={app.resume} onlevel={app.setLevel} onopen={(p?: string) => app.openYard(p)} oncreate={(org: string, name: string) => app.createWorkspace(org, name)} oncontrol={() => go("control")} onupdate={app.updateNow} />
 				{:else if app.page === "control"}
 					<Control control={s!.control} onlevel={app.setLevel} onanswer={app.answer} onblock={app.block} onallow={app.allow} />
 				{:else if app.page === "activity"}
 					<Activity entries={app.activity} onfilter={(m: string) => app.loadActivity(m || undefined)} />
 				{:else}
-					<Help desk={s!} copied={app.copied} oncopy={() => app.copySupport()} oncheck={app.check} />
+					<Help desk={s!} copied={app.copied} oncopy={() => app.copySupport()} oncheck={app.check} onauto={app.setAutoUpdate} onupdate={app.updateNow} />
 				{/if}
 			</main>
 		</div>

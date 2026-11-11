@@ -83,5 +83,12 @@ export interface DesktopState {
 	problem: RunnerErrorReport | null;
 	existing: { dataDir: string; desktop: boolean; enrolled: boolean }[];
 	setUp: boolean;
-	updates: { notice: { to: string; at: string } | null; entries: { from: string; to: string; at: string; outcome: string; reason?: string }[] };
+	updates: {
+		notice: { to: string; at: string } | null;
+		entries: { from: string; to: string; at: string; outcome: string; reason?: string }[];
+		/** False when the person turned automatic updates off. */
+		auto: boolean;
+		/** With automatic updates off: the newer version waiting for "Update now". */
+		available: string | null;
+	};
 }

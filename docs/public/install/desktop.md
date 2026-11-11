@@ -103,13 +103,20 @@ model](/docs/install/runner) for the details.
 
 ## Updates
 
-The app updates itself and the runner without asking, and there is no
-switch. A new version is checked every 6 hours, downloaded in the background,
-and installed while no agent is working (at the latest after 24 hours, once
-running work finishes; new work waits for those few minutes). Only versions
-signed by Yard are installed. If a new version does not come online within 2
-minutes, the previous one is put back ([YRD-UPDATE-001](/docs/troubleshooting/update-rolled-back)).
+By default the app updates itself and the runner without asking. A new
+version is checked every 6 hours, downloaded in the background, and installed
+while no agent is working (at the latest after 24 hours, once running work
+finishes; new work waits for those few minutes). Only versions signed by Yard
+are installed. If a new version does not come online within 2 minutes, the
+previous one is put back ([YRD-UPDATE-001](/docs/troubleshooting/update-rolled-back)).
 **Help & logs** lists past updates.
+
+To decide yourself when to update, turn off **Automatic updates** in **Help &
+logs** (or run `yard runner config set auto-update off`). Yard still checks
+for new versions, but only says "Yard 0.15.0 is available" with an **Update
+now** button; nothing installs until you press it. Updates carry security
+fixes, and a version that is too old may stop connecting, so keep this on
+unless you have a reason.
 
 ## When something goes wrong
 

@@ -1,15 +1,37 @@
 // Yard for desktop's shell. Everything the window does is in TypeScript: the bundled `yard desktop` serves the window
 // and its API on 127.0.0.1 (apps/runner/src/desktop/). This file only starts it, opens a window on its address, keeps
-// a tray icon, starts with the computer, and installs updates of itself without asking.
+// a tray icon, starts with the computer, and installs updates of itself without asking, unless the person turned
+// automatic updates off in the window (Help & logs).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::{fs, time::Duration};
+use std::{
+    fs,
+    sync::atomic::{AtomicBool, Ordering},
+    time::Duration,
+};
 use tauri::{
     menu::{Menu, MenuItem},
     tray::TrayIconBuilder,
     AppHandle, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent,
 };
 use tauri_plugin_shell::ShellExt;
+
+/// The window's "Automatic updates" switch, sent at every refresh (`tray()` in desktop.svelte.ts). The first check
+/// waits a minute for it, so a switch turned off is honoured from the start.
+static AUTO_UPDATE: AtomicBool = AtomicBool::new(true);
+static AUTO_KNOWN: AtomicBool = AtomicBool::new(false);
+
+#[tauri::command]
+fn set_auto_update(on: bool) {
+    AUTO_UPDATE.store(on, Ordering::Relaxed);
+    AUTO_KNOWN.store(true, Ordering::Relaxed);
+}
+
+/// "Update now" with automatic updates off: the shell installs its newer build too, if there is one.
+#[tauri::command]
+async fn update_now(app: AppHandle) -> Result<(), String> {
+    update_shell(&app).await.map_err(|e| e.to_string())
+}
 
 /// What the window says the tray shows (`trayState` in apps/desktop/src/lib/desktop.svelte.ts).
 #[tauri::command]
@@ -36,7 +58,8 @@ fn show(app: &AppHandle) {
     }
 }
 
-/// The shell's own update: checked at start and every 6 hours, installed without asking. The runner updates itself
+/// The shell's own update: checked at start and every 6 hours, installed without asking while automatic updates are
+/// on (or at "Update now"). The runner updates itself
 /// separately, signed builds only, while it is idle (apps/runner/src/desktop-update.ts).
 async fn update_shell(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     use tauri_plugin_updater::UpdaterExt;
@@ -57,7 +80,7 @@ fn main() {
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             Some(vec!["--hidden"]),
         ))
-        .invoke_handler(tauri::generate_handler![set_tray])
+        .invoke_handler(tauri::generate_handler![set_tray, set_auto_update, update_now])
         .setup(|app| {
             // `yard desktop` writes where it listens and the window's key here (0600), then serves until the app quits.
             let port_file = app.path().app_cache_dir()?.join("window.json");
@@ -113,8 +136,16 @@ fn main() {
 
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
+                for _ in 0..60 {
+                    if AUTO_KNOWN.load(Ordering::Relaxed) {
+                        break;
+                    }
+                    tokio::time::sleep(Duration::from_secs(1)).await;
+                }
                 loop {
-                    let _ = update_shell(&handle).await;
+                    if AUTO_UPDATE.load(Ordering::Relaxed) {
+                        let _ = update_shell(&handle).await;
+                    }
                     tokio::time::sleep(Duration::from_secs(6 * 3600)).await;
                 }
             });

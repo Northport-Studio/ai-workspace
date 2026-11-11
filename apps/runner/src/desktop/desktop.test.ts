@@ -73,9 +73,34 @@ describe("the window's server", () => {
 	});
 });
 
+describe("the Automatic updates switch", () => {
+	test("turned off, the window offers the waiting version; Update now asks the running runner", async () => {
+		const asked: string[] = [];
+		const base = fixtureDeps("computer");
+		const deps = { ...base, control: async (dir: string, req: Parameters<typeof base.control>[1]) => (asked.push(req.op), base.control(dir, req)) };
+		const backend = new DesktopBackend(deps);
+		expect((await backend.state()).updates).toMatchObject({ auto: true, available: null });
+		const server = serveDesktop(backend, { ui: null });
+		try {
+			const post = (path: string, body: unknown) => fetch(`${server.url}${path}`, { method: "POST", headers: { "x-yard-desktop-key": server.key, "content-type": "application/json" }, body: JSON.stringify(body) });
+			expect((await post("/api/updates/auto", { on: false })).status).toBe(200);
+			expect((await backend.state()).updates).toMatchObject({ auto: false, available: "0.15.0" });
+			expect((await post("/api/updates/auto", { on: "no" })).status).toBe(400);
+			expect(await (await post("/api/updates/now", {})).json()).toEqual({ installing: "0.15.0" });
+			expect(asked).toContain("update-now");
+		} finally {
+			server.stop();
+		}
+	});
+
+	test("Update now says so when Yard is not running in the background", async () => {
+		await expect(new DesktopBackend(fixtureDeps("setup")).updateNow()).rejects.toThrow("not running");
+	});
+});
+
 describe("an update that was put back", () => {
 	test("leads the window for a day as YRD-UPDATE-001", async () => {
-		const deps = { ...fixtureDeps("computer"), updates: () => ({ notice: null, entries: [{ from: "0.14.0", to: "0.15.0", at: new Date().toISOString(), outcome: "rolled_back" }] }) };
+		const deps = { ...fixtureDeps("computer"), updates: () => ({ notice: null, entries: [{ from: "0.14.0", to: "0.15.0", at: new Date().toISOString(), outcome: "rolled_back" }], auto: true, available: null }) };
 		const backend = new DesktopBackend(deps);
 		await backend.check();
 		expect((await backend.state()).problem).toMatchObject({ code: "YRD-UPDATE-001", detail: "0.15.0 did not come online; 0.14.0 runs again" });

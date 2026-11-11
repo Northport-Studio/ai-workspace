@@ -22,6 +22,7 @@ const Body = {
 	level: z.object({ level: ControlLevel }),
 	workspaceId: z.object({ workspaceId: z.string().min(1).max(64) }),
 	activity: z.object({ limit: z.number().int().min(1).max(2000).optional(), method: z.string().max(64).optional() }),
+	autoUpdate: z.object({ on: z.boolean() }),
 };
 
 export interface DesktopServer {
@@ -88,6 +89,11 @@ export function serveDesktop(backend: DesktopBackend, options: { ui: string | nu
 				return json(await backend.control({ op: "block", workspaceId: parse(Body.workspaceId).workspaceId }));
 			case "POST /api/activity":
 				return json(await backend.control({ op: "activity", ...parse(Body.activity) }));
+			case "POST /api/updates/auto":
+				backend.setAutoUpdate(parse(Body.autoUpdate).on);
+				return json({ ok: true });
+			case "POST /api/updates/now":
+				return json(await backend.updateNow());
 			case "GET /api/support":
 				return json({ text: await backend.supportDetails() });
 			default:

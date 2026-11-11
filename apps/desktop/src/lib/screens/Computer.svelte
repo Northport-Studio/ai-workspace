@@ -14,8 +14,9 @@
 		onopen: (path?: string) => void;
 		oncreate: (org: string, name: string) => void;
 		oncontrol: () => void;
+		onupdate: () => void;
 	}
-	let { desk, name, onfix, onpause, onresume, onlevel, onopen, oncreate, oncontrol }: Props = $props();
+	let { desk, name, onfix, onpause, onresume, onlevel, onopen, oncreate, oncontrol, onupdate }: Props = $props();
 
 	const r = $derived(desk.runner);
 	const gb = (b: number | null | undefined) => (b == null ? "–" : `${Math.round(b / 1e9)} GB`);
@@ -45,6 +46,13 @@
 
 	{#if desk.updates.notice}
 		<Banner tone="info">Updated to {desk.updates.notice.to}.</Banner>
+	{/if}
+
+	{#if desk.updates.available}
+		<Banner tone="info">
+			Yard {desk.updates.available} is available. Automatic updates are off.
+			{#snippet action()}<Button size="sm" variant="primary" onclick={onupdate}>Update now</Button>{/snippet}
+		</Banner>
 	{/if}
 
 	{#if desk.problem}

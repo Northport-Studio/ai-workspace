@@ -8,7 +8,7 @@ import type { ActivityEntry } from "../control/activity.ts";
 import type { SetupEvent } from "../setup-steps.ts";
 import type { DesktopDeps } from "./backend.ts";
 
-export const FIXTURES = ["sign-in", "setup", "computer", "problem", "approval", "paused"] as const;
+export const FIXTURES = ["sign-in", "setup", "computer", "problem", "approval", "paused", "updates-off"] as const;
 export type Fixture = (typeof FIXTURES)[number];
 
 const ALEX = { apiUrl: "https://api.useyard.app", user: { id: "usr_alex", name: "Alex Rivera", email: "alex@example.com" }, orgs: [{ id: "org_northport", slug: "northport", name: "Northport" }] };
@@ -64,8 +64,9 @@ const ACTIVITY: ActivityEntry[] = [
 
 export function fixtureDeps(name: Fixture): DesktopDeps {
 	const signedIn = name !== "sign-in";
-	const running = name === "computer" || name === "problem" || name === "approval" || name === "paused";
+	const running = name === "computer" || name === "problem" || name === "approval" || name === "paused" || name === "updates-off";
 	const pending = name === "approval" ? PENDING : [];
+	let auto = name !== "updates-off";
 	return {
 		version: "0.14.0",
 		platform: "win32",
@@ -92,11 +93,15 @@ export function fixtureDeps(name: Fixture): DesktopDeps {
 			if (req.op === "status") return { ok: true, result: status(name === "paused", true, pending.length) };
 			if (req.op === "control") return { ok: true, result: { level: "approved", paused: name === "paused", owner: { userId: ALEX.user.id, name: ALEX.user.name }, approvedWorkspaces: ["ws_asset_library", "ws_marketing_site"], blockedWorkspaces: [], pending } };
 			if (req.op === "activity") return { ok: true, result: { entries: ACTIVITY } };
+			if (req.op === "update-now") return { ok: true, result: { installing: "0.15.0" } };
 			return { ok: true, result: {} };
 		},
 		prepareDataDir: () => {},
 		existingRunners: () => (running ? [{ dataDir: "C:\\Users\\alex\\yard", desktop: true, enrolled: true }] : []),
 		recentLogs: async () => ['{"level":"info","tag":"runner_link_up","token":"yrn_abcdefghijklmnop"}'],
-		updates: () => ({ notice: name === "computer" ? { to: "0.14.0", at: new Date().toISOString() } : null, entries: [{ from: "0.13.2", to: "0.14.0", at: new Date().toISOString(), outcome: "installed" }] }),
+		updates: () => ({ notice: name === "computer" ? { to: "0.14.0", at: new Date().toISOString() } : null, entries: [{ from: "0.13.2", to: "0.14.0", at: new Date().toISOString(), outcome: "installed" }], auto, available: auto ? null : "0.15.0" }),
+		setAutoUpdate: (_dataDir, on) => {
+			auto = on;
+		},
 	};
 }

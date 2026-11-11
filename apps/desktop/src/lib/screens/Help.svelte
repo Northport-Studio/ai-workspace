@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button } from "@yard/shared/ui";
+	import { Button, Toggle } from "@yard/shared/ui";
 	import type { DesktopState } from "../types.ts";
 
 	interface Props {
@@ -7,8 +7,10 @@
 		copied: boolean;
 		oncopy: () => void;
 		oncheck: () => void;
+		onauto: (on: boolean) => void;
+		onupdate: () => void;
 	}
-	let { desk, copied, oncopy, oncheck }: Props = $props();
+	let { desk, copied, oncopy, oncheck, onauto, onupdate }: Props = $props();
 </script>
 
 <section class="flex flex-col gap-5" data-screen="help">
@@ -24,7 +26,25 @@
 	</section>
 	<section class="rounded-xl border border-line bg-surface" data-updates>
 		<h2 class="m-0 px-4 py-3 text-body font-semibold">Updates</h2>
-		<p class="m-0 border-t border-line px-4 py-3 text-small text-fg-muted">Yard {desk.version}. Yard updates itself when no agent is working; there is nothing to do.</p>
+		<div class="flex items-start gap-3 border-t border-line px-4 py-3" data-auto-update>
+			<div class="min-w-0 flex-1">
+				<p class="m-0 text-body font-medium">Automatic updates</p>
+				<p class="m-0 text-small text-fg-muted">
+					{#if desk.updates.auto}
+						Yard {desk.version}. New versions install by themselves when no agent is working; only versions signed by Yard.
+					{:else}
+						Yard {desk.version}. New versions are not installed until you press Update now. Updates bring security fixes, and Yard may stop working with an old version.
+					{/if}
+				</p>
+			</div>
+			<Toggle checked={desk.updates.auto} label="Automatic updates" onchange={onauto} />
+		</div>
+		{#if !desk.updates.auto}
+			<div class="flex flex-wrap items-center gap-3 border-t border-line px-4 py-3" data-update-now>
+				<p class="m-0 min-w-0 flex-1 text-small">{desk.updates.available ? `Yard ${desk.updates.available} is available.` : "No newer version found yet; Yard checks every 6 hours."}</p>
+				<Button variant={desk.updates.available ? "primary" : "ghost"} onclick={onupdate}>Update now</Button>
+			</div>
+		{/if}
 		{#each [...desk.updates.entries].reverse() as u, i (i)}
 			<p class="m-0 border-t border-line px-4 py-2.5 text-small">{new Date(u.at).toLocaleDateString()} · {u.from} → {u.to}: {u.outcome === "installed" ? "installed" : u.outcome === "rolled_back" ? `put back to ${u.from} (${u.reason ?? "did not start"})` : u.outcome}</p>
 		{/each}

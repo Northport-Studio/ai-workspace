@@ -228,7 +228,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
 		housekeepingPingUrl: env.RUNNER_HOUSEKEEPING_PING_URL?.trim() || null,
 		keepAwake: env.RUNNER_KEEP_AWAKE === undefined ? true : flag(env.RUNNER_KEEP_AWAKE),
 		blockMetadata: env.RUNNER_BLOCK_METADATA === undefined ? true : flag(env.RUNNER_BLOCK_METADATA),
-		autoUpdate: flag(env.RUNNER_AUTO_UPDATE) || persisted?.desktop === true,
+		autoUpdate: flag(env.RUNNER_AUTO_UPDATE) || (persisted?.desktop === true && persisted.autoUpdate !== false),
 		desktop: persisted?.desktop === true,
 		composeFile: composeFileVersion(env, inContainer()),
 		directListen: env.RUNNER_DIRECT_LISTEN ?? persisted?.direct?.listen ?? null,

@@ -42,11 +42,13 @@ const Request = z.discriminatedUnion("op", [
 	z.object({ op: z.literal("allow"), workspaceId: z.string().min(1).max(64) }),
 	z.object({ op: z.literal("block"), workspaceId: z.string().min(1).max(64) }),
 	z.object({ op: z.literal("owner"), owner: RequestedBy.nullable() }),
+	/** Installs the newest build now, with automatic updates off (the desktop app's "Update now"). */
+	z.object({ op: z.literal("update-now") }),
 ]);
 export type ControlRequest = z.infer<typeof Request>;
 
 /** Answers one request. Separate from the socket so every operation is tested without one. */
-export async function handleControl(control: LocalControl, req: ControlRequest, status: StatusProvider): Promise<unknown> {
+export async function handleControl(control: LocalControl, req: ControlRequest, status: StatusProvider, updateNow?: () => Promise<unknown>): Promise<unknown> {
 	switch (req.op) {
 		case "status":
 			return { ...(await status()), control: control.state(), pending: control.pending().length };
@@ -77,6 +79,9 @@ export async function handleControl(control: LocalControl, req: ControlRequest, 
 		case "owner":
 			control.setOwner(req.owner);
 			return { ok: true };
+		case "update-now":
+			if (!updateNow) throw new Error("this runner does not update from here");
+			return updateNow();
 	}
 }
 
@@ -90,6 +95,8 @@ export class ControlSocket {
 	private server: Server | null = null;
 	private key: Buffer;
 	readonly path: string;
+	/** Set by the runner's `start`: the `update-now` operation. */
+	onUpdateNow: (() => Promise<unknown>) | null = null;
 
 	constructor(
 		private readonly dataDir: string,
@@ -150,7 +157,7 @@ export class ControlSocket {
 			}
 			const req = Request.safeParse(raw);
 			if (!req.success) return reply({ ok: false, error: req.error.issues[0]?.message ?? "invalid request" });
-			reply({ ok: true, result: await handleControl(this.control, req.data, this.status) });
+			reply({ ok: true, result: await handleControl(this.control, req.data, this.status, this.onUpdateNow ?? undefined) });
 		} catch (err) {
 			reply({ ok: false, error: err instanceof Error ? err.message : String(err) });
 		}
