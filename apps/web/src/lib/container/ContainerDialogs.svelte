@@ -4,7 +4,7 @@
 	 * and the confirms before a project is closed (archived, reopenable) or deleted for good.
 	 */
 	import { goto } from "$app/navigation";
-	import { Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, Modal, PlanBar } from "@yard/shared/ui";
+	import { Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, Modal, PlanBar, RadioCard } from "@yard/shared/ui";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { closeBody } from "./close-dialog.ts";
@@ -24,6 +24,9 @@
 	let refusal = $state<string | null>(null);
 	/** Closing was refused because worktree changes are not on GitHub: the API's sentence, and the next press closes anyway. */
 	let closeRefusal = $state<string | null>(null);
+	/** A project with open sub-projects: whether they close with it, or stay open a level up. */
+	let closeChildren = $state<"keep" | "close">("keep");
+	const openChildren = $derived(closing && containers ? containers.childrenOf(closing.id).length : 0);
 
 	/** What the confirm says: two sentences, and a line about the agent or GitHub only when it applies. */
 	/** A project with monitors nobody merged is being closed or deleted: merge them, or let them go with it. */
@@ -61,6 +64,7 @@
 
 	function cancelClose() {
 		closeRefusal = null;
+		closeChildren = "keep";
 		session.closeRequest = null;
 	}
 
@@ -68,7 +72,7 @@
 		const target = closing;
 		if (!target || !containers) return;
 		const next = session.nextAfterClose(target.id);
-		const ok = await containers.close(target.id, closeRefusal !== null);
+		const ok = await containers.close(target.id, closeRefusal !== null, openChildren ? closeChildren : undefined);
 		if (ok) {
 			cancelClose();
 			// Whoever closed it is done with it: on to the next project, or back to the board. The project is under "Done" in the sidebar, readable and reopenable.
@@ -99,7 +103,16 @@
 		busy={containers.isBusy(closing.id, "close")}
 		onconfirm={close}
 		oncancel={cancelClose}
-	/>
+		data-dialog="close-project"
+	>
+		{#if openChildren && !closeRefusal}
+			<fieldset class="m-0 flex flex-col gap-2 border-none p-0" data-close-children={closeChildren}>
+				<legend class="mb-2 p-0 text-small font-bold text-fg">Its {openChildren === 1 ? "sub-project" : `${openChildren} sub-projects`}</legend>
+				<RadioCard name="close-children" value="keep" label="Keep them open" description="They move up a level and go on as they are." checked={closeChildren === "keep"} onselect={() => (closeChildren = "keep")} />
+				<RadioCard name="close-children" value="close" label={openChildren === 1 ? "Close it too" : `Close all ${openChildren} too`} description="Each is closed as this one is: archived, and reopenable." checked={closeChildren === "close"} onselect={() => (closeChildren = "close")} />
+			</fieldset>
+		{/if}
+	</ConfirmDialog>
 {/if}
 
 {#if doomed && containers}

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
@@ -335,7 +335,8 @@ describe("the yard command in a box", () => {
 		});
 		const [out, err] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
 		expect({ code: await proc.exited, err }).toMatchObject({ code: 0 });
-		const slug = out.match(/^Created ([a-z0-9-]+): Bulk export, round two$/m)?.[1];
+		// Made from a project's box, it is a sub-project of that project (its branch merged: it starts from the default branch).
+		const slug = out.match(/^Created ([a-z0-9-]+): Bulk export, round two \(a sub-project of [a-z0-9-]+\)$/m)?.[1];
 		expect(slug).toBeTruthy();
 		expect(out).toContain(`/w/`);
 		expect(out).toContain(`/c/${slug}\n`);
@@ -518,6 +519,69 @@ describe("the yard command in a box", () => {
 		expect(await ask(box, { session: session(alex.id, wsA, later.slug), request: { op: "worktrees.add", repo: "atlas", base: "main" } })).toMatchObject({ ok: false, code: "base_fixed" });
 	}, 120_000);
 
+	test("a sub-project starts from its parent's branch, unpushed commits included, and moves with it; a dirty parent is refused", async () => {
+		const home = runner.test.runner.account(wsA).home;
+		const parent = await alex.json<Container>(`/v1/workspaces/${wsA}/containers`, { json: { title: "Security review", instructions: "Review", start: false, repos: [{ repoId: atlasId }] } });
+		await until(async () => (await container(parent.id)).status === "draft", 30_000, "the parent set up");
+		const parentCheckout = join(home, parent.slug, "atlas");
+		const commit = async (file: string, text: string) => {
+			writeFileSync(join(parentCheckout, file), text);
+			await git(parentCheckout, "add", "-A");
+			await git(parentCheckout, "-c", "user.name=Alex", "-c", "user.email=alex@example.com", "commit", "-q", "-m", `Add ${file}`);
+			return git(parentCheckout, "rev-parse", "HEAD");
+		};
+		// A commit on the parent's branch that GitHub does not have yet.
+		const first = await commit("FINDINGS.md", "540 findings\n");
+
+		// Uncommitted changes in the parent: refused, naming it, and nothing is made.
+		writeFileSync(join(parentCheckout, "DRAFT.md"), "half done\n");
+		const dirty = await alex.request(`/v1/containers/${parent.id}/children`, { json: { items: [{ title: "Too early" }] } });
+		expect(dirty.status).toBe(409);
+		expect(await dirty.json()).toMatchObject({ code: "uncommitted_changes", error: expect.stringContaining("Security review") });
+		rmSync(join(parentCheckout, "DRAFT.md"));
+
+		const made = await alex.json<{ containers: Container[] }>(`/v1/containers/${parent.id}/children`, { json: { items: [{ title: "SSRF in the image proxy", instructions: "Allow-list the hosts." }] } });
+		const child = made.containers[0]!;
+		expect(child).toMatchObject({ parentId: parent.id, unstarted: true });
+		// The parent was pushed first, and the child's branch starts from it, its pull request going into it.
+		expect(await gh.git("northport/atlas", "rev-parse", `ctr/${parent.slug}`)).toBe(first);
+		await until(async () => (await container(child.id)).status === "draft", 30_000, "the sub-project set up");
+		expect((await container(child.id)).repos).toEqual([expect.objectContaining({ slug: "atlas", mode: "worktree", branch: `ctr/${child.slug}`, base: `origin/ctr/${parent.slug}` })]);
+		const childCheckout = join(home, child.slug, "atlas");
+		expect(await git(childCheckout, "rev-parse", "HEAD")).toBe(first);
+		expect(readFileSync(join(childCheckout, "FINDINGS.md"), "utf8")).toBe("540 findings\n");
+
+		// The parent moves on: once Yard measures it, the sub-project (its agent idle) is rebased onto it.
+		const second = await commit("TRIAGE.md", "critical first\n");
+		expect((await alex.request(`/v1/containers/${parent.id}/push`, { method: "POST", json: {} })).status).toBe(200);
+		await until(
+			async () => {
+				await alex.json(`/v1/containers/${parent.id}`);
+				return (await git(childCheckout, "rev-parse", "HEAD")) === second;
+			},
+			60_000,
+			"the sub-project rebased onto its parent",
+		);
+		expect(readFileSync(join(childCheckout, "TRIAGE.md"), "utf8")).toBe("critical first\n");
+
+		// The sub-project opens its pull request: it goes into the parent's branch.
+		writeFileSync(join(childCheckout, "PROXY.md"), "allow-list\n");
+		await git(childCheckout, "add", "-A");
+		await git(childCheckout, "-c", "user.name=Alex", "-c", "user.email=alex@example.com", "commit", "-q", "-m", "Allow-list the proxy");
+		expect((await alex.request(`/v1/containers/${child.id}/push`, { method: "POST", json: {} })).status).toBe(200);
+		await alex.json(`/v1/containers/${child.id}/prs`, { json: {} });
+		expect(gh.pulls.find((p) => p.head === `ctr/${child.slug}`)).toMatchObject({ base: `ctr/${parent.slug}` });
+
+		// The parent merges (its commits land on main): the sub-project moves onto main, and its pull request with it.
+		await gh.git("northport/atlas", "update-ref", "refs/heads/main", second);
+		const { containerRepo } = await import("../../api/src/db/schema/index.ts");
+		const { eq } = await import("../../api/node_modules/drizzle-orm/index.js");
+		await stack.api.deps.db.update(containerRepo).set({ prNumber: 99, prState: "merged" }).where(eq(containerRepo.containerId, parent.id));
+		await stack.api.deps.containers.syncChildren((await stack.api.deps.containers.byId(parent.id))!);
+		expect((await container(child.id)).repos).toEqual([expect.objectContaining({ branch: `ctr/${child.slug}`, base: "origin/main" })]);
+		expect(gh.pulls.find((p) => p.head === `ctr/${child.slug}`)).toMatchObject({ base: "main" });
+	}, 180_000);
+
 	test("yard project message and note: delivered to another project's chat and canvas; its answer never wakes the sender back", async () => {
 		const sender = await alex.json<Container>(`/v1/workspaces/${wsA}/containers`, { json: { instructions: "Menu" } });
 		const receiver = await alex.json<Container>(`/v1/workspaces/${wsA}/containers`, { json: { instructions: "Kitchen" } });
@@ -547,7 +611,7 @@ describe("the yard command in a box", () => {
 		};
 
 		// Refused before anything is sent: no project named, or this one.
-		expect((await yard(["project", "message", "--file", "m.md"])).err).toContain("usage: yard project message <project>");
+		expect((await yard(["project", "message", "--file", "m.md"])).err).toContain("usage: yard project message (<project> | --parent | --siblings | --children)");
 		expect((await yard(["project", "message", sender.slug, "-"], "Hi")).err).toContain(`${sender.slug} is this project`);
 		expect((await yard(["project", "note", receiver.slug, "-"], "Hi")).err).toContain("usage: yard project note");
 		expect((await yard(["project", "message", "nope", "-"], "Hi")).err).toContain("There is no open project nope");

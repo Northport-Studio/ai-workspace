@@ -93,9 +93,13 @@ function setup() {
 	const { clock, advance } = fakeClock();
 	const toasts = fakeToasts(clock);
 	const keys = fakeKeys();
-	const undos = new UndoDeletes(toasts, keys, true);
+	const undos = new UndoDeletes(toasts, keys, true, clock);
 	return { advance, toasts, keys, undos };
 }
+
+const entries = (n: number) => `${n} ${n === 1 ? "entry" : "entries"}`;
+/** One feedback entry removed from the inbox, offered in its place. */
+const inline = (key: string, after: string | null = null) => ({ list: "feedback:ws:inbox", key, after, index: 0, icon: "trash" as const });
 
 describe("Countdown", () => {
 	test("ends after its time, and a pause keeps the time left", () => {
@@ -256,5 +260,103 @@ describe("Undo after a bulk delete", () => {
 		const { undos, toasts } = setup();
 		expect(undos.offer({ text: "0 files deleted", noun: files, parts: [{ count: 0 }] })).toBeNull();
 		expect(toasts.shown).toEqual([]);
+	});
+});
+
+describe("Undo in the removed row (inline)", () => {
+	test("shows no toast: the list draws a removed row, and ⌘Z is bound while it waits", () => {
+		const { undos, toasts, keys } = setup();
+		const id = undos.offer({ text: `"Plan" deleted`, noun: entries, inline: inline("e1"), parts: [{ count: 1, hides: ["feedback:e1"], commit: async () => [] }] })!;
+		expect(toasts.shown).toEqual([]);
+		expect(undos.inlineFor("feedback:ws:inbox")).toEqual([{ ...inline("e1"), id, text: `"Plan" deleted` }]);
+		expect(undos.inlineFor("feedback:ws:archived")).toEqual([]);
+		expect(undos.isHidden("feedback:e1")).toBe(true);
+		expect(keys.rows.length).toBe(1);
+		expect(undos.undoKeys).toEqual({ keys: "⌘Z", ariaKeys: "Meta+Z" });
+	});
+
+	test("Undo brings the entry back without deleting it, says nothing, and the row leaves", async () => {
+		const { undos, toasts, keys, advance } = setup();
+		let committed = 0;
+		const id = undos.offer({ text: `"Plan" deleted`, noun: entries, inline: inline("e1"), parts: [{ count: 1, hides: ["feedback:e1"], commit: async () => (committed++, []) }] })!;
+		undos.undo(id);
+		advance(UNDO_MS * 2);
+		await settle();
+		expect(committed).toBe(0);
+		expect(undos.isHidden("feedback:e1")).toBe(false);
+		expect(undos.inline).toEqual([]);
+		expect(toasts.shown).toEqual([]);
+		expect(keys.rows.length).toBe(0);
+	});
+
+	test("the delete runs when the 10 s are over, held while the row is pointed at or focused", async () => {
+		const { undos, advance } = setup();
+		let committed = 0;
+		const id = undos.offer({ text: `"Plan" deleted`, noun: entries, inline: inline("e1"), parts: [{ count: 1, hides: ["feedback:e1"], commit: async () => (committed++, []) }] })!;
+		advance(5_000);
+		undos.hold(id, "pointer", true);
+		undos.hold(id, "focus", true);
+		advance(60_000);
+		undos.hold(id, "pointer", false);
+		advance(60_000);
+		await settle();
+		expect(committed).toBe(0);
+		undos.hold(id, "focus", false);
+		advance(4_999);
+		await settle();
+		expect(committed).toBe(0);
+		advance(1);
+		await settle();
+		expect(committed).toBe(1);
+		expect(undos.inline).toEqual([]);
+		expect(undos.isHidden("feedback:e1")).toBe(false);
+	});
+
+	test("⌘Z takes back the newest, inline or toast, and each Undo only its own", async () => {
+		const { undos, keys, toasts } = setup();
+		const taken: string[] = [];
+		undos.offer({ text: `"A" deleted`, noun: entries, inline: inline("a"), parts: [{ count: 1, undo: () => (taken.push("a"), true) }] });
+		undos.offer({ text: "2 files deleted", noun: files, parts: [{ count: 2, undo: () => (taken.push("files"), true) }] });
+		const b = undos.offer({ text: `"B" deleted`, noun: entries, inline: inline("b", "a"), parts: [{ count: 1, undo: () => (taken.push("b"), true) }] })!;
+		keys.press();
+		await settle();
+		expect(taken).toEqual(["b"]);
+		expect(undos.inline.map((item) => item.key)).toEqual(["a"]);
+		undos.undo(b); // already taken back: nothing happens
+		keys.press();
+		await settle();
+		expect(taken).toEqual(["b", "files"]);
+		keys.press();
+		await settle();
+		expect(taken).toEqual(["b", "files", "a"]);
+		expect(undos.waiting).toBe(0);
+		expect(toasts.shown.map((t) => t.text)).toEqual(["2 files deleted", "Restored 2 files"]);
+	});
+
+	test("leaving the workspace commits it; closing the tab commits with keepalive", async () => {
+		const { undos } = setup();
+		const committed: boolean[] = [];
+		const part = () => ({ count: 1, commit: async ({ keepalive }: { keepalive: boolean }) => (committed.push(keepalive), []) });
+		undos.offer({ text: `"A" deleted`, noun: entries, scope: "/acme/w/main", inline: inline("a"), parts: [part()] });
+		undos.leave("/acme/w/main/feedback");
+		await settle();
+		expect(committed).toEqual([]);
+		undos.leave("/acme/w/other");
+		await settle();
+		expect(committed).toEqual([false]);
+		undos.offer({ text: `"B" deleted`, noun: entries, inline: inline("b"), parts: [part()] });
+		undos.flush(true);
+		await settle();
+		expect(committed).toEqual([false, true]);
+		expect(undos.inline).toEqual([]);
+	});
+
+	test("a delete that fails names the entry, and it comes back into the list", async () => {
+		const { undos, toasts, advance } = setup();
+		undos.offer({ text: `"Plan" deleted`, noun: entries, inline: inline("e1"), parts: [{ count: 1, hides: ["feedback:e1"], commit: async () => [{ title: "Plan", reason: "you are offline" }] }] });
+		advance(UNDO_MS);
+		await settle();
+		expect(toasts.shown.at(-1)).toMatchObject({ text: `"Plan" could not be deleted: you are offline`, tone: "error" });
+		expect(undos.isHidden("feedback:e1")).toBe(false);
 	});
 });

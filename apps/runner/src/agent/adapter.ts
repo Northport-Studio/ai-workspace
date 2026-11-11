@@ -14,6 +14,8 @@ export interface TurnRequest {
 	toolsDir: string;
 	/** False: no tools at all, for a one-shot question (naming a project). */
 	tools?: boolean;
+	/** A project's `.yard/scratch/`, as seen inside the box: where a CLI with a temp-directory setting keeps its scratchpad. None outside a project. */
+	scratchDir?: string;
 }
 
 /**
