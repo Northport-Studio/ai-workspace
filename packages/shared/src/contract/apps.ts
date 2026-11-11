@@ -74,6 +74,10 @@ export const ResolvedApp = z
 		hostRename: z.object({ from: z.string(), to: z.string() }).nullish(),
 		/** A `link` address of this app is listed in public certificate logs (its domain's TLS is `http01`): why, or null. */
 		linkWarning: z.string().nullish(),
+		/** `spec.deviceLinks` filled in, while the app and every app they name run; empty otherwise. */
+		deviceLinks: z.array(z.object({ label: z.string(), url: z.string() })).optional(),
+		/** The app has device links that cannot be filled in yet (it, or an app they name, is not running). */
+		deviceLinksPending: z.boolean().optional(),
 	})
 	.meta({ id: "ResolvedApp" });
 export type ResolvedApp = z.infer<typeof ResolvedApp>;

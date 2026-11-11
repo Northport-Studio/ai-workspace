@@ -46,6 +46,41 @@ const RepoPath = z
 
 const Command = z.string().max(4000);
 
+/** Schemes a device link never uses: they run code or read files where the link is opened. */
+const UNSAFE_SCHEMES = new Set(["javascript", "data", "file", "vbscript", "blob", "about", "filesystem"]);
+
+/**
+ * Whether a device link's URL (as written, or filled in) is one a phone may be handed: `https`, `exp`, `exps` or an
+ * app's own scheme (`myapp://…`), or one that starts with another app's URL (`{{app.metro.url}}…`). Never `javascript:`,
+ * `data:` or `file:`, and never a secret.
+ */
+export function deviceLinkProblem(url: string): string | null {
+	if (/\{\{\s*secret:/.test(url)) return "a device link cannot hold a secret: anyone who sees the code can read it";
+	if (/^\{\{\s*app\./.test(url)) return null;
+	const scheme = /^([A-Za-z][A-Za-z0-9+.-]*):/.exec(url)?.[1]?.toLowerCase();
+	if (!scheme) return "a device link starts with its scheme, such as exp+myapp:// or https://";
+	if (UNSAFE_SCHEMES.has(scheme)) return `${scheme}: links are not allowed`;
+	return null;
+}
+
+/**
+ * A link a phone opens to load the app, shown as a QR code on the app's row: an Expo development build's
+ * `exp+<scheme>://expo-development-client/?url={{app.metro.url|urlencode}}`, say. Filled in like `env`.
+ */
+export const DeviceLink = z.object({
+	label: z.string().trim().min(1).max(60),
+	url: z
+		.string()
+		.trim()
+		.min(1)
+		.max(2000)
+		.superRefine((url, ctx) => {
+			const problem = deviceLinkProblem(url);
+			if (problem) ctx.addIssue({ code: "custom", message: problem });
+		}),
+});
+export type DeviceLink = z.infer<typeof DeviceLink>;
+
 export const AppPort = z.object({
 	/** Part of the host name when the app has several public ports: `<app>-<name>-<project>-<repo>`. */
 	name: AppName.default("web"),
@@ -110,6 +145,8 @@ export const AppSpec = z.object({
 	/** Named volumes kept across restarts and deleted by Reset. */
 	volumes: z.array(z.object({ name: AppName, path: z.string().max(300).regex(/^\//) })).max(8).default([]),
 	visibility: z.enum(["team", "public", "link"]).default("team"),
+	/** Links a phone opens (a development build's deep link), shown as QR codes once the app and the apps they name run. */
+	deviceLinks: z.array(DeviceLink).max(4).default([]),
 	/** Hides an app inherited from a higher layer. */
 	disabled: z.boolean().default(false),
 });

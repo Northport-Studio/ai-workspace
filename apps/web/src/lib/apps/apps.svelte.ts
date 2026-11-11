@@ -15,6 +15,7 @@ import { channels } from "@yard/shared/protocol";
 import { hub } from "#lib/realtime/hub.ts";
 import { copyText, errorText } from "#lib/format/nav.ts";
 import { appsApi, type AppAction, type AppRowAction } from "./client.ts";
+import { DeviceLinks } from "./device-links.svelte.ts";
 import { AppEnvState } from "./app-env.svelte.ts";
 import { ConfigEditor, type ConfigLayer } from "./config-editor.svelte.ts";
 import { EnvLayer } from "./env.svelte.ts";
@@ -84,8 +85,12 @@ export class AppsView {
 	#timer: ReturnType<typeof setTimeout> | null = null;
 	#seq = 0;
 
+	/** "Open on a device": the dialog with an app's device links. */
+	readonly devices: DeviceLinks;
+
 	constructor(private readonly options: AppsViewOptions) {
 		const { containerId, workspaceId } = options;
+		this.devices = new DeviceLinks(options.toast);
 		this.projectEnv = new EnvLayer({ load: () => appsApi.projectEnv(containerId), save: (entries) => appsApi.putProjectEnv(containerId, workspaceId, entries) });
 		this.workspaceEnv = new EnvLayer({ load: () => appsApi.workspaceEnv(workspaceId), save: (entries) => appsApi.putWorkspaceEnv(workspaceId, entries) });
 	}

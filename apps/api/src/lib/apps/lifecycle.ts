@@ -12,7 +12,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { compareVersions, RequestError } from "@yard/shared";
 import type { AppEnvVar, AppInstance, HostingRunnerChoice, ProjectApps, ProjectPreview, ResolvedApp, WorkspaceApps, WorkspaceAppsDomain } from "@yard/shared/contract";
-import { type AppSpec, channels, DB_ENGINES, type DbCredentials, type HostedAppRequest, HOSTED_AUTH_PATH, hostedNames, type HostingState, maskSealed, sealedToken, validEdgeLabel } from "@yard/shared/protocol";
+import { type AppSpec, channels, DB_ENGINES, type DbCredentials, type HostedAppRequest, HOSTED_AUTH_PATH, hostedNames, type HostingState, maskSealed, parseAppRef, sealedToken, validEdgeLabel } from "@yard/shared/protocol";
 import { newId } from "@yard/shared";
 import { sealedAad } from "@yard/shared/vault";
 import { customerSecretForRunner, deleteCustomerSecret, requireOpener, type RunnerSecret, type SealedForRunner } from "../vault.ts";
@@ -25,7 +25,7 @@ import { keys } from "../storage.ts";
 import { workspaceAccess } from "../workspace-scope.ts";
 import { planIncludes } from "../official-runners.ts";
 import { envSecretName, storedOrgSecretNames, storedSecretRows } from "./env.ts";
-import { dependenciesOf, type EnvVar, envRows, layerRows, type MergedApp, mergeLayers, missingLine, browserLinkNotes, networkAlias, plannedHosts, portVisibility, publicPorts, runnerVisibility, renderEnv, requiredPaths, type SiblingInfo, startOrder } from "./resolve.ts";
+import { dependenciesOf, type EnvVar, envRows, layerRows, type MergedApp, mergeLayers, missingLine, browserLinkNotes, networkAlias, plannedHosts, portVisibility, publicPorts, renderDeviceLinks, runnerVisibility, renderEnv, requiredPaths, type SiblingInfo, startOrder } from "./resolve.ts";
 
 type ContainerRow = typeof container.$inferSelect;
 type WorkspaceRow = typeof workspace.$inferSelect;
@@ -390,6 +390,17 @@ export class Apps {
 		});
 	}
 
+	/** An app's device links, filled in while it and the apps they name run (`renderDeviceLinks`). */
+	private deviceLinksOf(ctx: ProjectContext, app: MergedApp): { deviceLinks: { label: string; url: string }[]; deviceLinksPending: boolean } {
+		const runs = (repoId: string | undefined, name: string) => !!repoId && ctx.instances.some((i) => i.repoId === repoId && i.appName === name && i.state === "running");
+		const running = (ref: string) => {
+			const { repo, name } = parseAppRef(ref);
+			return runs(repo === null ? app.repoId : this.repoIdOf(ctx)(repo), name);
+		};
+		const { links, pending } = renderDeviceLinks(app.spec, app.name, this.siblings(ctx, app.repoId, new Map(), {}), running);
+		return { deviceLinks: links, deviceLinksPending: pending };
+	}
+
 	/**
 	 * A `link` address under a domain whose certificates are issued one host at a time (`http01`) is written in public
 	 * Certificate Transparency logs, so its random name is no secret: said on the app's row and in `yard app list`.
@@ -584,6 +595,7 @@ export class Apps {
 				instance: instance ? this.instanceDto(instance) : null,
 				hostRename: this.hostRenameOf(ctx, a),
 				linkWarning: this.linkWarningOf(ctx, a),
+				...this.deviceLinksOf(ctx, a),
 			};
 		});
 		const h = ctx.host;

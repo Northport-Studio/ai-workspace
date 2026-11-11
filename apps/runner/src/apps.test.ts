@@ -397,6 +397,18 @@ describe("apps in projects", () => {
 		expect(await ask({ op: "apps.db.rows", app: { repo: "atlas", name: "db" }, table: "users" })).toMatchObject({ ok: true });
 		expect(await ask({ op: "apps.db.query", app: { repo: "atlas", name: "db" }, sql: "select 1" })).toMatchObject({ ok: true });
 		expect(await ask({ op: "apps.ticket", url: `https://web-${projectA.slug}-atlas.${DOMAIN}/` })).toMatchObject({ ok: true, data: { ticket: expect.any(String) } });
+		// Device links: none yet, then the running app's link, with a terminal QR code on request.
+		expect(await ask({ op: "apps.links", app: ref })).toMatchObject({ ok: true, data: { app: "atlas/web", configured: 0, links: [] } });
+		const kept = (await alex.json<{ spec: Record<string, unknown> }>(`/v1/workspaces/${wsId}/apps/atlas/web`)).spec;
+		await alex.json(`/v1/workspaces/${wsId}/apps/atlas/web`, { method: "PUT", json: { spec: { ...kept, deviceLinks: [{ label: "Development build", url: "exp+atlas://expo-development-client/?url={{app.web.url|urlencode}}" }] } } });
+		const deep = `exp+atlas://expo-development-client/?url=${encodeURIComponent(`https://web-${projectA.slug}-atlas.${DOMAIN}`)}`;
+		const links = await ask({ op: "apps.links", app: ref, qr: true });
+		expect(links).toMatchObject({ ok: true, data: { configured: 1, pending: false, links: [{ label: "Development build", url: deep }] } });
+		const qr = links.data.links[0].qr as string[];
+		expect(qr.length).toBeGreaterThan(10);
+		expect(new Set(qr.join(""))).toEqual(new Set(["█", "▀", "▄", " "]));
+		expect(await ask({ op: "apps.list" })).toMatchObject({ ok: true, data: { apps: expect.arrayContaining([expect.objectContaining({ name: "web", deviceLinks: [{ label: "Development build", url: deep }] })]) } });
+		await alex.json(`/v1/workspaces/${wsId}/apps/atlas/web`, { method: "PUT", json: { spec: kept } });
 		// Another project: neither named, nor through one of its URLs.
 		expect(await ask({ op: "apps.start", project: projectB.slug, app: ref })).toMatchObject({ ok: false, code: "forbidden" });
 		expect(await ask({ op: "apps.config.set", repo: "atlas", name: "worker", spec: { kind: "service", start: "bun worker.ts", ports: [{ port: 4000 }] } })).toMatchObject({ ok: true, data: { layer: "project" } });
@@ -662,7 +674,13 @@ describe("apps of the workspace itself", () => {
 		expect(env.vars.find((v) => v.name === "EXPO_PUBLIC_API_URL")).toMatchObject({ status: "ok" });
 		expect(env.vars.find((v) => v.name === "LEGACY")).toMatchObject({ status: "broken-link", detail: "{{app.backend/gone.url}}: no app named backend/gone" });
 		expect((await wsApp("metro"))!.envIssues).toBe(1);
-		await alex.json(`/v1/workspaces/${wsId}/apps/mobile/metro`, { method: "PUT", json: { spec: { ...metro, env: { EXPO_PUBLIC_API_URL: "{{app.backend/api.url}}" } } } });
+		// A device link that runs code is refused; the development build's deep link is kept.
+		const unsafe = await alex.request(`/v1/workspaces/${wsId}/apps/mobile/metro`, { method: "PUT", json: { spec: { ...metro, deviceLinks: [{ label: "x", url: "javascript:alert(1)" }] } } });
+		expect(unsafe.status).toBe(400);
+		expect(await unsafe.text()).toContain("javascript: links are not allowed");
+		const deepLink = { label: "Development build", url: "exp+atlas://expo-development-client/?url={{app.metro.url|urlencode}}" };
+		await alex.json(`/v1/workspaces/${wsId}/apps/mobile/metro`, { method: "PUT", json: { spec: { ...metro, env: { EXPO_PUBLIC_API_URL: "{{app.backend/api.url}}" }, deviceLinks: [deepLink] } } });
+		expect(await wsApp("metro")).toMatchObject({ deviceLinks: [], deviceLinksPending: true });
 
 		// Starting Metro alone brings the API and its database along, in order.
 		const before = hosting.calls.length;
@@ -677,6 +695,8 @@ describe("apps of the workspace itself", () => {
 		// Nothing of the other repository is injected into Metro's env.
 		expect(Object.keys(m.env).filter((k) => k.startsWith("YARD_APP_"))).toEqual([]);
 		await until(async () => (await view()).apps.filter((a) => ["pg", "api", "metro"].includes(a.name)).every((a) => a.instance?.state === "running"), 5000, "the three running");
+		// Running, the deep link points the development build at Metro's address.
+		expect(await wsApp("metro")).toMatchObject({ deviceLinks: [{ label: "Development build", url: `exp+atlas://expo-development-client/?url=${encodeURIComponent(`https://metro-${wsSlug}.${DOMAIN}`)}` }], deviceLinksPending: false });
 
 		// Start all orders them the same way across repositories.
 		for (const name of ["mobile/metro", "backend/api", "backend/pg"]) await act(`${name}/stop`);

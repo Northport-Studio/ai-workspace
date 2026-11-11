@@ -116,10 +116,12 @@
 		onrotatelink?: () => void;
 		/** A `link` address of the app is listed in public certificate logs: why, shown under the row. */
 		linkWarning?: string | null;
+		/** The app has device links: "Open on a device" opens them (the caller's dialog, with their QR codes). */
+		ondevice?: () => void;
 	}
 
 	// `state` comes in as `phase`: a variable of that name would turn `$state` into a store read.
-	let { name, repo, kind, detail, state: phase, error = null, urls = [], source, overrides = null, missing = [], noWorktree = false, blocked = false, readOnly = false, busy = null, active = null, onstart, onstop, onrestart, onlogs, onterminal, onbrowse, onreset, onedit, onpromote, layout = "card", summary, href, internal = false, onremove, envIssues = 0, onenv, hostRename = null, onrename, onrotatelink, linkWarning = null }: Props = $props();
+	let { name, repo, kind, detail, state: phase, error = null, urls = [], source, overrides = null, missing = [], noWorktree = false, blocked = false, readOnly = false, busy = null, active = null, onstart, onstop, onrestart, onlogs, onterminal, onbrowse, onreset, onedit, onpromote, layout = "card", summary, href, internal = false, onremove, envIssues = 0, onenv, hostRename = null, onrename, onrotatelink, linkWarning = null, ondevice }: Props = $props();
 	const hasLink = $derived(urls.some((u) => u.visibility === "link"));
 	const opensFor = (v: AppRowUrl["visibility"]) => (v === "team" ? "Opens after a Yard sign-in" : v === "link" ? "Anyone with the link can open it; the address is random" : "Anyone can open it");
 	const appRef: EntityRef = $derived({ kind: "url", id: urls[0]?.url ?? `${repo}/${name}`, label: name });
@@ -135,7 +137,7 @@
 	const shortUrl = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, "");
 	/** `line` shows one address: the first, which is the one under the workspace's domain. */
 	const address = $derived(urls[0] ?? null);
-	const hasMenu = $derived(!!(onstart || onstop || onrestart || onlogs || onterminal || onbrowse || onreset || onedit || onremove || onenv || (onrotatelink && hasLink)));
+	const hasMenu = $derived(!!(onstart || onstop || onrestart || onlogs || onterminal || onbrowse || onreset || onedit || onremove || onenv || ondevice || (onrotatelink && hasLink)));
 	/** `line`: missing values come first (they keep the app from starting), then a failure, then its state. */
 	const lineStatus = $derived(
 		phase === "error" ? info : envIssues > 0 ? { label: `${envIssues} ${envIssues === 1 ? "variable needs" : "variables need"} a value`, tone: "warn" as const, working: false } : info,
@@ -267,6 +269,7 @@
 			{#if database && onbrowse}<MenuItem disabled={phase !== "running"} onselect={() => choose(onbrowse)}><span data-app-command="data">Browse data</span></MenuItem>{/if}
 			{#if onenv && rowAction !== "secrets"}<MenuItem onselect={() => choose(onenv)}><span data-app-command="env">Environment</span></MenuItem>{/if}
 			{#if onedit}<MenuItem onselect={() => choose(onedit)}><span data-app-command="edit">Edit</span></MenuItem>{/if}
+			{#if ondevice}<MenuItem onselect={() => choose(ondevice)}><span data-app-command="device">Open on a device</span></MenuItem>{/if}
 			{#if onrotatelink && hasLink}<MenuItem disabled={!!busy} onselect={() => choose(onrotatelink)}><span data-app-command="rotate-link" title="A new random address; the old one stops working">New link</span></MenuItem>{/if}
 			{#if onreset && phase}<MenuItem disabled={!!busy} onselect={() => choose(onreset)}><span data-app-command="reset">Reset</span></MenuItem>{/if}
 			{#if onremove}<MenuItem tone="danger" disabled={!!busy} onselect={() => choose(onremove)}><span data-app-command="remove">Remove…</span></MenuItem>{/if}
@@ -327,6 +330,9 @@
 			{/if}
 			<Button variant="secondary" size="sm" loading={busy === "restart"} disabled={!!busy || cannotStart || !(phase === "running" || phase === "error" || phase === "sleeping")} onclick={() => onrestart?.()}>Restart</Button>
 			<Button variant={active === "logs" ? "secondary" : "ghost"} size="sm" onclick={() => onlogs?.()}>Logs</Button>
+			{#if ondevice}
+				<span class="inline-flex" data-app-command="device"><Button variant="secondary" size="sm" onclick={() => ondevice()}>Open on a device</Button></span>
+			{/if}
 			{#if database && onbrowse}
 				<Button variant={active === "data" ? "secondary" : "ghost"} size="sm" disabled={phase !== "running"} title={phase === "running" ? undefined : "Start the database to browse it."} onclick={() => onbrowse()}>Browse data</Button>
 			{/if}

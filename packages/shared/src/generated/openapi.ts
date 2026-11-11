@@ -65860,6 +65860,11 @@ export interface components {
                  * @enum {string}
                  */
                 visibility: "team" | "public" | "link";
+                /** @default [] */
+                deviceLinks: {
+                    label: string;
+                    url: string;
+                }[];
                 /** @default false */
                 disabled: boolean;
             };
@@ -65873,6 +65878,11 @@ export interface components {
                 to: string;
             } | null;
             linkWarning?: string | null;
+            deviceLinks?: {
+                label: string;
+                url: string;
+            }[];
+            deviceLinksPending?: boolean;
         };
         /** @enum {string} */
         AppConfigLayer: "org" | "workspace" | "project";
@@ -65982,6 +65992,11 @@ export interface components {
                  * @enum {string}
                  */
                 visibility: "team" | "public" | "link";
+                /** @default [] */
+                deviceLinks: {
+                    label: string;
+                    url: string;
+                }[];
                 /** @default false */
                 disabled: boolean;
             };
@@ -66762,6 +66777,11 @@ export interface components {
                      * @enum {string}
                      */
                     visibility: "team" | "public" | "link";
+                    /** @default [] */
+                    deviceLinks: {
+                        label: string;
+                        url: string;
+                    }[];
                     /** @default false */
                     disabled: boolean;
                 };
@@ -67932,6 +67952,11 @@ export interface components {
                  * @enum {string}
                  */
                 visibility: "team" | "public" | "link";
+                /** @default [] */
+                deviceLinks: {
+                    label: string;
+                    url: string;
+                }[];
                 /** @default false */
                 disabled: boolean;
             };
@@ -68015,6 +68040,11 @@ export interface components {
                  * @enum {string}
                  */
                 visibility: "team" | "public" | "link";
+                /** @default [] */
+                deviceLinks: {
+                    label: string;
+                    url: string;
+                }[];
                 /** @default false */
                 disabled: boolean;
             };
@@ -68134,6 +68164,11 @@ export interface components {
                  * @enum {string}
                  */
                 visibility: "team" | "public" | "link";
+                /** @default [] */
+                deviceLinks: {
+                    label: string;
+                    url: string;
+                }[];
                 /** @default false */
                 disabled: boolean;
             };

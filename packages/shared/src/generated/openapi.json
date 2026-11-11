@@ -11582,6 +11582,30 @@
 								],
 								"default": "team"
 							},
+							"deviceLinks": {
+								"type": "array",
+								"items": {
+									"type": "object",
+									"properties": {
+										"label": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 60
+										},
+										"url": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 2000
+										}
+									},
+									"required": [
+										"label",
+										"url"
+									]
+								},
+								"maxItems": 4,
+								"default": []
+							},
 							"disabled": {
 								"type": "boolean",
 								"default": false
@@ -11643,6 +11667,27 @@
 							"string",
 							"null"
 						]
+					},
+					"deviceLinks": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"label": {
+									"type": "string"
+								},
+								"url": {
+									"type": "string"
+								}
+							},
+							"required": [
+								"label",
+								"url"
+							]
+						}
+					},
+					"deviceLinksPending": {
+						"type": "boolean"
 					}
 				},
 				"required": [
@@ -12079,6 +12124,30 @@
 									"link"
 								],
 								"default": "team"
+							},
+							"deviceLinks": {
+								"type": "array",
+								"items": {
+									"type": "object",
+									"properties": {
+										"label": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 60
+										},
+										"url": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 2000
+										}
+									},
+									"required": [
+										"label",
+										"url"
+									]
+								},
+								"maxItems": 4,
+								"default": []
 							},
 							"disabled": {
 								"type": "boolean",
@@ -15487,6 +15556,30 @@
 														"link"
 													],
 													"default": "team"
+												},
+												"deviceLinks": {
+													"type": "array",
+													"items": {
+														"type": "object",
+														"properties": {
+															"label": {
+																"type": "string",
+																"minLength": 1,
+																"maxLength": 60
+															},
+															"url": {
+																"type": "string",
+																"minLength": 1,
+																"maxLength": 2000
+															}
+														},
+														"required": [
+															"label",
+															"url"
+														]
+													},
+													"maxItems": 4,
+													"default": []
 												},
 												"disabled": {
 													"type": "boolean",
@@ -20676,6 +20769,30 @@
 								],
 								"default": "team"
 							},
+							"deviceLinks": {
+								"type": "array",
+								"items": {
+									"type": "object",
+									"properties": {
+										"label": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 60
+										},
+										"url": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 2000
+										}
+									},
+									"required": [
+										"label",
+										"url"
+									]
+								},
+								"maxItems": 4,
+								"default": []
+							},
 							"disabled": {
 								"type": "boolean",
 								"default": false
@@ -20981,6 +21098,30 @@
 									"link"
 								],
 								"default": "team"
+							},
+							"deviceLinks": {
+								"type": "array",
+								"items": {
+									"type": "object",
+									"properties": {
+										"label": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 60
+										},
+										"url": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 2000
+										}
+									},
+									"required": [
+										"label",
+										"url"
+									]
+								},
+								"maxItems": 4,
+								"default": []
 							},
 							"disabled": {
 								"type": "boolean",
@@ -21444,6 +21585,30 @@
 									"link"
 								],
 								"default": "team"
+							},
+							"deviceLinks": {
+								"type": "array",
+								"items": {
+									"type": "object",
+									"properties": {
+										"label": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 60
+										},
+										"url": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 2000
+										}
+									},
+									"required": [
+										"label",
+										"url"
+									]
+								},
+								"maxItems": 4,
+								"default": []
 							},
 							"disabled": {
 								"type": "boolean",

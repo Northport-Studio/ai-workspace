@@ -6,7 +6,7 @@
  */
 import { hostSafeSegment, RequestError, withoutDomainTail } from "@yard/shared";
 import type { AppConfigLayer } from "@yard/shared/contract";
-import { AppSpec, DB_ENGINES, type DbCredentials, isSealedToken, parseAppRef } from "@yard/shared/protocol";
+import { AppSpec, DB_ENGINES, type DbCredentials, deviceLinkProblem, isSealedToken, parseAppRef } from "@yard/shared/protocol";
 import { and, eq, inArray, isNull, or } from "drizzle-orm";
 import type { Db } from "../../db/client.ts";
 import { appConfig, appEnv } from "../../db/schema/index.ts";
@@ -316,6 +316,32 @@ const BROWSER_VAR = /^(PUBLIC_|VITE_|NEXT_PUBLIC_|NUXT_PUBLIC_|REACT_APP_|EXPO_P
 const PLACEHOLDER = /\{\{\s*(secret:([A-Za-z0-9_.-]+)|app\.((?:[A-Za-z0-9][A-Za-z0-9._-]{0,99}\/)?[a-z0-9-]+)\.(url|host)(?:\s*\|\s*(urlencode))?)\s*\}\}/g;
 const LINK_TO_URL = /\{\{\s*app\.(?:[A-Za-z0-9][A-Za-z0-9._-]{0,99}\/)?[a-z0-9-]+\.url(?:\s*\|\s*urlencode)?\s*\}\}/;
 const rowScope = (r: AppEnvRow) => (r.repoId ? (r.appName ? "app" : "repo") : "all");
+
+/**
+ * An app's device links filled in: every `{{app.<ref>.url|host}}` (optionally `|urlencode`) with that app's address.
+ * Only while the app itself and every app a link names run (`running`, by the ref as written; the app's own name for
+ * itself), so a code never points at an address nobody answers; otherwise none, and `pending`.
+ */
+export function renderDeviceLinks(spec: AppSpec, app: string, siblings: SiblingInfo[], running: (ref: string) => boolean): { links: { label: string; url: string }[]; pending: boolean } {
+	if (!spec.deviceLinks.length) return { links: [], pending: false };
+	if (!running(app)) return { links: [], pending: true };
+	const links: { label: string; url: string }[] = [];
+	for (const link of spec.deviceLinks) {
+		let ready = true;
+		const url = link.url.replace(PLACEHOLDER, (_all, _ref, secretName?: string, ref?: string, field?: string, filter?: string) => {
+			const sibling = ref ? siblings.find((s) => s.name === ref) : undefined;
+			const value = secretName || !sibling ? null : field === "url" ? sibling.url : sibling.alias;
+			if (!value || (ref !== app && !running(ref!))) {
+				ready = false;
+				return "";
+			}
+			return filter === "urlencode" ? encodeURIComponent(value) : value;
+		});
+		if (!ready || deviceLinkProblem(url)) return { links: [], pending: true };
+		links.push({ label: link.label, url });
+	}
+	return { links, pending: false };
+}
 
 /** The line a start writes to the app's log when values are missing, or null. */
 export function missingLine(vars: EnvVar[]): string | null {

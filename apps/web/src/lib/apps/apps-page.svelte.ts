@@ -20,6 +20,7 @@ import { copyText, errorText } from "#lib/format/nav.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { type AppRef, appKey } from "./apps.svelte.ts";
 import { appsApi, type AppAction, type AppRowAction } from "./client.ts";
+import { DeviceLinks } from "./device-links.svelte.ts";
 import { AppEnvState } from "./app-env.svelte.ts";
 import { ConfigEditor } from "./config-editor.svelte.ts";
 import { EnvLayer } from "./env.svelte.ts";
@@ -116,7 +117,11 @@ export class AppsPage {
 	#timer: ReturnType<typeof setTimeout> | null = null;
 	#seq = 0;
 
+	/** "Open on a device": the dialog with an app's device links. */
+	readonly devices: DeviceLinks;
+
 	constructor(private readonly session: WorkspaceSession) {
+		this.devices = new DeviceLinks((text, tone) => session.toast(text, tone));
 		this.environments = new EnvironmentsState(session);
 		this.env = new EnvLayer({ load: () => appsApi.workspaceEnv(this.#ws), save: (entries) => appsApi.putWorkspaceEnv(this.#ws, entries) });
 	}

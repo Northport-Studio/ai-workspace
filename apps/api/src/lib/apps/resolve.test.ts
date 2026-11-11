@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { AppSpec } from "@yard/shared/protocol";
-import { type AppEnvRow, browserLinkNotes, hostLabel, hostLabelLegacy, missingLine, plannedHosts, renderEnv, type SiblingInfo } from "./resolve.ts";
+import { type AppEnvRow, browserLinkNotes, hostLabel, hostLabelLegacy, missingLine, plannedHosts, renderDeviceLinks, renderEnv, type SiblingInfo } from "./resolve.ts";
 
 const web = AppSpec.parse({ kind: "service", start: "bun run dev", ports: [{ name: "web", port: 5173 }] });
 const two = AppSpec.parse({ kind: "service", start: "bun run dev", ports: [{ name: "site", port: 3000 }, { name: "admin", port: 3001, visibility: "public" }] });
@@ -213,6 +213,40 @@ describe("renderEnv", () => {
 		expect(vars.INTERNAL_WEB).toMatchObject({ value: "http://web-internalize:5173", status: "ok" });
 		expect(vars.DATABASE_URL).toMatchObject({ value: "", secret: true, source: { kind: "database", app: "db" }, status: "ok" });
 		expect(vars.WEBHOOK_SECRET).toMatchObject({ value: "whsec_abc", secret: true, status: "ok" });
+	});
+});
+
+describe("device links", () => {
+	const metro = AppSpec.parse({
+		kind: "service",
+		start: "npx expo start --dev-client --port $PORT",
+		ports: [{ name: "web", port: 8081, visibility: "link" }],
+		deviceLinks: [{ label: "Development build", url: "exp+atlas://expo-development-client/?url={{app.metro.url|urlencode}}" }],
+	});
+	const siblings: SiblingInfo[] = [
+		{ name: "metro", alias: "metro-mobile", url: "https://metro-k3j9xq2mwp.apps.example.com", kind: "service", engine: null, port: 8081, db: null },
+		{ name: "backend/api", alias: "api-backend", url: "https://api-p7r2kd8nfz.apps.example.com", kind: "service", engine: null, port: 3000, db: null, qualified: true },
+	];
+
+	test("filled in with the URL-encoded Metro address once the app runs; none, and pending, before", () => {
+		expect(renderDeviceLinks(metro, "metro", siblings, () => true)).toEqual({ links: [{ label: "Development build", url: "exp+atlas://expo-development-client/?url=https%3A%2F%2Fmetro-k3j9xq2mwp.apps.example.com" }], pending: false });
+		expect(renderDeviceLinks(metro, "metro", siblings, () => false)).toEqual({ links: [], pending: true });
+	});
+
+	test("a link that names another app waits for it too; an app without links is never pending", () => {
+		const spec = { ...metro, deviceLinks: [{ label: "API", url: "{{app.backend/api.url}}/health" }] };
+		expect(renderDeviceLinks(spec, "metro", siblings, (ref) => ref === "metro")).toEqual({ links: [], pending: true });
+		expect(renderDeviceLinks(spec, "metro", siblings, () => true).links).toEqual([{ label: "API", url: "https://api-p7r2kd8nfz.apps.example.com/health" }]);
+		expect(renderDeviceLinks(AppSpec.parse({ kind: "service", start: "x", ports: [{ port: 1 }] }), "web", siblings, () => false)).toEqual({ links: [], pending: false });
+	});
+
+	test("javascript:, data: and file: links and secrets are refused when the config is saved", () => {
+		for (const url of ["javascript:alert(1)", "JavaScript:alert(1)", "data:text/html,hi", "file:///etc/passwd", "exp+atlas://x?token={{secret:API_TOKEN}}", "no-scheme-here"]) {
+			expect(AppSpec.safeParse({ ...metro, deviceLinks: [{ label: "x", url }] }).success).toBe(false);
+		}
+		for (const url of ["exp+atlas://expo-development-client/?url={{app.metro.url|urlencode}}", "exps://u.expo.dev/abc", "https://expo.dev/@me/app", "{{app.metro.url}}/status", "myapp://open"]) {
+			expect(AppSpec.safeParse({ ...metro, deviceLinks: [{ label: "x", url }] }).success).toBe(true);
+		}
 	});
 });
 
