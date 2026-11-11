@@ -9,6 +9,8 @@
 	import { worktreeLine } from "#lib/container/project-page.ts";
 	import ReportCard from "#lib/container/ReportCard.svelte";
 	import ScreenshotsCard from "#lib/container/ScreenshotsCard.svelte";
+	import { openSettings } from "#lib/settings/tabs.ts";
+	import SubProjectsCard from "./SubProjectsCard.svelte";
 	import type { ProjectPage } from "./project.svelte.ts";
 
 	interface Props {
@@ -55,6 +57,18 @@
 
 	{#if shots.length}
 		<div data-overview-card="screenshots"><ScreenshotsCard paths={shots} srcOf={project.srcOf} hrefOf={project.shotHref} /></div>
+	{/if}
+
+	{#if project.subProjects.children.length || project.canEdit}
+		<SubProjectsCard
+			subs={project.subProjects}
+			branch={worktrees.find((repo) => repo.mode === "worktree")?.branch ?? null}
+			canEdit={project.canEdit}
+			hrefOf={(child) => project.session.containerHref(child.slug)}
+			waitForChecks={!!project.session.workspace?.mergeQueueWaitForChecks}
+			queueBusy={!!project.containers.busy?.startsWith("queue:")}
+			onsettings={() => void openSettings("general")}
+		/>
 	{/if}
 
 	<div class="grid min-w-0 grid-cols-2 gap-4 max-lg:grid-cols-1">

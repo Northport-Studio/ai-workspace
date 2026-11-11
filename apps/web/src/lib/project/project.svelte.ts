@@ -47,6 +47,7 @@ import { DiffReview } from "./diff-review.svelte.ts";
 import { firstWorkTab, MORE_VIEW_LABEL, MORE_VIEWS, rowTabIds, workTab, workTabCount, workTabDiff, workTabIds } from "./work-tabs.ts";
 import { appsStatus } from "./apps-status.ts";
 import { attachmentRows, workRefOf } from "./attachment-rows.ts";
+import { SubProjects } from "./sub-projects.svelte.ts";
 
 export interface RootChoice extends SelectOption {
 	root: CodeRoot;
@@ -78,6 +79,7 @@ export class ProjectPage {
 
 	constructor(session: WorkspaceSession, shell: WorkspaceShell) {
 		this.session = session;
+		this.subProjects = new SubProjects(session, () => this.container?.id ?? null);
 		this.shell = shell;
 	}
 
@@ -98,6 +100,24 @@ export class ProjectPage {
 	gone = $state<string | null>(null);
 	lookupError = $state<string | null>(null);
 	readonly missing = $derived(!this.container && !this.closed && this.gone === this.slug);
+
+	// ── Sub-projects ──────────────────────────────────────────────────
+	/** Its parents, top first, for the breadcrumb over the title (open ones only: a closed parent is not linked). */
+	readonly parents = $derived.by(() => {
+		const out: { title: string; href: string }[] = [];
+		const seen = new Set<string>();
+		let at = this.container?.parentId ? this.containers.byId(this.container.parentId) : null;
+		while (at && !seen.has(at.id) && out.length < 5) {
+			seen.add(at.id);
+			out.unshift({ title: at.title || at.slug, href: this.session.containerHref(at.slug) });
+			at = at.parentId ? this.containers.byId(at.parentId) : null;
+		}
+		return out;
+	});
+	/** The Sub-projects card of the Overview: its list, selection and bulk bar. One per project page. */
+	readonly subProjects: SubProjects;
+	/** "Move under…": the picker is open. */
+	moving = $state(false);
 
 	// ── The status and the head ───────────────────────────────────────
 	readonly status = $derived(this.container ? projectStatus(this.container) : null);

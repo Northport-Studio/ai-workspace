@@ -1,9 +1,9 @@
 <script lang="ts">
 	/*
 	 * The confirms the projects' selection bar waits on, wherever the projects are selected (the sidebar, the Projects
-	 * page): Queue for merge and Close.
+	 * page): Queue for merge, Close, and Start when it starts more than a few agents at once.
 	 */
-	import { CloseProjectsDialog, QueueMergeDialog } from "@yard/shared/ui";
+	import { CloseProjectsDialog, ConfirmDialog, QueueMergeDialog } from "@yard/shared/ui";
 	import type { ProjectBulk } from "./project-bulk.svelte.ts";
 
 	interface Props {
@@ -33,6 +33,18 @@
 			bulk.queueing = null;
 			onsettings();
 		}}
+	/>
+{/if}
+
+{#if bulk.starting}
+	<ConfirmDialog
+		title={`Start ${bulk.starting.length} projects?`}
+		body={`That is ${bulk.starting.length} agents at work at once, each in its own box, on its own account's usage. They wait in the runner's queue when it is busy.`}
+		confirmLabel={`Start ${bulk.starting.length}`}
+		busy={bulk.running === "start"}
+		onconfirm={() => void bulk.start()}
+		oncancel={() => (bulk.starting = null)}
+		data-dialog="start-projects"
 	/>
 {/if}
 
