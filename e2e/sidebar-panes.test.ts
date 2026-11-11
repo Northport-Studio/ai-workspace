@@ -73,6 +73,7 @@ describe("the sidebar", () => {
 				expect(await toggle.evaluate((el) => el.tagName)).toBe("BUTTON");
 				expect(await toggle.getAttribute("aria-expanded")).toBe("false");
 				expect(await rows.count()).toBe(8);
+				await alex.screenshot({ path: "test-results/screenshots/sidebar-active-more.png" });
 				const at = alex.url();
 				// By keyboard: it is a button, Enter unfolds it in place.
 				await toggle.focus();
@@ -81,6 +82,7 @@ describe("the sidebar", () => {
 				expect(alex.url()).toBe(at);
 				expect((await toggle.innerText()).trim()).toBe("Show less");
 				expect(await toggle.getAttribute("aria-expanded")).toBe("true");
+				await alex.screenshot({ path: "test-results/screenshots/sidebar-active-less.png" });
 				await alex.reload({ waitUntil: "domcontentloaded" });
 				await until("still unfolded after a reload", () => rows.count(), (n) => n === open, 60_000);
 				expect((await toggle.innerText()).trim()).toBe("Show less");
