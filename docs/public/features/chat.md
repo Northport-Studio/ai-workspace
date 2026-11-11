@@ -5,7 +5,7 @@ description: Talk to the workspace agent and project agents, each chat in the ro
 section: How-to
 group: Run a project
 order: 8
-updated: 2026-11-04
+updated: 2026-11-11
 covers:
   - apps/web/src/lib/chat/**
   - apps/web/src/lib/chat/ChatPanel.svelte

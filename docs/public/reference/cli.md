@@ -4,7 +4,7 @@ slug: reference/cli
 description: Every yard command and flag, for signing in, working with workspaces, running a runner and hosting apps on it.
 section: Reference
 order: 2
-updated: 2026-11-04
+updated: 2026-11-11
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/cli/*.ts
@@ -287,7 +287,8 @@ everything it can do needs edit access to the workspace anyway.
 | `yard worktree add <repo> [--base <branch>] [--readonly] [--project <name>]` | Check a repository out in the project as a worktree on its branch, or make a read-only checkout writable. With `--base`, a repository the project does not have yet starts from that branch instead of the workspace's, and its pull request goes into it. Yard's Git view, Git panel and agents see it at once. |
 | `yard worktree fetch [<repo>] [--project <name>]` | Refresh `origin/*` in a project's checkouts (one, or all of them) and print how far each is ahead of and behind its base. Yard fetches with the GitHub App's read-only access, so it works without a token in the box. |
 | `yard git push [--project <name>]` | From your own terminal: Yard pushes the project's branches with your GitHub connection (the shell itself can only read). Refused in an agent's turn and for viewers. |
-| `yard app list` | The project's apps: state, hosted URLs, and "not on this branch". |
+| `yard app list` | The project's apps: state, hosted URLs, and "not on this branch"; under the table, each app's device links (or that they start with the apps) and a warning for a `link` address listed in certificate logs. |
+| `yard app links <repo>/<app> [--qr]` | An app's device links, such as a development build's deep link, once it and the apps they name run. `--qr` draws each as a QR code in the terminal, to scan with a phone. |
 | `yard app start\|stop\|restart [<repo>/<app>\|--all]` | Start (with what it depends on), stop, or restart one app, or all of them. |
 | `yard app reset [<repo>/<app>\|--all] [--keep-data]` | Remove an app's container, image and logs; its data too, unless `--keep-data`. |
 | `yard app logs <repo>/<app> [--tail 200] [--follow]` | The build and run log. |

@@ -5,7 +5,7 @@ description: Health checks for any address, flows that check your APIs step by s
 section: How-to
 group: Run a project
 order: 20
-updated: 2026-11-07
+updated: 2026-11-11
 covers:
   - packages/monitors/src/*.ts
   - packages/shared/src/contract/monitors.ts
