@@ -83,6 +83,8 @@ export const ServerEventName = z.enum([
 	 * null once reset). Also on the workspace's, with `workspaceId` and `environmentId` (null but for an environment's app).
 	 */
 	"app.status",
+	/** On a project's channel: a remote run started, moved on or ended, `{ containerId, run }` (a `RemoteRun`); with `lines`, new log lines of it. Also `needs` when the project's need or chosen runner changed. */
+	"remote.run",
 	/** On a workspace's channel: an app environment was made, renamed, given another branch, lost its branch or removed, `{ workspaceId }`; reload the environments. */
 	"app.environments",
 	/** On a project's channel: a port of its box was published, changed or unpublished, `{ containerId, workspaceId }`; read the ports again. */

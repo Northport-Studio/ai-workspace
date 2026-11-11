@@ -637,6 +637,15 @@ const ROUTES: Record<string, Route> = {
 	"PUT /v1/containers/{id}/previews/{port}/publish": { policy: "ws.edit", body: { label: "web-5173", domain: "apps.test", visibility: "public", until: "process" } },
 	"DELETE /v1/containers/{id}/previews/{port}/publish": { policy: "ws.edit" },
 
+	// Remote runs (docs/runner.md → Remote runs): viewers read, editors pick a runner and start runs. With no runner
+	// picked a run is refused as `409 needs_runner`, past the gate.
+	"GET /v1/containers/{id}/needs": { policy: "ws.view" },
+	"PUT /v1/containers/{id}/remote-runner": { policy: "ws.edit", body: { runnerId: null } },
+	"POST /v1/containers/{id}/remote-runs": { policy: "ws.edit", body: { command: "bun test" } },
+	"GET /v1/containers/{id}/remote-runs": { policy: "ws.view" },
+	"GET /v1/containers/{id}/remote-runs/{run}": { policy: "ws.view" },
+	"POST /v1/containers/{id}/remote-runs/{run}/cancel": { policy: "ws.edit" },
+
 	// Apps (docs/hosting.md). No runner is connected: a call past the gate ends in 404 (no such app) or 409.
 	"GET /v1/containers/{id}/apps": { policy: "ws.view" },
 	// Review digest. No runner is connected and the project has no worktree: past the gate it is 404 repo_not_found.
@@ -914,6 +923,7 @@ beforeAll(async () => {
 		subagentId: "toolu_none",
 		processId: "evc_none:4242",
 		runId: "run_none",
+		run: "rrn_none",
 		block: "blk_none",
 		attachmentId: "catt_none",
 		linkId: "crp_none",

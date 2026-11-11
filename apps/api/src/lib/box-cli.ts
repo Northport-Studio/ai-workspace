@@ -173,6 +173,35 @@ export class BoxCli {
 
 		if (isGoalOp(request)) return goalBoxOp(this.deps, { workspaceId: ws.id, role: access.role, userId: claims.userId, kind: claims.kind, ref: claims.ref, container: params.container }, request);
 
+		// Remote runs (docs/runner.md → Remote runs): always about the box's own project, as the person it acts for.
+		if (request.op === "needs.set" || request.op === "needs.show" || request.op.startsWith("remote.")) {
+			if (!params.container) throw new RequestError(400, "project_box_only", "Needs and remote runs belong to a project: run this in a project's box.");
+			const row = await projectOf(undefined);
+			const actor = { userId: claims.userId, role: access.role };
+			const remote = this.deps.remoteRuns;
+			switch (request.op) {
+				case "needs.set":
+					return remote.setNeed(ws, row, request.need, actor);
+				case "needs.show":
+				case "remote.runners":
+					return remote.needsOf(ws, row, actor);
+				case "remote.run": {
+					// Packing a large worktree can outlast a box call: past that the box follows the project's latest run.
+					const work = remote.start(ws, row, { command: request.command, timeoutMinutes: request.timeoutMinutes }, actor).then((run) => ({ run }));
+					let timer: ReturnType<typeof setTimeout> | undefined;
+					const late = new Promise<{ pending: true }>((resolve) => {
+						timer = setTimeout(() => resolve({ pending: true }), ANSWER_WITHIN_MS);
+					});
+					work.catch(() => {});
+					return Promise.race([work, late]).finally(() => clearTimeout(timer));
+				}
+				case "remote.status":
+					return remote.log(row, request.run, request.since ?? 0);
+				case "remote.cancel":
+					return { run: await remote.cancel(row, request.run, actor) };
+			}
+		}
+
 		switch (request.op) {
 			case "whoami": {
 				const [me] = await db.select({ name: user.name, email: user.email }).from(user).where(eq(user.id, claims.userId));

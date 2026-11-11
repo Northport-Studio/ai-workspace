@@ -2703,6 +2703,9 @@
 									"agents",
 									"terminals"
 								]
+							},
+							"remoteRuns": {
+								"type": "boolean"
 							}
 						},
 						"required": [
@@ -2779,6 +2782,9 @@
 						"$ref": "#/components/schemas/RunnerLoadSettings"
 					},
 					"updatePending": {
+						"type": "boolean"
+					},
+					"acceptsRemoteRuns": {
 						"type": "boolean"
 					},
 					"hosting": {
@@ -2918,6 +2924,7 @@
 					"agentConcurrency",
 					"load",
 					"updatePending",
+					"acceptsRemoteRuns",
 					"hosting",
 					"token",
 					"promotion"
@@ -3236,6 +3243,9 @@
 					},
 					"load": {
 						"$ref": "#/components/schemas/RunnerLoadPatch"
+					},
+					"acceptsRemoteRuns": {
+						"type": "boolean"
 					}
 				}
 			},
@@ -3288,6 +3298,9 @@
 					},
 					"load": {
 						"$ref": "#/components/schemas/RunnerLoadPatch"
+					},
+					"acceptsRemoteRuns": {
+						"type": "boolean"
 					}
 				}
 			},
@@ -15605,6 +15618,24 @@
 										"title",
 										"suggest"
 									]
+								},
+								{
+									"type": "object",
+									"properties": {
+										"kind": {
+											"type": "string",
+											"enum": [
+												"needs"
+											]
+										},
+										"need": {
+											"$ref": "#/components/schemas/Need"
+										}
+									},
+									"required": [
+										"kind",
+										"need"
+									]
 								}
 							]
 						}
@@ -16380,6 +16411,37 @@
 					"name",
 					"path"
 				]
+			},
+			"Need": {
+				"type": "object",
+				"properties": {
+					"desktop": {
+						"type": "boolean",
+						"default": true
+					},
+					"os": {
+						"type": "string",
+						"enum": [
+							"linux",
+							"macos",
+							"windows"
+						]
+					},
+					"realScreen": {
+						"type": "boolean"
+					},
+					"gpu": {
+						"type": "boolean"
+					},
+					"kvm": {
+						"type": "boolean"
+					},
+					"why": {
+						"type": "string",
+						"maxLength": 500,
+						"default": ""
+					}
+				}
 			},
 			"ChatAppSaved": {
 				"type": "object",
@@ -23308,6 +23370,316 @@
 						"pattern": "^\\/(?!\\/)"
 					}
 				}
+			},
+			"ProjectNeeds": {
+				"type": "object",
+				"properties": {
+					"need": {
+						"allOf": [
+							{
+								"$ref": "#/components/schemas/Need"
+							},
+							{
+								"type": [
+									"object",
+									"null"
+								]
+							}
+						]
+					},
+					"needKey": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"needLabel": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"metHere": {
+						"type": "boolean"
+					},
+					"chosen": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"id",
+							"name"
+						]
+					},
+					"runners": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/RemoteRunner"
+						}
+					},
+					"canChoose": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"need",
+					"needKey",
+					"needLabel",
+					"metHere",
+					"chosen",
+					"runners",
+					"canChoose"
+				]
+			},
+			"RemoteRunner": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"kind": {
+						"type": "string",
+						"enum": [
+							"official",
+							"official-pro",
+							"org",
+							"personal"
+						]
+					},
+					"online": {
+						"type": "boolean"
+					},
+					"state": {
+						"type": "string",
+						"enum": [
+							"confirmed",
+							"reported",
+							"not-accepting",
+							"missing"
+						]
+					},
+					"missing": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"confirmedAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"platform": {
+						"type": "string"
+					},
+					"outdated": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"id",
+					"name",
+					"kind",
+					"online",
+					"state",
+					"missing",
+					"confirmedAt",
+					"platform",
+					"outdated"
+				]
+			},
+			"ChooseRemoteRunnerBody": {
+				"type": "object",
+				"properties": {
+					"runnerId": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"runnerId"
+				]
+			},
+			"RemoteRun": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"containerId": {
+						"type": "string"
+					},
+					"runnerId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"runnerName": {
+						"type": "string"
+					},
+					"needKey": {
+						"type": "string"
+					},
+					"command": {
+						"type": "string"
+					},
+					"state": {
+						"type": "string",
+						"enum": [
+							"queued",
+							"running",
+							"passed",
+							"failed",
+							"cancelled",
+							"error"
+						]
+					},
+					"exitCode": {
+						"type": [
+							"integer",
+							"null"
+						]
+					},
+					"error": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"probe": {
+						"type": "boolean"
+					},
+					"artifacts": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"path": {
+									"type": "string"
+								},
+								"size": {
+									"type": "integer"
+								}
+							},
+							"required": [
+								"path",
+								"size"
+							]
+						}
+					},
+					"screenshots": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"startedBy": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"createdAt": {
+						"type": "string"
+					},
+					"finishedAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"id",
+					"containerId",
+					"runnerId",
+					"runnerName",
+					"needKey",
+					"command",
+					"state",
+					"exitCode",
+					"error",
+					"probe",
+					"artifacts",
+					"screenshots",
+					"startedBy",
+					"createdAt",
+					"finishedAt"
+				]
+			},
+			"StartRemoteRunBody": {
+				"type": "object",
+				"properties": {
+					"command": {
+						"type": "string",
+						"maxLength": 4096,
+						"default": ""
+					},
+					"probe": {
+						"type": "boolean",
+						"default": false
+					},
+					"runnerId": {
+						"type": "string"
+					},
+					"timeoutMinutes": {
+						"type": "integer",
+						"minimum": 1,
+						"maximum": 120
+					}
+				}
+			},
+			"RemoteRunList": {
+				"type": "object",
+				"properties": {
+					"runs": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/RemoteRun"
+						}
+					}
+				},
+				"required": [
+					"runs"
+				]
+			},
+			"RemoteRunLog": {
+				"type": "object",
+				"properties": {
+					"run": {
+						"$ref": "#/components/schemas/RemoteRun"
+					},
+					"lines": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"total": {
+						"type": "integer"
+					}
+				},
+				"required": [
+					"run",
+					"lines",
+					"total"
+				]
 			},
 			"TestConfig": {
 				"type": "object",
@@ -31024,6 +31396,9 @@
 									"agents",
 									"terminals"
 								]
+							},
+							"remoteRuns": {
+								"type": "boolean"
 							}
 						},
 						"required": [
@@ -31100,6 +31475,9 @@
 						"$ref": "#/components/schemas/RunnerLoadSettings"
 					},
 					"updatePending": {
+						"type": "boolean"
+					},
+					"acceptsRemoteRuns": {
 						"type": "boolean"
 					},
 					"hosting": {
@@ -31257,6 +31635,7 @@
 					"agentConcurrency",
 					"load",
 					"updatePending",
+					"acceptsRemoteRuns",
 					"hosting",
 					"token",
 					"promotion",
@@ -82069,6 +82448,594 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/PreviewOpen"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/containers/{id}/needs": {
+			"get": {
+				"tags": [
+					"remote-runs"
+				],
+				"summary": "What a project needs from a machine, and the organization's runners that could run its checks",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ProjectNeeds"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/containers/{id}/remote-runner": {
+			"put": {
+				"tags": [
+					"remote-runs"
+				],
+				"summary": "Pick the runner a project's remote runs go to (null: none)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ChooseRemoteRunnerBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ProjectNeeds"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/containers/{id}/remote-runs": {
+			"post": {
+				"tags": [
+					"remote-runs"
+				],
+				"summary": "Run a command (or a probe) of a project on its chosen runner, or on `runnerId` for a probe",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/StartRemoteRunBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/RemoteRun"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"get": {
+				"tags": [
+					"remote-runs"
+				],
+				"summary": "A project's remote runs, newest first",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/RemoteRunList"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/containers/{id}/remote-runs/{run}": {
+			"get": {
+				"tags": [
+					"remote-runs"
+				],
+				"summary": "One remote run with its log (the lines Yard keeps of it)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"maxLength": 64
+						},
+						"required": true,
+						"name": "run",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": [
+								"integer",
+								"null"
+							],
+							"minimum": 0
+						},
+						"required": false,
+						"name": "since",
+						"in": "query"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/RemoteRunLog"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/containers/{id}/remote-runs/{run}/cancel": {
+			"post": {
+				"tags": [
+					"remote-runs"
+				],
+				"summary": "Stop a remote run",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"maxLength": 64
+						},
+						"required": true,
+						"name": "run",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/RemoteRun"
 								}
 							}
 						}
