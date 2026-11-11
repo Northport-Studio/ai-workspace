@@ -67,6 +67,13 @@ const USAGE = `yard — this Yard workspace, from inside its box
                                                  a message to another project's agent, in its chat, marked as from
                                                  this project. It starts that agent on it (after its current turn when
                                                  busy); --no-wake only delivers it. A project not started yet only gets it
+  yard comments list [--all]                     comments people left on lines of this project's diff (the Changes tab):
+                                                 each thread's id, repo, path:line, side, the line as it read, whether it
+                                                 is outdated (the line changed since), and who said what. --all: resolved too
+  yard comments resolve <cth_…> [--note "<what was done>"]
+                                                 resolve a thread once you addressed it; --note answers in it first, as
+                                                 you. People see it resolved by you in the Changes tab
+  yard comments reply <cth_…> "<text>"           answer in a thread without resolving it (a question, or why not)
   yard doc edit <doc> --after <file|-> [--before <file>]
                                                  propose an edit to a doc: --before's text becomes --after's when someone
                                                  accepts it; without --before it is added at the end
@@ -1342,6 +1349,44 @@ if (group === "project" || group === "projects") {
 	}
 	if ((command ?? "list") !== "list") fail('usage: yard project list | create --title "<title>" --instructions <file>|- | message <project> --file <path>|- | note <project> --title "<title>" --file <path>|-');
 	done(await ask({ op: "projects.list" }), (d) => (d.projects.length ? table([["PROJECT", "STATUS", "TITLE"], ...d.projects.map((p) => [p.project, p.status, p.title])]) : console.log("No open projects.")));
+}
+
+if (group === "comments" || group === "comment") {
+	const usage = 'usage: yard comments list [--all] | resolve <thread> [--note "<what was done>"] | reply <thread> "<text>"';
+	const sideOf = (t: { side: string; line: number }) => (t.side === "old" ? `removed line ${t.line}` : `line ${t.line}`);
+	const print = (t: any) => {
+		const state = [t.resolved ? `resolved${t.resolvedBy ? ` by ${t.resolvedBy}` : ""}` : "open", ...(t.outdated ? ["outdated: the line changed since"] : []), ...(t.sentAt ? [`sent to the agent ${ago(t.sentAt)}`] : [])];
+		console.log(`${t.id}  ${t.repo}  ${t.path}:${t.line} (${sideOf(t)})  ${state.join(" · ")}`);
+		console.log(`  > ${t.quote}`);
+		for (const c of t.comments) console.log(`  ${c.author}${c.agent ? " (agent)" : ""}: ${c.text.replace(/\n/g, "\n    ")}`);
+	};
+	if ((command ?? "list") === "list") {
+		done(await ask({ op: "comments.list", ...(own.includes("--all") ? { all: true } : {}) }), (d) => {
+			if (!d.threads.length) return console.log(own.includes("--all") ? "No comments on this project's diff." : "No open comments on this project's diff.");
+			d.threads.forEach((t: any, i: number) => {
+				if (i) console.log("");
+				print(t);
+			});
+			console.log(`\nResolve what you addressed: yard comments resolve <id> --note "<what was done>"`);
+		});
+	}
+	if (command === "resolve") {
+		const note = flag("--note");
+		if (!target || positional.length > 3 || (own.includes("--note") && !note?.trim())) fail(usage);
+		done(await ask({ op: "comments.resolve", thread: target, ...(note?.trim() ? { note } : {}) }), (d) => {
+			console.log(`Resolved ${d.id} (${d.path}:${d.line})${d.resolvedBy ? ` as ${d.resolvedBy}` : ""}`);
+			console.log(d.url);
+		});
+	}
+	if (command === "reply" || command === "answer") {
+		const text = positional[3];
+		if (!target || !text?.trim() || positional.length > 4) fail(usage);
+		done(await ask({ op: "comments.reply", thread: target, text }), (d) => {
+			console.log(`Answered in ${d.id} (${d.path}:${d.line})`);
+			console.log(d.url);
+		});
+	}
+	fail(usage);
 }
 
 if (group === "canvas" || group === "canvases") {

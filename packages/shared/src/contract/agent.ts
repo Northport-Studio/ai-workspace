@@ -940,6 +940,11 @@ export const SendChatBody = z
 		 * last message. The turn names them as newly added, so the agent acts on them.
 		 */
 		added: ChatAdded.optional(),
+		/**
+		 * A project chat only: the diff comment threads this message sends to the agent ("Send to <agent>"). Each is
+		 * recorded as sent, with the chat and the queued message; threads not of this project are refused.
+		 */
+		commentThreads: z.array(z.string().max(40)).max(100).optional(),
 		...AgentChoice.shape,
 	})
 	.meta({ id: "SendChatBody" });

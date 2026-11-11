@@ -1106,14 +1106,14 @@ export class WorkspaceSession {
 	 * One message to a project's agent, in this person's chat of that project ("Refine" on a prototype the project
 	 * made). The chat opens so the work can be watched. Resolves to whether it was sent.
 	 */
-	async askProject(slug: string, text: string, blockIds: string[] = []): Promise<boolean> {
+	async askProject(slug: string, text: string, blockIds: string[] = [], options: { commentThreads?: string[] } = {}): Promise<boolean> {
 		const containerId = this.containers.find((c) => c.slug === slug)?.id;
 		if (!containerId) return false;
 		const tabs = this.chats.tabs(containerId);
 		if (!tabs.loaded) await tabs.load();
 		if (!tabs.mineId) return false;
 		tabs.select(tabs.mineId);
-		const sent = await this.chats.controller(tabs.mineId, containerId).send(text, sendContext(blockIds.map((id) => ({ kind: "block", id }))));
+		const sent = await this.chats.controller(tabs.mineId, containerId).send(text, { ...sendContext(blockIds.map((id) => ({ kind: "block", id }))), ...(options.commentThreads?.length ? { commentThreads: options.commentThreads } : {}) });
 		if (sent) this.showAgentWork();
 		return sent;
 	}

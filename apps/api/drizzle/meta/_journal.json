@@ -841,6 +841,13 @@
       "when": 1794363466611,
       "tag": "0119_narrow_harrier",
       "breakpoints": true
+    },
+    {
+      "idx": 120,
+      "version": "7",
+      "when": 1794371231222,
+      "tag": "0120_large_zombie",
+      "breakpoints": true
     }
   ]
 }
