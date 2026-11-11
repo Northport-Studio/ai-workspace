@@ -10,11 +10,12 @@ import type { IconName } from "../../icons.ts";
 /** What sending starts: an answer in a chat, a project, a goal, a prototype, an investigation, or a prototype's next round. */
 export type WorkMode = "ask" | "work" | "goal" | "prototype" | "investigate" | "refine";
 
-export const WORK_MODES: { value: WorkMode; label: string; icon: IconName }[] = [
-	{ value: "ask", label: "Ask", icon: "chat" },
-	{ value: "work", label: "Project", icon: "layers" },
-	{ value: "goal", label: "Goal", icon: "target" },
-	{ value: "prototype", label: "Prototype", icon: "monitor" },
+/** Each mode, with `hint`: what it does in a word or two, at the end of its row in the mode menu. */
+export const WORK_MODES: { value: WorkMode; label: string; icon: IconName; hint?: string }[] = [
+	{ value: "ask", label: "Ask", icon: "chat", hint: "Answers only" },
+	{ value: "work", label: "Project", icon: "layers", hint: "Changes code" },
+	{ value: "prototype", label: "Prototype", icon: "monitor", hint: "Mocks screens" },
+	{ value: "goal", label: "Goal", icon: "target", hint: "Keeps going" },
 	{ value: "investigate", label: "Research project", icon: "search" },
 	{ value: "refine", label: "Refine", icon: "refresh" },
 ];
@@ -82,7 +83,7 @@ export const PREF_ALSO = [
  * an `EntityRef` (`entityOfFlat` / `flatOfEntity`) with the words it is shown with.
  */
 export interface WorkRef extends FlatRef {
-	kind: "doc" | "prototype" | "project" | "research" | "canvas" | "block" | "monitor" | "file" | "repo" | "chat" | "goal";
+	kind: "doc" | "prototype" | "project" | "research" | "canvas" | "block" | "monitor" | "file" | "repo" | "chat" | "goal" | "action";
 	label: string;
 	ref?: WorkRepoRef;
 }
@@ -98,7 +99,7 @@ export interface WorkRepoRef {
 export const refKey = (ref: Pick<WorkRef, "kind" | "id"> & { ref?: WorkRepoRef }): string => `${ref.kind}:${ref.id}${ref.ref ? `@${ref.ref.type}:${ref.ref.number ?? ref.ref.name}` : ""}`;
 
 const REPO_ITEMS: Record<string, WorkRepoRef["type"]> = { "repo-branch": "branch", "repo-pr": "pr", "repo-issue": "issue", "repo-commit": "commit" };
-const REF_KINDS = new Set<string>(["doc", "prototype", "project", "research", "canvas", "block", "monitor", "file", "repo", "chat", "goal"]);
+const REF_KINDS = new Set<string>(["doc", "prototype", "project", "research", "canvas", "block", "monitor", "file", "repo", "chat", "goal", "action"]);
 
 /** A `WorkRef` as the one drag item (`setItemDrag(data, itemOfWorkRef(ref))`). */
 export const itemOfWorkRef = (ref: WorkRef): DragItem => ({

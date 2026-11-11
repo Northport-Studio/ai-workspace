@@ -2,12 +2,17 @@ import type { ChatStepRun, ChatAction, ChatContextCanvas, ChatContextLink, ChatF
 import type { AgentLimitWindow, AgentTodo, ChatActivity, ChatBackgroundProcess, ChatContextRef, ChatFollowUp, ChatGitEvent, ChatLoadNotice, ChatMemoryNotice, ChatProjectRef, ChatResourcesNotice, ChatSubagent, ChatTurnUsage, ChatUsageNotice, CriteriaBreakdown, OpenCriterion, ProjectProgress, SkippedCriterion } from "@yard/shared/contract";
 import type { ChatFinding, ChatQuestion } from "@yard/shared/chat";
 import type { ContextManifestEntry } from "@yard/shared/protocol";
+import type { Need } from "@yard/shared";
 import { sql } from "drizzle-orm";
 import { type AnyPgColumn, bigint, boolean, index, integer, jsonb, pgTable, primaryKey, real, text, unique, uniqueIndex } from "drizzle-orm/pg-core";
 import { createdAt, id, ts, updatedAt } from "./_columns.ts";
 import { user } from "./auth.ts";
 import { repo } from "./github.ts";
 import { canvasSheet, workspace } from "./workspace.ts";
+import { runner } from "./runner.ts";
+
+/** `container.review`: the contract's `ProjectReview`, and the diffs it read (a hash) so an unchanged diff is not read twice. */
+export type ProjectReviewRow = import("@yard/shared/contract").ProjectReview & { fingerprint: string };
 
 const PROVIDERS = ["claude", "codex", "cursor", "grok", "fake"] as const;
 
@@ -195,12 +200,18 @@ export const container = pgTable(
 		startedBy: text("started_by").references(() => user.id, { onDelete: "set null" }),
 		/** The project's own verification depth, over the workspace's. Null: the workspace's. */
 		verificationDepth: text("verification_depth", { enum: ["quick", "standard", "thorough"] }),
+		/** The workspace's reviewer on its diff (`lib/diff-reviewer.ts`), with the diff it read (`fingerprint`). Null: not reviewed. */
+		review: jsonb("review").$type<ProjectReviewRow>(),
 		/** The project's own limits for its box, over the workspace's (`limitCpus`…). Null: the workspace's. */
 		limitCpus: real("limit_cpus"),
 		limitMemoryMb: integer("limit_memory_mb"),
 		shmMb: integer("shm_mb"),
 		/** The limits the "this box is small" line was last posted for (`cpus/memoryMb/shmMb`): said once per setting. */
 		resourcesWarned: text("resources_warned"),
+		/** What the project needs from a machine (`yard needs set`, docs/runner.md → Remote runs); null: nothing declared. */
+		needs: jsonb("needs").$type<Need>(),
+		/** The runner of the org `yard remote run` sends this project's commands to; null: a person has not picked one. */
+		remoteRunnerId: text("remote_runner_id").references(() => runner.id, { onDelete: "set null" }),
 		/** Created without starting: no agent turn has run yet. The first chat message or spec edit starts it as creating would have. */
 		unstarted: boolean("unstarted").notNull().default(false),
 		/** Made from an old chat (`convertOldChats`): folded under Earlier, with no directory or box until its next message. */
@@ -213,6 +224,11 @@ export const container = pgTable(
 		linkedItems: jsonb("linked_items").$type<{ kind: "doc" | "prototype" | "file" | "project" | "research"; id: string; label?: string }[]>().notNull().default([]),
 		/** What it was given as context, and why (`ContextManifestEntry[]`), as `.yard/context.json` in its directory has it: merged on every link. */
 		context: jsonb("context").$type<ContextManifestEntry[]>().notNull().default([]),
+		/**
+		 * The project this one is a sub-project of, in the same workspace (`lib/sub-projects.ts` checks it): null at the
+		 * top level. At most `MAX_PROJECT_DEPTH` levels. When the parent is deleted its children move up a level.
+		 */
+		parentId: text("parent_id").references((): AnyPgColumn => container.id, { onDelete: "set null" }),
 		/** The goal this project is part of (`goal.id`); null for any other project. */
 		goalId: text("goal_id"),
 		/** @deprecated Not read since the goal backfill; kept with `goal_stage` so the data can be recovered, dropped in a later release. */
@@ -233,7 +249,7 @@ export const container = pgTable(
 		createdAt: createdAt(),
 		updatedAt: updatedAt(),
 	},
-	(t) => [index("container_workspace_idx").on(t.workspaceId, t.slug)],
+	(t) => [index("container_workspace_idx").on(t.workspaceId, t.slug), index("container_parent_idx").on(t.workspaceId, t.parentId)],
 );
 
 export interface RepoStats {
@@ -305,7 +321,8 @@ export const containerRepo = pgTable(
  * told the paths, as it is told the linked blocks.
  */
 /**
- * An edit an agent proposes to a doc (`yard doc edit`), instead of changing its file: applied on Accept, put back on Undo.
+ * An agent's edit to a doc (`yard doc edit`), never by changing its file. `direct`: applied when it was made (the doc's
+ * own chat, or a doc the person named), state `applied`. `proposed`: applied on Accept. Undo puts either back.
  */
 export const docEdit = pgTable(
 	"doc_edit",
@@ -318,13 +335,23 @@ export const docEdit = pgTable(
 		chatId: text("chat_id")
 			.notNull()
 			.references(() => chat.id, { onDelete: "cascade" }),
-		/** The text it replaces; empty: added at the end of the doc. */
+		/** The turn that made it: its card is drawn under that turn's reply. Null on rows from before. */
+		turnId: text("turn_id"),
+		/** Edits of one turn to one doc share it (`<turn>:<doc>`), and land in `position` order. */
+		batchId: text("batch_id").notNull().default(sql`''`),
+		position: integer("position").notNull().default(0),
+		mode: text("mode", { enum: ["direct", "proposed"] }).notNull().default("proposed"),
+		/** The agent provider that made it, for the doc's list of changes. */
+		agent: text("agent"),
+		/** Whose turn it was. */
+		userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+		/** The text it replaces; empty: added at the end of the doc (after the batch's previous edit, when there is one). */
 		before: text("before").notNull(),
 		after: text("after").notNull(),
-		state: text("state", { enum: ["proposed", "accepted", "undone"] }).notNull().default("proposed"),
+		state: text("state", { enum: ["proposed", "accepted", "applied", "undone"] }).notNull().default("proposed"),
 		createdAt: createdAt(),
 	},
-	(t) => [index("doc_edit_workspace_idx").on(t.workspaceId, t.docId), index("doc_edit_chat_idx").on(t.chatId)],
+	(t) => [index("doc_edit_workspace_idx").on(t.workspaceId, t.docId), index("doc_edit_chat_idx").on(t.chatId), index("doc_edit_batch_idx").on(t.batchId)],
 );
 
 export const containerAttachment = pgTable(
@@ -598,6 +625,8 @@ export interface ChatMessageMeta {
 	secondOpinion?: { chatId: string; state: "asked" | "answered" | "sent" | "dismissed" };
 	/** A system line about a child this chat started. */
 	childChat?: { chatId: string; title: string };
+	actionVersion?: { actionId: string; versionId: string; title: string; branch: string; files: { path: string; added: number; removed: number }[]; problems: string[] };
+	actionRun?: { actionId: string; runId: string; title: string; toolName: string; params: Record<string, string> };
 	/** A system line saying an agent-to-agent exchange stopped at the workspace's limit. */
 	turnLimit?: number;
 	/** A system line saying a rule fell through to the next agent or account, and who was walked past. */

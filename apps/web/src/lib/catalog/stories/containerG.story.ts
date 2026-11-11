@@ -5,6 +5,7 @@ import ContainerGForm from "./ContainerGForm.svelte";
 import ContainerGConflict from "./ContainerGConflict.svelte";
 import ContainerGBoard from "./ContainerGBoard.svelte";
 import ProjectDialogsStory from "./ProjectDialogsStory.svelte";
+import NeedsCardStory from "./NeedsCardStory.svelte";
 import { DONE_KINDS } from "./ContainerGData.ts";
 
 const container = "container";
@@ -114,6 +115,16 @@ export default [
 			...Object.fromEntries(doneKinds.map((k) => [`Done: ${k}`, { state: "done", doneKind: k }])),
 			"Done, busy": { state: "done", busy: true },
 		},
+	}),
+	defineStory({
+		component: "NeedsCard",
+		title: "NeedsCard",
+		section: container,
+		note: "remote runs: what a project needs from a machine, the organization's runners for it (confirmed, reported, not accepting runs, doesn't match), probes and the project's runs",
+		render: NeedsCardStory,
+		argTypes: { view: { control: "select", options: ["pick", "picked", "here", "none", "loading", "viewer"] } },
+		args: { view: "pick" },
+		presets: presetsOf("view", ["pick", "picked", "here", "none", "loading", "viewer"]),
 	}),
 	defineStory({
 		component: "ProjectSpecSummary",
@@ -231,6 +242,16 @@ export default [
 		presets: { Plain: {}, Numbered: { numbers: true, maxHeight: 150 } },
 	}),
 	defineStory({
+		component: "DiffThread",
+		title: "DiffThread",
+		section: container,
+		note: "a comment thread under a diff line (+ on hover to start one), Send to the agent, Resolve; Revert this change on each hunk",
+		render: ContainerGGit,
+		argTypes: { state: { control: "select", options: ["open", "new", "answering", "resolved", "outdated"], label: "Thread" }, canWrite: { control: "boolean", label: "Can write" } },
+		args: { kind: "DiffThread", state: "open", canWrite: true },
+		presets: { Open: {}, "New comment": { state: "new" }, Answering: { state: "answering" }, Resolved: { state: "resolved" }, Outdated: { state: "outdated" }, Viewer: { canWrite: false } },
+	}),
+	defineStory({
 		component: "RepoCards",
 		title: "RepoCards",
 		section: container,
@@ -278,12 +299,12 @@ export default [
 		component: "ProjectHeader",
 		title: "ProjectHeader",
 		section: container,
-		note: "title, status, attached, agents, faces; big chat has Show the work",
+		note: "title, Project and its status, faces, then Open app, the next step and the menu; below 900px a Chat button",
 		render: ContainerGGit,
 		surface: "canvas",
 		argTypes: {},
-		args: { kind: "ProjectHeader", big: false },
-		presets: { Beside: {}, "Big chat": { big: true } },
+		args: { kind: "ProjectHeader", big: false, working: false },
+		presets: { Wide: {}, "With Chat": { big: true }, "Agent working": { working: true } },
 	}),
 	defineStory({
 		component: "CommitPicker",
@@ -531,5 +552,16 @@ export default [
 		},
 		args: { kind: "CloseProjectsDialog", open: false, count: 3, busy: false },
 		presets: { Several: {}, One: { count: 1 }, Busy: { busy: true } },
+	}),
+	defineStory({
+		component: "ProjectContextBar",
+		title: "ProjectContextBar",
+		section: container,
+		note: "the context row under a project's header: a chip per thing the agent reads with its kind, Add, and a drop hint; folded on a phone",
+		render: ContainerGGit,
+		surface: "canvas",
+		argTypes: { dropping: { control: "boolean" }, open: { control: "boolean", label: "Phone: open" } },
+		args: { kind: "ProjectContextBar", dropping: false, open: false },
+		presets: { Default: {}, Dropping: { dropping: true } },
 	}),
 ];

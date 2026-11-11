@@ -266,8 +266,10 @@ describe("draft monitors", () => {
 				// Closing the project (from its row on the Projects page) while its flow is unmerged asks first: merge it, or delete it with the project.
 				await showProjects(page);
 				const item = page.locator(`[data-view='projects'] [data-container-row='${project.slug}']`);
-				await item.getByRole("button").first().hover();
-				await item.getByRole("button", { name: /^Close project \(archive\)/ }).click();
+				// The row's menu has Close project.
+				await item.hover();
+				await item.locator("[data-list-menu]").click();
+				await page.getByRole("menuitem", { name: "Close project" }).click();
 				await page.getByRole("dialog", { name: /^Close project/ }).getByRole("button", { name: /^Close (project|anyway)$/ }).click();
 				const ask = page.locator("[data-unmerged-outputs='close']");
 				await ask.waitFor({ timeout: 15_000 });

@@ -36,6 +36,8 @@
 		disabled?: boolean;
 		/** Only passed through, and the next one takes its spot: the label leans. */
 		preview?: boolean;
+		/** The design system's state sheets: draw hover, pressed or focus without the pointer. */
+		show?: "hover" | "pressed" | "focus";
 	}
 	/** `strip` the open tabs above the work, `pill` a page's views, `underline` a dialog's or panel's sections, `rail` a vertical list of them, `chat` a panel's conversations, `file` open files above an editor. */
 	export type TabsVariant = "strip" | "pill" | "underline" | "rail" | "chat" | "file";
@@ -149,7 +151,7 @@
 	const LIST: Record<TabsVariant, string> = {
 		strip: "h-10 items-stretch overflow-x-auto border-b border-line bg-bg-subtle pl-1 max-sm:h-11",
 		pill: "flex-wrap items-center gap-1",
-		underline: "items-stretch gap-4 overflow-x-auto border-b border-line",
+		underline: "items-stretch gap-1 overflow-x-auto border-b border-line",
 		rail: "flex-col gap-0.5",
 		chat: "items-center gap-[4px] overflow-x-auto [scrollbar-width:none]",
 		file: "overflow-x-auto border-b border-line bg-surface [scrollbar-width:thin]",
@@ -157,7 +159,8 @@
 	const TAB: Record<TabsVariant, string> = {
 		strip: "w-[176px] border-r border-line pl-2.5 pr-1 max-sm:w-[148px]",
 		pill: "h-8 rounded-control px-2.5",
-		underline: "-mb-px h-9 border-b-2",
+		/* A pane's tabs: rounded tops, a hover fill, the padding on the tab itself so its focus ring is a rounded box. */
+		underline: "-mb-px h-9 rounded-t-control border-b-2",
 		rail: "h-8 w-full rounded-control px-2.5",
 		chat: "max-w-[180px] min-h-7 rounded-control border pl-1 pr-0.5",
 		file: "border-r border-line py-[6px] pl-3 pr-1 font-mono font-normal",
@@ -200,12 +203,12 @@
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
 		<div
 			class={cx(
-				"group flex min-w-0 flex-none items-center gap-1 whitespace-nowrap text-small font-medium transition-colors duration-150",
+				"group flex min-w-0 flex-none items-center gap-1 whitespace-nowrap text-small font-medium transition-colors",
 				layout ? LAYOUT_TAB[layout].base : under ? UNDER_BOTTOM.tab : TAB[variant],
-				layout ? (on ? LAYOUT_TAB[layout].on : LAYOUT_TAB[layout].off) : on ? ON[variant] : "text-fg-muted hover:text-fg",
+				layout ? (on ? LAYOUT_TAB[layout].on : LAYOUT_TAB[layout].off) : on ? ON[variant] : cx("text-fg-muted", !item.disabled && "hovered:text-fg pressed:text-fg"),
 				!layout && !on && (variant === "underline" || variant === "chat") && "border-transparent",
-				!layout && !on && variant !== "underline" && "hover:bg-surface-hover",
-				item.disabled && "opacity-50",
+				!layout && !on && !item.disabled && (variant !== "underline" || !under) && "hovered:bg-surface-hover pressed:bg-surface-active",
+				item.disabled && "cursor-not-allowed opacity-50",
 				item.draggable && "cursor-grab active:cursor-grabbing",
 			)}
 			draggable={item.draggable || !!item.ondrag || (!!onmove && !!item.closable)}
@@ -236,6 +239,7 @@
 				}
 			}}
 			data-tab={item.value}
+			data-show-state={item.show === "focus" ? undefined : item.show}
 			data-tab-active={on ? "" : undefined}
 			data-tab-preview={item.preview ? "" : undefined}
 			data-resource={item.view?.key}
@@ -254,10 +258,18 @@
 				aria-keyshortcuts={item.closable && onclose ? "Delete" : undefined}
 				href={item.href}
 				role="tab"
+				data-show-state={item.show === "focus" ? "focus" : undefined}
 				aria-selected={on}
 				aria-disabled={item.disabled || undefined}
 				tabindex={on ? 0 : -1}
-				class={cx("flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-control text-inherit no-underline", item.view?.mono && "font-mono font-normal")}
+				class={cx(
+					"flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-control text-inherit no-underline",
+					// The first pane tab starts at the content edge, its text and its underline together.
+					// Its ring sits just inside the tab: the strip scrolls sideways, and would cut a ring drawn outside.
+					!layout && !under && variant === "underline" && cx("h-full px-3 focus-visible:-outline-offset-2 data-[show-state=focus]:-outline-offset-2", i === 0 && "pl-0"),
+					item.disabled && "cursor-not-allowed",
+					item.view?.mono && "font-mono font-normal",
+				)}
 				onclick={() => pick(item)}
 				onkeydown={(event: KeyboardEvent) => keydown(event, i)}
 			>

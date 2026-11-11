@@ -15,6 +15,8 @@
 		 * `full`: the whole canvas area on a narrow screen, with a large close button.
 		 */
 		variant?: "overlay" | "full";
+		/** `overlay`: the element the window opens inside (the canvas area), inset from its edges and centred on the page as far as that allows; omit for the whole window. */
+		within?: HTMLElement | null;
 		/** Header extras between the title and Close: zoom buttons, a hint. */
 		tools?: Snippet;
 		children: Snippet;
@@ -24,7 +26,7 @@
 
 	/** The full variant is the whole view on a narrow screen: Tab stays inside it, as in every full-screen view. */
 	let shell = $state<HTMLDivElement>();
-	let { kind, title, oncollapse, variant = "overlay", tools, children, ...data }: Props = $props();
+	let { kind, title, oncollapse, variant = "overlay", within, tools, children, ...data }: Props = $props();
 </script>
 
 {#snippet panel()}
@@ -52,7 +54,7 @@
 
 {#if variant === "overlay"}
 	<!-- A window: fixed to the page, not the canvas, so panning leaves it where it is. -->
-	<Modal label="{kind}: {title}" modal={false} draggable resizable width={1100} height={780} minWidth={360} minHeight={240} onclose={oncollapse} {...data}>
+	<Modal label="{kind}: {title}" modal={false} draggable resizable width={1100} height={780} minWidth={360} minHeight={240} {within} onclose={oncollapse} {...data}>
 		{@render panel()}
 	</Modal>
 {:else}

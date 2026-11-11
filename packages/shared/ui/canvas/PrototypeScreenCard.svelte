@@ -51,28 +51,28 @@
 
 <article
 	class={[
-		"relative flex min-w-0 flex-col gap-2 rounded-panel border bg-surface p-2",
-		commentsOpen ? "border-transparent shadow-selected" : reworking ? "border-accent-text" : "border-line",
+		"relative flex min-w-0 flex-col rounded-panel border bg-surface",
+		commentsOpen ? "border-accent-text shadow-selected" : reworking ? "border-accent-text" : "border-line",
 	]}
 	data-screen-card={card.id}
 	data-kept={card.kept ? "true" : "false"}
 	data-badge={reworking ? "Reworking" : (card.badge ?? undefined)}
 >
 	{#if reworking}
-		<div class={["grid w-full place-items-center rounded-control border border-dashed border-line-strong bg-bg-subtle text-small text-fg-muted", phone ? "aspect-[4/3]" : "aspect-[16/10]"]} data-screen-reworking>
+		<div class={["grid w-full place-items-center rounded-t-panel border-b border-dashed border-line-strong bg-bg-subtle text-small text-fg-muted", phone ? "aspect-[4/3]" : "aspect-[16/10]"]} data-screen-reworking>
 			<span class="flex flex-col items-center gap-2 px-3 text-center"><Spinner size={16} />Reworking from {card.reworking} comment{card.reworking === 1 ? "" : "s"}</span>
 		</div>
 	{:else}
-		<button type="button" class="relative block w-full cursor-pointer border-none bg-transparent p-0" aria-label={`Open ${card.name}`} data-screen-open={card.id} onclick={onopen}>
-			<img src={card.src} alt="" loading="lazy" class={["block w-full rounded-control border border-line object-cover object-left-top", phone ? "aspect-[4/3]" : "aspect-[16/10]", !card.kept && "opacity-50 grayscale"]} />
+		<button type="button" class="relative block w-full cursor-pointer overflow-hidden rounded-t-panel border-none bg-transparent p-0" aria-label={`Open ${card.name}`} data-screen-open={card.id} onclick={onopen}>
+			<img src={card.src} alt="" loading="lazy" class={["block w-full border-b border-line object-cover object-left-top", phone ? "aspect-[4/3]" : "aspect-[16/10]", !card.kept && "opacity-50 grayscale"]} />
 			{#if card.capture}<span class="absolute bottom-1.5 left-1.5 inline-flex h-6 items-center rounded-control bg-surface px-1.5 text-small font-medium text-fg" data-screen-capture>As it is today</span>{/if}
 			{#if card.badge}
 				<span class={["absolute left-1.5 top-1.5 inline-flex h-6 items-center rounded-control px-1.5 text-small font-medium", card.badge === "Carried over" ? "bg-surface text-fg" : "bg-info-bg text-info-text"]} data-screen-badge>{card.badge}</span>
 			{/if}
 		</button>
 	{/if}
-	<div class={["flex min-w-0 items-center gap-2 px-1", !card.kept && !reworking && "opacity-60"]}>
-		<span class="min-w-0 flex-1 truncate text-body font-medium" title={card.name}>{card.name}</span>
+	<div class={["flex min-h-12 min-w-0 items-center gap-2 py-1.5 pl-3 pr-1.5", !card.kept && !reworking && "opacity-60"]}>
+		<span class="min-w-0 flex-1 truncate text-body font-semibold" title={card.name}>{card.name}</span>
 		{#if !reworking}
 			{#if card.comments || canEdit}
 				<button
@@ -80,13 +80,14 @@
 					aria-expanded={commentsOpen}
 					aria-label={card.comments ? `${card.comments} comment${card.comments === 1 ? "" : "s"} on ${card.name}` : `Comment on ${card.name}`}
 					class={[
-						"inline-flex h-8 flex-none items-center gap-1 rounded-control border px-2 text-small font-medium",
-						commentsOpen ? "border-accent-text bg-accent-subtle text-accent-text" : card.comments ? "border-line bg-transparent text-fg hover:bg-surface-hover" : "border-transparent bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg",
+						"inline-flex h-8 flex-none items-center gap-2 rounded-control border-none px-2 text-small",
+						commentsOpen ? "bg-accent-subtle font-medium text-accent-text" : card.comments ? "bg-transparent font-medium text-accent-text hover:bg-surface-hover" : "bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg",
 					]}
+					data-tip={card.comments ? "Show its comments" : canEdit ? "Comment on it" : undefined}
 					data-screen-comments-button={card.id}
 					onclick={oncomments}
 				>
-					<Icon name="chat" size={14} />{card.comments || "+"}
+					{#if card.comments}<Icon name="chat" size={16} />{card.comments}{:else}No comments{/if}
 				</button>
 			{/if}
 			{#if keepable}
@@ -95,7 +96,7 @@
 				aria-pressed={card.kept}
 				disabled={!canKeep}
 				title={card.kept ? "Kept: click to leave it out of the next round" : "Not kept: click to keep it"}
-				class={["inline-flex h-8 flex-none items-center gap-1.5 rounded-control border border-line bg-transparent px-2 text-small font-medium disabled:cursor-default", card.kept ? "text-fg" : "text-fg-muted", canKeep && "hover:bg-surface-hover"]}
+				class={["inline-flex h-8 flex-none items-center gap-1.5 rounded-control border-none bg-transparent px-2 text-small disabled:cursor-default", card.kept ? "text-fg" : "text-fg-muted", canKeep && "hover:bg-surface-hover"]}
 				data-screen-kept={card.id}
 				onclick={() => onkept(!card.kept)}
 			>

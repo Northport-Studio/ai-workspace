@@ -75,10 +75,11 @@ describe("criteria with areas, priorities and tags", () => {
 			const held = await until("done, with two must-haves open", () => containerOf(made.id), (c) => c.status === "done" && c.agentState !== "running" && c.criteria.done === 6, 120_000);
 			expect(held.criteria.breakdown?.priorities.must).toMatchObject({ done: 3, total: 5 });
 			await gotoProject(e2e, alex, made.slug);
-			// The project opens on Overview; the next step names what holds it up: the must-haves not ticked, by name.
-			const holds = alex.locator("[data-project-work='overview']");
-			// The card waits behind the bar's "…".
+			// The project opens on Changes; the next step names what holds it up: the must-haves not ticked, by name.
+			await alex.locator("[data-project-work='changes']").waitFor({ timeout: 15_000 });
+			// The card waits behind the next step's chevron in the header.
 			await openNextStep(alex);
+			const holds = alex.locator("[data-next-panel]");
 			await until("the verdict", () => holds.innerText(), (t) => t.includes("2 of 5 must-haves are not ticked.") && t.includes("Select all covers") && t.includes("Partial failures"), 30_000);
 			// Held: the status names the must-haves.
 			await until("the status says must-haves", () => alex.locator("[data-project-header] [data-status-pill]").first().innerText(), (t) => t === "2 must-haves open", 20_000);
@@ -178,7 +179,8 @@ describe("criteria with areas, priorities and tags", () => {
 			// Not held: the status reads where the branch stands, and the bar is ready for review.
 			const label = await alex.locator("[data-project-header] [data-status-pill]").first().innerText();
 			expect(label).not.toContain("open");
-			await until("the done bar", () => alex.locator("[data-spec-actions]").innerText(), (t) => /Every must-have and should is met; 2 nice-to-haves are open\./.test(t), 20_000);
+			// In a few words in the header; the whole sentence is its tooltip.
+			await until("the done bar", () => alex.locator("[data-spec-actions] [data-next-text]").first().getAttribute("title"), (t) => /Every must-have and should is met; 2 nice-to-haves are open\./.test(t ?? ""), 20_000);
 			await keepShot(alex, "criteria-review-ready");
 
 			// On a phone, nothing is wider than the screen.
@@ -194,7 +196,7 @@ describe("criteria with areas, priorities and tags", () => {
 			await plan().locator("[data-criteria-group]").first().scrollIntoViewIfNeeded();
 			await keepShot(alex, "criteria-plan-phone");
 			await gotoProject(e2e, alex, made.slug);
-			await alex.locator("[data-project-work='overview']").waitFor({ timeout: 15_000 });
+			await alex.locator("[data-project-work='changes']").waitFor({ timeout: 15_000 });
 			expect(await alex.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 			await keepShot(alex, "criteria-overview-phone");
 			await alex.setViewportSize({ width: 1440, height: 900 });

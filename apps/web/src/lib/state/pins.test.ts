@@ -24,6 +24,10 @@ describe("pins", () => {
 		expect(removePin(list, proto).map(pinKey)).toEqual(["doc:d1", "file:uploads/a.png"]);
 		expect(movePin(list, file, 0).map(pinKey)).toEqual(["file:uploads/a.png", "doc:d1", "prototype:p1"]);
 		expect(movePin(list, { kind: "doc", id: "gone" }, 0)).toHaveLength(3);
+		// Down: the gap after the next pin, and the end.
+		expect(movePin(list, doc, 2).map(pinKey)).toEqual(["prototype:p1", "doc:d1", "file:uploads/a.png"]);
+		expect(movePin(list, doc, 3).map(pinKey)).toEqual(["prototype:p1", "file:uploads/a.png", "doc:d1"]);
+		expect(movePin(list, doc, 1).map(pinKey)).toEqual(["doc:d1", "prototype:p1", "file:uploads/a.png"]);
 	});
 	test("a repository is pinned by its id and keeps it as repoId", () => {
 		const repo = { kind: "repo", id: "r1", repoId: "r1", label: "web" } as const;

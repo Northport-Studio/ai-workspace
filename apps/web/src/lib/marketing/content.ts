@@ -12,23 +12,22 @@ export const SITE = {
 	image: "https://useyard.app/og.png",
 };
 
-/** The header's links. */
+/** The header's links. Pricing is in the footer. */
 export const NAV_LINKS: NavLink[] = [
 	{ label: "Docs", href: "/docs" },
 	{ label: "Security", href: "/#security" },
-	{ label: "Pricing", href: "/pricing" },
 ];
 
 /** The one call to action. Yard is in early access: an admin lets each new account in. */
 export const ACCESS_CTA = { label: "Join early access", navLabel: "Join early access", href: "/signup" };
 
 export const HERO = {
-	headline: "A shared workspace where your team plans a change and a coding agent builds it in its own container.",
-	lead: "Describe a change, drag in the docs, files and code it touches, and start a project. Agree on a plan if you want one, and review the agent's branch before you push it as yourself. Keep an eye on what you ship with monitors, status pages, prototypes and hosted apps.",
+	headline: "Plan a change together. A coding agent builds it in its own container.",
+	lead: "Give Claude Code, Codex or Cursor the docs, files and code it needs, agree on what done means, then review the branch and push it as yourself.",
 	secondary: { label: "Read the docs", href: "/docs" },
-	note: "Early access: we let teams in a few at a time.",
-	/** The hero screenshot, from `bun run capture -- --marketing` (light and dark). */
-	shot: { name: "board", alt: "A Yard workspace open on Home: the sidebar with Projects and Resources, open tabs above the work, a box asking what needs doing with Start and Create empty, and a list to pick up where you left off." },
+	note: "We let teams in a few at a time.",
+	/** The hero screenshot of Home, from `bun run capture -- --marketing` (light and dark). */
+	shot: { name: "board", alt: "A Yard workspace on Home: one composer, and the projects and goals that need you" },
 };
 
 /** The walkthrough video slot. Not rendered until there is a video (`url` empty). */
@@ -40,76 +39,74 @@ export const DEMO_VIDEO = {
 	caption: "Yard from a sentence to a pull request, in one take",
 };
 
-/** A step's screenshot, from `bun run capture -- --marketing` (light and dark), as `Shot` draws it. */
-export interface HowShot {
-	name: string;
-	alt: string;
-}
-
-/** How it works: four steps, one row each on one sheet; a step with a `shot` shows that picture of the product under it. */
-export const HOW: { heading: string; steps: { title: string; body: string; shot?: HowShot }[] } = {
+/** How it works: four steps, one row each on one sheet, what it is on the left and how on the right. */
+export const HOW: { heading: string; steps: { title: string; body: string }[] } = {
 	heading: "How it works",
 	steps: [
 		{
 			title: "Collect the context",
-			body: "Say what needs doing on Home, and drag in anything you are reading: docs, screenshots, files, repositories with the exact lines that matter, other projects. The draft bar shows what comes along, and the project gets its own copy.",
+			body: "Say what needs doing on Home and drag in what you are reading: docs, screenshots, files, a repository at the lines that matter, other projects. The agent gets its own copy.",
 		},
 		{
 			title: "Agree on the plan",
-			body: "Turn on a spec in the set-up step, or ask for one from a doc. The agent drafts a goal, a plan and acceptance criteria under the project's Plan tab, and asks when something is missing. Edit it together until it says what you want.",
-			shot: { name: "spec", alt: "A project with its Plan tab on the left and its chat on the right: the goal and acceptance criteria in an editor, with Start work as the one next step." },
+			body: "Turn on a spec, or ask for one from a doc. The agent drafts the goal and what done means, and asks you when something is missing.",
 		},
 		{
-			title: "The agent works in its own container",
-			body: "Start work and the agent implements it on its own branch, in a container on your runner. You follow it from the work on the left and the chat on the right, and when it is done its report says what changed and what it checked. Crew rules say which of your agents does what, and a project's web app, API or database can run as a hosted app you open from Yard.",
-			shot: { name: "report", alt: "A finished project: on the left its Changes tab with the agent's report, what changed, the checks and notes for the reviewer, and its chat on the right." },
+			title: "It builds in its own container",
+			body: "Claude Code, Codex or Cursor works on its own branch, in a container on your runner. Its questions come to you; its changes are a diff you review line by line.",
 		},
 		{
-			title: "You review and push",
-			body: "Read the diff, ask for changes in the chat, then push the branch and open the pull request with your own GitHub account. The agent never pushes. Afterwards, flows, cron monitors, status pages and incidents watch what you shipped, and prototypes let you mock the next change on your product's own pages before you plan it.",
-			shot: { name: "git", alt: "A project's Changes tab: the picker of Uncommitted, All changes and each commit, the changed files, and the diff, with Push as the next step." },
+			title: "You review, push and keep watch",
+			body: "Push the branch as yourself; the agent never pushes. Monitors then watch what you shipped, and Investigate asks an agent why one fails.",
 		},
 	],
 };
 
+/** Security: six facts, one sentence and a doc link each. */
 export const TRUST = {
 	heading: "Security",
 	lead: "Each of these is how Yard works today, and the docs show how.",
 	items: [
 		{
-			title: "Where your code runs",
-			body: "Every agent runs inside a container on a runner: never on your laptop, never on Yard's API.",
+			title: "Your code stays on your runner",
+			body: "Every agent runs in a container on a runner, never on your laptop or on Yard's API.",
 			link: { label: "How agents run", href: "/docs/features/agents" },
 		},
 		{
-			title: "Who pushes",
-			body: "People push branches and open, review and merge pull requests, as themselves, with their own GitHub account connected through the Yard GitHub App.",
+			title: "People push, as themselves",
+			body: "Branches and pull requests go out through each person's own GitHub account.",
 			link: { label: "Repositories and git", href: "/docs/features/repositories-and-git" },
 		},
 		{
-			title: "Whose agent accounts",
-			body: "Each person signs in with their own Claude Code, Codex or Cursor account. Sign-ins are sealed at rest and passed to the runner per call.",
-			link: { label: "Agents", href: "/docs/features/agents" },
+			title: "Your own agent accounts",
+			body: "Each person signs in with their own Claude Code, Codex or Cursor account, sealed at rest.",
+			link: { label: "Agents and accounts", href: "/docs/features/agents" },
 		},
 		{
-			title: "Your own runner",
-			body: "Run workspaces on our machines, or install the runner on your own server, cloud VM or GPU desktop. It dials out to Yard, so it needs no inbound port.",
+			title: "Your own machines, if you like",
+			body: "The runner installs on a server, cloud VM or GPU desktop and dials out, so it needs no open port.",
 			link: { label: "Install a runner", href: "/docs/install/runner" },
 		},
 		{
 			title: "Everything is git",
-			body: "Docs, sheets, plans and uploads are files with history, backed up to your own Cloudflare R2, Amazon S3 or Google Cloud Storage bucket. Revert anything.",
+			body: "Docs, sheets, plans and uploads are files with history, backed up to your own bucket.",
 			link: { label: "History and storage", href: "/docs/features/history" },
+		},
+		{
+			title: "You choose who is in",
+			body: "People join by invitation, and each person's role decides what they can see and change.",
+			link: { label: "Members and access", href: "/docs/features/sharing-and-roles" },
 		},
 	],
 };
 
 export const FAQ_HEADING = "Questions";
 
+/** Every question has its answer. The first is open when the page loads. */
 export const FAQ = [
 	{
 		q: "How is this different from Cursor, Claude Code or Devin?",
-		a: "Claude Code, Codex and Cursor are the agents, and Yard runs them with your own account. What Yard adds is everything around the agent: a draft that gathers the context, a plan everyone can edit before any code is written, and an isolated container per project with its own worktrees, running app and screenshots. Devin is an agent with its own environment; with Yard you keep the agent you already use and choose where it runs.",
+		a: "Yard is a shared workspace, not an editor. The team gathers context, plans and reviews in one place, and the agent you already use builds each change in its own container on your runner.",
 	},
 	{
 		q: "Where does my code run and where is it stored?",
@@ -117,7 +114,19 @@ export const FAQ = [
 	},
 	{
 		q: "Can I run it on my own hardware?",
-		a: "The runner, yes. Install it on a Linux server, a cloud VM, or a Mac or Windows machine with Docker, and your workspaces, repositories and agents run there. Yard itself, the web app and the API, is hosted by us.",
+		a: "Yes. Install the runner on any Linux machine with Docker. It dials out to Yard, so it needs no open port. Yard itself, the web app and the API, is hosted by us.",
+	},
+	{
+		q: "Which agents and models can I use?",
+		a: "Claude Code, Codex and Cursor, each signed in with the person's own account, with the models that account allows.",
+	},
+	{
+		q: "What happens when the agent is missing context?",
+		a: "It asks. The question comes to you on Home and in the project, and the agent waits until someone answers.",
+	},
+	{
+		q: "Do I need to be an engineer to use it?",
+		a: "No. Anyone can write a doc, plan a change and review a prototype; an engineer reviews and pushes the code.",
 	},
 	{
 		q: "Is Yard open source?",
@@ -126,18 +135,6 @@ export const FAQ = [
 	{
 		q: "How does Yard work with GitHub?",
 		a: "Install the Yard GitHub App on your organization and connect your own GitHub account. Agents never push: you push branches, open and merge pull requests from Yard, and they are made as you.",
-	},
-	{
-		q: "Which agents and models can I use?",
-		a: "Claude Code (Fable, Opus, Sonnet, Haiku), Codex (the models its CLI offers your account) and Cursor (Auto), each with your own account. Organization admins set a default per organization or workspace, and anyone can pick another model for a message.",
-	},
-	{
-		q: "What happens when the agent is missing context?",
-		a: "It asks. Questions show up in the project's chat as a short form, the project is marked as needing input, and the person who started the work is notified.",
-	},
-	{
-		q: "Do I need to be an engineer to use it?",
-		a: "No. Most of a workspace is notes, images, files and links, and designers, product people and leads work in the same workspace as engineers, in real time. Repositories and agents are there for the people who need them.",
 	},
 	{
 		q: "How do I get access?",
@@ -150,10 +147,11 @@ export const FAQ = [
 ];
 
 export const CLOSING = {
-	heading: "Hand your next project to an agent, with the context it needs.",
-	lead: "Yard is in early access. Join now and we'll email you when you're in.",
+	heading: "Hand your next change to an agent, with the context it needs.",
+	lead: "Tell us about your team and we will set up a workspace with you.",
 };
 
+/** The footer's links on the public pages. */
 export const FOOTER_LINKS: NavLink[] = [
 	{ label: "Docs", href: "/docs" },
 	{ label: "Pricing", href: "/pricing" },
@@ -161,6 +159,9 @@ export const FOOTER_LINKS: NavLink[] = [
 	{ label: "Terms", href: "/terms" },
 	{ label: "Sign in", href: "/signin" },
 ];
+
+/** The docs' footer: the way back to the website in place of Docs. */
+export const DOCS_FOOTER_LINKS: NavLink[] = [{ label: "Website", href: "/" }, ...FOOTER_LINKS.filter((link) => link.href !== "/docs")];
 
 /** The pricing page (`/pricing`). Plans and prices come from the API (`GET /v1/plans`, Admin → Plans), sizes from sizing.ts: nothing here names a price. */
 export const PRICING = {

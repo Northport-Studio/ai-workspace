@@ -16,5 +16,5 @@ export { default as UsagePopover, type UsageLine } from "./resource/UsagePopover
 export { default as UsageRing } from "./resource/UsageRing.svelte";
 export { default as ViewState, type ViewStateName } from "./resource/ViewState.svelte";
 export { AGENT_LOGOS, type AgentLogoMark } from "./resource/agent-logos.ts";
-export { activateOnKey, resourceDrag, resourceItem, resourceView, startResourceDrag, type ResourceView } from "./resource/view.ts";
+export { activateOnKey, kindWord, resourceDrag, resourceItem, resourceView, startResourceDrag, type ResourceView } from "./resource/view.ts";
 export { default as RuleCard, type RuleCardAction, type RuleCardAgent, type RuleCardMode } from "./resource/RuleCard.svelte";

@@ -78,12 +78,14 @@
 		data-field="box"
 		class={cx(
 			"flex items-center rounded-control border transition-colors duration-150",
-			error ? "border-danger" : "border-gray-9",
+			error ? "border-danger ring-1 ring-danger ring-inset" : "border-gray-9",
 			inset ? "bg-surface" : "bg-surface",
+			// Disabled keeps the field's own shape and colour at half strength, as every control does.
+			disabled && "opacity-50",
 		)}
 	>
-		{#if type === "search"}<Icon name="search" size={size === "sm" ? 14 : 16} class={cx("flex-none text-fg-muted", PREFIX_PL[size])} />{/if}
-		{#if prefix}<span class={cx("flex-none select-none whitespace-nowrap text-fg-muted", PREFIX_PL[size], TEXT[size], mono && "font-mono", disabled && "opacity-60")}>{prefix}</span>{/if}
+		{#if type === "search"}<Icon name="search" size={size === "sm" ? 14 : 16} class={cx("flex-none text-fg-muted", size === "sm" ? "ml-2.5" : "ml-3")} />{/if}
+		{#if prefix}<span class={cx("flex-none select-none whitespace-nowrap text-fg-muted", PREFIX_PL[size], TEXT[size], mono && "font-mono")}>{prefix}</span>{/if}
 		<!-- svelte-ignore a11y_autofocus -->
 		<input
 			{type}
@@ -105,7 +107,7 @@
 				TEXT[size],
 				prefix ? `pl-0 ${PREFIX_PR[size]}` : type === "search" ? `pl-2 ${PREFIX_PR[size]}` : PX[size],
 				mono && "font-mono",
-				disabled && "opacity-60",
+				disabled && "cursor-not-allowed",
 			)}
 		/>
 	</span>

@@ -19,6 +19,8 @@
 	import type { DocPageState } from "./doc-page.svelte.ts";
 	import DocPage from "./DocPage.svelte";
 	import DocShareDialog from "./DocShareDialog.svelte";
+	import DocAgentChangesDialog from "./DocAgentChangesDialog.svelte";
+	import { DocEdits } from "#lib/chat/doc-edits.svelte.ts";
 	import { shareRequest } from "#lib/workspace/home.svelte.ts";
 	import { DocShareState, sharedDocsOf } from "./doc-share.svelte.ts";
 	import { copyText } from "#lib/format/nav.ts";
@@ -110,6 +112,18 @@
 	const shared = $derived(sharedDocsOf(session.workspace!.id));
 	$effect(() => shared.use());
 	let sharing = $state<DocShareState | null>(null);
+	// ── Changes by agents: the doc's edits from every chat, read while the list is open ──
+	let changesOf = $state<string | null>(null);
+	const changes = untrack(() => new DocEdits(session.workspace!.id, (text, tone) => session.toast(text, tone)));
+	$effect(() => {
+		const id = changesOf;
+		if (id) return untrack(() => changes.followDoc(id));
+	});
+	function openChat(chatId: string, frame: LibraryFrame) {
+		changesOf = null;
+		frame.showChats();
+		chats.show({ kind: "chat", id: chatId });
+	}
 	function openShare() {
 		if (!library.docId) return;
 		sharing = new DocShareState(session.workspace!.id, library.docId);
@@ -141,7 +155,7 @@
 				people={session.everyone}
 				saved={frame.saved}
 				{phone}
-				chats={phone ? { count: frame.chatCount, onopen: frame.openChats } : undefined}
+				chats={phone ? { count: frame.chatCount, onopen: frame.openChats, open: frame.chatsOpen } : undefined}
 				picked={{ count: library.picked.count, onclear: () => library.picked.clear() }}
 				chatHidden={frame.chatHidden ? { count: frame.chatCount, onshow: frame.showChats } : null}
 				{linked}
@@ -150,7 +164,20 @@
 				oninvite={session.canEdit ? () => (shareRequest.open = true) : undefined}
 				shared={shared.has(library.docId)}
 				band={investigation ? investigationBand : undefined}
+				onagentchanges={() => (changesOf = library.docId)}
 			/>
+			{#if changesOf}
+				<DocAgentChangesDialog
+					title={library.current?.title || "Untitled"}
+					edits={changes.edits}
+					loading={!changes.loaded}
+					busy={changes.busy}
+					canEdit={session.canEdit && !library.readOnly}
+					onundo={(id) => void changes.undo(id)}
+					onopenchat={(chatId) => openChat(chatId, frame)}
+					onclose={() => (changesOf = null)}
+				/>
+			{/if}
 		{/if}
 	{/snippet}
 </LibraryPageFrame>

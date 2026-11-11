@@ -5,7 +5,7 @@ description: Connect GitHub repositories to your organization, add them to a wor
 section: How-to
 group: Run a project
 order: 5
-updated: 2026-11-04
+updated: 2026-11-11
 covers:
   - apps/web/src/lib/repos/**
   - apps/web/src/lib/canvas/repo-menu.svelte.ts
@@ -28,7 +28,9 @@ covers:
   - apps/web/src/lib/project/ProjectChanges.svelte
   - apps/web/src/lib/code/git.svelte.ts
   - apps/web/src/lib/terminal/TerminalPanel.svelte
-  - apps/web/src/lib/project/ProjectChanges.svelte
+  - apps/web/src/lib/project/diff-review.svelte.ts
+  - apps/api/src/lib/comments-box.ts
+  - apps/runner/src/git/hunk.ts
   - apps/web/src/lib/state/github.svelte.ts
   - packages/shared/ui/canvas/RepoBlock.svelte
   - packages/shared/ui/container/WorktreeChecklist.svelte
@@ -250,6 +252,12 @@ A repository added to a project later can start from another branch too:
 `yard worktree add <repo> --base <branch>` in the project's box. A branch that
 is not on GitHub is refused, and nothing is created.
 
+A [sub-project](projects-and-specs.md#sub-projects) starts each repository its
+parent works on from the parent's branch, pushed first, its pull request going
+into it. It follows that branch: rebased when the parent's branch moves (never
+while its own agent works; a conflict goes to its agent), and moved onto the
+main branch, with its pull request, once the parent's merges.
+
 ## Read-only repositories
 
 A repository that is only there for reference (a design system, another
@@ -423,6 +431,50 @@ diffs but not change anything.
 The first few files open by themselves. Lockfiles, minified files and very
 large changes start closed, so opening the page stays fast. A file with a
 long diff shows its first 400 lines, with a button for the rest.
+
+### Comments on lines
+
+Point at a line of a diff and press the **+** at its start (or reach it with
+Tab) to comment on that line. The comment hangs under the line, as
+"Alex Kim on line 43", and everyone with access to the workspace sees it as it
+is written; `@name` tells someone. Under it:
+
+- **Send to Claude Code** (or whichever agent the project has) posts the
+  comment to the project's chat, quoting the file, the line as it read and
+  what was said, and the agent works on it there. The thread then says
+  "Sent to Claude Code 2m ago" (and who sent it, when it was someone else),
+  and its button reads **Send again**. **Send N comments to …** above the
+  files sends every open comment of the repository in one message, leaving
+  out the ones already sent that nobody has written in since; the toolbar
+  says how many those are.
+- **Answer** adds to the thread.
+- **Resolve** marks it done; **Reopen** brings it back. Answering a resolved
+  thread opens it again.
+
+The agent reads the comments with `yard comments list` (each with its id, the
+line as it read and whether it is outdated) and resolves what it addressed
+with `yard comments resolve <thread> --note "<what was done>"`. The thread
+then shows **Resolved by Claude Code**, with the note as the agent's answer,
+and the people in the thread are told. The agent can also answer without
+resolving (`yard comments reply`). See the
+[CLI reference](../reference/cli.md).
+
+A file's head counts its open comments. When the line a comment is on no
+longer reads as it did (the agent changed it, or the change was reverted),
+the comment is listed under the file as **Outdated**, with the line as it
+read. Comments belong to the project; viewers read them but cannot write.
+
+### Revert this change
+
+Each block of changes (a hunk, "Lines 41 to 47") has **Revert this change**.
+After you confirm, Yard takes just that hunk back out of the project's
+worktree. Nothing is committed. On **Uncommitted** the change is simply gone
+(it was never committed, so it cannot be brought back). On a commit's diff,
+or **Branch**, that part of the commit is undone in the worktree as an
+uncommitted change: commit it, or discard it to bring the change back.
+If the file no longer has the change as shown (the diff moved on since you
+loaded it), nothing changes, Yard says so, and the diff is read again. It
+needs runner 0.52 or newer; an older runner says to update it.
 
 The chevron before a repository's name collapses its card. A collapsed card
 keeps its name, branch and number of changed files, and Yard reads nothing

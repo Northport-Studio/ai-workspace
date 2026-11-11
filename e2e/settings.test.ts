@@ -102,24 +102,28 @@ describe("workspace settings", () => {
 			await settingsButton(alex).click();
 			await panel(alex, "general").waitFor(T);
 			expect(search(alex)).toBe("?settings=general");
-			expect(await dialog(alex).getByRole("tab").allInnerTexts()).toEqual(["General", "Agents", "Repositories", "Runner", "Resources", "Processes", "Projects", "Access", "Field access"]);
+			expect(await dialog(alex).getByRole("tab").allInnerTexts()).toEqual(["General", "Agents", "Runner", "Resources", "Processes", "Repositories", "Access", "Field access", "Projects", "Actions"]);
 			expect(await tab(alex, "General").getAttribute("aria-selected")).toBe("true");
 			// The canvas under it was not torn down by the address changing.
 			expect(await alex.locator(CANVAS_READY).count()).toBeGreaterThan(0);
 
-			for (const [name, label] of [["repositories", "Repositories"], ["runner", "Runner"], ["resources", "Resources"], ["processes", "Processes"], ["projects", "Projects"], ["access", "Access"]] as const) {
+			for (const [name, label] of [["runner", "Runner"], ["resources", "Resources"], ["processes", "Processes"], ["repositories", "Repositories"], ["projects", "Projects"], ["access", "Access"]] as const) {
 				await show(alex, name, label);
 				expect(search(alex)).toBe(`?settings=${name}`);
 				expect(await tab(alex, label).getAttribute("aria-selected")).toBe("true");
 			}
 			// The arrow keys move along the tabs.
-			await tab(alex, "Access").press("ArrowUp");
+			await tab(alex, "Access").press("ArrowDown");
+			await panel(alex, "field-access").waitFor(T);
+			await tab(alex, "Field access").press("ArrowDown");
 			await panel(alex, "projects").waitFor(T);
-			expect(search(alex)).toBe("?settings=projects");
+			await tab(alex, "Projects").press("ArrowDown");
+			await panel(alex, "actions").waitFor(T);
+			expect(search(alex)).toBe("?settings=actions");
 
 			// A reload stays on the tab; Escape closes and the address is plain again.
 			await alex.reload({ waitUntil: "domcontentloaded" });
-			await panel(alex, "projects").waitFor({ timeout: 20_000 });
+			await panel(alex, "actions").waitFor({ timeout: 20_000 });
 			await alex.waitForSelector(CANVAS_READY, { timeout: 20_000 });
 			await alex.keyboard.press("Escape");
 			await dialog(alex).waitFor({ state: "detached", ...T });
@@ -137,20 +141,21 @@ describe("workspace settings", () => {
 	);
 
 	test(
-		"a phone gets the whole window and a tab strip",
+		"a phone gets the whole window and a section picker",
 		journey("settings-phone", pages, async () => {
 			const phone = await e2e.open("alex", `/:org/w/:workspace?settings=projects`, { width: 390, height: 844 });
 			try {
 				await panel(phone, "projects").waitFor({ timeout: 20_000 });
 				const box = (await phone.getByRole("dialog", { name: "Workspace settings" }).boundingBox())!;
 				expect([box.x, box.y, box.width, box.height]).toEqual([0, 0, 390, 844]);
-				// The strip is one row, and the tab that is on is inside the window.
-				const strip = (await phone.getByRole("tablist", { name: "Settings" }).boundingBox())!;
-				expect(strip.height).toBeLessThan(60);
-				const on = (await tab(phone, "Projects").boundingBox())!;
-				expect(on.x).toBeGreaterThanOrEqual(0);
-				expect(on.x + on.width).toBeLessThanOrEqual(390);
-				await tab(phone, "General").click();
+				// The rail gives way to a picker that names the open section and lines up with the content.
+				expect(await phone.getByRole("tablist", { name: "Settings" }).isVisible()).toBe(false);
+				const picker = dialog(phone).getByRole("combobox", { name: "Section" });
+				expect((await picker.innerText()).trim()).toMatch(/^Projects/);
+				const box2 = (await picker.boundingBox())!;
+				expect([box2.x, box2.x + box2.width]).toEqual([16, 374]);
+				await picker.click();
+				await phone.getByRole("option", { name: "General" }).click();
 				await phone.locator("input[name='workspace-name']").waitFor(T);
 				expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 			} finally {
@@ -533,7 +538,7 @@ describe("workspace settings", () => {
 			const confirm = alex.locator("[data-dialog='purge-closed']");
 			await confirm.waitFor(T);
 			expect(await confirm.innerText()).toContain("Delete all 2 closed projects?");
-			const go = alex.getByRole("dialog", { name: "Delete all closed projects?" }).getByRole("button", { name: "Delete forever" });
+			const go = alex.getByRole("dialog", { name: "Delete all 2 closed projects?" }).getByRole("button", { name: "Delete forever" });
 			expect(await go.isDisabled()).toBe(true);
 			await confirm.locator("input[name='confirm-purge']").fill("delete");
 			expect(await go.isDisabled()).toBe(true);
@@ -544,11 +549,12 @@ describe("workspace settings", () => {
 			await until("no closed projects on the tab", () => projects.locator("[data-closed-project]").count(), (n) => n === 0);
 			expect(await projects.locator("[data-purge]").count()).toBe(0);
 			expect(await closedList()).toEqual([]);
-			// The open project was not touched, and the Projects page has no Done section any more.
+			// The open project was not touched, and the Projects page has no closed project any more.
 			expect(await projects.locator("[data-open-project]").evaluateAll((els) => els.map((el) => el.getAttribute("data-open-project")))).toEqual([project.slug]);
 			await closeDialog(alex);
 			await showProjects(alex);
-			await until("the Done section is gone", () => alex.locator("[data-closed-section]").count(), (n) => n === 0);
+			// Its Closed filter counts none.
+			await until("no closed project on the Projects page", () => alex.locator("[data-closed-section]").getAttribute("data-closed-count"), (n) => n === "0");
 		}),
 		120_000,
 	);

@@ -37,10 +37,9 @@ async function drag(page: Page, from: Locator, to: () => Locator): Promise<void>
 
 describe("a repository's page", () => {
 	test(
-		"it opens on its Overview from the sidebar, with its git lists, and its tabs hold each list and the files",
+		"it opens on its Overview from the Files list, with its git lists, and its tabs hold each list and the files",
 		journey("repo-overview-tabs", () => [alex], async () => {
-			await resourcesFolder(alex, "repos");
-			await sidebar(alex).locator("[data-nav-kind-section='repos'] [data-nav-kind='repo'] a").first().click();
+			await (await resourcesFolder(alex, "repos")).locator("[data-file-list-row^='repo:'] a").first().click();
 			await alex.locator("[data-view='repo'] [data-repo-tab='overview'][aria-selected='true']").waitFor(T);
 			for (const card of ["pulls", "pushes", "issues", "branches"]) await alex.locator(`[data-repo-overview] [data-repo-card='${card}']`).waitFor(T);
 			await alex.locator("[data-repo-card='branches'] [data-repo-branch]").first().waitFor(T);
@@ -86,7 +85,7 @@ describe("a repository's page", () => {
 			// A push pinned: it is a card of the overview's Pinned.
 			const push = alex.locator("[data-repo-card='pushes'] [data-repo-commit]").first();
 			await push.locator("button[aria-label^='Pin']").click();
-			await sidebar(alex).locator("[data-nav-doc='overview'] a").click();
+			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/pinned")}`);
 			await alex.locator("[data-overview-section='pinned'] [data-pinned-card*='@commit:']").waitFor(T);
 			expect(await alex.locator("[data-overview-section='pinned'] [data-pinned-card*='@commit:']").count()).toBe(1);
 			await box(alex).locator("[data-context-head]").click();

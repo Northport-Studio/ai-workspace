@@ -91,10 +91,11 @@
 		onpromote?: () => void;
 		/**
 		 * `card` (the default) is a project's Apps view: a card per app with its buttons. `line` is one row of a list
-		 * (the workspace's Apps page): name over `summary`, where it runs from, its address, its state, and the rest in a menu.
+		 * (the workspace's Apps page): name over where it runs from (`detail`, else `summary`), its address, its state, one
+		 * button (Open, Start or Set values) and the rest in a menu.
 		 */
 		layout?: "card" | "line";
-		/** `line`: under the name, "Service, port 5173" or "Its branch, web only". */
+		/** `line`: "Service, port 5173" (the name's tooltip) or "Its branch, web only" (under the name when there is no `detail`). */
 		summary?: string;
 		/** `line`: the name is a link (a project's preview links to the project). */
 		href?: string;
@@ -127,7 +128,15 @@
 	const shortUrl = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, "");
 	/** `line` shows one address: the first, which is the one under the workspace's domain. */
 	const address = $derived(urls[0] ?? null);
-	const hasMenu = $derived(!!(onrestart || onlogs || onterminal || onbrowse || onreset || onedit || onremove));
+	const hasMenu = $derived(!!(onstart || onstop || onrestart || onlogs || onterminal || onbrowse || onreset || onedit || onremove || onenv));
+	/** `line`: missing values come first (they keep the app from starting), then a failure, then its state. */
+	const lineStatus = $derived(
+		phase === "error" ? info : envIssues > 0 ? { label: `${envIssues} ${envIssues === 1 ? "variable needs" : "variables need"} a value`, tone: "warn" as const, working: false } : info,
+	);
+	/** `line`: the one button the row shows beside its menu. */
+	const rowAction = $derived(
+		envIssues > 0 && onenv ? "secrets" : live ? (address && phase === "running" ? "open" : onedit ? "settings" : null) : onstart ? "start" : null,
+	);
 	let more = $state<HTMLElement | null>(null);
 	let menuOpen = $state(false);
 	/** Where a right-click on the row opened its menu. */
@@ -170,50 +179,57 @@
 {#if layout === "line"}
 	<!-- One app as a row of a list: what it is, where it runs from, its address, its state. -->
 	<!-- svelte-ignore a11y_no_static_element_interactions -- a right-click opens the menu its More button opens -->
-	<div class="group relative flex cursor-grab flex-col gap-1 px-4 py-2 text-fg" {...resourceDrag(appRef)} data-app-row="{repo}/{name}" oncontextmenu={menuAt} data-app-state={phase ?? "none"} data-app-source={source} data-app-layout="line">
-		<div class="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1 sm:flex-nowrap">
-			<span class={detail ? "min-w-0 max-sm:order-1 max-sm:flex-1 sm:flex-[0_1_170px]" : "min-w-0 flex-1 max-sm:order-1"}>
+	<!-- On a phone: the name over its state, the buttons at the right; where it runs from and its address are left out. -->
+	<div class="group relative flex cursor-grab flex-col gap-1 py-2 pl-6 pr-3 text-small text-fg transition-colors duration-150 hover:bg-surface-hover max-sm:px-3" {...resourceDrag(appRef)} data-app-row="{repo}/{name}" oncontextmenu={menuAt} data-app-state={phase ?? "none"} data-app-source={source} data-app-layout="line">
+		<div class="grid min-h-10 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,220px)_200px_180px]">
+			<span class="flex min-w-0 flex-col" title={summary && detail ? summary : undefined}>
 				{#if href}
-					<a {href} class="block truncate text-body font-medium text-fg no-underline hover:underline">{name}</a>
+					<a {href} class="truncate text-body font-medium text-fg no-underline hover:underline">{name}</a>
 				{:else}
-					<span class="block truncate text-body font-medium">{name}</span>
+					<span class="truncate text-body font-medium">{name}</span>
 				{/if}
-				{#if summary}<span class="block truncate text-small text-fg-muted">{summary}</span>{/if}
-				{#if envIssues > 0}{@render envCount()}{/if}
+				{#if detail || summary}<span class={["truncate text-fg-muted max-sm:hidden", detail && !database && "font-mono"]} data-app-detail>{detail || summary}</span>{/if}
 			</span>
-			{#if detail}<span class="min-w-0 flex-1 truncate font-mono text-small text-fg-muted max-sm:order-3 max-sm:basis-full sm:min-w-[110px]">{detail}</span>{/if}
-			<span class="min-w-0 truncate text-small max-sm:order-4 max-sm:flex-1 sm:flex-[0_1_280px]" data-app-address={address ? shortUrl(address.url) : ""}>
+			<span class="min-w-0 truncate max-sm:hidden" data-app-address={address ? shortUrl(address.url) : ""}>
 				{#if address && phase === "running"}
-					<a href={address.href ?? address.url} target="_blank" rel="noopener noreferrer" class="inline-flex max-w-full items-center gap-1.5 font-mono text-fg no-underline hover:underline" title={address.visibility === "team" ? "Opens after a Yard sign-in" : "Anyone with the link can open it"}>
-						<span class="min-w-0 truncate">{shortUrl(address.url)}</span><Icon name="external" size={14} class="flex-none text-fg-muted" />
-					</a>
+					<a href={address.href ?? address.url} target="_blank" rel="noopener noreferrer" class="block truncate font-mono text-fg no-underline hover:underline" title={address.visibility === "team" ? "Opens after a Yard sign-in" : "Anyone with the link can open it"}>{shortUrl(address.url)}</a>
 				{:else if address}
 					<span class="block truncate font-mono text-fg-muted">{shortUrl(address.url)}</span>
 				{:else if internal || database}
-					<span class="text-fg-muted">Internal only, no address</span>
+					<span class="text-fg-muted">Internal only</span>
 				{:else if notOnBranch}
 					<span class="text-fg-muted" title={`Missing: ${missing.join(", ")}`}>Not on this branch yet</span>
 				{:else}
 					<span class="text-fg-muted">Gets its address when it starts</span>
 				{/if}
 			</span>
-			<span class="flex w-[100px] flex-none justify-end max-sm:order-2 max-sm:w-auto"><Status variant="plain" tone={info.tone} label={info.label} /></span>
-			{#if !readOnly && (onstart || onstop)}
-				<span class="flex flex-none items-center gap-1 max-sm:order-5" data-app-actions>
-					{#if live}
-						<Button variant="ghost" size="sm" loading={busy === "stop"} disabled={!!busy} onclick={() => onstop?.()}>Stop</Button>
-					{:else}
-						<span title={startTitle} class="inline-flex">
-							<Button variant="ghost" size="sm" loading={busy === "start"} disabled={cannotStart || !!busy} onclick={() => onstart?.()}>Start</Button>
-						</span>
-					{/if}
-					{#if hasMenu}
-						<span bind:this={more} class="inline-flex" data-app-more>
-							<IconButton label="More for {name}" active={menuOpen} onclick={() => ((point = undefined), (menuOpen = !menuOpen))}><Icon name="dots" size={16} /></IconButton>
-						</span>
-					{/if}
-				</span>
-			{/if}
+			<span class="flex min-w-0 max-sm:col-start-1 max-sm:row-start-2" title={lineStatus === info ? undefined : info.label} data-app-status={lineStatus.tone}>
+				<Status variant="plain" tone={lineStatus.tone} label={lineStatus.label} class="min-w-0" />
+			</span>
+			<span class="flex min-w-0 items-center justify-end gap-2 max-sm:col-start-2 max-sm:row-span-2 max-sm:row-start-1">
+				{#if readOnly}
+					{#if address && phase === "running"}<Button variant="secondary" size="sm" href={address.href ?? address.url} external>Open</Button>{/if}
+				{:else}
+					<span class="flex items-center gap-2" data-app-actions>
+						{#if rowAction === "secrets"}
+							<span class="inline-flex" data-app-env-issues={envIssues}><Button variant="secondary" size="sm" onclick={() => onenv?.()}>Set values</Button></span>
+						{:else if rowAction === "open" && address}
+							<Button variant="secondary" size="sm" href={address.href ?? address.url} external title={address.visibility === "team" ? "Opens after a Yard sign-in" : "Anyone with the link can open it"}>Open</Button>
+						{:else if rowAction === "settings"}
+							<Button variant="secondary" size="sm" onclick={() => onedit?.()}>Open</Button>
+						{:else if rowAction === "start"}
+							<span title={startTitle} class="inline-flex">
+								<Button variant="secondary" size="sm" loading={busy === "start"} disabled={cannotStart || !!busy} onclick={() => onstart?.()}>Start</Button>
+							</span>
+						{/if}
+						{#if hasMenu}
+							<span bind:this={more} class="inline-flex" data-app-more>
+								<IconButton label="More for {name}" variant="outline" haspopup="menu" expanded={menuOpen} onclick={() => ((point = undefined), (menuOpen = !menuOpen))}><Icon name="dots" size={16} /></IconButton>
+							</span>
+						{/if}
+					</span>
+				{/if}
+			</span>
 		</div>
 		{#if phase === "error" && error}
 			<p class="m-0 line-clamp-3 font-mono text-small text-danger-text" data-app-error>{error}</p>
@@ -222,10 +238,16 @@
 	</div>
 	{#if menuOpen}
 		<Menu anchor={more} {point} placement="bottom-end" width={200} label="More for {name}" onclose={() => (menuOpen = false)}>
+			{#if live && onstop}
+				<MenuItem disabled={!!busy} onselect={() => choose(onstop)}><span data-app-command="stop">Stop</span></MenuItem>
+			{:else if !live && onstart && rowAction !== "start"}
+				<MenuItem disabled={cannotStart || !!busy} onselect={() => choose(onstart)}><span data-app-command="start" title={startTitle}>Start</span></MenuItem>
+			{/if}
 			{#if onrestart}<MenuItem disabled={!!busy || cannotStart || !(phase === "running" || phase === "error" || phase === "sleeping")} onselect={() => choose(onrestart)}><span data-app-command="restart">Restart</span></MenuItem>{/if}
 			{#if onlogs}<MenuItem disabled={!phase} onselect={() => choose(onlogs)}><span data-app-command="logs">Logs</span></MenuItem>{/if}
 			{#if onterminal}<MenuItem disabled={phase !== "running"} onselect={() => choose(onterminal)}><span data-app-command="terminal">Terminal</span></MenuItem>{/if}
 			{#if database && onbrowse}<MenuItem disabled={phase !== "running"} onselect={() => choose(onbrowse)}><span data-app-command="data">Browse data</span></MenuItem>{/if}
+			{#if onenv && rowAction !== "secrets"}<MenuItem onselect={() => choose(onenv)}><span data-app-command="env">Environment</span></MenuItem>{/if}
 			{#if onedit}<MenuItem onselect={() => choose(onedit)}><span data-app-command="edit">Edit</span></MenuItem>{/if}
 			{#if onreset && phase}<MenuItem disabled={!!busy} onselect={() => choose(onreset)}><span data-app-command="reset">Reset</span></MenuItem>{/if}
 			{#if onremove}<MenuItem tone="danger" disabled={!!busy} onselect={() => choose(onremove)}><span data-app-command="remove">Remove…</span></MenuItem>{/if}

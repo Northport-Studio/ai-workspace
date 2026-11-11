@@ -31,6 +31,7 @@
 	import { ENTITY_KINDS, type EntityKind, type EntityRef } from "../../../src/entity/index.ts";
 	import Icon from "../../Icon.svelte";
 	import ResourceChip from "../../resource/ResourceChip.svelte";
+	import { kindWord } from "../../resource/view.ts";
 
 	interface Props {
 		chips: ComposerChip[];
@@ -61,11 +62,19 @@
 		return { kind: kind as EntityKind, id: chip.id.slice(at + 1).split("@")[0]!, label: chip.label };
 	}
 
+	/** What the chip says after its name: its own word, else its kind ("doc", "upload"); a repository says its branch instead. */
+	function chipKind(chip: ComposerChip, ref: EntityRef | undefined): { word?: string; icon?: IconName } {
+		if (chip.linked) return { word: `from ${chip.linked.from}` };
+		if (chip.branch || chip.fixed || chip.accent) return {};
+		if (chip.kind) return { word: chip.kind };
+		return ref ? kindWord(ref, chip.label) : {};
+	}
+
 	/** The group chip whose list is open. */
 	let open = $state<string | null>(null);
 </script>
 
-<div class="flex min-w-0 flex-wrap items-center gap-1.5" data-composer-chips>
+<div class="flex min-w-0 flex-wrap items-center gap-2" data-composer-chips>
 	{#each chips as chip (chip.id)}
 		{#if chip.group}
 			<span class="relative inline-flex flex-none" data-composer-chip={chip.id} data-composer-group>
@@ -73,10 +82,10 @@
 					type="button"
 					aria-haspopup="dialog"
 					aria-expanded={open === chip.id}
-					class={["inline-flex h-7 items-center gap-1.5 rounded-control border border-line px-2 text-small text-fg hover:bg-surface-hover", open === chip.id ? "bg-surface-active" : "bg-surface"]}
+					class={["inline-flex h-8 items-center gap-2 rounded-control border px-2 text-small text-fg hover:bg-surface-hover", open === chip.id ? "border-fg-muted bg-surface-active" : "border-gray-9 bg-bg-subtle"]}
 					onclick={() => (open = open === chip.id ? null : chip.id)}
 				>
-					<Icon name="pin" size={14} class="flex-none text-fg-muted" />{chip.label}<Icon name="chevron-down" size={12} class="flex-none text-fg-muted" />
+					<Icon name="pin" size={16} class="flex-none" />{chip.label}<Icon name="chevron-down" size={14} class="flex-none text-fg-muted" />
 				</button>
 				{#if open === chip.id}
 					<div role="dialog" aria-label={chip.label} class="absolute left-0 top-8 z-20 flex w-72 max-w-[80vw] flex-col gap-0.5 rounded-panel border border-line bg-bg p-1 shadow-overlay" data-composer-group-list>
@@ -98,11 +107,14 @@
 				{/if}
 			</span>
 		{:else}
+		{@const ref = chipRef(chip)}
+		{@const kind = chipKind(chip, ref)}
 		<ResourceChip
-			ref={chipRef(chip)}
+			{ref}
 			label={chip.label}
-			icon={chip.linked ? "link" : chip.icon}
-			note={chip.linked ? `from ${chip.linked.from}` : chip.kind}
+			icon={chip.linked ? "link" : (kind.icon ?? chip.icon)}
+			note={kind.word}
+			open={!!chip.branch?.open}
 			tone={chip.accent ? "accent" : chip.linked ? "linked" : "default"}
 			title={chip.linked ? `${chip.label}: attached as a link from ${chip.linked.from}; it stays where it is` : chip.label}
 			removable={!!onremove && !disabled && !chip.fixed}
@@ -119,12 +131,12 @@
 						aria-haspopup="dialog"
 						aria-expanded={chip.branch.open}
 						aria-label="{chip.branch.reading ? 'Branch to read in' : 'Where the project starts in'} {chip.label}: {chip.branch.label}"
-						title="Where the project starts"
-						class={["inline-flex h-7 min-w-0 items-center gap-1 border-y-0 border-l border-r-0 border-line px-1.5 font-mono text-small text-fg hover:bg-surface-hover", chip.branch.open ? "bg-surface-active" : "bg-transparent"]}
+						data-tip={chip.branch.reading ? "The branch it reads" : "Where the project starts"}
+						class="-ml-1 inline-flex h-6 min-w-0 items-center gap-1 rounded-control border-none bg-transparent px-1 font-mono text-small text-fg-muted hover:bg-surface-active hover:text-fg"
 						data-composer-chip-branch={chip.branch.label}
 						onclick={(event) => onbranch?.(chip.id, event.currentTarget)}
 					>
-						<Icon name="branch" size={14} class="flex-none text-fg-muted" /><span class="max-w-[160px] truncate">{chip.branch.label}</span><Icon name="chevron-down" size={14} class="flex-none text-fg-muted" />
+						<span class="max-w-[160px] truncate">{chip.branch.label}</span>
 					</button>
 				{/if}
 			{/snippet}

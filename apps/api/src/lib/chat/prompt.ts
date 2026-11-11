@@ -1,6 +1,6 @@
-import { escapeSections, SCREENSHOTS_DIR, untrustedBlock } from "@yard/shared";
+import { escapeSections, SCRATCH_DIR, SCREENSHOTS_DIR, SOURCES_DIR, untrustedBlock } from "@yard/shared";
 import { COMPACT_PROMPT } from "@yard/shared/chat";
-import type { TestRun } from "@yard/shared/contract";
+import type { ActionToolSpec, TestRun } from "@yard/shared/contract";
 import { sameMarkdown } from "@yard/shared/doc";
 import { failureLine, testRunBaseText, testRunLine } from "@yard/shared/tests";
 import type { BuiltContext, DefaultContext } from "./context.ts";
@@ -98,6 +98,8 @@ export interface PromptInput {
 	history: { who: string; text: string }[];
 	/** Projects made from this chat's spec cards: a project of this list is addressed as `project:<slug>`. */
 	madeProjects?: { id: string; slug: string; title: string; status: string }[];
+	/** A project's family: its parent, its siblings and its own sub-projects (open ones), when it has any. */
+	family?: { parent: PromptFamilyMember | null; siblings: PromptFamilyMember[]; children: PromptFamilyMember[] };
 	sender: string;
 	message: string;
 	/** What this chat is scoped to, when it is not a project's: it reads that item only, and hands anything else over (`yard chat message`). */
@@ -122,6 +124,56 @@ export interface PromptInput {
 	handoff?: string;
 	/** Who runs this turn and what the workspace's rules are (`crewSection`). */
 	crew?: PromptCrew;
+	/** The workspace's actions this agent may call as tools (`yard action run`), and whether it may also make them. */
+	actionTools?: PromptActionTools;
+	/** A project turn: what its agent stops and asks about first, in the person's words (the workspace's "Ask before", and its goal's "Always asks"). */
+	askBefore?: { kind: string; label: string }[];
+}
+
+export interface PromptActionTools {
+	tools: ActionToolSpec[];
+	/** The workspace's box (not a project's): the agent may also create actions and propose changes. */
+	workspaceBox: boolean;
+	/** Agents may create and change actions here (Workspace settings › Actions). */
+	mayEdit: boolean;
+}
+
+/**
+ * Actions as the agent sees them: the ones it may call as tools, with their parameters, and in the workspace's chats how
+ * to make one. A task done again and again becomes an action that runs as a script, without a new AI conversation.
+ */
+export function actionToolsSection(input: PromptActionTools): string {
+	const lines = ["# Workspace actions", ""];
+	if (input.tools.length) {
+		lines.push("The workspace has actions you may call as tools. Prefer them over doing the same work by hand: they run as scripts on the runner with the workspace's secrets, which you never see. `yard action run <name> --param k=v --file k=<path>` (paths in your folder or under ~/files/) waits for the run and prints the files it made, or the failing step's log. A step that needs a person (an approval, Steam Guard) waits for them: say so, you cannot approve it.", "");
+		for (const t of input.tools) {
+			const params = t.params.map((p) => `${p.name}${p.required ? "" : "?"}: ${p.type}${p.options ? ` [${p.options.join("|")}]` : ""}`).join(", ");
+			lines.push(`- \`${t.name}(${params})\`${t.returns.length ? ` → ${t.returns.join(", ")}` : ""}: ${t.description}${t.approvals ? ` (waits for ${t.approvals} approval${t.approvals === 1 ? "" : "s"})` : ""}`);
+		}
+		lines.push("");
+	} else lines.push("No action of the workspace is callable from here (`yard action list` checks again).", "");
+	if (input.workspaceBox && input.mayEdit) {
+		lines.push(
+			"Actions live in ~/actions/<slug>/ (`action.yaml`: kind, title, description, inputs [{name, type: text|choice|files|bool|number, required, default, options, accept}], steps [{id, name, kind: script|action|approval|wait|agent|if|notify, run, secrets, writes, reads, tools, if, wait: {match, label, timeoutMs, keep}}], outputs, triggers [{kind: schedule|tag|files|manual, …}]; scripts get their inputs as $YARD_INPUTS (JSON) and INPUT_<NAME>, write shared files under ~/files/, and print `::yard-summary <text>` for their card).",
+			"- An action that works with a repository of the workspace lists it in `repos: [{ repo: <name>, ref: <branch> }]` (a step can also say `repo: <name>`): every run fetches it first and gets its newest commit at `$YARD_REPO_<NAME>` (and `$YARD_REPO` for the step's own). Never copy a repository's files into an action.",
+			"- When you did the same task in this chat for the second or third time, offer to save it as an action: write the folder, try it on the earlier inputs (`yard action create \"<title>\" --from <dir>`, then `yard action run <slug> --version <acv_…> …`), and say in your reply what it does, its form, which steps are Script only and which need an agent, and that a person saves it on the action's page.",
+			"- To change an action: `yard action edit <name>`, change the files, try them (`yard action run <name> --version <acv_…>` after `yard action propose <name> --summary \"…\"`), and say what changed. A person applies the proposal; never claim it is live.",
+			"- A step needs a secret: `yard action secret <NAME> --action <name>` names it; a person gives the value. A step needs a program: `yard action tool <name> <install.sh>` adds it to the toolbox.",
+			"",
+		);
+	}
+	return lines.join("\n");
+}
+
+/** What a project's agent stops and asks about, also when it could go on: the workspace's "Ask before" (and its goal's list). */
+export function askBeforeSection(asks: { kind: string; label: string }[]): string {
+	const list = asks.map((a) => `- ${a.label}`).join("\n");
+	const merging = asks.some((a) => a.kind === "merge") ? "\n\nMerging is a person's: do not merge a branch or a pull request into the base branch, and do not ask Yard to. When the work is done, say it is ready for review; a person presses Merge." : "";
+	return `# Ask before
+
+This workspace's agents stop and ask before these, on every project. When the next step would do one of them, do not do it: ask with a \`chat-questions\` block and end your turn, saying what you would do and why.
+
+${list}${merging}`;
 }
 
 /** The workspace's agent running a turn, the rule that picked it, and the rules it can start work under. */
@@ -232,6 +284,11 @@ export interface PromptEnvironment {
 	kvmOnRunner?: boolean;
 	/** Without KVM on this runner: the names of other runners the workspace could move to that have it. */
 	kvmElsewhere?: string[];
+	/**
+	 * Remote runs (docs/runner.md → Remote runs), in a project: what it declared it needs (`yard needs set`), whether
+	 * this box's runner meets it, and the runner a person picked for `yard remote run` (null: none yet).
+	 */
+	need?: { label: string; metHere: boolean; chosen: string | null } | null;
 }
 
 const STANDARD_BOX: PromptEnvironment = { runnerKind: "official", driver: "docker", gpu: false, gpuOnRunner: false, canManageWorkspace: false };
@@ -275,6 +332,21 @@ function kvmLine(env: PromptEnvironment): string {
 		return ` No Android emulator can run in this box yet: it has no \`/dev/kvm\`. The runner's machine has it: it can be turned on in the workspace's Runner settings ("Android emulator (KVM)"), which restarts the boxes; offer a "configure" card for "workspace-runner".${who}`;
 	const elsewhere = env.kvmElsewhere?.length ? `, such as ${env.kvmElsewhere.join(", ")}` : "";
 	return ` No Android emulator can run here: this runner's machine has no \`/dev/kvm\` (hardware virtualisation). Do not try one without it (\`-accel off\`, an ARM image, software emulation). When an Android app's screens must be checked, say that the workspace has to move to a runner whose machine has KVM${elsewhere}, offer a "configure" card for "workspace-runner" saying so, and verify what you can without the screens.`;
+}
+
+/**
+ * What a project says about machines this box is not (docs/runner.md → Remote runs): how to declare a need, and where
+ * its checks run once a person picked a runner. Only in a project's box, where `yard needs` and `yard remote` work.
+ */
+export function needsLine(env: PromptEnvironment): string {
+	if (!env.project) return "";
+	const how =
+		' When checking the work needs a machine this box is not (another operating system such as Windows or macOS, a real signed-in screen, a GPU or KVM this runner lacks), do not fake it and do not move the workspace: run `yard needs set desktop --os <windows|macos|linux> [--real-screen] [--gpu] [--kvm] --why "<what it is for>"`. A card in the chat then lets a person pick one of the organization\'s runners, and `yard remote run -- <command>` runs commands there against this project\'s worktrees as they are now; what the command writes to `$YARD_OUT` (screenshots above all) comes back under `.yard/remote/<run>/`, PNGs also under `.yard/screenshots/`. A Linux desktop is not such a need: this box has a virtual display (`yard-display`).';
+	const need = env.need;
+	if (!need) return how;
+	if (need.metHere) return `${how} This project needs a ${need.label}, and this box's runner has it: run its checks here.`;
+	if (need.chosen) return `${how} This project needs a ${need.label}; its remote runs go to ${need.chosen}: check the work there with \`yard remote run -- <command>\` (\`yard remote runners\` says where each runner stands).`;
+	return `${how} This project needs a ${need.label}, and no runner is picked for it yet: say so in one line and end your turn instead of waiting; the next turn is told which runner was picked. Verify what you can here meanwhile.`;
 }
 
 /** Where the workspace could move for Docker: the runners that have Sysbox, or that none of them does. */
@@ -413,7 +485,7 @@ function environmentSection(env: PromptEnvironment = STANDARD_BOX): string {
 				: " No runner hosts apps for this workspace: a server you start in the box opens only at its private preview address (`yard preview`). When the person should open the app, give that address, propose `app` actions so it can be hosted, and say that hosting is not set up yet (a runner's Hosting settings); stop servers you started only for your own checks before you finish.";
 	return `# When the environment cannot do something
 
-${box}${sizeLine(env)} ${gpu}${dockerLine(env)}${kvmLine(env)}${hosting}
+${box}${sizeLine(env)} ${gpu}${dockerLine(env)}${kvmLine(env)}${needsLine(env)}${hosting}
 
 When a command fails because something is missing here (a system package, a library, a GPU, a device, root), do not give up silently and do not invent a workaround that hides it. Go down this list and stop at the first step that works:
 
@@ -609,7 +681,12 @@ function tools(project: boolean): string {
 - Stop every server you started only for your own checks (a dev server for a screenshot, an API for a test) before you finish: one left running holds its port and memory. Leave running what the person asked for or should look at (see "Servers you start in the box" below).
 - Show the pictures you made in your reply: embed each one as \`![<what it shows>](<path>)\`, the path relative to your working directory (\`![Bulk bar, phone](${shots}/bulk-bar-phone.png)\`). Put the pictures of one set on lines one after another: the chat shows them as thumbnails that open in a lightbox people step through. A message can come back with a picture attached and \`On \`<path>\`: <comment>\` lines: each comment is about that picture.
 - A file made for people to take away (a PDF, a spreadsheet, a deck, an archive): link it in your reply as \`[menu.pdf](uploads/menu.pdf)\`, the path relative to your working directory. The chat puts a Download button next to the link (for a code or Markdown file only when the link's title is \`"download"\`: \`[spec](spec.md "download")\`).
-- Keep what you make a picture or file from (a diagram's source, a script that draws a chart) under \`.yard/sources/<name>/\`, not in \`/tmp\` or a scratchpad: it is kept with the workspace, so it can be opened, changed and rendered again later. Dependencies are not kept there: \`node_modules\` is left out of the workspace's history, and can be installed again. Say where it is when you report.
+- Keep what you make a picture or file from (a diagram's source, a script that draws a chart) under \`${SOURCES_DIR}/<name>/\`, not in \`/tmp\` or a scratchpad: it is kept with the workspace, so it can be opened, changed and rendered again later. Dependencies are not kept there: \`node_modules\` is left out of the workspace's history, and can be installed again. Say where it is when you report.${
+		project
+			? `
+- Throwaway files (intermediate output, a script for a one-off check, a download, notes to yourself) go in \`${SCRATCH_DIR}/\`, not in \`/tmp\` or a scratchpad elsewhere: people see it in the project's Files tab, so they can follow what you do, and it is never kept in history. A picture always goes in \`${SCREENSHOTS_DIR}/\`, wherever you take it.`
+			: ""
+	}
 - A mockup of a product page is a prototype, not a loose picture: its pages go under \`prototypes/<slug>/\` and it becomes a block people review screen by screen (see "Prototypes" below).
 - \`yard project list\`, \`yard repo list\` and \`yard worktree list [--project <name>]\` show the projects, repositories and checkouts of this workspace.`;
 }
@@ -644,7 +721,7 @@ function filingSection(library: PromptLibrary): string {
 
 On the docs there is no canvas. The workspace has:
 
-- **Docs**: pages that grow downwards, each one a Markdown file \`docs/<id prefix>-<slug>.md\` (its \`# Title\` first, then the page). Do not change a doc by editing its file: propose the change, and people accept it. Write what is there now to one file and what it should say to another, then run \`yard doc edit <doc id or title> --before <file> --after <file>\` (no \`--before\`: added at the end of the doc). It shows beside the chat with Accept and Undo, and the doc stays as it is until someone accepts. Keep each edit small enough to judge at a glance. A new doc is still yours to write. The slug follows the doc's title, so someone may rename a doc while you work: what you write to its old path (any file of \`docs/\` that starts with the doc's prefix) still goes into the doc, but read \`.yard/docs.json\` for where each doc's file is now before you edit one again. A block shows in a doc as a line of its own, \`[[block:<id>]](label)\` (an embed), or several of them in a \`\`\`cards\` fence (cards three to a row). A canvas shows in a doc as a line of its own, \`[[canvas:<id>]](label)\`: a row people expand into a read-only quick view of it.
+- **Docs**: pages that grow downwards, each one a Markdown file \`docs/<id prefix>-<slug>.md\` (its \`# Title\` first, then the page). Do not change a doc by editing its file: write what is there now to one file and what it should say to another (copied from the doc's file as it is, its \`# Title\` line included or not), then run \`yard doc edit <doc id or title> --before <file> --after <file>\`. Without \`--before\` the text is added after your previous edit to that doc in this turn, else at the end, so several sections added one after another stay in that order. When the person asked for it here in the doc's chat, or named the doc in their message, the edit is applied at once and the chat shows it with Undo; an edit to any other doc, or to any doc when the workspace or the doc says to ask first, is proposed and changes nothing until someone accepts it. \`yard doc edit\` says which it was. Keep each edit to one part of the doc, so each can be undone on its own. A new doc is still yours to write. The slug follows the doc's title, so someone may rename a doc while you work: what you write to its old path (any file of \`docs/\` that starts with the doc's prefix) still goes into the doc, but read \`.yard/docs.json\` for where each doc's file is now before you edit one again. A block shows in a doc as a line of its own, \`[[block:<id>]](label)\` (an embed), or several of them in a \`\`\`cards\` fence (cards three to a row). A canvas shows in a doc as a line of its own, \`[[canvas:<id>]](label)\`: a row people expand into a read-only quick view of it.
 - **A library**: every block of the workspace, filed by kind and by folder. A filed image or file lives under \`files/<folder>/…\`.
 - **Uploads**: what people dropped into Uploads and nobody filed yet. Leave it there unless you are asked to file it.
 
@@ -757,10 +834,14 @@ When a person asks for a follow-up round, a next iteration or "a new project for
 
 \`\`\`
 yard project create --title "<short title>" --instructions <file> [--repo <repo>]… [--base <branch>] [--attach <path>]…
+yard project create --batch <items.jsonl>     # many at once: one {"title", "instructions"} per line
 \`\`\`
 
+- What you create here is a **sub-project** of this project: it is listed under it, and each repository's branch starts from this project's branch (pushed first; uncommitted changes are refused), so it builds on this work even before it is merged, and follows it as it moves. Once this project's branch is merged, it starts from the main branch. \`--top-level\` makes a project of its own instead, from the main branch; \`--parent <project>\` puts it under another project.
+- Sub-projects are projects of their own, with their own box, branch, spec and chat, that a person starts. They are not crew children (\`yard crew run\`), which help inside your turn.
 - Write the instructions to a file first (e.g. \`.yard/sources/follow-up.md\`) or pass \`--instructions -\` and pipe them in. They become the new project's spec draft, so make them complete and concrete: what is left to do (the open criteria, the review comments, what the person listed), with target paths, names and constraints. The new project does not see this chat.
-- Each repository gets a fresh \`ctr/…\` branch from the workspace's main branch of it (where pull requests go), fetched first, so the merged work is in it. \`--repo\` defaults to this project's repositories and \`--base\` to that main branch; \`--repo <repo>@<branch>\` works on that existing branch as it is instead. This project's linked blocks go with it, \`--attach <path>\` adds a file (a path relative to ~/workspace, such as \`<this project's directory>/uploads/chart.png\`).
+- For many items (findings of a review, a list of fixes), use one \`--batch\` call rather than many creates: up to 100 sub-projects per turn. Group related small items into one sub-project rather than one per line.
+- \`--base <branch>\` starts from that branch instead; \`--repo <repo>@<branch>\` works on that existing branch as it is. This project's linked blocks go with it, \`--attach <path>\` adds a file (a path relative to ~/workspace, such as \`<this project's directory>/uploads/chart.png\`).
 - It is set up but not started: its agent writes the spec once a person opens it and sends a message or edits spec.md. Do not try to start it, and do not do its work here.
 - Then say in your reply what you created: its title and the URL the command printed.
 
@@ -779,6 +860,19 @@ yard project note <project> --title "<title>" --file <path>
 - Do not do the other project's work here.
 - When you receive a message from another project, answer it the same way, with \`yard project message <its name>\`, if it needs an answer.
 - Say in your reply what you sent and to which project.
+
+# Comments on the diff
+
+People comment on lines of this project's diff (its Changes tab) and send them to you. Work through them with:
+
+\`\`\`
+yard comments list [--all]                               # open threads: id, repo, path:line, the line as it read, outdated or not, who said what
+yard comments resolve <cth_…> --note "<what was done>"   # once you addressed it; the note is your answer in the thread
+yard comments reply <cth_…> "<text>"                      # answer without resolving: a question, or why you did not change it
+\`\`\`
+
+- A thread marked outdated is on a line that has changed since: read the file as it is now before you act on it.
+- Resolve only what you addressed, each with a note that says what you changed (and where). Leave a thread you disagree with open and answer it with \`reply\`.
 
 # Running apps
 
@@ -951,6 +1045,39 @@ function testRunsSection(runs: PromptInput["testRuns"], now = Date.now()): strin
 	return `# Test runs\n\nHow far this project's test runs are, as Yard reads them. Do not start one again that is still running; read a finished one's failures here before rerunning anything.\n\n${lines.join("\n")}`;
 }
 
+/** A project of the agent's family, as `familySection` lists it. */
+export interface PromptFamilyMember {
+	slug: string;
+	title: string;
+	status: string;
+	branch: string | null;
+}
+
+/** The family a project's prompt lists at most, per kind; past it, "and N more". */
+export const FAMILY_LISTED = 20;
+
+/**
+ * "Your project family": the parent, siblings and sub-projects of this project, and when to reach them. Sub-projects are
+ * projects of their own (their own box, branch and chat), not crew children. Nothing for a project with no family.
+ */
+export function familySection(family: PromptInput["family"]): string {
+	if (!family || (!family.parent && !family.siblings.length && !family.children.length)) return "";
+	const line = (m: PromptFamilyMember) => `- ${m.slug} · “${m.title}” · ${m.status}${m.branch ? ` · ${m.branch}` : ""}`;
+	const list = (members: PromptFamilyMember[]) => [...members.slice(0, FAMILY_LISTED).map(line), ...(members.length > FAMILY_LISTED ? [`- and ${members.length - FAMILY_LISTED} more (\`yard project family\` lists them all)`] : [])].join("\n");
+	const parts = [
+		family.parent ? `Parent (this project is one of its sub-projects, and its branch starts from the parent's):\n${line(family.parent)}` : "",
+		family.siblings.length ? `Siblings (the parent's other sub-projects):\n${list(family.siblings)}` : "",
+		family.children.length ? `Sub-projects of this project:\n${list(family.children)}` : "",
+	].filter(Boolean);
+	return `# Your project family
+
+These are projects of their own, each with its own box, branch, spec and chat; they are not crew children. ${parts.join("\n\n")}
+
+- Before you change files a sibling is likely to change too, on finding something a sibling or the parent needs, or when your work depends on another one's branch, tell them: \`yard project message --siblings --file <path>\` (or \`--parent\`, \`--children\`, or one project by name). One call reaches all of them.
+- \`yard project family\` shows them with their state, branch and what each is about. \`yard project note --siblings --title "<title>" --file <path>\` puts material on their canvases.
+- Do not do their work here.`;
+}
+
 function madeProjectsSection(projects: PromptInput["madeProjects"]): string {
 	if (!projects?.length) return "";
 	return `<projects-from-this-chat>\nProjects made from this chat's spec cards (id, slug, title, status). Follow up on one with \`yard chat message project:<slug> --file <path>\`:\n\n${projects.map((p) => `- ${p.id} · ${p.slug} · “${p.title}” · ${p.status}`).join("\n")}\n</projects-from-this-chat>`;
@@ -1096,6 +1223,7 @@ You are the agent for the project “${c.title}” in the Yard workspace “${in
 - docs/, prototypes/ — the docs and prototypes this task was given, copied here with what they depend on.
 - .yard/context.json — everything this task was given as context: each thing, its files here, and what pulled it in. \`yard context add <path>\` brings in more (a doc, a note, a prototype of the workspace, with what it depends on).
 - ${SCREENSHOTS_DIR}/ — the pictures you take; the project's page shows them.
+- ${SOURCES_DIR}/ and ${SCRATCH_DIR}/ — what you make pictures and files from (kept), and your throwaway files (not kept). The Files tab shows both.
 ${lines.length ? lines.join("\n") : "- (no repositories are attached to this task: run `yard worktree add <repo>` if the task needs one)"}
 
 # Rules
@@ -1431,11 +1559,11 @@ export function buildPrompt(input: PromptInput): string {
 		: !input.container && input.sheet ? `Nothing was selected, so no block of sheet “${input.sheet.name}” is given as context. Open ${input.sheet.dir}canvas/ or run \`yard-canvas list\` in ${input.sheet.dir} when the message is about something on it.` : NO_CONTEXT;
 	const context = [contextSection(input.context, input.attachments, whole, noContext), input.container ? addedSection(input.added) : "", linksSection(input.links)].filter(Boolean).join("\n\n");
 	const handoff = input.handoff?.trim() ? `# What happened here while you were away\n\nAnother agent or account worked in this chat since you last did. This is what you have not seen; Yard's chat is the source of truth:\n\n${input.handoff.trim()}` : "";
-	const history = [handoff, madeProjectsSection(input.madeProjects), historySection(input.history), backgroundSection(input.background), testRunsSection(input.testRuns)].filter(Boolean).join("\n\n");
+	const history = [handoff, familySection(input.family), madeProjectsSection(input.madeProjects), historySection(input.history), backgroundSection(input.background), testRunsSection(input.testRuns)].filter(Boolean).join("\n\n");
 	const environment = environmentSection(input.environment);
 	// A prototype's own chat carries the full instructions for its block instead of the general ones.
 	const prototypes = input.block?.prototype ? [] : [PROTOTYPES];
-	const crew = input.crew ? [crewSection(input.crew)] : [];
+	const crew = [...(input.crew ? [crewSection(input.crew)] : []), ...(input.container && input.askBefore?.length ? [askBeforeSection(input.askBefore)] : []), ...(input.actionTools ? [actionToolsSection(input.actionTools)] : [])];
 	// On the docs there is no canvas: the agent is told how to file things instead. A project's canvas keeps the canvas tools.
 	const canvas = !input.container && input.where?.library ? filingSection(input.where.library) : CANVAS;
 	const parts: string[] = input.container ? [head, layout, REFERENCES, DATA_MODELS, tools(true), WORKTREES, CANVAS, ...prototypes, ACTIONS, MONITORS_ACTION, environment, ...crew] : [head, layout, tools(false), canvas, DATA_MODELS, ...prototypes, ACTIONS, environment, SPEC_ACTION, APPS_ACTION, MONITORS_ACTION, ...crew];

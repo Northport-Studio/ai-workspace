@@ -11,6 +11,7 @@
 		text = "Saved to history",
 		toastTone = "default",
 		withAction = false,
+		withUndo = false,
 		show = false,
 		placement = "top",
 		target = "icon",
@@ -24,6 +25,7 @@
 		text?: string;
 		toastTone?: string;
 		withAction?: boolean;
+		withUndo?: boolean;
 		show?: boolean;
 		placement?: string;
 		target?: string;
@@ -40,9 +42,10 @@
 			return;
 		}
 		const id = `t${++seq}`;
-		toasts = [{ id, text, tone: toastTone === "error" ? "error" : undefined, action: withAction ? { label: "Undo" } : undefined } as ToastItem];
+		toasts = [{ id, text, tone: toastTone === "error" ? "error" : undefined, action: withUndo ? { label: "Undo", icon: "undo", keys: "⌘Z", ariaKeys: "Meta+Z" } : withAction ? { label: "Undo" } : undefined } as ToastItem];
 		clearTimeout(timer);
-		timer = setTimeout(() => dismiss(id), 6000);
+		// The Undo toast stays while the catalog shows it: its 10 s run in the app, held while pointed at.
+		if (!withUndo) timer = setTimeout(() => dismiss(id), 6000);
 		return () => clearTimeout(timer);
 	});
 </script>

@@ -1,7 +1,7 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { isValidContainerSlug, mainWorktreeSlug, RequestError } from "@yard/shared";
 import { BlockPath } from "@yard/shared/canvas";
-import { CommitBody, GitFileAtRef, DiscardBody, FileContent, FileList, FsQuery, GitAbortResult, GitCommitDto, GitConflicts, GitDiff, GitFileChangeDto, GitPullResult, GitStatusDto, GitUpdateResult, GrepResult, MergePrBody, Ok, OpenPrBody, PullRequest, PullRequestState, RemovePathsBody, TransferBody, TransferResult, WriteFileBody, WriteFileResult } from "@yard/shared/contract";
+import { CommitBody, GitFileAtRef, DiscardBody, RevertHunkBody, FileContent, FileList, FsQuery, GitAbortResult, GitCommitDto, GitConflicts, GitDiff, GitFileChangeDto, GitPullResult, GitStatusDto, GitUpdateResult, GrepResult, MergePrBody, Ok, OpenPrBody, PullRequest, PullRequestState, RemovePathsBody, TransferBody, TransferResult, WriteFileBody, WriteFileResult } from "@yard/shared/contract";
 import type { RootRef } from "@yard/shared/protocol";
 import { and, eq } from "drizzle-orm";
 import type { App } from "../app.ts";
@@ -30,6 +30,7 @@ const showFile = createRoute({ method: "get", path: "/workspaces/{ws}/git/show",
 const revertCommit = createRoute({ method: "post", path: "/workspaces/{ws}/git/revert", tags, summary: "Revert a commit with a new commit, as the caller", request: { params: WsParam, query: FsQuery, body: jsonBody(z.object({ sha: z.string().regex(/^[0-9a-f]{7,64}$/) })) }, responses: { 200: jsonRes(z.object({ sha: z.string() })), ...errorResponses } });
 const commit = createRoute({ method: "post", path: "/workspaces/{ws}/git/commit", tags, summary: "Commit everything, as the caller", request: { params: WsParam, query: FsQuery, body: jsonBody(CommitBody) }, responses: { 200: jsonRes(z.object({ sha: z.string().nullable() })), ...errorResponses } });
 const discard = createRoute({ method: "post", path: "/workspaces/{ws}/git/discard", tags, summary: "Discard uncommitted changes", request: { params: WsParam, query: FsQuery, body: jsonBody(DiscardBody) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
+const revertHunk = createRoute({ method: "post", path: "/workspaces/{ws}/git/revert-hunk", tags, summary: "Take one hunk of a diff back out of the working tree, uncommitted (refused when the file no longer has it)", request: { params: WsParam, query: FsQuery, body: jsonBody(RevertHunkBody) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const push = createRoute({ method: "post", path: "/workspaces/{ws}/git/push", tags, summary: "Push the branch with the caller's GitHub token", request: { params: WsParam, query: FsQuery }, responses: { 200: jsonRes(z.object({ branch: z.string() })), ...errorResponses } });
 const fetchRoute = createRoute({ method: "post", path: "/workspaces/{ws}/git/fetch", tags, summary: "Fetch origin for a worktree: its counts against the base are current afterwards", request: { params: WsParam, query: FsQuery }, responses: { 200: jsonRes(GitStatusDto), ...errorResponses } });
 const pullRoute = createRoute({ method: "post", path: "/workspaces/{ws}/git/pull", tags, summary: "Fetch, then fast-forward the branch to its upstream (a diverged branch is refused, unchanged)", request: { params: WsParam, query: FsQuery }, responses: { 200: jsonRes(GitPullResult), ...errorResponses } });
@@ -211,6 +212,24 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 		const query = c.req.valid("query");
 		const { runnerId, root } = await open(c, c.req.valid("param").ws, query, "edit");
 		await links.call(runnerId, "git.discard", { root, paths: c.req.valid("json").paths });
+		return c.json({ ok: true as const }, 200);
+	});
+
+	v1.openapi(revertHunk, async (c) => {
+		const query = c.req.valid("query");
+		if (query.scope !== "worktree") throw new RequestError(400, "invalid_request", "Changes are reverted in a project's worktree.");
+		const { runnerId, root } = await open(c, c.req.valid("param").ws, query, "edit");
+		const { path, hunk } = c.req.valid("json");
+		try {
+			await links.call(runnerId, "git.revertHunk", { root, path, hunk }, { timeoutMs: 60_000 });
+		} catch (err) {
+			const code = (err as { code?: string }).code;
+			// Runners before 0.52 have no such method: they say so, and the person is told what to do.
+			if (code === "unknown_method") throw new RequestError(409, "runner_outdated", "This project's runner is too old to revert one change: update it (yard update on its machine), or discard the whole file.");
+			if (code === "hunk_stale") throw new RequestError(409, "hunk_stale", err instanceof Error ? err.message : "The diff has moved on.");
+			if (code === "invalid_hunk" || code === "invalid_path") throw new RequestError(400, code, err instanceof Error ? err.message : "Invalid change.");
+			throw err;
+		}
 		return c.json({ ok: true as const }, 200);
 	});
 

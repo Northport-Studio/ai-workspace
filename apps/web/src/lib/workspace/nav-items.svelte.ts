@@ -15,12 +15,12 @@ import { tick } from "svelte";
 import * as Y from "yjs";
 import { addDoc, docsMap, pageFragment, updateBlock, type Block, type DocMeta } from "@yard/shared/canvas";
 import type { Reference } from "@yard/shared/doc";
-import { docNodeOf, itemOfWorkRef, setItemDrag, type NavDoc, type NavItemKind, type NavItemTarget, type StatusTone, type WorkRef } from "@yard/shared/ui";
+import { docNodeOf, itemOfWorkRef, setItemDrag, type NavDoc, type NavItemFact, type NavItemKind, type NavItemTarget, type StatusTone, type WorkRef } from "@yard/shared/ui";
 import { api } from "#lib/api.ts";
 import { queueCaption } from "#lib/container/merge-queue.ts";
 import { planStep, projectPlan } from "#lib/container/progress.ts";
 import { holdCanvas, KEEP_MS } from "#lib/library/canvas-hold.ts";
-import { detachedCanvas } from "#lib/canvas/canvas.svelte.ts";
+import { detachedCanvas, type CanvasState } from "#lib/canvas/canvas.svelte.ts";
 import type { LibraryScreen } from "#lib/library/nav-props.svelte.ts";
 import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 import { goalStatus, type GoalDto } from "#lib/state/goals.svelte.ts";
@@ -28,6 +28,8 @@ import { agentTime, goalCost, goalState } from "#lib/goals/goal-page.ts";
 import { copyText } from "#lib/format/nav.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { relativeTime } from "./time.ts";
+import { refOfRow } from "#lib/chat/mentionables.ts";
+import { dropIntoChat } from "#lib/chat/drop-context.ts";
 import { when } from "#lib/state/when.svelte.ts";
 import { projectStatus } from "./project-groups.ts";
 import { projectState } from "./project-card.ts";
@@ -127,6 +129,9 @@ export function prototypeRows(screen: LibraryScreen, base: string): NavDoc[] {
 
 const kindOf = (item: NavDoc): NavItemKind => item.kind ?? "doc";
 
+/** The id of "Your context" among the targets of "Attach to…". */
+const CONTEXT_TARGET = "context";
+
 /** What the ⋯ menu shows and does for one row. Every command is left out where it cannot act. */
 export interface NavItemMenuModel {
 	kind: NavItemKind;
@@ -134,8 +139,12 @@ export interface NavItemMenuModel {
 	place?: string;
 	edited?: string;
 	references?: number;
+	/** A line of its words: a doc's opening. */
+	summary?: string;
+	/** What the menu's head tells about it besides its kind (`detailsOf`). */
+	facts?: NavItemFact[];
 	targets: NavItemTarget[];
-	/** "Add to…": the docs and projects it can be attached to; the same action as dropping it on their row. */
+	/** "Attach to…": your context, the projects and the docs it can be attached to; the same action as dropping it on them. */
 	attachTargets?: NavItemTarget[];
 	onattach?: (target: NavItemTarget) => void;
 	pinned?: boolean;
@@ -218,10 +227,8 @@ export class NavItemActions {
 
 	/** What a row stands for, as a chip of the work composer and on a drag. */
 	ref(item: NavDoc): WorkRef {
-		if (item.ref) return item.ref;
-		// A prototype is a block of the document it is kept in.
 		// Rows of no item (a chat, a monitor, a view) are never dragged: the sidebar refuses them before this.
-		return { kind: kindOf(item) as WorkRef["kind"], id: item.id, label: item.title, ...(kindOf(item) === "prototype" ? { sheetId: item.sheetId ?? null } : {}) };
+		return refOfRow(item);
 	}
 
 	/** The row a registered drop target stands for, named by its own title: the drop hands over only its kind and id. */
@@ -243,26 +250,32 @@ export class NavItemActions {
 		return { kind, id, label, ...(kind === "prototype" ? { sheetId: sheets?.homeOfPrototype(id) ?? null } : {}) };
 	}
 
-	/** "@<title> " at the end of the open chat composer: the doc chat column on a doc page, else the workspace chat while it is open. */
-	#mentionTarget(): { draft: string; set: (value: string) => void } | null {
+	/**
+	 * The open chat composer, to attach a row to its next message as a chip (what dropping the row on it does): the doc
+	 * chat column on a doc page (its new chat made first), else the workspace chat while it is open.
+	 */
+	#mentionTarget(): { add: (ref: WorkRef) => void } | null {
 		const screen = this.session.library;
 		if (screen && !screen.away) {
 			const tab = screen.chats.activeTab;
-			if (!tab) return { draft: screen.chats.draft, set: (value) => (screen.chats.draft = value) };
+			const room = screen.library.docId ? { kind: "doc" as const, id: screen.library.docId } : null;
+			if (!tab) return { add: (ref) => void screen.chats.ensureChat().then((chat) => chat && dropIntoChat(chat, [ref], room)) };
 			if (tab.kind === "chat") {
 				const chat = this.session.chats.controller(tab.id, null);
-				return { draft: chat.draft, set: (value) => (chat.draft = value) };
+				return { add: (ref) => void dropIntoChat(chat, [ref], room) };
 			}
 		}
 		const chat = this.session.chat;
 		if (!chat || this.session.layout.chat === "minimised") return null;
-		return { draft: chat.draft, set: (value) => (chat.draft = value) };
+		return { add: (ref) => void dropIntoChat(chat, [ref], this.session.chatRoomOf(null)) };
 	}
 
 	/** Where "Reference in…" can put a row: the docs on screen (the open one first), not the row itself. */
 	#targets(item: NavDoc): NavItemTarget[] {
 		const screen = this.session.library;
-		if (!screen || screen.library.readOnly) return [];
+		// Away from the doc page (the Files list, Home): every doc the library holds; picking one opens it to place the reference.
+		if (!screen) return (this.session.sheets?.library.docs ?? []).filter((doc) => doc.id !== item.id && !doc.archived).map((doc): NavItemTarget => ({ id: doc.id, title: doc.title || "Untitled", kind: "doc", icon: "file-text", group: "Docs" }));
+		if (screen.library.readOnly) return [];
 		const { library } = screen;
 		const name = library.host.homeName();
 		return library.active
@@ -298,6 +311,17 @@ export class NavItemActions {
 		if (placed) this.session.toast(`Referenced "${item.title}" in "${title}"`);
 	}
 
+	/** "Reference in…" away from the doc page: the target doc's page opens, and the reference is placed there once it can be edited. */
+	async #referenceThere(home: string | null, item: NavDoc, target: string): Promise<void> {
+		const targetHome = this.session.sheets?.homeOfDoc(target) ?? null;
+		await this.navigate(this.#libraryHref(targetHome, { doc: target }));
+		const screen = await when(() => {
+			const open = this.session.library;
+			return open && !open.library.readOnly && open.library.docId === target ? open : null;
+		});
+		if (screen) this.#reference(home, item, target);
+	}
+
 	#link(screen: LibraryScreen, item: NavDoc, target: string, as?: { kind: string; target: string; title: string }): boolean {
 		const url = as?.target ?? new URL(item.href, window.location.origin).href;
 		return screen.library.canvas.editLibrary((doc, origin) => {
@@ -310,13 +334,56 @@ export class NavItemActions {
 		}, "reference");
 	}
 
-	/** Where "Add to…" can attach `ref`: the docs on screen and the open projects. */
+	/**
+	 * Where "Attach to…" can attach `ref`: your context (the box above New project), the open projects, and the docs (those
+	 * on screen, or every doc away from the doc page: picking one opens it to place the reference).
+	 */
 	#attachTargets(ref: WorkRef): NavItemTarget[] {
-		const docs = this.session.library && !this.session.library.library.readOnly ? this.#targets({ id: ref.id } as NavDoc) : [];
+		const docs = !this.session.library?.library.readOnly ? this.#targets({ id: ref.id } as NavDoc) : [];
 		const projects = this.session.containers
 			.filter((c) => c.status !== "done")
 			.map((c): NavItemTarget => ({ id: c.id, title: c.title || c.slug, kind: "project", icon: "layers", group: "Projects" }));
-		return [...docs, ...projects].filter((t) => routeDrop({ kind: t.kind as WorkRef["kind"], id: t.id }, ref) !== "rejected");
+		const context: NavItemTarget[] = this.session.work ? [{ id: CONTEXT_TARGET, title: "Your context", kind: "view", icon: "paperclip", group: "", detail: "" }] : [];
+		return [...context, ...[...projects, ...docs].filter((t) => routeDrop({ kind: t.kind as WorkRef["kind"], id: t.id }, ref) !== "rejected")];
+	}
+
+	/**
+	 * What the menu's head tells about a row besides its kind: where a project stands, its plan, criteria, repositories,
+	 * changes and who started it; a doc's opening words and when it was written; a prototype's round.
+	 */
+	details(item: NavDoc): { summary?: string; facts: NavItemFact[] } {
+		const { session } = this;
+		const kind = kindOf(item);
+		const fact = (label: string, value: string | false | null | undefined): NavItemFact[] => (value ? [{ label, value }] : []);
+		if (kind === "project") {
+			const project = session.containers.find((c) => c.id === item.id);
+			if (!project) return { facts: [] };
+			const step = planStep(projectPlan(project));
+			return {
+				facts: [
+					...fact("Status", (queueNote(project) ?? workNote(project)).label),
+					...fact("Plan", step && `step ${step.at} of ${step.of}`),
+					...fact("Criteria", project.criteria?.total ? `${project.criteria.done} of ${project.criteria.total} met` : null),
+					...fact("Repositories", project.repos.map((repo) => repo.repoSlug).join(", ")),
+					...fact("Changes", project.additions || project.deletions ? `+${project.additions} −${project.deletions}` : null),
+					...fact("Started", [project.createdBy?.name, relativeTime(project.createdAt)].filter(Boolean).join(", ")),
+				],
+			};
+		}
+		if (kind === "doc") {
+			const doc = session.sheets?.library.docs.find((row) => row.id === item.id);
+			return { summary: doc?.excerpt.trim() || undefined, facts: fact("Created", doc?.createdAt && relativeTime(doc.createdAt)) };
+		}
+		if (kind === "prototype") {
+			const proto = session.sheets?.library.prototypes.find((row) => row.id === item.id);
+			return { facts: fact("Round", proto?.round ? String(proto.round) : null) };
+		}
+		if (kind === "research") {
+			const research = investigationOf(session.sheets?.byId(item.id), session.sheets);
+			const state = research ? { running: "Working", finished: "Answered", failed: "Failed" }[research.state] : null;
+			return { summary: research?.answer?.trim() || undefined, facts: fact("Status", state) };
+		}
+		return { facts: [] };
 	}
 
 	/** The address a dropped ref stands for, for a link card. */
@@ -453,9 +520,16 @@ export class NavItemActions {
 		// A prototype is its block to the API: anything else it would not bring into the project.
 		const entity = entityOfFlat({ ...source, ...(source.kind === "prototype" ? { kind: "block" as const, blockType: "prototype" } : {}), ...(source.kind === "doc" && source.sheetId === undefined ? { sheetId: session.sheets?.homeOfDoc(source.id) ?? null } : {}) });
 		if (!entity) return void session.toast(`${source.label} cannot be attached to a project`, "error");
+		const before = new Set(project.links ?? []);
 		if (!(await state.linkThings(project.id, [contextEntityOf(entity)]))) return void session.toast("Could not attach to the project", "error");
-		const mention = this.#mentionTarget();
-		session.toast(`Added ${source.label} and what it depends on to ${target.label}`, "default", mention ? { label: "Mention in chat", run: () => mention.set(`${mention.draft ? `${mention.draft.replace(/\s*$/, " ")}` : ""}@${source.label} `) } : undefined);
+		await state.refresh(project.id);
+		// What the drop linked, so Undo takes exactly that out again; the project's Context shows it as a new chip.
+		const added = (session.containers.find((c) => c.id === project.id)?.links ?? []).filter((id) => !before.has(id));
+		const undo = async () => {
+			for (const id of added) await state.unlink(project.id, id);
+			await state.refresh(project.id);
+		};
+		session.toast(`${source.label} added to the context of ${target.label}.`, "default", added.length ? { label: "Undo", run: () => void undo() } : undefined);
 	}
 
 	/** A copy of a doc on screen, with its page, at the end of its docs. */
@@ -482,13 +556,29 @@ export class NavItemActions {
 	async #deletePrototypeAway(home: string | null, item: NavDoc): Promise<void> {
 		const session = this.session;
 		const sheets = session.sheets;
-		if (session.view === "canvas" || session.library || !sheets) {
+		if (!this.#canEditAway() || !sheets) {
 			const screen = await this.#open(home, this.#libraryHref(home)).then((open) => (open ? when(() => (open.library.readOnly ? null : open)) : null));
 			if (!screen) return void session.toast("The prototype could not be deleted", "error");
 			screen.library.deletingPrototype = { id: item.id, title: item.title };
 			screen.library.removePrototype(item.id);
 			return sheets?.forgetPrototype(item.id);
 		}
+		if (!(await this.#editPrototypeAway(home, item, (state) => state.deleteBlocks([item.id]), "The prototype could not be deleted"))) return;
+		sheets.forgetPrototype(item.id);
+		session.toast(`Deleted "${item.title}"`);
+	}
+
+	/** A prototype's document can be opened in the background here: no canvas or doc page holds a document on screen. */
+	#canEditAway(): boolean {
+		return this.session.view !== "canvas" && !this.session.library && !!this.session.sheets;
+	}
+
+	/**
+	 * Changes a prototype's block in its document, opened in the background (`#canEditAway`) and let go after. False, with
+	 * `failed` as a toast, when the change could not be made.
+	 */
+	async #editPrototypeAway(home: string | null, item: NavDoc, change: (state: CanvasState) => boolean, failed: string): Promise<boolean> {
+		const session = this.session;
 		const before = session.sheetId;
 		// The document opened here announces its own selection to the chat: the page's comes back once it is let go.
 		const selection = [...session.selection];
@@ -502,9 +592,11 @@ export class NavItemActions {
 		const unlive = session.blockIndex.setLive({ docId, blocks: () => state.blocks, titleOf: (block) => state.titleOf(block), synced: () => state.sync === "synced" });
 		try {
 			const ready = await when(() => (state.sync === "synced" && !state.readOnly && state.byId.has(item.id) ? state : null));
-			if (!ready?.deleteBlocks([item.id])) return void session.toast("The prototype could not be deleted", "error");
-			sheets.forgetPrototype(item.id);
-			session.toast(`Deleted "${item.title}"`);
+			if (!ready || !change(ready)) {
+				session.toast(failed, "error");
+				return false;
+			}
+			return true;
 		} finally {
 			unlive();
 			held.release();
@@ -541,11 +633,17 @@ export class NavItemActions {
 			if (kind === "doc") screen.library.rename(item.id, title);
 			else if (kind === "prototype") screen.library.canvas.editLibrary((doc, origin) => void updateBlock(doc, item.id, { title } as Partial<Block>, origin), "rename");
 		};
-		// Renamed from Home or another page: the doc page is opened for it first.
 		const home = item.sheetId ?? null;
 		const screen = this.#loaded(home);
-		if (screen) apply(screen);
-		else void this.#open(home, this.#libraryHref(home)).then(apply);
+		if (screen) return apply(screen);
+		// A prototype renamed from the Prototypes list or Home: its document is changed in the background, the page stays.
+		if (kind === "prototype" && this.#canEditAway()) {
+			const rename = (state: CanvasState) => state.editLibrary((doc, origin) => void updateBlock(doc, item.id, { title } as Partial<Block>, origin), "rename");
+			void this.#editPrototypeAway(home, item, rename, "The prototype could not be renamed").then((done) => done && this.session.sheets?.retitlePrototype(item.id, title));
+			return;
+		}
+		// Renamed from another page: the doc page is opened for it first.
+		void this.#open(home, this.#libraryHref(home)).then(apply);
 	}
 
 	/** Puts what rows stand for on a drag, with their addresses: a composer takes each as a chip, a canvas as the block its kind becomes. */
@@ -595,19 +693,20 @@ export class NavItemActions {
 
 		/** The chat column of the item's docs: on the doc itself for a doc, else on the doc page as it is. */
 		const column = () => (kind === "doc" ? this.#open(home, this.#libraryHref(home, { doc: item.id }), item.id) : this.#open(home, this.#libraryHref(home)));
-		const mentionIn = (screen: LibraryScreen) => {
-			const at = `@${item.title} `;
-			screen.chats.draft = screen.chats.draft ? `${screen.chats.draft.replace(/\s*$/, " ")}${at}` : at;
-		};
+		/** The row as a chip of the doc page's new chat. */
+		const mentionIn = (screen: LibraryScreen) => void screen.chats.ensureChat().then((chat) => chat && dropIntoChat(chat, [ref], screen.library.docId ? { kind: "doc", id: screen.library.docId } : null));
 
 		return {
 			kind,
 			place,
 			edited: project ? relativeTime(project.updatedAt) || undefined : undefined,
 			references: kind === "doc" && loaded ? loaded.library.referenced(item.id).length : kind === "prototype" && loaded ? loaded.library.placedIn(item.id).length : undefined,
+			...this.details(item),
 			targets,
 			attachTargets,
-			onattach: attachTargets.length ? (target) => void this.attach({ kind: target.kind as WorkRef["kind"], id: target.id, label: target.title }, ref) : undefined,
+			onattach: attachTargets.length
+				? (target) => (target.id === CONTEXT_TARGET ? session.work?.gather([ref]) : void this.attach({ kind: target.kind as WorkRef["kind"], id: target.id, label: target.title }, ref))
+				: undefined,
 			pinned: session.pins.isPinned(ref),
 			onpin: pinnable ? () => session.pins.toggle(ref) : undefined,
 			ticked: item.ticked,
@@ -635,8 +734,8 @@ export class NavItemActions {
 								void this.#open(home, this.#libraryHref(home, { doc: item.id }), item.id).then((open) => open?.chats.newChat());
 							}),
 			onaddtocomposer: work?.showing ? () => session.work?.add(ref) : undefined,
-			onmention: mention ? () => mention.set(mention.draft ? `${mention.draft.replace(/\s*$/, " ")}@${item.title} ` : `@${item.title} `) : undefined,
-			onreference: targets.length ? (target) => this.#reference(home, item, target.id) : undefined,
+			onmention: mention ? () => mention.add(ref) : undefined,
+			onreference: targets.length ? (target) => (session.library ? this.#reference(home, item, target.id) : void this.#referenceThere(home, item, target.id)) : undefined,
 			oncopylink: () => void copyText(new URL(item.href, window.location.origin).href).then((ok) => session.toast(ok ? "Link copied" : "Could not copy the link", ok ? "default" : "error")),
 			onrename: kind === "block" || kind === "file" || kind === "repo" ? undefined : (kind === "project" || kind === "research" || kind === "canvas" ? !session.canEdit : !canEdit && !away) ? undefined : rename,
 			onduplicate: kind === "doc" && canEdit && doc ? () => this.#duplicate(loaded!, item.id) : kind === "doc" && away ? docThere((screen) => this.#duplicate(screen, item.id)) : undefined,
@@ -693,6 +792,7 @@ export class NavItemActions {
 		return {
 			kind: "goal",
 			edited: goal ? relativeTime(goal.updatedAt) || undefined : undefined,
+			...(goal ? { summary: goal.openQuestion ?? goal.statement ?? undefined, facts: goalRow(this.base, goal, false).card?.facts ?? [] } : {}),
 			targets: [],
 			oncopylink: () => void copyText(new URL(item.href, window.location.origin).href).then((ok) => session.toast(ok ? "Link copied" : "Could not copy the link", ok ? "default" : "error")),
 			onrename: session.canEdit ? rename : undefined,

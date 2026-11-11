@@ -116,6 +116,8 @@ export const RunnerCapabilities = z.object({
 			terminals: z.boolean(),
 		})
 		.optional(),
+	/** Runs commands of other workspaces' projects (`remote.run`) and unpacks run output into projects (`container.remoteArtifacts`). Whether it may take them is the runner's `acceptsRemoteRuns` setting in Yard. */
+	remoteRuns: z.boolean().optional(),
 });
 export type RunnerCapabilities = z.infer<typeof RunnerCapabilities>;
 

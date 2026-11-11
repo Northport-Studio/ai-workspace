@@ -9,21 +9,57 @@ export type StepKind = "read" | "edit" | "run" | "search" | "other";
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/** `Read 3 files, edited 2, ran 1 command`: what a turn's tool steps amount to, in one line. An edit that asked in a doc counts its questions. */
-export function activitySummary(steps: { kind: StepKind; asked?: number }[]): string {
+/** What the tests the turn ran came to: the last run's counts. */
+export interface TurnTests {
+	passed: number;
+	failed: number;
+	unit: "tests" | "files" | "packages";
+}
+
+/**
+ * `6 read, 7 edited, 14 tests pass`: what a turn's tool steps amount to, short enough for the tool row of a narrow
+ * chat. An edit that asked in a doc counts its questions; the tests the turn ran, when known, say how they came out.
+ */
+export function activitySummary(steps: { kind: StepKind; asked?: number }[], tests: TurnTests | null = null): string {
 	const count = (kind: StepKind) => steps.filter((step) => step.kind === kind && !step.asked).length;
 	const [read, edit, run, search, other] = [count("read"), count("edit"), count("run"), count("search"), count("other")];
 	const asked = steps.reduce((sum, step) => sum + (step.asked ?? 0), 0);
 	const parts: string[] = [];
-	if (read) parts.push(`read ${plural(read, "file", "files")}`);
-	// "edited 2" after "read 3 files": the noun is said once.
-	if (edit) parts.push(read ? `edited ${edit}` : `edited ${plural(edit, "file", "files")}`);
-	if (asked) parts.push(`asked ${plural(asked, "question", "questions")}`);
-	if (run) parts.push(`ran ${plural(run, "command", "commands")}`);
-	if (search) parts.push(`searched ${plural(search, "time", "times")}`);
-	if (other) parts.push(parts.length ? `${plural(other, "other step", "other steps")}` : plural(other, "step", "steps"));
-	const line = parts.join(", ");
-	return line ? line[0]!.toUpperCase() + line.slice(1) : "No steps";
+	if (read) parts.push(`${read} read`);
+	if (edit) parts.push(`${edit} edited`);
+	if (asked) parts.push(plural(asked, "question", "questions") + " asked");
+	if (run) parts.push(plural(run, "command", "commands"));
+	if (search) parts.push(plural(search, "search", "searches"));
+	// Other steps are counted only when there is nothing else to say: the row stays short, and its list names them.
+	if (other && !parts.length) parts.push(plural(other, "step", "steps"));
+	if (tests) {
+		const one = tests.unit.slice(0, -1);
+		if (tests.failed) parts.push(`${plural(tests.failed, one, tests.unit)} ${tests.failed === 1 ? "fails" : "fail"}`);
+		else if (tests.passed) parts.push(`${plural(tests.passed, one, tests.unit)} ${tests.passed === 1 ? "passes" : "pass"}`);
+	}
+	return parts.length ? parts.join(", ") : "No steps";
+}
+
+/**
+ * The lines a turn's edits added and removed (`+212 −40`), from what each edit replaced: the lines both sides share at
+ * the start and the end are not counted. Null when no step says what it changed.
+ */
+export function activityLines(steps: { changes?: EditChange[] }[]): { added: number; removed: number } | null {
+	const changes = steps.flatMap((step) => step.changes ?? []);
+	if (!changes.length) return null;
+	let added = 0;
+	let removed = 0;
+	for (const change of changes) {
+		const old = change.old ? change.old.split("\n") : [];
+		const next = change.new ? change.new.split("\n") : [];
+		let start = 0;
+		while (start < old.length && start < next.length && old[start] === next[start]) start++;
+		let end = 0;
+		while (end < old.length - start && end < next.length - start && old[old.length - 1 - end] === next[next.length - 1 - end]) end++;
+		removed += old.length - start - end;
+		added += next.length - start - end;
+	}
+	return { added, removed };
 }
 
 /**

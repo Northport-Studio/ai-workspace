@@ -12,6 +12,8 @@
 		title?: string;
 		/** On its button. */
 		data?: Record<string, string | undefined>;
+		/** This one choice is off (the reason sits beside the control). */
+		disabled?: boolean;
 	}
 </script>
 
@@ -69,13 +71,14 @@
 			aria-label={compact ? item.label : undefined}
 			title={item.title ?? (compact ? item.label : undefined)}
 			tabindex={active ? 0 : -1}
-			{disabled}
+			disabled={disabled || item.disabled}
 			onclick={() => !active && onchange(item.value)}
 			onkeydown={(e) => keydown(e, i)}
 			class={cx(
-				"flex flex-none items-center gap-2 whitespace-nowrap rounded-control text-small transition-colors duration-150",
+				"flex flex-none items-center gap-2 whitespace-nowrap rounded-control text-small transition-colors",
 				compact ? "size-8 justify-center max-sm:size-11" : HEIGHT[size],
-				active ? "bg-surface-active font-medium text-fg" : "text-fg-muted hover:bg-surface-hover hover:text-fg",
+				active ? "bg-surface-active font-medium text-fg" : "text-fg-muted hovered:bg-surface-hover hovered:text-fg pressed:bg-surface-active pressed:text-fg",
+				(disabled || item.disabled) && "cursor-not-allowed opacity-50",
 			)}
 		>
 			{#if item.icon}<Icon name={item.icon} size={compact ? 20 : 16} class="flex-none max-sm:size-5 sm:size-4" />{/if}

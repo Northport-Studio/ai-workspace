@@ -54,7 +54,7 @@ describe("the chat column's width", () => {
 
 describe("the left sidebar's width", () => {
 	test("the default, or what it was dragged to, within its bounds", () => {
-		expect(NAV_SIDEBAR.width).toBe(272);
+		expect(NAV_SIDEBAR.width).toBe(264);
 		expect(navSidebarWidth(1440)).toBe(NAV_SIDEBAR.width);
 		expect(navSidebarWidth(1440, 360)).toBe(360);
 		expect(navSidebarWidth(1440, 100)).toBe(NAV_SIDEBAR.min);

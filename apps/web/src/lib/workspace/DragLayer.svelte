@@ -1,9 +1,10 @@
 <script lang="ts">
 	/*
 	 * What a drag looks like: the draft bar's place to drop while one is on, the one DropZone laid over the target under
-	 * the pointer, the attach menu and the selection menu. All of it comes from `drag.svelte.ts`.
+	 * the pointer, the attach menu (a right-click on a thing of the workspace: its rich menu, as its sidebar row has) and
+	 * the selection menu. All of it comes from `drag.svelte.ts`.
 	 */
-	import { DropZone, Icon, Menu, MenuItem, SelectionMenu } from "@yard/shared/ui";
+	import { DropZone, Icon, Menu, MenuItem, NavItemMenu, SelectionMenu } from "@yard/shared/ui";
 	import type { DragSystem } from "./drag.svelte.ts";
 
 	let { drag }: { drag: DragSystem } = $props();
@@ -13,6 +14,7 @@
 	const flip = $derived(!!verdict && verdict.rect.left + verdict.rect.width + 340 > window.innerWidth);
 	// The menu hangs from a point on the page, not a button.
 	let anchor = $state<HTMLElement | null>(null);
+	const rich = $derived(drag.attaching ? drag.richMenu() : null);
 </script>
 
 {#if verdict?.row}
@@ -31,7 +33,10 @@
 	<SelectionMenu ref={offer.ref} about={offer.about} x={offer.x} y={offer.y} targets={drag.targets} onask={(question) => drag.ask(question)} onstart={() => drag.startFrom()} onattach={(target) => drag.attachSelection(target)} oncopy={() => void drag.copySelection()} onclose={() => drag.closeSelection()} />
 {/if}
 
-{#if drag.attaching}
+{#if drag.attaching && rich}
+	<span bind:this={anchor} class="pointer-events-none fixed size-px" style="left:{drag.attaching.x}px;top:{drag.attaching.y}px" aria-hidden="true"></span>
+	<NavItemMenu {anchor} point={{ x: drag.attaching.x, y: drag.attaching.y }} href={rich.nav.href || undefined} title={rich.nav.title} icon={rich.nav.icon} onclose={() => drag.closeAttach()} {...rich.model} />
+{:else if drag.attaching}
 	{@const items = drag.attaching.items}
 	<span bind:this={anchor} class="pointer-events-none fixed size-px" style="left:{drag.attaching.x}px;top:{drag.attaching.y}px" aria-hidden="true"></span>
 	<Menu {anchor} placement="bottom-start" width={260} label="Attach to" onclose={() => drag.closeAttach()}>
