@@ -578,4 +578,53 @@ describe("apps of the workspace itself", () => {
 		await post(projectB, "atlas/web/stop");
 		expect((await view()).previews.some((p) => p.containerId === projectB.id)).toBe(false);
 	}, 60_000);
+
+	test("apps of two repositories: a link and a dependency across them, in start order, and a link to nothing is broken", async () => {
+		// A backend with its database and API, and a mobile app whose Metro calls that API.
+		await gh.addRepo("northport/backend", { files: { "package.json": "{}" } });
+		await gh.addRepo("northport/mobile", { files: { "app.json": '{ "expo": { "scheme": "atlas" } }' } });
+		gh.addUser("alexkim-personal-token", { name: "Alex Kim", email: "alex@users.example", repos: ["northport/atlas", "northport/backend", "northport/mobile"] });
+		for (const fullName of ["northport/backend", "northport/mobile"]) {
+			const repoId = (await alex.json<{ id: string }>(`/v1/orgs/${orgId}/repos`, { json: { fullName } })).id;
+			await alex.json(`/v1/workspaces/${wsId}/repos`, { json: { repoId } });
+		}
+		await until(async () => (await alex.json<{ repos: { status: string }[] }>(`/v1/workspaces/${wsId}/repos`)).repos.every((r) => r.status === "ready"), 20_000, "the clones");
+		await alex.json(`/v1/workspaces/${wsId}/apps/backend/pg`, { method: "PUT", json: { spec: { kind: "database", engine: "postgres" } } });
+		await alex.json(`/v1/workspaces/${wsId}/apps/backend/api`, { method: "PUT", json: { spec: { kind: "service", start: "bun src/index.ts", ports: [{ port: 3000 }], dependsOn: ["pg"], databases: [{ app: "pg", env: "DATABASE_URL" }] } } });
+		const metro = { kind: "service", start: "npx expo start --dev-client --port $PORT", ports: [{ port: 8081 }], dependsOn: ["backend/api"], env: { EXPO_PUBLIC_API_URL: "{{app.backend/api.url}}", LEGACY: "{{app.backend/gone.url}}" } };
+		await alex.json(`/v1/workspaces/${wsId}/apps/mobile/metro`, { method: "PUT", json: { spec: metro } });
+
+		// The env says what is broken before anything starts.
+		const env = await alex.json<{ vars: { name: string; status: string; detail: string | null }[]; issues: number }>(`/v1/workspaces/${wsId}/apps/mobile/metro/env`);
+		expect(env.vars.find((v) => v.name === "EXPO_PUBLIC_API_URL")).toMatchObject({ status: "ok" });
+		expect(env.vars.find((v) => v.name === "LEGACY")).toMatchObject({ status: "broken-link", detail: "{{app.backend/gone.url}}: no app named backend/gone" });
+		expect((await wsApp("metro"))!.envIssues).toBe(1);
+		await alex.json(`/v1/workspaces/${wsId}/apps/mobile/metro`, { method: "PUT", json: { spec: { ...metro, env: { EXPO_PUBLIC_API_URL: "{{app.backend/api.url}}" } } } });
+
+		// Starting Metro alone brings the API and its database along, in order.
+		const before = hosting.calls.length;
+		expect((await act("mobile/metro/start")).status).toBe(200);
+		const starts = hosting.calls.slice(before).filter((c) => c.method === "app.start").map((c) => c.params as HostedAppRequest);
+		expect(starts.map((s) => `${s.app.repo}/${s.app.name}`)).toEqual(["backend/pg", "backend/api", "mobile/metro"]);
+		const [pg, api, m] = starts as [HostedAppRequest, HostedAppRequest, HostedAppRequest];
+		expect(api.after).toEqual([{ instanceId: pg.instanceId, name: "pg" }]);
+		expect(m.after).toEqual([{ instanceId: api.instanceId, name: "backend/api" }]);
+		const wsSlug = (await alex.json<{ slug: string }>(`/v1/workspaces/${wsId}`)).slug;
+		expect(m.env.EXPO_PUBLIC_API_URL).toBe(`https://api-${wsSlug}.${DOMAIN}`);
+		// Nothing of the other repository is injected into Metro's env.
+		expect(Object.keys(m.env).filter((k) => k.startsWith("YARD_APP_"))).toEqual([]);
+		await until(async () => (await view()).apps.filter((a) => ["pg", "api", "metro"].includes(a.name)).every((a) => a.instance?.state === "running"), 5000, "the three running");
+
+		// Start all orders them the same way across repositories.
+		for (const name of ["mobile/metro", "backend/api", "backend/pg"]) await act(`${name}/stop`);
+		const again = hosting.calls.length;
+		expect((await act("start")).status).toBe(200);
+		const order = hosting.calls
+			.slice(again)
+			.filter((c) => c.method === "app.start")
+			.map((c) => `${(c.params as HostedAppRequest).app.repo}/${(c.params as HostedAppRequest).app.name}`)
+			.filter((n) => !n.startsWith("atlas/"));
+		expect(order).toEqual(["backend/pg", "backend/api", "mobile/metro"]);
+		await act("stop");
+	}, 90_000);
 });

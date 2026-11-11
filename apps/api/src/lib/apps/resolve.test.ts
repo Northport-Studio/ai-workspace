@@ -105,6 +105,29 @@ describe("renderEnv", () => {
 	const hosts = (app: string) => [{ port: app, portNumber: 1, host: `${app}-internalize.apps.example.com`, url: `https://${app}-internalize.apps.example.com`, visibility: "team" as const, kind: "domain" as const }];
 	const byName = <T extends { name: string }>(vars: T[]) => Object.fromEntries(vars.map((v) => [v.name, v]));
 
+	test("an app links to an app of another repository as <repo>/<name>, URL-encoded on request; an unknown one is broken and nothing is injected for it", () => {
+		const metro = AppSpec.parse({
+			kind: "service",
+			start: "npx expo start --dev-client --port $PORT",
+			ports: [{ name: "web", port: 8081 }],
+			env: { EXPO_PUBLIC_API_URL: "{{app.backend/api.url}}", ENCODED: "{{app.backend/api.url|urlencode}}", GONE: "{{app.nowhere/api.url}}" },
+		});
+		const across: SiblingInfo[] = [
+			{ name: "metro", alias: "metro-mobile", url: "https://metro-p1-mobile.apps.example.com", kind: "service", engine: null, port: 8081, db: null },
+			{ name: "backend/api", alias: "api-backend", url: "https://api-p1-backend.apps.example.com", kind: "service", engine: null, port: 3000, db: null, qualified: true },
+			{ name: "backend/db", alias: "db-backend", url: null, kind: "database", engine: "postgres", port: null, db: null, qualified: true },
+		];
+		const out = renderEnv({ spec: { ...metro, databases: [{ app: "backend/db", env: "DATABASE_URL" }] }, repoId: "rep_mobile", app: "metro", hosts: hosts("metro"), siblings: across, layers: { workspace: [], project: [], secretValues: new Map() }, orgSecret: () => null });
+		const vars = byName(out.vars);
+		expect(out.env.EXPO_PUBLIC_API_URL).toBe("https://api-p1-backend.apps.example.com");
+		expect(vars.EXPO_PUBLIC_API_URL).toMatchObject({ source: { kind: "link", app: "backend/api" }, status: "ok" });
+		expect(out.env.ENCODED).toBe("https%3A%2F%2Fapi-p1-backend.apps.example.com");
+		expect(vars.GONE).toMatchObject({ status: "broken-link", detail: "{{app.nowhere/api.url}}: no app named nowhere/api" });
+		// Nothing of another repository is injected, and its database is never bound.
+		expect(Object.keys(out.env).filter((k) => k.startsWith("YARD_APP_"))).toEqual([]);
+		expect(vars.DATABASE_URL).toMatchObject({ status: "broken-link" });
+	});
+
 	test("a browser-style variable that links to a sibling's host is warned about, and one that links to its url is not", () => {
 		const spec = { ...webApp, env: { PUBLIC_API_URL: "http://{{app.api.host}}:3000", VITE_API_URL: "{{app.api.url}}", API_INTERNAL: "http://{{app.api.host}}:3000" } };
 		const out = renderEnv({ spec, repoId: "rep_1", app: "web", hosts: hosts("web"), siblings, layers: { workspace: [], project: [], secretValues: new Map() }, orgSecret: () => null });

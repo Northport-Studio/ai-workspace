@@ -49,9 +49,9 @@
 		why?: string;
 	}
 
-	const LINK = /\{\{\s*app\.([a-z0-9-]+)\.(url|host)\s*\}\}/g;
+	const LINK = /\{\{\s*app\.((?:[A-Za-z0-9][A-Za-z0-9._-]{0,99}\/)?[a-z0-9-]+)\.(url|host)(?:\s*\|\s*urlencode)?\s*\}\}/g;
 
-	/** The sibling apps a value links to (`{{app.api.url}}`), each with what it stands for. */
+	/** The apps a value links to (`{{app.api.url}}`, `{{app.backend/api.url}}` in another repository), each with what it stands for. */
 	export function envLinks(value: string): { app: string; field: "url" | "host" }[] {
 		return [...value.matchAll(LINK)].map((m) => ({ app: m[1]!, field: m[2] as "url" | "host" }));
 	}

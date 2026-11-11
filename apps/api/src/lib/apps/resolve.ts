@@ -250,6 +250,11 @@ export interface SiblingInfo {
 	engine: AppSpec["engine"];
 	port: number | null;
 	db: DbCredentials | null;
+	/**
+	 * Named `<repo>/<name>`, for links from another repository (`{{app.backend/api.url}}`): it is never injected as
+	 * `YARD_APP_…` and never bound as a database.
+	 */
+	qualified?: boolean;
 }
 
 export function databaseUrl(sibling: Pick<SiblingInfo, "alias" | "engine" | "port" | "db">): string | null {
@@ -293,7 +298,9 @@ export interface EnvVar {
 
 /** Names a front end bundles into browser code. */
 const BROWSER_VAR = /^(PUBLIC_|VITE_|NEXT_PUBLIC_|NUXT_PUBLIC_|REACT_APP_|EXPO_PUBLIC_)/;
-const PLACEHOLDER = /\{\{\s*(secret:([A-Za-z0-9_.-]+)|app\.([a-z0-9-]+)\.(url|host))\s*\}\}/g;
+/** `{{secret:NAME}}`, and `{{app.<ref>.url|host}}` (`<ref>`: `<name>` or `<repo>/<name>`), optionally `|urlencode`. */
+const PLACEHOLDER = /\{\{\s*(secret:([A-Za-z0-9_.-]+)|app\.((?:[A-Za-z0-9][A-Za-z0-9._-]{0,99}\/)?[a-z0-9-]+)\.(url|host)(?:\s*\|\s*(urlencode))?)\s*\}\}/g;
+const LINK_TO_URL = /\{\{\s*app\.(?:[A-Za-z0-9][A-Za-z0-9._-]{0,99}\/)?[a-z0-9-]+\.url(?:\s*\|\s*urlencode)?\s*\}\}/;
 const rowScope = (r: AppEnvRow) => (r.repoId ? (r.appName ? "app" : "repo") : "all");
 
 /** The line a start writes to the app's log when values are missing, or null. */
@@ -310,7 +317,7 @@ export function missingLine(vars: EnvVar[]): string | null {
 export function browserLinkNotes(vars: EnvVar[], siblings: SiblingInfo[]): string[] {
 	const notes: string[] = [];
 	for (const v of vars) {
-		if (!BROWSER_VAR.test(v.name) || v.source.kind !== "link" || !v.raw || !/\{\{\s*app\.[a-z0-9-]+\.url\s*\}\}/.test(v.raw)) continue;
+		if (!BROWSER_VAR.test(v.name) || v.source.kind !== "link" || !v.raw || !LINK_TO_URL.test(v.raw)) continue;
 		const target = siblings.find((s) => s.name === (v.source as { app: string }).app);
 		if (!target || target.kind === "database" || !target.visibility) continue;
 		notes.push(
@@ -375,12 +382,12 @@ export function renderEnv(input: {
 	}
 	for (const h of input.hosts) if (env[`PUBLIC_URL_${envKey(h.port)}`] === undefined) put(`PUBLIC_URL_${envKey(h.port)}`, h.url, { kind: "injected" });
 	for (const s of input.siblings) {
-		if (s.name === input.app) continue;
+		if (s.name === input.app || s.qualified) continue;
 		if (s.url) put(`YARD_APP_${envKey(s.name)}_URL`, s.url, { kind: "injected" });
 		put(`YARD_APP_${envKey(s.name)}_HOST`, s.alias, { kind: "injected" });
 	}
 	for (const binding of spec.databases) {
-		const target = input.siblings.find((s) => s.name === binding.app && s.kind === "database");
+		const target = input.siblings.find((s) => s.name === binding.app && s.kind === "database" && !s.qualified);
 		const url = target ? databaseUrl(target) : null;
 		const source: EnvSource = { kind: "database", app: binding.app };
 		if (url) {
@@ -422,7 +429,7 @@ export function renderEnv(input: {
 		const flag = (next: EnvVar["status"], why: string) => {
 			if (status === "ok") [status, detail] = [next, why];
 		};
-		env[name] = raw.replace(PLACEHOLDER, (all, _ref, secretName?: string, app?: string, field?: string) => {
+		env[name] = raw.replace(PLACEHOLDER, (all, _ref, secretName?: string, app?: string, field?: string, filter?: string) => {
 			if (secretName) {
 				usesSecret = true;
 				const value = named.get(secretName) ?? input.orgSecret(secretName);
@@ -442,7 +449,8 @@ export function renderEnv(input: {
 			if (field === "url" && !sibling.url) flag("broken-link", `${all}: the app ${app} has no URL (no domain yet, or no public port)`);
 			// A variable that browser code reads (the bundler exposes PUBLIC_*, VITE_*, NEXT_PUBLIC_*) cannot reach an internal alias.
 			if (field === "host" && BROWSER_VAR.test(name) && status === "ok") detail = `${all} is the internal host, which a browser cannot reach; use {{app.${app}.url}} for ${name}`;
-			return (field === "url" ? sibling.url : sibling.alias) ?? "";
+			const value = (field === "url" ? sibling.url : sibling.alias) ?? "";
+			return filter === "urlencode" ? encodeURIComponent(value) : value;
 		});
 		if (usesSecret) secret.add(name);
 		const source = from.get(name)!;

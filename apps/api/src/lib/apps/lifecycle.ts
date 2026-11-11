@@ -725,19 +725,19 @@ export class Apps {
 		return out;
 	}
 
+	/**
+	 * The apps one app can link to: its own repository's by name, and every app of these apps' repositories as
+	 * `<repo>/<name>` (`qualified`, never injected or bound as a database).
+	 */
 	private siblings(ctx: ProjectContext, repoId: string, creds: Map<string, AppDbCredentials | null>, sealedOut: Record<string, SealedForRunner>): SiblingInfo[] {
-		return ctx.merged
-			.filter((a) => a.repoId === repoId)
-			.map((a) => ({
-				name: a.name,
-				alias: networkAlias(this.slugOf(ctx, repoId), a.name),
-				url: this.hostsOf(ctx, a)[0]?.url ?? null,
-				visibility: this.hostsOf(ctx, a)[0]?.visibility,
-				kind: a.spec.kind,
-				engine: a.spec.engine,
-				port: a.spec.ports[0]?.port ?? null,
-				db: dbForEnv(creds.get(`${repoId}\u0000${a.name}`) ?? null, sealedOut),
-			}));
+		const info = (a: MergedApp) => {
+			const slug = this.slugOf(ctx, a.repoId);
+			const first = this.hostsOf(ctx, a)[0];
+			return { alias: networkAlias(slug, a.name), url: first?.url ?? null, visibility: first?.visibility, kind: a.spec.kind, engine: a.spec.engine, port: a.spec.ports[0]?.port ?? null };
+		};
+		const own = ctx.merged.filter((a) => a.repoId === repoId).map((a) => ({ name: a.name, ...info(a), db: dbForEnv(creds.get(`${repoId}\u0000${a.name}`) ?? null, sealedOut) }));
+		const qualified = ctx.merged.map((a) => ({ name: `${this.slugOf(ctx, a.repoId)}/${a.name}`, ...info(a), db: null, qualified: true }));
+		return [...own, ...qualified];
 	}
 
 	/**
