@@ -75,6 +75,7 @@ export function runnerSettingsDialog(props: () => RunnerSettingsProps) {
 	let directUrl = $state(opened.runner.direct?.url ?? "");
 	let directBusy = $state(false);
 	let accessBusy = $state(false);
+	let remoteBusy = $state(false);
 	let confirmRotate = $state(false);
 	let rotating = $state(false);
 	/** Set once the token is rotated and the runner took it over its connection. */
@@ -206,6 +207,14 @@ export function runnerSettingsDialog(props: () => RunnerSettingsProps) {
 		toasts.show(value ? `Others can now edit workspaces on ${runner.name}` : `Others can only view workspaces on ${runner.name}`);
 	}
 
+	async function setAcceptsRemoteRuns(value: boolean) {
+		remoteBusy = true;
+		const ok = await runners.setAcceptsRemoteRuns(runner.id, value);
+		remoteBusy = false;
+		if (!ok) return toasts.show(runners.error ?? "Could not change whether it takes remote runs", "error");
+		toasts.show(value ? `${runner.name} now takes remote runs from projects` : `${runner.name} no longer takes remote runs`);
+	}
+
 	async function rotate() {
 		rotating = true;
 		const result = await runners.rotateToken(runner.id);
@@ -264,6 +273,7 @@ export function runnerSettingsDialog(props: () => RunnerSettingsProps) {
 		set directUrl(value) { directUrl = value; },
 		get directBusy() { return directBusy; },
 		get accessBusy() { return accessBusy; },
+		get remoteBusy() { return remoteBusy; },
 		get confirmRotate() { return confirmRotate; },
 		set confirmRotate(value) { confirmRotate = value; },
 		get rotating() { return rotating; },
@@ -298,6 +308,7 @@ export function runnerSettingsDialog(props: () => RunnerSettingsProps) {
 		copyRecord,
 		saveDirect,
 		setOthersCanEdit,
+		setAcceptsRemoteRuns,
 		update: () => updateRunner(runners, runner),
 		cancelUpdate: () => cancelRunnerUpdate(runners, runner),
 		rotate,
