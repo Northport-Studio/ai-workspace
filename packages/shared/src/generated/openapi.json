@@ -16776,6 +16776,14 @@
 					},
 					"href": {
 						"type": "string"
+					},
+					"relation": {
+						"type": "string",
+						"enum": [
+							"parent",
+							"sibling",
+							"sub-project"
+						]
 					}
 				},
 				"required": [

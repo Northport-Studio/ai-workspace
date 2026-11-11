@@ -2671,7 +2671,7 @@ export class Containers {
 	 * it), with its instructions as its spec draft, the parent's repositories (`childRepos`), linked blocks and agent
 	 * choice. These are projects of their own, not crew children of the parent's turn.
 	 */
-	async createChildren(parent: ContainerRow, actor: UserRef, items: { title: string; instructions: string }[], options: { base?: "parent" | "main"; fromBox?: boolean; repos?: string[] } = {}): Promise<ContainerRow[]> {
+	async createChildren(parent: ContainerRow, actor: UserRef, items: { title: string; instructions: string }[], options: { base?: "parent" | "main"; fromBox?: boolean; repos?: string[]; attachments?: string[]; blockIds?: string[] } = {}): Promise<ContainerRow[]> {
 		const { db } = this.deps;
 		if (parent.closedAt) throw new RequestError(409, "parent_closed", `“${parent.title}” is closed. Reopen it first.`);
 		await checkParent(db, parent.workspaceId, parent.id);
@@ -2681,7 +2681,7 @@ export class Containers {
 		const choice = { ...(parent.provider ? { provider: parent.provider } : {}), ...(parent.model ? { model: parent.model } : {}), ...(parent.effort ? { effort: parent.effort } : {}) };
 		const made: ContainerRow[] = [];
 		for (const item of items) {
-			const body = CreateContainerBody.parse({ title: item.title, instructions: item.instructions, start: false, flow: "spec", parentId: parent.id, repos: chosen, blockIds: parent.links, ...choice });
+			const body = CreateContainerBody.parse({ title: item.title, instructions: item.instructions, start: false, flow: "spec", parentId: parent.id, repos: chosen, blockIds: options.blockIds ?? parent.links, attachments: options.attachments ?? [], ...choice });
 			const row = await this.create(ws, actor, body, { instructionsAsSpec: true, basesMade: true, fromBox: options.fromBox });
 			for (const [repoId, from] of follows) await db.update(containerRepo).set({ followsId: from.linkId, followsSha: from.sha }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, repoId)));
 			made.push(row);

@@ -67055,6 +67055,8 @@ export interface components {
             slug: string;
             title: string;
             href: string;
+            /** @enum {string} */
+            relation?: "parent" | "sibling" | "sub-project";
         };
         ChatFromChat: {
             chatId: string;

@@ -504,7 +504,16 @@ export const ChatFromChat = z
 	.meta({ id: "ChatFromChat" });
 export type ChatFromChat = z.infer<typeof ChatFromChat>;
 
-export const ChatProjectRef = z.object({ containerId: z.string(), slug: z.string(), title: z.string(), href: z.string() }).meta({ id: "ChatProjectRef" });
+export const ChatProjectRef = z
+	.object({
+		containerId: z.string(),
+		slug: z.string(),
+		title: z.string(),
+		href: z.string(),
+		/** What the sending project is to this one (a message from its family): its parent, a sibling, or one of its sub-projects. */
+		relation: z.enum(["parent", "sibling", "sub-project"]).optional(),
+	})
+	.meta({ id: "ChatProjectRef" });
 export type ChatProjectRef = z.infer<typeof ChatProjectRef>;
 
 /** What a turn filed into the workspace's library (`yard-canvas file`): each block with its title and the folder it went to, and the doc the chat is on. */

@@ -110,3 +110,11 @@ export async function familyOf(db: Db, row: Pick<Row, "id" | "parentId" | "works
 	const siblings = parent ? (await openChildren(db, parent.id)).filter((c) => c.id !== row.id) : [];
 	return { parent: parent && parent.workspaceId === row.workspaceId ? parent : null, siblings, children: await openChildren(db, row.id) };
 }
+
+/** What the sender of a project message is to the project receiving it, as its chat shows it ("From X (sibling)"). */
+export function relationOf(sender: Pick<Row, "id" | "parentId">, receiver: Pick<Row, "id" | "parentId">): "parent" | "sibling" | "sub-project" | null {
+	if (receiver.parentId && receiver.parentId === sender.id) return "parent";
+	if (sender.parentId && sender.parentId === receiver.id) return "sub-project";
+	if (sender.parentId && sender.parentId === receiver.parentId) return "sibling";
+	return null;
+}

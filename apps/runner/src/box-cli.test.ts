@@ -335,7 +335,8 @@ describe("the yard command in a box", () => {
 		});
 		const [out, err] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
 		expect({ code: await proc.exited, err }).toMatchObject({ code: 0 });
-		const slug = out.match(/^Created ([a-z0-9-]+): Bulk export, round two$/m)?.[1];
+		// Made from a project's box, it is a sub-project of that project (its branch merged: it starts from the default branch).
+		const slug = out.match(/^Created ([a-z0-9-]+): Bulk export, round two \(a sub-project of [a-z0-9-]+\)$/m)?.[1];
 		expect(slug).toBeTruthy();
 		expect(out).toContain(`/w/`);
 		expect(out).toContain(`/c/${slug}\n`);
@@ -547,7 +548,7 @@ describe("the yard command in a box", () => {
 		};
 
 		// Refused before anything is sent: no project named, or this one.
-		expect((await yard(["project", "message", "--file", "m.md"])).err).toContain("usage: yard project message <project>");
+		expect((await yard(["project", "message", "--file", "m.md"])).err).toContain("usage: yard project message (<project> | --parent | --siblings | --children)");
 		expect((await yard(["project", "message", sender.slug, "-"], "Hi")).err).toContain(`${sender.slug} is this project`);
 		expect((await yard(["project", "note", receiver.slug, "-"], "Hi")).err).toContain("usage: yard project note");
 		expect((await yard(["project", "message", "nope", "-"], "Hi")).err).toContain("There is no open project nope");
