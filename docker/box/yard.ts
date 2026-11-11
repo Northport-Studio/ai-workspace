@@ -77,8 +77,11 @@ const USAGE = `yard — this Yard workspace, from inside its box
                                                  this project. It starts that agent on it (after its current turn when
                                                  busy); --no-wake only delivers it. A project not started yet only gets it
   yard doc edit <doc> --after <file|-> [--before <file>]
-                                                 propose an edit to a doc: --before's text becomes --after's when someone
-                                                 accepts it; without --before it is added at the end
+                                                 edit a doc: --before's text becomes --after's (it may be copied
+                                                 from the doc's file, title line included). Applied at once when the
+                                                 person asked in the doc's chat or named the doc, else proposed for
+                                                 Accept; without --before it is added after this turn's previous edit
+                                                 (else at the end). Says which it was
   yard worktree order <repo>… [--project <name>]  the order they deploy and merge in, first first
   yard chat list                                 the chats you may write to: id, what each is about, status
   yard chat message <chat|canvas:<id>|doc:<id>|project:<slug>> (--file <path> | -) [--no-wake]
@@ -1301,7 +1304,7 @@ if (group === "crew") {
 
 if (group === "doc" || group === "docs") {
 	if (command === "edit") {
-		const usage = "usage: yard doc edit <doc id or title> --after <file|-> [--before <file>]   (shown with Accept and Undo; without --before it is added at the end)";
+		const usage = "usage: yard doc edit <doc id or title> --after <file|-> [--before <file>]   (applied with Undo when asked for, else proposed; without --before it is added after this turn's previous edit, else at the end)";
 		const beforeFile = flag("--before");
 		const afterFile = flag("--after");
 		if (!target || !afterFile) fail(usage);
@@ -1314,7 +1317,7 @@ if (group === "doc" || group === "docs") {
 		};
 		const before = beforeFile ? await readOf(beforeFile) : "";
 		const after = await readOf(afterFile);
-		done(await ask({ op: "docs.edit", doc: target, before, after }), (d) => console.log(`Proposed edit ${d.edit} to ${d.doc}: it applies when someone accepts it.`));
+		done(await ask({ op: "docs.edit", doc: target, before, after }), (d) => console.log(d.mode === "direct" ? `Edited ${d.doc} (edit ${d.edit}): it is in the doc now; Undo is in the chat.` : `Proposed edit ${d.edit} to ${d.doc}: it applies when someone accepts it.`));
 	}
 	fail("usage: yard doc edit <doc id or title> --after <file|-> [--before <file>]");
 }

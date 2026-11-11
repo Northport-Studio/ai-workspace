@@ -60957,13 +60957,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Edits agents proposed to docs: of one doc, one chat, or one state */
+        /** Edits agents made or proposed to docs: of one doc, one chat, or one state */
         get: {
             parameters: {
                 query?: {
                     doc?: string;
                     chat?: string;
-                    state?: "proposed" | "accepted" | "undone";
+                    state?: "proposed" | "accepted" | "applied" | "undone";
                 };
                 header?: never;
                 path: {
@@ -61147,7 +61147,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Decline a proposed edit, or take back an accepted one */
+        /** Decline a proposed edit, or take back an accepted or applied one */
         post: {
             parameters: {
                 query?: never;
@@ -61166,6 +61166,99 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["DocEdit"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{ws}/doc-edit-batches/{batch}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply every proposed edit of one request to its doc, in the order they were made: all of them or none */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    ws: string;
+                    batch: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DocEditList"];
                     };
                 };
                 /** @description Invalid request */
@@ -71383,6 +71476,7 @@ export interface components {
             /** @enum {string} */
             crewNoOneLeft: "ask" | "wait";
             agentsMayMessage: boolean;
+            askBeforeAgentDocEdits: boolean;
             agentTurnLimit: number;
             delegateMaxChildren: number;
             delegateMaxDepth: number;
@@ -71393,6 +71487,7 @@ export interface components {
             /** @enum {string} */
             crewNoOneLeft?: "ask" | "wait";
             agentsMayMessage?: boolean;
+            askBeforeAgentDocEdits?: boolean;
             agentTurnLimit?: number;
             delegateMaxChildren?: number;
             delegateMaxDepth?: number;
@@ -74299,10 +74394,18 @@ export interface components {
             id: string;
             docId: string;
             chatId: string;
+            chatMessageId: string | null;
+            batchId: string;
+            position: number;
+            /** @enum {string} */
+            mode: "direct" | "proposed";
+            agent: string | null;
+            userId: string | null;
+            userName: string | null;
             before: string;
             after: string;
             /** @enum {string} */
-            state: "proposed" | "accepted" | "undone";
+            state: "proposed" | "accepted" | "applied" | "undone";
             createdAt: string;
         };
         CommentThread: {

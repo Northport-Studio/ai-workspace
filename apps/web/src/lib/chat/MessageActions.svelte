@@ -24,9 +24,11 @@
 		state: ChatActionsState;
 		/** False for viewers: the cards say what is offered, without buttons. */
 		canAct: boolean;
+		/** Kinds drawn elsewhere (a doc's chat draws its "next" cards itself). */
+		skip?: readonly ChatAction["kind"][];
 	}
 
-	let { message, state, canAct }: Props = $props();
+	let { message, state, canAct, skip = [] }: Props = $props();
 
 	const apps = $derived(state.apps);
 	// A Needs card reads the project's runners and runs, and follows them while it shows.
@@ -118,6 +120,7 @@
 
 <div class="flex flex-col gap-[8px]" data-chat-actions={message.actions.length}>
 	{#each message.actions as action, index (index)}
+		{#if !skip.includes(action.kind)}
 		{@const key = actionKey(message.id, index)}
 		{@const nth = message.actions.slice(0, index).filter(suggestable).length}
 		{@const asSuggestion = action.kind === "feedback" || (action.kind === "connect" && action.target === "integration" && (state.suggesting[key] || state.isSent(message, index, nth)))}
@@ -259,6 +262,7 @@
 				/>
 			{/if}
 		</div>
+		{/if}
 	{/each}
 </div>
 
