@@ -55,6 +55,8 @@ export const LIMITS = {
 	chatSend: { max: 120, windowMs: 10 * 60_000 },
 	/** Hundreds of projects may be started at once: they wait in the runner's queue (its load gate) rather than load it. */
 	containerCreate: { max: 250, windowMs: 60 * 60_000 },
+	/** Bulk sub-projects (`POST /v1/containers/{id}/children`): each call counts once, and makes up to 50 unstarted projects. */
+	containerBulkCreate: { max: 20, windowMs: 60 * 60_000 },
 	screenshot: { max: 120, windowMs: 60 * 60_000 },
 	linkPreview: { max: 120, windowMs: 10 * 60_000 },
 	/** Each connect checks the key with the service. */

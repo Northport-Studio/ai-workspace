@@ -407,7 +407,10 @@
 	</div>
 {:else if p.kind === "ComposerSuggest"}
 	<div class="flex w-[340px] flex-col gap-[12px]">
-		{#if p.variant === "files"}
+		{#if p.variant === "resources"}
+			<div class="relative h-[1px]"><ComposerSuggest id="demo-resources" placement={(p.placement ?? "below") as "below"} items={[{ kind: "ref" as const, ref: { id: "doc:1", label: "Product roadmap", group: "Docs", icon: "file-text" as const } }, { kind: "ref" as const, ref: { id: "prototype:2", label: "Bulk bar in the asset library", group: "Prototypes", icon: "monitor" as const } }, { kind: "ref" as const, ref: { id: "canvas:3", label: "Launch board", group: "Sheets", icon: "grid" as const } }, { kind: "ref" as const, ref: { id: "repo:4", label: "atlas", group: "Repos", icon: "repo" as const } }, { kind: "ref" as const, ref: { id: "research:5", label: "Competitors' onboarding", group: "Research", icon: "search" as const } }, ...files.slice(0, 2).map((path) => ({ kind: "file" as const, path }))]} active={p.active ?? 0} onpick={() => {}} onhover={() => {}} /></div>
+			<div class="h-[250px]"></div>
+		{:else if p.variant === "files"}
 			<div class="relative h-[1px]"><ComposerSuggest id="demo-files" placement={(p.placement ?? "below") as "below"} items={files.map((path) => ({ kind: "file" as const, path }))} active={p.active ?? 0} onpick={() => {}} onhover={() => {}} /></div>
 			<div class="h-[170px]"></div>
 		{:else}
