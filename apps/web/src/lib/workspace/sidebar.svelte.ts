@@ -21,6 +21,7 @@ import { investigationHref, investigationOf } from "./investigations.ts";
 import { dropRefusal, type AttachTarget } from "./nav-attach.ts";
 import { placeInOrder, sortByOrder } from "./row-order.ts";
 import { counting, NavBulk, type BulkSection } from "./nav-bulk.svelte.ts";
+import { dragSet } from "./drag-set.ts";
 import { prototypeProjects } from "#lib/prototypes/projects.ts";
 import { goalRow, NavItemActions, projectRow, prototypeHref, prototypeRows } from "./nav-items.svelte.ts";
 import { FOLDER_LABEL, HIDEABLE, NavTree, type NavItemId } from "./nav-tree.svelte.ts";
@@ -779,6 +780,13 @@ export class SidebarState {
 	}
 
 	draggable = (item: NavDoc): boolean => (!!item.menu || !!item.ref) && !this.goalRows.some((goal) => goal.id === item.id) && !UNDRAGGABLE.has(item.kind ?? "doc");
+	/** What a drag of a row carries: with two or more selected in its section, every selected row of its kind. */
+	dragSet(item: NavDoc, section: NavKindSection["id"] | null): NavDoc[] {
+		const projects = !section || section === "projects" || item.kind === "project";
+		const selected = projects ? this.picked.map((container) => this.#projectEntries.find((entry) => entry.container.id === container.id)?.row).filter((row): row is NavDoc => !!row) : section === this.rowsSection ? this.rowsPicked : [];
+		return dragSet(item, selected, this.draggable);
+	}
+
 	/** Whether `target` takes a drop; with the row being `dragged` in the sidebar, whether it takes that one. */
 	attachable = (target: NavDoc, dragged?: NavDoc | null): boolean => {
 		if (NO_DROP.has(target.kind ?? "doc") || !dropTargetOf(target.kind ?? "doc")) return false;

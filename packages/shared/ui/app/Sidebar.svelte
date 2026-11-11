@@ -238,8 +238,8 @@
 		onitemrename?: (item: NavDoc, title: string) => void;
 		/** A row whose name is typed in at once, as "Rename" does. Each new id starts it once. */
 		renaming?: string | null;
-		/** A row is dragged: the host puts what it stands for on the drag. Rows are not draggable without it. */
-		onitemdrag?: (item: NavDoc, event: DragEvent) => void;
+		/** A row is dragged, from the section it is listed in: the host puts what it stands for on the drag (with the rest of a selection it is in). Rows are not draggable without it. */
+		onitemdrag?: (item: NavDoc, event: DragEvent, section: NavKindSection["id"] | null) => void;
 		/** Which rows the host lets go: they show the handle. */
 		rowdraggable?: (item: NavDoc) => boolean;
 		/** A ref was dropped in the Pinned section: pin it at the index among its rows (the end when left out). Absent: not a drop target. */
@@ -734,7 +734,7 @@
 				onpointercancel={pressEnd}
 				ontouchend={(event) => pressed === doc.id && event.preventDefault()}
 				oncontextmenu={(event) => holding(doc) && event.preventDefault()}
-				ondragstart={onitemdrag && ((event) => (holding(doc) ? event.preventDefault() : (onitemdrag(doc, event), (dragged = event.defaultPrevented ? null : { doc, section }))))}
+				ondragstart={onitemdrag && ((event) => (holding(doc) ? event.preventDefault() : (onitemdrag(doc, event, section), (dragged = event.defaultPrevented ? null : { doc, section }))))}
 				ondragend={endDrag}
 			>
 				{#if doc.status}

@@ -646,10 +646,15 @@ export class NavItemActions {
 		void this.#open(home, this.#libraryHref(home)).then(apply);
 	}
 
-	/** Puts what a row stands for on a drag, with its address: a composer takes it as a chip, a canvas as the block its kind becomes. */
-	drag(item: NavDoc, event: DragEvent): void {
-		const dragged = itemOfWorkRef(this.ref(item));
-		setItemDrag(event.dataTransfer, { ...dragged, data: { ...dragged.data, href: new URL(item.href, window.location.origin).href } });
+	/** Puts what rows stand for on a drag, with their addresses: a composer takes each as a chip, a canvas as the block its kind becomes. */
+	drag(items: readonly NavDoc[], event: DragEvent): void {
+		setItemDrag(
+			event.dataTransfer,
+			items.map((item) => {
+				const dragged = itemOfWorkRef(this.ref(item));
+				return { ...dragged, data: { ...dragged.data, href: new URL(item.href, window.location.origin).href } };
+			}),
+		);
 	}
 
 	/** The menu of one row, with `rename` from the sidebar (it types the name in the row). */
