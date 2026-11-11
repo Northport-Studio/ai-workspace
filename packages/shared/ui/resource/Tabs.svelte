@@ -17,7 +17,7 @@
 		diff?: { additions: number; deletions: number };
 		/** A status chip after the label: "Live", "Failed"; `title` is its tooltip. */
 		status?: { label: string; tone: StatusTone; title?: string };
-		/** The tooltip. Without one, a label tab shows its label: a long one is cut with an ellipsis. */
+		/** The tooltip. */
 		title?: string;
 		/** Icon only, the label in the tooltip (a phone's toolbar). */
 		iconOnly?: boolean;
@@ -252,7 +252,7 @@
 				{...item.data}
 				id={idPrefix ? `${idPrefix}-tab-${item.value}` : undefined}
 				aria-controls={idPrefix && hasPanel ? `${idPrefix}-panel` : undefined}
-				title={item.title ?? (item.iconOnly ? undefined : item.label)}
+				title={item.title}
 				aria-label={item.iconOnly ? item.label : undefined}
 				data-tip={item.iconOnly ? item.label : undefined}
 				aria-keyshortcuts={item.closable && onclose ? "Delete" : undefined}

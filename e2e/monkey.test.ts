@@ -94,6 +94,32 @@ describe("monkey", () => {
 	}
 
 	test(
+		"a comment thread of an 8000-character comment, long words, markup and right-to-left replies opens beside its note and holds its width",
+		async () => {
+			const page = await (await e2e.context("alex", VIEWPORTS[0])).newPage();
+			await journey("monkey-comments", () => [page], async () => {
+				const mark = e2e.errors.length;
+				await openCanvas(page, VIEWPORTS[0].width);
+				const badge = page.locator(`${TOP}[data-bid="${monkey().blocks["body:long-word"]}"] [data-comment-badge]`).first();
+				await badge.click();
+				const thread = page.locator("[data-comment-thread]").first();
+				await thread.waitFor(T);
+				await page.waitForTimeout(500);
+				await sane(page, "comment thread");
+				// The thread's own column: nothing in it is wider than it.
+				const wider = await thread.evaluate((el) => {
+					const r = el.getBoundingClientRect();
+					return [...el.querySelectorAll("*")].filter((c) => c.getBoundingClientRect().right > r.right + 2).map((c) => (c.textContent ?? "").trim().slice(0, 40)).slice(0, 5);
+				});
+				expect(wider).toEqual([]);
+				expect(errorsSince(mark)).toEqual([]);
+			})();
+			await page.context().close();
+		},
+		120_000,
+	);
+
+	test(
 		"a project title at its max is cut with an ellipsis in the sidebar, the Projects list and the project's header, and its full text shows on hover",
 		async () => {
 			const page = await (await e2e.context("alex", VIEWPORTS[0])).newPage();
@@ -107,7 +133,8 @@ describe("monkey", () => {
 				await page.locator(ready).first().waitFor(T);
 				await page.waitForTimeout(300);
 				const cut = await page.evaluate((title) => {
-					const hits = [...document.querySelectorAll("body *")].filter((el) => el.children.length === 0 && el.textContent?.trim() === title.trim());
+					// The tab strip has a card of its own on hover instead of a browser tip: checked below.
+					const hits = [...document.querySelectorAll("body *")].filter((el) => el.children.length === 0 && el.textContent?.trim() === title.trim() && !el.closest("[data-tab-strip]"));
 					return hits.map((el) => {
 						const s = getComputedStyle(el);
 						const box = el as HTMLElement;
@@ -122,6 +149,11 @@ describe("monkey", () => {
 				expect(cut.length).toBeGreaterThan(0);
 				for (const row of cut.filter((r) => r.overflowing)) expect(row).toMatchObject({ where: row.where, ellipsis: true, hidden: true, tip: true });
 				}
+				// The project's tab, cut in the strip: its card on hover has the whole title.
+				await page.locator("[data-tab-strip] [data-tab^='project:']").first().hover();
+				const card = page.locator("[data-tab-card]");
+				await card.waitFor(T);
+				expect((await card.locator("[data-tab-card-title]").innerText()).trim()).toBe(EDGE_LENGTH.find((c) => c.id === "project-title-max")!.value.trim());
 			})();
 			await page.context().close();
 		},
