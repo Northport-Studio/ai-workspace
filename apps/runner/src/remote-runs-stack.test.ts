@@ -116,3 +116,50 @@ test("a failing command fails with its exit code; cancel stops a long one", asyn
 	await alex.json(`/v1/containers/${project.id}/remote-runs/${long.id}/cancel`, { method: "POST", json: {} });
 	await until(async () => (await alex.json<RemoteRunLog>(`/v1/containers/${project.id}/remote-runs/${long.id}`)).run.state === "cancelled", 20_000, "the cancelled run");
 }, 90_000);
+
+test("from the project's box: what yard needs and yard remote send, through the runner's CLI relay", async () => {
+	const runner = home.test.runner;
+	const spec = runner.boxes.spec(runner.account(wsId), project.slug);
+	const release = runner.boxCli.hold(spec);
+	try {
+		mkdirSync(join(spec.runDir, "cli"), { recursive: true });
+		stack.api.deps.terminals.add({ id: "trm_remote", workspaceId: wsId, container: project.slug, runnerId: "", title: "test", userId: alex.id, shared: false });
+		const session = stack.api.deps.boxSessions.issue({ userId: alex.id, workspaceId: wsId, container: project.slug, kind: "terminal", ref: "trm_remote", ttlMs: 120_000 });
+		let n = 0;
+		const ask = async (request: unknown) => {
+			const name = `r${++n}`;
+			writeFileSync(join(spec.runDir, "cli", `${name}.json`), JSON.stringify({ session, request }));
+			const result = join(spec.runDir, "cli", `${name}.result.json`);
+			await until(() => existsSync(result), 30_000, name);
+			return JSON.parse(readFileSync(result, "utf8"));
+		};
+		// The same need again: saved, no second card.
+		expect(await ask({ op: "needs.set", need: { desktop: false, os: "linux", why: "again" } })).toMatchObject({ ok: true, data: { needKey: "run:linux", posted: false, chosen: "desktop" } });
+		expect(await ask({ op: "remote.runners" })).toMatchObject({ ok: true, data: { chosen: { name: "desktop" }, runners: [{ name: "desktop", state: "confirmed" }] } });
+
+		// No runner picked: refused, naming the ones that could run it.
+		await alex.json(`/v1/containers/${project.id}/remote-runner`, { method: "PUT", json: { runnerId: null } });
+		const refused = await ask({ op: "remote.run", command: "true" });
+		expect(refused).toMatchObject({ ok: false, code: "needs_runner" });
+		expect(refused.error).toContain("desktop");
+
+		await alex.json(`/v1/containers/${project.id}/remote-runner`, { method: "PUT", json: { runnerId: desktop.runnerId } });
+		const started = await ask({ op: "remote.run", command: "echo from-the-box && exit 3" });
+		expect(started).toMatchObject({ ok: true, data: { run: { runnerName: "desktop" } } });
+		// What `yard remote run` does next: follow it by line count until it ends.
+		let since = 0;
+		const lines: string[] = [];
+		let last: any;
+		await until(async () => {
+			const res = await ask({ op: "remote.status", run: started.data.run.id, since });
+			lines.push(...res.data.lines);
+			since = res.data.total;
+			last = res.data.run;
+			return !["queued", "running"].includes(last.state);
+		}, 60_000, "the run from the box");
+		expect(last).toMatchObject({ state: "failed", exitCode: 3 });
+		expect(lines).toContain("from-the-box");
+	} finally {
+		release();
+	}
+}, 120_000);
