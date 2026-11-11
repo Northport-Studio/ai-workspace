@@ -44,6 +44,7 @@ import { Crew } from "./lib/crew.ts";
 import { Delegation } from "./lib/chat/delegation.ts";
 import { BoxSessions } from "./lib/box-session.ts";
 import { TestBaselines } from "./lib/test-baselines.ts";
+import { RemoteRuns } from "./lib/remote-runs.ts";
 import { ReviewDigests } from "./lib/review.ts";
 import { ReviewExplainer } from "./lib/review-explain.ts";
 import { DiffReviewer } from "./lib/diff-reviewer.ts";
@@ -115,6 +116,8 @@ export interface AppDeps {
 	publishedPorts: PublishedPorts;
 	/** What fails on each repository's base branch, and projects' runs compared with it. */
 	testBaselines: TestBaselines;
+	/** Projects' commands run on other runners of their org (docs/runner.md → Remote runs). */
+	remoteRuns: RemoteRuns;
 	/** Review digests of projects' repositories, cached per head, and read ticks. */
 	review: ReviewDigests;
 	/** Test runs in progress (and the last ones that ended), per project, as runners report them. */
@@ -204,6 +207,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 		previews: null as never,
 		publishedPorts: null as never,
 		testBaselines: null as never,
+		remoteRuns: null as never,
 		review: null as never,
 		testRuns: null as never,
 		monitors: null as never,
@@ -283,6 +287,8 @@ export function createDeps(env: Env, db: Db): AppDeps {
 	new DiffReviewer(deps).install();
 	deps.testBaselines = new TestBaselines(deps);
 	deps.testBaselines.install();
+	deps.remoteRuns = new RemoteRuns(deps);
+	deps.remoteRuns.install();
 	deps.monitors = new Monitors(deps);
 	deps.monitors.install();
 	deps.actions = new Actions(deps);

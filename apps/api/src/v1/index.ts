@@ -10,6 +10,7 @@ import { registerAppEnvironmentRoutes } from "./app-environments.ts";
 import { registerAppRoutes } from "./apps.ts";
 import { registerReviewRoutes } from "./review.ts";
 import { registerPreviewRoutes } from "./previews.ts";
+import { registerRemoteRunRoutes } from "./remote-runs.ts";
 import { registerAgentAccountRoutes } from "./agent-accounts.ts";
 import { registerBucketRoutes } from "./buckets.ts";
 import { registerCommentRoutes } from "./comments.ts";
@@ -108,6 +109,7 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerAppEnvironmentRoutes(v1, deps);
 	registerReviewRoutes(v1, deps);
 	registerPreviewRoutes(v1, deps);
+	registerRemoteRunRoutes(v1, deps);
 	registerTestRoutes(v1, deps);
 	registerMonitorEnvironmentRoutes(v1, deps);
 	registerMonitorFlowRoutes(v1, deps);

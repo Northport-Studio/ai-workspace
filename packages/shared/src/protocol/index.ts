@@ -9,3 +9,4 @@ export * from "./actions.ts";
 export * from "./behind-proxy.ts";
 export * from "./route-check.ts";
 export * from "./hosting-doctor.ts";
+export * from "./remote.ts";

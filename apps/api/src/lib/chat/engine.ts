@@ -2,7 +2,7 @@ import { describeReviewChanges } from "../review-context.ts";
 import { REVIEW_EXPLAIN_MARK } from "../review-explain.ts";
 import { DIFF_REVIEW_MARK } from "../diff-reviewer.ts";
 import { driverLine, GOAL_DRIVER_MARK } from "../goals/model.ts";
-import { boxExitedText, compareVersions, effectiveLimits, memoryKillText, newId, RequestError, smallBox } from "@yard/shared";
+import { boxExitedText, compareVersions, effectiveLimits, memoryKillText, needLabel, newId, RequestError, runnerMeets, smallBox } from "@yard/shared";
 import { blockTitle, contextual, keepsDocs, DEFAULT_FILING_RULES, docIds, docSlugs, folderCounts, getBlock, hasNoteText, isMonitorBlock, monitorIdOf, noteFragmentName, prototypePrefsText, readBlocks, readDocs, readSettings, resolveSpecFiles, SPEC_FRAGMENT, splitContextIds, titleOfBlock } from "@yard/shared/canvas";
 import { GENERATED_DIR, type Given } from "@yard/shared/entity";
 import { type ChatQuestion, chatTitle, gitEventText, parseChatActions, parseChatFindings, parseChatQuestions, parseChatSteps } from "@yard/shared/chat";
@@ -2339,6 +2339,7 @@ export class ChatEngine {
 				kvmOnRunner,
 				kvmElsewhere,
 				hosting: !!limit?.hostingEnabled,
+				need: ctr?.needs ? { label: needLabel(ctr.needs), metHere: !!caps && runnerMeets(caps, ctr.needs).ok, chosen: ctr.remoteRunnerId ? ((await db.select({ name: runner.name }).from(runner).where(eq(runner.id, ctr.remoteRunnerId)))[0]?.name ?? null) : null } : null,
 			};
 
 			// Another agent or account worked here since this one last did: it is told what it has not seen.

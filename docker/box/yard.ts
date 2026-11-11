@@ -34,6 +34,8 @@
  *   yard redis start | stop | reset | url
  *   yard android setup | start | shot -o <file.png> | install-expo-go [--sdk <n>] | stop
  *   yard feedback ["<title>"] --details "<text>" [--area environment]
+ *   yard needs set desktop [--os windows|macos|linux] [--real-screen] [--gpu] [--kvm] --why "<text>" | show
+ *   yard remote runners | run [--timeout <minutes>] -- <command…> | status [<run>] | cancel <run>
  *   yard flow list | show <id> | create <file.json> [--draft [--sheet <sht_…>]] [--source <repo>:<path>]… | update <id> <file.json> [--source <repo>:<path>]… | run <id> [--env <name>] | runs <id>
  *   yard cron list | show <id> | create <file.json> [--draft [--sheet <sht_…>]] [--source <repo>:<path>]…
  *   yard env list | set <environment> <NAME> [<value>|-] [--secret] [--create [--draft [--sheet <sht_…>]] [--source <repo>:<path>]…]
@@ -204,6 +206,22 @@ const USAGE = `yard — this Yard workspace, from inside its box
                                                  npx expo start --android opens the app in it
   yard android stop                              stop the emulator; it stops with the box too
 
+  yard needs set desktop [--os windows|macos|linux] [--real-screen] [--gpu] [--kvm] --why "<text>"
+                                                 this project needs a machine this box is not (another OS, a real
+                                                 screen, a GPU, KVM): saved, and a card in the chat lets a person pick
+                                                 one of the organization's runners to run its checks on
+  yard needs show                                the need, whether this box meets it, and the runner picked
+  yard remote runners                            the organization's runners for the need: confirmed, reported,
+                                                 not accepting runs, or what they lack
+  yard remote run [--timeout <minutes>] -- <command…>
+                                                 run a command on the picked runner, against this project's worktrees
+                                                 as they are now (uncommitted changes too), each under its repo's name.
+                                                 Files it writes to $YARD_OUT come back to .yard/remote/<run>/, PNGs also
+                                                 to .yard/screenshots/. Streams the log; its exit code is yard's.
+                                                 Default time limit 30 minutes, at most 120.
+  yard remote status [<run>]                     a run (the latest without one): state, exit code, log
+  yard remote cancel <run>                       stop a run
+
   yard feedback ["<title>"] --details "<text>" [--area environment]
                                                  tell the people who build Yard what this environment lacks (when the
                                                  organization lets agents do so); the runner's details go with it
@@ -282,7 +300,7 @@ const flag = (name: string) => {
 	const i = own.indexOf(name);
 	return i > -1 ? own[i + 1] : undefined;
 };
-const VALUED = new Set(["--parent", "--batch", "--param", "--from", "--from-run", "--summary", "--version", "--describe", "--kind", "--action", "--plan", "--doc", "--after", "--env", "--project", "--tail", "--limit", "--offset", "--note", "--for", "--details", "--area", "--title", "--instructions", "--repo", "--base", "--attach", "--file", "--sql", "--viz", "--value", "--x", "--y", "--source", "--sheet", "--goal", "--health", "--text", "--branch", "--tag", "--setup", "-o", "--sdk", "--agent", "--role", "--key", "--timeout", "--label", "--domain", "--until"]);
+const VALUED = new Set(["--os", "--why", "--parent", "--batch", "--param", "--from", "--from-run", "--summary", "--version", "--describe", "--kind", "--action", "--plan", "--doc", "--after", "--env", "--project", "--tail", "--limit", "--offset", "--note", "--for", "--details", "--area", "--title", "--instructions", "--repo", "--base", "--attach", "--file", "--sql", "--viz", "--value", "--x", "--y", "--source", "--sheet", "--goal", "--health", "--text", "--branch", "--tag", "--setup", "-o", "--sdk", "--agent", "--role", "--key", "--timeout", "--label", "--domain", "--until"]);
 
 /** Every value of a flag that may be given more than once (`--repo a --repo b`). */
 const flags = (name: string) => own.flatMap((a, i) => (a === name && own[i + 1] !== undefined ? [own[i + 1]] : []));
@@ -2337,6 +2355,96 @@ if (group === "incident" || group === "incidents") {
 		});
 	}
 	fail('usage: yard incident list | show <inc_…> | update <inc_…> <status> "<text>" | postmortem <inc_…> [--brief]');
+}
+
+if (group === "needs") {
+	const usage = 'usage: yard needs set desktop [--os windows|macos|linux] [--real-screen] [--gpu] [--kvm] --why "<text>" | yard needs show';
+	const showNeeds = (d: any) => {
+		if (!d.need) return console.log("This project has not said what it needs (yard needs set).");
+		console.log(`Needs: ${d.needLabel}${d.need.why ? ` (${d.need.why})` : ""}`);
+		if (d.metHere) return console.log("This box's runner already has it: run the checks here.");
+		console.log(d.chosen ? `Remote runs go to ${d.chosen.name}: yard remote run -- <command>` : "No runner is picked yet: a person picks one on the Needs card in the chat.");
+	};
+	if ((command ?? "show") === "show") done(await ask({ op: "needs.show" }), showNeeds);
+	if (command !== "set") fail(usage);
+	if (target !== undefined && target !== "desktop" && target !== "machine") fail(usage);
+	const os = flag("--os");
+	if (os !== undefined && !["windows", "macos", "linux"].includes(os)) fail("--os is windows, macos or linux");
+	const need = { desktop: target !== "machine", ...(os ? { os } : {}), ...(own.includes("--real-screen") ? { realScreen: true } : {}), ...(own.includes("--gpu") ? { gpu: true } : {}), ...(own.includes("--kvm") ? { kvm: true } : {}), why: flag("--why") ?? "" };
+	done(await ask({ op: "needs.set", need }), (d) => {
+		if (d.metHere) return console.log(`Saved (${d.needKey}). This box's runner already has it: run the checks here.`);
+		if (d.chosen) return console.log(`Saved (${d.needKey}). Remote runs go to ${d.chosen}: yard remote run -- <command>`);
+		console.log(`Saved (${d.needKey}).${d.posted ? " A card in the project's chat asks a person to pick a runner." : ""} No runner is picked yet: say so in your reply and end your turn; the next one is told which runner was picked.`);
+	});
+}
+
+if (group === "remote") {
+	const STATE_LABEL: Record<string, string> = { confirmed: "confirmed", reported: "should work", "not-accepting": "not accepting runs", missing: "does not match" };
+	const printRun = (r: any) => console.log(`${r.id}  ${r.state}${r.exitCode !== null ? ` (exit ${r.exitCode})` : ""}  on ${r.runnerName}  ${r.probe ? "probe" : r.command}${r.error ? `\n  ${r.error}` : ""}`);
+	if (command === "runners") {
+		done(await ask({ op: "remote.runners" }), (d) => {
+			if (d.need) console.log(`Need: ${d.needLabel}${d.metHere ? " (this box's runner has it)" : ""}`);
+			if (!d.runners.length) return console.log("The organization has no other runners you can use.");
+			table([["RUNNER", "STATE", "ONLINE", "PLATFORM", "NOTE"], ...d.runners.map((r: any) => [`${r.name}${d.chosen?.id === r.id ? " *" : ""}`, STATE_LABEL[r.state] ?? r.state, r.online ? "yes" : "no", r.platform, r.outdated ? "needs an update" : r.missing.join(", ")])]);
+			if (d.chosen) console.log("* picked for this project's remote runs");
+		});
+	}
+	if (command === "cancel") {
+		if (!target) fail("usage: yard remote cancel <run>");
+		done(await ask({ op: "remote.cancel", run: target }), (d) => printRun(d.run));
+	}
+	if (command === "status") {
+		done(await ask({ op: "remote.status", ...(target ? { run: target } : {}) }), (d) => {
+			printRun(d.run);
+			for (const line of d.lines.slice(-200)) console.log(line);
+			if (d.run.artifacts.length) console.log(`output: ${d.run.artifacts.length} file(s) in .yard/remote/${d.run.id}/${d.run.screenshots.length ? `; screenshots: ${d.run.screenshots.join(", ")}` : ""}`);
+		});
+	}
+	if (command === "run") {
+		const dash = args.indexOf("--");
+		const words = dash > -1 ? args.slice(dash + 1) : [];
+		if (!words.length) fail("usage: yard remote run [--timeout <minutes>] -- <command…>");
+		// One argument is a shell command as written; several are quoted word by word.
+		const quote = (w: string) => (/^[A-Za-z0-9_./:=@%+,-]+$/.test(w) ? w : `'${w.replace(/'/g, `'\\''`)}'`);
+		const commandLine = words.length === 1 ? words[0]! : words.map(quote).join(" ");
+		const timeout = flag("--timeout");
+		const minutes = timeout === undefined ? undefined : Number(timeout);
+		if (minutes !== undefined && (!Number.isInteger(minutes) || minutes < 1 || minutes > 120)) fail("--timeout is whole minutes, 1 to 120");
+		const startedAt = Date.now();
+		const started = await ask({ op: "remote.run", command: commandLine, ...(minutes ? { timeoutMinutes: minutes } : {}) }, 120_000);
+		if (!started.ok) {
+			if (json) done(started, () => {});
+			fail(started.error ?? started.code ?? "refused");
+		}
+		let runId: string | undefined = started.data?.run?.id;
+		if (!runId) console.error("yard: packing the worktrees takes a while; following the run once it starts…");
+		let since = 0;
+		let last: any = null;
+		for (;;) {
+			const res = await ask({ op: "remote.status", ...(runId ? { run: runId } : {}), since }, 60_000, true);
+			if (res.ok) {
+				const run = res.data.run;
+				// Without its id yet: only a run started by this command counts.
+				if (!runId && Date.parse(run.createdAt) >= startedAt - 5000) runId = run.id;
+				if (runId === run.id) {
+					if (!last) console.error(`yard: ${run.id} on ${run.runnerName}`);
+					for (const line of res.data.lines) console.log(line);
+					since = res.data.total;
+					last = run;
+					if (!["queued", "running"].includes(run.state)) break;
+				}
+			}
+			await Bun.sleep(1000);
+		}
+		if (json) {
+			console.log(JSON.stringify({ ok: true, data: { run: last } }));
+		} else {
+			console.error(`yard: ${last.id} ${last.state}${last.exitCode !== null ? ` (exit ${last.exitCode})` : ""}${last.error ? `: ${last.error}` : ""}`);
+			if (last.artifacts.length) console.error(`yard: output in .yard/remote/${last.id}/${last.screenshots.length ? `; screenshots: ${last.screenshots.join(", ")}` : ""}`);
+		}
+		process.exit(last.state === "passed" ? 0 : last.exitCode || 1);
+	}
+	fail("usage: yard remote runners | run [--timeout <minutes>] -- <command…> | status [<run>] | cancel <run>");
 }
 
 if (group === "feedback") {

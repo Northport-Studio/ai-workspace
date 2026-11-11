@@ -252,6 +252,10 @@
 				openApps: (project) => (project ? session.openContainer(project.id, project.slug, "apps") : void goto(`/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}/apps`)),
 				monitorsBase: () => `/${session.orgSlug}/w/${session.workspace?.slug ?? ""}/monitors`,
 				navigate: (href) => void goto(href),
+				projectFileUrl: (path) => {
+					const found = session.chatScope ? session.containerState?.byId(session.chatScope.containerId) : null;
+					return found ? session.fileUrl(path, found.slug) : null;
+				},
 			}),
 	);
 	// A project made from a spec card in this tab: the card says so before the chat hears it from the API.

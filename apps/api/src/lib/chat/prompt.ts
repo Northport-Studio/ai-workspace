@@ -284,6 +284,11 @@ export interface PromptEnvironment {
 	kvmOnRunner?: boolean;
 	/** Without KVM on this runner: the names of other runners the workspace could move to that have it. */
 	kvmElsewhere?: string[];
+	/**
+	 * Remote runs (docs/runner.md → Remote runs), in a project: what it declared it needs (`yard needs set`), whether
+	 * this box's runner meets it, and the runner a person picked for `yard remote run` (null: none yet).
+	 */
+	need?: { label: string; metHere: boolean; chosen: string | null } | null;
 }
 
 const STANDARD_BOX: PromptEnvironment = { runnerKind: "official", driver: "docker", gpu: false, gpuOnRunner: false, canManageWorkspace: false };
@@ -327,6 +332,21 @@ function kvmLine(env: PromptEnvironment): string {
 		return ` No Android emulator can run in this box yet: it has no \`/dev/kvm\`. The runner's machine has it: it can be turned on in the workspace's Runner settings ("Android emulator (KVM)"), which restarts the boxes; offer a "configure" card for "workspace-runner".${who}`;
 	const elsewhere = env.kvmElsewhere?.length ? `, such as ${env.kvmElsewhere.join(", ")}` : "";
 	return ` No Android emulator can run here: this runner's machine has no \`/dev/kvm\` (hardware virtualisation). Do not try one without it (\`-accel off\`, an ARM image, software emulation). When an Android app's screens must be checked, say that the workspace has to move to a runner whose machine has KVM${elsewhere}, offer a "configure" card for "workspace-runner" saying so, and verify what you can without the screens.`;
+}
+
+/**
+ * What a project says about machines this box is not (docs/runner.md → Remote runs): how to declare a need, and where
+ * its checks run once a person picked a runner. Only in a project's box, where `yard needs` and `yard remote` work.
+ */
+export function needsLine(env: PromptEnvironment): string {
+	if (!env.project) return "";
+	const how =
+		' When checking the work needs a machine this box is not (another operating system such as Windows or macOS, a real signed-in screen, a GPU or KVM this runner lacks), do not fake it and do not move the workspace: run `yard needs set desktop --os <windows|macos|linux> [--real-screen] [--gpu] [--kvm] --why "<what it is for>"`. A card in the chat then lets a person pick one of the organization\'s runners, and `yard remote run -- <command>` runs commands there against this project\'s worktrees as they are now; what the command writes to `$YARD_OUT` (screenshots above all) comes back under `.yard/remote/<run>/`, PNGs also under `.yard/screenshots/`. A Linux desktop is not such a need: this box has a virtual display (`yard-display`).';
+	const need = env.need;
+	if (!need) return how;
+	if (need.metHere) return `${how} This project needs a ${need.label}, and this box's runner has it: run its checks here.`;
+	if (need.chosen) return `${how} This project needs a ${need.label}; its remote runs go to ${need.chosen}: check the work there with \`yard remote run -- <command>\` (\`yard remote runners\` says where each runner stands).`;
+	return `${how} This project needs a ${need.label}, and no runner is picked for it yet: say so in one line and end your turn instead of waiting; the next turn is told which runner was picked. Verify what you can here meanwhile.`;
 }
 
 /** Where the workspace could move for Docker: the runners that have Sysbox, or that none of them does. */
@@ -465,7 +485,7 @@ function environmentSection(env: PromptEnvironment = STANDARD_BOX): string {
 				: " No runner hosts apps for this workspace: a server you start in the box opens only at its private preview address (`yard preview`). When the person should open the app, give that address, propose `app` actions so it can be hosted, and say that hosting is not set up yet (a runner's Hosting settings); stop servers you started only for your own checks before you finish.";
 	return `# When the environment cannot do something
 
-${box}${sizeLine(env)} ${gpu}${dockerLine(env)}${kvmLine(env)}${hosting}
+${box}${sizeLine(env)} ${gpu}${dockerLine(env)}${kvmLine(env)}${needsLine(env)}${hosting}
 
 When a command fails because something is missing here (a system package, a library, a GPU, a device, root), do not give up silently and do not invent a workaround that hides it. Go down this list and stop at the first step that works:
 

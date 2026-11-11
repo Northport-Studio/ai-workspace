@@ -729,6 +729,10 @@
 						{:else if message.resources && memoryHref}
 							<a class="inline-flex min-h-6 items-center text-small text-fg-muted underline underline-offset-2 hover:text-fg" href={memoryHref} title="The CPU, memory and /dev/shm this project's box gets" data-chat-box-resources>Resources</a>
 						{/if}
+						{#if actions && (message.actions?.length ?? 0) > 0}
+							<!-- A card Yard itself posted (the Needs card of remote runs), under its line. -->
+							<div class="w-full pt-1">{@render actions(message)}</div>
+						{/if}
 						{#if message.handoff}<span class="hidden" data-chat-handoff={message.handoff.to}></span>{/if}
 						{#if message.crewFallthrough}<span class="hidden" data-chat-fallthrough={message.crewFallthrough.to}></span>{/if}
 						{#if message.turnLimit !== undefined}<span class="hidden" data-chat-turn-limit={message.turnLimit}></span>{/if}

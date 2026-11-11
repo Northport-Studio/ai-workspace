@@ -674,6 +674,23 @@ describe("prompts", () => {
 		expect(prompt({ driver: "process", kvmOnRunner: false })).not.toContain("Android emulator");
 	});
 
+	test("remote runs: how to declare a need in a project, and where its checks run once a runner is picked", () => {
+		const env = { runnerKind: "org" as const, driver: "docker" as const, gpu: false, gpuOnRunner: false, canManageWorkspace: true, project: true };
+		const prompt = (extra: object): string => buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x", environment: { ...env, ...extra } });
+		const undeclared = prompt({});
+		expect(undeclared).toContain("`yard needs set desktop --os <windows|macos|linux>");
+		expect(undeclared).toContain("A Linux desktop is not such a need");
+		const waiting = prompt({ need: { label: "Windows desktop", metHere: false, chosen: null } });
+		expect(waiting).toContain("This project needs a Windows desktop, and no runner is picked for it yet");
+		expect(waiting).toContain("end your turn instead of waiting");
+		const chosen = prompt({ need: { label: "Windows desktop", metHere: false, chosen: "win-desktop" } });
+		expect(chosen).toContain("its remote runs go to win-desktop");
+		expect(chosen).not.toContain("no runner is picked");
+		expect(prompt({ need: { label: "Linux desktop with a GPU", metHere: true, chosen: null } })).toContain("this box's runner has it: run its checks here");
+		// Outside a project there is no `yard remote`.
+		expect(prompt({ project: false })).not.toContain("yard needs set");
+	});
+
 	test("a Windows PC in direct mode: Git Bash, windows on the real screen, yard-shot of the desktop or one window, Godot", () => {
 		const env = { runnerKind: "personal" as const, driver: "process" as const, gpu: false, gpuOnRunner: false, canManageWorkspace: true };
 		const windows = buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x", environment: { ...env, os: "win32" } });

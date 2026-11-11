@@ -2,12 +2,14 @@ import type { ChatStepRun, ChatAction, ChatContextCanvas, ChatContextLink, ChatF
 import type { AgentLimitWindow, AgentTodo, ChatActivity, ChatBackgroundProcess, ChatContextRef, ChatFollowUp, ChatGitEvent, ChatLoadNotice, ChatMemoryNotice, ChatProjectRef, ChatResourcesNotice, ChatSubagent, ChatTurnUsage, ChatUsageNotice, CriteriaBreakdown, OpenCriterion, ProjectProgress, SkippedCriterion } from "@yard/shared/contract";
 import type { ChatFinding, ChatQuestion } from "@yard/shared/chat";
 import type { ContextManifestEntry } from "@yard/shared/protocol";
+import type { Need } from "@yard/shared";
 import { sql } from "drizzle-orm";
 import { type AnyPgColumn, bigint, boolean, index, integer, jsonb, pgTable, primaryKey, real, text, unique, uniqueIndex } from "drizzle-orm/pg-core";
 import { createdAt, id, ts, updatedAt } from "./_columns.ts";
 import { user } from "./auth.ts";
 import { repo } from "./github.ts";
 import { canvasSheet, workspace } from "./workspace.ts";
+import { runner } from "./runner.ts";
 
 /** `container.review`: the contract's `ProjectReview`, and the diffs it read (a hash) so an unchanged diff is not read twice. */
 export type ProjectReviewRow = import("@yard/shared/contract").ProjectReview & { fingerprint: string };
@@ -206,6 +208,10 @@ export const container = pgTable(
 		shmMb: integer("shm_mb"),
 		/** The limits the "this box is small" line was last posted for (`cpus/memoryMb/shmMb`): said once per setting. */
 		resourcesWarned: text("resources_warned"),
+		/** What the project needs from a machine (`yard needs set`, docs/runner.md → Remote runs); null: nothing declared. */
+		needs: jsonb("needs").$type<Need>(),
+		/** The runner of the org `yard remote run` sends this project's commands to; null: a person has not picked one. */
+		remoteRunnerId: text("remote_runner_id").references(() => runner.id, { onDelete: "set null" }),
 		/** Created without starting: no agent turn has run yet. The first chat message or spec edit starts it as creating would have. */
 		unstarted: boolean("unstarted").notNull().default(false),
 		/** Made from an old chat (`convertOldChats`): folded under Earlier, with no directory or box until its next message. */

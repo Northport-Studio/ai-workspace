@@ -50,6 +50,7 @@ import { startDirectServer } from "./direct/server.ts";
 import { Hosting, type HostingOptions } from "./hosting/index.ts";
 import { hostingDir } from "./hosting/migrate.ts";
 import { storeSource } from "./hosting/preflight.ts";
+import { isInternalWorkspace, REMOTE_RUNS_WORKSPACE, RemoteRunner, unpackArtifacts } from "./remote/run.ts";
 import { Link, nullChannel } from "./link.ts";
 import { log, redact } from "./log.ts";
 import { loadPersistedConfig, saveRotatedToken, updatePersistedConfig } from "./persist.ts";
@@ -233,6 +234,8 @@ export class Runner {
 	direct: ReturnType<typeof startDirectServer> | null = null;
 	/** Hosting: apps behind this machine's proxy, and the public edge (docs/hosting.md). Off until the API configures it. */
 	readonly hosting: Hosting;
+	/** Remote runs (docs/runner.md → Remote runs): commands of other workspaces' projects of this org, run here. */
+	readonly remote: RemoteRunner;
 	/** Tests: pretend to be another machine. */
 	deviceOverride: { machineId?: string | null; hostname?: string } | undefined;
 	/** How handlers reach the API. A no-op until the link is up. */
@@ -485,6 +488,17 @@ export class Runner {
 			...options.hosting,
 		});
 		this.hosting.register(this.registry);
+		this.remote = new RemoteRunner({
+			driver: this.driver,
+			// One account that belongs to no workspace: its box sees run directories only, never a workspace's files.
+			box: async ({ gpu, kvm }) => {
+				const account = await this.accounts.ensureWorkspace({ workspaceId: REMOTE_RUNS_WORKSPACE, orgId: "org_remoteruns" });
+				const spec = await this.boxes.ensure(this.boxes.spec(account, null, { gpu, kvm }));
+				return { spec, release: this.boxes.hold(spec.id) };
+			},
+			chown: (spec, path) => this.accounts.chownTree(path, this.account(spec.workspaceId)),
+			emit: (name: "remote.log" | "remote.status", payload: never) => this.api.emit(name, payload),
+		});
 		this.vault = new RunnerVault(orgRoot(config), () => this.link?.runnerId ?? null);
 		this.vault.register(this.registry);
 		this.registerHandlers();
@@ -493,7 +507,7 @@ export class Runner {
 		for (const workspaceId of this.accounts.workspaceIds()) {
 			// A workspace made before member uids gets its own group and a shared home (its files follow in its box).
 			void this.accounts.upgradeWorkspace(workspaceId).catch((err) => log.warn("workspace_upgrade_failed", { workspaceId, error: String(err) }));
-			if (workspaceId === "ws_agentlogin") continue;
+			if (isInternalWorkspace(workspaceId)) continue;
 			const account = this.accounts.lookup(workspaceId);
 			if (account && !existsSync(account.home)) {
 				// A home under another folder than the configured one: the home root changed (a new `yard runner up` answer),
@@ -510,7 +524,7 @@ export class Runner {
 			}
 		}
 		// No workspace mapped, but workspace files on the machine: this data directory was reset, copied or swapped.
-		if (!this.accounts.workspaceIds().some((id) => id !== "ws_agentlogin")) {
+		if (!this.accounts.workspaceIds().some((id) => !isInternalWorkspace(id))) {
 			const count = (dir: string) => (existsSync(dir) ? readdirSync(dir).filter((name) => name.startsWith("yws-")).length : 0);
 			const homes = count(config.homeRoot);
 			const archived = count(dirs.archive);
@@ -849,7 +863,22 @@ export class Runner {
 
 		r.method("workspace.provision", (p) => provisionWorkspace({ accounts: this.accounts, boxes: this.boxes, gitOps: this.gitOps, owner: (a) => this.owner(a) }, p));
 		// The sign-in sandbox has an account too, but it is not a workspace.
-		r.method("workspace.list", () => ({ workspaceIds: this.accounts.workspaceIds().filter((id) => id !== "ws_agentlogin") }));
+		r.method("workspace.list", () => ({ workspaceIds: this.accounts.workspaceIds().filter((id) => !isInternalWorkspace(id)) }));
+		// Remote runs: a project of another workspace of this org runs a command here; its output comes back into the
+		// project through the workspace's runner (docs/runner.md → Remote runs).
+		r.method("remote.run", (p) => this.remote.start(p));
+		r.method("remote.cancel", (p) => this.remote.cancel(p.runId));
+		r.method("container.remoteArtifacts", async (p) => {
+			const { account, root } = this.located({ workspaceId: p.workspaceId, scope: "container", container: p.slug });
+			const written: string[] = [];
+			const result = await unpackArtifacts(p, (rel, data) => {
+				ensureDir(root, dirnameRel(root, assertChildOfRoot(root, rel)), this.owner(account));
+				written.push(safeWrite(root, rel, data));
+			});
+			for (const path of written) this.accounts.chownTree(path, account);
+			this.changed(account, { workspaceId: p.workspaceId, scope: "container", container: p.slug }, [`.yard/remote/${p.runId}`, ...result.screenshots]);
+			return result;
+		});
 		r.method("workspace.status", (p) => {
 			const account = this.accounts.lookup(p.workspaceId);
 			return { provisioned: !!account, account, homeMissing: !!account && !existsSync(account.home) };
@@ -2069,7 +2098,7 @@ export class Runner {
 		this.boxes.gpuAvailable = found.gpu.length > 0;
 		this.boxes.dockerAvailable = !!found.sandboxedDocker;
 		this.boxes.kvmGid = found.kvm?.gid ?? null;
-		return { ...found, hosting: await this.hosting.capabilities(), vault: true, loginTerminal: true, quota: this.quota.report() };
+		return { ...found, hosting: await this.hosting.capabilities(), vault: true, loginTerminal: true, remoteRuns: true, quota: this.quota.report() };
 	}
 
 	/** Records whether an update waits for the runner to be idle, and tells the API when that changes. */
