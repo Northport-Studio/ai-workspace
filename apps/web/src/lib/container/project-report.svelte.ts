@@ -84,15 +84,77 @@ export function followUpMessage(item: ReportFollowUp, way: FollowUpWay): string 
 	return `Start this follow-up from your report as a new project with \`yard project create\`, and do not do its work here:\n\n${quoted}\n\nWrite its instructions complete, since the new project does not see this chat: what is left to do, the paths and names, and what this project already did. Then in \`.yard/report.md\` take it out of \`## Follow-ups\` and note under \`## For the reviewer\` which project it moved to.`;
 }
 
+/** What a follow-up becomes as a sub-project: its title (cut to fit) and the item as the agent wrote it. */
+export function subProjectOf(item: ReportFollowUp): { title: string; instructions: string } {
+	return { title: item.title.length > 80 ? `${item.title.slice(0, 79)}…` : item.title, instructions: followUpText(item) };
+}
+
+/**
+ * The sub-project a follow-up became, among the project's children: the one whose instructions start with the item's
+ * text (as `subProjectOf` wrote them), so the link holds after a reload and once the agent edits its spec.
+ */
+export function madeFrom<T extends { instructions: string }>(children: T[], item: ReportFollowUp): T | null {
+	const text = followUpText(item).trim();
+	return children.find((child) => child.instructions.trim().startsWith(text)) ?? null;
+}
+
+/** The message for "Continue here" on several follow-ups at once: the items, and what to do with them. */
+export function continueMessage(items: ReportFollowUp[]): string {
+	if (items.length === 1) return followUpMessage(items[0]!, "continue");
+	return `Continue on this branch with these follow-ups from your report:\n\n${items.map((item) => `> - ${followUpText(item)}`).join("\n")}\n\nDo them in this project's worktrees as part of this project, commit them, then update \`.yard/report.md\`: take them out of \`## Follow-ups\` and describe them with the rest of the work.`;
+}
+
 /**
  * The buttons of the report's follow-ups: which one is being sent to the agent, and which were. Sent is kept per
- * follow-up's title while the page is open; the agent then takes the item out of its report.
+ * follow-up's title while the page is open; the agent then takes the item out of its report. Several can be picked
+ * (by title) and made into sub-projects at once, without asking the agent.
  */
 export class FollowUpActions {
 	/** The follow-up (its title) whose message is on its way. */
 	pending = $state<string | null>(null);
 	/** What was asked for each follow-up already sent, by title. */
 	sent = $state.raw<Record<string, FollowUpWay>>({});
+	/** The follow-ups picked, by title. */
+	picked = $state.raw<string[]>([]);
+	/** Sub-projects are being made from the picked follow-ups (or one). */
+	creating = $state(false);
+
+	toggle(title: string, on: boolean): void {
+		this.picked = on ? [...new Set([...this.picked, title])] : this.picked.filter((one) => one !== title);
+	}
+
+	/** Select all: every one that can still be picked, or none when all of them already are. */
+	toggleAll(titles: string[]): void {
+		this.picked = titles.every((title) => this.picked.includes(title)) ? [] : titles;
+	}
+
+	/** Makes the items sub-projects of the project in one call (`create`), then clears what was picked. */
+	async createSubProjects(items: ReportFollowUp[], create: (items: { title: string; instructions: string }[]) => Promise<unknown[] | null>): Promise<number> {
+		if (this.creating || !items.length) return 0;
+		this.creating = true;
+		try {
+			const made = await create(items.map(subProjectOf));
+			if (!made) return 0;
+			this.picked = this.picked.filter((title) => !items.some((item) => item.title === title));
+			return made.length;
+		} finally {
+			this.creating = false;
+		}
+	}
+
+	/** "Continue here" on the picked follow-ups: one message to the agent. */
+	async continueAll(items: ReportFollowUp[], send: (text: string) => Promise<boolean>): Promise<void> {
+		if (this.pending || !items.length) return;
+		this.pending = items[0]!.title;
+		try {
+			if (await send(continueMessage(items))) {
+				this.sent = { ...this.sent, ...Object.fromEntries(items.map((item) => [item.title, "continue" as const])) };
+				this.picked = this.picked.filter((title) => !items.some((item) => item.title === title));
+			}
+		} finally {
+			this.pending = null;
+		}
+	}
 
 	async run(item: ReportFollowUp, way: FollowUpWay, send: (text: string) => Promise<boolean>): Promise<void> {
 		if (this.pending) return;

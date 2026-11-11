@@ -35,6 +35,10 @@ export const keys = {
 	/** A project's worktree packed for the runner that hosts its apps, when that is another runner (docs/hosting.md, Source and builds). */
 	hosted: (orgId: string, containerId: string, repo: string) => `orgs/${orgId}/hosted/${containerId}/${repo}.tar.gz`,
 	account: (kind: "users" | "orgs", ownerId: string, name: string) => `account/${kind}/${ownerId}/${name}`,
+	/** A project's worktree packed for a remote run on another runner of the org (docs/runner.md → Remote runs). */
+	remote: (orgId: string, runId: string, repo: string) => `orgs/${orgId}/remote/${runId}/src/${repo}.tar.gz`,
+	/** What a remote run left in `$YARD_OUT`, packed by the runner it ran on. */
+	remoteOutput: (orgId: string, runId: string) => `orgs/${orgId}/remote/${runId}/out.tar.gz`,
 };
 
 export type BucketRow = typeof storageBucket.$inferSelect;

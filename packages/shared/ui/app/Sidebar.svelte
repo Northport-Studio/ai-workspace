@@ -81,6 +81,13 @@
 		depth?: number;
 		/** Shows a chevron at the right: pointing down while it is unfolded. */
 		unfolds?: "folded" | "open";
+		/**
+		 * The chevron is a button of its own at the left (a parent project's sub-projects): it folds or unfolds the row's
+		 * children without opening the row, and says so with `aria-expanded`.
+		 */
+		onfold?: () => void;
+		/** What `onfold` folds, for its accessible name ("sub-projects"). */
+		foldsWhat?: string;
 		/** What it holds, drawn under it. */
 		children?: NavDoc[];
 		/** Its title is a path, a branch or a hash: the mono font. */
@@ -693,10 +700,24 @@
 				}}
 			/>
 		{:else}
+			{#if doc.onfold}
+				<button
+					type="button"
+					class={["grid flex-none place-items-center self-center rounded-control border-none bg-transparent", roomy ? "size-8" : "size-6", doc.current ? "text-accent-contrast hover:bg-accent-hover" : "text-fg-muted hover:bg-surface-active hover:text-fg"]}
+					style:margin-left="{Math.max(2, indent - 6)}px"
+					aria-expanded={doc.unfolds === "open"}
+					aria-label={`${doc.unfolds === "open" ? "Fold" : "Unfold"} the ${doc.foldsWhat ?? "rows"} of ${doc.title}`}
+					data-nav-fold={doc.id}
+					onclick={(event) => {
+						event.stopPropagation();
+						doc.onfold?.();
+					}}><Icon name={doc.unfolds === "open" ? "chevron-down" : "chevron-right"} size={14} /></button
+				>
+			{/if}
 			<a
 				href={doc.href}
 				class={["flex min-w-0 flex-1 items-center gap-2 self-stretch rounded-control pr-2 text-small no-underline", over || !doc.current ? "text-fg" : "text-accent-contrast", canSelect(doc, section) && "select-none [-webkit-touch-callout:none]"]}
-				style:padding-left="{indent}px"
+				style:padding-left="{doc.onfold ? 2 : indent}px"
 				aria-current={doc.current ? "page" : undefined}
 				draggable={onitemdrag ? "true" : undefined}
 				data-sidebar-nav={kind}
@@ -738,7 +759,7 @@
 					{#if doc.branch}<span class={["flex min-w-0 max-w-[45%] flex-none items-center gap-1 text-small font-normal", aside(doc.current)]} title="Read at {doc.branch}" data-nav-branch={doc.branch}><span class="truncate font-mono">{doc.branch}</span></span>{/if}
 					{#if doc.dot}<span class={["size-2 flex-none rounded-full", DOT[doc.dot]]} aria-hidden="true" data-nav-dot={doc.dot}></span>{/if}
 					{#if doc.chats}<span class={["flex-none text-small font-normal", aside(doc.current)]} title="{doc.chats} {doc.chats === 1 ? 'chat' : 'chats'}" data-nav-doc-chats>{doc.chats}</span>{/if}
-					{#if doc.unfolds}<span class={cx("flex flex-none", aside(doc.current))} data-nav-unfolds={doc.unfolds}><Icon name={doc.unfolds === "open" ? "chevron-down" : "chevron-right"} size={14} /></span>{/if}
+					{#if doc.unfolds && !doc.onfold}<span class={cx("flex flex-none", aside(doc.current))} data-nav-unfolds={doc.unfolds}><Icon name={doc.unfolds === "open" ? "chevron-down" : "chevron-right"} size={14} /></span>{/if}
 				{/if}
 			</a>
 			{#if doc.menu && itemMenu && !over}

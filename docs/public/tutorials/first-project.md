@@ -4,7 +4,7 @@ slug: tutorials/first-project
 description: Hand a piece of work to a coding agent, from selecting what describes it to a merged pull request, with a demo of the whole road.
 section: Tutorials
 order: 2
-updated: 2026-11-05
+updated: 2026-11-11
 covers:
   - apps/web/src/lib/container/**
   - packages/shared/ui/container/NextStepBar.svelte
@@ -34,7 +34,7 @@ one chip you can open and leave out.
 
 ## 2. Start with a spec
 
-Choose **Work** and turn on **Create a spec first**. Then:
+Open the mode menu (it says **Project**) and tick **Write a spec first**, right under **Project**. Then:
 
 - write what the project should do, in a sentence or two (for example
   "Add bulk select to the asset grid using the sketch. Keep Undo.");

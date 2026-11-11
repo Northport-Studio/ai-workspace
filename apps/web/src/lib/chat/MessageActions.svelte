@@ -14,6 +14,8 @@
 	import ActionCard, { type ChatActionButton } from "./ActionCard.svelte";
 	import type { AgentProvider } from "#lib/state/agent-accounts.svelte.ts";
 	import AppProposalsDialog from "./AppProposalsDialog.svelte";
+	import { NeedsCard } from "@yard/shared/ui";
+	import { needLabel } from "@yard/shared";
 	import type { ChatMessageDto } from "./chat.svelte.ts";
 	import { actionKey, connectLabel, integrationName, type ChatAction, type AppAction, type ChatActionsState, type ConfigureAction, type ConnectAction, type MonitorAction, type SpecAction } from "./chat-actions.svelte.ts";
 
@@ -27,6 +29,12 @@
 	let { message, state, canAct }: Props = $props();
 
 	const apps = $derived(state.apps);
+	// A Needs card reads the project's runners and runs, and follows them while it shows.
+	const hasNeeds = $derived(message.actions.some((action) => action.kind === "needs"));
+	$effect(() => {
+		if (!hasNeeds) return;
+		return state.remote()?.watch();
+	});
 	const firstApp = $derived(message.actions.findIndex((action) => action.kind === "app"));
 	const appCounts = $derived(apps.counts(message));
 	/** The proposed apps by name, as the person has them now. */
@@ -55,7 +63,7 @@
 	};
 
 	/** A suggestion's title and details as the agent wrote them; an integration's is a request for it. */
-	const suggestion = (action: Exclude<ChatAction, SpecAction | ConfigureAction | AppAction | MonitorAction | Extract<ChatAction, { kind: "next" }>>): { title: string; summary: string; area?: "environment" } =>
+	const suggestion = (action: Exclude<ChatAction, SpecAction | ConfigureAction | AppAction | MonitorAction | Extract<ChatAction, { kind: "next" | "needs" }>>): { title: string; summary: string; area?: "environment" } =>
 		action.kind === "feedback"
 			? { ...action, area: action.area ?? undefined }
 			: { title: `Connect ${integrationName(action.integration)} to Yard`, summary: `${action.label ? `${action.label}. ` : ""}I asked the agent for something that needs ${integrationName(action.integration)}, and Yard cannot connect it yet.` };
@@ -160,6 +168,31 @@
 					actions={specButtons(created, latest)}
 					onaction={(id) => specAction(message, index, action, id, latest)}
 				/>
+			{:else if action.kind === "needs"}
+				<!-- What the project needs from a machine: the org's runners for it, read live (the need may have changed since). -->
+				{@const remote = state.remote()}
+				{#if remote}
+					{@const needs = remote.needs}
+					<NeedsCard
+						label={needs?.needLabel ?? needLabel(action.need)}
+						why={needs?.need?.why ?? action.need.why}
+						metHere={needs?.metHere ?? false}
+						runners={needs?.runners ?? []}
+						chosenId={needs?.chosen?.id ?? null}
+						runs={remote.runs}
+						canAct={canAct && (needs?.canChoose ?? false)}
+						loaded={remote.loaded}
+						busy={remote.busy}
+						error={remote.error}
+						openRun={remote.openRun}
+						log={remote.log}
+						fileUrl={(path) => state.fileUrl(path)}
+						onchoose={(id) => void remote.choose(id)}
+						onprobe={(id) => void remote.probe(id)}
+						oncancel={(id) => void remote.cancel(id)}
+						ontogglelog={(id) => void remote.toggleLog(id)}
+					/>
+				{/if}
 			{:else if action.kind === "configure"}
 				<ActionCard
 					state="offer"

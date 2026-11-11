@@ -64,6 +64,32 @@ describe("composer", () => {
 	);
 
 	test(
+		"on Home @ in the start box offers Resources, the docs among them; Enter adds the picked doc as a chip",
+		journey("composer-mention-resources", () => [alex], async () => {
+			await alex.goto(e2e.baseUrl + e2e.path("/:org/w/:workspace"), { waitUntil: "domcontentloaded" });
+			await openComposer();
+			await text().fill("Read @ma");
+			const list = composer().locator("[data-composer-suggest='ref']");
+			await list.waitFor(T);
+			const doc = list.locator("[role='option'][aria-label$=', Docs']").first();
+			await doc.waitFor(T);
+			const id = (await doc.locator("[data-suggest-ref]").getAttribute("data-suggest-ref"))!;
+			expect(id).toMatch(/^doc:/);
+			// Each thing once.
+			const ids = await list.locator("[data-suggest-ref]").evaluateAll((els) => els.map((el) => el.getAttribute("data-suggest-ref")));
+			expect(new Set(ids).size).toBe(ids.length);
+			await keepShot(alex, "composer-mention-resources");
+			// Down to the doc, then Enter.
+			const at = ids.indexOf(id);
+			for (let i = 0; i < at; i++) await text().press("ArrowDown");
+			await text().press("Enter");
+			await composer().locator(`[data-composer-chip='${id}']`).waitFor(T);
+			expect((await text().inputValue()).trim()).toBe("Read");
+			await text().fill("");
+		}),
+	);
+
+	test(
 		"Ask from the start box answers in a project of its own, with the doc as its context",
 		journey("composer-ask", () => [alex], async () => {
 			await addThisDoc();

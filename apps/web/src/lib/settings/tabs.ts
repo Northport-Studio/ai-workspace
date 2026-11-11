@@ -14,6 +14,7 @@ export const SETTINGS_TABS = [
 	{ value: "access", label: "Access" },
 	{ value: "field-access", label: "Field access" },
 	{ value: "projects", label: "Projects" },
+	{ value: "actions", label: "Actions" },
 ] as const;
 
 export type SettingsTab = (typeof SETTINGS_TABS)[number]["value"];

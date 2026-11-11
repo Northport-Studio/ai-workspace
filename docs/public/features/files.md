@@ -212,9 +212,17 @@ Choose **Show hidden files** in the **…** menu of the Files page to show
 them. The setting is remembered in this browser. A link to
 a hidden file still opens it.
 
-A project's tree always lists `.yard/report.md`, the agent's
-[report](projects-and-specs.md); the rest of `.yard/` is Yard's own and is
-never listed.
+A project's tree always lists, even with hidden files off, what its agent
+makes there so you can follow its work:
+
+| Folder | What it holds | Kept in the project's history |
+| --- | --- | --- |
+| `.yard/report.md` | The agent's [report](projects-and-specs.md) | yes |
+| `.yard/screenshots/` | The pictures it takes, and those of **Take a screenshot…** | yes |
+| `.yard/sources/` | What it makes pictures and files from (a diagram's source, a chart script) | yes |
+| `.yard/scratch/` | Its throwaway files: intermediate output, one-off scripts, Claude Code's scratchpad | no |
+
+The rest of `.yard/` is Yard's own and is never listed.
 
 ## Downloading
 

@@ -159,7 +159,7 @@ export const RULES: readonly Rule[] = [
 	{
 		why: "Resources, a repository's file in a tab, what a selection offers, and the one drag behaviour",
 		paths: ["apps/web/src/lib/workspace/drag.svelte.ts", "apps/web/src/lib/workspace/DragLayer.svelte", "apps/web/src/lib/workspace/context-tray.svelte.ts", "apps/web/src/lib/code/repo-file.svelte.ts", "apps/web/src/lib/code/RepoFilePage.svelte", "apps/web/src/routes/(app)/*/w/*/repos/*/file/**", "packages/shared/ui/resource/**", "packages/shared/ui/dnd/**"],
-		run: ["drag", "frame"],
+		run: ["drag", "frame", "home"],
 	},
 	{
 		why: "the layout at phone and narrow widths: the reactive viewport, the breakpoints, the frame's drawer and sheets",
@@ -460,9 +460,9 @@ export const RULES: readonly Rule[] = [
 		run: ["drops", "sidebar-select", "merge-queue"],
 	},
 	{
-		why: "Undo after a bulk delete: the toast's 10 s window, ⌘Z, held-back deletes committed when it ends (the Files list, the sidebar's selection, a sheet's Remove from sheet)",
+		why: "Undo after a delete: the toast's 10 s window, or the removed row in a list's place (Feedback), ⌘Z, held-back deletes committed when it ends (the Files list, the sidebar's selection, a sheet's Remove from sheet)",
 		paths: ["apps/web/src/lib/state/undo-delete.svelte.ts", "apps/web/src/lib/state/countdown.ts", "apps/web/src/lib/state/sheets.svelte.ts"],
-		run: ["files", "sidebar-select", "canvas"],
+		run: ["files", "sidebar-select", "canvas", "feedback"],
 	},
 	{
 		why: "the merge queue: queuing from the sidebar's selection, and the server merging one project at a time",
@@ -539,6 +539,21 @@ export const RULES: readonly Rule[] = [
 			"packages/shared/ui/app/InvestigationBar.svelte",
 		],
 		run: ["investigations", "home", "monitors"],
+	},
+	{
+		why: "Actions: the sidebar entry, the Actions page (list, runs, tools & files, secrets), an action's page and form, a run, the editor, Settings › Actions, and the API and runner behind them",
+		paths: [
+			"apps/web/src/routes/(app)/*/w/*/actions/**",
+			"apps/web/src/lib/actions/**",
+			"apps/web/src/lib/settings/{ActionsTab.svelte,actions.svelte.ts}",
+			"packages/shared/ui/actions/**",
+			"packages/shared/ui/actions.ts",
+			"packages/shared/src/contract/actions.ts",
+			"apps/api/src/v1/actions.ts",
+			"apps/api/src/lib/actions/**",
+			"apps/runner/src/actions/**",
+		],
+		run: ["actions"],
 	},
 	{
 		why: "Insights: the page of stats with its chat, field access (a stat's own and the tables'), the sources, and what a turn is given of the stats",
