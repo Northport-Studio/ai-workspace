@@ -198,7 +198,8 @@ export const LinkRpcResponse = z.object({
 	id: z.string(),
 	ok: z.boolean(),
 	result: z.unknown().optional(),
-	error: z.object({ code: z.string(), message: z.string() }).optional(),
+	/** `detail` (runner 0.55.0+): what a failed command left behind, e.g. a git failure's `GitFailureDetail`. Redacted by the runner. */
+	error: z.object({ code: z.string(), message: z.string(), detail: z.record(z.string(), z.unknown()).optional() }).optional(),
 });
 
 /** Stream chunk. `sid` is allocated by whoever opened the stream. */

@@ -819,6 +819,15 @@ service; they are listed so they are picked up where those exist.
   Left for later on purpose: reordering the queue, letting the agent fix a
   failing build, and choosing which checks count.
 
+- **Git LFS project setup on a Windows direct runner** — a report from a
+  Windows direct-mode runner (0.51.0, Godot repository of 2.5 GB in LFS):
+  setup failed with "Git LFS is missing" while git-lfs worked in PowerShell.
+  0.55.0 checks worktrees out with the LFS filter off, then runs `git lfs
+  pull` with credentials, finds git-lfs from the registry `Path`, says which
+  LFS failure it was, and shows git's command and output under the setup
+  error's Details. Still to prove on that Windows machine: setup succeeds,
+  or the Details name the real cause.
+
 - **Merge queue and GitHub's API limit** — the queue waits for the reset
   instead of failing, reads each pull request once per step and wakes only
   for webhooks about the front item. Still open: conditional requests

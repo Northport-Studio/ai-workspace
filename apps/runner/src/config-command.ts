@@ -16,13 +16,13 @@ export function maskToken(token: string): string {
 	return token.length <= prefix.length + 8 ? `${prefix}…` : `${prefix}…${token.slice(-4)}`;
 }
 
-export const CONFIG_KEYS = ["token", "mode", "data-dir", "api", "home-root"] as const;
+export const CONFIG_KEYS = ["token", "mode", "data-dir", "api", "home-root", "debug"] as const;
 export type ConfigKey = (typeof CONFIG_KEYS)[number];
 export const isConfigKey = (key: string | undefined): key is ConfigKey => CONFIG_KEYS.includes(key as ConfigKey);
 
 /** The environment variable that overrides a setting, when one is set: the environment wins over what is saved. */
 export function envOverride(key: ConfigKey, env: Record<string, string | undefined>): string | null {
-	const name = { token: "RUNNER_TOKEN", mode: env.RUNNER_DRIVER !== undefined ? "RUNNER_DRIVER" : "RUNNER_MODE", "data-dir": "RUNNER_DATA_DIR", api: "RUNNER_API_URL", "home-root": "RUNNER_HOME_ROOT" }[key];
+	const name = { token: "RUNNER_TOKEN", mode: env.RUNNER_DRIVER !== undefined ? "RUNNER_DRIVER" : "RUNNER_MODE", "data-dir": "RUNNER_DATA_DIR", api: "RUNNER_API_URL", "home-root": "RUNNER_HOME_ROOT", debug: "YARD_DEBUG" }[key];
 	return env[name] !== undefined && env[name] !== "" ? name : null;
 }
 
@@ -46,6 +46,8 @@ export interface ConfigView {
 	runner: { id: string | null };
 	mode: { value: string; source: Source };
 	homeRoot: { value: string; source: Source };
+	/** `off`, or what is logged in more detail (`git`). */
+	debug: { value: string; source: Source };
 	service: ConfigInput["service"];
 }
 
@@ -64,6 +66,7 @@ export function configView(input: ConfigInput): ConfigView {
 		runner: { id: input.runnerId },
 		mode: modeEnv && mode ? { value: mode, source: "environment" } : persisted?.mode ? { value: persisted.mode, source: "saved" } : { value: "docker", source: "default" },
 		homeRoot: envOverride("home-root", env) ? { value: env.RUNNER_HOME_ROOT!, source: "environment" } : persisted?.homeRoot ? { value: persisted.homeRoot, source: "saved" } : { value: join(layoutRoot(input.dataDir), "home"), source: "default" },
+		debug: envOverride("debug", env) ? { value: env.YARD_DEBUG!, source: "environment" } : persisted?.debug ? { value: persisted.debug, source: "saved" } : { value: "off", source: "default" },
 		service: input.service,
 	};
 }
@@ -80,6 +83,7 @@ export function formatConfigView(view: ConfigView): string[] {
 		row("runner", view.runner.id ?? "not connected yet"),
 		row("mode", view.mode.value, view.mode.source),
 		row("workspaces", view.homeRoot.value, view.homeRoot.source),
+		row("debug", view.debug.value, view.debug.source),
 		row("service", service),
 	];
 }

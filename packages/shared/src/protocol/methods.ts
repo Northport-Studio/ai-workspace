@@ -609,8 +609,11 @@ export const runnerMethods = {
 			slug: z.string(),
 			gpu: z.boolean().optional(),
 			kvm: z.boolean().optional(),
-			/** Repositories to check out: a writable worktree on `branch`, or a read-only checkout of the default branch. */
-			repos: z.array(z.object({ slug: z.string(), mode: z.enum(["worktree", "readonly"]), branch: z.string(), base: z.string() })),
+			/**
+			 * Repositories to check out: a writable worktree on `branch`, or a read-only checkout of the default branch.
+			 * `auth` (0.55.0+): the repository's credentials, for its Git LFS files, which are downloaded after the checkout.
+			 */
+			repos: z.array(z.object({ slug: z.string(), mode: z.enum(["worktree", "readonly"]), branch: z.string(), base: z.string(), auth: GitAuth.optional() })),
 			/** Ids of workspace blocks to copy into the container's canvas. */
 			blockIds: z.array(z.string()),
 			/** Paths (relative to the workspace home) of attachment files to copy into the container. */
@@ -624,7 +627,8 @@ export const runnerMethods = {
 			/** Since 0.39.0: the context plan, applied in place of `blockIds`, `sheet` and `sources` (which older runners read). */
 			plan: ProjectPlan.optional(),
 		}),
-		z.object({ path: z.string() }),
+		/** `warnings` (0.55.0+): repositories set up without all of their Git LFS files, and why. */
+		z.object({ path: z.string(), warnings: z.array(z.object({ repo: z.string(), text: z.string().max(600) })).optional() }),
 	),
 	/** Since 0.39.0: brings what a context plan holds into a project (linking later is the same as at creation), and adds it to `.yard/context.json`. */
 	"container.applyPlan": defineMethod(z.object({ workspaceId: z.string(), slug: z.string(), plan: ProjectPlan }), z.object({ copied: z.number().int(), files: z.number().int() })),

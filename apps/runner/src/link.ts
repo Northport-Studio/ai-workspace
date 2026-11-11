@@ -424,7 +424,8 @@ export class Link implements ApiChannel {
 			const code = err instanceof RpcError ? err.code : "internal";
 			const text = err instanceof Error ? err.message : String(err);
 			if (!(err instanceof RpcError)) log.error("rpc_failed", { method, error: text });
-			this.send({ type: "rpc.res", id, ok: false, error: { code, message: text } });
+			const detail = err instanceof RpcError ? err.detail : undefined;
+			this.send({ type: "rpc.res", id, ok: false, error: { code, message: text, ...(detail ? { detail } : {}) } });
 		};
 		try {
 			if (this.options.registry.isStream(method)) {

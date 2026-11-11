@@ -8537,6 +8537,9 @@
 					"errorAuth": {
 						"type": "boolean"
 					},
+					"errorDetail": {
+						"$ref": "#/components/schemas/SetupFailureDetail"
+					},
 					"activity": {
 						"$ref": "#/components/schemas/ContainerActivity"
 					},
@@ -8904,6 +8907,59 @@
 					"createdAt",
 					"updatedAt"
 				]
+			},
+			"SetupFailureDetail": {
+				"type": [
+					"object",
+					"null"
+				],
+				"properties": {
+					"step": {
+						"type": "string"
+					},
+					"repo": {
+						"type": "string"
+					},
+					"args": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"cwd": {
+						"type": "string"
+					},
+					"code": {
+						"type": [
+							"integer",
+							"null"
+						]
+					},
+					"timedOut": {
+						"type": "boolean"
+					},
+					"durationMs": {
+						"type": "number"
+					},
+					"output": {
+						"type": "string"
+					},
+					"git": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"gitLfs": {
+						"type": "string"
+					},
+					"path": {
+						"type": "string"
+					},
+					"home": {
+						"type": "string"
+					}
+				}
 			},
 			"ContainerActivity": {
 				"type": [

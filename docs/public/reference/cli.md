@@ -117,7 +117,7 @@ without `runner` (`yard up`, `yard start`, …) and under the older name
 | `yard runner up` | Prepare this machine, connect the runner and run it. |
 | `yard runner setup` | Check Docker and build or pull the workspace image. |
 | `yard runner enroll --token <token>` | Connect this machine to Yard with a runner token, without starting it. |
-| `yard runner start` | Run the runner in this terminal, with the saved settings. |
+| `yard runner start` | Run the runner in this terminal, with the saved settings. Also logs to `<data-dir>/logs/runner.log`; `--debug` logs every git command with git's own trace. |
 | `yard runner status` | The saved settings, whether the runner is running and connected, every organization it serves with its state (`connected`, `connecting`, `failed` and why), and whether a newer build exists (JSON). |
 | `yard runner list` | Every runner service on this machine, with its data directory and state. Takes `--json`. |
 | `yard runner config show` | The runner's settings and where each one comes from. Takes `--json`. |
@@ -181,7 +181,7 @@ session, so a direct-mode runner can open windows and take screenshots).
 | `yard runner service start` | Start the service. |
 | `yard runner service stop` | Stop the service. It starts again at the next login or boot. |
 | `yard runner service restart` | Restart the service. |
-| `yard runner service logs` | Show the service's log. |
+| `yard runner service logs` | Show the service's log, or a terminal runner's log file when no service is installed. |
 
 Flags:
 

@@ -1104,6 +1104,29 @@ export type ContainerRepo = z.infer<typeof ContainerRepo>;
 
 /** What the agent is doing right now, for the pages that show a project without its chat. Null while no agent runs. */
 export const ContainerActivity = z.object({ text: z.string(), steps: z.array(z.string()), writingSpec: z.boolean() }).meta({ id: "ContainerActivity" });
+
+/**
+ * What the failed step of a project's setup left behind, as the runner reported it (redacted there): for a git
+ * command, the command, where it ran, how it ended and git's own last lines. Shown under the setup error's Details.
+ */
+export const SetupFailureDetail = z
+	.object({
+		/** The runner's step ("worktree", "history repo", "dependencies") and the repository it was for. */
+		step: z.string().optional(),
+		repo: z.string().optional(),
+		args: z.array(z.string()).optional(),
+		cwd: z.string().optional(),
+		code: z.number().int().nullable().optional(),
+		timedOut: z.boolean().optional(),
+		durationMs: z.number().optional(),
+		output: z.string().optional(),
+		git: z.string().nullable().optional(),
+		gitLfs: z.string().optional(),
+		path: z.string().optional(),
+		home: z.string().optional(),
+	})
+	.meta({ id: "SetupFailureDetail" });
+export type SetupFailureDetail = z.infer<typeof SetupFailureDetail>;
 export type ContainerActivity = z.infer<typeof ContainerActivity>;
 
 /** The agent's progress file (`.yard/progress.md`) as the runner parsed it: steps grouped by phase, each with its state. */
@@ -1407,6 +1430,8 @@ export const Container = z
 		error: z.string().nullable(),
 		/** `error` is the agent account's sign-in being refused: it needs signing in again under Account. */
 		errorAuth: z.boolean(),
+		/** A failed setup's detail (git's command and output) behind `error`; null otherwise. */
+		errorDetail: SetupFailureDetail.nullable().optional(),
 		activity: ContainerActivity.nullable(),
 		/** While the project is set up (`creating`, before its agent's first turn): the step it is at, as a sentence ("Cloning acme/web (42%)", "Creating the worktree for acme/web"). Null or absent otherwise. Live only, never stored. */
 		setup: z.string().nullable().optional(),
@@ -1676,6 +1701,8 @@ export interface ContainerStatusEvent {
 	agentState: AgentState;
 	error: string | null;
 	errorAuth: boolean;
+	/** `Container.errorDetail`. */
+	errorDetail?: SetupFailureDetail | null;
 	/** What the agent is doing right now; null when it is not running. */
 	activity?: ContainerActivity | null;
 	/** The step setup is at while the project is set up (`Container.setup`); null once it is done. */
