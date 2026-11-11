@@ -49,6 +49,7 @@ import { ReviewExplainer } from "./lib/review-explain.ts";
 import { DiffReviewer } from "./lib/diff-reviewer.ts";
 import { TestRuns } from "./lib/test-runs.ts";
 import { Monitors } from "./lib/monitors/index.ts";
+import { Actions } from "./lib/actions/index.ts";
 import { Status } from "./lib/status/index.ts";
 import { Billing } from "./lib/billing.ts";
 
@@ -120,6 +121,8 @@ export interface AppDeps {
 	testRuns: TestRuns;
 	/** Flows, environments, cron monitors, insights and their alerts (docs/monitors.md). */
 	monitors: Monitors;
+	/** Actions: repeatable scripts, forms and workflows (docs/public/features/actions.md). */
+	actions: Actions;
 	/** Status pages, incidents, maintenance, subscribers and AI drafts (docs/public/features/status-pages.md). */
 	status: Status;
 	/** Plans, seats and Stripe (docs/public/features/billing.md). */
@@ -204,6 +207,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 		review: null as never,
 		testRuns: null as never,
 		monitors: null as never,
+		actions: null as never,
 		status: null as never,
 		billing: null as never,
 		containerClosing: [],
@@ -281,6 +285,8 @@ export function createDeps(env: Env, db: Db): AppDeps {
 	deps.testBaselines.install();
 	deps.monitors = new Monitors(deps);
 	deps.monitors.install();
+	deps.actions = new Actions(deps);
+	deps.actions.install();
 	deps.status = new Status(deps);
 	deps.status.install();
 	new BoxCli(deps).install();

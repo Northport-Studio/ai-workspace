@@ -17,6 +17,7 @@ import { ReviewDigest } from "../contract/review.ts";
 import { hostingApiMethods, hostingEvents, hostingMethods } from "./hosting.ts";
 import { hostingDoctorMethods } from "./hosting-doctor.ts";
 import { SealedBundle, SealedValue, SealTarget, vaultMethods } from "./vault.ts";
+import { actionEvents, actionMethods } from "./actions.ts";
 
 /** Where a path is rooted inside a workspace home. */
 export const RootRef = z.object({
@@ -245,6 +246,8 @@ export const runnerMethods = {
 	...hostingDoctorMethods,
 	/** The org vault (decision 22): only runners that report `capabilities.vault` know these. */
 	...vaultMethods,
+	/** Actions (0.52.0+): git on `actions/`, run folders and script steps in the workspace box. */
+	...actionMethods,
 	"runner.info": defineMethod(Empty, RunnerCapabilities),
 	/** A new token for this runner: it saves it to its config and uses it from the next connection on. The API revokes the old one once this answers. */
 	"runner.rotateToken": defineMethod(z.object({ token: z.string().min(16).max(200) }), z.object({ ok: z.literal(true), fromEnv: z.boolean() })),
@@ -1002,6 +1005,7 @@ export type ApiMethod = keyof typeof apiMethods;
 /** Events a runner emits. */
 export const runnerEvents = {
 	...hostingEvents,
+	...actionEvents,
 	/** `stoppedBy` says who stopped it, and `paused` that the runner stopped it under load and starts it again once load is back to normal. */
 	"box.status": z.object({ boxId: z.string(), workspaceId: z.string(), container: z.string().nullable(), running: z.boolean(), stoppedBy: StoppedBy.nullable().optional(), paused: z.boolean().optional(), restarted: z.boolean().optional() }),
 	/**

@@ -21,6 +21,7 @@ import { createCanvas, placeCanvas } from "./canvases.ts";
 import { proposeDocEdit } from "./doc-edits.ts";
 import { chatScopeOf, type ChatRow, isSheetChat } from "./chat/engine.ts";
 import { isMonitorOp, monitorBoxOp } from "./monitors/box-ops.ts";
+import { actionBoxOp, isActionOp } from "./actions/box-ops.ts";
 import { goalBoxOp, isGoalOp } from "./goals/box-ops.ts";
 import { familyOf, relationOf } from "./sub-projects.ts";
 
@@ -203,6 +204,8 @@ export class BoxCli {
 		};
 
 		if (isMonitorOp(request)) return monitorBoxOp(this.deps, { workspaceId: ws.id, orgId: ws.orgId, role: access.role, userId: claims.userId, kind: claims.kind, container: params.container, ref: claims.ref }, request);
+
+		if (isActionOp(request)) return actionBoxOp(this.deps, { workspaceId: ws.id, orgId: ws.orgId, role: access.role, userId: claims.userId, kind: claims.kind, container: params.container, ref: claims.ref }, request);
 
 		if (isGoalOp(request)) return goalBoxOp(this.deps, { workspaceId: ws.id, role: access.role, userId: claims.userId, kind: claims.kind, ref: claims.ref, container: params.container }, request);
 

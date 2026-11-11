@@ -834,3 +834,16 @@ describe("projects made from spec cards", () => {
 		expect(prompt).toContain("List every canvas note the instructions mention");
 	});
 });
+
+describe("workspace actions in the prompt", () => {
+	const tool = { actionId: "act_1", name: "vectorize_menu", title: "Vectorize menu", description: "Menu pictures to vector PDFs", params: [{ name: "pages", type: "files" as const, required: true, description: "" }, { name: "paper", type: "choice" as const, required: false, description: "", options: ["A4", "Letter"] }], returns: ["files/menus/out/{{inputs.name}}/*.pdf"], scriptOnly: false, approvals: 1 };
+	test("an agent sees the actions it may call with their parameters; only the workspace's chats learn to make them", async () => {
+		const { actionToolsSection } = await import("./prompt.ts");
+		const project = actionToolsSection({ tools: [tool], workspaceBox: false, mayEdit: true });
+		expect(project).toContain("`vectorize_menu(pages: files, paper?: choice [A4|Letter])` → files/menus/out/{{inputs.name}}/*.pdf: Menu pictures to vector PDFs (waits for 1 approval)");
+		expect(project).not.toContain("save it as an action");
+		const workspace = actionToolsSection({ tools: [], workspaceBox: true, mayEdit: true });
+		expect(workspace).toContain("offer to save it as an action");
+		expect(actionToolsSection({ tools: [], workspaceBox: true, mayEdit: false })).not.toContain("yard action create");
+	});
+});

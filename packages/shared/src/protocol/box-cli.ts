@@ -270,6 +270,27 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 		create: z.boolean().optional(),
 		...DraftOptions,
 	}),
+	/**
+	 * `yard action …` (docs/public/features/actions.md). An agent lists and calls the actions its project or chat may
+	 * call as tools; in the workspace's box it also creates them and proposes changes, which a person applies. Paths
+	 * are absolute in the box (the CLI resolves them against its working directory) and must be in the workspace home.
+	 */
+	z.object({ op: z.literal("actions.list") }),
+	z.object({ op: z.literal("actions.show"), name: z.string().max(64) }),
+	z.object({ op: z.literal("actions.create"), title: z.string().trim().min(1).max(200), kind: z.enum(["action", "workflow"]).optional(), from: z.string().max(1000).optional(), describe: z.string().max(20_000).optional() }),
+	z.object({ op: z.literal("actions.edit"), name: z.string().max(64), to: z.string().max(1000) }),
+	z.object({ op: z.literal("actions.propose"), name: z.string().max(64), from: z.string().max(1000), summary: z.string().max(500).optional(), branch: z.string().max(150).optional(), fromRun: z.string().max(64).optional() }),
+	z.object({
+		op: z.literal("actions.run"),
+		name: z.string().max(64),
+		params: z.record(z.string(), z.string().max(4000)).default({}),
+		files: z.record(z.string(), z.array(z.string().max(1000)).max(200)).default({}),
+		/** Try a proposed version (`acv_…`) as a test run. */
+		version: z.string().max(64).optional(),
+	}),
+	z.object({ op: z.literal("actions.runs.show"), id: z.string().max(64) }),
+	z.object({ op: z.literal("actions.secret.ask"), name: z.string().regex(/^[A-Z_][A-Z0-9_]*$/).max(128), action: z.string().max(64).optional() }),
+	z.object({ op: z.literal("actions.tool.add"), name: z.string().regex(/^[a-z][a-z0-9_.-]*$/).max(64), version: z.string().max(100).optional(), script: z.string().min(1).max(64 * 1024), source: z.string().max(300).optional() }),
 	/** `yard incident …`: the workspace's incidents (status pages), an update, and an AI postmortem draft for review. */
 	z.object({ op: z.literal("incidents.list") }),
 	z.object({ op: z.literal("incidents.show"), id: z.string().max(64) }),

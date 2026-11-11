@@ -58,6 +58,8 @@
 		after?: Snippet<[ChatMessageDto]>;
 		/** Under a reply that filed things into the library (`message.filed`): the "Filed by the filing rules" card. */
 		filed?: Snippet<[ChatMessageDto]>;
+		/** A system line about an action (`message.actionVersion`, `message.actionRun`): its card. */
+		actionCards?: Snippet<[ChatMessageDto]>;
 		/** Agents working together: their cards, and what can be done with them. Left out, plain replies only. */
 		together?: { state: Together; crew: CrewState; controller: (id: string) => ChatController; onopen: (chatId: string) => void; canAct: boolean; firstAgent: string } | null;
 		/** The person may start a turn that waits in the runner's queue right away, over the runner's limit. */
@@ -109,7 +111,7 @@
 	}
 
 	let askAnchor = $state<HTMLElement | null>(null);
-	let { together = null, chat: given, me, intro, docs = false, onanswer, after, fileHref, fileSrc, onfileopen, peek, github, mentions, people = [], githubPlace, actions, filed, notice, canStartNow = false, limitHref = null, memoryHref = null, canStopSubagents = false, runnerOnline = true, testRuns = [], checkBase = null, previews = null, publishHrefs = null, images, onsignin, signedIn, vaultFix, oncopyvault, updateHref }: Props = $props();
+	let { together = null, chat: given, me, intro, docs = false, onanswer, after, fileHref, fileSrc, onfileopen, peek, github, mentions, people = [], githubPlace, actions, filed, actionCards, notice, canStartNow = false, limitHref = null, memoryHref = null, canStopSubagents = false, runnerOnline = true, testRuns = [], checkBase = null, previews = null, publishHrefs = null, images, onsignin, signedIn, vaultFix, oncopyvault, updateHref }: Props = $props();
 	// The panel keys a feed on its chat, so a feed has one chat for life. Holding it here means a feed on its way out,
 	// whose chat the panel has already dropped (leaving a page), still reads the one it was drawn for and not null.
 	const chat = untrack(() => given);
@@ -730,6 +732,7 @@
 						{#if message.handoff}<span class="hidden" data-chat-handoff={message.handoff.to}></span>{/if}
 						{#if message.crewFallthrough}<span class="hidden" data-chat-fallthrough={message.crewFallthrough.to}></span>{/if}
 						{#if message.turnLimit !== undefined}<span class="hidden" data-chat-turn-limit={message.turnLimit}></span>{/if}
+						{#if (message.actionVersion || message.actionRun) && actionCards}<div class="flex w-full min-w-0 max-w-[560px] flex-col">{@render actionCards(message)}</div>{/if}
 						{#if message.childChat && together}<button type="button" class="min-h-6 border-0 bg-transparent p-0 text-small text-fg-muted underline underline-offset-2 hover:text-fg" data-chat-child={message.childChat.chatId} onclick={() => together.onopen(message.childChat!.chatId)}>Open {message.childChat.title}</button>{/if}
 						{#if message.usage?.held && chat.mine && together?.crew.settings?.crewNoOneLeft === "ask"}
 							<span class="flex flex-wrap items-center gap-1.5" data-chat-held-choose>

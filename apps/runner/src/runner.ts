@@ -59,6 +59,7 @@ import { PosixAccounts } from "./posix/accounts.ts";
 import { initialPosixState, PosixAllocator } from "./posix/alloc.ts";
 import { fetchPreview } from "./preview.ts";
 import { checkInsightDisplay, queryInsight, runMonitor } from "./monitors.ts";
+import { ActionsHost } from "./actions/index.ts";
 import { BoxLoadSampler, boxProcesses, boxUsage, diskUsage, parseGpu } from "./usage.ts";
 import { PtyRegistry } from "./pty/session.ts";
 import { type BoxCliCall, BoxCliRelay } from "./box/cli-relay.ts";
@@ -180,6 +181,16 @@ export class Runner {
 	/** Boxes whose containers ended without the runner stopping them, reported as `box.exited`. */
 	readonly exits: BoxExitWatcher;
 	private exitBacklog: BoxExited[] = [];
+	/** Actions (docs/public/features/actions.md): their git repository, run folders and script steps, all in the workspace box. */
+	readonly actions = new ActionsHost({
+		driver: { exec: (...a) => this.driver.exec(...a), boxPath: (...a) => this.driver.boxPath(...a) } as BoxDriver,
+		box: async (workspaceId) => {
+			const account = this.account(workspaceId);
+			return { spec: await this.boxes.ensure(this.boxes.spec(account, null)), home: account.home };
+		},
+		open: (sealed) => this.vault.openAll(sealed),
+		emit: (payload) => this.api.emit("action.output", payload),
+	});
 	readonly testRuns = new TestRunTracker((report) => this.api.emit("tests.progress", report), undefined, { stalledMs: (ms) => this.loopLag.worstWithin(ms) });
 	/** What a turn or terminal holds while it runs in a box: the `yard` command is answered, and test runs are followed. */
 	private readonly boxWatch = {
@@ -1428,6 +1439,14 @@ export class Runner {
 			const spec = await this.boxes.ensure(this.boxes.spec(account, null));
 			return runMonitor(this.driver, spec, { ...p, env, sealedEnv: undefined }, (step) => this.api.emit("monitor.step", { workspaceId: p.workspaceId, runId: p.runId, step }));
 		});
+		r.method("actions.git", (p) => this.actions.git(p));
+		r.method("actions.prepare", (p) => this.actions.prepare(p));
+		r.method("actions.step", (p) => this.actions.step(p));
+		r.method("actions.outputs", (p) => this.actions.outputs(p));
+		r.method("actions.cancel", async (p) => this.actions.cancel(p));
+		r.method("actions.sweep", (p) => this.actions.sweep(p));
+		r.method("actions.tool", (p) => this.actions.installTool(p));
+		r.method("actions.folders", (p) => this.actions.folderSizes(p));
 		r.method("insight.query", async (p) => {
 			const account = this.account(p.workspaceId);
 			const url = p.sealedUrl ? await this.vault.open(p.sealedUrl.sealed, p.sealedUrl.aad) : p.url;

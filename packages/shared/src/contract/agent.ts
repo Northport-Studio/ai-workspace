@@ -605,6 +605,10 @@ export const ChatMessage = z
 		secondOpinion: z.object({ chatId: z.string(), state: z.enum(["asked", "answered", "sent", "dismissed"]) }).optional(),
 		/** A system line about a child this chat started. */
 		childChat: z.object({ chatId: z.string(), title: z.string() }).optional(),
+		/** A system line: the agent proposed a change to an action (`yard action propose|create`). Its card has Apply and View diff. */
+		actionVersion: z.object({ actionId: z.string(), versionId: z.string(), title: z.string(), branch: z.string(), files: z.array(z.object({ path: z.string(), added: z.number().int(), removed: z.number().int() })), problems: z.array(z.string()) }).optional(),
+		/** A system line: the agent called an action as a tool (`yard action run`). Its card follows the run. */
+		actionRun: z.object({ actionId: z.string(), runId: z.string(), title: z.string(), toolName: z.string(), params: z.record(z.string(), z.string()) }).optional(),
 		/** A system line: an agent-to-agent exchange stopped at this limit. */
 		turnLimit: z.number().int().optional(),
 		/** A system line saying a rule fell through to the next agent or account, and why. */

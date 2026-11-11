@@ -608,6 +608,8 @@ export interface ChatMessageMeta {
 	secondOpinion?: { chatId: string; state: "asked" | "answered" | "sent" | "dismissed" };
 	/** A system line about a child this chat started. */
 	childChat?: { chatId: string; title: string };
+	actionVersion?: { actionId: string; versionId: string; title: string; branch: string; files: { path: string; added: number; removed: number }[]; problems: string[] };
+	actionRun?: { actionId: string; runId: string; title: string; toolName: string; params: Record<string, string> };
 	/** A system line saying an agent-to-agent exchange stopped at the workspace's limit. */
 	turnLimit?: number;
 	/** A system line saying a rule fell through to the next agent or account, and who was walked past. */

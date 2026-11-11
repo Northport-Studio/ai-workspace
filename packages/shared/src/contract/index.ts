@@ -21,6 +21,7 @@ export * from "./tests.ts";
 export * from "./test-runs.ts";
 export * from "./public-hosting.ts";
 export * from "./monitors.ts";
+export * from "./actions.ts";
 export * from "./status.ts";
 export * from "./billing.ts";
 export * from "./plans.ts";
