@@ -24,6 +24,19 @@ export type DbEngine = z.infer<typeof DbEngine>;
 /** A name used in host names and Docker names: lower case, digits, dashes. */
 export const AppName = z.string().regex(/^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/, "lower-case letters, digits and dashes, up to 32");
 
+/**
+ * An app another one depends on or links to: `<name>` in the same repository, or `<repo>/<name>` in another
+ * repository of the workspace (its slug, as `yard app list` shows it).
+ */
+export const AppRef = z.string().regex(/^(?:[A-Za-z0-9][A-Za-z0-9._-]{0,99}\/)?[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/, "an app name, or <repo>/<app> for an app of another repository");
+export type AppRef = z.infer<typeof AppRef>;
+
+/** Splits an `AppRef` into its repository slug (null: the same repository) and app name. */
+export function parseAppRef(ref: string): { repo: string | null; name: string } {
+	const at = ref.lastIndexOf("/");
+	return at < 0 ? { repo: null, name: ref } : { repo: ref.slice(0, at), name: ref.slice(at + 1) };
+}
+
 /** A path inside the repository: relative, no `..`, no leading slash. */
 const RepoPath = z
 	.string()
@@ -69,6 +82,11 @@ export const AppSpec = z.object({
 	setup: Command.nullable().default(null),
 	build: Command.nullable().default(null),
 	start: Command.nullable().default(null),
+	/**
+	 * `service` / `dockerfile`: run once before each start (migrations), in the app's image on the project network with
+	 * its full env, after the apps it depends on are running. A non-zero exit fails the start.
+	 */
+	release: Command.nullable().default(null),
 	/** `service` / `static`: the image the commands run in. */
 	baseImage: z.string().max(200).regex(/^[a-z0-9][a-z0-9._\-/:@]*$/i).nullable().default(null),
 	/** `static`: the directory to publish, relative to `workdir`. */
@@ -81,8 +99,8 @@ export const AppSpec = z.object({
 	ports: z.array(AppPort).max(8).default([]),
 	/** Defaults for this app; `{{secret:NAME}}` and `{{app.<name>.url}}` are filled in at start. */
 	env: z.record(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/), z.string().max(8000)).default({}),
-	/** Apps of the same repository started first. */
-	dependsOn: z.array(AppName).max(16).default([]),
+	/** Apps started first, and waited for: `<name>` of the same repository, `<repo>/<name>` of another. */
+	dependsOn: z.array(AppRef).max(16).default([]),
 	/** A `database` app of the same repository, and the variable its URL goes into. */
 	databases: z.array(z.object({ app: AppName, env: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/) })).max(8).default([]),
 	healthcheck: AppHealthcheck.nullable().default(null),
@@ -180,6 +198,11 @@ export const HostedAppRequest = z.object({
 	/** The sealed values `env`'s tokens name (decision 22): the runner opens them. Only sent to runners with `capabilities.vault`. */
 	sealed: z.record(z.string(), SealedValue).default({}),
 	secretNames: z.array(z.string()).default([]),
+	/**
+	 * The instances of this owner's apps that this one depends on (`dependsOn`, `databases`): the runner waits until each
+	 * runs before the release step and the start, and fails the start when one fails. Runners without `capabilities.hosting.release` ignore it.
+	 */
+	after: z.array(z.object({ instanceId: z.string(), name: z.string().max(200) })).max(32).default([]),
 	/** No source for a `database` app. */
 	source: z.object({ url: z.string(), sha: z.string() }).nullable(),
 	/** The volume names this instance mounts (`yard-vol-…`), decided by the API so Reset can name them. */

@@ -221,6 +221,22 @@ describe("apps in projects", () => {
 		await until(async () => (await app(projectA, "web"))?.instance?.state === "running", 5000, "running");
 		expect((await app(projectA, "web"))!.instance!.urls).toEqual([{ port: "web", url: `https://web-${projectA.slug}-atlas.${DOMAIN}`, visibility: "team", kind: "domain" }]);
 		expect(events.some((e) => e.channel === `ctr:${projectA.id}` && e.name === "app.status" && e.payload.instance?.state === "running")).toBe(true);
+		// The runner is told to wait for the database before it starts the web app.
+		expect(db.after).toEqual([]);
+		expect(w.after).toEqual([{ instanceId: (await app(projectA, "db"))!.instance!.id, name: "db" }]);
+	});
+
+	test("a release step is refused on static and database apps, and on a hosting runner that cannot run one", async () => {
+		const bad = await alex.request(`/v1/workspaces/${wsId}/apps/atlas/site`, { method: "PUT", json: { spec: { kind: "static", build: "bun run build", publishDir: "dist", release: "bun run migrate", ports: [{ port: 8080 }] } } });
+		expect(bad.status).toBe(400);
+		expect(((await bad.json()) as { error: string }).error).toContain("release");
+		await alex.json(`/v1/workspaces/${wsId}/apps/atlas/web`, { method: "PUT", json: { spec: { ...web, release: "bun run db:migrate" } } });
+		const refused = await post(projectA, "atlas/web/restart");
+		expect(refused.status).toBe(409);
+		const body = (await refused.json()) as { code: string; error: string };
+		expect(body.code).toBe("runner_too_old");
+		expect(body.error).toContain("preview-01");
+		await alex.json(`/v1/workspaces/${wsId}/apps/atlas/web`, { method: "PUT", json: { spec: { ...web, databases: [{ app: "db", env: "DATABASE_URL" }], dependsOn: ["db"] } } });
 	});
 
 	test("restart without changes sends the same source sha; a second public port gets its own host", async () => {

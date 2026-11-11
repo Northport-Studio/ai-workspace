@@ -63689,6 +63689,7 @@ export interface components {
                 hosting?: {
                     docker: boolean;
                     maxApps: number;
+                    release?: boolean;
                 };
                 vault?: boolean;
                 loginTerminal?: boolean;
@@ -65600,6 +65601,8 @@ export interface components {
                 /** @default null */
                 start: string | null;
                 /** @default null */
+                release: string | null;
+                /** @default null */
                 baseImage: string | null;
                 /** @default null */
                 publishDir: string | null;
@@ -65718,6 +65721,8 @@ export interface components {
                 build: string | null;
                 /** @default null */
                 start: string | null;
+                /** @default null */
+                release: string | null;
                 /** @default null */
                 baseImage: string | null;
                 /** @default null */
@@ -66496,6 +66501,8 @@ export interface components {
                     build: string | null;
                     /** @default null */
                     start: string | null;
+                    /** @default null */
+                    release: string | null;
                     /** @default null */
                     baseImage: string | null;
                     /** @default null */
@@ -67665,6 +67672,8 @@ export interface components {
                 /** @default null */
                 start: string | null;
                 /** @default null */
+                release: string | null;
+                /** @default null */
                 baseImage: string | null;
                 /** @default null */
                 publishDir: string | null;
@@ -67745,6 +67754,8 @@ export interface components {
                 build: string | null;
                 /** @default null */
                 start: string | null;
+                /** @default null */
+                release: string | null;
                 /** @default null */
                 baseImage: string | null;
                 /** @default null */
@@ -67862,6 +67873,8 @@ export interface components {
                 build: string | null;
                 /** @default null */
                 start: string | null;
+                /** @default null */
+                release: string | null;
                 /** @default null */
                 baseImage: string | null;
                 /** @default null */
@@ -70039,6 +70052,7 @@ export interface components {
                 hosting?: {
                     docker: boolean;
                     maxApps: number;
+                    release?: boolean;
                 };
                 vault?: boolean;
                 loginTerminal?: boolean;

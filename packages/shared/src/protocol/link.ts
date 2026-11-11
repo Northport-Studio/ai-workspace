@@ -84,7 +84,7 @@ export const RunnerCapabilities = z.object({
 	/** Why Docker on the host cannot see this runner's data directory (a container runner with a RUNNER_DATA_DIR outside its shared volume); boxes are refused while it is set. */
 	dataDirProblem: z.string().max(1000).nullable().optional(),
 	/** Hosting (protocol 3): whether Docker is there for apps, and how many app instances this machine offers. */
-	hosting: z.object({ docker: z.boolean(), maxApps: z.number().int().min(0) }).optional(),
+	hosting: z.object({ docker: z.boolean(), maxApps: z.number().int().min(0), /** Runs an app's `release` step before its start. */ release: z.boolean().optional() }).optional(),
 	/** The org vault (decision 22): this runner has an encryption key, opens sealed secrets and answers the `vault.*` methods. */
 	vault: z.boolean().optional(),
 	/** A sign-in's CLI can be opened as a terminal (`pty.open` with `terminalId: "login-<loginId>"` attaches to it, never starts a shell). */

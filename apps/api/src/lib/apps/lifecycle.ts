@@ -25,7 +25,7 @@ import { keys } from "../storage.ts";
 import { workspaceAccess } from "../workspace-scope.ts";
 import { planIncludes } from "../official-runners.ts";
 import { envSecretName, storedOrgSecretNames, storedSecretRows } from "./env.ts";
-import { type EnvVar, envRows, layerRows, type MergedApp, mergeLayers, missingLine, browserLinkNotes, networkAlias, plannedHosts, publicPorts, renderEnv, requiredPaths, type SiblingInfo, startOrder } from "./resolve.ts";
+import { dependenciesOf, type EnvVar, envRows, layerRows, type MergedApp, mergeLayers, missingLine, browserLinkNotes, networkAlias, plannedHosts, publicPorts, renderEnv, requiredPaths, type SiblingInfo, startOrder } from "./resolve.ts";
 
 type ContainerRow = typeof container.$inferSelect;
 type WorkspaceRow = typeof workspace.$inferSelect;
@@ -359,6 +359,11 @@ export class Apps {
 
 	private slugOf(ctx: ProjectContext, repoId: string): string {
 		return ctx.repos.find((r) => r.repo.id === repoId)?.repo.slug ?? "";
+	}
+
+	/** Finds a repository of these apps by its slug, for `<repo>/<name>` references. */
+	private repoIdOf(ctx: ProjectContext): (slug: string) => string | undefined {
+		return (slug) => ctx.repos.find((r) => r.repo.slug === slug)?.repo.id;
 	}
 
 	/**
@@ -865,10 +870,9 @@ export class Apps {
 			// What the app needs comes along, unless it already runs.
 			const needed = new Map(wanted.map((a) => [key(a), a]));
 			const add = (a: MergedApp) => {
-				for (const dep of [...a.spec.dependsOn, ...a.spec.databases.map((d) => d.app)]) {
-					const found = ctx.merged.find((m) => m.repoId === a.repoId && m.name === dep);
-					const running = ctx.instances.find((i) => found && i.repoId === found.repoId && i.appName === found.name && i.state === "running");
-					if (found && !running && !needed.has(key(found))) {
+				for (const found of dependenciesOf(a, ctx.merged, this.repoIdOf(ctx))) {
+					const running = ctx.instances.find((i) => i.repoId === found.repoId && i.appName === found.name && i.state === "running");
+					if (!running && !needed.has(key(found))) {
 						needed.set(key(found), found);
 						add(found);
 					}
@@ -883,7 +887,16 @@ export class Apps {
 		if (target && notHere.some((a) => a.name === target.name)) throw new RequestError(409, "not_on_branch", `${target.repo}/${target.name} is not on this branch: ${missing.get(key(notHere.find((a) => a.name === target.name)!))!.join(", ")} missing. ${ctx.row ? "Merge the branch that adds it first." : "Merge the branch that adds it into the base branch first."}`);
 		const creds = await this.credentialMap(ctx, h);
 		const sources = new Map<string, { url: string; sha: string }>();
-		const ordered = startOrder(wanted.filter((a) => !notHere.includes(a)));
+		const ordered = startOrder(
+			wanted.filter((a) => !notHere.includes(a)),
+			this.repoIdOf(ctx),
+		);
+		// A release step needs a runner that runs it: an older one would start the app without its migrations.
+		if (ordered.some((a) => a.spec.release?.trim()) && !(links.capabilities(h.id)?.hosting?.release ?? h.capabilities?.hosting?.release ?? false)) {
+			throw new RequestError(409, "runner_too_old", `${h.name} cannot run release steps. Update ${h.name} to run release steps (yard update).`);
+		}
+		/** Instance ids of the apps started in this call, so the next ones can wait for them. */
+		const startedHere = new Map<string, string>();
 		await this.assertOrgRoom(ctx, h, ordered);
 		// Names on the public edge are for people with a license (lib/licenses.ts).
 		if (ctx.edge && actor && ordered.some((a) => publicPorts(a.spec).length > 0)) {
@@ -921,6 +934,7 @@ export class Apps {
 							.onConflictDoUpdate({ target: [hostedInstance.workspaceId, hostedInstance.repoId, hostedInstance.appName], targetWhere: sql`${hostedInstance.containerId} is null and ${hostedInstance.environmentId} is null`, set: values })
 							.returning();
 			await this.announce(inst!);
+			startedHere.set(key(app), inst!.id);
 			try {
 				let source: { url: string; sha: string } | null = null;
 				if (app.spec.kind !== "database") {
@@ -929,6 +943,18 @@ export class Apps {
 				}
 				const rendered = await this.render1(ctx, app, creds);
 				const own = creds.get(key(app)) ?? null;
+				// What it waits for on the runner: the dependencies started here, or already live on that runner.
+				const after: HostedAppRequest["after"] = [];
+				const skipped: string[] = [];
+				for (const dep of dependenciesOf(app, ctx.merged, this.repoIdOf(ctx))) {
+					const label = dep.repoId === app.repoId ? dep.name : `${this.slugOf(ctx, dep.repoId)}/${dep.name}`;
+					if ((missing.get(key(dep)) ?? []).length > 0) {
+						skipped.push(label);
+						continue;
+					}
+					const id = startedHere.get(key(dep)) ?? ctx.instances.find((i) => i.repoId === dep.repoId && i.appName === dep.name && i.runnerId === h.id && i.state !== "stopped")?.id;
+					if (id) after.push({ instanceId: id, name: label });
+				}
 				if (Object.keys(rendered.sealed).length || own?.secret.sealed) await requireOpener(this.deps, ctx.ws.orgId, h.id);
 				const request: HostedAppRequest = {
 					instanceId: inst!.id,
@@ -940,7 +966,8 @@ export class Apps {
 					sealed: rendered.sealed,
 					secretNames: rendered.secretNames,
 					// Said in the app's log, not refused: an app may well run without an optional key.
-					notices: [missingLine(rendered.vars), ...browserLinkNotes(rendered.vars, this.siblings(ctx, app.repoId, new Map(), {}))].filter((line): line is string => !!line),
+					notices: [missingLine(rendered.vars), ...browserLinkNotes(rendered.vars, this.siblings(ctx, app.repoId, new Map(), {})), ...skipped.map((d) => `note: ${d} is not on this branch, so this app starts without it`)].filter((line): line is string => !!line),
+					after,
 					source,
 					volumes: this.volumesOf(ctx, app),
 					...dbParams(own),
@@ -999,7 +1026,7 @@ export class Apps {
 		const ctx = await this.context(owner);
 		const slug = this.slugOf(ctx, repoId);
 		const live = (a: MergedApp) => ctx.instances.find((i) => i.repoId === repoId && i.appName === a.name && i.state !== "stopped");
-		for (const app of startOrder(ctx.merged.filter((a) => a.repoId === repoId && a.spec.kind !== "database" && live(a)))) {
+		for (const app of startOrder(ctx.merged.filter((a) => a.repoId === repoId && a.spec.kind !== "database" && live(a)), this.repoIdOf(ctx))) {
 			const startedBy = live(app)?.startedBy;
 			// One that fails says so on its row; the others still take the new source.
 			await this.start(owner, { repo: slug, name: app.name }, startedBy ? { id: startedBy } : null, { restart: true }).catch((err) =>

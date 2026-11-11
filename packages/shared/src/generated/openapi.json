@@ -2581,6 +2581,9 @@
 									"maxApps": {
 										"type": "integer",
 										"minimum": 0
+									},
+									"release": {
+										"type": "boolean"
 									}
 								},
 								"required": [
@@ -11354,6 +11357,14 @@
 								"maxLength": 4000,
 								"default": null
 							},
+							"release": {
+								"type": [
+									"string",
+									"null"
+								],
+								"maxLength": 4000,
+								"default": null
+							},
 							"baseImage": {
 								"type": [
 									"string",
@@ -11484,7 +11495,7 @@
 								"type": "array",
 								"items": {
 									"type": "string",
-									"pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
+									"pattern": "^(?:[A-Za-z0-9][A-Za-z0-9._-]{0,99}\\/)?[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
 								},
 								"maxItems": 16,
 								"default": []
@@ -11835,6 +11846,14 @@
 								"maxLength": 4000,
 								"default": null
 							},
+							"release": {
+								"type": [
+									"string",
+									"null"
+								],
+								"maxLength": 4000,
+								"default": null
+							},
 							"baseImage": {
 								"type": [
 									"string",
@@ -11965,7 +11984,7 @@
 								"type": "array",
 								"items": {
 									"type": "string",
-									"pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
+									"pattern": "^(?:[A-Za-z0-9][A-Za-z0-9._-]{0,99}\\/)?[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
 								},
 								"maxItems": 16,
 								"default": []
@@ -15233,6 +15252,14 @@
 													"maxLength": 4000,
 													"default": null
 												},
+												"release": {
+													"type": [
+														"string",
+														"null"
+													],
+													"maxLength": 4000,
+													"default": null
+												},
 												"baseImage": {
 													"type": [
 														"string",
@@ -15363,7 +15390,7 @@
 													"type": "array",
 													"items": {
 														"type": "string",
-														"pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
+														"pattern": "^(?:[A-Za-z0-9][A-Za-z0-9._-]{0,99}\\/)?[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
 													},
 													"maxItems": 16,
 													"default": []
@@ -20411,6 +20438,14 @@
 								"maxLength": 4000,
 								"default": null
 							},
+							"release": {
+								"type": [
+									"string",
+									"null"
+								],
+								"maxLength": 4000,
+								"default": null
+							},
 							"baseImage": {
 								"type": [
 									"string",
@@ -20541,7 +20576,7 @@
 								"type": "array",
 								"items": {
 									"type": "string",
-									"pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
+									"pattern": "^(?:[A-Za-z0-9][A-Za-z0-9._-]{0,99}\\/)?[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
 								},
 								"maxItems": 16,
 								"default": []
@@ -20707,6 +20742,14 @@
 								"maxLength": 4000,
 								"default": null
 							},
+							"release": {
+								"type": [
+									"string",
+									"null"
+								],
+								"maxLength": 4000,
+								"default": null
+							},
 							"baseImage": {
 								"type": [
 									"string",
@@ -20837,7 +20880,7 @@
 								"type": "array",
 								"items": {
 									"type": "string",
-									"pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
+									"pattern": "^(?:[A-Za-z0-9][A-Za-z0-9._-]{0,99}\\/)?[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
 								},
 								"maxItems": 16,
 								"default": []
@@ -21160,6 +21203,14 @@
 								"maxLength": 4000,
 								"default": null
 							},
+							"release": {
+								"type": [
+									"string",
+									"null"
+								],
+								"maxLength": 4000,
+								"default": null
+							},
 							"baseImage": {
 								"type": [
 									"string",
@@ -21290,7 +21341,7 @@
 								"type": "array",
 								"items": {
 									"type": "string",
-									"pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
+									"pattern": "^(?:[A-Za-z0-9][A-Za-z0-9._-]{0,99}\\/)?[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
 								},
 								"maxItems": 16,
 								"default": []
@@ -30902,6 +30953,9 @@
 									"maxApps": {
 										"type": "integer",
 										"minimum": 0
+									},
+									"release": {
+										"type": "boolean"
 									}
 								},
 								"required": [

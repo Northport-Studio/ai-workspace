@@ -6,7 +6,7 @@
  */
 import { hostSafeSegment, RequestError, withoutDomainTail } from "@yard/shared";
 import type { AppConfigLayer } from "@yard/shared/contract";
-import { AppSpec, DB_ENGINES, type DbCredentials, isSealedToken } from "@yard/shared/protocol";
+import { AppSpec, DB_ENGINES, type DbCredentials, isSealedToken, parseAppRef } from "@yard/shared/protocol";
 import { and, eq, inArray, isNull, or } from "drizzle-orm";
 import type { Db } from "../../db/client.ts";
 import { appConfig, appEnv } from "../../db/schema/index.ts";
@@ -77,25 +77,37 @@ export function checkSpec(spec: AppSpec): void {
 	if (spec.kind === "database" && !spec.engine) bad("A database app names its engine: postgres, mysql or redis.");
 	if (spec.kind === "service" && !spec.start) bad("A service app needs a start command.");
 	if (spec.kind === "static" && !spec.publishDir) bad("A static app needs the directory to publish (publishDir).");
+	if (spec.release?.trim() && (spec.kind === "static" || spec.kind === "database")) bad(`release runs before a service or dockerfile app starts; a ${spec.kind} app has no release step.`);
 	if ((spec.kind === "service" || spec.kind === "static" || spec.kind === "dockerfile") && !spec.ports.some((p) => p.protocol !== "tcp") && !spec.disabled) bad("Give the app at least one http port.");
 	const names = spec.ports.map((p) => p.name);
 	if (new Set(names).size !== names.length) bad("Each port needs its own name.");
 }
 
+/**
+ * The apps one app depends on, among `apps`: its `dependsOn` (`<name>` in its own repository, `<repo>/<name>` in
+ * another, found through `repoIdOf`) and the databases it binds. A reference to an app that is not there is left out.
+ */
+export function dependenciesOf<T extends { repoId: string; name: string; spec: AppSpec }>(app: T, apps: T[], repoIdOf: (slug: string) => string | undefined = () => undefined): T[] {
+	const out: T[] = [];
+	for (const ref of [...app.spec.dependsOn, ...app.spec.databases.map((d) => d.app)]) {
+		const { repo, name } = parseAppRef(ref);
+		const repoId = repo === null ? app.repoId : repoIdOf(repo);
+		const found = repoId ? apps.find((a) => a.repoId === repoId && a.name === name) : undefined;
+		if (found && found !== app && !out.includes(found)) out.push(found);
+	}
+	return out;
+}
+
 /** Orders apps so that each comes after the apps it depends on (and the databases it binds); a cycle keeps the given order. */
-export function startOrder<T extends { repoId: string; name: string; spec: AppSpec }>(apps: T[]): T[] {
+export function startOrder<T extends { repoId: string; name: string; spec: AppSpec }>(apps: T[], repoIdOf: (slug: string) => string | undefined = () => undefined): T[] {
 	const key = (a: { repoId: string; name: string }) => `${a.repoId}\u0000${a.name}`;
-	const byKey = new Map(apps.map((a) => [key(a), a]));
 	const out: T[] = [];
 	const state = new Map<string, "visiting" | "done">();
 	const visit = (app: T) => {
 		const k = key(app);
 		if (state.get(k)) return;
 		state.set(k, "visiting");
-		for (const dep of [...app.spec.dependsOn, ...app.spec.databases.map((d) => d.app)]) {
-			const found = byKey.get(key({ repoId: app.repoId, name: dep }));
-			if (found && state.get(key(found)) !== "visiting") visit(found);
-		}
+		for (const found of dependenciesOf(app, apps, repoIdOf)) if (state.get(key(found)) !== "visiting") visit(found);
 		state.set(k, "done");
 		out.push(app);
 	};
