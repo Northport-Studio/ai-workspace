@@ -84,14 +84,34 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 		blockIds: z.array(z.string().max(100)).max(100).optional(),
 		attachments: z.array(z.string().min(1).max(500)).max(20).optional(),
 		followUpOf: Slug.optional(),
+		/** `--parent <project>`: a sub-project of that project instead of the calling one. */
+		parent: Slug.optional(),
+		/** `--top-level`: not a sub-project of anything (in a project's box, a sub-project of it is the default). */
+		topLevel: z.boolean().optional(),
 	}),
+	/**
+	 * `yard project create --batch <file.jsonl>`: many sub-projects of the calling project (or of `parent`) in one call,
+	 * each set up but not started, its instructions as its spec draft, from the parent's branch unless `base` is
+	 * `main`. Counted per sub-project against its own limit, not the top-level projects'.
+	 */
+	z.object({
+		op: z.literal("projects.createBatch"),
+		items: z
+			.array(z.object({ title: z.string().trim().min(1).max(80), instructions: z.string().trim().max(20_000).default(""), repos: z.array(RepoSlug).max(20).optional() }))
+			.min(1)
+			.max(100),
+		parent: Slug.optional(),
+		base: z.enum(["parent", "main"]).optional(),
+	}),
+	/** `yard project family [--project <name>]`: the project's parent, siblings and sub-projects, with state and branch. */
+	z.object({ op: z.literal("projects.family"), project: Slug.optional() }),
 	/**
 	 * `yard project message <project>`: a message from this project's agent to another open project of the workspace,
 	 * in that project's first chat, marked as coming from this one. With `wake` (the default) it starts that project's
 	 * agent on it (after the current turn when it is busy); without, or when that project is not started yet, it is only
 	 * posted. A turn that a project message started never wakes another agent.
 	 */
-	z.object({ op: z.literal("projects.message"), to: Slug, text: z.string().trim().min(1).max(20_000), wake: z.boolean().optional() }),
+	z.object({ op: z.literal("projects.message"), to: Slug.optional(), family: z.enum(["parent", "siblings", "children"]).optional(), text: z.string().trim().min(1).max(20_000), wake: z.boolean().optional() }),
 	/** `yard chat list`: the chats of the workspace this person may write to (their own, and block and investigation chats), with what each is about. */
 	z.object({ op: z.literal("chat.list") }),
 	/**
@@ -113,7 +133,7 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	 * `yard project note <project>`: a Markdown note on another open project's canvas, titled `title` and ending with a
 	 * line naming this project. Nothing is posted in its chat and no turn starts.
 	 */
-	z.object({ op: z.literal("projects.note"), to: Slug, title: z.string().trim().min(1).max(80), markdown: z.string().trim().min(1).max(20_000) }),
+	z.object({ op: z.literal("projects.note"), to: Slug.optional(), family: z.enum(["parent", "siblings", "children"]).optional(), title: z.string().trim().min(1).max(80), markdown: z.string().trim().min(1).max(20_000) }),
 	/**
 	 * `yard canvas create "<title>" [--doc <doc id or title>] [--after "<heading>"]`: a canvas of the workspace, from the
 	 * workspace's box. With `doc`, it is also placed in that doc of the workspace as `[[canvas:<id>]](title)`, after the
@@ -251,6 +271,27 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 		create: z.boolean().optional(),
 		...DraftOptions,
 	}),
+	/**
+	 * `yard action …` (docs/public/features/actions.md). An agent lists and calls the actions its project or chat may
+	 * call as tools; in the workspace's box it also creates them and proposes changes, which a person applies. Paths
+	 * are absolute in the box (the CLI resolves them against its working directory) and must be in the workspace home.
+	 */
+	z.object({ op: z.literal("actions.list") }),
+	z.object({ op: z.literal("actions.show"), name: z.string().max(64) }),
+	z.object({ op: z.literal("actions.create"), title: z.string().trim().min(1).max(200), kind: z.enum(["action", "workflow"]).optional(), from: z.string().max(1000).optional(), describe: z.string().max(20_000).optional() }),
+	z.object({ op: z.literal("actions.edit"), name: z.string().max(64), to: z.string().max(1000) }),
+	z.object({ op: z.literal("actions.propose"), name: z.string().max(64), from: z.string().max(1000), summary: z.string().max(500).optional(), branch: z.string().max(150).optional(), fromRun: z.string().max(64).optional() }),
+	z.object({
+		op: z.literal("actions.run"),
+		name: z.string().max(64),
+		params: z.record(z.string(), z.string().max(4000)).default({}),
+		files: z.record(z.string(), z.array(z.string().max(1000)).max(200)).default({}),
+		/** Try a proposed version (`acv_…`) as a test run. */
+		version: z.string().max(64).optional(),
+	}),
+	z.object({ op: z.literal("actions.runs.show"), id: z.string().max(64) }),
+	z.object({ op: z.literal("actions.secret.ask"), name: z.string().regex(/^[A-Z_][A-Z0-9_]*$/).max(128), action: z.string().max(64).optional() }),
+	z.object({ op: z.literal("actions.tool.add"), name: z.string().regex(/^[a-z][a-z0-9_.-]*$/).max(64), version: z.string().max(100).optional(), script: z.string().min(1).max(64 * 1024), source: z.string().max(300).optional() }),
 	/** `yard incident …`: the workspace's incidents (status pages), an update, and an AI postmortem draft for review. */
 	z.object({ op: z.literal("incidents.list") }),
 	z.object({ op: z.literal("incidents.show"), id: z.string().max(64) }),

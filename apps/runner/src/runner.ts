@@ -24,7 +24,7 @@ import { BoxPortProxy, listBoxPorts } from "./box/port-proxy.ts";
 import { type TurnBox, TurnRunner } from "./agent/turn.ts";
 import type { AgentSessionParams } from "./agent/setup.ts";
 import { AgentTerminal } from "./agent/terminal.ts";
-import { applyPlan, attachRepos, closeContainer, containerStatus, copyBlocks, createContainer, dropWorktrees, reopenContainer, removeContainer, renameWorktreeBranch, restoreWorktrees, scanWorktrees, syncAttachments, type ContainerDeps } from "./container/lifecycle.ts";
+import { applyPlan, attachRepos, closeContainer, containerStatus, copyBlocks, createContainer, dropWorktrees, ensureScratch, reopenContainer, removeContainer, renameWorktreeBranch, restoreWorktrees, scanWorktrees, syncAttachments, type ContainerDeps } from "./container/lifecycle.ts";
 import { forgetOrigin, originOf, recordOrigin, updateOriginBase } from "./conflicts/bases.ts";
 import { decide, digest } from "./conflicts/reconcile.ts";
 import { ConflictStore } from "./conflicts/store.ts";
@@ -60,6 +60,7 @@ import { PosixAccounts } from "./posix/accounts.ts";
 import { initialPosixState, PosixAllocator } from "./posix/alloc.ts";
 import { fetchPreview } from "./preview.ts";
 import { checkInsightDisplay, queryInsight, runMonitor } from "./monitors.ts";
+import { ActionsHost } from "./actions/index.ts";
 import { BoxLoadSampler, boxProcesses, boxUsage, diskUsage, parseGpu } from "./usage.ts";
 import { PtyRegistry } from "./pty/session.ts";
 import { type BoxCliCall, BoxCliRelay } from "./box/cli-relay.ts";
@@ -181,6 +182,16 @@ export class Runner {
 	/** Boxes whose containers ended without the runner stopping them, reported as `box.exited`. */
 	readonly exits: BoxExitWatcher;
 	private exitBacklog: BoxExited[] = [];
+	/** Actions (docs/public/features/actions.md): their git repository, run folders and script steps, all in the workspace box. */
+	readonly actions = new ActionsHost({
+		driver: { exec: (...a) => this.driver.exec(...a), boxPath: (...a) => this.driver.boxPath(...a) } as BoxDriver,
+		box: async (workspaceId) => {
+			const account = this.account(workspaceId);
+			return { spec: await this.boxes.ensure(this.boxes.spec(account, null)), home: account.home };
+		},
+		open: (sealed) => this.vault.openAll(sealed),
+		emit: (payload) => this.api.emit("action.output", payload),
+	});
 	readonly testRuns = new TestRunTracker((report) => this.api.emit("tests.progress", report), undefined, { stalledMs: (ms) => this.loopLag.worstWithin(ms) });
 	/** What a turn or terminal holds while it runs in a box: the `yard` command is answered, and test runs are followed. */
 	private readonly boxWatch = {
@@ -1457,6 +1468,14 @@ export class Runner {
 			const spec = await this.boxes.ensure(this.boxes.spec(account, null));
 			return runMonitor(this.driver, spec, { ...p, env, sealedEnv: undefined }, (step) => this.api.emit("monitor.step", { workspaceId: p.workspaceId, runId: p.runId, step }));
 		});
+		r.method("actions.git", (p) => this.actions.git(p));
+		r.method("actions.prepare", (p) => this.actions.prepare(p));
+		r.method("actions.step", (p) => this.actions.step(p));
+		r.method("actions.outputs", (p) => this.actions.outputs(p));
+		r.method("actions.cancel", async (p) => this.actions.cancel(p));
+		r.method("actions.sweep", (p) => this.actions.sweep(p));
+		r.method("actions.tool", (p) => this.actions.installTool(p));
+		r.method("actions.folders", (p) => this.actions.folderSizes(p));
 		r.method("insight.query", async (p) => {
 			const account = this.account(p.workspaceId);
 			const url = p.sealedUrl ? await this.vault.open(p.sealedUrl.sealed, p.sealedUrl.aad) : p.url;
@@ -1869,6 +1888,8 @@ export class Runner {
 			// The agent runs as the member uid of the person whose credentials it carries.
 			const spec = await this.asPerson(base, p.member);
 			await this.boxes.ensure(spec);
+			// Where the agent's CLI keeps its scratchpad (`AgentSetup`): there before the CLI starts, also in a project made before it existed.
+			if (container !== null) ensureScratch(account, container, this.owner(account));
 			this.runOwners.set(spec.runDir, account);
 			release = this.boxes.hold(spec.id, { kind: "turn", workspaceId: p.workspaceId, container, turnId: p.turnId });
 			const stopped = await this.stopLeftovers(spec, p.turnId, p.keepBackground ?? [], emit, p.supersedes);

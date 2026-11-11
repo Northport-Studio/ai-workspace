@@ -145,6 +145,18 @@ Projects run checks on another runner of the org (docs/runner.md → Remote runs
 - **Secrets on a run.** No app variables or secrets go with a remote run, so checks that need a service's key cannot run there.
 - **The chat card on a phone** is checked in the design system only: the full stack with two runners is not in the browser journeys yet.
 
+### Actions, the rest
+
+Repeatable scripts, forms and workflows (`apps/api/src/lib/actions/`, `apps/runner/src/actions/`, `yard action`, docs/public/features/actions.md). Still open:
+
+- A run is walked step by step by the API process that started it. After an API restart, a run still `running` goes on from its step on the next scheduler tick (`resumeOrphans`), which starts that step again from the top; a step's script is not told it was interrupted.
+- Applying a proposal replaces the action's whole folder with the proposal's (what was reviewed lands): two proposals made from the same version, applied one after the other, keep only the second one's files. A three-way merge per folder, with a conflict shown on the Versions tab, would keep both.
+- Pushing to and pulling from a remote repository needs the GitHub App installed on that repository (`installationWriteToken`); there is no push with a person's own token yet, and pulling happens when someone asks (`POST …/action-settings/pull`), not on GitHub's push webhook.
+- Agent steps and the diagnosis of a failed run are turns in the action's own chat, run as the person who started the run; a run started by a schedule or a tag uses the action's creator. They need that person's agent account to work.
+- A `files` trigger lists its folder once a minute; a folder with more than 2000 files compares only the first 2000.
+- Toolbox programs are installed per runner when added; a workspace that moves to another runner installs them again only when someone adds them again (the install scripts stay in `actions/.toolbox/`).
+- Windows ContentBuilder paths (`..\content\windows`) in an imported script are not rewritten: the agent's diagnosis says so, and the fix is the script's.
+
 ### Monitors, the rest
 
 Flows, cron monitors, environments, insights and alerts ported from Internalize run on the workspace's runner (`packages/monitors`, `apps/api/src/lib/monitors/`, docs/public/features/monitors.md). Still open:

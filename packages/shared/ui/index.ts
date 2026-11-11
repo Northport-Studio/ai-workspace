@@ -17,3 +17,4 @@ export * from "./dnd.ts";
 export * from "./resource.ts";
 export * from "./draft.ts";
 export * from "./board.ts";
+export * from "./actions.ts";

@@ -19,6 +19,7 @@ export * from "./preference.ts";
 export * from "./apps.ts";
 export * from "./tests.ts";
 export * from "./monitors.ts";
+export * from "./actions.ts";
 export * from "./status.ts";
 export * from "./feedback.ts";
 export * from "./vault.ts";

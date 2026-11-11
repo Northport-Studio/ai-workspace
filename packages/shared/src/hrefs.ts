@@ -37,3 +37,5 @@ export const goalHref = (org: string, ws: string, goalId: string, query?: { tab?
 export const conflictHref = (org: string, ws: string, conflictId?: string): string => under(org, ws, "conflicts", { id: conflictId });
 export const flowHref = (org: string, ws: string, flowId: string): string => under(org, ws, `monitors/flows/${part(flowId)}`);
 export const cronHref = (org: string, ws: string, cronId: string): string => under(org, ws, `monitors/cron/${part(cronId)}`);
+/** The Actions page, or under it an action (`<id>`), a run (`<id>/runs/<run>`): `/<org>/w/<ws>/actions[/…]`. */
+export const actionsHref = (org: string, ws: string, rest?: string): string => under(org, ws, rest ? `actions/${rest.split("/").map(part).join("/")}` : "actions");

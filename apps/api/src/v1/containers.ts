@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { RequestError } from "@yard/shared";
-import { ContainerRepoOrderBody, CreateFollowUpBody, UpdateFollowUpBody, AttachContainerFileBody, AttachmentsSince, AttachOriginBody, RefreshAttachmentBody, UpdateAttachmentBody, AttachContainerReposBody, Container, ContainerAttachments, ContainerArchive, ContainerFollowUpEntries, ContainerReport, ContainerBlocksBody, ContainerMergeBody, ContainerOutputs, ContainerPrsBody, CreateContainerBody, RestoreCriterionBody, SkipCriterionBody, FileConflict, MergeOutputsBody, MergeOutputsResult, Ok, StartContainerBody, TestRun, UpdateContainerBody } from "@yard/shared/contract";
+import { ContainerRepoOrderBody, CreateFollowUpBody, CreateSubProjectsBody, SubProjects, UpdateFollowUpBody, AttachContainerFileBody, AttachmentsSince, AttachOriginBody, RefreshAttachmentBody, UpdateAttachmentBody, AttachContainerReposBody, Container, ContainerAttachments, ContainerArchive, ContainerFollowUpEntries, ContainerReport, ContainerBlocksBody, ContainerMergeBody, ContainerOutputs, ContainerPrsBody, CreateContainerBody, RestoreCriterionBody, SkipCriterionBody, FileConflict, MergeOutputsBody, MergeOutputsResult, Ok, StartContainerBody, TestRun, UpdateContainerBody } from "@yard/shared/contract";
 import type { Context } from "hono";
 import type { App, AppEnv } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
@@ -20,7 +20,7 @@ const one = (method: "get" | "post", path: string, summary: string) => createRou
 const withBody = <T extends z.ZodType>(method: "post" | "patch", path: string, summary: string, body: T) =>
 	createRoute({ method, path, tags, summary, request: { params: IdParam, body: jsonBody(body) }, responses: { 200: jsonRes(Container), ...errorResponses } });
 
-const list = createRoute({ method: "get", path: "/workspaces/{ws}/containers", tags, summary: "Containers in a workspace (open ones, or the closed ones with closed=true)", request: { params: WsParam, query: z.object({ closed: z.enum(["true", "false"]).optional() }) }, responses: { 200: jsonRes(z.object({ containers: z.array(Container) })), ...errorResponses } });
+const list = createRoute({ method: "get", path: "/workspaces/{ws}/containers", tags, summary: "Containers in a workspace (open ones, or the closed ones with closed=true); with parentId, only that project's sub-projects", request: { params: WsParam, query: z.object({ closed: z.enum(["true", "false"]).optional(), parentId: z.string().max(40).optional() }) }, responses: { 200: jsonRes(z.object({ containers: z.array(Container) })), ...errorResponses } });
 const create = createRoute({ method: "post", path: "/workspaces/{ws}/containers", tags, summary: "Create a container from instructions, selected blocks and repositories", request: { params: WsParam, body: jsonBody(CreateContainerBody) }, responses: { 200: jsonRes(Container), ...errorResponses } });
 const bySlug = createRoute({ method: "get", path: "/workspaces/{ws}/containers/by-slug/{slug}", tags, summary: "A container by its directory name", request: { params: WsParam.extend({ slug: z.string() }) }, responses: { 200: jsonRes(Container), ...errorResponses } });
 const chatLogs = createRoute({ method: "get", path: "/workspaces/{ws}/chat-logs", tags, summary: "What the chat-log blocks show, including for deleted containers", request: { params: WsParam }, responses: { 200: jsonRes(z.object({ logs: z.array(ChatLog) })), ...errorResponses } });
@@ -70,7 +70,7 @@ const syncBack = createRoute({
 const discard = createRoute({ method: "post", path: "/containers/{id}/discard-edits", tags, summary: "Throw away container-canvas edits", request: { params: IdParam, body: jsonBody(ContainerBlocksBody) }, responses: { 200: jsonRes(z.object({ copied: z.number().int() })), ...errorResponses } });
 /** What happens to the monitors a project made and never merged, when it is closed or deleted. Without it such a project is refused (409 `unmerged_outputs`). */
 const OutputsChoice = z.enum(["merge", "delete"]).optional();
-const close = createRoute({ method: "post", path: "/containers/{id}/close", tags, summary: "Close a container: it is archived and can be reopened. With unmerged monitors it needs `outputs=merge|delete` (409 `unmerged_outputs` without)", request: { params: IdParam, query: z.object({ force: z.enum(["true", "false"]).optional(), outputs: OutputsChoice }) }, responses: { 200: jsonRes(Container), ...errorResponses } });
+const close = createRoute({ method: "post", path: "/containers/{id}/close", tags, summary: "Close a container: it is archived and can be reopened. With unmerged monitors it needs `outputs=merge|delete` (409 `unmerged_outputs` without). Its open sub-projects are closed too with `children=close`, or move up a level (`keep`, the default)", request: { params: IdParam, query: z.object({ force: z.enum(["true", "false"]).optional(), outputs: OutputsChoice, children: z.enum(["close", "keep"]).optional() }) }, responses: { 200: jsonRes(Container), ...errorResponses } });
 const followUpsToFeedback = createRoute({ method: "post", path: "/containers/{id}/follow-ups/feedback", tags, summary: "Add the follow-ups of the project's report to the workspace's feedback, one entry each linking back to the project. Closing a project does it; adding them again adds nothing", request: { params: IdParam }, responses: { 200: jsonRes(ContainerFollowUpEntries), ...errorResponses } });
 const report = createRoute({ method: "get", path: "/containers/{id}/report", tags, summary: "The project's report: what the agent wrote up when the work was done, as Markdown (404 `report_not_found` without one). A closed project keeps it", request: { params: IdParam }, responses: { 200: jsonRes(ContainerReport), ...errorResponses } });
 const archive = createRoute({ method: "get", path: "/containers/{id}/archive", tags, summary: "What a closed project keeps in the archive, to read: its spec as it was when it was closed and the blocks of its document (409 `not_closed` for an open project)", request: { params: IdParam }, responses: { 200: jsonRes(ContainerArchive), ...errorResponses } });
@@ -87,6 +87,15 @@ const checkOnBase = createRoute({
 	responses: { 200: jsonRes(TestRun), ...errorResponses },
 });
 const reopen = one("post", "/containers/{id}/reopen", "Reopen a closed container");
+const children = createRoute({
+	method: "post",
+	path: "/containers/{id}/children",
+	tags,
+	summary: "Sub-projects of this project, made in one call (at most 50): each set up but not started, its instructions as its spec draft, with the parent's repositories (from the parent's branch unless `base: main`), linked blocks and agent choice. No agent turn runs for any of them",
+	request: { params: IdParam, body: jsonBody(CreateSubProjectsBody) },
+	responses: { 200: jsonRes(SubProjects), ...errorResponses },
+});
+const childList = createRoute({ method: "get", path: "/containers/{id}/children", tags, summary: "This project's open sub-projects", request: { params: IdParam }, responses: { 200: jsonRes(SubProjects), ...errorResponses } });
 const chatLogBlock = one("post", "/containers/{id}/chat-log-block", "Put the conversation on the workspace canvas as a chat-log block");
 const remove = createRoute({ method: "delete", path: "/containers/{id}", tags, summary: "Delete a container (its chat log stays). With unmerged monitors it needs `outputs=merge|delete` (409 `unmerged_outputs` without)", request: { params: IdParam, query: z.object({ force: z.enum(["true", "false"]).optional(), outputs: OutputsChoice }) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 
@@ -109,7 +118,9 @@ export function registerContainerRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(list, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws);
-		const rows = c.req.valid("query").closed === "true" ? await containers.listClosed(scope.workspace.id) : await containers.list(scope.workspace.id);
+		const query = c.req.valid("query");
+		const all = query.closed === "true" ? await containers.listClosed(scope.workspace.id) : await containers.list(scope.workspace.id);
+		const rows = query.parentId ? all.filter((r) => r.parentId === query.parentId) : all;
 		return c.json({ containers: await Promise.all(rows.map((r) => containers.toDto(r))) }, 200);
 	});
 
@@ -150,7 +161,21 @@ export function registerContainerRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(close, async (c) => {
 		const { row, scope } = await open(c, c.req.valid("param").id, "edit", true, { closed: true });
 		const query = c.req.valid("query");
-		return c.json(await containers.toDto(await containers.close(row, { force: query.force === "true", outputs: query.outputs, actorId: scope.auth.user.id })), 200);
+		return c.json(await containers.toDto(await containers.close(row, { force: query.force === "true", outputs: query.outputs, actorId: scope.auth.user.id, children: query.children })), 200);
+	});
+
+	v1.openapi(children, async (c) => {
+		const { row, scope } = await open(c, c.req.valid("param").id, "edit");
+		await limiter.hit(`container-bulk:${scope.auth.user.id}`, LIMITS.containerBulkCreate);
+		const body = c.req.valid("json");
+		const made = await containers.createChildren(row, scope.auth.user, body.items, { base: body.base });
+		return c.json({ containers: await Promise.all(made.map((r) => containers.toDto(r))) }, 200);
+	});
+
+	v1.openapi(childList, async (c) => {
+		const { row } = await open(c, c.req.valid("param").id, "view", false, { closed: true });
+		const rows = (await containers.list(row.workspaceId)).filter((r) => r.parentId === row.id);
+		return c.json({ containers: await Promise.all(rows.map((r) => containers.toDto(r))) }, 200);
 	});
 
 	v1.openapi(outputs, async (c) => {
@@ -180,6 +205,7 @@ export function registerContainerRoutes(v1: App, deps: AppDeps): void {
 		if (body.limits) row = await containers.setLimits(row, body.limits);
 		if (body.title !== undefined) row = await containers.rename(row, body.title);
 		if (body.verificationDepth !== undefined) row = await containers.setVerificationDepth(row, body.verificationDepth);
+		if (body.parentId !== undefined) row = await containers.setParent(row, body.parentId);
 		return c.json(await containers.toDto(row), 200);
 	});
 

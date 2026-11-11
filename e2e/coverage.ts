@@ -541,6 +541,21 @@ export const RULES: readonly Rule[] = [
 		run: ["investigations", "home", "monitors"],
 	},
 	{
+		why: "Actions: the sidebar entry, the Actions page (list, runs, tools & files, secrets), an action's page and form, a run, the editor, Settings › Actions, and the API and runner behind them",
+		paths: [
+			"apps/web/src/routes/(app)/*/w/*/actions/**",
+			"apps/web/src/lib/actions/**",
+			"apps/web/src/lib/settings/{ActionsTab.svelte,actions.svelte.ts}",
+			"packages/shared/ui/actions/**",
+			"packages/shared/ui/actions.ts",
+			"packages/shared/src/contract/actions.ts",
+			"apps/api/src/v1/actions.ts",
+			"apps/api/src/lib/actions/**",
+			"apps/runner/src/actions/**",
+		],
+		run: ["actions"],
+	},
+	{
 		why: "Insights: the page of stats with its chat, field access (a stat's own and the tables'), the sources, and what a turn is given of the stats",
 		paths: [
 			"apps/web/src/routes/(app)/*/w/*/insights/**",

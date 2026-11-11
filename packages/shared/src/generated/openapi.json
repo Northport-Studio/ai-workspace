@@ -8294,6 +8294,7 @@
 							"chat",
 							"monitor",
 							"stat",
+							"action",
 							"goal",
 							"url",
 							"file-lines",
@@ -8699,6 +8700,32 @@
 						"type": [
 							"string",
 							"null"
+						]
+					},
+					"parentId": {
+						"type": [
+							"string",
+							"null"
+						],
+						"default": null
+					},
+					"childCount": {
+						"type": "object",
+						"properties": {
+							"open": {
+								"type": "integer"
+							},
+							"total": {
+								"type": "integer"
+							}
+						},
+						"default": {
+							"open": 0,
+							"total": 0
+						},
+						"required": [
+							"open",
+							"total"
 						]
 					},
 					"unstarted": {
@@ -15846,6 +15873,89 @@
 							"title"
 						]
 					},
+					"actionVersion": {
+						"type": "object",
+						"properties": {
+							"actionId": {
+								"type": "string"
+							},
+							"versionId": {
+								"type": "string"
+							},
+							"title": {
+								"type": "string"
+							},
+							"branch": {
+								"type": "string"
+							},
+							"files": {
+								"type": "array",
+								"items": {
+									"type": "object",
+									"properties": {
+										"path": {
+											"type": "string"
+										},
+										"added": {
+											"type": "integer"
+										},
+										"removed": {
+											"type": "integer"
+										}
+									},
+									"required": [
+										"path",
+										"added",
+										"removed"
+									]
+								}
+							},
+							"problems": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							}
+						},
+						"required": [
+							"actionId",
+							"versionId",
+							"title",
+							"branch",
+							"files",
+							"problems"
+						]
+					},
+					"actionRun": {
+						"type": "object",
+						"properties": {
+							"actionId": {
+								"type": "string"
+							},
+							"runId": {
+								"type": "string"
+							},
+							"title": {
+								"type": "string"
+							},
+							"toolName": {
+								"type": "string"
+							},
+							"params": {
+								"type": "object",
+								"additionalProperties": {
+									"type": "string"
+								}
+							}
+						},
+						"required": [
+							"actionId",
+							"runId",
+							"title",
+							"toolName",
+							"params"
+						]
+					},
 					"turnLimit": {
 						"type": "integer"
 					},
@@ -16812,6 +16922,14 @@
 					},
 					"href": {
 						"type": "string"
+					},
+					"relation": {
+						"type": "string",
+						"enum": [
+							"parent",
+							"sibling",
+							"sub-project"
+						]
 					}
 				},
 				"required": [
@@ -19058,6 +19176,10 @@
 						"minLength": 1,
 						"maxLength": 80
 					},
+					"parentId": {
+						"type": "string",
+						"maxLength": 40
+					},
 					"blockIds": {
 						"type": "array",
 						"items": {
@@ -19218,6 +19340,59 @@
 						"maxLength": 60
 					}
 				}
+			},
+			"SubProjects": {
+				"type": "object",
+				"properties": {
+					"containers": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/Container"
+						}
+					}
+				},
+				"required": [
+					"containers"
+				]
+			},
+			"CreateSubProjectsBody": {
+				"type": "object",
+				"properties": {
+					"items": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"title": {
+									"type": "string",
+									"minLength": 1,
+									"maxLength": 80
+								},
+								"instructions": {
+									"type": "string",
+									"maxLength": 20000,
+									"default": ""
+								}
+							},
+							"required": [
+								"title"
+							]
+						},
+						"minItems": 1,
+						"maxItems": 50
+					},
+					"base": {
+						"type": "string",
+						"enum": [
+							"parent",
+							"main"
+						],
+						"default": "parent"
+					}
+				},
+				"required": [
+					"items"
+				]
 			},
 			"ContainerOutputs": {
 				"type": "object",
@@ -19471,6 +19646,13 @@
 							"thorough",
 							null
 						]
+					},
+					"parentId": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 40
 					}
 				}
 			},
@@ -25836,6 +26018,2602 @@
 					"sheets",
 					"projects",
 					"count"
+				]
+			},
+			"ActionList": {
+				"type": "object",
+				"properties": {
+					"actions": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ActionSummary"
+						}
+					},
+					"git": {
+						"$ref": "#/components/schemas/ActionGitState"
+					}
+				},
+				"required": [
+					"actions",
+					"git"
+				]
+			},
+			"ActionSummary": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"workspaceId": {
+						"type": "string"
+					},
+					"slug": {
+						"type": "string"
+					},
+					"kind": {
+						"type": "string",
+						"enum": [
+							"action",
+							"workflow"
+						]
+					},
+					"title": {
+						"type": "string"
+					},
+					"description": {
+						"type": "string"
+					},
+					"draft": {
+						"type": "boolean"
+					},
+					"draftBy": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"draftBranch": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"version": {
+						"$ref": "#/components/schemas/ActionVersionRef"
+					},
+					"stepCount": {
+						"type": "integer"
+					},
+					"agentSteps": {
+						"type": "integer"
+					},
+					"approvals": {
+						"type": "integer"
+					},
+					"triggers": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ActionTrigger"
+						}
+					},
+					"inputs": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ActionInput"
+						}
+					},
+					"lastRun": {
+						"$ref": "#/components/schemas/ActionLastRun"
+					},
+					"runCount": {
+						"type": "integer"
+					},
+					"toolName": {
+						"type": "string"
+					},
+					"toolEnabled": {
+						"type": "boolean"
+					},
+					"toolAccess": {
+						"$ref": "#/components/schemas/ActionToolAccess"
+					},
+					"pausedAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"archivedAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"createdAt": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"id",
+					"workspaceId",
+					"slug",
+					"kind",
+					"title",
+					"description",
+					"draft",
+					"draftBy",
+					"draftBranch",
+					"version",
+					"stepCount",
+					"agentSteps",
+					"approvals",
+					"triggers",
+					"inputs",
+					"lastRun",
+					"runCount",
+					"toolName",
+					"toolEnabled",
+					"toolAccess",
+					"pausedAt",
+					"archivedAt",
+					"createdAt"
+				]
+			},
+			"ActionVersionRef": {
+				"type": [
+					"object",
+					"null"
+				],
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"number": {
+						"type": [
+							"integer",
+							"null"
+						]
+					},
+					"commitSha": {
+						"type": "string"
+					},
+					"summary": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"createdAt": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"id",
+					"number",
+					"commitSha",
+					"summary",
+					"createdAt"
+				]
+			},
+			"ActionTrigger": {
+				"oneOf": [
+					{
+						"type": "object",
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": [
+									"manual"
+								]
+							}
+						},
+						"required": [
+							"kind"
+						]
+					},
+					{
+						"type": "object",
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": [
+									"schedule"
+								]
+							},
+							"cron": {
+								"type": "string",
+								"minLength": 9,
+								"maxLength": 100
+							},
+							"timezone": {
+								"type": "string",
+								"maxLength": 64,
+								"default": "UTC"
+							}
+						},
+						"required": [
+							"kind",
+							"cron"
+						]
+					},
+					{
+						"type": "object",
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": [
+									"tag"
+								]
+							},
+							"repo": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 200
+							},
+							"pattern": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 100,
+								"default": "v*"
+							}
+						},
+						"required": [
+							"kind",
+							"repo"
+						]
+					},
+					{
+						"type": "object",
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": [
+									"files"
+								]
+							},
+							"folder": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 300
+							},
+							"glob": {
+								"type": "string",
+								"maxLength": 100,
+								"default": "*"
+							},
+							"input": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 64,
+								"pattern": "^[a-z_][a-z0-9_]*$"
+							}
+						},
+						"required": [
+							"kind",
+							"folder"
+						]
+					}
+				]
+			},
+			"ActionInput": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 64,
+						"pattern": "^[a-z_][a-z0-9_]*$"
+					},
+					"label": {
+						"type": "string",
+						"maxLength": 200
+					},
+					"type": {
+						"$ref": "#/components/schemas/ActionInputType"
+					},
+					"required": {
+						"type": "boolean",
+						"default": false
+					},
+					"default": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "number"
+							},
+							{
+								"type": "boolean"
+							}
+						]
+					},
+					"options": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 200
+						},
+						"maxItems": 50
+					},
+					"accept": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 16
+						},
+						"maxItems": 20
+					},
+					"description": {
+						"type": "string",
+						"maxLength": 1000
+					}
+				},
+				"required": [
+					"name",
+					"type"
+				]
+			},
+			"ActionInputType": {
+				"type": "string",
+				"enum": [
+					"text",
+					"choice",
+					"files",
+					"bool",
+					"number"
+				]
+			},
+			"ActionLastRun": {
+				"type": [
+					"object",
+					"null"
+				],
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"number": {
+						"type": "integer"
+					},
+					"status": {
+						"$ref": "#/components/schemas/ActionRunStatus"
+					},
+					"label": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"at": {
+						"type": "string"
+					},
+					"waitingLabel": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"id",
+					"number",
+					"status",
+					"label",
+					"at",
+					"waitingLabel"
+				]
+			},
+			"ActionRunStatus": {
+				"type": "string",
+				"enum": [
+					"queued",
+					"running",
+					"waiting",
+					"succeeded",
+					"failed",
+					"cancelled"
+				]
+			},
+			"ActionToolAccess": {
+				"type": "string",
+				"enum": [
+					"all",
+					"projects",
+					"people"
+				]
+			},
+			"ActionGitState": {
+				"type": "object",
+				"properties": {
+					"enabled": {
+						"type": "boolean"
+					},
+					"remote": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"branch": {
+						"type": "string"
+					},
+					"pushedAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"pushError": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"enabled",
+					"remote",
+					"branch",
+					"pushedAt",
+					"pushError"
+				]
+			},
+			"ActionDetail": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"workspaceId": {
+						"type": "string"
+					},
+					"slug": {
+						"type": "string"
+					},
+					"kind": {
+						"type": "string",
+						"enum": [
+							"action",
+							"workflow"
+						]
+					},
+					"title": {
+						"type": "string"
+					},
+					"description": {
+						"type": "string"
+					},
+					"draft": {
+						"type": "boolean"
+					},
+					"draftBy": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"draftBranch": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"version": {
+						"$ref": "#/components/schemas/ActionVersionRef"
+					},
+					"stepCount": {
+						"type": "integer"
+					},
+					"agentSteps": {
+						"type": "integer"
+					},
+					"approvals": {
+						"type": "integer"
+					},
+					"triggers": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ActionTrigger"
+						}
+					},
+					"inputs": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ActionInput"
+						}
+					},
+					"lastRun": {
+						"$ref": "#/components/schemas/ActionLastRun"
+					},
+					"runCount": {
+						"type": "integer"
+					},
+					"toolName": {
+						"type": "string"
+					},
+					"toolEnabled": {
+						"type": "boolean"
+					},
+					"toolAccess": {
+						"$ref": "#/components/schemas/ActionToolAccess"
+					},
+					"pausedAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"archivedAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"createdAt": {
+						"type": "string"
+					},
+					"manifest": {
+						"$ref": "#/components/schemas/ActionManifest"
+					},
+					"draftManifest": {
+						"$ref": "#/components/schemas/ActionManifest"
+					},
+					"toolDescription": {
+						"type": "string"
+					},
+					"toolProjects": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"chatId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"canEdit": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"id",
+					"workspaceId",
+					"slug",
+					"kind",
+					"title",
+					"description",
+					"draft",
+					"draftBy",
+					"draftBranch",
+					"version",
+					"stepCount",
+					"agentSteps",
+					"approvals",
+					"triggers",
+					"inputs",
+					"lastRun",
+					"runCount",
+					"toolName",
+					"toolEnabled",
+					"toolAccess",
+					"pausedAt",
+					"archivedAt",
+					"createdAt",
+					"manifest",
+					"draftManifest",
+					"toolDescription",
+					"toolProjects",
+					"chatId",
+					"canEdit"
+				]
+			},
+			"ActionManifest": {
+				"type": [
+					"object",
+					"null"
+				],
+				"properties": {
+					"kind": {
+						"type": "string",
+						"enum": [
+							"action",
+							"workflow"
+						],
+						"default": "action"
+					},
+					"title": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 200
+					},
+					"description": {
+						"type": "string",
+						"maxLength": 4000,
+						"default": ""
+					},
+					"inputs": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ActionInput"
+						},
+						"maxItems": 30,
+						"default": []
+					},
+					"steps": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ActionStep"
+						},
+						"minItems": 1,
+						"maxItems": 50
+					},
+					"outputs": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 500
+						},
+						"maxItems": 20,
+						"default": []
+					},
+					"triggers": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ActionTrigger"
+						},
+						"maxItems": 10,
+						"default": []
+					},
+					"tool": {
+						"$ref": "#/components/schemas/ActionToolSettings"
+					},
+					"repos": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ActionRepo"
+						},
+						"maxItems": 10,
+						"default": []
+					}
+				},
+				"required": [
+					"title",
+					"steps"
+				]
+			},
+			"ActionStep": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"$ref": "#/components/schemas/ActionSlug"
+					},
+					"name": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 200
+					},
+					"kind": {
+						"$ref": "#/components/schemas/ActionStepKind"
+					},
+					"run": {
+						"type": "string",
+						"maxLength": 4000
+					},
+					"with": {
+						"type": "object",
+						"additionalProperties": {
+							"type": "string",
+							"maxLength": 2000
+						}
+					},
+					"tools": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 64
+						},
+						"maxItems": 20,
+						"default": []
+					},
+					"reads": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 500
+						},
+						"maxItems": 20,
+						"default": []
+					},
+					"writes": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 500
+						},
+						"maxItems": 20,
+						"default": []
+					},
+					"secrets": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 128,
+							"pattern": "^[A-Z_][A-Z0-9_]*$"
+						},
+						"maxItems": 20,
+						"default": []
+					},
+					"repo": {
+						"type": "string",
+						"maxLength": 300
+					},
+					"if": {
+						"type": "string",
+						"maxLength": 2000
+					},
+					"optional": {
+						"type": "boolean",
+						"default": false
+					},
+					"optionalInput": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 64,
+						"pattern": "^[a-z_][a-z0-9_]*$"
+					},
+					"wait": {
+						"$ref": "#/components/schemas/ActionWait"
+					},
+					"approvers": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 64
+						},
+						"maxItems": 20,
+						"default": []
+					},
+					"prompt": {
+						"type": "string",
+						"maxLength": 8000
+					},
+					"timeoutMs": {
+						"type": "integer",
+						"minimum": 1000,
+						"maximum": 21600000,
+						"default": 1800000
+					}
+				},
+				"required": [
+					"id",
+					"name",
+					"kind"
+				]
+			},
+			"ActionSlug": {
+				"type": "string",
+				"minLength": 1,
+				"maxLength": 64,
+				"pattern": "^[a-z][a-z0-9-]*$"
+			},
+			"ActionStepKind": {
+				"type": "string",
+				"enum": [
+					"script",
+					"action",
+					"approval",
+					"wait",
+					"agent",
+					"if",
+					"notify"
+				]
+			},
+			"ActionWait": {
+				"type": "object",
+				"properties": {
+					"match": {
+						"type": "string",
+						"maxLength": 500
+					},
+					"label": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 100
+					},
+					"timeoutMs": {
+						"type": "integer",
+						"minimum": 60000,
+						"maximum": 86400000,
+						"default": 900000
+					},
+					"keep": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 200
+						},
+						"maxItems": 10,
+						"default": []
+					}
+				},
+				"required": [
+					"label"
+				]
+			},
+			"ActionToolSettings": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string",
+						"maxLength": 64,
+						"pattern": "^[a-z][a-z0-9_]*$"
+					},
+					"description": {
+						"type": "string",
+						"maxLength": 2000
+					}
+				}
+			},
+			"ActionRepo": {
+				"type": "object",
+				"properties": {
+					"repo": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 200
+					},
+					"ref": {
+						"type": "string",
+						"maxLength": 200
+					}
+				},
+				"required": [
+					"repo"
+				]
+			},
+			"CreateActionBody": {
+				"type": "object",
+				"properties": {
+					"title": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 200
+					},
+					"slug": {
+						"$ref": "#/components/schemas/ActionSlug"
+					},
+					"kind": {
+						"type": "string",
+						"enum": [
+							"action",
+							"workflow"
+						],
+						"default": "action"
+					},
+					"files": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ActionFileWrite"
+						},
+						"maxItems": 50,
+						"default": []
+					},
+					"describe": {
+						"type": "string",
+						"maxLength": 20000
+					},
+					"context": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ContextEntity"
+						},
+						"maxItems": 100
+					},
+					"contextPaths": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ContextPath"
+						},
+						"maxItems": 100
+					},
+					"agentId": {
+						"type": "string",
+						"maxLength": 64
+					},
+					"runnerId": {
+						"type": "string",
+						"maxLength": 64
+					}
+				},
+				"required": [
+					"title"
+				]
+			},
+			"ActionFileWrite": {
+				"type": "object",
+				"properties": {
+					"path": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 300
+					},
+					"content": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 2000000
+					}
+				},
+				"required": [
+					"path",
+					"content"
+				]
+			},
+			"PatchActionBody": {
+				"type": "object",
+				"properties": {
+					"title": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 200
+					},
+					"toolEnabled": {
+						"type": "boolean"
+					},
+					"toolName": {
+						"type": "string",
+						"maxLength": 64,
+						"pattern": "^[a-z][a-z0-9_]*$"
+					},
+					"toolDescription": {
+						"type": "string",
+						"maxLength": 2000
+					},
+					"toolAccess": {
+						"$ref": "#/components/schemas/ActionToolAccess"
+					},
+					"toolProjects": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						},
+						"maxItems": 100
+					}
+				}
+			},
+			"ArchiveActionBody": {
+				"type": "object",
+				"properties": {
+					"archived": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"archived"
+				]
+			},
+			"PauseActionBody": {
+				"type": "object",
+				"properties": {
+					"paused": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"paused"
+				]
+			},
+			"ActionVersionList": {
+				"type": "object",
+				"properties": {
+					"versions": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ActionVersion"
+						}
+					}
+				},
+				"required": [
+					"versions"
+				]
+			},
+			"ActionVersion": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"actionId": {
+						"type": "string"
+					},
+					"number": {
+						"type": [
+							"integer",
+							"null"
+						]
+					},
+					"status": {
+						"type": "string",
+						"enum": [
+							"proposed",
+							"applied",
+							"discarded"
+						]
+					},
+					"branch": {
+						"type": "string"
+					},
+					"commitSha": {
+						"type": "string"
+					},
+					"summary": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"filesChanged": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ActionFileChange"
+						}
+					},
+					"byUserName": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"byAgent": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"chatId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"fromRunId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"testRunId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"appliedBy": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"createdAt": {
+						"type": "string"
+					},
+					"problems": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					}
+				},
+				"required": [
+					"id",
+					"actionId",
+					"number",
+					"status",
+					"branch",
+					"commitSha",
+					"summary",
+					"filesChanged",
+					"byUserName",
+					"byAgent",
+					"chatId",
+					"fromRunId",
+					"testRunId",
+					"appliedBy",
+					"createdAt",
+					"problems"
+				]
+			},
+			"ActionFileChange": {
+				"type": "object",
+				"properties": {
+					"path": {
+						"type": "string"
+					},
+					"added": {
+						"type": "integer"
+					},
+					"removed": {
+						"type": "integer"
+					}
+				},
+				"required": [
+					"path",
+					"added",
+					"removed"
+				]
+			},
+			"ActionVersionDetail": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"actionId": {
+						"type": "string"
+					},
+					"number": {
+						"type": [
+							"integer",
+							"null"
+						]
+					},
+					"status": {
+						"type": "string",
+						"enum": [
+							"proposed",
+							"applied",
+							"discarded"
+						]
+					},
+					"branch": {
+						"type": "string"
+					},
+					"commitSha": {
+						"type": "string"
+					},
+					"summary": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"filesChanged": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ActionFileChange"
+						}
+					},
+					"byUserName": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"byAgent": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"chatId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"fromRunId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"testRunId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"appliedBy": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"createdAt": {
+						"type": "string"
+					},
+					"problems": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"diff": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"id",
+					"actionId",
+					"number",
+					"status",
+					"branch",
+					"commitSha",
+					"summary",
+					"filesChanged",
+					"byUserName",
+					"byAgent",
+					"chatId",
+					"fromRunId",
+					"testRunId",
+					"appliedBy",
+					"createdAt",
+					"problems",
+					"diff"
+				]
+			},
+			"ActionFiles": {
+				"type": "object",
+				"properties": {
+					"ref": {
+						"type": "string"
+					},
+					"files": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ActionFileEntry"
+						}
+					}
+				},
+				"required": [
+					"ref",
+					"files"
+				]
+			},
+			"ActionFileEntry": {
+				"type": "object",
+				"properties": {
+					"path": {
+						"type": "string"
+					},
+					"size": {
+						"type": "integer"
+					}
+				},
+				"required": [
+					"path",
+					"size"
+				]
+			},
+			"ActionFileContent": {
+				"type": "object",
+				"properties": {
+					"ref": {
+						"type": "string"
+					},
+					"path": {
+						"type": "string"
+					},
+					"content": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"ref",
+					"path",
+					"content"
+				]
+			},
+			"CommitActionFilesBody": {
+				"type": "object",
+				"properties": {
+					"branch": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 200
+					},
+					"files": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ActionFileWrite"
+						},
+						"minItems": 1,
+						"maxItems": 50
+					},
+					"message": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 500
+					},
+					"propose": {
+						"type": "boolean",
+						"default": true
+					}
+				},
+				"required": [
+					"branch",
+					"files",
+					"message"
+				]
+			},
+			"ActionRunDetail": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"actionId": {
+						"type": "string"
+					},
+					"actionTitle": {
+						"type": "string"
+					},
+					"actionSlug": {
+						"type": "string"
+					},
+					"versionNumber": {
+						"type": [
+							"integer",
+							"null"
+						]
+					},
+					"number": {
+						"type": "integer"
+					},
+					"status": {
+						"$ref": "#/components/schemas/ActionRunStatus"
+					},
+					"waitingFor": {
+						"type": [
+							"string",
+							"null"
+						],
+						"enum": [
+							"approval",
+							"person",
+							null
+						]
+					},
+					"waitingLabel": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"stepIndex": {
+						"type": [
+							"integer",
+							"null"
+						]
+					},
+					"stepCount": {
+						"type": "integer"
+					},
+					"preview": {
+						"type": "boolean"
+					},
+					"triggeredBy": {
+						"$ref": "#/components/schemas/ActionRunTrigger"
+					},
+					"startedBy": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"startedByName": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"caller": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": [
+									"project",
+									"chat"
+								]
+							},
+							"id": {
+								"type": "string"
+							},
+							"title": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"kind",
+							"id",
+							"title"
+						]
+					},
+					"parentRunId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"label": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"outputs": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ActionOutputFile"
+						}
+					},
+					"error": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"createdAt": {
+						"type": "string"
+					},
+					"startedAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"finishedAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"inputs": {
+						"type": "object",
+						"additionalProperties": {}
+					},
+					"steps": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ActionStepResult"
+						}
+					},
+					"diagnosis": {
+						"$ref": "#/components/schemas/ActionDiagnosis"
+					},
+					"repos": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"slug": {
+									"type": "string"
+								},
+								"ref": {
+									"type": "string"
+								},
+								"sha": {
+									"type": "string"
+								},
+								"error": {
+									"type": [
+										"string",
+										"null"
+									]
+								}
+							},
+							"required": [
+								"slug",
+								"ref",
+								"sha",
+								"error"
+							]
+						}
+					},
+					"runnerId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"canApprove": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"id",
+					"actionId",
+					"actionTitle",
+					"actionSlug",
+					"versionNumber",
+					"number",
+					"status",
+					"waitingFor",
+					"waitingLabel",
+					"stepIndex",
+					"stepCount",
+					"preview",
+					"triggeredBy",
+					"startedBy",
+					"startedByName",
+					"caller",
+					"parentRunId",
+					"label",
+					"outputs",
+					"error",
+					"createdAt",
+					"startedAt",
+					"finishedAt",
+					"inputs",
+					"steps",
+					"diagnosis",
+					"repos",
+					"runnerId",
+					"canApprove"
+				]
+			},
+			"ActionRunTrigger": {
+				"type": "string",
+				"enum": [
+					"manual",
+					"form",
+					"schedule",
+					"tag",
+					"files",
+					"workflow",
+					"agent",
+					"cli"
+				]
+			},
+			"ActionOutputFile": {
+				"type": "object",
+				"properties": {
+					"path": {
+						"type": "string"
+					},
+					"bytes": {
+						"type": "integer"
+					}
+				},
+				"required": [
+					"path",
+					"bytes"
+				]
+			},
+			"ActionStepResult": {
+				"type": "object",
+				"properties": {
+					"stepId": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"kind": {
+						"$ref": "#/components/schemas/ActionStepKind"
+					},
+					"status": {
+						"$ref": "#/components/schemas/ActionStepStatus"
+					},
+					"startedAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"durationMs": {
+						"type": [
+							"integer",
+							"null"
+						]
+					},
+					"exitCode": {
+						"type": [
+							"integer",
+							"null"
+						]
+					},
+					"summary": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"events": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ActionStepEvent"
+						}
+					},
+					"waitingLabel": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"approvedBy": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"childRunId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"outputs": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ActionOutputFile"
+						}
+					}
+				},
+				"required": [
+					"stepId",
+					"name",
+					"kind",
+					"status",
+					"startedAt",
+					"durationMs",
+					"exitCode",
+					"summary",
+					"events",
+					"waitingLabel",
+					"approvedBy",
+					"childRunId",
+					"outputs"
+				]
+			},
+			"ActionStepStatus": {
+				"type": "string",
+				"enum": [
+					"pending",
+					"running",
+					"waiting",
+					"passed",
+					"failed",
+					"skipped",
+					"not_run"
+				]
+			},
+			"ActionStepEvent": {
+				"type": "object",
+				"properties": {
+					"at": {
+						"type": "string"
+					},
+					"kind": {
+						"type": "string",
+						"enum": [
+							"info",
+							"ok",
+							"wait",
+							"error"
+						]
+					},
+					"text": {
+						"type": "string",
+						"maxLength": 500
+					}
+				},
+				"required": [
+					"at",
+					"kind",
+					"text"
+				]
+			},
+			"ActionDiagnosis": {
+				"type": [
+					"object",
+					"null"
+				],
+				"properties": {
+					"text": {
+						"type": "string"
+					},
+					"agent": {
+						"type": "string"
+					},
+					"at": {
+						"type": "string"
+					},
+					"versionId": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"text",
+					"agent",
+					"at",
+					"versionId"
+				]
+			},
+			"RunActionBody": {
+				"type": "object",
+				"properties": {
+					"inputs": {
+						"type": "object",
+						"additionalProperties": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "number"
+								},
+								{
+									"type": "boolean"
+								},
+								{
+									"type": "array",
+									"items": {
+										"type": "string",
+										"maxLength": 500
+									},
+									"maxItems": 200
+								}
+							]
+						},
+						"default": {}
+					},
+					"versionId": {
+						"type": "string"
+					},
+					"fromStep": {
+						"type": "string"
+					},
+					"fromRunId": {
+						"type": "string"
+					},
+					"skip": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						},
+						"maxItems": 50,
+						"default": []
+					},
+					"preview": {
+						"type": "boolean",
+						"default": false
+					}
+				}
+			},
+			"ActionRunList": {
+				"type": "object",
+				"properties": {
+					"runs": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ActionRunSummary"
+						}
+					}
+				},
+				"required": [
+					"runs"
+				]
+			},
+			"ActionRunSummary": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"actionId": {
+						"type": "string"
+					},
+					"actionTitle": {
+						"type": "string"
+					},
+					"actionSlug": {
+						"type": "string"
+					},
+					"versionNumber": {
+						"type": [
+							"integer",
+							"null"
+						]
+					},
+					"number": {
+						"type": "integer"
+					},
+					"status": {
+						"$ref": "#/components/schemas/ActionRunStatus"
+					},
+					"waitingFor": {
+						"type": [
+							"string",
+							"null"
+						],
+						"enum": [
+							"approval",
+							"person",
+							null
+						]
+					},
+					"waitingLabel": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"stepIndex": {
+						"type": [
+							"integer",
+							"null"
+						]
+					},
+					"stepCount": {
+						"type": "integer"
+					},
+					"preview": {
+						"type": "boolean"
+					},
+					"triggeredBy": {
+						"$ref": "#/components/schemas/ActionRunTrigger"
+					},
+					"startedBy": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"startedByName": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"caller": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": [
+									"project",
+									"chat"
+								]
+							},
+							"id": {
+								"type": "string"
+							},
+							"title": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"kind",
+							"id",
+							"title"
+						]
+					},
+					"parentRunId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"label": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"outputs": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ActionOutputFile"
+						}
+					},
+					"error": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"createdAt": {
+						"type": "string"
+					},
+					"startedAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"finishedAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"id",
+					"actionId",
+					"actionTitle",
+					"actionSlug",
+					"versionNumber",
+					"number",
+					"status",
+					"waitingFor",
+					"waitingLabel",
+					"stepIndex",
+					"stepCount",
+					"preview",
+					"triggeredBy",
+					"startedBy",
+					"startedByName",
+					"caller",
+					"parentRunId",
+					"label",
+					"outputs",
+					"error",
+					"createdAt",
+					"startedAt",
+					"finishedAt"
+				]
+			},
+			"ActionRunFilter": {
+				"type": "string",
+				"enum": [
+					"all",
+					"waiting",
+					"failed",
+					"agents",
+					"mine"
+				],
+				"default": "all"
+			},
+			"ActionLog": {
+				"type": "object",
+				"properties": {
+					"stepId": {
+						"type": "string"
+					},
+					"text": {
+						"type": "string"
+					},
+					"truncated": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"stepId",
+					"text",
+					"truncated"
+				]
+			},
+			"ActionSecretList": {
+				"type": "object",
+				"properties": {
+					"secrets": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ActionSecret"
+						}
+					}
+				},
+				"required": [
+					"secrets"
+				]
+			},
+			"ActionSecret": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"scope": {
+						"$ref": "#/components/schemas/ActionSecretScope"
+					},
+					"actionIds": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"stepRef": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"empty": {
+						"type": "boolean"
+					},
+					"usedBy": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"actionId": {
+									"type": "string"
+								},
+								"title": {
+									"type": "string"
+								},
+								"stepId": {
+									"type": "string"
+								}
+							},
+							"required": [
+								"actionId",
+								"title",
+								"stepId"
+							]
+						}
+					},
+					"askedBy": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"chatId": {
+								"type": "string"
+							},
+							"title": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"chatId",
+							"title"
+						]
+					},
+					"setBy": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"updatedAt": {
+						"type": "string"
+					},
+					"lastUsedAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"id",
+					"name",
+					"scope",
+					"actionIds",
+					"stepRef",
+					"empty",
+					"usedBy",
+					"askedBy",
+					"setBy",
+					"updatedAt",
+					"lastUsedAt"
+				]
+			},
+			"ActionSecretScope": {
+				"type": "string",
+				"enum": [
+					"workspace",
+					"actions",
+					"step"
+				]
+			},
+			"PutActionSecretBody": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 128,
+						"pattern": "^[A-Z_][A-Z0-9_]*$"
+					},
+					"sealed": {
+						"$ref": "#/components/schemas/SealedSecret"
+					},
+					"value": {
+						"type": "string",
+						"maxLength": 65536
+					},
+					"scope": {
+						"$ref": "#/components/schemas/ActionSecretScope"
+					},
+					"actionIds": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						},
+						"maxItems": 100,
+						"default": []
+					},
+					"stepRef": {
+						"type": "string",
+						"maxLength": 200
+					}
+				},
+				"required": [
+					"name"
+				]
+			},
+			"ActionToolbox": {
+				"type": "object",
+				"properties": {
+					"tools": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ActionToolboxItem"
+						}
+					},
+					"folders": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ActionFolder"
+						}
+					}
+				},
+				"required": [
+					"tools",
+					"folders"
+				]
+			},
+			"ActionToolboxItem": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"version": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"installScript": {
+						"type": "string"
+					},
+					"source": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"cachedOn": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"runnerId": {
+									"type": "string"
+								},
+								"runnerName": {
+									"type": "string"
+								},
+								"version": {
+									"type": [
+										"string",
+										"null"
+									]
+								},
+								"installedAt": {
+									"type": "string"
+								}
+							},
+							"required": [
+								"runnerId",
+								"runnerName",
+								"version",
+								"installedAt"
+							]
+						}
+					}
+				},
+				"required": [
+					"id",
+					"name",
+					"version",
+					"installScript",
+					"source",
+					"cachedOn"
+				]
+			},
+			"ActionFolder": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"path": {
+						"type": "string"
+					},
+					"holds": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"keep": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"lastN": {
+								"type": "integer"
+							},
+							"days": {
+								"type": "integer"
+							}
+						}
+					},
+					"usedBy": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"actionId": {
+									"type": "string"
+								},
+								"title": {
+									"type": "string"
+								}
+							},
+							"required": [
+								"actionId",
+								"title"
+							]
+						}
+					},
+					"bytes": {
+						"type": [
+							"integer",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"id",
+					"path",
+					"holds",
+					"keep",
+					"usedBy",
+					"bytes"
+				]
+			},
+			"ActionToolInstall": {
+				"type": "object",
+				"properties": {
+					"ok": {
+						"type": "boolean"
+					},
+					"log": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"ok",
+					"log"
+				]
+			},
+			"PutActionToolBody": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string",
+						"maxLength": 64,
+						"pattern": "^[a-z][a-z0-9_.-]*$"
+					},
+					"version": {
+						"type": "string",
+						"maxLength": 100
+					},
+					"script": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 65536
+					},
+					"source": {
+						"type": "string",
+						"maxLength": 300
+					}
+				},
+				"required": [
+					"name",
+					"script"
+				]
+			},
+			"PutActionFolderBody": {
+				"type": "object",
+				"properties": {
+					"path": {
+						"type": "string",
+						"minLength": 7,
+						"maxLength": 300,
+						"pattern": "^files\\/[A-Za-z0-9._\\-/]+\\/?$"
+					},
+					"holds": {
+						"type": "string",
+						"maxLength": 300
+					},
+					"keep": {
+						"type": "object",
+						"properties": {
+							"lastN": {
+								"type": "integer",
+								"minimum": 1,
+								"maximum": 1000
+							},
+							"days": {
+								"type": "integer",
+								"minimum": 1,
+								"maximum": 3650
+							}
+						}
+					}
+				},
+				"required": [
+					"path"
+				]
+			},
+			"ActionSettings": {
+				"type": "object",
+				"properties": {
+					"gitEnabled": {
+						"type": "boolean"
+					},
+					"remoteRepo": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 200
+					},
+					"branch": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 100
+					},
+					"inbound": {
+						"$ref": "#/components/schemas/ActionInbound"
+					},
+					"runnerId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"maxParallel": {
+						"type": "integer",
+						"minimum": 1,
+						"maximum": 20
+					},
+					"keepRunsDays": {
+						"type": "integer",
+						"minimum": 1,
+						"maximum": 365
+					},
+					"agentsMayEdit": {
+						"type": "boolean"
+					},
+					"notifyUserIds": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						},
+						"maxItems": 50
+					}
+				},
+				"required": [
+					"gitEnabled",
+					"remoteRepo",
+					"branch",
+					"inbound",
+					"runnerId",
+					"maxParallel",
+					"keepRunsDays",
+					"agentsMayEdit",
+					"notifyUserIds"
+				]
+			},
+			"ActionInbound": {
+				"type": "string",
+				"enum": [
+					"apply",
+					"apply_after_review",
+					"ignore"
+				]
+			},
+			"PatchActionSettingsBody": {
+				"type": "object",
+				"properties": {
+					"gitEnabled": {
+						"type": "boolean"
+					},
+					"remoteRepo": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 200
+					},
+					"branch": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 100
+					},
+					"inbound": {
+						"$ref": "#/components/schemas/ActionInbound"
+					},
+					"runnerId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"maxParallel": {
+						"type": "integer",
+						"minimum": 1,
+						"maximum": 20
+					},
+					"keepRunsDays": {
+						"type": "integer",
+						"minimum": 1,
+						"maximum": 365
+					},
+					"agentsMayEdit": {
+						"type": "boolean"
+					},
+					"notifyUserIds": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						},
+						"maxItems": 50
+					}
+				}
+			},
+			"ActionChatRef": {
+				"type": "object",
+				"properties": {
+					"chatId": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"chatId"
+				]
+			},
+			"ActionToolList": {
+				"type": "object",
+				"properties": {
+					"tools": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ActionToolSpec"
+						}
+					}
+				},
+				"required": [
+					"tools"
+				]
+			},
+			"ActionToolSpec": {
+				"type": "object",
+				"properties": {
+					"actionId": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"title": {
+						"type": "string"
+					},
+					"description": {
+						"type": "string"
+					},
+					"params": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ActionToolParam"
+						}
+					},
+					"returns": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"scriptOnly": {
+						"type": "boolean"
+					},
+					"approvals": {
+						"type": "integer"
+					}
+				},
+				"required": [
+					"actionId",
+					"name",
+					"title",
+					"description",
+					"params",
+					"returns",
+					"scriptOnly",
+					"approvals"
+				]
+			},
+			"ActionToolParam": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string"
+					},
+					"type": {
+						"$ref": "#/components/schemas/ActionInputType"
+					},
+					"required": {
+						"type": "boolean"
+					},
+					"description": {
+						"type": "string"
+					},
+					"options": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					}
+				},
+				"required": [
+					"name",
+					"type",
+					"required",
+					"description"
+				]
+			},
+			"GiveActionToChatBody": {
+				"type": "object",
+				"properties": {
+					"chatId": {
+						"type": "string",
+						"maxLength": 64
+					}
+				},
+				"required": [
+					"chatId"
+				]
+			},
+			"ActionsPulled": {
+				"type": "object",
+				"properties": {
+					"versions": {
+						"type": "integer"
+					}
+				},
+				"required": [
+					"versions"
 				]
 			},
 			"StatusPageList": {
@@ -69352,7 +72130,7 @@
 				"tags": [
 					"containers"
 				],
-				"summary": "Containers in a workspace (open ones, or the closed ones with closed=true)",
+				"summary": "Containers in a workspace (open ones, or the closed ones with closed=true); with parentId, only that project's sub-projects",
 				"parameters": [
 					{
 						"schema": {
@@ -69372,6 +72150,15 @@
 						},
 						"required": false,
 						"name": "closed",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"maxLength": 40
+						},
+						"required": false,
+						"name": "parentId",
 						"in": "query"
 					}
 				],
@@ -70203,7 +72990,7 @@
 				"tags": [
 					"containers"
 				],
-				"summary": "Close a container: it is archived and can be reopened. With unmerged monitors it needs `outputs=merge|delete` (409 `unmerged_outputs` without)",
+				"summary": "Close a container: it is archived and can be reopened. With unmerged monitors it needs `outputs=merge|delete` (409 `unmerged_outputs` without). Its open sub-projects are closed too with `children=close`, or move up a level (`keep`, the default)",
 				"parameters": [
 					{
 						"schema": {
@@ -70236,6 +73023,18 @@
 						"required": false,
 						"name": "outputs",
 						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"enum": [
+								"close",
+								"keep"
+							]
+						},
+						"required": false,
+						"name": "children",
+						"in": "query"
 					}
 				],
 				"responses": {
@@ -70245,6 +73044,194 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/Container"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/containers/{id}/children": {
+			"post": {
+				"tags": [
+					"containers"
+				],
+				"summary": "Sub-projects of this project, made in one call (at most 50): each set up but not started, its instructions as its spec draft, with the parent's repositories (from the parent's branch unless `base: main`), linked blocks and agent choice. No agent turn runs for any of them",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CreateSubProjectsBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/SubProjects"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"get": {
+				"tags": [
+					"containers"
+				],
+				"summary": "This project's open sub-projects",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/SubProjects"
 								}
 							}
 						}
@@ -88479,6 +91466,3552 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/MonitorSourceList"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/actions": {
+			"get": {
+				"tags": [
+					"actions"
+				],
+				"summary": "The workspace's actions and workflows, each with its trigger, kind of steps and last run",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"enum": [
+								"true",
+								"false"
+							]
+						},
+						"required": false,
+						"name": "archived",
+						"in": "query"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ActionList"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"tags": [
+					"actions"
+				],
+				"summary": "Create an action: a draft whose first version is a proposal until someone applies it",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CreateActionBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ActionDetail"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/actions/{id}": {
+			"get": {
+				"tags": [
+					"actions"
+				],
+				"summary": "An action with its manifest (form, steps, triggers) and tool settings",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ActionDetail"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"patch": {
+				"tags": [
+					"actions"
+				],
+				"summary": "Rename an action or change how agents may call it as a tool",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PatchActionBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ActionDetail"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": [
+					"actions"
+				],
+				"summary": "Delete an action with its runs; its folder is removed from the actions branch",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Ok"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/actions/{id}/archive": {
+			"post": {
+				"tags": [
+					"actions"
+				],
+				"summary": "Archive an action (hidden, triggers stop) or bring it back",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ArchiveActionBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ActionDetail"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/actions/{id}/pause": {
+			"post": {
+				"tags": [
+					"actions"
+				],
+				"summary": "Pause or resume an action's triggers; running it by hand still works",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PauseActionBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ActionDetail"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/actions/{id}/duplicate": {
+			"post": {
+				"tags": [
+					"actions"
+				],
+				"summary": "Copy an action as a new draft",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ActionDetail"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/actions/{id}/versions": {
+			"get": {
+				"tags": [
+					"actions"
+				],
+				"summary": "An action's versions and proposals, newest first",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ActionVersionList"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/action-versions/{id}": {
+			"get": {
+				"tags": [
+					"actions"
+				],
+				"summary": "A version with its diff against the one before it (or the current one, for a proposal)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ActionVersionDetail"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/action-versions/{id}/apply": {
+			"post": {
+				"tags": [
+					"actions"
+				],
+				"summary": "Apply a proposal: it becomes the next numbered version. Runs in progress keep theirs. 409 `invalid_manifest` names what is wrong",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ActionVersion"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/action-versions/{id}/discard": {
+			"post": {
+				"tags": [
+					"actions"
+				],
+				"summary": "Discard a proposal",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Ok"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/actions/{id}/files": {
+			"get": {
+				"tags": [
+					"actions"
+				],
+				"summary": "The files of an action at a ref (the current version by default)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"maxLength": 200
+						},
+						"required": false,
+						"name": "ref",
+						"in": "query"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ActionFiles"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/actions/{id}/file": {
+			"get": {
+				"tags": [
+					"actions"
+				],
+				"summary": "One file of an action at a ref",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 300
+						},
+						"required": true,
+						"name": "path",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"maxLength": 200
+						},
+						"required": false,
+						"name": "ref",
+						"in": "query"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ActionFileContent"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/actions/{id}/commit": {
+			"post": {
+				"tags": [
+					"actions"
+				],
+				"summary": "Commit edited files on a branch, as a proposed version",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CommitActionFilesBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ActionVersion"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/actions/{id}/runs": {
+			"post": {
+				"tags": [
+					"actions"
+				],
+				"summary": "Run an action with its form's inputs (file inputs are paths in the workspace: uploads/, files/). Queued while the workspace runs as many as it allows",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/RunActionBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ActionRunDetail"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/action-runs": {
+			"get": {
+				"tags": [
+					"actions"
+				],
+				"summary": "Runs of the workspace's actions, newest first",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"$ref": "#/components/schemas/ActionRunFilter"
+						},
+						"required": false,
+						"name": "filter",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": false,
+						"name": "action",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "integer",
+							"minimum": 1,
+							"maximum": 500,
+							"default": 100
+						},
+						"required": false,
+						"name": "limit",
+						"in": "query"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ActionRunList"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/action-runs/{id}": {
+			"get": {
+				"tags": [
+					"actions"
+				],
+				"summary": "A run with every step's status, duration, events and the files it made",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ActionRunDetail"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/action-runs/{id}/log": {
+			"get": {
+				"tags": [
+					"actions"
+				],
+				"summary": "A step's log (secrets masked, the last 256 KB)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"maxLength": 64
+						},
+						"required": true,
+						"name": "step",
+						"in": "query"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ActionLog"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/action-runs/{id}/approve": {
+			"post": {
+				"tags": [
+					"actions"
+				],
+				"summary": "Approve the step a run waits at (or confirm a wait in Yard); only its approvers may",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ActionRunDetail"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/action-runs/{id}/cancel": {
+			"post": {
+				"tags": [
+					"actions"
+				],
+				"summary": "Cancel a run",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ActionRunDetail"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/action-runs/{id}/diagnose": {
+			"post": {
+				"tags": [
+					"actions"
+				],
+				"summary": "Ask the agent in the action's chat what went wrong in a failed run",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Ok"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/action-secrets": {
+			"get": {
+				"tags": [
+					"actions"
+				],
+				"summary": "Secrets of actions: names, scopes, who uses them; never values",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ActionSecretList"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"tags": [
+					"actions"
+				],
+				"summary": "Add a secret (sealed in the browser), or only name it",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PutActionSecretBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Ok"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/action-secrets/{id}": {
+			"put": {
+				"tags": [
+					"actions"
+				],
+				"summary": "Change a secret's value or scope",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PutActionSecretBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Ok"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": [
+					"actions"
+				],
+				"summary": "Delete a secret",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Ok"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/action-toolbox": {
+			"get": {
+				"tags": [
+					"actions"
+				],
+				"summary": "The toolbox (programs with their install scripts and where they are cached) and the files/ folders actions share",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ActionToolbox"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/action-toolbox/tools": {
+			"post": {
+				"tags": [
+					"actions"
+				],
+				"summary": "Add or replace a tool and install it on the runner",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PutActionToolBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ActionToolInstall"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/action-toolbox/tools/{id}": {
+			"delete": {
+				"tags": [
+					"actions"
+				],
+				"summary": "Remove a tool from the toolbox",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Ok"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/action-toolbox/folders": {
+			"post": {
+				"tags": [
+					"actions"
+				],
+				"summary": "Name a files/ folder and how long its contents are kept",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PutActionFolderBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Ok"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/action-toolbox/folders/{id}": {
+			"delete": {
+				"tags": [
+					"actions"
+				],
+				"summary": "Forget a files/ folder (its files stay)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Ok"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/action-settings": {
+			"get": {
+				"tags": [
+					"actions"
+				],
+				"summary": "Workspace settings › Actions",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ActionSettings"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"put": {
+				"tags": [
+					"actions"
+				],
+				"summary": "Change Workspace settings › Actions (owners)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PatchActionSettingsBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ActionSettings"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/actions/{id}/chat": {
+			"post": {
+				"tags": [
+					"actions"
+				],
+				"summary": "The action's own chat (made the first time): where its agent changes it, runs its agent steps and reads its failures",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ActionChatRef"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/action-tools": {
+			"get": {
+				"tags": [
+					"actions"
+				],
+				"summary": "The actions an agent of a project (or a chat) may call as tools, with their parameters",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": false,
+						"name": "container",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": false,
+						"name": "chat",
+						"in": "query"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ActionToolList"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/actions/{id}/chats": {
+			"post": {
+				"tags": [
+					"actions"
+				],
+				"summary": "Give a chat's agent this action as a tool (an action dropped into its composer)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/GiveActionToChatBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Ok"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/action-settings/pull": {
+			"post": {
+				"tags": [
+					"actions"
+				],
+				"summary": "Fetch the actions repository's remote: commits made elsewhere become versions as the settings say",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ActionsPulled"
 								}
 							}
 						}

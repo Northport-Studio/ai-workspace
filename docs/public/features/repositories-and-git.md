@@ -251,6 +251,12 @@ A repository added to a project later can start from another branch too:
 `yard worktree add <repo> --base <branch>` in the project's box. A branch that
 is not on GitHub is refused, and nothing is created.
 
+A [sub-project](projects-and-specs.md#sub-projects) starts each repository its
+parent works on from the parent's branch, pushed first, its pull request going
+into it. It follows that branch: rebased when the parent's branch moves (never
+while its own agent works; a conflict goes to its agent), and moved onto the
+main branch, with its pull request, once the parent's merges.
+
 ## Read-only repositories
 
 A repository that is only there for reference (a design system, another
