@@ -27,7 +27,7 @@ import { queueEntries } from "#lib/container/merge-queue.ts";
 import { openConnectRepos } from "#lib/repos/connect.ts";
 import { openSettings } from "#lib/settings/tabs.ts";
 import { newDoc } from "./new-doc.ts";
-import { agentOf, needsYouRows } from "./place-lists.ts";
+import { agentOf, cutActive, needsYouRows } from "./place-lists.ts";
 import { projectNeed, type AskingItem } from "./home-lists.ts";
 import { tabHref, type WorkspacePlace } from "./places.ts";
 import { bulkActions, ProjectBulk } from "./project-bulk.svelte.ts";
@@ -43,8 +43,7 @@ const UNDRAGGABLE: ReadonlySet<string> = new Set(["view"]);
 /** What a row of these kinds stands for takes nothing dropped on it. */
 const NO_DROP: ReadonlySet<string> = new Set(["chat", "monitor", "app", "insight", "view", "file"]);
 const NEEDS_INPUT = { label: "Needs input", tone: "warn" } as const;
-/** Active lists this many open projects (and the one on screen); "All N projects" leads to the rest. */
-const ACTIVE_ROWS = 8;
+
 
 const FOLDER_EMPTY: Record<NavItemId, string> = { docs: "No docs yet", prototypes: "No prototypes yet", canvases: "No sheets yet", repos: "No repositories yet", research: "No research yet" };
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -440,7 +439,7 @@ export class SidebarState {
 		const open = this.#projectEntries;
 		const ordered = SIDEBAR_SECTIONS.flatMap(({ group }) => open.filter((entry) => !isEarlier(entry.container) && projectGroup(entry.container) === group));
 		// Two open projects can share a name (each goal has its own "Foundation"): their tooltips say which is which.
-		const shown = ordered.filter((entry, at) => at < ACTIVE_ROWS || entry.row.current);
+		const { shown, toggle } = cutActive(ordered, this.tree.activeAll);
 		const names = new Map<string, number>();
 		for (const entry of shown) names.set(entry.row.title, (names.get(entry.row.title) ?? 0) + 1);
 		const listed: NavDoc[] = shown.map((entry) => ({ ...entry.row, detail: undefined, note: { label: stateWord(entry.container) }, ...((names.get(entry.row.title) ?? 0) > 1 ? { tip: this.#whichProject(entry.container) } : {}) }));
@@ -449,10 +448,9 @@ export class SidebarState {
 		const asks = shown.filter((entry) => projectGroup(entry.container) === "needs_you").length;
 		const waiting = this.#waiting.map((row): NavDoc => ({ ...row, detail: undefined, dot: undefined, tip: `${row.title}: ${row.detail ?? ""}`, ...(row.id === "conflicts" ? { status: { label: "Conflict", tone: "danger" as const } } : { status: NEEDS_INPUT, note: { label: "asks" } }) }));
 		listed.splice(asks, 0, ...waiting);
-		const projects = session.containers.length;
 		const monitors = session.monitorsNav;
 		const sections: NavKindSection[] = [
-			{ id: "active", label: "Active", items: listed, empty: "No open projects", links: this.#queueLink(base), more: { label: `All ${plural(projects, "project")}`, href: `${base}/projects` } },
+			{ id: "active", label: "Active", items: listed, empty: "No open projects", links: this.#queueLink(base), ...(toggle ? { more: { ...toggle, onselect: () => this.tree.showAllActive() } } : {}) },
 			{ id: "pinned", label: "Pinned", items: pins, total: pins.length, folded: this.tree.pinsFolded, pins: true, empty: "Drag things here to pin them", more: { label: "All pinned", href: `${base}/pinned` } },
 			...this.#folders(),
 			{
