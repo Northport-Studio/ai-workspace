@@ -621,7 +621,14 @@ The **Screenshots** card on the Overview shows them as thumbnails, newest
 first, followed by the pictures in the project's `uploads/` (where they went
 before). A picture opens in a viewer that steps through all of them, with a
 way to its file in Files; Files lists `.yard/screenshots/` too. The card is
-hidden while there are none.
+hidden while there are none. A picture the agent's `yard-shot` saves outside
+the project (in `/tmp`, say) is copied to `.yard/screenshots/` as well, so it
+shows here all the same.
+
+The agent's other work files are in the project too, and Files lists them:
+the sources it makes pictures from in `.yard/sources/`, and its throwaway
+files (and Claude Code's scratchpad) in `.yard/scratch/`, which is never kept
+in the project's history ([hidden files](files.md)).
 When a project's first report arrives, a large **report** block appears
 beside the project where it was made from (its spec block on a canvas, or the
 doc that places it) and on the project's canvas; later reports
