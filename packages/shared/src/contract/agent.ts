@@ -1328,6 +1328,28 @@ export const ProjectLink = z
 	.meta({ id: "ProjectLink" });
 export type ProjectLink = z.infer<typeof ProjectLink>;
 
+/**
+ * The workspace's reviewer ("Who reviews") reading a project's diff after a turn of its agent changed it: `reviewing`
+ * while its turn runs, `done` with the line comments it left, `failed` with why. It never holds the project up.
+ */
+export const ProjectReview = z
+	.object({
+		state: z.enum(["reviewing", "done", "failed"]),
+		/** The reviewer as the workspace names it ("Codex"). */
+		agent: z.string(),
+		agentId: z.string(),
+		/** Its chat, a child of the project's chat where its reply can be read. */
+		chatId: z.string().nullable(),
+		/** Line comments it left. */
+		comments: z.number().int(),
+		/** Its one-line summary, once done. */
+		summary: z.string().nullable(),
+		error: z.string().nullable(),
+		at: z.string(),
+	})
+	.meta({ id: "ProjectReview" });
+export type ProjectReview = z.infer<typeof ProjectReview>;
+
 export const Container = z
 	.object({
 		id: z.string(),
@@ -1403,6 +1425,8 @@ export const Container = z
 		verificationDepth: ProjectVerificationDepth,
 		/** Its place in the workspace's merge queue, while it is in it (failed included); null otherwise. */
 		mergeQueue: z.object({ state: MergeQueueState, position: z.number().int(), error: z.string().nullable(), paused: z.boolean() }).nullable(),
+		/** The workspace's reviewer on its last diff; null: not reviewed. */
+		review: ProjectReview.nullable().default(null),
 		additions: z.number().int(),
 		deletions: z.number().int(),
 		/** Enabled apps of the project's own layer, not promoted to the workspace: other projects do not see them. */

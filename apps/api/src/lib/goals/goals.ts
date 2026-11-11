@@ -1,7 +1,7 @@
 import { newId, RequestError } from "@yard/shared";
 import { addBlock, addDoc, DEFAULT_WIDTH, deleteBlocks, deleteDoc, docIds, docSlugs, getDoc, heightOf, pageFragment, placeNew, readBlocks, readDocs, readSettings, type Block } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown, keepLimits, type LimitRow } from "@yard/shared/doc";
-import { CreateContainerBody, type CreateGoalBody, type Goal, type GoalBoard, type GoalBoardCard, type GoalChange, type GoalIteration, type GoalProjectCard, type GoalWaiting, type GoalWaitingFor, type UpdateGoalBody } from "@yard/shared/contract";
+import { CreateContainerBody, joinAsks, type GoalAlwaysAsk, type CreateGoalBody, type Goal, type GoalBoard, type GoalBoardCard, type GoalChange, type GoalIteration, type GoalProjectCard, type GoalWaiting, type GoalWaitingFor, type UpdateGoalBody } from "@yard/shared/contract";
 import { and, desc, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { agentUsage, chat, chatMessage, container, containerCheck, containerRepo, docEdit, goal, goalChange, goalIteration, mergeQueueItem, repo, user, workspace, workspaceRepo } from "../../db/schema/index.ts";
@@ -374,7 +374,8 @@ export class Goals {
 			autonomy: row.autonomy,
 			state: row.state,
 			closed: !!row.closedAt,
-			alwaysAsk: row.alwaysAsk.map((a) => a.kind),
+			// The workspace's "Ask before" holds for its goals too: with `merge` there, autopilot merges nothing.
+			alwaysAsk: joinAsks(await this.askBefore(row.workspaceId), row.alwaysAsk).map((a) => a.kind),
 			openDecisions: decisions ? decisions.open : null,
 			questions: known.questions ?? (row.chatId ? (await this.chats.openQuestions(row.chatId)).length : 0),
 			appChanges: known.appChanges ?? (await this.pendingApps(row)).length,
@@ -910,6 +911,12 @@ export class Goals {
 
 	// ---- turns ------------------------------------------------------------------------------------
 
+	/** The workspace's "Ask before", which a goal's own "Always asks" adds to. */
+	private async askBefore(workspaceId: string): Promise<GoalAlwaysAsk[]> {
+		const [ws] = await this.deps.db.select({ askBefore: workspace.askBefore }).from(workspace).where(eq(workspace.id, workspaceId));
+		return ws?.askBefore ?? [];
+	}
+
 	/** What a turn of a goal's chat is told about its goal. */
 	async promptFor(chatRow: ChatRow): Promise<PromptGoal | undefined> {
 		const row = await this.ofChat(chatRow);
@@ -925,7 +932,7 @@ export class Goals {
 			title: row.title,
 			statement: row.statement,
 			autonomy: row.autonomy,
-			alwaysAsk: row.alwaysAsk.map((a) => a.label),
+			alwaysAsk: joinAsks(await this.askBefore(row.workspaceId), row.alwaysAsk).map((a) => a.label),
 			paused: row.state === "paused",
 			doc: doc ? { file: doc.file, title: doc.title } : null,
 			repos: row.repos.flatMap((r) => {

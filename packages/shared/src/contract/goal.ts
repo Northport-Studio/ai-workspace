@@ -46,6 +46,27 @@ export const DEFAULT_ALWAYS_ASK: GoalAlwaysAsk[] = [
 export const MERGE_ALWAYS_ASK: GoalAlwaysAsk = { kind: "merge", label: "Merging a project into the base branch" };
 
 /**
+ * A workspace's "Ask before" (workspace settings → Agents): what agents stop and ask about on every project, in the
+ * same words as a goal's "Always asks". A goal's own list adds to it. With `merge` on it, a finished project waits for
+ * a person's Merge: nothing merges it by itself, a goal's autopilot included.
+ */
+export const DEFAULT_ASK_BEFORE: GoalAlwaysAsk[] = [
+	{ kind: "delete-data", label: "Deleting data" },
+	{ kind: "secrets", label: "New secrets" },
+	{ kind: "merge", label: "Merging to main" },
+];
+
+/** The workspace's and a goal's lists together, each kind or custom label once, the workspace's first. */
+export function joinAsks(workspace: readonly GoalAlwaysAsk[], goal: readonly GoalAlwaysAsk[] = []): GoalAlwaysAsk[] {
+	const out: GoalAlwaysAsk[] = [];
+	for (const item of [...workspace, ...goal]) {
+		const same = out.some((one) => (item.kind === "custom" ? one.kind === "custom" && one.label.toLowerCase() === item.label.toLowerCase() : one.kind === item.kind));
+		if (!same) out.push(item);
+	}
+	return out;
+}
+
+/**
  * Why the driver wakes a goal, or why an iteration of it started: its first turn, the driver carrying it on
  * (`continue`), the person answering or writing a note, a project finished or stuck, app changes settled, a resume,
  * the last check before the goal is met (`verify`), or Try again (`retry`).

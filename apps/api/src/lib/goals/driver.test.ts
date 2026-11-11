@@ -301,7 +301,20 @@ describe("the goal driver", () => {
 		await alex.post(`/v1/goals/${made.id}/close`, {});
 	}, 30_000);
 
-	test("on Autopilot a finished project goes into the merge queue as who approved it", async () => {
+	test("on Autopilot a finished project goes into the merge queue as who approved it, unless the workspace asks before merging", async () => {
+		// A new workspace asks before merging (its "Ask before"): the project waits for a person's Merge.
+		const waiting = await ready({ autonomy: "autopilot" });
+		const held = await add(waiting, "Held");
+		await driver().advance(waiting.id);
+		await finish(held, { criteriaDone: 1, criteriaTotal: 1, approvedBy: alex.id });
+		await wake(waiting.id);
+		expect(await t.deps.db.select().from(mergeQueueItem).where(eq(mergeQueueItem.containerId, held))).toEqual([]);
+		await answer(waiting.chatId!, "Noted.");
+		await driver().advance(waiting.id);
+		expect(await t.deps.db.select().from(mergeQueueItem).where(eq(mergeQueueItem.containerId, held))).toEqual([]);
+		await alex.post(`/v1/goals/${waiting.id}/close`, {});
+
+		await t.deps.db.update(workspace).set({ askBefore: [{ kind: "secrets", label: "New secrets" }] }).where(eq(workspace.id, wsId));
 		const made = await ready({ autonomy: "autopilot" });
 		const id = await add(made, "A");
 		await driver().advance(made.id);
@@ -311,6 +324,7 @@ describe("the goal driver", () => {
 		expect(items.map((i) => [i.state, i.queuedBy])).toEqual([["queued", alex.id]]);
 		await answer(made.chatId!, "Noted.");
 		await alex.post(`/v1/goals/${made.id}/close`, {});
+		await t.deps.db.update(workspace).set({ askBefore: [] }).where(eq(workspace.id, wsId));
 	}, 30_000);
 
 	test("three iterations that change nothing stop it until Try again", async () => {

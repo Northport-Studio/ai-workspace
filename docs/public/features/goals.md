@@ -38,7 +38,10 @@ steer, pause or stop each one at any time.
 On Home, type `/goal` in the start box and write the sentence. Add the repository it
 should build in and any docs or sheets that say what it needs. Choose **Ask me before
 deciding** (every open decision waits for you) or **Autopilot** (it decides and writes
-each assumption down), and what it **always asks** about, on autopilot too.
+each assumption down), and what it **always asks** about, on autopilot too. The
+workspace's own **Ask before** list ([Agents settings](agents.md#review)) holds for every
+goal as well, and a goal's list adds to it: while it has **Merging to main**, as a new
+workspace does, Autopilot leaves a finished project for you to merge.
 
 ## The board
 

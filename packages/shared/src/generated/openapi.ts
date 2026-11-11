@@ -65048,6 +65048,7 @@ export interface components {
                 error: string | null;
                 paused: boolean;
             } | null;
+            review?: components["schemas"]["ProjectReview"];
             additions: number;
             deletions: number;
             /** @default 0 */
@@ -65294,6 +65295,18 @@ export interface components {
         };
         /** @enum {string} */
         MergeQueueState: "queued" | "preparing" | "resolving" | "waiting" | "checks" | "merging" | "merged" | "failed" | "removed";
+        /** @default null */
+        ProjectReview: {
+            /** @enum {string} */
+            state: "reviewing" | "done" | "failed";
+            agent: string;
+            agentId: string;
+            chatId: string | null;
+            comments: number;
+            summary: string | null;
+            error: string | null;
+            at: string;
+        } | null;
         ContainerAttachment: {
             id: string;
             name: string;
@@ -67223,6 +67236,8 @@ export interface components {
             agentTurnLimit: number;
             delegateMaxChildren: number;
             delegateMaxDepth: number;
+            askBefore: components["schemas"]["GoalAlwaysAsk"][];
+            reviewerAgentId: string | null;
         };
         UpdateCrewSettingsBody: {
             /** @enum {string} */
@@ -67231,6 +67246,8 @@ export interface components {
             agentTurnLimit?: number;
             delegateMaxChildren?: number;
             delegateMaxDepth?: number;
+            askBefore?: components["schemas"]["GoalAlwaysAsk"][];
+            reviewerAgentId?: string | null;
         };
         CreateCrewRuleBody: {
             name: string;

@@ -374,6 +374,7 @@ export class Containers {
 			limits: { cpus: row.limitCpus, memoryMb: row.limitMemoryMb, shmMb: row.shmMb },
 			verificationDepth: row.verificationDepth ?? null,
 			mergeQueue: await this.deps.mergeQueue.placeOf(row),
+			review: row.review ? (({ fingerprint: _read, ...shown }) => shown)(row.review) : null,
 			repos: repos.map(({ link, repo: r }) => ({
 				repoId: r.id,
 				slug: r.slug,
@@ -496,6 +497,11 @@ export class Containers {
 		if (!row) throw new RequestError(404, "container_not_found");
 		if (!options.quiet) this.announce(row);
 		return row;
+	}
+
+	/** The workspace's reviewer on the project's diff (`DiffReviewer`): stored and told to everyone with the project open. */
+	setReview(id: string, review: ContainerRow["review"]): Promise<ContainerRow> {
+		return this.set(id, { review });
 	}
 
 	private async workspaceOf(row: ContainerRow): Promise<WorkspaceRow> {
@@ -1569,7 +1575,8 @@ export class Containers {
 		const tell = (kind: "needs_input" | "done" | "error", title: string, body: string) => notify(this.deps, { userId: who, workspaceId: row.workspaceId, kind, title, body, href, email: kind === "needs_input" ? "agent_input" : "agent_result", subject: subject(kind) });
 
 		// A turn that was cut off and carries on by itself is not an error of the project's.
-		const failed = end.continues ? null : end.error;
+		// Nor is the workspace's reviewer failing on its diff: that shows on the review, never as the project's error.
+		const failed = end.continues || (!!row.review?.chatId && row.review.chatId === end.chat.id) ? null : end.error;
 		// Work the agent left running in the box (this turn's, or another chat's of the project): not done yet. The turn
 		// that picks up its result, once it ends, decides that. A server it left (a dev server) is not waited for.
 		const inBackground = !failed && !end.cancelled && !end.questions.length && (end.background.some(waitsOn) || (await this.deps.chats.containerWaitsOn(row.id)).length > 0);

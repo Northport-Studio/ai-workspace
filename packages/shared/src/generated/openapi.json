@@ -8783,6 +8783,9 @@
 							"paused"
 						]
 					},
+					"review": {
+						"$ref": "#/components/schemas/ProjectReview"
+					},
 					"additions": {
 						"type": "integer"
 					},
@@ -9959,6 +9962,63 @@
 					"merged",
 					"failed",
 					"removed"
+				]
+			},
+			"ProjectReview": {
+				"type": [
+					"object",
+					"null"
+				],
+				"properties": {
+					"state": {
+						"type": "string",
+						"enum": [
+							"reviewing",
+							"done",
+							"failed"
+						]
+					},
+					"agent": {
+						"type": "string"
+					},
+					"agentId": {
+						"type": "string"
+					},
+					"chatId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"comments": {
+						"type": "integer"
+					},
+					"summary": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"error": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"at": {
+						"type": "string"
+					}
+				},
+				"default": null,
+				"required": [
+					"state",
+					"agent",
+					"agentId",
+					"chatId",
+					"comments",
+					"summary",
+					"error",
+					"at"
 				]
 			},
 			"ContainerAttachment": {
@@ -18450,6 +18510,20 @@
 						"type": "integer",
 						"minimum": 0,
 						"maximum": 5
+					},
+					"askBefore": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/GoalAlwaysAsk"
+						},
+						"maxItems": 20
+					},
+					"reviewerAgentId": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 60
 					}
 				},
 				"required": [
@@ -18457,7 +18531,9 @@
 					"agentsMayMessage",
 					"agentTurnLimit",
 					"delegateMaxChildren",
-					"delegateMaxDepth"
+					"delegateMaxDepth",
+					"askBefore",
+					"reviewerAgentId"
 				]
 			},
 			"UpdateCrewSettingsBody": {
@@ -18487,6 +18563,20 @@
 						"type": "integer",
 						"minimum": 0,
 						"maximum": 5
+					},
+					"askBefore": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/GoalAlwaysAsk"
+						},
+						"maxItems": 20
+					},
+					"reviewerAgentId": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 60
 					}
 				}
 			},

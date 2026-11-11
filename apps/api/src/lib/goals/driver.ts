@@ -231,7 +231,7 @@ export class GoalDriver {
 		const [ws] = await db.select().from(workspace).where(eq(workspace.id, row.workspaceId));
 		const actor = (await this.person(ctr.approvedBy)) ?? (await this.person(row.createdBy));
 		if (!ws || !actor) return false;
-		const refused = await mergeQueue.enqueue(ws, [ctr.id], actor, { method: "squash", closeAfter: false }).then(
+		const refused = await mergeQueue.enqueue(ws, [ctr.id], actor, { method: "squash", closeAfter: false, by: "autopilot" }).then(
 			({ skipped }) => skipped[0]?.reason ?? null,
 			(err) => (err instanceof RequestError || err instanceof Error ? err.message : String(err)),
 		);
