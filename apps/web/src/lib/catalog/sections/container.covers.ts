@@ -27,4 +27,5 @@ export const covers = [
 	"QueueMergeDialog",
 	"CloseProjectsDialog",
 	"DiffThread",
+	"ReviewerStatus",
 ];

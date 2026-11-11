@@ -2,10 +2,13 @@
 	/*
 	 * Agents: the workspace's agents with their model, effort, instructions and order, and under each your own accounts
 	 * bound to it, in order, with the rules each may serve; the delegation limits and the turn limit; what happens when a
-	 * list has no one left; the defaults new agents are seeded from.
+	 * list has no one left; the defaults new agents are seeded from. First, as round 38 lays it out: Who builds, Who
+	 * reviews (the agent that reads each changed diff and comments on its lines), Accounts, and Ask before (what agents
+	 * stop and ask about on every project). Changes save as they are made.
 	 */
 	import { AGENT_CATALOG, capabilitiesOf } from "@yard/shared/contract";
-	import { AgentLogo, Button, Icon, IconButton, Select, SettingsSection, TextArea, TextField, SettingRow, Toggle, ViewState } from "@yard/shared/ui";
+	import { AgentLogo, Button, GoalAlwaysAsk, Icon, IconButton, Select, SettingsSection, TextArea, TextField, SettingRow, Toggle, ViewState } from "@yard/shared/ui";
+	import { reviewerChoices, ASK_BEFORE_OFFER } from "#lib/crew/reviewer.ts";
 	import { CrewState, type WorkspaceAgent } from "#lib/crew/crew.svelte.ts";
 	import type { WorkspaceSession } from "#lib/chat/panel-env.ts";
 	import type { SettingsForm } from "./form.svelte.ts";
@@ -78,6 +81,12 @@
 	</div>
 </SettingsSection>
 
+<SettingsSection layout="field" title="Who reviews" description="Reads every diff before you do and comments on it.">
+	<div class="flex max-w-[320px] flex-col gap-[8px]" data-reviewer-agent>
+		<Select label="Who reviews" hideLabel full size="sm" value={crew.settings?.reviewerAgentId ?? ""} options={reviewerChoices(crew.agents)} disabled={!canEdit || !crew.settings || crew.busy} onchange={(value) => void crew.updateSettings({ reviewerAgentId: value || null })} />
+	</div>
+</SettingsSection>
+
 <SettingsSection layout="field" title="Accounts" description="Agents run on these accounts in this workspace.">
 	<div class="flex flex-col items-start gap-2" data-agent-accounts-summary>
 		{#each signedIn as account (account.id)}
@@ -94,6 +103,16 @@
 					<Button variant="secondary" size="sm" href="/account#agents">Connect {agent.name}</Button>
 				{/each}
 			</div>
+		{/if}
+	</div>
+</SettingsSection>
+
+<SettingsSection layout="field" title="Ask before" description="Agents stop and ask before these, on every project.">
+	<div data-ask-before>
+		{#if crew.settings}
+			<GoalAlwaysAsk plain title={null} label="Ask before" placeholder="Ask before…" offer={ASK_BEFORE_OFFER} items={crew.settings.askBefore} disabled={!canEdit || crew.busy} onchange={(items) => void crew.updateSettings({ askBefore: items })} />
+		{:else}
+			<span class="text-small text-fg-muted">Loading…</span>
 		{/if}
 	</div>
 </SettingsSection>

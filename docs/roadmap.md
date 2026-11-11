@@ -223,6 +223,16 @@ Comments on diff lines and "Revert this change" on a hunk are on a project's Cha
 - A reverted uncommitted hunk cannot be undone from Yard; an Undo toast that re-applies the same hunk would make it safe without the confirm dialog.
 - A hunk that adds a whole executable file is reverted with a patch that says mode 100644 (git warns and deletes it anyway); a mode-only change has no hunk to revert.
 
+### Who reviews and Ask before, the rest
+
+The workspace's reviewer and its Ask before list are on the Agents tab ([agents.md](public/features/agents.md#review)). Still open:
+
+- The reviewer runs on the account of the person whose turn changed the diff; without an account of theirs for that agent the review fails (shown on Changes). A workspace or team account to fall back on is not built.
+- A change made while a review runs is reviewed only after the next turn that changes the diff; a newer diff does not stop or restart the running review.
+- The review reads the diff against the base (Branch), all repositories at once; it is not told the spec or the turn's summary, and the comments it left on earlier diffs are not given to it, so it may repeat itself.
+- "Merging to main" is enforced where Yard merges by itself (a goal's Autopilot, the merge queue asked by no person); an agent with its own GitHub credentials in a box is told not to merge, nothing more. Other Ask before items are told to agents, not enforced.
+- The reviewer's comments notify nobody; the project's chat line is the only signal outside the Changes tab.
+
 ### Merge conflicts, the rest
 
 - Renumbering clashing migrations knows drizzle only (`apps/runner/src/git/migrations.ts`); Prisma, Rails and Alembic number theirs differently.

@@ -16,6 +16,7 @@ export { default as GitOperationDialog } from "./container/GitOperationDialog.sv
 export { default as DiffLines, type DiffLine } from "./container/DiffLines.svelte";
 export { default as CommitPicker, type CommitPickerItem } from "./container/CommitPicker.svelte";
 export { default as CommitBox } from "./container/CommitBox.svelte";
+export { default as ReviewerStatus } from "./container/ReviewerStatus.svelte";
 export { default as ImageViewer } from "./container/ImageViewer.svelte";
 export { default as ZoomButtons } from "./container/ZoomButtons.svelte";
 export { default as WorktreeChecklist, type WorktreeMode, type WorktreeRepo } from "./container/WorktreeChecklist.svelte";

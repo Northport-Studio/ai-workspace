@@ -43,7 +43,7 @@
 	const items = $derived(SETTINGS_TABS.map((item) => (item.value === "projects" && settings.projects.closed.length > 0 ? { ...item, count: settings.projects.closed.length } : { ...item })));
 
 	/** Tabs with no field that waits for Save: everything on them applies at once. */
-	const SAVES_AT_ONCE = new Set<SettingsTab>(["repositories", "processes", "projects", "access", "field-access"]);
+	const SAVES_AT_ONCE = new Set<SettingsTab>(["agents", "repositories", "processes", "projects", "access", "field-access"]);
 
 	async function save() {
 		if (!form.dirty) return onclose();

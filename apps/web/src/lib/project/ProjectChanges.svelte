@@ -10,7 +10,7 @@
 	 * Everything comes from `ChangesSystem` and `WorktreeGit`.
 	 */
 	import { tick } from "svelte";
-	import { BranchesPanel, Button, CommitBox, CommitPicker, ConfirmDialog, DiffLines, DiffThread, GitActionBar, GitOperationDialog, Icon, ProofChecks, RepoCards, Segmented, Select, Spinner, ViewState } from "@yard/shared/ui";
+	import { BranchesPanel, Button, CommitBox, CommitPicker, ConfirmDialog, DiffLines, DiffThread, GitActionBar, GitOperationDialog, Icon, ProofChecks, RepoCards, ReviewerStatus, Segmented, Select, Spinner, ViewState } from "@yard/shared/ui";
 	import ChangedFilesTree from "#lib/code/ChangedFilesTree.svelte";
 	import { hunkOf } from "#lib/code/diff.ts";
 	import type { DiffAnchor } from "./diff-review.svelte.ts";
@@ -305,6 +305,7 @@
 							</div>
 							<div class="flex min-h-8 min-w-0 flex-wrap items-center gap-2" data-changes-toolbar>
 								{#if git.files.length}<span class="text-small text-fg-muted max-sm:hidden" data-changes-viewed>{changes.viewedCount} of {git.files.length} viewed</span>{/if}
+								{#if container.review}<ReviewerStatus state={container.review.state} agent={container.review.agent} comments={container.review.comments} summary={container.review.summary} error={container.review.error} />{/if}
 								{#if review && toSend.length && !readOnly}
 									<span class="flex" data-diff-send-all><Button size="xs" variant="secondary" loading={review.sending === `all:${repo.slug}`} onclick={() => void review.sendAll(repo.slug, git.files.map((file) => file.path))}><Icon name="chat" size={14} />Send {plural(toSend.length, "comment")} to {review.agent}</Button></span>
 								{/if}
