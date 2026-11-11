@@ -17,6 +17,10 @@ import { type DockerGroup, dockerGroup, dockerPlan, dockerProblem, yes } from ".
 import { commandChain, detailLine, emitSetup, failureCause, imageProgress, headerLine, type SetupStep, nextLine, noUserSessionLines, preflight, prompt, resumeSkips, setSetupSink, stepErrorCode, stepLine, tildePath, yesNoPrompt } from "./setup-steps.ts";
 import { dockerErrorCode, type RunnerErrorCode, runnerError, windowsToolErrorCode } from "@yard/shared";
 import { checkLine, checksReady, type Probe, runChecks } from "./deps/check.ts";
+import { DesktopBackend } from "./desktop/backend.ts";
+import { hostDesktopDeps } from "./desktop/host.ts";
+import { type Fixture, FIXTURES, fixtureDeps } from "./desktop/fixtures.ts";
+import { serveDesktop } from "./desktop/server.ts";
 import { decideUpdate, type GuardPlan, guardPlanPath, loadHistory, readGuardPlan, runGuard, saveHistory, UPDATE_POLICY } from "./desktop-update.ts";
 import { RELEASE_PUBLIC_KEYS, verifyRelease } from "@yard/shared/release-signing";
 import { checkFor, DEPS, installPlan, isDep } from "./deps/install.ts";
@@ -377,6 +381,48 @@ async function updateGuardCommand(): Promise<number> {
 	});
 	rmSync(guardPlanPath(plan.dataDir), { force: true });
 	log.info("update_guard_done", { from: plan.from, to: plan.to, outcome, ...(outcome === "rolled_back" ? { code: "YRD-UPDATE-001" } : {}) });
+	return 0;
+}
+
+/**
+ * `yard desktop [--ui <dir>] [--port-file <file>] [--port <n>]`: Yard for desktop's backend, started by its window
+ * (apps/desktop). Serves the window's pages and its API on 127.0.0.1 until stopped (`desktop/server.ts`).
+ */
+async function desktopCommand(): Promise<number> {
+	const config = loadConfig();
+	// `--fixture <name>`: stand-in machines for screenshots and the window's browser test (desktop/fixtures.ts).
+	const fixture = arg("fixture") as Fixture | undefined;
+	if (fixture && !FIXTURES.includes(fixture)) {
+		fail(`fixtures: ${FIXTURES.join(", ")}`);
+		return 1;
+	}
+	const backend = new DesktopBackend(
+		fixture
+			? fixtureDeps(fixture)
+			: hostDesktopDeps({
+					version: RUNNER_VERSION,
+					compiled,
+					defaultDataDir: config.dataDir,
+					yardArgv: selfArgv(),
+					probe: hostProbe,
+					mode: () => loadConfig().mode,
+					boxImage: () => loadConfig().boxImage,
+				}),
+	);
+	await backend.refreshAccount();
+	if (fixture) {
+		await backend.check();
+		if (fixture === "setup") void backend.install("docker");
+	}
+	const ui = arg("ui") ?? null;
+	const server = serveDesktop(backend, { ui, port: arg("port") ? Number(arg("port")) : undefined, portFile: arg("port-file") });
+	// The key goes to whoever started this (the window), never into a log.
+	if (!arg("port-file")) say(`${server.url}/#key=${server.key}`);
+	await new Promise<void>((resolve) => {
+		process.on("SIGINT", resolve);
+		process.on("SIGTERM", resolve);
+	});
+	server.stop();
 	return 0;
 }
 
@@ -1961,7 +2007,8 @@ async function chooseDataDir(token: string | undefined, tty: boolean): Promise<D
  */
 async function up(): Promise<number> {
 	leaveUnenterableCwd();
-	const tokenArg = arg("token");
+	// `--token-stdin`: the desktop app hands the token over on stdin, never on a command line other accounts can list.
+	const tokenArg = has("token-stdin") ? (await new Response(Bun.stdin.stream()).text()).trim() || undefined : arg("token");
 	const tty = hasTerminal();
 	let before = loadConfig();
 	if (arg("api") && !tokenArg && before.token) {
@@ -2310,6 +2357,7 @@ async function main(): Promise<number> {
 	if (top === "login") return loginCommand();
 	if (top === "logout") return logoutCommand();
 	if (top === "whoami") return whoamiCommand();
+	if (top === "desktop") return desktopCommand();
 	if (top === "org") return orgCommand();
 	if (top === "workspace" || top === "ws") return workspaceCommand();
 	if (top === "runner" && (!process.argv[3] || process.argv[3] === "--help" || process.argv[3] === "help")) {

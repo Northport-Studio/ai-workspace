@@ -1,0 +1,74 @@
+import { describe, expect, test } from "bun:test";
+import { DesktopBackend, redactSecrets } from "./backend.ts";
+import { fixtureDeps } from "./fixtures.ts";
+import { serveDesktop } from "./server.ts";
+
+describe("Yard for desktop's backend", () => {
+	test("connecting the computer hands the runner token to `up` on stdin, never on its command line", async () => {
+		const calls: { args: string[]; stdin?: string }[] = [];
+		const prepared: unknown[] = [];
+		const deps = { ...fixtureDeps("setup"), yard: async (args: string[], _on: unknown, stdin?: string) => (calls.push({ args, stdin }), 0), prepareDataDir: (dir: string, owner: unknown) => void prepared.push({ dir, owner }) };
+		const backend = new DesktopBackend(deps);
+		await backend.refreshAccount();
+		expect(await backend.setUp({ dataDir: "C:\\Users\\alex\\yard" })).toBe(true);
+		expect(calls).toHaveLength(1);
+		expect(calls[0]!.stdin).toBe("yrs_fixture");
+		expect(calls[0]!.args.join(" ")).not.toContain("yrs_fixture");
+		expect(calls[0]!.args).toEqual(["up", "--token-stdin", "--api", "https://api.useyard.app", "--service", "--mode", "docker", "--no-install-docker", "--data-dir", "C:\\Users\\alex\\yard"]);
+		// The owner and the desktop's control level are saved before the runner first starts.
+		expect(prepared).toEqual([{ dir: "C:\\Users\\alex\\yard", owner: { userId: "usr_alex", name: "Alex Rivera" } }]);
+		const state = JSON.stringify(await backend.state());
+		expect(state).not.toContain("yrs_fixture");
+	});
+
+	test("a dependency is installed only through `install --yes`, the window's yes", async () => {
+		const calls: string[][] = [];
+		const backend = new DesktopBackend({ ...fixtureDeps("setup"), yard: async (args: string[]) => (calls.push(args), 0) });
+		await backend.install("docker");
+		expect(calls).toEqual([["install", "docker", "--yes"]]);
+	});
+
+	test("it leads with the failing check: Docker installed but stopped is YRD-DOCKER-002 with its fix and guide", async () => {
+		const backend = new DesktopBackend(fixtureDeps("problem"));
+		await backend.refreshAccount();
+		await backend.check();
+		const state = await backend.state();
+		expect(state.problem).toMatchObject({ code: "YRD-DOCKER-002", fix: "start-docker", guide: "https://useyard.app/docs/troubleshooting/docker-not-running" });
+		expect(state.setUp).toBe(true);
+	});
+
+	test("support details hold version, OS, checks and log lines, with tokens taken out", async () => {
+		const backend = new DesktopBackend(fixtureDeps("problem"));
+		const text = await backend.supportDetails();
+		expect(text).toContain("Yard for desktop 0.14.0 on win32");
+		expect(text).toContain("YRD-DOCKER-002");
+		expect(text).toContain("runner_link_up");
+		expect(text).not.toContain("yrn_abcdefghijklmnop");
+		expect(redactSecrets("Authorization: Bearer yard_0123456789abcdef and ghs_abcdefghijklmnop")).toBe("Authorization: [redacted] and [redacted]");
+	});
+
+	test("a CLI-installed runner is offered to be managed, not a second install", async () => {
+		const backend = new DesktopBackend({ ...fixtureDeps("setup"), existingRunners: () => [{ dataDir: "/home/alex/.yard", desktop: false, enrolled: true }] });
+		const state = await backend.state();
+		expect(state.existing).toEqual([{ dataDir: "/home/alex/.yard", desktop: false, enrolled: true }]);
+		expect(state.setUp).toBe(false);
+	});
+});
+
+describe("the window's server", () => {
+	test("answers only with the session key, from its own origin, on 127.0.0.1", async () => {
+		const server = serveDesktop(new DesktopBackend(fixtureDeps("computer")), { ui: null });
+		try {
+			const url = `${server.url}/api/state`;
+			expect((await fetch(url)).status).toBe(403);
+			expect((await fetch(url, { headers: { "x-yard-desktop-key": "wrong" } })).status).toBe(403);
+			expect((await fetch(url, { headers: { "x-yard-desktop-key": server.key, origin: "https://evil.example" } })).status).toBe(403);
+			expect((await fetch(url.replace("127.0.0.1", "localhost"), { headers: { "x-yard-desktop-key": server.key } })).status).toBe(403);
+			const ok = await fetch(url, { headers: { "x-yard-desktop-key": server.key } });
+			expect(ok.status).toBe(200);
+			expect(((await ok.json()) as { runner: { connected: boolean } }).runner.connected).toBe(true);
+		} finally {
+			server.stop();
+		}
+	});
+});

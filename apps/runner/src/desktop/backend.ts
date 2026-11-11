@@ -1,0 +1,252 @@
+/**
+ * Yard for desktop's backend: everything its window does, served on 127.0.0.1 by `yard desktop` (`server.ts`) and
+ * nothing in the window itself but showing it. Signing in (the CLI's device code flow), checking and installing
+ * what the computer lacks (`yard runner check|install --json`), registering the computer as the person's own runner
+ * (`POST /v1/me/runners`, then `yard runner up --token-stdin --json`), its status, local control and support details
+ * all go through here, and every side effect comes in through `DesktopDeps` so it is tested without a machine.
+ */
+import { hostname as osHostname } from "node:os";
+import { type RunnerErrorReport, runnerError } from "@yard/shared";
+import type { RequestedBy } from "@yard/shared/protocol";
+import type { CheckResult } from "../deps/check.ts";
+import type { SetupEvent } from "../setup-steps.ts";
+import type { ControlRequest } from "../control/socket.ts";
+
+export interface Account {
+	apiUrl: string;
+	user: { id: string; name: string; email: string };
+	orgs: { id: string; slug: string; name: string }[];
+}
+
+export interface Task {
+	kind: "install" | "setup" | "fix" | "workspace";
+	label: string;
+	running: boolean;
+	ok: boolean | null;
+	/** The last events of the command, newest last. */
+	events: SetupEvent[];
+	error: RunnerErrorReport | null;
+}
+
+export interface ExistingRunner {
+	dataDir: string;
+	desktop: boolean;
+	enrolled: boolean;
+}
+
+export interface DesktopDeps {
+	version: string;
+	platform: NodeJS.Platform;
+	hostname?: () => string;
+	defaultDataDir: string;
+	/**
+	 * Runs `yard runner <args>` with `--json`, giving each event as it comes; `stdin` is written and closed. `argv`: the
+	 * `yard` to run instead of this one (the copy the service runs from, `installYard`).
+	 */
+	yard(args: string[], onEvent: (e: SetupEvent) => void, stdin?: string, argv?: string[]): Promise<number>;
+	/**
+	 * Copies this `yard` into the data folder and answers how to run that copy. The background service runs it from
+	 * there, not from inside the app (a runner updates its own executable, which must never be a signed app's file).
+	 */
+	installYard?(dataDir: string): string[] | null;
+	checks(dataDir: string): Promise<CheckResult[]>;
+	/** The signed-in account of the CLI's key store, or null. */
+	account(): Promise<Account | null>;
+	/** The device code flow: a code to confirm in the browser, then the account once confirmed. */
+	startSignIn(): Promise<{ code: string; verifyUrl: string; wait: Promise<Account | null> }>;
+	openUrl(url: string): Promise<void>;
+	/** Starts Docker Desktop (or the engine the computer has), as the person would. */
+	startDocker(): Promise<void>;
+	/** `POST /v1/me/runners` with the signed-in key: the new runner's id and its one-time token. */
+	createRunner(name: string): Promise<{ runnerId: string; token: string }>;
+	createWorkspace(org: string, name: string, runnerId: string): Promise<{ url: string }>;
+	/** A request to the running runner's control socket; null when none listens. */
+	control(dataDir: string, req: ControlRequest): Promise<{ ok: boolean; result?: unknown; error?: string } | null>;
+	/** Saved before the runner starts: `desktop: true`, the control level, its owner (config.json). */
+	prepareDataDir(dataDir: string, owner: RequestedBy): void;
+	existingRunners(): ExistingRunner[];
+	recentLogs(dataDir: string): Promise<string[]>;
+	updates(dataDir: string): { notice: { to: string; at: string } | null; entries: unknown[] };
+}
+
+/** Tokens and keys in support text, whatever the process redacted already. */
+const SECRET = /\b(?:yr[a-z]_|yard_|ghs_|ghp_|gho_|sk-ant-|sk-)[A-Za-z0-9_\-.]{8,}|Bearer\s+[A-Za-z0-9_\-.]{8,}/g;
+export const redactSecrets = (text: string) => text.replace(SECRET, "[redacted]");
+
+export class DesktopBackend {
+	account: Account | null = null;
+	signIn: { code: string; verifyUrl: string } | null = null;
+	checks: CheckResult[] | null = null;
+	task: Task | null = null;
+	dataDir: string;
+	runnerId: string | null = null;
+
+	constructor(private readonly d: DesktopDeps) {
+		const existing = d.existingRunners().find((r) => r.desktop) ?? null;
+		this.dataDir = existing?.dataDir ?? d.defaultDataDir;
+	}
+
+	async refreshAccount(): Promise<void> {
+		this.account = await this.d.account().catch(() => null);
+	}
+
+	/** Everything the window shows, in one answer it polls. */
+	async state() {
+		const status = await this.d.control(this.dataDir, { op: "status" });
+		const control = status?.ok ? await this.d.control(this.dataDir, { op: "control" }) : null;
+		const running = status?.ok ? (status.result as Record<string, unknown> & { connected?: boolean; runnerId?: string | null }) : null;
+		if (running?.runnerId) this.runnerId = running.runnerId;
+		const existing = this.d.existingRunners();
+		return {
+			version: this.d.version,
+			platform: this.d.platform,
+			account: this.account,
+			signIn: this.signIn,
+			dataDir: this.dataDir,
+			runner: running,
+			control: control?.ok ? control.result : null,
+			checks: this.checks,
+			task: this.task,
+			problem: this.problem(running),
+			/** A runner the CLI installed on this computer: offered to be managed here rather than installing a second. */
+			existing: existing.filter((r) => r.enrolled && !r.desktop),
+			setUp: existing.some((r) => r.desktop && r.enrolled),
+			updates: this.d.updates(this.dataDir),
+		};
+	}
+
+	/** The one problem the window leads with: a failing check, else a runner that runs but is not connected. */
+	problem(running: { connected?: boolean } | null): RunnerErrorReport | null {
+		const failing = this.checks?.find((c) => c.error && (c.state === "failed" || c.state === "missing") && c.id !== "image");
+		if (failing?.error) return failing.error;
+		if (running && running.connected === false) return runnerError("YRD-ONLINE-001");
+		return null;
+	}
+
+	async check(): Promise<CheckResult[]> {
+		this.checks = await this.d.checks(this.dataDir);
+		return this.checks;
+	}
+
+	async startSignIn(): Promise<{ code: string; verifyUrl: string }> {
+		const started = await this.d.startSignIn();
+		this.signIn = { code: started.code, verifyUrl: started.verifyUrl };
+		await this.d.openUrl(started.verifyUrl).catch(() => {});
+		void started.wait.then((account) => {
+			this.signIn = null;
+			if (account) this.account = account;
+		});
+		return this.signIn;
+	}
+
+	/** One command at a time, its events kept for the window. */
+	private async run(kind: Task["kind"], label: string, args: string[], stdin?: string, argv?: string[]): Promise<boolean> {
+		if (this.task?.running) throw new Error("something is already being set up; wait for it to finish");
+		const task: Task = { kind, label, running: true, ok: null, events: [], error: null };
+		this.task = task;
+		const code = await this.d.yard(
+			args,
+			(e) => {
+				task.events = [...task.events, e].slice(-60);
+				if (e.type === "next" && e.error) task.error = e.error;
+				if (e.type === "install" && e.error) task.error = e.error;
+				if (e.type === "check" && e.result.error && e.result.state !== "ready") task.error ??= e.result.error;
+			},
+			stdin,
+			argv,
+		).catch((err) => {
+			task.events = [...task.events, { type: "detail", text: String(err instanceof Error ? err.message : err) }];
+			return 1;
+		});
+		task.running = false;
+		task.ok = code === 0;
+		if (task.ok) task.error = null;
+		return task.ok;
+	}
+
+	/** Installs one dependency. The window asked the person first: this is their yes. */
+	async install(dep: "docker" | "git" | "python" | "wsl"): Promise<boolean> {
+		const ok = await this.run("install", `Installing ${dep}`, ["install", dep, "--yes"]);
+		await this.check();
+		return ok;
+	}
+
+	/** A one-press fix from the error catalog. */
+	async fix(fix: string): Promise<boolean> {
+		switch (fix) {
+			case "install-docker":
+				return this.install("docker");
+			case "install-git":
+				return this.install("git");
+			case "install-python":
+				return this.install("python");
+			case "wsl-update":
+				return this.install("wsl");
+			case "start-docker": {
+				await this.d.startDocker().catch(() => {});
+				await this.check();
+				return !this.checks?.some((c) => c.id === "engine" && c.state !== "ready");
+			}
+			case "rebuild-image":
+				return this.run("fix", "Preparing the workspace image", ["setup", "--rebuild", "--data-dir", this.dataDir]);
+			case "restart-runner":
+				return this.run("fix", "Restarting Yard", ["service", "restart", "--data-dir", this.dataDir]);
+			case "sign-in":
+				await this.startSignIn();
+				return true;
+			default:
+				return false;
+		}
+	}
+
+	/**
+	 * Registers this computer as the signed-in person's own runner and starts it: the runner's token goes to `up` on
+	 * stdin, never on a command line or to the window.
+	 */
+	async setUp(input: { dataDir?: string; mode?: "docker" | "direct" } = {}): Promise<boolean> {
+		if (!this.account) throw new Error("sign in first");
+		if (input.dataDir) this.dataDir = input.dataDir;
+		const name = (this.d.hostname ?? osHostname)().slice(0, 60) || "My computer";
+		const created = await this.d.createRunner(name);
+		this.runnerId = created.runnerId;
+		this.d.prepareDataDir(this.dataDir, { userId: this.account.user.id, name: this.account.user.name });
+		const mode = input.mode ?? "docker";
+		const argv = this.d.installYard?.(this.dataDir) ?? undefined;
+		return this.run("setup", "Connecting this computer", ["up", "--token-stdin", "--api", this.account.apiUrl, "--service", "--mode", mode, ...(mode === "direct" ? ["--yes"] : []), "--no-install-docker", "--data-dir", this.dataDir], created.token, argv);
+	}
+
+	/** Manages a runner the CLI installed, instead of installing a second one. */
+	adopt(dataDir: string): void {
+		this.dataDir = dataDir;
+		if (this.account) this.d.prepareDataDir(dataDir, { userId: this.account.user.id, name: this.account.user.name });
+	}
+
+	async createWorkspace(org: string, name: string): Promise<{ url: string }> {
+		if (!this.runnerId) throw new Error("this computer is not connected yet");
+		const made = await this.d.createWorkspace(org, name, this.runnerId);
+		await this.d.openUrl(made.url).catch(() => {});
+		return made;
+	}
+
+	control(req: ControlRequest) {
+		return this.d.control(this.dataDir, req);
+	}
+
+	/** "Copy details for support": version, OS, checks and recent log lines, with tokens taken out. */
+	async supportDetails(): Promise<string> {
+		const checks = this.checks ?? (await this.check());
+		const logs = await this.d.recentLogs(this.dataDir).catch(() => []);
+		const lines = [
+			`Yard for desktop ${this.d.version} on ${this.d.platform}`,
+			`data directory: ${this.dataDir}`,
+			`runner: ${this.runnerId ?? "not connected"}`,
+			"",
+			"checks:",
+			...checks.map((c) => `  ${c.state.padEnd(8)} ${c.title}: ${c.detail}${c.error ? ` (${c.error.code})` : ""}`),
+			"",
+			`last ${logs.length} log lines:`,
+			...logs.slice(-50),
+		];
+		return redactSecrets(lines.join("\n"));
+	}
+}

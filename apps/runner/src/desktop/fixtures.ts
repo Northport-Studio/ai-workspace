@@ -1,0 +1,102 @@
+/**
+ * `yard desktop --fixture <name>`: the real backend and server over stand-in machines, for screenshots and the
+ * window's browser test. Never used outside them: nothing here touches the computer, the API or a runner.
+ */
+import { runnerError } from "@yard/shared";
+import type { CheckResult } from "../deps/check.ts";
+import type { ActivityEntry } from "../control/activity.ts";
+import type { SetupEvent } from "../setup-steps.ts";
+import type { DesktopDeps } from "./backend.ts";
+
+export const FIXTURES = ["sign-in", "setup", "computer", "problem", "approval", "paused"] as const;
+export type Fixture = (typeof FIXTURES)[number];
+
+const ALEX = { apiUrl: "https://api.useyard.app", user: { id: "usr_alex", name: "Alex Rivera", email: "alex@example.com" }, orgs: [{ id: "org_northport", slug: "northport", name: "Northport" }] };
+
+const check = (id: CheckResult["id"], title: string, state: CheckResult["state"], detail: string, code: Parameters<typeof runnerError>[0] | null = null, install: CheckResult["install"] = null): CheckResult => ({ id, title, state, detail, error: code ? runnerError(code) : null, install });
+
+const READY: CheckResult[] = [
+	check("resources", "Enough room to work", "ready", "8 CPUs, 16 GB of memory. Enough for 4 agents at once."),
+	check("disk", "Free disk space", "ready", "212 GB free"),
+	check("git", "Git", "ready", "Git 2.47.0 in C:\\Program Files\\Git\\cmd\\git.exe"),
+	check("engine", "Container engine", "ready", "Docker Desktop 29.8.1"),
+	check("wsl", "Windows Subsystem for Linux", "ready", "WSL 2 is installed"),
+	check("image", "Workspace image", "ready", "yard-box:latest present"),
+];
+
+const CLEAN_PC: CheckResult[] = [
+	READY[0]!,
+	READY[1]!,
+	READY[2]!,
+	check("engine", "Container engine", "missing", "not installed", "YRD-DOCKER-001", "docker"),
+	check("wsl", "Windows Subsystem for Linux", "ready", "WSL 2 is installed"),
+	check("virtualization", "Virtualization", "ready", "turned on"),
+	check("image", "Workspace image", "skipped", "made once the container engine runs"),
+];
+
+const DOCKER_STOPPED: CheckResult[] = READY.map((c) => (c.id === "engine" ? { ...check("engine", "Container engine", "failed", "installed, not running", "YRD-DOCKER-002"), error: runnerError("YRD-DOCKER-002", "open //./pipe/dockerDesktopLinuxEngine: The system cannot find the file specified.") } : c));
+
+function status(paused: boolean, connected: boolean, pending: number) {
+	return {
+		version: "0.14.0",
+		connected,
+		runnerId: "rnr_alexpc",
+		since: new Date(Date.now() - (3 * 60 + 12) * 60_000).toISOString(),
+		updatePending: false,
+		agents: { working: paused ? 0 : 1, queued: paused ? 0 : 1, limit: 3 },
+		machine: { cpus: 8, cpuPercent: 38, memUsedBytes: 9.1e9, memTotalBytes: 16e9, diskUsedBytes: 14e9, diskTotalBytes: 212e9 },
+		workspaces: [
+			{ id: "ws_asset_library", org: "org_northport", busy: paused ? [] : ["turn"] },
+			{ id: "ws_marketing_site", org: "org_northport", busy: [] },
+		],
+		control: { level: "approved", paused },
+		pending,
+	};
+}
+
+const PENDING = [{ id: "apr_1", kind: "terminal", method: "pty.open", workspaceId: "ws_asset_library", requestedBy: { userId: "usr_sam", name: "Sam Okafor" }, at: new Date().toISOString(), expiresAt: new Date(Date.now() + 4 * 60_000).toISOString() }];
+
+const ACTIVITY: ActivityEntry[] = [
+	{ at: new Date(Date.now() - 60_000).toISOString(), method: "pty.open", workspaceId: "ws_asset_library", requestedBy: { userId: "usr_sam", name: "Sam Okafor" }, outcome: "denied" },
+	{ at: new Date(Date.now() - 5 * 60_000).toISOString(), method: "agent.turn", workspaceId: "ws_asset_library", requestedBy: { userId: "usr_alex", name: "Alex Rivera" }, outcome: "ok" },
+	{ at: new Date(Date.now() - 9 * 60_000).toISOString(), method: "workspace.provision", workspaceId: "ws_marketing_site", requestedBy: { userId: "usr_alex", name: "Alex Rivera" }, outcome: "approved" },
+];
+
+export function fixtureDeps(name: Fixture): DesktopDeps {
+	const signedIn = name !== "sign-in";
+	const running = name === "computer" || name === "problem" || name === "approval" || name === "paused";
+	const pending = name === "approval" ? PENDING : [];
+	return {
+		version: "0.14.0",
+		platform: "win32",
+		hostname: () => "ALEX-PC",
+		defaultDataDir: "C:\\Users\\alex\\yard",
+		async yard(args, onEvent: (e: SetupEvent) => void) {
+			// `setup`: Docker Desktop downloading, held there so the screen shows it.
+			if (args[0] === "install") {
+				onEvent({ type: "install", dep: "docker", label: "Installing Docker Desktop", state: "running", error: null });
+				onEvent({ type: "progress", step: "Box image", done: 312, total: 504, unit: "MB" });
+				return new Promise<number>(() => {});
+			}
+			return 0;
+		},
+		checks: async () => (name === "setup" ? CLEAN_PC : name === "problem" ? DOCKER_STOPPED : READY),
+		account: async () => (signedIn ? ALEX : null),
+		startSignIn: async () => ({ code: "WXKD-7QPM", verifyUrl: "https://useyard.app/cli/login?code=WXKD-7QPM", wait: new Promise(() => {}) }),
+		openUrl: async () => {},
+		startDocker: async () => {},
+		createRunner: async () => ({ runnerId: "rnr_alexpc", token: "yrs_fixture" }),
+		createWorkspace: async (org, n) => ({ url: `https://useyard.app/${org}/w/${n.toLowerCase().replace(/\s+/g, "-")}` }),
+		async control(_dataDir, req) {
+			if (!running) return null;
+			if (req.op === "status") return { ok: true, result: status(name === "paused", true, pending.length) };
+			if (req.op === "control") return { ok: true, result: { level: "approved", paused: name === "paused", owner: { userId: ALEX.user.id, name: ALEX.user.name }, approvedWorkspaces: ["ws_asset_library", "ws_marketing_site"], blockedWorkspaces: [], pending } };
+			if (req.op === "activity") return { ok: true, result: { entries: ACTIVITY } };
+			return { ok: true, result: {} };
+		},
+		prepareDataDir: () => {},
+		existingRunners: () => (running ? [{ dataDir: "C:\\Users\\alex\\yard", desktop: true, enrolled: true }] : []),
+		recentLogs: async () => ['{"level":"info","tag":"runner_link_up","token":"yrn_abcdefghijklmnop"}'],
+		updates: () => ({ notice: name === "computer" ? { to: "0.14.0", at: new Date().toISOString() } : null, entries: [{ from: "0.13.2", to: "0.14.0", at: new Date().toISOString(), outcome: "installed" }] }),
+	};
+}
