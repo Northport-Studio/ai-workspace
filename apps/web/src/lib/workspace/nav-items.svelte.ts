@@ -20,7 +20,7 @@ import { api } from "#lib/api.ts";
 import { queueCaption } from "#lib/container/merge-queue.ts";
 import { planStep, projectPlan } from "#lib/container/progress.ts";
 import { holdCanvas, KEEP_MS } from "#lib/library/canvas-hold.ts";
-import { detachedCanvas } from "#lib/canvas/canvas.svelte.ts";
+import { detachedCanvas, type CanvasState } from "#lib/canvas/canvas.svelte.ts";
 import type { LibraryScreen } from "#lib/library/nav-props.svelte.ts";
 import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 import { goalStatus, type GoalDto } from "#lib/state/goals.svelte.ts";
@@ -266,7 +266,9 @@ export class NavItemActions {
 	/** Where "Reference in…" can put a row: the docs on screen (the open one first), not the row itself. */
 	#targets(item: NavDoc): NavItemTarget[] {
 		const screen = this.session.library;
-		if (!screen || screen.library.readOnly) return [];
+		// Away from the doc page (the Files list, Home): every doc the library holds; picking one opens it to place the reference.
+		if (!screen) return (this.session.sheets?.library.docs ?? []).filter((doc) => doc.id !== item.id && !doc.archived).map((doc): NavItemTarget => ({ id: doc.id, title: doc.title || "Untitled", kind: "doc", icon: "file-text", group: "Docs" }));
+		if (screen.library.readOnly) return [];
 		const { library } = screen;
 		const name = library.host.homeName();
 		return library.active
@@ -300,6 +302,17 @@ export class NavItemActions {
 			if (!ref) this.session.toast(`${item.title} cannot be referenced in a doc.`, "error");
 		}
 		if (placed) this.session.toast(`Referenced "${item.title}" in "${title}"`);
+	}
+
+	/** "Reference in…" away from the doc page: the target doc's page opens, and the reference is placed there once it can be edited. */
+	async #referenceThere(home: string | null, item: NavDoc, target: string): Promise<void> {
+		const targetHome = this.session.sheets?.homeOfDoc(target) ?? null;
+		await this.navigate(this.#libraryHref(targetHome, { doc: target }));
+		const screen = await when(() => {
+			const open = this.session.library;
+			return open && !open.library.readOnly && open.library.docId === target ? open : null;
+		});
+		if (screen) this.#reference(home, item, target);
 	}
 
 	#link(screen: LibraryScreen, item: NavDoc, target: string, as?: { kind: string; target: string; title: string }): boolean {
@@ -457,9 +470,16 @@ export class NavItemActions {
 		// A prototype is its block to the API: anything else it would not bring into the project.
 		const entity = entityOfFlat({ ...source, ...(source.kind === "prototype" ? { kind: "block" as const, blockType: "prototype" } : {}), ...(source.kind === "doc" && source.sheetId === undefined ? { sheetId: session.sheets?.homeOfDoc(source.id) ?? null } : {}) });
 		if (!entity) return void session.toast(`${source.label} cannot be attached to a project`, "error");
+		const before = new Set(project.links ?? []);
 		if (!(await state.linkThings(project.id, [contextEntityOf(entity)]))) return void session.toast("Could not attach to the project", "error");
-		const mention = this.#mentionTarget();
-		session.toast(`Added ${source.label} and what it depends on to ${target.label}`, "default", mention ? { label: "Mention in chat", run: () => mention.add(source) } : undefined);
+		await state.refresh(project.id);
+		// What the drop linked, so Undo takes exactly that out again; the project's Context shows it as a new chip.
+		const added = (session.containers.find((c) => c.id === project.id)?.links ?? []).filter((id) => !before.has(id));
+		const undo = async () => {
+			for (const id of added) await state.unlink(project.id, id);
+			await state.refresh(project.id);
+		};
+		session.toast(`${source.label} added to the context of ${target.label}.`, "default", added.length ? { label: "Undo", run: () => void undo() } : undefined);
 	}
 
 	/** A copy of a doc on screen, with its page, at the end of its docs. */
@@ -486,13 +506,29 @@ export class NavItemActions {
 	async #deletePrototypeAway(home: string | null, item: NavDoc): Promise<void> {
 		const session = this.session;
 		const sheets = session.sheets;
-		if (session.view === "canvas" || session.library || !sheets) {
+		if (!this.#canEditAway() || !sheets) {
 			const screen = await this.#open(home, this.#libraryHref(home)).then((open) => (open ? when(() => (open.library.readOnly ? null : open)) : null));
 			if (!screen) return void session.toast("The prototype could not be deleted", "error");
 			screen.library.deletingPrototype = { id: item.id, title: item.title };
 			screen.library.removePrototype(item.id);
 			return sheets?.forgetPrototype(item.id);
 		}
+		if (!(await this.#editPrototypeAway(home, item, (state) => state.deleteBlocks([item.id]), "The prototype could not be deleted"))) return;
+		sheets.forgetPrototype(item.id);
+		session.toast(`Deleted "${item.title}"`);
+	}
+
+	/** A prototype's document can be opened in the background here: no canvas or doc page holds a document on screen. */
+	#canEditAway(): boolean {
+		return this.session.view !== "canvas" && !this.session.library && !!this.session.sheets;
+	}
+
+	/**
+	 * Changes a prototype's block in its document, opened in the background (`#canEditAway`) and let go after. False, with
+	 * `failed` as a toast, when the change could not be made.
+	 */
+	async #editPrototypeAway(home: string | null, item: NavDoc, change: (state: CanvasState) => boolean, failed: string): Promise<boolean> {
+		const session = this.session;
 		const before = session.sheetId;
 		// The document opened here announces its own selection to the chat: the page's comes back once it is let go.
 		const selection = [...session.selection];
@@ -506,9 +542,11 @@ export class NavItemActions {
 		const unlive = session.blockIndex.setLive({ docId, blocks: () => state.blocks, titleOf: (block) => state.titleOf(block), synced: () => state.sync === "synced" });
 		try {
 			const ready = await when(() => (state.sync === "synced" && !state.readOnly && state.byId.has(item.id) ? state : null));
-			if (!ready?.deleteBlocks([item.id])) return void session.toast("The prototype could not be deleted", "error");
-			sheets.forgetPrototype(item.id);
-			session.toast(`Deleted "${item.title}"`);
+			if (!ready || !change(ready)) {
+				session.toast(failed, "error");
+				return false;
+			}
+			return true;
 		} finally {
 			unlive();
 			held.release();
@@ -545,11 +583,17 @@ export class NavItemActions {
 			if (kind === "doc") screen.library.rename(item.id, title);
 			else if (kind === "prototype") screen.library.canvas.editLibrary((doc, origin) => void updateBlock(doc, item.id, { title } as Partial<Block>, origin), "rename");
 		};
-		// Renamed from Home or another page: the doc page is opened for it first.
 		const home = item.sheetId ?? null;
 		const screen = this.#loaded(home);
-		if (screen) apply(screen);
-		else void this.#open(home, this.#libraryHref(home)).then(apply);
+		if (screen) return apply(screen);
+		// A prototype renamed from the Prototypes list or Home: its document is changed in the background, the page stays.
+		if (kind === "prototype" && this.#canEditAway()) {
+			const rename = (state: CanvasState) => state.editLibrary((doc, origin) => void updateBlock(doc, item.id, { title } as Partial<Block>, origin), "rename");
+			void this.#editPrototypeAway(home, item, rename, "The prototype could not be renamed").then((done) => done && this.session.sheets?.retitlePrototype(item.id, title));
+			return;
+		}
+		// Renamed from another page: the doc page is opened for it first.
+		void this.#open(home, this.#libraryHref(home)).then(apply);
 	}
 
 	/** Puts what a row stands for on a drag, with its address: a composer takes it as a chip, a canvas as the block its kind becomes. */
@@ -633,7 +677,7 @@ export class NavItemActions {
 							}),
 			onaddtocomposer: work?.showing ? () => session.work?.add(ref) : undefined,
 			onmention: mention ? () => mention.add(ref) : undefined,
-			onreference: targets.length ? (target) => this.#reference(home, item, target.id) : undefined,
+			onreference: targets.length ? (target) => (session.library ? this.#reference(home, item, target.id) : void this.#referenceThere(home, item, target.id)) : undefined,
 			oncopylink: () => void copyText(new URL(item.href, window.location.origin).href).then((ok) => session.toast(ok ? "Link copied" : "Could not copy the link", ok ? "default" : "error")),
 			onrename: kind === "block" || kind === "file" || kind === "repo" ? undefined : (kind === "project" || kind === "research" || kind === "canvas" ? !session.canEdit : !canEdit && !away) ? undefined : rename,
 			onduplicate: kind === "doc" && canEdit && doc ? () => this.#duplicate(loaded!, item.id) : kind === "doc" && away ? docThere((screen) => this.#duplicate(screen, item.id)) : undefined,

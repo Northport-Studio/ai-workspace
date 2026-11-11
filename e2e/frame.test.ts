@@ -37,8 +37,24 @@ interface Ctr {
 }
 const containerOf = (id: string) => e2e.api<Ctr>("alex", `/v1/containers/${id}`);
 const row = (page: Page, containerSlug: string) => page.locator(`[data-view='projects'] [data-container-row='${containerSlug}']`);
-/** The row itself: its wrapper has no box of its own. */
+/** The row's open button: its name. */
 const rowButton = (page: Page, containerSlug: string) => row(page, containerSlug).getByRole("button").first();
+/** A command of a row's ⋯ menu on the Projects page: "Start work", "Stop the agent", "Close project". */
+const rowCommand = async (page: Page, containerSlug: string, command: string) => {
+	await rowButton(page, containerSlug).hover();
+	await row(page, containerSlug).locator("[data-list-menu]").click();
+	await page.getByRole("menu", { name: /^Actions for / }).getByRole("menuitem", { name: command, exact: true }).click();
+};
+/** The commands a row's ⋯ menu has now, then it closes again. */
+const rowCommands = async (page: Page, containerSlug: string) => {
+	await rowButton(page, containerSlug).hover();
+	await row(page, containerSlug).locator("[data-list-menu]").click();
+	const menu = page.getByRole("menu", { name: /^Actions for / });
+	const labels = (await menu.getByRole("menuitem").allInnerTexts()).map((text) => text.trim());
+	await page.keyboard.press("Escape");
+	await menu.waitFor({ state: "detached", timeout: 10_000 });
+	return labels;
+};
 const tools = (page: Page) => page.getByRole("toolbar", { name: "Canvas tools" });
 /** The sidebar's one organisation / workspace switcher, and the panel it opens. */
 const switcher = (page: Page) => page.locator("[data-sidebar='left'] [data-context-switcher]");
@@ -237,7 +253,7 @@ describe("the projects panel", () => {
 			await showProjects(alex);
 			expect(await alex.locator("[data-sidebar='left'] [data-container-row]").count()).toBe(0);
 			await until("one row per open project", () => alex.locator("[data-view='projects'] [data-container-row]").count(), (n) => n === open);
-			expect((await alex.locator("[data-view='projects'] [data-projects-lead]").innerText()).trim()).toMatch(/^2 open/);
+			expect((await alex.locator("[data-view='projects'] [data-projects-filter='open']").innerText()).trim()).toMatch(/^Open\s+2$/);
 			expect(await row(alex, slow.slug).getAttribute("data-status")).toBe("draft");
 			await rowButton(alex, slow.slug).waitFor(T);
 		}),
@@ -258,9 +274,11 @@ describe("the projects panel", () => {
 			const item = row(alex, slow.slug);
 			expect(await item.getAttribute("data-status")).toBe("draft");
 			expect(await item.getAttribute("data-progress")).toBeNull();
-			await rowButton(alex, slow.slug).hover();
-			expect(await item.locator("[data-row-action]").evaluateAll((els) => els.map((el) => el.getAttribute("data-row-action")))).toEqual(["start", "close", "menu"]);
-			await item.getByRole("button", { name: "Start work: Slow task" }).click();
+			// A draft's menu starts it and closes it; nothing stops it yet.
+			const draftMenu = await rowCommands(alex, slow.slug);
+			expect(draftMenu).toEqual(expect.arrayContaining(["Start work", "Close project"]));
+			expect(draftMenu).not.toContain("Stop the agent");
+			await rowCommand(alex, slow.slug, "Start work");
 			await alex.waitForSelector(`[data-container-row='${slow.slug}'][data-status='ready'][data-agent='running']`, T);
 
 			const seen: string[] = [];
@@ -277,18 +295,17 @@ describe("the projects panel", () => {
 			// It moved there step by step.
 			expect(seen).toEqual(["0", "25", "50"]);
 			expect(await item.getAttribute("data-progress-source")).toBe("plan");
-			expect(await item.locator("[data-progress-text]").innerText()).toBe("2/4 tasks done, 1 in progress");
+			// What is done, then what is being worked on: 2 of 4 tasks, 1 in progress.
+			expect(await item.getAttribute("data-progress-steps")).toBe("2/4, 1 active");
 			expect(await item.locator("[data-progress-caption]").innerText()).toContain("Write the code");
-			// The task is the one line under the bar: no list of the commands the agent ran.
+			// The task is the one line beside the name: no list of the commands the agent ran.
 			expect(await item.locator("[data-row-steps], [data-row-step], [data-row-step-live]").count()).toBe(0);
-			// One bar in two parts: what is done, then what is being worked on.
-			expect(await item.locator("[data-progress-bar] > [data-progress-part='done']").evaluate((el) => (el as HTMLElement).style.width)).toBe("50%");
-			expect(await item.locator("[data-progress-bar] > [data-progress-part='active']").evaluate((el) => (el as HTMLElement).style.width)).toBe("25%");
-			// While it runs the quick action is Stop.
-			await rowButton(alex, slow.slug).hover();
-			expect(await item.locator("[data-row-action]").evaluateAll((els) => els.map((el) => el.getAttribute("data-row-action")))).toEqual(["stop", "close", "menu"]);
+			// While it runs, its menu stops it and no longer starts it.
+			const runningMenu = await rowCommands(alex, slow.slug);
+			expect(runningMenu).toEqual(expect.arrayContaining(["Stop the agent", "Close project"]));
+			expect(runningMenu).not.toContain("Start work");
 
-			await item.getByRole("button", { name: "Stop agent: Slow task" }).click();
+			await rowCommand(alex, slow.slug, "Stop the agent");
 			await alex.waitForSelector(`[data-container-row='${slow.slug}'][data-status='draft']`, T);
 			await toast(alex, "Stopped the agent").waitFor(T);
 			const stopped = await until("the agent stopped", () => containerOf(slow.id), (c) => c.agentState !== "running");
@@ -301,14 +318,12 @@ describe("the projects panel", () => {
 		"quick Close while the agent runs asks once, stops the agent and files the project under Closed",
 		journey("frame-sidebar-close", pages, async () => {
 			const item = row(alex, slow.slug);
-			await rowButton(alex, slow.slug).hover();
-			await item.getByRole("button", { name: "Start work: Slow task" }).click();
+			await rowCommand(alex, slow.slug, "Start work");
 			await alex.waitForSelector(`[data-container-row='${slow.slug}'][data-agent='running']`, T);
 
 			expect(await item.getAttribute("data-status")).toBe("ready");
 
-			await rowButton(alex, slow.slug).hover();
-			await item.getByRole("button", { name: "Close project (archive): Slow task" }).click();
+			await rowCommand(alex, slow.slug, "Close project");
 			const confirm = alex.getByRole("dialog", { name: 'Close project "Slow task"?' });
 			await confirm.waitFor(T);
 			expect(await confirm.innerText()).toContain("closing stops the agent");
@@ -369,7 +384,7 @@ describe("the connection", () => {
 				// One status in the bottom bar: it opens the round trips; the runner beside it opens the runner's card.
 				const status = page.locator("[data-footer-status]");
 				await until("the bar says the workspace is healthy", () => status.getAttribute("data-footer-status"), (t) => t === "ok", 20_000);
-				expect(await status.innerText()).toBe("Connected");
+				expect(await status.innerText()).toBe("online");
 				const runner = page.locator("[data-footer-runner-card]");
 				const runnerSays = async (kind: string) => {
 					await page.locator("[data-footer-runner]").click();
@@ -398,6 +413,8 @@ describe("the connection", () => {
 				// The card opens upwards and grows at the top: its tabs sit under the content and keep their place on every tab.
 				const tabRow = card.locator("[data-health-tabs]");
 				const tabsY = async () => (await tabRow.boundingBox())!.y;
+				// The card rises 4px as it opens: measured once it has.
+				await card.evaluate((el) => Promise.all(el.closest("[role='dialog']")!.getAnimations().map((animation) => animation.finished)));
 				const firstY = await tabsY();
 				const panelBox = (await card.getByRole("tabpanel").boundingBox())!;
 				expect(firstY).toBeGreaterThanOrEqual(panelBox.y + panelBox.height - 1);
@@ -470,7 +487,7 @@ describe("the terminal", () => {
 				await page.goto(`${e2e.baseUrl}/${org}/w/${slug}`, { waitUntil: "domcontentloaded" });
 				await page.waitForSelector(CANVAS_READY, T);
 				// The bar is slim, and the terminal it opens pushes the page up; its height and being open hold over a reload.
-				expect((await page.locator("[data-footer-bar]").boundingBox())!.height).toBeLessThanOrEqual(30);
+				expect((await page.locator("[data-footer-bar]").boundingBox())!.height).toBeLessThanOrEqual(37);
 				const pageBefore = (await page.locator("[data-content-frame]").boundingBox())!;
 				await page.locator("[data-footer-terminal]").click();
 				await page.locator("[data-panel='terminal']").waitFor(T);
@@ -603,11 +620,12 @@ describe("a steady frame", () => {
 				await page.locator(`[data-view='projects'] [data-container-row='${project()}']`).getByRole("button").first().click();
 				await page.locator("[data-view='container']").waitFor(T);
 				expect(await sidesOf()).toEqual(sides);
-				// Its work is at the left, and its chat the column to its right at the window's edge.
+				// Its chat is the column at the left, right of the sidebar, and its work runs from there to the window's edge.
 				const projectChat = await box(page, "[data-chat-window='open'][data-chat-docked]");
 				const work = await box(page, "[data-project-work]");
-				expect(Math.round(work.x + work.width)).toBe(Math.round(projectChat.x));
-				expect(Math.round(projectChat.x + projectChat.width)).toBe(WIDE.width);
+				expect(projectChat.x).toBeGreaterThanOrEqual(board.sidebar.x + board.sidebar.width - 1);
+				expect(Math.round(projectChat.x + projectChat.width)).toBe(Math.round(work.x));
+				expect(Math.round(work.x + work.width)).toBe(WIDE.width);
 				expect(await page.locator("[data-sheet-tabs]").count()).toBe(0);
 				await page.locator(`[data-tab-strip] [data-tab='project:${project()}'][data-tab-active]`).waitFor(T);
 				const projects = await sidebarView(page, "projects");
@@ -765,18 +783,15 @@ describe("a steady frame", () => {
 				expect((await menuItem.boundingBox())!.y).toBeLessThan((await box(page, "[data-board-dock]")).y);
 				await page.keyboard.press("Escape");
 				await menuItem.waitFor({ state: "detached", ...T });
-				// The new canvas is a row of Canvases in the sidebar, marked as the open one.
-				const canvases = await navSection(page, "canvases");
-				await canvases.locator(`[data-nav-doc='${added}'][data-current]`).waitFor(T);
 				// Long enough for the page to let the first canvas go: coming back at once is `workspace-history`'s subject.
 				await page.waitForTimeout(2500);
 				await tabs.locator("[data-sheet-tab='first'] [role='tab']").click();
 				await until("back on the first tab", () => page.locator("[data-view='canvas']").getAttribute("data-sheet"), (sheet) => sheet === "first");
 				await page.waitForSelector(CANVAS_READY, T);
-				// Its row in the sidebar opens it from anywhere.
+				// Its row in the Files list opens it from anywhere.
 				await openProjectsPage(page);
 				await page.locator("[data-view='projects'] [data-projects-list]").waitFor(T);
-				await (await navSection(page, "canvases")).locator(`[data-nav-doc='${added}'] a`).click();
+				await (await navSection(page, "canvases")).locator(`[data-file-list-row='sheet:${added}'] a`).first().click();
 				await until("the canvas's row opens it", () => page.locator("[data-view='canvas']").getAttribute("data-sheet").catch(() => null), (sheet) => sheet === added);
 				const logged = e2e.errors.length;
 				await e2e.api("alex", `/v1/sheets/${added}`, { method: "DELETE" });
@@ -850,7 +865,7 @@ describe("the open tabs", () => {
 			const page = await e2e.open("alex", "/:org/w/:workspace", { width: 1440, height: 900 }, { docs: true });
 			await page.locator("[data-view='home']").waitFor(T);
 			const strip = page.locator("[data-tab-strip]");
-			const tabKeys = () => strip.locator("[data-tab]").evaluateAll((els) => els.map((el) => el.getAttribute("data-tab")!));
+			const tabKeys = () => strip.locator("[data-tab]:not([data-tab='home'])").evaluateAll((els) => els.map((el) => el.getAttribute("data-tab")!));
 			// A long doc, a project: each opens a tab.
 			await openDoc(page);
 			const docKey = (await tabKeys()).find((key) => key.startsWith("doc:"))!;

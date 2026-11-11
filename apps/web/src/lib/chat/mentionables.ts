@@ -36,7 +36,7 @@ export interface ResourceSource {
 	kinds: Readonly<Record<NavItemId, readonly NavDoc[]>>;
 	/** The folders in the person's order (`SidebarState.folders`); the others are left out, as the sidebar does. */
 	folders: readonly NavItemId[];
-	/** What the person opened last (`SidebarState.recent`): listed after the place's own, before the folders. */
+	/** What the person opened last, when the caller knows it: listed after the place's own, before the folders. */
 	recent?: readonly NavDoc[];
 }
 

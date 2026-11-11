@@ -1297,6 +1297,17 @@ export class WorkspaceSession {
 	}
 
 	/**
+	 * An action's page is on screen: the action's own chat (where its agent changes it, in the workspace's box) is the
+	 * one the chat column shows. Leaving the page gives the workspace's chats back (`closeBlockLog`).
+	 */
+	openActionChat(actionId: string, chatId: string, title: string): void {
+		if (this.blockLog?.blockId === actionId && this.blockLog.chatId === chatId) return;
+		this.blockLog = { blockId: actionId, sheetId: null, title, kind: "action", chatId, error: null };
+		this.chatFocus = { kind: "action", title };
+		void this.chats.controller(chatId, null).load();
+	}
+
+	/**
 	 * A goal's page is on screen: the goal's agent (a block chat whose block is the goal) is the chat the column shows.
 	 * Leaving the page gives the workspace's chats back (`closeBlockLog`).
 	 */

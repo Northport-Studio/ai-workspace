@@ -266,7 +266,10 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 	/** The work composer under the pointer: the dock over the page, or the board's own bar, which sits inside the canvas. */
 	function workAt(event: PointerEvent): Element | null {
 		const under = document.elementFromPoint(event.clientX, event.clientY);
-		return under?.closest(`[${WORK_DROP}],[${CHAT_DROP}]`) ?? null;
+		const drop = under?.closest(`[${WORK_DROP}],[${CHAT_DROP}]`) ?? null;
+		// The canvas's own work bar lies over the canvas's foot: with Alt held the blocks go where the pointer puts them,
+		// under it too, as they go free of the snap.
+		return drop && event.altKey && root.contains(drop) ? null : drop;
 	}
 	/** The blocks being dragged, as the work composer's context. */
 	function draggedRefs(): WorkRef[] {

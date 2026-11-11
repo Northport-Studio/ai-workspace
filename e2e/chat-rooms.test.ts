@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { addOnCanvas, type E2E, startE2E, until } from "./harness.ts";
-import { byId, grip, journey, requestComposer, keepShot, navSection, openCanvas, openDoc, toast } from "./helpers.ts";
+import { byId, grip, journey, requestComposer, keepShot, libraryOf, openCanvas, pinnedSection, openDoc, toast } from "./helpers.ts";
 
 /**
  * Every chat is in one place's room. The workspace's own chat has a stone band; a project's page has its project's
@@ -36,15 +36,18 @@ describe("chat rooms", () => {
 			// A project's page: its room, with the switch, and tabs of its own.
 			const container = e2e.seeded.container!;
 			await alex.goto(`${e2e.baseUrl}${e2e.path(`/:org/w/:workspace/c/${container.slug}`)}`, { waitUntil: "domcontentloaded" });
-			await alex.locator(`${PANEL} [data-project-header] [data-project-title]`).filter({ hasText: "Bulk select for assets" }).waitFor(T);
+			await alex.locator("[data-project-header] [data-project-title]").filter({ hasText: "Bulk select for assets" }).waitFor(T);
 			await until("the project's tabs are in", () => tabIds(alex), (ids) => ids.length > 0);
 			// There is no workspace room to switch to any more.
 			expect(await alex.locator(`${PANEL} [data-chat-room='workspace']`).count()).toBe(0);
-			expect(await alex.locator(`${PANEL} [data-place-composer] [data-composer-chip^='room:project']`).count()).toBe(1);
+			// The context row over the chat says what the project reads: its composer has no room chip and no "Reads" line.
+			expect(await alex.locator(`${PANEL} [data-place-composer] [data-composer-chip^='room:project']`).count()).toBe(0);
+			expect(await alex.locator(`${PANEL} [data-chat-reads]`).count()).toBe(0);
 			await keepShot(alex, "chat-rooms-project");
 
-			// A doc from the sidebar dropped on the project's composer: attached as a link, dashed, "from Docs".
-			const docRow = (await navSection(alex, "docs")).locator("[data-nav-doc][data-nav-kind='doc']").first();
+			// A doc from the sidebar (pinned) dropped on the project's composer: attached as a link, dashed, "from Docs".
+			const doc = (await libraryOf(e2e)).docs[0]!;
+			const docRow = (await pinnedSection(e2e, alex, [{ kind: "doc", id: doc.id, label: doc.title }])).locator(`[data-nav-doc='${doc.id}']`);
 			await docRow.waitFor(T);
 			await docRow.locator("a").first().dragTo(alex.locator(`${PANEL} [data-place-composer] [data-composer]`));
 			const linked = alex.locator(`${PANEL} [data-composer-chip][data-composer-linked='Docs']`);
@@ -88,6 +91,8 @@ describe("chat rooms on the canvas", () => {
 	test(
 		"selecting a block leaves the chat panel alone; a block dropped on a project's block is linked into it",
 		journey("chat-rooms-canvas", () => [board], async () => {
+			// Nothing pinned (the journey before pinned a doc): the work composer would take the pins as its context.
+			await e2e.api("alex", "/v1/auth/me/preferences", { method: "PATCH", json: { pins: { [e2e.seeded.workspace!.id]: [] } } });
 			const page = (board = await openCanvas(e2e, "alex"));
 			const { brief, thread } = e2e.seeded.blocks!;
 			await page.evaluate(() => localStorage.setItem("yard:workspace-frame", JSON.stringify({ chat: "open", sidebarOpen: true })));
@@ -109,6 +114,7 @@ describe("chat rooms on the canvas", () => {
 			await specPanel.getByRole("button", { name: "Write spec" }).click();
 			const composer = requestComposer(page);
 			await composer.locator("[data-composer-spec-first='on']").waitFor(T);
+
 			await composer.locator("[data-composer-submit]").click();
 			const made = await until("the project", containers, (list) => list.some((c) => c.specBlockId === specId), 30_000);
 			const project = made.find((c) => c.specBlockId === specId)!;
@@ -119,6 +125,9 @@ describe("chat rooms on the canvas", () => {
 			expect(project.links).not.toContain(thread);
 
 			// Held over the project's block: it is outlined and says what letting go does; letting go links the note in.
+			// (Every block in view first: an edge's "N more" button would sit over a block near the edge.)
+			await page.getByRole("group", { name: "Zoom" }).getByRole("button", { name: "Fit" }).click();
+			await until("no block is past an edge", () => page.locator("[data-off-edge]").count(), (n) => n === 0);
 			const target = await spec.boundingBox();
 			const from = await grip(byId(page, thread));
 			const at = { x: target!.x + target!.width / 2, y: target!.y + 20 };
@@ -163,7 +172,7 @@ describe("chat rooms on the canvas", () => {
 			await told.waitFor(T);
 			expect((await containers()).find((c) => c.id === project.id)!.links).not.toContain(other);
 			await told.getByRole("button", { name: "Open chat" }).click();
-			await page.locator(`${PANEL} [data-project-header]`).waitFor(T);
+			await page.locator("[data-project-header]").waitFor(T);
 			const chip = page.locator(`${PANEL} [data-place-composer] [data-composer-chip][data-composer-linked='Canvas']`);
 			await chip.waitFor(T);
 			expect(await chip.innerText()).toContain("from Canvas");

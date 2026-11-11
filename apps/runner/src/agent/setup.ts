@@ -1,3 +1,5 @@
+import { join } from "node:path";
+import { SCRATCH_DIR } from "@yard/shared";
 import type { AgentEvent } from "@yard/shared/contract";
 import type { AgentTurnParams } from "@yard/shared/protocol";
 import { type BoxDriver, type BoxSpec, boxCliEnv } from "../box/driver.ts";
@@ -99,7 +101,9 @@ export class AgentSetup {
 		const credsDir = params.credentials || params.apiKey ? this.creds.boxDir : null;
 		// The chat's earlier sessions, so `resume` finds its transcript; a turn of no chat keeps nothing.
 		if (params.chatId && credsDir && adapter.transcriptDirs?.length) this.sessionsDir = await this.creds.linkSessions(params.chatId, params.provider, adapter.transcriptDirs);
-		this.request = { model: params.model, effort: params.effort, resume: params.resume, credsDir, apiKey: params.apiKey, toolsDir: driver.toolsDir, tools: params.tools };
+		// A project's agent keeps its CLI's scratchpad in the project, where people see it (the Files tab), not on the box's /tmp.
+		const scratchDir = spec.container ? driver.boxPath(spec, join(spec.workdir, SCRATCH_DIR)) : undefined;
+		this.request = { model: params.model, effort: params.effort, resume: params.resume, credsDir, apiKey: params.apiKey, toolsDir: driver.toolsDir, tools: params.tools, scratchDir };
 		// Every process the session starts inherits both tags: what it leaves running is found by them (`background.ts`).
 		const env: Record<string, string> = { ...adapter.env(this.request), YARD_TURN: params.turnId, YARD_BOX: spec.id, ...(options.headless ? { CI: "1", NO_COLOR: "1" } : {}) };
 		// The `yard` command in the box acts for this session's person, in this workspace (and project) only.

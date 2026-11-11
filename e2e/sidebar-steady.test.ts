@@ -6,7 +6,7 @@ import { journey, navSection, sidebarView } from "./helpers.ts";
 
 /**
  * One sidebar for the whole workspace: going between a sheet, a prototype, a doc and a project keeps the very same
- * element on the page, how far Resources is scrolled, its chip, what is unfolded, and no row goes away on the way.
+ * element on the page, the same list in it, Pinned as it was unfolded, and no row goes away on the way.
  * The tabs above the work have one width, cut long names, and show a card instead of a browser tip.
  */
 let e2e: E2E;
@@ -47,25 +47,23 @@ describe("a steady sidebar", () => {
 			const project = e2e.seeded.container!;
 
 			await alex.goto(`${e2e.baseUrl}${base}/canvases/${sheet.id}`, { waitUntil: "domcontentloaded" });
-			// Recent folded: it reorders as pages are visited, which is not what this journey watches.
-			const recent = alex.locator("[data-sidebar='left'] [data-nav-section-fold='recent']");
-			const list = await navSection(alex, "docs");
-			if ((await recent.getAttribute("aria-expanded")) === "true") await recent.click();
-			await list.locator("[data-nav-doc]").nth(20).waitFor(T);
+			// The sidebar's list: Active, Pinned (unfolded, the prototype pinned in it) and Runs.
+			await e2e.api("alex", "/v1/auth/me/preferences", { method: "PATCH", json: { pins: { [ws]: [{ kind: "prototype", id: protoId, label: "Steady prototype" }] } } });
+			const list = await navSection(alex, "projects");
+			await list.locator("[data-nav-doc]").first().waitFor(T);
+			const pinsFold = alex.locator("[data-sidebar='left'] [data-nav-section-fold='pinned']");
+			if ((await pinsFold.getAttribute("aria-expanded")) === "false") await pinsFold.click();
+			await alex.locator(`[data-sidebar='left'] [data-nav-kind-section='pinned'] [data-nav-doc='${protoId}']`).waitFor(T);
 
-			const scroller = await alex.locator("[data-pane-body='resources']").elementHandle();
+			const scroller = await alex.locator("[data-sidebar='left'] [data-sidebar-list]").elementHandle();
 			const sidebar = await alex.locator("[data-sidebar='left']").elementHandle();
-			await scroller!.evaluate((el) => {
-				el.scrollTop = 240;
-			});
-			expect(await scroller!.evaluate((el) => el.scrollTop)).toBe(240);
 			// Rows taken off the page while going places: a flash, whether or not they come back.
 			await alex.evaluate(() => {
 				const lost: string[] = [];
 				(window as unknown as { lostRows: string[] }).lostRows = lost;
 				new MutationObserver((records) => {
 					for (const record of records) for (const node of record.removedNodes) if (node instanceof HTMLElement && (node.matches("[data-nav-doc]") || node.querySelector("[data-nav-doc]"))) lost.push(node.getAttribute("data-nav-doc") ?? "group");
-				}).observe(document.querySelector("[data-pane-body='resources']")!, { childList: true, subtree: true });
+				}).observe(document.querySelector("[data-sidebar='left'] [data-sidebar-list]")!, { childList: true, subtree: true });
 			});
 
 			const stops: [string, string, string][] = [
@@ -84,8 +82,8 @@ describe("a steady sidebar", () => {
 				}, href);
 				await alex.locator(ready).first().waitFor(T);
 				await alex.waitForTimeout(400);
-				const state = await alex.evaluate(([bar, scroll]) => ({ sameBar: bar === document.querySelector("[data-sidebar='left']"), sameScroll: scroll === document.querySelector("[data-pane-body='resources']"), top: (scroll as HTMLElement).scrollTop, view: document.querySelector("[data-nav-section-fold='docs']")?.getAttribute("aria-expanded") }), [sidebar, scroller] as const);
-				expect({ at: name, ...state }).toEqual({ at: name, sameBar: true, sameScroll: true, top: 240, view: "true" });
+				const state = await alex.evaluate(([bar, scroll]) => ({ sameBar: bar === document.querySelector("[data-sidebar='left']"), sameList: scroll === document.querySelector("[data-sidebar='left'] [data-sidebar-list]"), pins: document.querySelector("[data-nav-section-fold='pinned']")?.getAttribute("aria-expanded") }), [sidebar, scroller] as const);
+				expect({ at: name, ...state }).toEqual({ at: name, sameBar: true, sameList: true, pins: "true" });
 			}
 			expect(await alex.evaluate(() => (window as unknown as { lostRows: string[] }).lostRows)).toEqual([]);
 		}),
@@ -112,8 +110,8 @@ describe("a steady sidebar", () => {
 			await clear();
 			await clear();
 			await sidebarView(alex, "projects");
-			if (!(await projectRow.count())) await alex.locator("[data-sidebar='left'] [data-pane-quiet='projects']").click();
-			expect(await strip.locator("[data-tab]").count()).toBe(1);
+			// Active lists the open projects; the earlier ones are on the Projects page.
+			expect(await strip.locator("[data-tab]").count()).toBe(2); // Home, and the page
 
 			// Passing through: the project takes the page's spot, in italics.
 			await projectRow.click();
@@ -135,7 +133,7 @@ describe("a steady sidebar", () => {
 			await stays("page:monitors");
 			await alex.goto(`${base}/insights`, { waitUntil: "domcontentloaded" });
 			await tab("page:insights").waitFor(T);
-			expect(await strip.locator("[data-tab]").count()).toBe(3);
+			expect(await strip.locator("[data-tab]").count()).toBe(4); // Home, and three pages
 
 			// A double click on a tab that is not on screen.
 			await alex.goto(base, { waitUntil: "domcontentloaded" });

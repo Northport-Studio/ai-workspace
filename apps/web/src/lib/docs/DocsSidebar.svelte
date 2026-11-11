@@ -5,32 +5,33 @@
 		nav: DocNavSection[];
 		/** The page being read, marked in the list. */
 		current: string;
+		/** Tells the lists apart when the sidebar is on the page twice (the narrow window's Menu). */
+		idPrefix?: string;
+		/** A link was followed (the Menu closes). */
+		onnavigate?: () => void;
 	}
 
-	let { nav, current }: Props = $props();
+	let { nav, current, idPrefix = "docs-nav", onnavigate }: Props = $props();
 </script>
 
-<nav aria-label="Docs" class="flex flex-col gap-6">
-	{#each nav as section (section.section)}
-		<section class="flex flex-col gap-1" aria-labelledby="docs-nav-{section.section}">
-			<h2 id="docs-nav-{section.section}" class="m-0 px-3 pb-1 text-small font-bold text-fg">{section.section}</h2>
-			{#each section.groups as group, g (group.group ?? g)}
-				{#if group.group}<h3 class="m-0 px-3 pb-0.5 pt-2 text-small font-medium text-fg-muted">{group.group}</h3>{/if}
-				<ul class="m-0 flex list-none flex-col gap-0.5 p-0">
-					{#each group.pages as page (page.slug)}
-						{@const active = page.slug === current}
-						<li>
-							<a
-								href={docHref(page.slug)}
-								aria-current={active ? "page" : undefined}
-								class="flex min-h-9 items-center rounded-control px-3 text-body no-underline {active ? 'bg-accent font-bold text-accent-contrast' : 'text-fg-muted hover:bg-surface-hover hover:text-fg'}"
-							>
-								{page.title}
-							</a>
-						</li>
-					{/each}
-				</ul>
+<!-- Headed lists, one per section (How-to by task), the page being read a lichen fill. -->
+<nav aria-label="Docs" class="flex flex-col" data-docs-nav>
+	{#each nav as list, i (list.label)}
+		<h2 id="{idPrefix}-{i}" class={["m-0 mx-3 mb-1 text-small font-bold text-fg-muted", i > 0 && "mt-4"]}>{list.label}</h2>
+		<ul aria-labelledby="{idPrefix}-{i}" class="m-0 flex list-none flex-col gap-0.5 p-0">
+			{#each list.pages as page (page.slug)}
+				{@const active = page.slug === current}
+				<li>
+					<a
+						href={docHref(page.slug)}
+						aria-current={active ? "page" : undefined}
+						class="flex min-h-9 items-center rounded-control px-3 py-1.5 text-body no-underline {active ? 'bg-accent font-bold text-accent-contrast' : 'text-fg hover:bg-surface-hover'}"
+						onclick={() => onnavigate?.()}
+					>
+						{page.title}
+					</a>
+				</li>
 			{/each}
-		</section>
+		</ul>
 	{/each}
 </nav>

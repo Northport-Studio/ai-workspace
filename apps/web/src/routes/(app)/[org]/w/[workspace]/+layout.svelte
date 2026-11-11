@@ -405,7 +405,7 @@
 	});
 	$effect(() => {
 		const side = sidebar;
-		if (session) session.resources = side ? () => ({ kinds: side.kinds, folders: side.folders, recent: side.recent }) : null;
+		if (session) session.resources = side ? () => ({ kinds: side.kinds, folders: side.folders }) : null;
 	});
 	function go(href: string) {
 		if (layout) layout.drawer = false;
@@ -485,8 +485,9 @@
 	// The pages under this layout are made once per layout: what they read of the drag follows it.
 	provideDrag({ offer: (offer) => drag?.offer(offer), closeSelection: () => drag?.closeSelection() });
 	const tabItems = $derived<TabsItem[]>([
+		// Home is always the first tab: its icon, never closed.
+		{ value: "home", label: "Home", icon: "home" as const, href: viewBase },
 		...(tabs?.tabs ?? []).map((tab) => ({ value: tab.key, label: tab.label, icon: tab.icon, ref: tab.ref, closable: true, preview: tab.preview, href: `${viewBase}${tab.href}` })),
-		...(place === "home" ? [{ value: "new", label: "New project", icon: "plus" as const }] : []),
 	]);
 	/** The card of the tab the pointer rests on: the whole name, and what is useful for its kind. */
 	function cardOf(key: string) {
@@ -510,7 +511,7 @@
 			},
 		});
 	}
-	const tabValue = $derived(place === "home" ? "new" : (tabs?.active ?? ""));
+	const tabValue = $derived(place === "home" ? "home" : (tabs?.active ?? ""));
 	function closeTab(key: string) {
 		const next = tabs?.close(key);
 		if (next?.go) void goto(next.href ? `${viewBase}${next.href}` : viewBase);
@@ -608,14 +609,15 @@
 
 				<div class="relative flex min-w-0 flex-1 flex-col" data-work-area>
 					{#if !settingUp && !embedded}
-						<div class="flex h-10 flex-none items-stretch border-b border-line bg-bg-subtle max-sm:h-12" data-tab-strip>
+						<!-- The tabs: Menu (the sidebar as a drawer, on a narrow window or a phone, or hidden by ⌘B), Home, the open pages, +. -->
+						<div class="flex flex-none items-stretch border-b border-line bg-bg-subtle" data-tab-strip>
 							{#if drawerMode || !layout.sidebarOpen}
-								<button type="button" class="relative grid w-11 flex-none place-items-center border-none border-r border-line bg-transparent text-fg hover:bg-surface-hover" aria-label="Open the sidebar{sidebar?.needsYou ? `, ${sidebar.needsYou} need you` : ''}" aria-haspopup={drawerMode ? "dialog" : undefined} aria-expanded={drawerMode ? layout.drawer : false} data-sidebar-open onclick={() => (drawerMode ? (layout.drawer = true) : layout.setSidebar(true))}>
-									<Icon name="menu" size={20} />
-									{#if sidebar?.needsYou}<span class="absolute right-2 top-2 size-2 rounded-full bg-warn" aria-hidden="true"></span>{/if}
+								<button type="button" class={["relative flex flex-none items-center justify-center gap-2 border-none border-r border-line bg-transparent text-small font-medium text-fg hover:bg-surface-hover", viewport.phone ? "w-11" : "px-3"]} aria-label="{viewport.phone ? 'Open the sidebar' : 'Menu'}{sidebar?.needsYou ? `, ${sidebar.needsYou} need you` : ''}" data-tip="Open the sidebar" aria-haspopup={drawerMode ? "dialog" : undefined} aria-expanded={drawerMode ? layout.drawer : false} data-sidebar-open onclick={() => (drawerMode ? (layout.drawer = true) : layout.setSidebar(true))}>
+									<Icon name="menu" size={viewport.phone ? 20 : 16} />{#if !viewport.phone}Menu{/if}
+									{#if sidebar?.needsYou}<span class="absolute right-1.5 top-1.5 size-2 rounded-full bg-warn" aria-hidden="true"></span>{/if}
 								</button>
 							{/if}
-							<Tabs items={tabItems} value={tabValue} variant="strip" label="Open tabs" class="min-w-0 flex-1 border-b-0" onclose={closeTab} onmove={(from, to) => tabs?.move(from, to)} card={tabCardOf} onadd={place === "home" || !session.canEdit ? undefined : () => newProject()} />
+							<Tabs items={tabItems} value={tabValue} variant="strip" label="Open tabs" class="min-w-0 flex-1 border-b-0" onclose={closeTab} onmove={(from, to) => tabs?.move(from, to)} card={tabCardOf} onadd={session.canEdit ? () => newProject() : undefined} />
 							{#if here.length > 1 && !viewport.phone}
 								<span class="flex flex-none items-center px-2" data-presence><PresenceStack people={here} oninvite={() => (shareOpen = true)} open={presenceOpen} ontoggle={(open) => (presenceOpen = open)} /></span>
 							{/if}

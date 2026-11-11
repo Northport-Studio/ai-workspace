@@ -1,74 +1,119 @@
 <script lang="ts">
+	import { onMount } from "svelte";
 	import { page } from "$app/state";
-	import { Icon, Logo } from "@yard/shared/ui";
-	import { docNav, docSearchIndex } from "#lib/docs/docs.ts";
-	import DocsSearch from "#lib/docs/DocsSearch.svelte";
+	import { CommandPalette, Icon, Logo } from "@yard/shared/ui";
+	import { docEditHref, docNav, docSearchIndex } from "#lib/docs/docs.ts";
+	import DocsFeedback from "#lib/docs/DocsFeedback.svelte";
+	import DocsSearchButton from "#lib/docs/DocsSearch.svelte";
 	import DocsSidebar from "#lib/docs/DocsSidebar.svelte";
+	import { DocFeedback } from "#lib/docs/feedback.svelte.ts";
+	import { DocsSearch } from "#lib/docs/search.svelte.ts";
+	import { isTyping } from "#lib/hotkeys.svelte.ts";
+	import { DOCS_FOOTER_LINKS } from "#lib/marketing/content.ts";
 	import SiteFooter from "#lib/marketing/SiteFooter.svelte";
 	import { appearance } from "#lib/state/appearance.svelte.ts";
+	import { auth } from "#lib/state/auth.svelte.ts";
 
 	let { children } = $props();
 
 	const nav = docNav();
-	const index = docSearchIndex();
+	const search = new DocsSearch(docSearchIndex());
+	const feedback = new DocFeedback();
 	const current = $derived(page.url.pathname.replace(/^\/docs\/?/, "").replace(/\/$/, "") || "index");
-	const currentTitle = $derived(nav.flatMap((s) => s.groups.flatMap((g) => g.pages)).find((p) => p.slug === current)?.title ?? "Docs");
+
+	/** Under 900px the sidebar and the site links are behind "Menu". */
+	let menuOpen = $state(false);
+	// Prerendered signed out; the session is only looked up in the browser ("Was this page useful?" sends for someone signed in).
+	let signedIn = $state(false);
+	onMount(async () => {
+		await auth.ensureIfSeen();
+		signedIn = auth.status === "authed";
+	});
+
+	$effect(() => {
+		feedback.reset(page.url.pathname);
+		menuOpen = false;
+	});
+
+	function keydown(event: KeyboardEvent) {
+		if (event.key === "Escape" && menuOpen) menuOpen = false;
+		if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey || search.open || isTyping(event.target)) return;
+		event.preventDefault();
+		search.show();
+	}
+
+	const LINK = "flex h-10 items-center rounded-control px-3 text-body font-medium text-fg no-underline hover:bg-surface-hover";
+	const OUTLINED = "flex items-center justify-center rounded-control border border-line-strong bg-surface px-3.5 text-body font-medium text-fg no-underline hover:bg-surface-hover";
 </script>
 
+<svelte:window onkeydown={keydown} />
+
 <div class="min-h-dvh bg-bg text-fg pad-safe">
-	<header class="frame-stone sticky top-0 z-30 flex h-16 items-center gap-3 bg-bg px-4 md:gap-6 md:px-6" data-docs-header>
-		<a href="/docs" class="flex flex-none items-center gap-2 text-fg no-underline" aria-label="Yard docs">
-			<Logo markOnly size={24} />
-			<span class="text-reading font-bold">Yard</span>
-			<span class="text-body text-fg-muted">Docs</span>
-		</a>
-		<div class="hidden min-w-0 flex-1 sm:block"><DocsSearch {index} /></div>
-		<div class="flex-1 sm:hidden"></div>
-		<nav aria-label="Site" class="flex flex-none items-center gap-1">
-			<a href="/docs/api" class="hidden h-10 items-center rounded-control px-3 text-body font-medium text-fg no-underline hover:bg-surface-hover lg:flex">API reference</a>
-			<a href="/" class="hidden h-10 items-center rounded-control px-3 text-body font-medium text-fg no-underline hover:bg-surface-hover md:flex">Website</a>
-			<a href="/signin" class="flex h-10 items-center rounded-control border border-line-strong bg-surface px-3.5 text-body font-medium text-fg no-underline hover:bg-surface-hover">Sign in</a>
-		</nav>
+	<header class="frame-stone sticky top-0 z-30 border-b border-line bg-bg" data-docs-header>
+		<div class="flex h-16 items-center gap-2 px-4 min-[640px]:gap-4 md:px-6">
+			<a href="/docs" class="flex flex-none items-center gap-2 text-fg no-underline" aria-label="Yard Docs home">
+				<Logo markOnly size={24} />
+				<span class="text-reading font-bold">Yard</span>
+				<span class="text-reading font-medium text-fg-muted">Docs</span>
+			</a>
+			<DocsSearchButton variant="field" open={search.open} onopen={() => search.show()} />
+			<div class="flex-1"></div>
+			<nav aria-label="Site" class="flex items-center gap-1 max-[899px]:hidden">
+				<a href="/docs/api" class={LINK}>API reference</a>
+				<a href="/" class={LINK}>Website</a>
+			</nav>
+			<a href="/signin" class="{OUTLINED} h-10 max-sm:hidden">Sign in</a>
+			<DocsSearchButton variant="icon" open={search.open} onopen={() => search.show()} />
+			<button
+				type="button"
+				class="inline-flex h-11 flex-none items-center gap-2 rounded-control border border-line-strong px-3 text-body font-medium text-fg min-[900px]:hidden {menuOpen ? 'bg-surface-active' : 'bg-surface hover:bg-surface-hover'}"
+				aria-expanded={menuOpen}
+				aria-controls={menuOpen ? "docs-menu" : undefined}
+				data-docs-menu
+				onclick={() => (menuOpen = !menuOpen)}
+			>
+				<Icon name="menu" size={16} />Menu
+			</button>
+		</div>
+		{#if menuOpen}
+			<!-- The narrow window's Menu: the docs' lists, the site links and Sign in, on stone under the bar. -->
+			<div id="docs-menu" class="flex max-h-[calc(100dvh-64px)] flex-col gap-4 overflow-y-auto border-t border-line px-4 pb-6 pt-4 min-[900px]:hidden md:px-6" data-docs-menu-panel>
+				<div class="border-b border-line pb-4">
+					<DocsSidebar {nav} {current} idPrefix="docs-menu-nav" onnavigate={() => (menuOpen = false)} />
+				</div>
+				<nav aria-label="Site links" class="flex flex-col">
+					<a href="/docs/api" class="{LINK} min-h-11 text-reading">API reference</a>
+					<a href="/" class="{LINK} min-h-11 text-reading">Website</a>
+				</nav>
+				<a href="/signin" class="{OUTLINED} min-h-11">Sign in</a>
+			</div>
+		{/if}
 	</header>
 
-	<div class="mx-auto flex max-w-[1440px]">
-		<!-- Wide screens: the list beside the page. Narrow ones: a "Menu" disclosure above it, which works without scripts. -->
-		<aside class="hidden w-[272px] flex-none border-r border-line lg:block">
-			<div class="sticky top-16 max-h-[calc(100dvh-64px)] overflow-y-auto px-4 py-8">
+	<div class="mx-auto grid max-w-[1440px] px-4 min-[900px]:grid-cols-[240px_minmax(0,1fr)] min-[900px]:gap-10 md:px-6 min-[1200px]:grid-cols-[264px_minmax(0,1fr)] min-[1200px]:gap-12">
+		<aside class="max-[899px]:hidden">
+			<div class="sticky top-16 max-h-[calc(100dvh-64px)] overflow-y-auto py-8">
 				<DocsSidebar {nav} {current} />
 			</div>
 		</aside>
-		<div class="min-w-0 flex-1 px-4 pb-20 pt-6 md:px-10 lg:px-14 lg:pt-12">
-			<div class="mb-6 flex flex-col gap-3 lg:hidden">
-				<div class="sm:hidden"><DocsSearch {index} /></div>
-				<details class="docs-menu rounded-panel border border-line bg-surface">
-					<summary class="flex min-h-11 cursor-pointer items-center gap-3 px-4 text-body">
-						<Icon name="menu" size={18} class="flex-none text-fg-muted" />
-						<span class="font-medium">Menu</span>
-						<span class="min-w-0 flex-1 truncate text-fg-muted">{currentTitle}</span>
-						<Icon name="chevron-down" size={18} class="chevron flex-none text-fg-muted" />
-					</summary>
-					<div class="border-t border-line px-2 py-4">
-						<DocsSidebar {nav} {current} />
-					</div>
-				</details>
-			</div>
-			<main class="docs">
-				{@render children()}
-			</main>
-		</div>
+		<main class="docs min-w-0 pb-24 pt-6 min-[900px]:pt-10">
+			{@render children()}
+			<DocsFeedback answer={feedback.answer} status={feedback.status} signInHref="/signin?next={encodeURIComponent(page.url.pathname)}" editHref={docEditHref(current)} onanswer={(answer) => feedback.send(answer, signedIn)} />
+		</main>
 	</div>
-	<SiteFooter theme={appearance.theme} ontheme={(theme) => appearance.setTheme(theme)} />
+	<SiteFooter theme={appearance.theme} ontheme={(theme) => appearance.setTheme(theme)} links={DOCS_FOOTER_LINKS} wide />
 </div>
 
-<style>
-	.docs-menu summary {
-		list-style: none;
-	}
-	.docs-menu summary::-webkit-details-marker {
-		display: none;
-	}
-	.docs-menu[open] :global(.chevron) {
-		transform: rotate(180deg);
-	}
-</style>
+{#if search.open}
+	<CommandPalette
+		query={search.query}
+		sections={search.sections}
+		selected={search.selected}
+		placeholder="Search the docs"
+		label="Search the docs"
+		oninput={(query) => search.search(query)}
+		onmove={(delta) => search.move(delta)}
+		onpick={(i) => search.pick(i)}
+		onclose={() => search.close()}
+	/>
+{/if}

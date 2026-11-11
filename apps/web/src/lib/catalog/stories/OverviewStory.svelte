@@ -5,8 +5,10 @@
 		part?: "tiles" | "pinned" | "cards";
 		empty?: boolean;
 		canEdit?: boolean;
+		/** The tiles, or Home's one line of links. */
+		variant?: "tiles" | "line";
 	}
-	let { part = "pinned", empty = false, canEdit = true }: Props = $props();
+	let { part = "pinned", empty = false, canEdit = true, variant = "tiles" }: Props = $props();
 	let note = $state("nothing yet");
 
 	const PINNED: PinnedCard[] = [
@@ -29,7 +31,7 @@
 
 <div class="flex w-full max-w-[1040px] flex-col gap-3 bg-bg p-4" data-overview-note={note}>
 	{#if part === "tiles"}
-		<OverviewTiles tiles={[{ id: "needs_you", count: empty ? 0 : 2, label: "need you", href: "#needs", tone: "warn" }, { id: "working", count: 3, label: "working", href: "#working" }, { id: "ready", count: 1, label: "ready to review", href: "#ready" }, { id: "goals", count: 2, label: "goals" }]} onnavigate={(href) => (note = href)} />
+		<OverviewTiles {variant} tiles={[{ id: "needs_you", count: empty ? 0 : 2, label: "need you", href: "#needs", tone: "warn" }, { id: "working", count: 3, label: "working", href: "#working" }, { id: "ready", count: 1, label: "ready to review", href: "#ready" }, { id: "goals", count: 2, label: "goals" }]} onnavigate={(href) => (note = href)} />
 	{:else if part === "pinned"}
 		<PinnedGrid items={pinned} {missing} {canEdit} onnavigate={(href) => (note = href)} ondrop={(refs, at) => (note = `pin ${refs.length} at ${at}`)} onunpin={(card) => (removed = [...removed, card.key])} />
 	{:else}

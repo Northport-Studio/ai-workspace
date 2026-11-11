@@ -6,8 +6,9 @@
 	 */
 	import { tick } from "svelte";
 	import { goto } from "$app/navigation";
-	import { ConfirmDialog, Icon, Menu, MenuDivider, MenuItem } from "@yard/shared/ui";
+	import { Button, ConfirmDialog, Icon, IconButton, Menu, MenuDivider, MenuItem } from "@yard/shared/ui";
 	import { tabName } from "#lib/format/sheets.ts";
+	import { shareRequest } from "#lib/workspace/home.svelte.ts";
 	import { SheetActions } from "./sheet-actions.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 
@@ -65,18 +66,17 @@
 	}
 </script>
 
-<div class="flex h-full min-w-0 items-center gap-1.5 pl-1" data-canvas-head={sheet?.id ?? ""}>
+<div class={["flex h-full min-w-0 flex-1 items-center", compact ? "gap-2 pl-1" : "gap-3"]} data-canvas-head={sheet?.id ?? ""}>
 	{#if !compact}
 		<!-- The way up to every canvas: its icon alone, so the canvas's own name keeps the room. -->
-		<a href="{base}/canvases" class="grid size-7 flex-none place-items-center rounded-control text-fg-muted no-underline transition-colors duration-150 hover:bg-surface-hover hover:text-fg" aria-label="Canvases" data-tip="Canvases" data-canvas-head-up>
-			<Icon name="grid" size={16} />
+		<a href="{base}/canvases" class="-mr-2 grid size-8 flex-none place-items-center rounded-control text-fg-muted no-underline transition-colors duration-150 hover:bg-surface-hover hover:text-fg" aria-label="All sheets" data-tip="All sheets" data-canvas-head-up>
+			<Icon name="chevron-left" size={16} />
 		</a>
-		<Icon name="chevron-right" size={14} class="flex-none text-fg-muted" />
 	{/if}
 	{#if renaming}
 		<input
 			bind:this={input}
-			class="w-[200px] min-w-0 rounded-control border border-focus bg-surface px-2 py-0.5 text-body font-semibold text-fg"
+			class={["w-[240px] min-w-0 rounded-control border border-focus bg-surface px-2 font-bold text-fg", compact ? "text-body" : "text-h2"]}
 			value={sheet?.name ?? ""}
 			maxlength={60}
 			aria-label="Canvas name"
@@ -85,28 +85,24 @@
 			data-canvas-rename
 		/>
 	{:else}
-		<h1 class="m-0 min-w-[48px] truncate text-body font-semibold text-fg" title={name} ondblclick={() => void startRename()} data-canvas-name>{name}</h1>
+		<h1 class={["m-0 min-w-[48px] truncate font-bold text-fg", compact ? "text-body" : "text-h2"]} title={name} ondblclick={() => void startRename()} data-canvas-name>{name}</h1>
 	{/if}
+	{#if !compact}<span class="flex-none text-small text-fg-muted">Sheet</span>{/if}
 	{#if count !== undefined && !compact}
 		<span class="flex-none whitespace-nowrap text-small text-fg-muted" data-canvas-count>{count === 1 ? "1 item" : `${count} items`}</span>
 	{/if}
+	<span class="flex-1"></span>
+	{#if !compact && session.canEdit}
+		<!-- A sheet is open to everyone in the workspace: Share is the workspace's Share dialog (who has access, invite, the link). -->
+		<span class="flex-none" data-canvas-share><Button title="Everyone in the workspace can open this sheet: invite people to the workspace" onclick={() => (shareRequest.open = true)}><Icon name="users" size={16} />Share</Button></span>
+	{/if}
 	{#if canEdit || canManage || stats}
-		<button
-			type="button"
-			class="grid size-7 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg"
-			aria-label="Canvas menu"
-			aria-haspopup="menu"
-			aria-expanded={!!menu}
-			onclick={(event) => (menu = menu ? null : event.currentTarget)}
-			data-canvas-menu-button
-		>
-			<Icon name="dots" size={16} />
-		</button>
+		<IconButton label="More sheet actions" variant={compact ? "bare" : "outline"} size={compact ? 44 : 36} haspopup="menu" expanded={!!menu} onclick={(event) => (menu = menu ? null : (event.currentTarget as HTMLElement))} data-canvas-menu-button><Icon name="dots" size={16} /></IconButton>
 	{/if}
 </div>
 
 {#if menu}
-	<Menu anchor={menu} placement="bottom-start" width={210} label="Canvas {name}" onclose={() => (menu = null)}>
+	<Menu anchor={menu} placement="bottom-end" width={210} label="Sheet {name}" onclose={() => (menu = null)}>
 		{#if stats}
 			<MenuItem onselect={() => ((menu = null), session.openTab?.runStats?.())}><span data-canvas-command="run-stats">Run all stats again</span></MenuItem>
 			{#if canEdit || canManage}<MenuDivider />{/if}

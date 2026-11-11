@@ -324,7 +324,7 @@ newly added.
   in the sidebar (docs, prototypes, sheets, repositories, research) or a
   file from the chat's directory (the workspace, or the project with its
   worktrees). Resources come first, each with its kind's icon and folder;
-  this place's own things lead, then what you opened recently. A name
+  this place's own things lead, then each folder in order. A name
   matches from its start or from the start of any word (`@road` finds
   "Product roadmap"). A resource you pick becomes a chip, the same as
   dragging its row onto the composer; a read-only chat offers none.

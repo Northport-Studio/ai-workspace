@@ -41,6 +41,18 @@ function plainLink(event: MouseEvent): HTMLAnchorElement | null {
 	return link;
 }
 
+/**
+ * A link to a file of the Files view on screen, pressed in that view (not in something opened over it): the file opens
+ * there, as the view's own links do, instead of over it.
+ */
+function opensInView(link: HTMLAnchorElement): boolean {
+	if (link.closest("[data-pane-overlay]")) return false;
+	const to = new URL(link.href, location.href);
+	const here = new URL(location.href);
+	const same = (key: string) => to.searchParams.get(key) === here.searchParams.get(key);
+	return to.origin === here.origin && to.pathname === here.pathname && to.searchParams.has("path") && same("tab") && same("root");
+}
+
 /** Something else has Esc while it is open. */
 const escapeTaken = (): boolean => !!document.querySelector("[role='dialog'], [role='menu']");
 
@@ -139,7 +151,7 @@ export class PaneStack {
 	/** On the pane, before anything in it hears the press. */
 	click = (event: MouseEvent): void => {
 		const link = plainLink(event);
-		if (link && this.openHref(link.href, link.textContent ?? undefined)) {
+		if (link && !opensInView(link) && this.openHref(link.href, link.textContent ?? undefined)) {
 			event.preventDefault();
 			event.stopPropagation();
 		}

@@ -1069,6 +1069,27 @@
 		if (tr.steps.length) instance.view.dispatch(tr);
 	}
 
+	/**
+	 * The × of a doc's Context chip: every card, embed and inline mention of the page that points at one of `refs`
+	 * (`kind` and `target` as the nodes keep them) goes, in one change, so one undo brings them all back. Returns how
+	 * many went.
+	 */
+	export function removeReferences(refs: readonly { kind: string; target: string }[]): number {
+		const instance = editor;
+		if (!instance || !canWrite || !refs.length) return 0;
+		const hits: { from: number; to: number }[] = [];
+		instance.state.doc.descendants((node, pos) => {
+			if (node.type.name !== "reference" && node.type.name !== "mention") return true;
+			if (refs.some((ref) => ref.kind === node.attrs.kind && ref.target === node.attrs.target)) hits.push({ from: pos, to: pos + node.nodeSize });
+			return false;
+		});
+		if (!hits.length) return 0;
+		const tr = instance.state.tr;
+		for (const hit of hits.reverse()) tr.delete(hit.from, hit.to);
+		instance.view.dispatch(tr);
+		return hits.length;
+	}
+
 	export function focus(at?: { x: number; y: number } | null): void {
 		const instance = editor;
 		if (!instance) return;

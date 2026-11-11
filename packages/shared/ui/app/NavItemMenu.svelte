@@ -2,7 +2,7 @@
 	import type { IconName } from "../icons.ts";
 
 	/** What a row of the sidebar's groups stands for. */
-	export type NavItemKind = "doc" | "prototype" | "project" | "research" | "canvas" | "block" | "file" | "repo" | "goal" | "monitor" | "app" | "insight" | "chat" | "view";
+	export type NavItemKind = "doc" | "prototype" | "project" | "research" | "canvas" | "block" | "file" | "repo" | "goal" | "monitor" | "app" | "insight" | "chat" | "view" | "action";
 
 	/** Somewhere "Reference in…" can put the item: a doc, by its group ("Open now", "On Development"). */
 	export interface NavItemTarget {
@@ -14,7 +14,7 @@
 		group: string;
 	}
 
-	export const NAV_ITEM_KIND: Record<NavItemKind, string> = { doc: "Doc", prototype: "Prototype", project: "Project", research: "Research project", canvas: "Canvas", block: "Block", file: "File", repo: "Repository", goal: "Goal", monitor: "Monitor", app: "App", insight: "Insights", chat: "Chat", view: "View" };
+	export const NAV_ITEM_KIND: Record<NavItemKind, string> = { doc: "Doc", prototype: "Prototype", project: "Project", research: "Research project", canvas: "Canvas", block: "Block", file: "File", repo: "Repository", goal: "Goal", monitor: "Monitor", app: "App", insight: "Insights", chat: "Chat", view: "View", action: "Action" };
 </script>
 
 <script lang="ts">
@@ -295,7 +295,11 @@
 			{#each shown as group (group.heading)}
 				<p class="m-0 px-2.5 pb-1 pt-2 text-small font-semibold text-fg-muted">{group.heading}</p>
 				{#each group.items as target (target.id)}
-					<button type="button" role="menuitem" class={ROW} data-nav-item-target={target.id} onclick={() => choose(() => (listing === "attach" ? onattach : onreference)?.(target))}>
+					<button type="button" role="menuitem" class={ROW} data-nav-item-target={target.id} onclick={() => {
+						// Read before the menu closes: a host that drops the menu's props on close would lose it.
+						const act = listing === "attach" ? onattach : onreference;
+						choose(() => act?.(target));
+					}}>
 						<Icon name={target.icon} size={16} class="flex-none text-fg-muted" />
 						<span class="min-w-0 flex-1 truncate">{target.title}</span>
 						{#if target.kind !== "doc"}<span class="flex-none text-small text-fg-muted">{target.kind}</span>{/if}

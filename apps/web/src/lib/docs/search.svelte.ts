@@ -15,11 +15,8 @@ const LIMIT = 12;
 export function searchDocs(index: DocSearchEntry[], query: string): DocSearchSection[] {
 	const q = query.trim().toLowerCase();
 	const words = q.split(/\s+/).filter(Boolean);
-	if (!words.length) {
-		// Before anything is typed: the pages, in reading order.
-		const pages = index.filter((entry) => !entry.id.includes("#")).slice(0, LIMIT);
-		return [{ section: "Pages", items: pages.map((entry) => ({ id: entry.id, title: entry.title, hint: entry.where, href: entry.href })) }];
-	}
+	// Before anything is typed: the first pages, in reading order.
+	if (!words.length) return bySection(index.filter((entry) => !entry.id.includes("#")).slice(0, LIMIT));
 	const scored = index
 		.map((entry) => {
 			const title = entry.title.toLowerCase();
@@ -38,12 +35,21 @@ export function searchDocs(index: DocSearchEntry[], query: string): DocSearchSec
 		.filter((row) => row.score > 0)
 		.sort((a, b) => b.score - a.score)
 		.slice(0, LIMIT);
-	const pages = scored.filter((row) => !row.entry.id.includes("#"));
-	const headings = scored.filter((row) => row.entry.id.includes("#"));
-	return [
-		{ section: "Pages", items: pages.map(({ entry }) => ({ id: entry.id, title: entry.title, hint: entry.where, href: entry.href })) },
-		{ section: "Sections", items: headings.map(({ entry }) => ({ id: entry.id, title: entry.title, hint: entry.where, href: entry.href })) },
-	].filter((section) => section.items.length > 0);
+	return bySection(scored.map((row) => row.entry));
+}
+
+/**
+ * Results grouped by where they are listed in the sidebar (Start, a How-to task, Install), the group of the best result
+ * first. A page says what kind of page it is; a heading says which page it is on.
+ */
+function bySection(entries: DocSearchEntry[]): DocSearchSection[] {
+	const sections = new Map<string, DocSearchSection>();
+	for (const entry of entries) {
+		let section = sections.get(entry.place);
+		if (!section) sections.set(entry.place, (section = { section: entry.place, items: [] }));
+		section.items.push({ id: entry.id, title: entry.title, hint: entry.where, href: entry.href });
+	}
+	return [...sections.values()];
 }
 
 export class DocsSearch {

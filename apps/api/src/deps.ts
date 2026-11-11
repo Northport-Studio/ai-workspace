@@ -44,10 +44,13 @@ import { Crew } from "./lib/crew.ts";
 import { Delegation } from "./lib/chat/delegation.ts";
 import { BoxSessions } from "./lib/box-session.ts";
 import { TestBaselines } from "./lib/test-baselines.ts";
+import { RemoteRuns } from "./lib/remote-runs.ts";
 import { ReviewDigests } from "./lib/review.ts";
 import { ReviewExplainer } from "./lib/review-explain.ts";
+import { DiffReviewer } from "./lib/diff-reviewer.ts";
 import { TestRuns } from "./lib/test-runs.ts";
 import { Monitors } from "./lib/monitors/index.ts";
+import { Actions } from "./lib/actions/index.ts";
 import { Status } from "./lib/status/index.ts";
 import { Billing } from "./lib/billing.ts";
 
@@ -113,12 +116,16 @@ export interface AppDeps {
 	publishedPorts: PublishedPorts;
 	/** What fails on each repository's base branch, and projects' runs compared with it. */
 	testBaselines: TestBaselines;
+	/** Projects' commands run on other runners of their org (docs/runner.md → Remote runs). */
+	remoteRuns: RemoteRuns;
 	/** Review digests of projects' repositories, cached per head, and read ticks. */
 	review: ReviewDigests;
 	/** Test runs in progress (and the last ones that ended), per project, as runners report them. */
 	testRuns: TestRuns;
 	/** Flows, environments, cron monitors, insights and their alerts (docs/monitors.md). */
 	monitors: Monitors;
+	/** Actions: repeatable scripts, forms and workflows (docs/public/features/actions.md). */
+	actions: Actions;
 	/** Status pages, incidents, maintenance, subscribers and AI drafts (docs/public/features/status-pages.md). */
 	status: Status;
 	/** Plans, seats and Stripe (docs/public/features/billing.md). */
@@ -200,9 +207,11 @@ export function createDeps(env: Env, db: Db): AppDeps {
 		previews: null as never,
 		publishedPorts: null as never,
 		testBaselines: null as never,
+		remoteRuns: null as never,
 		review: null as never,
 		testRuns: null as never,
 		monitors: null as never,
+		actions: null as never,
 		status: null as never,
 		billing: null as never,
 		containerClosing: [],
@@ -275,10 +284,15 @@ export function createDeps(env: Env, db: Db): AppDeps {
 	deps.apps.install();
 	deps.review = new ReviewDigests(deps);
 	new ReviewExplainer(deps).install();
+	new DiffReviewer(deps).install();
 	deps.testBaselines = new TestBaselines(deps);
 	deps.testBaselines.install();
+	deps.remoteRuns = new RemoteRuns(deps);
+	deps.remoteRuns.install();
 	deps.monitors = new Monitors(deps);
 	deps.monitors.install();
+	deps.actions = new Actions(deps);
+	deps.actions.install();
 	deps.status = new Status(deps);
 	deps.status.install();
 	new BoxCli(deps).install();

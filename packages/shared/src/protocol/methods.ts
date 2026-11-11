@@ -17,6 +17,8 @@ import { ReviewDigest } from "../contract/review.ts";
 import { hostingApiMethods, hostingEvents, hostingMethods } from "./hosting.ts";
 import { hostingDoctorMethods } from "./hosting-doctor.ts";
 import { SealedBundle, SealedValue, SealTarget, vaultMethods } from "./vault.ts";
+import { actionEvents, actionMethods } from "./actions.ts";
+import { remoteEvents, remoteMethods } from "./remote.ts";
 
 /** Where a path is rooted inside a workspace home. */
 export const RootRef = z.object({
@@ -245,6 +247,10 @@ export const runnerMethods = {
 	...hostingDoctorMethods,
 	/** The org vault (decision 22): only runners that report `capabilities.vault` know these. */
 	...vaultMethods,
+	/** Actions (0.52.0+): git on `actions/`, run folders and script steps in the workspace box. */
+	...actionMethods,
+	/** Remote runs (docs/runner.md → Remote runs): only runners that report `capabilities.remoteRuns` know these. */
+	...remoteMethods,
 	"runner.info": defineMethod(Empty, RunnerCapabilities),
 	/** A new token for this runner: it saves it to its config and uses it from the next connection on. The API revokes the old one once this answers. */
 	"runner.rotateToken": defineMethod(z.object({ token: z.string().min(16).max(200) }), z.object({ ok: z.literal(true), fromEnv: z.boolean() })),
@@ -395,6 +401,12 @@ export const runnerMethods = {
 	"git.commit": defineMethod(z.object({ root: RootRef, message: z.string(), author: GitAuthor }), z.object({ sha: z.string().nullable() })),
 	"git.revert": defineMethod(z.object({ root: RootRef, sha: z.string(), author: GitAuthor }), z.object({ sha: z.string() })),
 	"git.discard": defineMethod(z.object({ root: RootRef, paths: z.array(z.string()) }), OkResult),
+	/**
+	 * Takes one hunk of a diff back out of the working tree (`git apply -R`), nothing committed. `hunk` is the hunk as
+	 * `git diff` printed it, from its `@@` line on; the runner writes the file header itself, so it touches `path` only.
+	 * Refused with `hunk_stale` when the file no longer has that change.
+	 */
+	"git.revertHunk": defineMethod(z.object({ root: RootRef, path: z.string().max(1000), hunk: z.string().max(4_000_000) }), OkResult),
 	/** `url` is the repository's URL as the API stores it: the push goes there, never to whatever `origin` says now. */
 	"git.push": defineMethod(z.object({ root: RootRef, auth: GitAuth, url: z.string().max(500), branch: z.string().optional() }), z.object({ branch: z.string() })),
 	/** Refreshes `origin/*` of a checkout; nothing in the tree moves. */
@@ -996,6 +1008,8 @@ export type ApiMethod = keyof typeof apiMethods;
 /** Events a runner emits. */
 export const runnerEvents = {
 	...hostingEvents,
+	...actionEvents,
+	...remoteEvents,
 	/** `stoppedBy` says who stopped it, and `paused` that the runner stopped it under load and starts it again once load is back to normal. */
 	"box.status": z.object({ boxId: z.string(), workspaceId: z.string(), container: z.string().nullable(), running: z.boolean(), stoppedBy: StoppedBy.nullable().optional(), paused: z.boolean().optional(), restarted: z.boolean().optional() }),
 	/**

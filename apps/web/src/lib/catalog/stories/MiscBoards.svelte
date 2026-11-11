@@ -30,6 +30,7 @@
 		answerAge = "just now",
 		canChange = true,
 		tone = "info",
+		inline = false,
 	}: {
 		kind?: string;
 		open?: boolean;
@@ -44,6 +45,7 @@
 		answerAge?: string;
 		canChange?: boolean;
 		tone?: string;
+		inline?: boolean;
 	} = $props();
 
 	let note = $state("");
@@ -193,6 +195,7 @@
 				{ id: "c1", title: "Docs gather: sidebar groups", state: "Working", tone: "info", progress: 0.5, step: "step 3 of 6", onopen: say("open c1") },
 				{ id: "c2", title: "Files beside the sidebar", state: "Needs you", tone: tone === "info" ? "warn" : (tone as "warn"), progress: null, onopen: say("open c2") },
 			]}
+			{inline}
 		/>
 	</div>
 {/if}

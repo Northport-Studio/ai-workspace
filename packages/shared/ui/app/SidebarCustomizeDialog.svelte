@@ -35,9 +35,9 @@
 	const anyHidden = $derived(items.some((item) => item.hidden));
 </script>
 
-<!-- Which folders Resources shows, and in which order. Hiding one only removes its folder: its things still open by their address and show on the overview. -->
+<!-- Which folders Resources shows, and in which order. Hiding one only removes its folder: its things still open by their address and show in Files. -->
 <Modal width={420} label="Customize sidebar" {onclose}>
-	<DialogHeader title="Customize sidebar" description="Choose which folders Resources shows, and in which order. Recent always comes first. A hidden kind's things still open by their address and show on the overview." />
+	<DialogHeader title="Customize sidebar" description="Choose which folders Resources shows, and in which order. A hidden folder's things still open by their address and show in Files." />
 	<div class="flex flex-col gap-4 px-5 pb-4">
 		<section class="flex flex-col gap-1" aria-label="Folders in Resources">
 			<h3 class="m-0 text-small font-medium text-fg-muted">Folders in Resources</h3>

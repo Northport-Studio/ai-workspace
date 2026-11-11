@@ -25,6 +25,22 @@ export function centered(width: number, height: number, vw: number, vh: number):
 }
 
 /**
+ * A window centred in the viewport as far as `area` (a part of the page, such as a canvas under the page's head) allows:
+ * shrunk and moved the least it takes to stay inset from the area's edges.
+ */
+export function centeredIn(width: number, height: number, vw: number, vh: number, area: Rect): Rect {
+	const fit = (size: number, start: number, length: number, centre: number): [number, number] => {
+		const s = Math.max(0, Math.min(size, length - 2 * MARGIN));
+		const lo = start + MARGIN;
+		const hi = start + length - MARGIN - s;
+		return [Math.round(Math.max(lo, Math.min(centre - s / 2, hi))), s];
+	};
+	const [x, w] = fit(width, area.x, area.w, vw / 2);
+	const [y, h] = fit(height, area.y, area.h, vh / 2);
+	return { x, y, w, h };
+}
+
+/**
  * Keeps at least half of the window on screen, sideways and downwards. The
  * top edge never goes above the viewport, so the header (the only place to
  * drag it back from) is always reachable.

@@ -17,7 +17,7 @@
 	import { ChatTurnRail, DragHandle, resourceDrag } from "@yard/shared/ui";
 	import type { ChatActivityDto, ChatController, ChatMessageDto, ChatSubagentDto } from "./chat.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
-	import { activeTurn, activitySummary, chatTurns, clockTime, completedAgents, fileName, gitTone, linkSteps, subagentsTitle } from "./feed.ts";
+	import { activeTurn, activityLines, activitySummary, type TurnTests, chatTurns, clockTime, completedAgents, fileName, gitTone, linkSteps, subagentsTitle } from "./feed.ts";
 	import type { FilePeek as FilePeeks } from "./file-peek.svelte.ts";
 	import type { MentionPeeks } from "./mention-peek.svelte.ts";
 	import { messageMentions, referenceChipOf } from "./message-mentions.ts";
@@ -58,6 +58,8 @@
 		after?: Snippet<[ChatMessageDto]>;
 		/** Under a reply that filed things into the library (`message.filed`): the "Filed by the filing rules" card. */
 		filed?: Snippet<[ChatMessageDto]>;
+		/** A system line about an action (`message.actionVersion`, `message.actionRun`): its card. */
+		actionCards?: Snippet<[ChatMessageDto]>;
 		/** Agents working together: their cards, and what can be done with them. Left out, plain replies only. */
 		together?: { state: Together; crew: CrewState; controller: (id: string) => ChatController; onopen: (chatId: string) => void; canAct: boolean; firstAgent: string } | null;
 		/** The person may start a turn that waits in the runner's queue right away, over the runner's limit. */
@@ -109,7 +111,7 @@
 	}
 
 	let askAnchor = $state<HTMLElement | null>(null);
-	let { together = null, chat: given, me, intro, docs = false, onanswer, after, fileHref, fileSrc, onfileopen, peek, github, mentions, people = [], githubPlace, actions, filed, notice, canStartNow = false, limitHref = null, memoryHref = null, canStopSubagents = false, runnerOnline = true, testRuns = [], checkBase = null, previews = null, publishHrefs = null, images, onsignin, signedIn, vaultFix, oncopyvault, updateHref }: Props = $props();
+	let { together = null, chat: given, me, intro, docs = false, onanswer, after, fileHref, fileSrc, onfileopen, peek, github, mentions, people = [], githubPlace, actions, filed, actionCards, notice, canStartNow = false, limitHref = null, memoryHref = null, canStopSubagents = false, runnerOnline = true, testRuns = [], checkBase = null, previews = null, publishHrefs = null, images, onsignin, signedIn, vaultFix, oncopyvault, updateHref }: Props = $props();
 	// The panel keys a feed on its chat, so a feed has one chat for life. Holding it here means a feed on its way out,
 	// whose chat the panel has already dropped (leaving a page), still reads the one it was drawn for and not null.
 	const chat = untrack(() => given);
@@ -148,6 +150,7 @@
 
 	let scroller = $state<HTMLDivElement>();
 	let content = $state<HTMLDivElement>();
+	let root = $state<HTMLDivElement>();
 	/** Something arrived while the person was reading further up. */
 	let unseen = $state(false);
 	/** Tool steps that are expanded, by message id (`live` for the turn in progress). */
@@ -182,6 +185,8 @@
 
 	/** Where the feed was at the last look, to tell the person scrolling up from the feed growing under them. */
 	let lastTop = 0;
+	/** The feed is scrolled down from its first message: the bar at its top covers what scrolls under it. */
+	let scrolledDown = $state(false);
 
 	function toBottom() {
 		if (!scroller) return;
@@ -189,14 +194,72 @@
 		lastTop = scroller.scrollTop;
 	}
 
+	/** The gap between the feed's messages (`gap-[11px]`). */
+	const GAP = 11;
+	/** Room under the last message, so the feed opens on a whole message: what the top bar would slice goes under it. */
+	let tailRoom = $state(0);
+	/** Until when the feed, just opened, still settles on whole messages as what it shows takes its height. */
+	let settleUntil = 0;
+	let opened = false;
+
+	/**
+	 * The feed opens at its end, and the solid bar at its top ("Show earlier messages") would slice the message under it
+	 * ("…after a delete."). A little room under the last message lets the feed scroll that message under the bar, so the
+	 * first message in sight starts right under it. Never more than a third of the feed: a long message stays sliced.
+	 */
+	function settle() {
+		if (!scroller || !content || !pinned) return;
+		const bar = root?.querySelector<HTMLElement>("[data-chat-top-bar]");
+		if (!bar) return;
+		const edge = bar.getBoundingClientRect().bottom;
+		// A message is one entry (`data-chat-entry`, laid out as `contents`): its name row, reply and steps go under the bar together.
+		const boxes = [...content.children].flatMap((el) => {
+			if (!(el instanceof HTMLElement) || el.hasAttribute("data-chat-top-bar")) return [];
+			const parts = el.hasAttribute("data-chat-entry") ? [...el.children].map((part) => part.getBoundingClientRect()).filter((box) => box.height > 0) : [el.getBoundingClientRect()];
+			if (!parts.length) return [];
+			return [{ el, top: Math.min(...parts.map((box) => box.top)), bottom: Math.max(...parts.map((box) => box.bottom)) }];
+		});
+		const index = boxes.findIndex((box) => box.top < edge - 1 && box.bottom + GAP > edge + 1);
+		const cut = boxes[index];
+		if (!cut) return;
+		const room = tailRoom + cut.bottom + GAP - edge;
+		if (room <= scroller.clientHeight / 3) {
+			tailRoom = Math.round(room);
+			void tick().then(toBottom);
+			return;
+		}
+		// The newest message is taller than the feed shows under the bar: the feed opens on its head (the agent's name row)
+		// instead. A turn going on (`data-chat-live`) is no message yet: the feed keeps following its end. A feed not laid
+		// out yet (no height) waits for the next look.
+		const view = scroller.getBoundingClientRect().bottom - edge;
+		if (view < 80 || cut.bottom - cut.top <= view) return;
+		if (cut.el !== boxes.findLast((box) => box.el.matches("[data-chat-entry], [data-chat-live]"))?.el || cut.el.hasAttribute("data-chat-live")) return;
+		pinned = false;
+		scroller.scrollTop -= Math.ceil(edge - cut.top + GAP);
+		lastTop = held = scroller.scrollTop;
+	}
+	/**
+	 * "Show 12 earlier messages": a chat's messages are numbered from 1 with no gaps, so the first one loaded says how
+	 * many are not loaded yet. With all of them loaded, the bar goes back up over the ones scrolled away (`above`).
+	 */
+	let above = $state(0);
+	const earlierLabel = $derived.by(() => {
+		const count = chat.hasMore ? (chat.messages[0]?.seq ?? 1) - 1 : above;
+		return count > 0 ? `Show ${count} earlier message${count === 1 ? "" : "s"}` : "Show earlier messages";
+	});
+	/** Where `settle` put the feed on the newest message's head: being that close to the end does not pin it again. */
+	let held: number | null = null;
+
 	function onscroll() {
 		if (!scroller) return;
 		const top = scroller.scrollTop;
+		scrolledDown = top > 1;
 		// The person moved on from the turn they jumped to; the feed growing under it does not count.
 		if (jumped && Math.abs(top - jumped.top) > 1) jumped = null;
 		measureSoon();
 		// Only moving up lets go of the end: new content makes the distance grow without anyone scrolling.
-		if (scroller.scrollHeight - top - scroller.clientHeight < NEAR) pinned = true;
+		if (held !== null && Math.abs(top - held) > 1) held = null;
+		if (held === null && scroller.scrollHeight - top - scroller.clientHeight < NEAR) pinned = true;
 		else if (top < lastTop - 1) pinned = false;
 		lastTop = top;
 		if (pinned) unseen = false;
@@ -220,6 +283,7 @@
 		const observer = new ResizeObserver(() => {
 			onscroll();
 			if (pinned) toBottom();
+			if (performance.now() < settleUntil) requestAnimationFrame(settle);
 		});
 		observer.observe(content);
 		observer.observe(scroller);
@@ -244,6 +308,12 @@
 		measureFrame = requestAnimationFrame(() => {
 			measureFrame = 0;
 			if (!scroller || !content) return;
+			// The messages that start above the top of the feed, for "Show 3 earlier messages" once all are loaded.
+			const feedTop = scroller.getBoundingClientRect().top;
+			above = [...content.querySelectorAll<HTMLElement>("[data-chat-entry]")].filter((entry) => {
+				const first = [...entry.children].find((part) => part.getBoundingClientRect().height > 0);
+				return !!first && first.getBoundingClientRect().top < feedTop - 1;
+			}).length;
 			if (jumped && turnElement(jumped.id)) {
 				activeId = jumped.id;
 				return;
@@ -308,6 +378,13 @@
 		onscroll();
 		if (pinned || first) toBottom();
 		else unseen = true;
+		// The first messages drawn: settle on a whole one under the top bar (the bar shows once the feed is scrolled). Anything
+		// new after that gives the room back: the end of the feed is the new message.
+		if (!opened && chat.messages.length) {
+			opened = true;
+			settleUntil = performance.now() + 2000;
+			void tick().then(() => requestAnimationFrame(settle));
+		} else if (opened && tailRoom && performance.now() >= settleUntil) tailRoom = 0;
 		// A streamed reply is drawn again as it grows: a preview of a link that was replaced closes.
 		void tick().then(() => {
 			if (peek?.anchor && !peek.anchor.isConnected) peek.hide();
@@ -340,13 +417,17 @@
 		feed.addEventListener("wheel", letGo, { once: true, passive: true });
 		feed.addEventListener("pointerdown", letGo, { once: true, passive: true });
 		const until = performance.now() + 1500;
+		// Where the hold left the feed: a scroll from anywhere else (keys, the scrollbar, a jump) is the person moving on.
+		let held = feed.scrollTop;
 		const hold = () => {
+			if (holding && Math.abs(feed.scrollTop - held) > 1) letGo();
 			if (holding && anchor?.isConnected) {
 				const drift = anchor.getBoundingClientRect().top - was;
 				if (Math.abs(drift) >= 1) {
 					feed.scrollTop += drift;
 					lastTop = feed.scrollTop;
 				}
+				held = feed.scrollTop;
 			}
 			if (holding && performance.now() < until) requestAnimationFrame(hold);
 			else {
@@ -423,6 +504,14 @@
 	});
 
 	/** The main agent's own steps: a subagent's are shown in its thread. Its `Delegated:` step opens that thread. */
+	/** The tests a reply's turn ran (the agent's runs of this chat since the message before it): how the last one came out. */
+	function turnTests(message: ChatMessageDto): TurnTests | null {
+		const at = chat.messages.indexOf(message);
+		const since = Date.parse(chat.messages.slice(0, at).findLast((m) => m.role === "user")?.createdAt ?? "") || 0;
+		const until = Date.parse(message.createdAt);
+		const run = runs.filter((one) => one.chatId === chat.id && one.origin === "agent" && one.state !== "running" && Date.parse(one.startedAt) > since && Date.parse(one.startedAt) <= until).at(-1);
+		return run ? { passed: run.passed, failed: run.failed, unit: run.unit } : null;
+	}
 	const mainSteps = (steps: ChatActivityDto[], subagents: ChatSubagentDto[] | undefined) =>
 		linkSteps(steps.filter((step) => !step.parent), fileHref, fileSrc, subagents).map((step) => (subagents?.some((s) => s.id === step.id) ? { ...step, opens: true } : step));
 	const openSubagent = (id: string) => (chat.openSubagent = id);
@@ -549,7 +638,19 @@
 	}}
 />
 
-<div class="relative flex min-h-0 flex-1 flex-col">
+{#snippet earlier(onclick: () => void, data: Record<string, string>)}
+	<button type="button" disabled={chat.loadingOlder} {onclick} class="flex h-8 items-center gap-1.5 rounded-control border-none bg-transparent px-2 text-small font-medium text-fg transition-colors duration-150 hover:bg-surface-hover" {...data}>
+		{#if chat.loadingOlder}<Spinner size={12} />Loading…{:else}<Icon name="chevron-up" size={16} />{earlierLabel}{/if}
+	</button>
+{/snippet}
+
+<div bind:this={root} class="relative flex min-h-0 flex-1 flex-col">
+	{#if !chat.hasMore && chat.loaded && scrolledDown}
+		<!-- Every message is here but the first ones are scrolled away: the same solid bar covers the top, over the feed so nothing moves, and goes back to them. -->
+		<div class="absolute inset-x-0 top-0 z-10 flex justify-center border-b border-line bg-surface py-1" data-chat-top-bar>
+			{@render earlier(() => scroller?.scrollTo({ top: 0, behavior: "smooth" }), { "data-chat-to-start": "" })}
+		</div>
+	{/if}
 	<!-- svelte-ignore a11y_no_static_element_interactions (hears the keys of what is focused inside) -->
 	<div class="flex min-h-0 flex-1" onkeydown={turnKeys}>
 	{#if turns.length >= 2}
@@ -559,17 +660,12 @@
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 	<div bind:this={scroller} {onscroll} tabindex="0" role="region" aria-label="Messages" class="min-h-0 min-w-0 flex-1 overflow-auto [overflow-anchor:none]" data-chat-feed>
 		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (the links inside are what is pressed; this only hears about it) -->
-		<div bind:this={content} class="flex flex-col gap-[11px] p-[14px]" onclick={clicked} onpointerover={over} onpointerout={out} onfocusin={focused} onfocusout={() => (peek?.hide(), github?.hide(), mentions?.hide())} onpointerdown={(event) => (pressedWith = event.pointerType)} onkeydown={chipKeys}>
+		<div bind:this={content} class="flex flex-col gap-[11px] p-[14px]" style:padding-bottom={tailRoom ? `${14 + tailRoom}px` : undefined} onclick={clicked} onpointerover={over} onpointerout={out} onfocusin={focused} onfocusout={() => (peek?.hide(), github?.hide(), mentions?.hide())} onpointerdown={(event) => (pressedWith = event.pointerType)} onkeydown={chipKeys}>
 			{#if chat.hasMore}
-				<button
-					type="button"
-					disabled={chat.loadingOlder}
-					onclick={older}
-					class="h-8 self-center rounded-control border border-line bg-transparent px-[9px] text-small text-fg-muted transition-colors duration-100 hover:bg-surface-hover hover:text-fg"
-					data-chat-older
-				>
-					{chat.loadingOlder ? "Loading…" : "Load earlier"}
-				</button>
+				<!-- A solid bar at the top: what scrolls under it is covered cleanly, never sliced. -->
+				<div class="sticky top-[-14px] z-10 -mx-[14px] -mt-[14px] flex justify-center border-b border-line bg-surface py-1" data-chat-top-bar>
+					{@render earlier(older, { "data-chat-older": "" })}
+				</div>
 			{:else if chat.loaded && !chat.error}
 				<ChatMessage role="assistant" text={intro} />
 			{/if}
@@ -584,6 +680,8 @@
 			{/if}
 
 			{#each chat.messages as message (message.id)}
+				<!-- One message's parts (agent name row, reply, steps, cards) as one entry for `settle`; `contents` keeps them flex items of the feed. -->
+				<div class="contents" data-chat-entry={message.id}>
 				{#if message.role === "user"}
 					{@const mentioned = sentWith(message)}
 					{#if docs && message.context.some((c) => c.type === "doc")}
@@ -631,9 +729,14 @@
 						{:else if message.resources && memoryHref}
 							<a class="inline-flex min-h-6 items-center text-small text-fg-muted underline underline-offset-2 hover:text-fg" href={memoryHref} title="The CPU, memory and /dev/shm this project's box gets" data-chat-box-resources>Resources</a>
 						{/if}
+						{#if actions && (message.actions?.length ?? 0) > 0}
+							<!-- A card Yard itself posted (the Needs card of remote runs), under its line. -->
+							<div class="w-full pt-1">{@render actions(message)}</div>
+						{/if}
 						{#if message.handoff}<span class="hidden" data-chat-handoff={message.handoff.to}></span>{/if}
 						{#if message.crewFallthrough}<span class="hidden" data-chat-fallthrough={message.crewFallthrough.to}></span>{/if}
 						{#if message.turnLimit !== undefined}<span class="hidden" data-chat-turn-limit={message.turnLimit}></span>{/if}
+						{#if (message.actionVersion || message.actionRun) && actionCards}<div class="flex w-full min-w-0 max-w-[560px] flex-col">{@render actionCards(message)}</div>{/if}
 						{#if message.childChat && together}<button type="button" class="min-h-6 border-0 bg-transparent p-0 text-small text-fg-muted underline underline-offset-2 hover:text-fg" data-chat-child={message.childChat.chatId} onclick={() => together.onopen(message.childChat!.chatId)}>Open {message.childChat.title}</button>{/if}
 						{#if message.usage?.held && chat.mine && together?.crew.settings?.crewNoOneLeft === "ask"}
 							<span class="flex flex-wrap items-center gap-1.5" data-chat-held-choose>
@@ -716,7 +819,7 @@
 					{#if message.activity.some((step) => !step.parent)}
 						{@const steps = mainSteps(message.activity, message.subagents)}
 						<div data-chat-activity>
-							<ChatActivity {steps} running={false} summary={activitySummary(steps)} open={!!expanded[message.id]} ontoggle={() => toggle(message.id)} onopen={openSubagent} />
+							<ChatActivity {steps} running={false} summary={activitySummary(steps, turnTests(message))} lines={activityLines(steps)} open={!!expanded[message.id]} ontoggle={() => toggle(message.id)} onopen={openSubagent} />
 						</div>
 					{/if}
 					{#if filed && message.filed?.items.length}
@@ -813,6 +916,7 @@
 						</div>
 					{/if}
 				{/if}
+				</div>
 			{/each}
 
 			{#if chat.background.length > 0}
@@ -931,7 +1035,7 @@
 						</div>
 					{/if}
 					{#if live.activity.length > 0}
-						<div data-chat-activity="live"><ChatActivity steps={live ? mainSteps(live.activity, live.subagents) : []} running open={!!expanded.live} ontoggle={() => toggle("live")} onopen={openSubagent} /></div>
+						<div data-chat-activity="live"><ChatActivity steps={live ? mainSteps(live.activity, live.subagents) : []} lines={live ? activityLines(mainSteps(live.activity, live.subagents)) : null} running open={!!expanded.live} ontoggle={() => toggle("live")} onopen={openSubagent} /></div>
 					{:else if !live.text && live.queuedPosition === null && (!chat.inTerminal || chat.terminalBusy)}
 						<div class="flex items-center gap-[8px] text-small text-fg-muted"><Spinner size={10} />{chat.stopping ? "Stopping…" : "Working…"}</div>
 					{/if}
