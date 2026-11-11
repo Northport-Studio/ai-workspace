@@ -15,6 +15,8 @@ const KINDS: readonly NavGroup[] = ["goals", "docs", "prototypes", "research", "
 const FOLDED_FIRST: readonly NavGroup[] = ["docs", "prototypes", "canvases", "repos", "research", "library"];
 const HIDDEN_KEY = "yard:sidebar-hidden";
 const ORDER_KEY = "yard:sidebar-order";
+/** The order the person dragged Active's projects into. */
+const PROJECT_ORDER_KEY = "yard:sidebar-project-order";
 
 /** What a person can hide and order: the folders of Resources (Recent stays first). */
 export const HIDEABLE = ["docs", "prototypes", "canvases", "repos", "research"] as const;
@@ -86,6 +88,9 @@ export class NavTree {
 	/** The order the person gave their rows: ids, first to last. A row not listed keeps its default place after those. */
 	order = $state.raw<readonly string[]>([]);
 
+	/** The order the person dragged Active's projects into: project ids, first to last (`row-order.ts`). */
+	projectOrder = $state.raw<readonly string[]>([]);
+
 	/** Workspace, Projects and Resources: folds, sizes and Projects' quiet line. */
 	panes = $state.raw<PaneState>(paneStateOf(null));
 
@@ -94,6 +99,7 @@ export class NavTree {
 	#pinsKey: string;
 	#hiddenKey: string;
 	#orderKey: string;
+	#projectOrderKey: string;
 	/** What `reveal` last saw on screen: it unfolds only when that changes. */
 	#item: string | null = null;
 
@@ -108,6 +114,9 @@ export class NavTree {
 		this.#orderKey = `${ORDER_KEY}:${workspace}`;
 		const order = read(this.#orderKey);
 		if (Array.isArray(order)) this.order = order.filter((id): id is string => ORDERABLE.includes(id as string));
+		this.#projectOrderKey = `${PROJECT_ORDER_KEY}:${workspace}`;
+		const projectOrder = read(this.#projectOrderKey);
+		if (Array.isArray(projectOrder)) this.projectOrder = projectOrder.filter((id): id is string => typeof id === "string").slice(0, 500);
 		const hidden = read(this.#hiddenKey);
 		if (Array.isArray(hidden)) this.hidden = new Set(hidden.filter((id): id is NavItemId => HIDEABLE.includes(id as NavItemId)));
 		const stored = read(this.#key);
@@ -232,6 +241,16 @@ export class NavTree {
 		this.order = [...next, ...this.order.filter((other) => !next.includes(other))];
 		try {
 			localStorage.setItem(this.#orderKey, JSON.stringify(this.order));
+		} catch {
+			// Kept for this page's life only.
+		}
+	}
+
+	/** Keeps the order Active's projects were dragged into; remembered in this browser, per workspace. */
+	setProjectOrder(ids: readonly string[]): void {
+		this.projectOrder = ids.slice(0, 500);
+		try {
+			localStorage.setItem(this.#projectOrderKey, JSON.stringify(this.projectOrder));
 		} catch {
 			// Kept for this page's life only.
 		}
