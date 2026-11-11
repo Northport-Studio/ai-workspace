@@ -185,6 +185,10 @@ export const Goal = z
 		state: GoalState,
 		pausedAt: z.string().nullable(),
 		pausedBy: z.object({ id: z.string(), name: z.string() }).nullable(),
+		/** Why it is paused: a person paused it, or its spend reached its budget. Null while it is not paused. */
+		pausedReason: z.enum(["person", "budget"]).nullable(),
+		/** What its agents may spend in all, in US cents (compared with `usage.costUsd`); null: no limit. */
+		budgetCents: z.number().int().nullable(),
 		chatId: z.string().nullable(),
 		docId: z.string().nullable(),
 		/** The repositories it builds in. Empty: none yet (the agent asks once the stack is decided). */
@@ -303,6 +307,14 @@ export const UpdateGoalBody = z
 			.optional(),
 	})
 	.meta({ id: "UpdateGoalBody" });
+
+/**
+ * Sets, raises or clears a goal's budget (`null`: no limit). A budget at or below what it spent already is refused with
+ * 409 `goal_budget_below_spend`; a goal paused by its budget goes on once the new one is above its spend.
+ */
+export const GoalBudgetBody = z
+	.object({ budgetCents: z.number().int().min(100).max(100_000_000).nullable() })
+	.meta({ id: "GoalBudgetBody" });
 
 /** @deprecated The route refuses with 410 `goal_stages_removed`. */
 export const GoalStageFeedbackBody = z.object({ text: z.string().trim().min(1).max(20_000) }).meta({ id: "GoalStageFeedbackBody" });

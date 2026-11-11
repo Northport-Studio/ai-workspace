@@ -141,6 +141,8 @@ export class GoalDriver {
 		for (let i = 0; i < STEPS_PER_RUN && !this.stopped; i++) {
 			const [row] = await this.deps.db.select().from(goal).where(eq(goal.id, goalId));
 			if (!row) return;
+			// Its spend reached its budget (counted when any of its turns ends, which wakes it): it pauses and takes no step.
+			if (await this.goals.enforceBudget(row)) return;
 			const snapshot = await this.goals.snapshot(row);
 			const step = nextStep(snapshot);
 			if (!(await this.take(row, snapshot, step))) return;

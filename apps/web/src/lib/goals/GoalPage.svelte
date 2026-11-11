@@ -3,12 +3,13 @@
 	 * A goal's page. The header: its name (a picker of the workspace's goals), where it stands ("3 of 9 done", Stalled,
 	 * Done), Pause or Resume (kept on a phone; when Resume is off, the reason in plain words beside it), the goal's agent
 	 * and the menu; under it how long it ran, what it spent, its last progress and when it is done. Then what it was given
-	 * (Context), the band of a stalled or met goal, and its views: Board, Goal doc, How it runs. Its menu closes and
-	 * deletes it with the sidebar's confirm (`navBulkConfirm`), then goes Home.
+	 * (Context), the band of a stalled, met or budget-paused goal, and its views: Board, Goal doc, How it runs. Budget (in
+	 * the menu on a phone) sets, raises or clears what it may spend; at the budget the band offers Raise and Stop here.
+	 * Its menu closes and deletes it with the sidebar's confirm (`navBulkConfirm`), then goes Home.
 	 */
 	import { goto } from "$app/navigation";
 
-	import { Banner, Button, ConfirmDialog, Icon, IconButton, Menu, MenuDivider, MenuItem, Picker, Status, Tabs, workRefOfItem, type DragItem, type WorkRef } from "@yard/shared/ui";
+	import { Banner, Button, ConfirmDialog, GoalBudgetForm, Icon, IconButton, Menu, MenuDivider, MenuItem, Picker, Popover, Status, Tabs, workRefOfItem, type DragItem, type WorkRef } from "@yard/shared/ui";
 	import { entityOfRef } from "#lib/workspace/context-ref.ts";
 	import type { GoalDto } from "#lib/state/goals.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
@@ -21,7 +22,7 @@
 	import GoalDoc from "./GoalDoc.svelte";
 	import GoalSettings from "./GoalSettings.svelte";
 	import { withContext } from "./goal-context.ts";
-	import { alsoRunning, GOAL_TAB_ICON, GOAL_TAB_LABEL, GOAL_TABS, goalControl, goalFacts, goalHref, goalNotice, goalProgress, metText, stallText, type GoalTab } from "./goal-page.ts";
+	import { alsoRunning, budgetError, budgetLabel, budgetText, GOAL_TAB_ICON, GOAL_TAB_LABEL, GOAL_TABS, goalControl, goalCost, goalFacts, goalHref, goalNotice, goalProgress, metText, parseBudget, stallText, type GoalTab } from "./goal-page.ts";
 
 	interface Props {
 		session: WorkspaceSession;
@@ -52,6 +53,28 @@
 	const control = $derived(canEdit ? goalControl(goal, board.now, session.runnerOnline) : null);
 	const stall = $derived(stallText(goal, board.now));
 	const met = $derived(metText(goal));
+	/** Its projects not done yet, by title: what waits while the budget holds it. */
+	const notDone = $derived([...(board.board?.columns.working ?? []), ...(board.board?.columns.nextUp ?? [])].flatMap((card) => (card.kind === "project" ? [card.title] : [])));
+	const budget = $derived(budgetText(goal, notDone));
+
+	/** The Budget popover: where it opens from, and the amount as typed. */
+	let budgetAnchor = $state<HTMLElement | null>(null);
+	let budgetDraft = $state("");
+	let moreButton = $state<HTMLElement | null>(null);
+	const budgetDraftError = $derived(budgetDraft.trim() ? budgetError(budgetDraft, goal.usage.costUsd) : null);
+
+	function openBudget(anchor: HTMLElement | null) {
+		budgetDraft = goal.budgetCents == null ? "" : String(goal.budgetCents / 100);
+		budgetAnchor = anchor;
+	}
+
+	const saveBudget = (cents: number | null, id: "budget-save" | "budget-clear" | "budget-raise") =>
+		act(id, async () => {
+			const raised = goal.state === "paused" && goal.pausedReason === "budget" && cents !== null;
+			await goals.setBudget(goal.id, cents);
+			budgetAnchor = null;
+			session.toast(cents === null ? "The goal has no budget now" : raised ? `Budget raised to ${budgetLabel(cents)}; the goal goes on` : `Budget set to ${budgetLabel(cents)}`);
+		});
 
 	let busy = $state<string | null>(null);
 	let menuAnchor = $state<HTMLElement | null>(null);
@@ -113,15 +136,18 @@
 			<span data-goal-progress><Status variant="plain" label={progress.label} tone={progress.tone} icon={progress.icon} /></span>
 			<span class="flex-1"></span>
 			{#if control}
-				{#if control.off}<span class="whitespace-nowrap text-small text-fg-muted" aria-hidden="true" data-goal-control-why>{control.off.short}</span>{/if}
+				{#if control.off}<span class={["whitespace-nowrap text-small text-fg-muted", goal.pausedReason === "budget" && "max-sm:hidden"]} aria-hidden="true" data-goal-control-why>{control.off.short}</span>{/if}
 				<span data-goal-switch={control.id === "pause" ? "on" : "off"} data-goal-control={control.id}>
 					<Button size="md" disabled={!!control.off} loading={busy === "switch"} title={control.off?.why} label={control.off ? `${control.label}: ${control.off.why}` : undefined} onclick={() => void setWorking(control.id === "resume")}>
 						{#if control.off}<Icon name="lock" size={16} />{/if}{control.label}
 					</Button>
 				</span>
 			{/if}
+			{#if canEdit && !goal.closedAt}
+				<span class="max-sm:hidden" data-goal-budget-button><Button variant="secondary" size="md" pressed={!!budgetAnchor} onclick={(event) => (budgetAnchor ? (budgetAnchor = null) : openBudget(event.currentTarget as HTMLElement))}>Budget</Button></span>
+			{/if}
 			<span class="max-sm:hidden" data-goal-chat-toggle><Button variant="secondary" size="md" pressed={chatOpen} onclick={() => onchat(!chatOpen)}><Icon name="chat" size={16} />Goal agent</Button></span>
-			<span class="flex flex-none"><IconButton label="More goal actions" variant="outline" size={phone ? 44 : 36} haspopup="menu" expanded={!!menuAnchor} onclick={(event) => (menuAnchor = menuAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="dots" size={20} /></IconButton></span>
+			<span class="flex flex-none" bind:this={moreButton}><IconButton label="More goal actions" variant="outline" size={phone ? 44 : 36} haspopup="menu" expanded={!!menuAnchor} onclick={(event) => (menuAnchor = menuAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="dots" size={20} /></IconButton></span>
 		</div>
 		<dl class="m-0 flex basis-full flex-wrap gap-x-4 gap-y-1 text-small text-fg-muted" aria-label="How the goal runs" data-goal-facts>
 			{#each facts as fact (fact.key)}
@@ -148,6 +174,17 @@
 				<Banner tone="amber"><b>{stall.lead}</b> {stall.text}<span class="mt-2 flex">{@render goDecide()}</span></Banner>
 			{:else}
 				<Banner tone="amber" action={goDecide}><b>{stall.lead}</b> {stall.text}</Banner>
+			{/if}
+		</div>
+	{/if}
+	{#if budget}
+		<div class="flex flex-none flex-col gap-3 px-6 pt-3 max-md:px-4 max-sm:px-3" data-goal-budget-reached>
+			<Banner tone="amber"><b>{budget.lead}</b> {budget.text}</Banner>
+			{#if canEdit}
+				<div class="flex flex-wrap items-center gap-2">
+					<span data-goal-budget-raise><Button variant="primary" size="md" loading={busy === "budget-raise"} onclick={() => void saveBudget(budget!.raiseTo, "budget-raise")}>Raise to {budgetLabel(budget.raiseTo)}</Button></span>
+					<span data-goal-budget-stop><Button size="md" onclick={() => (confirming = "close")}>Stop here</Button></span>
+				</div>
 			{/if}
 		</div>
 	{/if}
@@ -189,6 +226,9 @@
 			<MenuDivider />
 		{/if}
 		{#if canEdit}
+			{#if phone && !goal.closedAt}
+				<MenuItem onselect={() => openBudget(moreButton)}>Budget…</MenuItem>
+			{/if}
 			<MenuItem onselect={() => (confirming = "close")}>Close goal</MenuItem>
 			<MenuDivider />
 			<MenuItem tone="danger" onselect={() => (confirming = "delete")}>Delete…</MenuItem>
@@ -196,6 +236,24 @@
 			<MenuItem onselect={() => goto(goalHref(base, goal.id, "settings"))}>How it runs</MenuItem>
 		{/if}
 	</Menu>
+{/if}
+
+{#if budgetAnchor}
+	<Popover anchor={budgetAnchor} placement="bottom-end" width={phone ? 300 : 320} label="Budget" onclose={() => (budgetAnchor = null)}>
+		<GoalBudgetForm
+			value={budgetDraft}
+			spent={goalCost(goal.usage.costUsd)}
+			current={goal.budgetCents == null ? null : budgetLabel(goal.budgetCents)}
+			error={budgetDraftError}
+			busy={busy === "budget-save" ? "save" : busy === "budget-clear" ? "clear" : null}
+			onchange={(value) => (budgetDraft = value)}
+			onsave={() => {
+				const cents = parseBudget(budgetDraft);
+				if (cents !== null && !budgetDraftError) void saveBudget(cents, "budget-save");
+			}}
+			onclear={() => void saveBudget(null, "budget-clear")}
+		/>
+	</Popover>
 {/if}
 
 {#if adding}

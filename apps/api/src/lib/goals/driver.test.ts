@@ -345,6 +345,49 @@ describe("the goal driver", () => {
 		await alex.post(`/v1/goals/${made.id}/close`, {});
 	}, 30_000);
 
+	test("reaching the budget pauses it by the budget; Resume is refused until the budget is raised, which resumes it", async () => {
+		const made = await ready();
+		const [ws] = await t.deps.db.select().from(workspace).where(eq(workspace.id, wsId));
+		const id = await add(made, "A");
+		await t.deps.db.update(container).set({ approvedBy: alex.id }).where(eq(container.id, id));
+		// A budget at or below what was spent is refused.
+		await t.deps.db.insert(agentUsage).values({ orgId: ws!.orgId, workspaceId: wsId, chatId: made.chatId!, provider: "fake", accountKind: "signin", durationMs: 60_000, costUsd: 18, ok: "ok" });
+		const low = await alex.put(`/v1/goals/${made.id}/budget`, { budgetCents: 1_800 });
+		expect(low.status).toBe(409);
+		expect(((await low.json()) as { code: string }).code).toBe("goal_budget_below_spend");
+		const set = await json<Goal>(await alex.put(`/v1/goals/${made.id}/budget`, { budgetCents: 5_000 }));
+		expect(set).toMatchObject({ budgetCents: 5_000, state: "running", pausedReason: null });
+
+		// The spend reaches it: the driver pauses the goal by the budget, starts no project and wakes no turn.
+		await t.deps.db.insert(agentUsage).values({ orgId: ws!.orgId, workspaceId: wsId, chatId: made.chatId!, provider: "fake", accountKind: "signin", durationMs: 60_000, costUsd: 32, ok: "ok" });
+		const before = turns.length;
+		await driver().advance(made.id);
+		expect(await get(made.id)).toMatchObject({ state: "paused", pausedReason: "budget", pausedBy: null, budgetCents: 5_000 });
+		expect(starts).toHaveLength(0);
+		expect(turns).toHaveLength(before);
+		const [said] = await t.deps.db.select().from(chatMessage).where(eq(chatMessage.chatId, made.chatId!)).orderBy(desc(chatMessage.seq)).limit(1);
+		expect(said?.text).toContain("Budget reached: $50 of $50.");
+		// Approving the plan while at the budget starts nothing either.
+		expect((await alex.post(`/v1/goals/${made.id}/projects/${id}/approve`, {})).status).toBe(200);
+		expect(starts).toHaveLength(0);
+
+		const refused = await alex.post(`/v1/goals/${made.id}/resume`, {});
+		expect(refused.status).toBe(409);
+		expect(((await refused.json()) as { code: string }).code).toBe("goal_budget_reached");
+
+		// Raised to $80: it resumes at once and starts the approved project.
+		const raised = await json<Goal>(await alex.put(`/v1/goals/${made.id}/budget`, { budgetCents: 8_000 }));
+		expect(raised).toMatchObject({ state: "running", pausedReason: null, budgetCents: 8_000 });
+		await driver().advance(made.id);
+		expect(starts.map((s) => s.project)).toEqual([id]);
+
+		// A person's pause stays a person's: clearing the budget does not resume it.
+		await alex.post(`/v1/goals/${made.id}/pause`, {});
+		const cleared = await json<Goal>(await alex.put(`/v1/goals/${made.id}/budget`, { budgetCents: null }));
+		expect(cleared).toMatchObject({ state: "paused", pausedReason: "person", budgetCents: null });
+		await alex.post(`/v1/goals/${made.id}/close`, {});
+	}, 30_000);
+
 	test("when every project is done a last check runs, and yard goal met ends it", async () => {
 		const made = await ready();
 		const id = await add(made, "A");

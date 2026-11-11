@@ -153,6 +153,34 @@ describe("goals", () => {
 	);
 
 	test(
+		"Budget in the goal's header sets what it may spend, reads Spent $X of $Y, and No limit clears it",
+		journey("goal-budget", () => [alex], async () => {
+			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}/g/${goalId}`, { waitUntil: "domcontentloaded" });
+			await alex.locator(`[data-goal-page='${goalId}']`).waitFor(T);
+			const spent = alex.locator("[data-goal-fact='spent']");
+			expect(await spent.innerText()).not.toContain(" of ");
+			await alex.locator("[data-goal-budget-button] button").click();
+			const form = alex.locator("[data-goal-budget-form]");
+			await form.waitFor(T);
+			// Not an amount: Save stays off and says why.
+			await form.locator("[data-goal-budget-input]").fill("ten");
+			await form.getByRole("alert").waitFor(T);
+			await form.locator("[data-goal-budget-input]").fill("50");
+			await form.getByRole("button", { name: "Set budget" }).click();
+			await toast(alex, "Budget set to $50").waitFor(T);
+			await until("the budget saved", () => e2e.api<{ budgetCents: number | null }>("alex", `/v1/goals/${goalId}`), (g) => g.budgetCents === 5_000, 15_000);
+			await until("Spent … of $50 in the header", () => spent.innerText(), (text) => text.includes("of $50"), 15_000);
+
+			await alex.locator("[data-goal-budget-button] button").click();
+			await form.getByRole("button", { name: "No limit" }).click();
+			await toast(alex, "The goal has no budget now").waitFor(T);
+			await until("the budget cleared", () => e2e.api<{ budgetCents: number | null }>("alex", `/v1/goals/${goalId}`), (g) => g.budgetCents === null, 15_000);
+			expect(await spent.innerText()).not.toContain(" of ");
+		}),
+		60_000,
+	);
+
+	test(
 		"goal.md is not listed as a doc: not under Resources",
 		journey("goal-doc-hidden", () => [alex], async () => {
 			const { docId } = await goal();

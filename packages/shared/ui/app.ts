@@ -93,6 +93,7 @@ export { default as FileDialog, type FileDialogFacts, type FileDialogMenuItem, t
 export { default as GoalAlwaysAsk, spendLabel, type GoalAlwaysAskItem } from "./app/composer/GoalAlwaysAsk.svelte";
 export { default as GoalAutonomy, type GoalAutonomyValue } from "./app/composer/GoalAutonomy.svelte";
 export { default as GoalSteps } from "./app/GoalSteps.svelte";
+export { default as GoalBudgetForm } from "./app/GoalBudgetForm.svelte";
 export { default as PlanChangeCard } from "./app/PlanChangeCard.svelte";
 export { default as AppConfigDiff, type AppConfigDiffItem, type AppConfigDiffLine } from "./app/AppConfigDiff.svelte";
 export { default as AgentMessageCard } from "./app/AgentMessageCard.svelte";

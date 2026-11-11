@@ -1,7 +1,7 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test`
 import { describe, expect, test } from "bun:test";
 import { dropAction, otherCard, projectCard, reviewNote, waitingCards, type GoalProjectCardDto } from "./board-cards.ts";
-import { alsoRunning, goalControl, goalFacts, goalHref, goalNotice, goalProgress, metText, span, stallText, type GoalDto } from "./goal-page.ts";
+import { alsoRunning, budgetError, budgetText, goalControl, goalFacts, goalHref, goalNotice, goalProgress, metText, parseBudget, span, stallText, suggestedBudget, type GoalDto } from "./goal-page.ts";
 import { contextKind, withContext } from "./goal-context.ts";
 
 const project = (over: Partial<GoalProjectCardDto> = {}): GoalProjectCardDto => ({
@@ -126,6 +126,8 @@ describe("the goal's header", () => {
 			usage: { agentMs: 0, costUsd: 18, turns: 3 },
 			statement: "the chat app runs for 100 users",
 			context: [],
+			budgetCents: null,
+			pausedReason: null,
 			...over,
 		}) as GoalDto;
 	const stalled = goal({ state: "waiting", waitingFor: "question", openQuestion: "Grow to 100k users without a rewrite?", projects: { total: 9, running: 0, review: 0, done: 3 }, iterations: [{ ...goal().iterations[0]!, endedAt: ago(42) }] });
@@ -161,6 +163,26 @@ describe("the goal's header", () => {
 		expect(goalControl({ ...done, closedAt: ago(1) }, NOW, true)).toBeNull();
 		expect(metText(done)?.lead).toBe("Done: the chat app runs for 100 users.");
 		expect(metText(done)?.text).toBe("9 projects merged in 7 h 8 min for $41.");
+	});
+
+	test("a budget: Spent $18 of $50; reached, it reads Budget reached, Resume is off, and the band offers Raise to $80", () => {
+		expect(goalFacts(goal({ budgetCents: 5_000 }), NOW)[1]).toMatchObject({ label: "Spent", value: "$18 of $50" });
+		const reached = goal({ state: "paused", pausedReason: "budget", budgetCents: 5_000, usage: { agentMs: 0, costUsd: 50, turns: 9 }, projects: { total: 9, running: 0, review: 0, done: 6 } });
+		expect(goalProgress(reached, NOW)).toMatchObject({ label: "Budget reached", tone: "warn" });
+		expect(goalControl(reached, NOW, true)?.off?.short).toBe("Raise to resume");
+		expect(budgetText(reached, ["Search", "Presence"])).toEqual({ lead: "Budget reached: $50 of $50.", text: "6 of 9 done; Search and Presence wait. Nothing more is spent.", raiseTo: 8_000 });
+		// A person's pause is not the budget's.
+		expect(budgetText({ ...reached, pausedReason: "person" }, [])).toBeNull();
+		expect(suggestedBudget(1_000, 12.4)).toBe(3_000);
+	});
+
+	test("a typed budget is dollars above what was spent", () => {
+		expect(parseBudget("$80")).toBe(8_000);
+		expect(parseBudget("12.50")).toBe(1_250);
+		expect(parseBudget("ten")).toBeNull();
+		expect(parseBudget("0.5")).toBeNull();
+		expect(budgetError("18", 18)).toBe("It spent $18 already: set more than that, or pause the goal.");
+		expect(budgetError("50", 18)).toBeNull();
 	});
 });
 

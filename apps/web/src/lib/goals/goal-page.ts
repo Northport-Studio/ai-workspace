@@ -100,7 +100,7 @@ export function goalCost(usd: number): string {
 
 // ── The header: where the goal stands, its facts, Pause or Resume, and the bands under it ──
 
-type GoalLine = Pick<GoalDto, "state" | "waitingFor" | "closedAt" | "projects" | "waiting" | "openQuestion" | "createdAt" | "pausedAt" | "updatedAt" | "iteration" | "iterations" | "usage" | "statement">;
+type GoalLine = Pick<GoalDto, "state" | "waitingFor" | "closedAt" | "projects" | "waiting" | "openQuestion" | "createdAt" | "pausedAt" | "updatedAt" | "iteration" | "iterations" | "usage" | "statement" | "budgetCents" | "pausedReason">;
 
 const MINUTE = 60_000;
 /** A goal waiting on a person with nothing moving for this long is stalled. */
@@ -136,6 +136,7 @@ export function goalProgress(goal: GoalLine, now: number): { label: string; tone
 	if (goal.closedAt) return { label: "Closed", tone: "neutral", icon: "check-circle" };
 	if (isMet(goal)) return { label: "Done", tone: "ok", icon: "check-circle" };
 	if (goal.state === "error") return { label: "Stopped", tone: "danger", icon: "x-circle" };
+	if (isBudgetPaused(goal)) return { label: "Budget reached", tone: "warn", icon: "pause" };
 	if (goal.state === "paused") return { label: "Paused", tone: "neutral", icon: "pause" };
 	if (isStalled(goal, now)) return { label: "Stalled", tone: "warn", icon: "alert" };
 	const { done, total } = goal.projects;
@@ -151,7 +152,7 @@ export function goalFacts(goal: GoalLine, now: number): { key: string; label: st
 	const statement = firstLine(goal.statement);
 	return [
 		{ key: "ran", label: running ? "Running for" : "Ran for", value: span(end - Date.parse(goal.createdAt)) },
-		{ key: "spent", label: "Spent", value: goalCost(goal.usage.costUsd) },
+		{ key: "spent", label: "Spent", value: goal.budgetCents == null ? goalCost(goal.usage.costUsd) : `${goalCost(goal.usage.costUsd)} of ${budgetLabel(goal.budgetCents)}` },
 		{ key: "progress", label: "Last progress", value: now - last < MINUTE ? "just now" : `${span(now - last)} ago` },
 		...(statement ? [{ key: "done-when", label: "Done when", value: statement }] : []),
 	];
@@ -171,6 +172,7 @@ export interface GoalControl {
  */
 export function goalControl(goal: GoalLine, _now: number, online: boolean): GoalControl | null {
 	if (goal.closedAt) return null;
+	if (isBudgetPaused(goal)) return { id: "resume", label: "Resume", off: { short: "Raise to resume", why: "Resume is off until the budget is raised." } };
 	if (goal.state === "paused") return online ? { id: "resume", label: "Resume" } : { id: "resume", label: "Resume", off: { short: "Runner offline", why: "Resume is off until the runner is back online." } };
 	return { id: "pause", label: "Pause" };
 }
@@ -192,4 +194,52 @@ export function metText(goal: GoalLine): { lead: string; text: string } | null {
 	const merged = goal.projects.done;
 	const took = span(Date.parse(goal.updatedAt) - Date.parse(goal.createdAt));
 	return { lead: statement ? `Done: ${statement}.` : "Done.", text: `${merged} ${merged === 1 ? "project" : "projects"} merged in ${took} for ${goalCost(goal.usage.costUsd)}.` };
+}
+
+// ── Its budget: what its agents may spend in all ──
+
+/** Paused because its spend reached its budget (not by a person). */
+export const isBudgetPaused = (goal: Pick<GoalDto, "state" | "pausedReason" | "closedAt">): boolean => !goal.closedAt && goal.state === "paused" && goal.pausedReason === "budget";
+
+/** "$50", "$12.50": a budget in US cents. */
+export const budgetLabel = (cents: number): string => (cents % 100 ? `$${(cents / 100).toFixed(2)}` : `$${cents / 100}`);
+
+/** What Raise offers: the budget and about 60% more, on a round $10 ($50 → $80), and always above what was spent. */
+export function suggestedBudget(budgetCents: number, spentUsd: number): number {
+	const base = Math.max(budgetCents, Math.ceil(spentUsd * 100));
+	return Math.ceil(Math.max(base * 1.6, base + 1_000) / 1_000) * 1_000;
+}
+
+/** The budget as typed ("80", "$80", "12.50"): cents, or null when it is empty or not an amount of at least $1. */
+export function parseBudget(text: string): number | null {
+	const clean = text.trim().replace(/^\$/, "").replace(/,/g, "");
+	if (!/^\d+(\.\d{1,2})?$/.test(clean)) return null;
+	const cents = Math.round(Number(clean) * 100);
+	return cents >= 100 ? cents : null;
+}
+
+/** Why a typed budget cannot be saved, in words; null when it can. */
+export function budgetError(text: string, spentUsd: number): string | null {
+	const cents = parseBudget(text);
+	if (cents === null) return "Type an amount in dollars, $1 or more.";
+	if (cents <= Math.round(spentUsd * 100)) return `It spent ${goalCost(spentUsd)} already: set more than that, or pause the goal.`;
+	return null;
+}
+
+/** "Search and Presence", "Search, Presence and 2 more". */
+function names(titles: string[]): string {
+	if (titles.length <= 2) return titles.join(" and ");
+	if (titles.length === 3) return `${titles[0]}, ${titles[1]} and ${titles[2]}`;
+	return `${titles[0]}, ${titles[1]} and ${titles.length - 2} more`;
+}
+
+/**
+ * The band of a goal its budget paused: what it spent of what, what is done and what waits, that nothing more is spent,
+ * and the amount Raise offers. `waiting`: the titles of its projects not done yet (Next up and Working).
+ */
+export function budgetText(goal: GoalLine, waiting: string[]): { lead: string; text: string; raiseTo: number } | null {
+	if (!isBudgetPaused(goal) || goal.budgetCents == null) return null;
+	const { done, total } = goal.projects;
+	const wait = waiting.length ? `; ${names(waiting)} ${waiting.length === 1 ? "waits" : "wait"}` : "";
+	return { lead: `Budget reached: ${goalCost(goal.usage.costUsd)} of ${budgetLabel(goal.budgetCents)}.`, text: `${done} of ${total} done${wait}. Nothing more is spent.`, raiseTo: suggestedBudget(goal.budgetCents, goal.usage.costUsd) };
 }

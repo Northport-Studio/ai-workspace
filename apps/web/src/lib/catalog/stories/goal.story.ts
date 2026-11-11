@@ -51,6 +51,18 @@ export default [
 		presets: { Default: {}, Custom: { sample: "Custom" }, Empty: { sample: "Empty" }, Disabled: { disabled: true } },
 	}),
 	defineStory({
+		component: "GoalBudgetForm",
+		title: "GoalBudgetForm",
+		section,
+		note: "a goal's Budget popover from its header (from the menu on a phone): what it spent, the amount in dollars, Save and No limit; an amount at or under the spend says why it cannot be saved. At the budget the goal pauses and its band offers Raise and Stop here",
+		render: GoalStory,
+		surface: "deep",
+		argTypes: { sample: { control: "select", options: ["Set", "No limit", "Too low"], label: "Budget" }, disabled: { control: "boolean" } },
+		args: { kind: "GoalBudgetForm", sample: "Set", disabled: false },
+		presets: { Set: {}, "No limit": { sample: "No limit" }, "Too low": { sample: "Too low" } },
+		frame: { height: 240 },
+	}),
+	defineStory({
 		component: "GoalAutonomy",
 		title: "GoalAutonomy",
 		section,

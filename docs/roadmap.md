@@ -369,6 +369,11 @@ The sidebar of places, Home with the work composer, the context picker, investig
 - **Activity.** Built from the goal's changes, stages, health and pause; phase moves and approvals are not recorded
   as events of their own.
 - **Cost** is shown in US dollars, as `agent_usage` keeps it; turns whose CLI reports no cost count as zero.
+- **Budget.** Spend is counted when a turn ends, so a goal can pass its budget by the turns at work when it is
+  reached, and each project at work still finishes its step (at most 10 minutes) before it stops. A message a person
+  writes to a goal paused by its budget, or to one of its projects, still runs a turn. The scripted agent reports no
+  cost, so the budget-reached band is covered by the API test and the `goal-budget-reached` capture, not a journey.
+  A budget cannot be set in the composer when the goal is made, only on its page.
 - **The goal block** is not listed under a board's "On this tab".
 
 ### Checked edits for agents, the rest

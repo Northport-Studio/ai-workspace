@@ -2021,6 +2021,11 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		only: "mobile",
 		steps: [{ waitFor: "[data-project-header]" }, { clickIfPresent: "[data-spec-actions] button:text-is('Start work')" }, { waitFor: "[data-view='container'][data-project-form='project']", long: true }, { click: "[data-project-chat-toggle] button" }, { waitFor: "[data-chat-feed]:not(:has([data-chat-live])) [data-chat-activity]", long: true }],
 	},
+	// A goal's budget (round 38): paused at $50 of $50 with Raise to $80 and Stop here; the Budget popover from the header
+	// (from the menu on a phone). The goal and its board are stand-ins.
+	{ id: "goal-budget-reached", path: "/:org/w/:workspace/g/gol_demo", waitFor: "[data-goal-budget-reached]", needsStack: true, as: "alex", mocks: GOAL_MOCKS("budget"), steps: [{ waitFor: "[data-board-card]" }] },
+	{ id: "goal-budget-popover", path: "/:org/w/:workspace/g/gol_demo", waitFor: "[data-goal-page] [data-board-card]", needsStack: true, as: "alex", only: "desktop", mocks: GOAL_MOCKS("running"), steps: [{ click: "[data-goal-budget-button] button" }, { waitFor: "[data-goal-budget-form]" }] },
+	{ id: "goal-budget-popover-phone", path: "/:org/w/:workspace/g/gol_demo", waitFor: "[data-goal-page] [data-board-card]", needsStack: true, as: "alex", only: "mobile", mocks: GOAL_MOCKS("running"), steps: [{ click: "[data-goal-header] [aria-label='More goal actions']" }, { click: "[role='menu'] [role='menuitem']:has-text('Budget')" }, { waitFor: "[data-goal-budget-form]" }] },
 ];
 
 /** The sidebar's Resources with an archived doc and prototype beside the live ones. */
@@ -2117,8 +2122,8 @@ function APPS_MOCKS(apps: unknown): Mocks {
 ];
 }
 
-/** A goal and its board as the API gives them, at work, stalled on a question, or met: "Build my own Discord". */
-function GOAL_MOCKS(kind: "running" | "stalled" | "met"): Mocks {
+/** A goal and its board as the API gives them, at work, stalled on a question, met, or paused at its $50 budget: "Build my own Discord". */
+function GOAL_MOCKS(kind: "running" | "stalled" | "met" | "budget"): Mocks {
 	const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 	const progressAt = kind === "stalled" ? 42 : 4;
 	const project = (id: string, title: string, over: Record<string, unknown> = {}) => ({ kind: "project", id, slug: id, title, status: "ready", agentState: "idle", position: 0, research: false, reason: null, blocked: null, blockedReason: null, deferred: false, approvedBy: null, latestScreenshot: null, criteria: { done: 0, total: 4 }, ...over });
@@ -2134,8 +2139,8 @@ function GOAL_MOCKS(kind: "running" | "stalled" | "met"): Mocks {
 				};
 	const goal = {
 		id: "gol_demo", workspaceId: "ws_demo", slug: "build-my-own-discord", title: "Build my own Discord", statement: "the chat app runs for 100 users", autonomy: "ask", alwaysAsk: [],
-		state: kind === "met" ? "done" : kind === "stalled" ? "waiting" : "running", pausedAt: null, pausedBy: null, chatId: null, docId: null, repos: [], health: null, healthText: null, healthAt: null,
-		reviewCap: 8, concurrency: 2,
+		state: kind === "met" ? "done" : kind === "stalled" ? "waiting" : kind === "budget" ? "paused" : "running", pausedAt: kind === "budget" ? ago(4) : null, pausedBy: null, chatId: null, docId: null, repos: [], health: null, healthText: null, healthAt: null,
+		reviewCap: 8, concurrency: 2, budgetCents: 5_000, pausedReason: kind === "budget" ? "budget" : null,
 		context: [
 			{ ref: { kind: "doc", id: "doc_mainspec", label: "Main spec" }, keptAs: "live" },
 			{ ref: { kind: "block", id: "blk_wireframes", label: "Chat wireframes", blockType: "prototype" }, keptAs: "live" },
@@ -2143,9 +2148,9 @@ function GOAL_MOCKS(kind: "running" | "stalled" | "met"): Mocks {
 			{ ref: { kind: "upload", id: "uploads/flow-sketch.png", label: "flow-sketch.png" }, keptAs: "copy" },
 		],
 		boardDocOn: false, createdBy: { id: "usr_alex", name: "Alex Kim" }, createdAt: ago(432 + progressAt), updatedAt: ago(progressAt), closedAt: null, changes: [],
-		usage: { agentMs: 25_920_000, costUsd: kind === "met" ? 41 : 18, turns: 40 },
+		usage: { agentMs: 25_920_000, costUsd: kind === "met" ? 41 : kind === "budget" ? 50 : 18, turns: 40 },
 		criteria: { met: kind === "met" ? 6 : 3, total: 6 },
-		projects: { total: kind === "met" ? 6 : 9, running: kind === "running" ? 1 : 0, review: 1, done: kind === "met" ? 6 : 3 },
+		projects: { total: kind === "met" ? 6 : 9, running: kind === "running" ? 1 : 0, review: 1, done: kind === "met" ? 6 : kind === "budget" ? 6 : 3 },
 		openQuestion: kind === "stalled" ? "Grow to 100k users without a rewrite?" : null, needsYou: kind !== "met", appChanges: 0, decisions: null, waiting: [], lastCheck: null,
 		iteration: null,
 		iterations: [{ id: "itr_1", index: 7, reason: "project-finished", detail: null, phase: "build", summary: null, startedAt: ago(progressAt + 6), endedAt: ago(progressAt), outcome: "progress", running: false }],

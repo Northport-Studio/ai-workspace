@@ -29,6 +29,10 @@ export const goal = pgTable(
 		state: text("state", { enum: ["running", "waiting", "paused", "done", "error"] }).notNull().default("running"),
 		pausedAt: ts("paused_at"),
 		pausedBy: text("paused_by").references(() => user.id, { onDelete: "set null" }),
+		/** Why it is paused: a person paused it, or its spend reached `budgetCents` (null while it is not paused). */
+		pausedReason: text("paused_reason", { enum: ["person", "budget"] }),
+		/** What its agents may spend in all, in US cents (the sum `Goals.usage` reads); null: no limit. */
+		budgetCents: integer("budget_cents"),
 		chatId: text("chat_id"),
 		docId: text("doc_id"),
 		/** The pinned repositories it builds in, each at a branch (null: the workspace's). */

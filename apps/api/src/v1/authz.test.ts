@@ -802,6 +802,7 @@ const ROUTES: Record<string, Route> = {
 	"PATCH /v1/goals/{id}": { policy: "ws.edit", body: { autonomy: "autopilot" } },
 	"POST /v1/goals/{id}/pause": { policy: "ws.edit" },
 	"POST /v1/goals/{id}/resume": { policy: "ws.edit" },
+	"PUT /v1/goals/{id}/budget": { policy: "ws.edit", body: { budgetCents: 5_000 } },
 	"POST /v1/goals/{id}/close": { policy: "ws.edit" },
 	"DELETE /v1/goals/{id}": { policy: "ws.edit", skipAllowed: true },
 	"POST /v1/goals/{id}/changes/{change}/undo": { policy: "ws.edit" },
