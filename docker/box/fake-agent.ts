@@ -570,6 +570,35 @@ if (/<!-- yard:mode=doc-names -->/.test(prompt)) {
 	await finish(answer);
 }
 
+// The workspace's reviewer ("Who reviews"): for each `Review: <worktree> against <base>` it reads the diff and comments
+// on the first added line that is not blank, quoting it; a line `@@reviewfail` in that line's text fails the turn.
+if (prompt.includes("<!-- yard:diff-review -->")) {
+	const comments: { repo: string; path: string; line: number; side: "new"; body: string }[] = [];
+	for (const [, repo, base] of prompt.matchAll(/^Review: (\S+) against (\S+)$/gm)) {
+		// Against the merge base, uncommitted changes included, as the Changes tab's Branch shows it.
+		const from = Bun.spawnSync(["git", "-C", repo!, "merge-base", base!, "HEAD"], { stdout: "pipe", stderr: "pipe" }).stdout.toString().trim() || base!;
+		const diff = Bun.spawnSync(["git", "-C", repo!, "diff", from], { stdout: "pipe", stderr: "pipe" }).stdout.toString();
+		let path = "";
+		let at = 0;
+		let inHunk = false;
+		for (const raw of diff.split("\n")) {
+			if (raw.startsWith("diff --git ")) (inHunk = false), (path = raw.match(/ b\/(.*)$/)?.[1] ?? "");
+			else if (raw.startsWith("@@ ")) (inHunk = true), (at = Number(raw.match(/\+(\d+)/)?.[1] ?? 1));
+			else if (inHunk && raw.startsWith("+")) {
+				if (raw.slice(1).trim()) {
+					if (raw.includes("@@reviewfail")) await finish("fake-agent: the review failed", true);
+					comments.push({ repo: repo!, path, line: at, side: "new", body: `Check this line: “${raw.slice(1).trim().slice(0, 80)}”.` });
+					break;
+				}
+				at++;
+			} else if (inHunk && raw.startsWith(" ")) at++;
+		}
+	}
+	const answer = ["```json yard-review", JSON.stringify({ summary: comments.length ? "One line to look at." : "Nothing to comment on.", comments }), "```"].join("\n");
+	await say(answer);
+	await finish(answer);
+}
+
 // --- explicit directives ---------------------------------------------------------
 // When the prompt carries a new message, only that message is the script: instructions and
 // history repeated around it were already acted on in an earlier turn.

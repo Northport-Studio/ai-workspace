@@ -24,6 +24,9 @@ export const covers = [
 		"Composer",
 	"ComposerSuggest",
 	"ModelPill",
+	"AgentMenu",
+	"ComposerPicker",
+	"HomeList",
 	"QueuedMessages",
 	"DictationButton",
 	"FeedbackDialog",
@@ -68,4 +71,5 @@ export const covers = [
 	"GoalSteps",
 	"PlanChangeCard",
 	"PortNotice",
+	"GoalBudgetForm",
 ];

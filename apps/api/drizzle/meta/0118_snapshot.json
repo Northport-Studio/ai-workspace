@@ -1,5 +1,5 @@
 {
-  "id": "ff749cdd-7167-4da6-a896-331b8f9c27c4",
+  "id": "07f60247-9017-4421-a743-49620257ebbc",
   "prevId": "2a40f399-cf4f-470a-afba-77fd3e812933",
   "version": "7",
   "dialect": "postgresql",
@@ -2945,13 +2945,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": true
-        },
-        "ask_before_agent_doc_edits": {
-          "name": "ask_before_agent_doc_edits",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
         },
         "agent_turn_limit": {
           "name": "agent_turn_limit",
@@ -6315,45 +6308,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "turn_id": {
-          "name": "turn_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "batch_id": {
-          "name": "batch_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "position": {
-          "name": "position",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "mode": {
-          "name": "mode",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'proposed'"
-        },
-        "agent": {
-          "name": "agent",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "before": {
           "name": "before",
           "type": "text",
@@ -6417,21 +6371,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "doc_edit_batch_idx": {
-          "name": "doc_edit_batch_idx",
-          "columns": [
-            {
-              "expression": "batch_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -6459,19 +6398,6 @@
             "id"
           ],
           "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "doc_edit_user_id_user_id_fk": {
-          "name": "doc_edit_user_id_user_id_fk",
-          "tableFrom": "doc_edit",
-          "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
@@ -15752,6 +15678,18 @@
         "paused_by": {
           "name": "paused_by",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "paused_reason": {
+          "name": "paused_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "budget_cents": {
+          "name": "budget_cents",
+          "type": "integer",
           "primaryKey": false,
           "notNull": false
         },

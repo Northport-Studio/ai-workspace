@@ -8,6 +8,7 @@ import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import type { SidebarState } from "./sidebar.svelte.ts";
 
 const ICON: Record<WorkRef["kind"], IconName> = {
+	action: "zap",
 	goal: "target",
 	doc: "file-text",
 	prototype: "square-dashed",

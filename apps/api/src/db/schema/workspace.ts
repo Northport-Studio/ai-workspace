@@ -1,3 +1,4 @@
+import type { GoalAlwaysAsk } from "@yard/shared/contract";
 import { sql } from "drizzle-orm";
 import { boolean, index, integer, jsonb, pgTable, primaryKey, real, text, unique, uniqueIndex } from "drizzle-orm/pg-core";
 import { createdAt, id, ts, updatedAt } from "./_columns.ts";
@@ -36,6 +37,13 @@ export const workspace = pgTable(
 		delegateMaxChildren: integer("delegate_max_children").notNull().default(5),
 		/** 1: a child cannot delegate. */
 		delegateMaxDepth: integer("delegate_max_depth").notNull().default(1),
+		/** "Ask before": what agents stop and ask about on every project (a goal's own list adds to it). With `merge`, nothing merges a project but a person. */
+		askBefore: jsonb("ask_before")
+			.$type<GoalAlwaysAsk[]>()
+			.notNull()
+			.default(sql`'[{"kind":"delete-data","label":"Deleting data"},{"kind":"secrets","label":"New secrets"},{"kind":"merge","label":"Merging to main"}]'::jsonb`),
+		/** "Who reviews": a `workspace_agent` of this workspace that reads each changed diff (no foreign key: that table refers to this one). Null: nobody. */
+		reviewerAgentId: text("reviewer_agent_id"),
 		useGpu: boolean("use_gpu").notNull().default(false),
 		/** "Docker inside containers": the boxes reach a Docker sidecar of this workspace's own (Sysbox, on runners that have it). */
 		useDocker: boolean("use_docker").notNull().default(false),

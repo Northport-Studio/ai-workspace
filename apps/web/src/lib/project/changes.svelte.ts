@@ -4,6 +4,7 @@
  * back to one keeps what was selected.
  */
 import { untrack } from "svelte";
+import { SvelteSet } from "svelte/reactivity";
 import type { CommitPickerItem, ProofCheck, RepoCardItem, BranchRow } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
 import { baseName } from "#lib/container/git-ladder.ts";
@@ -77,6 +78,36 @@ export class ChangesSystem {
 		}
 		return git;
 	});
+
+	// ── Reading the diff ──────────────────────────────────────────────
+	/** The commits and the file list beside the diff: put away unless asked for. */
+	listOpen = $state(false);
+	/** Files marked Viewed, per worktree, while the page is there. */
+	readonly #viewed = new SvelteSet<string>();
+	#key = (path: string) => `${this.current?.linkId ?? ""}:${path}`;
+	isViewed = (path: string) => this.#viewed.has(this.#key(path));
+	readonly viewedCount = $derived((this.git?.files ?? []).filter((file) => this.isViewed(file.path)).length);
+	/** Viewed folds the file; unticked, it stays as it is. */
+	toggleViewed = (path: string) => {
+		const key = this.#key(path);
+		if (this.#viewed.delete(key)) return;
+		this.#viewed.add(key);
+		if (this.git?.open.has(path)) this.git.toggleFile(path);
+	};
+	foldAll = () => {
+		const git = this.git;
+		if (git) for (const path of [...git.open]) git.toggleFile(path);
+	};
+	/** The next file not viewed yet, after `after`, wrapping round; opened. Null when every one is viewed. */
+	nextFile = (after: string | null): string | null => {
+		const git = this.git;
+		if (!git) return null;
+		const files = git.files.map((file) => file.path);
+		const from = after ? files.indexOf(after) + 1 : 0;
+		const next = [...files.slice(from), ...files.slice(0, from)].find((path) => !this.isViewed(path)) ?? null;
+		if (next && !git.open.has(next)) git.toggleFile(next);
+		return next;
+	};
 
 	/** Reads git while the tab shows. */
 	follow(): void {
@@ -226,10 +257,11 @@ export class ChangesSystem {
 		const rows: ProofCheck[] = projectTestRuns(container).map((run) => ({
 			id: run.id,
 			label: run.label || run.command,
+			code: !run.label,
 			state: run.state === "running" ? ("running" as const) : run.state === "passed" ? ("passed" as const) : ("failed" as const),
 		}));
 		const last = container.criteria.lastCheck;
-		if (last) rows.unshift({ id: `check:${last.at}`, label: last.command, state: last.ok ? "passed" : "failed", note: last.ok ? "Passed" : `Failed, exit ${last.exitCode}` });
+		if (last) rows.unshift({ id: `check:${last.at}`, label: last.command, code: true, state: last.ok ? "passed" : "failed", note: last.ok ? "Passed" : `Failed, exit ${last.exitCode}` });
 		return rows;
 	});
 }

@@ -39,13 +39,14 @@ describe("a doc", () => {
 	test(
 		"asked in its chat, an agent's edit is in the doc at once with Undo; asking first, it waits for Accept",
 		journey("doc-edits", () => [alex], async () => {
-			await sidebarView(alex, "resources");
+			await sidebarView(alex, "projects");
 			await openDoc(alex, "Main");
 			await alex.locator(BODY).waitFor(T);
 			await alex.locator("[data-doc-share] button").waitFor(T);
 
-			// Invite is the workspace's share dialog.
-			await alex.locator("[data-doc-invite] button").click();
+			// Invite (in the doc's More menu) is the workspace's share dialog.
+			await alex.locator("[data-doc-page] [aria-label='More doc actions']").click();
+			await alex.locator("[role='menuitem']:has([data-doc-invite])").click();
 			await alex.getByRole("dialog").first().waitFor(T);
 			await alex.keyboard.press("Escape");
 

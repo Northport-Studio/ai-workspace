@@ -11,6 +11,15 @@ export const REPORT_FILE = ".yard/report.md";
 /** Where a project's pictures go (its agent's `yard-shot`s, "Take a screenshot"): the project's page shows them, the report embeds them. */
 export const SCREENSHOTS_DIR = ".yard/screenshots";
 
+/** What an agent makes a picture or file from (a diagram's source, a chart script), one folder each: kept in history. */
+export const SOURCES_DIR = ".yard/sources";
+
+/** A project's throwaway files (intermediate output, test scripts, the agent CLI's scratchpad): listed, never kept in history. */
+export const SCRATCH_DIR = ".yard/scratch";
+
+/** What of a project's `.yard/` people see in its Files tab, hidden files off or on: the report and the agent's work folders. */
+export const WORK_PATHS = [REPORT_FILE, `${SCREENSHOTS_DIR}/`, `${SOURCES_DIR}/`, `${SCRATCH_DIR}/`] as const;
+
 /** A report is something to read in a few minutes: what is longer is cut here, at the end of a line. */
 export const REPORT_MAX = 40_000;
 

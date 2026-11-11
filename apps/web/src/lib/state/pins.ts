@@ -58,14 +58,16 @@ export function removePin(list: readonly NavPin[], ref: Pick<WorkRef, "kind" | "
 	return list.filter((pin) => pinKey(pin) !== key);
 }
 
-/** The pin `ref` stands for moved to index `to`. Not pinned: the list as it is. */
+/** The pin `ref` stands for moved to the gap before index `to` of the list as it is (its length: the end). Not pinned: the list as it is. */
 export function movePin(list: readonly NavPin[], ref: Pick<WorkRef, "kind" | "id" | "path" | "ref" | "repoId">, to: number): NavPin[] {
 	const key = refPinKey(ref);
 	const from = list.findIndex((pin) => pinKey(pin) === key);
 	if (from < 0) return [...list];
 	const next = [...list];
 	const [pin] = next.splice(from, 1);
-	next.splice(Math.max(0, Math.min(to, next.length)), 0, pin!);
+	// `to` is a gap in the list as it was, the pin still in it: below its old place, one fewer is before it.
+	const at = to > from ? to - 1 : to;
+	next.splice(Math.max(0, Math.min(at, next.length)), 0, pin!);
 	return next;
 }
 

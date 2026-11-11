@@ -8,7 +8,7 @@
 	});
 </script>
 
-<span bind:this={anchor} class="inline-flex"><Button variant="secondary" onclick={() => (shown = !shown)}>Open the menu</Button></span>
+<span bind:this={anchor} class="inline-flex"><Button variant="secondary" haspopup="menu" expanded={shown} onclick={() => (shown = !shown)}>Open the menu</Button></span>
 {#if shown}
 	<Menu {anchor} {width} label="Project actions" onclose={() => (shown = false)}>
 		<MenuItem {checked} onselect={() => (shown = false)}>Rename</MenuItem>

@@ -9,7 +9,7 @@
  * in `409 runner_offline`: that still proves it got past the gate.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { appEnvironment, crewRule, workspaceAgent, canvasSheet, chat, comment, commentThread, container, cronMonitor, feedbackEntry, feedbackForm, fileConflict, flow, flowRun, githubInstallation, goal, goalChange, insightBoard, insightCard, insightSource, incidentDraft, incidentEvidence, monitorAlertChannel, monitorEnvironment, monitorEnvVar, monitorSource, notification, repo, statusSubscriber, workspace, workspaceMember, workspaceRepo, docEdit } from "../db/schema/index.ts";
+import { action, actionFolder, actionRun, actionSecret, actionTool, actionVersion, appEnvironment, crewRule, workspaceAgent, canvasSheet, chat, comment, commentThread, container, cronMonitor, feedbackEntry, feedbackForm, fileConflict, flow, flowRun, githubInstallation, goal, goalChange, insightBoard, insightCard, insightSource, incidentDraft, incidentEvidence, monitorAlertChannel, monitorEnvironment, monitorEnvVar, monitorSource, notification, repo, statusSubscriber, workspace, workspaceMember, workspaceRepo, docEdit } from "../db/schema/index.ts";
 import { EMPTY_ALERT_STATE } from "../db/schema/monitors.ts";
 import { DEFAULT_ALERT_SETTINGS, FlowStep } from "@yard/shared/contract";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
@@ -369,6 +369,7 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/workspaces/{ws}/git/diff": { policy: "ws.view", query: `${fs}&target=uncommitted` },
 	"POST /v1/workspaces/{ws}/git/commit": { policy: "ws.edit", query: wt, body: { message: "Save" } },
 	"POST /v1/workspaces/{ws}/git/discard": { policy: "ws.edit", query: wt, body: { paths: ["a.txt"] } },
+	"POST /v1/workspaces/{ws}/git/revert-hunk": { policy: "ws.edit", query: wt, body: { path: "a.txt", hunk: "@@ -1 +1 @@\n-a\n+b\n" } },
 	"POST /v1/workspaces/{ws}/link-preview": { policy: "ws.edit", body: { url: "https://example.com/" } },
 	"POST /v1/workspaces/{ws}/fs/transfer": { policy: "ws.edit", body: { from: { scope: "workspace", path: "canvas/a.md" }, to: { scope: "workspace" } } },
 	"POST /v1/workspaces/{ws}/git/push": { policy: "ws.edit", query: wt, body: {} },
@@ -448,6 +449,44 @@ const ROUTES: Record<string, Route> = {
 	"DELETE /v1/monitors/environments/{id}": { policy: "ws.edit", skipAllowed: true },
 	"PUT /v1/monitors/environments/{id}/vars/{name}": { policy: "ws.edit", body: { value: "https://api.northport.dev", secret: false } },
 	"DELETE /v1/monitors/environments/{id}/vars/{name}": { policy: "ws.edit", skipAllowed: true },
+	// Actions (docs/public/features/actions.md): viewers read; editors change and run; owners change the settings.
+	"GET /v1/workspaces/{ws}/actions": { policy: "ws.view" },
+	"POST /v1/workspaces/{ws}/actions": { policy: "ws.edit", body: { title: "Vectorize menu" } },
+	"GET /v1/actions/{id}": { policy: "ws.view" },
+	"PATCH /v1/actions/{id}": { policy: "ws.edit", body: { toolDescription: "Menus to vector PDFs" } },
+	"DELETE /v1/actions/{id}": { policy: "ws.edit", skipAllowed: true },
+	"POST /v1/actions/{id}/archive": { policy: "ws.edit", body: { archived: false } },
+	"POST /v1/actions/{id}/pause": { policy: "ws.edit", body: { paused: false } },
+	"POST /v1/actions/{id}/duplicate": { policy: "ws.edit" },
+	"GET /v1/actions/{id}/versions": { policy: "ws.view" },
+	"GET /v1/action-versions/{id}": { policy: "ws.view" },
+	"POST /v1/action-versions/{id}/apply": { policy: "ws.edit", skipAllowed: true },
+	"POST /v1/action-versions/{id}/discard": { policy: "ws.edit", skipAllowed: true },
+	"GET /v1/actions/{id}/files": { policy: "ws.view" },
+	"GET /v1/actions/{id}/file": { policy: "ws.view", query: "path=action.yaml" },
+	"POST /v1/actions/{id}/commit": { policy: "ws.edit", body: { branch: "edit/paper", files: [{ path: "run.py", content: "print(1)\n" }], message: "Letter paper" } },
+	"POST /v1/actions/{id}/runs": { policy: "ws.edit", body: { inputs: {} } },
+	"GET /v1/workspaces/{ws}/action-runs": { policy: "ws.view" },
+	"GET /v1/action-runs/{id}": { policy: "ws.view" },
+	"GET /v1/action-runs/{id}/log": { policy: "ws.view", query: "step=run" },
+	"POST /v1/action-runs/{id}/approve": { policy: "ws.edit" },
+	"POST /v1/action-runs/{id}/cancel": { policy: "ws.edit", skipAllowed: true },
+	"POST /v1/action-runs/{id}/diagnose": { policy: "ws.edit" },
+	"GET /v1/workspaces/{ws}/action-secrets": { policy: "ws.view" },
+	"POST /v1/workspaces/{ws}/action-secrets": { policy: "ws.edit", body: { name: "ITCH_API_KEY" } },
+	"PUT /v1/action-secrets/{id}": { policy: "ws.edit", body: { name: "STEAM_USER" } },
+	"DELETE /v1/action-secrets/{id}": { policy: "ws.edit", skipAllowed: true },
+	"GET /v1/workspaces/{ws}/action-toolbox": { policy: "ws.view" },
+	"POST /v1/workspaces/{ws}/action-toolbox/tools": { policy: "ws.edit", body: { name: "steamcmd", script: "echo install" } },
+	"DELETE /v1/workspaces/{ws}/action-toolbox/tools/{id}": { policy: "ws.edit", skipAllowed: true },
+	"POST /v1/workspaces/{ws}/action-toolbox/folders": { policy: "ws.edit", body: { path: "files/builds/" } },
+	"DELETE /v1/workspaces/{ws}/action-toolbox/folders/{id}": { policy: "ws.edit", skipAllowed: true },
+	"GET /v1/workspaces/{ws}/action-settings": { policy: "ws.view" },
+	"PUT /v1/workspaces/{ws}/action-settings": { policy: "ws.own", body: { maxParallel: 3 } },
+	"POST /v1/workspaces/{ws}/action-settings/pull": { policy: "ws.edit" },
+	"GET /v1/workspaces/{ws}/action-tools": { policy: "ws.view" },
+	"POST /v1/actions/{id}/chat": { policy: "ws.edit" },
+	"POST /v1/actions/{id}/chats": { policy: "ws.edit", body: { chatId: "cht_none" }, skipAllowed: true },
 	"GET /v1/workspaces/{ws}/monitors/flows": { policy: "ws.view" },
 	"POST /v1/workspaces/{ws}/monitors/flows": { policy: "ws.edit", body: { name: "Checkout" } },
 	"POST /v1/workspaces/{ws}/monitors/flows/import": { policy: "ws.edit", body: { format: "curl", source: "curl https://api.northport.dev/health" } },
@@ -637,6 +676,15 @@ const ROUTES: Record<string, Route> = {
 	"PUT /v1/containers/{id}/previews/{port}/publish": { policy: "ws.edit", body: { label: "web-5173", domain: "apps.test", visibility: "public", until: "process" } },
 	"DELETE /v1/containers/{id}/previews/{port}/publish": { policy: "ws.edit" },
 
+	// Remote runs (docs/runner.md → Remote runs): viewers read, editors pick a runner and start runs. With no runner
+	// picked a run is refused as `409 needs_runner`, past the gate.
+	"GET /v1/containers/{id}/needs": { policy: "ws.view" },
+	"PUT /v1/containers/{id}/remote-runner": { policy: "ws.edit", body: { runnerId: null } },
+	"POST /v1/containers/{id}/remote-runs": { policy: "ws.edit", body: { command: "bun test" } },
+	"GET /v1/containers/{id}/remote-runs": { policy: "ws.view" },
+	"GET /v1/containers/{id}/remote-runs/{run}": { policy: "ws.view" },
+	"POST /v1/containers/{id}/remote-runs/{run}/cancel": { policy: "ws.edit" },
+
 	// Apps (docs/hosting.md). No runner is connected: a call past the gate ends in 404 (no such app) or 409.
 	"GET /v1/containers/{id}/apps": { policy: "ws.view" },
 	// Review digest. No runner is connected and the project has no worktree: past the gate it is 404 repo_not_found.
@@ -803,6 +851,7 @@ const ROUTES: Record<string, Route> = {
 	"PATCH /v1/goals/{id}": { policy: "ws.edit", body: { autonomy: "autopilot" } },
 	"POST /v1/goals/{id}/pause": { policy: "ws.edit" },
 	"POST /v1/goals/{id}/resume": { policy: "ws.edit" },
+	"PUT /v1/goals/{id}/budget": { policy: "ws.edit", body: { budgetCents: 5_000 } },
 	"POST /v1/goals/{id}/close": { policy: "ws.edit" },
 	"DELETE /v1/goals/{id}": { policy: "ws.edit", skipAllowed: true },
 	"POST /v1/goals/{id}/changes/{change}/undo": { policy: "ws.edit" },
@@ -832,7 +881,7 @@ const SELF_AUTHENTICATING = [
 ];
 
 /** 404s that mean "you may not know this exists", as opposed to "the thing you named is not there". */
-const HIDDEN = new Set(["flow_not_found", "run_not_found", "environment_not_found", "channel_not_found", "cron_not_found", "source_not_found", "board_not_found", "card_not_found", "status_page_not_found", "incident_not_found", "component_not_found", "maintenance_not_found", "draft_not_found", "feedback_not_found", "sheet_not_found", "org_not_found", "workspace_not_found", "chat_not_found", "container_not_found", "agent_account_not_found", "runner_not_found", "goal_not_found", "not_found"]);
+const HIDDEN = new Set(["action_not_found", "version_not_found", "secret_not_found", "flow_not_found", "run_not_found", "environment_not_found", "channel_not_found", "cron_not_found", "source_not_found", "board_not_found", "card_not_found", "status_page_not_found", "incident_not_found", "component_not_found", "maintenance_not_found", "draft_not_found", "feedback_not_found", "sheet_not_found", "org_not_found", "workspace_not_found", "chat_not_found", "container_not_found", "agent_account_not_found", "runner_not_found", "goal_not_found", "not_found"]);
 
 let t: TestApp;
 const people = {} as Record<Exclude<Actor, "anon">, TestUser>;
@@ -901,7 +950,23 @@ beforeAll(async () => {
 	const [iev] = await db.insert(incidentEvidence).values({ incidentId: inc.id, contentHash: "x", items: [] }).returning();
 	const [idrf] = await db.insert(incidentDraft).values({ incidentId: inc.id, evidenceId: iev!.id, kind: "postmortem", status: "ready", draft: { observations: [], hypotheses: [], summary: "API errors for ten minutes." } }).returning();
 
+	const [act] = await db.insert(action).values({ orgId: org.id, workspaceId: ws!.id, slug: "vectorize-menu", kind: "action", title: "Vectorize menu", toolName: "vectorize_menu", liveAt: new Date() }).returning();
+	const manifest = { kind: "action" as const, title: "Vectorize menu", description: "", inputs: [], steps: [{ id: "run", name: "Run", kind: "script" as const, run: "run.sh", tools: [], reads: [], writes: [], secrets: [], optional: false, approvers: [], timeoutMs: 60_000 }], outputs: [], triggers: [], repos: [] };
+	const [acv] = await db.insert(actionVersion).values({ workspaceId: ws!.id, actionId: act!.id, number: 1, status: "applied", branch: "main", commitSha: "abc1234", manifest }).returning();
+	const [prop] = await db.insert(actionVersion).values({ workspaceId: ws!.id, actionId: act!.id, status: "proposed", branch: "edit/x", commitSha: "def5678", manifest }).returning();
+	await db.update(action).set({ currentVersionId: acv!.id });
+	const [acr] = await db.insert(actionRun).values({ workspaceId: ws!.id, actionId: act!.id, versionId: acv!.id, number: 1, status: "failed", triggeredBy: "manual", inputs: {} }).returning();
+	const [acs] = await db.insert(actionSecret).values({ orgId: org.id, workspaceId: ws!.id, name: "STEAM_USER", scope: "workspace" }).returning();
+	const [acx] = await db.insert(actionTool).values({ workspaceId: ws!.id, name: "godot", installScript: "actions/.toolbox/godot.sh" }).returning();
+	const [acf] = await db.insert(actionFolder).values({ workspaceId: ws!.id, path: "files/menus/" }).returning();
+
 	Object.assign(ids, {
+		"id@actions": act!.id,
+		"id@action-versions": prop!.id,
+		"id@action-runs": acr!.id,
+		"id@action-secrets": acs!.id,
+		"id@action-toolbox-tools": acx!.id,
+		"id@action-toolbox-folders": acf!.id,
 		org: org.id,
 		ws: ws!.id,
 		userId: spare.id,
@@ -913,6 +978,7 @@ beforeAll(async () => {
 		subagentId: "toolu_none",
 		processId: "evc_none:4242",
 		runId: "run_none",
+		run: "rrn_none",
 		block: "blk_none",
 		attachmentId: "catt_none",
 		linkId: "crp_none",

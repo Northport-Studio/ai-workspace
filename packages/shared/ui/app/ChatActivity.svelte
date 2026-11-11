@@ -51,9 +51,11 @@
 		ontoggle: () => void;
 		/** A step marked `opens` was pressed. */
 		onopen?: (id: string) => void;
+		/** The lines the steps added and removed (`+212 −40`), when known. */
+		lines?: { added: number; removed: number } | null;
 	}
 
-	let { steps, running, open, summary, ontoggle, onopen }: Props = $props();
+	let { steps, running, open, summary, ontoggle, onopen, lines = null }: Props = $props();
 
 	const ICONS: Record<ActivityKind, IconName> = { read: "file", edit: "note", run: "terminal", search: "search", other: "dots" };
 	/** A step's icon: its kind's, or a question mark for an edit that asked in a doc. */
@@ -75,16 +77,20 @@
 		type="button"
 		onclick={ontoggle}
 		aria-expanded={open}
-		class="flex min-h-8 w-full items-center gap-2 rounded-control border-none bg-transparent px-1.5 py-1 text-left text-small text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg"
+		title={count}
+		class="flex min-h-8 w-full min-w-0 items-center gap-2 rounded-control border border-line bg-bg-subtle px-3 py-1 text-left text-small text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg"
+		data-activity-steps={steps.length}
 	>
 		{#if running}
 			<Spinner size={14} />
 		{:else}
-			<Icon name="check-circle" size={16} class="flex-none text-ok-text" />
+			<Icon name="terminal" size={16} class="flex-none" />
 		{/if}
 		<span class="min-w-0 flex-1 truncate">{headline}</span>
-		<span class="flex-none text-small text-fg-muted">{count}</span>
-		<Icon name={open ? "chevron-down" : "chevron-right"} size={16} class="flex-none text-fg-muted" />
+		{#if lines && (lines.added || lines.removed)}
+			<span class="flex-none font-mono text-small" data-activity-lines><span class="text-ok-text">+{lines.added}</span> <span class="text-danger-text">−{lines.removed}</span></span>
+		{/if}
+		<Icon name={open ? "chevron-up" : "chevron-down"} size={16} class="flex-none text-fg-muted" />
 	</button>
 	{#if open}
 		<ul class="m-0 ml-2.5 flex list-none flex-col gap-1 border-l border-line py-0.5 pl-2.5">

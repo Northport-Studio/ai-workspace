@@ -38,6 +38,20 @@ export function resourceView(ref: EntityRef, label?: string): ResourceView {
 	};
 }
 
+const IMAGE = /\.(png|jpe?g|gif|webp|avif|svg|bmp|heic)$/i;
+
+/**
+ * The kind a context chip says after its name, lower case: "doc", "prototype", "upload". A file is named by what it
+ * is, so a picture is an "image" (never a PDF) whatever the kind it came in as.
+ */
+export function kindWord(ref: EntityRef, label?: string): { word: string; icon?: IconName } {
+	const name = label ?? ref.label ?? ref.id;
+	const kind = canonicalKind(ref.kind);
+	if ((kind === "file" || kind === "upload") && IMAGE.test(name)) return { word: kind === "upload" ? "upload" : "image", icon: "image" };
+	if (kind === "file" && /\.pdf$/i.test(name)) return { word: "PDF" };
+	return { word: (kindOf(ref)?.label ?? ref.kind).toLowerCase() };
+}
+
 /** The drag item of a reference, carrying what is shown, under the kind name drop targets already know. */
 export const resourceItem = (ref: EntityRef, label?: string, slug?: string): DragItem => itemOfEntity({ ...ref, kind: canonicalKind(ref.kind), label: label ?? ref.label ?? ref.id }, slug);
 

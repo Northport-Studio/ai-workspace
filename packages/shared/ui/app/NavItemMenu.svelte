@@ -2,7 +2,7 @@
 	import type { IconName } from "../icons.ts";
 
 	/** What a row of the sidebar's groups stands for. */
-	export type NavItemKind = "doc" | "prototype" | "project" | "research" | "canvas" | "block" | "file" | "repo" | "goal" | "monitor" | "app" | "insight" | "chat" | "view";
+	export type NavItemKind = "doc" | "prototype" | "project" | "research" | "canvas" | "block" | "file" | "repo" | "goal" | "monitor" | "app" | "insight" | "chat" | "view" | "action";
 
 	/** Somewhere "Reference in…" can put the item: a doc, by its group ("Open now", "On Development"). */
 	export interface NavItemTarget {
@@ -12,17 +12,27 @@
 		icon: IconName;
 		/** The heading it is listed under: "Open now", "Docs". */
 		group: string;
+		/** The few words at the right of its row; its kind when left out (none for a doc). */
+		detail?: string;
 	}
 
-	export const NAV_ITEM_KIND: Record<NavItemKind, string> = { doc: "Doc", prototype: "Prototype", project: "Project", research: "Research project", canvas: "Canvas", block: "Block", file: "File", repo: "Repository", goal: "Goal", monitor: "Monitor", app: "App", insight: "Insights", chat: "Chat", view: "View" };
+	/** One line of what the menu's head tells about the item: "Status · Working", "Repositories · web, api". */
+	export interface NavItemFact {
+		label: string;
+		value: string;
+	}
+
+	export const NAV_ITEM_KIND: Record<NavItemKind, string> = { doc: "Doc", prototype: "Prototype", project: "Project", research: "Research project", canvas: "Canvas", block: "Block", file: "File", repo: "Repository", goal: "Goal", monitor: "Monitor", app: "App", insight: "Insights", chat: "Chat", view: "View", action: "Action" };
 </script>
 
 <script lang="ts">
 	/*
-	 * The ⋯ menu of a doc, prototype, project, research or goal row in the sidebar. Its head says what the item is; three
-	 * tiles start something from it (work, a chat on it, a tab beside); "Use it as context" adds it to the open composer,
-	 * mentions it in the open chat or puts a reference to it in another doc ("Reference in…", a searchable list beside
-	 * the menu); then the item's own commands. Each one is shown only when its callback is given, so the host leaves
+	 * The ⋯ menu of a doc, prototype, project, research or goal row in the sidebar, and the right-click menu of the same
+	 * things wherever they are shown (Home's lists among them). Its head says what the item is, with a line of its words
+	 * (`summary`) and its facts (`facts`: where it stands, who started it, when); three tiles start something from it
+	 * (work, a chat on it, a tab beside); "Use it as context" adds it to the open composer, mentions it in the open chat,
+	 * attaches it to your context, a project or a doc ("Attach to…") or puts a reference to it in another doc
+	 * ("Reference in…"), each a searchable list beside the menu; then the item's own commands. Each one is shown only when its callback is given, so the host leaves
 	 * out what the person may not do or what is not open. The menu closes after any choice. A right-click on the row
 	 * opens the same menu at the pointer (`point`); it then stands in for the browser's own, so it offers
 	 * "Open in new tab" for the row's `href`.
@@ -50,6 +60,10 @@
 		edited?: string;
 		/** How many things it references (a doc), or how many docs place it. */
 		references?: number;
+		/** A line of its words under the head: a doc's opening, a project's open question. */
+		summary?: string;
+		/** What else the head tells about it, one line each. */
+		facts?: NavItemFact[];
 		/** Escape, a press outside, or a choice. */
 		onclose: () => void;
 		/** The item's page: "Open in new tab". */
@@ -64,7 +78,7 @@
 		/** Where "Reference in…" can put it; with none, the entry is left out. */
 		targets?: NavItemTarget[];
 		onreference?: (target: NavItemTarget) => void;
-		/** Where "Add to…" can attach it: docs and projects, the same action as dropping it on their row. */
+		/** Where "Attach to…" can attach it: your context, projects and docs, the same action as dropping it on them. */
 		attachTargets?: NavItemTarget[];
 		onattach?: (target: NavItemTarget) => void;
 		/** Pinned to the sidebar now: the entry says "Unpin". Absent `onpin`: no entry. */
@@ -90,7 +104,7 @@
 		ondelete?: () => void;
 	}
 
-	let { anchor, point, kind, title, icon, place, edited, references, onclose, href, onstartwork, onnewchat, onopenbeside, onaddtocomposer, onmention, targets = [], onreference, attachTargets = [], onattach, pinned = false, onpin, oncopylink, onrename, selected = false, onselect, onduplicate, ticked = false, ontick, paused = false, onpause, archiveLabel = "Archive", onarchive, ondelete }: Props = $props();
+	let { anchor, point, kind, title, icon, place, edited, references, summary, facts = [], onclose, href, onstartwork, onnewchat, onopenbeside, onaddtocomposer, onmention, targets = [], onreference, attachTargets = [], onattach, pinned = false, onpin, oncopylink, onrename, selected = false, onselect, onduplicate, ticked = false, ontick, paused = false, onpause, archiveLabel = "Archive", onarchive, ondelete }: Props = $props();
 
 	let panel = $state<HTMLDivElement>();
 	let sub = $state<HTMLDivElement>();
@@ -198,6 +212,19 @@
 			<p class="m-0 text-small text-fg-muted" data-nav-item-meta>{meta}</p>
 		</div>
 	</div>
+	{#if summary || facts.length}
+		<div class="mx-1 mb-1 flex flex-col gap-1.5 rounded-control bg-bg-subtle px-2.5 py-2" data-nav-item-details>
+			{#if summary}<p class="m-0 line-clamp-3 text-small text-fg" data-nav-item-summary>{summary}</p>{/if}
+			{#if facts.length}
+				<dl class="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-small">
+					{#each facts as fact (fact.label)}
+						<dt class="text-fg-muted">{fact.label}</dt>
+						<dd class="m-0 truncate text-fg" title={fact.value} data-nav-item-fact={fact.label}>{fact.value}</dd>
+					{/each}
+				</dl>
+			{/if}
+		</div>
+	{/if}
 	{#if onstartwork || onnewchat || onopenbeside}
 		<div class="grid grid-cols-3 gap-1 px-1 pb-1">
 			{#if onstartwork}<button type="button" role="menuitem" class={TILE} data-nav-item-command="start-work" onclick={() => choose(onstartwork)}><Icon name="play" size={16} class="text-fg-muted" /><span>New project</span></button>{/if}
@@ -220,8 +247,8 @@
 				data-nav-item-attach
 				onclick={(event) => toggleRefer(event.currentTarget, "attach")}
 			>
-				<Icon name="layers" size={16} class="flex-none text-fg-muted" />
-				<span class="min-w-0 flex-1 truncate">Add to…</span>
+				<Icon name="paperclip" size={16} class="flex-none text-fg-muted" />
+				<span class="min-w-0 flex-1 truncate">Attach to…</span>
 				<Icon name="chevron-right" size={14} class="flex-none text-fg-muted" />
 			</button>
 		{/if}
@@ -270,7 +297,7 @@
 		use:portal
 		use:floating={{ anchor: referring, placement: "right-start", onoutside: (event) => !panel?.contains(event.target as Node) && onclose() }}
 		role="menu"
-		aria-label={listing === "attach" ? `Add ${title} to` : `Reference ${title} in`}
+		aria-label={listing === "attach" ? `Attach ${title} to` : `Reference ${title} in`}
 		tabindex="-1"
 		class="z-[61] flex max-h-[min(420px,calc(100dvh-16px))] w-[270px] max-w-[calc(100vw-16px)] flex-col rounded-panel border border-line bg-surface p-1 text-fg shadow-overlay outline-none"
 		data-nav-item-targets
@@ -282,8 +309,8 @@
 			<input
 				type="search"
 				class="min-w-0 flex-1 border-none bg-transparent text-small text-fg outline-none! placeholder:text-fg-muted"
-				placeholder={listing === "attach" ? "Find a doc or project" : "Find a doc"}
-				aria-label={listing === "attach" ? "Find a doc or project" : "Find a doc"}
+				placeholder={listing === "attach" ? "Find a project or doc" : "Find a doc"}
+				aria-label={listing === "attach" ? "Find a project or doc" : "Find a doc"}
 				autofocus
 				value={query}
 				oninput={(event) => (query = event.currentTarget.value)}
@@ -293,12 +320,16 @@
 		</label>
 		<div class="min-h-0 flex-1 overflow-y-auto">
 			{#each shown as group (group.heading)}
-				<p class="m-0 px-2.5 pb-1 pt-2 text-small font-semibold text-fg-muted">{group.heading}</p>
+				{#if group.heading}<p class="m-0 px-2.5 pb-1 pt-2 text-small font-semibold text-fg-muted">{group.heading}</p>{/if}
 				{#each group.items as target (target.id)}
-					<button type="button" role="menuitem" class={ROW} data-nav-item-target={target.id} onclick={() => choose(() => (listing === "attach" ? onattach : onreference)?.(target))}>
+					<button type="button" role="menuitem" class={ROW} data-nav-item-target={target.id} data-attach-target={listing === "attach" ? target.id : undefined} onclick={() => {
+						// Read before the menu closes: a host that drops the menu's props on close would lose it.
+						const act = listing === "attach" ? onattach : onreference;
+						choose(() => act?.(target));
+					}}>
 						<Icon name={target.icon} size={16} class="flex-none text-fg-muted" />
 						<span class="min-w-0 flex-1 truncate">{target.title}</span>
-						{#if target.kind !== "doc"}<span class="flex-none text-small text-fg-muted">{target.kind}</span>{/if}
+						{#if target.detail ?? target.kind !== "doc"}<span class="flex-none text-small text-fg-muted">{target.detail ?? target.kind}</span>{/if}
 					</button>
 				{/each}
 			{:else}

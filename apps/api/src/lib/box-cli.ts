@@ -21,7 +21,9 @@ import { createCanvas, placeCanvas } from "./canvases.ts";
 import { makeDocEdit } from "./doc-edits.ts";
 import { chatScopeOf, type ChatRow, isSheetChat } from "./chat/engine.ts";
 import { isMonitorOp, monitorBoxOp } from "./monitors/box-ops.ts";
+import { actionBoxOp, isActionOp } from "./actions/box-ops.ts";
 import { goalBoxOp, isGoalOp } from "./goals/box-ops.ts";
+import { familyOf, relationOf } from "./sub-projects.ts";
 
 /** Runners from this version raise a box's memory for a check run (`box.memory`). */
 export const MIN_BOX_MEMORY_VERSION = "0.16.0";
@@ -31,6 +33,12 @@ export const FEEDBACK_PER_TURN = 5;
 
 /** How many projects one agent turn (or terminal) may create with `yard project create`. */
 export const PROJECTS_PER_TURN = 3;
+
+/**
+ * How many sub-projects one agent turn (or terminal) may create (`yard project create` under a parent, and
+ * `--batch`): they are unstarted, so no agent runs for them until someone opens one.
+ */
+export const SUBPROJECTS_PER_TURN = 100;
 
 /** How many messages one agent turn (or terminal) may send to other projects with `yard project message`. */
 export const MESSAGES_PER_TURN = 10;
@@ -139,6 +147,32 @@ export class BoxCli {
 			const source = await projectOf(undefined);
 			return { row, source };
 		};
+		/**
+		 * Who `yard project message|note` reaches: the project it names, or (`--parent`, `--siblings`, `--children`) this
+		 * project's family, as `familyOf` reads it. Family messages keep to the workspace's crew setting that lets agents
+		 * message each other. `relation` says what each one is to the sender, as the receiving chat shows it.
+		 */
+		const recipients = async (asked: { to?: string; family?: "parent" | "siblings" | "children" }, verb: string) => {
+			if (!asked.family) {
+				if (!asked.to) throw new RequestError(400, "project_required", "Name the project, or --parent, --siblings or --children (yard project family shows them).");
+				const { row, source } = await targetOf(asked.to, verb);
+				return { targets: [row], source, relation: (target: typeof row) => relationOf(source, target) };
+			}
+			if (!params.container) throw new RequestError(400, "project_box_only", `Only a project's agent can ${verb} its family; run it in a project's box.`);
+			if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", `You can only read this workspace, so you cannot ${verb} another project.`);
+			if (!ws.agentsMayMessage) throw new RequestError(409, "agents_may_not_message", "Agents may not message each other in this workspace.");
+			const source = await projectOf(undefined);
+			const family = await familyOf(db, source);
+			const targets = asked.family === "parent" ? (family.parent && !family.parent.closedAt ? [family.parent] : []) : asked.family === "siblings" ? family.siblings : family.children;
+			if (!targets.length) throw new RequestError(404, "no_family", asked.family === "parent" ? `${source.title} is not a sub-project of an open project.` : `${source.title} has no open ${asked.family === "siblings" ? "sibling projects" : "sub-projects"}.`);
+			return { targets, source, relation: (target: typeof source) => relationOf(source, target) };
+		};
+		/** Any open project of this workspace, by name (`--parent`). */
+		const openProject = async (slug: string) => {
+			const row = await containers.bySlug(ws.id, slug);
+			if (!row || row.closedAt) throw new RequestError(404, "project_not_found", `There is no open project ${slug} in this workspace (yard project list shows them).`);
+			return row;
+		};
 		const sourceRef = async (row: Awaited<ReturnType<typeof projectOf>>) => ({ containerId: row.id, slug: row.slug, title: row.title, href: await containers.href(row) });
 		const webUrl = (href: string) => `${this.deps.env.PUBLIC_WEB_URL.replace(/\/+$/, "")}${href}`;
 		/**
@@ -171,7 +205,38 @@ export class BoxCli {
 
 		if (isMonitorOp(request)) return monitorBoxOp(this.deps, { workspaceId: ws.id, orgId: ws.orgId, role: access.role, userId: claims.userId, kind: claims.kind, container: params.container, ref: claims.ref }, request);
 
+		if (isActionOp(request)) return actionBoxOp(this.deps, { workspaceId: ws.id, orgId: ws.orgId, role: access.role, userId: claims.userId, kind: claims.kind, container: params.container, ref: claims.ref }, request);
+
 		if (isGoalOp(request)) return goalBoxOp(this.deps, { workspaceId: ws.id, role: access.role, userId: claims.userId, kind: claims.kind, ref: claims.ref, container: params.container }, request);
+
+		// Remote runs (docs/runner.md → Remote runs): always about the box's own project, as the person it acts for.
+		if (request.op === "needs.set" || request.op === "needs.show" || request.op.startsWith("remote.")) {
+			if (!params.container) throw new RequestError(400, "project_box_only", "Needs and remote runs belong to a project: run this in a project's box.");
+			const row = await projectOf(undefined);
+			const actor = { userId: claims.userId, role: access.role };
+			const remote = this.deps.remoteRuns;
+			switch (request.op) {
+				case "needs.set":
+					return remote.setNeed(ws, row, request.need, actor);
+				case "needs.show":
+				case "remote.runners":
+					return remote.needsOf(ws, row, actor);
+				case "remote.run": {
+					// Packing a large worktree can outlast a box call: past that the box follows the project's latest run.
+					const work = remote.start(ws, row, { command: request.command, timeoutMinutes: request.timeoutMinutes }, actor).then((run) => ({ run }));
+					let timer: ReturnType<typeof setTimeout> | undefined;
+					const late = new Promise<{ pending: true }>((resolve) => {
+						timer = setTimeout(() => resolve({ pending: true }), ANSWER_WITHIN_MS);
+					});
+					work.catch(() => {});
+					return Promise.race([work, late]).finally(() => clearTimeout(timer));
+				}
+				case "remote.status":
+					return remote.log(row, request.run, request.since ?? 0);
+				case "remote.cancel":
+					return { run: await remote.cancel(row, request.run, actor) };
+			}
+		}
 
 		switch (request.op) {
 			case "whoami": {
@@ -191,19 +256,96 @@ export class BoxCli {
 			}
 			case "projects.list": {
 				const rows = await db.select().from(container).where(and(eq(container.workspaceId, ws.id), isNull(container.deletedAt), isNull(container.closedAt))).orderBy(container.createdAt);
-				return { projects: rows.map((r) => ({ project: r.slug, title: r.title, status: r.status })) };
+				// As a tree: each project followed by its sub-projects, `depth` deep. A child whose parent is not listed (closed) is at the top.
+				const open = new Set(rows.map((r) => r.id));
+				const slugOf = new Map(rows.map((r) => [r.id, r.slug]));
+				const out: { project: string; title: string; status: string; parent: string | null; depth: number }[] = [];
+				const walk = (parentId: string | null, depth: number) => {
+					for (const r of rows.filter((one) => (parentId ? one.parentId === parentId : !one.parentId || !open.has(one.parentId)))) {
+						out.push({ project: r.slug, title: r.title, status: r.status, parent: r.parentId ? (slugOf.get(r.parentId) ?? null) : null, depth });
+						if (depth < 5) walk(r.id, depth + 1);
+					}
+				};
+				walk(null, 0);
+				return { projects: out };
+			}
+			case "projects.family": {
+				const row = await projectOf(request.project);
+				const family = await familyOf(db, row);
+				const entry = async (r: typeof row) => {
+					const repos = await db.select({ branch: containerRepo.branch, mode: containerRepo.mode }).from(containerRepo).where(eq(containerRepo.containerId, r.id));
+					const about = r.instructions.split("\n").map((l) => l.replace(/^#+\s*/, "").trim()).find(Boolean) ?? "";
+					return { project: r.slug, title: r.title, status: r.status, agent: r.agentState, branch: repos.find((one) => one.mode === "worktree")?.branch ?? null, about: about.slice(0, 160), url: webUrl(await containers.href(r)) };
+				};
+				return {
+					project: row.slug,
+					parent: family.parent ? await entry(family.parent) : null,
+					siblings: await Promise.all(family.siblings.map(entry)),
+					children: await Promise.all(family.children.map(entry)),
+				};
+			}
+			case "projects.createBatch": {
+				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot create a project.");
+				const parent = request.parent ? await openProject(request.parent) : params.container ? await projectOf(undefined) : null;
+				if (!parent) throw new RequestError(400, "project_required", "Name the parent project: --parent <name> (yard project list shows them).");
+				const [me] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, claims.userId));
+				if (!me) throw notHere();
+				const capKey = `box-subproject:${claims.ref}`;
+				const used = await this.deps.limiter.count(capKey, 24 * 3600_000);
+				if (used + request.items.length > SUBPROJECTS_PER_TURN) throw new RequestError(429, "subproject_limit", `This ${claims.kind} may create ${SUBPROJECTS_PER_TURN} sub-projects; it has created ${used}, and ${request.items.length} more would pass that. Group related items into one sub-project.`);
+				await this.deps.limiter.hit(`container-bulk:${claims.userId}`, LIMITS.containerBulkCreate);
+				const byRepos = new Map<string, typeof request.items>();
+				for (const item of request.items) byRepos.set(JSON.stringify(item.repos ?? null), [...(byRepos.get(JSON.stringify(item.repos ?? null)) ?? []), item]);
+				const made = [];
+				for (const [key, items] of byRepos) {
+					const slugs = JSON.parse(key) as string[] | null;
+					const repoIds = slugs ? await Promise.all(slugs.map(async (slug) => (await this.mounted(ws.id, slug)).id)) : undefined;
+					made.push(...(await containers.createChildren(parent, me, items, { base: request.base ?? "parent", fromBox: true, ...(repoIds ? { repos: repoIds } : {}) })));
+				}
+				for (let i = 0; i < made.length; i++) await this.deps.limiter.record(capKey);
+				const href = await containers.href(parent);
+				const { chats } = this.deps;
+				const turnChat = claims.kind === "turn" ? chats.chatOfTurn(claims.ref) : null;
+				const chatRow = turnChat ? await chats.byId(turnChat) : await chats.primary(ws.id, parent.id, parent.createdBy);
+				// One line for the whole batch, linking to the parent's Sub-projects card: not one per project.
+				if (chatRow && !chatRow.closedAt)
+					await chats
+						.post(chatRow, { role: "system", text: `${made.length} sub-project${made.length === 1 ? "" : "s"} of ${parent.title} created.`, meta: { followUp: { containerId: parent.id, slug: parent.slug, title: `${parent.title}: ${made.length} sub-projects`, href: `${href}#sub-projects` } } })
+						.catch((err) => console.error(JSON.stringify({ tag: "follow_up_post_failed", containerId: parent.id, error: String(err) })));
+				console.log(JSON.stringify({ tag: "box_subprojects_created", parent: parent.id, count: made.length, by: claims.kind }));
+				return { parent: parent.slug, created: await Promise.all(made.map(async (r) => ({ project: r.slug, title: r.title, url: webUrl(await containers.href(r)) }))) };
 			}
 			case "projects.create": {
 				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot create a project.");
 				// The project it follows up: always the box's own in a project's box; named, or none, in the workspace's.
 				const caller = params.container || request.followUpOf ? await projectOf(request.followUpOf) : null;
+				// A sub-project of the caller by default, of `--parent` when named, of nothing with `--top-level`.
+				const parent = request.topLevel ? null : request.parent ? await openProject(request.parent) : caller;
 				const [me] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, claims.userId));
 				if (!me) throw notHere();
-				const capKey = `box-project:${claims.ref}`;
-				await this.deps.limiter.check(capKey, { max: PROJECTS_PER_TURN, windowMs: 24 * 3600_000 }).catch(() => {
-					throw new RequestError(429, "project_limit", `This ${claims.kind} has created ${PROJECTS_PER_TURN} projects already; offer a spec card for anything else.`);
+				// Sub-projects have a limit of their own; the 3-per-turn one is for top-level projects.
+				const capKey = parent ? `box-subproject:${claims.ref}` : `box-project:${claims.ref}`;
+				const max = parent ? SUBPROJECTS_PER_TURN : PROJECTS_PER_TURN;
+				await this.deps.limiter.check(capKey, { max, windowMs: 24 * 3600_000 }).catch(() => {
+					throw new RequestError(429, parent ? "subproject_limit" : "project_limit", parent ? `This ${claims.kind} has created ${SUBPROJECTS_PER_TURN} sub-projects already. Group related items into one sub-project.` : `This ${claims.kind} has created ${PROJECTS_PER_TURN} projects already; offer a spec card for anything else.`);
 				});
 				await this.deps.limiter.hit(`container:${claims.userId}`, LIMITS.containerCreate);
+				// A plain sub-project (no repositories, branches or bases named): made as the bulk ones are, on the parent's branch.
+				if (parent && !request.repos && !request.onBranch && !request.base) {
+					const [made] = await containers.createChildren(parent, me, [{ title: request.title, instructions: request.instructions }], { fromBox: true, attachments: request.attachments ?? [], ...(request.blockIds ? { blockIds: request.blockIds } : {}) });
+					await this.deps.limiter.record(capKey);
+					const dto = await containers.toDto(made!);
+					const href = await containers.href(made!);
+					const { chats } = this.deps;
+					const turnChat = claims.kind === "turn" ? chats.chatOfTurn(claims.ref) : null;
+					const chatRow = turnChat ? await chats.byId(turnChat) : caller ? await chats.primary(ws.id, caller.id, caller.createdBy) : null;
+					if (chatRow && !chatRow.closedAt)
+						await chats
+							.post(chatRow, { role: "system", text: `Sub-project created: ${made!.title}.`, meta: { followUp: { containerId: made!.id, slug: made!.slug, title: made!.title, href } } })
+							.catch((err) => console.error(JSON.stringify({ tag: "follow_up_post_failed", containerId: made!.id, error: String(err) })));
+					console.log(JSON.stringify({ tag: "box_project_created", containerId: made!.id, followUpOf: caller?.id ?? null, parent: parent.id, by: claims.kind }));
+					return { project: made!.slug, title: made!.title, url: webUrl(href), followUpOf: caller?.slug ?? null, parent: parent.slug, worktrees: dto.repos.map((r) => ({ repo: r.slug, mode: r.mode, branch: r.branch, base: r.base })) };
+				}
 				const callerRepos = caller ? (await containers.toDto(caller)).repos.filter((r) => !r.worktreeRemoved) : [];
 				const slugs = [...new Set([...(request.repos ?? callerRepos.map((r) => r.slug)), ...Object.keys(request.onBranch ?? {})])];
 				const repos = [];
@@ -218,7 +360,7 @@ export class BoxCli {
 					else repos.push({ repoId: found.id, mode: callerRepos.find((r) => r.slug === slug)?.mode ?? ("worktree" as const), base: request.base ?? main });
 				}
 				const choice = caller ? { ...(caller.provider ? { provider: caller.provider } : {}), ...(caller.model ? { model: caller.model } : {}), ...(caller.effort ? { effort: caller.effort } : {}) } : {};
-				const body = CreateContainerBody.parse({ title: request.title, instructions: request.instructions, start: false, flow: "spec", repos, blockIds: request.blockIds ?? caller?.links ?? [], attachments: request.attachments ?? [], ...choice });
+				const body = CreateContainerBody.parse({ title: request.title, instructions: request.instructions, start: false, flow: "spec", repos, blockIds: request.blockIds ?? caller?.links ?? [], attachments: request.attachments ?? [], ...(parent ? { parentId: parent.id } : {}), ...choice });
 				// Its instructions are its spec draft from the start: people see them on its spec page before anyone starts it.
 				const made = await containers.create(ws, me, body, { instructionsAsSpec: true, fromBox: true });
 				await this.deps.limiter.record(capKey);
@@ -231,23 +373,26 @@ export class BoxCli {
 				const chatRow = turnChat ? await chats.byId(turnChat) : caller ? await chats.primary(ws.id, caller.id, caller.createdBy) : null;
 				if (chatRow && !chatRow.closedAt)
 					await chats
-						.post(chatRow, { role: "system", text: `Follow-up project created: ${made.title}.`, meta: { followUp: { containerId: made.id, slug: made.slug, title: made.title, href } } })
+						.post(chatRow, { role: "system", text: `${parent ? "Sub-project" : "Follow-up project"} created: ${made.title}.`, meta: { followUp: { containerId: made.id, slug: made.slug, title: made.title, href } } })
 						.catch((err) => console.error(JSON.stringify({ tag: "follow_up_post_failed", containerId: made.id, error: String(err) })));
 				console.log(JSON.stringify({ tag: "box_project_created", containerId: made.id, followUpOf: caller?.id ?? null, by: claims.kind }));
-				return { project: made.slug, title: made.title, url, followUpOf: caller?.slug ?? null, worktrees: dto.repos.map((r) => ({ repo: r.slug, mode: r.mode, branch: r.branch, base: r.base })) };
+				return { project: made.slug, title: made.title, url, followUpOf: caller?.slug ?? null, parent: parent?.slug ?? null, worktrees: dto.repos.map((r) => ({ repo: r.slug, mode: r.mode, branch: r.branch, base: r.base })) };
 			}
 			case "projects.message": {
-				const { row: target, source } = await targetOf(request.to, "message");
+				const { targets, source, relation } = await recipients(request, "message");
 				const [me] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, claims.userId));
 				if (!me) throw notHere();
 				const capKey = `box-message:${claims.ref}`;
 				await this.deps.limiter.check(capKey, { max: MESSAGES_PER_TURN, windowMs: 24 * 3600_000 }).catch(() => {
 					throw new RequestError(429, "message_limit", `This ${claims.kind} has sent ${MESSAGES_PER_TURN} messages to other projects already; put the rest in one message, or in a note.`);
 				});
+				// To the family (`--parent`, `--siblings`, `--children`): one message, delivered to each of them.
+				const sent: Record<string, unknown>[] = [];
+				for (const target of targets) sent.push(await (async () => {
 				const { chats } = this.deps;
 				const first = await chats.primary(ws.id, target.id, target.createdBy);
 				const chatRow = first.closedAt ? await chats.ensure(ws.id, target.id, target.createdBy) : first;
-				const from = await sourceRef(source);
+				const from = { ...(await sourceRef(source)), ...(relation(target) ? { relation: relation(target)! } : {}) };
 				// A turn that a project message started may answer, but never wakes the other agent: two agents cannot keep
 				// each other running. Nor does a turn of a project made from feedback: what a public form said could
 				// otherwise set other projects' agents to work.
@@ -274,7 +419,6 @@ export class BoxCli {
 					await chats.send(chatRow, me, { text: request.text, fromContainerId: source.id }, "chat");
 					delivered = busy ? "queued" : "started";
 				}
-				await this.deps.limiter.record(capKey);
 				const to = await sourceRef(target);
 				// A line in the chat it was sent from (the turn's own, else the project's first) that links to the other project.
 				const turnChat = claims.kind === "turn" ? chats.chatOfTurn(claims.ref) : null;
@@ -293,6 +437,9 @@ export class BoxCli {
 					...(noted ? { file: noted } : {}),
 					...(echo && !waiting && request.wake !== false ? { note: "Delivered; it was not woken, because this turn was started by a message from another project, or works from feedback sent in a form." } : {}),
 				};
+				})());
+				await this.deps.limiter.record(capKey);
+				return request.family ? { family: request.family, sent } : sent[0]!;
 			}
 			case "chat.list": {
 				const { db: database } = this.deps;
@@ -393,7 +540,24 @@ export class BoxCli {
 				return { chat: target.id, title: (await chats.describe(target)).title, delivered, ...(echo && request.wake !== false ? { note: "Delivered; it was not woken, because this turn was itself started by a message from another chat." } : {}) };
 			}
 			case "projects.note": {
-				const { row: target, source } = await targetOf(request.to, "add a note to");
+				const { targets, source } = await recipients(request, "add a note to");
+				if (request.family) {
+					const [me] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, claims.userId));
+					if (!me) throw notHere();
+					const capKey = `box-note:${claims.ref}`;
+					await this.deps.limiter.check(capKey, { max: NOTES_PER_TURN, windowMs: 24 * 3600_000 }).catch(() => {
+						throw new RequestError(429, "note_limit", `This ${claims.kind} has added ${NOTES_PER_TURN} notes to other projects already; put the rest in one note.`);
+					});
+					const from = await sourceRef(source);
+					const noted = [];
+					for (const target of targets) {
+						const block = await noteOn(target, from, me, request.title, request.markdown);
+						noted.push({ project: target.slug, title: target.title, blockId: block.id, file: noteFilePath(block), url: webUrl(await containers.href(target)) });
+					}
+					await this.deps.limiter.record(capKey);
+					return { family: request.family, noted };
+				}
+				const target = targets[0]!;
 				const [me] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, claims.userId));
 				if (!me) throw notHere();
 				const capKey = `box-note:${claims.ref}`;

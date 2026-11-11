@@ -2,6 +2,7 @@
  * The command palette's search: which commands a query finds, best first, gathered into their sections. Pure, so it
  * is unit-tested on its own; `palette.svelte.ts` builds the commands.
  */
+import type { IconName } from "@yard/shared/ui";
 
 export interface PaletteCommand {
 	id: string;
@@ -12,6 +13,10 @@ export interface PaletteCommand {
 	hint?: string;
 	/** Its shortcut as `KEYS` writes it (`Mod+K`). */
 	keys?: string;
+	/** Its shortcut as this machine writes it (`⌘↵`), shown at the right of its row. */
+	shortcut?: string;
+	/** What it is, before its title: `layers` for a project. */
+	icon?: IconName;
 	/** More words it is found by, after the title. */
 	keywords?: string;
 	/** Listed when nothing is typed. */

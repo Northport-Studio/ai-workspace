@@ -106,6 +106,9 @@ describe("investigations", () => {
 			const chatId = (await sheets()).find((s) => s.id === first.sheetId)!.investigation!.chatId!;
 			const asked = async () => (await e2e.api<{ messages: { role: string }[] }>("alex", `/v1/chats/${chatId}`)).messages.filter((m) => m.role === "user").length;
 			const before = await asked();
+			// Back on the doc (Research is on the Files page now).
+			await alex.goto(`${e2e.baseUrl}${e2e.path(`/:org/w/:workspace/docs/${first.docId}`)}`);
+			await alex.locator(DOC_READY).waitFor(T);
 			await chat().locator("[data-composer-text]").fill("Does it also affect single sign-on?");
 			await chat().locator("[data-composer-send]").click();
 			await until("the follow-up is in the same chat", asked, (n) => n === before + 1, 20_000);

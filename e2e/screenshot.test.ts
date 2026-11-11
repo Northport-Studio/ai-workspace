@@ -40,9 +40,8 @@ const T = { timeout: 15_000 };
 const IMAGES = "[data-project-section='context'] [data-context-block]";
 const popover = () => page.getByRole("dialog", { name: "Take a screenshot" });
 async function openPopover() {
-	// "More" in the project's header opens the project menu.
-	await page.locator("[data-project-header]").getByRole("button", { name: "More", exact: true }).click();
-	await page.getByRole("menuitem", { name: "Take a screenshot…" }).click();
+	// "Take a screenshot" heads the project's Context section (the project menu only holds views and what ends the project).
+	await page.locator("[data-project-section='context']").getByRole("button", { name: "Take a screenshot", exact: true }).click();
 	await popover().waitFor(T);
 }
 async function closePopover() {

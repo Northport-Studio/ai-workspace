@@ -14,7 +14,11 @@
 </script>
 
 <script lang="ts">
-	/* Goal mode's "Always asks, also on autopilot": removable chips, the spend limit's amount editable, "+ Add" for a custom one. */
+	/*
+	 * Goal mode's "Always asks, also on autopilot": removable chips, the spend limit's amount editable, "+ Add" for a
+	 * custom one. The workspace's "Ask before" (settings → Agents) is the same list: `title` null leaves the heading to
+	 * the setting's row, `plain` drops the tinted box, and `offer` is the item offered when it is not on the list.
+	 */
 	import { tick } from "svelte";
 	import Icon from "../../Icon.svelte";
 	import type { IconName } from "../../icons.ts";
@@ -23,9 +27,18 @@
 		items: GoalAlwaysAskItem[];
 		onchange: (items: GoalAlwaysAskItem[]) => void;
 		disabled?: boolean;
+		/** The heading, and the group's name; null shows none (the group is named by `label`). */
+		title?: string | null;
+		label?: string;
+		/** No tinted box around the chips. */
+		plain?: boolean;
+		/** Offered with a dashed chip while the list does not have its kind; null offers nothing. */
+		offer?: GoalAlwaysAskItem | null;
+		/** What the box for a custom one says. */
+		placeholder?: string;
 	}
 
-	let { items, onchange, disabled = false }: Props = $props();
+	let { items, onchange, disabled = false, title = "Always asks, also on autopilot", label, plain = false, offer = MERGE_ITEM, placeholder = "Always ask before…" }: Props = $props();
 
 	const ICON: Record<Exclude<GoalAlwaysAskItem["kind"], "spend">, IconName> = { apps: "globe", secrets: "key", "delete-data": "trash", merge: "merge", custom: "help" };
 
@@ -66,12 +79,13 @@
 	}
 
 	const remove = (index: number) => onchange(items.filter((_, i) => i !== index));
-	const chip = "inline-flex h-6 max-w-full flex-none items-center gap-1 rounded-control border border-line bg-surface pl-2 text-small text-fg-muted";
+	// Plain (a setting's row): the larger chips of a settings field, words only, and Add as a quiet button.
+	const chip = $derived(plain ? "inline-flex h-8 max-w-full flex-none items-center gap-1 rounded-control border border-line bg-bg-subtle pl-2.5 pr-1 text-body text-fg" : "inline-flex h-6 max-w-full flex-none items-center gap-1 rounded-control border border-line bg-surface pl-2 text-small text-fg-muted");
 </script>
 
-<div class="flex flex-col gap-1.5 rounded-control bg-bg-subtle px-2.5 py-2" role="group" aria-label="Always asks, also on autopilot" data-goal-always-ask>
-	<span class="text-small font-semibold text-fg">Always asks, also on autopilot</span>
-	<ul class="m-0 flex list-none flex-wrap items-center gap-1 p-0">
+<div class={plain ? "flex flex-col gap-1.5" : "flex flex-col gap-1.5 rounded-control bg-bg-subtle px-2.5 py-2"} role="group" aria-label={label ?? title ?? "Always asks, also on autopilot"} data-goal-always-ask>
+	{#if title}<span class="text-small font-semibold text-fg">{title}</span>{/if}
+	<ul class={plain ? "m-0 flex list-none flex-wrap items-center gap-2 p-0" : "m-0 flex list-none flex-wrap items-center gap-1 p-0"}>
 		{#each items as item, index (`${item.kind}:${item.label}`)}
 			<li class={chip} data-goal-ask={item.kind}>
 				{#if item.kind === "spend"}
@@ -95,9 +109,9 @@
 						<button type="button" {disabled} class="min-w-0 truncate rounded-control border-none bg-transparent p-0 text-small text-fg-muted hover:text-fg hover:underline" title="Change the amount" onclick={() => startAmount(index)} data-goal-ask-edit>{item.label}</button>
 					{/if}
 				{:else}
-					<Icon name={ICON[item.kind]} size={12} class="flex-none" /><span class="min-w-0 truncate">{item.label}</span>
+					{#if !plain}<Icon name={ICON[item.kind]} size={12} class="flex-none" />{/if}<span class="min-w-0 truncate">{item.label}</span>
 				{/if}
-				<button type="button" {disabled} aria-label="Stop always asking about {item.label}" class="grid size-5 flex-none place-items-center rounded-control border-none bg-transparent text-current opacity-70 hover:bg-surface-hover hover:opacity-100" onclick={() => remove(index)} data-goal-ask-remove><Icon name="close" size={12} /></button>
+				<button type="button" {disabled} aria-label={plain ? `Remove ${item.label}` : `Stop always asking about ${item.label}`} class="grid {plain ? 'size-6' : 'size-5'} flex-none place-items-center rounded-control border-none bg-transparent text-current opacity-70 hover:bg-surface-hover hover:opacity-100" onclick={() => remove(index)} data-goal-ask-remove><Icon name="close" size={12} /></button>
 			</li>
 		{/each}
 		<li class="flex-none">
@@ -106,9 +120,9 @@
 					bind:this={addField}
 					bind:value={draft}
 					maxlength="80"
-					placeholder="Always ask before…"
+					{placeholder}
 					aria-label="Something to always ask about"
-					class="h-6 w-52 rounded-control border border-line-strong bg-bg px-2 text-small text-fg outline-none placeholder:text-fg-muted focus:border-focus"
+					class="{plain ? 'h-8 text-body' : 'h-6 text-small'} w-52 max-w-full rounded-control border border-line-strong bg-bg px-2 text-fg outline-none placeholder:text-fg-muted focus:border-focus"
 					onblur={commitAdd}
 					onkeydown={(event) => {
 						if (event.key === "Enter") (event.preventDefault(), commitAdd());
@@ -117,12 +131,12 @@
 					data-goal-ask-input
 				/>
 			{:else}
-				<button type="button" {disabled} class="inline-flex h-6 items-center gap-1 rounded-control border border-line bg-surface px-2 text-small text-fg-muted hover:bg-surface-hover hover:text-fg" onclick={() => void startAdd()} data-goal-ask-add><Icon name="plus" size={12} />Add</button>
+				<button type="button" {disabled} class={plain ? "inline-flex h-8 items-center gap-1.5 rounded-control border-none bg-transparent px-2 text-body text-fg-muted hover:bg-surface-hover hover:text-fg" : "inline-flex h-6 items-center gap-1 rounded-control border border-line bg-surface px-2 text-small text-fg-muted hover:bg-surface-hover hover:text-fg"} onclick={() => void startAdd()} data-goal-ask-add><Icon name="plus" size={plain ? 14 : 12} />Add</button>
 			{/if}
 		</li>
-		{#if !adding && !items.some((item) => item.kind === "merge")}
+		{#if offer && !adding && !items.some((item) => item.kind === offer.kind)}
 			<li class="flex-none">
-				<button type="button" {disabled} class="inline-flex h-6 items-center gap-1 rounded-control border border-dashed border-line bg-transparent px-2 text-small text-fg-muted hover:bg-surface-hover hover:text-fg" title="Without it, Autopilot merges a finished stage through the merge queue and goes on" onclick={() => onchange([...items, MERGE_ITEM])} data-goal-ask-offer="merge"><Icon name="merge" size={12} />{MERGE_ITEM.label}</button>
+				<button type="button" {disabled} class="inline-flex h-6 items-center gap-1 rounded-control border border-dashed border-line bg-transparent px-2 text-small text-fg-muted hover:bg-surface-hover hover:text-fg" title={offer.kind === "merge" ? "Without it, a finished project can be merged without a person's Merge (a goal's Autopilot merges it through the merge queue)" : undefined} onclick={() => onchange([...items, offer])} data-goal-ask-offer={offer.kind}><Icon name={offer.kind === "spend" ? "help" : ICON[offer.kind]} size={12} />{offer.label}</button>
 			</li>
 		{/if}
 	</ul>

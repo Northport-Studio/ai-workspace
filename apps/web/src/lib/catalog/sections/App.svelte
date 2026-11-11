@@ -159,16 +159,23 @@
 		{
 			section: "Projects",
 			items: [
-				{ id: "p2", title: "Bulk select in the asset grid", hint: "Working" },
-				{ id: "p4", title: "Billing banner copy", hint: "Closed" },
+				{ id: "p2", title: "Bulk select for assets", hint: "Asks a question", icon: "layers" },
+				{ id: "p4", title: "Billing banner copy", hint: "Closed", icon: "layers" },
+			],
+		},
+		{
+			section: "Files",
+			items: [
+				{ id: "f1", title: "Bulk bar", hint: "Prototype, round 3", icon: "monitor" },
+				{ id: "f2", title: "Bulk actions spec", hint: "Doc", icon: "file" },
 			],
 		},
 		{
 			section: "Actions",
 			items: [
-				{ id: "spec", title: "Write spec", shortcut: "⌘⇧S" },
-				{ id: "note", title: "Add a note", hint: "Board", shortcut: "N" },
-				{ id: "theme", title: "Switch to dark theme" },
+				{ id: "spec", title: "Write spec", icon: "file-text", shortcut: "⌘⇧S" },
+				{ id: "note", title: "Add a note", hint: "Board", icon: "note", shortcut: "N" },
+				{ id: "start", title: "Start a project about bulk", icon: "plus", shortcut: "⌘↵" },
 			],
 		},
 	];
@@ -527,6 +534,7 @@
 		onmove={(delta) => (paletteSelected = Math.max(0, Math.min(paletteCount - 1, paletteSelected + delta)))}
 		onpick={(index) => ((paletteEvent = paletteSections.flatMap((section) => section.items)[index]?.title ?? "None"), (paletteOpen = false))}
 		onclose={() => (paletteOpen = false)}
+		onact={() => ((paletteEvent = `Start a project about ${paletteQuery.trim()}`), (paletteOpen = false))}
 	/>
 {/if}
 

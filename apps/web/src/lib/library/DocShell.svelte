@@ -155,7 +155,7 @@
 				people={session.everyone}
 				saved={frame.saved}
 				{phone}
-				chats={phone ? { count: frame.chatCount, onopen: frame.openChats } : undefined}
+				chats={phone ? { count: frame.chatCount, onopen: frame.openChats, open: frame.chatsOpen } : undefined}
 				picked={{ count: library.picked.count, onclear: () => library.picked.clear() }}
 				chatHidden={frame.chatHidden ? { count: frame.chatCount, onshow: frame.showChats } : null}
 				{linked}

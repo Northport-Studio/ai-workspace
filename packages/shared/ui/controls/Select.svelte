@@ -10,6 +10,7 @@
 
 <script lang="ts">
 	import { portal } from "../anchor.ts";
+	import type { ControlState } from "../Button.svelte";
 	import { cx } from "../cx.ts";
 	import Icon from "../Icon.svelte";
 	import { floating } from "./floating.ts";
@@ -27,10 +28,14 @@
 		/** Stretch to the container width. */
 		full?: boolean;
 		disabled?: boolean;
+		/** What is wrong with the choice, under it in the danger colour ("Pick a reviewer"); the box takes a danger edge. */
+		error?: string | null;
+		/** The design system's state sheets: draw hover, pressed or focus without the pointer. */
+		show?: ControlState;
 		class?: string;
 	}
 
-	let { value, options, onchange, size = "md", label, hideLabel = false, placeholder = "Select…", full = false, disabled = false, class: klass = "" }: Props = $props();
+	let { value, options, onchange, size = "md", label, hideLabel = false, placeholder = "Select…", full = false, disabled = false, error = null, show: shown, class: klass = "" }: Props = $props();
 
 	const uid = $props.id();
 	let trigger = $state<HTMLButtonElement | null>(null);
@@ -118,20 +123,25 @@
 		aria-activedescendant={open && active > -1 ? optionId(active) : undefined}
 		aria-labelledby={label ? (hideLabel ? undefined : `${uid}-label ${uid}-value`) : `${uid}-value`}
 		aria-label={label && hideLabel ? label : undefined}
+		aria-invalid={error ? true : undefined}
+		aria-describedby={error ? `${uid}-error` : undefined}
+		data-show-state={shown}
 		{disabled}
 		onclick={() => (open ? (open = false) : show())}
 		onkeydown={keydown}
 		class={cx(
 			// The same box as TextField: 32px (`sm`) or 40px (`md`), gray-9 border, focus colour while open.
-			"flex items-center justify-between gap-3 rounded-control border bg-surface text-left text-fg transition-colors duration-150",
+			"flex items-center justify-between gap-3 rounded-control border text-left text-fg transition-colors",
 			size === "sm" ? "h-8 px-2.5 text-small" : "h-10 px-3 text-body",
-			open ? "border-focus" : "border-gray-9",
-			disabled && "opacity-60",
+			error ? "border-danger ring-1 ring-danger ring-inset" : open ? "border-focus" : "border-gray-9",
+			open ? "bg-surface-active" : "bg-surface hovered:bg-surface-hover pressed:bg-surface-active",
+			disabled && "cursor-not-allowed opacity-50",
 		)}
 	>
 		<span id="{uid}-value" class={cx("min-w-0 truncate", !selected && "text-fg-muted")}>{selected ? selected.label : placeholder}</span>
 		<Icon name="chevron-down" size={16} class="flex-none text-fg-muted" />
 	</button>
+	{#if error}<span id="{uid}-error" class="text-small text-danger-text">{error}</span>{/if}
 </span>
 
 {#if open}
@@ -145,7 +155,7 @@
 		aria-labelledby={label && !hideLabel ? `${uid}-label` : undefined}
 		aria-label={label ? (hideLabel ? label : undefined) : placeholder}
 		onmousedown={(e) => e.preventDefault()}
-		class="z-[60] flex max-h-[280px] flex-col overflow-auto rounded-panel border border-line bg-surface p-1 shadow-overlay"
+		class="z-[60] flex max-h-[280px] animate-rise-in flex-col overflow-auto rounded-panel border border-line-overlay bg-surface p-1 shadow-overlay"
 	>
 		{#each options as option, i (option.value)}
 			<!-- svelte-ignore a11y_click_events_have_key_events -->
@@ -158,7 +168,7 @@
 				onclick={() => pick(i)}
 				onpointermove={() => !option.disabled && (active = i)}
 				class={cx(
-					"flex min-h-9 items-center gap-2.5 whitespace-nowrap rounded-control px-2.5 py-1.5 text-fg",
+					"flex min-h-8 items-center gap-2 whitespace-nowrap rounded-control px-2 py-1.5 text-fg max-sm:min-h-10",
 					size === "sm" ? "text-small" : "text-body",
 					option.disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer",
 					i === active ? "bg-surface-hover" : option.value === value && "bg-surface-active",

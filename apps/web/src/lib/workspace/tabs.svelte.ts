@@ -202,6 +202,17 @@ export class OpenTabs {
 		else if (tab.preview) this.#patch(key, { preview: undefined });
 	}
 
+	/**
+	 * Opens a tab for an address without going there (the next ones of "Review both"): it stays, after the tabs there
+	 * are, and is not the one on screen. A tab already open for it is left as it is.
+	 */
+	queue(href: string): void {
+		const found = tabOf(href);
+		if (!found || this.tabs.some((tab) => tab.key === found.key)) return;
+		this.tabs = [...this.tabs, { ...found, href }].slice(-MAX_TABS);
+		this.#save();
+	}
+
 	/** Something was just made from the page on screen, and opens next: both stay. */
 	made(key: string): void {
 		this.keep(this.active);

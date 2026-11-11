@@ -22,7 +22,7 @@ import { projectStatus } from "#lib/workspace/project-groups.ts";
 import { homeHref } from "#lib/workspace/places.ts";
 import { openLibraryScreen, type LibraryParts } from "#lib/library/screen.svelte.ts";
 import { holdCanvas } from "#lib/library/canvas-hold.ts";
-import { LIBRARY_CANVAS_KEY } from "#lib/library/library.svelte.ts";
+import { blockContextChip, LIBRARY_CANVAS_KEY } from "#lib/library/library.svelte.ts";
 
 export interface SheetPageProps {
 	session: WorkspaceSession;
@@ -333,6 +333,15 @@ export function sheetPage(props: () => SheetPageProps) {
 		hotkeys.register([{ keys: "R", label: "New request", group: "Canvas", when: () => !!canvas && !canvas.readOnly, run: () => void (requesting = true) }]),
 	);
 
+	/** "Start a project" / "Add to a chat…" on the selection's bar: the request field opens in that mode (the selection is its chips) and takes the focus. */
+	function requestAs(mode: "work" | "ask") {
+		const work = session.work;
+		if (!work) return;
+		requesting = true;
+		work.choose(mode);
+		requestAnimationFrame(() => work.inline[0]?.focus());
+	}
+
 	// ── An investigation's tab: its own chat is the column at the right, and a bar over the canvas says how it stands ──
 	// One that answers in a doc has no tab: an address of its record (an old link) opens its doc.
 	const answeredIn = $derived.by(() => {
@@ -381,6 +390,13 @@ export function sheetPage(props: () => SheetPageProps) {
 	let barWidth = $state(0);
 	const tab = $derived(session.sheet);
 
+	/**
+	 * The sheet's Context row: a sheet keeps no context list of its own (the API has none), and work given the sheet
+	 * reads every block on it. So the row shows the blocks that link something of the workspace, read-only, and says so.
+	 */
+	const contextChips = $derived(canvas ? canvas.topLevel.filter(contextual).map((block) => blockContextChip(block, canvas!.titleOf(block), session.sheetId, false)) : []);
+	let contextOpen = $state(false);
+
 	return {
 		session,
 		CONTINUE,
@@ -397,6 +413,11 @@ export function sheetPage(props: () => SheetPageProps) {
 		get narrow() { return viewport.narrow; },
 		get tabTitle() { return tab ? tabName(tab) : "Canvas"; },
 		get sections() { return sections; },
+		get contextChips() { return contextChips; },
+		get contextOpen() { return contextOpen; },
+		toggleContext: () => void (contextOpen = !contextOpen),
+		/** A chip of the Context row: the block, selected and shown on the canvas. */
+		openContext: (id: string) => canvas?.activate(id),
 		get folded() { return folded; },
 		get requesting() { return requesting; },
 		set requesting(value) { requesting = value; },
@@ -404,6 +425,6 @@ export function sheetPage(props: () => SheetPageProps) {
 		set barWidth(value) { barWidth = value; },
 		get listEl() { return listEl; },
 		set listEl(value) { listEl = value; },
-		setView, fold, listKeys, askAgain, continueAs: (as: string) => void investigationUi.continueAs(as as ContinueAs),
+		setView, fold, listKeys, askAgain, requestAs, continueAs: (as: string) => void investigationUi.continueAs(as as ContinueAs),
 	};
 }
