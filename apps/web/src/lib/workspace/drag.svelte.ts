@@ -4,11 +4,14 @@
  * draws that with `DropZone`). Sidebar rows, composers, docs and sheets keep their own drop handling of references;
  * what only this system can do (tabs, the context box, question forms, and words dropped anywhere) it does itself.
  *
- * The same attach is the menu way: Alt+A or the context menu on anything that carries `data-resource-item`, and Attach
- * in `SelectionMenu`.
+ * The same attach is the menu way: Alt+A on anything that carries `data-resource-item`, and Attach in `SelectionMenu`.
+ * A right-click on a thing of the workspace (a doc, project, prototype… on Home or anywhere else) opens its rich menu
+ * instead, the one its sidebar row has (`NavItemMenu`): what it is, its details, Open in new tab, and "Attach to…"
+ * among the rest. A right-click on words (a message, a selection) keeps the plain attach menu.
  */
 import { dropRefusal, type AttachTarget } from "./nav-attach.ts";
-import { baseType, CONTEXT_ITEM, contextMenuAt, dragCarries, ITEM_DRAG_TYPE, refsOfItem, workRefOfItem, type DragItem, type SelectionMenuTarget, type WorkRef } from "@yard/shared/ui";
+import { goalHref, NavItemActions, prototypeHref, type NavItemMenuModel } from "./nav-items.svelte.ts";
+import { baseType, blockTypeOf, CONTEXT_ITEM, contextMenuAt, dragCarries, entityOfItem, ITEM_DRAG_TYPE, refsOfItem, resourceView, workRefOfItem, type DragItem, type IconName, type NavDoc, type NavItemKind, type SelectionMenuTarget, type WorkRef } from "@yard/shared/ui";
 import type { EntityRef } from "@yard/shared/entity";
 import { flatOfEntity } from "@yard/shared/entity";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
@@ -25,6 +28,16 @@ const FROM_OS = "Files from your computer go on a chat, your context, a doc or F
 const FOREIGN = "This belongs to another workspace, and nothing crosses workspaces.";
 /** Carried on every drag as a type of its own: a type can be read while dragging, the data only at the drop. */
 const WORKSPACE_TYPE = "application/x-yard-workspace+";
+/** What has a rich menu on a right-click: the kinds a sidebar row stands for. */
+const MENU_KINDS: Partial<Record<string, NavItemKind>> = { doc: "doc", prototype: "prototype", project: "project", research: "research", canvas: "canvas", block: "block", file: "file", repo: "repo", goal: "goal" };
+/** The icon its sidebar row has; other kinds take their resource's. */
+const ICONS: Partial<Record<NavItemKind, IconName>> = { doc: "file-text", prototype: "monitor", project: "layers", research: "search", canvas: "grid", goal: "target" };
+
+/** A right-click's rich menu: the row it stands for and what its menu shows and does. */
+export interface RichMenu {
+	nav: NavDoc;
+	model: NavItemMenuModel;
+}
 
 export interface DropVerdict {
 	/** Where on the page, for the layer. */
@@ -79,8 +92,12 @@ export class DragSystem {
 	items = $state.raw<DragItem[] | null>(null);
 	files = $state(false);
 	verdict = $state.raw<DropVerdict | null>(null);
-	/** The menu way: what to attach and where the menu opens. */
-	attaching = $state.raw<{ items: DragItem[]; x: number; y: number } | null>(null);
+	/**
+	 * The menu way: what to attach and where the menu opens. `rich` on a right-click: the thing's own menu when it has
+	 * one (`richMenu`), with `href`, the address of the link it was right-clicked on, for Open in new tab.
+	 */
+	attaching = $state.raw<{ items: DragItem[]; x: number; y: number; rich?: boolean; href?: string } | null>(null);
+	#actions: NavItemActions | null = null;
 	selection = $state.raw<SelectionOffer | null>(null);
 
 	constructor(session: WorkspaceSession, sidebar: () => SidebarState | null, base: () => string, go: (href: string) => Promise<unknown>) {
@@ -219,6 +236,37 @@ export class DragSystem {
 		this.attaching = null;
 		if (target.id === "context") return this.#toContext(items, []);
 		await this.#attach("project", target.id, items);
+	}
+
+	/**
+	 * The rich menu of what was right-clicked: one thing of the workspace that a sidebar row could stand for, with the
+	 * address it opens at. Null for words, several things, or a kind with no such menu: those keep the attach menu.
+	 */
+	richMenu(): RichMenu | null {
+		const at = this.attaching;
+		if (!at?.rich || at.items.length !== 1) return null;
+		const item = at.items[0]!;
+		const kind = blockTypeOf(item) === "prototype" ? "prototype" : MENU_KINDS[baseType(item.type)];
+		const found = kind ? workRefOfItem(item) : null;
+		if (!kind || !found || isWords(item)) return null;
+		// A project may be named by its slug (Home's rows): the menu acts on its id.
+		const project = kind === "project" ? this.#session.containers.find((c) => c.id === item.id || c.slug === item.id) : undefined;
+		const ref = project ? { ...found, id: project.id } : found;
+		const data = item.data?.href;
+		const own = kind === "prototype" ? prototypeHref(this.#base(), item.source.sheetId ?? null, item.id) : kind === "goal" ? goalHref(this.#base(), item.id) : this.#hrefOf(kind, item.id);
+		const href = at.href ?? (typeof data === "string" ? data : null) ?? own ?? undefined;
+		const entity = entityOfItem(item);
+		const nav: NavDoc = {
+			id: ref.id,
+			title: item.label,
+			href: href ?? "",
+			icon: ICONS[kind] ?? (entity ? resourceView(entity, item.label).icon : "file"),
+			kind,
+			// A prototype is a block of the document it is kept in: the menu names it by that document.
+			...(kind === "prototype" ? { sheetId: item.source.sheetId ?? null } : { ref }),
+		};
+		const actions = this.#sidebar()?.items ?? (this.#actions ??= new NavItemActions(this.#session, this.#base(), this.#go));
+		return { nav, model: actions.menu(nav) };
 	}
 
 	#itemsAt(el: Element | null): DragItem[] | null {
@@ -463,7 +511,11 @@ export class DragSystem {
 		if (!items) return;
 		// Its own menu, Shift for the browser's, text selected under the pointer: left alone.
 		if (!contextMenuAt(event)) return;
-		this.attaching = { items, x: event.clientX, y: event.clientY };
+		// The address it opens at: the link right-clicked, or the one link of the row.
+		const host = (event.target as Element).closest("[data-resource-item]");
+		const link = (event.target as Element).closest("a[href]") ?? (host?.matches("a[href]") ? host : host?.querySelector("a[href]"));
+		const href = link?.getAttribute("href") ?? undefined;
+		this.attaching = { items, x: event.clientX, y: event.clientY, rich: true, ...(href ? { href } : {}) };
 	};
 
 	#up = (event: MouseEvent): void => {

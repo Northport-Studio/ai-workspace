@@ -159,7 +159,7 @@ export const RULES: readonly Rule[] = [
 	{
 		why: "Resources, a repository's file in a tab, what a selection offers, and the one drag behaviour",
 		paths: ["apps/web/src/lib/workspace/drag.svelte.ts", "apps/web/src/lib/workspace/DragLayer.svelte", "apps/web/src/lib/workspace/context-tray.svelte.ts", "apps/web/src/lib/code/repo-file.svelte.ts", "apps/web/src/lib/code/RepoFilePage.svelte", "apps/web/src/routes/(app)/*/w/*/repos/*/file/**", "packages/shared/ui/resource/**", "packages/shared/ui/dnd/**"],
-		run: ["drag", "frame"],
+		run: ["drag", "frame", "home"],
 	},
 	{
 		why: "the layout at phone and narrow widths: the reactive viewport, the breakpoints, the frame's drawer and sheets",
