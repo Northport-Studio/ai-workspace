@@ -94,24 +94,88 @@ describe("monkey", () => {
 	}
 
 	test(
-		"a project title at its max is cut with an ellipsis in the sidebar and the Projects list, its full text in the page",
+		"a project title at its max is cut with an ellipsis in the sidebar, the Projects list and the project's header, and its full text shows on hover",
 		async () => {
 			const page = await (await e2e.context("alex", VIEWPORTS[0])).newPage();
 			await journey("monkey-long-title", () => [page], async () => {
 				const title = EDGE_LENGTH.find((c) => c.id === "project-title-max")!.value;
-				await page.goto(`${e2e.baseUrl}${base()}/projects`, { waitUntil: "domcontentloaded" });
-				await page.locator("[data-view='projects'] [data-projects-list]").waitFor(T);
+				for (const [path, ready] of [
+					[`${base()}/projects`, "[data-view='projects'] [data-projects-list]"],
+					[`${base()}/c/${monkey().projects["project-title-max"]!.slug}`, "[data-view='container'] [data-project-title]"],
+				] as const) {
+				await page.goto(`${e2e.baseUrl}${path}`, { waitUntil: "domcontentloaded" });
+				await page.locator(ready).first().waitFor(T);
+				await page.waitForTimeout(300);
 				const cut = await page.evaluate((title) => {
 					const hits = [...document.querySelectorAll("body *")].filter((el) => el.children.length === 0 && el.textContent?.trim() === title.trim());
 					return hits.map((el) => {
 						const s = getComputedStyle(el);
 						const box = el as HTMLElement;
-						return { overflowing: box.scrollWidth > box.clientWidth, ellipsis: s.textOverflow === "ellipsis", hidden: s.overflow === "hidden" || s.overflowX === "hidden" };
+						// Hover shows it: a `title` on it or around it holds the whole text.
+						let tip = "";
+						for (let a: Element | null = el; a && !tip; a = a.parentElement) tip = a.getAttribute("title") ?? "";
+						const where = el.closest("[data-sidebar], [data-view]")?.getAttribute("data-sidebar") ? "sidebar" : (el.closest("[data-view]")?.getAttribute("data-view") ?? "?");
+						return { where, html: el.parentElement!.outerHTML.slice(0, 160), overflowing: box.scrollWidth > box.clientWidth, ellipsis: s.textOverflow === "ellipsis", hidden: s.overflow === "hidden" || s.overflowX === "hidden", tip: tip.trim() === title.trim() };
 					});
 				}, title);
 				// The full title is in the page (the sidebar row and the list row), and wherever it does not fit it is cut with an ellipsis.
 				expect(cut.length).toBeGreaterThan(0);
-				for (const row of cut.filter((r) => r.overflowing)) expect(row).toMatchObject({ ellipsis: true, hidden: true });
+				for (const row of cut.filter((r) => r.overflowing)) expect(row).toMatchObject({ where: row.where, ellipsis: true, hidden: true, tip: true });
+				}
+			})();
+			await page.context().close();
+		},
+		120_000,
+	);
+
+	test(
+		"right-to-left, stacked-mark and one-character titles keep their row's layout: the state word stays where it is in every row, and nothing overlaps it",
+		async () => {
+			const page = await (await e2e.context("alex", VIEWPORTS[0])).newPage();
+			await journey("monkey-rows", () => [page], async () => {
+				// The sidebar open, as this browser would keep it.
+				await page.addInitScript(() => localStorage.setItem("yard:frame", JSON.stringify({ sidebarOpen: true })));
+				await page.goto(`${e2e.baseUrl}${base()}/projects`, { waitUntil: "domcontentloaded" });
+				await page.locator("[data-sidebar='left'] :text-is('draft')").first().waitFor(T);
+				// The sidebar's project rows: a title and, at the end, the state word ("draft").
+				const rows = await page.locator("[data-sidebar='left']").first().evaluate((bar) =>
+					[...bar.querySelectorAll("*")]
+						.filter((el) => el.children.length === 0 && el.textContent?.trim() === "draft")
+						.map((note) => {
+							const row = note.closest("a, button, li")!;
+							const title = [...row.querySelectorAll("*")].filter((el) => el !== note && el.children.length === 0 && (el.textContent ?? "").trim()).sort((a, b) => (b.textContent ?? "").length - (a.textContent ?? "").length)[0]!;
+							const [t, n] = [title.getBoundingClientRect(), note.getBoundingClientRect()];
+							return { title: (title.textContent ?? "").trim().slice(0, 30), titleRight: Math.round(t.right), noteLeft: Math.round(n.left), noteRight: Math.round(n.right) };
+						}),
+				);
+				expect(rows.length).toBeGreaterThan(4);
+				// Every state word ends at the same place, and no title reaches into it.
+				const right = rows[0]!.noteRight;
+				for (const row of rows) expect(row).toMatchObject({ title: row.title, noteRight: right });
+				for (const row of rows) expect({ title: row.title, overlaps: row.titleRight > row.noteLeft + 1 }).toEqual({ title: row.title, overlaps: false });
+			})();
+			await page.context().close();
+		},
+		120_000,
+	);
+
+	test(
+		"on a phone, the project titled with one character is a row at least 44px tall that opens the project",
+		async () => {
+			const page = await (await e2e.context("alex", VIEWPORTS[1])).newPage();
+			await journey("monkey-one-char-phone", () => [page], async () => {
+				const slug = monkey().projects["one-char"]!.slug;
+				await page.goto(`${e2e.baseUrl}${base()}/projects`, { waitUntil: "domcontentloaded" });
+				const row = page.locator(`[data-view='projects'] [data-container-row='${slug}']`).first();
+				await page.locator("[data-view='projects'] [data-projects-list] [role='option']").first().waitFor(T);
+				// Older drafts fold under "Show N more drafts".
+				const more = page.locator("[data-view='projects'] button", { hasText: /^Show \d+ more/ });
+				for (let i = 0; i < 3 && !(await row.isVisible()) && (await more.count()); i++) await more.first().click();
+				await row.waitFor(T);
+				const box = (await row.boundingBox())!;
+				expect(box.height).toBeGreaterThanOrEqual(44);
+				await row.getByText("a", { exact: true }).first().click();
+				await page.waitForURL((url) => url.pathname.endsWith(`/c/${slug}`), T);
 			})();
 			await page.context().close();
 		},
@@ -210,7 +274,7 @@ describe("monkey", () => {
 		const text = (n: number) => [...`${"Ünïcödé 👩‍👩‍👧‍👦 ".repeat(n)}`].slice(0, n).join("");
 		const padTo = (s: string, n: number) => s + "x".repeat(n - [...s].length);
 		const cases = [
-			{ what: "project title", path: `/v1/containers/${projects["one-char"]!.id}`, method: "PATCH", body: (v: string) => ({ title: v }), max: EDGE_LIMITS.projectTitle, read: async () => (await e2e.api<{ title: string }>("alex", `/v1/containers/${projects["one-char"]!.id}`)).title },
+			{ what: "project title", path: `/v1/containers/${projects["same-title-2"]!.id}`, method: "PATCH", body: (v: string) => ({ title: v }), max: EDGE_LIMITS.projectTitle, read: async () => (await e2e.api<{ title: string }>("alex", `/v1/containers/${projects["same-title-2"]!.id}`)).title },
 			{ what: "workspace name", path: `/v1/workspaces/${workspace.id}`, method: "PATCH", body: (v: string) => ({ name: v }), max: EDGE_LIMITS.workspaceName, read: async () => (await e2e.api<{ name: string }>("alex", `/v1/workspaces/${workspace.id}`)).name },
 			{ what: "person's name", path: "/v1/auth/me", method: "PATCH", body: (v: string) => ({ name: v }), max: EDGE_LIMITS.personName, read: async () => (await e2e.api<{ user: { name: string } }>("alex", "/v1/auth/me")).user.name },
 		];
