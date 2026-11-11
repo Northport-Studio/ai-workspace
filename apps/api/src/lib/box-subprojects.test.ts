@@ -22,7 +22,9 @@ const ids: Record<string, string> = {};
 const docs = new Map<string, Y.Doc>();
 const caps: RunnerCapabilities = { os: "linux", arch: "x64", hostname: "box-01", cpus: 4, memBytes: 8 * 1024 ** 3, docker: "27.1", gpu: [], display: false, driver: "docker", posixMode: "numeric" };
 
-type Answer = { ok: true; data: Record<string, any> } | { ok: false; code: string; error: string };
+/** What `box.call` answered: `data` when it worked, `code` and `error` when it was refused. */
+// biome-ignore lint/suspicious/noExplicitAny: each op answers its own shape
+type Answer = { ok: boolean; data: any; code?: string; error?: string };
 /** What the runner relays from the box of project `box`, for turn `turn`. */
 function call(box: string, turn: string, request: Record<string, unknown>, who: TestUser = alex): Promise<Answer> {
 	const session = t.deps.boxSessions.issue({ userId: who.id, workspaceId: wsId, container: box, kind: "turn", ref: turn, ttlMs: 60_000 });
@@ -30,7 +32,7 @@ function call(box: string, turn: string, request: Record<string, unknown>, who: 
 	const run = (cli as any).run.bind(cli);
 	return run(runnerId, { workspaceId: wsId, container: box, session, request: BoxCliOp.parse(request) }).then(
 		(data: Record<string, unknown>) => ({ ok: true, data }),
-		(err: { code: string; message: string }) => ({ ok: false, code: err.code, error: err.message }),
+		(err: { code: string; message: string }) => ({ ok: false, data: {}, code: err.code, error: err.message }),
 	);
 }
 const rowOf = async (slug: string) => (await t.deps.db.select().from(container).where(and(eq(container.workspaceId, wsId), eq(container.slug, slug))))[0]!;
@@ -170,7 +172,7 @@ describe("family", () => {
 	});
 
 	test("project list shows sub-projects under their parent", async () => {
-		const list = (await call("review", "turn-list", { op: "projects.list" })) as { data: { projects: { project: string; parent: string | null; depth: number }[] } };
+		const list = (await call("review", "turn-list", { op: "projects.list" })) as unknown as { data: { projects: { project: string; parent: string | null; depth: number }[] } };
 		const at = list.data.projects.findIndex((p) => p.project === "review");
 		const kid = list.data.projects.find((p) => p.project === a)!;
 		expect(kid).toMatchObject({ parent: "review", depth: 1 });

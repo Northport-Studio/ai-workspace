@@ -1865,6 +1865,8 @@ export class Containers {
 		}
 		// Follow-ups move with what they follow, once this measure has its head.
 		void this.syncFollowUps(row).catch((err) => console.warn(JSON.stringify({ tag: "follow_up_sync_failed", containerId: row.id, error: String(err instanceof Error ? err.message : err) })));
+		// Sub-projects made from this project's branch move with it too.
+		void this.syncChildren(row).catch((err) => console.warn(JSON.stringify({ tag: "child_sync_failed", containerId: row.id, error: String(err instanceof Error ? err.message : err) })));
 		for (const event of pushes) await this.gitEvent(row, event);
 		const criteria = await this.readCriteria(row, ws.id, ws.runnerId);
 		await this.attachBlocks(row.id, criteria);
@@ -2359,7 +2361,8 @@ export class Containers {
 		if (!git) return;
 		const author = await githubUsers.author(actor);
 		for (const follower of followers) {
-			const parent = rows.find((r) => r.link.id === follower.link.followsId);
+			// What it follows: a worktree of this project, or (a sub-project's) one of its parent project's.
+			const parent = rows.find((r) => r.link.id === follower.link.followsId) ?? (await this.linkById(follower.link.followsId!));
 			if (!parent) continue;
 			const merged = parent.link.prState === "merged";
 			const parentHead = parent.link.stats?.head ?? null;
@@ -2384,6 +2387,28 @@ export class Containers {
 		}
 	}
 
+	/** A worktree of any project, by its id (`container_repo.id`), as `repoRows` gives it. */
+	private async linkById(linkId: string) {
+		const [found] = await this.deps.db.select({ link: containerRepo, repo }).from(containerRepo).innerJoin(repo, eq(repo.id, containerRepo.repoId)).where(eq(containerRepo.id, linkId));
+		return found ? { link: found.link, repo: found.link.dir ? { ...found.repo, slug: found.link.dir } : found.repo } : undefined;
+	}
+
+	/**
+	 * The open sub-projects whose worktrees follow one of this project's (`followsId`, set when they were made from its
+	 * branch): each is synced as `syncFollowUps` does its own follow-ups, so it is rebased when this branch moves and
+	 * moves onto the base when it merges. Each one waits while its own agent works.
+	 */
+	async syncChildren(row: ContainerRow): Promise<void> {
+		const { db } = this.deps;
+		const own = (await db.select({ id: containerRepo.id }).from(containerRepo).where(eq(containerRepo.containerId, row.id))).map((r) => r.id);
+		if (!own.length) return;
+		const following = await db.selectDistinct({ id: containerRepo.containerId }).from(containerRepo).where(and(inArray(containerRepo.followsId, own), ne(containerRepo.containerId, row.id)));
+		for (const { id } of following) {
+			const child = await this.byId(id);
+			if (child && !child.closedAt) await this.syncFollowUps(child).catch((err) => console.warn(JSON.stringify({ tag: "child_sync_failed", containerId: id, error: String(err instanceof Error ? err.message : err) })));
+		}
+	}
+
 	/** Who Yard acts as when no one pressed anything: who started the work, else who made the project. */
 	private async projectPerson(row: ContainerRow): Promise<UserRef | null> {
 		const id = row.startedBy ?? row.createdBy;
@@ -2404,7 +2429,10 @@ export class Containers {
 		const found = ofRepo.find((r) => r.link.prNumber === pr.number) ?? (branch ? ofRepo.find((r) => r.link.branch === branch) : undefined) ?? ofRepo.find((r) => !r.link.dir);
 		if (!found) return;
 		await this.setPr(row, found.repo, found.link, pr, by);
-		if (pr.state === "merged") await this.syncFollowUps(row).catch((err) => console.warn(JSON.stringify({ tag: "follow_up_sync_failed", containerId: row.id, error: String(err instanceof Error ? err.message : err) })));
+		if (pr.state === "merged") {
+			await this.syncFollowUps(row).catch((err) => console.warn(JSON.stringify({ tag: "follow_up_sync_failed", containerId: row.id, error: String(err instanceof Error ? err.message : err) })));
+			await this.syncChildren(row);
+		}
 		if (pr.state === "merged") await this.cleanupWorktrees(row, "merged");
 		this.announce(row);
 	}
