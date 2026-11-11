@@ -97,6 +97,7 @@ export class DesktopBackend {
 		const running = status?.ok ? (status.result as Record<string, unknown> & { connected?: boolean; runnerId?: string | null }) : null;
 		if (running?.runnerId) this.runnerId = running.runnerId;
 		const existing = this.d.existingRunners();
+		const updates = this.d.updates(this.dataDir);
 		return {
 			version: this.d.version,
 			platform: this.d.platform,
@@ -107,19 +108,24 @@ export class DesktopBackend {
 			control: control?.ok ? control.result : null,
 			checks: this.checks,
 			task: this.task,
-			problem: this.problem(running),
+			problem: this.problem(running, updates.entries as { outcome?: string; at?: string; to?: string; from?: string }[]),
 			/** A runner the CLI installed on this computer: offered to be managed here rather than installing a second. */
 			existing: existing.filter((r) => r.enrolled && !r.desktop),
 			setUp: existing.some((r) => r.desktop && r.enrolled),
-			updates: this.d.updates(this.dataDir),
+			updates,
 		};
 	}
 
-	/** The one problem the window leads with: a failing check, else a runner that runs but is not connected. */
-	problem(running: { connected?: boolean } | null): RunnerErrorReport | null {
+	/**
+	 * The one problem the window leads with: a failing check, else a runner that runs but is not connected, else an
+	 * update that was put back in the last day.
+	 */
+	problem(running: { connected?: boolean } | null, updates: { outcome?: string; at?: string; to?: string; from?: string }[] = []): RunnerErrorReport | null {
 		const failing = this.checks?.find((c) => c.error && (c.state === "failed" || c.state === "missing") && c.id !== "image");
 		if (failing?.error) return failing.error;
 		if (running && running.connected === false) return runnerError("YRD-ONLINE-001");
+		const last = updates.at(-1);
+		if (last?.outcome === "rolled_back" && last.at && Date.now() - Date.parse(last.at) < 24 * 3600_000) return runnerError("YRD-UPDATE-001", `${last.to} did not come online; ${last.from} runs again`);
 		return null;
 	}
 

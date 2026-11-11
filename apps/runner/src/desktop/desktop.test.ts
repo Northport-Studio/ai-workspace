@@ -72,3 +72,12 @@ describe("the window's server", () => {
 		}
 	});
 });
+
+describe("an update that was put back", () => {
+	test("leads the window for a day as YRD-UPDATE-001", async () => {
+		const deps = { ...fixtureDeps("computer"), updates: () => ({ notice: null, entries: [{ from: "0.14.0", to: "0.15.0", at: new Date().toISOString(), outcome: "rolled_back" }] }) };
+		const backend = new DesktopBackend(deps);
+		await backend.check();
+		expect((await backend.state()).problem).toMatchObject({ code: "YRD-UPDATE-001", detail: "0.15.0 did not come online; 0.14.0 runs again" });
+	});
+});
