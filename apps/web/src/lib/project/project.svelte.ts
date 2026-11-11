@@ -43,6 +43,7 @@ import type { WorkspaceShell } from "#lib/workspace/shell.ts";
 import { relativeTime } from "#lib/workspace/time.ts";
 import { criteriaNarrowed, projectCriteriaHref, projectRedirect, projectSectionOf, projectViewHref, projectViewOf, sectionTab, type ProjectViewId } from "#lib/workspace/views.svelte.ts";
 import { ChangesSystem } from "./changes.svelte.ts";
+import { DiffReview } from "./diff-review.svelte.ts";
 import { firstWorkTab, MORE_VIEW_LABEL, MORE_VIEWS, rowTabIds, workTab, workTabCount, workTabDiff, workTabIds } from "./work-tabs.ts";
 import { appsStatus } from "./apps-status.ts";
 import { attachmentRows, workRefOf } from "./attachment-rows.ts";
@@ -638,6 +639,27 @@ export class ProjectPage {
 
 	// ── Crew ──────────────────────────────────────────────────────────
 	/** The Crew tab: the rules as this project has them, and what runs. */
+	// ── Comments on the diff ──────────────────────────────────────────
+	#diffReview: DiffReview | null = null;
+	/** The Changes tab's comments on diff lines, for the project on screen. */
+	get diffReview(): DiffReview | null {
+		const container = this.container;
+		if (!container) return null;
+		if (this.#diffReview?.containerId !== container.id) {
+			const slug = container.slug;
+			this.#diffReview = new DiffReview({
+				workspaceId: container.workspaceId,
+				container: { id: container.id, slug },
+				agent: () => this.agentLabel,
+				ask: (text) => this.session.askProject(slug, text),
+				toast: (text, tone) => this.session.toast(text, tone),
+				members: () => this.view?.canvas.members ?? [],
+				me: () => this.session.user.id,
+			});
+		}
+		return this.#diffReview;
+	}
+
 	#crew: CrewState | null = null;
 	get crew(): CrewState {
 		return (this.#crew ??= new CrewState({ workspaceId: this.session.workspace!.id, containerId: () => this.container?.id ?? null, toast: (text, tone) => this.session.toast(text, tone) }));

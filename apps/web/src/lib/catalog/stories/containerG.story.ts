@@ -231,6 +231,16 @@ export default [
 		presets: { Plain: {}, Numbered: { numbers: true, maxHeight: 150 } },
 	}),
 	defineStory({
+		component: "DiffThread",
+		title: "DiffThread",
+		section: container,
+		note: "a comment thread under a diff line (+ on hover to start one), Send to the agent, Resolve; Revert this change on each hunk",
+		render: ContainerGGit,
+		argTypes: { state: { control: "select", options: ["open", "new", "answering", "resolved", "outdated"], label: "Thread" }, canWrite: { control: "boolean", label: "Can write" } },
+		args: { kind: "DiffThread", state: "open", canWrite: true },
+		presets: { Open: {}, "New comment": { state: "new" }, Answering: { state: "answering" }, Resolved: { state: "resolved" }, Outdated: { state: "outdated" }, Viewer: { canWrite: false } },
+	}),
+	defineStory({
 		component: "RepoCards",
 		title: "RepoCards",
 		section: container,

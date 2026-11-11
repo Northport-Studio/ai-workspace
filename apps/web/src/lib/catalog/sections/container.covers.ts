@@ -26,4 +26,5 @@ export const covers = [
 	"ZoomButtons",
 	"QueueMergeDialog",
 	"CloseProjectsDialog",
+	"DiffThread",
 ];

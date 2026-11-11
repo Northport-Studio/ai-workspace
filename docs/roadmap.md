@@ -212,6 +212,17 @@ Plans and seats (`packages/shared/src/plans.ts`, `apps/api/src/lib/billing.ts`, 
 - The explanation request is a visible message in the project's chat, sent as the project's creator; a system turn of its own would keep the chat cleaner.
 - Ticks are personal; sharing them between reviewers, or showing who read what, is out of scope so far.
 
+### Diff review, the rest
+
+Comments on diff lines and "Revert this change" on a hunk are on a project's Changes tab ([repositories-and-git.md](public/features/repositories-and-git.md#comments-on-lines)). Still open:
+
+- A comment is on one line; a range (Shift-click a second line) is not built.
+- "Send to the agent" is not remembered on the thread: nothing shows it was sent, and the agent cannot read or resolve diff comments itself (a `yard comments` command in the box would let it reply and resolve).
+- Threads on lines past the first 400 rows of a long diff show only once "Show the remaining" is pressed (the file's count includes them).
+- The workspace's Git panel, the commit overlay and the review digest's plain diff show no comments and no Revert.
+- A reverted uncommitted hunk cannot be undone from Yard; an Undo toast that re-applies the same hunk would make it safe without the confirm dialog.
+- A hunk that adds a whole executable file is reverted with a patch that says mode 100644 (git warns and deletes it anyway); a mode-only change has no hunk to revert.
+
 ### Merge conflicts, the rest
 
 - Renumbering clashing migrations knows drizzle only (`apps/runner/src/git/migrations.ts`); Prisma, Rails and Alembic number theirs differently.

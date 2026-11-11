@@ -47,15 +47,24 @@ export function registerCommentRoutes(v1: App, deps: AppDeps): void {
 			resolved: !!row.resolvedAt,
 			resolvedBy: resolver ?? null,
 			createdAt: row.createdAt.toISOString(),
-			comments: rows.map(({ c, author }) => ({ id: c.id, author: author?.id ? author : null, body: c.deletedAt ? "" : c.body, attachments: c.deletedAt ? [] : c.attachments, createdAt: c.createdAt.toISOString(), editedAt: c.editedAt?.toISOString() ?? null, deleted: !!c.deletedAt })),
+			comments: rows.map(({ c, author }) => ({ id: c.id, author: author?.id ? author : c.agentId ? { id: c.agentId, name: c.agentName ?? "Agent" } : null, body: c.deletedAt ? "" : c.body, attachments: c.deletedAt ? [] : c.attachments, createdAt: c.createdAt.toISOString(), editedAt: c.editedAt?.toISOString() ?? null, deleted: !!c.deletedAt })),
 		};
 	};
 
-	/** The thread, and the caller's standing in its workspace (404 when they have none). */
+	/**
+	 * The thread, and the caller's standing in its workspace (404 when they have none). A project's thread is
+	 * authorised from the project's row: its workspace is the one asked, and a thread whose project is gone is gone.
+	 */
 	const threadFor = async (c: Parameters<typeof requireAuth>[0], id: string, need: "view" | "edit") => {
 		const [row] = await db.select().from(commentThread).where(eq(commentThread.id, id));
 		if (!row) throw notFound("not_found");
-		const scope = await requireWorkspace(c, row.workspaceId, need);
+		let workspaceId = row.workspaceId;
+		if (row.containerId) {
+			const [ctr] = await db.select({ workspaceId: container.workspaceId }).from(container).where(eq(container.id, row.containerId));
+			if (!ctr || ctr.workspaceId !== row.workspaceId) throw notFound("not_found");
+			workspaceId = ctr.workspaceId;
+		}
+		const scope = await requireWorkspace(c, workspaceId, need);
 		return { row, scope };
 	};
 
@@ -80,7 +89,7 @@ export function registerCommentRoutes(v1: App, deps: AppDeps): void {
 		if (to.size === 0) return;
 		const [ws] = await db.select({ slug: workspace.slug, orgSlug: org.slug }).from(workspace).innerJoin(org, eq(org.id, workspace.orgId)).where(eq(workspace.id, row.workspaceId));
 		const [ctr] = row.containerId ? await db.select({ slug: container.slug }).from(container).where(eq(container.id, row.containerId)) : [];
-		const href = !ws ? "/" : ctr ? projectHref(ws.orgSlug, ws.slug, ctr.slug, { comment: row.id }) : workspaceHref(ws.orgSlug, ws.slug, { comment: row.id });
+		const href = !ws ? "/" : ctr ? projectHref(ws.orgSlug, ws.slug, ctr.slug, { ...(row.anchor.kind === "diff" ? { tab: "changes" } : {}), comment: row.id }) : workspaceHref(ws.orgSlug, ws.slug, { comment: row.id });
 		const [author] = await db.select({ name: user.name }).from(user).where(eq(user.id, authorId));
 		for (const userId of to) {
 			// Only people who can still see the workspace are told.
@@ -112,6 +121,8 @@ export function registerCommentRoutes(v1: App, deps: AppDeps): void {
 		const body = c.req.valid("json");
 		await deps.limiter.hit(`comment:${scope.auth.user.id}`, { max: 120, windowMs: 10 * 60_000 });
 		let containerId: string | null = null;
+		// A line of a diff is in one project's worktree: the thread is that project's.
+		if (body.anchor.kind === "diff" && !body.container) throw new RequestError(400, "container_required", "A comment on a diff needs its project.");
 		if (body.container) {
 			const [ctr] = await db.select({ id: container.id }).from(container).where(and(eq(container.workspaceId, scope.workspace.id), eq(container.slug, body.container)));
 			if (!ctr) throw notFound("container_not_found");

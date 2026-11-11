@@ -27,11 +27,13 @@
 		/** Marked as read: the checkbox at the right edge of the head. Without `onviewed` there is none. */
 		viewed?: boolean;
 		onviewed?: () => void;
+		/** Open comment threads on its lines: a count in the head. */
+		comments?: number;
 		/** The diff body (a DiffLines block). */
 		children?: Snippet;
 	}
 
-	let { path, status, additions, deletions, open, truncated = false, loading = false, ontoggle, onloadfull, ondiscard, viewed = false, onviewed, children }: Props = $props();
+	let { path, status, additions, deletions, open, truncated = false, loading = false, ontoggle, onloadfull, ondiscard, viewed = false, onviewed, comments = 0, children }: Props = $props();
 
 	const STATUS = {
 		A: { tone: "bg-ok-bg text-ok-text", label: "Added" },
@@ -52,6 +54,7 @@
 		{#if status !== "M"}<span class={cx("flex-none rounded-control px-1.5 text-small font-medium", STATUS[status].tone)}>{STATUS[status].label}</span>{/if}
 		<span class="flex-none whitespace-nowrap font-mono text-small tabular-nums"><span class="text-ok-text">+{additions}</span> <span class="text-danger-text">−{deletions}</span></span>
 		<span class="flex-1"></span>
+		{#if comments}<span class="flex flex-none items-center gap-1 text-small text-fg-muted" title={`${comments} open comment${comments === 1 ? "" : "s"}`} data-diff-comments={comments}><Icon name="chat" size={14} /><span class="tabular-nums">{comments}</span><span class="sr-only"> open comment{comments === 1 ? "" : "s"}</span></span>{/if}
 		{#if ondiscard}<Button size="xs" variant="secondary" onclick={() => ondiscard()}>Discard</Button>{/if}
 		{#if onviewed}
 			<span class="flex flex-none" data-tip="Viewed (V)" data-diff-viewed-toggle><Checkbox checked={viewed} label={`Viewed ${name}`} onchange={() => onviewed()} /></span>

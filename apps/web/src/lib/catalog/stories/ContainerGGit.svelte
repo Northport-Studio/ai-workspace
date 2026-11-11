@@ -12,6 +12,7 @@
 		ProjectHeader,
 		ProjectContextBar,
 		DiffLines,
+		DiffThread,
 		FilePathBar,
 		GitActionBar,
 		GitOperationDialog,
@@ -150,6 +151,40 @@
 			onclose={() => (shown = false)}
 		/>
 	{/if}
+{:else if kind === "DiffThread"}
+	{@const said = [
+		{ id: "c1", author: "Alex Kim", when: "9:52", text: "Shift-click should select a range from the last one, like Finder.", replies: [], attachments: [], state: "open" as const },
+		...(p.state === "open" || p.state === "answering" ? [] : [{ id: "c2", author: "Sam Lee", when: "9:58", text: "Agreed, with Cmd-click to add one.", replies: [], attachments: [], state: "open" as const }]),
+	]}
+	<div class="w-full max-w-[720px] overflow-hidden rounded-panel border border-line">
+		<DiffLines lines={numbered} numbers oncomment={(i) => (note = `comment on row ${i}`)} onrevert={(i) => (note = `revert the hunk at row ${i}`)}>
+			{#snippet below(i)}
+				{#if i === 2 && p.state !== "outdated"}
+					<DiffThread
+						title={p.state === "new" ? "Comment on line 13" : "Alex Kim on line 13"}
+						comments={p.state === "new" ? [] : said}
+						resolved={p.state === "resolved"}
+						canWrite={!!p.canWrite}
+						agent="Claude Code"
+						onsend={() => (note = "sent to Claude Code")}
+						onresolve={(r) => (note = r ? "resolved" : "reopened")}
+						replying={p.state === "answering"}
+						onreplying={(open) => (note = open ? "answer" : "cancel")}
+						draft={commitMsg}
+						ondraft={(text) => (commitMsg = text)}
+						onreply={() => (note = "sent the comment")}
+					/>
+				{/if}
+			{/snippet}
+		</DiffLines>
+		{#if p.state === "outdated"}
+			<div class="flex flex-col border-t border-line pt-2">
+				<span class="px-3 text-small text-fg-muted">1 comment on lines no longer in this diff</span>
+				<DiffThread title="Alex Kim on line 13" comments={said} outdated quote="  const selection = useAssetSelection(sorted)" canWrite={!!p.canWrite} agent="Claude Code" onsend={() => (note = "sent")} onresolve={() => (note = "resolved")} draft="" ondraft={() => {}} onreply={() => {}} />
+			</div>
+		{/if}
+	</div>
+	<p class="m-0 mt-2 text-small text-fg-muted">Last: {note}</p>
 {:else if kind === "DiffLines"}
 	<div class="w-full max-w-[720px]">
 		<DiffLines lines={p.numbers ? numbered : diff} numbers={!!p.numbers} maxHeight={p.maxHeight ? Number(p.maxHeight) : undefined} />

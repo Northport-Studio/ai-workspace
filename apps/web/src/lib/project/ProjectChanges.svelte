@@ -10,8 +10,11 @@
 	 * Everything comes from `ChangesSystem` and `WorktreeGit`.
 	 */
 	import { tick } from "svelte";
-	import { BranchesPanel, Button, CommitBox, CommitPicker, ConfirmDialog, DiffLines, GitActionBar, GitOperationDialog, Icon, ProofChecks, RepoCards, Segmented, Select, Spinner, ViewState } from "@yard/shared/ui";
+	import { BranchesPanel, Button, CommitBox, CommitPicker, ConfirmDialog, DiffLines, DiffThread, GitActionBar, GitOperationDialog, Icon, ProofChecks, RepoCards, Segmented, Select, Spinner, ViewState } from "@yard/shared/ui";
 	import ChangedFilesTree from "#lib/code/ChangedFilesTree.svelte";
+	import { hunkOf } from "#lib/code/diff.ts";
+	import type { DiffAnchor } from "./diff-review.svelte.ts";
+	import type { CommentThread as Thread } from "#lib/comments/comments.svelte.ts";
 	import type { GitFileChange } from "#lib/code/git.svelte.ts";
 	import { filesToResolve } from "#lib/code/resolve-files.ts";
 	import "#lib/code/highlight.css";
@@ -91,8 +94,15 @@
 		]),
 	);
 
+	// Comments on diff lines, and Send to the agent.
+	const review = $derived(project.diffReview);
+	$effect(() => review?.start());
+	const toSend = $derived(review && repo && git ? review.openIn(repo.slug, git.files.map((file) => file.path)) : []);
+
 	let body = $state<HTMLDivElement>();
-	let confirming = $state<{ kind: "merge" } | { kind: "discard"; path: string } | null>(null);
+	let confirming = $state<{ kind: "merge" } | { kind: "discard"; path: string } | { kind: "hunk"; path: string; hunk: number; row: number; lines: string } | null>(null);
+	/** The hunk band whose revert runs: its button spins. */
+	let revertRow = $state<{ path: string; row: number } | null>(null);
 	let finishing = $state(false);
 	let sending = $state(false);
 
@@ -140,6 +150,17 @@
 		confirming = null;
 		if (what?.kind === "merge") void git?.merge();
 		else if (what?.kind === "discard") void git?.discard(what.path);
+		else if (what?.kind === "hunk" && git) {
+			revertRow = { path: what.path, row: what.row };
+			void git.revertHunk(what.path, what.hunk).finally(() => (revertRow = null));
+		}
+	}
+	/** "Revert this change" on the band at `row` of a file's diff: asked first, as Discard is. */
+	function askRevert(path: string, lines: { type: string; text?: string }[], row: number) {
+		const words = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/.exec(lines[row]?.text ?? "");
+		const start = Number(words?.[1] ?? 0);
+		const count = words?.[2] === undefined ? 1 : Number(words[2]);
+		confirming = { kind: "hunk", path, hunk: hunkOf(lines as never, row), row, lines: count <= 1 ? `line ${start}` : `lines ${start} to ${start + count - 1}` };
 	}
 
 	const barStatus = $derived(resolving ? { text: "Resolving conflicts…", tone: "accent" as const } : git?.operation ? { text: `A ${operationName(git.operation)} is half done${git.conflicted.length ? `, ${git.conflicted.length} in conflict` : ""}`, tone: "amber" as const } : null);
@@ -284,6 +305,9 @@
 							</div>
 							<div class="flex min-h-8 min-w-0 flex-wrap items-center gap-2" data-changes-toolbar>
 								{#if git.files.length}<span class="text-small text-fg-muted max-sm:hidden" data-changes-viewed>{changes.viewedCount} of {git.files.length} viewed</span>{/if}
+								{#if review && toSend.length && !readOnly}
+									<span class="flex" data-diff-send-all><Button size="xs" variant="secondary" loading={review.sending === `all:${repo.slug}`} onclick={() => void review.sendAll(repo.slug, git.files.map((file) => file.path))}><Icon name="chat" size={14} />Send {plural(toSend.length, "comment")} to {review.agent}</Button></span>
+								{/if}
 								<span class={["min-w-0 truncate text-small text-fg-muted", !changes.selectedCommit && "sr-only"]} data-git-heading>{heading}</span>
 								{#if changes.selectedCommit && !readOnly}
 									<span class="flex" data-commit-revert><Button size="sm" variant="secondary" loading={git.busy === "revert"} onclick={() => { const commit = changes.selectedCommit!; changes.reverting = { sha: commit.sha, short: commit.short, message: commit.message }; }}>Revert commit</Button></span>
@@ -306,7 +330,7 @@
 							{#each git.files as file (file.path)}
 								{@const diff = git.diffs.get(file.path)}
 								<div data-file-path={file.path}>
-									<DiffFile path={file.path} status={statusOf(file)} additions={file.additions} deletions={file.deletions} open={git.open.has(file.path)} loading={diff?.loading ?? false} viewed={changes.isViewed(file.path)} onviewed={() => changes.toggleViewed(file.path)} ontoggle={() => ((current = file.path), git.toggleFile(file.path))} ondiscard={uncommitted && !readOnly && !git.operation ? () => (confirming = { kind: "discard", path: file.path }) : undefined}>
+									<DiffFile path={file.path} status={statusOf(file)} additions={file.additions} deletions={file.deletions} open={git.open.has(file.path)} loading={diff?.loading ?? false} viewed={changes.isViewed(file.path)} onviewed={() => changes.toggleViewed(file.path)} ontoggle={() => ((current = file.path), git.toggleFile(file.path))} ondiscard={uncommitted && !readOnly && !git.operation ? () => (confirming = { kind: "discard", path: file.path }) : undefined} comments={review?.openCount(repo.slug, file.path) ?? 0}>
 										{#if diff?.error}
 											<p class="m-0 px-3 py-2.5 text-small text-danger-text">{diff.error}</p>
 										{:else if file.binary}
@@ -314,8 +338,28 @@
 										{:else if diff && !diff.loading}
 											{#if diff.lines.length}
 												{@const rows = git.rowsOf(file.path, diff.lines)}
+												{@const placed = review?.place(repo.slug, file.path, diff.lines)}
 												<!-- Each line stays one row, on a phone too, so the code keeps its shape: a long one scrolls sideways within the block. -->
-												<DiffLines lines={rows} numbers newOnly={project.phone} maxHeight={420} />
+												<DiffLines
+													lines={rows}
+													numbers
+													newOnly={project.phone}
+													maxHeight={420}
+													oncomment={review && !readOnly ? (i) => review.compose(repo.slug, file.path, rows[i]!) : undefined}
+													onrevert={!readOnly && !git.operation && !file.binary ? (i) => askRevert(file.path, diff.lines, i) : undefined}
+													reverting={revertRow?.path === file.path ? revertRow.row : revertRow ? -1 : null}
+												>
+													{#snippet below(i)}
+														{#each placed?.at.get(i) ?? [] as thread (thread.id)}{@render lineThread(thread, false)}{/each}
+														{#if review?.composingAt(repo.slug, file.path, rows[i]!)}{@render newThread(review.composing!)}{/if}
+													{/snippet}
+												</DiffLines>
+												{#if placed?.outdated.length}
+													<div class="flex flex-col border-t border-line pt-2" data-diff-outdated>
+														<span class="px-3 text-small text-fg-muted">{plural(placed.outdated.length, "comment")} on lines no longer in this diff</span>
+														{#each placed.outdated as thread (thread.id)}{@render lineThread(thread, true)}{/each}
+													</div>
+												{/if}
 												{#if rows.length < diff.lines.length}
 													<div class="flex items-center gap-2.5 border-t border-line px-3 py-2 text-small text-fg-muted" data-diff-budget>
 														<span class="flex-1">Showing {rows.length} of {diff.lines.length} lines.</span>
@@ -344,11 +388,57 @@
 	</ViewState>
 </div>
 
+{#snippet lineThread(thread: Thread, outdated: boolean)}
+	{#if review}
+		{@const anchor = thread.anchor as DiffAnchor}
+		<DiffThread
+			title={review.titleOf(thread as never)}
+			comments={review.items(thread)}
+			resolved={thread.resolved}
+			{outdated}
+			quote={anchor.quote}
+			canWrite={!readOnly}
+			agent={review.agent}
+			onsend={readOnly ? undefined : () => void review.send(thread as never)}
+			sending={review.sending === thread.id}
+			onresolve={(resolved) => void review.resolve(thread.id, resolved)}
+			replying={review.replying === thread.id}
+			onreplying={(open) => (review.replying = open ? thread.id : null)}
+			draft={review.comments.drafts[thread.id] ?? ""}
+			busy={review.comments.busy?.endsWith(thread.id) ?? false}
+			ondraft={(text) => (review.comments.drafts = { ...review.comments.drafts, [thread.id]: text })}
+			onreply={() => void review.answer(thread.id)}
+			ondelete={(id) => void review.remove(id)}
+			mentions={review.mentions}
+		/>
+	{/if}
+{/snippet}
+
+{#snippet newThread(anchor: DiffAnchor)}
+	{#if review}
+		{@const key = review.composeKey}
+		<DiffThread
+			title={`Comment on ${anchor.side === "old" ? "removed " : ""}line ${anchor.line}`}
+			comments={[]}
+			canWrite
+			replying
+			onreplying={() => (review.composing = null)}
+			draft={review.comments.drafts[key] ?? ""}
+			busy={review.comments.busy === `start:${key}`}
+			ondraft={(text) => (review.comments.drafts = { ...review.comments.drafts, [key]: text })}
+			onreply={() => void review.submit()}
+			mentions={review.mentions}
+		/>
+	{/if}
+{/snippet}
+
 {#if finishing && git?.operation}
 	<GitOperationDialog repo={repo?.slug ?? ""} operation={operationName(git.operation)} files={git.conflicted} busy={sending ? "resolve" : git.busy === "abort" ? "abort" : null} onresolve={() => void resolve()} onabort={() => void git.abort().then((ok) => { if (ok) finishing = false; })} onclose={() => (finishing = false)} />
 {/if}
 {#if confirming?.kind === "merge"}
 	<ConfirmDialog title={`Merge pull request #${git?.pr?.number ?? ""}?`} body={`Squashes ${repo?.branch} into ${repo?.base.replace(/^origin\//, "")} on ${repo?.fullName}, as you.`} confirmLabel="Merge pull request" onconfirm={confirm} oncancel={() => (confirming = null)} />
+{:else if confirming?.kind === "hunk"}
+	<ConfirmDialog title="Revert this change?" body={uncommitted ? `Takes ${confirming.lines} of ${confirming.path} back to how they were. The change was not committed, so this cannot be undone.` : `Takes ${confirming.lines} of ${confirming.path} back to how they were before this change, in the worktree. Nothing is committed: commit it, or discard it to bring the change back.`} confirmLabel="Revert this change" tone="danger" onconfirm={confirm} oncancel={() => (confirming = null)} />
 {:else if confirming?.kind === "discard"}
 	<ConfirmDialog title="Discard this change?" body={`${confirming.path} goes back to the last commit. This cannot be undone.`} confirmLabel="Discard" tone="danger" onconfirm={confirm} oncancel={() => (confirming = null)} />
 {/if}
