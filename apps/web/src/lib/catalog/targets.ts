@@ -104,7 +104,7 @@ const ASK_ON_BOARD = (kind: "work" | "spec" | "prototype" | "investigate", text:
 	...(kind === "investigate"
 		? [{ fill: ["[data-board-request] [data-composer-text]", "/investigate"] }, { press: "Enter" }]
 		: [{ unless: [`[data-board-request] [data-composer-mode-now='${kind === "spec" ? "work" : kind}']`, [{ click: "[data-board-request] [data-composer-modes]" }, { click: `[role='menu'] [data-composer-mode='${kind === "spec" ? "work" : kind}']` }]] }]) as Steps,
-	...(kind === "spec" ? [{ unless: ["[data-board-request] [data-composer-spec-first='on']", [{ click: "[data-board-request] [data-composer-start-menu]" }, { click: "[role='menu'] [data-composer-spec-first-item]" }]] } as Steps[number]] : []),
+	...(kind === "spec" ? [{ unless: ["[data-board-request] [data-composer-spec-first='on']", [{ click: "[data-board-request] [data-composer-modes]" }, { click: "[role='menu'] [data-composer-spec-first-item]" }, { press: "Escape" }]] } as Steps[number]] : []),
 	{ fill: ["[data-board-request] [data-composer-text]", text] },
 	{ click: "[data-board-request] [data-composer-submit]" },
 ];

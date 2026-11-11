@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Locator, Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { addContext, navSection, boardRequest, byId, journey, moreItem, openCanvas, openProjectsPage, selectionOf, showProjects, TOP, WIDE, workMode } from "./helpers.ts";
+import { addContext, navSection, boardRequest, byId, journey, moreItem, openCanvas, openProjectsPage, pickMode, selectionOf, showProjects, TOP, WIDE, workMode } from "./helpers.ts";
 
 /**
  * Home: the workspace overview, where a workspace opens for a browser that has not been here: the workspace's name
@@ -110,6 +110,34 @@ describe("Home", () => {
 			expect(await field(alex).locator("[data-composer-spec-first]").getAttribute("data-composer-spec-first")).toBe("off");
 			expect(await label(field(alex))).toBe("Start");
 			expect(await submit(field(alex)).isDisabled()).toBe(true);
+			// "Write a spec first" is Project's checkbox in the mode menu: ticked from Ask it picks Project, the menu stays open,
+			// and the closed picker says so. Unticked, Project stays. Neither + nor Start's arrow lists it any more.
+			await pickMode(field(alex), "ask");
+			await field(alex).locator("[data-composer-modes]").click();
+			const specItem = alex.locator("[role='menu'] [data-composer-spec-first-item]");
+			expect(await specItem.getAttribute("role")).toBe("menuitemcheckbox");
+			expect(await specItem.getAttribute("aria-checked")).toBe("false");
+			await specItem.click();
+			await field(alex).locator("[data-composer-mode-now='work'][data-composer-spec-first='on']").waitFor(T);
+			expect(await specItem.getAttribute("aria-checked")).toBe("true");
+			expect(await label(field(alex))).toBe("Start with a spec");
+			await alex.keyboard.press("Escape");
+			await specItem.waitFor({ state: "detached", ...T });
+			expect(await field(alex).locator("[data-composer-modes]").getAttribute("aria-label")).toBe("What it starts: Project, with a spec first");
+			expect((await field(alex).locator("[data-composer-modes] [data-composer-picker-detail]").innerText()).trim()).toBe("with spec");
+			await field(alex).locator("[data-composer-modes]").click();
+			await specItem.click();
+			await field(alex).locator("[data-composer-mode-now='work'][data-composer-spec-first='off']").waitFor(T);
+			await alex.keyboard.press("Escape");
+			expect(await field(alex).locator("[data-composer-modes] [data-composer-picker-detail]").count()).toBe(0);
+			for (const opener of ["[data-composer-attach]", "[data-composer-start-menu]"]) {
+				await field(alex).locator(opener).click();
+				await alex.locator("[role='menu']").first().waitFor(T);
+				expect(await alex.locator("[data-composer-spec-first-item]").count()).toBe(0);
+				expect(await alex.locator("[role='menu']", { hasText: "Before the agent starts" }).count()).toBe(0);
+				if (opener === "[data-composer-attach]") expect(await alex.locator("[role='menu'] [data-composer-empty]").count()).toBe(1);
+				await alex.keyboard.press("Escape");
+			}
 			// The bare address is Home each time; the place visited is its tab, still open, and it reopens there.
 			const tab = (name: string) => alex.locator("[data-tab-strip] [data-tab]", { hasText: name }).first();
 			await openProjectsPage(alex);
