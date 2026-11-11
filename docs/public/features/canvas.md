@@ -5,7 +5,7 @@ description: The workspace holds its docs, prototypes, work and canvases directl
 section: How-to
 group: Plan in docs
 order: 1
-updated: 2026-11-07
+updated: 2026-11-11
 covers:
   - apps/web/src/lib/library/**
   - apps/api/src/lib/docs-merge.ts
@@ -702,7 +702,7 @@ button reads **Pick blocks first**.
 A **spec** is a block: a document for one piece of work, with text,
 pictures and checklists. **Add**, then **Spec** puts an empty one on the
 tab. A workspace can hold many, on any canvas. To have the agent
-write the spec for you, use **Work** with **Create a spec first** in the
+write the spec for you, use **Project** with **Write a spec first** ticked in the
 [work composer](#work-composer) instead.
 
 The block shows the spec's title, its first paragraph and first picture, a

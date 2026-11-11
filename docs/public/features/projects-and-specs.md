@@ -75,7 +75,7 @@ On a phone, the sidebar is a drawer, behind **☰**.
 
 **With the work composer.** On **Home**, or with **Start work** (`⌘J`) on
 any page: add what the task is about as chips, write what the project should
-do, choose **Work**, turn on **Create a spec first** and press **Start with a
+do, open the mode menu and tick **Write a spec first** under **Project**, and press **Start with a
 spec** (`⌘/Ctrl+Enter`). See [the work composer](canvas.md#work-composer).
 The project is made at once, without a dialog, and you land on [its spec
 page](#the-spec-page) while the agent writes the plan (from a doc's or a
@@ -120,7 +120,7 @@ has:
   the same box as everywhere else, where you can attach files, type `@` to
   attach a workspace file, use `/attach`, `/model` and `/spec`, dictate with
   the microphone button, drag in rows of the sidebar or blocks of the canvas
-  as context chips, and pick the agent and model with its model pill. **Create a spec first** chooses
+  as context chips, and pick the agent and model with its model pill. **Write a spec first**, the checkbox under **Project** in the mode menu, chooses
   between a spec first and starting right away, and its button (**Start with
   a spec** or **Start work**, or `⌘/Ctrl+Enter`) creates the project;
 - the blocks it starts from, as chips you can remove or change with **Edit
@@ -178,7 +178,7 @@ writes its spec from that prototype.
 ## Start without a spec
 
 When the task is clear and you just want it done, use the work composer:
-write what should happen, choose **Work**, leave **Create a spec first** off
+write what should happen, choose **Project**, leave **Write a spec first** unticked
 and press **Start work**. The project is made at once and you land on its
 page (from a doc or prototype, its tab in the chat column). It shows **Setting up**
 meanwhile, and the agent starts working in the worktrees as soon as it is
