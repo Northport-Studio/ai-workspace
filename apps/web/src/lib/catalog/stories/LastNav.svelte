@@ -7,6 +7,8 @@
 	let navNote = $state("nothing yet");
 	/** The width the list was dragged to. */
 	let navWidth = $state(264);
+	/** Active unfolded past its first rows ("Show less"). */
+	let activeAll = $state(false);
 	// svelte-ignore state_referenced_locally
 	let pinsFolded = $state(!pinsOpen);
 	$effect(() => {
@@ -35,8 +37,9 @@
 				project("c3", "Rename buckets to spaces", "asks", { label: "Needs input", tone: "warn" }),
 				project("c4", "Dark mode for settings", "working", { label: "Working", tone: "ok", spin: true }),
 				project("c5", "Search across sheets", "ready", { label: "Ready to review", tone: "ok" }),
+				...(activeAll ? [project("c6", "Invite links expire", "draft", { label: "Draft", tone: "neutral" }), project("c7", "Webhook retries", "stopped", { label: "Stopped", tone: "neutral" })] : []),
 			],
-			more: { label: "All 24 projects", href: "#projects" },
+			more: { label: activeAll ? "Show less" : "Show 2 more", expanded: activeAll, onselect: () => (activeAll = !activeAll) },
 		},
 		{ id: "pinned", label: "Pinned", total: 3, folded: pinsFolded, pins: true, items: [row("d1", "Main spec", "file-text", { pinned: true }), row("p1", "Bulk bar prototype", "monitor", { kind: "prototype", pinned: true }), row("r1", "atlas", "repo", { kind: "repo", pinned: true, branch: "main" })] },
 		{

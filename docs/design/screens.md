@@ -201,10 +201,14 @@ the Write spec dialog) adds:
 - A row under the text: the modes (`Segmented` with `role="radio"`, a radio group: Ask, Work,
   Prototype, Investigate, and Refine only on an open prototype round, with
   the round as a chip over the text, "Round 24 · 6 comments"). Work starts
-  in the workspace; there is no target to choose.
+  in the workspace; there is no target to choose. In the start composer the
+  modes are the "What it starts" menu, and "Write a spec first" (`/spec`) is
+  a `menuitemcheckbox` indented right under Project: ticking it picks
+  Project, the menu stays open, and the closed picker reads "Project · with
+  spec". Neither "+" nor Start's arrow menu lists it.
 - In the toolbar: "Specify" (Prototype; opens `SpecifyPrefs` over the row:
   Kind, Directions, Look, Also show, "Reset", and "Left as it is, it would
-  make …") or "Create a spec first" (`SpecFirstToggle`, Work), and the one
+  make …"), and the one
   primary button, whose word follows the mode: "Ask", "Start work" or
   "Start with a spec", "Build prototype", "Investigate", "Refine", with
   "⌘↵". Enter is a new line; ⌘/Ctrl+Enter presses the button.

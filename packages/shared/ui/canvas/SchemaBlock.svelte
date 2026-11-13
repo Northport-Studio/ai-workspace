@@ -4,8 +4,12 @@
 	 * references to other tables are tagged. Cells are edited in place; a cell's change is sent when it is left (or on
 	 * Enter), so one edit is one change. Constraints show as tags and turn into text while they are edited. Mounted by
 	 * every editor.
+	 *
+	 * A schema starts folded: a table of more than four fields shows its first three and "Show all N fields" (unless the
+	 * schema is one table of at most six). What is open is this view's only, never saved: drawn again, it is folded.
 	 */
-	import { constraintTags, type ConstraintKind, type SchemaField, type SchemaTable } from "../../src/doc/schema-block.ts";
+	import { constraintTags, SCHEMA_FOLDED_ROWS, tableFolds, type ConstraintKind, type SchemaField, type SchemaTable } from "../../src/doc/schema-block.ts";
+	import { untrack } from "svelte";
 	import { cx } from "../cx.ts";
 	import Icon from "../Icon.svelte";
 	import IconButton from "../IconButton.svelte";
@@ -16,9 +20,11 @@
 		editable?: boolean;
 		/** The tables after an edit: a cell, a field or a table added or removed. */
 		onchange?: (tables: SchemaTable[]) => void;
+		/** On: every table starts open (the catalog's expanded state). Off, the default: it starts folded. */
+		expanded?: boolean;
 	}
 
-	let { tables, editable = false, onchange }: Props = $props();
+	let { tables, editable = false, onchange, expanded = false }: Props = $props();
 
 	/** The field whose constraints are being written, as text. */
 	let writing = $state<{ table: number; field: number } | null>(null);
@@ -46,10 +52,35 @@
 		onchange?.(tables.map((table, i) => (i === t ? { ...table, fields: table.fields.map((x, j) => (j === f ? { ...x, ...patch } : x)) } : table)));
 	}
 
-	const addField = (t: number) => onchange?.(tables.map((table, i) => (i === t ? { ...table, fields: [...table.fields, { ...EMPTY_FIELD }] } : table)));
+	/** The tables opened in full, by index. Not saved: a schema drawn again starts folded. */
+	let opened = $state<boolean[]>([]);
+	$effect.pre(() => {
+		const open = expanded;
+		opened = untrack(() => tables.map(() => open));
+	});
+	/** Whether table `t` hides fields while folded. */
+	const folding = (t: number) => !!tables[t] && tableFolds(tables, tables[t]);
+	const isOpen = (t: number) => !folding(t) || !!opened[t];
+	const anyFolding = $derived(tables.some((table) => tableFolds(tables, table)));
+	const allOpen = $derived(tables.every((_, t) => isOpen(t)));
+	const setOpen = (t: number, open: boolean) => {
+		const next = [...opened];
+		next[t] = open;
+		opened = next;
+	};
+	const setAll = (open: boolean) => (opened = tables.map(() => open));
+
+	const addField = (t: number) => {
+		// The new field is the last one: open its table, so the row is there to write in.
+		setOpen(t, true);
+		onchange?.(tables.map((table, i) => (i === t ? { ...table, fields: [...table.fields, { ...EMPTY_FIELD }] } : table)));
+	};
 	const removeField = (t: number, f: number) => onchange?.(tables.map((table, i) => (i === t ? { ...table, fields: table.fields.filter((_, j) => j !== f) } : table)));
 	const addTable = () => onchange?.([...tables, { name: "", note: "", fields: [{ ...EMPTY_FIELD }] }]);
-	const removeTable = (t: number) => onchange?.(tables.filter((_, i) => i !== t));
+	const removeTable = (t: number) => {
+		opened = opened.filter((_, i) => i !== t);
+		onchange?.(tables.filter((_, i) => i !== t));
+	};
 
 	const fieldCount = $derived(tables.reduce((sum, table) => sum + table.fields.length, 0));
 
@@ -94,9 +125,14 @@
 <section role="group" aria-label="Schema" class="flex min-w-0 flex-col overflow-hidden rounded-panel border border-line bg-surface text-fg" data-schema-block>
 	<div class="flex min-w-0 items-center gap-2 border-b border-line bg-bg-subtle px-3 py-1.5">
 		<span class="inline-flex items-center gap-1.5 text-small font-bold"><Icon name="table" size={14} class="text-fg-muted" />Schema</span>
-		<span class="text-small text-fg-muted">{tables.length} {tables.length === 1 ? "table" : "tables"} · {fieldCount} {fieldCount === 1 ? "field" : "fields"}</span>
+		<span class="shrink-0 whitespace-nowrap text-small text-fg-muted">{tables.length} {tables.length === 1 ? "table" : "tables"} · {fieldCount} {fieldCount === 1 ? "field" : "fields"}</span>
 		<span class="flex-1"></span>
-		<span class="truncate text-small text-fg-muted max-sm:hidden">Field · Type · Constraints · Note</span>
+		<span class="min-w-0 truncate text-small text-fg-muted max-sm:hidden">Field · Type · Constraints · Note</span>
+		{#if anyFolding}
+			<button type="button" class="shrink-0 whitespace-nowrap rounded-control bg-transparent px-1.5 py-0.5 text-small font-semibold text-fg-muted hover:bg-surface-hover hover:text-fg" aria-expanded={allOpen} data-schema-toggle-all onclick={() => setAll(!allOpen)}>
+				{allOpen ? "Show fewer" : "Show all"}
+			</button>
+		{/if}
 	</div>
 	<div class="min-w-0 overflow-x-auto">
 		<div class="flex min-w-[600px] flex-col">
@@ -115,7 +151,7 @@
 							<span role="columnheader">Field</span><span role="columnheader">Type</span><span role="columnheader">Constraints</span><span role="columnheader">Note</span>
 						</div>
 					{/if}
-					{#each table.fields as field, f (f)}
+					{#each isOpen(t) ? table.fields : table.fields.slice(0, SCHEMA_FOLDED_ROWS) as field, f (f)}
 						<div class={cx(COLUMNS, "group relative min-h-9 border-t border-line py-1")} role="row" data-schema-field={field.name}>
 							<span role="cell" class="flex min-w-0">{@render text(field.name, "Field", "flex-1 font-mono text-fg", (name) => editField(t, f, { name }))}</span>
 							<span role="cell" class="flex min-w-0">{@render text(field.type, "Type", "flex-1 font-mono text-fg-muted", (type) => editField(t, f, { type }))}</span>
@@ -156,6 +192,18 @@
 							</span>
 						</div>
 					{/each}
+					{#if folding(t)}
+						<button
+							type="button"
+							class="flex items-center gap-1.5 border-t border-line bg-transparent px-3 py-1 text-left text-small font-semibold text-fg hover:bg-surface-hover"
+							aria-expanded={isOpen(t)}
+							data-schema-toggle={isOpen(t) ? "fewer" : "all"}
+							onclick={() => setOpen(t, !isOpen(t))}
+						>
+							<Icon name={isOpen(t) ? "chevron-up" : "chevron-down"} size={14} class="text-fg-muted" />
+							{#if isOpen(t)}Show fewer{:else}Show all {table.fields.length} fields<span class="font-normal text-fg-muted">+{table.fields.length - SCHEMA_FOLDED_ROWS} more</span>{/if}
+						</button>
+					{/if}
 					{#if editable}
 						<button type="button" class="flex items-center gap-1.5 border-t border-line bg-transparent px-3 py-1 text-left text-small text-fg-muted hover:bg-surface-hover hover:text-fg" data-schema-add-field onclick={() => addField(t)}>
 							<Icon name="plus" size={14} />Add a field

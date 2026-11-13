@@ -17,6 +17,8 @@ export class RpcError extends Error {
 	constructor(
 		public readonly code: string,
 		message?: string,
+		/** What the API keeps and shows next to the message (a failed git command's `GitFailureDetail`); redacted already. */
+		public detail?: Record<string, unknown>,
 	) {
 		super(message ?? code);
 		this.name = "RpcError";

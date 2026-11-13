@@ -11,6 +11,7 @@ import { TestConfigBody } from "../contract/tests.ts";
 import { CreateCronMonitorBody, CreateFlowBody, EnvVarName, PatchFlowBody, SourcePath } from "../contract/monitors.ts";
 import { SealedSecret } from "../contract/vault.ts";
 import { GoalHealth } from "../contract/goal.ts";
+import { Need } from "../needs.ts";
 
 /** Where requests go, under the box's run directory (`/run/yard` in a Docker box). */
 export const BOX_CLI_DIR = "cli";
@@ -22,6 +23,9 @@ const RepoSlug = z
 	.string()
 	.regex(/^[A-Za-z0-9._-]{1,100}$/)
 	.refine((r) => r !== "." && r !== "..", "not a repository");
+
+/** A comment thread's id (`cth_…`), as `yard comments list` prints it. */
+const CommentThreadId = z.string().regex(/^cth_[A-Za-z0-9_-]{1,60}$/, "not a comment thread id (yard comments list shows them)");
 
 /** `<repo>/<app>`. */
 const AppRef = z.object({ repo: RepoSlug, name: AppName });
@@ -83,14 +87,47 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 		blockIds: z.array(z.string().max(100)).max(100).optional(),
 		attachments: z.array(z.string().min(1).max(500)).max(20).optional(),
 		followUpOf: Slug.optional(),
+		/** `--parent <project>`: a sub-project of that project instead of the calling one. */
+		parent: Slug.optional(),
+		/** `--top-level`: not a sub-project of anything (in a project's box, a sub-project of it is the default). */
+		topLevel: z.boolean().optional(),
 	}),
+	/**
+	 * `yard project create --batch <file.jsonl>`: many sub-projects of the calling project (or of `parent`) in one call,
+	 * each set up but not started, its instructions as its spec draft, from the parent's branch unless `base` is
+	 * `main`. Counted per sub-project against its own limit, not the top-level projects'.
+	 */
+	z.object({
+		op: z.literal("projects.createBatch"),
+		items: z
+			.array(z.object({ title: z.string().trim().min(1).max(80), instructions: z.string().trim().max(20_000).default(""), repos: z.array(RepoSlug).max(20).optional() }))
+			.min(1)
+			.max(100),
+		parent: Slug.optional(),
+		base: z.enum(["parent", "main"]).optional(),
+	}),
+	/** `yard project family [--project <name>]`: the project's parent, siblings and sub-projects, with state and branch. */
+	z.object({ op: z.literal("projects.family"), project: Slug.optional() }),
 	/**
 	 * `yard project message <project>`: a message from this project's agent to another open project of the workspace,
 	 * in that project's first chat, marked as coming from this one. With `wake` (the default) it starts that project's
 	 * agent on it (after the current turn when it is busy); without, or when that project is not started yet, it is only
 	 * posted. A turn that a project message started never wakes another agent.
 	 */
-	z.object({ op: z.literal("projects.message"), to: Slug, text: z.string().trim().min(1).max(20_000), wake: z.boolean().optional() }),
+	z.object({ op: z.literal("projects.message"), to: Slug.optional(), family: z.enum(["parent", "siblings", "children"]).optional(), text: z.string().trim().min(1).max(20_000), wake: z.boolean().optional() }),
+	/**
+	 * `yard comments list [--all]`: the box's project's comment threads on lines of its diff (open ones; `all`: resolved
+	 * too), answered as `BoxCommentsList`. Only in a project's box.
+	 */
+	z.object({ op: z.literal("comments.list"), all: z.boolean().optional() }),
+	/**
+	 * `yard comments resolve <thread> [--note "<what was done>"]`: resolves one of the project's diff threads, as the
+	 * turn's agent (the person, in a terminal); `note` is added first as a comment by the same author. Answered as
+	 * `BoxCommentThread`. Not for a viewer.
+	 */
+	z.object({ op: z.literal("comments.resolve"), thread: CommentThreadId, note: z.string().trim().min(1).max(8000).optional() }),
+	/** `yard comments reply <thread> "<text>"`: answers in one of the project's diff threads, as `comments.resolve` writes; an answer opens a resolved thread again. */
+	z.object({ op: z.literal("comments.reply"), thread: CommentThreadId, text: z.string().trim().min(1).max(8000) }),
 	/** `yard chat list`: the chats of the workspace this person may write to (their own, and block and investigation chats), with what each is about. */
 	z.object({ op: z.literal("chat.list") }),
 	/**
@@ -112,7 +149,7 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	 * `yard project note <project>`: a Markdown note on another open project's canvas, titled `title` and ending with a
 	 * line naming this project. Nothing is posted in its chat and no turn starts.
 	 */
-	z.object({ op: z.literal("projects.note"), to: Slug, title: z.string().trim().min(1).max(80), markdown: z.string().trim().min(1).max(20_000) }),
+	z.object({ op: z.literal("projects.note"), to: Slug.optional(), family: z.enum(["parent", "siblings", "children"]).optional(), title: z.string().trim().min(1).max(80), markdown: z.string().trim().min(1).max(20_000) }),
 	/**
 	 * `yard canvas create "<title>" [--doc <doc id or title>] [--after "<heading>"]`: a canvas of the workspace, from the
 	 * workspace's box. With `doc`, it is also placed in that doc of the workspace as `[[canvas:<id>]](title)`, after the
@@ -121,7 +158,7 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	z.object({ op: z.literal("canvases.create"), title: z.string().trim().min(1).max(80), doc: z.string().trim().min(1).max(200).optional(), after: z.string().trim().min(1).max(200).optional() }),
 	/** In a project's box the project is always that one; in the workspace's box it must be named. */
 	z.object({ op: z.literal("worktrees.list"), project: Slug.optional() }),
-	/** `yard doc edit <doc> --before <file> --after <file>`: an edit proposed to a doc, shown with Accept and Undo; the doc stays as it is until then. */
+	/** `yard doc edit <doc> --before <file> --after <file>`: an edit to a doc, applied at once (with Undo) when the person asked for it, else proposed for Accept. */
 	z.object({ op: z.literal("docs.edit"), doc: z.string().trim().min(1).max(200), before: z.string().max(200_000), after: z.string().max(200_000) }),
 	/** `yard worktree order <repo>…`: the order they deploy and merge in, first first. */
 	z.object({ op: z.literal("worktrees.order"), project: Slug.optional(), repos: z.array(z.string().max(120)).min(1).max(30) }),
@@ -250,6 +287,27 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 		create: z.boolean().optional(),
 		...DraftOptions,
 	}),
+	/**
+	 * `yard action …` (docs/public/features/actions.md). An agent lists and calls the actions its project or chat may
+	 * call as tools; in the workspace's box it also creates them and proposes changes, which a person applies. Paths
+	 * are absolute in the box (the CLI resolves them against its working directory) and must be in the workspace home.
+	 */
+	z.object({ op: z.literal("actions.list") }),
+	z.object({ op: z.literal("actions.show"), name: z.string().max(64) }),
+	z.object({ op: z.literal("actions.create"), title: z.string().trim().min(1).max(200), kind: z.enum(["action", "workflow"]).optional(), from: z.string().max(1000).optional(), describe: z.string().max(20_000).optional() }),
+	z.object({ op: z.literal("actions.edit"), name: z.string().max(64), to: z.string().max(1000) }),
+	z.object({ op: z.literal("actions.propose"), name: z.string().max(64), from: z.string().max(1000), summary: z.string().max(500).optional(), branch: z.string().max(150).optional(), fromRun: z.string().max(64).optional() }),
+	z.object({
+		op: z.literal("actions.run"),
+		name: z.string().max(64),
+		params: z.record(z.string(), z.string().max(4000)).default({}),
+		files: z.record(z.string(), z.array(z.string().max(1000)).max(200)).default({}),
+		/** Try a proposed version (`acv_…`) as a test run. */
+		version: z.string().max(64).optional(),
+	}),
+	z.object({ op: z.literal("actions.runs.show"), id: z.string().max(64) }),
+	z.object({ op: z.literal("actions.secret.ask"), name: z.string().regex(/^[A-Z_][A-Z0-9_]*$/).max(128), action: z.string().max(64).optional() }),
+	z.object({ op: z.literal("actions.tool.add"), name: z.string().regex(/^[a-z][a-z0-9_.-]*$/).max(64), version: z.string().max(100).optional(), script: z.string().min(1).max(64 * 1024), source: z.string().max(300).optional() }),
 	/** `yard incident …`: the workspace's incidents (status pages), an update, and an AI postmortem draft for review. */
 	z.object({ op: z.literal("incidents.list") }),
 	z.object({ op: z.literal("incidents.show"), id: z.string().max(64) }),
@@ -290,8 +348,43 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	z.object({ op: z.literal("goal.section"), goal: Slug.optional(), heading: z.string().trim().min(1).max(200) }),
 	z.object({ op: z.literal("goal.update"), goal: Slug.optional(), health: GoalHealth, text: z.string().trim().min(1).max(2000) }),
 	z.object({ op: z.literal("goal.repo"), goal: Slug.optional(), repo: RepoSlug, branch: z.string().trim().max(200).optional() }),
+	/**
+	 * Remote runs (docs/runner.md → Remote runs), from a project's box only: what the project needs from a machine, the
+	 * org's runners that could meet it, and commands run on the one a person picked. `remote.status` answers the run's
+	 * state and its log from `since` (a line count), so `yard remote run` can follow it.
+	 */
+	z.object({ op: z.literal("needs.set"), need: Need }),
+	z.object({ op: z.literal("needs.show") }),
+	z.object({ op: z.literal("remote.runners") }),
+	z.object({ op: z.literal("remote.run"), command: z.string().trim().min(1).max(4096), timeoutMinutes: z.number().int().min(1).max(120).optional() }),
+	z.object({ op: z.literal("remote.status"), run: z.string().max(64).optional(), since: z.number().int().min(0).optional() }),
+	z.object({ op: z.literal("remote.cancel"), run: z.string().max(64) }),
 ]);
 export type BoxCliOp = z.infer<typeof BoxCliOp>;
+
+/** One diff comment thread as `yard comments` prints it. */
+export const BoxCommentThread = z.object({
+	id: z.string(),
+	repo: z.string(),
+	path: z.string(),
+	line: z.number().int(),
+	side: z.enum(["old", "new"]),
+	/** The line as it read when the comment was written. */
+	quote: z.string(),
+	/** The diff no longer has that line as it read; null when the diff could not be read (the runner is offline). */
+	outdated: z.boolean().nullable(),
+	resolved: z.boolean(),
+	resolvedBy: z.string().nullable(),
+	sentAt: z.string().nullable(),
+	comments: z.array(z.object({ author: z.string(), agent: z.boolean(), text: z.string(), at: z.string() })),
+	/** The thread in the Changes tab. */
+	url: z.string(),
+});
+export type BoxCommentThread = z.infer<typeof BoxCommentThread>;
+
+/** `comments.list`'s answer: the project and its threads, oldest first. */
+export const BoxCommentsList = z.object({ project: z.string(), threads: z.array(BoxCommentThread) });
+export type BoxCommentsList = z.infer<typeof BoxCommentsList>;
 
 /** What the box writes. `session` is `$YARD_BOX_SESSION`, handed to the turn or terminal the command runs in. */
 /**

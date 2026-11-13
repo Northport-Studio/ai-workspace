@@ -47,6 +47,7 @@ import { DiffReview } from "./diff-review.svelte.ts";
 import { firstWorkTab, MORE_VIEW_LABEL, MORE_VIEWS, rowTabIds, workTab, workTabCount, workTabDiff, workTabIds } from "./work-tabs.ts";
 import { appsStatus } from "./apps-status.ts";
 import { attachmentRows, workRefOf } from "./attachment-rows.ts";
+import { SubProjects } from "./sub-projects.svelte.ts";
 
 export interface RootChoice extends SelectOption {
 	root: CodeRoot;
@@ -78,6 +79,7 @@ export class ProjectPage {
 
 	constructor(session: WorkspaceSession, shell: WorkspaceShell) {
 		this.session = session;
+		this.subProjects = new SubProjects(session, () => this.container?.id ?? null);
 		this.shell = shell;
 	}
 
@@ -98,6 +100,24 @@ export class ProjectPage {
 	gone = $state<string | null>(null);
 	lookupError = $state<string | null>(null);
 	readonly missing = $derived(!this.container && !this.closed && this.gone === this.slug);
+
+	// ── Sub-projects ──────────────────────────────────────────────────
+	/** Its parents, top first, for the breadcrumb over the title (open ones only: a closed parent is not linked). */
+	readonly parents = $derived.by(() => {
+		const out: { title: string; href: string }[] = [];
+		const seen = new Set<string>();
+		let at = this.container?.parentId ? this.containers.byId(this.container.parentId) : null;
+		while (at && !seen.has(at.id) && out.length < 5) {
+			seen.add(at.id);
+			out.unshift({ title: at.title || at.slug, href: this.session.containerHref(at.slug) });
+			at = at.parentId ? this.containers.byId(at.parentId) : null;
+		}
+		return out;
+	});
+	/** The Sub-projects card of the Overview: its list, selection and bulk bar. One per project page. */
+	readonly subProjects: SubProjects;
+	/** "Move under…": the picker is open. */
+	moving = $state(false);
 
 	// ── The status and the head ───────────────────────────────────────
 	readonly status = $derived(this.container ? projectStatus(this.container) : null);
@@ -543,6 +563,12 @@ export class ProjectPage {
 
 	// ── Apps ──────────────────────────────────────────────────────────
 	apps = $state.raw<AppsView | null>(null);
+	/**
+	 * What the apps state belongs to, as a string: the container object is replaced on every update (the agent at
+	 * work, progress, git), and an effect that read it would build a new, unloaded state each time, so the App tab's
+	 * badge and panel blinked.
+	 */
+	readonly #appsKey = $derived(this.container ? `${this.container.workspaceId}/${this.container.id}` : null);
 	readonly previews = $derived(this.container && this.started && this.container.repos.every((repo) => repo.checkedOut !== false) ? projectPreviews(this.container.id) : null);
 	/** What the Context tab holds. Linked docs are counted with the links; the project's own source doc is listed there too. */
 	readonly contextCount = $derived(this.attachedCount + this.outputCount + (this.sourceDocExtra ? 1 : 0));
@@ -651,7 +677,7 @@ export class ProjectPage {
 				workspaceId: container.workspaceId,
 				container: { id: container.id, slug },
 				agent: () => this.agentLabel,
-				ask: (text) => this.session.askProject(slug, text),
+				ask: (text, threadIds) => this.session.askProject(slug, text, [], { commentThreads: threadIds }),
 				toast: (text, tone) => this.session.toast(text, tone),
 				members: () => this.view?.canvas.members ?? [],
 				me: () => this.session.user.id,
@@ -744,9 +770,8 @@ export class ProjectPage {
 			void tick().then(() => document.getElementById(wanted)?.scrollIntoView({ block: "start" }));
 		});
 		// Apps: one state per project; it follows the project's and the workspace's realtime channels while the tab is not there to.
-		const appsKey = () => (this.container ? `${this.container.workspaceId}/${this.container.id}` : null);
 		$effect(() => {
-			void appsKey();
+			if (!this.#appsKey) return;
 			const target = untrack(() => this.container);
 			if (!target) return;
 			this.apps = untrack(() => new AppsView({ containerId: target.id, workspaceId: target.workspaceId, toast: (text, tone) => session.toast(text, tone), ask: () => askToSetUpApps(session, { project: { slug: target.slug, title: target.title } }) }));

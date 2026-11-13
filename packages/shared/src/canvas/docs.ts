@@ -104,6 +104,11 @@ export function archiveDoc(doc: Y.Doc, id: string, archived: boolean, origin?: u
 	return patchDoc(doc, id, { archived: archived || undefined }, origin);
 }
 
+/** How agents' edits to the doc land: ask first, apply directly, or (null) as the workspace says. */
+export function setDocAgentEdits(doc: Y.Doc, id: string, mode: "ask" | "direct" | null, origin?: unknown): DocMeta | null {
+	return patchDoc(doc, id, { agentEdits: mode ?? undefined }, origin);
+}
+
 /** Deletes a doc and its page. The blocks it placed stay in the library. */
 export function deleteDoc(doc: Y.Doc, id: string, origin?: unknown): boolean {
 	if (!docsMap(doc).has(id)) return false;

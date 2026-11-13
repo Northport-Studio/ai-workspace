@@ -221,6 +221,13 @@ describe("agent adapters", () => {
 		for (const adapter of [ADAPTERS.claude, ADAPTERS.codex, ADAPTERS.cursor]) expect(Object.keys(adapter.env(without)).some((k) => k.endsWith("API_KEY"))).toBe(false);
 	});
 
+	test("a project's Claude session keeps its temp files in the project's scratch folder; TMPDIR stays as it is", () => {
+		const request = { credsDir: "/run/yard/creds/t1", toolsDir: "/opt/yard", scratchDir: "/home/yws-1/workspace/app/.yard/scratch" };
+		expect(ADAPTERS.claude.env(request).CLAUDE_CODE_TMPDIR).toBe("/home/yws-1/workspace/app/.yard/scratch");
+		for (const adapter of [ADAPTERS.claude, ADAPTERS.codex, ADAPTERS.cursor]) expect(adapter.env(request).TMPDIR).toBeUndefined();
+		expect(ADAPTERS.claude.env({ credsDir: null, toolsDir: "/opt/yard" }).CLAUDE_CODE_TMPDIR).toBeUndefined();
+	});
+
 	test("sign-in problems are recognised", () => {
 		expect(ADAPTERS.claude.isAuthError("Invalid API key · Please run /login")).toBe(true);
 		expect(ADAPTERS.claude.isAuthError("Failed to authenticate: OAuth session expired and could not be refreshed")).toBe(true);

@@ -60,6 +60,31 @@ describe("renderMarkdown", () => {
 		expect(renderMarkdown("```schema\nmodel User {}\n```")).toContain("<pre");
 	});
 
+	test("a schema of several tables folds each table of more than four fields to its first three, with a toggle", () => {
+		const fields = (count: number) => Array.from({ length: count }, (_, i) => `f${i} | text`).join("\n");
+		const html = renderMarkdown(`\`\`\`schema\n## big\n${fields(7)}\n## mid\n${fields(4)}\n\`\`\``);
+		// Only the big table folds: its rows past the third are hidden until the toggle is checked.
+		expect(html.match(/data-schema-fold/g)?.length).toBe(1);
+		expect(html.match(/data-schema-more/g)?.length).toBe(4);
+		expect(html).toContain('<tr class="align-top hidden group-has-checked/schema:table-row" data-schema-more><td class="font-mono">f3</td>');
+		expect(html).toContain('<tr class="align-top"><td class="font-mono">f2</td>');
+		expect(html).toContain('data-schema-toggle><input type="checkbox" class="sr-only">');
+		expect(html).toContain("Show all 7 fields <span");
+		expect(html).toContain("+4 more");
+		expect(html).toContain("Show fewer");
+		// Every field is still in the page, for print and search.
+		expect(html.match(/<tr class="align-top/g)?.length).toBe(11);
+	});
+
+	test("a small schema, one table of at most six fields, is shown in full with no toggle", () => {
+		const html = renderMarkdown("```schema\n## users\n" + Array.from({ length: 6 }, (_, i) => `f${i} | text`).join("\n") + "\n```");
+		expect(html).not.toContain("data-schema-fold");
+		expect(html).not.toContain("data-schema-more");
+		expect(html).not.toContain("data-schema-toggle");
+		// One more field and it folds.
+		expect(renderMarkdown("```schema\n## users\n" + Array.from({ length: 7 }, (_, i) => `f${i} | text`).join("\n") + "\n```")).toContain("data-schema-toggle");
+	});
+
 	test("a fence is highlighted once its grammar has loaded", async () => {
 		const text = "```ts\nconst answer: number = 42;\n```";
 		expect(await highlightFences(text)).toBe(true);

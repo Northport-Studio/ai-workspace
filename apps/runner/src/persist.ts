@@ -19,6 +19,8 @@ const PersistedConfig = z.object({
 	mode: RunnerMode.optional(),
 	/** Folder that holds the workspace homes (`yard runner up --home-root`, `yard runner config set home-root`). RUNNER_HOME_ROOT wins. */
 	homeRoot: z.string().optional(),
+	/** `yard runner config set debug git`: what the runner logs in more detail (`setDebug`); YARD_DEBUG wins. */
+	debug: z.string().max(100).optional(),
 	/** Windows direct mode: where setup found Git Bash, its Unix tools, Python 3 and tar (`apps/runner/src/windows/tools.ts`). */
 	windowsTools: z.object({ bash: z.string(), sh: z.string(), coreutils: z.string(), python: z.string(), tar: z.string() }).optional(),
 	/** The setup's answer to "run as a background service", so `yard runner up` run again does not ask it again. */

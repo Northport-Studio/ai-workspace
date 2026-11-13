@@ -119,6 +119,8 @@ export const RunnerCapabilities = z.object({
 		.optional(),
 	/** Local control, set on the machine only (`protocol/control.ts`). Absent from runners before it. */
 	control: RunnerControlState.optional(),
+	/** Runs commands of other workspaces' projects (`remote.run`) and unpacks run output into projects (`container.remoteArtifacts`). Whether it may take them is the runner's `acceptsRemoteRuns` setting in Yard. */
+	remoteRuns: z.boolean().optional(),
 });
 export type RunnerCapabilities = z.infer<typeof RunnerCapabilities>;
 
@@ -199,7 +201,8 @@ export const LinkRpcResponse = z.object({
 	id: z.string(),
 	ok: z.boolean(),
 	result: z.unknown().optional(),
-	error: z.object({ code: z.string(), message: z.string() }).optional(),
+	/** `detail` (runner 0.55.0+): what a failed command left behind, e.g. a git failure's `GitFailureDetail`. Redacted by the runner. */
+	error: z.object({ code: z.string(), message: z.string(), detail: z.record(z.string(), z.unknown()).optional() }).optional(),
 });
 
 /** Stream chunk. `sid` is allocated by whoever opened the stream. */

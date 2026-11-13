@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, lchownSync, mkdirSync, renameSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { isValidContainerSlug, mainWorktreeSlug, PROGRESS_FILE, parseProgressFile, readReport, REPORT_FILE } from "@yard/shared";
+import { isValidContainerSlug, mainWorktreeSlug, PROGRESS_FILE, parseProgressFile, readReport, REPORT_FILE, SCRATCH_DIR } from "@yard/shared";
 import { Block, type BlockOf, linkable, BlockPath, blocksMap, emptySpot, hasNoteText, type MeasureBlock, NOTE_MAX_HEIGHT, nearestFreeSpot, noteFilePath, noteFragmentName, noteHeightFor, parseDocId, PROTOTYPE_MANIFEST, PrototypeDir, readBlocks, roundDir, specImages } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import { ContextManifestEntry, type ConflictActor, type ConflictRecord, type ProjectPlan, type WorkspaceAccount } from "@yard/shared/protocol";
@@ -16,13 +16,26 @@ import { safeCopy, safeList, safeRead, safeReadText, safeWrite } from "../fs/saf
 import { ARCHIVED_DIR, archivedDir, containerDir, isValidRepoSlug, repoDir, worktreeDir } from "../fs/layout.ts";
 import { ensureDir, type Owner } from "../fs/ops.ts";
 import { assertBranch, EMPTY_TREE, type GitOps } from "../git/ops.ts";
-import type { Git } from "../git/run.ts";
+import type { Git, GitOptions } from "../git/run.ts";
 import { log } from "../log.ts";
 import { parkNodeModules, restoreNodeModules } from "./deps-cache.ts";
 import { RpcError } from "../rpc.ts";
 
 /** What a container's own history repo tracks: its spec and canvas, never its worktrees. */
-export const CONTAINER_EXCLUDE = ["/*", "!/spec.md", "!/canvas", "!/uploads", "!/prototypes", "!/.yard", "/.yard/docs/", "/.yard/run/", "/.yard/snapshot.json", "/.yard/bases/", "/.yard/conflicts/", "node_modules/"].join("\n");
+export const CONTAINER_EXCLUDE = ["/*", "!/spec.md", "!/canvas", "!/uploads", "!/prototypes", "!/.yard", "/.yard/docs/", "/.yard/run/", "/.yard/snapshot.json", "/.yard/bases/", "/.yard/conflicts/", `/${SCRATCH_DIR}/`, "node_modules/"].join("\n");
+
+/**
+ * A project's scratch folder (`.yard/scratch/`), where its agent keeps throwaway files and its CLI's scratchpad: made
+ * for the workspace user (group-writable like the rest of the directory, so every member's agent can write there),
+ * and left out of history. A project made before the folder existed gets it, and its exclude list, on its next turn.
+ */
+export function ensureScratch(account: WorkspaceAccount, slug: string, owner: Owner): void {
+	assertSlug(slug);
+	ensureDir(account.home, join(slug, SCRATCH_DIR), owner);
+	const dir = containerDir(account, slug);
+	const exclude = safeReadText(dir, ".git/info/exclude");
+	if (exclude !== null && !exclude.split("\n").includes(`/${SCRATCH_DIR}/`)) safeWrite(dir, ".git/info/exclude", `${CONTAINER_EXCLUDE}\n`);
+}
 
 export interface ContainerDeps {
 	boxes: BoxManager;
@@ -41,6 +54,14 @@ export interface ContainerRepo {
 	mode: "worktree" | "readonly";
 	branch: string;
 	base: string;
+	/** The repository's GitHub credentials, for its Git LFS files (`checkoutLfs`). Since 0.55.0. */
+	auth?: GitOptions["auth"];
+}
+
+/** A repository set up without all of its Git LFS files: the worktree has pointer files for those. */
+export interface SetupWarning {
+	repo: string;
+	text: string;
 }
 
 /** The clone a checkout comes from: a follow-up's directory (`<repo>--f<part>`) is the repository's second checkout. */
@@ -402,11 +423,11 @@ export async function createContainer(
 	deps: ContainerDeps,
 	account: WorkspaceAccount,
 	input: { slug: string; repos: ContainerRepo[]; blockIds: string[]; attachments: string[]; gpu?: boolean; kvm?: boolean; sheet?: string | null; sources?: string[]; spec?: string; plan?: ProjectPlan },
-): Promise<{ path: string; spec: BoxSpec }> {
+): Promise<{ path: string; spec: BoxSpec; warnings: SetupWarning[] }> {
 	assertSlug(input.slug);
 	const owner = deps.owner(account);
 	const dir = containerDir(account, input.slug);
-	for (const sub of ["", "canvas", ".yard", ".yard/canvas", ".yard/docs", ".yard/attachments"]) ensureDir(account.home, join(input.slug, sub), owner);
+	for (const sub of ["", "canvas", ".yard", ".yard/canvas", ".yard/docs", ".yard/attachments", SCRATCH_DIR]) ensureDir(account.home, join(input.slug, sub), owner);
 
 	for (const path of input.attachments) {
 		try {
@@ -433,24 +454,47 @@ export async function createContainer(
 	deps.chown(dir, account);
 
 	const spec = await deps.boxes.ensure(deps.boxes.spec(account, input.slug, { gpu: input.gpu, kvm: input.kvm }));
-	await deps.gitOps.initHistoryRepo(spec, dir, CONTAINER_EXCLUDE);
+	await setupStep(input.slug, null, "history repo", () => deps.gitOps.initHistoryRepo(spec, dir, CONTAINER_EXCLUDE));
 
+	const warnings: SetupWarning[] = [];
 	for (const repo of input.repos) {
 		if (!isValidRepoSlug(repo.slug)) throw new RpcError("invalid_repo", "invalid repo");
 		const primary = repoDir(account, cloneOf(repo.slug));
 		if (!existsSync(join(primary, ".git"))) throw new RpcError("repo_not_cloned", `${repo.slug} is not cloned in this workspace yet.`);
 		const target = worktreeDir(account, input.slug, repo.slug);
-		if (repo.mode === "worktree") await deps.gitOps.addWorktree(spec, primary, target, assertBranch(repo.branch), repo.base);
-		else await deps.gitOps.addDetachedWorktree(spec, primary, target, repo.base);
-		await withDependencies(deps, spec, account, primary, repo.slug, target);
+		const options = { auth: repo.auth };
+		const warning = await setupStep(input.slug, repo.slug, "worktree", () =>
+			repo.mode === "worktree" ? deps.gitOps.addWorktree(spec, primary, target, assertBranch(repo.branch), repo.base, options) : deps.gitOps.addDetachedWorktree(spec, primary, target, repo.base, options),
+		);
+		if (warning) {
+			log.warn("container_setup_lfs", { slug: input.slug, repo: repo.slug, warning });
+			warnings.push({ repo: repo.slug, text: warning });
+		}
+		await setupStep(input.slug, repo.slug, "dependencies", () => withDependencies(deps, spec, account, primary, repo.slug, target));
 	}
 	deps.chown(join(dir, ".git", "info"), account);
 	// What it was made from, linked the way anything is linked later. An API from before plans names the blocks of one sheet.
 	await applyPlan(deps, account, input.slug, input.plan ?? { blocks: [{ sheet: input.sheet ?? null, ids: input.blockIds }], files: [], generated: [], manifest: [] });
-	return { path: dir, spec };
+	return { path: dir, spec, warnings };
 }
 
 /** A checkout that has just been made gets the dependencies installed for its lockfile before (`deps-cache.ts`). */
+/**
+ * One step of setting a project up. A failure is logged as `container_setup_failed` with everything it left behind (a
+ * git failure's detail: the command, its output, the PATH it had) where the runner's log is read, the terminal of
+ * `yard runner start` included, and the error's detail names the step and repository for the API.
+ */
+async function setupStep<T>(slug: string, repo: string | null, step: string, run: () => Promise<T>): Promise<T> {
+	try {
+		return await run();
+	} catch (err) {
+		const detail = err instanceof RpcError ? err.detail : undefined;
+		log.error("container_setup_failed", { slug, repo, step, code: err instanceof RpcError ? err.code : "internal", error: err instanceof Error ? err.message : String(err), ...detail });
+		if (err instanceof RpcError) err.detail = { ...detail, step, ...(repo ? { repo } : {}) };
+		throw err;
+	}
+}
+
 async function withDependencies(deps: Pick<ContainerDeps, "boxes" | "gitOps">, spec: BoxSpec, account: WorkspaceAccount, primary: string, repo: string, target: string): Promise<void> {
 	const siblings = (await deps.gitOps.listWorktrees(spec, primary).catch(() => [])).map((w) => w.path);
 	await restoreNodeModules({ driver: deps.boxes.driver }, spec, account, repo, target, siblings);
@@ -630,6 +674,7 @@ export async function reopenContainer(deps: ContainerDeps, account: WorkspaceAcc
 		if (!existsSync(from)) throw new RpcError("not_found", "This container's files are no longer in the archive.");
 		renameSync(from, dir);
 	}
+	ensureScratch(account, input.slug, deps.owner(account));
 	await restoreWorktrees(deps, account, input);
 }
 

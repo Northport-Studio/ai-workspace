@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { accessSync, chmodSync, closeSync, constants, existsSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, rmSync, statfsSync } from "node:fs";
+import { accessSync, chmodSync, closeSync, constants, existsSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, rmSync, statfsSync, statSync } from "node:fs";
 import { cpus, homedir, hostname, tmpdir, totalmem, userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { materializeBoxContext } from "./box/context.ts";
@@ -37,7 +37,8 @@ import { checkDataDirShared, setDataDirProblem } from "./data-dir-mount.ts";
 import { readOwner, releaseOwner } from "./data-dir-owner.ts";
 import { loadDevice } from "./device.ts";
 import { Link } from "./link.ts";
-import { log, muteLog, redact } from "./log.ts";
+import { log, logToFile, muteLog, redact, setDebug } from "./log.ts";
+import { addToProcessPath, hostToolProbe, resolveToolPath } from "./tool-path.ts";
 import { configPath, currentToken, loadPersistedConfig, RunnerMode, updatePersistedConfig, writeFileAtomic } from "./persist.ts";
 import { RpcError, RpcRegistry } from "./rpc.ts";
 import { adoptOrgLayout, applyAddOrg, listOrgs, orgNamespace, type OrgTokenCheck, planAddOrg, removeOrg, rollbackOrgLayout } from "./orgs.ts";
@@ -87,16 +88,17 @@ Usage:
   yard runner setup [--rebuild]                   Check Docker (offers to install it on Linux) and build or pull the box image
   yard runner enroll --token <token> [--api <url>]
                                                   Register this machine with an API
-  yard runner start                               Connect and serve workspaces (in this terminal)
+  yard runner start [--debug]                     Connect and serve workspaces (in this terminal; also logged to <data-dir>/logs/runner.log).
+                                                  --debug logs every git command with its timing and git's own trace
   yard runner service install | uninstall [--no-wait]
                                                   Keep the runner running in the background (launchd on macOS, systemd on Linux)
   yard runner service status [--json]             Is the service installed and running, is its link up, its last log lines
   yard runner service start | stop | restart [--no-wait]
                                                   Control the background service; start and restart follow it until it is online
-  yard runner service logs [-f] [-n <lines>]      Show (or follow) the service's log
+  yard runner service logs [-f] [-n <lines>]      Show (or follow) the runner's log (the service's, or a terminal runner's file)
   yard runner list [--json]                       Every runner service on this machine, with its data directory and state
   yard runner config show [--json]                This runner's settings and where each comes from
-  yard runner config set token|mode|api|data-dir|home-root <value> [--no-restart]
+  yard runner config set token|mode|api|data-dir|home-root|debug <value> [--no-restart]
                                                   Change one setting; the service is restarted and followed until online
   yard runner direct set --listen <host:port> [--cert <file> --key <file>]
                                                   Serve browsers on this runner's own address (an org admin sets the URL on the Runners page)
@@ -726,9 +728,14 @@ async function runInstall(command: string): Promise<boolean> {
  */
 async function toolsStep(then: string, options: { offer?: boolean } = {}): Promise<boolean> {
 	const detect = async () => toolChecks(await detectTools(), process.platform);
+	// What the running runner does too (`Runner.findTools`): a git-lfs outside this PATH is looked for and used.
+	const found = await resolveToolPath(hostToolProbe(loadPersistedConfig(loadConfig().dataDir)?.windowsTools?.bash));
+	addToProcessPath(found.add);
 	let checks = await detect();
 	say(detailLine("tools on this machine:"));
 	for (const line of toolLines(checks)) say(detailLine(`  ${line}`));
+	if (found.add.length) say(detailLine(`  git-lfs is in ${found.add[0]}, which this PATH lacks: the runner adds that folder to its own PATH and uses it.`));
+	if (!found.gitLfs && found.msys2) say(detailLine(`  only an MSYS2 git-lfs is here (${found.msys2}): the runner's Git for Windows cannot use it. Install Git LFS for Windows: winget install --id GitHub.GitLFS -e`));
 	const offer = (options.offer ?? true) && hasTerminal() && !has("yes");
 	if (offer && checks.some((c) => !c.ok)) {
 		let installed = false;
@@ -1114,12 +1121,18 @@ async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: str
 			return configExit();
 		}
 	}
+	// A runner in a terminal has no service writing its output to a file: it keeps the same log file itself, so
+	// `yard runner service logs` and a person looking for what went wrong find one there too.
+	if (by === null && process.pid !== 1) logToFile(logFile(config.dataDir));
+	// `--debug`, YARD_DEBUG=git or `yard runner config set debug git`: every git command logged with git's own trace.
+	const debug = has("debug") ? "git" : process.env.YARD_DEBUG || loadPersistedConfig(config.dataDir)?.debug;
+	setDebug(debug);
 	// Local control: one per machine, shared by every org session; changed only through its socket on this machine.
 	const control = new LocalControl(config.dataDir);
 	const runner = new Runner(config, { control });
 	runner.previousExit = previousExit;
 	control.knownWorkspaces = () => runner.accounts.workspaceIds();
-	log.info("runner_starting", { version: RUNNER_VERSION, api: config.apiUrl, mode: config.mode, posixMode: config.posixMode, dataDir: config.dataDir });
+	log.info("runner_starting", { version: RUNNER_VERSION, api: config.apiUrl, mode: config.mode, posixMode: config.posixMode, dataDir: config.dataDir, ...(debug ? { debug } : {}) });
 	if (config.mode === "direct") log.warn("not_containerized", { note: "direct mode: workspaces run as processes on this machine" });
 	else if (config.driver === "docker") {
 		// The runner still comes online, so Yard shows the problem on it (`capabilities.dataDirProblem`) and boxes are refused with it.
@@ -1168,6 +1181,8 @@ async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: str
 		const stop = () => resolve();
 		process.on("SIGINT", stop);
 		process.on("SIGTERM", stop);
+		// Direct mode: a git-lfs installed where the runner's PATH does not reach is found before anything is cloned.
+		void runner.findTools();
 		runner.connect(config.apiUrl!, config.token!, {
 			onLink: (connected, runnerId) => {
 				if (connected === runtime.connected && (runnerId ?? runtime.runnerId) === runtime.runnerId) return;
@@ -1790,10 +1805,45 @@ async function serviceControlCommand(config: RunnerConfig, action: ServiceAction
 	return code;
 }
 
+/** The last `lines` lines of a log file, then (with `follow`) what is appended to it, until interrupted. */
+async function printLogFile(file: string, lines: number, follow: boolean): Promise<number> {
+	const text = readFileSync(file, "utf8");
+	const tail = text.split("\n").filter((line, i, all) => line !== "" || i < all.length - 1);
+	for (const line of tail.slice(-lines)) say(line);
+	if (!follow) return 0;
+	let offset = Buffer.byteLength(text);
+	for (;;) {
+		await pause(1000);
+		const size = existsSync(file) ? statSync(file).size : 0;
+		// Started again past 10 MB (`runner.log.1`): read the new file from its start.
+		if (size < offset) offset = 0;
+		if (size === offset) continue;
+		const fd = openSync(file, "r");
+		try {
+			const chunk = Buffer.alloc(size - offset);
+			readSync(fd, chunk, 0, chunk.length, offset);
+			process.stdout.write(chunk);
+			offset = size;
+		} finally {
+			closeSync(fd);
+		}
+	}
+}
+
 /** `yard runner service logs [-f] [-n <lines>]`: the log, in this terminal. */
 async function serviceLogsCommand(config: RunnerConfig): Promise<number> {
 	const t = currentTarget();
 	const inst = findInstance(config.dataDir, t);
+	const lines = Number(arg("lines") ?? arg("n") ?? 50);
+	const follow = has("follow") || process.argv.includes("-f");
+	// No service: a runner started in a terminal keeps its own log file (`logToFile`), read here without tail or PowerShell.
+	if (!serviceManager(t) || !existsSync(serviceFile(t, inst))) {
+		if (existsSync(logFile(config.dataDir))) return printLogFile(logFile(config.dataDir), Number.isFinite(lines) ? lines : 50, follow);
+		if (serviceManager(t)) {
+			say(`no service is installed and no log yet at ${logFile(config.dataDir)}. A runner started with yard runner start writes it.`);
+			return 0;
+		}
+	}
 	if (!serviceManager(t)) {
 		fail(`there is no background service on ${process.platform}`);
 		return 1;
@@ -1802,8 +1852,7 @@ async function serviceLogsCommand(config: RunnerConfig): Promise<number> {
 		say(`no log yet at ${logFile(config.dataDir)}`);
 		return 0;
 	}
-	const lines = Number(arg("lines") ?? arg("n") ?? 50);
-	const argv = logsCommand(config.dataDir, t, { follow: has("follow") || process.argv.includes("-f"), lines: Number.isFinite(lines) ? lines : 50 }, inst);
+	const argv = logsCommand(config.dataDir, t, { follow, lines: Number.isFinite(lines) ? lines : 50 }, inst);
 	if (!Bun.which(argv[0] ?? "")) {
 		fail(`${argv[0]} is not installed here, so the service's log cannot be read from this shell (a container without systemd has none).`);
 		say("  In a container, read the container's output from the host: docker logs <container>");
@@ -2308,6 +2357,17 @@ async function configCommand(): Promise<number> {
 		if (!(await setup(next, false))) return 1;
 		save({ mode });
 		say(`mode set to ${mode}.`);
+		return apply();
+	}
+
+	if (key === "debug") {
+		const wanted = value?.toLowerCase();
+		if (wanted !== "git" && wanted !== "off") {
+			fail(`usage: yard runner config set debug git|off${d}`);
+			return 1;
+		}
+		save({ debug: wanted === "off" ? undefined : wanted });
+		say(wanted === "off" ? "debug output off." : "debug output on for git: every git command is logged with its timing, and git's own trace.");
 		return apply();
 	}
 
