@@ -97,6 +97,10 @@ export const CrewSettings = z
 		askBefore: z.array(GoalAlwaysAsk).max(20),
 		/** "Who reviews": the workspace's agent that reads each changed diff and comments on its lines. Null: nobody. */
 		reviewerAgentId: z.string().max(60).nullable(),
+		/** "Pages agents make": `project` keeps reports, pages and dashboards as files under a project's `pages/`; `claude_ai` lets agents publish on claude.ai too. */
+		agentPages: z.enum(["project", "claude_ai"]),
+		/** Claude Code in this workspace's boxes is started without claude.ai's Artifacts and Claude Docs tools. */
+		claudeAiToolsOff: z.boolean(),
 	})
 	.meta({ id: "CrewSettings" });
 export type CrewSettings = z.infer<typeof CrewSettings>;

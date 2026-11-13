@@ -1595,6 +1595,8 @@ export class ChatEngine {
 				effort: turn.agent.effort ?? undefined,
 				...(await agents.turnSecrets(turn.agent, owner.id, ws.orgId, runnerId)),
 				author: await githubUsers.author(owner),
+				agentName: turn.agent.agentName ?? AGENT_CATALOG.find((a) => a.provider === turn.agent?.provider)?.name ?? undefined,
+				...(turn.agent.provider === "claude" && ws.claudeAiToolsOff ? { claudeAiToolsOff: true } : {}),
 				boxSession: this.deps.boxSessions.issue({ userId: owner.id, workspaceId: ws.id, container: ctr?.slug ?? null, kind: "turn", ref: turn.turnId, ttlMs: BOX_SESSION_TTL.turn }),
 				// The CLI runs as the owner's own uid in the box: their credentials and session are theirs alone there.
 				member: owner.id,
@@ -2382,6 +2384,7 @@ export class ChatEngine {
 				crew: await this.crewPrompt(ws.id, ctr?.id ?? null, turn.agent, links.version(ws.runnerId)),
 				actionTools: await this.actionToolsPrompt(ws.id, ctr?.id ?? null, row.id),
 				// What the project's agent stops and asks about: the workspace's "Ask before", and its goal's own list.
+				...(ctr ? { agentPages: ws.agentPages } : {}),
 				...(ctr ? { askBefore: joinAsks(ws.askBefore, ctr.goalId ? ((await db.select({ alwaysAsk: goalTable.alwaysAsk }).from(goalTable).where(eq(goalTable.id, ctr.goalId)))[0]?.alwaysAsk ?? []) : []) } : {}),
 			});
 			// The work it picks up is done with: ended and stopped entries go; anything still running stays followed.

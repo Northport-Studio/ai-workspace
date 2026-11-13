@@ -1150,6 +1150,17 @@ describe("authorization matrix", () => {
 		expect(mine.unread).toBe(1);
 	});
 
+	test("where agent pages go and the claude.ai switch are the owners' to change; everyone else reads them", async () => {
+		const path = `/v1/workspaces/${ids.ws}/crew`;
+		const read = async (who: Actor) => ((await (await t.request(path, { cookie: people[who].cookie })).json()) as { settings: { agentPages: string; claudeAiToolsOff: boolean } }).settings;
+		expect(await read("viewer")).toMatchObject({ agentPages: "project", claudeAiToolsOff: true });
+		expect((await t.request(path, { method: "PATCH", cookie: people.member.cookie, json: { agentPages: "claude_ai" } })).status).toBe(403);
+		expect((await t.request(path, { method: "PATCH", cookie: people.member.cookie, json: { claudeAiToolsOff: false } })).status).toBe(403);
+		expect((await t.request(path, { method: "PATCH", cookie: people.admin.cookie, json: { agentPages: "claude_ai", claudeAiToolsOff: false } })).status).toBe(200);
+		expect(await read("member")).toMatchObject({ agentPages: "claude_ai", claudeAiToolsOff: false });
+		await t.request(path, { method: "PATCH", cookie: people.admin.cookie, json: { agentPages: "project", claudeAiToolsOff: true } });
+	});
+
 	test("a request from another origin is refused before anything else", async () => {
 		const res = await t.request(`/v1/orgs/${ids.org}`, { method: "PATCH", cookie: people.admin.cookie, origin: "https://evil.example", json: { name: "Owned" } });
 		expect(res.status).toBe(403);

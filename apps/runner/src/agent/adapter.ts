@@ -14,6 +14,8 @@ export interface TurnRequest {
 	toolsDir: string;
 	/** False: no tools at all, for a one-shot question (naming a project). */
 	tools?: boolean;
+	/** The workspace keeps its pages in the project: claude.ai's Artifacts and Claude Docs are not offered to the agent. */
+	claudeAiToolsOff?: boolean;
 	/** A project's `.yard/scratch/`, as seen inside the box: where a CLI with a temp-directory setting keeps its scratchpad. None outside a project. */
 	scratchDir?: string;
 }

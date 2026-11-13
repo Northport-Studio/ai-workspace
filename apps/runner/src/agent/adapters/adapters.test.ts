@@ -32,6 +32,29 @@ describe("agent adapters", () => {
 		expect(events.at(-1)).toEqual({ type: "usage", inputTokens: 1200, outputTokens: 340, costUsd: 0.1234 });
 	});
 
+	test("claude with claude.ai's page tools off: no Artifact or Claude Docs tools, as the CLI's init event showed; off, started as before", () => {
+		const fixture = (name: string) => JSON.parse(readFileSync(join(import.meta.dir, "__fixtures__", `${name}.jsonl`), "utf8").trim()) as { tools: string[]; mcp_servers: { name: string }[] };
+		const on = fixture("claude-init-claude-ai-on");
+		const off = fixture("claude-init-claude-ai-off");
+		const claudeAi = (t: string) => /^Artifact|^mcp__claude_ai_|^mcp__claude-artifacts__/.test(t);
+		// Captured with the very flags and variable the adapter gives (and without them).
+		expect(on.tools.filter(claudeAi).length).toBeGreaterThan(0);
+		expect(off.tools.filter(claudeAi)).toEqual([]);
+		expect(off.mcp_servers.filter((s) => s.name.startsWith("claude.ai "))).toEqual([]);
+		expect(on.tools.filter((t) => !claudeAi(t))).toEqual(off.tools);
+
+		const request = { credsDir: null, toolsDir: "/tools", claudeAiToolsOff: true };
+		const argv = ADAPTERS.claude.argv(request);
+		expect(argv.slice(argv.indexOf("--disallowedTools"), argv.indexOf("--disallowedTools") + 2)).toEqual(["--disallowedTools", "Artifact,ArtifactCheck,ArtifactComments,ArtifactData,mcp__claude-artifacts"]);
+		expect(ADAPTERS.claude.env(request).ENABLE_CLAUDEAI_MCP_SERVERS).toBe("false");
+		expect(ADAPTERS.claude.interactiveArgv!(request)).toContain("--disallowedTools");
+		// Off: the command and its environment are what they were.
+		const plain = { credsDir: null, toolsDir: "/tools" };
+		expect(ADAPTERS.claude.argv(plain)).not.toContain("--disallowedTools");
+		expect(ADAPTERS.claude.env(plain)).not.toHaveProperty("ENABLE_CLAUDEAI_MCP_SERVERS");
+		expect(ADAPTERS.claude.interactiveArgv!(plain)).toEqual(["claude", "--permission-mode", "bypassPermissions"]);
+	});
+
 	test("claude without tools (naming a project): no tools in the command, the reply as one message", () => {
 		const argv = ADAPTERS.claude.argv({ model: "haiku", credsDir: null, toolsDir: "/tools", tools: false });
 		expect(argv.slice(argv.indexOf("--tools"), argv.indexOf("--tools") + 2)).toEqual(["--tools", ""]);

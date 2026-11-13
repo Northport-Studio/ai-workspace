@@ -72408,6 +72408,9 @@ export interface components {
             delegateMaxDepth: number;
             askBefore: components["schemas"]["GoalAlwaysAsk"][];
             reviewerAgentId: string | null;
+            /** @enum {string} */
+            agentPages: "project" | "claude_ai";
+            claudeAiToolsOff: boolean;
         };
         UpdateCrewSettingsBody: {
             /** @enum {string} */
@@ -72419,6 +72422,9 @@ export interface components {
             delegateMaxDepth?: number;
             askBefore?: components["schemas"]["GoalAlwaysAsk"][];
             reviewerAgentId?: string | null;
+            /** @enum {string} */
+            agentPages?: "project" | "claude_ai";
+            claudeAiToolsOff?: boolean;
         };
         CreateCrewRuleBody: {
             name: string;

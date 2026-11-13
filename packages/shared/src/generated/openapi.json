@@ -18771,6 +18771,16 @@
 							"null"
 						],
 						"maxLength": 60
+					},
+					"agentPages": {
+						"type": "string",
+						"enum": [
+							"project",
+							"claude_ai"
+						]
+					},
+					"claudeAiToolsOff": {
+						"type": "boolean"
 					}
 				},
 				"required": [
@@ -18781,7 +18791,9 @@
 					"delegateMaxChildren",
 					"delegateMaxDepth",
 					"askBefore",
-					"reviewerAgentId"
+					"reviewerAgentId",
+					"agentPages",
+					"claudeAiToolsOff"
 				]
 			},
 			"UpdateCrewSettingsBody": {
@@ -18828,6 +18840,16 @@
 							"null"
 						],
 						"maxLength": 60
+					},
+					"agentPages": {
+						"type": "string",
+						"enum": [
+							"project",
+							"claude_ai"
+						]
+					},
+					"claudeAiToolsOff": {
+						"type": "boolean"
 					}
 				}
 			},

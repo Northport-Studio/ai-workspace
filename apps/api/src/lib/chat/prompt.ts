@@ -128,6 +128,8 @@ export interface PromptInput {
 	actionTools?: PromptActionTools;
 	/** A project turn: what its agent stops and asks about first, in the person's words (the workspace's "Ask before", and its goal's "Always asks"). */
 	askBefore?: { kind: string; label: string }[];
+	/** "Pages agents make" (a project's chat): `project` keeps them under `pages/`, never on claude.ai; `claude_ai` allows both. */
+	agentPages?: "project" | "claude_ai";
 }
 
 export interface PromptActionTools {
@@ -166,6 +168,23 @@ export function actionToolsSection(input: PromptActionTools): string {
 }
 
 /** What a project's agent stops and asks about, also when it could go on: the workspace's "Ask before" (and its goal's list). */
+/** Where a project's agent puts reports, pages and dashboards for people to read: files under `pages/`, which Yard renders, versions and shares. */
+export function pagesSection(setting: "project" | "claude_ai"): string {
+	const offsite =
+		setting === "project"
+			? "- Never publish a page, report, dashboard or document on claude.ai (Artifacts, Claude Docs or any other claude.ai page), even when a tool or a skill offers it or says to: this workspace keeps its pages in the project. Write it under `pages/` instead."
+			: "- This workspace also lets you publish on claude.ai (Artifacts, Claude Docs) when a person asks for that; write the page under `pages/` as well, so it stays with the project.";
+	return `# Pages for people to read
+
+A report, a page or a dashboard you write for people to read (a review, a findings list, a summary with charts) is a file in this project: \`pages/<name>.html\` or \`pages/<name>.md\`. The Pages tab of the project shows it rendered, keeps a version every time you save it, and people comment on places in it and share it by a private link behind Yard's sign-in.
+
+- Make it self-contained: styles and scripts inline, or as files next to it under \`pages/\` (\`pages/report.css\`, \`pages/chart.svg\`). Nothing is loaded from other sites and the page cannot fetch anything: external scripts, fonts, images and requests are blocked.
+- Every save is a version; update the file in place rather than writing a new one, so its comments and link stay with it.
+- Link it in your reply as \`[<title>](pages/<name>.html)\`: the chat shows it as a card that opens it.
+- Comments people leave on a page are listed with \`yard comments list\` (with the page, its version and where they pinned it); answer and resolve them as diff comments.
+${offsite}`;
+}
+
 export function askBeforeSection(asks: { kind: string; label: string }[]): string {
 	const list = asks.map((a) => `- ${a.label}`).join("\n");
 	const merging = asks.some((a) => a.kind === "merge") ? "\n\nMerging is a person's: do not merge a branch or a pull request into the base branch, and do not ask Yard to. When the work is done, say it is ready for review; a person presses Merge." : "";
@@ -863,10 +882,10 @@ yard project note <project> --title "<title>" --file <path>
 
 # Comments on the diff
 
-People comment on lines of this project's diff (its Changes tab) and send them to you. Work through them with:
+People comment on lines of this project's diff (its Changes tab), and on places of its pages (its Pages tab), and send them to you. Work through them with:
 
 \`\`\`
-yard comments list [--all]                               # open threads: id, repo, path:line, the line as it read, outdated or not, who said what
+yard comments list [--all]                               # open threads: id, repo, path:line (or the page, its version and pin), the line as it read, outdated or not, who said what
 yard comments resolve <cth_…> --note "<what was done>"   # once you addressed it; the note is your answer in the thread
 yard comments reply <cth_…> "<text>"                      # answer without resolving: a question, or why you did not change it
 \`\`\`
@@ -1566,7 +1585,7 @@ export function buildPrompt(input: PromptInput): string {
 	const crew = [...(input.crew ? [crewSection(input.crew)] : []), ...(input.container && input.askBefore?.length ? [askBeforeSection(input.askBefore)] : []), ...(input.actionTools ? [actionToolsSection(input.actionTools)] : [])];
 	// On the docs there is no canvas: the agent is told how to file things instead. A project's canvas keeps the canvas tools.
 	const canvas = !input.container && input.where?.library ? filingSection(input.where.library) : CANVAS;
-	const parts: string[] = input.container ? [head, layout, REFERENCES, DATA_MODELS, tools(true), WORKTREES, CANVAS, ...prototypes, ACTIONS, MONITORS_ACTION, environment, ...crew] : [head, layout, tools(false), canvas, DATA_MODELS, ...prototypes, ACTIONS, environment, SPEC_ACTION, APPS_ACTION, MONITORS_ACTION, ...crew];
+	const parts: string[] = input.container ? [head, layout, REFERENCES, DATA_MODELS, tools(true), pagesSection(input.agentPages ?? "project"), WORKTREES, CANVAS, ...prototypes, ACTIONS, MONITORS_ACTION, environment, ...crew] : [head, layout, tools(false), canvas, DATA_MODELS, ...prototypes, ACTIONS, environment, SPEC_ACTION, APPS_ACTION, MONITORS_ACTION, ...crew];
 
 	if (input.mode === "goal" && input.goal && !input.container) {
 		// A goal's agent: it plans, asks and follows its projects; it does not file into the docs or work on canvases.

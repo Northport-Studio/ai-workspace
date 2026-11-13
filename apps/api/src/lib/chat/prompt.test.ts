@@ -114,6 +114,21 @@ describe("chat context", () => {
 		expect(buildPrompt({ ...workspace, added: { blocks: [{ id: "blk_1", title: "Login flow" }], repos: [] } })).not.toContain("Newly added");
 	});
 
+	test("a project's agent writes pages under pages/, and never publishes on claude.ai unless the workspace allows it", () => {
+		const base = { mode: "chat" as const, workspaceName: "Asset library", repos: [], attachments: [], history: [], sender: "Alex", message: "x", context: { refs: [], lines: [], repos: [], empty: true }, container: { slug: "bulk", title: "Bulk", status: "ready" as const, instructions: "", spec: "" } };
+		const kept = buildPrompt(base);
+		expect(kept).toContain("# Pages for people to read");
+		expect(kept).toContain("`pages/<name>.html`");
+		expect(kept).toContain("Never publish a page, report, dashboard or document on claude.ai");
+		expect(buildPrompt({ ...base, agentPages: "project" })).toContain("Never publish");
+		const allowed = buildPrompt({ ...base, agentPages: "claude_ai" });
+		expect(allowed).toContain("also lets you publish on claude.ai");
+		expect(allowed).not.toContain("Never publish");
+		// The workspace's own agent has no project to keep pages in.
+		const { container: _, ...workspace } = base;
+		expect(buildPrompt(workspace)).not.toContain("# Pages for people to read");
+	});
+
 	test("things attached from elsewhere are named as links, in a project's chat as in the workspace's", () => {
 		const base = { mode: "chat" as const, workspaceName: "Asset library", repos: [], attachments: [], history: [], sender: "Alex", message: "x", context: { refs: [], lines: [], repos: [], empty: true }, container: { slug: "bulk", title: "Bulk", status: "ready" as const, instructions: "", spec: "" } };
 		const links = [{ kind: "doc", title: "Pricing notes", detail: "from Docs", address: "`doc_abc123`" }, { kind: "goal", title: "Launch", detail: "build, running", address: "goal `launch`" }];

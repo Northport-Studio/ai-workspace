@@ -411,6 +411,16 @@ function contextWindowOf(modelUsage: unknown, model: string | undefined): number
 	return typeof window === "number" ? window : undefined;
 }
 
+/**
+ * claude.ai's own page tools, which publish outside the workspace: the built-in Artifact tools and the
+ * `claude-artifacts` server. claude.ai's connectors (Claude Docs among them) go with `ENABLE_CLAUDEAI_MCP_SERVERS=false`.
+ * Captured from Claude Code 2.1.322's init event, with and without (`__fixtures__/claude-init-claude-ai-*.jsonl`).
+ */
+export const CLAUDE_AI_PAGE_TOOLS = ["Artifact", "ArtifactCheck", "ArtifactComments", "ArtifactData", "mcp__claude-artifacts"];
+
+/** The flags that leave claude.ai's page tools out, when the workspace keeps its pages in the project. */
+const claudeAiOff = (request: { claudeAiToolsOff?: boolean }): string[] => (request.claudeAiToolsOff ? ["--disallowedTools", CLAUDE_AI_PAGE_TOOLS.join(",")] : []);
+
 export const claude: AgentAdapter = {
 	argv(request) {
 		const argv = ["claude", "--print", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--permission-mode", "bypassPermissions"];
@@ -418,6 +428,7 @@ export const claude: AgentAdapter = {
 		if (request.resume) argv.push("--resume", request.resume);
 		// An empty list switches every built-in tool off (`__fixtures__/claude-name.jsonl` was captured so).
 		if (request.tools === false) argv.push("--tools", "");
+		argv.push(...claudeAiOff(request));
 		return argv;
 	},
 
@@ -430,6 +441,8 @@ export const claude: AgentAdapter = {
 		// Its own temp files only (the scratchpad, background task output), under `claude-<uid>/` there
 		// (`__fixtures__/claude-tmpdir-layout.txt`). Not TMPDIR: builds and package managers keep using /tmp.
 		if (request.scratchDir) env.CLAUDE_CODE_TMPDIR = request.scratchDir;
+		// claude.ai's connectors (Claude Docs, …) are not loaded: what the agent writes stays in the workspace.
+		if (request.claudeAiToolsOff) env.ENABLE_CLAUDEAI_MCP_SERVERS = "false";
 		return env;
 	},
 
@@ -527,6 +540,7 @@ export const claude: AgentAdapter = {
 		const argv = ["claude", "--permission-mode", "bypassPermissions"];
 		if (request.model) argv.push("--model", request.model);
 		if (request.resume) argv.push("--resume", request.resume);
+		argv.push(...claudeAiOff(request));
 		return argv;
 	},
 
