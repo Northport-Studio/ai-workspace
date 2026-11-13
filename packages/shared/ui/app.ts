@@ -83,7 +83,7 @@ export { default as PinnedGrid, type MissingPinCard, type PinnedCard } from "./a
 export { default as ResourceCards, type ResourceCard, type ResourceCardRow } from "./app/ResourceCards.svelte";
 export { default as Sidebar, type NavDoc, type NavCard, type NavKindSection, type NavPlace, type NavSectionLink, type NavItemMenuArgs, type NavSelectHow } from "./app/Sidebar.svelte";
 export { default as SectionOverview, type OverviewItem } from "./app/SectionOverview.svelte";
-export { default as NavItemMenu, NAV_ITEM_KIND, type NavItemKind, type NavItemTarget } from "./app/NavItemMenu.svelte";
+export { default as NavItemMenu, NAV_ITEM_KIND, type NavItemFact, type NavItemKind, type NavItemTarget } from "./app/NavItemMenu.svelte";
 export { default as FirstRun, type FirstRunRow } from "./app/FirstRun.svelte";
 export { default as HomeList, type HomeListRow } from "./app/HomeList.svelte";
 export { default as RunnerBusyList, type RunnerBusyRow } from "./app/RunnerBusyList.svelte";

@@ -71,6 +71,8 @@ export interface SendOptions extends AgentChoice {
 	prototypePrefs?: PrototypePrefs;
 	/** A project chat: what was linked to the project from the chat since its last message. */
 	added?: { blockIds: string[]; repos: string[] };
+	/** A project chat: the diff comment threads this message sends to the agent ("Send to <agent>"), recorded on them as sent. */
+	commentThreads?: string[];
 }
 
 /** The turn in progress, as far as this tab has seen it. */
@@ -125,7 +127,7 @@ export interface ChatContextBlock {
  * whole where the chat can), or a project, goal, repository or chat (told to the agent as a link).
  */
 export interface ChatDroppedDoc {
-	kind: "doc" | "canvas" | "project" | "goal" | "repo" | "chat" | "research" | "file";
+	kind: "doc" | "canvas" | "project" | "goal" | "repo" | "chat" | "research" | "file" | "action";
 	/** The doc's id, the canvas tab's sheet id, the project's, goal's, repository's or chat's id. */
 	id: string;
 	label: string;
@@ -612,7 +614,7 @@ export class ChatController {
 			const item = await unwrap(
 				api.POST("/v1/chats/{id}/messages", {
 					params: { path: { id: this.id! } },
-					body: { text: body, ...(options.context?.length ? { context: options.context } : {}), ...(options.contextPaths?.length ? { contextPaths: options.contextPaths } : {}), sheetId: options.sheetId !== undefined ? options.sheetId : (this.host.sheetId?.() ?? null), ...(options.monitorIds?.length ? { monitorIds: options.monitorIds } : {}), ...(options.draftMonitors ? { draftMonitors: options.draftMonitors } : {}), ...(this.host.place?.() && !this.containerId ? { place: this.host.place() } : {}), ...(this.host.location?.() && !this.containerId ? { location: this.host.location()! } : {}), ...(options.docId ? { docId: options.docId } : {}), ...(options.prototypePrefs ? { prototypePrefs: options.prototypePrefs } : {}), ...(options.added && this.containerId ? { added: options.added } : {}), ...(!this.containerId ? (this.host.stats?.() ?? {}) : {}), ...(this.containerId && this.host.reviewChanges?.().length ? { reviewChanges: this.host.reviewChanges() } : {}), attachments: options.attachments ?? [], provider: options.provider, model: options.model || undefined, effort: options.effort || undefined },
+					body: { text: body, ...(options.context?.length ? { context: options.context } : {}), ...(options.contextPaths?.length ? { contextPaths: options.contextPaths } : {}), sheetId: options.sheetId !== undefined ? options.sheetId : (this.host.sheetId?.() ?? null), ...(options.monitorIds?.length ? { monitorIds: options.monitorIds } : {}), ...(options.draftMonitors ? { draftMonitors: options.draftMonitors } : {}), ...(this.host.place?.() && !this.containerId ? { place: this.host.place() } : {}), ...(this.host.location?.() && !this.containerId ? { location: this.host.location()! } : {}), ...(options.docId ? { docId: options.docId } : {}), ...(options.prototypePrefs ? { prototypePrefs: options.prototypePrefs } : {}), ...(options.added && this.containerId ? { added: options.added } : {}), ...(options.commentThreads?.length && this.containerId ? { commentThreads: options.commentThreads } : {}), ...(!this.containerId ? (this.host.stats?.() ?? {}) : {}), ...(this.containerId && this.host.reviewChanges?.().length ? { reviewChanges: this.host.reviewChanges() } : {}), attachments: options.attachments ?? [], provider: options.provider, model: options.model || undefined, effort: options.effort || undefined },
 				}),
 			);
 			this.#pending = this.#pending.filter((pending) => pending.id !== entry.id);

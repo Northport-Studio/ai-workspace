@@ -5,8 +5,9 @@ import { findInFiles, journey, keepShot, libraryOf, openDoc, pinnedSection, open
 
 /**
  * Chats belong to the doc they were started on: a question from a doc's composer makes a chat stored with that doc,
- * listed under it in "All chats by doc" and counted on the doc's row in the sidebar. Its tab says which doc when another
- * doc is open, with a banner that leads to the open doc's chats. A turn that fails offers Retry; one that is stopped
+ * listed under it in "All chats by doc" and counted on the doc's row in the sidebar. Opening another doc shows that
+ * doc's chat; a chat of another doc shown there says over the reply box that it is not attached to the open doc, and
+ * leads to the open doc's chats. A turn that fails offers Retry; one that is stopped
  * says what it did and offers Continue. The box under a chat is the full composer: the model pill and its picker, the
  * paperclip's menu (this device, a workspace file with @), files attached to the reply, and Enter sends it in that chat.
  */
@@ -90,18 +91,48 @@ describe("chats per doc", () => {
 	);
 
 	test(
-		"on another doc, the tab of the first doc's chat says which doc, and its banner leads to the open doc's chats",
+		"the chat column follows the open doc; a chat of another doc says it is not attached, over the reply box, and Ask on the doc starts the doc's own chat",
 		journey("doc-chats-elsewhere", () => [alex], async () => {
+			const [chat] = await chats();
+			const selected = (key: string) => alex.locator(`[data-doc-chats] [data-chat-tab='${key}'][aria-selected='true']`);
 			await newDocFromSidebar(alex);
 			await until("the new doc is open", () => alex.locator("[data-doc-crumb]").innerText(), (title) => title === "Untitled");
-			// The new doc has no chats: a new one is offered.
+			const untitled = (await alex.locator("[data-doc-page]").getAttribute("data-doc-page"))!;
+			// The new doc has no chats: a new one is offered, not Main's chat.
 			await alex.locator("[data-chat-empty]").waitFor(T);
-			const [chat] = await chats();
+			expect(await alex.locator("[data-chat-elsewhere]").count()).toBe(0);
+			// Main's chat shown again on it: its tab names Main, and the reply box says it is not attached to this doc.
 			await alex.locator(`[data-chat-tab='chat:${chat!.id}']`).click();
 			expect(await alex.locator(`[data-chat-tab='chat:${chat!.id}'] [data-tab-doc-badge]`).innerText()).toBe("Main");
-			expect(await alex.locator("[data-chat-elsewhere]").innerText()).toContain("This chat is on Main. You have Untitled open.");
-			await alex.locator("[data-open-doc-chats]").click();
+			const notice = alex.locator("[data-doc-chats] [data-chat-reply] [data-chat-elsewhere]");
+			await notice.waitFor(T);
+			expect(await notice.innerText()).toContain("Not attached to Untitled. This chat is on Main.");
+			expect(await notice.getAttribute("role")).toBe("status");
+			expect(await alex.locator("[data-chat-elsewhere]").count()).toBe(1);
+			expect(await alex.locator("[data-doc-chats] [data-chat-reply] [data-composer-text]").getAttribute("placeholder")).toBe("Reply in the chat on Main…");
+			await keepShot(alex, "doc-chats-detached");
+			// Written in its reply box, on purpose: it goes to Main's chat, and no chat is made on this doc.
+			await alex.locator("[data-doc-chats] [data-chat-reply] [data-composer-text]").fill("@@say Still on Main.");
+			await alex.locator("[data-doc-chats] [data-chat-reply] [data-composer-text]").press("Enter");
+			await until("the reply is in Main's chat", chats, (list) => (list.find((c) => c.id === chat!.id)?.messages ?? 0) > chat!.messages, 30_000);
+			expect((await chats()).some((c) => c.docId === untitled)).toBe(false);
+			// Its button, from the keyboard, leads to the open doc's chats.
+			await alex.locator("[data-open-doc-chats]").focus();
+			await alex.keyboard.press("Enter");
 			await alex.locator("[data-chat-empty]").waitFor(T);
+			// Asked from the doc (a suggestion of its new chat): a chat of this doc is made.
+			await alex.locator("[data-chat-suggestion]").first().click();
+			const mine = await until("a chat on the new doc", chats, (list) => list.some((c) => c.docId === untitled), 30_000).then((list) => list.find((c) => c.docId === untitled)!);
+			await selected(`chat:${mine.id}`).waitFor(T);
+			// Back on Main: its chat; the new doc's tab stays in the strip. And on the new doc again: its own chat.
+			await openDoc(alex, "Main");
+			await selected(`chat:${chat!.id}`).waitFor(T);
+			expect(await alex.locator(`[data-doc-chats] [data-chat-tab='chat:${mine.id}']`).count()).toBe(1);
+			expect(await alex.locator("[data-chat-elsewhere]").count()).toBe(0);
+			await openDoc(alex, "Untitled");
+			await selected(`chat:${mine.id}`).waitFor(T);
+			expect(await alex.locator("[data-chat-elsewhere]").count()).toBe(0);
+			await openDoc(alex, "Main");
 		}),
 	);
 

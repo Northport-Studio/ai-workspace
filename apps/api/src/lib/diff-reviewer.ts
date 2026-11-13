@@ -122,6 +122,23 @@ export function reviewRequest(title: string, repos: { slug: string; base: string
 type ReviewRow = NonNullable<ContainerRow["review"]>;
 type Worktree = { slug: string; base: string; diff: string };
 
+/**
+ * The project's worktrees, each with its diff against its base: what the Changes tab shows as Branch. `only`: just
+ * these worktrees (by directory name). Calls the workspace's runner, which must be online.
+ */
+export async function branchDiffs(deps: Pick<AppDeps, "db" | "links">, ws: { id: string; runnerId: string | null }, ctr: { id: string; slug: string }, only?: ReadonlySet<string>): Promise<Worktree[]> {
+	const rows = await deps.db.select({ link: containerRepo, slug: repo.slug }).from(containerRepo).innerJoin(repo, eq(repo.id, containerRepo.repoId)).where(and(eq(containerRepo.containerId, ctr.id), eq(containerRepo.mode, "worktree")));
+	const out: Worktree[] = [];
+	for (const { link, slug } of rows) {
+		if (link.stats?.removed) continue;
+		const dir = link.dir || slug;
+		if (only && !only.has(dir)) continue;
+		const { diff } = await deps.links.call(ws.runnerId!, "git.diff", { root: { workspaceId: ws.id, scope: "worktree", container: ctr.slug, repo: dir }, target: `base:${link.base}`, maxLines: DIFF_LINES }, { timeoutMs: 60_000 });
+		out.push({ slug: dir, base: link.base, diff });
+	}
+	return out.sort((a, b) => a.slug.localeCompare(b.slug));
+}
+
 export class DiffReviewer {
 	/** Projects whose review is being started: a second turn end in the meantime starts none. */
 	private readonly starting = new Set<string>();
@@ -145,17 +162,8 @@ export class DiffReviewer {
 		void this.start(ctr, end).catch((err) => console.error(JSON.stringify({ tag: "diff_review_failed", containerId: ctr.id, error: String(err) })));
 	}
 
-	/** The project's worktrees, each with its diff against its base: what the Changes tab shows as Branch. */
-	private async diffs(ws: typeof workspace.$inferSelect, ctr: ContainerRow): Promise<Worktree[]> {
-		const rows = await this.deps.db.select({ link: containerRepo, slug: repo.slug }).from(containerRepo).innerJoin(repo, eq(repo.id, containerRepo.repoId)).where(and(eq(containerRepo.containerId, ctr.id), eq(containerRepo.mode, "worktree")));
-		const out: Worktree[] = [];
-		for (const { link, slug } of rows) {
-			if (link.stats?.removed) continue;
-			const dir = link.dir || slug;
-			const { diff } = await this.deps.links.call(ws.runnerId!, "git.diff", { root: { workspaceId: ws.id, scope: "worktree", container: ctr.slug, repo: dir }, target: `base:${link.base}`, maxLines: DIFF_LINES }, { timeoutMs: 60_000 });
-			out.push({ slug: dir, base: link.base, diff });
-		}
-		return out.sort((a, b) => a.slug.localeCompare(b.slug));
+	private diffs(ws: typeof workspace.$inferSelect, ctr: ContainerRow): Promise<Worktree[]> {
+		return branchDiffs(this.deps, ws, ctr);
 	}
 
 	private async start(ctr: ContainerRow, end: TurnEnd): Promise<void> {
@@ -230,6 +238,7 @@ export class DiffReviewer {
 				resolvedBy: null,
 				createdAt: thread!.createdAt.toISOString(),
 				comments: [{ id: row!.id, author: { id: review.agentId, name: review.agent }, body: row!.body, attachments: [], createdAt: row!.createdAt.toISOString(), editedAt: null, deleted: false }],
+				sent: null,
 			};
 			this.deps.broker.publish(`ws:${ctr.workspaceId}`, "comment.thread", dto);
 			posted++;

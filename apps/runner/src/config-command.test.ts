@@ -25,7 +25,8 @@ describe("yard runner config show", () => {
 		expect(lines[3]).toBe("runner          rnr_a");
 		expect(lines[4]).toMatch(/^mode +docker +\(saved\)$/);
 		expect(lines[5]).toMatch(/^workspaces +\/var\/lib\/yard\/home +\(default\)$/);
-		expect(lines[6]).toBe("service         yard-runner (running, enabled at boot)");
+		expect(lines[6]).toMatch(/^debug +off +\(default\)$/);
+		expect(lines[7]).toBe("service         yard-runner (running, enabled at boot)");
 	});
 
 	test("the folder for workspaces: the environment, else the saved choice, else the data directory's home", () => {

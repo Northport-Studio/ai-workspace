@@ -2,7 +2,7 @@
 	import type { SchemaTable } from "@yard/shared/doc";
 	import { SchemaBlock } from "@yard/shared/ui";
 
-	let { editable = true, sample = "Salons" }: { editable?: boolean; sample?: string } = $props();
+	let { editable = true, sample = "Salons", expanded = false }: { editable?: boolean; sample?: string; expanded?: boolean } = $props();
 
 	const USERS: SchemaTable = {
 		name: "users",
@@ -39,6 +39,22 @@
 			},
 		],
 		"One table": [USERS],
+		"Long table": [
+			{
+				name: "bookings",
+				note: "One visit, booked online or at the desk",
+				fields: [
+					{ name: "id", type: "uuid", constraints: "pk", note: "" },
+					{ name: "salon_id", type: "uuid", constraints: "not null, → salons", note: "" },
+					{ name: "client_id", type: "uuid", constraints: "→ clients", note: "Empty for a walk-in" },
+					{ name: "staff_id", type: "uuid", constraints: "not null, → users", note: "" },
+					{ name: "starts_at", type: "timestamptz", constraints: "not null", note: "" },
+					{ name: "minutes", type: "integer", constraints: "not null", note: "" },
+					{ name: "status", type: "booked, done or cancelled", constraints: "not null", note: "" },
+					{ name: "created_at", type: "timestamptz", constraints: "default now()", note: "" },
+				],
+			},
+		],
 		Empty: [],
 	};
 
@@ -49,4 +65,4 @@
 	});
 </script>
 
-<SchemaBlock {tables} {editable} onchange={(next) => (tables = next)} />
+<SchemaBlock {tables} {editable} {expanded} onchange={(next) => (tables = next)} />

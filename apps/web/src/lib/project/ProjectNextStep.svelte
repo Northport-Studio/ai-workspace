@@ -1,6 +1,7 @@
 <script lang="ts">
 	import ConflictNotice from "./ConflictNotice.svelte";
 	import OpenCriteria from "./OpenCriteria.svelte";
+	import SetupFailureDetails from "./SetupFailureDetails.svelte";
 
 	/*
 	 * The next step of a project, in its header: why it waits in plain words, the only primary button it has, and what
@@ -21,7 +22,8 @@
 	const container = $derived(project.container!);
 	const bar = $derived(step.bar);
 	const changes = $derived(project.changes);
-	const hasDetails = $derived((bar.state === "done" && (project.canEdit || step.conflicting.length > 0 || step.openCount > 0)) || (project.canEdit && changes.canFollowUp && project.tab === "changes"));
+	const setupDetail = $derived(bar.state === "setup-failed" ? (container.errorDetail ?? null) : null);
+	const hasDetails = $derived(!!setupDetail || (bar.state === "done" && (project.canEdit || step.conflicting.length > 0 || step.openCount > 0)) || (project.canEdit && changes.canFollowUp && project.tab === "changes"));
 	/** Offline, nothing moves it on: the step says it waits ("Merge waits for the runner"). */
 	const blocked = $derived.by(() => {
 		const main = bar.actions.find((action) => action.primary) ?? bar.actions[0];
@@ -33,6 +35,9 @@
 </script>
 
 {#snippet details()}
+	{#if setupDetail}
+		<SetupFailureDetails detail={setupDetail} expanded={step.setupDetailOpen} ontoggle={(open) => (step.setupDetailOpen = open)} copied={step.setupDetailCopied} oncopy={() => void step.copySetupDetail()} />
+	{/if}
 	{#if bar.state === "done" && (step.conflicting.length > 0 || step.openCount > 0)}
 		<div class="flex flex-col gap-2">
 			{#each step.conflicting as repo (repo.slug)}
@@ -106,7 +111,7 @@
 			{blocked}
 			onaction={(id) => step.action(id)}
 			details={hasDetails ? details : undefined}
-			attention={bar.state === "done" && (step.conflicting.length > 0 || step.openCount > 0)}
+			attention={!!setupDetail || (bar.state === "done" && (step.conflicting.length > 0 || step.openCount > 0))}
 			data={{ "data-working-bar": bar.state === "working" ? container.status : undefined, "data-working-agent": bar.state === "working" ? container.agentState : undefined, "data-working-line": bar.state === "watching" && bar.working ? container.agentState : undefined, "data-done-bar": bar.state === "done" ? step.done.kind : undefined, "data-spec-foot": bar.state === "draft" ? "" : undefined, "data-spec-stopped": bar.state === "stopped" || bar.state === "finished" || bar.state === "signed-out" || bar.state === "signed-in-again" ? bar.state : undefined, "data-setup-failed": bar.state === "setup-failed" ? "" : undefined }}
 		/>
 	</div>

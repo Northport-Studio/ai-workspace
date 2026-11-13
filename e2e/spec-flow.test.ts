@@ -520,8 +520,9 @@ describe("a project from selection to merged pull request, then closed, reopened
 				const followUp = card(alex, "report").locator("[data-report-follow-up='Undo for bulk delete']");
 				await followUp.waitFor(T);
 				expect(await card(alex, "report").locator("[data-report-body]").innerText()).not.toContain("Undo for bulk delete");
-				expect(await followUp.getByRole("button", { name: "New project" }).isVisible()).toBe(true);
+				expect(await followUp.getByRole("button", { name: "New sub-project" }).isVisible()).toBe(true);
 				expect(await followUp.getByRole("button", { name: "Continue here" }).isVisible()).toBe(true);
+				expect(await followUp.getByRole("checkbox", { name: "Pick Undo for bulk delete" }).isVisible()).toBe(true);
 				if (process.env.REPORT_SHOTS) {
 					await alex.screenshot({ path: join(process.env.REPORT_SHOTS, "report-desktop.png") });
 					await card(alex, "report").screenshot({ path: join(process.env.REPORT_SHOTS, "report-card.png") });

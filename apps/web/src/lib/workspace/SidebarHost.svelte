@@ -128,10 +128,12 @@
 	onitemrename={(item, title) => sidebar.items.rename(item, title)}
 	renaming={sidebar.renaming}
 	rowdraggable={(item) => sidebar.draggable(item)}
-	onitemdrag={(item, event) => (sidebar.draggable(item) ? sidebar.items.drag(item, event) : event.preventDefault())}
+	onitemdrag={(item, event, section) => (sidebar.draggable(item) ? sidebar.items.drag(sidebar.dragSet(item, section), event) : event.preventDefault())}
 	onpindrop={canEdit ? (ref, at) => session.pins.pin(ref, at) : undefined}
 	onattachdrop={canEdit ? (target, ref) => void sidebar.drop(target, ref) : undefined}
-	attachable={(target) => sidebar.attachable(target)}
+	attachable={(target, dragged) => sidebar.attachable(target, dragged)}
+	rowmovable={(section, dragged, target) => sidebar.movable(section, dragged, target)}
+	onrowmove={(section, dragged, target, after) => sidebar.move(section, dragged, target, after)}
 	onholdopen={(target) => {
 		if (sidebar.attachable(target) && target.href) onnavigate(target.href);
 	}}

@@ -81,6 +81,13 @@
 		depth?: number;
 		/** Shows a chevron at the right: pointing down while it is unfolded. */
 		unfolds?: "folded" | "open";
+		/**
+		 * The chevron is a button of its own at the left (a parent project's sub-projects): it folds or unfolds the row's
+		 * children without opening the row, and says so with `aria-expanded`.
+		 */
+		onfold?: () => void;
+		/** What `onfold` folds, for its accessible name ("sub-projects"). */
+		foldsWhat?: string;
 		/** What it holds, drawn under it. */
 		children?: NavDoc[];
 		/** Its title is a path, a branch or a hash: the mono font. */
@@ -103,8 +110,11 @@
 		dot?: StatusTone;
 		/** Folds to its heading (the heading is then a button with the count and a chevron); left out, it never folds. */
 		folded?: boolean;
-		/** A link under its rows to everything of its kind: "All 24 projects". */
-		more?: { label: string; href: string };
+		/**
+		 * A row under its rows: a link to everything of its kind ("All pinned"), or a toggle that shows more of its rows in
+		 * place ("Show 3 more" / "Show less", `expanded` once they show).
+		 */
+		more?: { label: string; href: string } | { label: string; onselect: () => void; expanded: boolean };
 		/** Links under its rows, before `more`: "Merge queue 3". */
 		links?: NavSectionLink[];
 		/** Said when it holds nothing; nothing is said when left out. */
@@ -228,8 +238,8 @@
 		onitemrename?: (item: NavDoc, title: string) => void;
 		/** A row whose name is typed in at once, as "Rename" does. Each new id starts it once. */
 		renaming?: string | null;
-		/** A row is dragged: the host puts what it stands for on the drag. Rows are not draggable without it. */
-		onitemdrag?: (item: NavDoc, event: DragEvent) => void;
+		/** A row is dragged, from the section it is listed in: the host puts what it stands for on the drag (with the rest of a selection it is in). Rows are not draggable without it. */
+		onitemdrag?: (item: NavDoc, event: DragEvent, section: NavKindSection["id"] | null) => void;
 		/** Which rows the host lets go: they show the handle. */
 		rowdraggable?: (item: NavDoc) => boolean;
 		/** A ref was dropped in the Pinned section: pin it at the index among its rows (the end when left out). Absent: not a drop target. */
@@ -238,8 +248,12 @@
 		onattachdrop?: (target: NavDoc, ref: WorkRef) => void;
 		/** An item was held over a row long enough: open what the row stands for, so the item can be dropped on its page. */
 		onholdopen?: (target: NavDoc) => void;
-		/** Whether things can be attached to this row (a project). */
-		attachable?: (target: NavDoc) => boolean;
+		/** Whether things can be attached to this row (a project); with `dragged`, a row of this sidebar, whether that one can. */
+		attachable?: (target: NavDoc, dragged?: NavDoc | null) => boolean;
+		/** Whether a row dragged within `section` can be put before or after `target` there (Active's projects). */
+		rowmovable?: (section: NavKindSection["id"], dragged: NavDoc, target: NavDoc) => boolean;
+		/** A row was dropped before (or `after`) another of its section, where `rowmovable` lets it. */
+		onrowmove?: (section: NavKindSection["id"], dragged: NavDoc, target: NavDoc, after: boolean) => void;
 		/** A row was clicked with ⌘/Ctrl or Shift, or held on a touch screen: the host selects it in the section it is listed in. The click then goes nowhere. */
 		onitemselect?: (item: NavDoc, how: NavSelectHow, section: NavKindSection["id"] | null) => void;
 		/** The section whose rows are being picked by touch: a plain tap on one of its rows selects it or takes it out instead of opening it. */
@@ -276,6 +290,8 @@
 		onattachdrop,
 		onholdopen,
 		attachable,
+		rowmovable,
+		onrowmove,
 		onnavigate,
 		onitemselect,
 		selectable = [],
@@ -285,6 +301,7 @@
 		resize,
 	}: Props = $props();
 
+	const uid = $props.id();
 	const roomy = $derived(variant !== "beside");
 	/** 32px rows beside the page, 40px in a drawer. */
 	const row = $derived(roomy ? "min-h-10" : "min-h-8");
@@ -486,6 +503,10 @@
 	let pinAt = $state<number | null>(null);
 	/** The row a dragged item would be added to (dropped now); null over the edges of a pinned row, where it pins. */
 	let attaching = $state<string | null>(null);
+	/** The row of this sidebar being dragged, and the section it is listed in; null for a drag from elsewhere. */
+	let dragged: { doc: NavDoc; section: NavKindSection["id"] | null } | null = null;
+	/** Where a row dragged within its section would go: before or after the row `id`. */
+	let moveAt = $state<{ id: string; after: boolean } | null>(null);
 	/** The row whose hold already opened its target, so a long hold opens it once. */
 	let opened: string | null = null;
 	/** The shared hold machine: a row is armed after `HOLD_MS`, and its target is opened once (`onholdopen`). */
@@ -501,51 +522,74 @@
 	});
 	const holdTargets = new Map<string, NavDoc>();
 	const isRefDrag = (event: DragEvent) => dragKinds(event.dataTransfer?.types).items;
-	const canAttach = (doc: NavDoc) => !!onattachdrop && (attachable?.(doc) ?? false);
+	const canAttach = (doc: NavDoc, from?: NavDoc | null) => !!onattachdrop && (attachable?.(doc, from) ?? false);
 	function endDrag() {
 		hold.end();
 		pinAt = null;
 		attaching = null;
+		moveAt = null;
+		dragged = null;
 	}
+	/** A row of `section` dragged over `doc` of the same section, where the host lets it be put. */
+	const canMove = (doc: NavDoc, section: NavKindSection["id"] | null) => !!section && !!onrowmove && !!dragged && dragged.section === section && dragged.doc.id !== doc.id && (rowmovable?.(section, dragged.doc, doc) ?? false);
 	/**
 	 * An item is over a row. Dropped at once, it is added at the target's natural place (`onattachdrop`). Held for
 	 * `HOLD_MS`, the target is opened (`onholdopen`), so the item can be placed exactly on its page.
 	 */
-	function overRow(event: DragEvent, doc: NavDoc, pinnedIndex: number | null, element: HTMLElement) {
+	function overRow(event: DragEvent, doc: NavDoc, pinnedIndex: number | null, element: HTMLElement, section: NavKindSection["id"] | null) {
 		if (!isRefDrag(event)) return;
-		const attach = canAttach(doc);
+		// A row of this sidebar is taken only by a row that takes that one: over any other it is put in place, never refused.
+		const attach = canAttach(doc, dragged?.doc);
 		const pin = pinnedIndex !== null && !!onpindrop;
-		if (!attach && !pin) return;
-		if (hover?.id !== doc.id) {
+		const move = !pin && canMove(doc, section);
+		if (!attach && !pin && !move) return;
+		// Held, a row that takes things opens; one that does not is only a place to put the dragged row.
+		if (attach && hover?.id !== doc.id) {
 			opened = null;
 			holdTargets.set(doc.id, doc);
 			hold.over(doc.id);
 		}
 		const box = element.getBoundingClientRect();
-		// A pinned row that takes things takes them over its middle; near its top or bottom edge the drop pins there instead.
-		const nearEdge = pin && Math.min(event.clientY - box.top, box.bottom - event.clientY) < box.height / 4;
+		const below = event.clientY > box.top + box.height / 2;
+		// A row that takes things takes them over its middle; near its top or bottom edge the drop pins or moves there instead.
+		const nearEdge = (pin || move) && Math.min(event.clientY - box.top, box.bottom - event.clientY) < box.height / 4;
 		if (attach && (hover?.armed || !nearEdge)) {
 			event.preventDefault();
 			event.stopPropagation();
 			pinAt = null;
+			moveAt = null;
 			attaching = doc.id;
 			return;
 		}
 		attaching = null;
+		if (move) {
+			event.preventDefault();
+			event.stopPropagation();
+			moveAt = { id: doc.id, after: below };
+			return;
+		}
 		if (pin) {
 			// The Pinned list takes it, before or after this row by the pointer's side.
 			event.preventDefault();
 			event.stopPropagation();
-			pinAt = pinnedIndex! + (event.clientY > box.top + box.height / 2 ? 1 : 0);
+			pinAt = pinnedIndex! + (below ? 1 : 0);
 		}
 	}
-	function dropOnRow(event: DragEvent, doc: NavDoc, pinnedIndex: number | null) {
+	function dropOnRow(event: DragEvent, doc: NavDoc, pinnedIndex: number | null, section: NavKindSection["id"] | null) {
 		const onIt = attaching === doc.id;
 		const at = pinAt;
+		const moving = moveAt?.id === doc.id ? moveAt : null;
+		const from = dragged;
 		endDrag();
+		if (moving && from && section) {
+			event.preventDefault();
+			event.stopPropagation();
+			onrowmove?.(section, from.doc, doc, moving.after);
+			return;
+		}
 		const refs = refsOfDrop(event.dataTransfer);
 		if (!refs.length) return;
-		if (canAttach(doc) && (onIt || pinnedIndex === null)) {
+		if (canAttach(doc, from?.doc) && (onIt || pinnedIndex === null)) {
 			event.preventDefault();
 			event.stopPropagation();
 			for (const ref of refs) onattachdrop!(doc, ref);
@@ -560,6 +604,7 @@
 		if ((event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) return;
 		hold.leave(doc.id);
 		if (attaching === doc.id) attaching = null;
+		if (moveAt?.id === doc.id) moveAt = null;
 	}
 	/** Over the Pinned section's heading or its empty space: the end of the list. */
 	function overPinned(event: DragEvent, count: number) {
@@ -627,16 +672,17 @@
 			doc.related && !over && "outline outline-1 -outline-offset-1 outline-accent",
 			pinnedIndex !== null && pinAt === pinnedIndex && "shadow-[0_-2px_0_0_var(--color-focus)]",
 			pinnedIndex !== null && pinAt === pinnedIndex + 1 && pinAt === pinnedCount && "shadow-[0_2px_0_0_var(--color-focus)]",
+			moveAt?.id === doc.id && (moveAt.after ? "shadow-[0_2px_0_0_var(--color-focus)]" : "shadow-[0_-2px_0_0_var(--color-focus)]"),
 		]}
-		ondragover={(event) => overRow(event, doc, pinnedIndex, event.currentTarget)}
+		ondragover={(event) => overRow(event, doc, pinnedIndex, event.currentTarget, section)}
 		ondragleave={(event) => leaveRow(event, doc)}
-		ondrop={(event) => dropOnRow(event, doc, pinnedIndex)}
+		ondrop={(event) => dropOnRow(event, doc, pinnedIndex, section)}
 		onmouseenter={(event) => doc.card && showCard(doc, event.currentTarget)}
 		onmouseleave={hideCard}
 		onfocusin={(event) => doc.card && showCard(doc, event.currentTarget)}
 		onfocusout={hideCard}
 		oncontextmenu={(event) => openAt(event, doc, section)}
-		data-drop={over ? "attach" : undefined}
+		data-drop={over ? "attach" : moveAt?.id === doc.id ? (moveAt.after ? "move-after" : "move-before") : undefined}
 		data-nav-doc={doc.id} data-nav-kind={kind} data-current={doc.current ? "" : undefined} data-archived={doc.archived ? "" : undefined} data-untitled={doc.untitled ? "" : undefined} data-tick={kind === "doc" && doc.menu ? (doc.ticked ? "on" : "off") : undefined}
 		data-selected={doc.selected ? "" : undefined}
 		data-pinned={doc.pinned ? "" : undefined}
@@ -658,10 +704,24 @@
 				}}
 			/>
 		{:else}
+			{#if doc.onfold}
+				<button
+					type="button"
+					class={["grid flex-none place-items-center self-center rounded-control border-none bg-transparent", roomy ? "size-8" : "size-6", doc.current ? "text-accent-contrast hover:bg-accent-hover" : "text-fg-muted hover:bg-surface-active hover:text-fg"]}
+					style:margin-left="{Math.max(2, indent - 6)}px"
+					aria-expanded={doc.unfolds === "open"}
+					aria-label={`${doc.unfolds === "open" ? "Fold" : "Unfold"} the ${doc.foldsWhat ?? "rows"} of ${doc.title}`}
+					data-nav-fold={doc.id}
+					onclick={(event) => {
+						event.stopPropagation();
+						doc.onfold?.();
+					}}><Icon name={doc.unfolds === "open" ? "chevron-down" : "chevron-right"} size={14} /></button
+				>
+			{/if}
 			<a
 				href={doc.href}
 				class={["flex min-w-0 flex-1 items-center gap-2 self-stretch rounded-control pr-2 text-small no-underline", over || !doc.current ? "text-fg" : "text-accent-contrast", canSelect(doc, section) && "select-none [-webkit-touch-callout:none]"]}
-				style:padding-left="{indent}px"
+				style:padding-left="{doc.onfold ? 2 : indent}px"
 				aria-current={doc.current ? "page" : undefined}
 				draggable={onitemdrag ? "true" : undefined}
 				data-sidebar-nav={kind}
@@ -674,7 +734,7 @@
 				onpointercancel={pressEnd}
 				ontouchend={(event) => pressed === doc.id && event.preventDefault()}
 				oncontextmenu={(event) => holding(doc) && event.preventDefault()}
-				ondragstart={onitemdrag && ((event) => (holding(doc) ? event.preventDefault() : onitemdrag(doc, event)))}
+				ondragstart={onitemdrag && ((event) => (holding(doc) ? event.preventDefault() : (onitemdrag(doc, event, section), (dragged = event.defaultPrevented ? null : { doc, section }))))}
 				ondragend={endDrag}
 			>
 				{#if doc.status}
@@ -703,7 +763,7 @@
 					{#if doc.branch}<span class={["flex min-w-0 max-w-[45%] flex-none items-center gap-1 text-small font-normal", aside(doc.current)]} title="Read at {doc.branch}" data-nav-branch={doc.branch}><span class="truncate font-mono">{doc.branch}</span></span>{/if}
 					{#if doc.dot}<span class={["size-2 flex-none rounded-full", DOT[doc.dot]]} aria-hidden="true" data-nav-dot={doc.dot}></span>{/if}
 					{#if doc.chats}<span class={["flex-none text-small font-normal", aside(doc.current)]} title="{doc.chats} {doc.chats === 1 ? 'chat' : 'chats'}" data-nav-doc-chats>{doc.chats}</span>{/if}
-					{#if doc.unfolds}<span class={cx("flex flex-none", aside(doc.current))} data-nav-unfolds={doc.unfolds}><Icon name={doc.unfolds === "open" ? "chevron-down" : "chevron-right"} size={14} /></span>{/if}
+					{#if doc.unfolds && !doc.onfold}<span class={cx("flex flex-none", aside(doc.current))} data-nav-unfolds={doc.unfolds}><Icon name={doc.unfolds === "open" ? "chevron-down" : "chevron-right"} size={14} /></span>{/if}
 				{/if}
 			</a>
 			{#if doc.menu && itemMenu && !over}
@@ -745,6 +805,7 @@
 	{@const archived = section.folder ? section.items.filter((item) => item.archived) : []}
 	{@const archivedShown = archivedOpen.has(section.id) || archived.some((item) => item.current)}
 	<section
+		id={`${uid}-section-${section.id}`}
 		class={["flex flex-none flex-col gap-px", section.folder && !section.group ? "" : "pt-3", pinnedHere && pinAt !== null && "rounded-control bg-accent-subtle"]}
 		aria-label={section.label}
 		data-sidebar-section={section.id}
@@ -792,8 +853,15 @@
 				<span class={[ROW, row, "text-fg-muted"]} data-nav-empty={section.id}>{section.empty}</span>
 			{/if}
 			{#each section.links ?? [] as link (link.id)}{@render navLink(link)}{/each}
-			{#if section.more}
-				<a href={section.more.href} class={[ROW, row, "text-fg hover:bg-surface-hover"]} data-nav-section-more={section.id} onclick={(event) => go(event, section.more!.href)}>{section.more.label}</a>
+			{#if section.more && "onselect" in section.more}
+				{@const toggle = section.more}
+				<button type="button" class={[ROW, row, "border-none bg-transparent text-left text-fg hover:bg-surface-hover"]} aria-expanded={toggle.expanded} aria-controls={`${uid}-section-${section.id}`} data-nav-section-more={section.id} data-expanded={toggle.expanded ? "" : undefined} onclick={toggle.onselect}>
+					<Icon name={toggle.expanded ? "chevron-up" : "chevron-down"} size={14} class="flex-none text-fg-muted" />
+					<span class="min-w-0 flex-1 truncate">{toggle.label}</span>
+				</button>
+			{:else if section.more}
+				{@const link = section.more}
+				<a href={link.href} class={[ROW, row, "text-fg hover:bg-surface-hover"]} data-nav-section-more={section.id} onclick={(event) => go(event, link.href)}>{link.label}</a>
 			{/if}
 		{/if}
 	</section>

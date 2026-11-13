@@ -1,0 +1,182 @@
+<script lang="ts" module>
+	/** A runner of the organization as the Needs card lists it (`RemoteRunner` on the wire). */
+	export interface NeedsRunner {
+		id: string;
+		name: string;
+		online: boolean;
+		state: "confirmed" | "reported" | "not-accepting" | "missing";
+		missing: string[];
+		/** "Windows · direct", "Linux · docker · GPU". */
+		platform: string;
+		outdated: boolean;
+	}
+
+	/** A remote run as the card shows it (`RemoteRun` on the wire). */
+	export interface NeedsRun {
+		id: string;
+		runnerId: string | null;
+		runnerName: string;
+		command: string;
+		state: "queued" | "running" | "passed" | "failed" | "cancelled" | "error";
+		exitCode: number | null;
+		error: string | null;
+		probe: boolean;
+		screenshots: string[];
+		createdAt: string;
+		finishedAt: string | null;
+	}
+
+	type Tone = "ok" | "warn" | "danger" | "info" | "neutral";
+
+	export const RUN_STATE: Record<NeedsRun["state"], { label: string; tone: Tone }> = {
+		queued: { label: "Packing", tone: "info" },
+		running: { label: "Running", tone: "info" },
+		passed: { label: "Passed", tone: "ok" },
+		failed: { label: "Failed", tone: "danger" },
+		cancelled: { label: "Cancelled", tone: "neutral" },
+		error: { label: "Could not run", tone: "danger" },
+	};
+
+	export const RUNNER_STATE: Record<NeedsRunner["state"], { label: string; tone: Tone }> = {
+		confirmed: { label: "Confirmed", tone: "ok" },
+		reported: { label: "Reported", tone: "info" },
+		"not-accepting": { label: "Not accepting runs", tone: "warn" },
+		missing: { label: "Doesn't match", tone: "neutral" },
+	};
+
+	/** "2 min 10 s" between two times, or since `from` while it runs. */
+	export function runDuration(from: string, to: string | null, now = Date.now()): string {
+		const s = Math.max(0, Math.round(((to ? Date.parse(to) : now) - Date.parse(from)) / 1000));
+		return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`;
+	}
+</script>
+
+<script lang="ts">
+	/*
+	 * The Needs card (docs/runner.md → Remote runs): what a project needs from a machine and why, whether this box
+	 * already has it, and otherwise the organization's runners that could run its checks, each with where it stands
+	 * (Confirmed, Reported, Not accepting runs, Doesn't match). A person picks one, or runs a probe on it first (a
+	 * screenshot of its screen). Under it, the project's latest remote runs with their log and screenshots.
+	 */
+	import Card from "../resource/Card.svelte";
+	import Icon from "../Icon.svelte";
+	import Spinner from "../Spinner.svelte";
+	import Status from "../Status.svelte";
+	import { cx } from "../cx.ts";
+
+	interface Props {
+		label: string;
+		why: string;
+		/** The workspace's own runner meets the need. */
+		metHere: boolean;
+		runners: NeedsRunner[];
+		chosenId: string | null;
+		runs: NeedsRun[];
+		/** False for viewers: the card says where things stand, without buttons. */
+		canAct: boolean;
+		loaded: boolean;
+		busy: string | null;
+		error: string | null;
+		openRun: string | null;
+		log: string[];
+		/** Where a project file (a screenshot) is shown from. */
+		fileUrl: (path: string) => string | null;
+		onchoose: (runnerId: string | null) => void;
+		onprobe: (runnerId: string) => void;
+		oncancel: (runId: string) => void;
+		ontogglelog: (runId: string) => void;
+	}
+
+	let { label, why, metHere, runners, chosenId, runs, canAct, loaded, busy, error, openRun, log, fileUrl, onchoose, onprobe, oncancel, ontogglelog }: Props = $props();
+
+	const probeOn = (runnerId: string) => runs.find((r) => r.probe && r.runnerId === runnerId) ?? null;
+	const commands = $derived(runs.filter((r) => !r.probe).slice(0, 5));
+	const usable = (r: NeedsRunner) => r.state === "confirmed" || r.state === "reported";
+	const button = "inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-control border px-3 text-small font-medium transition-colors duration-150 disabled:opacity-60 max-sm:h-11";
+	const link = "min-h-6 border-0 bg-transparent p-0 text-small text-fg-muted underline underline-offset-2 hover:text-fg max-sm:min-h-11";
+</script>
+
+<Card layout="item" eyebrow="Needs a machine" title={label} description={why || undefined} class={metHere || chosenId ? "" : "border-line-strong"} data={{ "data-needs-card": "", "data-needs-met-here": metHere ? "" : undefined }}>
+	{#if metHere}
+		<span class="flex items-center gap-2 text-body text-fg" role="status" data-needs-here><Icon name="check-circle" size={16} class="flex-none text-ok-text" />This box already has it: checks run here.</span>
+	{:else if !loaded}
+		<span class="flex items-center gap-2 text-small text-fg-muted"><Spinner size={14} tone="current" />Looking for runners…</span>
+	{:else if runners.length === 0}
+		<p class="m-0 text-small text-fg-muted" data-needs-none>The organization has no other runner you can use. Register one that has what this needs, and turn on “Take remote runs from projects” in its settings.</p>
+	{:else}
+		<ul class="m-0 flex list-none flex-col gap-1.5 p-0" aria-label="Runners for this need">
+			{#each runners as runner (runner.id)}
+				{@const state = RUNNER_STATE[runner.state]}
+				{@const probe = probeOn(runner.id)}
+				{@const chosen = runner.id === chosenId}
+				{@const shot = probe?.screenshots[0] ? fileUrl(probe.screenshots[0]) : null}
+				<li class={cx("flex min-w-0 flex-col gap-1.5 rounded-control border px-2.5 py-2", chosen ? "border-fg bg-surface" : "border-line bg-bg-subtle")} data-needs-runner={runner.name} data-needs-runner-state={runner.state} data-needs-chosen={chosen ? "" : undefined}>
+					<div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+						<span class={cx("size-2 flex-none rounded-full", runner.online ? "bg-ok" : "bg-line-strong")} title={runner.online ? "Online" : "Offline"} aria-label={runner.online ? "Online" : "Offline"} role="img"></span>
+						<span class="min-w-0 truncate text-body font-medium text-fg">{runner.name}</span>
+						<span class="text-small text-fg-muted">{runner.platform}</span>
+						<Status label={state.label} tone={state.tone} variant="chip" />
+						{#if chosen}<span class="text-small font-medium text-fg">Picked</span>{/if}
+					</div>
+					{#if runner.state === "missing" && runner.missing.length}
+						<span class="text-small text-fg-muted">Lacks: {runner.missing.join(", ")}</span>
+					{:else if runner.state === "not-accepting"}
+						<span class="text-small text-fg-muted">An admin can turn on “Take remote runs from projects” in its settings.</span>
+					{:else if runner.outdated}
+						<span class="text-small text-fg-muted">Too old for remote runs: update it first.</span>
+					{/if}
+					{#if probe}
+						{@const ps = RUN_STATE[probe.state]}
+						<div class="flex min-w-0 flex-col gap-1" data-needs-probe={probe.state}>
+							<span class="flex min-w-0 items-center gap-1.5 text-small text-fg-muted">Probe <Status label={ps.label} tone={ps.tone} variant="plain" />{#if probe.error}<span class="min-w-0 truncate">{probe.error}</span>{/if}</span>
+							{#if shot}<img src={shot} alt="{runner.name}'s screen, from the probe" class="max-h-40 w-full rounded-control border border-line object-contain" loading="lazy" />{/if}
+						</div>
+					{/if}
+					{#if canAct && usable(runner) && !runner.outdated}
+						<div class="flex flex-wrap justify-end gap-1.5">
+							<button type="button" class={cx(button, "border-line-strong bg-surface text-fg hover:bg-surface-hover")} disabled={!runner.online || busy !== null} data-needs-probe-button onclick={() => onprobe(runner.id)}>
+								{#if busy === `probe:${runner.id}`}<Spinner size={12} tone="current" />{/if}Run probe
+							</button>
+							{#if !chosen}
+								<button type="button" class={cx(button, "border-fg bg-surface text-fg hover:bg-surface-hover")} disabled={busy !== null} data-needs-choose onclick={() => onchoose(runner.id)}>
+									{#if busy === `choose:${runner.id}`}<Spinner size={12} tone="current" />{/if}Use this runner
+								</button>
+							{/if}
+						</div>
+					{/if}
+				</li>
+			{/each}
+		</ul>
+	{/if}
+	{#if error}<span class="text-small text-danger-text" role="alert" data-needs-error>{error}</span>{/if}
+	{#if commands.length}
+		<div class="flex min-w-0 flex-col gap-1" data-remote-runs>
+			<span class="text-small font-medium text-fg-muted">Remote runs</span>
+			{#each commands as run (run.id)}
+				{@const rs = RUN_STATE[run.state]}
+				{@const live = run.state === "queued" || run.state === "running"}
+				<div class="flex min-w-0 flex-col gap-1 rounded-control border border-line px-2 py-1.5" data-remote-run={run.id} data-remote-run-state={run.state}>
+					<div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+						<Status label={rs.label} tone={rs.tone} variant="icon" spin={live} />
+						<code class="min-w-0 flex-1 truncate font-mono text-small text-fg" title={run.command}>{run.command}</code>
+						<span class="text-small text-fg-muted">{run.runnerName} · {runDuration(run.createdAt, run.finishedAt)}{run.exitCode !== null ? ` · exit ${run.exitCode}` : ""}</span>
+						<button type="button" class={link} aria-expanded={openRun === run.id} onclick={() => ontogglelog(run.id)}>{openRun === run.id ? "Hide log" : "Log"}</button>
+						{#if live && canAct}<button type="button" class={link} disabled={busy !== null} onclick={() => oncancel(run.id)}>Cancel</button>{/if}
+					</div>
+					{#if run.error}<span class="text-small text-danger-text">{run.error}</span>{/if}
+					{#if openRun === run.id}
+						<pre class="m-0 max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-control bg-bg-subtle p-2 font-mono text-small text-fg" data-remote-run-log>{log.length ? log.join("\n") : "No output yet."}</pre>
+					{/if}
+					{#if run.screenshots.length}
+						<div class="flex flex-wrap gap-1.5" data-remote-run-shots>
+							{#each run.screenshots.slice(0, 4) as path (path)}
+								{@const src = fileUrl(path)}
+								{#if src}<a href={src} target="_blank" rel="noreferrer" class="block"><img {src} alt={path.split("/").at(-1)} class="h-16 rounded-control border border-line object-cover" loading="lazy" /></a>{/if}
+							{/each}
+						</div>
+					{/if}
+				</div>
+			{/each}
+		</div>
+	{/if}
+</Card>

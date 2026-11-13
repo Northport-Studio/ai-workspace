@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { container, repo, workspace, workspaceRepo } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
+import type { SetupFailureDetail } from "@yard/shared/contract";
 
 /**
  * Endpoints for end-to-end tests only. Registered when YARD_TEST_ENDPOINTS
@@ -22,11 +23,12 @@ export function registerTestSupportRoutes(v1: App, deps: AppDeps): void {
 		if (row) deps.workspaces.announce(row);
 		return c.json({ ok: !!row });
 	});
-	// A project whose setup failed (`error` set), or back to a draft (`error` empty): the failed-setup journeys.
+	// A project whose setup failed (`error` set, with `detail` as JSON for its Details), or back to a draft (`error` empty).
 	v1.post("/test/containers/setup-state", async (c) => {
 		const id = c.req.query("container") ?? "";
 		const error = c.req.query("error") || null;
-		const [row] = await deps.db.update(container).set(error ? { status: "creating", agentState: "error", error } : { status: "draft", agentState: "idle", error: null }).where(eq(container.id, id)).returning();
+		const detail = c.req.query("detail") ? (JSON.parse(c.req.query("detail")!) as SetupFailureDetail) : null;
+		const [row] = await deps.db.update(container).set(error ? { status: "creating", agentState: "error", error, errorDetail: detail } : { status: "draft", agentState: "idle", error: null, errorDetail: null }).where(eq(container.id, id)).returning();
 		if (row) deps.containers.announceRow(row);
 		return c.json({ ok: !!row });
 	});

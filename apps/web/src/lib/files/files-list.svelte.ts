@@ -199,13 +199,19 @@ export class FilesList {
 		return row.nav ? (this.#sidebar()?.items.ref(row.nav) ?? null) : null;
 	}
 
+	/** A drag of a row: the row alone, or, when it is one of two or more selected, every selected row of its kind, it first. */
 	drag(row: FileRow, event: DragEvent): void {
-		const sidebar = this.#sidebar();
-		if (row.nav && sidebar) return sidebar.items.drag(row.nav, event);
 		const ref = this.ref(row);
 		if (!ref) return;
-		const dragged = itemOfWorkRef(ref);
-		setItemDrag(event.dataTransfer, { ...dragged, data: { ...dragged.data, href: new URL(row.href, window.location.origin).href } });
+		const rest = this.selection.has(row.key) && this.picked.length > 1 ? this.picked.filter((other) => other.key !== row.key) : [];
+		const refs = [{ row, ref }, ...rest.map((other) => ({ row: other, ref: this.ref(other) }))].filter((entry): entry is { row: FileRow; ref: WorkRef } => entry.ref?.kind === ref.kind);
+		setItemDrag(
+			event.dataTransfer,
+			refs.map((entry) => {
+				const dragged = itemOfWorkRef(entry.ref);
+				return { ...dragged, data: { ...dragged.data, href: new URL(entry.row.href, window.location.origin).href } };
+			}),
+		);
 	}
 
 	// ── Dropped on a row ────────────────────────────────────────────────
