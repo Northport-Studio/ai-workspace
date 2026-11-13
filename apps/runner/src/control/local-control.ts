@@ -173,8 +173,9 @@ export class LocalControl {
 			resolve = res;
 			reject = rej;
 		});
+		// Not unref'd: Bun on Windows never fires an unref'd timer when nothing else keeps the loop alive (the CI test
+		// that awaits a timed-out approval hung there). close() settles every waiting approval, so shutdown is not held.
 		const timer = setTimeout(() => this.finish(approval.id, false, "timeout"), timeoutMs);
-		timer.unref?.();
 		this.waiting.set(approval.id, { approval, key, promise, resolve, reject, timer });
 		log.info("control_approval_waiting", { id: approval.id, kind, method, workspaceId: approval.workspaceId });
 		this.onApproval?.(approval);
