@@ -313,6 +313,28 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		steps: [{ click: "button:has-text('Register runner')" }, { fill: ["[role='dialog'] input", "my-pc-{viewport}"] }, { click: "text=Create runner" }, { waitFor: "[data-runner-command]" }],
 	},
 	{
+		// The first option: this computer, with Yard for desktop, its downloads published (DESKTOP_DOWNLOAD_URL).
+		id: "org-runners-register-desktop",
+		path: "/:org/runners",
+		waitFor: "[data-runner-list]",
+		needsStack: true,
+		as: "alex",
+		mocks: [
+			{
+				path: "^/v1/runner/releases$",
+				method: "GET",
+				body: {
+					latest: null,
+					installScript: { sh: "", ps1: "" },
+					composeFile: "",
+					composeVersion: 2,
+					desktop: { macArm: "https://downloads.example.com/Yard-macos-arm64.dmg", macIntel: "https://downloads.example.com/Yard-macos-x64.dmg", windows: "https://downloads.example.com/Yard-windows-x64.exe", linux: "https://downloads.example.com/Yard-linux-x64.AppImage" },
+				},
+			},
+		],
+		steps: [{ click: "button:has-text('Register runner')" }, { waitFor: "[data-register-desktop]" }],
+	},
+	{
 		id: "org-runners-register-name",
 		path: "/:org/runners",
 		waitFor: "[data-runner-list]",

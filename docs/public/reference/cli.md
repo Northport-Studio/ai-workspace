@@ -128,6 +128,10 @@ without `runner` (`yard up`, `yard start`, …) and under the older name
 | `yard runner adopt-data-dir --yes` | Let the next runner to connect claim this data directory, when the runner it belonged to is gone for good. |
 | `yard runner adopt-data-dir --org <org-id> --yes` | The same for one added organization's directory, `<data-dir>/orgs/<org-id>`. The running service opens its session again within seconds. |
 | `yard runner doctor` | What this machine offers for hosting workspaces: mode, Docker image, GPU and other capabilities, and hosting's listen address and any clash with a direct address (JSON). |
+| `yard runner check [--mode docker\|direct]` | What this computer has and lacks to host workspaces: room to work, free disk, Git, the container engine (Docker Desktop, OrbStack, Colima, Rancher Desktop), WSL and virtualization on Windows, the workspace image. Each problem names its error code and guide. Exits 0 when the computer can host workspaces. Takes `--json`. |
+| `yard runner install docker\|git\|python\|wsl` | Install what `check` found missing: `winget` on Windows, the Docker Desktop download on a Mac, `get.docker.com` on Linux. Asks first; `--yes` when you agreed already. Takes `--json`. |
+| `yard runner config set control ask\|approved\|org` | What Yard may do on this computer without asking you ([local control](/docs/install/desktop#control)). Only works on the computer itself. |
+| `--json` on `up`, `setup`, `check`, `install` | One JSON object per line on stdout (`step`, `detail`, `progress`, `check`, `install`, `next` with the error code and guide, `done`), never a question; text for people goes to stderr. This is what Yard for desktop reads. |
 | `yard runner help` | Print the command summary. Also `yard runner` and `yard runner --help`. |
 
 One runner serves several organizations (`add-org`), so a machine rarely

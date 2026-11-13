@@ -2704,6 +2704,26 @@
 									"terminals"
 								]
 							},
+							"control": {
+								"type": "object",
+								"properties": {
+									"level": {
+										"type": "string",
+										"enum": [
+											"ask",
+											"approved",
+											"org"
+										]
+									},
+									"paused": {
+										"type": "boolean"
+									}
+								},
+								"required": [
+									"level",
+									"paused"
+								]
+							},
 							"remoteRuns": {
 								"type": "boolean"
 							}
@@ -5643,6 +5663,32 @@
 					},
 					"composeVersion": {
 						"type": "integer"
+					},
+					"desktop": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"macArm": {
+								"type": "string"
+							},
+							"macIntel": {
+								"type": "string"
+							},
+							"windows": {
+								"type": "string"
+							},
+							"linux": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"macArm",
+							"macIntel",
+							"windows",
+							"linux"
+						]
 					}
 				},
 				"required": [
@@ -5677,6 +5723,9 @@
 						"type": "integer"
 					},
 					"sha256": {
+						"type": "string"
+					},
+					"signature": {
 						"type": "string"
 					},
 					"url": {
@@ -34347,6 +34396,26 @@
 									"gitLfs",
 									"agents",
 									"terminals"
+								]
+							},
+							"control": {
+								"type": "object",
+								"properties": {
+									"level": {
+										"type": "string",
+										"enum": [
+											"ask",
+											"approved",
+											"org"
+										]
+									},
+									"paused": {
+										"type": "boolean"
+									}
+								},
+								"required": [
+									"level",
+									"paused"
 								]
 							},
 							"remoteRuns": {

@@ -316,6 +316,8 @@ export const RunnerReleaseFile = z
 		arch: z.enum(["x64", "arm64"]),
 		size: z.number().int(),
 		sha256: z.string(),
+		/** The release pipeline's Ed25519 signature of this file (`release-signing.ts`); absent on unsigned builds. */
+		signature: z.string().optional(),
 		url: z.string(),
 	})
 	.meta({ id: "RunnerReleaseFile" });
@@ -337,6 +339,11 @@ export const RunnerReleases = z
 		composeFile: z.string(),
 		/** The version of that compose file. A runner deployed from an older one (`capabilities.composeFile`) is told to redeploy it. */
 		composeVersion: z.number().int(),
+		/** Yard for desktop's installers, by system (DESKTOP_DOWNLOAD_URL); null when this instance publishes none. */
+		desktop: z
+			.object({ macArm: z.string(), macIntel: z.string(), windows: z.string(), linux: z.string() })
+			.nullable()
+			.optional(),
 	})
 	.meta({ id: "RunnerReleases" });
 export type RunnerReleases = z.infer<typeof RunnerReleases>;

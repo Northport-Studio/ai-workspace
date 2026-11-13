@@ -3,8 +3,65 @@
  * come online is explained. Pure, so it can be tested; cli.ts does the work and prints these lines.
  */
 
+import { runnerError, runnerErrorLine, type RunnerErrorCode, type RunnerErrorReport } from "@yard/shared";
+
 export const SETUP_STEPS = ["Data directory", "Token", "Mode", "Docker", "Box image", "Service", "Online"] as const;
 export type SetupStep = (typeof SETUP_STEPS)[number];
+
+/**
+ * `--json`: the setup as one JSON object per line on stdout, for the desktop app. The same lines a person reads are
+ * made from these events, so the two never say different things; every question becomes a flag and is never asked.
+ */
+export type SetupEvent =
+	| { type: "step"; step: SetupStep; n: number; mark: StepMark; detail: string }
+	| { type: "detail"; text: string }
+	| { type: "progress"; step: SetupStep; done: number; total: number | null; unit: string }
+	| { type: "next"; text: string; error: RunnerErrorReport | null }
+	| { type: "done"; ok: boolean; exitCode: number }
+	/** `yard runner check`: one per check (`deps/check.ts`). */
+	| { type: "check"; result: import("./deps/check.ts").CheckResult }
+	/** `yard runner install`: each step of the plan as it starts and ends. */
+	| { type: "install"; dep: string; label: string; state: "running" | "done" | "failed"; error: RunnerErrorReport | null };
+
+let sink: ((event: SetupEvent) => void) | null = null;
+
+/** Sends every setup event to `write` (null: back to plain lines only). */
+export function setSetupSink(write: ((event: SetupEvent) => void) | null): void {
+	sink = write;
+}
+
+export const emitSetup = (event: SetupEvent) => sink?.(event);
+
+/**
+ * How far building or pulling the box image is, from one line of docker's output: a build's `#7 [3/12] RUN …` step,
+ * or a pull's `Downloading  12.5MB/48.1MB`. Null for any other line.
+ */
+export function imageProgress(line: string): { done: number; total: number | null; unit: string } | null {
+	const step = line.match(/\[\s*(?:[\w-]+\s+)?(\d+)\/(\d+)\]/);
+	if (step) return { done: Number(step[1]), total: Number(step[2]), unit: "steps" };
+	const bytes = line.match(/(?:Downloading|Extracting)\s+\[?[=>\s]*\]?\s*([\d.]+)\s*([kMG]?B)\s*\/\s*([\d.]+)\s*([kMG]?B)/);
+	if (!bytes) return null;
+	const mb = (n: string, u: string) => Number(n) * ({ B: 1 / 1e6, kB: 1 / 1e3, MB: 1, GB: 1e3 } as Record<string, number>)[u]!;
+	return { done: Math.round(mb(bytes[1]!, bytes[2]!)), total: Math.round(mb(bytes[3]!, bytes[4]!)), unit: "MB" };
+}
+
+/** The catalog error a failed step means when nothing more precise is known (Docker passes its own). */
+export function stepErrorCode(step: SetupStep): RunnerErrorCode | null {
+	switch (step) {
+		case "Data directory":
+			return "YRD-DATADIR-001";
+		case "Token":
+			return "YRD-TOKEN-001";
+		case "Box image":
+			return "YRD-IMAGE-001";
+		case "Service":
+			return "YRD-SERVICE-001";
+		case "Online":
+			return "YRD-ONLINE-001";
+		default:
+			return null;
+	}
+}
 
 const WIDTH = Math.max(...SETUP_STEPS.map((s) => s.length)) + 1;
 
@@ -14,14 +71,24 @@ const MARKS: Record<StepMark, string> = { done: "✓", failed: "✗", skipped: "
 /** `  4. Docker         ✓ docker 29.8.2 (installed just now)` */
 export function stepLine(step: SetupStep, mark: StepMark, detail: string): string {
 	const n = SETUP_STEPS.indexOf(step) + 1;
+	sink?.({ type: "step", step, n, mark, detail });
 	return `  ${n}. ${step.padEnd(WIDTH)}${MARKS[mark]} ${detail}`;
 }
 
 /** A line under a step (box image build output, service log lines), indented past the step's label. */
-export const detailLine = (line: string) => `       ${line}`;
+export const detailLine = (line: string) => {
+	sink?.({ type: "detail", text: line });
+	return `       ${line}`;
+};
 
-/** The last line of every failed run: the one thing to do next. */
-export const nextLine = (what: string) => `Next: ${what}`;
+/**
+ * The last line of every failed run: the one thing to do next, and when the failure is in the error catalog its code
+ * and guide (`Next: start Docker Desktop, then run "yard runner up" (Error YRD-DOCKER-002 · guide: https://…)`).
+ */
+export const nextLine = (what: string, code: RunnerErrorCode | null = null) => {
+	sink?.({ type: "next", text: what, error: code ? runnerError(code) : null });
+	return `Next: ${what}${code ? ` (${runnerErrorLine(code)})` : ""}`;
+};
 
 /**
  * Every question of the setup in one style: what is asked, then what Enter does.
@@ -111,6 +178,8 @@ export function resumeSkips(saved: SavedSetup): SetupStep[] {
 export interface Failure {
 	cause: string;
 	fix: string;
+	/** The catalog error it is, when one fits (`packages/shared/src/runner-errors.ts`). */
+	code?: RunnerErrorCode;
 }
 
 /** The last line of the log that says what went wrong: an error-level JSON line, or any line that reads like an error. */
@@ -138,23 +207,25 @@ export function failureCause(input: { exitCode: number | null; logs: string[]; t
 	const text = input.logs.join("\n");
 	const d = input.dataDirFlag ?? "";
 	if (/rejected this runner's token|token_rejected|token was refused/i.test(text))
-		return { cause: "the API refused this runner's token (it was deleted, or replaced in Yard → Runners)", fix: `create a new token in Yard → Runners, then: yard runner config set token <token>${d}` };
-	if (/not enrolled/i.test(text)) return { cause: "this runner is not enrolled: no token is saved for it", fix: `yard runner up --token <token>${d}` };
+		return { cause: "the API refused this runner's token (it was deleted, or replaced in Yard → Runners)", fix: `create a new token in Yard → Runners, then: yard runner config set token <token>${d}`, code: "YRD-TOKEN-001" };
+	if (/not enrolled/i.test(text)) return { cause: "this runner is not enrolled: no token is saved for it", fix: `yard runner up --token <token>${d}`, code: "YRD-TOKEN-001" };
 	if (/belongs to runner|data_dir_owned_by_other_runner/i.test(text))
-		return { cause: "its data directory belongs to another runner", fix: `give this runner its own data directory (yard runner up --data-dir <path>), or, if that runner is gone for good: yard runner adopt-data-dir --yes${d}` };
+		return { cause: "its data directory belongs to another runner", fix: `give this runner its own data directory (yard runner up --data-dir <path>), or, if that runner is gone for good: yard runner adopt-data-dir --yes${d}`, code: "YRD-DATADIR-001" };
 	if (/an admin refused this machine|link_pending_approval/i.test(text))
 		return { cause: "this runner was registered from another machine: an admin has to approve this one in Yard → Runners", fix: `approve it in Yard → Runners, then: yard runner service status${d}` };
 	if (/too old for the API|versionMismatch|protocol/i.test(text)) return { cause: "this runner is too old for the API", fix: "yard update" };
-	if (input.exitCode === 78) return { cause: "the token was refused, or this runner is not enrolled (exit code 78)", fix: `yard runner up --token <token>${d}` };
+	if (input.exitCode === 78) return { cause: "the token was refused, or this runner is not enrolled (exit code 78)", fix: `yard runner up --token <token>${d}`, code: "YRD-TOKEN-001" };
 	const last = lastErrorLine(input.logs);
 	if (input.timedOut)
 		return {
 			cause: `it did not connect within ${input.waitSeconds} s${last ? ` (last error: ${last})` : ""}`,
 			fix: `check that this machine can reach the API, then: yard runner service logs -f${d}   (it keeps trying in the background)`,
+			code: "YRD-ONLINE-001",
 		};
 	return {
 		cause: `the runner stopped${input.exitCode !== null ? ` with exit code ${input.exitCode}` : ""}${last ? `: ${last}` : ""}`,
 		fix: `yard runner service logs -n 100${d}, fix what it says, then: yard runner up${d}`,
+		code: "YRD-SERVICE-001",
 	};
 }
 

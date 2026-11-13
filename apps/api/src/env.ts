@@ -27,6 +27,12 @@ const EnvSchema = z.object({
 	PORT: z.coerce.number().int().default(8787),
 	PUBLIC_API_URL: z.string().default("http://localhost:8787"),
 	PUBLIC_WEB_URL: z.string().default("http://localhost:5173"),
+	/**
+	 * Where Yard for desktop's installers are published (the release pipeline's folder, e.g. a bucket or GitHub
+	 * Releases' `latest/download`): `Yard-macos-arm64.dmg`, `Yard-macos-x64.dmg`, `Yard-windows-x64.exe` and
+	 * `Yard-linux-x64.AppImage` under it. Unset: the Register runner dialog offers no download yet.
+	 */
+	DESKTOP_DOWNLOAD_URL: optional,
 	WEB_ORIGINS: csv("http://localhost:5173"),
 	DATABASE_URL: optional,
 	MASTER_KEY_PATH: z.string().default("./.data/master.key"),

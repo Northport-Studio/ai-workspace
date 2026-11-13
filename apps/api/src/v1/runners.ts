@@ -505,6 +505,13 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 	links.on("runner.updatePending", async (runnerId, p) => {
 		await db.update(runner).set({ updatePending: p.pending }).where(eq(runner.id, runnerId));
 	});
+	// The owner changed this runner's local control on its machine: kept with its capabilities, so the Runners page and
+	// a refused call can say "Paused by its owner". The API only hears about it; it has no way to change it.
+	links.on("runner.control", async (runnerId, state) => {
+		links.setControl(runnerId, state);
+		const [row] = await db.select({ capabilities: runner.capabilities }).from(runner).where(eq(runner.id, runnerId));
+		if (row?.capabilities) await db.update(runner).set({ capabilities: { ...row.capabilities, control: state } }).where(eq(runner.id, runnerId));
+	});
 	links.onStatus(async (runnerId, online) => {
 		if (online) return;
 		await db

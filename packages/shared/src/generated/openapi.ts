@@ -67906,6 +67906,11 @@ export interface components {
                     agents: string[];
                     terminals: boolean;
                 };
+                control?: {
+                    /** @enum {string} */
+                    level: "ask" | "approved" | "org";
+                    paused: boolean;
+                };
                 remoteRuns?: boolean;
             } | null;
             version: string | null;
@@ -68547,6 +68552,12 @@ export interface components {
             };
             composeFile: string;
             composeVersion: number;
+            desktop?: {
+                macArm: string;
+                macIntel: string;
+                windows: string;
+                linux: string;
+            } | null;
         };
         RunnerReleaseFile: {
             name: string;
@@ -68556,6 +68567,7 @@ export interface components {
             arch: "x64" | "arm64";
             size: number;
             sha256: string;
+            signature?: string;
             url: string;
         };
         OrgStorage: {
@@ -74993,6 +75005,11 @@ export interface components {
                     gitLfs: string | null;
                     agents: string[];
                     terminals: boolean;
+                };
+                control?: {
+                    /** @enum {string} */
+                    level: "ask" | "approved" | "org";
+                    paused: boolean;
                 };
                 remoteRuns?: boolean;
             } | null;

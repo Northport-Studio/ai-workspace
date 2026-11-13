@@ -27,6 +27,7 @@ describe("why a service did not come online", () => {
 		expect(failureCause({ exitCode: 78, logs: ["this runner is not enrolled. Run: yard runner up --token <token> [--api <url>]"], timedOut: false, waitSeconds: 90, dataDirFlag: " --data-dir /srv/b" })).toEqual({
 			cause: "this runner is not enrolled: no token is saved for it",
 			fix: "yard runner up --token <token> --data-dir /srv/b",
+			code: "YRD-TOKEN-001",
 		});
 		expect(failureCause({ exitCode: 78, logs: [], timedOut: false, waitSeconds: 90 }).cause).toContain("exit code 78");
 	});

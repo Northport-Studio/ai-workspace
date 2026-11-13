@@ -15,6 +15,7 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tarGz, zip } from "./lib/archive.ts";
+import { signRelease } from "../packages/shared/src/release-signing.ts";
 
 const root = resolve(import.meta.dir, "..");
 const args = process.argv.slice(2);
@@ -82,7 +83,10 @@ Settings and details: https://github.com/northport/yard (docs/runner.md).
 
 const sha256 = (data: Uint8Array) => new Bun.CryptoHasher("sha256").update(data).digest("hex");
 
-const files: { name: string; os: string; arch: string; size: number; sha256: string }[] = [];
+const files: { name: string; os: string; arch: string; size: number; sha256: string; signature?: string }[] = [];
+// The release pipeline's secret: builds signed with it are the only ones the desktop app's runners install by themselves.
+const signingKey = process.env.YARD_RELEASE_SIGNING_KEY?.trim() || null;
+if (!signingKey) console.log("YARD_RELEASE_SIGNING_KEY is not set: the builds are not signed, and runners that require signatures will not install them");
 for (const t of wanted) {
 	const exe = t.os === "windows" ? "yard.exe" : "yard";
 	const buildDir = join(work, `${t.os}-${t.arch}`);
@@ -110,7 +114,7 @@ for (const t of wanted) {
 	writeFileSync(join(dir, name), archive);
 	const digest = sha256(archive);
 	writeFileSync(join(dir, `${name}.sha256`), `${digest}  ${name}\n`);
-	files.push({ name, os: t.os, arch: t.arch, size: archive.length, sha256: digest });
+	files.push({ name, os: t.os, arch: t.arch, size: archive.length, sha256: digest, ...(signingKey ? { signature: signRelease(signingKey, name, digest) } : {}) });
 	console.log(`  ${name}  ${(archive.length / 2 ** 20).toFixed(1)} MB  (executable ${(binary.length / 2 ** 20).toFixed(1)} MB)`);
 }
 rmSync(work, { recursive: true, force: true });

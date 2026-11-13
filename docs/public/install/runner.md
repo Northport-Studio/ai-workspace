@@ -4,7 +4,7 @@ slug: install/runner
 description: Turn a server, a cloud VM or your own computer into a runner that hosts your organization's workspaces.
 section: Install
 order: 2
-updated: 2026-11-06
+updated: 2026-11-11
 covers:
   - apps/runner/src/tool-path.ts
   - apps/runner/src/log.ts
@@ -689,6 +689,17 @@ there, whether the runner is connected to Yard, the GPU, whether Docker has
 the Sysbox runtime (`sandboxedDocker`), the direct-address settings, and
 hosting's listen address with any clash between the two. Use
 it when a runner does not behave as expected.
+
+```sh
+yard runner check
+yard runner install docker      # or git, python, wsl
+```
+
+`check` lists what the computer has and lacks, one line each, and every
+problem names its error code and a guide (for example `YRD-DOCKER-002 ·
+https://useyard.app/docs/troubleshooting/docker-not-running`). `install`
+installs one missing piece the usual way for the platform. A failed
+`yard runner up` ends with the same code and guide on its `Next:` line.
 
 ## Docker inside containers {#docker}
 
