@@ -3,7 +3,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync }
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { WorkspaceAccount } from "@yard/shared/protocol";
-import { CONTAINER_EXCLUDE, ensureScratch } from "./lifecycle.ts";
+import { ownTree } from "../posix/accounts.ts";
+import { applyPlan, CONTAINER_EXCLUDE, type ContainerDeps, createContainer, ensureScratch } from "./lifecycle.ts";
 
 const owner = { uid: process.getuid?.() ?? 0, gid: process.getgid?.() ?? 0, chown: false };
 const homes: string[] = [];
@@ -47,5 +48,66 @@ describe("a project's scratch folder", () => {
 
 	test("refuses a slug that is not one", () => {
 		expect(() => ensureScratch(accountAt(project()), "../x", owner)).toThrow();
+	});
+});
+
+/** A project whose scratch folder holds two members' CLI temp folders, as `ls -n` showed in a real one. */
+function withAgentTmp(): { home: string; dir: string } {
+	const home = project("");
+	const dir = join(home, "app");
+	for (const uid of ["62003", "62009"]) {
+		mkdirSync(join(dir, ".yard", "scratch", `claude-${uid}`, "session", "scratchpad"), { recursive: true });
+		writeFileSync(join(dir, ".yard", "scratch", `claude-${uid}`, "session", "scratchpad", "probe.txt"), "x");
+	}
+	return { home, dir };
+}
+
+describe("linking context into a project (applyPlan)", () => {
+	test("chowns only what it wrote: never the project, nor anything under .yard/scratch", async () => {
+		const { home, dir } = withAgentTmp();
+		mkdirSync(join(home, "docs", "guide"), { recursive: true });
+		writeFileSync(join(home, "docs", "guide", "a.md"), "a");
+		writeFileSync(join(home, "notes.md"), "n");
+		const chowned: string[] = [];
+		const deps = { owner: () => owner, chown: (path: string) => chowned.push(path) } as unknown as Pick<ContainerDeps, "docs" | "owner" | "chown" | "conflicts">;
+		const result = await applyPlan(deps, accountAt(home), "app", { blocks: [], files: ["docs/", "notes.md"], generated: [{ path: ".yard/run/stats/x.md", text: "s" }], manifest: [] });
+		expect(result.files).toBe(3);
+		expect(chowned.sort()).toEqual([join(dir, ".yard", "context.json"), join(dir, ".yard", "run", "stats", "x.md"), join(dir, "docs", "guide", "a.md"), join(dir, "notes.md")].sort());
+		expect(chowned).not.toContain(dir);
+		expect(chowned.some((path) => path.includes(`${join(".yard", "scratch")}`))).toBe(false);
+		expect(readFileSync(join(dir, "docs", "guide", "a.md"), "utf8")).toBe("a");
+		expect(readFileSync(join(dir, ".yard", "scratch", "claude-62009", "session", "scratchpad", "probe.txt"), "utf8")).toBe("x");
+	});
+});
+
+describe("making a project again after a partial failure (createContainer)", () => {
+	test("chowns only what it wrote, so the CLI temp folders already there keep their owners", async () => {
+		const { home, dir } = withAgentTmp();
+		writeFileSync(join(home, "upload.png"), "png");
+		const chowned: string[] = [];
+		const stop = new Error("box not started in this test");
+		const deps = { owner: () => owner, chown: (path: string) => chowned.push(path), boxes: { spec: () => ({}), ensure: () => Promise.reject(stop) } } as unknown as ContainerDeps;
+		await expect(createContainer(deps, accountAt(home), { slug: "app", repos: [], blockIds: [], attachments: ["upload.png"], spec: "# Spec" })).rejects.toBe(stop);
+		expect(chowned.sort()).toEqual([join(dir, ".yard", "attachments", "upload.png"), join(dir, "spec.md")].sort());
+		expect(readFileSync(join(dir, "spec.md"), "utf8")).toBe("# Spec");
+	});
+});
+
+describe("re-owning a tree (ownTree)", () => {
+	test("gives the scratch folder but never descends into it", () => {
+		const { home, dir } = withAgentTmp();
+		writeFileSync(join(dir, "spec.md"), "s");
+		const visited: string[] = [];
+		ownTree(home, 1, 1, (path) => visited.push(path));
+		expect(visited).toContain(join(dir, "spec.md"));
+		expect(visited).toContain(join(dir, ".yard", "scratch"));
+		expect(visited.some((path) => path.startsWith(join(dir, ".yard", "scratch") + "/"))).toBe(false);
+	});
+
+	test("started inside a CLI temp folder, re-owns it as asked", () => {
+		const { dir } = withAgentTmp();
+		const visited: string[] = [];
+		ownTree(join(dir, ".yard", "scratch", "claude-62009"), 1, 1, (path) => visited.push(path));
+		expect(visited).toContain(join(dir, ".yard", "scratch", "claude-62009", "session", "scratchpad", "probe.txt"));
 	});
 });
