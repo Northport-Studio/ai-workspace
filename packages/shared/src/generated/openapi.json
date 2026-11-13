@@ -404,6 +404,19 @@
 						},
 						"maxItems": 60
 					},
+					"composer": {
+						"type": "object",
+						"properties": {
+							"pasteAsFileAt": {
+								"type": [
+									"integer",
+									"null"
+								],
+								"minimum": 1000,
+								"maximum": 100000
+							}
+						}
+					},
 					"previews": {
 						"type": "object",
 						"properties": {
@@ -667,6 +680,19 @@
 							"$ref": "#/components/schemas/RecentItem"
 						},
 						"maxItems": 60
+					},
+					"composer": {
+						"type": "object",
+						"properties": {
+							"pasteAsFileAt": {
+								"type": [
+									"integer",
+									"null"
+								],
+								"minimum": 1000,
+								"maximum": 100000
+							}
+						}
 					},
 					"previews": {
 						"type": "object",

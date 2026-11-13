@@ -3,7 +3,9 @@
  * the list's filters, the Runs tab's filters and counts, the describe box (a composer: what is described becomes a draft
  * action the agent writes) and what a row's menu does (run, duplicate, pause, archive, delete…).
  */
-import type { ActionRunSummary, ActionSummary } from "@yard/shared/contract";
+import { ACTION_DESCRIBE_MAX, type ActionRunSummary, type ActionSummary } from "@yard/shared/contract";
+import type { PasteTextRule } from "@yard/shared";
+import { pasteTextRule } from "#lib/chat/paste-text.ts";
 import type { ComposerAttachment, ComposerChip, WorkRef } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
 import { errorText } from "#lib/format/nav.ts";
@@ -179,6 +181,11 @@ export class ActionsPageState {
 
 	removeChip(id: string): void {
 		this.refs = this.refs.filter((r) => `${r.kind}:${r.id}` !== id);
+	}
+
+	/** Long pasted text goes in as a file: at the person's threshold, or past what a description may hold. */
+	get pasteText(): PasteTextRule {
+		return pasteTextRule(ACTION_DESCRIBE_MAX);
 	}
 
 	attach(files: File[]): void {
