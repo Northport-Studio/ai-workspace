@@ -126,11 +126,11 @@ const contextTab = attachedCount;
 const nextStep = (page: Page) => page.locator("[data-view='container'] [data-spec-actions]");
 /** What the next step says: its few words in the header, and the whole line they stand for (their tooltip). */
 const nextSays = async (page: Page) => `${await nextStep(page).innerText()}\n${(await nextStep(page).locator("[data-next-text]").first().getAttribute("title")) ?? ""}`;
-/** A tab of the page, by its address; Overview and Context are views in the project menu. */
+/** A tab of the page, by its address; Context is a view in the project menu. */
 async function workTab(page: Page, tab: "overview" | "changes" | "context" | "plan" | "files") {
 	if ((await page.locator("[data-view='container']").getAttribute("data-project-view")) === tab) return;
 	const link = page.locator("[data-project-tabs] a", { hasText: `${tab[0]!.toUpperCase()}${tab.slice(1)}` });
-	if (tab === "overview" || tab === "context") {
+	if (tab === "context") {
 		await page.locator("[data-project-more] button").click();
 		await page.getByRole("menu", { name: "Project menu" }).locator(`[data-project-view-item='${tab}']`).click();
 	} else await link.click();
