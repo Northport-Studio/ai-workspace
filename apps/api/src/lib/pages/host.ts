@@ -140,13 +140,15 @@ export class PageHost {
 		this.base = previewBase(deps.env);
 		this.key = createHmac("sha256", masterKey).update("yard-pages:v1").digest();
 		this.webOrigin = new URL(deps.env.PUBLIC_WEB_URL).origin;
-		deps.terminalAccessChanged.push(async (change) => {
-			// Whoever lost access is checked again at their next request.
-			for (const key of [...this.access.keys()]) {
-				const [userId, , workspaceId] = key.split(":");
-				if ((change.userId && userId === change.userId) || (change.workspaceId && workspaceId === change.workspaceId) || (!change.userId && !change.workspaceId)) this.access.delete(key);
-			}
-		});
+		deps.terminalAccessChanged.push(async (change) => this.forget(change.workspaceId, change.userId));
+	}
+
+	/** Whoever lost access (to a workspace, or to a page of it) is checked again at their next request. */
+	forget(workspaceId?: string, userId?: string): void {
+		for (const key of [...this.access.keys()]) {
+			const [user, , ws] = key.split(":");
+			if ((userId && user === userId) || (workspaceId && ws === workspaceId) || (!userId && !workspaceId)) this.access.delete(key);
+		}
 	}
 
 	get enabled(): boolean {

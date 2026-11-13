@@ -191,7 +191,7 @@ export class Pages {
 		await this.deps.db.delete(pageMember).where(eq(pageMember.pageId, row.id));
 		if (allowed.length) await this.deps.db.insert(pageMember).values(allowed.map((m) => ({ pageId: row.id, userId: m.id, addedBy: by })));
 		// Whoever lost the page is checked again at once on the pages host.
-		for (const hook of this.deps.terminalAccessChanged) await hook({ workspaceId: project.workspaceId }).catch(() => {});
+		this.deps.pageHost.forget(project.workspaceId);
 		return this.shareState(project, input.path, true);
 	}
 

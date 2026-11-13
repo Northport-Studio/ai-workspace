@@ -75,7 +75,7 @@ import { ReviewDigester } from "./review/digest.ts";
 import { runAtCommit, runSuite } from "./tests/run.ts";
 import { setNetworkPool } from "./net-pool.ts";
 import { provisionWorkspace } from "./workspace/provision.ts";
-import { PagesWatcher } from "./pages/watcher.ts";
+import { PagesWatcher, scanPages } from "./pages/watcher.ts";
 import { listPages, pageResponse } from "./pages/read.ts";
 import { restoreWorkspace } from "./workspace/restore.ts";
 import { exportWorkspace, importWorkspace, manifestOf } from "./workspace/transfer.ts";
@@ -1064,6 +1064,8 @@ export class Runner {
 		});
 		r.method("pages.list", async (p) => {
 			if (p.root.scope !== "container" || !p.root.container) throw new RpcError("invalid_params", "pages belong to a project");
+			// A project without pages (most) is answered from disk: its box is not started for that.
+			if (scanPages(this.located(p.root).root).size === 0) return { pages: [] };
 			const { root, spec } = await this.rooted(p.root);
 			// What changed on disk since the last version is kept first, so the list never names a version that is not there.
 			await this.pages.flush(p.root.workspaceId, p.root.container);

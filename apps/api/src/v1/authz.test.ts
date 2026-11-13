@@ -1152,7 +1152,7 @@ describe("authorization matrix", () => {
 
 	test("where agent pages go and the claude.ai switch are the owners' to change; everyone else reads them", async () => {
 		const path = `/v1/workspaces/${ids.ws}/crew`;
-		const read = async (who: Actor) => ((await (await t.request(path, { cookie: people[who].cookie })).json()) as { settings: { agentPages: string; claudeAiToolsOff: boolean } }).settings;
+		const read = async (who: Exclude<Actor, "anon">) => ((await (await t.request(path, { cookie: people[who].cookie })).json()) as { settings: { agentPages: string; claudeAiToolsOff: boolean } }).settings;
 		expect(await read("viewer")).toMatchObject({ agentPages: "project", claudeAiToolsOff: true });
 		expect((await t.request(path, { method: "PATCH", cookie: people.member.cookie, json: { agentPages: "claude_ai" } })).status).toBe(403);
 		expect((await t.request(path, { method: "PATCH", cookie: people.member.cookie, json: { claudeAiToolsOff: false } })).status).toBe(403);

@@ -2,6 +2,7 @@
 	/* The right of a project's page, beside its chat: the work tabs (Plan, Changes, Files, App…) and the tab that shows. */
 	import { Banner, Button, Select, Tabs } from "@yard/shared/ui";
 	import { goto } from "$app/navigation";
+	import { untrack } from "svelte";
 	import PaneHost from "#lib/workspace/PaneHost.svelte";
 	import FileWorkbench from "#lib/code/FileWorkbench.svelte";
 	import { rootKey } from "#lib/code/roots.ts";
@@ -36,7 +37,9 @@
 	$effect(() => pages?.start());
 	$effect(() => {
 		const asked = project.pageAsked;
-		void pages?.follow(asked.path, asked.v, asked.comment);
+		const shown = pages;
+		// Only the address is followed: what `follow` reads and sets of the page's own state is not.
+		untrack(() => void shown?.follow(asked.path, asked.v, asked.comment));
 	});
 </script>
 
