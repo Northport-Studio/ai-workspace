@@ -41,6 +41,22 @@ export const CommentAnchor = z.discriminatedUnion("kind", [
 		side: z.enum(["old", "new"]),
 		quote: z.string().max(300),
 	}),
+	/**
+	 * A place on a project's page (`pages/…`, the Pages tab): `sha` is the version it was made on (the history commit),
+	 * `x`/`y` where it was pinned as 0–1 of the page's full width and height, `w`/`h` a dragged area, `selector` the
+	 * element under it and `quote` the text selected there. A pin stays on its version.
+	 */
+	z.object({
+		kind: z.literal("page"),
+		path: z.string().min(1).max(512).regex(/^pages\/[^\0]+\.(html?|md)$/i),
+		sha: z.string().regex(/^[0-9a-f]{7,64}$/).nullable(),
+		x: z.number().min(0).max(1),
+		y: z.number().min(0).max(1),
+		w: z.number().min(0).max(1).optional(),
+		h: z.number().min(0).max(1).optional(),
+		selector: z.string().max(500).optional(),
+		quote: z.string().max(300).optional(),
+	}),
 ]);
 export type CommentAnchor = z.infer<typeof CommentAnchor>;
 

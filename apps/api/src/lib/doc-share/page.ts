@@ -177,6 +177,9 @@ function stylesheet(): { css: string; hash: string } {
 	return styles;
 }
 
+/** The tokens and reading styles of a shared doc: also what a project's Markdown page is shown with (`lib/pages/host.ts`). */
+export const readingStylesheet = (): string => stylesheet().css;
+
 /** Its one stylesheet and its own pictures; no script, no forms, never in a frame. */
 export function shareCsp(): string {
 	return `default-src 'none'; style-src 'sha256-${stylesheet().hash}'; img-src 'self' data:; form-action 'none'; base-uri 'none'; frame-ancestors 'none'`;

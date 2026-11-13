@@ -81,4 +81,23 @@ describe("the agent reads and resolves diff comments", () => {
 		expect(said).toContain("Alex K: Capitalise this one.");
 		expect(said).not.toContain("outdated");
 	}, 120_000);
+
+	test("a page the agent writes is a version under its name; a comment on it is listed and answered with yard comments", async () => {
+		const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chat?container=${c.id}`);
+		await alex.json(`/v1/chats/${chat.id}/messages`, { json: { text: "Write the report.\n@@write pages/report.html\n<!doctype html><title>Greek letters</title><p>Beta is capitalised.</p>\n@@end" } });
+		await until(async () => (await alex.json<Chat>(`/v1/chats/${chat.id}`)).status === "idle", 30_000, "the turn to end");
+		const { versions } = await alex.json<{ versions: { n: number; sha: string; author: string }[] }>(`/v1/containers/${c.id}/pages/versions?path=pages/report.html`);
+		expect(versions).toHaveLength(1);
+		expect(versions[0]!.author).toBe("Scripted agent (tests)");
+
+		const started = await alex.json<CommentThread>(`/v1/workspaces/${wsId}/comments`, { json: { container: c.slug, anchor: { kind: "page", path: "pages/report.html", sha: versions[0]!.sha, x: 0.25, y: 0.1, quote: "Beta is capitalised." }, body: "@Scripted agent make it bold" } });
+		await alex.json(`/v1/chats/${chat.id}/messages`, { json: { text: `A comment on pages/report.html.\n@@yard comments list\n@@run ${YARD} comments resolve ${started.id} --note "Bold now"`, commentThreads: [started.id] } });
+		expect((await threads()).find((t) => t.id === started.id)?.sent).not.toBeNull();
+		await until(async () => (await threads()).find((t) => t.id === started.id)?.resolved === true, 60_000, "the agent to resolve the page thread");
+		await until(async () => (await alex.json<Chat>(`/v1/chats/${chat.id}`)).status === "idle", 30_000, "the turn to end");
+		const said = (await alex.json<Chat>(`/v1/chats/${chat.id}`)).messages.map((m) => m.text).join("\n");
+		expect(said).toContain(`${started.id}  page pages/report.html (v1) [pin at 25% across, 10% down]  open`);
+		expect(said).toContain("> Beta is capitalised.");
+		expect((await threads()).find((t) => t.id === started.id)!.comments.at(-1)?.body).toBe("Bold now");
+	}, 120_000);
 });

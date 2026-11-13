@@ -1071,8 +1071,10 @@ export class Runner {
 		});
 		r.method("pages.read", async (p) => {
 			if (p.root.scope !== "container" || !p.root.container) throw new RpcError("invalid_params", "pages belong to a project");
+			// The page as it is now is read from disk, without its box; a version needs git, in the box.
+			if (!p.ref) return pageResponse(this.located(p.root).root, p.path, null);
 			const { root, spec } = await this.rooted(p.root);
-			return pageResponse(root, p.path, p.ref ? (ref, path, max) => this.gitOps.blob(spec, root, ref, path, max) : null, p.ref);
+			return pageResponse(root, p.path, (ref, path, max) => this.gitOps.blob(spec, root, ref, path, max), p.ref);
 		});
 		r.method("pages.flush", async (p) => {
 			if (p.root.scope !== "container" || !p.root.container) throw new RpcError("invalid_params", "pages belong to a project");

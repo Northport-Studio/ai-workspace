@@ -10,6 +10,7 @@ export const ID_PREFIXES = [
 	"vlt", "vgr",
 	"doc",
 	"plv",
+	"pag",
 	"lic",
 	"rvd",
 	"gol", "gst", "gch", "git",

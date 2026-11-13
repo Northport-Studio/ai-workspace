@@ -42,6 +42,10 @@ export const workspace = pgTable(
 			.$type<GoalAlwaysAsk[]>()
 			.notNull()
 			.default(sql`'[{"kind":"delete-data","label":"Deleting data"},{"kind":"secrets","label":"New secrets"},{"kind":"merge","label":"Merging to main"}]'::jsonb`),
+		/** "Pages agents make": `project` keeps reports, pages and dashboards as files under a project's `pages/`; `claude_ai` lets agents publish on claude.ai too. */
+		agentPages: text("agent_pages", { enum: ["project", "claude_ai"] }).notNull().default("project"),
+		/** Claude Code in this workspace's boxes is started without claude.ai's Artifacts and Claude Docs tools. */
+		claudeAiToolsOff: boolean("claude_ai_tools_off").notNull().default(true),
 		/** "Who reviews": a `workspace_agent` of this workspace that reads each changed diff (no foreign key: that table refers to this one). Null: nobody. */
 		reviewerAgentId: text("reviewer_agent_id"),
 		useGpu: boolean("use_gpu").notNull().default(false),

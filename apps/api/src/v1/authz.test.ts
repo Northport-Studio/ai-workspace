@@ -9,7 +9,7 @@
  * in `409 runner_offline`: that still proves it got past the gate.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { action, actionFolder, actionRun, actionSecret, actionTool, actionVersion, appEnvironment, crewRule, workspaceAgent, canvasSheet, chat, comment, commentThread, container, cronMonitor, feedbackEntry, feedbackForm, fileConflict, flow, flowRun, githubInstallation, goal, goalChange, insightBoard, insightCard, insightSource, incidentDraft, incidentEvidence, monitorAlertChannel, monitorEnvironment, monitorEnvVar, monitorSource, notification, repo, statusSubscriber, workspace, workspaceMember, workspaceRepo, docEdit } from "../db/schema/index.ts";
+import { action, actionFolder, actionRun, actionSecret, actionTool, actionVersion, appEnvironment, crewRule, workspaceAgent, canvasSheet, chat, comment, commentThread, container, cronMonitor, feedbackEntry, feedbackForm, fileConflict, flow, flowRun, githubInstallation, goal, goalChange, insightBoard, insightCard, insightSource, incidentDraft, incidentEvidence, monitorAlertChannel, monitorEnvironment, monitorEnvVar, monitorSource, notification, page, repo, statusSubscriber, workspace, workspaceMember, workspaceRepo, docEdit } from "../db/schema/index.ts";
 import { EMPTY_ALERT_STATE } from "../db/schema/monitors.ts";
 import { DEFAULT_ALERT_SETTINGS, FlowStep } from "@yard/shared/contract";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
@@ -647,6 +647,18 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/comment-threads/{id}/comments": { policy: "ws.edit", body: { body: "Agreed" } },
 	"POST /v1/comment-threads/{id}/resolve": { policy: "ws.edit" },
 	"POST /v1/comment-threads/{id}/reopen": { policy: "ws.edit" },
+	// A project's pages (docs/public/features/pages.md). No runner: the list is the rows Yard has, the rest is runner_offline.
+	"GET /v1/containers/{id}/pages": { policy: "ws.view" },
+	"GET /v1/containers/{id}/pages/versions": { policy: "ws.view", query: "path=pages/report.html" },
+	"POST /v1/containers/{id}/pages/restore": { policy: "ws.edit", body: { path: "pages/report.html", sha: "0123456789abcdef0123456789abcdef01234567" } },
+	"POST /v1/containers/{id}/pages/open": { policy: "ws.view", body: { path: "pages/report.html" } },
+	"GET /v1/containers/{id}/pages/share": { policy: "ws.view", query: "path=pages/report.html" },
+	"PUT /v1/containers/{id}/pages/share": { policy: "ws.edit", body: { path: "pages/report.html", visibility: "workspace", pinnedSha: null, members: [] } },
+	// By its link: the page in the matrix is shared with the workspace, so it opens for whoever can see the workspace.
+	"GET /v1/pages/{id}": { policy: "ws.view" },
+	"POST /v1/pages/{id}/open": { policy: "ws.view" },
+	"GET /v1/pages/{id}/comments": { policy: "ws.view" },
+	"POST /v1/pages/{id}/comments": { policy: "ws.view", body: { x: 0.4, y: 0.1, body: "Is this owners only?" } },
 	// Only the author changes a comment and only the author or a workspace owner deletes it (comments.test.ts): here only strangers are checked.
 	"PATCH /v1/comments/{id}": { policy: "ws.view", body: { body: "Edited" }, skipAllowed: true },
 	"DELETE /v1/comments/{id}": { policy: "ws.view", skipAllowed: true },
@@ -1003,6 +1015,7 @@ beforeAll(async () => {
 		"id@buckets": "bkt_none",
 		label: "web-none0000",
 		"id@comment-threads": thread!.id,
+		"id@pages": (await db.insert(page).values({ workspaceId: ws!.id, containerId: ctr!.id, path: "pages/report.html", title: "Security review", visibility: "workspace" }).returning())[0]!.id,
 		"id@comments": note!.id,
 		"id@sheets": sheet!.id,
 		"id@environments": menv!.id,

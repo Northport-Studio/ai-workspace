@@ -377,8 +377,12 @@ export const BoxCommentThread = z.object({
 	resolvedBy: z.string().nullable(),
 	sentAt: z.string().nullable(),
 	comments: z.array(z.object({ author: z.string(), agent: z.boolean(), text: z.string(), at: z.string() })),
-	/** The thread in the Changes tab. */
+	/** The thread in the Changes tab, or on its page in the Pages tab. */
 	url: z.string(),
+	/** `page`: a comment on a place of one of the project's pages (`path` is the page, `line` 0). Older APIs leave it out: a diff. */
+	kind: z.enum(["diff", "page"]).optional(),
+	/** On a page: the version it was made on (`v3`, with the commit) and where it is pinned. */
+	page: z.object({ version: z.number().int().nullable(), sha: z.string().nullable(), pin: z.string(), quote: z.string() }).optional(),
 });
 export type BoxCommentThread = z.infer<typeof BoxCommentThread>;
 

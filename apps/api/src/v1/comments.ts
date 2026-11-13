@@ -3,10 +3,11 @@ import { canEditWorkspace, notFound, RequestError } from "@yard/shared";
 import { CommentThread, EditCommentBody, Ok, ReplyBody, StartThreadBody } from "@yard/shared/contract";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import type { App } from "../app.ts";
-import { comment, commentThread, container, user } from "../db/schema/index.ts";
+import { comment, commentThread, container, user, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { addComment, announceThread, setThreadResolved, tellAboutComment, threadDto, type ThreadRow } from "../lib/comments.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
+import { pageStanding, projectPageStanding } from "../lib/pages/access.ts";
 import { requireWorkspace, type WorkspaceScope } from "../lib/workspace-scope.ts";
 import { requireAuth } from "../middleware/auth.ts";
 
@@ -49,18 +50,28 @@ export function registerCommentRoutes(v1: App, deps: AppDeps): void {
 			if (!ctr || ctr.workspaceId !== row.workspaceId) throw notFound("not_found");
 			workspaceId = ctr.workspaceId;
 		}
+		// On a page, whoever may open it comments on it: anyone who can see the workspace, and the people it was shared with.
+		if (row.anchor.kind === "page" && row.containerId) {
+			const auth = requireAuth(c);
+			const page = await deps.pages.row(row.containerId, row.anchor.path);
+			const standing = page ? await pageStanding(db, auth.user.id, page) : await projectPageStanding(db, auth.user.id, workspaceId);
+			if (!standing) throw notFound("not_found");
+			const [ws] = await db.select({ orgId: workspace.orgId, name: workspace.name }).from(workspace).where(eq(workspace.id, workspaceId));
+			return { row, userId: auth.user.id, at: { orgId: ws!.orgId, workspaceName: ws!.name } };
+		}
 		const scope = await requireWorkspace(c, workspaceId, need);
-		return { row, scope };
+		return { row, userId: scope.auth.user.id, at: { orgId: scope.org.id, workspaceName: scope.workspace.name } };
 	};
 
 	/** Tells everyone looking at the workspace, and returns the thread as it is now. */
 	const announce = (row: ThreadRow) => announceThread(deps, row);
 
 	/** Notifies people `@`-mentioned in `body` and, for a reply, the others in the thread. */
-	const tell = async (scope: WorkspaceScope, row: ThreadRow, authorId: string, body: string, isReply: boolean) => {
+	const tell = async (at: { orgId: string; workspaceName: string }, row: ThreadRow, authorId: string, body: string, isReply: boolean) => {
 		const [author] = await db.select({ name: user.name }).from(user).where(eq(user.id, authorId));
-		await tellAboutComment(deps, { orgId: scope.org.id, workspaceName: scope.workspace.name }, row, { id: authorId, name: author?.name ?? "Someone" }, body, isReply);
+		await tellAboutComment(deps, at, row, { id: authorId, name: author?.name ?? "Someone" }, body, isReply);
 	};
+	const atOf = (scope: WorkspaceScope) => ({ orgId: scope.org.id, workspaceName: scope.workspace.name });
 
 	v1.openapi(list, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws);
@@ -81,12 +92,13 @@ export function registerCommentRoutes(v1: App, deps: AppDeps): void {
 	});
 
 	v1.openapi(start, async (c) => {
-		const scope = await requireWorkspace(c, c.req.valid("param").ws, "edit");
 		const body = c.req.valid("json");
+		// A page is commented on by anyone who can see its workspace, viewers included.
+		const scope = await requireWorkspace(c, c.req.valid("param").ws, body.anchor.kind === "page" ? "view" : "edit");
 		await deps.limiter.hit(`comment:${scope.auth.user.id}`, { max: 120, windowMs: 10 * 60_000 });
 		let containerId: string | null = null;
 		// A line of a diff is in one project's worktree: the thread is that project's.
-		if (body.anchor.kind === "diff" && !body.container) throw new RequestError(400, "container_required", "A comment on a diff needs its project.");
+		if ((body.anchor.kind === "diff" || body.anchor.kind === "page") && !body.container) throw new RequestError(400, "container_required", "A comment on a diff or a page needs its project.");
 		if (body.container) {
 			const [ctr] = await db.select({ id: container.id }).from(container).where(and(eq(container.workspaceId, scope.workspace.id), eq(container.slug, body.container)));
 			if (!ctr) throw notFound("container_not_found");
@@ -94,24 +106,24 @@ export function registerCommentRoutes(v1: App, deps: AppDeps): void {
 		}
 		const [row] = await db.insert(commentThread).values({ workspaceId: scope.workspace.id, containerId, anchor: body.anchor, createdBy: scope.auth.user.id }).returning();
 		await db.insert(comment).values({ threadId: row!.id, userId: scope.auth.user.id, body: body.body, attachments: body.attachments });
-		await tell(scope, row!, scope.auth.user.id, body.body, false);
+		await tell(atOf(scope), row!, scope.auth.user.id, body.body, false);
 		return c.json(await announce(row!), 200);
 	});
 
 	v1.openapi(reply, async (c) => {
-		const { row, scope } = await threadFor(c, c.req.valid("param").id, "edit");
+		const { row, userId, at } = await threadFor(c, c.req.valid("param").id, "edit");
 		const { body, attachments } = c.req.valid("json");
-		await deps.limiter.hit(`comment:${scope.auth.user.id}`, { max: 120, windowMs: 10 * 60_000 });
+		await deps.limiter.hit(`comment:${userId}`, { max: 120, windowMs: 10 * 60_000 });
 		// Answering a resolved thread opens it again.
-		const next = await addComment(deps, row, { userId: scope.auth.user.id }, body, attachments);
-		await tell(scope, next, scope.auth.user.id, body, true);
+		const next = await addComment(deps, row, { userId }, body, attachments);
+		await tell(at, next, userId, body, true);
 		return c.json(await announce(next), 200);
 	});
 
 	for (const [route, resolved] of [[resolve, true], [reopen, false]] as const) {
 		v1.openapi(route, async (c) => {
-			const { row, scope } = await threadFor(c, c.req.valid("param").id, "edit");
-			return c.json(await setThreadResolved(deps, row, resolved, { userId: scope.auth.user.id }), 200);
+			const { row, userId } = await threadFor(c, c.req.valid("param").id, "edit");
+			return c.json(await setThreadResolved(deps, row, resolved, { userId }), 200);
 		});
 	}
 

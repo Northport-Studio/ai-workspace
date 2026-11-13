@@ -8,7 +8,7 @@ import type { App, AppEnv } from "../app.ts";
 import { canvasSheet, runner } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
-import { diffThreadsOf, markThreadsSent } from "../lib/comments.ts";
+import { sendableThreadsOf, markThreadsSent } from "../lib/comments.ts";
 import { isSheetChat } from "../lib/chat/engine.ts";
 import { agentSlug } from "../lib/crew.ts";
 import { placeFieldsOf } from "../lib/chat/entities/of-body.ts";
@@ -337,7 +337,7 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 		const resolved = await agents.resolve(scope.auth.user.id, body, await agents.defaultsFor(scope.workspace, ctr));
 		// "Send to <agent>" on diff comments: only this project's diff threads, recorded as sent once the message is queued.
 		const threadIds = [...new Set(body.commentThreads ?? [])];
-		if (threadIds.length && (!ctr || (await diffThreadsOf(deps, ctr.id, threadIds)).length !== threadIds.length)) throw notFound("comment_thread_not_found");
+		if (threadIds.length && (!ctr || (await sendableThreadsOf(deps, ctr.id, threadIds)).length !== threadIds.length)) throw notFound("comment_thread_not_found");
 		await limiter.hit(`chat:${scope.auth.user.id}`, LIMITS.chatSend);
 		// The first message in a project created without starting is what starts it.
 		if (ctr?.unstarted) await containers.begin(ctr, scope.auth.user);

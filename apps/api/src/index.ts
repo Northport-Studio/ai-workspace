@@ -68,6 +68,8 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 		port: options.port ?? env.PORT,
 		async fetch(req, srv) {
 			const url = new URL(req.url);
+			// A project's pages have a host of their own under the preview domain: checked first (lib/pages/host.ts).
+			if (deps.pageHost.owns(req.headers.get("host") ?? url.hostname)) return deps.pageHost.fetch(req);
 			// A private preview's host is not the API: the request goes to a port in a project's box (docs/previews.md).
 			if (deps.previews.owns(req.headers.get("host") ?? url.hostname)) return deps.previews.fetch(req, srv);
 			if (url.pathname.startsWith("/ws")) {

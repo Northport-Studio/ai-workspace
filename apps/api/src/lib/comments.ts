@@ -73,7 +73,7 @@ export async function tellAboutComment(deps: AppDeps, at: { orgId: string; works
 	if (to.size === 0) return;
 	const [ws] = await db.select({ slug: workspace.slug, orgSlug: org.slug }).from(workspace).innerJoin(org, eq(org.id, workspace.orgId)).where(eq(workspace.id, row.workspaceId));
 	const [ctr] = row.containerId ? await db.select({ slug: container.slug }).from(container).where(eq(container.id, row.containerId)) : [];
-	const href = !ws ? "/" : ctr ? projectHref(ws.orgSlug, ws.slug, ctr.slug, { ...(row.anchor.kind === "diff" ? { tab: "changes" } : {}), comment: row.id }) : workspaceHref(ws.orgSlug, ws.slug, { comment: row.id });
+	const href = !ws ? "/" : ctr ? projectHref(ws.orgSlug, ws.slug, ctr.slug, { ...(row.anchor.kind === "diff" ? { tab: "changes" } : row.anchor.kind === "page" ? { tab: "pages", page: row.anchor.path } : {}), comment: row.id }) : workspaceHref(ws.orgSlug, ws.slug, { comment: row.id });
 	for (const userId of to) {
 		// Only people who can still see the workspace are told.
 		if (!(await workspaceAccess(db, userId, row.workspaceId))) continue;
@@ -119,9 +119,9 @@ export async function markThreadsSent(deps: AppDeps, containerId: string, ids: r
 	for (const row of rows) await announceThread(deps, row);
 }
 
-/** A project's diff threads among `ids`: the ones a chat message may say it sends. */
-export async function diffThreadsOf(deps: Pick<AppDeps, "db">, containerId: string, ids: readonly string[]): Promise<ThreadRow[]> {
+/** A project's diff and page threads among `ids`: the ones a chat message may say it sends to the project's agent. */
+export async function sendableThreadsOf(deps: Pick<AppDeps, "db">, containerId: string, ids: readonly string[]): Promise<ThreadRow[]> {
 	if (!ids.length) return [];
 	const rows = await deps.db.select().from(commentThread).where(and(eq(commentThread.containerId, containerId), inArray(commentThread.id, [...ids])));
-	return rows.filter((r) => r.anchor.kind === "diff");
+	return rows.filter((r) => r.anchor.kind === "diff" || r.anchor.kind === "page");
 }

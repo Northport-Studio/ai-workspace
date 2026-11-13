@@ -4,6 +4,8 @@ import type { z } from "zod";
 import { type container, emailEvent, type orgInvite, type runner } from "./db/schema/index.ts";
 import { Apps } from "./lib/apps/lifecycle.ts";
 import { Previews } from "./lib/previews.ts";
+import { PageHost } from "./lib/pages/host.ts";
+import { Pages } from "./lib/pages/pages.ts";
 import { PublishedPorts } from "./lib/published-ports.ts";
 import type { Env } from "./env.ts";
 import { Agents } from "./lib/agents.ts";
@@ -112,6 +114,10 @@ export interface AppDeps {
 	apps: Apps;
 	/** Private previews of ports in project boxes, served by the API itself (docs/previews.md). */
 	previews: Previews;
+	/** A project's pages served on their own origin (`lib/pages/host.ts`). */
+	pageHost: PageHost;
+	/** A project's pages: the list, versions, sharing (`lib/pages/pages.ts`). */
+	pages: Pages;
 	/** Ports of project boxes published on hosting runners (docs/previews.md, Publishing a port). */
 	publishedPorts: PublishedPorts;
 	/** What fails on each repository's base branch, and projects' runs compared with it. */
@@ -205,6 +211,8 @@ export function createDeps(env: Env, db: Db): AppDeps {
 		repoUnmountGuards: [],
 		apps: null as never,
 		previews: null as never,
+		pageHost: null as never,
+		pages: null as never,
 		publishedPorts: null as never,
 		testBaselines: null as never,
 		remoteRuns: null as never,
@@ -280,6 +288,8 @@ export function createDeps(env: Env, db: Db): AppDeps {
 	deps.hosting.install();
 	deps.apps = new Apps(deps, masterKey);
 	deps.previews = new Previews(deps, masterKey);
+	deps.pageHost = new PageHost(deps, masterKey);
+	deps.pages = new Pages(deps);
 	deps.publishedPorts = new PublishedPorts(deps, masterKey);
 	deps.apps.install();
 	deps.review = new ReviewDigests(deps);

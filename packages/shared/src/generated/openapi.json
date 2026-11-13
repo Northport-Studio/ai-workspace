@@ -23624,6 +23624,848 @@
 					}
 				}
 			},
+			"PageList": {
+				"type": "object",
+				"properties": {
+					"pages": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/Page"
+						}
+					},
+					"hostEnabled": {
+						"type": "boolean"
+					},
+					"runnerOnline": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"pages",
+					"hostEnabled",
+					"runnerOnline"
+				]
+			},
+			"Page": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"path": {
+						"type": "string"
+					},
+					"title": {
+						"type": "string"
+					},
+					"format": {
+						"type": "string",
+						"enum": [
+							"html",
+							"markdown"
+						]
+					},
+					"size": {
+						"type": "integer"
+					},
+					"updatedAt": {
+						"type": "string"
+					},
+					"latest": {
+						"$ref": "#/components/schemas/PageVersion"
+					},
+					"comments": {
+						"type": "object",
+						"properties": {
+							"open": {
+								"type": "integer"
+							},
+							"resolved": {
+								"type": "integer"
+							}
+						},
+						"required": [
+							"open",
+							"resolved"
+						]
+					},
+					"visibility": {
+						"$ref": "#/components/schemas/PageVisibility"
+					},
+					"pinned": {
+						"$ref": "#/components/schemas/PageVersion"
+					},
+					"link": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"id",
+					"path",
+					"title",
+					"format",
+					"size",
+					"updatedAt",
+					"latest",
+					"comments",
+					"visibility",
+					"pinned",
+					"link"
+				]
+			},
+			"PageVersion": {
+				"type": [
+					"object",
+					"null"
+				],
+				"properties": {
+					"n": {
+						"type": "integer"
+					},
+					"sha": {
+						"type": "string"
+					},
+					"message": {
+						"type": "string"
+					},
+					"author": {
+						"type": "string"
+					},
+					"date": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"n",
+					"sha",
+					"message",
+					"author",
+					"date"
+				]
+			},
+			"PageVisibility": {
+				"type": "string",
+				"enum": [
+					"project",
+					"workspace",
+					"people"
+				]
+			},
+			"PageVersions": {
+				"type": "object",
+				"properties": {
+					"versions": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/PageVersion"
+						}
+					}
+				},
+				"required": [
+					"versions"
+				]
+			},
+			"RestorePageBody": {
+				"type": "object",
+				"properties": {
+					"path": {
+						"type": "string",
+						"minLength": 7,
+						"maxLength": 512,
+						"pattern": "^pages\\/[^\\0]+\\.(html?|md)$/i"
+					},
+					"sha": {
+						"type": "string",
+						"pattern": "^[0-9a-f]{7,64}$"
+					}
+				},
+				"required": [
+					"path",
+					"sha"
+				]
+			},
+			"PageOpen": {
+				"type": "object",
+				"properties": {
+					"url": {
+						"type": "string"
+					},
+					"redirect": {
+						"type": "string"
+					},
+					"expiresAt": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"url",
+					"redirect",
+					"expiresAt"
+				]
+			},
+			"OpenPageBody": {
+				"type": "object",
+				"properties": {
+					"path": {
+						"type": "string",
+						"minLength": 7,
+						"maxLength": 512,
+						"pattern": "^pages\\/[^\\0]+\\.(html?|md)$/i"
+					},
+					"sha": {
+						"type": [
+							"string",
+							"null"
+						],
+						"pattern": "^[0-9a-f]{7,64}$"
+					}
+				},
+				"required": [
+					"path"
+				]
+			},
+			"PageShare": {
+				"type": "object",
+				"properties": {
+					"page": {
+						"$ref": "#/components/schemas/Page"
+					},
+					"members": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/PageMember"
+						}
+					},
+					"workspacePeople": {
+						"type": "integer"
+					},
+					"canEdit": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"page",
+					"members",
+					"workspacePeople",
+					"canEdit"
+				]
+			},
+			"PageMember": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"email": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"id",
+					"name",
+					"email"
+				]
+			},
+			"SharePageBody": {
+				"type": "object",
+				"properties": {
+					"path": {
+						"type": "string",
+						"minLength": 7,
+						"maxLength": 512,
+						"pattern": "^pages\\/[^\\0]+\\.(html?|md)$/i"
+					},
+					"visibility": {
+						"$ref": "#/components/schemas/PageVisibility"
+					},
+					"pinnedSha": {
+						"type": [
+							"string",
+							"null"
+						],
+						"pattern": "^[0-9a-f]{7,64}$",
+						"default": null
+					},
+					"members": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 64
+						},
+						"maxItems": 100,
+						"default": []
+					}
+				},
+				"required": [
+					"path",
+					"visibility"
+				]
+			},
+			"SharedPage": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"path": {
+						"type": "string"
+					},
+					"title": {
+						"type": "string"
+					},
+					"format": {
+						"type": "string",
+						"enum": [
+							"html",
+							"markdown"
+						]
+					},
+					"project": {
+						"type": "object",
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"slug": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"id",
+							"slug",
+							"name"
+						]
+					},
+					"workspace": {
+						"type": "object",
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"slug": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							},
+							"orgSlug": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"id",
+							"slug",
+							"name",
+							"orgSlug"
+						]
+					},
+					"pinned": {
+						"$ref": "#/components/schemas/PageVersion"
+					},
+					"via": {
+						"type": "string",
+						"enum": [
+							"workspace",
+							"member"
+						]
+					}
+				},
+				"required": [
+					"id",
+					"path",
+					"title",
+					"format",
+					"project",
+					"workspace",
+					"pinned",
+					"via"
+				]
+			},
+			"CommentThread": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"workspaceId": {
+						"type": "string"
+					},
+					"containerId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"anchor": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"enum": [
+											"block"
+										]
+									},
+									"blockId": {
+										"type": "string",
+										"pattern": "^[A-Za-z0-9_-]{1,64}$"
+									}
+								},
+								"required": [
+									"kind",
+									"blockId"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"enum": [
+											"text"
+										]
+									},
+									"doc": {
+										"type": "string",
+										"enum": [
+											"spec",
+											"note"
+										]
+									},
+									"blockId": {
+										"type": "string",
+										"pattern": "^[A-Za-z0-9_-]{1,64}$"
+									},
+									"from": {
+										"type": "string",
+										"maxLength": 200
+									},
+									"to": {
+										"type": "string",
+										"maxLength": 200
+									},
+									"quote": {
+										"type": "string",
+										"maxLength": 300
+									}
+								},
+								"required": [
+									"kind",
+									"doc",
+									"quote"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"enum": [
+											"diff"
+										]
+									},
+									"repo": {
+										"type": "string",
+										"pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+									},
+									"path": {
+										"type": "string",
+										"minLength": 1,
+										"maxLength": 1000
+									},
+									"line": {
+										"type": "integer",
+										"minimum": 1,
+										"maximum": 10000000
+									},
+									"side": {
+										"type": "string",
+										"enum": [
+											"old",
+											"new"
+										]
+									},
+									"quote": {
+										"type": "string",
+										"maxLength": 300
+									}
+								},
+								"required": [
+									"kind",
+									"repo",
+									"path",
+									"line",
+									"side",
+									"quote"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"enum": [
+											"page"
+										]
+									},
+									"path": {
+										"type": "string",
+										"minLength": 1,
+										"maxLength": 512,
+										"pattern": "^pages\\/[^\\0]+\\.(html?|md)$/i"
+									},
+									"sha": {
+										"type": [
+											"string",
+											"null"
+										],
+										"pattern": "^[0-9a-f]{7,64}$"
+									},
+									"x": {
+										"type": "number",
+										"minimum": 0,
+										"maximum": 1
+									},
+									"y": {
+										"type": "number",
+										"minimum": 0,
+										"maximum": 1
+									},
+									"w": {
+										"type": "number",
+										"minimum": 0,
+										"maximum": 1
+									},
+									"h": {
+										"type": "number",
+										"minimum": 0,
+										"maximum": 1
+									},
+									"selector": {
+										"type": "string",
+										"maxLength": 500
+									},
+									"quote": {
+										"type": "string",
+										"maxLength": 300
+									}
+								},
+								"required": [
+									"kind",
+									"path",
+									"sha",
+									"x",
+									"y"
+								]
+							}
+						]
+					},
+					"resolved": {
+						"type": "boolean"
+					},
+					"resolvedBy": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							},
+							"agent": {
+								"type": "boolean"
+							}
+						},
+						"required": [
+							"id",
+							"name"
+						]
+					},
+					"createdAt": {
+						"type": "string"
+					},
+					"comments": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/Comment"
+						}
+					},
+					"sent": {
+						"$ref": "#/components/schemas/CommentThreadSent"
+					}
+				},
+				"required": [
+					"id",
+					"workspaceId",
+					"containerId",
+					"anchor",
+					"resolved",
+					"resolvedBy",
+					"createdAt",
+					"comments",
+					"sent"
+				]
+			},
+			"Comment": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"author": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"id",
+							"name"
+						]
+					},
+					"body": {
+						"type": "string"
+					},
+					"createdAt": {
+						"type": "string"
+					},
+					"editedAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"deleted": {
+						"type": "boolean"
+					},
+					"attachments": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/CommentAttachment"
+						},
+						"default": []
+					}
+				},
+				"required": [
+					"id",
+					"author",
+					"body",
+					"createdAt",
+					"editedAt",
+					"deleted"
+				]
+			},
+			"CommentAttachment": {
+				"oneOf": [
+					{
+						"type": "object",
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": [
+									"file"
+								]
+							},
+							"path": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 400
+							},
+							"name": {
+								"type": "string",
+								"maxLength": 200,
+								"default": ""
+							}
+						},
+						"required": [
+							"kind",
+							"path"
+						]
+					},
+					{
+						"type": "object",
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": [
+									"doc"
+								]
+							},
+							"id": {
+								"type": "string",
+								"pattern": "^doc_[0-9a-z]{6,40}$"
+							},
+							"name": {
+								"type": "string",
+								"maxLength": 200,
+								"default": ""
+							}
+						},
+						"required": [
+							"kind",
+							"id"
+						]
+					},
+					{
+						"type": "object",
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": [
+									"block"
+								]
+							},
+							"id": {
+								"type": "string",
+								"pattern": "^[A-Za-z0-9_-]{1,64}$"
+							},
+							"sheetId": {
+								"type": [
+									"string",
+									"null"
+								],
+								"pattern": "^sht_[0-9a-z]{26}$",
+								"default": null
+							},
+							"blockType": {
+								"type": "string",
+								"maxLength": 40
+							},
+							"name": {
+								"type": "string",
+								"maxLength": 200,
+								"default": ""
+							}
+						},
+						"required": [
+							"kind",
+							"id"
+						]
+					}
+				]
+			},
+			"CommentThreadSent": {
+				"type": [
+					"object",
+					"null"
+				],
+				"properties": {
+					"at": {
+						"type": "string"
+					},
+					"by": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"id",
+							"name"
+						]
+					},
+					"agent": {
+						"type": "string"
+					},
+					"chatId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"messageId": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"at",
+					"by",
+					"agent",
+					"chatId",
+					"messageId"
+				]
+			},
+			"StartPageThreadBody": {
+				"type": "object",
+				"properties": {
+					"x": {
+						"type": "number",
+						"minimum": 0,
+						"maximum": 1
+					},
+					"y": {
+						"type": "number",
+						"minimum": 0,
+						"maximum": 1
+					},
+					"selector": {
+						"type": "string",
+						"maxLength": 500
+					},
+					"quote": {
+						"type": "string",
+						"maxLength": 300
+					},
+					"sha": {
+						"type": [
+							"string",
+							"null"
+						],
+						"pattern": "^[0-9a-f]{7,64}$",
+						"default": null
+					},
+					"body": {
+						"type": "string",
+						"maxLength": 8000,
+						"default": ""
+					},
+					"attachments": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/CommentAttachment"
+						},
+						"maxItems": 10,
+						"default": []
+					}
+				},
+				"required": [
+					"x",
+					"y"
+				]
+			},
 			"ProjectNeeds": {
 				"type": "object",
 				"properties": {
@@ -31937,372 +32779,6 @@
 					"createdAt"
 				]
 			},
-			"CommentThread": {
-				"type": "object",
-				"properties": {
-					"id": {
-						"type": "string"
-					},
-					"workspaceId": {
-						"type": "string"
-					},
-					"containerId": {
-						"type": [
-							"string",
-							"null"
-						]
-					},
-					"anchor": {
-						"oneOf": [
-							{
-								"type": "object",
-								"properties": {
-									"kind": {
-										"type": "string",
-										"enum": [
-											"block"
-										]
-									},
-									"blockId": {
-										"type": "string",
-										"pattern": "^[A-Za-z0-9_-]{1,64}$"
-									}
-								},
-								"required": [
-									"kind",
-									"blockId"
-								]
-							},
-							{
-								"type": "object",
-								"properties": {
-									"kind": {
-										"type": "string",
-										"enum": [
-											"text"
-										]
-									},
-									"doc": {
-										"type": "string",
-										"enum": [
-											"spec",
-											"note"
-										]
-									},
-									"blockId": {
-										"type": "string",
-										"pattern": "^[A-Za-z0-9_-]{1,64}$"
-									},
-									"from": {
-										"type": "string",
-										"maxLength": 200
-									},
-									"to": {
-										"type": "string",
-										"maxLength": 200
-									},
-									"quote": {
-										"type": "string",
-										"maxLength": 300
-									}
-								},
-								"required": [
-									"kind",
-									"doc",
-									"quote"
-								]
-							},
-							{
-								"type": "object",
-								"properties": {
-									"kind": {
-										"type": "string",
-										"enum": [
-											"diff"
-										]
-									},
-									"repo": {
-										"type": "string",
-										"pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
-									},
-									"path": {
-										"type": "string",
-										"minLength": 1,
-										"maxLength": 1000
-									},
-									"line": {
-										"type": "integer",
-										"minimum": 1,
-										"maximum": 10000000
-									},
-									"side": {
-										"type": "string",
-										"enum": [
-											"old",
-											"new"
-										]
-									},
-									"quote": {
-										"type": "string",
-										"maxLength": 300
-									}
-								},
-								"required": [
-									"kind",
-									"repo",
-									"path",
-									"line",
-									"side",
-									"quote"
-								]
-							}
-						]
-					},
-					"resolved": {
-						"type": "boolean"
-					},
-					"resolvedBy": {
-						"type": [
-							"object",
-							"null"
-						],
-						"properties": {
-							"id": {
-								"type": "string"
-							},
-							"name": {
-								"type": "string"
-							},
-							"agent": {
-								"type": "boolean"
-							}
-						},
-						"required": [
-							"id",
-							"name"
-						]
-					},
-					"createdAt": {
-						"type": "string"
-					},
-					"comments": {
-						"type": "array",
-						"items": {
-							"$ref": "#/components/schemas/Comment"
-						}
-					},
-					"sent": {
-						"$ref": "#/components/schemas/CommentThreadSent"
-					}
-				},
-				"required": [
-					"id",
-					"workspaceId",
-					"containerId",
-					"anchor",
-					"resolved",
-					"resolvedBy",
-					"createdAt",
-					"comments",
-					"sent"
-				]
-			},
-			"Comment": {
-				"type": "object",
-				"properties": {
-					"id": {
-						"type": "string"
-					},
-					"author": {
-						"type": [
-							"object",
-							"null"
-						],
-						"properties": {
-							"id": {
-								"type": "string"
-							},
-							"name": {
-								"type": "string"
-							}
-						},
-						"required": [
-							"id",
-							"name"
-						]
-					},
-					"body": {
-						"type": "string"
-					},
-					"createdAt": {
-						"type": "string"
-					},
-					"editedAt": {
-						"type": [
-							"string",
-							"null"
-						]
-					},
-					"deleted": {
-						"type": "boolean"
-					},
-					"attachments": {
-						"type": "array",
-						"items": {
-							"$ref": "#/components/schemas/CommentAttachment"
-						},
-						"default": []
-					}
-				},
-				"required": [
-					"id",
-					"author",
-					"body",
-					"createdAt",
-					"editedAt",
-					"deleted"
-				]
-			},
-			"CommentAttachment": {
-				"oneOf": [
-					{
-						"type": "object",
-						"properties": {
-							"kind": {
-								"type": "string",
-								"enum": [
-									"file"
-								]
-							},
-							"path": {
-								"type": "string",
-								"minLength": 1,
-								"maxLength": 400
-							},
-							"name": {
-								"type": "string",
-								"maxLength": 200,
-								"default": ""
-							}
-						},
-						"required": [
-							"kind",
-							"path"
-						]
-					},
-					{
-						"type": "object",
-						"properties": {
-							"kind": {
-								"type": "string",
-								"enum": [
-									"doc"
-								]
-							},
-							"id": {
-								"type": "string",
-								"pattern": "^doc_[0-9a-z]{6,40}$"
-							},
-							"name": {
-								"type": "string",
-								"maxLength": 200,
-								"default": ""
-							}
-						},
-						"required": [
-							"kind",
-							"id"
-						]
-					},
-					{
-						"type": "object",
-						"properties": {
-							"kind": {
-								"type": "string",
-								"enum": [
-									"block"
-								]
-							},
-							"id": {
-								"type": "string",
-								"pattern": "^[A-Za-z0-9_-]{1,64}$"
-							},
-							"sheetId": {
-								"type": [
-									"string",
-									"null"
-								],
-								"pattern": "^sht_[0-9a-z]{26}$",
-								"default": null
-							},
-							"blockType": {
-								"type": "string",
-								"maxLength": 40
-							},
-							"name": {
-								"type": "string",
-								"maxLength": 200,
-								"default": ""
-							}
-						},
-						"required": [
-							"kind",
-							"id"
-						]
-					}
-				]
-			},
-			"CommentThreadSent": {
-				"type": [
-					"object",
-					"null"
-				],
-				"properties": {
-					"at": {
-						"type": "string"
-					},
-					"by": {
-						"type": [
-							"object",
-							"null"
-						],
-						"properties": {
-							"id": {
-								"type": "string"
-							},
-							"name": {
-								"type": "string"
-							}
-						},
-						"required": [
-							"id",
-							"name"
-						]
-					},
-					"agent": {
-						"type": "string"
-					},
-					"chatId": {
-						"type": [
-							"string",
-							"null"
-						]
-					},
-					"messageId": {
-						"type": [
-							"string",
-							"null"
-						]
-					}
-				},
-				"required": [
-					"at",
-					"by",
-					"agent",
-					"chatId",
-					"messageId"
-				]
-			},
 			"StartThreadBody": {
 				"type": "object",
 				"properties": {
@@ -32412,6 +32888,65 @@
 									"line",
 									"side",
 									"quote"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"enum": [
+											"page"
+										]
+									},
+									"path": {
+										"type": "string",
+										"minLength": 1,
+										"maxLength": 512,
+										"pattern": "^pages\\/[^\\0]+\\.(html?|md)$/i"
+									},
+									"sha": {
+										"type": [
+											"string",
+											"null"
+										],
+										"pattern": "^[0-9a-f]{7,64}$"
+									},
+									"x": {
+										"type": "number",
+										"minimum": 0,
+										"maximum": 1
+									},
+									"y": {
+										"type": "number",
+										"minimum": 0,
+										"maximum": 1
+									},
+									"w": {
+										"type": "number",
+										"minimum": 0,
+										"maximum": 1
+									},
+									"h": {
+										"type": "number",
+										"minimum": 0,
+										"maximum": 1
+									},
+									"selector": {
+										"type": "string",
+										"maxLength": 500
+									},
+									"quote": {
+										"type": "string",
+										"maxLength": 300
+									}
+								},
+								"required": [
+									"kind",
+									"path",
+									"sha",
+									"x",
+									"y"
 								]
 							}
 						]
@@ -85609,6 +86144,975 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/PreviewOpen"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/containers/{id}/pages": {
+			"get": {
+				"tags": [
+					"pages"
+				],
+				"summary": "A project's pages (.html and .md under pages/): titles, latest versions, comments and who can open them",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PageList"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/containers/{id}/pages/versions": {
+			"get": {
+				"tags": [
+					"pages"
+				],
+				"summary": "Every version of a page, newest first",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 7,
+							"maxLength": 512,
+							"pattern": "^pages\\/[^\\0]+\\.(html?|md)$/i"
+						},
+						"required": true,
+						"name": "path",
+						"in": "query"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PageVersions"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/containers/{id}/pages/restore": {
+			"post": {
+				"tags": [
+					"pages"
+				],
+				"summary": "Put a version of a page back as its newest one",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/RestorePageBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PageVersions"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/containers/{id}/pages/open": {
+			"post": {
+				"tags": [
+					"pages"
+				],
+				"summary": "A signed address that shows a page (at a version) on the project's pages host",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/OpenPageBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PageOpen"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/containers/{id}/pages/share": {
+			"get": {
+				"tags": [
+					"pages"
+				],
+				"summary": "How a page is shared: its link, who can open it, which version",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 7,
+							"maxLength": 512,
+							"pattern": "^pages\\/[^\\0]+\\.(html?|md)$/i"
+						},
+						"required": true,
+						"name": "path",
+						"in": "query"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PageShare"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"put": {
+				"tags": [
+					"pages"
+				],
+				"summary": "Share a page behind Yard's sign-in, or keep it to the project",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/SharePageBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PageShare"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/pages/{id}": {
+			"get": {
+				"tags": [
+					"pages"
+				],
+				"summary": "A page reached by its private link",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/SharedPage"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/pages/{id}/open": {
+			"post": {
+				"tags": [
+					"pages"
+				],
+				"summary": "A signed address that shows a page reached by its link, at the version the link shows",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PageOpen"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/pages/{id}/comments": {
+			"get": {
+				"tags": [
+					"pages"
+				],
+				"summary": "The comment threads on a page reached by its link",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"threads": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/CommentThread"
+											}
+										}
+									},
+									"required": [
+										"threads"
+									]
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"tags": [
+					"pages"
+				],
+				"summary": "Comment on a place of a page reached by its link",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/StartPageThreadBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/CommentThread"
 								}
 							}
 						}

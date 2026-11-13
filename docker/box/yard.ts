@@ -1448,15 +1448,22 @@ if (group === "project" || group === "projects") {
 if (group === "comments" || group === "comment") {
 	const usage = 'usage: yard comments list [--all] | resolve <thread> [--note "<what was done>"] | reply <thread> "<text>"';
 	const sideOf = (t: { side: string; line: number }) => (t.side === "old" ? `removed line ${t.line}` : `line ${t.line}`);
+	const where = (t: any) => (t.kind === "page" ? t.path : `${t.path}:${t.line}`);
 	const print = (t: any) => {
 		const state = [t.resolved ? `resolved${t.resolvedBy ? ` by ${t.resolvedBy}` : ""}` : "open", ...(t.outdated ? ["outdated: the line changed since"] : []), ...(t.sentAt ? [`sent to the agent ${ago(t.sentAt)}`] : [])];
-		console.log(`${t.id}  ${t.repo}  ${t.path}:${t.line} (${sideOf(t)})  ${state.join(" · ")}`);
-		console.log(`  > ${t.quote}`);
+		if (t.kind === "page") {
+			const version = t.page?.version ? `v${t.page.version}` : "latest";
+			console.log(`${t.id}  page ${t.path} (${version}) ${t.page?.pin ?? ""}  ${state.join(" · ")}`);
+			if (t.page?.quote) console.log(`  > ${t.page.quote}`);
+		} else {
+			console.log(`${t.id}  ${t.repo}  ${t.path}:${t.line} (${sideOf(t)})  ${state.join(" · ")}`);
+			console.log(`  > ${t.quote}`);
+		}
 		for (const c of t.comments) console.log(`  ${c.author}${c.agent ? " (agent)" : ""}: ${c.text.replace(/\n/g, "\n    ")}`);
 	};
 	if ((command ?? "list") === "list") {
 		done(await ask({ op: "comments.list", ...(own.includes("--all") ? { all: true } : {}) }), (d) => {
-			if (!d.threads.length) return console.log(own.includes("--all") ? "No comments on this project's diff." : "No open comments on this project's diff.");
+			if (!d.threads.length) return console.log(own.includes("--all") ? "No comments on this project's diff or pages." : "No open comments on this project's diff or pages.");
 			d.threads.forEach((t: any, i: number) => {
 				if (i) console.log("");
 				print(t);
@@ -1468,7 +1475,7 @@ if (group === "comments" || group === "comment") {
 		const note = flag("--note");
 		if (!target || positional.length > 3 || (own.includes("--note") && !note?.trim())) fail(usage);
 		done(await ask({ op: "comments.resolve", thread: target, ...(note?.trim() ? { note } : {}) }), (d) => {
-			console.log(`Resolved ${d.id} (${d.path}:${d.line})${d.resolvedBy ? ` as ${d.resolvedBy}` : ""}`);
+			console.log(`Resolved ${d.id} (${where(d)})${d.resolvedBy ? ` as ${d.resolvedBy}` : ""}`);
 			console.log(d.url);
 		});
 	}
@@ -1476,7 +1483,7 @@ if (group === "comments" || group === "comment") {
 		const text = positional[3];
 		if (!target || !text?.trim() || positional.length > 4) fail(usage);
 		done(await ask({ op: "comments.reply", thread: target, text }), (d) => {
-			console.log(`Answered in ${d.id} (${d.path}:${d.line})`);
+			console.log(`Answered in ${d.id} (${where(d)})`);
 			console.log(d.url);
 		});
 	}
