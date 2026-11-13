@@ -171,7 +171,7 @@ describe("selecting several rows of the sidebar", () => {
 			// The lift's click is not a press on the bar that now lies under the finger: still one row, no composer.
 			const bar = section.page().locator("[data-selection-rows] [data-selection-bar='1']");
 			await bar.waitFor(T);
-			expect(await phone.locator("[data-composer-chip]:not([data-composer-chip='pinned'])").count()).toBe(0);
+			expect(await phone.locator("[data-composer-chip]").count()).toBe(0);
 			// While picking, a tap selects instead of opening.
 			await row(two.id).locator("a").tap();
 			await section.page().locator("[data-selection-rows] [data-selection-bar='2']").waitFor(T);

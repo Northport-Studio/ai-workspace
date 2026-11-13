@@ -49,9 +49,8 @@ export function startComposer(get: () => StartComposerOptions): { props: Compone
 	// A repository chip's popover goes with its chip.
 	$effect(() => {
 		const current = draft();
-		if (current.branchChoices.open && !current.chips.some((chip) => chip.branch?.open || chip.group?.some((member) => member.branch?.open))) current.branchChoices.open = null;
+		if (current.branchChoices.open && !current.chips.some((chip) => chip.branch?.open)) current.branchChoices.open = null;
 	});
-	$effect(() => draft().seedPinnedBranches());
 
 	/** Home's box while it starts a project. */
 	const plain = () => !!get().plain && draft().mode === "work";
