@@ -438,6 +438,11 @@ export const RULES: readonly Rule[] = [
 		paths: ["apps/web/src/lib/project/{ProjectChanges.svelte,diff-review.svelte.ts}", "apps/web/src/lib/code/{DiffFile.svelte,diff.ts,git.svelte.ts}", "packages/shared/ui/container/DiffLines.svelte", "packages/shared/ui/comments/DiffThread.svelte", "apps/api/src/v1/{comments,fs}.ts", "apps/runner/src/git/{hunk,ops}.ts"],
 		run: ["diff-review", "project-work"],
 	},
+	{
+		why: "a project's pages: the Pages tab, a page on its host, comments pinned to it, versions, sharing, the chat's page cards, where agent pages go",
+		paths: ["apps/web/src/lib/pages/**", "apps/web/src/routes/(app)/p/**", "apps/api/src/lib/pages/**", "apps/api/src/v1/pages.ts", "apps/runner/src/pages/**", "packages/shared/src/contract/page.ts", "packages/shared/src/pages.ts", "packages/shared/ui/page-card.ts"],
+		run: ["pages"],
+	},
 	{ why: "the spec", paths: ["apps/web/src/lib/container/SpecPane.svelte", "apps/web/src/lib/container/spec-refs.svelte.ts", "packages/shared/ui/container/Spec*.svelte", "packages/shared/ui/container/PlanCard.svelte", "packages/shared/ui/container/CriteriaProgress.svelte", "packages/shared/ui/container/OpenCriteriaCard.svelte", "apps/web/src/lib/container/progress.ts"], run: ["spec-flow", "frame", "background", "spec-pictures"] },
 	{
 		why: "terminals",

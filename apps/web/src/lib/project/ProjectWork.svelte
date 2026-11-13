@@ -19,6 +19,7 @@
 	import ProjectOverview from "./ProjectOverview.svelte";
 	import ProjectPlan from "./ProjectPlan.svelte";
 	import ProjectResources from "./ProjectResources.svelte";
+	import ProjectPages from "#lib/pages/ProjectPages.svelte";
 	import type { ProjectPage } from "./project.svelte.ts";
 
 	interface Props {
@@ -29,7 +30,14 @@
 	const container = $derived(project.container!);
 	const tab = $derived(project.tab);
 	const root = $derived(project.root);
-	const fills = $derived(tab === "files" || (tab === "apps" && !project.phone));
+	const fills = $derived(tab === "files" || (tab === "apps" && !project.phone) || (tab === "pages" && !!project.pageAsked.path));
+	// The project's pages are listed whichever tab shows: they say whether there is a Pages tab, and its count.
+	const pages = $derived(project.pages);
+	$effect(() => pages?.start());
+	$effect(() => {
+		const asked = project.pageAsked;
+		void pages?.follow(asked.path, asked.v, asked.comment);
+	});
 </script>
 
 <PaneHost pane={project.workPane}>
@@ -46,6 +54,8 @@
 			<ProjectContext {project} />
 		{:else if tab === "plan"}
 			<ProjectPlan {project} />
+		{:else if tab === "pages"}
+			{#if pages}<ProjectPages {pages} narrow={project.narrow} members={project.view?.canvas.members ?? []} me={project.session.user.id} onfiles={project.showPageFile} />{/if}
 		{:else if tab === "screens"}
 			<div data-project-screens>{#if project.view}<ProjectScreens {project} canvas={project.view.canvas} />{/if}</div>
 		{:else if tab === "sheet"}

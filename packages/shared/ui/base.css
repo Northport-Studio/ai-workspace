@@ -211,6 +211,60 @@
 		color: var(--text-muted);
 	}
 	/*
+	 * A link to a project's page in a chat message (`page-card.ts`): a card with its title, path, version and comments.
+	 */
+	.page-card {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		max-width: 360px;
+		margin: 8px 0;
+		padding: 10px 12px;
+		border: 1px solid var(--line);
+		border-radius: var(--radius-panel);
+		background: var(--surface);
+		color: var(--text) !important;
+		font-family: var(--font-sans);
+		text-decoration: none !important;
+		transition: border-color 100ms;
+	}
+	.page-card:hover {
+		border-color: var(--line-strong);
+	}
+	.page-card:focus-visible {
+		outline: 2px solid var(--focus);
+		outline-offset: 1px;
+	}
+	.page-card > svg {
+		flex: none;
+		color: var(--accent-text);
+	}
+	.page-card-text {
+		display: flex;
+		min-width: 0;
+		flex: 1;
+		flex-direction: column;
+		font-size: 0.875rem;
+		line-height: 1.4;
+	}
+	.page-card-text > b,
+	.page-card-path {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.page-card-path {
+		color: var(--text-muted);
+		font-family: var(--font-mono);
+		font-size: 0.8125rem;
+	}
+	.page-card-meta {
+		flex: none;
+		color: var(--text-muted);
+		font-size: 0.8125rem;
+		white-space: nowrap;
+	}
+	/*
 	 * A mention in a chat message (a file, a doc, a block, a repository, a monitor, a person), drawn as a chip inside
 	 * the text: markup from `mention-chip.ts`, or the `MentionChip` component. Highlighted in the info tone; a person
 	 * in the hue of their avatar.

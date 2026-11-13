@@ -2,6 +2,22 @@
 import { describe, expect, test } from "bun:test";
 import { highlightFences, hideOpenQuestions, renderMarkdown } from "./markdown.ts";
 
+describe("links to a project's pages", () => {
+	const pageCard = (target: string) => (target === "pages/report.html" ? { href: "/acme/w/site/c/review?tab=pages&page=pages%2Freport.html", title: "Security <review>", path: "pages/report.html", version: 4, comments: 2, format: "html" as const } : null);
+	test("a page the project has is a card: title, path, version and comments, opening the Pages tab", () => {
+		const html = renderMarkdown("The report is [here](pages/report.html).", { pageCard });
+		expect(html).toContain('<a class="page-card" href="/acme/w/site/c/review?tab=pages&#38;page=pages%2Freport.html" data-page-card="pages/report.html"');
+		expect(html).toContain("<b>Security &#60;review&#62;</b>");
+		expect(html).toContain('<span class="page-card-meta">v4 · 2 comments</span>');
+		expect(html).not.toContain(">here<");
+	});
+	test("a link to a page it does not have stays a link", () => {
+		const html = renderMarkdown("See [the draft](pages/missing.html).", { pageCard });
+		expect(html).not.toContain("page-card");
+		expect(html).toContain(">the draft</a>");
+	});
+});
+
 describe("renderMarkdown", () => {
 	test("escapes raw HTML instead of rendering it", () => {
 		const html = renderMarkdown('Hello <img src=x onerror="alert(1)"> and\n\n<script>alert(1)</script>\n\n<div onclick="x()">block</div>');

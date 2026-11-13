@@ -766,6 +766,10 @@ export class Workspaces {
 		links.on("git.changed", async (runnerId, p) => {
 			if (await this.hostedBy(runnerId, p.workspaceId)) broker.publish(`ws:${p.workspaceId}`, "git.changed", p);
 		});
+		// A project's page got a new version: its Pages tab and the chat's page cards read it again.
+		links.on("pages.changed", async (runnerId, p) => {
+			if (await this.hostedBy(runnerId, p.workspaceId)) broker.publish(`ws:${p.workspaceId}`, "pages.changed", p);
+		});
 		links.on("workspace.homeMissing", async (runnerId, p) => {
 			if (this.archiving.has(p.workspaceId) || !(await this.hostedBy(runnerId, p.workspaceId))) return;
 			const [row] = await db.select().from(workspace).where(eq(workspace.id, p.workspaceId));

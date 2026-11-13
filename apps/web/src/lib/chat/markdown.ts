@@ -18,6 +18,7 @@ import { stripReviewExplanations } from "@yard/shared/review";
 import { constraintTags, DECISION_STATE_LABEL, readDecisions, readReference, readSchema, SCHEMA_FOLDED_ROWS, tableFolds, type ConstraintKind, type DecisionRow, type DecisionState, type SchemaTable } from "@yard/shared/doc";
 import { githubPillHtml, type GithubPillProps } from "@yard/shared/ui/github-pill.ts";
 import { mentionChipHtml, type MentionChipProps } from "@yard/shared/ui/mention-chip.ts";
+import { pageCardHtml, type PageCardProps } from "@yard/shared/ui/page-card.ts";
 import type { Reference } from "@yard/shared/doc";
 import { ICONS } from "@yard/shared/ui/icons.ts";
 import { escapeHtml, highlightLines, languageFor } from "#lib/code/highlight.ts";
@@ -158,6 +159,11 @@ export interface RenderOptions {
 	 * reference, or null to draw it as its label. Code and repository references stay GitHub chips (`referencePill`).
 	 */
 	referenceChip?: (ref: Reference) => MentionChipProps | null;
+	/**
+	 * The card for a link to one of the project's pages (`pages/….html|.md`), given the link's target, or null when it
+	 * is no page the project has (it stays a file link). See `lib/pages/pages.svelte.ts`.
+	 */
+	pageCard?: (target: string) => PageCardProps | null;
 	/**
 	 * Pictures the turn made that the text does not show (paths it only names, files its commands wrote): drawn after
 	 * the text as one gallery, those that exist only. Needs `workspaceUrl` and `fileHref`.
@@ -379,6 +385,27 @@ function moreImagesHtml(paths: string[], env: Env): string {
 
 md.renderer.rules.gh_pill = (tokens, idx) => githubPillHtml(tokens[idx]!.meta as GithubPillProps);
 md.renderer.rules.mention_chip = (tokens, idx) => mentionChipHtml(tokens[idx]!.meta as MentionChipProps);
+md.renderer.rules.page_card = (tokens, idx) => pageCardHtml(tokens[idx]!.meta as PageCardProps);
+
+/** Links to the project's pages become cards: the whole link, its text included, is one token. */
+function pageCards(state: StateCore): void {
+	const card = (state.env as RenderOptions | undefined)?.pageCard;
+	if (!card) return;
+	for (const block of state.tokens) {
+		const kids = block.type === "inline" ? block.children : null;
+		if (!kids) continue;
+		for (let i = 0; i < kids.length; i++) {
+			if (kids[i]!.type !== "link_open") continue;
+			const close = kids.findIndex((token, at) => at > i && token.type === "link_close");
+			if (close < 0) continue;
+			const props = card(kids[i]!.attrGet("href") ?? "");
+			if (!props) continue;
+			const token = new state.Token("page_card", "", 0);
+			token.meta = props;
+			kids.splice(i, close - i + 1, token);
+		}
+	}
+}
 
 /** Links to the workspace's repositories on GitHub become chips: the whole link, its text included, is one token. */
 function githubLinks(state: StateCore): void {
@@ -438,12 +465,14 @@ function references(state: StateInline, silent: boolean): boolean {
 }
 
 md.core.ruler.push("github_links", githubLinks);
+md.core.ruler.push("page_cards", pageCards);
 md.inline.ruler.before("link", "yard_reference", references);
 
 /** The same rules with images read: only used when the caller says where images load from. */
 const withImages = new MarkdownIt({ html: false, linkify: true, breaks: false });
 withImages.renderer.rules = md.renderer.rules;
 withImages.core.ruler.push("github_links", githubLinks);
+withImages.core.ruler.push("page_cards", pageCards);
 withImages.core.ruler.push("galleries", galleries);
 withImages.inline.ruler.before("link", "yard_reference", references);
 

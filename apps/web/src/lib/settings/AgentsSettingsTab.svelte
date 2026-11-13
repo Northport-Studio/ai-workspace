@@ -7,7 +7,7 @@
 	 * stop and ask about on every project). Changes save as they are made.
 	 */
 	import { AGENT_CATALOG, capabilitiesOf } from "@yard/shared/contract";
-	import { AgentLogo, Button, GoalAlwaysAsk, Icon, IconButton, Select, SettingsSection, TextArea, TextField, SettingRow, Toggle, ViewState } from "@yard/shared/ui";
+	import { AgentLogo, Button, GoalAlwaysAsk, Icon, IconButton, RadioCard, Select, SettingsSection, TextArea, TextField, SettingRow, Toggle, ViewState } from "@yard/shared/ui";
 	import { reviewerChoices, ASK_BEFORE_OFFER } from "#lib/crew/reviewer.ts";
 	import { CrewState, type WorkspaceAgent } from "#lib/crew/crew.svelte.ts";
 	import type { WorkspaceSession } from "#lib/chat/panel-env.ts";
@@ -84,6 +84,27 @@
 <SettingsSection layout="field" title="Who reviews" description="Reads every diff before you do and comments on it.">
 	<div class="flex max-w-[320px] flex-col gap-[8px]" data-reviewer-agent>
 		<Select label="Who reviews" hideLabel full size="sm" value={crew.settings?.reviewerAgentId ?? ""} options={reviewerChoices(crew.agents)} disabled={!canEdit || !crew.settings || crew.busy} onchange={(value) => void crew.updateSettings({ reviewerAgentId: value || null })} />
+	</div>
+</SettingsSection>
+
+<SettingsSection layout="field" title="Pages agents make" description="Reports, pages and dashboards an agent writes for people to read." data-agent-pages-setting="">
+	{#snippet aside()}<span class="rounded-full border border-line px-2 text-small text-fg-muted">New</span>{/snippet}
+	<div class="flex max-w-[560px] flex-col gap-2" role="radiogroup" aria-label="Pages agents make" data-agent-pages>
+		{#if crew.settings}
+			{@const settings = crew.settings}
+			<RadioCard name="agent-pages" value="project" label="Keep them in the project" description="Agents write HTML or Markdown under pages/. It shows in the project's Pages tab, with versions, comments and a link behind Yard sign-in." checked={settings.agentPages === "project"} disabled={!session.isOwner || crew.busy} onselect={() => void crew.updateSettings({ agentPages: "project" })} />
+			<RadioCard name="agent-pages" value="claude_ai" label="Let agents publish on claude.ai too" description="Claude Code may use Artifacts and Claude Docs. Those pages live on the agent account's claude.ai, outside this workspace." checked={settings.agentPages === "claude_ai"} disabled={!session.isOwner || crew.busy} onselect={() => void crew.updateSettings({ agentPages: "claude_ai" })} />
+			<div class="flex items-center gap-3 rounded-panel border border-line px-3 py-2" data-claude-ai-tools-off>
+				<div class="flex min-w-0 flex-1 flex-col">
+					<span class="text-body font-medium text-fg">Turn off claude.ai Artifacts and Claude Docs in boxes</span>
+					<span class="text-small text-fg-muted">The tools are not offered to agents here, so nothing leaves by mistake.</span>
+				</div>
+				<Toggle checked={settings.claudeAiToolsOff} label="Turn off claude.ai Artifacts and Claude Docs in boxes" disabled={!session.isOwner || crew.busy} onchange={(on) => void crew.updateSettings({ claudeAiToolsOff: on })} />
+			</div>
+			{#if !session.isOwner}<span class="text-small text-fg-muted">Only the workspace's owners change this.</span>{/if}
+		{:else}
+			<span class="text-small text-fg-muted">Loading…</span>
+		{/if}
 	</div>
 </SettingsSection>
 

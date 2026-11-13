@@ -23697,7 +23697,34 @@
 						"type": "string"
 					},
 					"latest": {
-						"$ref": "#/components/schemas/PageVersion"
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"n": {
+								"type": "integer"
+							},
+							"sha": {
+								"type": "string"
+							},
+							"message": {
+								"type": "string"
+							},
+							"author": {
+								"type": "string"
+							},
+							"date": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"n",
+							"sha",
+							"message",
+							"author",
+							"date"
+						]
 					},
 					"comments": {
 						"type": "object",
@@ -23718,7 +23745,34 @@
 						"$ref": "#/components/schemas/PageVisibility"
 					},
 					"pinned": {
-						"$ref": "#/components/schemas/PageVersion"
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"n": {
+								"type": "integer"
+							},
+							"sha": {
+								"type": "string"
+							},
+							"message": {
+								"type": "string"
+							},
+							"author": {
+								"type": "string"
+							},
+							"date": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"n",
+							"sha",
+							"message",
+							"author",
+							"date"
+						]
 					},
 					"link": {
 						"type": [
@@ -23741,11 +23795,30 @@
 					"link"
 				]
 			},
+			"PageVisibility": {
+				"type": "string",
+				"enum": [
+					"project",
+					"workspace",
+					"people"
+				]
+			},
+			"PageVersions": {
+				"type": "object",
+				"properties": {
+					"versions": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/PageVersion"
+						}
+					}
+				},
+				"required": [
+					"versions"
+				]
+			},
 			"PageVersion": {
-				"type": [
-					"object",
-					"null"
-				],
+				"type": "object",
 				"properties": {
 					"n": {
 						"type": "integer"
@@ -23769,28 +23842,6 @@
 					"message",
 					"author",
 					"date"
-				]
-			},
-			"PageVisibility": {
-				"type": "string",
-				"enum": [
-					"project",
-					"workspace",
-					"people"
-				]
-			},
-			"PageVersions": {
-				"type": "object",
-				"properties": {
-					"versions": {
-						"type": "array",
-						"items": {
-							"$ref": "#/components/schemas/PageVersion"
-						}
-					}
-				},
-				"required": [
-					"versions"
 				]
 			},
 			"RestorePageBody": {
@@ -23994,7 +24045,34 @@
 						]
 					},
 					"pinned": {
-						"$ref": "#/components/schemas/PageVersion"
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"n": {
+								"type": "integer"
+							},
+							"sha": {
+								"type": "string"
+							},
+							"message": {
+								"type": "string"
+							},
+							"author": {
+								"type": "string"
+							},
+							"date": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"n",
+							"sha",
+							"message",
+							"author",
+							"date"
+						]
 					},
 					"via": {
 						"type": "string",

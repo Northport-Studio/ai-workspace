@@ -12,16 +12,17 @@ const PagePath = z
 	.max(512)
 	.regex(/^pages\/[^\0]+\.(html?|md)$/i);
 
+const VersionFields = {
+	n: z.number().int(),
+	sha: z.string(),
+	message: z.string(),
+	author: z.string(),
+	date: z.string(),
+};
 /** One version of a page: a commit of the project's history that changed its file. `n` counts from 1, the oldest. */
-export const PageVersion = z
-	.object({
-		n: z.number().int(),
-		sha: z.string(),
-		message: z.string(),
-		author: z.string(),
-		date: z.string(),
-	})
-	.meta({ id: "PageVersion" });
+export const PageVersion = z.object(VersionFields).meta({ id: "PageVersion" });
+/** A version or none (inline: a named schema made nullable would make every use of it nullable). */
+const MaybeVersion = z.object(VersionFields).nullable();
 export type PageVersion = z.infer<typeof PageVersion>;
 
 /** A page of a project, as the Pages tab lists it. `id` is null until it was shared or commented on. */
@@ -35,11 +36,11 @@ export const Page = z
 		/** When its file last changed on disk. */
 		updatedAt: z.string(),
 		/** Its latest version; null before the first was kept. */
-		latest: PageVersion.nullable(),
+		latest: MaybeVersion,
 		comments: z.object({ open: z.number().int(), resolved: z.number().int() }),
 		visibility: PageVisibility,
 		/** The version its link shows; null: always the latest. */
-		pinned: PageVersion.nullable(),
+		pinned: MaybeVersion,
 		/** Its private link (`<web>/p/<id>`); null while it is "Only this project". */
 		link: z.string().nullable(),
 	})
@@ -108,7 +109,7 @@ export const SharedPage = z
 		project: z.object({ id: z.string(), slug: z.string(), name: z.string() }),
 		workspace: z.object({ id: z.string(), slug: z.string(), name: z.string(), orgSlug: z.string() }),
 		/** The version the link shows; null: always the latest. */
-		pinned: PageVersion.nullable(),
+		pinned: MaybeVersion,
 		/** `workspace`: the visitor can see the workspace (and its project); `member`: only this page. */
 		via: z.enum(["workspace", "member"]),
 	})

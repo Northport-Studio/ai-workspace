@@ -73,6 +73,7 @@ const SCRIPT = String.raw`(function () {
 
   var BLOCKS = "p,li,h1,h2,h3,h4,h5,h6,tr,pre,blockquote,dd,dt,figcaption";
   var words = function (t) { return (t || "").replace(/\s+/g, " ").trim().split(" ").filter(Boolean); };
+  var norm = function (w) { return w.toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ""); };
   var marked = [];
   function unmark() {
     marked.forEach(function (m) { m.el.style.background = m.bg; m.el.innerHTML = m.html; m.el.removeAttribute("data-yard-change"); });
@@ -83,27 +84,41 @@ const SCRIPT = String.raw`(function () {
   }
   function overlap(a, b) {
     var set = {}, same = 0;
-    b.forEach(function (w) { set[w] = (set[w] || 0) + 1; });
-    a.forEach(function (w) { if (set[w]) { set[w]--; same++; } });
-    return same / Math.max(a.length, b.length, 1);
+    b.forEach(function (w) { var k = norm(w); set[k] = (set[k] || 0) + 1; });
+    a.forEach(function (w) { var k = norm(w); if (set[k]) { set[k]--; same++; } });
+    return (2 * same) / Math.max(a.length + b.length, 1);
   }
+  var parse = function (html) { return leaves(new DOMParser().parseFromString(html, "text/html")).map(function (el) { return words(el.textContent); }); };
+  var key = function (w) { return w.map(norm).join(" "); };
   function esc(s) { return s.replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
-  function compare(oldHtml) {
+  /**
+   * Marks what changed from the older version. With both saved versions (\`nowHtml\`), they are compared with each
+   * other and only the blocks that changed between them are marked on the live page: text the page's own scripts
+   * wrote is no change of the file.
+   */
+  function compare(oldHtml, nowHtml) {
     unmark();
     if (oldHtml == null) return;
-    var old = leaves(new DOMParser().parseFromString(oldHtml, "text/html")).map(function (el) { return words(el.textContent); });
+    var old = parse(oldHtml);
     var oldText = {};
-    old.forEach(function (w) { oldText[w.join(" ")] = true; });
+    old.forEach(function (w) { oldText[key(w)] = true; });
+    var changedNow = null;
+    if (nowHtml != null) {
+      changedNow = {};
+      parse(nowHtml).forEach(function (w) { if (!oldText[key(w)]) changedNow[key(w)] = true; });
+    }
     leaves(document).forEach(function (el) {
       var now = words(el.textContent);
-      if (oldText[now.join(" ")]) return;
+      if (oldText[key(now)]) return;
+      if (changedNow && !changedNow[key(now)]) return;
       var best = null, score = 0;
       old.forEach(function (w) { var s = overlap(now, w); if (s > score) { score = s; best = w; } });
       var entry = { el: el, bg: el.style.background, html: el.innerHTML };
       marked.push(entry);
-      if (best && score >= 0.4) {
-        var gone = best.filter(function (w) { return now.indexOf(w) < 0; });
-        var fresh = now.filter(function (w) { return best.indexOf(w) < 0; });
+      if (best && score >= 0.35) {
+        var nowKeys = now.map(norm), bestKeys = best.map(norm);
+        var gone = best.filter(function (w) { return nowKeys.indexOf(norm(w)) < 0; });
+        var fresh = now.filter(function (w) { return bestKeys.indexOf(norm(w)) < 0; });
         el.setAttribute("data-yard-change", "changed");
         el.style.background = "rgba(250,204,21,.22)";
         if (el.nodeName !== "TR" && el.children.length === 0) {
@@ -122,7 +137,7 @@ const SCRIPT = String.raw`(function () {
     var m = e.data;
     if (m.type === "pin-mode") { pinning = !!m.on; doc.style.cursor = pinning ? "crosshair" : ""; }
     else if (m.type === "scroll") { var f = full(); window.scrollTo({ top: Math.max(0, m.y * f.h - window.innerHeight / 3), behavior: "smooth" }); }
-    else if (m.type === "compare") compare(m.old);
+    else if (m.type === "compare") compare(m.old, m.now);
     else if (m.type === "pins") {
       var box = overlay(), f2 = full();
       box.textContent = "";

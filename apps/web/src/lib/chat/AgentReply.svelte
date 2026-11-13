@@ -14,6 +14,7 @@
 		fileSrc?: (path: string) => string | null;
 		/** Links to the workspace's repositories on GitHub, as chips (`lib/github/links.svelte.ts`). */
 		githubPill?: RenderOptions["githubPill"];
+		pageCard?: RenderOptions["pageCard"];
 		referencePill?: RenderOptions["referencePill"];
 		/** `[[block:…]]`, `[[file:…]]` and other references, as mention chips. */
 		referenceChip?: RenderOptions["referenceChip"];
@@ -21,7 +22,7 @@
 		moreImages?: string[];
 	}
 
-	let { text, streaming = false, fileHref, fileSrc, githubPill, referencePill, referenceChip, moreImages }: Props = $props();
+	let { text, streaming = false, fileHref, fileSrc, githubPill, referencePill, referenceChip, moreImages, pageCard }: Props = $props();
 
 	/** Bumped when highlighted code for this reply becomes available. */
 	let highlighted = $state(0);
@@ -29,7 +30,7 @@
 	const html = $derived.by(() => {
 		void highlighted;
 		const shown = streaming ? hideOpenQuestions(text) : text;
-		return renderMarkdown(shown, { fileHref, workspaceUrl: fileSrc, githubPill, referencePill, referenceChip, moreImages: streaming ? undefined : moreImages });
+		return renderMarkdown(shown, { fileHref, workspaceUrl: fileSrc, githubPill, referencePill, referenceChip, pageCard, moreImages: streaming ? undefined : moreImages });
 	});
 
 	$effect(() => {

@@ -12,6 +12,8 @@ export interface WorkFacts {
 	plan: boolean;
 	prototypes: number;
 	sheets: number;
+	/** `.html` and `.md` files under the project's `pages/`. */
+	pages?: number;
 }
 
 export function workTabIds(facts: WorkFacts): ProjectViewId[] {
@@ -21,6 +23,7 @@ export function workTabIds(facts: WorkFacts): ProjectViewId[] {
 		changes: facts.worktrees > 0,
 		context: facts.context > 0,
 		plan: facts.plan,
+		pages: (facts.pages ?? 0) > 0,
 		screens: facts.prototypes > 0,
 		sheet: facts.sheets > 0,
 		files: true,
@@ -38,9 +41,9 @@ export const MORE_VIEWS: ProjectViewId[] = ["overview", "context", "crew"];
 /** Their names in the project menu: "Context" there is the full list behind the context row. */
 export const MORE_VIEW_LABEL: Record<string, string> = { overview: "Overview", context: "All context", crew: "Crew" };
 /** The row's order: what was asked for, what changed, what was made, then the files and the app. */
-const ROW_ORDER: ProjectViewId[] = ["plan", "changes", "screens", "sheet", "files", "apps"];
+const ROW_ORDER: ProjectViewId[] = ["plan", "changes", "pages", "screens", "sheet", "files", "apps"];
 
-/** The tabs on the row: the project's own work (Plan, Changes, Screens, Sheet, Files, App), and the view open from the menu. */
+/** The tabs on the row: the project's own work (Plan, Changes, Pages, Screens, Sheet, Files, App), and the view open from the menu. */
 export function rowTabIds(ids: ProjectViewId[], current: ProjectViewId): ProjectViewId[] {
 	const main = ROW_ORDER.filter((id) => ids.includes(id));
 	return main.includes(current) ? main : [...main, current];
@@ -58,8 +61,8 @@ export function firstWorkTab(ids: ProjectViewId[], specPage: boolean): ProjectVi
  * read; the lines added and removed are on the tab's own "7 files changed +212 −40"), what Context holds. None at 0
  * (Apps has its badge instead).
  */
-export function workTabCount(id: ProjectViewId, facts: { holding: number; context: number; changed?: number | null }): number | null {
-	const count = id === "plan" ? facts.holding : id === "context" ? facts.context : id === "changes" ? (facts.changed ?? 0) : 0;
+export function workTabCount(id: ProjectViewId, facts: { holding: number; context: number; changed?: number | null; pages?: number }): number | null {
+	const count = id === "plan" ? facts.holding : id === "context" ? facts.context : id === "changes" ? (facts.changed ?? 0) : id === "pages" ? (facts.pages ?? 0) : 0;
 	return count > 0 ? count : null;
 }
 

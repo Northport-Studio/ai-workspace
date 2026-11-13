@@ -35,6 +35,7 @@
 	import { offersTerminal, showChatTerminal } from "#lib/chat/chat-terminal.ts";
 	import { projectPreviews } from "#lib/container/previews.svelte.ts";
 	import { projectViewHref } from "#lib/workspace/view-tabs.ts";
+	import { pageCardOf, pageIndex } from "#lib/pages/pages.svelte.ts";
 	import ConnectAgentCard from "#lib/chat/ConnectAgentCard.svelte";
 	import SubagentView from "#lib/chat/SubagentView.svelte";
 	import CompletedAgentsView from "#lib/chat/CompletedAgentsView.svelte";
@@ -357,6 +358,16 @@
 	// File names in the agent's messages open the file. Which names are files is read from the chat's
 	// directory: the container's (with its worktrees), or the workspace home.
 	const scopeContainer = $derived(scope ? (session.containerState?.byId(scope.containerId) ?? null) : null);
+	// A project's chat draws links to its pages as cards (`pages/report.html`).
+	const pages = $derived(scopeContainer ? pageIndex(workspace.id, { id: scopeContainer.id, slug: scopeContainer.slug }) : null);
+	$effect(() => pages?.use());
+	const pageCard = $derived.by(() => {
+		const index = pages;
+		const slug = scopeContainer?.slug;
+		if (!index || !slug) return undefined;
+		const base = `/${session.orgSlug}/w/${workspace.slug}`;
+		return (target: string) => pageCardOf(index, target, (path) => `${projectViewHref(base, slug, "pages")}&page=${encodeURIComponent(path)}`);
+	});
 	/** A project's ports, read while the agent has work running in its box: what listens gets an Open button. */
 	const previews = $derived(scope ? projectPreviews(scope.containerId) : null);
 	const backgroundRunning = $derived(!!chat?.background.some((p) => p.state === "running"));
@@ -915,7 +926,7 @@
 	<div class="flex min-h-0 flex-1 flex-col" inert={!!chat?.openSubagent || chat?.completedOpen}>
 	{#key chat}
 		{#if chat}
-		<ChatFeed together={togetherProps} {chat} {me} intro={shownRoom.intro} docs={!!doc} filed={doc ? filed : undefined} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek} {github} {mentions} people={mentionPeople} {githubPlace} {canStartNow} {limitHref} {memoryHref} canStopSubagents={blocked === null} runnerOnline={session.runnerOnline} testRuns={scopeContainer?.testRuns ?? []} {checkBase} {previews} {publishHrefs} images={imageActions} {vaultFix} oncopyvault={(link) => void copyApproveLink(link)} {updateHref} onsignin={(provider, accountId) => (provider ? actionsState.signIn(provider as AgentProvider, accountId ?? undefined) : void openAccount("agents"))} {signedIn}>
+		<ChatFeed together={togetherProps} {chat} {me} intro={shownRoom.intro} docs={!!doc} filed={doc ? filed : undefined} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek} {github} {mentions} people={mentionPeople} {githubPlace} {pageCard} {canStartNow} {limitHref} {memoryHref} canStopSubagents={blocked === null} runnerOnline={session.runnerOnline} testRuns={scopeContainer?.testRuns ?? []} {checkBase} {previews} {publishHrefs} images={imageActions} {vaultFix} oncopyvault={(link) => void copyApproveLink(link)} {updateHref} onsignin={(provider, accountId) => (provider ? actionsState.signIn(provider as AgentProvider, accountId ?? undefined) : void openAccount("agents"))} {signedIn}>
 			{#snippet actionCards(message)}
 				{@const actionsBase = `/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}/actions`}
 				{#if message.actionVersion}

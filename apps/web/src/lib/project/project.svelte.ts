@@ -10,7 +10,7 @@ import { tick, untrack } from "svelte";
 import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 import { page } from "$app/state";
 import type { Block } from "@yard/shared/canvas";
-import type { AttachmentKeptAs, AttachmentsSince, ReviewChange } from "@yard/shared/contract";
+import { AGENT_CATALOG, type AttachmentKeptAs, type AttachmentsSince, type ReviewChange } from "@yard/shared/contract";
 import type { ProjectContextChip, ProjectHeaderPerson, SelectOption, WorkRef } from "@yard/shared/ui";
 import { baseName } from "#lib/container/git-ladder.ts";
 import { api, unwrap } from "#lib/api.ts";
@@ -44,6 +44,7 @@ import { relativeTime } from "#lib/workspace/time.ts";
 import { criteriaNarrowed, projectCriteriaHref, projectRedirect, projectSectionOf, projectViewHref, projectViewOf, sectionTab, type ProjectViewId } from "#lib/workspace/views.svelte.ts";
 import { ChangesSystem } from "./changes.svelte.ts";
 import { DiffReview } from "./diff-review.svelte.ts";
+import { PagesState } from "#lib/pages/pages.svelte.ts";
 import { firstWorkTab, MORE_VIEW_LABEL, MORE_VIEWS, rowTabIds, workTab, workTabCount, workTabDiff, workTabIds } from "./work-tabs.ts";
 import { appsStatus } from "./apps-status.ts";
 import { attachmentRows, workRefOf } from "./attachment-rows.ts";
@@ -258,6 +259,7 @@ export class ProjectPage {
 			plan: container.flow === "spec" || !!this.specText || container.criteria.total > 0,
 			prototypes: this.prototypeCount,
 			sheets: this.sheetItems.length,
+			pages: this.pages?.index.state.pages.length ?? 0,
 		});
 	});
 	readonly tab = $derived.by((): ProjectViewId => {
@@ -278,7 +280,7 @@ export class ProjectPage {
 		const changed = this.changedFiles;
 		return rowTabIds(this.tabIds, tab).map((id) => {
 			const { label, icon } = workTab(id);
-			const count = workTabCount(id, { holding: this.container ? openCriteria(this.container) : 0, context: this.contextCount, changed });
+			const count = workTabCount(id, { holding: this.container ? openCriteria(this.container) : 0, context: this.contextCount, changed, pages: this.pages?.index.state.pages.length ?? 0 });
 			const diff = id === "changes" && changed === null ? this.diff : null;
 			const status = id === "apps" ? this.appsBadge : null;
 			return { value: id as string, label: id === "apps" && this.container?.projectApps ? `${label} · Only here` : label, icon, href: this.hrefFor(id), ...(count ? { count } : {}), ...(diff ? { diff } : {}), ...(status ? { status } : {}) };
@@ -685,6 +687,49 @@ export class ProjectPage {
 		}
 		return this.#diffReview;
 	}
+
+	// ── Pages ─────────────────────────────────────────────────────────
+	#pages: PagesState | null = null;
+	/** The Pages tab: the project's pages, the one open, its comments, versions and sharing. */
+	get pages(): PagesState | null {
+		const container = this.container;
+		if (!container) return null;
+		if (this.#pages?.containerId !== container.id) {
+			const slug = container.slug;
+			this.#pages = new PagesState({
+				workspaceId: container.workspaceId,
+				container: { id: container.id, slug },
+				agent: () => (this.agentLabel === "The agent" ? "the agent" : this.agentLabel),
+				// Any agent of the workspace, or any kind of agent by its name: "@Claude Code", "@Codex".
+				agentNames: () => [this.agentLabel, ...AGENT_CATALOG.map((a) => a.name), ...(this.#crew?.agents ?? []).map((a) => a.name)].filter((n) => n !== "The agent"),
+				ask: (text, threadIds) => this.session.askProject(slug, text, [], { commentThreads: threadIds }),
+				toast: (text, tone) => this.session.toast(text, tone),
+				go: (to) => {
+					const query = new URLSearchParams({ tab: "pages" });
+					if (to.page) query.set("page", to.page);
+					if (to.page && to.v) query.set("v", String(to.v));
+					if (to.page && to.comment) query.set("comment", to.comment);
+					void goto(`${this.base}/c/${encodeURIComponent(slug)}?${query}`, { noScroll: true, keepFocus: true } as never);
+				},
+				canEdit: () => this.canEdit,
+				orgId: () => this.session.workspace?.orgId ?? null,
+				members: () => this.view?.canvas.members ?? [],
+				me: () => this.session.user.id,
+			});
+		}
+		return this.#pages;
+	}
+	/** The page, version and thread the address names, for the Pages tab. */
+	readonly pageAsked = $derived.by(() => {
+		const params = page.url.searchParams;
+		const v = Number(params.get("v"));
+		return { path: this.tab === "pages" ? params.get("page") : null, v: Number.isInteger(v) && v > 0 ? v : null, comment: params.get("comment") };
+	});
+	/** Shows a page's file on the Files tab. */
+	showPageFile = (path: string) => {
+		const query = new URLSearchParams({ tab: "files", path });
+		void goto(`${this.base}/c/${encodeURIComponent(this.slug)}?${query}`, { noScroll: true } as never);
+	};
 
 	#crew: CrewState | null = null;
 	get crew(): CrewState {

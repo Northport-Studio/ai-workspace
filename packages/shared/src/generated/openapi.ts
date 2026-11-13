@@ -73524,14 +73524,31 @@ export interface components {
             format: "html" | "markdown";
             size: number;
             updatedAt: string;
-            latest: components["schemas"]["PageVersion"];
+            latest: {
+                n: number;
+                sha: string;
+                message: string;
+                author: string;
+                date: string;
+            } | null;
             comments: {
                 open: number;
                 resolved: number;
             };
             visibility: components["schemas"]["PageVisibility"];
-            pinned: components["schemas"]["PageVersion"];
+            pinned: {
+                n: number;
+                sha: string;
+                message: string;
+                author: string;
+                date: string;
+            } | null;
             link: string | null;
+        };
+        /** @enum {string} */
+        PageVisibility: "project" | "workspace" | "people";
+        PageVersions: {
+            versions: components["schemas"]["PageVersion"][];
         };
         PageVersion: {
             n: number;
@@ -73539,11 +73556,6 @@ export interface components {
             message: string;
             author: string;
             date: string;
-        } | null;
-        /** @enum {string} */
-        PageVisibility: "project" | "workspace" | "people";
-        PageVersions: {
-            versions: components["schemas"]["PageVersion"][];
         };
         RestorePageBody: {
             path: string;
@@ -73594,7 +73606,13 @@ export interface components {
                 name: string;
                 orgSlug: string;
             };
-            pinned: components["schemas"]["PageVersion"];
+            pinned: {
+                n: number;
+                sha: string;
+                message: string;
+                author: string;
+                date: string;
+            } | null;
             /** @enum {string} */
             via: "workspace" | "member";
         };

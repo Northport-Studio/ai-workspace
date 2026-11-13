@@ -42,6 +42,18 @@ describe("the work tabs", () => {
 	});
 });
 
+describe("the Pages tab", () => {
+	test("shows when the project has a page, between Changes and Files, counting them; never without one", () => {
+		expect(workTabIds({ ...none, pages: 0 })).not.toContain("pages");
+		const ids = workTabIds({ ...none, worktrees: 1, plan: true, pages: 3 });
+		expect(ids).toContain("pages");
+		expect(rowTabIds(ids, "changes")).toEqual(["plan", "changes", "pages", "files", "apps"]);
+		expect(rowTabIds(workTabIds({ ...none, worktrees: 1, prototypes: 1, pages: 1 }), "pages")).toEqual(["changes", "pages", "screens", "files", "apps"]);
+		expect(workTabCount("pages", { holding: 0, context: 0, pages: 3 })).toBe(3);
+		expect(workTabCount("pages", { holding: 0, context: 0, pages: 0 })).toBeNull();
+	});
+});
+
 describe("the Changes tab's count", () => {
 	test("is the files changed, once known, and none at 0", () => {
 		expect(workTabCount("changes", { holding: 9, context: 4, changed: 7 })).toBe(7);

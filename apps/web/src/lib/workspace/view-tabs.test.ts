@@ -25,7 +25,7 @@ describe("view tabs", () => {
 	test("the address names the tab; Files may name a worktree; anything else is the first it has", () => {
 		expect(projectViewHref(BASE, "bulk", "files", "repo:atlas")).toBe(`${BASE}/c/bulk?tab=files&root=repo%3Aatlas`);
 		expect(projectViewHref(BASE, "bulk", null, "repo:atlas")).toBe(`${BASE}/c/bulk`);
-		for (const id of ["overview", "changes", "context", "plan", "screens", "sheet", "files", "apps", "crew"]) expect(projectViewOf(new URLSearchParams(`tab=${id}`))).toBe(id as never);
+		for (const id of ["overview", "changes", "context", "plan", "pages", "screens", "sheet", "files", "apps", "crew"]) expect(projectViewOf(new URLSearchParams(`tab=${id}`))).toBe(id as never);
 		for (const query of ["", "tab=nope", "tab=page"]) expect(projectViewOf(new URLSearchParams(query))).toBeNull();
 	});
 
