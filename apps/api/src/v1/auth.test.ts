@@ -117,6 +117,18 @@ describe("email verification is required", () => {
 		expect((await pia.patch("/v1/auth/me/preferences", { canvas: { mergeReach: 999 } })).status).toBe(400);
 	});
 
+	test("the pasted-text threshold is kept on the account, can be turned off, and is checked", async () => {
+		const pia = await t.signUp("pia3@example.com", "Pia");
+		await pia.patch("/v1/auth/me/preferences", { canvas: { snap: true }, composer: { pasteAsFileAt: 5_000 } });
+		expect((await body(await pia.get("/v1/auth/me/preferences"))).preferences).toEqual({ canvas: { snap: true }, composer: { pasteAsFileAt: 5_000 } });
+		const off = await body(await pia.patch("/v1/auth/me/preferences", { composer: { pasteAsFileAt: null } }));
+		expect(off.preferences.composer).toEqual({ pasteAsFileAt: null });
+		for (const pasteAsFileAt of [999, 100_001, 2_500.5]) {
+			expect((await pia.patch("/v1/auth/me/preferences", { composer: { pasteAsFileAt } })).status).toBe(400);
+		}
+		expect((await body(await pia.get("/v1/auth/me/preferences"))).preferences.composer).toEqual({ pasteAsFileAt: null });
+	});
+
 	test("recently opened items are the account's own list, replaced whole and checked", async () => {
 		const pia = await t.signUp("pia2@example.com", "Pia");
 		const ole = await t.signUp("ole2@example.com", "Ole");
