@@ -221,6 +221,70 @@ describe("pages", () => {
 	);
 
 	test(
+		"comments are live for others on the page: an answer, Resolve and Reopen show without a reload",
+		journey("pages-live", () => [alex], async () => {
+			const hannah = await e2e.open("hannah", "/:org/w/:workspace", { width: 1440, height: 900 });
+			await gotoProject(e2e, hannah, project().slug, "?tab=pages&page=pages%2Fsecurity-review.html");
+			const theirs = hannah.locator("[data-page-thread]").first();
+			await theirs.waitFor(T);
+			await gotoProject(e2e, alex, project().slug, "?tab=pages&page=pages%2Fsecurity-review.html");
+			const mine = alex.locator("[data-page-thread]").first();
+			await mine.locator("textarea, [contenteditable='true']").first().fill("Members get 15 minutes; noted in v2.");
+			await mine.getByRole("button", { name: "Answer" }).click();
+			await theirs.getByText("Members get 15 minutes; noted in v2.").waitFor(T);
+			await mine.getByRole("button", { name: "Resolve" }).click();
+			await until("Hannah sees it resolved", () => hannah.locator("[data-page-comments-button]").innerText(), (t) => !/\d/.test(t), 20_000);
+			await mine.getByRole("button", { name: "Reopen" }).click();
+			await until("Hannah sees it open again", () => hannah.locator("[data-page-comments-button]").innerText(), (t) => t.includes("1"), 20_000);
+			await hannah.close();
+		}),
+	);
+
+	test(
+		"a new page shows in the list without a reload; version cards are buttons the keyboard reaches, named for what they are",
+		journey("pages-live-list", () => [alex], async () => {
+			await gotoProject(e2e, alex, project().slug, "?tab=pages");
+			await alex.locator("[data-pages-table]").waitFor(T);
+			await put("pages/findings-dashboard.html", "<!doctype html><title>Findings by area</title><h1>Findings by area</h1>");
+			await alex.locator("[data-page-row='pages/findings-dashboard.html']").waitFor({ timeout: 30_000 });
+			expect(await alex.locator("[data-project-tabs] a", { hasText: "Pages" }).innerText()).toContain("3");
+
+			await gotoProject(e2e, alex, project().slug, "?tab=pages&page=pages%2Fsecurity-review.html");
+			await alex.locator("[data-page-versions-button]").click();
+			const v1 = alex.locator("[data-page-version-card='1']");
+			await v1.waitFor(T);
+			expect(await v1.getAttribute("aria-label")).toMatch(/^Version 1: .+ by Alex Kim$/);
+			await v1.focus();
+			await alex.keyboard.press("Enter");
+			await until("v1 picked from the keyboard", () => alex.locator("[data-page-versions-button]").innerText(), (t) => /v1 → v\d/.test(t), 20_000);
+			// Pinning is a toggle button, so the keyboard and screen readers know its state.
+			await alex.locator("[data-page-comments-button]").click();
+			expect(await alex.locator("[data-page-pin]").getAttribute("aria-pressed")).toBe("false");
+		}),
+	);
+
+	test(
+		"on a phone the comments and versions open as a sheet over the page",
+		journey("pages-phone-sheet", () => [alex], async () => {
+			const phone = await e2e.open("alex", "/:org/w/:workspace", { width: 390, height: 844 }, { touch: true });
+			await gotoProject(e2e, phone, project().slug, "?tab=pages&page=pages%2Fsecurity-review.html");
+			await phone.locator("[data-page-frame]").waitFor(T);
+			expect(await phone.locator("[data-page-panel]").count()).toBe(0);
+			await phone.locator("[data-page-comments-button]").click();
+			const sheet = phone.locator("[data-page-panel='comments']");
+			await sheet.waitFor(T);
+			const box = (await sheet.boundingBox())!;
+			expect(box.width).toBeGreaterThan(380);
+			expect(box.y).toBeGreaterThan(200);
+			expect(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+			await shot(phone, "after-page-view-phone");
+			await sheet.getByRole("button", { name: "Close" }).click();
+			await sheet.waitFor({ state: "detached", timeout: 10_000 });
+			await phone.close();
+		}),
+	);
+
+	test(
 		"on a phone the list fits the screen",
 		journey("pages-phone", () => [alex], async () => {
 			const phone = await e2e.open("alex", "/:org/w/:workspace", { width: 390, height: 844 }, { touch: true });

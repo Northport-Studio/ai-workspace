@@ -32,7 +32,7 @@
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-page-view={pages.path}>
 	<div class="flex min-w-0 flex-none flex-wrap items-center gap-2 border-b border-line px-4 py-2 max-sm:px-3" data-page-bar>
 		<IconButton label="All pages" variant="bare" size={28} onclick={() => pages.back()}><Icon name="chevron-left" size={18} /></IconButton>
-		<div class="flex min-w-0 flex-1 flex-col">
+		<div class="flex min-w-0 flex-1 flex-col max-sm:basis-[calc(100%-44px)]">
 			<span class="truncate text-body font-semibold text-fg">{page?.title ?? pages.path}</span>
 			<span class="truncate font-mono text-small text-fg-muted">{pages.path}</span>
 		</div>
