@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { WorkspaceAccount } from "@yard/shared/protocol";
 import { ownTree } from "../posix/accounts.ts";
-import { applyPlan, CONTAINER_EXCLUDE, type ContainerDeps, createContainer, ensureScratch } from "./lifecycle.ts";
+import { applyPlan, CONTAINER_EXCLUDE, type ContainerDeps, createContainer, ensureAgentTmp, ensureScratch } from "./lifecycle.ts";
 
 const owner = { uid: process.getuid?.() ?? 0, gid: process.getgid?.() ?? 0, chown: false };
 const homes: string[] = [];
@@ -55,7 +55,7 @@ describe("a project's scratch folder", () => {
 function withAgentTmp(): { home: string; dir: string } {
 	const home = project("");
 	const dir = join(home, "app");
-	for (const uid of ["62003", "62009"]) {
+	for (const uid of ["40003", "40009"]) {
 		mkdirSync(join(dir, ".yard", "scratch", `claude-${uid}`, "session", "scratchpad"), { recursive: true });
 		writeFileSync(join(dir, ".yard", "scratch", `claude-${uid}`, "session", "scratchpad", "probe.txt"), "x");
 	}
@@ -76,7 +76,7 @@ describe("linking context into a project (applyPlan)", () => {
 		expect(chowned).not.toContain(dir);
 		expect(chowned.some((path) => path.includes(`${join(".yard", "scratch")}`))).toBe(false);
 		expect(readFileSync(join(dir, "docs", "guide", "a.md"), "utf8")).toBe("a");
-		expect(readFileSync(join(dir, ".yard", "scratch", "claude-62009", "session", "scratchpad", "probe.txt"), "utf8")).toBe("x");
+		expect(readFileSync(join(dir, ".yard", "scratch", "claude-40009", "session", "scratchpad", "probe.txt"), "utf8")).toBe("x");
 	});
 });
 
@@ -90,6 +90,69 @@ describe("making a project again after a partial failure (createContainer)", () 
 		await expect(createContainer(deps, accountAt(home), { slug: "app", repos: [], blockIds: [], attachments: ["upload.png"], spec: "# Spec" })).rejects.toBe(stop);
 		expect(chowned.sort()).toEqual([join(dir, ".yard", "attachments", "upload.png"), join(dir, "spec.md")].sort());
 		expect(readFileSync(join(dir, "spec.md"), "utf8")).toBe("# Spec");
+	});
+});
+
+describe("a member's CLI temp folder before their turn (ensureAgentTmp)", () => {
+	const me = process.getuid?.() ?? 0;
+	const record = () => {
+		const calls: { path: string; uid: number }[] = [];
+		return { calls, chown: (path: string, uid: number) => calls.push({ path, uid }) };
+	};
+
+	test("one owned by another uid is given back with what is in it", () => {
+		const { home, dir } = withAgentTmp();
+		// The folder is owned by the test's uid: for member 40009, that is someone else.
+		const { calls, chown } = record();
+		ensureAgentTmp(accountAt(home), "app", { uid: 40009, gid: 61003, chown: true }, join(home, "trash"), chown);
+		const tmp = join(dir, ".yard", "scratch", "claude-40009");
+		expect(calls.map((c) => c.path)).toContain(tmp);
+		expect(calls.map((c) => c.path)).toContain(join(tmp, "session", "scratchpad", "probe.txt"));
+		expect(calls.every((c) => c.uid === 40009 && c.path.startsWith(tmp))).toBe(true);
+	});
+
+	test("one the member owns already is left alone", () => {
+		const { home, dir } = withAgentTmp();
+		mkdirSync(join(dir, ".yard", "scratch", `claude-${me}`), { recursive: true });
+		const { calls, chown } = record();
+		ensureAgentTmp(accountAt(home), "app", { uid: me, gid: 0, chown: true }, join(home, "trash"), chown);
+		expect(calls).toEqual([]);
+	});
+
+	test("a symlink in its place is moved aside, never followed", () => {
+		const { home, dir } = withAgentTmp();
+		mkdirSync(join(home, "elsewhere"));
+		writeFileSync(join(home, "elsewhere", "secret"), "s");
+		const link = join(dir, ".yard", "scratch", "claude-4242");
+		symlinkSync(join(home, "elsewhere"), link);
+		const { calls, chown } = record();
+		ensureAgentTmp(accountAt(home), "app", { uid: 4242, gid: 61003, chown: true }, join(home, "trash"), chown);
+		expect(calls).toEqual([]);
+		expect(existsSync(link)).toBe(false);
+		const moved = readdirSync(join(home, "trash"));
+		expect(moved.length).toBe(1);
+		expect(lstatSync(join(home, "trash", moved[0]!)).isSymbolicLink()).toBe(true);
+		expect(readFileSync(join(home, "elsewhere", "secret"), "utf8")).toBe("s");
+	});
+
+	test("a scratch folder swapped for a link out of the project is not touched", () => {
+		const { home, dir } = withAgentTmp();
+		const outside = mkdtempSync(join(tmpdir(), "yard-outside-"));
+		homes.push(outside);
+		mkdirSync(join(outside, "claude-4242"));
+		rmSync(join(dir, ".yard", "scratch"), { recursive: true });
+		symlinkSync(outside, join(dir, ".yard", "scratch"));
+		const { calls, chown } = record();
+		ensureAgentTmp(accountAt(home), "app", { uid: 4242, gid: 61003, chown: true }, join(home, "trash"), chown);
+		expect(calls).toEqual([]);
+		expect(existsSync(join(outside, "claude-4242"))).toBe(true);
+	});
+
+	test("a folder that is not there yet is left for the CLI to make", () => {
+		const { home } = withAgentTmp();
+		const { calls, chown } = record();
+		ensureAgentTmp(accountAt(home), "app", { uid: 4242, gid: 61003, chown: true }, join(home, "trash"), chown);
+		expect(calls).toEqual([]);
 	});
 });
 
@@ -107,7 +170,7 @@ describe("re-owning a tree (ownTree)", () => {
 	test("started inside a CLI temp folder, re-owns it as asked", () => {
 		const { dir } = withAgentTmp();
 		const visited: string[] = [];
-		ownTree(join(dir, ".yard", "scratch", "claude-62009"), 1, 1, (path) => visited.push(path));
-		expect(visited).toContain(join(dir, ".yard", "scratch", "claude-62009", "session", "scratchpad", "probe.txt"));
+		ownTree(join(dir, ".yard", "scratch", "claude-40009"), 1, 1, (path) => visited.push(path));
+		expect(visited).toContain(join(dir, ".yard", "scratch", "claude-40009", "session", "scratchpad", "probe.txt"));
 	});
 });

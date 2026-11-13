@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, lchownSync, mkdirSync, renameSync } from "node:fs";
+import { existsSync, lchownSync, lstatSync, mkdirSync, renameSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { isValidContainerSlug, mainWorktreeSlug, PROGRESS_FILE, parseProgressFile, readReport, REPORT_FILE, SCRATCH_DIR } from "@yard/shared";
 import { Block, type BlockOf, linkable, BlockPath, blocksMap, emptySpot, hasNoteText, type MeasureBlock, NOTE_MAX_HEIGHT, nearestFreeSpot, noteFilePath, noteFragmentName, noteHeightFor, parseDocId, PROTOTYPE_MANIFEST, PrototypeDir, readBlocks, roundDir, specImages } from "@yard/shared/canvas";
@@ -15,6 +15,8 @@ import type { DocStore } from "../doc/store.ts";
 import { safeCopy, safeList, safeRead, safeReadText, safeWrite } from "../fs/safe.ts";
 import { ARCHIVED_DIR, archivedDir, containerDir, isValidRepoSlug, repoDir, worktreeDir } from "../fs/layout.ts";
 import { ensureDir, type Owner } from "../fs/ops.ts";
+import { assertEntryUnderRoot } from "../fs/jail.ts";
+import { ownTree } from "../posix/accounts.ts";
 import { assertBranch, EMPTY_TREE, type GitOps } from "../git/ops.ts";
 import type { Git, GitOptions } from "../git/run.ts";
 import { log } from "../log.ts";
@@ -35,6 +37,39 @@ export function ensureScratch(account: WorkspaceAccount, slug: string, owner: Ow
 	const dir = containerDir(account, slug);
 	const exclude = safeReadText(dir, ".git/info/exclude");
 	if (exclude !== null && !exclude.split("\n").includes(`/${SCRATCH_DIR}/`)) safeWrite(dir, ".git/info/exclude", `${CONTAINER_EXCLUDE}\n`);
+}
+
+/**
+ * Before a person's turn: their agent CLI's temp folder in the project (`.yard/scratch/claude-<uid>/`, see the Claude
+ * adapter) must be owned by the uid the CLI runs as, or the CLI refuses to start. One left owned by another uid (by a
+ * runner from before `ownTree` kept out of the scratch folder) is given back with what is in it, never following a
+ * link. Anything else at that name (a symlink, a file) is moved to the trash, its target untouched. Runs on the host.
+ */
+export function ensureAgentTmp(account: WorkspaceAccount, slug: string, member: Owner, trashDir: string, chown: (path: string, uid: number, gid: number) => void = lchownSync): void {
+	assertSlug(slug);
+	if (!member.chown) return;
+	const name = `claude-${member.uid}`;
+	let abs: string;
+	let stat: ReturnType<typeof lstatSync>;
+	try {
+		// The scratch folder itself is proven inside the project: a box could have swapped it for a link.
+		abs = assertEntryUnderRoot(containerDir(account, slug), `${SCRATCH_DIR}/${name}`);
+		stat = lstatSync(abs);
+	} catch {
+		return;
+	}
+	if (stat.isDirectory() && stat.uid === member.uid) return;
+	if (stat.isDirectory()) ownTree(abs, member.uid, member.gid, chown);
+	else {
+		try {
+			mkdirSync(trashDir, { recursive: true });
+			renameSync(abs, join(trashDir, `${account.user}-${slug}-${name}-${Date.now()}`));
+		} catch (err) {
+			log.warn("agent_tmp_repair_failed", { workspaceId: account.workspaceId, container: slug, uid: member.uid, error: String(err) });
+			return;
+		}
+	}
+	log.info("agent_tmp_repaired", { workspaceId: account.workspaceId, container: slug, uid: member.uid, was: stat.isDirectory() ? `owned by ${stat.uid}` : "not a directory" });
 }
 
 export interface ContainerDeps {
