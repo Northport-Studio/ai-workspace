@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, lchownSync, mkdirSync, renameSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { isValidContainerSlug, mainWorktreeSlug, PROGRESS_FILE, parseProgressFile, readReport, REPORT_FILE, SCRATCH_DIR } from "@yard/shared";
+import { isValidContainerSlug, mainWorktreeSlug, PAGES_DIR, PROGRESS_FILE, parseProgressFile, readReport, REPORT_FILE, SCRATCH_DIR } from "@yard/shared";
 import { Block, type BlockOf, linkable, BlockPath, blocksMap, emptySpot, hasNoteText, type MeasureBlock, NOTE_MAX_HEIGHT, nearestFreeSpot, noteFilePath, noteFragmentName, noteHeightFor, parseDocId, PROTOTYPE_MANIFEST, PrototypeDir, readBlocks, roundDir, specImages } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import { ContextManifestEntry, type ConflictActor, type ConflictRecord, type ProjectPlan, type WorkspaceAccount } from "@yard/shared/protocol";
@@ -21,20 +21,22 @@ import { log } from "../log.ts";
 import { parkNodeModules, restoreNodeModules } from "./deps-cache.ts";
 import { RpcError } from "../rpc.ts";
 
-/** What a container's own history repo tracks: its spec and canvas, never its worktrees. */
-export const CONTAINER_EXCLUDE = ["/*", "!/spec.md", "!/canvas", "!/uploads", "!/prototypes", "!/.yard", "/.yard/docs/", "/.yard/run/", "/.yard/snapshot.json", "/.yard/bases/", "/.yard/conflicts/", `/${SCRATCH_DIR}/`, "node_modules/"].join("\n");
+/** What a container's own history repo tracks: its spec, canvas and pages (`pages/`, versioned), never its worktrees. */
+export const CONTAINER_EXCLUDE = ["/*", "!/spec.md", "!/canvas", "!/uploads", "!/prototypes", `!/${PAGES_DIR}`, "!/.yard", "/.yard/docs/", "/.yard/run/", "/.yard/snapshot.json", "/.yard/bases/", "/.yard/conflicts/", `/${SCRATCH_DIR}/`, "node_modules/"].join("\n");
 
 /**
  * A project's scratch folder (`.yard/scratch/`), where its agent keeps throwaway files and its CLI's scratchpad: made
  * for the workspace user (group-writable like the rest of the directory, so every member's agent can write there),
- * and left out of history. A project made before the folder existed gets it, and its exclude list, on its next turn.
+ * and left out of history. A project made before the folder existed gets it, and its exclude list, on its next turn;
+ * one made before pages were kept gets `!/pages` the same way.
  */
 export function ensureScratch(account: WorkspaceAccount, slug: string, owner: Owner): void {
 	assertSlug(slug);
 	ensureDir(account.home, join(slug, SCRATCH_DIR), owner);
 	const dir = containerDir(account, slug);
 	const exclude = safeReadText(dir, ".git/info/exclude");
-	if (exclude !== null && !exclude.split("\n").includes(`/${SCRATCH_DIR}/`)) safeWrite(dir, ".git/info/exclude", `${CONTAINER_EXCLUDE}\n`);
+	const lines = exclude?.split("\n") ?? [];
+	if (exclude !== null && (!lines.includes(`/${SCRATCH_DIR}/`) || !lines.includes(`!/${PAGES_DIR}`))) safeWrite(dir, ".git/info/exclude", `${CONTAINER_EXCLUDE}\n`);
 }
 
 export interface ContainerDeps {

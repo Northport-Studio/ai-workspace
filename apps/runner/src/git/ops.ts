@@ -4,7 +4,7 @@ import { dirname, join, parse } from "node:path";
 import type { GitAuthor, GitCommit, GitFileChange, GitOperation, GitStatus } from "@yard/shared/protocol";
 import type { BoxSpec } from "../box/driver.ts";
 import { RpcError } from "../rpc.ts";
-import { parseLastCommit, parseLsTree } from "./blobs.ts";
+import { isRepoPath, parseLastCommit, parseLsTree } from "./blobs.ts";
 import { hunkPatch } from "./hunk.ts";
 import { MigrationRenumber, onlyMigrations, renumberMessage, type Renumbered } from "./migrations.ts";
 import type { Git, GitOptions } from "./run.ts";
@@ -43,6 +43,12 @@ export function withLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
 		next.catch(() => {}),
 	);
 	return next;
+}
+
+/** A path git is given as a literal pathspec: inside the repo, no `..`, nothing read as an option. */
+export function assertRepoPath(path: string): string {
+	if (!isRepoPath(path)) throw new RpcError("invalid_path", "path is outside the repository");
+	return path;
 }
 
 const SHA = /^[0-9a-f]{7,64}$/;
@@ -241,6 +247,74 @@ export class GitOps {
 		});
 	}
 
+	/**
+	 * Commits only what changed under `paths` (a project's `pages/`), whatever else is pending in the repo: a page's
+	 * version holds that page and nothing of the canvas. Null when nothing there changed.
+	 */
+	commitPaths(spec: BoxSpec, dir: string, paths: string[], message: string, author: GitAuthor): Promise<string | null> {
+		for (const path of paths) assertRepoPath(path);
+		const specs = paths.map((path) => `:(literal)${path}`);
+		return withLock(dir, async () => {
+			// A folder with nothing in it yet, on disk or in history, is no failure: there is just nothing to keep.
+			await this.git.run(spec, dir, ["add", "-A", "--", ...specs], { allowFail: true });
+			const staged = await this.git.run(spec, dir, ["diff", "--cached", "--quiet", "--", ...specs], { allowFail: true });
+			if (staged.code === 0) return null;
+			await this.git.run(spec, dir, ["commit", "-q", "-m", message || "Update", "--only", "--", ...specs], { author });
+			return this.head(spec, dir);
+		});
+	}
+
+	/** A file's bytes at a commit (base64-safe: no text decoding), or null when the commit has no such file or it is past `maxBytes`. */
+	async blob(spec: BoxSpec, dir: string, ref: string, path: string, maxBytes: number): Promise<{ data: Buffer; size: number } | null> {
+		assertRepoPath(path);
+		const safeRef = assertBranchOrSha(ref);
+		const size = await this.git.run(spec, dir, ["cat-file", "-s", `${safeRef}:${path}`], { allowFail: true });
+		if (size.code !== 0) return null;
+		const bytes = Number(size.stdout.trim()) || 0;
+		if (bytes > maxBytes) return null;
+		// Read as a stream: `run` decodes its output as text, and a page's images are not.
+		const handle = this.git.stream(spec, dir, ["cat-file", "blob", `${safeRef}:${path}`]);
+		const chunks: Uint8Array[] = [];
+		let total = 0;
+		const reader = handle.stdout.getReader();
+		for (;;) {
+			const { done, value } = await reader.read();
+			if (done) break;
+			total += value.length;
+			if (total > maxBytes) {
+				handle.kill();
+				return null;
+			}
+			chunks.push(value);
+		}
+		void new Response(handle.stderr).arrayBuffer().catch(() => {});
+		if ((await handle.exited) !== 0) return null;
+		return { data: Buffer.concat(chunks), size: bytes };
+	}
+
+	/**
+	 * For every file under `dir` (a folder of the repo, `pages`) that a commit touched: its newest commit and how many
+	 * commits touched it. One `git log` for the folder, the newest `limit` commits.
+	 */
+	async folderHistory(spec: BoxSpec, root: string, dir: string, limit = 2000): Promise<Map<string, { head: GitCommit; versions: number }>> {
+		assertRepoPath(dir);
+		const out = new Map<string, { head: GitCommit; versions: number }>();
+		const res = await this.git.run(spec, root, ["-c", "core.quotePath=false", "log", `-n${limit}`, "--no-renames", "--name-only", `--format=${RECORD}%H${FIELD}%h${FIELD}%s${FIELD}%an${FIELD}%ae${FIELD}%aI`, "--", `:(literal)${dir}`], { allowFail: true, maxBytes: 8 * 1024 * 1024 });
+		if (res.code !== 0) return out;
+		for (const record of res.stdout.split(RECORD)) {
+			const [header, ...names] = record.split("\n");
+			const [sha, short, message, author, email, date] = (header ?? "").split(FIELD);
+			if (!sha) continue;
+			const commit: GitCommit = { sha, short: short ?? "", message: message ?? "", author: author ?? "", email: email ?? "", date: date ?? "" };
+			for (const name of names.map((n) => n.trim()).filter(Boolean)) {
+				const seen = out.get(name);
+				if (seen) seen.versions++;
+				else out.set(name, { head: commit, versions: 1 });
+			}
+		}
+		return out;
+	}
+
 	/** A file as it is at a ref. What is not text, or past the cap, comes back without its text. */
 	async show(spec: BoxSpec, dir: string, ref: string, path: string): Promise<{ exists: boolean; text: string | null; size: number; truncated: boolean; sha: string | null }> {
 		const safeRef = assertBranchOrSha(ref);
@@ -256,9 +330,18 @@ export class GitOps {
 		return { exists: true, text: shown.stdout.includes("\0") ? null : shown.stdout, size: bytes, truncated: false, sha: commit };
 	}
 
-	async log(spec: BoxSpec, dir: string, limit: number, range?: string): Promise<GitCommit[]> {
+	/**
+	 * Commits, newest first. `path` limits them to those that touched that file (a page's versions): it is a literal
+	 * path relative to the repo, refused when it could leave it.
+	 */
+	async log(spec: BoxSpec, dir: string, limit: number, range?: string, path?: string): Promise<GitCommit[]> {
 		const args = ["log", `-n${Math.min(Math.max(limit, 1), 500)}`, `--format=%H${FIELD}%h${FIELD}%s${FIELD}%an${FIELD}%ae${FIELD}%aI${RECORD}`];
 		if (range) args.push(range, "--");
+		if (path !== undefined) {
+			assertRepoPath(path);
+			if (!range) args.push("--");
+			args.push(`:(literal)${path}`);
+		}
 		const res = await this.git.run(spec, dir, args, { allowFail: true });
 		if (res.code !== 0) return [];
 		return res.stdout

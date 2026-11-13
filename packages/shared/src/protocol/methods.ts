@@ -72,6 +72,17 @@ export const GitCommit = z.object({
 });
 export type GitCommit = z.infer<typeof GitCommit>;
 
+/** A page of a project as the runner sees it (`pages.list`). `head`: the commit of its latest version, null before the first. */
+export const PageEntry = z.object({
+	path: z.string(),
+	title: z.string(),
+	size: z.number().int(),
+	mtime: z.string(),
+	head: GitCommit.nullable(),
+	versions: z.number().int(),
+});
+export type PageEntry = z.infer<typeof PageEntry>;
+
 export const GitFileChange = z.object({
 	path: z.string(),
 	status: z.enum(["A", "M", "D", "R", "U"]),
@@ -379,7 +390,20 @@ export const runnerMethods = {
 	),
 
 	"git.status": defineMethod(z.object({ root: RootRef, base: z.string().optional() }), GitStatus),
-	"git.log": defineMethod(z.object({ root: RootRef, limit: z.number().int().default(50), range: z.string().optional() }), z.object({ commits: z.array(GitCommit) })),
+	/** `path`: only the commits that touched that file (a page's versions). Since 0.56.0. */
+	"git.log": defineMethod(z.object({ root: RootRef, limit: z.number().int().default(50), range: z.string().optional(), path: z.string().max(500).optional() }), z.object({ commits: z.array(GitCommit) })),
+	/**
+	 * A project's pages (`.html`, `.md` under `pages/`): each with its title, size, last change on disk, the commit
+	 * that made its latest version and how many versions it has. Page changes not yet kept are kept first.
+	 */
+	"pages.list": defineMethod(z.object({ root: RootRef }), z.object({ pages: z.array(PageEntry) })),
+	/** A page or a file beside it under `pages/` (base64), as on disk or at a commit. Never anything outside `pages/`. */
+	"pages.read": defineMethod(
+		z.object({ root: RootRef, path: z.string().max(512), ref: z.string().max(64).optional() }),
+		z.object({ exists: z.boolean(), content: z.string(), size: z.number().int(), truncated: z.boolean() }),
+	),
+	/** Keeps a version of what changed under `pages/` now (a page restored, an agent's turn ended). `head` is null when nothing changed. */
+	"pages.flush": defineMethod(z.object({ root: RootRef, author: GitAuthor.optional(), message: z.string().max(200).optional() }), z.object({ head: z.string().nullable() })),
 	"git.files": defineMethod(z.object({ root: RootRef }), z.object({ files: z.array(z.string()), truncated: z.boolean() })),
 	/** A file as it is at a ref (`git show <ref>:<path>`), read through the box. Binary or too large comes back without text. */
 	"git.show": defineMethod(z.object({ root: RootRef, ref: z.string().max(300), path: z.string().max(1000) }), z.object({ exists: z.boolean(), text: z.string().nullable(), size: z.number().int(), truncated: z.boolean(), sha: z.string().nullable() })),
@@ -838,6 +862,10 @@ export const AgentTurnParams = z.object({
 	accountId: z.string().optional(),
 	/** Who the agent's commits are attributed to. */
 	author: GitAuthor.optional(),
+	/** The agent's name as people know it ("Claude Code"): the author of the page versions this turn writes. Since 0.56.0. */
+	agentName: z.string().max(80).optional(),
+	/** Claude Code is started without claude.ai's Artifacts and Claude Docs tools (a workspace setting). Since 0.56.0. */
+	claudeAiToolsOff: z.boolean().optional(),
 	/** A box session for the `yard` command in the box (`box-cli.ts`): this turn's person, workspace and project. */
 	boxSession: z.string().max(2048).optional(),
 	/**
@@ -1046,6 +1074,8 @@ export const runnerEvents = {
 	/** A document changed on the runner (a file was edited on disk). Base64 Yjs update. */
 	"doc.update": z.object({ workspaceId: z.string(), container: z.string().nullable(), sheet: z.string().nullable().default(null), update: z.string() }),
 	"history.changed": z.object({ workspaceId: z.string(), container: z.string().nullable(), sheet: z.string().nullable().default(null), head: z.string() }),
+	/** A project's pages changed: a new version of these paths was kept (`head`), or one was removed. Since 0.56.0. */
+	"pages.changed": z.object({ workspaceId: z.string(), container: z.string(), paths: z.array(z.string()).max(500), head: z.string().nullable() }),
 	/**
 	 * The processes a finished turn left in its box changed: one started, exited or was stopped. `processes` is every
 	 * one the turn left, ended ones included; once none runs, this is the last report for the turn.

@@ -1,4 +1,4 @@
-import { isGitBranchName, isValidContainerSlug, SCREENSHOTS_DIR } from "@yard/shared";
+import { isGitBranchName, isPageAssetPath, isValidContainerSlug, SCREENSHOTS_DIR } from "@yard/shared";
 import { existsSync, lstatSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { dirname, join, posix, resolve } from "node:path";
 import type { AgentEvent, AgentLoginEvent, TestRun } from "@yard/shared/contract";
@@ -75,6 +75,8 @@ import { ReviewDigester } from "./review/digest.ts";
 import { runAtCommit, runSuite } from "./tests/run.ts";
 import { setNetworkPool } from "./net-pool.ts";
 import { provisionWorkspace } from "./workspace/provision.ts";
+import { PagesWatcher } from "./pages/watcher.ts";
+import { listPages, pageResponse } from "./pages/read.ts";
 import { restoreWorkspace } from "./workspace/restore.ts";
 import { exportWorkspace, importWorkspace, manifestOf } from "./workspace/transfer.ts";
 
@@ -92,6 +94,7 @@ const WHILE_FROZEN = new Set([
 	"fs.list",
 	"fs.stat",
 	"fs.read",
+	"pages.read",
 	"fs.grep",
 	"git.status",
 	"git.log",
@@ -209,6 +212,10 @@ export class Runner {
 	/** Workspaces whose home was recreated empty while a bucket copy exists; their sync waits for `workspace.restore`. */
 	private readonly recovery: StateFile<{ held: Record<string, string> }>;
 	readonly docs: DocStore;
+	/** Versions of projects' pages (`pages/`), kept as agents and people change them. */
+	readonly pages: PagesWatcher;
+	/** The agent of the turn running in a project now, by `<workspace>:<container slug>`: who wrote a page. */
+	private readonly turnAgents = new Map<string, GitAuthor>();
 	readonly conflicts: ConflictStore;
 	readonly turns: TurnRunner;
 	/** Memory kills in boxes, reported as `box.oom`. */
@@ -379,6 +386,27 @@ export class Runner {
 					})
 					.catch((err) => log.warn("conflict_record_failed", { path: input.path, error: String(err) })),
 			timings: options.docTimings,
+		});
+		this.pages = new PagesWatcher({
+			dir: (workspaceId, container) => {
+				if (!this.homeExpected(workspaceId)) return null;
+				try {
+					return resolveRoot(this.account(workspaceId), { workspaceId, scope: "container", container });
+				} catch {
+					return null;
+				}
+			},
+			commit: async (workspaceId, container, paths, message, author) => {
+				const spec = await this.boxFor({ workspaceId, container });
+				const dir = resolveRoot(this.account(workspaceId), { workspaceId, scope: "container", container });
+				return this.gitOps.commitPaths(spec, dir, paths, message, author);
+			},
+			changed: (workspaceId, container, paths, head) => {
+				this.api.emit("pages.changed", { workspaceId, container, paths, head });
+				if (head) this.api.emit("history.changed", { workspaceId, container, head });
+				this.sync.schedule(this.account(workspaceId));
+			},
+			actor: (workspaceId, container) => this.turnAgents.get(`${workspaceId}:${container}`) ?? null,
 		});
 		this.conflicts = new ConflictStore({
 			emitOpened: (conflict) => this.api.emit("conflict.opened", { workspaceId: conflict.workspaceId, conflict }),
@@ -947,12 +975,14 @@ export class Runner {
 					const result = writeFile(root, p.path, outcome.data.toString("utf8"), "utf8", this.owner(account));
 					if (p.actor) this.lastWriters.set(writerKey, { actor: p.actor, digest: digest(outcome.data) });
 					this.changed(account, p.root, [p.path]);
+					this.pageSaved(p.root, p.path, p.actor);
 					return { ...result, merged: outcome.merged ? 1 : 0 };
 				}
 			}
 			const result = writeFile(root, p.path, p.content, p.encoding, this.owner(account));
 			if (p.actor) this.lastWriters.set(writerKey, { actor: p.actor, digest: digest(Buffer.from(p.content, p.encoding)) });
 			this.changed(account, p.root, [p.path]);
+			this.pageSaved(p.root, p.path, p.actor);
 			return result;
 		});
 		r.method("fs.mkdir", (p) => {
@@ -1030,7 +1060,23 @@ export class Runner {
 		});
 		r.method("git.log", async (p) => {
 			const { root, spec } = await this.rooted(p.root);
-			return { commits: await this.gitOps.log(spec, root, p.limit, p.range) };
+			return { commits: await this.gitOps.log(spec, root, p.limit, p.range, p.path) };
+		});
+		r.method("pages.list", async (p) => {
+			if (p.root.scope !== "container" || !p.root.container) throw new RpcError("invalid_params", "pages belong to a project");
+			const { root, spec } = await this.rooted(p.root);
+			// What changed on disk since the last version is kept first, so the list never names a version that is not there.
+			await this.pages.flush(p.root.workspaceId, p.root.container);
+			return { pages: await listPages(root, (dir) => this.gitOps.folderHistory(spec, root, dir)) };
+		});
+		r.method("pages.read", async (p) => {
+			if (p.root.scope !== "container" || !p.root.container) throw new RpcError("invalid_params", "pages belong to a project");
+			const { root, spec } = await this.rooted(p.root);
+			return pageResponse(root, p.path, p.ref ? (ref, path, max) => this.gitOps.blob(spec, root, ref, path, max) : null, p.ref);
+		});
+		r.method("pages.flush", async (p) => {
+			if (p.root.scope !== "container" || !p.root.container) throw new RpcError("invalid_params", "pages belong to a project");
+			return { head: await this.pages.flush(p.root.workspaceId, p.root.container, { author: p.author, message: p.message }) };
 		});
 		r.method("git.files", async (p) => {
 			// A workspace's or container's own directory is listed as it is on disk: its history repo tracks only the
@@ -1903,6 +1949,11 @@ export class Runner {
 		const ref = { workspaceId: p.workspaceId, container };
 		const turnKey = `${p.workspaceId}:${container ?? ""}`;
 		this.turnsIn.set(turnKey, (this.turnsIn.get(turnKey) ?? 0) + 1);
+		// Pages the agent writes become versions under its name while the turn runs, and for a while after.
+		if (container !== null) {
+			this.turnAgents.set(turnKey, { name: p.agentName ?? p.author?.name ?? "Agent", email: p.author?.email ?? "agent@users.noreply.yard" });
+			this.pages.watch(p.workspaceId, container);
+		}
 		const cancels = this.turnCancels.get(turnKey) ?? new Set<() => void>();
 		this.turnCancels.set(turnKey, cancels);
 		const stop = () => turn.cancel();
@@ -1912,6 +1963,7 @@ export class Runner {
 			if (!counted) return;
 			counted = false;
 			this.turnsIn.set(turnKey, Math.max(0, (this.turnsIn.get(turnKey) ?? 1) - 1));
+			if (!this.turnsIn.get(turnKey)) this.turnAgents.delete(turnKey);
 			cancels.delete(stop);
 			if (!cancels.size && this.turnCancels.get(turnKey) === cancels) this.turnCancels.delete(turnKey);
 		};
@@ -1957,7 +2009,9 @@ export class Runner {
 						log.warn("prototype_follow_failed", { turn: p.turnId, error: String(err) });
 					}
 				}
-				uncount();
+				// A page the agent wrote keeps its version now, under the agent's name, rather than at the next poll.
+				const pagesKept = !gone && container !== null ? this.pages.flush(p.workspaceId, container).catch((err) => log.warn("pages_flush_failed", { turn: p.turnId, error: String(err) })) : Promise.resolve();
+				void pagesKept.finally(() => uncount());
 				if (!gone) {
 					this.api.emit("git.changed", { workspaceId: p.workspaceId, container, repo: null });
 					this.sync.schedule(account);
@@ -2064,6 +2118,12 @@ export class Runner {
 		}
 		this.changed(to.account, toRef, [origin.path]);
 		return { path: origin.path, files: 1, merged, conflicts };
+	}
+
+	/** A page saved through Yard (the Files tab, a restore): its version is that person's. */
+	private pageSaved(ref: RootRef, path: string, actor: ConflictActor | undefined): void {
+		if (ref.scope !== "container" || !ref.container || !isPageAssetPath(path)) return;
+		this.pages.watch(ref.workspaceId, ref.container, actor?.kind === "person" ? { name: actor.name, email: `${actor.userId ?? "someone"}@users.noreply.yard` } : null);
 	}
 
 	/** Files changed: tell the API and schedule a bucket sync. */
@@ -2214,6 +2274,7 @@ export class Runner {
 		this.housekeeping = null;
 		this.logins.stop();
 		this.docs.stop();
+		this.pages.stop();
 		this.sync.stop();
 		this.ptys.closeAll();
 		this.boxCli.stop();
