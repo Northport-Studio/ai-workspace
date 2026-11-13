@@ -96,7 +96,8 @@ export class NextStepSystem {
 		return this.session.canEdit;
 	}
 	get busy(): boolean {
-		return !!this.containers.isBusy(this.container.id);
+		// A merge from the bar counts until it is over, the close after "Merge and finish" included.
+		return !!this.containers.isBusy(this.container.id) || !!this.containers.mergingOf(this.container.id);
 	}
 
 	async act(run: () => Promise<boolean>, done?: string): Promise<boolean> {
