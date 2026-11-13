@@ -5,7 +5,7 @@ description: Connect Claude Code, Codex, Cursor or Grok with your own account, s
 section: How-to
 group: Run a project
 order: 7
-updated: 2026-11-11
+updated: 2026-11-13
 covers:
   - apps/web/src/routes/(app)/account/agents/**
   - apps/web/src/lib/org-settings/ModelsSection.svelte
@@ -132,7 +132,7 @@ that as a line.
 
 ### Who builds, who reviews, ask before {#review}
 
-The top of the **Agents** tab has four rows, and changes save as you make them:
+The top of the **Agents** tab has five rows, and changes save as you make them:
 
 - **Who builds**: the model used when nobody picks an agent in the composer.
 - **Who reviews**: an agent of the workspace, or **Nobody** (the default).
@@ -155,6 +155,10 @@ The top of the **Agents** tab has four rows, and changes save as you make them:
   finished project waits for a person's **Merge**: a goal on **Autopilot**
   does not queue it for merge, and the API refuses a merge nobody pressed.
   Editors change these two rows; the limits below stay the owners'.
+- **Pages agents make**: whether agents keep reports, pages and dashboards in
+  the project (under `pages/`, shown in its [Pages tab](pages.md)) or may also
+  publish them on claude.ai, and a switch, on by default, that starts Claude
+  Code without claude.ai's Artifacts and Claude Docs tools. Owners change it.
 
 ## Models and effort
 

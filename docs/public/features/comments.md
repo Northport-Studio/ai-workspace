@@ -5,7 +5,7 @@ description: Discuss blocks and passages of a spec in comment threads, attach fi
 section: How-to
 group: Plan in docs
 order: 13
-updated: 2026-11-11
+updated: 2026-11-13
 covers:
   - apps/web/src/lib/comments/**
   - packages/shared/ui/comments/**
@@ -15,7 +15,8 @@ covers:
 
 Comments let you talk about a piece of the workspace where it is, instead of
 in a separate chat. A comment starts a **thread**. A thread belongs to one
-block on a canvas, or to a passage of a project's spec.
+block on a canvas, to a passage of a project's spec, to a line of its diff, or
+to a place on one of its [pages](pages.md#comments-pinned-to-the-page).
 
 ## Commenting on a block
 
@@ -95,6 +96,9 @@ app: authors can edit their comments (an edited comment is marked
 | Owner and Editor | Read, start and answer threads, resolve and reopen. |
 | Viewer | Read every thread. No box to write in. |
 | Not in the workspace | Nothing: threads are not visible. |
+
+On a page, anyone who can open it comments on it: viewers too, and the people
+a page was [shared with](pages.md#sharing-behind-sign-in), on that page only.
 
 Comments are written from the canvas and the spec, so while the runner is
 offline you can read them but not add new ones. Roles are explained in

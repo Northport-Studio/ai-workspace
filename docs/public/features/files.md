@@ -5,7 +5,7 @@ description: Upload files, preview them on a canvas, browse the workspace's file
 section: How-to
 group: Plan in docs
 order: 3
-updated: 2026-11-11
+updated: 2026-11-13
 covers:
   - apps/web/src/lib/files/**
   - apps/web/src/lib/uploads.ts
@@ -223,6 +223,11 @@ makes there so you can follow its work:
 | `.yard/scratch/` | Its throwaway files: intermediate output, one-off scripts, Claude Code's scratchpad | no |
 
 The rest of `.yard/` is Yard's own and is never listed.
+
+A project's `pages/` folder holds the reports, pages and dashboards its agent
+writes for people to read. Its files are listed here like any other, and are
+kept in the project's history, a version on every save: the project's
+[Pages tab](pages.md) shows them rendered.
 
 ## Downloading
 

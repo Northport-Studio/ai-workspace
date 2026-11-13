@@ -113,6 +113,33 @@ The rule is the one of a `team` app: anyone who can see the project
   `yard preview <port>` prints one; the project prompt says so, and says
   never to open a public tunnel.
 
+## Pages
+
+A project's pages (`pages/` of its directory, docs/public/features/pages.md)
+are served the same way, on a host of the preview domain of their own:
+`pages-<project slug>-<project id>.<preview domain>` (`apps/api/src/lib/pages/host.ts`).
+The API checks it before any preview host (both are one label under the same
+domain) and answers it from the project's runner (`pages.read`): `/pages/…` as
+the file is now, `/v/<sha>/pages/…` at a version, so files beside a page
+resolve at the same version. Nothing outside `pages/` is served, and a link
+planted there is never followed.
+
+- **Sign-in** is a preview's: a ticket (`POST /v1/containers/{id}/pages/open`,
+  or `POST /v1/pages/{id}/open` for a page reached by its link) turns into a
+  host-only `__yard_page` cookie at `/__yard/auth`. A ticket is for the whole
+  project (someone who can see the workspace) or for one page and the version
+  its link shows (someone it was shared with); access is checked again on
+  every request, cached for 30 seconds, and dropped at once when a page's
+  sharing changes.
+- **What goes out**: `Content-Security-Policy` allows only the host itself
+  (`'self'`, `data:`, `blob:`, inline scripts and styles), `connect-src
+  'none'`, no forms, and `frame-ancestors` Yard's web app only; `nosniff`, no
+  referrer, no cookie of Yard's.
+- **`/__yard/page.js`** is added to every HTML answer: it talks to the Pages tab
+  by `postMessage` with Yard's web origin only (where a click or selection was,
+  the page's height; the pins to draw, where to scroll, the older version to
+  compare with).
+
 ## Publishing a port
 
 From the box: `yard preview publish <port>` and `yard preview unpublish <port>` (box CLI ops `previews.publish`, `previews.unpublish` in `apps/api/src/lib/box-cli.ts`). They go through `PublishedPorts.publish` and `unpublish`, so the rules below hold; they default to the address the dialog would propose and to `team`.
