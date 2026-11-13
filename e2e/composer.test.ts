@@ -183,6 +183,14 @@ describe("composer", () => {
 			await composer().locator(`[data-attachment='${name}'][data-attachment-state='ready']`).waitFor(T);
 			await keepShot(alex, "composer-pasted-as-file");
 
+			// Insert as text: the chip goes and the text is back in the box, after what was typed.
+			await composer().locator("[data-pasted-insert]").click();
+			await pastedChips().first().waitFor({ state: "detached", ...T });
+			expect((await text().inputValue()).length).toBe("@@say Here is the log.".length + 12_000);
+			await text().fill("@@say Here is the log.");
+			expect(await paste(12_000)).toBe(false);
+			await composer().locator("[data-attachment^='pasted-text-'][data-attachment-state='ready']").waitFor(T);
+
 			// Under the threshold and within the limit: the browser pastes it as text.
 			expect(await paste(2_000)).toBe(true);
 			expect(await pastedChips().count()).toBe(1);
