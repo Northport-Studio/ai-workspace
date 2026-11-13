@@ -25,7 +25,7 @@
   "plugins": {
     "updater": {
       "pubkey": "SET_BY_RELEASE_PIPELINE",
-      "endpoints": ["https://api.useyard.app/v1/desktop/releases/{{target}}/{{arch}}/{{current_version}}"],
+      "endpoints": ["https://api.useyard.app/v1/desktop/latest/latest.json"],
       "windows": { "installMode": "passive" }
     }
   }

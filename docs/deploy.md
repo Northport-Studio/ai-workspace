@@ -308,6 +308,29 @@ output). The API image builds them for every platform, which adds about
 150 MB and a few minutes to `docker build`; pass
 `--build-arg RUNNER_TARGETS=linux-x64,darwin-arm64` to build fewer.
 
+### Yard for desktop
+
+The Register runner dialog offers the desktop app's installers once there are
+some to offer. The API serves them itself when `DESKTOP_RELEASES_REPO` is set
+to the repository the desktop workflow (`.github/workflows/desktop.yml`)
+publishes to, for example `Northport-Studio/ai-workspace`; it may be private,
+since the API reads it with its GitHub App (installed on that repository,
+`contents: read`). A release:
+
+1. Push a `desktop-v0.1.0` tag. The workflow tests, builds and signs the app
+   and leaves a draft release holding `Yard-macos-arm64.dmg`,
+   `Yard-macos-x64.dmg`, `Yard-windows-x64.exe`, `Yard-linux-x64.AppImage`
+   and the updater's `latest.json`.
+2. Publish the draft on GitHub. Within five minutes the dialog links to
+   `/v1/desktop/latest/<installer>`, a redirect to GitHub's signed download
+   link, and the app's updater reads `/v1/desktop/latest/latest.json`.
+
+The workflow needs the secrets listed at its top, and the repository variable
+`DESKTOP_DOWNLOAD_URL` when the API is not `https://api.useyard.app`
+(`<PUBLIC_API_URL>/v1/desktop/latest`: where the app looks for updates). To
+host the installers elsewhere (a bucket), set the API's `DESKTOP_DOWNLOAD_URL`
+to that folder instead; it wins over `DESKTOP_RELEASES_REPO`.
+
 ## One API process, or several
 
 By default (`CLUSTER=off`) run a single API instance; restarting it is safe

@@ -71,6 +71,9 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/email/unsubscribe": { policy: "public", query: "u=usr_x&c=comments&t=nope", skipAllowed: true },
 	"GET /v1/runner/releases": { policy: "public" },
 	"GET /v1/runner/releases/{version}/{file}": { policy: "public" },
+	// Yard for desktop's installers (lib/desktop-releases.test.ts); 404 here, where no releases repository is set.
+	"GET /v1/desktop/latest/{file}": { policy: "public" },
+	"GET /v1/desktop/releases/{tag}/{file}": { policy: "public" },
 
 	"GET /v1/auth/me": { policy: "user" },
 	"PATCH /v1/auth/me": { policy: "user", body: { name: "Renamed" } },
