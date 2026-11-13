@@ -6,6 +6,8 @@
 import type { CommentAttachment } from "@yard/shared/canvas";
 import { mentionHandle, type CommentItem, type CommentMention } from "@yard/shared/ui";
 import { relativeTime } from "#lib/workspace/time.ts";
+import { COMMENT_BODY_MAX } from "@yard/shared/contract";
+import { pasteTextRule } from "#lib/chat/paste-text.ts";
 import { attachmentChips, attachmentName } from "./comment-attachments.svelte.ts";
 import type { CommentAnchor, CommentsState, CommentThread } from "./comments.svelte.ts";
 
@@ -62,6 +64,8 @@ function fieldFiles(state: CommentsState, key: string, self?: string) {
 		onfiles: (list: File[]) => files.addFiles(list),
 		ondropdata: (data: DataTransfer) => files.drop(data),
 		onremoveattachment: (id: string) => files.remove(id),
+		/** Long pasted text goes in as a file: at the person's threshold, or past what a comment may hold. */
+		pasteText: pasteTextRule(COMMENT_BODY_MAX),
 	};
 }
 
