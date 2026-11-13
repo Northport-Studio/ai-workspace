@@ -32,9 +32,9 @@ describe("ask before and who reviews", () => {
 			const list = alex.locator("[data-ask-before]");
 			await list.locator("[data-goal-ask]").first().waitFor(T);
 			expect(await list.locator("[data-goal-ask]").allInnerTexts()).toEqual(["Deleting data", "New secrets", "Merging to main"]);
-			// The rows of round 38, in order.
+			// The rows of round 38, in order, with where agent pages go after Who reviews.
 			const titles = await alex.locator("[data-settings-panel='agents'] h3, [data-settings-panel='agents'] [data-section-title]").allInnerTexts();
-			expect(titles.slice(0, 4).map((t) => t.trim())).toEqual(["Who builds", "Who reviews", "Accounts", "Ask before"]);
+			expect(titles.slice(0, 5).map((t) => t.trim())).toEqual(["Who builds", "Who reviews", "Pages agents make", "Accounts", "Ask before"]);
 
 			await list.getByRole("button", { name: "Remove New secrets" }).click();
 			await until("New secrets is off the list", settings, (r) => !r.settings.askBefore.some((a) => a.kind === "secrets"));
