@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { accessSync, chmodSync, closeSync, constants, existsSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, rmSync, statfsSync, statSync } from "node:fs";
+import { accessSync, chmodSync, closeSync, constants, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, rmSync, statfsSync, statSync } from "node:fs";
 import { cpus, homedir, hostname, tmpdir, totalmem, userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { materializeBoxContext } from "./box/context.ts";
@@ -28,7 +28,8 @@ import { hostCwd, hostExec, resolveProgram, spawnError, unrunnableOnPath } from 
 import { encryptionKeyFingerprint } from "./vault/keys.ts";
 import { acquireInstanceLock, clearRuntimeStatus, heartbeatInstanceLock, heldByOtherRunner, readRuntimeStatus, otherInstance, releaseInstanceLock, type RuntimeStatus, runningInstance, writeRuntimeStatus } from "./instance-lock.ts";
 import { readPreviousExit } from "./previous-exit.ts";
-import { loginCommand, logoutCommand, whoamiCommand } from "./cli/login.ts";
+import { loginCommand, logoutCommand, openBrowser, whoamiCommand } from "./cli/login.ts";
+import { connectRunner, forgetConnection, localIdFor, saveConnections } from "./cli/connect.ts";
 import { orgCommand, workspaceCommand } from "./cli/workspace.ts";
 import { hosterAlias } from "./cli/hoster.ts";
 import { hostingClash, hostingCommand } from "./cli/hosting.ts";
@@ -41,7 +42,7 @@ import { log, logToFile, muteLog, redact, setDebug } from "./log.ts";
 import { addToProcessPath, hostToolProbe, resolveToolPath } from "./tool-path.ts";
 import { configPath, currentToken, loadPersistedConfig, RunnerMode, updatePersistedConfig, writeFileAtomic } from "./persist.ts";
 import { RpcError, RpcRegistry } from "./rpc.ts";
-import { adoptOrgLayout, applyAddOrg, listOrgs, orgNamespace, type OrgTokenCheck, planAddOrg, removeOrg, rollbackOrgLayout } from "./orgs.ts";
+import { addOrg, adoptOrgLayout, applyAddOrg, listOrgs, orgNamespace, PRIMARY_ORG, type OrgTokenCheck, planAddOrg, removeOrg, rollbackOrgLayout } from "./orgs.ts";
 import { OrgSessions } from "./org-sessions.ts";
 import { Runner } from "./runner.ts";
 import {
@@ -108,6 +109,10 @@ Usage:
                                                   and DNS, the TXT record, Docker, ports and the edge tunnel checked
   yard runner hosting set [--listen <host:port>] [--cert <file> --key <file>] [--acme-email <email>] [--dns-token-file <file>]
                                                   Hosting's settings that stay on this machine
+  yard runner connect [--api <url>] [--mode docker|direct] [--service] [--no-browser]
+                                                  Connect this machine with no token to copy: it shows a link and a code; confirm
+                                                  them in the browser and pick who may use it (just you, and organizations you run)
+  yard runner connect --add                       The same for a runner already here: serve more organizations
   yard runner add-org <org-id> <token>            Add an organization to this runner: it serves it too, within seconds, no restart.
                                                   Again for an org already added: checks both tokens and replaces a stale one (--replace for a live one)
   yard runner remove-org <org-id>                 Stop serving an organization; its data stays under <data-dir>/orgs/<org-id>
@@ -306,6 +311,60 @@ async function checkOrgToken(apiUrl: string, token: string, ownerDir: string): P
  * token, and the saved one when the org is listed already, then adds, updates or refuses (`planAddOrg`). A live runner
  * is replaced only with `replace` or a yes on the terminal. Throws with what to do when nothing was changed.
  */
+/**
+ * `yard runner connect`: the browser confirms instead of a token being copied. A new machine is enrolled with the
+ * first runner it became (`up`, which carries on with Docker, the image and the service as always) and serves the
+ * others as more organizations; `--add` gives a machine that runs already more organizations.
+ */
+async function connectCommand(): Promise<number> {
+	const config = loadConfig();
+	const saved = loadPersistedConfig(config.dataDir);
+	const adding = has("add");
+	if (adding && !saved?.token) {
+		fail("No runner here yet to add organizations to. Connect it first: yard runner connect");
+		return 1;
+	}
+	if (!adding && saved?.token && !has("yes")) {
+		fail(`A runner is set up in ${config.dataDir} already. To serve more organizations: yard runner connect --add${dataDirFlag(config.dataDir)}`);
+		return 1;
+	}
+	const api = (arg("api") ?? (adding ? config.apiUrl : undefined) ?? config.apiUrl ?? DEFAULT_API_URL).replace(/\/$/, "");
+	const flagged = arg("mode");
+	const mode = flagged === "direct" || flagged === "docker" ? flagged : (saved?.mode ?? config.mode ?? "docker");
+	const result = await connectRunner(api, mode, adding ? "add" : "setup", {
+		onCode: (code, verifyUrl, expiresAt) => {
+			emitSetup({ type: "connect", code, verifyUrl, expiresAt });
+			say(`To connect this machine, open ${verifyUrl}`);
+			say(`and check that it shows the code ${code}. Waiting for you to confirm there… (Ctrl-C stops)`);
+			if (!jsonMode() && !has("no-browser")) void openBrowser(verifyUrl).then((opened) => opened && say("(opened in your browser)"));
+		},
+	}).catch((err: unknown) => ({ ok: false as const, reason: err instanceof Error ? err.message : String(err) }));
+	if (!result.ok) {
+		fail(`Not connected: ${result.reason}.`);
+		emitSetup({ type: "next", text: `Not connected: ${result.reason}.`, error: null });
+		return 1;
+	}
+	const regs = result.registrations;
+	const main = adding ? null : regs[0]!;
+	const extra = adding ? regs : regs.slice(1);
+	emitSetup({ type: "connected", runners: regs.map((r) => ({ name: r.name, scope: r.scope, orgName: r.orgName })) });
+	say(`Confirmed: ${regs.map((r) => (r.scope === "personal" ? "your own runner" : `${r.orgName}'s runner`)).join(", ")}.`);
+	const at = new Date().toISOString();
+	// The other organizations first: a runner that keeps running in this terminal (`up` without a service) does not return.
+	mkdirSync(config.dataDir, { recursive: true, mode: 0o700 });
+	for (const r of extra) {
+		const local = localIdFor(r);
+		addOrg(config.dataDir, local, r.token);
+		saveConnections(config.dataDir, [{ runnerId: r.runnerId, name: r.name, scope: r.scope, orgId: r.orgId, orgSlug: r.orgSlug, orgName: r.orgName, local, at }]);
+		say(`Added ${r.orgName ?? r.name}: the runner serves it ${otherInstance(config.dataDir) !== null ? "within a few seconds" : "once it starts"}.`);
+	}
+	if (!main) return 0;
+	saveConnections(config.dataDir, [{ runnerId: main.runnerId, name: main.name, scope: main.scope, orgId: main.orgId, orgSlug: main.orgSlug, orgName: main.orgName, local: PRIMARY_ORG, at }]);
+	// `up` reads the API from --api next to a token: the one this connection was made with.
+	process.argv.push("--api", api);
+	return up(main.token);
+}
+
 async function addOrgCommand(dataDir: string, apiUrl: string, id: string, token: string, replace: boolean): Promise<string> {
 	const saved = loadPersistedConfig(dataDir);
 	const dir = orgNamespace(dataDir, id).dir;
@@ -2078,10 +2137,11 @@ async function chooseDataDir(token: string | undefined, tty: boolean): Promise<D
  * printed done or failed, questions are asked only for what is missing (each has a flag), and running it again
  * carries on from what was saved. "Setup complete" only once the runner is connected.
  */
-async function up(): Promise<number> {
+async function up(given?: string): Promise<number> {
 	leaveUnenterableCwd();
-	// `--token-stdin`: the desktop app hands the token over on stdin, never on a command line other accounts can list.
-	const tokenArg = has("token-stdin") ? (await new Response(Bun.stdin.stream()).text()).trim() || undefined : arg("token");
+	// `given`: from `yard runner connect`. `--token-stdin`: the desktop app hands the token over on stdin, never on a
+	// command line other accounts can list.
+	const tokenArg = given ?? (has("token-stdin") ? (await new Response(Bun.stdin.stream()).text()).trim() || undefined : arg("token"));
 	const tty = hasTerminal();
 	let before = loadConfig();
 	if (arg("api") && !tokenArg && before.token) {
@@ -2441,7 +2501,7 @@ async function configCommand(): Promise<number> {
 }
 
 /** Commands that belong to `yard runner`. Given on their own they still work: that is how `yard-runner` was used. */
-const RUNNER_COMMANDS = new Set(["up", "setup", "enroll", "start", "service", "doctor", "status", "direct", "hosting", "adopt-data-dir"]);
+const RUNNER_COMMANDS = new Set(["up", "connect", "setup", "enroll", "start", "service", "doctor", "status", "direct", "hosting", "adopt-data-dir"]);
 
 async function main(): Promise<number> {
 	// `yard hoster …` from before hosting was part of the runner: says where it went, and runs that.
@@ -2645,6 +2705,7 @@ async function main(): Promise<number> {
 				if (command === "remove-org") {
 					if (!id) throw new Error("usage: yard runner remove-org <org-id>");
 					removeOrg(config.dataDir, id);
+					forgetConnection(config.dataDir, id);
 					const running = otherInstance(config.dataDir);
 					say(`Org ${id} removed from this runner${running !== null ? `; the running service (pid ${running}) closes its session within a few seconds` : ""}. Its data stays under ${config.dataDir}/orgs/${id}.`);
 				} else {
@@ -2702,6 +2763,9 @@ async function main(): Promise<number> {
 		case "up":
 			startJson();
 			return jsonDone(await up());
+		case "connect":
+			startJson();
+			return jsonDone(await connectCommand());
 		case "list":
 			return listCommand();
 		case "config":
