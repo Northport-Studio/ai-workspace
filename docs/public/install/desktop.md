@@ -4,7 +4,7 @@ slug: install/desktop
 description: Use your own Mac or Windows PC as your Yard runner, with an app that sets it up, shows what it does, and lets you decide what Yard may do on it.
 section: Install
 order: 2
-updated: 2026-11-11
+updated: 2026-11-25
 covers:
   - apps/desktop/src/**
   - apps/desktop/src-tauri/src/main.rs
@@ -117,6 +117,25 @@ for new versions, but only says "Yard 0.15.0 is available" with an **Update
 now** button; nothing installs until you press it. Updates carry security
 fixes, and a version that is too old may stop connecting, so keep this on
 unless you have a reason.
+
+## Use your own Yard server {#server}
+
+The app works with the hosted Yard unless you choose otherwise. In **Help &
+logs → Server** (or **Advanced: use your own Yard server** on the sign-in
+screen) pick:
+
+- **Yard (useyard.app)**: the default.
+- **Another Yard server**: one you or your team run. Enter its API's address,
+  for example `https://api.yard.example.com`; the app checks that it answers
+  before switching.
+- **A Yard server on this computer**: the app starts Yard's API, web app and
+  database here (`yard server`) and keeps them running. Accounts and data stay
+  on this computer, and only you can reach it, at `http://127.0.0.1:8080`.
+  Create your account there when you sign in.
+
+Each server has its own account: after switching you sign in again. A
+computer already set up as a runner stays connected to the server it was set
+up with.
 
 ## When something goes wrong
 

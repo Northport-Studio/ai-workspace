@@ -7,6 +7,18 @@ new, add it.
 
 ## Open work
 
+### Self-hosting (yard server), after the source-available release
+
+- `yard server` runs in the foreground: give it a service (`yard server service install`, launchd/systemd like
+  the runner's `apps/runner/src/service.ts`) so a self-hosted instance survives a reboot without the desktop app.
+- The desktop app's "server on this computer" is started by the app (detached), not by a service: after a reboot it
+  comes back only when the app starts (it starts at login).
+- A runner already set up by the desktop app stays enrolled with its first server when the person switches server;
+  offer "connect this computer to the new server" in the desktop app instead of setting it up by hand.
+- Migration `0126` drops the billing tables (`plan`, `plan_version`, `license`) and the billing columns of `org` on
+  the hosted instance: export them first if the Stripe history is still needed.
+- Windows and macOS builds of `yard server` are untested (PGlite and the embedded web app were checked on linux-x64).
+
 ### Release notes for the rebuild
 
 **Before this deploys, tell workspace owners:** restrictions on individual sheets and docs are

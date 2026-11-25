@@ -1,5 +1,9 @@
 # Deploying Yard
 
+For one machine, `yard server` runs all of it from the `yard` executable:
+[self-hosting.md](self-hosting.md). This page is the team setup with Docker
+Compose, a domain and TLS.
+
 Three things run in production:
 
 | Piece | What | Where |
