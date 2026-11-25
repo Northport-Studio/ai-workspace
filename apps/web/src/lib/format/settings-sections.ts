@@ -10,7 +10,7 @@ export interface SettingsSection {
 export const SETTINGS_SECTIONS: SettingsSection[] = [
 	{ id: "general", label: "General" },
 	{ id: "members", label: "Members" },
-	{ id: "billing", label: "Billing" },
+
 	{ id: "repositories", label: "Repositories" },
 	{ id: "models", label: "Models" },
 	{ id: "integrations", label: "Integrations" },
@@ -23,7 +23,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
 /** Account sub-navigation, under `/account`. Profile is `/account` itself. */
 export const ACCOUNT_SECTIONS = [
 	{ id: "profile", label: "Profile", path: "/account" },
-	{ id: "license", label: "License", path: "/account/license" },
+
 	{ id: "appearance", label: "Appearance", path: "/account/appearance" },
 	{ id: "context", label: "Agent context", path: "/account/context" },
 	{ id: "security", label: "Security", path: "/account/security" },

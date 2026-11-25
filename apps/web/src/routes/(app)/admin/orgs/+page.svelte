@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from "svelte";
-	import { DeltaBadge, EmptyState, Segmented, SettingsHeading, Skeleton, Sparkline, StackedBar, StatTile, TextField, type StackedTone } from "@yard/shared/ui";
+	import { DeltaBadge, EmptyState, Segmented, SettingsHeading, Skeleton, Sparkline, StatTile, TextField } from "@yard/shared/ui";
 	import { admin, type AdminOrgActivity } from "#lib/admin/admin.svelte.ts";
 	import PeriodBar from "#lib/admin/PeriodBar.svelte";
 	import { n, rangeText, usd } from "#lib/admin/insights.ts";
@@ -14,7 +14,6 @@
 		{ value: "newest", label: "Newest" },
 	];
 	const FIRST = 25;
-	const TONES: StackedTone[] = ["darkest", "dark", "mid", "muted"];
 	const r = $derived(admin.orgs);
 	const isNew = (o: AdminOrgActivity) => !!r && o.createdAt >= r.range.from;
 	const listed = $derived.by(() => {
@@ -40,15 +39,12 @@
 {:else if r.orgs.length === 0}
 	<EmptyState title="No organizations yet">They appear here when people set one up.</EmptyState>
 {:else}
-	<div class="grid grid-cols-3 gap-2 max-md:grid-cols-1" data-admin-orgs-summary>
+	<div class="grid grid-cols-2 gap-2 max-md:grid-cols-1" data-admin-orgs-summary>
 		<StatTile label="Organizations" value={n(r.orgs.length)}>
 			<span class="flex min-w-0 flex-wrap items-center gap-1.5 text-small text-fg-muted"><DeltaBadge kind="count" current={r.newOrgs.current} previous={0} /><span>new · was {n(r.newOrgs.previous)} new before</span></span>
 		</StatTile>
 		<StatTile label="Active this period" value={n(r.activeOrgs.current)}>
 			<span class="flex min-w-0 flex-wrap items-center gap-1.5 text-small text-fg-muted"><DeltaBadge kind="count" current={r.activeOrgs.current} previous={r.activeOrgs.previous} /><span>ran an agent · was {n(r.activeOrgs.previous)}</span></span>
-		</StatTile>
-		<StatTile label="By plan" value="">
-			<StackedBar label="Organizations by plan" segments={r.plans.map((p, i) => ({ id: p.id, label: p.name, value: p.orgs, text: `${p.orgs}${p.newOrgs ? ` · +${p.newOrgs}` : ""}`, tone: TONES[Math.min(i, TONES.length - 1)]! }))} />
 		</StatTile>
 	</div>
 
@@ -64,7 +60,6 @@
 				<thead class="bg-surface text-left text-fg-muted">
 					<tr>
 						<th class="h-11 px-3 py-2 font-medium">Organization</th>
-						<th class="h-11 px-3 py-2 font-medium">Plan</th>
 						<th class="h-11 whitespace-nowrap px-3 py-2 text-right font-medium">Active people</th>
 						<th class="h-11 whitespace-nowrap px-3 py-2 font-medium">Last 14 days</th>
 						<th class="h-11 px-3 py-2 text-right font-medium">Turns</th>
@@ -82,7 +77,6 @@
 									<span class="truncate text-fg-muted" title="created {relativeTime(o.createdAt)}">/{o.slug} · {o.workspaces} {o.workspaces === 1 ? "workspace" : "workspaces"} · {o.runners} {o.runners === 1 ? "runner" : "runners"}</span>
 								</span>
 							</td>
-							<td class="h-11 whitespace-nowrap px-3 py-2 text-fg-muted">{o.plan.name}{o.plan.version ? ` v${o.plan.version}` : ""}{o.grandfathered ? " (earlier terms)" : ""}</td>
 							<td class="h-11 px-3 py-2">
 								<span class="flex items-center justify-end gap-2 whitespace-nowrap tabular-nums">
 									<span class="flex h-1.5 w-14 overflow-hidden rounded-control bg-surface-hover max-sm:hidden" aria-hidden="true"><span class="h-full bg-gray-12" style="width:{o.members ? (Math.min(o.activePeople, o.members) / o.members) * 100 : 0}%"></span></span>

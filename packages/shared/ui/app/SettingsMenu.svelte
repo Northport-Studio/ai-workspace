@@ -145,7 +145,7 @@
 					oninput={(e) => onquery(e.currentTarget.value)}
 					data-nav-stop
 				/>
-				{#if !query}<span class="flex-none text-small text-fg-muted max-sm:hidden" aria-hidden="true">“billing”, “ports”, “theme”</span>{/if}
+				{#if !query}<span class="flex-none text-small text-fg-muted max-sm:hidden" aria-hidden="true">“members”, “ports”, “theme”</span>{/if}
 			</label>
 		</div>
 		<div class="flex min-h-0 flex-1 max-[560px]:flex-col">

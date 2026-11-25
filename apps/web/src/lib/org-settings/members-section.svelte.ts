@@ -1,5 +1,5 @@
 import { goto } from "$app/navigation";
-import { takesSeat, type OrgRole } from "@yard/shared";
+import type { OrgRole } from "@yard/shared";
 import type { SelectOption } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
 import { copyText, LAST_ORG_KEY, ROLE_LABEL } from "#lib/format/nav.ts";
@@ -38,11 +38,6 @@ export class MembersSectionView {
 		return this.orgState().org?.role === "owner";
 	}
 
-	/** Billing is on: editing needs a license (or ownership), so the list says who has one. */
-	get licensing(): boolean {
-		return !!this.orgState().billing.billing?.enabled;
-	}
-
 	get domains(): string[] {
 		return this.orgState().org?.allowedEmailDomains ?? [];
 	}
@@ -61,14 +56,6 @@ export class MembersSectionView {
 		{ value: "viewer", label: "Viewer" },
 	];
 
-	/** "Viewer", "Owner, edits for free", "Licensed", "Read-only: no license". */
-	seatLabel = (member: Member): string => {
-		if (!takesSeat(member.role)) return "Viewer";
-		if (!this.licensing) return "Editor";
-		const p = this.orgState().billing.billing?.people.find((x) => x.userId === member.userId);
-		if (member.role === "owner" && !p?.via) return "Owner, edits for free";
-		return p?.licensed ? "Licensed" : "Read-only: no license";
-	};
 
 	// ── Public links to docs: on by default; turning them off ends every one, so it asks first ──
 	setPublicLinks = async (on: boolean) => {
@@ -134,7 +121,6 @@ export class MembersSectionView {
 		const orgState = this.orgState();
 		if (await orgState.setRole(member.userId, role)) {
 			toasts.show(`${member.name} is now ${role === "member" ? "a" : "an"} ${ROLE_LABEL[role]}`);
-			if (this.licensing && orgState.org) void orgState.billing.load(orgState.org.id);
 		} else toasts.show(orgState.error ?? "Could not change the role", "error");
 	};
 

@@ -114,7 +114,7 @@ export const FAQ = [
 	},
 	{
 		q: "Can I run it on my own hardware?",
-		a: "Yes. Install the runner on any Linux machine with Docker. It dials out to Yard, so it needs no open port. Yard itself, the web app and the API, is hosted by us.",
+		a: "Yes. Install the runner on any machine with Docker and connect it to the hosted Yard: it dials out, so it needs no open port. Or run all of Yard yourself: the same yard executable also serves the API and the web app.",
 	},
 	{
 		q: "Which agents and models can I use?",
@@ -130,7 +130,7 @@ export const FAQ = [
 	},
 	{
 		q: "Is Yard open source?",
-		a: "No. Yard is closed source and hosted. The runner, which holds your files and runs the agents, can run on your own machines.",
+		a: "Yard is source-available: the code is public and free to use, change and self-host for personal use and small businesses. Larger companies need a commercial license.",
 	},
 	{
 		q: "How does Yard work with GitHub?",
@@ -141,8 +141,8 @@ export const FAQ = [
 		a: "Join early access with your email. We let new accounts in a few at a time and email you when you're in. Teammates invited to an existing organization get in straight away.",
 	},
 	{
-		q: "What does early access mean?",
-		a: "Everything on this page works today. Yard changes quickly while we let more teams in, so expect rough edges and new features every week; feedback from inside the app goes straight to the people building it.",
+		q: "What does beta mean?",
+		a: "Everything on this page works today, but Yard changes quickly: expect rough edges and new features every week. It is provided as is, without warranty. Feedback from inside the app goes straight to the people building it.",
 	},
 ];
 
@@ -163,18 +163,22 @@ export const FOOTER_LINKS: NavLink[] = [
 /** The docs' footer: the way back to the website in place of Docs. */
 export const DOCS_FOOTER_LINKS: NavLink[] = [{ label: "Website", href: "/" }, ...FOOTER_LINKS.filter((link) => link.href !== "/docs")];
 
-/** The pricing page (`/pricing`). Plans and prices come from the API (`GET /v1/plans`, Admin → Plans), sizes from sizing.ts: nothing here names a price. */
+/** Where the source and its license are. */
+export const SOURCE = {
+	repo: "https://github.com/Northport-Studio/ai-workspace",
+	licensing: "https://github.com/Northport-Studio/ai-workspace/blob/main/LICENSING.md",
+};
+
+/** The pricing page (`/pricing`): Yard is free, source-available beta software. Sizes come from sizing.ts. */
 export const PRICING = {
-	title: "Pricing: join and read for free, one license to edit everywhere",
-	description: "Yard runs on your own servers. Anyone can join any organization and read everything for free, and you always edit what you own. A license lets you edit in every organization you are in, and an organization can pay for its people's licenses, or license everyone at once with Enterprise.",
-	lead: "Join any organization and read everything for free; the organizations you own and the workspaces you create are always yours to edit. A license is per person, not per organization: with one you edit in every organization you are in.",
-	/** Under the plan table. */
-	tableNote: "A license is yours in every organization you are in, whoever pays for it. Enterprise licenses every member of one organization, people from outside it excepted.",
-	/** What the plans promise, one line each under the table. */
+	title: "Pricing: Yard is free, source-available software",
+	description: "Yard is free for personal use, freelancers and small companies, hosted or on your own machines. Larger companies contact us for a commercial license. It is beta software, provided as is.",
+	lead: "Yard is source-available beta software. Use it for free on our hosted instance or run all of it yourself: there are no plans, seats or limits. Companies with 100 or more people, or 1 million USD revenue or more, need a commercial license.",
+	/** Who uses it for free, and who writes to us. */
 	promises: [
-		{ title: "One license, every organization", body: "Your license goes with you: buy it once and edit in every organization you are a member of. People without one read everything and get alerts, free." },
-		{ title: "An organization can pay for you", body: "An organization's owner can pay for licenses for its people, from Settings → Billing. A license an organization pays for works in your other organizations too." },
-		{ title: "Enterprise for the whole team", body: "From 10 seats, at a lower price per seat: every member of the organization can edit and use hosted domains, without anyone buying a license. It covers the organization's own members, not people from outside it." },
+		{ title: "Free for you", body: "Personal projects, learning and research: use every feature, hosted or self-hosted, for free." },
+		{ title: "Free for small businesses", body: "Freelancers, contractors and companies with fewer than 100 people and less than 1 million USD revenue a year use Yard for free, client work included." },
+		{ title: "Larger companies", body: "Write to legal@useyard.app for a commercial license before your company uses Yard, hosted or on its own machines." },
 	],
 	features: [
 		{ title: "Projects and agents", body: "Specs, plans and agents that write the code, on your own connected agent accounts." },
@@ -188,16 +192,14 @@ export const PRICING = {
 		heading: "What your server needs",
 		body: "Every agent working at the same time needs about 1 CPU and 2 GB of memory, on top of the runner itself. A laptop, a home server or any Linux server with Docker works.",
 	},
-	hosting: {
-		heading: "Hosting is separate",
-		body: "The plans never include servers, and your own runners, agents and monitors are never counted. Yard's hosted runners are not offered yet; when they are, they will be billed separately, outside these plans.",
-		coming: "Bring your own server: DigitalOcean and Hetzner setup coming. Connect a provider's API key and Yard creates a server of the right size for your plan and installs itself on it. You pay your provider directly.",
+	selfHost: {
+		heading: "Run it yourself",
+		body: "One yard executable holds the runner, the API and the web app. Run the whole of Yard on your own machine, or keep using the hosted Yard and only bring your runner.",
 	},
 	faq: [
-		{ q: "What can I do without a license?", a: "Join any organization and read everything: workspaces, sheets, monitors and status pages, with alerts. You edit the organizations you own and the workspaces you create, for free, for as long as you use Yard." },
-		{ q: "Who needs a license?", a: "Everyone who edits in an organization they don't own, and everyone who opens apps on hosted domains (.yrd.sh). Owners edit their own organization without one." },
-		{ q: "What does Enterprise cost?", a: "A price per seat, from 10 seats, lower than a single license. It licenses every member of the organization; people from outside it still need their own." },
-		{ q: "Can I switch between monthly and yearly?", a: "Yes, when you buy, monthly or yearly with two months free. A license you cancel lasts until the end of the period you paid for." },
-		{ q: "Do monitors stop if a payment fails?", a: "No. Stripe retries a failed payment and you keep full access meanwhile. Even if a license ends, monitors keep running and alerting: an outage is never hidden because of billing." },
+		{ q: "Is Yard really free?", a: "Yes, for personal use, for freelancers and for companies under 100 people and 1 million USD revenue a year. There are no plans or seats: everyone with an editing role can edit." },
+		{ q: "Who needs a commercial license?", a: "A company with 100 or more people (employees and contractors), or 1 million USD or more revenue in the prior year, counted together with the companies it controls or is controlled by. Write to legal@useyard.app." },
+		{ q: "Which license is it?", a: "Two standard licenses, your choice: PolyForm Noncommercial 1.0.0 and PolyForm Small Business 1.0.0. The source is public; LICENSING.md in the repository explains them in plain words." },
+		{ q: "Is there a warranty?", a: "No. Yard is beta software, provided as is, without warranty, and without liability as far as the law allows. Review what agents do and keep backups of what matters." },
 	],
 };

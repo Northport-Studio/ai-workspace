@@ -742,7 +742,7 @@ describe("the workspace frame", () => {
 			expect(text).toContain("alex@northport.dev");
 			expect(text).toContain("Northport");
 			// The organisation's links are on its card; then what is the person's own.
-			expect(await items(menu)).toEqual(["members", "runners", "billing", "org-settings", "profile", "email", "agents", "docs", "shortcuts", "feedback", "signout"]);
+			expect(await items(menu)).toEqual(["members", "runners", "org-settings", "profile", "email", "agents", "docs", "shortcuts", "feedback", "signout"]);
 
 			// One panel at a time.
 			await alex.locator("[data-sidebar='left'] [data-context-switcher]").click();
@@ -786,7 +786,6 @@ describe("the workspace frame", () => {
 			// A member who is not an admin of the organization has none of its admin links, and no instance admin.
 			const hers = await open(hannah);
 			expect(await items(hers)).not.toContain("org-settings");
-			expect(await items(hers)).not.toContain("billing");
 			expect(await items(hers)).not.toContain("instance-admin");
 			await hannah.keyboard.press("Escape");
 			await menuOf(hannah).waitFor({ state: "detached", ...T });

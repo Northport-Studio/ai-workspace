@@ -193,16 +193,15 @@ Public status pages, incidents, maintenance, subscribers and AI drafts (`apps/ap
 - Subscriber emails are sent from the API in one leader process, up to 500 a tick; a page with many thousands of subscribers takes several ticks. A subscriber cannot choose components; every update goes to everyone confirmed.
 - Unsubscribing by GET (the link in the email) is immediate, so a mail scanner that opens links could unsubscribe someone; the `List-Unsubscribe-Post` one-click POST is the header's target.
 
-### Plans, billing and server sizes, the rest
+### Server sizes, the rest
 
-Plans and seats (`packages/shared/src/plans.ts`, `apps/api/src/lib/billing.ts`, docs/public/features/billing.md) and runner sizes (`packages/shared/src/sizing.ts`) are built. Still open:
+Runner sizes (`packages/shared/src/sizing.ts`) are built. Still open:
 
-- **Server setup:** connect a DigitalOcean, Hetzner or Vultr API key, create a server of the right size and install Yard on it. Its default size comes from `sizing.ts` and the org's plan (`SIZES`: Solo → `solo`, Team 5 → `team5`, Team 10 and Business → `team10`); `/pricing` and the register dialog only mention it as coming.
+- **Server setup:** connect a DigitalOcean, Hetzner or Vultr API key, create a server of the right size and install Yard on it. Its default size comes from `sizing.ts` (`SIZES`); the register dialog only mentions it as coming.
 - **Measure the sizes before release:** run 1, 2 and 4 agent turns on a test repository on 2/4/8-CPU machines, read peak usage from the runner's usage samples (`apps/runner/src/usage.ts`) and adjust `sizing.ts`, then `bun run scripts/sizing-docs.ts`. The Vultr and DigitalOcean examples for the larger sizes are the nearest the providers list, not exact matches.
-- **Next charge** in Settings → Billing is the list price of the plan; a subscription bought at an older price keeps it in Stripe, so read the upcoming invoice from Stripe instead once prices change.
-- Stripe products, prices (tax behaviour inclusive) and the webhook endpoint are set up by hand for each instance, and the price ids pasted into Admin → Plans. Billing is on unless `BILLING=0`, so the over-seats email goes out the first time an instance from before that runs the new API; deploy it in the morning, or set `BILLING=0` first.
+
 - The register dialog shows the minimum and recommended sizes as a step; the concept's "how many agents at once" slider with the size it needs is not built.
-- Two editor invites accepted at the same moment can both take the last seat (the check and the insert are not one transaction); the org is then over seats and says so.
+
 
 ### Test baselines, the rest
 
@@ -391,7 +390,7 @@ The sidebar of places, Home with the work composer, the context picker, investig
   fields today.
 - **Sending from a browser on another site.** `POST /v1/feedback-forms/<address>` is refused with an `Origin`
   that is not the web app's; an embeddable widget needs allowed origins per form.
-- **A form's own look**: logo and accent colour, a custom domain, and the "Powered by Yard" line off on paid plans.
+- **A form's own look**: logo and accent colour, a custom domain, and the "Powered by Yard" line off.
 - **Deleting in the workspace and the admin inbox.** Deleting a "Yard app" entry leaves the item in the admin
   inbox, and after a disconnect the two no longer follow each other.
 - **The admin inbox's kinds.** The workspace page, the Send feedback dialog and the hosted form call the `other` kind Feedback and open on it. Decide whether the admin inbox's own lists should too.
@@ -799,8 +798,7 @@ service; they are listed so they are picked up where those exist.
   check 140 below and [hosting.md](hosting.md)).
 - **Integrations** — Luma (image/video generation), Figma frames as context,
   Linear issues. Each needs an account with the service.
-- **Billing** — plans, metered official GPU runners. Needs a payment
-  provider account.
+
 - **Scale-out API** — first part built (`CLUSTER=postgres`: a process
   registry, runner calls forwarded to the process holding the runner, hub
   events on every process through `LISTEN/NOTIFY`, periodic jobs under
@@ -908,7 +906,7 @@ each with the command to run.
 
 ### Round of 2026-10-11 — organization settings as a dialog
 
-- **Organization settings dialog.** Not run here: `bun run capture --stack --target org-settings-general,org-settings-members,org-settings-billing,org-settings-storage,org-settings-usage,org-settings-api-keys,settings-models` at 1440×900 and 390×844 next to `prototypes/onboarding-and-changes/round-1/shots/org-settings.png`, and the journeys that open it (`org`, `connections`, `frame`, `workspace`, `chat`). By hand: open it over a workspace from the account menu and Search, connect GitHub from Repositories while it is open over a workspace (GitHub must come back to that workspace with the section open), pay for a plan (Stripe comes back to `/{org}/settings/billing?checkout=done`, which must open Billing with the "Payment received" note), and rename the organization's URL with the dialog open over a workspace (it lands on the organization's home under the new URL, not back in the workspace).
+- **Organization settings dialog.** Not run here: `bun run capture --stack --target org-settings-general,org-settings-members,org-settings-storage,org-settings-usage,org-settings-api-keys,settings-models` at 1440×900 and 390×844 next to `prototypes/onboarding-and-changes/round-1/shots/org-settings.png`, and the journeys that open it (`org`, `connections`, `frame`, `workspace`, `chat`). By hand: open it over a workspace from the account menu and Search, connect GitHub from Repositories while it is open over a workspace (GitHub must come back to that workspace with the section open), pay for a plan (Stripe comes back to `/{org}/settings/billing?checkout=done`, which must open Billing with the "Payment received" note), and rename the organization's URL with the dialog open over a workspace (it lands on the organization's home under the new URL, not back in the workspace).
 - **Usage in the dialog** shows its totals three to a row (five did not fit the dialog's width); check the tiles and the containers table at 390px.
 - **Capture targets** for organization settings still go to `/:org/settings/<section>` and so show the dialog over "All workspaces". A target that opens it over a workspace (as the prototype draws it) is missing.
 - **The foot of the dialog** says "Each section saves its own changes" where the prototype reads "Saved": sections save on their own (Storage has its own Save button), and nothing tells the dialog when one is mid-save. A real "Saving… / Saved" needs the sections' models to report it.

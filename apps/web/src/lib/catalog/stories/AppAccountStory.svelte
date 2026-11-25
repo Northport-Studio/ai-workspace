@@ -120,12 +120,11 @@
 {#if p.kind === "AccountPanel"}
 	<AccountPanel
 		user={{ id: "u1", name: "Hannah Lee", email: "hannah@northport.dev" }}
-		org={{ id: "o1", name: "Northport Studio", detail: "Admin · Team plan", seats: { used: 7, included: 10 } }}
+		org={{ id: "o1", name: "Northport Studio", detail: "Admin" }}
 		onswitch={() => {}}
 		orgLinks={[
 			{ id: "members", label: "Members", icon: "users", href: "#AccountPanel" },
 			{ id: "runners", label: "Runners · 2", icon: "server", href: "#AccountPanel" },
-			{ id: "billing", label: "Billing", icon: "key", href: "#AccountPanel" },
 			{ id: "settings", label: "Settings", icon: "gear", href: "#AccountPanel" },
 		]}
 		links={[

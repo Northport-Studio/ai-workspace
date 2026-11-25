@@ -15,7 +15,6 @@ import { openSettings } from "#lib/settings/tabs.ts";
 import { appearance } from "#lib/state/appearance.svelte.ts";
 import { auth } from "#lib/state/auth.svelte.ts";
 import { ROLE_LABEL } from "#lib/format/nav.ts";
-import { findOrgState } from "#lib/state/orgs.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { viewport } from "#lib/state/viewport.svelte.ts";
 import type { WorkspaceNav } from "./nav.svelte.ts";
@@ -115,14 +114,11 @@ export function sidebarHost(props: () => SidebarHostProps) {
 
 	// ── The account ─────────────────────────────────────────────────────
 	let accountOpen = $state(false);
-	const orgState = findOrgState();
-	const billing = $derived(orgState?.billing.billing ?? null);
-	const standing = $derived(!billing?.enabled ? null : billing.enterprise ? "Enterprise" : billing.caller.licensed ? "Licensed" : billing.caller.free ? "Owner" : "Read-only");
-	const accountOrg = $derived(org ? { id: org.id, name: orgName, detail: [roleLabel(org.role), standing].filter(Boolean).join(" · ") } : null);
+	const accountOrg = $derived(org ? { id: org.id, name: orgName, detail: roleLabel(org.role) } : null);
 	const orgLinks = $derived<AccountPanelLink[]>([
 		{ id: "members", label: "Members", icon: "users", href: orgSettingsUrl(page.url.href, "members") },
 		{ id: "runners", label: nav.runners.loaded ? `Runners · ${nav.runners.runners.length}` : "Runners", icon: "server", href: `/${orgSlug}/runners` },
-		...(admin ? [{ id: "billing", label: "Billing", icon: "key" as const, href: orgSettingsUrl(page.url.href, "billing") }, { id: "org-settings", label: "Settings", icon: "gear" as const, href: orgSettingsUrl(page.url.href, "general") }] : []),
+		...(admin ? [{ id: "org-settings", label: "Settings", icon: "gear" as const, href: orgSettingsUrl(page.url.href, "general") }] : []),
 	]);
 	const accountLinks = $derived<AccountPanelLink[]>([
 		{ id: "profile", label: "Profile and account", icon: "user", href: accountUrl(page.url.href, "profile") },
