@@ -131,8 +131,18 @@ jobs:
         run: |
           bun run build:runner --targets ${{ matrix.yard }}
           dir="$(ls -d dist/runner/*/ | head -1)"
-          mkdir -p unpack && tar -xf "$dir"/yard-${{ matrix.yard }}.* -C unpack
-          ext=""; [ "${{ runner.os }}" = Windows ] && ext=".exe"
+          dir="${dir%/}"
+          mkdir -p unpack
+          # Name the archive exactly: a glob also matches its .sha256. Options go before the file, since
+          # macOS's bsdtar reads anything after it as a member name. Git Bash's GNU tar cannot read the
+          # Windows .zip, so PowerShell unpacks that one.
+          ext=""
+          if [ "${{ runner.os }}" = Windows ]; then
+            ext=".exe"
+            pwsh -NoProfile -Command "Expand-Archive -Force -Path '$dir/yard-${{ matrix.yard }}.zip' -DestinationPath unpack"
+          else
+            tar -xzf "$dir/yard-${{ matrix.yard }}.tar.gz" -C unpack
+          fi
           cp "unpack/yard$ext" "apps/desktop/src-tauri/binaries/yard-${{ matrix.target }}$ext"
       - name: Icons from the logo
         run: bunx @tauri-apps/cli@2 icon apps/web/static/icon-512.png --output apps/desktop/src-tauri/icons
