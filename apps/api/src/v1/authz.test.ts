@@ -413,6 +413,9 @@ const ROUTES: Record<string, Route> = {
 
 	"GET /v1/containers/{id}": { policy: "ws.view" },
 	"PATCH /v1/containers/{id}": { policy: "ws.edit", body: { title: "Bulk select v2" } },
+	// Sub-projects (sub-projects.test.ts): made by editors, listed for anyone who can see the project.
+	"POST /v1/containers/{id}/children": { policy: "ws.edit", body: { items: [{ title: "Follow-up" }] }, skipAllowed: true },
+	"GET /v1/containers/{id}/children": { policy: "ws.view" },
 	"DELETE /v1/containers/{id}": { policy: "ws.edit", skipAllowed: true },
 	"POST /v1/containers/{id}/retry": { policy: "ws.edit" },
 	"POST /v1/containers/{id}/repos": { policy: "ws.edit", body: { repos: [{ repoId: "repo_none", mode: "worktree" }] } },
@@ -1064,7 +1067,7 @@ describe("authorization matrix", () => {
 		expect(unlisted).toEqual([]);
 		const stale = Object.keys(ROUTES).filter((key) => !documented.includes(key) && !key.endsWith("/file") && !key.endsWith("/content") && !key.endsWith("/{file}"));
 		expect(stale).toEqual([]);
-		expect(SELF_AUTHENTICATING).toHaveLength(5);
+		expect(SELF_AUTHENTICATING).toHaveLength(4);
 	});
 
 	test("people who must be refused are refused, with the status that gives nothing away", async () => {
