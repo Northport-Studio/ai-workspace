@@ -12,8 +12,10 @@
 #   APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY, APPLE_ID, APPLE_PASSWORD, APPLE_TEAM_ID
 #                                 Developer ID signing and notarization.
 #   WINDOWS_CERTIFICATE, WINDOWS_CERTIFICATE_PASSWORD   Authenticode.
-# And the variable DESKTOP_DOWNLOAD_URL: where the installers and `latest.json` are published (the API's
-# DESKTOP_DOWNLOAD_URL, which the Register runner dialog links to).
+# And the variable DESKTOP_DOWNLOAD_URL, where the app looks for `latest.json` (updates): the API's
+# `<PUBLIC_API_URL>/v1/desktop/latest`, which serves the newest published release of this repository when the API has
+# DESKTOP_RELEASES_REPO set (docs/deploy.md → Yard for desktop). Unset: https://api.useyard.app/v1/desktop/latest.
+# A tag leaves a draft release; publishing it on GitHub is what puts the installers in the Register runner dialog.
 name: desktop
 
 on:
@@ -29,7 +31,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-14, windows-latest, ubuntu-latest]
+        os: [macos-15, windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -52,19 +54,39 @@ jobs:
         shell: bash
         run: bun apps/runner/src/cli.ts runner check --json | tee check.jsonl && grep -q '"type":"done"' check.jsonl
 
-  build:
+  # One draft release for the tag, made before the builds, so the four build jobs upload into the same one instead of
+  # racing to create it. A run started by hand publishes nothing: its installers are the run's artifacts.
+  release:
     needs: test
+    if: startsWith(github.ref, 'refs/tags/desktop-v')
+    runs-on: ubuntu-latest
+    outputs:
+      id: ${{ steps.draft.outputs.id }}
+    steps:
+      - id: draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
+            || gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --draft --verify-tag --title "Yard for desktop $GITHUB_REF_NAME"
+          id="$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate -q ".[] | select(.tag_name == \"$GITHUB_REF_NAME\") | .id" | head -1)"
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: [test, release]
+    # Runs without `release` on a run started by hand (it is skipped then).
+    if: ${{ !failure() && !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
         # `out`: the name an installer is published under at DESKTOP_DOWNLOAD_URL (desktopDownloads in
         # apps/api/src/v1/runner-releases.ts) when the draft release is published there.
         include:
-          - os: macos-14
+          - os: macos-15
             target: aarch64-apple-darwin
             yard: darwin-arm64
             out: Yard-macos-arm64.dmg
-          - os: macos-14
+          - os: macos-15
             target: x86_64-apple-darwin
             yard: darwin-x64
             out: Yard-macos-x64.dmg
@@ -103,6 +125,7 @@ jobs:
       - name: Icons from the logo
         run: bunx @tauri-apps/cli@2 icon apps/web/static/icon-512.png --output apps/desktop/src-tauri/icons
       - name: Build, sign and notarize
+        id: tauri
         uses: tauri-apps/tauri-action@v0
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -120,8 +143,31 @@ jobs:
           tauriScript: bunx @tauri-apps/cli@2
           args: >-
             --target ${{ matrix.target }}
-            --config {"plugins":{"updater":{"pubkey":"${{ vars.TAURI_UPDATER_PUBKEY }}","endpoints":["${{ vars.DESKTOP_DOWNLOAD_URL }}/latest.json"]}}}
-          tagName: ${{ github.ref_name }}
-          releaseName: "Yard for desktop ${{ github.ref_name }}"
-          releaseDraft: true
+            --config {"plugins":{"updater":{"pubkey":"${{ vars.TAURI_UPDATER_PUBKEY }}","endpoints":["${{ vars.DESKTOP_DOWNLOAD_URL || 'https://api.useyard.app/v1/desktop/latest' }}/latest.json"]}}}
+          # Empty on a run started by hand: build only (it would otherwise make a release named after the branch).
+          releaseId: ${{ needs.release.outputs.id }}
           includeUpdaterJson: true
+      # The installer under the name the API links to (desktopDownloads in apps/api/src/v1/runner-releases.ts), kept
+      # with the run and, for a tag, added to its draft release next to Tauri's own versioned files.
+      - name: The installer under its published name
+        shell: bash
+        run: |
+          bundle="apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle"
+          case "${{ matrix.out }}" in
+            *.dmg) src="$(ls "$bundle"/dmg/*.dmg | head -1)" ;;
+            *.exe) src="$(ls "$bundle"/nsis/*-setup.exe | head -1)" ;;
+            *.AppImage) src="$(ls "$bundle"/appimage/*.AppImage | head -1)" ;;
+          esac
+          [ -f "$src" ] || { echo "no installer found under $bundle" >&2; exit 1; }
+          cp "$src" "${{ matrix.out }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.out }}
+          path: ${{ matrix.out }}
+          if-no-files-found: error
+      - name: Add it to the draft release
+        if: needs.release.outputs.id != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" "${{ matrix.out }}" -R "$GITHUB_REPOSITORY" --clobber

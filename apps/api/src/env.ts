@@ -33,6 +33,12 @@ const EnvSchema = z.object({
 	 * `Yard-linux-x64.AppImage` under it. Unset: the Register runner dialog offers no download yet.
 	 */
 	DESKTOP_DOWNLOAD_URL: optional,
+	/**
+	 * `owner/name` of the repository whose GitHub releases (`desktop-v…`, published, made by the desktop workflow)
+	 * hold the installers. The API then serves them itself under `/v1/desktop/latest/`, reading the repository with
+	 * the deployment's GitHub App, so it may be private. Ignored when DESKTOP_DOWNLOAD_URL is set.
+	 */
+	DESKTOP_RELEASES_REPO: optional,
 	WEB_ORIGINS: csv("http://localhost:5173"),
 	DATABASE_URL: optional,
 	MASTER_KEY_PATH: z.string().default("./.data/master.key"),
