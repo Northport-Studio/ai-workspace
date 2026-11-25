@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Yard for desktop: this computer as your own Yard runner"
 edition = "2021"
 publish = false
+license = "PolyForm-Noncommercial-1.0.0 OR PolyForm-Small-Business-1.0.0"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

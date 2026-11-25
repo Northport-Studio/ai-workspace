@@ -1,6 +1,7 @@
 {
   "name": "@yard/web",
   "private": true,
+  "license": "PolyForm-Noncommercial-1.0.0 OR PolyForm-Small-Business-1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite dev",
