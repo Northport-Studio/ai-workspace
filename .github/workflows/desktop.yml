@@ -1,7 +1,8 @@
 # Yard for desktop: tests, builds and signs the app for macOS and Windows (and a Linux AppImage) on every push to
-# main, and keeps the installers with the run. A `desktop-v*` tag builds nothing itself: it takes the newest build of
-# main and publishes its files as a draft release, or refuses (and makes no release) when that build failed, was
-# cancelled, or carries another version than the tag. Before a build, on each system, it runs the tests of what is
+# main, and keeps the installers with the run. A `desktop-v*` tag (`desktop-v0.1.1`) tests and builds the commit it is
+# on with the tag's version (it overrides `version` in apps/desktop/src-tauri/tauri.conf.json, so nothing has to be
+# bumped for a release) and publishes those files as a draft release, or makes none when a test or build fails. Before
+# a build, on each system, it runs the tests of what is
 # different there (the control socket is a named pipe on Windows, the update guard swaps executables) and a smoke test
 # of the bundled `yard`. A run started by hand builds the branch it is started on and publishes nothing.
 #
@@ -29,7 +30,7 @@ on:
     tags: ["desktop-v*"]
   workflow_dispatch:
 
-# A newer push to main replaces the build of the one before it (the tag takes the newest build anyway).
+# A newer push to main replaces the build of the one before it; a tag's build always runs to the end.
 concurrency:
   group: desktop-${{ github.ref }}
   cancel-in-progress: ${{ github.ref == 'refs/heads/main' }}
@@ -39,7 +40,6 @@ permissions:
 
 jobs:
   test:
-    if: github.ref_type != 'tag'
     strategy:
       fail-fast: false
       matrix:
@@ -81,7 +81,6 @@ jobs:
 
   build:
     needs: test
-    if: github.ref_type != 'tag'
     strategy:
       fail-fast: false
       matrix:
@@ -165,7 +164,22 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           APPLE_SIGNING_REQUIRED: ${{ vars.APPLE_SIGNING_REQUIRED }}
         run: bash scripts/apple-certificate.sh
-      # Build only (no release id): a release is made from these files by a `desktop-v*` tag, below.
+      # The app's version: a `desktop-v*` tag's (passed to the build in --config, over tauri.conf.json's), else
+      # tauri.conf.json's. MSI takes only MAJOR.MINOR.PATCH, so a tag like desktop-v0.2.0-beta is refused.
+      - name: The version
+        id: version
+        shell: bash
+        run: |
+          if [ "${{ github.ref_type }}" = tag ]; then
+            version="${GITHUB_REF_NAME#desktop-v}"
+            [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::The tag $GITHUB_REF_NAME is not desktop-v<MAJOR>.<MINOR>.<PATCH> (e.g. desktop-v0.1.1). No release was made."; exit 1; }
+            echo "config=\"version\":\"$version\"," >> "$GITHUB_OUTPUT"
+          else
+            version="$(bun -e 'console.log(require("./apps/desktop/src-tauri/tauri.conf.json").version)')"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Building version $version"
+      # Build only (no release id): a release is made from these files by the `release` job below, on a tag.
       - name: Build, sign and notarize
         uses: tauri-apps/tauri-action@v0
         env:
@@ -178,7 +192,7 @@ jobs:
           tauriScript: bunx @tauri-apps/cli@2
           args: >-
             --target ${{ matrix.target }}
-            --config {"plugins":{"updater":{"pubkey":"${{ vars.TAURI_UPDATER_PUBKEY }}","endpoints":["${{ vars.DESKTOP_DOWNLOAD_URL || 'https://api.useyard.app/v1/desktop/latest' }}/latest.json"]}}}
+            --config {${{ steps.version.outputs.config }}"plugins":{"updater":{"pubkey":"${{ vars.TAURI_UPDATER_PUBKEY }}","endpoints":["${{ vars.DESKTOP_DOWNLOAD_URL || 'https://api.useyard.app/v1/desktop/latest' }}/latest.json"]}}}
       # The installer under the name the API links to, the updater's file with its signature, and what the release
       # needs to know about them (`desktop.json`), kept with the run for a tag to publish.
       - name: The files a release publishes
@@ -196,59 +210,39 @@ jobs:
           cp "$src" "out/${{ matrix.out }}"
           cp "$update" "out/${{ matrix.update }}"
           cp "$update.sig" "out/${{ matrix.update }}.sig"
-          version="$(bun -e 'console.log(require("./apps/desktop/src-tauri/tauri.conf.json").version)')"
-          printf '{"version":"%s","platform":"%s","update":"%s","sha":"%s"}\n' "$version" "${{ matrix.platform }}" "${{ matrix.update }}" "$GITHUB_SHA" > out/desktop.json
+          printf '{"version":"%s","platform":"%s","update":"%s","sha":"%s"}\n' "${{ steps.version.outputs.version }}" "${{ matrix.platform }}" "${{ matrix.update }}" "$GITHUB_SHA" > out/desktop.json
       - uses: actions/upload-artifact@v4
         with:
           name: desktop-${{ matrix.yard }}
           path: out/
           if-no-files-found: error
 
-  # A `desktop-v*` tag: the newest build of main (waited for while it runs) becomes a draft release, made only once
-  # every check below has passed, so a failed build leaves no release behind.
+  # A `desktop-v*` tag: this run's own build (of the tagged commit, with the tag's version) becomes a draft release.
+  # It runs only when every test and build above passed, so a failed one leaves no release behind; fix it and move the
+  # tag (git push --delete origin <tag> && git push origin <tag>).
   release:
+    needs: build
     if: startsWith(github.ref, 'refs/tags/desktop-v')
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 30
     permissions:
       contents: write
-      actions: read
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - name: The newest build of main, finished and passed
-        id: build
-        run: |
-          fields=databaseId,status,conclusion,headSha,url
-          # Newest first. A cancelled run was replaced by a newer push, so it is passed over.
-          run="$(gh run list -R "$GITHUB_REPOSITORY" --workflow desktop.yml --branch main --event push --limit 30 --json "$fields" \
-            | jq -c '[.[] | select(.conclusion != "cancelled")][0] // empty')"
-          [ -n "$run" ] || { echo "::error::No build of main to release: merge into main, let the desktop workflow finish, then push the tag again."; exit 1; }
-          id="$(jq -r .databaseId <<<"$run")"
-          if [ "$(jq -r .status <<<"$run")" != completed ]; then
-            echo "Waiting for the build of main that is still running: $(jq -r .url <<<"$run")"
-            gh run watch "$id" -R "$GITHUB_REPOSITORY" --interval 60 >/dev/null || true
-            run="$(gh run view "$id" -R "$GITHUB_REPOSITORY" --json "$fields")"
-          fi
-          url="$(jq -r .url <<<"$run")"
-          conclusion="$(jq -r .conclusion <<<"$run")"
-          if [ "$conclusion" != success ]; then
-            echo "::error::The newest build of main ended '$conclusion' ($url). No release was made. Fix main and let it build, then move the tag: git push --delete origin $GITHUB_REF_NAME && git push origin $GITHUB_REF_NAME"
-            exit 1
-          fi
-          sha="$(jq -r .headSha <<<"$run")"
-          [ "$sha" = "$GITHUB_SHA" ] || echo "::warning::The tag is on $GITHUB_SHA but the newest build of main is of $sha: that build is what gets released."
-          { echo "id=$id"; echo "sha=$sha"; echo "url=$url"; } >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-*
+          path: build
       - name: Its files, for this tag's version
         id: files
         run: |
-          gh run download "${{ steps.build.outputs.id }}" -R "$GITHUB_REPOSITORY" --pattern 'desktop-*' --dir build
           want="${GITHUB_REF_NAME#desktop-v}"
           for target in darwin-arm64 darwin-x64 windows-x64 linux-x64; do
             meta="build/desktop-$target/desktop.json"
-            [ -f "$meta" ] || { echo "::error::The build ${{ steps.build.outputs.url }} has no files for $target. No release was made."; exit 1; }
+            [ -f "$meta" ] || { echo "::error::This run's build has no files for $target. No release was made."; exit 1; }
             version="$(jq -r .version "$meta")"
-            [ "$version" = "$want" ] || { echo "::error::The newest build of main is version $version (apps/desktop/src-tauri/tauri.conf.json), not $want. Bump the version on main, let it build, then push the tag again. No release was made."; exit 1; }
+            [ "$version" = "$want" ] || { echo "::error::The $target build is version $version, not $want. No release was made."; exit 1; }
           done
           echo "version=$want" >> "$GITHUB_OUTPUT"
       # The updater's manifest, as tauri-action would write it, pointing at this release's files (the API serves it
@@ -268,7 +262,7 @@ jobs:
           cat latest.json
       - name: The draft release
         run: |
-          notes="Built from ${{ steps.build.outputs.sha }} by ${{ steps.build.outputs.url }}."
+          notes="Built from $GITHUB_SHA by $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID."
           gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
             || gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --draft --verify-tag --title "Yard for desktop $GITHUB_REF_NAME" --notes "$notes"
           shopt -s nullglob
