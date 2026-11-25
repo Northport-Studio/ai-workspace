@@ -62,11 +62,11 @@ You will not, and will not let anyone else, use the Service to:
 
 ## 8. The software {#software}
 
-We grant you a personal, non-exclusive, non-transferable right to use the Service under these terms. The Service's name belongs to Yard. Yard's source code is published separately under its own source-available licences (PolyForm Noncommercial 1.0.0 or PolyForm Small Business 1.0.0, see LICENSING.md in the repository); running your own copy of the software is governed by those licences, not by these terms. Open-source components are licensed under their own licences. If you send us feedback, we may use it without obligation to you.
+We grant you a personal, non-exclusive, non-transferable right to use the Service under these terms. The Service, its name and its software belong to Yard; no other right to the software is granted. Open-source components are licensed under their own licences. If you send us feedback, we may use it without obligation to you.
 
 ## 9. Fees {#fees}
 
-The Service is offered without charge, and there are no paid plans. A company with 100 or more people (employees and contractors), or 1 million US dollars or more revenue in its prior tax year, needs a commercial licence to use Yard: write to {{legalEmail}}. Costs of services you bring yourself (agent providers, GitHub, storage, your own runners) are yours.
+The Service is offered without charge during the beta, and there are no paid plans. Costs of services you bring yourself (agent providers, GitHub, storage, your own runners) are yours.
 
 ## 10. Availability and changes {#availability}
 

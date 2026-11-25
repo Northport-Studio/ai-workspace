@@ -20,13 +20,9 @@ bigger through a board of such projects.
 
 ## License
 
-Yard is **source-available**, not open source. It is free for personal use,
-for freelancers and small companies (under 100 people and 1M USD revenue),
-and for charities, schools and public bodies, under the
-[PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0)
-or [PolyForm Small Business 1.0.0](https://polyformproject.org/licenses/small-business/1.0.0)
-license, whichever fits. Larger companies need a commercial license: see
-[LICENSING.md](LICENSING.md). The full text is in [LICENSE.md](LICENSE.md).
+Copyright © 2026 Northport Studio. All rights reserved. No license is granted
+yet: you may read this code, but not use, copy, change or distribute it
+without written permission.
 
 ## Use it
 
@@ -66,8 +62,7 @@ bun run e2e        # browser tests against the built app (bun run build:web firs
 bun run build:runner --host   # the yard executable for this machine, in dist/runner
 ```
 
-See [docs/development.md](docs/development.md). Contributions are welcome;
-by opening a pull request you agree to the terms in [LICENSING.md](LICENSING.md#contributions).
+See [docs/development.md](docs/development.md).
 
 ## What is where
 

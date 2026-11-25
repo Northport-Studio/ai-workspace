@@ -116,8 +116,7 @@ on this machine, and with --runner a runner next to it:
 
 Then open http://localhost:8080. Options: ${t.os === "windows" ? "yard.exe" : "./yard"} server --help
 
-Yard is source-available beta software, free for personal use and small
-businesses (LICENSE.md, LICENSING.md in the repository).
+Yard is beta software, provided as is, without warranty.
 
 Settings and details: https://github.com/Northport-Studio/ai-workspace (docs/runner.md, docs/self-hosting.md).
 `;

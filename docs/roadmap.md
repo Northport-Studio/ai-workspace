@@ -7,7 +7,7 @@ new, add it.
 
 ## Open work
 
-### Self-hosting (yard server), after the source-available release
+### Self-hosting (yard server)
 
 - `yard server` runs in the foreground: give it a service (`yard server service install`, launchd/systemd like
   the runner's `apps/runner/src/service.ts`) so a self-hosted instance survives a reboot without the desktop app.

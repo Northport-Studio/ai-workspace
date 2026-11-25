@@ -128,10 +128,7 @@ export const FAQ = [
 		q: "Do I need to be an engineer to use it?",
 		a: "No. Anyone can write a doc, plan a change and review a prototype; an engineer reviews and pushes the code.",
 	},
-	{
-		q: "Is Yard open source?",
-		a: "Yard is source-available: the code is public and free to use, change and self-host for personal use and small businesses. Larger companies need a commercial license.",
-	},
+
 	{
 		q: "How does Yard work with GitHub?",
 		a: "Install the Yard GitHub App on your organization and connect your own GitHub account. Agents never push: you push branches, open and merge pull requests from Yard, and they are made as you.",
@@ -163,23 +160,11 @@ export const FOOTER_LINKS: NavLink[] = [
 /** The docs' footer: the way back to the website in place of Docs. */
 export const DOCS_FOOTER_LINKS: NavLink[] = [{ label: "Website", href: "/" }, ...FOOTER_LINKS.filter((link) => link.href !== "/docs")];
 
-/** Where the source and its license are. */
-export const SOURCE = {
-	repo: "https://github.com/Northport-Studio/ai-workspace",
-	licensing: "https://github.com/Northport-Studio/ai-workspace/blob/main/LICENSING.md",
-};
-
-/** The pricing page (`/pricing`): Yard is free, source-available beta software. Sizes come from sizing.ts. */
+/** The pricing page (`/pricing`): Yard is free during the beta. Sizes come from sizing.ts. */
 export const PRICING = {
-	title: "Pricing: Yard is free, source-available software",
-	description: "Yard is free for personal use, freelancers and small companies, hosted or on your own machines. Larger companies contact us for a commercial license. It is beta software, provided as is.",
-	lead: "Yard is source-available beta software. Use it for free on our hosted instance or run all of it yourself: there are no plans, seats or limits. Companies with 100 or more people, or 1 million USD revenue or more, need a commercial license.",
-	/** Who uses it for free, and who writes to us. */
-	promises: [
-		{ title: "Free for you", body: "Personal projects, learning and research: use every feature, hosted or self-hosted, for free." },
-		{ title: "Free for small businesses", body: "Freelancers, contractors and companies with fewer than 100 people and less than 1 million USD revenue a year use Yard for free, client work included." },
-		{ title: "Larger companies", body: "Write to legal@useyard.app for a commercial license before your company uses Yard, hosted or on its own machines." },
-	],
+	title: "Pricing: Yard is free during the beta",
+	description: "Yard is free during the beta: no plans, seats or limits. It is beta software, provided as is.",
+	lead: "Yard is beta software and free while it is: there are no plans, seats or limits.",
 	features: [
 		{ title: "Projects and agents", body: "Specs, plans and agents that write the code, on your own connected agent accounts." },
 		{ title: "Resources", body: "Docs, uploads, repositories and sheets that any project can take along." },
@@ -197,9 +182,7 @@ export const PRICING = {
 		body: "One yard executable holds the runner, the API and the web app. Run the whole of Yard on your own machine, or keep using the hosted Yard and only bring your runner.",
 	},
 	faq: [
-		{ q: "Is Yard really free?", a: "Yes, for personal use, for freelancers and for companies under 100 people and 1 million USD revenue a year. There are no plans or seats: everyone with an editing role can edit." },
-		{ q: "Who needs a commercial license?", a: "A company with 100 or more people (employees and contractors), or 1 million USD or more revenue in the prior year, counted together with the companies it controls or is controlled by. Write to legal@useyard.app." },
-		{ q: "Which license is it?", a: "Two standard licenses, your choice: PolyForm Noncommercial 1.0.0 and PolyForm Small Business 1.0.0. The source is public; LICENSING.md in the repository explains them in plain words." },
+		{ q: "Is Yard really free?", a: "Yes, during the beta. There are no plans or seats: everyone with an editing role can edit." },
 		{ q: "Is there a warranty?", a: "No. Yard is beta software, provided as is, without warranty, and without liability as far as the law allows. Review what agents do and keep backups of what matters." },
 	],
 };

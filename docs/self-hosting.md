@@ -1,9 +1,7 @@
 # Self-hosting Yard
 
-Yard is source-available beta software ([LICENSE.md](../LICENSE.md),
-[LICENSING.md](../LICENSING.md)). Anyone may use the hosted Yard at
-useyard.app or run their own instance; there are no plans, seats or limits in
-either.
+Yard is beta software. There are no plans, seats or limits, on the hosted
+Yard at useyard.app or on an instance you run yourself.
 
 There are three ways to run it, from the simplest:
 

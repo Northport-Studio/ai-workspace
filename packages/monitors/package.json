@@ -1,7 +1,6 @@
 {
   "name": "@yard/monitors",
   "private": true,
-  "license": "PolyForm-Noncommercial-1.0.0 OR PolyForm-Small-Business-1.0.0",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

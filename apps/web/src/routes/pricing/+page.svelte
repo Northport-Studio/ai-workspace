@@ -2,7 +2,7 @@
 	import { onMount } from "svelte";
 	import { RECOMMENDED, SIZES, SIZING_DOCS, SIZING_NOTE } from "@yard/shared";
 	import { Button, Icon, SizingTable } from "@yard/shared/ui";
-	import { ACCESS_CTA, PRICING, SITE, SOURCE } from "#lib/marketing/content.ts";
+	import { ACCESS_CTA, PRICING, SITE } from "#lib/marketing/content.ts";
 	import Seo from "#lib/marketing/Seo.svelte";
 	import SiteFooter from "#lib/marketing/SiteFooter.svelte";
 	import { appearance } from "#lib/state/appearance.svelte.ts";
@@ -30,28 +30,14 @@
 	<div class="mx-auto box-content max-w-[1080px] px-4 md:px-8">
 		<main class="text-reading" data-page="pricing">
 			<section class="flex flex-col gap-6 pb-12 pt-12 md:pt-16" aria-labelledby="pricing">
-				<h1 id="pricing" class="m-0 text-h1 font-bold md:text-display">Free, and source-available</h1>
+				<h1 id="pricing" class="m-0 text-h1 font-bold md:text-display">Free during the beta</h1>
 				<p class="m-0 max-w-[64ch] text-reading text-fg-muted">{PRICING.lead}</p>
 				<div class="flex flex-wrap gap-3">
 					<Button variant="primary" size="lg" href={signedIn ? "/app" : ACCESS_CTA.href}>{signedIn ? "Open the app" : ACCESS_CTA.label}</Button>
-					<Button variant="secondary" size="lg" href={SOURCE.repo}>Get the source</Button>
+
 				</div>
 			</section>
 
-			<section class="grid gap-6 border-t border-line py-12 md:grid-cols-[1fr_2fr] md:gap-12" aria-labelledby="who">
-				<div class="flex flex-col gap-2">
-					<h2 id="who" class="m-0 text-h2 font-bold">Who uses it for free</h2>
-					<p class="m-0 text-fg-muted"><a class="text-accent-text underline underline-offset-2" href={SOURCE.licensing}>The licensing terms in plain words</a></p>
-				</div>
-				<dl class="m-0 flex flex-col gap-5" data-pricing-who>
-					{#each PRICING.promises as item (item.title)}
-						<div class="flex flex-col gap-1">
-							<dt class="font-semibold">{item.title}</dt>
-							<dd class="m-0 text-fg-muted">{item.body}</dd>
-						</div>
-					{/each}
-				</dl>
-			</section>
 
 			<section class="grid gap-6 border-t border-line py-12 md:grid-cols-[1fr_2fr] md:gap-12" aria-labelledby="features">
 				<div class="flex flex-col gap-2">
