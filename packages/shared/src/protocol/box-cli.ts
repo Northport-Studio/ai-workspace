@@ -255,6 +255,12 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	 */
 	z.object({ op: z.literal("feedback"), title: z.string().trim().max(140).default(""), details: z.string().trim().max(5000).default(""), area: z.enum(["environment"]).optional() }),
 	/**
+	 * `yard feedback connect`: what an agent needs to connect an app to this workspace's Feedback inbox — the hosted
+	 * form (published or a draft, or none yet), the address an app's server posts entries to, and the fields it takes.
+	 * Reads only; anyone who can open the workspace may ask.
+	 */
+	z.object({ op: z.literal("feedback.connect") }),
+	/**
 	 * Monitors of the workspace (`yard flow|cron|env|insight`), with the same checks as the routes: viewers read,
 	 * editors write and run. Ids are the monitors' own (`flw_…`, `cmon_…`, `ibrd_…`); an environment may be named.
 	 */

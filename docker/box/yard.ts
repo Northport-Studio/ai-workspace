@@ -34,6 +34,7 @@
  *   yard redis start | stop | reset | url
  *   yard android setup | start | shot -o <file.png> | install-expo-go [--sdk <n>] | stop
  *   yard feedback ["<title>"] --details "<text>" [--area environment]
+ *   yard feedback connect
  *   yard needs set desktop [--os windows|macos|linux] [--real-screen] [--gpu] [--kvm] --why "<text>" | show
  *   yard remote runners | run [--timeout <minutes>] -- <command…> | status [<run>] | cancel <run>
  *   yard flow list | show <id> | create <file.json> [--draft [--sheet <sht_…>]] [--source <repo>:<path>]… | update <id> <file.json> [--source <repo>:<path>]… | run <id> [--env <name>] | runs <id>
@@ -235,6 +236,9 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard feedback ["<title>"] --details "<text>" [--area environment]
                                                  tell the people who build Yard what this environment lacks (when the
                                                  organization lets agents do so); the runner's details go with it
+  yard feedback connect                          this workspace's feedback form, for connecting an app to its
+                                                 Feedback inbox: published or not, the address the app's server
+                                                 posts to ($YARD_FEEDBACK_URL), and the fields it takes
 
   yard action list                               the actions you may call as tools here, with their parameters (in
                                                  the workspace's box also every action, in ~/actions/<slug>/)
@@ -2493,6 +2497,28 @@ if (group === "remote") {
 		process.exit(last.state === "passed" ? 0 : last.exitCode || 1);
 	}
 	fail("usage: yard remote runners | run [--timeout <minutes>] -- <command…> | status [<run>] | cancel <run>");
+}
+
+if (group === "feedback" && positional[1] === "connect" && positional.length === 2 && flag("--details") === undefined) {
+	done(await ask({ op: "feedback.connect" }), (d) => {
+		const form = d.form as { published: boolean; title: string; email: string; publicUrl: string; submitUrl: string } | null;
+		console.log(`Feedback inbox of ${d.workspaceName} (${d.workspace}): ${d.settingsUrl}`);
+		if (!form) {
+			console.log("\nNo feedback form yet. A person who can edit the workspace sets one up on the Feedback page, under");
+			console.log("Settings → Set up form, and publishes it. Build the feedback button and dialog anyway, reading the");
+			console.log(`address from ${d.variable}; ask the person to set the form up and give you its submit address.`);
+		} else {
+			console.log(`\nForm      ${form.title} · ${form.published ? "published" : "draft (not published: it refuses entries until a person publishes it)"}`);
+			console.log(`Submit    ${form.submitUrl}`);
+			console.log(`Hosted    ${form.publicUrl}`);
+			console.log(`Email     ${form.email === "required" ? "required" : form.email === "optional" ? "optional" : "off (not kept)"}`);
+			console.log(`\nSet ${d.variable}=${form.submitUrl} for the app's server.`);
+		}
+		console.log(`\nPOST <${d.variable}> with Content-Type: application/json, from the app's server (browsers on other`);
+		console.log("sites are refused). No key. It answers { \"id\": \"…\" }; 400 feedback_empty, 400 email_required, 429 too many.");
+		table([["FIELD", "TYPE", "NOTE"], ...(d.fields as { name: string; type: string; note: string }[]).map((f) => [f.name, f.type, f.note])]);
+		if (!d.canEdit) console.log("\nYou can only read this workspace: a person with edit access sets up and publishes the form.");
+	});
 }
 
 if (group === "feedback") {

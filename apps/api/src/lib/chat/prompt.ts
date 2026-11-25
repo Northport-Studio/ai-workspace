@@ -552,6 +552,19 @@ When asked to set up apps (a web front end, an API, a worker, a database that ru
 - Do not write files, do not run \`yard app config set\`, do not create a project or a spec card for app setup, and do not start apps.
 - In the reply, say in a line or two which secrets the person still has to type and which optional keys you left out. They set them on the app itself (its settings, under Environment), or for all apps under Environment on the workspace's Apps page.`;
 
+/** A project on a person's own app: wiring an in-app feedback button to the workspace's Feedback inbox (`yard feedback connect`). */
+export const FEEDBACK_CONNECT = `# Connecting an app to this workspace's feedback
+
+When asked to connect Yard feedback (the workspace's Feedback inbox, its feedback form) with an app of this project ("connect Yard feedback with this app", "add a feedback button that goes to Yard"):
+
+1. Run \`yard feedback connect\`. It prints the workspace's form (published or a draft, or none yet), its submit address, whether it asks for an email address, and the fields an entry takes. Without a published form, build it all the same and say in the reply that a person has to set up and publish the form on the Feedback page (the address it printed), under Settings.
+2. Build it in the app's own stack and design, read from the repository: its components, styles, icons and copy, never a widget library it does not use. A feedback button where the app keeps such actions (the header, the user menu, or a corner), opening a dialog with: what it is about (an idea, a problem or other: \`kind\` \`feature\`, \`bug\` or \`other\`), a title, the details, and the person's name and email address (optional; required when the form requires an email, left out when it is off). Prefill name and email when the app knows who is signed in, and send the current page (\`page\`, its path) without asking. A sent state with a thank-you, a disabled button while sending, and an error the person can act on (\`feedback_empty\`, \`email_required\`, 429 too many).
+3. Post from the app's server, never from the browser: a browser on another site is refused. Add a server route or action in the app (\`POST /api/feedback\` or the framework's equivalent) that checks the fields, adds \`page\`, and posts JSON to \`process.env.YARD_FEEDBACK_URL\` (the form's submit address; no key). When the variable is not set, the route answers that feedback is not set up, and the button stays hidden or says so. An app with no server of its own (a static site) links to the form's hosted page instead.
+4. Add \`YARD_FEEDBACK_URL=\` to the app's env example (\`.env.example\` or what the repository uses) and to its env schema when it has one, and test the route the way the repository tests its routes, with the post stubbed.
+5. The person sets one variable, \`YARD_FEEDBACK_URL\`, to the submit address. When \`yard app config show\` lists the app's server, propose that app again as an \`app\` action with \`"YARD_FEEDBACK_URL": "<submit address>"\` added to its \`spec.env\` (it is not a secret). Otherwise give the line \`YARD_FEEDBACK_URL=<submit address>\` in the reply, for wherever the app is deployed.
+
+Entries arrive in the inbox as **API**, with the page they came from.`;
+
 const MONITORS_ACTION = `# Monitors
 
 The workspace has monitors that run on its runner: flows (multi-step HTTP checks with assertions), cron monitors (a job pings a URL) and environments (variables such as \`HOST\` that flows read as \`{{env.HOST}}\`). \`yard flow|cron|env|insight\` work with them directly (\`yard flow --help\` lists the commands); \`yard-canvas monitor <id>\` puts one on the canvas.
@@ -1566,7 +1579,7 @@ export function buildPrompt(input: PromptInput): string {
 	const crew = [...(input.crew ? [crewSection(input.crew)] : []), ...(input.container && input.askBefore?.length ? [askBeforeSection(input.askBefore)] : []), ...(input.actionTools ? [actionToolsSection(input.actionTools)] : [])];
 	// On the docs there is no canvas: the agent is told how to file things instead. A project's canvas keeps the canvas tools.
 	const canvas = !input.container && input.where?.library ? filingSection(input.where.library) : CANVAS;
-	const parts: string[] = input.container ? [head, layout, REFERENCES, DATA_MODELS, tools(true), WORKTREES, CANVAS, ...prototypes, ACTIONS, MONITORS_ACTION, environment, ...crew] : [head, layout, tools(false), canvas, DATA_MODELS, ...prototypes, ACTIONS, environment, SPEC_ACTION, APPS_ACTION, MONITORS_ACTION, ...crew];
+	const parts: string[] = input.container ? [head, layout, REFERENCES, DATA_MODELS, tools(true), WORKTREES, CANVAS, ...prototypes, ACTIONS, MONITORS_ACTION, FEEDBACK_CONNECT, environment, ...crew] : [head, layout, tools(false), canvas, DATA_MODELS, ...prototypes, ACTIONS, environment, SPEC_ACTION, APPS_ACTION, MONITORS_ACTION, ...crew];
 
 	if (input.mode === "goal" && input.goal && !input.container) {
 		// A goal's agent: it plans, asks and follows its projects; it does not file into the docs or work on canvases.

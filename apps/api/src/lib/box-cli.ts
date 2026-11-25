@@ -6,7 +6,7 @@ import type { BoxCliOp } from "@yard/shared/protocol";
 import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import type { BoxSessionClaims } from "./box-session.ts";
 import { appConfig, canvasSheet, chat, container, containerRepo, org, repo, user, workspaceRepo } from "../db/schema/index.ts";
-import { madeFromFeedback } from "./feedback-inbox.ts";
+import { formDto, formOf, madeFromFeedback } from "./feedback-inbox.ts";
 import type { AppDeps } from "../deps.ts";
 import { storeFeedback } from "./feedback.ts";
 import { LIMITS } from "./rate-limit.ts";
@@ -31,6 +31,19 @@ export const MIN_BOX_MEMORY_VERSION = "0.16.0";
 
 /** How many feedback items one agent turn (or terminal) may send with `yard feedback`. */
 export const FEEDBACK_PER_TURN = 5;
+
+/** The one variable an app connected to a workspace's Feedback inbox runs with: the form's `submitUrl`. */
+export const FEEDBACK_URL_VARIABLE = "YARD_FEEDBACK_URL";
+
+/** The fields `POST <submitUrl>` takes, as `yard feedback connect` lists them (`SubmitFeedbackBody`). */
+export const FEEDBACK_SUBMIT_FIELDS = [
+	{ name: "kind", type: "feature | bug | other", required: false, note: "What it is about: an idea, a problem, or anything else" },
+	{ name: "title", type: "string, up to 140", required: false, note: "A title or a body (or both) is needed" },
+	{ name: "body", type: "string, up to 5000", required: false, note: "The details" },
+	{ name: "name", type: "string, up to 120", required: false, note: "Who sent it, if they give it" },
+	{ name: "email", type: "email", required: false, note: "Required when the form asks for it (form.email is required); dropped when it is off" },
+	{ name: "page", type: "string, up to 300", required: false, note: "The page of the app it was sent from" },
+] as const;
 
 /** How many projects one agent turn (or terminal) may create with `yard project create`. */
 export const PROJECTS_PER_TURN = 3;
@@ -852,6 +865,22 @@ export class BoxCli {
 				});
 				await this.deps.limiter.record(`box-feedback:${claims.ref}`);
 				return { id: row.id };
+			}
+			case "feedback.connect": {
+				const [owner] = await db.select({ slug: org.slug }).from(org).where(eq(org.id, ws.orgId));
+				const row = await formOf(this.deps, ws.id);
+				const form = row ? formDto(this.deps, row) : null;
+				return {
+					workspace: ws.slug,
+					workspaceName: ws.name,
+					/** Where a person sets up or publishes the form: the Feedback page, whose Settings hold it. */
+					settingsUrl: webUrl(`/${owner?.slug ?? ""}/w/${ws.slug}/feedback`),
+					canEdit: canEditWorkspace(access.role),
+					variable: FEEDBACK_URL_VARIABLE,
+					form: form && { published: form.published, title: form.title, slug: form.slug, email: form.email, publicUrl: form.publicUrl, submitUrl: form.submitUrl },
+					/** What a POST to `submitUrl` takes, as JSON (`SubmitFeedbackBody`). */
+					fields: FEEDBACK_SUBMIT_FIELDS,
+				};
 			}
 			case "git.push": {
 				// A person pushes, after looking at the change; a turn's session is the agent's (decision 24).

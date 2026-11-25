@@ -864,3 +864,20 @@ describe("workspace actions in the prompt", () => {
 		expect(actionToolsSection({ tools: [], workspaceBox: true, mayEdit: false })).not.toContain("yard action create");
 	});
 });
+
+describe("connecting an app to the workspace's feedback", () => {
+	const base = { mode: "implement" as const, workspaceName: "Asset library", repos: [], attachments: [], history: [], sender: "Alex", message: "connect Yard feedback with this app", context: { refs: [], lines: [], repos: [], empty: true } };
+
+	test("a project's agent is told to read the form, build in the app's stack and post from its server", () => {
+		const prompt = buildPrompt({ ...base, container: { slug: "shop", title: "Shop", status: "ready", instructions: "", spec: "" } });
+		expect(prompt).toContain("# Connecting an app to this workspace's feedback");
+		expect(prompt).toContain("Run `yard feedback connect`");
+		expect(prompt).toContain("Post from the app's server, never from the browser");
+		expect(prompt).toContain("`YARD_FEEDBACK_URL`");
+		expect(prompt).toContain("as an `app` action");
+	});
+
+	test("the workspace's chat does not get it: the app is wired in a project", () => {
+		expect(buildPrompt({ ...base, mode: "chat" })).not.toContain("# Connecting an app to this workspace's feedback");
+	});
+});
