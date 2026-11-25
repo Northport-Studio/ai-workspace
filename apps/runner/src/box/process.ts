@@ -9,7 +9,7 @@ import { KILLS_DIR } from "./kills.ts";
 import { compiled } from "../compiled.ts";
 import { launcherDir } from "../windows/launchers.ts";
 import { windowsProcesses } from "../windows/procs.ts";
-import { killTreeArgv, type WindowsBoxContext, windowsBoxEnv, windowsCommand } from "../windows/exec.ts";
+import { killTreeArgv, type WindowsBoxContext, whichWindows, windowsBoxEnv, windowsCommand } from "../windows/exec.ts";
 import { OOM_DIR, parseCgroupMemory } from "./oom.ts";
 
 /**
@@ -96,6 +96,23 @@ export class ProcessDriver implements BoxDriver {
 		return spec.runDir;
 	}
 
+	/** The PATH every POSIX command gets: the launchers first, then the runner's own. */
+	private posixPath(): string {
+		return this.binDir ? `${this.binDir}:${process.env.PATH ?? ""}` : (process.env.PATH ?? "");
+	}
+
+	/** The PATH and HOME a command of this box gets, and the git it runs: what a failed git command's detail names. */
+	describeEnv(spec: BoxSpec): { path: string; home: string; git: string | null } {
+		const home = spec.member ? join(spec.member.dir, "home") : join(spec.home, USER_HOME_DIR);
+		if (this.windows) {
+			const env = windowsBoxEnv(this.windows, home);
+			const path = env.PATH ?? "";
+			return { path, home, git: whichWindows("git", path, env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD") };
+		}
+		const path = this.posixPath();
+		return { path, home, git: Bun.which("git", { PATH: path }) };
+	}
+
 	boxPath(_spec: BoxSpec, hostPath: string): string {
 		return hostPath;
 	}
@@ -140,7 +157,7 @@ export class ProcessDriver implements BoxDriver {
 		const cwd = existingCwd(options.cwd ?? spec.workdir, argv[0]);
 		const proc = Bun.spawn(this.asWorkspaceUser ? [...dropPrivileges(uid, spec.gid), ...command] : command, {
 			cwd,
-			env: { PATH: this.binDir ? `${this.binDir}:${process.env.PATH ?? ""}` : (process.env.PATH ?? ""), LANG: "C.UTF-8", ...browserEnv(), ...this.oomEnv(spec), ...spec.env, ...whoEnv, ...options.env },
+			env: { PATH: this.posixPath(), LANG: "C.UTF-8", ...browserEnv(), ...this.oomEnv(spec), ...spec.env, ...whoEnv, ...options.env },
 			stdout: "pipe",
 			stderr: "pipe",
 			stdin: interactive || options.stdin !== undefined ? "pipe" : "ignore",

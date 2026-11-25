@@ -212,4 +212,5 @@ export const TOP_PARTS: Partial<Record<EntityRef["kind"], Parts>> = {
 	url: { files: () => [], about: (ref) => ref.id },
 	monitor: { files: () => [], about: (ref) => monitorCommand(ref.id) },
 	stat: { files: () => [] },
+	action: { files: () => [], about: (ref) => `the workspace action "${ref.label ?? ref.id}", callable as a tool` },
 };

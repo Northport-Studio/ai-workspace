@@ -7,6 +7,7 @@ import { blockMetadata } from "./box/metadata-block.ts";
 import { DockerDriver } from "./box/docker.ts";
 import type { BoxDriver, BoxSpec } from "./box/driver.ts";
 import { asMember, boxCliEnv, runInBox } from "./box/driver.ts";
+import { LocalControl } from "./control/local-control.ts";
 import { BoxManager } from "./box/manager.ts";
 import { type BoxOom, OomWatcher } from "./box/oom.ts";
 import { type BoxExited, BoxExitWatcher } from "./box/exits.ts";
@@ -24,7 +25,7 @@ import { BoxPortProxy, listBoxPorts } from "./box/port-proxy.ts";
 import { type TurnBox, TurnRunner } from "./agent/turn.ts";
 import type { AgentSessionParams } from "./agent/setup.ts";
 import { AgentTerminal } from "./agent/terminal.ts";
-import { applyPlan, attachRepos, closeContainer, containerStatus, copyBlocks, createContainer, dropWorktrees, reopenContainer, removeContainer, renameWorktreeBranch, restoreWorktrees, scanWorktrees, syncAttachments, type ContainerDeps } from "./container/lifecycle.ts";
+import { applyPlan, attachRepos, closeContainer, containerStatus, copyBlocks, createContainer, dropWorktrees, ensureScratch, reopenContainer, removeContainer, renameWorktreeBranch, restoreWorktrees, scanWorktrees, syncAttachments, type ContainerDeps } from "./container/lifecycle.ts";
 import { forgetOrigin, originOf, recordOrigin, updateOriginBase } from "./conflicts/bases.ts";
 import { decide, digest } from "./conflicts/reconcile.ts";
 import { ConflictStore } from "./conflicts/store.ts";
@@ -50,8 +51,10 @@ import { startDirectServer } from "./direct/server.ts";
 import { Hosting, type HostingOptions } from "./hosting/index.ts";
 import { hostingDir } from "./hosting/migrate.ts";
 import { storeSource } from "./hosting/preflight.ts";
+import { isInternalWorkspace, REMOTE_RUNS_WORKSPACE, RemoteRunner, unpackArtifacts } from "./remote/run.ts";
 import { Link, nullChannel } from "./link.ts";
 import { log, redact } from "./log.ts";
+import { addToProcessPath, hostToolProbe, resolveToolPath } from "./tool-path.ts";
 import { loadPersistedConfig, saveRotatedToken, updatePersistedConfig } from "./persist.ts";
 import { ensureOwner, verifyOwner } from "./data-dir-owner.ts";
 import { dataDirProblem } from "./data-dir-mount.ts";
@@ -59,6 +62,7 @@ import { PosixAccounts } from "./posix/accounts.ts";
 import { initialPosixState, PosixAllocator } from "./posix/alloc.ts";
 import { fetchPreview } from "./preview.ts";
 import { checkInsightDisplay, queryInsight, runMonitor } from "./monitors.ts";
+import { ActionsHost } from "./actions/index.ts";
 import { BoxLoadSampler, boxProcesses, boxUsage, diskUsage, parseGpu } from "./usage.ts";
 import { PtyRegistry } from "./pty/session.ts";
 import { type BoxCliCall, BoxCliRelay } from "./box/cli-relay.ts";
@@ -144,6 +148,8 @@ export interface RunnerOptions {
 	onTokenRotated?: (previous: string | null, token: string) => void;
 	/** Hosting's stand-ins in tests: Docker, the proxy, the health probe, ports. */
 	hosting?: Partial<Pick<HostingOptions, "docker" | "proxy" | "probe" | "fetcher" | "pollMs" | "internalPort" | "edgePort" | "tunnelBackoffMs" | "edgeUsageMs">>;
+	/** Local control of this machine, one per process and shared by its org sessions (`control/local-control.ts`). Left out: everything runs, as before local control. */
+	control?: LocalControl;
 }
 
 /** Everything a runner is, assembled once. Later features register more RPC handlers on `registry`. */
@@ -180,6 +186,16 @@ export class Runner {
 	/** Boxes whose containers ended without the runner stopping them, reported as `box.exited`. */
 	readonly exits: BoxExitWatcher;
 	private exitBacklog: BoxExited[] = [];
+	/** Actions (docs/public/features/actions.md): their git repository, run folders and script steps, all in the workspace box. */
+	readonly actions = new ActionsHost({
+		driver: { exec: (...a) => this.driver.exec(...a), boxPath: (...a) => this.driver.boxPath(...a) } as BoxDriver,
+		box: async (workspaceId) => {
+			const account = this.account(workspaceId);
+			return { spec: await this.boxes.ensure(this.boxes.spec(account, null)), home: account.home };
+		},
+		open: (sealed) => this.vault.openAll(sealed),
+		emit: (payload) => this.api.emit("action.output", payload),
+	});
 	readonly testRuns = new TestRunTracker((report) => this.api.emit("tests.progress", report), undefined, { stalledMs: (ms) => this.loopLag.worstWithin(ms) });
 	/** What a turn or terminal holds while it runs in a box: the `yard` command is answered, and test runs are followed. */
 	private readonly boxWatch = {
@@ -222,6 +238,8 @@ export class Runner {
 	direct: ReturnType<typeof startDirectServer> | null = null;
 	/** Hosting: apps behind this machine's proxy, and the public edge (docs/hosting.md). Off until the API configures it. */
 	readonly hosting: Hosting;
+	/** Remote runs (docs/runner.md → Remote runs): commands of other workspaces' projects of this org, run here. */
+	readonly remote: RemoteRunner;
 	/** Tests: pretend to be another machine. */
 	deviceOverride: { machineId?: string | null; hostname?: string } | undefined;
 	/** How handlers reach the API. A no-op until the link is up. */
@@ -232,6 +250,11 @@ export class Runner {
 	selfUpdate: ((force?: boolean) => Promise<{ from: string; to: string; restart: "service" | "container" | "self" }>) | null = null;
 	/** An update asked for "when idle" (`runner.update` with `whenIdle`): installed once nothing holds a box. Kept in memory only. */
 	updatePending = false;
+	/**
+	 * A desktop runner's update waited 24 hours for the runner to be idle (`desktop-update.ts`): new turns and test runs
+	 * wait (refused with `runner_updating`) while the running ones finish, then it installs.
+	 */
+	updateDrain = false;
 	/** Told whenever `updatePending` changes (the daemon writes it into its status file). */
 	onUpdatePending?: (pending: boolean) => void;
 
@@ -474,6 +497,17 @@ export class Runner {
 			...options.hosting,
 		});
 		this.hosting.register(this.registry);
+		this.remote = new RemoteRunner({
+			driver: this.driver,
+			// One account that belongs to no workspace: its box sees run directories only, never a workspace's files.
+			box: async ({ gpu, kvm }) => {
+				const account = await this.accounts.ensureWorkspace({ workspaceId: REMOTE_RUNS_WORKSPACE, orgId: "org_remoteruns" });
+				const spec = await this.boxes.ensure(this.boxes.spec(account, null, { gpu, kvm }));
+				return { spec, release: this.boxes.hold(spec.id) };
+			},
+			chown: (spec, path) => this.accounts.chownTree(path, this.account(spec.workspaceId)),
+			emit: (name: "remote.log" | "remote.status", payload: never) => this.api.emit(name, payload),
+		});
 		this.vault = new RunnerVault(orgRoot(config), () => this.link?.runnerId ?? null);
 		this.vault.register(this.registry);
 		this.registerHandlers();
@@ -482,7 +516,7 @@ export class Runner {
 		for (const workspaceId of this.accounts.workspaceIds()) {
 			// A workspace made before member uids gets its own group and a shared home (its files follow in its box).
 			void this.accounts.upgradeWorkspace(workspaceId).catch((err) => log.warn("workspace_upgrade_failed", { workspaceId, error: String(err) }));
-			if (workspaceId === "ws_agentlogin") continue;
+			if (isInternalWorkspace(workspaceId)) continue;
 			const account = this.accounts.lookup(workspaceId);
 			if (account && !existsSync(account.home)) {
 				// A home under another folder than the configured one: the home root changed (a new `yard runner up` answer),
@@ -499,7 +533,7 @@ export class Runner {
 			}
 		}
 		// No workspace mapped, but workspace files on the machine: this data directory was reset, copied or swapped.
-		if (!this.accounts.workspaceIds().some((id) => id !== "ws_agentlogin")) {
+		if (!this.accounts.workspaceIds().some((id) => !isInternalWorkspace(id))) {
 			const count = (dir: string) => (existsSync(dir) ? readdirSync(dir).filter((name) => name.startsWith("yws-")).length : 0);
 			const homes = count(config.homeRoot);
 			const archived = count(dirs.archive);
@@ -785,7 +819,13 @@ export class Runner {
 
 	private registerHandlers(): void {
 		const r = this.registry;
-		r.guard = (name, params) => this.refuseFrozen(name, params);
+		r.guard = (name, params) => {
+			this.refuseFrozen(name, params);
+			if (this.updateDrain && this.updatePending && (name === "agent.turn" || name === "tests.run"))
+				throw new RpcError("runner_updating", "This computer installs an update as soon as its running work finishes. Try again in a few minutes.");
+			return this.options.control?.check(name, params);
+		};
+		r.observe = (name, params, { note, error }) => this.options.control?.record(name, params, error ? LocalControl.outcomeOf(error) : note === "approved" ? "approved" : "ok");
 
 		r.method("runner.info", () => this.capabilities());
 		// Saved before answering: the API revokes the old token as soon as this returns.
@@ -838,7 +878,22 @@ export class Runner {
 
 		r.method("workspace.provision", (p) => provisionWorkspace({ accounts: this.accounts, boxes: this.boxes, gitOps: this.gitOps, owner: (a) => this.owner(a) }, p));
 		// The sign-in sandbox has an account too, but it is not a workspace.
-		r.method("workspace.list", () => ({ workspaceIds: this.accounts.workspaceIds().filter((id) => id !== "ws_agentlogin") }));
+		r.method("workspace.list", () => ({ workspaceIds: this.accounts.workspaceIds().filter((id) => !isInternalWorkspace(id)) }));
+		// Remote runs: a project of another workspace of this org runs a command here; its output comes back into the
+		// project through the workspace's runner (docs/runner.md → Remote runs).
+		r.method("remote.run", (p) => this.remote.start(p));
+		r.method("remote.cancel", (p) => this.remote.cancel(p.runId));
+		r.method("container.remoteArtifacts", async (p) => {
+			const { account, root } = this.located({ workspaceId: p.workspaceId, scope: "container", container: p.slug });
+			const written: string[] = [];
+			const result = await unpackArtifacts(p, (rel, data) => {
+				ensureDir(root, dirnameRel(root, assertChildOfRoot(root, rel)), this.owner(account));
+				written.push(safeWrite(root, rel, data));
+			});
+			for (const path of written) this.accounts.chownTree(path, account);
+			this.changed(account, { workspaceId: p.workspaceId, scope: "container", container: p.slug }, [`.yard/remote/${p.runId}`, ...result.screenshots]);
+			return result;
+		});
 		r.method("workspace.status", (p) => {
 			const account = this.accounts.lookup(p.workspaceId);
 			return { provisioned: !!account, account, homeMissing: !!account && !existsSync(account.home) };
@@ -1289,6 +1344,7 @@ export class Runner {
 			if (url.protocol !== "https:" && !(url.protocol === "file:" && this.config.driver === "process")) throw new RpcError("invalid_url", "repository urls must use https");
 			const spec = await this.boxes.ensure(this.boxes.spec(account, null));
 			const onProgress = (progress: CloneProgress) => this.api.emit("repo.progress", { workspaceId: p.workspaceId, repo: p.slug, ...progress });
+			await this.findTools();
 			const result = await this.gitOps.ensurePrimary(spec, repoDir(account, p.slug), p.url, { auth: p.auth, branch: p.branch, onProgress });
 			this.api.emit("git.changed", { workspaceId: p.workspaceId, container: null, repo: p.slug });
 			return result;
@@ -1413,9 +1469,10 @@ export class Runner {
 
 		r.method("container.create", async (p) => {
 			const account = this.account(p.workspaceId);
-			const created = await createContainer(this.containerDeps(), account, p);
+			await this.findTools();
+			const created = await createContainer(this.containerDeps(), account, { ...p, repos: p.repos.map((repo) => ({ ...repo, auth: this.gitAuth(repo.auth) })) });
 			this.sync.schedule(account);
-			return { path: created.path };
+			return { path: created.path, ...(created.warnings.length ? { warnings: created.warnings.map((w) => ({ repo: w.repo, text: w.text.slice(0, 600) })) } : {}) };
 		});
 		r.method("link.preview", async (p) => {
 			const account = this.account(p.workspaceId);
@@ -1428,6 +1485,14 @@ export class Runner {
 			const spec = await this.boxes.ensure(this.boxes.spec(account, null));
 			return runMonitor(this.driver, spec, { ...p, env, sealedEnv: undefined }, (step) => this.api.emit("monitor.step", { workspaceId: p.workspaceId, runId: p.runId, step }));
 		});
+		r.method("actions.git", (p) => this.actions.git(p));
+		r.method("actions.prepare", (p) => this.actions.prepare(p));
+		r.method("actions.step", (p) => this.actions.step(p));
+		r.method("actions.outputs", (p) => this.actions.outputs(p));
+		r.method("actions.cancel", async (p) => this.actions.cancel(p));
+		r.method("actions.sweep", (p) => this.actions.sweep(p));
+		r.method("actions.tool", (p) => this.actions.installTool(p));
+		r.method("actions.folders", (p) => this.actions.folderSizes(p));
 		r.method("insight.query", async (p) => {
 			const account = this.account(p.workspaceId);
 			const url = p.sealedUrl ? await this.vault.open(p.sealedUrl.sealed, p.sealedUrl.aad) : p.url;
@@ -1840,6 +1905,8 @@ export class Runner {
 			// The agent runs as the member uid of the person whose credentials it carries.
 			const spec = await this.asPerson(base, p.member);
 			await this.boxes.ensure(spec);
+			// Where the agent's CLI keeps its scratchpad (`AgentSetup`): there before the CLI starts, also in a project made before it existed.
+			if (container !== null) ensureScratch(account, container, this.owner(account));
 			this.runOwners.set(spec.runDir, account);
 			release = this.boxes.hold(spec.id, { kind: "turn", workspaceId: p.workspaceId, container, turnId: p.turnId });
 			const stopped = await this.stopLeftovers(spec, p.turnId, p.keepBackground ?? [], emit, p.supersedes);
@@ -2043,12 +2110,39 @@ export class Runner {
 	}
 
 	/** What this machine offers. Boxes only ask for the GPU when there is one Docker can hand over. */
+	/**
+	 * Direct mode: a git-lfs the runner's PATH lacks (installed after it started, or only on the login shell's PATH)
+	 * is looked for and its folder added (`resolveToolPath`). Run at start and before each project's setup.
+	 */
+	async findTools(): Promise<void> {
+		if (this.config.mode !== "direct") return;
+		const found = await resolveToolPath(hostToolProbe(this.config.windowsTools?.bash));
+		if (found.add.length) {
+			addToProcessPath(found.add);
+			log.info("tool_path_added", { added: found.add, gitLfs: found.gitLfs });
+		} else if (!found.gitLfs && !this.lfsWarned) {
+			this.lfsWarned = true;
+			log.warn("git_lfs_not_found", { note: found.msys2 ? `only an MSYS2 git-lfs (${found.msys2}) is on this machine, which the runner's Git for Windows cannot use: install Git LFS for Windows (winget install --id GitHub.GitLFS -e)` : "repositories that use Git LFS get pointer files: install git-lfs" });
+		}
+	}
+	private lfsWarned = false;
+
 	private async capabilities() {
 		const found = await detectCapabilities(this.config);
 		this.boxes.gpuAvailable = found.gpu.length > 0;
 		this.boxes.dockerAvailable = !!found.sandboxedDocker;
 		this.boxes.kvmGid = found.kvm?.gid ?? null;
-		return { ...found, hosting: await this.hosting.capabilities(), vault: true, loginTerminal: true, quota: this.quota.report() };
+		return { ...found, hosting: await this.hosting.capabilities(), vault: true, loginTerminal: true, remoteRuns: true, quota: this.quota.report(), ...(this.options.control ? { control: this.options.control.state() } : {}) };
+	}
+
+	/** CPU, memory and disk of this machine, for the desktop app's status page (`control/status.ts`). */
+	machineStats() {
+		return this.hostSampler.sample();
+	}
+
+	/** The owner changed the control level or paused this machine: the API shows it on the runner. */
+	reportControl(): void {
+		if (this.options.control) this.api.emit("runner.control", this.options.control.state());
 	}
 
 	/** Records whether an update waits for the runner to be idle, and tells the API when that changes. */

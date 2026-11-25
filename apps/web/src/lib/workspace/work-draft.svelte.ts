@@ -8,7 +8,8 @@
  *   prototype, Investigate opens an investigation, and Refine makes an open prototype's next round.
  * - **What it reads** is the chips: docs, prototypes, projects, research, blocks, a canvas, a monitor, files and
  *   repositories, added with `+`, `@`, a drop or a page's "Add this doc". Nothing is added by itself: the person's
- *   sidebar pins are bookmarks, never context (`@` offers them first). A page's own "Start work" adds that page's item;
+ *   sidebar pins are bookmarks, never context, and go only when added like anything else (`@` offers them first).
+ *   A page's own "Start work" adds that page's item;
  *   the dock never offers the doc on screen. A canvas's bar also reads the canvas selection, as chips of its own.
  * - **Feedback** a draft was started from (the inbox's "Prototype", "Write spec" and "Start work") is a chip of its own: the project
  *   or prototype it makes is listed on those entries. Removing the chip unties them.
@@ -33,6 +34,7 @@ import { contextFields, sendContext, type SendContext } from "#lib/chat/send-con
 import { appendDictated, Dictation } from "#lib/chat/dictation.svelte.ts";
 import { ComposerAttachments, type ComposerFile } from "#lib/chat/composer-attachments.svelte.ts";
 import { sourcesOf } from "#lib/code/sources.svelte.ts";
+import { resourceMentions, type ResourceMention } from "#lib/chat/mentionables.ts";
 import { ALL_BRANCH_KINDS, BranchChoices } from "#lib/container/branch-choice.svelte.ts";
 import type { ContainerDto, CreateContainerInput } from "#lib/state/containers.svelte.ts";
 import type { CreateGoalBody } from "#lib/state/goals.svelte.ts";
@@ -421,7 +423,7 @@ export class WorkDraft {
 		return (this.place?.selection?.() ?? []).filter((ref) => !keys.has(refKey(ref)));
 	}
 
-	/** Every ref the message reads: what the person added, and on a canvas's bar the selection. Never the sidebar pins. */
+	/** Every ref the message reads: what the person added and the canvas selection. Sidebar pins are never in it. */
 	get context(): WorkRef[] {
 		return [...this.refs, ...this.#selected];
 	}
@@ -574,11 +576,14 @@ export class WorkDraft {
 
 	// ── @ and Attach ─────────────────────────────────────────────────────
 
-	/** `@` offers the person's sidebar pins first, then the page's docs and blocks, then the repositories, then the files. */
-	get mentions(): (ComposerRef & { ref: WorkRef })[] {
-		const pins = this.session.pins.live.map((ref) => ({ id: `pin:${refKey(ref)}`, label: ref.label || "Untitled", group: "Pinned", ref }));
-		const repos = sourcesOf(this.session.workspace!.id).repos.map((mounted) => ({ id: `repo:${mounted.repo.id}`, label: mounted.repo.fullName, group: "Repository", ref: { kind: "repo" as const, id: mounted.repo.id, repoId: mounted.repo.id, label: mounted.repo.fullName.split("/").pop() ?? mounted.repo.fullName } }));
-		return [...pins, ...(this.place?.mentions?.() ?? []), ...repos];
+	/** `@` offers the person's sidebar pins, then the page's docs and blocks, then everything under Resources (Recent first), then the files. */
+	get mentions(): ResourceMention[] {
+		const resources = this.session.resources?.();
+		// Pins are bookmarks, not context: `@` lists them first so adding one on purpose is quick.
+		const pinned = this.session.pins.live.map((ref): ResourceMention => ({ id: refKey(ref), label: ref.label || "Untitled", group: "Pinned", icon: REF_ICON[ref.kind], ref }));
+		// Without a sidebar (a page in a pane), the repositories at least.
+		const repos = resources ? [] : sourcesOf(this.session.workspace!.id).repos.map((mounted): ResourceMention => ({ id: `repo:${mounted.repo.id}`, label: mounted.repo.fullName, group: "Repos", icon: "repo", ref: { kind: "repo", id: mounted.repo.id, repoId: mounted.repo.id, label: mounted.repo.fullName.split("/").pop() ?? mounted.repo.fullName } }));
+		return resourceMentions(resources, { first: [...pinned, ...(this.place?.mentions?.() ?? []), ...repos] });
 	}
 
 	mention(id: string): void {
@@ -982,6 +987,7 @@ const FEEDBACK_CHIP = "feedback";
 
 
 const REF_ICON: Record<WorkRef["kind"], ComposerChip["icon"]> = {
+	action: "zap",
 	goal: "target",
 	doc: "file-text",
 	prototype: "grid",

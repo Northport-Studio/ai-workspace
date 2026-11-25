@@ -12,6 +12,18 @@ const ctx = (over: Partial<WindowsBoxContext> = {}): WindowsBoxContext => ({
 
 const HOME = "D:\\yard\\ws-1\\.yard\\userhome";
 
+describe("a git-lfs folder the runner found (resolveToolPath)", () => {
+	test("is on every box command's PATH once added to the runner's own, after the machine's", async () => {
+		const { addToProcessPath } = await import("../tool-path.ts");
+		const c = ctx();
+		addToProcessPath(["C:\\Program Files\\Git LFS"], c.host, ";");
+		const path = windowsBoxEnv(c, HOME).PATH!.split(";");
+		expect(path).toContain("C:\\Program Files\\Git LFS");
+		expect(path.indexOf("C:\\Program Files\\Git LFS")).toBeGreaterThan(path.indexOf("C:\\Program Files\\nodejs"));
+		expect(path.some((dir) => /msys64/i.test(dir))).toBe(false);
+	});
+});
+
 describe("the environment of a box command on Windows", () => {
 	test("the workspace's own home, the tools first on PATH, nothing else of the runner's", () => {
 		const env = windowsBoxEnv(ctx(), HOME);

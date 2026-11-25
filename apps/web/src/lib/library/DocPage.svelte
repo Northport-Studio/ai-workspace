@@ -45,9 +45,11 @@
 		shared?: boolean;
 		/** A bar under the header: an investigation's state, on the doc it answers in. */
 		band?: Snippet;
+		/** "Changes by agents…" in the doc's menu. */
+		onagentchanges?: () => void;
 	}
 
-	let { library, docState, people, saved, start, onstartwork, picked, phone = false, chats, chatHidden = null, linked = [], onshare, oninvite, shared = false, band }: Props = $props();
+	let { library, docState, people, saved, start, onstartwork, picked, phone = false, chats, chatHidden = null, linked = [], onshare, oninvite, shared = false, band, onagentchanges }: Props = $props();
 
 	const meta = $derived(library.current);
 	const canvas = $derived(library.canvas);
@@ -319,7 +321,7 @@
 </section>
 
 {#if menu && meta}
-	<Menu anchor={menu} placement="bottom-end" width={220} label="Doc" onclose={() => (menu = null)}>
+	<Menu anchor={menu} placement="bottom-end" width={240} label="Doc" onclose={() => (menu = null)}>
 		<MenuItem onselect={() => ((menu = null), titleInput?.focus())}>Rename</MenuItem>
 		{#if onshare && phone}<MenuItem onselect={() => ((menu = null), onshare?.())}>Share…</MenuItem>{/if}
 		{#if oninvite}<MenuItem onselect={() => ((menu = null), oninvite?.())}><span data-doc-invite>Invite people…</span></MenuItem>{/if}
@@ -327,7 +329,17 @@
 		<MenuDivider />
 		<MenuItem onselect={() => ((menu = null), exportDoc("markdown"))}>Export as Markdown</MenuItem>
 		<MenuItem onselect={() => ((menu = null), exportDoc("pdf"))}>Export as PDF</MenuItem>
+		{#if onagentchanges}
+			<MenuDivider />
+			<MenuItem onselect={() => ((menu = null), onagentchanges())}>Changes by agents…</MenuItem>
+		{/if}
 		{#if !library.readOnly}
+			<MenuDivider />
+			<!-- How agents' edits to this doc land; the workspace's setting is in Settings → Agents. -->
+			<MenuItem checked={!meta.agentEdits} onselect={() => ((menu = null), library.setAgentEdits(meta.id, null))}>Agent edits: as the workspace</MenuItem>
+			<MenuItem checked={meta.agentEdits === "ask"} onselect={() => ((menu = null), library.setAgentEdits(meta.id, "ask"))}>Agent edits: ask me first</MenuItem>
+			<MenuItem checked={meta.agentEdits === "direct"} onselect={() => ((menu = null), library.setAgentEdits(meta.id, "direct"))}>Agent edits: apply directly</MenuItem>
+			<MenuDivider />
 			<MenuItem onselect={() => ((menu = null), pageEditor?.collapseEmbeds(true))}>Collapse prototypes</MenuItem>
 			<MenuItem onselect={() => ((menu = null), pageEditor?.collapseEmbeds(false))}>Expand prototypes</MenuItem>
 			<MenuItem onselect={() => ((menu = null), library.archive(meta.id, !meta.archived))}>{meta.archived ? "Restore" : "Archive"}</MenuItem>

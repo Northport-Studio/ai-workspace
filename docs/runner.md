@@ -1093,6 +1093,93 @@ windows on the real monitor instead of the virtual display. This lets code
 in a box read and control everything on that screen, so only use it on a
 machine where you are the only person with workspaces.
 
+A project that needs a machine like this only to check its work (a Windows
+or macOS window, a GPU) does not have to move its whole workspace: see
+[Remote runs](#remote-runs).
+
+## Remote runs
+
+A project can run commands on another runner of its organization, for checks
+its own box cannot do: a Windows or macOS app, a window on a real signed-in
+screen, a GPU or KVM the workspace's runner lacks. The workspace, its files,
+the agent and its chat stay where they are; only the command runs elsewhere.
+
+**Needs.** The agent says what the project needs from a machine:
+
+```sh
+yard needs set desktop --os windows --why "the WinForms settings window"
+yard needs set desktop --os macos --real-screen --why "screenshots of the menu bar app"
+yard needs set machine --gpu --why "the CUDA tests"
+```
+
+`desktop` wants a screen (a Docker box's virtual display counts unless
+`--real-screen`); `machine` does not. The need is saved on the project
+(`container.needs`) and said once in its chat as a **Needs card**. A Linux
+desktop is not a need: every Docker box has one (`yard-display`).
+
+**Which runners are offered.** The organization's own runners and the
+person's own personal runners, never official runners, edge runners, another
+organization's runners, someone else's personal runners or the workspace's
+own runner. Naming one of those answers 404. Each runner is listed with where
+it stands, from what it reports now (`runnerMeets` in
+`packages/shared/src/needs.ts`):
+
+| State | Means |
+| --- | --- |
+| Confirmed | A probe or a run with this need passed there, and it still matches. |
+| Reported | Its capabilities match the need (OS, a display or signed-in session, GPU, KVM). |
+| Not accepting runs | It matches, but **Take remote runs from projects** is off in its settings. |
+| Doesn't match | It lacks something, named on its row. |
+
+A Docker-mode runner runs commands in Linux boxes, whatever its machine is; a
+direct-mode runner runs them on its own OS, and has a real screen when it runs
+in a signed-in session (`display`).
+
+**Picking and running.** A workspace editor picks a runner on the card (or
+on the project's Overview), or first presses **Run probe**: it reports the OS
+and takes a screenshot of the runner's screen into the card. Then:
+
+```sh
+yard remote runners                 # the runners and where each stands
+yard remote run -- dotnet test      # streams the log; its exit code is yard's
+yard remote run --timeout 60 -- 'npm ci && npx playwright test --project=webkit'
+yard remote status [<run>]          # state, exit code, the log Yard keeps
+yard remote cancel <run>
+```
+
+The API packs every worktree of the project on the workspace's runner
+(`container.sourceArchive`: its current state, uncommitted changes included)
+into the organization's bucket and hands the target runner signed URLs
+(`remote.run`). There each repository is unpacked under its slug in a fresh
+directory, and the command runs there with `bash -lc` and `$YARD_OUT`. What it
+writes to `$YARD_OUT` is packed and uploaded, and the workspace's runner
+unpacks it into the project (`container.remoteArtifacts`): under
+`.yard/remote/<run>/`, PNGs also under `.yard/screenshots/`, so they show on
+the project's page. A run that passed confirms its runner for the need.
+
+**Trust.** A runner takes runs only once someone who manages it turns
+**Take remote runs from projects** on (org admins, a personal runner's
+owner); it is off by default. On a Docker-mode runner each run goes in a box
+of an account that belongs to no workspace (`ws_remoteruns`): every
+capability dropped, `no-new-privileges`, no Docker socket, no workspace's
+home, and a GPU or `/dev/kvm` only when the need asks. A direct-mode runner
+runs the command as its machine's account, with that machine's files, screen
+and network in reach; the setting says so. The source is unpacked, the
+command run, the output packed and the run's directory removed inside the
+box, as its own user: the runner host never follows a path the command could
+have planted. On the way back only regular files are written into the
+project, through the path jail; links and `..` are dropped. No secrets or app
+variables go with a run.
+
+**Limits.** At most 2 runs at once per project and 4 per runner; 30 minutes
+by default, 120 at most (`--timeout`); 512 MB per packed repository and
+200 MB of packed output. Past its time limit or on Cancel the command is
+killed; output written until then still comes back. A run whose runner stops
+answering is ended by the API after its time limit and five minutes more.
+Remote runs need the organization's storage bucket (`409 storage_required`
+without one) and runner 0.53.0 or later on both sides
+(`409 runner_update_required`).
+
 ## KVM and the Android emulator
 
 An agent working on a React Native or Expo app needs an Android emulator to
@@ -1326,6 +1413,48 @@ What runs where:
 - **Which machine:** a runner is pinned to the machine it first connects
   from (see "The runner's machine" below), so a leaked token alone does not
   let another machine receive workspace files or agent turns.
+
+### Local control
+
+Whoever controls the API can ask a runner to do anything its methods allow.
+**Local control** lets the owner of the machine limit that from the machine
+itself (`apps/runner/src/control/`, `packages/shared/src/protocol/control.ts`):
+
+| Level | Waits for the owner on this machine | Refused |
+| --- | --- | --- |
+| `org` (the CLI's default) | nothing | nothing: everything runs, as before local control |
+| `approved` (the desktop app's default) | putting a workspace here that is not on the allowlist (`workspace.provision`, `restore`, `unarchive`, `recover`); a terminal (`pty.open`) of anyone but the owner; every agent sign-in (`agent.login`) | anything for a workspace the owner removed |
+| `ask` | the above, plus agent turns and test runs of anyone but the owner (or of Yard itself, such as a baseline run) | the same |
+
+- **Set on the machine only.** `yard runner config set control <ask|approved|org>`
+  or the desktop app. It is saved in `config.json` under `control`; no RPC
+  method or API route changes it (a runner test checks the method list). The
+  runner tells the API its level and whether it is paused (`runner.control`),
+  only so the web app can explain a refused call.
+- **Approvals** wait up to 5 minutes, then the call fails with
+  `needs_owner_approval`. A yes to a workspace puts it on the allowlist; a
+  yes to a terminal or an `ask` turn holds for that person in that workspace
+  until the runner restarts; a sign-in is asked every time. Leaving `org`
+  approves the workspaces already on the machine.
+- **Pause** refuses everything that starts work (`agent.turn`,
+  `agent.terminal`, `pty.open`, `tests.run`, `monitor.run`, `box.ensure`,
+  `container.create`, `preview.open`, `insight.query`) with `runner_paused`,
+  at every level. Files, git and documents stay readable.
+- **Activity log**: `<dataDir>/logs/activity.jsonl` (0600), one line per call:
+  time, method, workspace, who asked (`requestedBy`) and outcome (`ok`,
+  `approved`, `denied`, `refused`, `error`). Never params or file contents,
+  and never sent to the API. Moved to `activity.1.jsonl` at 10 MB.
+- **The control socket** is how the app talks to the runner:
+  `<dataDir>/control.sock` (0600; a named pipe on Windows). Every request
+  carries the key in `<dataDir>/control.key` (0600, new at every start), so
+  only the account that can read the data directory is answered. Requests
+  are one JSON line each: `status`, `control`, `activity`, `approvals`,
+  `answer`, `level`, `pause`, `resume`, `allow`, `block`, `owner`.
+- **Who asked** comes from the API (`requestedBy` on `agent.turn`,
+  `pty.open`, `agent.login`, `tests.run`, `workspace.provision`). It is the
+  API's word, not proof: an API that lies about it gets past "anyone but the
+  owner". Who the owner is is saved on the machine (`control.owner`) by the
+  desktop app when it signs in, not taken from the API.
 
 Direct mode (the `process` driver) has no containers, so the points about
 boxes do not apply to it: a workspace is separated from the machine only by

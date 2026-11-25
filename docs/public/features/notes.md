@@ -5,7 +5,7 @@ description: Write notes made of blocks, attach images, files and links, and mov
 section: How-to
 group: Plan in docs
 order: 2
-updated: 2026-11-02
+updated: 2026-11-06
 covers:
   - apps/web/src/lib/editor/**
   - apps/web/src/lib/canvas/note-dnd.ts
@@ -81,6 +81,14 @@ on hover change the rest. A schema works in notes, docs and a project's
 spec, and agents write their plans' tables, payloads and config files as one
 instead of nested lists.
 
+A schema starts folded, so a big data model does not push the rest of the
+page down: a table of more than four fields shows its first three and **Show
+all N fields**, and **Show all** in the block's header opens every table.
+**Show fewer** folds them again. A schema of one table with six fields or
+fewer is shown in full. Folding only changes what you see: it is not saved,
+so the schema is folded again the next time it is shown, and **Add a field**
+opens its table. A printed or exported page has every field.
+
 In the Markdown file it is a fence named `schema`, a `## name | note` line
 per table and a `name | type | constraints | note` line per field:
 
@@ -94,7 +102,7 @@ password_hash | text | | argon2id
 
 A `schema` fence that does not read this way (a Prisma model, a JSON
 schema) stays a code block. In a chat reply the same fence shows as tables
-too.
+too, folded the same way.
 
 ## Checklists
 

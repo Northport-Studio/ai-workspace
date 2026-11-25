@@ -334,6 +334,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		agentConcurrency: row.agentConcurrency,
 		load: loadPolicyOf(row),
 		updatePending: row.updatePending,
+		acceptsRemoteRuns: row.acceptsRemoteRuns,
 		hosting: {
 			enabled: row.hostingEnabled,
 			domain: row.hostingDomain,
@@ -504,6 +505,13 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 	links.on("runner.updatePending", async (runnerId, p) => {
 		await db.update(runner).set({ updatePending: p.pending }).where(eq(runner.id, runnerId));
 	});
+	// The owner changed this runner's local control on its machine: kept with its capabilities, so the Runners page and
+	// a refused call can say "Paused by its owner". The API only hears about it; it has no way to change it.
+	links.on("runner.control", async (runnerId, state) => {
+		links.setControl(runnerId, state);
+		const [row] = await db.select({ capabilities: runner.capabilities }).from(runner).where(eq(runner.id, runnerId));
+		if (row?.capabilities) await db.update(runner).set({ capabilities: { ...row.capabilities, control: state } }).where(eq(runner.id, runnerId));
+	});
 	links.onStatus(async (runnerId, online) => {
 		if (online) return;
 		await db
@@ -538,9 +546,11 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 	}
 
 	/** The settings a PATCH carries: the turn limit and the load gate, each only when sent. */
-	async function applySettings(row: RunnerRow, body: { agentConcurrency?: number | null; load?: Partial<RunnerLoadSettings> }) {
+	async function applySettings(row: RunnerRow, body: { agentConcurrency?: number | null; load?: Partial<RunnerLoadSettings>; acceptsRemoteRuns?: boolean }) {
 		if (body.agentConcurrency !== undefined) await setConcurrency(row, body.agentConcurrency);
 		if (body.load && Object.keys(body.load).length) await setLoad(row, body.load);
+		// Remote runs (docs/runner.md → Remote runs): only who manages the runner turns it on; an edge never runs anything.
+		if (body.acceptsRemoteRuns !== undefined) await db.update(runner).set({ acceptsRemoteRuns: body.acceptsRemoteRuns && !row.hostingEdge }).where(eq(runner.id, row.id));
 	}
 
 	/**
@@ -797,8 +807,8 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(meUpdate, async (c) => {
 		const { row, me } = await myRunner(c, c.req.valid("param").id);
-		const { othersCanEdit, agentConcurrency, load } = c.req.valid("json");
-		await applySettings(row, { agentConcurrency, load });
+		const { othersCanEdit, agentConcurrency, load, acceptsRemoteRuns } = c.req.valid("json");
+		await applySettings(row, { agentConcurrency, load, acceptsRemoteRuns });
 		if (othersCanEdit !== undefined) await db.update(runner).set({ othersCanEdit }).where(eq(runner.id, row.id));
 		// Open editors follow: everyone's role on what this runner hosts just changed.
 		if (othersCanEdit !== undefined && othersCanEdit !== row.othersCanEdit) {

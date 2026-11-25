@@ -5,7 +5,7 @@ description: Have the agent mock a change on your product's own pages, review th
 section: How-to
 group: Plan in docs
 order: 23
-updated: 2026-11-05
+updated: 2026-11-11
 covers:
   - apps/web/src/lib/prototypes/stage.ts
   - apps/web/src/lib/prototypes/projects.ts
@@ -225,7 +225,7 @@ from.
 
 **Create spec** (**Write spec** on the prototype's page) puts the prototype
 in your context and opens the composer on the workspace overview with
-**Create a spec first** on: describe what to build and start, and the agent
+**Write a spec first** ticked: describe what to build and start, and the agent
 writes the spec in that project. The workspace keeps prototypes and docs;
 specs live in projects. To keep going without a project, refine the
 prototype instead.

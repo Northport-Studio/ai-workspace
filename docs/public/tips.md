@@ -41,9 +41,9 @@ See [pointing an agent at blocks](tutorials/pointing-agents.md).
 
 Nothing goes with a message unless you select it. Pin the blocks you reach
 for every time (the product brief, conventions, the design system) to your
-sidebar: in the work composer, `@` lists them first, so the one a message
-needs is a keystroke away. Keep pins few: a pin that is
-not always relevant is noise. A pin whose doc or block was archived or
+sidebar. A pin does not go with a message by itself: type **@** in the work
+composer and your pins come first, under **Pinned**, or drag one from the
+sidebar onto it. A pin whose doc or block was archived or
 deleted is neither counted nor offered: it waits, muted, in the Pinned
 section of the workspace overview until you unpin it.
 

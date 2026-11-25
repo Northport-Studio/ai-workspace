@@ -1,0 +1,94 @@
+/** What `yard desktop` answers on `GET /api/state` (apps/runner/src/desktop/backend.ts), as the window reads it. */
+import type { RunnerErrorReport } from "@yard/shared";
+
+export type ControlLevel = "ask" | "approved" | "org";
+
+export interface CheckResult {
+	id: "resources" | "disk" | "git" | "engine" | "wsl" | "virtualization" | "image";
+	title: string;
+	state: "ready" | "missing" | "warn" | "failed" | "skipped";
+	detail: string;
+	error: RunnerErrorReport | null;
+	install: "docker" | "git" | "python" | "wsl" | null;
+}
+
+export type SetupEvent =
+	| { type: "step"; step: string; n: number; mark: "done" | "failed" | "skipped" | "waiting"; detail: string }
+	| { type: "detail"; text: string }
+	| { type: "progress"; step: string; done: number; total: number | null; unit: string }
+	| { type: "next"; text: string; error: RunnerErrorReport | null }
+	| { type: "done"; ok: boolean; exitCode: number }
+	| { type: "check"; result: CheckResult }
+	| { type: "install"; dep: string; label: string; state: "running" | "done" | "failed"; error: RunnerErrorReport | null };
+
+export interface Task {
+	kind: "install" | "setup" | "fix" | "workspace";
+	label: string;
+	running: boolean;
+	ok: boolean | null;
+	events: SetupEvent[];
+	error: RunnerErrorReport | null;
+}
+
+export interface Approval {
+	id: string;
+	kind: "workspace" | "terminal" | "agent-login" | "turn" | "tests";
+	method: string;
+	workspaceId: string | null;
+	requestedBy: { userId: string; name: string } | null;
+	at: string;
+	expiresAt: string;
+}
+
+export interface MachineStatus {
+	version: string;
+	connected: boolean;
+	runnerId: string | null;
+	since: string;
+	updatePending: boolean;
+	agents: { working: number; queued: number; limit: number };
+	machine: { cpus: number; cpuPercent: number | null; memUsedBytes: number | null; memTotalBytes: number | null; diskUsedBytes: number | null; diskTotalBytes: number | null };
+	workspaces: { id: string; org: string; busy: string[] }[];
+	control: { level: ControlLevel; paused: boolean };
+	pending: number;
+}
+
+export interface ControlDetails {
+	level: ControlLevel;
+	paused: boolean;
+	owner: { userId: string; name: string } | null;
+	approvedWorkspaces: string[];
+	blockedWorkspaces: string[];
+	pending: Approval[];
+}
+
+export interface ActivityEntry {
+	at: string;
+	method: string;
+	workspaceId: string | null;
+	requestedBy: { userId: string; name: string } | null;
+	outcome: "ok" | "refused" | "approved" | "denied" | "error";
+}
+
+export interface DesktopState {
+	version: string;
+	platform: string;
+	account: { apiUrl: string; user: { id: string; name: string; email: string }; orgs: { id: string; slug: string; name: string }[] } | null;
+	signIn: { code: string; verifyUrl: string } | null;
+	dataDir: string;
+	runner: MachineStatus | null;
+	control: ControlDetails | null;
+	checks: CheckResult[] | null;
+	task: Task | null;
+	problem: RunnerErrorReport | null;
+	existing: { dataDir: string; desktop: boolean; enrolled: boolean }[];
+	setUp: boolean;
+	updates: {
+		notice: { to: string; at: string } | null;
+		entries: { from: string; to: string; at: string; outcome: string; reason?: string }[];
+		/** False when the person turned automatic updates off. */
+		auto: boolean;
+		/** With automatic updates off: the newer version waiting for "Update now". */
+		available: string | null;
+	};
+}

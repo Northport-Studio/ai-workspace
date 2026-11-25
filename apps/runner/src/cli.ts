@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
-import { accessSync, chmodSync, closeSync, constants, existsSync, openSync, readdirSync, readFileSync, readSync } from "node:fs";
-import { homedir, hostname, userInfo } from "node:os";
+import { accessSync, chmodSync, closeSync, constants, existsSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, rmSync, statfsSync, statSync } from "node:fs";
+import { cpus, homedir, hostname, tmpdir, totalmem, userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { materializeBoxContext } from "./box/context.ts";
 import { checkoutRoot, compiled } from "./compiled.ts";
@@ -14,7 +14,16 @@ import { missingToolsAction, toolChecks, toolLines } from "./setup-tools.ts";
 import { defaultDataDir, directToolsDir, isRoot, isYardDataDir, loadConfig, orgRoot, type RunnerConfig, validateDataDir } from "./config.ts";
 import { configView, envWinsNotice, formatConfigView, isConfigKey, CONFIG_KEYS, setToken, type TokenCheck } from "./config-command.ts";
 import { type DockerGroup, dockerGroup, dockerPlan, dockerProblem, yes } from "./docker-install.ts";
-import { commandChain, detailLine, failureCause, headerLine, type SetupStep, nextLine, noUserSessionLines, preflight, prompt, resumeSkips, stepLine, tildePath, yesNoPrompt } from "./setup-steps.ts";
+import { commandChain, detailLine, emitSetup, failureCause, imageProgress, headerLine, type SetupStep, nextLine, noUserSessionLines, preflight, prompt, resumeSkips, setSetupSink, stepErrorCode, stepLine, tildePath, yesNoPrompt } from "./setup-steps.ts";
+import { dockerErrorCode, type RunnerErrorCode, runnerError, windowsToolErrorCode } from "@yard/shared";
+import { checkLine, checksReady, type Probe, runChecks } from "./deps/check.ts";
+import { DesktopBackend } from "./desktop/backend.ts";
+import { hostDesktopDeps } from "./desktop/host.ts";
+import { type Fixture, FIXTURES, fixtureDeps } from "./desktop/fixtures.ts";
+import { serveDesktop } from "./desktop/server.ts";
+import { autoUpdateOn, decideUpdate, type GuardPlan, guardPlanPath, loadHistory, readGuardPlan, runGuard, saveHistory, setAutoUpdate, UPDATE_POLICY } from "./desktop-update.ts";
+import { RELEASE_PUBLIC_KEYS, verifyRelease } from "@yard/shared/release-signing";
+import { checkFor, DEPS, installPlan, isDep } from "./deps/install.ts";
 import { hostCwd, hostExec, resolveProgram, spawnError, unrunnableOnPath } from "./exec.ts";
 import { encryptionKeyFingerprint } from "./vault/keys.ts";
 import { acquireInstanceLock, clearRuntimeStatus, heartbeatInstanceLock, heldByOtherRunner, readRuntimeStatus, otherInstance, releaseInstanceLock, type RuntimeStatus, runningInstance, writeRuntimeStatus } from "./instance-lock.ts";
@@ -28,8 +37,9 @@ import { checkDataDirShared, setDataDirProblem } from "./data-dir-mount.ts";
 import { readOwner, releaseOwner } from "./data-dir-owner.ts";
 import { loadDevice } from "./device.ts";
 import { Link } from "./link.ts";
-import { log, muteLog, redact } from "./log.ts";
-import { configPath, currentToken, loadPersistedConfig, RunnerMode, updatePersistedConfig } from "./persist.ts";
+import { log, logToFile, muteLog, redact, setDebug } from "./log.ts";
+import { addToProcessPath, hostToolProbe, resolveToolPath } from "./tool-path.ts";
+import { configPath, currentToken, loadPersistedConfig, RunnerMode, updatePersistedConfig, writeFileAtomic } from "./persist.ts";
 import { RpcError, RpcRegistry } from "./rpc.ts";
 import { adoptOrgLayout, applyAddOrg, listOrgs, orgNamespace, type OrgTokenCheck, planAddOrg, removeOrg, rollbackOrgLayout } from "./orgs.ts";
 import { OrgSessions } from "./org-sessions.ts";
@@ -62,6 +72,10 @@ import {
 } from "./service.ts";
 import { type AvailableUpdate, checkForUpdate, checkoutUpdateCommands, checkoutUpdateLine, installUpdate, pathNotice, shadowingYard, shadowWarning, updateNotice } from "./update.ts";
 import { RUNNER_VERSION } from "./version.ts";
+import { LocalControl } from "./control/local-control.ts";
+import { ControlSocket } from "./control/socket.ts";
+import { machineStatus } from "./control/status.ts";
+import { CONTROL_LEVEL_TEXT, setControlLevel } from "./control/command.ts";
 
 const USAGE = `yard ${RUNNER_VERSION}
 
@@ -74,16 +88,17 @@ Usage:
   yard runner setup [--rebuild]                   Check Docker (offers to install it on Linux) and build or pull the box image
   yard runner enroll --token <token> [--api <url>]
                                                   Register this machine with an API
-  yard runner start                               Connect and serve workspaces (in this terminal)
+  yard runner start [--debug]                     Connect and serve workspaces (in this terminal; also logged to <data-dir>/logs/runner.log).
+                                                  --debug logs every git command with its timing and git's own trace
   yard runner service install | uninstall [--no-wait]
                                                   Keep the runner running in the background (launchd on macOS, systemd on Linux)
   yard runner service status [--json]             Is the service installed and running, is its link up, its last log lines
   yard runner service start | stop | restart [--no-wait]
                                                   Control the background service; start and restart follow it until it is online
-  yard runner service logs [-f] [-n <lines>]      Show (or follow) the service's log
+  yard runner service logs [-f] [-n <lines>]      Show (or follow) the runner's log (the service's, or a terminal runner's file)
   yard runner list [--json]                       Every runner service on this machine, with its data directory and state
   yard runner config show [--json]                This runner's settings and where each comes from
-  yard runner config set token|mode|api|data-dir|home-root <value> [--no-restart]
+  yard runner config set token|mode|api|data-dir|home-root|debug <value> [--no-restart]
                                                   Change one setting; the service is restarted and followed until online
   yard runner direct set --listen <host:port> [--cert <file> --key <file>]
                                                   Serve browsers on this runner's own address (an org admin sets the URL on the Runners page)
@@ -99,6 +114,12 @@ Usage:
                                                   then start the previous version)
   yard runner doctor                              Check this machine can host workspaces
   yard runner doctor --fix                        Check git, git-lfs and an agent CLI (direct mode), and offer to install what is missing
+  yard runner check [--mode docker|direct] [--json]
+                                                  What this computer has and lacks to host workspaces, each with its error code and guide
+  yard runner install docker|git|python|wsl [--yes] [--json]
+                                                  Install what check found missing (winget, the Docker Desktop download, get.docker.com)
+  yard runner config set control ask|approved|org What Yard may do on this computer without asking you (local control)
+  yard runner config set auto-update on|off       Desktop runners: install signed updates by themselves (on), or only offer them (off)
   yard runner status                              Show the saved configuration
   yard runner adopt-data-dir --yes                Let the next runner to connect claim this data directory (it belonged to another runner)
   yard runner adopt-data-dir --org <id> --yes     The same for one added org's directory (<data-dir>/orgs/<id>)
@@ -147,7 +168,23 @@ const has = (name: string) => process.argv.includes(`--${name}`);
 /** What a service should run to get this same program. */
 const selfArgv = () => [...(compiled ? [process.execPath] : [process.execPath, import.meta.path]), "runner"];
 
-const say = (line: string) => console.log(line);
+/** `--json` on `up`, `setup`, `check` and `install`: stdout carries only JSON lines (`SetupEvent`); people's text goes to stderr. */
+let structured = false;
+const jsonMode = () => structured;
+
+/** Turns on JSON lines for a setup command that was given `--json`. */
+function startJson(): void {
+	if (!has("json")) return;
+	structured = true;
+	setSetupSink((event) => process.stdout.write(`${JSON.stringify(event)}\n`));
+}
+
+/** The last JSON line of a setup command: how it ended. */
+function jsonDone(exitCode: number): number {
+	if (structured) emitSetup({ type: "done", ok: exitCode === 0, exitCode });
+	return exitCode;
+}
+const say = (line: string) => (jsonMode() ? console.error(line) : console.log(line));
 const fail = (line: string) => console.error(line);
 /** `--verbose`: also what host commands said when the setup has its own words for it. */
 const verbose = () => has("verbose");
@@ -313,8 +350,182 @@ async function enroll(config: RunnerConfig, apiUrl: string, token: string): Prom
 	return result.ok ? { ok: true, runnerId: result.runnerId, confirmed: true } : { ok: true, confirmed: false, reason: result.reason };
 }
 
+/**
+ * Starts the update guard: the build that worked (`<exe>.prev`), detached, so it outlives this process. It puts that
+ * build back when the new one is not online within 2 minutes (`desktop-update.ts`).
+ */
+function startUpdateGuard(dataDir: string, target: string, update: AvailableUpdate): void {
+	const previous = `${target}.prev`;
+	const plan: GuardPlan = { dataDir, target, previous, from: update.current, to: update.latest, deadline: new Date(Date.now() + UPDATE_POLICY.onlineWithinMs + 30_000).toISOString() };
+	writeFileAtomic(guardPlanPath(dataDir), `${JSON.stringify(plan)}\n`, 0o600);
+	try {
+		Bun.spawn([previous, "runner", "update-guard", "--data-dir", dataDir], { stdin: "ignore", stdout: "ignore", stderr: "ignore", env: { ...process.env, BUN_BE_BUN: undefined } }).unref();
+		log.info("update_guard_started", { from: update.current, to: update.latest });
+	} catch (err) {
+		log.warn("update_guard_failed", { error: String(err instanceof Error ? err.message : err) });
+	}
+}
+
+/** `yard runner update-guard`: started by `startUpdateGuard` from the previous build; waits, then keeps or puts back. */
+async function updateGuardCommand(): Promise<number> {
+	const config = loadConfig();
+	const plan = readGuardPlan(config.dataDir);
+	if (!plan) return 0;
+	const t = currentTarget();
+	const inst = findInstance(config.dataDir, t);
+	const outcome = await runGuard(plan, {
+		readStatus: () => readRuntimeStatus(plan.dataDir),
+		restore: async () => {
+			await controlService("stop", hostExec, t, inst).catch(() => {});
+			await Bun.write(plan.target, Bun.file(plan.previous));
+			chmodSync(plan.target, 0o755);
+		},
+		restart: () => controlService("start", hostExec, t, inst),
+	});
+	rmSync(guardPlanPath(plan.dataDir), { force: true });
+	log.info("update_guard_done", { from: plan.from, to: plan.to, outcome, ...(outcome === "rolled_back" ? { code: "YRD-UPDATE-001" } : {}) });
+	return 0;
+}
+
+/**
+ * `yard desktop [--ui <dir>] [--port-file <file>] [--port <n>]`: Yard for desktop's backend, started by its window
+ * (apps/desktop). Serves the window's pages and its API on 127.0.0.1 until stopped (`desktop/server.ts`).
+ */
+async function desktopCommand(): Promise<number> {
+	const config = loadConfig();
+	// `--fixture <name>`: stand-in machines for screenshots and the window's browser test (desktop/fixtures.ts).
+	const fixture = arg("fixture") as Fixture | undefined;
+	if (fixture && !FIXTURES.includes(fixture)) {
+		fail(`fixtures: ${FIXTURES.join(", ")}`);
+		return 1;
+	}
+	const backend = new DesktopBackend(
+		fixture
+			? fixtureDeps(fixture)
+			: hostDesktopDeps({
+					version: RUNNER_VERSION,
+					compiled,
+					defaultDataDir: config.dataDir,
+					yardArgv: selfArgv(),
+					probe: hostProbe,
+					mode: () => loadConfig().mode,
+					boxImage: () => loadConfig().boxImage,
+				}),
+	);
+	await backend.refreshAccount();
+	if (fixture) {
+		await backend.check();
+		if (fixture === "setup") void backend.install("docker");
+	}
+	const ui = arg("ui") ?? null;
+	const server = serveDesktop(backend, { ui, port: arg("port") ? Number(arg("port")) : undefined, portFile: arg("port-file") });
+	// The key goes to whoever started this (the window), never into a log.
+	if (!arg("port-file")) say(`${server.url}/#key=${server.key}`);
+	await new Promise<void>((resolve) => {
+		process.on("SIGINT", resolve);
+		process.on("SIGTERM", resolve);
+	});
+	server.stop();
+	return 0;
+}
+
+/** What `yard runner check` and `install` ask this machine. */
+function hostProbe(): Probe {
+	return {
+		platform: process.platform,
+		cpus: cpus().length,
+		memBytes: totalmem(),
+		diskFree: (dir) => {
+			// The data directory may not exist yet: its nearest existing parent is on the same disk.
+			for (let d = resolve(dir); ; d = dirname(d)) {
+				try {
+					const s = statfsSync(d);
+					return Number(s.bavail) * Number(s.bsize);
+				} catch {
+					if (dirname(d) === d) return null;
+				}
+			}
+		},
+		run: (argv, timeoutMs) => hostExec(argv, { timeoutMs }),
+		which: (tool) => resolveProgram(tool),
+	};
+}
+
+/** `yard runner check [--json]`: what this computer has and lacks (`deps/check.ts`). Exits 0 when it can host workspaces. */
+async function checkCommand(): Promise<number> {
+	const config = loadConfig();
+	const checks = await runChecks(hostProbe(), { dataDir: config.dataDir, mode: (arg("mode") as "docker" | "direct" | undefined) ?? config.mode, boxImage: config.boxImage });
+	for (const c of checks) {
+		emitSetup({ type: "check", result: c });
+		say(checkLine(c));
+	}
+	const ready = checksReady(checks);
+	if (!ready) {
+		const first = checks.find((c) => c.install) ?? checks.find((c) => c.error);
+		if (first) fail(nextLine(first.install ? `yard runner install ${first.install}` : "follow the guide, then run: yard runner check", first.error?.code ?? null));
+	}
+	return ready ? 0 : 1;
+}
+
+/** `yard runner install <docker|git|python|wsl> [--yes]`: installs one missing dependency, then checks again. */
+async function installCommand(): Promise<number> {
+	const dep = process.argv[4];
+	if (!isDep(dep)) {
+		fail(`usage: yard runner install ${DEPS.join("|")} [--yes] [--json]`);
+		return 1;
+	}
+	const probe = hostProbe();
+	const wslPresent = process.platform === "win32" ? (await probe.run(["wsl", "--status"], 15_000)).code === 0 : false;
+	const plan = installPlan(dep, { platform: process.platform, arch: process.arch, root: isRoot(), wslPresent, tmpDir: mkdtempSync(join(tmpdir(), "yard-install-")) });
+	if (!plan.ok) {
+		emitSetup({ type: "install", dep, label: `Install ${dep}`, state: "failed", error: runnerError(plan.code, plan.reason) });
+		fail(`cannot install ${dep} here: ${plan.reason}`);
+		fail(nextLine(`install ${dep} yourself`, plan.code));
+		return 1;
+	}
+	// Consent: the desktop app asked already and passes --yes; a terminal is asked here; anything else is refused.
+	if (!has("yes")) {
+		const answer = ask(yesNoPrompt(`Install ${dep}: ${plan.steps.map((s) => s.label.toLowerCase()).join(", then ")}?`));
+		if (answer === null) {
+			fail(`not installed: nobody was asked. Run it in a terminal, or add --yes once you agreed to install ${dep}.`);
+			return 1;
+		}
+		if (!yes(answer)) {
+			fail("not installed.");
+			return 1;
+		}
+	}
+	for (const step of plan.steps) {
+		emitSetup({ type: "install", dep, label: step.label, state: "running", error: null });
+		say(`${step.label}…${step.elevated ? " (your computer may ask for an administrator)" : ""}`);
+		const code = await streamCommand(step.argv, (line) => say(detailLine(line)));
+		if (code !== 0 && !step.okCodes?.includes(code)) {
+			const err = runnerError(dep === "docker" ? "YRD-DOCKER-001" : dep === "git" ? "YRD-GIT-001" : dep === "python" ? "YRD-PY-001" : "YRD-WSL-001", `${step.argv.join(" ")} exited with code ${code}`);
+			emitSetup({ type: "install", dep, label: step.label, state: "failed", error: err });
+			fail(`${step.label} failed (exit code ${code}).`);
+			fail(nextLine(`install ${dep} yourself`, err.code));
+			return 1;
+		}
+		emitSetup({ type: "install", dep, label: step.label, state: "done", error: null });
+	}
+	if (plan.after) say(plan.after);
+	// Checked again with the same check that found it missing.
+	const config = loadConfig();
+	const id = checkFor(dep);
+	if (id === "python") return (await probe.run(process.platform === "win32" ? ["py", "-3", "--version"] : ["python3", "--version"], 10_000)).code === 0 ? 0 : 1;
+	const after = (await runChecks(probe, { dataDir: config.dataDir, mode: dep === "git" ? "direct" : "docker", boxImage: config.boxImage })).find((c) => c.id === id);
+	if (after) {
+		emitSetup({ type: "check", result: after });
+		say(checkLine(after));
+	}
+	// Docker Desktop installed but not started yet is still progress: the app starts it next.
+	return !after || after.state === "ready" || (dep === "docker" && after.error?.code === "YRD-DOCKER-002") ? 0 : 1;
+}
+
 /** One line typed by the person at the terminal, or null when there is no terminal to ask (a service, CI, a pipe with no tty). */
 function ask(question: string): string | null {
+	// The desktop app asks its own questions and passes the answers as flags.
+	if (jsonMode()) return null;
 	let fd: number | null = null;
 	let own = false;
 	try {
@@ -429,7 +640,7 @@ async function setupDirect(config: RunnerConfig): Promise<boolean> {
 	const missing: string[] = [];
 	for (const tool of ["git", "python3", "bash", "tar"]) if (!(await present(tool))) missing.push(tool);
 	if (missing.length) {
-		failStep("Box image", `direct mode needs these on this machine: ${missing.join(", ")}`, [], `install ${missing.join(", ")}, then run "${upCommand}"`);
+		failStep("Box image", `direct mode needs these on this machine: ${missing.join(", ")}`, [], `install ${missing.join(", ")}, then run "${upCommand}"`, windowsToolErrorCode(missing[0]!));
 		return false;
 	}
 	const dir = await materializeBoxContext(directToolsDir(config.dataDir));
@@ -464,7 +675,7 @@ async function setupDirectWindows(config: RunnerConfig): Promise<boolean> {
 	if (!found.tools || !git) {
 		const missing = [...found.missing];
 		if (!git && !missing.some((m) => m.tool === "Git for Windows")) missing.unshift({ tool: "Git for Windows", why: "git itself (git.exe is not on Path)", install: ["Install it again with the default options, so git.exe is on Path:", "  winget install --id Git.Git -e"] });
-		failStep("Box image", `direct mode on Windows needs: ${missing.map((m) => m.tool).join(", ")}`, [], `install ${missing.map((m) => m.tool).join(" and ")} (see above), then run "${upCommand}" in a new PowerShell window`);
+		failStep("Box image", `direct mode on Windows needs: ${missing.map((m) => m.tool).join(", ")}`, [], `install ${missing.map((m) => m.tool).join(" and ")} (see above), then run "${upCommand}" in a new PowerShell window`, windowsToolErrorCode(missing[0]!.tool));
 		fail(missingToolsBlock(missing, upCommand));
 		return false;
 	}
@@ -517,9 +728,14 @@ async function runInstall(command: string): Promise<boolean> {
  */
 async function toolsStep(then: string, options: { offer?: boolean } = {}): Promise<boolean> {
 	const detect = async () => toolChecks(await detectTools(), process.platform);
+	// What the running runner does too (`Runner.findTools`): a git-lfs outside this PATH is looked for and used.
+	const found = await resolveToolPath(hostToolProbe(loadPersistedConfig(loadConfig().dataDir)?.windowsTools?.bash));
+	addToProcessPath(found.add);
 	let checks = await detect();
 	say(detailLine("tools on this machine:"));
 	for (const line of toolLines(checks)) say(detailLine(`  ${line}`));
+	if (found.add.length) say(detailLine(`  git-lfs is in ${found.add[0]}, which this PATH lacks: the runner adds that folder to its own PATH and uses it.`));
+	if (!found.gitLfs && found.msys2) say(detailLine(`  only an MSYS2 git-lfs is here (${found.msys2}): the runner's Git for Windows cannot use it. Install Git LFS for Windows: winget install --id GitHub.GitLFS -e`));
 	const offer = (options.offer ?? true) && hasTerminal() && !has("yes");
 	if (offer && checks.some((c) => !c.ok)) {
 		let installed = false;
@@ -575,7 +791,7 @@ function chooseHomeRoot(config: RunnerConfig, tty: boolean): boolean {
 	if (!dir) return true;
 	const problem = homeRootProblem(dir);
 	if (problem) {
-		failStep("Mode", problem, [], `${upCommand} --home-root <folder>`);
+		failStep("Mode", problem, [], `${upCommand} --home-root <folder>`, "YRD-DATADIR-001");
 		return false;
 	}
 	const target = resolve(dir);
@@ -587,10 +803,10 @@ function chooseHomeRoot(config: RunnerConfig, tty: boolean): boolean {
 const dockerVersion = () => hostExec(["docker", "version", "--format", "{{.Server.Version}}"], { timeoutMs: 15_000 });
 
 /** A failed step: its line, what to do under it, and the one `Next:` line every failed run ends with. */
-function failStep(step: SetupStep, headline: string, details: string[], next: string): void {
+function failStep(step: SetupStep, headline: string, details: string[], next: string, code: RunnerErrorCode | null = stepErrorCode(step)): void {
 	fail(stepLine(step, "failed", headline));
 	for (const line of details) fail(detailLine(line));
-	fail(nextLine(next));
+	fail(nextLine(next, code));
 }
 
 /** The account the runner runs as, by name: `$USER`, which a shell from `su` may not have, else the password database's. */
@@ -683,11 +899,11 @@ async function checkDocker(): Promise<boolean> {
 		});
 		if (plan.action === "fail") {
 			const shown = problem === "unknown" || problem === "cannot-exec" || !verbose() || !error ? plan.lines : [...plan.lines, `(docker said: ${error})`];
-			failStep("Docker", plan.headline, shown, plan.next);
+			failStep("Docker", plan.headline, shown, plan.next, dockerErrorCode(problem));
 			return false;
 		}
 		if (plan.action === "ask" && !yes(ask(plan.question))) {
-			failStep("Docker", `not changed. To ${plan.what} yourself, run:`, plan.commands.map((argv) => `  ${argv[0] === "sh" ? argv[2] : argv.join(" ")}`), `run those, then "${upCommand}"`);
+			failStep("Docker", `not changed. To ${plan.what} yourself, run:`, plan.commands.map((argv) => `  ${argv[0] === "sh" ? argv[2] : argv.join(" ")}`), `run those, then "${upCommand}"`, dockerErrorCode(problem));
 			return false;
 		}
 		for (const argv of plan.commands) {
@@ -695,7 +911,7 @@ async function checkDocker(): Promise<boolean> {
 			say(detailLine(`$ ${shown}`));
 			const code = await streamCommand(argv, (line) => say(detailLine(`  ${line}`)));
 			if (code !== 0) {
-				failStep("Docker", `${shown} exited with code ${code}`, ["Install Docker Engine by hand: https://docs.docker.com/engine/install/"], `install Docker Engine, then run "${upCommand}"`);
+				failStep("Docker", `${shown} exited with code ${code}`, ["Install Docker Engine by hand: https://docs.docker.com/engine/install/"], `install Docker Engine, then run "${upCommand}"`, dockerErrorCode(problem));
 				return false;
 			}
 		}
@@ -712,7 +928,7 @@ async function checkDocker(): Promise<boolean> {
 		}
 		if (problem !== "ok") {
 			const error = res.stderr.trim().split("\n")[0];
-			failStep("Docker", `still not running after trying to ${plan.what}`, error ? [`(${error})`] : [], process.platform === "linux" ? `look at "systemctl status docker", then run "${upCommand}"` : `look at Docker Desktop (it may still be starting), then run "${upCommand}"`);
+			failStep("Docker", `still not running after trying to ${plan.what}`, error ? [`(${error})`] : [], process.platform === "linux" ? `look at "systemctl status docker", then run "${upCommand}"` : `look at Docker Desktop (it may still be starting), then run "${upCommand}"`, dockerErrorCode(problem));
 			return false;
 		}
 	}
@@ -728,7 +944,18 @@ async function setup(config: RunnerConfig, force: boolean): Promise<boolean> {
 	const caps = await detectCapabilities(config);
 	const gpu = caps.gpu.length > 0 && !has("no-gpu");
 	try {
-		const result = await ensureBoxImage({ image: config.boxImage, contextDir: join(config.dataDir, "box"), gpu, force, exec: hostExec, onLine: (l) => say(detailLine(l)) });
+		const result = await ensureBoxImage({
+			image: config.boxImage,
+			contextDir: join(config.dataDir, "box"),
+			gpu,
+			force,
+			exec: hostExec,
+			onLine: (l) => {
+				const progress = imageProgress(l);
+				if (progress) emitSetup({ type: "progress", step: "Box image", ...progress });
+				say(detailLine(l));
+			},
+		});
 		say(stepLine("Box image", "done", `${config.boxImage} ${result}`));
 		if (gpu && result === "built") {
 			const gpuImage = `${config.boxImage.replace(/:[^/]*$/, "")}:gpu`;
@@ -894,9 +1121,18 @@ async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: str
 			return configExit();
 		}
 	}
-	const runner = new Runner(config);
+	// A runner in a terminal has no service writing its output to a file: it keeps the same log file itself, so
+	// `yard runner service logs` and a person looking for what went wrong find one there too.
+	if (by === null && process.pid !== 1) logToFile(logFile(config.dataDir));
+	// `--debug`, YARD_DEBUG=git or `yard runner config set debug git`: every git command logged with git's own trace.
+	const debug = has("debug") ? "git" : process.env.YARD_DEBUG || loadPersistedConfig(config.dataDir)?.debug;
+	setDebug(debug);
+	// Local control: one per machine, shared by every org session; changed only through its socket on this machine.
+	const control = new LocalControl(config.dataDir);
+	const runner = new Runner(config, { control });
 	runner.previousExit = previousExit;
-	log.info("runner_starting", { version: RUNNER_VERSION, api: config.apiUrl, mode: config.mode, posixMode: config.posixMode, dataDir: config.dataDir });
+	control.knownWorkspaces = () => runner.accounts.workspaceIds();
+	log.info("runner_starting", { version: RUNNER_VERSION, api: config.apiUrl, mode: config.mode, posixMode: config.posixMode, dataDir: config.dataDir, ...(debug ? { debug } : {}) });
 	if (config.mode === "direct") log.warn("not_containerized", { note: "direct mode: workspaces run as processes on this machine" });
 	else if (config.driver === "docker") {
 		// The runner still comes online, so Yard shows the problem on it (`capabilities.dataDirProblem`) and boxes are refused with it.
@@ -919,12 +1155,19 @@ async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: str
 	// Orgs added with `yard runner add-org` are served by this process too, each in a session of its own.
 	const sessions: OrgSessions = new OrgSessions(runner, config, {
 		apiUrl: config.apiUrl,
+		runner: () => ({ control }),
 		onChange: () => {
 			runtime.orgs = sessions.status();
 			writeRuntimeStatus(config.dataDir, runtime);
 		},
 	});
 	sessions.watch();
+	control.onChange = () => {
+		runner.reportControl();
+		for (const { runner: session } of sessions.runners()) session.reportControl();
+	};
+	const controlSocket = new ControlSocket(config.dataDir, control, () => machineStatus({ runtime, runners: [{ org: config.orgId ?? "default", runner }, ...sessions.runners()] }));
+	await controlSocket.listen().catch((err) => log.warn("control_socket_failed", { error: String(err instanceof Error ? err.message : err), note: "the desktop app cannot reach this runner; local control still applies" }));
 	const state: { outcome: "stopped" | "fatal" | "updated" } = { outcome: "stopped" };
 	/** Who starts the new executable once this one stops. */
 	const restartBy: "service" | "container" | "self" = by ? "service" : existsSync("/.dockerenv") ? "container" : "self";
@@ -938,6 +1181,8 @@ async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: str
 		const stop = () => resolve();
 		process.on("SIGINT", stop);
 		process.on("SIGTERM", stop);
+		// Direct mode: a git-lfs installed where the runner's PATH does not reach is found before anything is cloned.
+		void runner.findTools();
 		runner.connect(config.apiUrl!, config.token!, {
 			onLink: (connected, runnerId) => {
 				if (connected === runtime.connected && (runnerId ?? runtime.runnerId) === runtime.runnerId) return;
@@ -961,10 +1206,12 @@ async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: str
 		const apply = async (update: AvailableUpdate) => {
 			installing = true;
 			try {
-				await installUpdate(update, process.execPath, hostExec);
+				// The desktop app's runners: signed builds only, and the previous build kept for the guard.
+				await installUpdate(update, process.execPath, hostExec, config.desktop ? { requireSignature: RELEASE_PUBLIC_KEYS, keepPrevious: true } : {});
 			} finally {
 				installing = false;
 			}
+			if (config.desktop) startUpdateGuard(config.dataDir, process.execPath, update);
 			log.info("updated", { from: update.current, to: update.latest, restart: restartBy });
 			state.outcome = "updated";
 		};
@@ -1011,6 +1258,32 @@ async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: str
 					noticed = update.latest;
 					log.warn("update_available", { current: update.current, latest: update.latest, kind: update.kind, run: compiled ? "yard update" : `${checkoutUpdateLine(checkoutRoot ?? ".")} (or: yard update --pull), then restart the runner` });
 				}
+				if (config.desktop && compiled && !installing && state.outcome !== "updated") {
+					// No prompt: when idle, or new turns wait after 24 hours (`desktop-update.ts`). Unless the person turned
+					// automatic updates off: then the build is only offered, and installs on their "Update now".
+					const history = loadHistory(config.dataDir);
+					const auto = autoUpdateOn(config.dataDir);
+					const decision = decideUpdate({ latest: update.latest, current: update.current, busy: runner.boxes.anyBusy(), now: new Date(), history, signed: !!update.file && verifyRelease(update.file), auto });
+					if (decision.action === "offer") {
+						if (history.available?.version !== update.latest) saveHistory(config.dataDir, { ...history, waiting: undefined, available: { version: update.latest, since: new Date().toISOString() } });
+						runner.updateDrain = false;
+						runner.setUpdatePending(false);
+						return;
+					}
+					if (decision.action === "none") {
+						if (decision.reason) log.warn("update_skipped", { latest: update.latest, reason: decision.reason });
+						return;
+					}
+					if (decision.action === "wait") {
+						saveHistory(config.dataDir, { ...history, waiting: { version: update.latest, since: decision.since } });
+						runner.updateDrain = decision.drain;
+						runner.setUpdatePending(true);
+						return;
+					}
+					await apply(update);
+					resolve();
+					return;
+				}
 				// Only between jobs: a terminal or an agent turn is never cut off for an update.
 				if (!config.autoUpdate || !compiled || installing || state.outcome === "updated" || runner.boxes.anyBusy()) return;
 				await apply(update);
@@ -1019,10 +1292,21 @@ async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: str
 				log.warn("update_check_failed", { error: String(err instanceof Error ? err.message : err) });
 			}
 		};
+		// "Update now" from the desktop app while automatic updates are off: this version installs, this once.
+		controlSocket.onUpdateNow = async () => {
+			if (!config.desktop || !compiled) throw new Error("only a desktop runner's installed build updates from here");
+			const update = await checkForUpdate(config.apiUrl!);
+			if (!update) return { upToDate: true, version: RUNNER_VERSION };
+			saveHistory(config.dataDir, { ...loadHistory(config.dataDir), installNow: update.latest });
+			void check();
+			return { installing: update.latest };
+		};
 		setTimeout(check, 30_000).unref?.();
-		setInterval(check, config.autoUpdate ? UPDATE_CHECK_EVERY_MS / 6 : UPDATE_CHECK_EVERY_MS).unref?.();
+		setInterval(check, config.desktop ? UPDATE_POLICY.checkEveryMs : config.autoUpdate ? UPDATE_CHECK_EVERY_MS / 6 : UPDATE_CHECK_EVERY_MS).unref?.();
 	});
 	await stopped;
+	controlSocket.close();
+	control.close();
 	await sessions.stop();
 	await runner.stop();
 	clearRuntimeStatus(config.dataDir);
@@ -1318,7 +1602,7 @@ async function followService(config: RunnerConfig, inst: ServiceInstance, from: 
 		fail(detailLine("last log lines:"));
 		for (const line of shown) fail(detailLine(`  ${readableLog(line)}`));
 	}
-	fail(nextLine(failure.fix));
+	fail(nextLine(failure.fix, failure.code ?? null));
 	return 1;
 }
 
@@ -1521,10 +1805,45 @@ async function serviceControlCommand(config: RunnerConfig, action: ServiceAction
 	return code;
 }
 
+/** The last `lines` lines of a log file, then (with `follow`) what is appended to it, until interrupted. */
+async function printLogFile(file: string, lines: number, follow: boolean): Promise<number> {
+	const text = readFileSync(file, "utf8");
+	const tail = text.split("\n").filter((line, i, all) => line !== "" || i < all.length - 1);
+	for (const line of tail.slice(-lines)) say(line);
+	if (!follow) return 0;
+	let offset = Buffer.byteLength(text);
+	for (;;) {
+		await pause(1000);
+		const size = existsSync(file) ? statSync(file).size : 0;
+		// Started again past 10 MB (`runner.log.1`): read the new file from its start.
+		if (size < offset) offset = 0;
+		if (size === offset) continue;
+		const fd = openSync(file, "r");
+		try {
+			const chunk = Buffer.alloc(size - offset);
+			readSync(fd, chunk, 0, chunk.length, offset);
+			process.stdout.write(chunk);
+			offset = size;
+		} finally {
+			closeSync(fd);
+		}
+	}
+}
+
 /** `yard runner service logs [-f] [-n <lines>]`: the log, in this terminal. */
 async function serviceLogsCommand(config: RunnerConfig): Promise<number> {
 	const t = currentTarget();
 	const inst = findInstance(config.dataDir, t);
+	const lines = Number(arg("lines") ?? arg("n") ?? 50);
+	const follow = has("follow") || process.argv.includes("-f");
+	// No service: a runner started in a terminal keeps its own log file (`logToFile`), read here without tail or PowerShell.
+	if (!serviceManager(t) || !existsSync(serviceFile(t, inst))) {
+		if (existsSync(logFile(config.dataDir))) return printLogFile(logFile(config.dataDir), Number.isFinite(lines) ? lines : 50, follow);
+		if (serviceManager(t)) {
+			say(`no service is installed and no log yet at ${logFile(config.dataDir)}. A runner started with yard runner start writes it.`);
+			return 0;
+		}
+	}
 	if (!serviceManager(t)) {
 		fail(`there is no background service on ${process.platform}`);
 		return 1;
@@ -1533,8 +1852,7 @@ async function serviceLogsCommand(config: RunnerConfig): Promise<number> {
 		say(`no log yet at ${logFile(config.dataDir)}`);
 		return 0;
 	}
-	const lines = Number(arg("lines") ?? arg("n") ?? 50);
-	const argv = logsCommand(config.dataDir, t, { follow: has("follow") || process.argv.includes("-f"), lines: Number.isFinite(lines) ? lines : 50 }, inst);
+	const argv = logsCommand(config.dataDir, t, { follow, lines: Number.isFinite(lines) ? lines : 50 }, inst);
 	if (!Bun.which(argv[0] ?? "")) {
 		fail(`${argv[0]} is not installed here, so the service's log cannot be read from this shell (a container without systemd has none).`);
 		say("  In a container, read the container's output from the host: docker logs <container>");
@@ -1756,7 +2074,8 @@ async function chooseDataDir(token: string | undefined, tty: boolean): Promise<D
  */
 async function up(): Promise<number> {
 	leaveUnenterableCwd();
-	const tokenArg = arg("token");
+	// `--token-stdin`: the desktop app hands the token over on stdin, never on a command line other accounts can list.
+	const tokenArg = has("token-stdin") ? (await new Response(Bun.stdin.stream()).text()).trim() || undefined : arg("token");
 	const tty = hasTerminal();
 	let before = loadConfig();
 	if (arg("api") && !tokenArg && before.token) {
@@ -1926,8 +2245,32 @@ async function configCommand(): Promise<number> {
 	const key = process.argv[4];
 	const raw = process.argv[5];
 	const value = raw && !raw.startsWith("--") ? raw : undefined;
+	// Local control: this machine's owner only (docs/runner.md → Trust model). Not a service setting: no restart.
+	if (key === "control") {
+		const result = await setControlLevel(config.dataDir, value ?? "");
+		if (!result.ok) {
+			fail(result.error);
+			return 1;
+		}
+		say(`control: ${result.level}, ${CONTROL_LEVEL_TEXT[result.level]}.${result.live ? "" : " Saved; it applies when the runner starts."}`);
+		return 0;
+	}
+	// Desktop runners' automatic updates. Read at every update check: no restart.
+	if (key === "auto-update") {
+		if (value !== "on" && value !== "off") {
+			fail(`usage: yard runner config set auto-update on|off${d}`);
+			return 1;
+		}
+		if (loadPersistedConfig(config.dataDir)?.desktop !== true) {
+			fail(`auto-update is a desktop runner's setting; other runners use RUNNER_AUTO_UPDATE=1 (docs/runner.md)${d}`);
+			return 1;
+		}
+		setAutoUpdate(config.dataDir, value === "on");
+		say(value === "on" ? "auto-update: on. Signed updates install when no agent is working." : "auto-update: off. A new version is only offered; install it from the desktop app's Help & logs, or with yard update.");
+		return 0;
+	}
 	if (!isConfigKey(key)) {
-		fail(`unknown setting "${key ?? ""}". Settings: ${CONFIG_KEYS.join(", ")}`);
+		fail(`unknown setting "${key ?? ""}". Settings: ${CONFIG_KEYS.join(", ")}, control, auto-update`);
 		fail(usage);
 		return 1;
 	}
@@ -2017,6 +2360,17 @@ async function configCommand(): Promise<number> {
 		return apply();
 	}
 
+	if (key === "debug") {
+		const wanted = value?.toLowerCase();
+		if (wanted !== "git" && wanted !== "off") {
+			fail(`usage: yard runner config set debug git|off${d}`);
+			return 1;
+		}
+		save({ debug: wanted === "off" ? undefined : wanted });
+		say(wanted === "off" ? "debug output off." : "debug output on for git: every git command is logged with its timing, and git's own trace.");
+		return apply();
+	}
+
 	if (key === "home-root") {
 		if (!value) {
 			fail(`usage: yard runner config set home-root <folder>${d}`);
@@ -2095,6 +2449,7 @@ async function main(): Promise<number> {
 	if (top === "login") return loginCommand();
 	if (top === "logout") return logoutCommand();
 	if (top === "whoami") return whoamiCommand();
+	if (top === "desktop") return desktopCommand();
 	if (top === "org") return orgCommand();
 	if (top === "workspace" || top === "ws") return workspaceCommand();
 	if (top === "runner" && (!process.argv[3] || process.argv[3] === "--help" || process.argv[3] === "help")) {
@@ -2297,8 +2652,17 @@ async function main(): Promise<number> {
 				return 1;
 			}
 		}
+		case "update-guard":
+			return updateGuardCommand();
+		case "check":
+			startJson();
+			return jsonDone(await checkCommand());
+		case "install":
+			startJson();
+			return jsonDone(await installCommand());
 		case "setup":
-			return (await setup(loadConfig(), has("rebuild"))) ? 0 : 1;
+			startJson();
+			return jsonDone((await setup(loadConfig(), has("rebuild"))) ? 0 : 1);
 		case "direct":
 			return directCommand(loadConfig());
 		case "hosting":
@@ -2329,7 +2693,8 @@ async function main(): Promise<number> {
 			return 0;
 		}
 		case "up":
-			return up();
+			startJson();
+			return jsonDone(await up());
 		case "list":
 			return listCommand();
 		case "config":

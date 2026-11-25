@@ -16,6 +16,13 @@ const releases = createRoute({
 	responses: { 200: jsonRes(RunnerReleases), ...errorResponses },
 });
 
+/** Yard for desktop's installers under DESKTOP_DOWNLOAD_URL, or null when it is not set. */
+export function desktopDownloads(base: string | undefined): { macArm: string; macIntel: string; windows: string; linux: string } | null {
+	const b = base?.trim().replace(/\/$/, "");
+	if (!b) return null;
+	return { macArm: `${b}/Yard-macos-arm64.dmg`, macIntel: `${b}/Yard-macos-x64.dmg`, windows: `${b}/Yard-windows-x64.exe`, linux: `${b}/Yard-linux-x64.AppImage` };
+}
+
 /** `v1.2.3` or `latest`; file names are matched against the manifest, never used as paths. */
 const VERSION = /^(latest|\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?)$/;
 const FILE = /^yard(-runner)?-[a-z0-9-]+\.(tar\.gz|zip)(\.sha256)?$/;
@@ -40,6 +47,7 @@ export function registerRunnerReleaseRoutes(v1: App, deps: AppDeps): void {
 				installScript: { sh: `${base}/install.sh`, ps1: `${base}/install.ps1` },
 				composeFile: `${base}/runner-compose.yml`,
 				composeVersion: RUNNER_COMPOSE_VERSION,
+				desktop: desktopDownloads(env.DESKTOP_DOWNLOAD_URL),
 			} satisfies z.infer<typeof RunnerReleases>,
 			200,
 		);

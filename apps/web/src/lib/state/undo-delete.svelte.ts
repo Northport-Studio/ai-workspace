@@ -8,9 +8,15 @@
  * the window ends; until then `hides` keeps it out of the lists here). Held-back parts are committed when the toast
  * is dismissed or runs out, when the tab is closed (`flush`), and when the person leaves the place they deleted in
  * (`leave`). A delete offered while another still waits leaves that one's toast up: ⌘Z takes back the newest.
+ *
+ * Inline (`inline`): one item removed from a list shows no toast. The list draws a removed row in its place
+ * (`RemovedRow`) from `inline`, whose Undo is `undo(id)`; its time runs here, held while the row is pointed at or
+ * focused (`hold`), and when it runs out the delete is committed and the row leaves the list. ⌘Z, `flush` and `leave`
+ * treat it as they treat a toast.
  */
 import type { IconName } from "@yard/shared/ui";
 import { formatKeys, hotkeys, KEYS, type Hotkey } from "#lib/hotkeys.svelte.ts";
+import { Countdown, realClock, type Clock } from "./countdown.ts";
 import { toasts, type ToastAction, type ToastEnd } from "./toasts.svelte.ts";
 
 /** How long Undo is offered. */
@@ -46,6 +52,28 @@ export interface Deletion {
 	parts: DeletePart[];
 	/** The address it was deleted in (a workspace's `/org/w/slug`): going elsewhere commits it. */
 	scope?: string;
+	/** Offered in the list, in the removed item's place, instead of in a toast. */
+	inline?: InlinePlace;
+}
+
+/** Where a list draws the removed row of an inline delete. */
+export interface InlinePlace {
+	/** Which list it was removed from (`feedback:<workspace>:inbox`): only that list draws it. */
+	list: string;
+	/** What was removed, in that list (the entry's id). */
+	key: string;
+	/** The key of the row it followed (an item or another removed row), null when it was first. */
+	after: string | null;
+	/** Its index in the list, when the row it followed is gone too. */
+	index: number;
+	/** Trash, archive or check. */
+	icon?: IconName;
+}
+
+/** An inline delete waiting: what its removed row shows. */
+export interface InlineUndo extends InlinePlace {
+	id: string;
+	text: string;
 }
 
 /** What shows a toast; the app's toasts, or a test's. */
@@ -66,18 +94,36 @@ export const UNDO_BUTTON: { label: string; icon: IconName } = { label: "Undo", i
 export class UndoDeletes {
 	/** What the lists leave out while its delete waits. */
 	hidden = $state.raw<ReadonlySet<string>>(new Set());
-	/** The deletes whose toast is up, by toast id, oldest first. */
+	/** The inline deletes waiting, oldest first: the removed rows the lists draw. */
+	inline = $state.raw<InlineUndo[]>([]);
+	/** The deletes whose toast or removed row is up, by its id, oldest first. */
 	#open = new Map<string, Deletion>();
+	/** The time left of each inline delete, and who holds it. */
+	#timers = new Map<string, Countdown>();
+	#holds = new Map<string, Set<"pointer" | "focus">>();
+	#seq = 0;
 	#unbind: (() => void) | null = null;
 	#keepalive = false;
 	#toasts: ToastHost;
 	#keys: KeyHost;
 	#mac: boolean;
+	#clock: Clock;
 
-	constructor(host: ToastHost = toasts, keys: KeyHost = hotkeys, mac?: boolean) {
+	constructor(host: ToastHost = toasts, keys: KeyHost = hotkeys, mac?: boolean, clock: Clock = realClock) {
 		this.#toasts = host;
 		this.#keys = keys;
 		this.#mac = mac ?? (typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform));
+		this.#clock = clock;
+	}
+
+	/** Undo's keys, as a removed row shows them ("⌘Z") and for assistive technology ("Meta+Z"). */
+	get undoKeys(): { keys: string; ariaKeys: string } {
+		return { keys: formatKeys(KEYS.undo, this.#mac), ariaKeys: this.#mac ? "Meta+Z" : "Control+Z" };
+	}
+
+	/** The removed rows one list draws. */
+	inlineFor(list: string): InlineUndo[] {
+		return this.inline.filter((item) => item.list === list);
 	}
 
 	isHidden(key: string): boolean {
@@ -95,6 +141,14 @@ export class UndoDeletes {
 		if (!parts.length) return null;
 		const held = { ...deletion, parts };
 		this.#hide(parts.flatMap((part) => part.hides ?? []), true);
+		if (deletion.inline) {
+			const id = `u${++this.#seq}`;
+			this.#open.set(id, held);
+			this.inline = [...this.inline, { ...deletion.inline, id, text: deletion.text }];
+			this.#timers.set(id, new Countdown(UNDO_MS, () => this.end(id), this.#clock));
+			this.#bind();
+			return id;
+		}
 		let id = "";
 		const action: ToastAction = { ...UNDO_BUTTON, keys: formatKeys(KEYS.undo, this.#mac), ariaKeys: this.#mac ? "Meta+Z" : "Control+Z", run: () => void this.#undo(held) };
 		id = this.#toasts.show(deletion.text, "default", action, UNDO_MS, (how) => {
@@ -107,19 +161,63 @@ export class UndoDeletes {
 		return id;
 	}
 
-	/** ⌘Z / Ctrl+Z while a toast offers Undo: the newest delete is taken back. False when none waits. */
+	/** ⌘Z / Ctrl+Z while a toast or a removed row offers Undo: the newest delete is taken back. False when none waits. */
 	undoLast(): boolean {
 		const last = [...this.#open.keys()].at(-1);
 		if (!last) return false;
-		this.#toasts.act(last);
+		if (this.#timers.has(last)) this.undo(last);
+		else this.#toasts.act(last);
 		return true;
+	}
+
+	/** A removed row's Undo: its delete is taken back, and the row leaves the list. */
+	undo(id: string): void {
+		const deletion = this.#closeInline(id);
+		if (deletion) void this.#undo(deletion, true);
+	}
+
+	/** A removed row's time is over (or it is let go): its delete is committed, and the row leaves the list. */
+	end(id: string): void {
+		const deletion = this.#closeInline(id);
+		if (deletion) void this.#commit(deletion);
+	}
+
+	/** The pointer or focus came to a removed row (true) or left it (false): its time stands still while either is there. */
+	hold(id: string, by: "pointer" | "focus", held: boolean): void {
+		const timer = this.#timers.get(id);
+		if (!timer) return;
+		const holds = this.#holds.get(id) ?? new Set();
+		if (held) holds.add(by);
+		else holds.delete(by);
+		this.#holds.set(id, holds);
+		if (holds.size) timer.pause();
+		else timer.resume();
+	}
+
+	#closeInline(id: string): Deletion | null {
+		const deletion = this.#open.get(id);
+		const timer = this.#timers.get(id);
+		if (!deletion || !timer) return null;
+		timer.cancel();
+		this.#timers.delete(id);
+		this.#holds.delete(id);
+		this.#open.delete(id);
+		this.inline = this.inline.filter((item) => item.id !== id);
+		this.#bind();
+		return deletion;
+	}
+
+	/** Ends a waiting delete without Undo: a removed row's commits now, a toast is dismissed (and commits). */
+	#letGo(id: string): void {
+		if (this.#timers.has(id)) this.end(id);
+		else this.#toasts.dismiss(id);
 	}
 
 	/** Every waiting delete is committed now: the tab is closing (`keepalive` lets its requests outlive it). */
 	flush(keepalive = false): void {
 		this.#keepalive = keepalive;
 		try {
-			for (const id of [...this.#open.keys()]) this.#toasts.dismiss(id);
+			for (const id of [...this.#open.keys()]) this.#letGo(id);
 		} finally {
 			this.#keepalive = false;
 		}
@@ -128,7 +226,7 @@ export class UndoDeletes {
 	/** The person went to `path`: the deletes made in another place are committed. */
 	leave(path: string): void {
 		for (const [id, deletion] of [...this.#open]) {
-			if (deletion.scope && path !== deletion.scope && !path.startsWith(`${deletion.scope}/`)) this.#toasts.dismiss(id);
+			if (deletion.scope && path !== deletion.scope && !path.startsWith(`${deletion.scope}/`)) this.#letGo(id);
 		}
 	}
 
@@ -152,7 +250,8 @@ export class UndoDeletes {
 		this.hidden = next;
 	}
 
-	async #undo(deletion: Deletion): Promise<void> {
+	/** `quiet`: a removed row's Undo says nothing when all came back; the item back in its place says it. */
+	async #undo(deletion: Deletion, quiet = false): Promise<void> {
 		let back = 0;
 		let lost = 0;
 		let why: string | undefined;
@@ -175,7 +274,7 @@ export class UndoDeletes {
 				why ??= part.lostWhy;
 			}
 		}
-		if (!lost) return void this.#toasts.show(`Restored ${deletion.noun(back)}`);
+		if (!lost) return quiet ? undefined : void this.#toasts.show(`Restored ${deletion.noun(back)}`);
 		const failed = `${deletion.noun(lost)} could not be restored${why ? `: ${why}` : ""}`;
 		this.#toasts.show(back ? `Restored ${deletion.noun(back)}. ${failed}` : failed, "error");
 	}

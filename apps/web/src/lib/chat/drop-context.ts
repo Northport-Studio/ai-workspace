@@ -1,4 +1,5 @@
 import type { WorkRef } from "@yard/shared/ui";
+import { api, unwrap } from "#lib/api.ts";
 import { homePath } from "#lib/code/roots.ts";
 import type { ChatController } from "./chat.svelte.ts";
 import { inRoom, sectionOf, type ChatRoom } from "./chat-room.ts";
@@ -33,9 +34,23 @@ export function dropIntoChat(chat: ChatController, refs: WorkRef[], room?: Pick<
 			if (path) chat.addPaths([{ name: ref.label || path.split("/").pop() || path, path }]);
 			else refused.push(ref);
 		} else if (ref.kind === "repo") chat.addDropped([{ kind: "repo", id: ref.repoId ?? ref.id, label: label(ref), ...linked }]);
+		else if (ref.kind === "action") {
+			// An action dropped into a chat: its chip goes with the next message, and the chat's agent may call it as a tool from now on.
+			chat.addDropped([{ kind: "action", id: ref.id, label: label(ref) }]);
+			if (chat.id) void giveAction(ref.id, chat.id);
+		}
 		else chat.addDropped([{ kind: ref.kind, id: ref.id, label: label(ref), ...linked }]);
 	}
 	return refused;
+}
+
+/** Gives a chat's agent an action as a tool (`POST /actions/{id}/chats`). A failure leaves the chip: the next message still names the action. */
+async function giveAction(actionId: string, chatId: string): Promise<void> {
+	try {
+		await unwrap(api.POST("/v1/actions/{id}/chats", { params: { path: { id: actionId } }, body: { chatId } }));
+	} catch (err) {
+		console.warn("The action could not be given to the chat:", err);
+	}
 }
 
 /** Where the agent reads a dropped file: `~/workspace/<path>`, or `~/workspace/repos/<slug>/<path>` for a repository's. */

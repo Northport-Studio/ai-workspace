@@ -39,9 +39,10 @@ takes the same drops: they become chips for the next message.
 Some blocks belong in most conversations: the product brief, the design
 system, the coding conventions. Nothing goes along by itself, so put them
 where you reach them fast: select one and choose **Pin to the sidebar**
-under **More**, or drag it onto **Pinned** on the workspace overview. Pins
-are bookmarks, not context: in the start box, type `@` and your pins are
-listed first, under **Pinned**, or drag one in from the sidebar. Your pins are yours alone. If you would rather the agent always
+under **More**, or drag it onto **Pinned** on the workspace overview. A pin is
+a bookmark, not context: nothing pinned goes with a message by itself. Type
+**@** in the start box and your pins are offered first, under **Pinned**, or
+drag one from the sidebar onto the box. Your pins are yours alone. If you would rather the agent always
 see everything, choose **The whole workspace** under **Account settings**,
 **Agent context** ([account
 preferences](../features/account-preferences.md#default-context)).

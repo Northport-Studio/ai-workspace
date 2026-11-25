@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
+import { ControlLevel, RequestedBy } from "@yard/shared/protocol";
 
 /** How workspaces run on this machine: each in its own Docker container, or as plain processes on the machine itself. */
 export const RunnerMode = z.enum(["docker", "direct"]);
@@ -18,6 +19,8 @@ const PersistedConfig = z.object({
 	mode: RunnerMode.optional(),
 	/** Folder that holds the workspace homes (`yard runner up --home-root`, `yard runner config set home-root`). RUNNER_HOME_ROOT wins. */
 	homeRoot: z.string().optional(),
+	/** `yard runner config set debug git`: what the runner logs in more detail (`setDebug`); YARD_DEBUG wins. */
+	debug: z.string().max(100).optional(),
 	/** Windows direct mode: where setup found Git Bash, its Unix tools, Python 3 and tar (`apps/runner/src/windows/tools.ts`). */
 	windowsTools: z.object({ bash: z.string(), sh: z.string(), coreutils: z.string(), python: z.string(), tar: z.string() }).optional(),
 	/** The setup's answer to "run as a background service", so `yard runner up` run again does not ask it again. */
@@ -45,6 +48,29 @@ const PersistedConfig = z.object({
 				failed: z.object({ reason: z.string(), at: z.string(), token: z.string(), owner: z.string().nullable() }).optional(),
 			}),
 		)
+		.optional(),
+	/**
+	 * Set up by the desktop app: it updates itself without asking, installing only signed builds and putting the
+	 * previous one back when a new one does not come online (`desktop-update.ts`).
+	 */
+	desktop: z.boolean().optional(),
+	/**
+	 * Desktop runners: false when the person turned automatic updates off (the desktop app's Help & logs, or `yard runner
+	 * config set auto-update off`). Absent: on. The runner reads it at every check, so a change needs no restart.
+	 */
+	autoUpdate: z.boolean().optional(),
+	/**
+	 * Local control (docs/runner.md → Trust model): set on this machine only, by the desktop app or `yard runner config
+	 * set control`. Absent: `org`, everything the API sends runs, as before local control.
+	 */
+	control: z
+		.object({
+			level: ControlLevel,
+			paused: z.boolean().default(false),
+			approvedWorkspaces: z.array(z.string()).default([]),
+			blockedWorkspaces: z.array(z.string()).default([]),
+			owner: RequestedBy.optional(),
+		})
 		.optional(),
 	/** Direct runner domain: where this runner listens for browsers (`yard runner direct set`). */
 	direct: z.object({ listen: z.string(), cert: z.string().optional(), key: z.string().optional() }).optional(),

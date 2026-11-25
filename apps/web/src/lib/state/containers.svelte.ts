@@ -271,7 +271,7 @@ export class ContainersState {
 	handle(name: string, payload: unknown): void {
 		if (this.#disposed) return;
 		if (name === "container.status") {
-			const event = payload as { containerId: string; status: ContainerDto["status"]; agentState: ContainerDto["agentState"]; error: string | null; errorAuth?: boolean; activity?: ContainerDto["activity"]; setup?: string | null; background?: ContainerDto["background"]; tick?: boolean; deleted?: boolean; closed?: boolean };
+			const event = payload as { containerId: string; status: ContainerDto["status"]; agentState: ContainerDto["agentState"]; error: string | null; errorAuth?: boolean; errorDetail?: ContainerDto["errorDetail"]; activity?: ContainerDto["activity"]; setup?: string | null; background?: ContainerDto["background"]; tick?: boolean; deleted?: boolean; closed?: boolean };
 			if (event.tick) {
 				// Only the live line (or the setup step) moved: nothing is read again.
 				this.#patch(event.containerId, { activity: event.activity ?? null, setup: event.setup ?? null });
@@ -292,7 +292,7 @@ export class ContainersState {
 				return;
 			}
 			// What the event says shows at once; the numbers behind it follow.
-			if (this.#patch(event.containerId, { status: event.status, agentState: event.agentState, error: event.error, errorAuth: event.errorAuth ?? false, ...(event.activity !== undefined ? { activity: event.activity } : {}), ...(event.setup !== undefined ? { setup: event.setup } : {}), ...(event.background !== undefined ? { background: event.background } : {}) })) this.#soon(event.containerId);
+			if (this.#patch(event.containerId, { status: event.status, agentState: event.agentState, error: event.error, errorAuth: event.errorAuth ?? false, ...(event.errorDetail !== undefined ? { errorDetail: event.errorDetail } : {}), ...(event.activity !== undefined ? { activity: event.activity } : {}), ...(event.setup !== undefined ? { setup: event.setup } : {}), ...(event.background !== undefined ? { background: event.background } : {}) })) this.#soon(event.containerId);
 			else void this.load();
 			this.#logsSoon();
 		} else if (name === "container.tests") {
@@ -562,8 +562,37 @@ export class ContainersState {
 	 * Without `force` the API refuses to drop worktree changes that are not on GitHub (`errorCode` is then `unpushed_changes`).
 	 * With unmerged monitors the person is asked first (`outputsQuestion`).
 	 */
-	close(id: string, force = false): Promise<boolean> {
-		return this.#withOutputs(id, "close", (outputs) => this.#act("close", id, () => unwrap(api.POST("/v1/containers/{id}/close", { params: { path: { id }, query: { ...(force ? { force: "true" as const } : {}), ...(outputs ? { outputs } : {}) } } }))));
+	close(id: string, force = false, children?: "close" | "keep"): Promise<boolean> {
+		return this.#withOutputs(id, "close", async (outputs) => {
+			const done = await this.#act("close", id, () => unwrap(api.POST("/v1/containers/{id}/close", { params: { path: { id }, query: { ...(force ? { force: "true" as const } : {}), ...(outputs ? { outputs } : {}), ...(children ? { children } : {}) } } })));
+			// Its sub-projects were closed with it, or moved up a level: read them again.
+			if (done && this.childrenOf(id).length) void this.load();
+			return done;
+		});
+	}
+
+	/** The open sub-projects of a project, oldest first. */
+	childrenOf(id: string): ContainerDto[] {
+		return this.items.filter((container) => container.parentId === id);
+	}
+
+	/**
+	 * Sub-projects of a project, made in one call and not started (no agent runs for any of them until someone opens
+	 * one). Resolves to the projects made, or null with `error` set.
+	 */
+	async createChildren(parentId: string, items: { title: string; instructions: string }[]): Promise<ContainerDto[] | null> {
+		let made: ContainerDto[] | null = null;
+		await this.#run(`children:${parentId}`, () => unwrap(api.POST("/v1/containers/{id}/children", { params: { path: { id: parentId } }, body: { items, base: "parent" } })), (result) => {
+			made = result.containers;
+			for (const container of result.containers) this.#put(container);
+		});
+		if (made) void this.refresh(parentId);
+		return made;
+	}
+
+	/** Moves a project under another (a sub-project), or back to the top level with null. */
+	setParent(id: string, parentId: string | null): Promise<boolean> {
+		return this.#act("parent", id, () => unwrap(api.PATCH("/v1/containers/{id}", { params: { path: { id } }, body: { parentId } })));
 	}
 
 	/** Brings a closed container back: its directory, its worktrees and a frame on the canvas. */

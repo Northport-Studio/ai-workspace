@@ -4,8 +4,10 @@ slug: install/runner
 description: Turn a server, a cloud VM or your own computer into a runner that hosts your organization's workspaces.
 section: Install
 order: 2
-updated: 2026-11-04
+updated: 2026-11-11
 covers:
+  - apps/runner/src/tool-path.ts
+  - apps/runner/src/log.ts
   - apps/runner/src/cli.ts
   - apps/runner/src/net-pool.ts
   - apps/runner/src/service.ts
@@ -291,6 +293,18 @@ service on purpose: a service
 has no desktop, so games could not open windows and screenshots would be
 empty. `--no-service` runs it in the PowerShell window instead.
 
+**Git LFS.** Repositories that keep large files in Git LFS need git-lfs
+where the runner runs git: tick **Git LFS** when installing Git for
+Windows, or run `winget install --id GitHub.GitLFS -e`. The runner also
+finds a git-lfs that is not on its own `Path` (installed after it started:
+it reads the `Path` from the registry, and looks in Git for Windows'
+`mingw64\bin` and in `Program Files\Git LFS`), so no restart or sign-out is
+needed. An MSYS2 git-lfs (`C:\msys64\…`) is not used: the runner's Git for
+Windows cannot run it. A project's worktree is checked out first and its
+LFS files are downloaded after, with the repository's GitHub access; when
+that fails the project still sets up, with pointer files and a note in its
+chat that says why.
+
 Not available in direct mode on Windows: hosted apps (they need Docker),
 and per-workspace limits and usage numbers. A workspace's ports and its
 agents' background work are found by process: a program counts as the
@@ -551,7 +565,7 @@ yard runner service install
 | `yard runner service start` | Start it, and wait until the runner is online. |
 | `yard runner service stop` | Stop it. It starts again at the next login or boot. |
 | `yard runner service restart` | Restart it, and wait until the runner is online. |
-| `yard runner service logs` | Show its log. `-f` follows it; `-n <lines>` sets how many lines (default 50). |
+| `yard runner service logs` | Show its log. `-f` follows it; `-n <lines>` sets how many lines (default 50). Without a service it shows the log of a runner started with `yard runner start`. |
 
 `install`, `start` and `restart` wait, and fail with the reason and the
 runner's last log lines when it does not come online; `--no-wait`
@@ -597,6 +611,26 @@ To run the runner in a terminal instead, without a service:
 yard runner start
 ```
 
+It logs to the terminal and to `<data-dir>/logs/runner.log` (started again
+past 10 MB), so `yard runner service logs` has something to show either way.
+
+### When a project does not set up {#setup-debug}
+
+A failed setup says which step failed and quotes git's own last line. The
+project's **Details** under the message show the git command, the folder it
+ran in, how it ended and how long it took, git's last 60 lines, and in
+direct mode the git, git-lfs, `PATH` and `HOME` it had; **Copy** copies
+them. The runner logs the same as a `container_setup_failed` line. Tokens
+are never shown.
+
+For more, start the runner with `--debug` (or set `YARD_DEBUG=git`, or
+`yard runner config set debug git`): every git command is logged with its
+timing and exit code, together with git's and git-lfs's own trace.
+
+```sh
+yard runner start --debug
+```
+
 ## Change settings
 
 `yard runner config` shows and changes a runner's settings without running
@@ -612,6 +646,7 @@ api             https://api.useyard.app                (saved)
 token           yrn_…9f2c, confirmed 2026-10-05        (saved)
 runner          rnr_…
 mode            docker                                 (saved)
+debug           off                                    (default)
 service         yard-runner (running, enabled at boot)
 ```
 
@@ -625,6 +660,7 @@ default. The token is only shown by its first and last characters.
 | `yard runner config set mode docker` | Checks Docker (and offers to install it, as in the setup), builds the workspace image, then switches. |
 | `yard runner config set mode direct` | Asks you to confirm, as the setup does (`--yes` skips it). |
 | `yard runner config set data-dir <path>` | Points the service at another data directory that already has a runner. Nothing is moved; the old service is removed. For a new directory, set a runner up there with `yard runner up --data-dir <path>`. |
+| `yard runner config set debug git` | Logs every git command with its timing and git's own trace ([When a project does not set up](#setup-debug)). `off` turns it off. `YARD_DEBUG` wins. |
 
 After a change the service is restarted and followed until the runner is
 online. `--no-restart` only saves; without a service, the change applies at
@@ -653,6 +689,17 @@ there, whether the runner is connected to Yard, the GPU, whether Docker has
 the Sysbox runtime (`sandboxedDocker`), the direct-address settings, and
 hosting's listen address with any clash between the two. Use
 it when a runner does not behave as expected.
+
+```sh
+yard runner check
+yard runner install docker      # or git, python, wsl
+```
+
+`check` lists what the computer has and lacks, one line each, and every
+problem names its error code and a guide (for example `YRD-DOCKER-002 ·
+https://useyard.app/docs/troubleshooting/docker-not-running`). `install`
+installs one missing piece the usual way for the platform. A failed
+`yard runner up` ends with the same code and guide on its `Next:` line.
 
 ## Docker inside containers {#docker}
 

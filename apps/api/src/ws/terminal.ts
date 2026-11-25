@@ -5,6 +5,7 @@ import type { AppDeps } from "../deps.ts";
 import { BOX_SESSION_TTL } from "../lib/box-session.ts";
 import type { RunnerStreamHandle } from "../lib/link-registry.ts";
 import { loginPtyId } from "../lib/terminals.ts";
+import { requestedBy } from "../lib/requested-by.ts";
 import { workspaceAccess } from "../lib/workspace-scope.ts";
 import { type ApiKeyAuth, keyAuth, keyRefusal, resolveApiKey } from "../lib/api-keys.ts";
 import { apiKey } from "../db/schema/index.ts";
@@ -31,6 +32,8 @@ interface TerminalData {
 	openedBy: string;
 	/** Who is attached on this socket. */
 	userId: string;
+	/** Their name, for the runner's owner when local control asks them (`requestedBy`). */
+	userName?: string;
 	/** The API key this socket attached with (`yard workspace shell`): the access hook checks with it again. */
 	apiKeyId?: string;
 	/** Anyone but the opener only watches: no input, no token, no `yard` session, and no new shell. */
@@ -60,7 +63,7 @@ export function terminalRoute(deps: AppDeps): WsRoute<TerminalData> {
 		if (record.login || record.agent) return;
 		if (deps.links.isOnline(record.runnerId)) {
 			void deps.links
-				.openStream(record.runnerId, "pty.open", { workspaceId: record.workspaceId, container: record.container ?? undefined, terminalId: record.id, cols: 80, rows: 24, appInstanceId: record.appInstanceId })
+				.openStream(record.runnerId, "pty.open", { workspaceId: record.workspaceId, container: record.container ?? undefined, terminalId: record.id, cols: 80, rows: 24, appInstanceId: record.appInstanceId, requestedBy: { userId: record.userId, name: "" } })
 				.then((stream) => {
 					stream.write({ type: "close" });
 					stream.close();
@@ -187,6 +190,7 @@ export function terminalRoute(deps: AppDeps): WsRoute<TerminalData> {
 				orgId: access.workspace.orgId,
 				openedBy: record.userId,
 				userId: auth.user.id,
+				userName: (await requestedBy(deps.db, auth.user.id)).name,
 				apiKeyId: auth.apiKey?.id,
 				viewOnly: !opener,
 				user: record.user,
@@ -220,7 +224,7 @@ export function terminalRoute(deps: AppDeps): WsRoute<TerminalData> {
 						await deps.links.openStream(data.runnerId, "pty.open", { workspaceId: data.workspaceId, terminalId: data.login, cols: data.cols, rows: data.rows })
 					: data.agent
 						? // The agent's CLI, by its id on the runner: attached to, never started here. Watchers only read it.
-							await deps.links.openStream(data.runnerId, "pty.open", { workspaceId: data.workspaceId, container: data.container ?? undefined, terminalId: data.agent, cols: data.cols, rows: data.rows, ...(data.viewOnly ? { watch: true } : {}) })
+							await deps.links.openStream(data.runnerId, "pty.open", { workspaceId: data.workspaceId, container: data.container ?? undefined, terminalId: data.agent, cols: data.cols, rows: data.rows, ...(data.viewOnly ? { watch: true } : {}), requestedBy: { userId: data.userId, name: data.userName ?? "" } })
 						: await deps.links.openStream(data.runnerId, "pty.open", {
 							github,
 							...(data.viewOnly ? { watch: true } : {}),
@@ -235,6 +239,7 @@ export function terminalRoute(deps: AppDeps): WsRoute<TerminalData> {
 							// The shell runs as the opener's own uid in the box (a hosted app's container has none).
 							member: data.appInstanceId ? undefined : data.openedBy,
 							appInstanceId: data.appInstanceId,
+							requestedBy: { userId: data.userId, name: data.userName ?? "" },
 						});
 				if (data.closed) return stream.close();
 				data.stream = stream;

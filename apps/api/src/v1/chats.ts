@@ -1,13 +1,14 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { compareVersions, RequestError } from "@yard/shared";
+import { compareVersions, notFound, RequestError } from "@yard/shared";
 import { compactedStart } from "@yard/shared/chat";
-import { BlockChatState, Chat, ChatMessage, ChatOverview, ChatQueueItem, ChatSummary, ChatTerminal, ChatUsage, ContinueChatBody, ContinueChatResult, CreateChatBody, EditQueuedBody, Ok, OpenBlockChatBody, OpenChatTerminalBody, SendChatBody } from "@yard/shared/contract";
+import { AGENT_CATALOG, BlockChatState, Chat, ChatMessage, ChatOverview, ChatQueueItem, ChatSummary, ChatTerminal, ChatUsage, ContinueChatBody, ContinueChatResult, CreateChatBody, EditQueuedBody, Ok, OpenBlockChatBody, OpenChatTerminalBody, SendChatBody } from "@yard/shared/contract";
 import type { Context } from "hono";
 import { and, eq, inArray } from "drizzle-orm";
 import type { App, AppEnv } from "../app.ts";
 import { canvasSheet, runner } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
+import { diffThreadsOf, markThreadsSent } from "../lib/comments.ts";
 import { isSheetChat } from "../lib/chat/engine.ts";
 import { agentSlug } from "../lib/crew.ts";
 import { placeFieldsOf } from "../lib/chat/entities/of-body.ts";
@@ -333,7 +334,10 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 			if (agent) body.agentId = agent.id;
 		}
 		// Told now, rather than as a failed turn a moment later.
-		await agents.resolve(scope.auth.user.id, body, await agents.defaultsFor(scope.workspace, ctr));
+		const resolved = await agents.resolve(scope.auth.user.id, body, await agents.defaultsFor(scope.workspace, ctr));
+		// "Send to <agent>" on diff comments: only this project's diff threads, recorded as sent once the message is queued.
+		const threadIds = [...new Set(body.commentThreads ?? [])];
+		if (threadIds.length && (!ctr || (await diffThreadsOf(deps, ctr.id, threadIds)).length !== threadIds.length)) throw notFound("comment_thread_not_found");
 		await limiter.hit(`chat:${scope.auth.user.id}`, LIMITS.chatSend);
 		// The first message in a project created without starting is what starts it.
 		if (ctr?.unstarted) await containers.begin(ctr, scope.auth.user);
@@ -349,7 +353,12 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 		const draftMonitors = row.blockId ? null : (body.draftMonitors ?? null);
 		const text = draftMonitors ? draftMonitorsMessage({ ...draftMonitors, where: await placeLabel(db, scope.auth.user.id, scope.workspace.id, body.sheetId ?? null) }) : body.text;
 		// Blocks named with their tab are read from their own tabs when the turn starts (a tab the sender may not open gives nothing).
-		return c.json(await chats.send(row, scope.auth.user, { ...body, text, draftMonitors, monitorIds, contextBlocks: body.blocks ?? [] }, mode), 200);
+		const item = await chats.send(row, scope.auth.user, { ...body, text, draftMonitors, monitorIds, contextBlocks: body.blocks ?? [] }, mode);
+		if (ctr && threadIds.length) {
+			const agent = resolved.agentName ?? AGENT_CATALOG.find((a) => a.provider === resolved.provider)?.name ?? "the agent";
+			await markThreadsSent(deps, ctr.id, threadIds, { by: scope.auth.user.id, agent, chatId: row.id, messageId: item.id });
+		}
+		return c.json(item, 200);
 	});
 
 	v1.openapi(fork, async (c) => {

@@ -104,7 +104,7 @@ export class RunnersState {
 		try {
 			this.releases = await unwrap(api.GET("/v1/runner/releases"));
 		} catch {
-			this.releases = { latest: null, installScript: { sh: "", ps1: "" }, composeFile: "", composeVersion: 0 };
+			this.releases = { latest: null, installScript: { sh: "", ps1: "" }, composeFile: "", composeVersion: 0, desktop: null };
 		}
 	}
 
@@ -371,6 +371,22 @@ export class RunnersState {
 			const updated = this.#personal(id)
 				? await unwrap(api.PATCH("/v1/me/runners/{id}", { params: { path: { id } }, body: { agentConcurrency } }))
 				: await unwrap(api.PATCH("/v1/orgs/{org}/runners/{id}", { params: { path: { org, id } }, body: { agentConcurrency } }));
+			this.runners = this.runners.map((r) => (r.id === id ? updated : r));
+			return true;
+		} catch (err) {
+			this.error = errorText(err);
+			return false;
+		}
+	}
+
+	/** Whether the runner takes commands of other workspaces' projects of its org (docs/runner.md → Remote runs). */
+	async setAcceptsRemoteRuns(id: string, acceptsRemoteRuns: boolean): Promise<boolean> {
+		const org = this.orgId();
+		this.error = null;
+		try {
+			const updated = this.#personal(id)
+				? await unwrap(api.PATCH("/v1/me/runners/{id}", { params: { path: { id } }, body: { acceptsRemoteRuns } }))
+				: await unwrap(api.PATCH("/v1/orgs/{org}/runners/{id}", { params: { path: { org: org ?? "", id } }, body: { acceptsRemoteRuns } }));
 			this.runners = this.runners.map((r) => (r.id === id ? updated : r));
 			return true;
 		} catch (err) {

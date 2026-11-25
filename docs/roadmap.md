@@ -135,6 +135,28 @@ below (the number in brackets is how those checks refer to it).
 - **Apps of the workspace, the rest** (the Apps page, [hosting.md](hosting.md#apps-of-the-workspace)): a domain of one customer runner used for apps hosted on another (only the edge proxies today, so the Apps page offers the hosting runner's domains and the edge's); a workspace app follows the base branch only when someone restarts it (no restart on merge); the data browser for a database of the workspace (the routes exist for projects only); live log lines for a workspace app (the page reads `…/logs?since=` every two seconds); a runner's "More domains" for an official runner; a domain a runner had before the list existed is served again until someone removes it there; the journey `e2e/apps-page.test.ts`.
 - **Operations for `yrd.sh`** (not code; [hosting.md](hosting.md#operations-tasks-not-code)): submit `yrd.sh` to the Public Suffix List; DNS for `yrd.sh`, `*.yrd.sh` and `edge.yrd.sh`; the edge runner's dns-01 wildcard certificate, then **Public edge** on
 
+### Remote runs, the rest
+
+Projects run checks on another runner of the org (docs/runner.md → Remote runs). Still open:
+
+- **Needs from the repository.** The agent declares a need (`yard needs set`); nothing reads it from the files yet (`*.xcodeproj`, a `.sln` with WinForms or WPF, Electron).
+- **A live view of the remote screen.** Runs give screenshots and logs only: no stream of the desktop, no mouse or keyboard.
+- **The probe's blank check.** A probe passes when a screenshot was taken; a black virtual display or a locked screen still counts.
+- **Secrets on a run.** No app variables or secrets go with a remote run, so checks that need a service's key cannot run there.
+- **The chat card on a phone** is checked in the design system only: the full stack with two runners is not in the browser journeys yet.
+
+### Actions, the rest
+
+Repeatable scripts, forms and workflows (`apps/api/src/lib/actions/`, `apps/runner/src/actions/`, `yard action`, docs/public/features/actions.md). Still open:
+
+- A run is walked step by step by the API process that started it. After an API restart, a run still `running` goes on from its step on the next scheduler tick (`resumeOrphans`), which starts that step again from the top; a step's script is not told it was interrupted.
+- Applying a proposal replaces the action's whole folder with the proposal's (what was reviewed lands): two proposals made from the same version, applied one after the other, keep only the second one's files. A three-way merge per folder, with a conflict shown on the Versions tab, would keep both.
+- Pushing to and pulling from a remote repository needs the GitHub App installed on that repository (`installationWriteToken`); there is no push with a person's own token yet, and pulling happens when someone asks (`POST …/action-settings/pull`), not on GitHub's push webhook.
+- Agent steps and the diagnosis of a failed run are turns in the action's own chat, run as the person who started the run; a run started by a schedule or a tag uses the action's creator. They need that person's agent account to work.
+- A `files` trigger lists its folder once a minute; a folder with more than 2000 files compares only the first 2000.
+- Toolbox programs are installed per runner when added; a workspace that moves to another runner installs them again only when someone adds them again (the install scripts stay in `actions/.toolbox/`).
+- Windows ContentBuilder paths (`..\content\windows`) in an imported script are not rewritten: the agent's diagnosis says so, and the fix is the script's.
+
 ### Monitors, the rest
 
 Flows, cron monitors, environments, insights and alerts ported from Internalize run on the workspace's runner (`packages/monitors`, `apps/api/src/lib/monitors/`, docs/public/features/monitors.md). Still open:
@@ -217,7 +239,8 @@ Plans and seats (`packages/shared/src/plans.ts`, `apps/api/src/lib/billing.ts`, 
 Comments on diff lines and "Revert this change" on a hunk are on a project's Changes tab ([repositories-and-git.md](public/features/repositories-and-git.md#comments-on-lines)). Still open:
 
 - A comment is on one line; a range (Shift-click a second line) is not built.
-- "Send to the agent" is not remembered on the thread: nothing shows it was sent, and the agent cannot read or resolve diff comments itself (a `yard comments` command in the box would let it reply and resolve).
+- The project prompt tells every project's agent about `yard comments` (runner 0.53.0 and later); on an older runner the command is missing and the agent gets "unknown command". The prompt does not yet leave it out by runner version, as it does for `yard crew`.
+- `yard comments list` says a thread is outdated against the branch's whole diff (Changes → Branch); the Changes tab places threads against the scope on screen (Uncommitted, Last commit), so the two can differ while that scope is picked.
 - Threads on lines past the first 400 rows of a long diff show only once "Show the remaining" is pressed (the file's count includes them).
 - The workspace's Git panel, the commit overlay and the review digest's plain diff show no comments and no Revert.
 - A reverted uncommitted hunk cannot be undone from Yard; an Undo toast that re-applies the same hunk would make it safe without the confirm dialog.
@@ -796,6 +819,15 @@ service; they are listed so they are picked up where those exist.
   Left for later on purpose: reordering the queue, letting the agent fix a
   failing build, and choosing which checks count.
 
+- **Git LFS project setup on a Windows direct runner** — a report from a
+  Windows direct-mode runner (0.51.0, Godot repository of 2.5 GB in LFS):
+  setup failed with "Git LFS is missing" while git-lfs worked in PowerShell.
+  0.55.0 checks worktrees out with the LFS filter off, then runs `git lfs
+  pull` with credentials, finds git-lfs from the registry `Path`, says which
+  LFS failure it was, and shows git's command and output under the setup
+  error's Details. Still to prove on that Windows machine: setup succeeds,
+  or the Details name the real cause.
+
 - **Merge queue and GitHub's API limit** — the queue waits for the reset
   instead of failing, reads each pull request once per step and wakes only
   for webhooks about the front item. Still open: conditional requests
@@ -894,7 +926,7 @@ each with the command to run.
 - **The two steps and the Agent context tab.** Not run here: `bun test ./e2e/onboarding.test.ts --timeout 180000`, the journeys that sign up in the browser and now pass the steps with `skipOnboarding` (`auth`, `early-access`), and pictures of `/onboarding` (both steps) and Account settings → Agent context at 1440×900 and 390×844 next to `prototypes/onboarding-and-changes/round-1/shots/onboarding-appearance.png` and `onboarding-context.png`. `/onboarding` has no capture target yet: every seeded person has the steps behind them, so a target needs an account of its own.
 - **Existing accounts after the migration.** `0059` adds `user.onboarded_at` with the default `now()`, so every row there is gets a date and is never shown the steps. By hand on a copy of a real database: migrate, sign in with an old account (the app opens), then sign up a new one (the steps come up once).
 - **The whole workspace with a real agent.** The list is one line per block of every tab the sender may open, with no note inlined. Send a message with nothing selected on a workspace with a few hundred blocks and check that the agent opens the files it needs rather than stopping at the list, and how long the prompt gets.
-- **Not built.** The choice applies to chat messages a person sends. "Write spec" and "Start work without a spec" with nothing selected start from the instructions alone, whatever the account says. (The work composer never adds the person's sidebar pins: they are bookmarks, offered first by `@`.) The other pages of a workspace (Files, Monitors, Projects, Apps) follow the board's setting, since their chat is the same workspace chat.
+- **Not built.** The choice applies to chat messages a person sends. "Write spec" and "Start work without a spec" with nothing selected start from the instructions alone, whatever the account says. (Sidebar pins are never context: the work composer adds none of them by itself.) The other pages of a workspace (Files, Monitors, Projects, Apps) follow the board's setting, since their chat is the same workspace chat.
 - **The context line of a project waiting for an answer.** A message in a project whose agent is waiting for an answer continues the work only when the question came from a work turn (`modeFor`); the page is not told which kind of turn asked, so with "Only the spec and what I select" chosen the line says "Whole project" for every waiting project. Exact would need the kind of turn a message will become on `Container` or the chat.
 - **The GitHub sign-up path.** `POST /v1/auth/github/signup` makes the account with the steps still to come, like the form does; only the form is walked in a browser journey.
 

@@ -65,7 +65,7 @@ th { background: rgb(0 0 0 / 0.05); }
 img, video { max-width: 100%; height: auto; break-inside: avoid; }
 a:has(> img) { text-decoration: none; }
 input[type="checkbox"] { margin: 0 0.4em 0 0; }
-button, [data-chat-image-more] { display: none !important; }
+button, [data-chat-image-more], [data-schema-toggle] { display: none !important; }
 `;
 
 const escapeHtml = (text: string) => text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
