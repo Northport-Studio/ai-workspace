@@ -103,5 +103,8 @@ export function fixtureDeps(name: Fixture): DesktopDeps {
 		setAutoUpdate: (_dataDir, on) => {
 			auto = on;
 		},
+		server: async () => ({ kind: "official", apiUrl: "https://api.useyard.app", webUrl: "https://useyard.app", reachable: true }),
+		useServer: async () => {},
+		ensureLocalServer: async () => {},
 	};
 }

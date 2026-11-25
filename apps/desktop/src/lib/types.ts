@@ -70,10 +70,21 @@ export interface ActivityEntry {
 	outcome: "ok" | "refused" | "approved" | "denied" | "error";
 }
 
+/** Which Yard this computer works with: the hosted one, another server, or one on this computer (`yard server`). */
+export type ServerKind = "official" | "custom" | "local";
+
+export interface ServerChoice {
+	kind: ServerKind;
+	apiUrl: string;
+	webUrl: string | null;
+	reachable: boolean;
+}
+
 export interface DesktopState {
 	version: string;
 	platform: string;
 	account: { apiUrl: string; user: { id: string; name: string; email: string }; orgs: { id: string; slug: string; name: string }[] } | null;
+	server: ServerChoice | null;
 	signIn: { code: string; verifyUrl: string } | null;
 	dataDir: string;
 	runner: MachineStatus | null;

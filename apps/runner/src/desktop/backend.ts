@@ -69,6 +69,30 @@ export interface DesktopDeps {
 	updates(dataDir: string): DesktopUpdates;
 	/** Saves the "Automatic updates" switch (config.json; the runner reads it at every check). */
 	setAutoUpdate(dataDir: string, on: boolean): void;
+	/** The server in use now, and whether it answers. */
+	server(): Promise<ServerChoice>;
+	/**
+	 * Uses another server from now on (the CLI's current instance). `custom` needs `apiUrl`, which must answer as a Yard
+	 * API; `local` starts the server on this computer when it is not running and waits until it answers.
+	 */
+	useServer(kind: ServerKind, apiUrl?: string): Promise<void>;
+	/** Starts the server on this computer when it is the one in use and does not answer (at start, and every minute). */
+	ensureLocalServer(): Promise<void>;
+}
+
+/**
+ * Which Yard this computer works with (the window's Help & logs → Server): the hosted Yard (the default), another
+ * Yard server someone runs, or a Yard server on this computer itself (`yard server`, started by the desktop app).
+ */
+export type ServerKind = "official" | "custom" | "local";
+
+export interface ServerChoice {
+	kind: ServerKind;
+	apiUrl: string;
+	/** The web app of that server (its `/v1/health`), where "Open Yard" goes; null while it does not answer. */
+	webUrl: string | null;
+	/** The server answers `/v1/health`. */
+	reachable: boolean;
 }
 
 export interface DesktopUpdates {
@@ -91,6 +115,8 @@ export class DesktopBackend {
 	task: Task | null = null;
 	dataDir: string;
 	runnerId: string | null = null;
+	server: ServerChoice | null = null;
+	private serverCheckedAt = 0;
 
 	constructor(private readonly d: DesktopDeps) {
 		const existing = d.existingRunners().find((r) => r.desktop) ?? null;
@@ -98,7 +124,29 @@ export class DesktopBackend {
 	}
 
 	async refreshAccount(): Promise<void> {
+		await this.refreshServer();
 		this.account = await this.d.account().catch(() => null);
+	}
+
+	/** Asks the server whether it answers: at most every 30 seconds from the window's poll, at once after a change. */
+	private async refreshServer(force = true): Promise<void> {
+		if (!force && Date.now() - this.serverCheckedAt < 30_000) return;
+		this.serverCheckedAt = Date.now();
+		this.server = await this.d.server().catch(() => this.server);
+		// The server on this computer stopped (a restart, a crash): it is started again, as the runner's service would be.
+		if (this.server?.kind === "local" && !this.server.reachable) void this.d.ensureLocalServer().catch(() => {});
+	}
+
+	/**
+	 * Switches to another server. The signed-in account is that server's (the CLI keeps one per server), so the window
+	 * may ask to sign in again; a runner already set up here stays with the server it was set up with.
+	 */
+	async useServer(kind: ServerKind, apiUrl?: string): Promise<void> {
+		if (this.task?.running) throw new Error("something is being set up; wait for it to finish");
+		if (kind === "custom" && !apiUrl) throw new Error("enter the address of the Yard API");
+		await this.d.useServer(kind, apiUrl);
+		this.signIn = null;
+		await this.refreshAccount();
 	}
 
 	/** Everything the window shows, in one answer it polls. */
@@ -109,10 +157,12 @@ export class DesktopBackend {
 		if (running?.runnerId) this.runnerId = running.runnerId;
 		const existing = this.d.existingRunners();
 		const updates = this.d.updates(this.dataDir);
+		await this.refreshServer(false);
 		return {
 			version: this.d.version,
 			platform: this.d.platform,
 			account: this.account,
+			server: this.server,
 			signIn: this.signIn,
 			dataDir: this.dataDir,
 			runner: running,
@@ -268,6 +318,7 @@ export class DesktopBackend {
 		const lines = [
 			`Yard for desktop ${this.d.version} on ${this.d.platform}`,
 			`data directory: ${this.dataDir}`,
+			`server: ${this.server ? `${this.server.kind} ${this.server.apiUrl}${this.server.reachable ? "" : " (not answering)"}` : "unknown"}`,
 			`runner: ${this.runnerId ?? "not connected"}`,
 			"",
 			"checks:",

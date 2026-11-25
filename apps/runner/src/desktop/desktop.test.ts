@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { DesktopBackend, redactSecrets } from "./backend.ts";
 import { fixtureDeps } from "./fixtures.ts";
 import { serveDesktop } from "./server.ts";
+import { LOCAL_API_URL, normalizeApiUrl, serverKind } from "./host.ts";
 
 describe("Yard for desktop's backend", () => {
 	test("connecting the computer hands the runner token to `up` on stdin, never on its command line", async () => {
@@ -104,5 +105,34 @@ describe("an update that was put back", () => {
 		const backend = new DesktopBackend(deps);
 		await backend.check();
 		expect((await backend.state()).problem).toMatchObject({ code: "YRD-UPDATE-001", detail: "0.15.0 did not come online; 0.14.0 runs again" });
+	});
+});
+
+describe("choosing the server", () => {
+	test("the address people type becomes an API origin; anything but http(s) is refused", () => {
+		expect(normalizeApiUrl(" api.yard.example.com/ ")).toBe("https://api.yard.example.com");
+		expect(normalizeApiUrl("http://10.0.0.5:8787")).toBe("http://10.0.0.5:8787");
+		expect(() => normalizeApiUrl("ftp://example.com")).toThrow();
+		expect(serverKind("https://api.useyard.app")).toBe("official");
+		expect(serverKind(LOCAL_API_URL)).toBe("local");
+		expect(serverKind("https://api.yard.example.com")).toBe("custom");
+	});
+
+	test("switching asks the deps, signs the window out of the old server's code, and reads the account again", async () => {
+		const used: unknown[] = [];
+		let current = { kind: "official" as const, apiUrl: "https://api.useyard.app", webUrl: "https://useyard.app", reachable: true };
+		const deps = {
+			...fixtureDeps("sign-in"),
+			useServer: async (kind: "official" | "custom" | "local", apiUrl?: string) => {
+				used.push([kind, apiUrl]);
+				current = { ...current, kind: kind as "official", apiUrl: apiUrl ?? current.apiUrl };
+			},
+			server: async () => current,
+		};
+		const backend = new DesktopBackend(deps);
+		await expect(backend.useServer("custom")).rejects.toThrow("address");
+		await backend.useServer("custom", "https://api.yard.example.com");
+		expect(used).toEqual([["custom", "https://api.yard.example.com"]]);
+		expect((await backend.state()).server).toMatchObject({ apiUrl: "https://api.yard.example.com" });
 	});
 });

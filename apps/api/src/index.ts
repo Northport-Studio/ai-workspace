@@ -1,3 +1,4 @@
+import "./polyfills.ts";
 import { LONG_REQUEST } from "@yard/shared/client";
 import { createApp } from "./app.ts";
 import { convertOldChats } from "./lib/chat/chat-conversion.ts";
@@ -17,6 +18,8 @@ export interface BootOptions {
 	/** Reuse an already-open database (tests). */
 	dbHandle?: DbHandle;
 	port?: number;
+	/** The address to listen on; every interface unless given (`yard server` keeps to 127.0.0.1 by default). */
+	hostname?: string;
 }
 
 export interface RunningApi {
@@ -64,6 +67,7 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 
 	const server = Bun.serve<WsData>({
 		port: options.port ?? env.PORT,
+		...(options.hostname ? { hostname: options.hostname } : {}),
 		async fetch(req, srv) {
 			const url = new URL(req.url);
 			// A private preview's host is not the API: the request goes to a port in a project's box (docs/previews.md).

@@ -76,6 +76,7 @@ import { LocalControl } from "./control/local-control.ts";
 import { ControlSocket } from "./control/socket.ts";
 import { machineStatus } from "./control/status.ts";
 import { CONTROL_LEVEL_TEXT, setControlLevel } from "./control/command.ts";
+import { serverCommand } from "./cli/server.ts";
 
 const USAGE = `yard ${RUNNER_VERSION}
 
@@ -126,6 +127,11 @@ Usage:
   yard update [--check] [--force]                 Install the newest build (from the API this machine is enrolled with, else api.useyard.app)
                                                   and restart every runner service on this machine. --force installs it again
   yard version
+
+Running your own Yard:
+  yard server [--runner] [--data-dir <dir>] [--port 8080] [--api-port 8787] [--host 127.0.0.1] [--public-url <url>] [--api-url <url>]
+                                                  The whole instance (API, web app, database) on this machine; --runner adds a runner.
+                                                  yard server --help for every option (docs/self-hosting.md)
 
   One runner process serves many organizations (yard runner add-org). A machine rarely needs more than one runner;
   for an advanced setup with several, every runner command takes --data-dir <path> to pick the runner, each with its
@@ -407,6 +413,7 @@ async function desktopCommand(): Promise<number> {
 					compiled,
 					defaultDataDir: config.dataDir,
 					yardArgv: selfArgv(),
+					serverArgv: [...selfArgv().slice(0, -1), "server"],
 					probe: hostProbe,
 					mode: () => loadConfig().mode,
 					boxImage: () => loadConfig().boxImage,
@@ -2450,6 +2457,7 @@ async function main(): Promise<number> {
 	if (top === "logout") return logoutCommand();
 	if (top === "whoami") return whoamiCommand();
 	if (top === "desktop") return desktopCommand();
+	if (top === "server") return serverCommand(selfArgv);
 	if (top === "org") return orgCommand();
 	if (top === "workspace" || top === "ws") return workspaceCommand();
 	if (top === "runner" && (!process.argv[3] || process.argv[3] === "--help" || process.argv[3] === "help")) {

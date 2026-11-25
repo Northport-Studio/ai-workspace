@@ -62,6 +62,11 @@ const EnvSchema = z.object({
 	 * /admin is the admin, without the console code. `force`: anywhere. For development and trusted networks only.
 	 */
 	IGNORE_INITIAL_ADMIN: optional,
+	/**
+	 * `0`: new accounts are verified at sign-up, without a code by email. For a self-hosted instance that sends no
+	 * email (`yard server` on one machine sets it unless EMAIL_TRANSPORT is set). On by default.
+	 */
+	EMAIL_VERIFICATION: bool(true),
 	/** `console` (logged, not delivered), `smtp`, `resend` or `postmark`. */
 	EMAIL_TRANSPORT: z.enum(["console", "smtp", "resend", "postmark"]).default("console"),
 	/** The sender, e.g. `Yard <yard@example.com>`. Required for every transport but `console`. */

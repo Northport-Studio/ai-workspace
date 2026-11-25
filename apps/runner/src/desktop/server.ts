@@ -23,6 +23,7 @@ const Body = {
 	workspaceId: z.object({ workspaceId: z.string().min(1).max(64) }),
 	activity: z.object({ limit: z.number().int().min(1).max(2000).optional(), method: z.string().max(64).optional() }),
 	autoUpdate: z.object({ on: z.boolean() }),
+	server: z.object({ kind: z.enum(["official", "custom", "local"]), apiUrl: z.string().max(500).optional() }),
 };
 
 export interface DesktopServer {
@@ -54,6 +55,11 @@ export function serveDesktop(backend: DesktopBackend, options: { ui: string | nu
 			case "POST /api/account":
 				await backend.refreshAccount();
 				return json({ account: backend.account });
+			case "POST /api/server": {
+				const s = parse(Body.server);
+				await backend.useServer(s.kind, s.apiUrl);
+				return json({ server: backend.server, account: backend.account });
+			}
 			case "POST /api/sign-in":
 				return json(await backend.startSignIn());
 			case "POST /api/check":

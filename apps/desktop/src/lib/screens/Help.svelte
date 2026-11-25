@@ -1,16 +1,19 @@
 <script lang="ts">
 	import { Button, Toggle } from "@yard/shared/ui";
-	import type { DesktopState } from "../types.ts";
+	import ServerChoice from "./ServerChoice.svelte";
+	import type { DesktopState, ServerKind } from "../types.ts";
 
 	interface Props {
 		desk: DesktopState;
 		copied: boolean;
+		switching: boolean;
 		oncopy: () => void;
 		oncheck: () => void;
 		onauto: (on: boolean) => void;
 		onupdate: () => void;
+		onserver: (kind: ServerKind, apiUrl?: string) => void;
 	}
-	let { desk, copied, oncopy, oncheck, onauto, onupdate }: Props = $props();
+	let { desk, copied, switching, oncopy, oncheck, onauto, onupdate, onserver }: Props = $props();
 </script>
 
 <section class="flex flex-col gap-5" data-screen="help">
@@ -49,5 +52,6 @@
 			<p class="m-0 border-t border-line px-4 py-2.5 text-small">{new Date(u.at).toLocaleDateString()} · {u.from} → {u.to}: {u.outcome === "installed" ? "installed" : u.outcome === "rolled_back" ? `put back to ${u.from} (${u.reason ?? "did not start"})` : u.outcome}</p>
 		{/each}
 	</section>
+	<ServerChoice server={desk.server} runnerSetUp={desk.setUp} busy={switching} onuse={onserver} />
 	<p class="m-0 text-small text-fg-muted">Data in {desk.dataDir}</p>
 </section>

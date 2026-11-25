@@ -24,6 +24,7 @@
         "markdown-it": "^14",
         "nodemailer": "^6",
         "postgres": "^3.4.9",
+        "reflect-metadata": "0.2.2",
         "y-protocols": "^1.0.7",
         "yjs": "^13.6.33",
         "zod": "^4.6.5",

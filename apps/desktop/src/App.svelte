@@ -42,7 +42,7 @@
 	{#if at === "loading"}
 		<main class="grid flex-1 place-items-center"><Status label="Starting" tone="info" spin /></main>
 	{:else if at === "sign-in"}
-		<main class="flex-1 px-4"><SignIn signIn={s!.signIn} onsignin={app.signIn} /></main>
+		<main class="flex-1 px-4"><SignIn signIn={s!.signIn} server={s!.server} switching={app.switching} onsignin={app.signIn} onserver={app.useServer} /></main>
 	{:else if at === "setup"}
 		<main class="flex-1 px-4">
 			<Setup checks={s!.checks} task={s!.task} dataDir={s!.dataDir} platform={s!.platform} existing={s!.existing} ready={checksPass(s!.checks)} oninstall={app.install} oncheck={app.check} oncontinue={(dir: string) => app.setUp(dir)} onadopt={app.adopt} />
@@ -69,7 +69,7 @@
 				{:else if app.page === "activity"}
 					<Activity entries={app.activity} onfilter={(m: string) => app.loadActivity(m || undefined)} />
 				{:else}
-					<Help desk={s!} copied={app.copied} oncopy={() => app.copySupport()} oncheck={app.check} onauto={app.setAutoUpdate} onupdate={app.updateNow} />
+					<Help desk={s!} copied={app.copied} switching={app.switching} oncopy={() => app.copySupport()} oncheck={app.check} onauto={app.setAutoUpdate} onupdate={app.updateNow} onserver={app.useServer} />
 				{/if}
 			</main>
 		</div>

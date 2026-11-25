@@ -66,7 +66,7 @@ import { registerMonitorProposalRoutes } from "./monitor-proposals.ts";
 
 /** One file per resource, each exporting `register<X>Routes(v1, deps)`. */
 export function installV1Routes(v1: App, deps: AppDeps): void {
-	registerHealthRoutes(v1);
+	registerHealthRoutes(v1, deps.env.PUBLIC_WEB_URL);
 	registerAuthRoutes(v1, deps);
 	registerOrgRoutes(v1, deps);
 	registerApiKeyRoutes(v1, deps);
