@@ -18,6 +18,9 @@
 					"time": {
 						"type": "string",
 						"format": "date-time"
+					},
+					"webUrl": {
+						"type": "string"
 					}
 				},
 				"required": [

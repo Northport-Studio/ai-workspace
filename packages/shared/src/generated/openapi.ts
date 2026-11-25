@@ -64836,6 +64836,7 @@ export interface components {
             version: string;
             /** Format: date-time */
             time: string;
+            webUrl?: string;
         };
         UserResponse: {
             user: components["schemas"]["User"];
