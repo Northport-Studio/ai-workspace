@@ -50,7 +50,7 @@ const unpublish = createRoute({
 export function registerPreviewRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(list, async (c) => {
 		const { row, scope } = await requireProject(c, c.req.valid("param").id, "view");
-		return c.json(await deps.previews.ports(row, satisfies(scope.role, "edit") && !scope.seatLimited), 200);
+		return c.json(await deps.previews.ports(row, satisfies(scope.role, "edit")), 200);
 	});
 
 	// Any member may publish, for the team or for anyone; a viewer may not (decided with the feature).

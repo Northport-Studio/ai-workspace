@@ -23,8 +23,6 @@ export * from "./public-hosting.ts";
 export * from "./monitors.ts";
 export * from "./actions.ts";
 export * from "./status.ts";
-export * from "./billing.ts";
-export * from "./plans.ts";
 export * from "./feedback.ts";
 export * from "./vault.ts";
 export * from "./previews.ts";

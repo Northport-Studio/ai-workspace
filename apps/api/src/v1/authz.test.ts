@@ -155,21 +155,9 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/admin/claim": { policy: "user", body: { code: "0000-0000" }, skipAllowed: true },
 	"GET /v1/admin/overview": { policy: "instance.admin" },
 	"GET /v1/admin/orgs": { policy: "instance.admin" },
-	// Admin → Plans (admin-plans.test.ts).
-	"GET /v1/admin/plans": { policy: "instance.admin" },
-	"POST /v1/admin/plans": { policy: "instance.admin", body: { id: "team3", name: "Team 3", monthlyCents: 1499, yearlyCents: 14990, limits: { minSeats: 3, coversOrg: false } } },
-	"PATCH /v1/admin/plans/{id}": { policy: "instance.admin", body: { summary: "Up to 5 people." } },
-	"DELETE /v1/admin/plans/{id}": { policy: "instance.admin", skipAllowed: true },
-	"PUT /v1/admin/plans/order": { policy: "instance.admin", body: { ids: ["free"] } },
-	"POST /v1/admin/plans/{id}/versions/preview": { policy: "instance.admin", body: { monthlyCents: 1999, yearlyCents: 19990, limits: { minSeats: 6, coversOrg: false } } },
-	"POST /v1/admin/plans/{id}/versions": { policy: "instance.admin", body: { monthlyCents: 1999, yearlyCents: 19990, limits: { minSeats: 6, coversOrg: false } } },
-	"PATCH /v1/admin/plans/{id}/versions/{version}/stripe": { policy: "instance.admin", body: {}, skipAllowed: true },
-	"GET /v1/admin/plans/{id}/versions/{version}/stripe": { policy: "instance.admin" },
 	"GET /v1/admin/users": { policy: "instance.admin" },
 	"PATCH /v1/admin/users/{id}": { policy: "instance.admin", body: { isAdmin: false } },
 	"DELETE /v1/admin/users/{id}/sessions": { policy: "instance.admin" },
-	"PUT /v1/admin/users/{id}/license": { policy: "instance.admin", body: { expiresAt: null } },
-	"DELETE /v1/admin/users/{id}/license": { policy: "instance.admin", skipAllowed: true },
 	"GET /v1/admin/runners": { policy: "instance.admin" },
 	"GET /v1/admin/usage/ai": { policy: "instance.admin" },
 	"GET /v1/admin/insights/overview": { policy: "instance.admin" },
@@ -743,24 +731,6 @@ const ROUTES: Record<string, Route> = {
 	"PUT /v1/workspaces/{ws}/uploads/{id}/content": { policy: "ws.edit" },
 	"GET /v1/workspaces/{ws}/conflicts/{id}/file": { policy: "ws.view", query: "side=ours" },
 
-	// Billing (docs/public/features/billing.md): any member reads who can edit; only owners pay for licenses or Enterprise (billing.test.ts).
-	"GET /v1/orgs/{org}/billing": { policy: "org.member" },
-	"POST /v1/orgs/{org}/billing/checkout": { policy: "org.owner", body: { interval: "month" } },
-	"POST /v1/orgs/{org}/billing/portal": { policy: "org.owner" },
-	"POST /v1/orgs/{org}/billing/licenses": { policy: "org.owner", body: { userId: "usr_nobody", interval: "month" } },
-	"POST /v1/orgs/{org}/billing/licenses/{id}/cancel": { policy: "org.owner" },
-	"POST /v1/orgs/{org}/billing/licenses/{id}/resume": { policy: "org.owner" },
-	"POST /v1/orgs/{org}/billing/cancel": { policy: "org.owner" },
-	"DELETE /v1/orgs/{org}/billing/pending": { policy: "org.owner" },
-	"POST /v1/orgs/{org}/billing/current-terms": { policy: "org.owner" },
-	// A person's own license (billing.test.ts).
-	"GET /v1/me/license": { policy: "user" },
-	"POST /v1/me/license/checkout": { policy: "user", body: { interval: "month" } },
-	"POST /v1/me/license/portal": { policy: "user" },
-	"POST /v1/me/licenses/{id}/cancel": { policy: "user" },
-	"POST /v1/me/licenses/{id}/resume": { policy: "user" },
-	// The plans people can choose: public, like the pricing page that shows them.
-	"GET /v1/plans": { policy: "public" },
 	// Status pages (docs/public/features/status-pages.md): viewers read, editors write; ids resolve through the page's workspace.
 	"GET /v1/workspaces/{ws}/status-pages": { policy: "ws.view" },
 	"POST /v1/workspaces/{ws}/status-pages": { policy: "ws.edit", body: { title: "Another status page" } },
@@ -880,7 +850,6 @@ const SELF_AUTHENTICATING = [
 	"GET /v1/github/oauth/callback", // single-use signed state
 	"POST /v1/github/webhook", // HMAC signature
 	"GET /v1/test/outbox", // only mounted with YARD_TEST_ENDPOINTS
-	"POST /v1/webhooks/stripe", // Stripe-Signature HMAC (billing.test.ts)
 ];
 
 /** 404s that mean "you may not know this exists", as opposed to "the thing you named is not there". */
@@ -1000,8 +969,6 @@ beforeAll(async () => {
 		"id@agent-accounts": account.id,
 		"id@api-keys": key.key.id,
 		"id@users": spare.id,
-		"id@plans": "team5",
-		"id@licenses": "lic_none",
 		version: "1",
 		"id@buckets": "bkt_none",
 		label: "web-none0000",

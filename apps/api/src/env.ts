@@ -106,17 +106,7 @@ const EnvSchema = z.object({
 	INTERNAL_URL: optional,
 	/** `CLUSTER=memory`: processes with the same group talk to each other (tests run several stacks). */
 	CLUSTER_GROUP: z.string().default("default"),
-	/**
-	 * Plans and seats (docs/public/features/billing.md). On unless `BILLING=0`: every org is limited by its plan, the
-	 * default plan (Solo, one person) included, even before Stripe is set up. `BILLING=0` (a self-hosted instance that
-	 * wants no limits): nothing is limited; viewers are still read-only, which is a role, not billing.
-	 */
-	BILLING: bool(true),
-	STRIPE_SECRET_KEY: optional,
-	/** The signing secret of the `/v1/webhooks/stripe` endpoint (`whsec_…`). */
-	STRIPE_WEBHOOK_SECRET: optional,
-	/** Where Stripe's API is. Tests point it at a stand-in. */
-	STRIPE_API_URL: z.string().default("https://api.stripe.com"),
+
 	/**
 	 * Customer secrets are sealed to org vaults only (decision 22): the master-key store refuses their names, and a
 	 * request that sends a customer secret's value unsealed is refused. Set once `vault-migrate` has moved the old ones.

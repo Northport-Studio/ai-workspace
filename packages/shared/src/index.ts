@@ -13,7 +13,6 @@ export * from "./criteria.ts";
 export * from "./feedback.ts";
 export * from "./memory.ts";
 export * from "./box-limits.ts";
-export * from "./plans.ts";
 export * from "./sizing.ts";
 export * from "./runner-errors.ts";
 export * from "./untrusted.ts";
