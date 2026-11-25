@@ -165,6 +165,11 @@
 		confirming = { kind: "hunk", path, hunk: hunkOf(lines as never, row), row, lines: count <= 1 ? `line ${start}` : `lines ${start} to ${start + count - 1}` };
 	}
 
+	/*
+	 * Push for this worktree alone, in its bar: a done project's header pushes every repository at once, and the toolbar
+	 * below offers Push only as the next step of a project still working. Left out where the toolbar already has it.
+	 */
+	const barPush = $derived(!!git && !readOnly && !resolving && !git.operation && git.unpushed > 0 && !(git.action === "push" && container.status !== "done"));
 	const barStatus = $derived(resolving ? { text: "Resolving conflicts…", tone: "accent" as const } : git?.operation ? { text: `A ${operationName(git.operation)} is half done${git.conflicted.length ? `, ${git.conflicted.length} in conflict` : ""}`, tone: "amber" as const } : null);
 	const repoFileRef = (path: string) => ({ kind: "file" as const, id: `${repo?.repoId}:${path}`, label: path.split("/").pop() ?? path, repo: { repoId: repo?.repoId ?? "", path } });
 </script>
@@ -238,11 +243,13 @@
 						pr={git.pr?.state === "open" ? { number: git.pr.number, url: git.pr.url, state: git.pr.state, mergeable: git.mergeable } : null}
 						status={barStatus?.text}
 						statusTone={barStatus?.tone}
-						busy={git.busy === "fetch" || git.busy === "pull" || git.busy === "update" ? git.busy : git.busy || resolving ? "primary" : null}
+						busy={git.busy === "fetch" || git.busy === "pull" || git.busy === "update" || (git.busy === "push" && barPush) ? git.busy : git.busy || resolving ? "primary" : null}
 						readonly={readOnly}
 						onfetch={() => void git.fetch()}
 						onpull={() => void git.pull()}
 						onupdate={git.operation ? undefined : () => void git.update()}
+						onpush={barPush ? () => void git.push() : undefined}
+						unpushed={git.unpushed}
 					/>
 					{#if git.operation}
 						<div class="flex flex-wrap items-center gap-2 border-b border-line bg-warn-bg px-5 py-2 text-small max-sm:px-4" data-git-operation={git.operation}>

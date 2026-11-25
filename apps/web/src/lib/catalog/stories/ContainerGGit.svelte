@@ -127,6 +127,8 @@
 			<GitActionBar base={p.base} ahead={Number(p.ahead)} behind={Number(p.behind)} changed={Number(p.changed)} status="A merge is half done, 2 in conflict" statusTone="amber" primary={{ label: "Finish or abort the merge…" }} onprimary={noteAct("finish")} onfetch={noteAct("fetch")} />
 		{:else if p.bar === "fetching"}
 			<GitActionBar base={p.base} ahead={Number(p.ahead)} behind={Number(p.behind)} changed={Number(p.changed)} busy="fetch" onfetch={noop} />
+		{:else if p.bar === "push"}
+			<GitActionBar base={p.base} ahead={Number(p.ahead)} behind={Number(p.behind)} changed={Number(p.changed)} unpushed={Number(p.ahead)} onfetch={noteAct("fetch")} onupdate={noteAct("update")} onpush={noteAct("push")} />
 		{:else}
 			<GitActionBar base={p.base} ahead={Number(p.ahead)} behind={Number(p.behind)} changed={Number(p.changed)} readonly />
 		{/if}
