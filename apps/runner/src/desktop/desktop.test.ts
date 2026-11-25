@@ -37,6 +37,38 @@ describe("Yard for desktop's backend", () => {
 		expect(state.setUp).toBe(true);
 	});
 
+	test("the checks follow the mode saved in the app's own folder, not the default one", async () => {
+		const asked: { dataDir: string; mode: string }[] = [];
+		const deps = { ...fixtureDeps("problem"), savedMode: (dir: string) => (dir === "C:\\Users\\alex\\yard" ? ("direct" as const) : null), checks: async (dataDir: string, mode: "docker" | "direct") => (asked.push({ dataDir, mode }), []) };
+		const backend = new DesktopBackend(deps);
+		await backend.check("docker");
+		// A runner set up without containers keeps its mode, whatever the setup screen chose.
+		expect(asked).toEqual([{ dataDir: "C:\\Users\\alex\\yard", mode: "direct" }]);
+		expect((await backend.state()).mode).toBe("direct");
+	});
+
+	test("setting up without containers passes the person's confirmation as --yes", async () => {
+		const calls: string[][] = [];
+		const backend = new DesktopBackend({ ...fixtureDeps("setup"), yard: async (args: string[]) => (calls.push(args), 0) });
+		await backend.refreshAccount();
+		expect(await backend.check("direct")).toContainEqual(expect.objectContaining({ id: "python", state: "ready" }));
+		expect((await backend.state()).mode).toBe("direct");
+		await backend.setUp({ dataDir: "C:\\Users\\alex\\yard" });
+		expect(calls[0]).toEqual(["up", "--token-stdin", "--api", "https://api.useyard.app", "--service", "--mode", "direct", "--yes", "--no-install-docker", "--data-dir", "C:\\Users\\alex\\yard"]);
+	});
+
+	test("a Docker runner whose engine is stopped switches to running without containers, and the Docker problem goes", async () => {
+		const backend = new DesktopBackend(fixtureDeps("problem"));
+		await backend.refreshAccount();
+		await backend.check();
+		expect((await backend.state()).problem?.code).toBe("YRD-DOCKER-002");
+		expect(await backend.setMode("direct")).toBe(true);
+		const state = await backend.state();
+		expect(state.mode).toBe("direct");
+		expect(state.problem).toBeNull();
+		expect(state.task).toMatchObject({ kind: "mode", ok: true });
+	});
+
 	test("support details hold version, OS, checks and log lines, with tokens taken out", async () => {
 		const backend = new DesktopBackend(fixtureDeps("problem"));
 		const text = await backend.supportDetails();

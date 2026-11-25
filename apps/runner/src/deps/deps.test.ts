@@ -81,6 +81,24 @@ describe("yard runner check", () => {
 		const checks = byId(await runChecks(probe("win32", {}), { ...opts, mode: "direct" }));
 		expect(checks.git).toMatchObject({ state: "missing", install: "git", error: { code: "YRD-GIT-001" } });
 		expect(checks.engine).toMatchObject({ state: "skipped" });
+		expect(checks.python).toMatchObject({ state: "missing", install: "python", error: { code: "YRD-PY-001" } });
+	});
+
+	test("without containers on Windows, Docker, WSL and virtualization are never asked; the Store's python stub is not Python", async () => {
+		const asked: string[] = [];
+		const checks = await runChecks(
+			probe("win32", {}, {
+				run: async (argv) => {
+					asked.push(argv.join(" "));
+					const answers: Record<string, ReturnType<typeof ok>> = { "git --version": ok("git version 2.47.0.windows.1"), "py -3 --version": ok("Python 3.13.1\n") };
+					return answers[argv.join(" ")] ?? no("Python was not found; run without arguments to install from the Microsoft Store", 9009);
+				},
+			}),
+			{ ...opts, mode: "direct" },
+		);
+		expect(byId(checks).python).toMatchObject({ state: "ready", detail: "Python 3.13.1" });
+		expect(asked.some((a) => /^(docker|wsl|powershell)/.test(a))).toBe(false);
+		expect(checksReady(checks)).toBe(true);
 	});
 
 	test("engines are named from their docker context", () => {

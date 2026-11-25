@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { Banner, Button, Segmented, Status, TextField } from "@yard/shared/ui";
+	import ModeCard from "./ModeCard.svelte";
 	import ProblemBanner from "./ProblemBanner.svelte";
 	import { LEVELS } from "../levels.ts";
-	import type { DesktopState } from "../types.ts";
+	import type { DesktopState, RunMode } from "../types.ts";
 
 	interface Props {
 		desk: DesktopState;
@@ -15,8 +16,11 @@
 		oncreate: (org: string, name: string) => void;
 		oncontrol: () => void;
 		onupdate: () => void;
+		onmode: (mode: RunMode) => void;
 	}
-	let { desk, name, onfix, onpause, onresume, onlevel, onopen, oncreate, oncontrol, onupdate }: Props = $props();
+	let { desk, name, onfix, onpause, onresume, onlevel, onopen, oncreate, oncontrol, onupdate, onmode }: Props = $props();
+	/** The container engine (or what Docker Desktop needs on Windows) is the problem: running without containers is offered next to it. */
+	const engineProblem = $derived(desk.mode === "docker" && !!desk.problem && /^YRD-(DOCKER|WSL|VIRT)-/.test(desk.problem.code));
 
 	const r = $derived(desk.runner);
 	const gb = (b: number | null | undefined) => (b == null ? "–" : `${Math.round(b / 1e9)} GB`);
@@ -34,7 +38,7 @@
 	<header class="flex flex-wrap items-center gap-3">
 		<div class="min-w-0 flex-1">
 			<h1 class="m-0 text-h2 font-bold">{name}</h1>
-			<p class="m-0 text-small text-fg-muted">Your own runner · {desk.platform === "win32" ? "Windows" : desk.platform === "darwin" ? "macOS" : "Linux"} · Yard {desk.version}</p>
+			<p class="m-0 text-small text-fg-muted">Your own runner · {desk.platform === "win32" ? "Windows" : desk.platform === "darwin" ? "macOS" : "Linux"} · {desk.mode === "direct" ? "without containers" : "with containers"} · Yard {desk.version}</p>
 		</div>
 		{#if r?.control.paused}
 			<Button onclick={onresume}>Resume</Button>
@@ -57,6 +61,10 @@
 
 	{#if desk.problem}
 		<ProblemBanner problem={desk.problem} busy={!!desk.task?.running} {onfix} />
+	{/if}
+
+	{#if engineProblem}
+		<ModeCard mode={desk.mode} platform={desk.platform} task={desk.task} engineProblem {onmode} />
 	{/if}
 
 	{#if pending}
@@ -136,5 +144,9 @@
 			<Segmented items={LEVELS.map((l) => ({ value: l.value, label: l.label }))} value={desk.control.level} onchange={onlevel} role="radio" />
 			<p class="m-0 text-small text-fg-muted">{LEVELS.find((l) => l.value === desk.control!.level)?.note} Everything Yard asked this computer to do is under <strong>Activity</strong>, kept on this computer.</p>
 		</section>
+	{/if}
+
+	{#if !engineProblem}
+		<ModeCard mode={desk.mode} platform={desk.platform} task={desk.task} engineProblem={false} {onmode} />
 	{/if}
 </section>
