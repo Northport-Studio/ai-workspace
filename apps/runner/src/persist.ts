@@ -106,7 +106,9 @@ export function loadPersistedConfig(dataDir: string): PersistedConfig | null {
 
 /** Write-then-rename so a crash never leaves a half-written file. Mode 0600: it holds the runner token. */
 export function writeFileAtomic(file: string, contents: string, mode = 0o600): void {
-	mkdirSync(dirname(file), { recursive: true });
+	// Only when missing: Bun on Windows throws EEXIST for a recursive mkdir of a folder that exists, such as "." for a bare file name.
+	const dir = dirname(file);
+	if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
 	const tmp = `${file}.${process.pid}.tmp`;
 	writeFileSync(tmp, contents, { mode });
 	chmodSync(tmp, mode);
