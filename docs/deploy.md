@@ -317,11 +317,19 @@ publishes to, for example `Northport-Studio/ai-workspace`; it may be private,
 since the API reads it with its GitHub App (installed on that repository,
 `contents: read`). A release:
 
-1. Push a `desktop-v0.1.0` tag. The workflow tests, builds and signs the app
-   and leaves a draft release holding `Yard-macos-arm64.dmg`,
-   `Yard-macos-x64.dmg`, `Yard-windows-x64.exe`, `Yard-linux-x64.AppImage`
-   and the updater's `latest.json`.
-2. Publish the draft on GitHub. Within five minutes the dialog links to
+1. Merge into `main`. Every push to `main` tests, builds and signs the app
+   and keeps the installers with that workflow run; nothing is published.
+   The version is `version` in `apps/desktop/src-tauri/tauri.conf.json`.
+2. Push a `desktop-v0.1.0` tag (or create it from GitHub's Releases page,
+   saved as a draft: the run then fills that release instead of making one).
+   The tag builds nothing: it takes the newest build of `main` (waiting for
+   it while it runs) and leaves a draft release holding
+   `Yard-macos-arm64.dmg`, `Yard-macos-x64.dmg`, `Yard-windows-x64.exe`,
+   `Yard-linux-x64.AppImage`, the updater's files and its `latest.json`.
+   When that build failed, or its version is not the tag's, the tag's run
+   fails and no release is made: fix `main`, let it build, then move the tag
+   (`git push --delete origin desktop-v0.1.0`, then push it again).
+3. Publish the draft on GitHub. Within five minutes the dialog links to
    `/v1/desktop/latest/<installer>`, a redirect to GitHub's signed download
    link, and the app's updater reads `/v1/desktop/latest/latest.json`.
 
