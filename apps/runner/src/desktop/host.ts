@@ -89,7 +89,8 @@ async function launchLocalServer(serverArgv: string[]): Promise<void> {
 	throw new Error(`the server on this computer did not answer within a minute; see ${join(dataDir, "server.log")}`);
 }
 
-export function hostDesktopDeps(input: { version: string; compiled: boolean; defaultDataDir: string; yardArgv: string[]; serverArgv: string[]; probe: () => Probe; mode: () => "docker" | "direct"; boxImage: () => string }): DesktopDeps {
+export function hostDesktopDeps(input: { version: string; compiled: boolean; defaultDataDir: string; yardArgv: string[]; serverArgv: string[]; probe: () => Probe; boxImage: () => string }): DesktopDeps {
+	const yardCopy = (dataDir: string) => join(dataDir, "bin", process.platform === "win32" ? "yard.exe" : "yard");
 	const url = () => apiUrl();
 	/** Where "Open Yard" and new workspaces go: what the API says, else the guess from its address. */
 	const webUrlOf = async (api: string) => (await health(api))?.webUrl ?? (api === LOCAL_API_URL ? LOCAL_WEB_URL : webOrigin(api));
@@ -105,14 +106,17 @@ export function hostDesktopDeps(input: { version: string; compiled: boolean; def
 		installYard(dataDir) {
 			// A checkout (tests, development) runs as it is.
 			if (!input.compiled) return null;
-			const bin = join(dataDir, "bin", process.platform === "win32" ? "yard.exe" : "yard");
+			const bin = yardCopy(dataDir);
 			mkdirSync(dirname(bin), { recursive: true });
 			copyFileSync(process.execPath, bin);
 			if (process.platform !== "win32") chmodSync(bin, 0o755);
 			return [bin, "runner"];
 		},
+		installedYard: (dataDir) => (input.compiled && existsSync(yardCopy(dataDir)) ? [yardCopy(dataDir), "runner"] : null),
 		async yard(args, onEvent, stdin, argv) {
-			const proc = Bun.spawn([...(argv ?? input.yardArgv), ...args, "--json"], { stdin: stdin === undefined ? "ignore" : "pipe", stdout: "pipe", stderr: "ignore" });
+			const proc = Bun.spawn([...(argv ?? input.yardArgv), ...args, "--json"], { stdin: stdin === undefined ? "ignore" : "pipe", stdout: "pipe", stderr: "pipe" });
+			// Commands without JSON events (`config set`) say why they stopped on stderr: kept as the task's last lines.
+			const stderr = new Response(proc.stderr as ReadableStream<Uint8Array>).text().catch(() => "");
 			if (stdin !== undefined && proc.stdin) {
 				proc.stdin.write(stdin);
 				await proc.stdin.end();
@@ -134,9 +138,17 @@ export function hostDesktopDeps(input: { version: string; compiled: boolean; def
 					nl = buffered.indexOf("\n");
 				}
 			}
-			return proc.exited;
+			const code = await proc.exited;
+			if (code !== 0) for (const line of (await stderr).split("\n").map((l) => l.trim()).filter(Boolean).slice(-5)) onEvent({ type: "detail", text: line });
+			return code;
 		},
-		checks: (dataDir): Promise<CheckResult[]> => runChecks(input.probe(), { dataDir, mode: input.mode(), boxImage: input.boxImage() }),
+		checks: (dataDir, mode): Promise<CheckResult[]> => runChecks(input.probe(), { dataDir, mode, boxImage: input.boxImage() }),
+		savedMode(dataDir) {
+			// RUNNER_MODE wins over the saved choice, as it does for the runner itself (config.ts).
+			const env = process.env.RUNNER_MODE;
+			if (env === "docker" || env === "direct") return env;
+			return loadPersistedConfig(dataDir)?.mode ?? null;
+		},
 		async account() {
 			const key = await readKey(hostExec, url());
 			return key ? account(url(), key) : null;

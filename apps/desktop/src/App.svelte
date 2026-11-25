@@ -8,6 +8,7 @@
 	import Help from "#lib/screens/Help.svelte";
 	import Setup from "#lib/screens/Setup.svelte";
 	import SignIn from "#lib/screens/SignIn.svelte";
+	import type { RunMode } from "#lib/types.ts";
 
 	const app = new Desktop();
 	onMount(() => app.start());
@@ -45,7 +46,7 @@
 		<main class="flex-1 px-4"><SignIn signIn={s!.signIn} server={s!.server} switching={app.switching} onsignin={app.signIn} onserver={app.useServer} /></main>
 	{:else if at === "setup"}
 		<main class="flex-1 px-4">
-			<Setup checks={s!.checks} task={s!.task} dataDir={s!.dataDir} platform={s!.platform} existing={s!.existing} ready={checksPass(s!.checks)} oninstall={app.install} oncheck={app.check} oncontinue={(dir: string) => app.setUp(dir)} onadopt={app.adopt} />
+			<Setup checks={s!.checks} task={s!.task} dataDir={s!.dataDir} platform={s!.platform} mode={s!.mode} existing={s!.existing} ready={checksPass(s!.checks)} oninstall={app.install} oncheck={app.check} onmode={app.chooseMode} oncontinue={(dir: string, mode: RunMode) => app.setUp(dir, mode)} onadopt={app.adopt} />
 		</main>
 	{:else}
 		<div class="flex flex-1 flex-col md:flex-row">
@@ -63,7 +64,7 @@
 			</nav>
 			<main class="min-w-0 flex-1 p-4 md:p-8">
 				{#if app.page === "computer"}
-					<Computer desk={s!} name={s!.account ? `${s!.account.user.name.split(" ")[0]}'s computer` : "This computer"} onfix={app.fix} onpause={app.pause} onresume={app.resume} onlevel={app.setLevel} onopen={(p?: string) => app.openYard(p)} oncreate={(org: string, name: string) => app.createWorkspace(org, name)} oncontrol={() => go("control")} onupdate={app.updateNow} />
+					<Computer desk={s!} name={s!.account ? `${s!.account.user.name.split(" ")[0]}'s computer` : "This computer"} onfix={app.fix} onpause={app.pause} onresume={app.resume} onlevel={app.setLevel} onopen={(p?: string) => app.openYard(p)} oncreate={(org: string, name: string) => app.createWorkspace(org, name)} oncontrol={() => go("control")} onupdate={app.updateNow} onmode={app.setMode} />
 				{:else if app.page === "control"}
 					<Control control={s!.control} onlevel={app.setLevel} onanswer={app.answer} onblock={app.block} onallow={app.allow} />
 				{:else if app.page === "activity"}

@@ -8,7 +8,7 @@ import type { ActivityEntry } from "../control/activity.ts";
 import type { SetupEvent } from "../setup-steps.ts";
 import type { DesktopDeps } from "./backend.ts";
 
-export const FIXTURES = ["sign-in", "setup", "computer", "problem", "approval", "paused", "updates-off"] as const;
+export const FIXTURES = ["sign-in", "setup", "computer", "problem", "approval", "paused", "updates-off", "direct"] as const;
 export type Fixture = (typeof FIXTURES)[number];
 
 const ALEX = { apiUrl: "https://api.useyard.app", user: { id: "usr_alex", name: "Alex Rivera", email: "alex@example.com" }, orgs: [{ id: "org_northport", slug: "northport", name: "Northport" }] };
@@ -35,6 +35,15 @@ const CLEAN_PC: CheckResult[] = [
 ];
 
 const DOCKER_STOPPED: CheckResult[] = READY.map((c) => (c.id === "engine" ? { ...check("engine", "Container engine", "failed", "installed, not running", "YRD-DOCKER-002"), error: runnerError("YRD-DOCKER-002", "open //./pipe/dockerDesktopLinuxEngine: The system cannot find the file specified.") } : c));
+
+/** Without containers: Python 3 instead of the engine, WSL and the image. */
+const DIRECT_READY: CheckResult[] = [
+	READY[0]!,
+	check("disk", "Free disk space", "ready", "212 GB free"),
+	READY[2]!,
+	check("python", "Python 3", "ready", "Python 3.13.1"),
+	check("engine", "Container engine", "skipped", "not used: workspaces run without containers"),
+];
 
 function status(paused: boolean, connected: boolean, pending: number) {
 	return {
@@ -64,9 +73,11 @@ const ACTIVITY: ActivityEntry[] = [
 
 export function fixtureDeps(name: Fixture): DesktopDeps {
 	const signedIn = name !== "sign-in";
-	const running = name === "computer" || name === "problem" || name === "approval" || name === "paused" || name === "updates-off";
+	const running = name === "computer" || name === "problem" || name === "approval" || name === "paused" || name === "updates-off" || name === "direct";
 	const pending = name === "approval" ? PENDING : [];
 	let auto = name !== "updates-off";
+	// What the runner's folder saved; `config set mode` changes it, as the real command does.
+	let saved: "docker" | "direct" | null = name === "direct" ? "direct" : running ? "docker" : null;
 	return {
 		version: "0.14.0",
 		platform: "win32",
@@ -79,9 +90,11 @@ export function fixtureDeps(name: Fixture): DesktopDeps {
 				onEvent({ type: "progress", step: "Box image", done: 312, total: 504, unit: "MB" });
 				return new Promise<number>(() => {});
 			}
+			if (args[0] === "config" && args[1] === "set" && args[2] === "mode") saved = args[3] === "direct" ? "direct" : "docker";
 			return 0;
 		},
-		checks: async () => (name === "setup" ? CLEAN_PC : name === "problem" ? DOCKER_STOPPED : READY),
+		checks: async (_dataDir, mode) => (mode === "direct" ? DIRECT_READY : name === "setup" ? CLEAN_PC : name === "problem" ? DOCKER_STOPPED : READY),
+		savedMode: () => saved,
 		account: async () => (signedIn ? ALEX : null),
 		startSignIn: async () => ({ code: "WXKD-7QPM", verifyUrl: "https://useyard.app/cli/login?code=WXKD-7QPM", wait: new Promise(() => {}) }),
 		openUrl: async () => {},

@@ -415,7 +415,6 @@ async function desktopCommand(): Promise<number> {
 					yardArgv: selfArgv(),
 					serverArgv: [...selfArgv().slice(0, -1), "server"],
 					probe: hostProbe,
-					mode: () => loadConfig().mode,
 					boxImage: () => loadConfig().boxImage,
 				}),
 	);

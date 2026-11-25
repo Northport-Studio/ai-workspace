@@ -2,7 +2,7 @@
  * The window's state: one poll of `yard desktop`'s `/api/state` every two seconds, and the calls the pages make.
  * The session key comes in the URL fragment the shell opened the window with (`#key=…`), which no request carries.
  */
-import type { ActivityEntry, CheckResult, DesktopState, ServerKind } from "./types.ts";
+import type { ActivityEntry, CheckResult, DesktopState, RunMode, ServerKind } from "./types.ts";
 
 export type Page = "computer" | "control" | "activity" | "help";
 
@@ -101,10 +101,14 @@ export class Desktop {
 	}
 
 	check = () => this.act("/api/check");
+	/** The setup screen's choice: the checks are asked again for it. */
+	chooseMode = (mode: RunMode) => this.act("/api/check", { mode });
+	/** Switches a runner already set up; the window asked the person to confirm first. */
+	setMode = (mode: RunMode) => this.act("/api/mode", { mode });
 	signIn = () => this.act("/api/sign-in");
 	install = (dep: string) => this.act("/api/install", { dep });
 	fix = (fix: string) => this.act("/api/fix", { fix });
-	setUp = (dataDir: string, mode: "docker" | "direct" = "docker") => this.act("/api/setup", { dataDir, mode });
+	setUp = (dataDir: string, mode: RunMode) => this.act("/api/setup", { dataDir, mode });
 	adopt = (dataDir: string) => this.act("/api/adopt", { dataDir });
 	answer = (approvalId: string, approve: boolean) => this.act("/api/control/answer", { approvalId, approve });
 	setLevel = (level: string) => this.act("/api/control/level", { level });

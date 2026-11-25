@@ -18,8 +18,11 @@ export interface Account {
 	orgs: { id: string; slug: string; name: string }[];
 }
 
+/** How workspaces run on this computer: a container each, or as programs on the computer itself. */
+export type RunMode = "docker" | "direct";
+
 export interface Task {
-	kind: "install" | "setup" | "fix" | "workspace";
+	kind: "install" | "setup" | "fix" | "workspace" | "mode";
 	label: string;
 	running: boolean;
 	ok: boolean | null;
@@ -49,7 +52,12 @@ export interface DesktopDeps {
 	 * there, not from inside the app (a runner updates its own executable, which must never be a signed app's file).
 	 */
 	installYard?(dataDir: string): string[] | null;
-	checks(dataDir: string): Promise<CheckResult[]>;
+	/** How to run the copy `installYard` made, without copying it again (it may be running); null when there is none. */
+	installedYard?(dataDir: string): string[] | null;
+	/** What this computer has and lacks for workspaces run in `mode`. */
+	checks(dataDir: string, mode: RunMode): Promise<CheckResult[]>;
+	/** The mode saved in the folder's `config.json` (or set by RUNNER_MODE); null before a runner was set up there. */
+	savedMode(dataDir: string): RunMode | null;
 	/** The signed-in account of the CLI's key store, or null. */
 	account(): Promise<Account | null>;
 	/** The device code flow: a code to confirm in the browser, then the account once confirmed. */
@@ -117,10 +125,17 @@ export class DesktopBackend {
 	runnerId: string | null = null;
 	server: ServerChoice | null = null;
 	private serverCheckedAt = 0;
+	/** The mode chosen on the setup screen, before a runner saved one in its folder. */
+	private chosenMode: RunMode = "docker";
 
 	constructor(private readonly d: DesktopDeps) {
 		const existing = d.existingRunners().find((r) => r.desktop) ?? null;
 		this.dataDir = existing?.dataDir ?? d.defaultDataDir;
+	}
+
+	/** The mode of the runner in this app's folder: what it saved, else what the setup screen chose. */
+	get mode(): RunMode {
+		return this.d.savedMode(this.dataDir) ?? this.chosenMode;
 	}
 
 	async refreshAccount(): Promise<void> {
@@ -165,6 +180,7 @@ export class DesktopBackend {
 			server: this.server,
 			signIn: this.signIn,
 			dataDir: this.dataDir,
+			mode: this.mode,
 			runner: running,
 			control: control?.ok ? control.result : null,
 			checks: this.checks,
@@ -190,8 +206,10 @@ export class DesktopBackend {
 		return null;
 	}
 
-	async check(): Promise<CheckResult[]> {
-		this.checks = await this.d.checks(this.dataDir);
+	/** `mode`: the setup screen's choice; a runner already set up keeps the mode it saved (`setMode` changes that). */
+	async check(mode?: RunMode): Promise<CheckResult[]> {
+		if (mode) this.chosenMode = mode;
+		this.checks = await this.d.checks(this.dataDir, this.mode);
 		return this.checks;
 	}
 
@@ -277,9 +295,24 @@ export class DesktopBackend {
 		const created = await this.d.createRunner(name);
 		this.runnerId = created.runnerId;
 		this.d.prepareDataDir(this.dataDir, { userId: this.account.user.id, name: this.account.user.name });
-		const mode = input.mode ?? "docker";
+		const mode = input.mode ?? this.mode;
+		this.chosenMode = mode;
 		const argv = this.d.installYard?.(this.dataDir) ?? undefined;
 		return this.run("setup", "Connecting this computer", ["up", "--token-stdin", "--api", this.account.apiUrl, "--service", "--mode", mode, ...(mode === "direct" ? ["--yes"] : []), "--no-install-docker", "--data-dir", this.dataDir], created.token, argv);
+	}
+
+	/**
+	 * Switches the runner set up here to `mode` (`yard runner config set mode`, which checks what the mode needs, saves
+	 * it and starts the background service again). The window showed what running without containers gives up and the
+	 * person confirmed: that is the `--yes`. Refused by the runner while workspaces run.
+	 */
+	async setMode(mode: RunMode): Promise<boolean> {
+		if (mode === this.mode && this.d.savedMode(this.dataDir)) return true;
+		const argv = this.d.installedYard?.(this.dataDir) ?? undefined;
+		const label = mode === "direct" ? "Switching to running without containers" : "Switching to containers";
+		const ok = await this.run("mode", label, ["config", "set", "mode", mode, ...(mode === "direct" ? ["--yes"] : []), "--data-dir", this.dataDir], undefined, argv);
+		await this.check();
+		return ok;
 	}
 
 	/** Manages a runner the CLI installed, instead of installing a second one. */
@@ -319,6 +352,7 @@ export class DesktopBackend {
 			`Yard for desktop ${this.d.version} on ${this.d.platform}`,
 			`data directory: ${this.dataDir}`,
 			`server: ${this.server ? `${this.server.kind} ${this.server.apiUrl}${this.server.reachable ? "" : " (not answering)"}` : "unknown"}`,
+			`mode: ${this.mode === "direct" ? "direct (no containers)" : "docker"}`,
 			`runner: ${this.runnerId ?? "not connected"}`,
 			"",
 			"checks:",

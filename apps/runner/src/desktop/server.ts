@@ -17,6 +17,8 @@ const Body = {
 	fix: z.object({ fix: z.string().max(40) }),
 	setup: z.object({ dataDir: z.string().max(1000).optional(), mode: z.enum(["docker", "direct"]).optional() }),
 	adopt: z.object({ dataDir: z.string().max(1000) }),
+	check: z.object({ mode: z.enum(["docker", "direct"]).optional() }),
+	mode: z.object({ mode: z.enum(["docker", "direct"]) }),
 	workspace: z.object({ org: z.string().max(80), name: z.string().trim().min(1).max(60) }),
 	answer: z.object({ approvalId: z.string().max(64), approve: z.boolean(), remember: z.boolean().optional() }),
 	level: z.object({ level: ControlLevel }),
@@ -63,7 +65,11 @@ export function serveDesktop(backend: DesktopBackend, options: { ui: string | nu
 			case "POST /api/sign-in":
 				return json(await backend.startSignIn());
 			case "POST /api/check":
-				return json({ checks: await backend.check() });
+				return json({ checks: await backend.check(parse(Body.check).mode) });
+			case "POST /api/mode":
+				// Answered at once; the window follows the switch in /api/state.
+				void backend.setMode(parse(Body.mode).mode).catch(() => {});
+				return json({ started: true });
 			case "POST /api/install":
 				// Answered at once; the window follows the task in /api/state.
 				void backend.install(parse(Body.install).dep);

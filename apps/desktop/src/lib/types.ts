@@ -4,7 +4,7 @@ import type { RunnerErrorReport } from "@yard/shared";
 export type ControlLevel = "ask" | "approved" | "org";
 
 export interface CheckResult {
-	id: "resources" | "disk" | "git" | "engine" | "wsl" | "virtualization" | "image";
+	id: "resources" | "disk" | "git" | "python" | "engine" | "wsl" | "virtualization" | "image";
 	title: string;
 	state: "ready" | "missing" | "warn" | "failed" | "skipped";
 	detail: string;
@@ -21,8 +21,11 @@ export type SetupEvent =
 	| { type: "check"; result: CheckResult }
 	| { type: "install"; dep: string; label: string; state: "running" | "done" | "failed"; error: RunnerErrorReport | null };
 
+/** How workspaces run on this computer: a container each, or as programs on the computer itself. */
+export type RunMode = "docker" | "direct";
+
 export interface Task {
-	kind: "install" | "setup" | "fix" | "workspace";
+	kind: "install" | "setup" | "fix" | "workspace" | "mode";
 	label: string;
 	running: boolean;
 	ok: boolean | null;
@@ -87,6 +90,7 @@ export interface DesktopState {
 	server: ServerChoice | null;
 	signIn: { code: string; verifyUrl: string } | null;
 	dataDir: string;
+	mode: RunMode;
 	runner: MachineStatus | null;
 	control: ControlDetails | null;
 	checks: CheckResult[] | null;
