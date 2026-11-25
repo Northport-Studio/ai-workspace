@@ -1,6 +1,7 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, test } from "bun:test";
 import type { TestRun } from "@yard/shared/contract";
-import { withBaseResults, withOpenCriteria, withRelatedPulls } from "./pulls.ts";
+import type { Env } from "../../env.ts";
+import { listOpenPulls, rollupChecks, withBaseResults, withOpenCriteria, withRelatedPulls } from "./pulls.ts";
 
 describe("the Open criteria section of a pull request", () => {
 	const body = "From the project Bulk select.\n\n## Summary\n\nAdded bulk select.";
@@ -132,5 +133,47 @@ describe("the Failing test runs section of a pull request", () => {
 		expect(cleared).toContain("<!-- yard:related -->");
 		expect(withBaseResults(first, [], now)).toBe(related);
 		expect(withBaseResults(body, [], now)).toBe(body);
+	});
+});
+
+describe("the open pull requests of a repository", () => {
+	const asked: { query: string; variables: Record<string, unknown> }[] = [];
+	const server = Bun.serve({
+		port: 0,
+		async fetch(req) {
+			asked.push((await req.json()) as { query: string; variables: Record<string, unknown> });
+			const node = (number: number, rollup: string | null, extra: Record<string, unknown> = {}) => ({
+				number,
+				title: `PR ${number}`,
+				url: `https://github.com/o/r/pull/${number}`,
+				headRefName: `b${number}`,
+				baseRefName: "main",
+				isDraft: false,
+				isCrossRepository: false,
+				mergeable: "MERGEABLE",
+				updatedAt: "2026-11-25T12:00:00Z",
+				author: { login: "hannah" },
+				commits: { nodes: [{ commit: { statusCheckRollup: rollup ? { state: rollup } : null } }] },
+				...extra,
+			});
+			return Response.json({ data: { repository: { pullRequests: { nodes: [node(3, "FAILURE", { mergeable: "CONFLICTING" }), node(2, "EXPECTED", { isCrossRepository: true, author: null }), node(1, null, { mergeable: "UNKNOWN", isDraft: true })] } } } });
+		},
+	});
+	const env = { GITHUB_API_URL: `http://localhost:${server.port}` } as Env;
+	afterAll(() => server.stop(true));
+
+	test("one GraphQL query lists them with mergeability and checks", async () => {
+		const pulls = await listOpenPulls(env, "ghu_list", "o/r");
+		expect(asked).toHaveLength(1);
+		expect(asked[0]!.variables).toEqual({ owner: "o", name: "r", first: 30 });
+		expect(pulls.map((p) => [p.number, p.mergeable, p.checks, p.fork, p.draft, p.author])).toEqual([
+			[3, "conflicting", "failure", false, false, "hannah"],
+			[2, "mergeable", "pending", true, false, null],
+			[1, "unknown", null, false, true, "hannah"],
+		]);
+	});
+
+	test("GitHub's rollup states", () => {
+		expect(["SUCCESS", "PENDING", "EXPECTED", "FAILURE", "ERROR", null].map(rollupChecks)).toEqual(["success", "pending", "pending", "failure", "failure", null]);
 	});
 });

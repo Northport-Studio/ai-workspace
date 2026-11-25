@@ -47,46 +47,69 @@ export async function getPull(env: Env, token: string, fullName: string, number:
 
 type CombinedChecks = "success" | "failure" | "pending" | null;
 
-/** The checks (GitHub Actions and other apps) and commit statuses of a commit, as one state; null when it has none. */
-async function checksOf(env: Env, token: string, fullName: string, sha: string): Promise<CombinedChecks> {
-	const [runs, status] = await Promise.all([
-		githubRest<{ check_runs: { status: string; conclusion: string | null }[] }>(env, `/repos/${fullName}/commits/${sha}/check-runs`, { token, query: { per_page: 100 } }).catch(() => ({ check_runs: [] })),
-		githubRest<{ state: string; total_count: number }>(env, `/repos/${fullName}/commits/${sha}/status`, { token }).catch(() => ({ state: "pending", total_count: 0 })),
-	]);
-	const states: CombinedChecks[] = runs.check_runs.map((r) => (r.status !== "completed" ? "pending" : r.conclusion === "success" || r.conclusion === "neutral" || r.conclusion === "skipped" ? "success" : "failure"));
-	if (status.total_count > 0) states.push(status.state === "success" ? "success" : status.state === "pending" ? "pending" : "failure");
-	if (!states.length) return null;
-	return states.includes("failure") ? "failure" : states.includes("pending") ? "pending" : "success";
+/** How many open pull requests are listed. */
+const LISTED_PULLS = 30;
+
+/**
+ * The open pull requests with whether each merges and how its checks went, in one GraphQL query: GitHub's own rollup
+ * of check runs and commit statuses (`statusCheckRollup`) on the head commit. It costs one point of the token's GraphQL
+ * budget, where REST took 1 + 3 calls per pull request (the pull request, its check runs, its statuses) of its REST one.
+ */
+const OPEN_PULLS = `query($owner: String!, $name: String!, $first: Int!) {
+  repository(owner: $owner, name: $name) {
+    pullRequests(states: OPEN, first: $first, orderBy: { field: UPDATED_AT, direction: DESC }) {
+      nodes {
+        number title url headRefName baseRefName isDraft isCrossRepository mergeable updatedAt
+        author { login }
+        commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
+      }
+    }
+  }
+}`;
+
+interface GraphqlPull {
+	number: number;
+	title: string;
+	url: string;
+	headRefName: string;
+	baseRefName: string;
+	isDraft: boolean;
+	isCrossRepository: boolean;
+	mergeable: "MERGEABLE" | "CONFLICTING" | "UNKNOWN";
+	updatedAt: string;
+	author: { login: string } | null;
+	commits: { nodes: { commit: { statusCheckRollup: { state: string } | null } }[] };
 }
 
-/** How many open pull requests are looked at in detail (mergeable, checks): each costs three calls to GitHub. */
-const DETAILED_PULLS = 30;
+/** GitHub's rollup state as one word: `EXPECTED` is a required check not reported yet. */
+export const rollupChecks = (state: string | null | undefined): CombinedChecks =>
+	!state ? null : state === "SUCCESS" ? "success" : state === "PENDING" || state === "EXPECTED" ? "pending" : "failure";
+
+export type OpenPull = { number: number; title: string; url: string; branch: string; base: string; author: string | null; draft: boolean; fork: boolean; mergeable: Mergeable; checks: CombinedChecks; updatedAt: string };
 
 /**
  * The open pull requests of a repository, newest first, with what a project started from one needs: head and base
  * branch, author, whether it comes from a fork, whether it merges cleanly and how its checks went.
  */
-export async function listOpenPulls(env: Env, token: string, fullName: string): Promise<{ number: number; title: string; url: string; branch: string; base: string; author: string | null; draft: boolean; fork: boolean; mergeable: Mergeable; checks: CombinedChecks; updatedAt: string }[]> {
-	const pulls = await githubRest<GithubPullDetail[]>(env, `/repos/${fullName}/pulls`, { token, query: { state: "open", sort: "updated", direction: "desc", per_page: DETAILED_PULLS } });
-	return Promise.all(
-		pulls.map(async (p) => {
-			// The list leaves out whether it can be merged: that is only on the pull request itself.
-			const [detail, checks] = await Promise.all([githubRest<GithubPullDetail>(env, `/repos/${fullName}/pulls/${p.number}`, { token }).catch(() => p), checksOf(env, token, fullName, p.head.sha)]);
-			return {
-				number: p.number,
-				title: p.title,
-				url: p.html_url,
-				branch: p.head.ref,
-				base: p.base.ref,
-				author: p.user?.login ?? null,
-				draft: !!p.draft,
-				fork: p.head.repo?.full_name?.toLowerCase() !== fullName.toLowerCase(),
-				mergeable: toMergeable(detail),
-				checks,
-				updatedAt: p.updated_at ?? "",
-			};
-		}),
-	);
+export async function listOpenPulls(env: Env, token: string, fullName: string): Promise<OpenPull[]> {
+	const [owner, name] = fullName.split("/");
+	const data = await githubGraphql<{ repository: { pullRequests: { nodes: GraphqlPull[] } } | null }>(env, token, OPEN_PULLS, { owner, name, first: LISTED_PULLS }).catch((err) => {
+		if (err instanceof GithubError && err.githubStatus === 404) throw new RequestError(404, "repo_not_found", `${fullName} was not found on GitHub.`);
+		throw err;
+	});
+	return (data.repository?.pullRequests.nodes ?? []).map((p) => ({
+		number: p.number,
+		title: p.title,
+		url: p.url,
+		branch: p.headRefName,
+		base: p.baseRefName,
+		author: p.author?.login ?? null,
+		draft: p.isDraft,
+		fork: p.isCrossRepository,
+		mergeable: p.mergeable === "MERGEABLE" ? "mergeable" : p.mergeable === "CONFLICTING" ? "conflicting" : "unknown",
+		checks: rollupChecks(p.commits.nodes[0]?.commit.statusCheckRollup?.state),
+		updatedAt: p.updatedAt,
+	}));
 }
 
 /**
