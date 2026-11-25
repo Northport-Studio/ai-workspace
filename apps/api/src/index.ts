@@ -1,3 +1,4 @@
+import "./polyfills.ts";
 import { LONG_REQUEST } from "@yard/shared/client";
 import { createApp } from "./app.ts";
 import { convertOldChats } from "./lib/chat/chat-conversion.ts";
@@ -10,13 +11,15 @@ import { runnerLinkRoute } from "./ws/runner-link.ts";
 import { terminalRoute } from "./ws/terminal.ts";
 import { websocketHandlers, type WsData } from "./ws/router.ts";
 import { forwardedClient } from "./lib/client-ip.ts";
-import { importLegacyStripePrices } from "./lib/plans.ts";
+
 
 export interface BootOptions {
 	env?: Env;
 	/** Reuse an already-open database (tests). */
 	dbHandle?: DbHandle;
 	port?: number;
+	/** The address to listen on; every interface unless given (`yard server` keeps to 127.0.0.1 by default). */
+	hostname?: string;
 }
 
 export interface RunningApi {
@@ -31,8 +34,6 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 	const env = options.env ?? loadEnv();
 	const dbHandle = options.dbHandle ?? (await createDb(resolveDatabaseUrl(env)));
 	await dbHandle.migrate();
-	// Plans used to take their Stripe prices from STRIPE_PRICE_* variables: copied into the plans once, then never read.
-	await importLegacyStripePrices(dbHandle.db);
 
 	const deps = createDeps(env, dbHandle.db);
 	await deps.cluster.start(env.DATABASE_URL);
@@ -59,13 +60,14 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 	if (env.NODE_ENV !== "test") deps.monitors.start();
 	if (env.NODE_ENV !== "test") deps.actions.start();
 	if (env.NODE_ENV !== "test") deps.status.start();
-	if (env.NODE_ENV !== "test") deps.billing.start();
+
 	deps.links.handle("api.time", () => ({ time: new Date().toISOString() }));
 	deps.wsRoutes.push(runnerLinkRoute(deps), terminalRoute(deps), hubRoute(deps));
 	const app = createApp(deps);
 
 	const server = Bun.serve<WsData>({
 		port: options.port ?? env.PORT,
+		...(options.hostname ? { hostname: options.hostname } : {}),
 		async fetch(req, srv) {
 			const url = new URL(req.url);
 			// A private preview's host is not the API: the request goes to a port in a project's box (docs/previews.md).
@@ -107,7 +109,7 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 			deps.chats.shutdown();
 			deps.retention.stop();
 			deps.status.stop();
-			deps.billing.stop();
+
 			deps.hosting.stop();
 			await deps.cluster.stop();
 			// Force-closing can wait on sockets whose close handlers are still running; do not let shutdown hang on them.

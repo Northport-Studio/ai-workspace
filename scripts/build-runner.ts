@@ -9,11 +9,14 @@
  *
  * Output: <out>/<version>/yard-<os>-<arch>.{tar.gz,zip} (the `yard` executable, a `yard-runner` link to it, a README), a .sha256
  * next to each, and manifest.json describing them. The box build context
- * (docker/box) is embedded in the executable, so nothing else is needed on
- * the machine that runs it.
+ * (docker/box) is embedded in the executable, and so are the web app and the
+ * database migrations `yard server` serves (docs/self-hosting.md), so nothing
+ * else is needed on the machine that runs it. The web app is built first when
+ * apps/web/build is missing, or always with --rebuild-web.
  */
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
+import { gzipSync } from "node:zlib";
 import { tarGz, zip } from "./lib/archive.ts";
 import { signRelease } from "../packages/shared/src/release-signing.ts";
 
@@ -55,6 +58,34 @@ const work = join(out, ".build");
 rmSync(dir, { recursive: true, force: true });
 rmSync(work, { recursive: true, force: true });
 mkdirSync(dir, { recursive: true });
+mkdirSync(work, { recursive: true });
+
+// `yard server`'s files: the built web app and the migrations, one gzipped JSON the executable finds in
+// `Bun.embeddedFiles` by its name (apps/runner/src/cli/server.ts).
+const webBuild = join(root, "apps", "web", "build");
+if (args.includes("--rebuild-web") || !existsSync(join(webBuild, "200.html"))) {
+	console.log("building the web app…");
+	const built = Bun.spawnSync(["bun", "run", "build:web"], { cwd: root, stdout: "inherit", stderr: "inherit" });
+	if (built.exitCode !== 0) {
+		console.error("the web app did not build");
+		process.exit(1);
+	}
+}
+const filesUnder = (base: string): Record<string, string> => {
+	const out: Record<string, string> = {};
+	const walk = (d: string) => {
+		for (const name of readdirSync(d)) {
+			const p = join(d, name);
+			if (statSync(p).isDirectory()) walk(p);
+			else out[relative(base, p).split("\\").join("/")] = readFileSync(p).toString("base64");
+		}
+	};
+	walk(base);
+	return out;
+};
+const serverAssets = join(work, "yard-server-assets.gz");
+writeFileSync(serverAssets, gzipSync(JSON.stringify({ web: filesUnder(webBuild), drizzle: filesUnder(join(root, "apps", "api", "drizzle")) }), { level: 9 }));
+console.log(`server assets: ${(statSync(serverAssets).size / 2 ** 20).toFixed(1)} MB`);
 
 const readme = (t: Target) => `Yard ${version} (${t.os}-${t.arch})
 
@@ -78,7 +109,16 @@ containers, discouraged).
   yard update          install the newest build and restart the service
   yard runner service uninstall
 
-Settings and details: https://github.com/northport/yard (docs/runner.md).
+The same executable runs a whole Yard instance (API, web app and database)
+on this machine, and with --runner a runner next to it:
+
+  ${t.os === "windows" ? "yard.exe" : "./yard"} server --runner
+
+Then open http://localhost:8080. Options: ${t.os === "windows" ? "yard.exe" : "./yard"} server --help
+
+Yard is beta software, provided as is, without warranty.
+
+Settings and details: https://github.com/Northport-Studio/ai-workspace (docs/runner.md, docs/self-hosting.md).
 `;
 
 const sha256 = (data: Uint8Array) => new Bun.CryptoHasher("sha256").update(data).digest("hex");
@@ -92,7 +132,7 @@ for (const t of wanted) {
 	const buildDir = join(work, `${t.os}-${t.arch}`);
 	mkdirSync(buildDir, { recursive: true });
 	console.log(`compiling ${t.os}-${t.arch}…`);
-	const proc = Bun.spawnSync(["bun", "build", "--compile", `--target=${t.bun}`, "./apps/runner/src/cli.ts", "--outfile", join(buildDir, exe)], {
+	const proc = Bun.spawnSync(["bun", "build", "--compile", `--target=${t.bun}`, "./apps/runner/src/cli.ts", serverAssets, "--outfile", join(buildDir, exe)], {
 		cwd: root,
 		stdout: "inherit",
 		stderr: "inherit",

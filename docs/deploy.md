@@ -1,5 +1,9 @@
 # Deploying Yard
 
+For one machine, `yard server` runs all of it from the `yard` executable:
+[self-hosting.md](self-hosting.md). This page is the team setup with Docker
+Compose, a domain and TLS.
+
 Three things run in production:
 
 | Piece | What | Where |
@@ -140,8 +144,6 @@ a secret environment variable. It wins over the file.
 | `LOG_REQUESTS` | no | one JSON log line per request (method, path, status, ms); default `true`, `false` silences it |
 | `S3_*` | no | the bucket for account content (avatars, org images); not used for workspace files |
 | `GITHUB_APP_*` | no | see [github-app.md](github-app.md); without it people connect with personal tokens |
-| `BILLING` | no | plans limit every organization unless `BILLING=0` (see [Plans and billing](#plans-and-billing)) |
-| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | no | Stripe takes the payments for paid plans; without them limits still apply and paid plans cannot be bought |
 | `RUNNER_DIST_DIR` | no | compiled runner archives to serve; `dist/runner` in a checkout, `/app/dist/runner` in the image |
 
 `YARD_ENABLE_FAKE_AGENT` and `YARD_TEST_ENDPOINTS` are test switches; the
@@ -208,26 +210,6 @@ be passed on by hand. Every account confirms its email with a code before it
 can use the app. With `console`, read the code from the API log (`docker
 compose logs api`) and pass it on, and hand invite links over yourself (the
 app shows each link once when it is created).
-
-## Plans and billing
-
-Billing is **on** unless the API runs with `BILLING=0`: every organization is
-limited by its plan, and a new one starts on the default plan (free, one
-person who can edit), even before Stripe is set up. With `BILLING=0` nothing
-is limited; viewers are still read-only, which is a role, not billing.
-
-Plans are not configuration: instance admins create and edit them in
-**Admin → Plans** (prices, limits, order, which one is the default), and the
-pricing page and docs read them from `GET /v1/plans`. To take payments, set
-`STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`, create a product and a
-monthly and a yearly price per paid plan in the Stripe dashboard (Stripe Tax
-on, tax behaviour inclusive), paste the price ids into the plan in Admin →
-Plans, and point a Stripe webhook at `<api>/v1/webhooks/stripe` for
-`checkout.session.completed`, `customer.subscription.created`,
-`customer.subscription.updated`, `customer.subscription.deleted`,
-`subscription_schedule.released` and `invoice.payment_failed`. Yard never creates Stripe products or prices. Until
-then Settings → Billing shows the plans with "Payments are not set up yet"
-instead of a buy button. See [Plans and billing](public/features/billing.md).
 
 ## Storage
 

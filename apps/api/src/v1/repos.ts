@@ -12,8 +12,8 @@ import { GithubError, githubRest } from "../lib/github/rest.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { type GithubRepoInfo, repoState, toRepo } from "../lib/repos.ts";
 import { githubOwnerLogo } from "../lib/workspace-logo.ts";
-import { requireOrgAdmin, requireOrgMember } from "../lib/scope.ts";
-import { requireOrgEditor } from "../lib/billing.ts";
+import { requireOrgAdmin, requireOrgEditor, requireOrgMember } from "../lib/scope.ts";
+
 import { requireLive, requireWorkspace } from "../lib/workspace-scope.ts";
 
 const tags = ["repositories"];

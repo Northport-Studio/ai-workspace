@@ -112,7 +112,7 @@ export function terminalRoute(deps: AppDeps): WsRoute<TerminalData> {
 		}
 	};
 	deps.terminalAccessChanged.push(onAccess);
-	// What changes with no event (a license or an API key that runs out, a seat taken by date) is caught within a
+	// What changes with no event (an API key that runs out) is caught within a
 	// minute: every open terminal's workspace is checked again.
 	const sweep = setInterval(() => {
 		const workspaces = new Set(deps.terminals.all().filter((t) => !t.login).map((t) => t.workspaceId));

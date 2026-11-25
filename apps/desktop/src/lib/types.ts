@@ -19,13 +19,28 @@ export type SetupEvent =
 	| { type: "next"; text: string; error: RunnerErrorReport | null }
 	| { type: "done"; ok: boolean; exitCode: number }
 	| { type: "check"; result: CheckResult }
-	| { type: "install"; dep: string; label: string; state: "running" | "done" | "failed"; error: RunnerErrorReport | null };
+	| { type: "install"; dep: string; label: string; state: "running" | "done" | "failed"; error: RunnerErrorReport | null }
+	| { type: "connect"; code: string; verifyUrl: string; expiresAt: string }
+	| { type: "connected"; runners: { name: string; scope: "personal" | "org"; orgName: string | null }[] };
+
+/** One runner this computer is (`connections.json`): its own, or an organization's it serves. */
+export interface Connection {
+	runnerId: string;
+	name: string;
+	scope: "personal" | "org";
+	orgId: string | null;
+	orgSlug: string | null;
+	orgName: string | null;
+	/** `default` for the main runner; an extra organization's namespace otherwise (what Remove names). */
+	local: string;
+	at: string;
+}
 
 /** How workspaces run on this computer: a container each, or as programs on the computer itself. */
 export type RunMode = "docker" | "direct";
 
 export interface Task {
-	kind: "install" | "setup" | "fix" | "workspace" | "mode";
+	kind: "install" | "setup" | "fix" | "workspace" | "mode" | "orgs" | "service";
 	label: string;
 	running: boolean;
 	ok: boolean | null;
@@ -73,14 +88,28 @@ export interface ActivityEntry {
 	outcome: "ok" | "refused" | "approved" | "denied" | "error";
 }
 
+/** Which Yard this computer works with: the hosted one, another server, or one on this computer (`yard server`). */
+export type ServerKind = "official" | "custom" | "local";
+
+export interface ServerChoice {
+	kind: ServerKind;
+	apiUrl: string;
+	webUrl: string | null;
+	reachable: boolean;
+}
+
 export interface DesktopState {
 	version: string;
 	platform: string;
 	account: { apiUrl: string; user: { id: string; name: string; email: string }; orgs: { id: string; slug: string; name: string }[] } | null;
+	server: ServerChoice | null;
 	signIn: { code: string; verifyUrl: string } | null;
 	dataDir: string;
 	mode: RunMode;
 	runner: MachineStatus | null;
+	connections: Connection[];
+	/** A connection waiting for the browser: its code and page. */
+	connecting: { code: string; verifyUrl: string } | null;
 	control: ControlDetails | null;
 	checks: CheckResult[] | null;
 	task: Task | null;

@@ -11,6 +11,17 @@ import type { DesktopDeps } from "./backend.ts";
 export const FIXTURES = ["sign-in", "setup", "computer", "problem", "approval", "paused", "updates-off", "direct"] as const;
 export type Fixture = (typeof FIXTURES)[number];
 
+/** The runner's log as the Logs page shows it; one line carries a token, which the window must never show. */
+const LOG_LINES = [
+	'{"t":"2026-11-25T09:41:02.118Z","level":"info","tag":"link_connected","runnerId":"rnr_alexpc","name":"ALEX-PC","api":"https://api.useyard.app"}',
+	'{"t":"2026-11-25T09:41:02.240Z","level":"info","tag":"runner_link_up","token":"yrn_abcdefghijklmnop"}',
+	'{"t":"2026-11-25T09:41:03.010Z","level":"info","tag":"docker_ready","version":"29.8.1"}',
+	'{"t":"2026-11-25T09:52:17.502Z","level":"info","tag":"box_started","workspaceId":"ws_asset_library","org":"org_northport"}',
+	'{"t":"2026-11-25T10:03:44.881Z","level":"warn","tag":"box_memory_high","workspaceId":"ws_asset_library","percent":82}',
+	'{"t":"2026-11-25T10:14:02.391Z","level":"error","tag":"git_fetch_failed","repo":"northport/atlas","error":"could not resolve host github.com"}',
+	'{"t":"2026-11-25T10:14:33.004Z","level":"info","tag":"git_fetch_ok","repo":"northport/atlas"}',
+];
+
 const ALEX = { apiUrl: "https://api.useyard.app", user: { id: "usr_alex", name: "Alex Rivera", email: "alex@example.com" }, orgs: [{ id: "org_northport", slug: "northport", name: "Northport" }] };
 
 const check = (id: CheckResult["id"], title: string, state: CheckResult["state"], detail: string, code: Parameters<typeof runnerError>[0] | null = null, install: CheckResult["install"] = null): CheckResult => ({ id, title, state, detail, error: code ? runnerError(code) : null, install });
@@ -85,6 +96,11 @@ export function fixtureDeps(name: Fixture): DesktopDeps {
 		defaultDataDir: "C:\\Users\\alex\\yard",
 		async yard(args, onEvent: (e: SetupEvent) => void) {
 			// `setup`: Docker Desktop downloading, held there so the screen shows it.
+			// `connect`: waiting for the browser, held there so the screen shows the code.
+			if (args[0] === "connect") {
+				onEvent({ type: "connect", code: "HQ4M-7TZC", verifyUrl: "https://useyard.app/connect/runner?code=HQ4M-7TZC", expiresAt: new Date(Date.now() + 15 * 60_000).toISOString() });
+				return new Promise<number>(() => {});
+			}
 			if (args[0] === "install") {
 				onEvent({ type: "install", dep: "docker", label: "Installing Docker Desktop", state: "running", error: null });
 				onEvent({ type: "progress", step: "Box image", done: 312, total: 504, unit: "MB" });
@@ -99,7 +115,13 @@ export function fixtureDeps(name: Fixture): DesktopDeps {
 		startSignIn: async () => ({ code: "WXKD-7QPM", verifyUrl: "https://useyard.app/cli/login?code=WXKD-7QPM", wait: new Promise(() => {}) }),
 		openUrl: async () => {},
 		startDocker: async () => {},
-		createRunner: async () => ({ runnerId: "rnr_alexpc", token: "yrs_fixture" }),
+		connections: () =>
+			running
+				? [
+						{ runnerId: "rnr_alexpc", name: "ALEX-PC", scope: "personal", orgId: null, orgSlug: null, orgName: null, local: "default", at: "2026-11-20T09:00:00.000Z" },
+						{ runnerId: "rnr_alexpc_np", name: "ALEX-PC", scope: "org", orgId: "org_northport", orgSlug: "northport", orgName: "Northport", local: "org_northport", at: "2026-11-20T09:00:00.000Z" },
+					]
+				: [],
 		createWorkspace: async (org, n) => ({ url: `https://useyard.app/${org}/w/${n.toLowerCase().replace(/\s+/g, "-")}` }),
 		async control(_dataDir, req) {
 			if (!running) return null;
@@ -111,10 +133,13 @@ export function fixtureDeps(name: Fixture): DesktopDeps {
 		},
 		prepareDataDir: () => {},
 		existingRunners: () => (running ? [{ dataDir: "C:\\Users\\alex\\yard", desktop: true, enrolled: true }] : []),
-		recentLogs: async () => ['{"level":"info","tag":"runner_link_up","token":"yrn_abcdefghijklmnop"}'],
+		recentLogs: async () => LOG_LINES,
 		updates: () => ({ notice: name === "computer" ? { to: "0.14.0", at: new Date().toISOString() } : null, entries: [{ from: "0.13.2", to: "0.14.0", at: new Date().toISOString(), outcome: "installed" }], auto, available: auto ? null : "0.15.0" }),
 		setAutoUpdate: (_dataDir, on) => {
 			auto = on;
 		},
+		server: async () => ({ kind: "official", apiUrl: "https://api.useyard.app", webUrl: "https://useyard.app", reachable: true }),
+		useServer: async () => {},
+		ensureLocalServer: async () => {},
 	};
 }

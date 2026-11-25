@@ -6,6 +6,7 @@
 	import Computer from "#lib/screens/Computer.svelte";
 	import Control from "#lib/screens/Control.svelte";
 	import Help from "#lib/screens/Help.svelte";
+	import Logs from "#lib/screens/Logs.svelte";
 	import Setup from "#lib/screens/Setup.svelte";
 	import SignIn from "#lib/screens/SignIn.svelte";
 	import type { RunMode } from "#lib/types.ts";
@@ -17,6 +18,7 @@
 	const at = $derived(stage(s));
 	const PAGES: { id: Page; label: string }[] = [
 		{ id: "computer", label: "This computer" },
+		{ id: "logs", label: "Logs" },
 		{ id: "control", label: "Privacy & control" },
 		{ id: "activity", label: "Activity" },
 		{ id: "help", label: "Help & logs" },
@@ -27,7 +29,16 @@
 	function go(page: Page) {
 		app.page = page;
 		if (page === "activity") void app.loadActivity();
+		if (page === "logs") void app.loadLogs();
 	}
+
+	/** The Logs page follows the runner: read again every 2 seconds while it is open and Follow is on. */
+	let follow = $state(true);
+	$effect(() => {
+		if (app.page !== "logs" || !follow) return;
+		const timer = setInterval(() => void app.loadLogs(), 2000);
+		return () => clearInterval(timer);
+	});
 </script>
 
 <div class="flex min-h-screen flex-col bg-bg text-fg">
@@ -43,10 +54,10 @@
 	{#if at === "loading"}
 		<main class="grid flex-1 place-items-center"><Status label="Starting" tone="info" spin /></main>
 	{:else if at === "sign-in"}
-		<main class="flex-1 px-4"><SignIn signIn={s!.signIn} onsignin={app.signIn} /></main>
+		<main class="flex-1 px-4"><SignIn signIn={s!.signIn} server={s!.server} switching={app.switching} onsignin={app.signIn} onserver={app.useServer} /></main>
 	{:else if at === "setup"}
 		<main class="flex-1 px-4">
-			<Setup checks={s!.checks} task={s!.task} dataDir={s!.dataDir} platform={s!.platform} mode={s!.mode} existing={s!.existing} ready={checksPass(s!.checks)} oninstall={app.install} oncheck={app.check} onmode={app.chooseMode} oncontinue={(dir: string, mode: RunMode) => app.setUp(dir, mode)} onadopt={app.adopt} />
+			<Setup checks={s!.checks} task={s!.task} dataDir={s!.dataDir} platform={s!.platform} mode={s!.mode} existing={s!.existing} ready={checksPass(s!.checks)} connecting={s!.connecting} oninstall={app.install} oncheck={app.check} onmode={app.chooseMode} oncontinue={(dir: string, mode: RunMode) => app.setUp(dir, mode)} onadopt={app.adopt} />
 		</main>
 	{:else}
 		<div class="flex flex-1 flex-col md:flex-row">
@@ -64,13 +75,15 @@
 			</nav>
 			<main class="min-w-0 flex-1 p-4 md:p-8">
 				{#if app.page === "computer"}
-					<Computer desk={s!} name={s!.account ? `${s!.account.user.name.split(" ")[0]}'s computer` : "This computer"} onfix={app.fix} onpause={app.pause} onresume={app.resume} onlevel={app.setLevel} onopen={(p?: string) => app.openYard(p)} oncreate={(org: string, name: string) => app.createWorkspace(org, name)} oncontrol={() => go("control")} onupdate={app.updateNow} onmode={app.setMode} />
+					<Computer desk={s!} name={s!.account ? `${s!.account.user.name.split(" ")[0]}'s computer` : "This computer"} onfix={app.fix} onpause={app.pause} onresume={app.resume} onlevel={app.setLevel} onopen={(p?: string) => app.openYard(p)} oncreate={(org: string, name: string) => app.createWorkspace(org, name)} oncontrol={() => go("control")} onupdate={app.updateNow} onmode={app.setMode} onstart={app.startRunner} onstop={app.stopRunner} ontest={app.testConnection} tested={app.tested} testing={app.testing} onaddorgs={app.addOrgs} onremoveorg={app.removeOrg} />
+				{:else if app.page === "logs"}
+					<Logs lines={app.logLines} {follow} copied={app.copied} onfollow={(on: boolean) => (follow = on)} onrefresh={() => void app.loadLogs()} oncopy={() => app.copySupport()} />
 				{:else if app.page === "control"}
 					<Control control={s!.control} onlevel={app.setLevel} onanswer={app.answer} onblock={app.block} onallow={app.allow} />
 				{:else if app.page === "activity"}
 					<Activity entries={app.activity} onfilter={(m: string) => app.loadActivity(m || undefined)} />
 				{:else}
-					<Help desk={s!} copied={app.copied} oncopy={() => app.copySupport()} oncheck={app.check} onauto={app.setAutoUpdate} onupdate={app.updateNow} />
+					<Help desk={s!} copied={app.copied} switching={app.switching} oncopy={() => app.copySupport()} oncheck={app.check} onauto={app.setAutoUpdate} onupdate={app.updateNow} onserver={app.useServer} />
 				{/if}
 			</main>
 		</div>

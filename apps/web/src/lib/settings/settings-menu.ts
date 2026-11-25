@@ -51,7 +51,7 @@ const RUNNER: Record<(typeof RUNNER_TABS)[number]["id"], About> = {
 const ORG: Record<string, About> = {
 	general: { detail: "Name, address, logo", icon: "gear", keywords: "rename" },
 	members: { detail: "People and invitations", icon: "users", keywords: "invite roles" },
-	billing: { detail: "Plan, seats, invoices", icon: "key", keywords: "license payment" },
+
 	repositories: { detail: "GitHub app", icon: "repo", keywords: "git" },
 	models: { detail: "Which models agents use", icon: "sliders", keywords: "ai claude" },
 	integrations: { detail: "Slack, Linear and others", icon: "link" },
@@ -63,7 +63,7 @@ const ORG: Record<string, About> = {
 
 const ACCOUNT: Record<(typeof ACCOUNT_SECTIONS)[number]["id"], About> = {
 	profile: { detail: "Name, email, password", icon: "user" },
-	license: { detail: "Your seat", icon: "key", keywords: "billing" },
+
 	appearance: { detail: "Theme and text size", icon: "sun", keywords: "dark light theme" },
 	context: { detail: "What agents know about you", icon: "note" },
 	security: { detail: "Two-factor, passkeys, sessions", icon: "lock", keywords: "password 2fa" },

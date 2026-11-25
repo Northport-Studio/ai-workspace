@@ -14,13 +14,15 @@
 		/** A runner the CLI installed here already: offered to be managed rather than a second one. */
 		existing: { dataDir: string }[];
 		ready: boolean;
+		/** The browser is waited for: the code to check there. */
+		connecting: { code: string; verifyUrl: string } | null;
 		oninstall: (dep: string) => void;
 		oncheck: () => void;
 		onmode: (mode: RunMode) => void;
 		oncontinue: (dataDir: string, mode: RunMode) => void;
 		onadopt: (dataDir: string) => void;
 	}
-	let { checks, task, dataDir, platform, mode, existing, ready, oninstall, oncheck, onmode, oncontinue, onadopt }: Props = $props();
+	let { checks, task, dataDir, platform, mode, existing, ready, connecting, oninstall, oncheck, onmode, oncontinue, onadopt }: Props = $props();
 	let folder = $state("");
 	let confirmed = $state(false);
 	const MODES = [
@@ -29,7 +31,7 @@
 	];
 	const canContinue = $derived(ready && (mode === "docker" || confirmed));
 	const chosen = $derived(folder.trim() || dataDir);
-	const steps = ["Sign in", "Get this computer ready", "Choose a folder", "Connect"];
+	const steps = ["Sign in", "Get this computer ready", "Choose a folder", "Connect in the browser"];
 	const current = $derived(task?.kind === "setup" ? 3 : ready ? 2 : 1);
 	const guide = $derived(`https://useyard.app/docs/install/desktop#${platform === "win32" ? "windows" : platform === "darwin" ? "mac" : "linux"}`);
 	const setupLine = $derived(task?.kind === "setup" ? [...task.events].reverse().find((e) => e.type === "step") : undefined);
@@ -79,7 +81,12 @@
 		<TextField label="Folder for workspaces" value={folder} placeholder={dataDir} oninput={(v: string) => (folder = v)} />
 	{/if}
 
-	{#if task?.kind === "setup"}
+	{#if connecting}
+		<Banner tone="info">
+			<span data-setup-connecting>Your browser opened Yard. Check that it shows the code <strong class="font-mono text-body">{connecting.code}</strong>, pick who may use this computer, and press Connect. This page carries on by itself.</span>
+			{#snippet action()}<Button size="sm" href={connecting.verifyUrl} external>Open the page again</Button>{/snippet}
+		</Banner>
+	{:else if task?.kind === "setup"}
 		<p class="m-0 text-small" data-setup-progress>
 			{#if task.running}<Status label={setupLine && setupLine.type === "step" ? `${setupLine.step}: ${setupLine.detail}` : "Connecting this computer"} tone="info" spin />
 			{:else if task.ok}<Status label="Connected" tone="ok" />
@@ -90,6 +97,6 @@
 	<div class="flex flex-wrap items-center gap-3">
 		<span class="flex-1 text-small text-fg-muted">Problem? <a class="font-semibold text-accent-text underline" href={guide} target="_blank" rel="noreferrer">Setup guide</a></span>
 		<Button variant="ghost" onclick={oncheck} disabled={!!task?.running}>Check again</Button>
-		<Button variant="primary" size="lg" disabled={!canContinue || !!task?.running} loading={task?.kind === "setup" && task.running} onclick={() => oncontinue(chosen, mode)}>Continue</Button>
+		<Button variant="primary" size="lg" disabled={!canContinue || !!task?.running} loading={task?.kind === "setup" && task.running} onclick={() => oncontinue(chosen, mode)}>Connect this computer</Button>
 	</div>
 </section>
