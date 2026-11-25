@@ -19,6 +19,9 @@ const Body = {
 	adopt: z.object({ dataDir: z.string().max(1000) }),
 	check: z.object({ mode: z.enum(["docker", "direct"]).optional() }),
 	mode: z.object({ mode: z.enum(["docker", "direct"]) }),
+	removeOrg: z.object({ local: z.string().min(1).max(64) }),
+	service: z.object({ action: z.enum(["start", "stop"]) }),
+	logs: z.object({ lines: z.number().int().min(10).max(2000).optional() }),
 	workspace: z.object({ org: z.string().max(80), name: z.string().trim().min(1).max(60) }),
 	answer: z.object({ approvalId: z.string().max(64), approve: z.boolean(), remember: z.boolean().optional() }),
 	level: z.object({ level: ControlLevel }),
@@ -80,6 +83,18 @@ export function serveDesktop(backend: DesktopBackend, options: { ui: string | nu
 			case "POST /api/setup":
 				void backend.setUp(parse(Body.setup)).catch(() => {});
 				return json({ started: true });
+			case "POST /api/orgs/add":
+				// Answered at once: the window shows the code in /api/state while the browser is waited for.
+				void backend.addOrganizations().catch(() => {});
+				return json({ started: true });
+			case "POST /api/orgs/remove":
+				return json({ ok: await backend.removeOrganization(parse(Body.removeOrg).local) });
+			case "POST /api/runner/service":
+				return json({ ok: await backend.service(parse(Body.service).action) });
+			case "POST /api/runner/test":
+				return json(await backend.testConnection());
+			case "POST /api/logs":
+				return json({ lines: await backend.logs(parse(Body.logs).lines) });
 			case "POST /api/adopt":
 				backend.adopt(parse(Body.adopt).dataDir);
 				return json({ ok: true });

@@ -4,7 +4,7 @@
  */
 import type { ActivityEntry, CheckResult, DesktopState, RunMode, ServerKind } from "./types.ts";
 
-export type Page = "computer" | "control" | "activity" | "help";
+export type Page = "computer" | "logs" | "control" | "activity" | "help";
 
 /** What the tray shows (the Tauri shell's `set_tray`). */
 export type TrayState = "online" | "working" | "needs-you" | "paused" | "offline";
@@ -105,6 +105,31 @@ export class Desktop {
 	chooseMode = (mode: RunMode) => this.act("/api/check", { mode });
 	/** Switches a runner already set up; the window asked the person to confirm first. */
 	setMode = (mode: RunMode) => this.act("/api/mode", { mode });
+	addOrgs = () => this.act("/api/orgs/add");
+	removeOrg = (local: string) => this.act("/api/orgs/remove", { local });
+	startRunner = () => this.act("/api/runner/service", { action: "start" });
+	stopRunner = () => this.act("/api/runner/service", { action: "stop" });
+	/** The last "Test connection", shown until the next. */
+	tested = $state<{ ok: boolean; lines: { ok: boolean; text: string }[] } | null>(null);
+	testing = $state(false);
+	testConnection = async () => {
+		this.testing = true;
+		try {
+			this.tested = await this.call("/api/runner/test", {});
+		} catch (err) {
+			this.error = err instanceof Error ? err.message : String(err);
+		}
+		this.testing = false;
+	};
+	/** The Logs page: the runner's last lines, read again every few seconds while it follows. */
+	logLines = $state<string[]>([]);
+	loadLogs = async () => {
+		try {
+			this.logLines = (await this.call<{ lines: string[] }>("/api/logs", { lines: 400 })).lines;
+		} catch (err) {
+			this.error = err instanceof Error ? err.message : String(err);
+		}
+	};
 	signIn = () => this.act("/api/sign-in");
 	install = (dep: string) => this.act("/api/install", { dep });
 	fix = (fix: string) => this.act("/api/fix", { fix });

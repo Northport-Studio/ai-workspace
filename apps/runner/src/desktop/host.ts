@@ -16,6 +16,7 @@ import { loadPersistedConfig, updatePersistedConfig } from "../persist.ts";
 import { installedServices, recentLogs } from "../service.ts";
 import type { SetupEvent } from "../setup-steps.ts";
 import { defaultServerDataDir } from "../cli/server.ts";
+import { loadConnections } from "../cli/connect.ts";
 import { DEFAULT_API_URL } from "../cli/util.ts";
 import type { Account, DesktopDeps, ExistingRunner, ServerKind } from "./backend.ts";
 
@@ -178,10 +179,7 @@ export function hostDesktopDeps(input: { version: string; compiled: boolean; def
 			const argv = startDockerDesktop(process.platform);
 			if (argv) await hostExec(argv, { timeoutMs: 15_000 });
 		},
-		async createRunner(name) {
-			const made = await unwrap((await authed()).POST("/v1/me/runners", { body: { name } }));
-			return { runnerId: made.runner.id, token: made.token };
-		},
+
 		async createWorkspace(org, name, runnerId) {
 			const made = await unwrap((await authed()).POST("/v1/orgs/{org}/workspaces", { params: { path: { org } }, body: { name, runnerId } }));
 			return { url: `${await webUrlOf(url())}/${org}/w/${made.slug}` };
@@ -202,7 +200,8 @@ export function hostDesktopDeps(input: { version: string; compiled: boolean; def
 				return { dataDir, desktop: saved?.desktop === true, enrolled: !!saved?.token };
 			});
 		},
-		recentLogs: (dataDir) => recentLogs(hostExec, dataDir, undefined, 50),
+		recentLogs: (dataDir, lines = 50) => recentLogs(hostExec, dataDir, undefined, lines),
+		connections: (dataDir) => loadConnections(dataDir),
 		updates(dataDir) {
 			const h = loadHistory(dataDir);
 			const auto = autoUpdateOn(dataDir);

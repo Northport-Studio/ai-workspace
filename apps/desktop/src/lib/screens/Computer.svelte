@@ -3,7 +3,7 @@
 	import ModeCard from "./ModeCard.svelte";
 	import ProblemBanner from "./ProblemBanner.svelte";
 	import { LEVELS } from "../levels.ts";
-	import type { DesktopState, RunMode } from "../types.ts";
+	import type { Connection, DesktopState, RunMode } from "../types.ts";
 
 	interface Props {
 		desk: DesktopState;
@@ -17,8 +17,21 @@
 		oncontrol: () => void;
 		onupdate: () => void;
 		onmode: (mode: RunMode) => void;
+		onstart: () => void;
+		onstop: () => void;
+		ontest: () => void;
+		/** The last "Test connection", or null. */
+		tested: { ok: boolean; lines: { ok: boolean; text: string }[] } | null;
+		testing: boolean;
+		onaddorgs: () => void;
+		onremoveorg: (local: string) => void;
 	}
-	let { desk, name, onfix, onpause, onresume, onlevel, onopen, oncreate, oncontrol, onupdate, onmode }: Props = $props();
+	let { desk, name, onfix, onpause, onresume, onlevel, onopen, oncreate, oncontrol, onupdate, onmode, onstart, onstop, ontest, tested, testing, onaddorgs, onremoveorg }: Props = $props();
+	const busy = $derived(!!desk.task?.running);
+	const serviceBusy = $derived(desk.task?.kind === "service" && desk.task.running);
+	/** "Your own runner" for the main runner; the organization's name for one it serves. */
+	const who = (c: Connection) => (c.scope === "personal" ? "Just you" : (c.orgName ?? c.name));
+	const whoNote = (c: Connection) => (c.scope === "personal" ? "Your workspaces, in every organization you are in" : `Everyone in ${c.orgName ?? "the organization"} can put workspaces here`);
 	/** The container engine (or what Docker Desktop needs on Windows) is the problem: running without containers is offered next to it. */
 	const engineProblem = $derived(desk.mode === "docker" && !!desk.problem && /^YRD-(DOCKER|WSL|VIRT)-/.test(desk.problem.code));
 
@@ -40,13 +53,34 @@
 			<h1 class="m-0 text-h2 font-bold">{name}</h1>
 			<p class="m-0 text-small text-fg-muted">Your own runner · {desk.platform === "win32" ? "Windows" : desk.platform === "darwin" ? "macOS" : "Linux"} · {desk.mode === "direct" ? "without containers" : "with containers"} · Yard {desk.version}</p>
 		</div>
-		{#if r?.control.paused}
-			<Button onclick={onresume}>Resume</Button>
+		<Button variant="ghost" onclick={ontest} loading={testing} disabled={testing}>Test connection</Button>
+		{#if r}
+			{#if r.control.paused}
+				<Button onclick={onresume}>Resume</Button>
+			{:else}
+				<Button onclick={onpause}>Pause</Button>
+			{/if}
+			<Button onclick={onstop} loading={serviceBusy} disabled={busy} data-runner-stop>Stop runner</Button>
 		{:else}
-			<Button onclick={onpause} disabled={!r}>Pause</Button>
+			<Button variant="primary" onclick={onstart} loading={serviceBusy} disabled={busy} data-runner-start>Start runner</Button>
 		{/if}
-		<Button variant="primary" onclick={() => onopen()}>Open Yard</Button>
+		<Button variant={r ? "primary" : "secondary"} onclick={() => onopen()}>Open Yard</Button>
 	</header>
+
+	{#if tested}
+		<Banner tone={tested.ok ? "info" : "amber"}>
+			<span class="flex flex-col gap-1" data-connection-test={tested.ok ? "ok" : "problem"}>
+				{#each tested.lines as l, i (i)}<span>{l.ok ? "✓" : "✗"} {l.text}</span>{/each}
+			</span>
+		</Banner>
+	{/if}
+
+	{#if desk.connecting}
+		<Banner tone="info">
+			Confirm in your browser: check that it shows the code <strong class="font-mono">{desk.connecting.code}</strong> and pick the organizations.
+			{#snippet action()}<Button size="sm" href={desk.connecting!.verifyUrl} external>Open the page again</Button>{/snippet}
+		</Banner>
+	{/if}
 
 	{#if desk.updates.notice}
 		<Banner tone="info">Updated to {desk.updates.notice.to}.</Banner>
@@ -100,6 +134,28 @@
 			<p class="m-0 text-small text-fg-muted">{r?.machine.diskTotalBytes != null && r.machine.diskUsedBytes != null ? `${gb(r.machine.diskTotalBytes - r.machine.diskUsedBytes)} free` : ""}</p>
 		</div>
 	</div>
+
+	<section class="rounded-xl border border-line bg-surface" data-organizations>
+		<div class="flex items-center gap-3 px-4 py-3">
+			<div class="min-w-0 flex-1">
+				<h2 class="m-0 text-body font-semibold">Who this computer runs for</h2>
+				<p class="m-0 text-small text-fg-muted">Each one connected through your browser: no tokens.</p>
+			</div>
+			<Button size="sm" onclick={onaddorgs} disabled={busy || !desk.connections.length} loading={desk.task?.kind === "orgs" && desk.task.running}>Add an organization</Button>
+		</div>
+		{#each desk.connections as c (c.runnerId)}
+			<div class="flex flex-wrap items-center gap-3 border-t border-line px-4 py-2.5" data-connection={c.local}>
+				<div class="min-w-0 flex-1">
+					<p class="m-0 font-semibold">{who(c)}</p>
+					<p class="m-0 text-small text-fg-muted">{whoNote(c)} · shown in Yard as {c.name}</p>
+				</div>
+				{#if r?.connected}<Status label="Serving" tone="ok" />{:else}<Status label="Not running" tone="neutral" />{/if}
+				{#if c.local !== "default"}<Button variant="ghost" size="sm" disabled={busy} onclick={() => onremoveorg(c.local)}>Remove</Button>{/if}
+			</div>
+		{:else}
+			<p class="m-0 border-t border-line px-4 py-4 text-small text-fg-muted">Connected before this list existed: it serves the organizations it was set up for. Add more with the button.</p>
+		{/each}
+	</section>
 
 	<section class="rounded-xl border border-line bg-surface" data-workspaces>
 		<div class="flex items-center gap-3 px-4 py-3">

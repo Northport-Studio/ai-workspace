@@ -5,8 +5,8 @@
  * (`POST /v1/me/runners`, then `yard runner up --token-stdin --json`), its status, local control and support details
  * all go through here, and every side effect comes in through `DesktopDeps` so it is tested without a machine.
  */
-import { hostname as osHostname } from "node:os";
 import { type RunnerErrorReport, runnerError } from "@yard/shared";
+import type { Connection } from "../cli/connect.ts";
 import type { RequestedBy } from "@yard/shared/protocol";
 import type { CheckResult } from "../deps/check.ts";
 import type { SetupEvent } from "../setup-steps.ts";
@@ -22,7 +22,7 @@ export interface Account {
 export type RunMode = "docker" | "direct";
 
 export interface Task {
-	kind: "install" | "setup" | "fix" | "workspace" | "mode";
+	kind: "install" | "setup" | "fix" | "workspace" | "mode" | "orgs" | "service";
 	label: string;
 	running: boolean;
 	ok: boolean | null;
@@ -65,15 +65,17 @@ export interface DesktopDeps {
 	openUrl(url: string): Promise<void>;
 	/** Starts Docker Desktop (or the engine the computer has), as the person would. */
 	startDocker(): Promise<void>;
-	/** `POST /v1/me/runners` with the signed-in key: the new runner's id and its one-time token. */
-	createRunner(name: string): Promise<{ runnerId: string; token: string }>;
+
 	createWorkspace(org: string, name: string, runnerId: string): Promise<{ url: string }>;
 	/** A request to the running runner's control socket; null when none listens. */
 	control(dataDir: string, req: ControlRequest): Promise<{ ok: boolean; result?: unknown; error?: string } | null>;
 	/** Saved before the runner starts: `desktop: true`, the control level, its owner (config.json). */
 	prepareDataDir(dataDir: string, owner: RequestedBy): void;
 	existingRunners(): ExistingRunner[];
-	recentLogs(dataDir: string): Promise<string[]>;
+	/** The runner's last `lines` log lines (its service log, or the file a terminal runner writes). */
+	recentLogs(dataDir: string, lines?: number): Promise<string[]>;
+	/** Who this computer runs for (`connections.json`, written by `yard runner connect`): never tokens. */
+	connections(dataDir: string): Connection[];
 	updates(dataDir: string): DesktopUpdates;
 	/** Saves the "Automatic updates" switch (config.json; the runner reads it at every check). */
 	setAutoUpdate(dataDir: string, on: boolean): void;
@@ -182,6 +184,10 @@ export class DesktopBackend {
 			dataDir: this.dataDir,
 			mode: this.mode,
 			runner: running,
+			/** Who this computer runs for: its own runner and the organizations it serves. */
+			connections: this.d.connections(this.dataDir),
+			/** The code and page of a connection waiting for the browser, while one does. */
+			connecting: this.connecting(),
 			control: control?.ok ? control.result : null,
 			checks: this.checks,
 			task: this.task,
@@ -204,6 +210,15 @@ export class DesktopBackend {
 		const last = updates.at(-1);
 		if (last?.outcome === "rolled_back" && last.at && Date.now() - Date.parse(last.at) < 24 * 3600_000) return runnerError("YRD-UPDATE-001", `${last.to} did not come online; ${last.from} runs again`);
 		return null;
+	}
+
+	/** The `connect` event of a setup or an "Add organizations" that is still waiting for the browser. */
+	private connecting(): { code: string; verifyUrl: string } | null {
+		const t = this.task;
+		if (!t?.running || (t.kind !== "setup" && t.kind !== "orgs")) return null;
+		if (t.events.some((e) => e.type === "connected")) return null;
+		const e = [...t.events].reverse().find((x) => x.type === "connect");
+		return e && e.type === "connect" ? { code: e.code, verifyUrl: e.verifyUrl } : null;
 	}
 
 	/** `mode`: the setup screen's choice; a runner already set up keeps the mode it saved (`setMode` changes that). */
@@ -233,6 +248,8 @@ export class DesktopBackend {
 			args,
 			(e) => {
 				task.events = [...task.events, e].slice(-60);
+				// The confirmation page opens once, as soon as the CLI has its code.
+				if (e.type === "connect") void this.d.openUrl(e.verifyUrl).catch(() => {});
 				if (e.type === "next" && e.error) task.error = e.error;
 				if (e.type === "install" && e.error) task.error = e.error;
 				if (e.type === "check" && e.result.error && e.result.state !== "ready") task.error ??= e.result.error;
@@ -285,20 +302,56 @@ export class DesktopBackend {
 	}
 
 	/**
-	 * Registers this computer as the signed-in person's own runner and starts it: the runner's token goes to `up` on
-	 * stdin, never on a command line or to the window.
+	 * Connects this computer (`yard runner connect`): the browser opens on the confirmation page, where the person checks
+	 * the code and picks who may use it (just them, and organizations they run); the runner's tokens go from the API to
+	 * the CLI, never through the window. Then the CLI sets the computer up and starts the background service.
 	 */
 	async setUp(input: { dataDir?: string; mode?: "docker" | "direct" } = {}): Promise<boolean> {
 		if (!this.account) throw new Error("sign in first");
 		if (input.dataDir) this.dataDir = input.dataDir;
-		const name = (this.d.hostname ?? osHostname)().slice(0, 60) || "My computer";
-		const created = await this.d.createRunner(name);
-		this.runnerId = created.runnerId;
 		this.d.prepareDataDir(this.dataDir, { userId: this.account.user.id, name: this.account.user.name });
 		const mode = input.mode ?? this.mode;
 		this.chosenMode = mode;
 		const argv = this.d.installYard?.(this.dataDir) ?? undefined;
-		return this.run("setup", "Connecting this computer", ["up", "--token-stdin", "--api", this.account.apiUrl, "--service", "--mode", mode, ...(mode === "direct" ? ["--yes"] : []), "--no-install-docker", "--data-dir", this.dataDir], created.token, argv);
+		return this.run("setup", "Connecting this computer", ["connect", "--api", this.account.apiUrl, "--service", "--mode", mode, ...(mode === "direct" ? ["--yes"] : []), "--no-install-docker", "--no-browser", "--data-dir", this.dataDir], undefined, argv);
+	}
+
+	/** More organizations for the runner here (`yard runner connect --add`): picked in the browser, like the first time. */
+	async addOrganizations(): Promise<boolean> {
+		if (!this.account) throw new Error("sign in first");
+		const argv = this.d.installedYard?.(this.dataDir) ?? undefined;
+		return this.run("orgs", "Adding organizations", ["connect", "--add", "--api", this.account.apiUrl, "--no-browser", "--data-dir", this.dataDir], undefined, argv);
+	}
+
+	/** Stops serving one organization (`yard runner remove-org`); its files stay in the data folder. */
+	async removeOrganization(local: string): Promise<boolean> {
+		if (!this.d.connections(this.dataDir).some((c) => c.local === local && local !== "default")) throw new Error("this computer does not serve that organization as an extra one");
+		const argv = this.d.installedYard?.(this.dataDir) ?? undefined;
+		return this.run("orgs", "Removing the organization", ["remove-org", local, "--data-dir", this.dataDir], undefined, argv);
+	}
+
+	/** Start or Stop: the background service that runs the runner (`yard runner service start|stop`). */
+	async service(action: "start" | "stop"): Promise<boolean> {
+		const argv = this.d.installedYard?.(this.dataDir) ?? undefined;
+		return this.run("service", action === "start" ? "Starting the runner" : "Stopping the runner", ["service", action, "--data-dir", this.dataDir], undefined, argv);
+	}
+
+	/** "Test connection": the runner answers here, is linked to the server, and the server answers this computer too. */
+	async testConnection(): Promise<{ ok: boolean; lines: { ok: boolean; text: string }[] }> {
+		const status = await this.d.control(this.dataDir, { op: "status" });
+		const running = status?.ok ? (status.result as { connected?: boolean; runnerId?: string | null; version?: string }) : null;
+		this.server = await this.d.server().catch(() => this.server);
+		const lines = [
+			{ ok: !!running, text: running ? `The runner runs on this computer (Yard ${running.version ?? this.d.version}).` : "The runner does not run on this computer: press Start." },
+			{ ok: !!running?.connected, text: running?.connected ? `It is connected to ${this.server?.apiUrl ?? "the server"}.` : "It is not connected to the server." },
+			{ ok: !!this.server?.reachable, text: this.server?.reachable ? `${this.server.apiUrl} answers this computer.` : `${this.server?.apiUrl ?? "The server"} does not answer this computer.` },
+		];
+		return { ok: lines.every((l) => l.ok), lines };
+	}
+
+	/** The Logs page: the runner's last lines, with keys and tokens taken out. */
+	async logs(lines = 400): Promise<string[]> {
+		return (await this.d.recentLogs(this.dataDir, lines).catch(() => [])).map(redactSecrets);
 	}
 
 	/**
