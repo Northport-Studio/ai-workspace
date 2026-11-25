@@ -1261,6 +1261,13 @@ function testingRules(verification: PromptInput["verification"]): string {
 /** What the agent does with an acceptance criterion it cannot meet or check: it stays unticked and says why. */
 const OPEN_CRITERIA = "If one cannot be met or verified (a tool is missing, an app does not run, a person has to check it), leave it `- [ ]` with the reason under it: `yard criteria open <n> \"<reason>\"`, or a sub-bullet that starts `Open:`, e.g. `  - Open: the browser tests cannot run in this container`. When the reason is something the environment lacks, say in the `Open:` note which card you offered for it (the setting to change, or the feedback to the Yard team). A criterion that fails only because of failures the base branch has too (no new failures in `yard tests compare <repo>`): run `yard tests compare <repo> --for \"<criterion text>\"`, leave it `- [ ]` with `  - Open: blocked by base branch`, and do not chase those failures; Yard re-checks it when the base branch moves.";
 /** How criteria are ticked: as each is verified, through the CLI so Yard keeps the tick with its commit. */
+/**
+ * A plan written after the work (prototypes, explorations of a project started without a spec): the progress file of
+ * that work is all done, so the project reads as done and the plan would get no Start work. The agent puts it back.
+ */
+const PLAN_AFTER_WORK =
+	"When you write a plan in spec.md for work that is not done yet (for example after prototypes or explorations, once someone asks for the plan), the project must go back to draft so a person can review it and press Start work: add the plan's steps to `.yard/progress.md` as pending (`- [ ]`) under the steps already done, set `state: planning`, and run `yard spec status draft` (applied when this turn ends). Do not start implementing the plan in the same turn. Not for a small change to a plan that is already being worked on.";
+
 const TICK_CRITERIA =
 	"Tick each acceptance criterion **as soon as** it is met and verified, with `yard criteria tick <n> --note \"<how>\"`, not all at the end (`yard criteria` lists them, numbered). Run the checks that verify it with `yard check -- <command>` so the result is kept with its commit. Ticking `- [x]` in spec.md by hand still counts. When every criterion is ticked and the work is committed, run `yard spec status done`. Work on the open must-haves first (`(must)` in spec.md, or every criterion of a spec that marks no priority): only they hold up the merge. Once every must-have is met and the work is committed, `yard spec status done` works with shoulds and nice-to-haves still open; name those in your summary.";
 
@@ -1654,7 +1661,7 @@ ${input.repos.some((r) => r.mode === "worktree") ? "" : "There is no writable wo
 - Commit once per phase as described above. Leave nothing uncommitted when you finish.
 - Ending your turn ends the work. Do not end it to wait: a "still waiting" reply is the end of the turn, Yard does not call you back for it, and what you leave may be taken as finished. Background subagents do not keep the work open: wait for each one's result inside this turn, and before you end it, have every criterion and step you worked on up to date. If you cannot go on, set \`state: blocked\` in the progress file and ask.
 - ${testingRules(input.verification)}
-- When everything is done, write the report (\`.yard/report.md\`, above), then finish with a short summary: what changed in each repository and anything a reviewer should look at.${specless ? "" : " List the criteria still open, each with its reason."}
+- When everything is done, write the report (\`.yard/report.md\`, above), then finish with a short summary: what changed in each repository and anything a reviewer should look at.${specless ? "" : " List the criteria still open, each with its reason."}${specless ? `\n- ${PLAN_AFTER_WORK}` : ""}
 
 ${QUESTIONS}`);
 		if (specless) parts.push(instructionsOf(input.container!.instructions));
@@ -1669,7 +1676,7 @@ ${QUESTIONS}`);
 	if (input.container) {
 		const stage =
 			input.container.status === "ready" || input.container.status === "done"
-				? `The spec is being implemented (or already is). You may change code in the worktrees; commit what you change. When this turn changes code, add its steps to \`.yard/progress.md\` (or update the ones it continues) and keep them as described above, and bring \`.yard/report.md\` up to date before you finish (write it when there is none). When you change code: ${testingRules(input.verification)}${input.container.spec.trim() ? " When an acceptance criterion of spec.md gets met and verified, tick it as soon as it is, with `yard criteria tick <n> --note \"<how>\"` (it drops its `Open:` note; ticking `- [x]` by hand still counts), and run the checks that verify it with `yard check -- <command>`. When every criterion is ticked and the work is committed, run `yard spec status done`." : ""}`
+				? `The spec is being implemented (or already is). You may change code in the worktrees; commit what you change. When this turn changes code, add its steps to \`.yard/progress.md\` (or update the ones it continues) and keep them as described above, and bring \`.yard/report.md\` up to date before you finish (write it when there is none). When you change code: ${testingRules(input.verification)}${input.container.spec.trim() ? " When an acceptance criterion of spec.md gets met and verified, tick it as soon as it is, with `yard criteria tick <n> --note \"<how>\"` (it drops its `Open:` note; ticking `- [x]` by hand still counts), and run the checks that verify it with `yard check -- <command>`. When every criterion is ticked and the work is committed, run `yard spec status done`." : ""} ${PLAN_AFTER_WORK}`
 				: "The spec is still a draft that people are refining. Edit spec.md when asked; do not change code in the worktrees yet.";
 		if (input.container.status === "ready" || input.container.status === "done") parts.push(PROGRESS, REPORT);
 		parts.push(`# What to do now\n\nAnswer the message below. ${stage}\n\n${QUESTIONS}`);

@@ -765,6 +765,12 @@ export class BoxCli {
 			case "spec.setStatus": {
 				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot change its spec.");
 				const row = await projectOf(request.project);
+				if (request.status === "draft") {
+					// A person moves a project back with Back to draft in Yard; from a box, only the turn that wrote the plan does.
+					if (claims.kind !== "turn") throw new RequestError(409, "draft_from_turn", "Only an agent's turn can put the project back to draft (after writing its plan). In Yard, use Back to draft.");
+					if (!this.deps.chats.turnMode(claims.ref)) throw new RequestError(409, "turn_ended", "This agent turn has ended, so it cannot put the project back to draft.");
+					return containers.requestDraft(row, { turnId: claims.ref });
+				}
 				if (claims.kind !== "turn") return containers.requestDone(row, null);
 				// The agent's own turn is still running: the request waits for it to end. A spec is not done while it is written.
 				const mode = this.deps.chats.turnMode(claims.ref);

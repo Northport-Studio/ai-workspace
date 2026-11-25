@@ -4,7 +4,7 @@ slug: reference/cli
 description: Every yard command and flag, for signing in, working with workspaces, running a runner and hosting apps on it.
 section: Reference
 order: 2
-updated: 2026-11-11
+updated: 2026-11-25
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/cli/*.ts
@@ -308,8 +308,9 @@ everything it can do needs edit access to the workspace anyway.
 | `yard criteria [--project <name>]` | The spec's acceptance criteria, numbered, with a tick on the ticked ones and the commits each stored tick was verified on; the `Open:` reason under an open one; each one's priority, area and tags when the spec has them (`(must · Behaviour · #e2e)`); the count, with the open must-haves (only they hold up the merge); and the last `yard check`. `--json` gives each item's `priority`, `area` and `tags`. |
 | `yard criteria tick <n> [--note "<how>"]` | Tick criterion `n` in spec.md. Yard keeps the tick with the `HEAD` of each worktree in the project's directory (and the note), so it survives the runner losing its copy of spec.md, and the project's counts change at once. |
 | `yard criteria open <n> "<reason>"` | Untick criterion `n` and put the reason under it (`- Open: …`). A tick Yard kept for it no longer holds. |
-| `yard spec status [--project <name>]` | The project's state (`Draft`, `Working`, `Done`) and how many criteria are ticked, e.g. `Draft · 5/5 criteria ticked`, with `(done when this turn ends)` when an agent asked for Done. `--json` prints `{ ok, data: { status, label, criteria, pending } }`. |
-| `yard spec status done [--project <name>]` | Mark the project done. Refused while criteria that hold the merge are open (every open one, or the open must-haves of a spec that ranks its criteria) and nobody accepted them as is (it names them), while the project is set up or its spec written, and for a member who can only read the workspace. From an agent's turn it is applied when that turn ends without an error, a stop or a question, and no worktree is removed. From a person's terminal it is **Mark done**, at once. Only `done` can be set. |
+| `yard spec status [--project <name>]` | The project's state (`Draft`, `Working`, `Done`) and how many criteria are ticked, e.g. `Draft · 5/5 criteria ticked`, with `(done when this turn ends)` when an agent asked for Done, or `(a draft again when this turn ends)`. `--json` prints `{ ok, data: { status, label, criteria, pending } }`. |
+| `yard spec status done [--project <name>]` | Mark the project done. Refused while criteria that hold the merge are open (every open one, or the open must-haves of a spec that ranks its criteria) and nobody accepted them as is (it names them), while the project is set up or its spec written, and for a member who can only read the workspace. From an agent's turn it is applied when that turn ends without an error, a stop or a question, and no worktree is removed. From a person's terminal it is **Mark done**, at once. |
+| `yard spec status draft [--project <name>]` | From an agent's turn that wrote a plan for work not done yet (a project started without a spec, after prototypes): the project is a Draft again when that turn ends without an error or a stop, so a person reviews the plan and presses **Start work**. Refused outside an agent's turn (people use **Back to draft**), while the project is set up, and while one of its pull requests is open. |
 | `yard check -- <command…>` | Run a check (`yard check -- bun run check`), print its output as it comes, and keep its exit code, duration, the last 4 kB of its output and the worktrees' commits in Yard. It exits with the command's own exit code. One argument after `--` is run by the shell. |
 | `yard tests config show <repo>` | How Yard runs the repository's tests: the commands, their output formats and the setup, with the latest baseline. |
 | `yard tests config set <repo> <file.json>` | Set them for the workspace (`{ "setup", "commands": [{ "name", "run", "format", "timeoutMin" }] }`). See [Test baselines](../features/test-baselines.md#config). |

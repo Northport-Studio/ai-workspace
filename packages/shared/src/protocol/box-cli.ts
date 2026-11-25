@@ -232,11 +232,12 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	z.object({ op: z.literal("criteria.tick"), project: Slug.optional(), index: z.number().int().min(1).max(1000), note: z.string().max(2000).optional(), commits: Commits }),
 	z.object({ op: z.literal("criteria.untick"), project: Slug.optional(), index: z.number().int().min(1).max(1000), reason: z.string().trim().min(1).max(1000) }),
 	/**
-	 * The project's stage (`yard spec status`), and setting it (`yard spec status done`). Only `done` can be set: from
-	 * an agent turn it is applied when that turn ends well, from a person's terminal at once, as **Mark done**.
+	 * The project's stage (`yard spec status`), and setting it (`yard spec status done|draft`). `done` from an agent
+	 * turn is applied when that turn ends well, from a person's terminal at once, as **Mark done**. `draft` is an
+	 * agent's only, for a plan it wrote after the work: applied when its turn ends, so the project gets **Start work**.
 	 */
 	z.object({ op: z.literal("spec.status"), project: Slug.optional() }),
-	z.object({ op: z.literal("spec.setStatus"), project: Slug.optional(), status: z.literal("done") }),
+	z.object({ op: z.literal("spec.setStatus"), project: Slug.optional(), status: z.enum(["done", "draft"]) }),
 	/** What a `yard check -- <command>` returned, with the commits it ran on. */
 	z.object({ op: z.literal("checks.record"), project: Slug.optional(), command: z.string().min(1).max(2000), exitCode: z.number().int(), durationMs: z.number().int().min(0), outputTail: z.string().max(8192), commits: Commits }),
 	/** How Yard runs a repository's tests in this workspace (`yard tests config show`). */
