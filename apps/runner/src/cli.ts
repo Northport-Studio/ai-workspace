@@ -408,7 +408,6 @@ async function desktopCommand(): Promise<number> {
 					defaultDataDir: config.dataDir,
 					yardArgv: selfArgv(),
 					probe: hostProbe,
-					mode: () => loadConfig().mode,
 					boxImage: () => loadConfig().boxImage,
 				}),
 	);
