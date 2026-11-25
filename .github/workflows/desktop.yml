@@ -12,7 +12,9 @@
 #   TAURI_SIGNING_PRIVATE_KEY     the app's own updater key (`bunx @tauri-apps/cli signer generate`), with
 #   TAURI_SIGNING_PRIVATE_KEY_PASSWORD, and its public key as the variable TAURI_UPDATER_PUBKEY.
 #   APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY, APPLE_ID, APPLE_PASSWORD, APPLE_TEAM_ID
-#                                 Developer ID signing and notarization.
+#                                 Developer ID signing and notarization. APPLE_CERTIFICATE is the base64 of the .p12
+#                                 (`base64 -i DeveloperID.p12`); scripts/apple-certificate.sh checks it before the
+#                                 build. Without it the macOS app is built unsigned and not notarized.
 #   WINDOWS_CERTIFICATE, WINDOWS_CERTIFICATE_PASSWORD   Authenticode.
 # And the variable DESKTOP_DOWNLOAD_URL, where the app looks for `latest.json` (updates): the API's
 # `<PUBLIC_API_URL>/v1/desktop/latest`, which serves the newest published release of this repository when the API has
@@ -146,18 +148,26 @@ jobs:
           cp "unpack/yard$ext" "apps/desktop/src-tauri/binaries/yard-${{ matrix.target }}$ext"
       - name: Icons from the logo
         run: bunx @tauri-apps/cli@2 icon apps/web/static/icon-512.png --output apps/desktop/src-tauri/icons
-      # Build only (no release id): a release is made from these files by a `desktop-v*` tag, below.
-      - name: Build, sign and notarize
-        uses: tauri-apps/tauri-action@v0
+      # Tauri's `security import` only says "Unable to decode the provided data" when the certificate is off. This
+      # turns the secret into a PKCS#12 macOS reads (from wrapped base64, a PEM bundle, or OpenSSL 3's AES .p12),
+      # checks it holds APPLE_SIGNING_IDENTITY, and says what is wrong otherwise. It hands the APPLE_* values to the
+      # build through $GITHUB_ENV, so the build step below must not set them itself (a step's env wins).
+      - name: The macOS signing certificate
+        if: runner.os == 'macOS'
         env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: bash scripts/apple-certificate.sh
+      # Build only (no release id): a release is made from these files by a `desktop-v*` tag, below.
+      - name: Build, sign and notarize
+        uses: tauri-apps/tauri-action@v0
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
           WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
         with:
