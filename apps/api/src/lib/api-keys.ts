@@ -123,6 +123,8 @@ const NEVER: Rule[] = [
 	{ path: "/v1/github/connect-url" },
 	{ path: "/v1/github/pat" },
 	{ path: "/v1/cli/login" },
+	// Connecting a runner mints its tokens: confirmed by a person in the app, never with a key.
+	{ path: "/v1/runners/connect" },
 	{ path: "/v1/admin/claim" },
 	{ path: "/v1/invites" },
 	{ writes: true, path: "/v1/orgs/*/invites" },

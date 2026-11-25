@@ -112,6 +112,13 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/cli/login/{code}/deny": { policy: "user" },
 	// Revokes the calling API key; a session is told to sign out in the app instead (asserted in api-keys.test.ts).
 	"POST /v1/cli/logout": { policy: "user", skipAllowed: true },
+	// Connecting a runner (runner-connect.test.ts): the machine starts and polls; a signed-in person confirms in the browser.
+	"POST /v1/runners/connect/start": { policy: "public", body: { machine: { hostname: "laptop", os: "linux", mode: "docker" } } },
+	"POST /v1/runners/connect/poll": { policy: "public", body: { deviceToken: "nope-nope-nope" }, skipAllowed: true },
+	// No pending connection has this code: a signed-in caller gets past the gate and finds nothing.
+	"GET /v1/runners/connect/{code}": { policy: "user" },
+	"POST /v1/runners/connect/{code}/approve": { policy: "user", body: { personal: true } },
+	"POST /v1/runners/connect/{code}/deny": { policy: "user" },
 
 	"POST /v1/me/api-keys/{id}/rotate": { policy: "mine", body: { graceHours: 0 } },
 	"DELETE /v1/me/api-keys/{id}": { policy: "mine", skipAllowed: true },

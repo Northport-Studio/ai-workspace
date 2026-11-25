@@ -34,6 +34,7 @@ import { registerGithubRoutes } from "./github.ts";
 import { registerGithubSigninRoutes } from "./github-signin.ts";
 import { registerRepoRoutes } from "./repos.ts";
 import { registerHealthRoutes } from "./health.ts";
+import { registerRunnerConnectRoutes } from "./runner-connect.ts";
 import { registerIntegrationRoutes } from "./integrations.ts";
 import { registerInviteRoutes } from "./invites.ts";
 import { registerOrgRoutes } from "./orgs.ts";
@@ -71,6 +72,7 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerOrgRoutes(v1, deps);
 	registerApiKeyRoutes(v1, deps);
 	registerCliLoginRoutes(v1, deps);
+	registerRunnerConnectRoutes(v1, deps);
 	registerInviteRoutes(v1, deps);
 
 	registerRunnerRoutes(v1, deps);
