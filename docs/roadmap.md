@@ -7,6 +7,15 @@ new, add it.
 
 ## Open work
 
+### Connecting runners through the browser (yard runner connect)
+
+- No browser journey covers `/connect/runner` and the setup wizard's runner step yet (API and CLI are tested in
+  `apps/api/src/v1/runner-connect.test.ts` and `apps/runner/src/runner-connect.test.ts`): add one to `e2e/` that starts a
+  connection through the API, confirms it in the page and sees the runner online.
+- The Register runner dialog still leads with copying a setup token for servers; lead with `yard runner connect` there too.
+- Yard for desktop's organizations can be removed but not paused one by one; the runner has no per-org pause yet.
+- A runner connected before `connections.json` existed shows no list of who it runs for in the desktop app.
+
 ### Self-hosting (yard server)
 
 - `yard server` runs in the foreground: give it a service (`yard server service install`, launchd/systemd like

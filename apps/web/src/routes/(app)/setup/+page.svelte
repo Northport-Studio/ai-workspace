@@ -111,7 +111,7 @@
 				<section class="flex flex-col gap-[10px] rounded-panel border border-line bg-bg px-[14px] py-[12px]" data-setup-server>
 					<span class="text-body font-semibold text-fg">On a server</span>
 					<span class="text-small text-fg-muted">A VM, a home server or a GPU box, with the yard command line and Docker. Connect it with the link it prints: no token to copy.</span>
-					<pre class="m-0 overflow-x-auto rounded-control bg-bg-subtle px-[10px] py-[8px] font-mono text-small">curl -fsSL {API_URL}/install.sh | sh
+					<pre class="m-0 whitespace-pre-wrap break-all rounded-control bg-bg-subtle px-[10px] py-[8px] font-mono text-small" data-setup-server-commands>curl -fsSL {API_URL}/install.sh | sh
 yard runner connect --api {API_URL}</pre>
 				</section>
 			</div>

@@ -21,8 +21,9 @@ server. There is no terminal to open and nothing to install by hand.
 
 ## Download and set up
 
-1. In Yard, open **Runners → Register runner** and press the download for
-   your system (it is listed first), or get it from this page's links.
+1. When you set up an organization, Yard asks **Where should your agents
+   run?** Press the download for your system there (it is listed first), or
+   find it later under **Runners → Register runner**, or on this page.
 2. Open the app and press **Sign in to Yard**. Your browser opens; confirm
    the code there. No account yet? Make one on the same page.
 3. **Get this computer ready.** First choose how workspaces run: **With
@@ -34,9 +35,30 @@ server. There is no terminal to open and nothing to install by hand.
    it, and your computer may ask once for an administrator.
 4. **Choose a folder** for your workspaces (`~/.yard` on a Mac,
    `%USERPROFILE%\yard` on Windows unless you pick another) and press
-   **Continue**. The app registers the computer as your **personal runner**
-   (only you can put workspaces on it) and starts it in the background.
+   **Connect this computer**. Your browser opens on **Connect a runner**:
+   check that it shows the code the app shows, and pick who may use the
+   computer: **Just me** (your **personal runner**: your workspaces in every
+   organization you are in) and, if you are an owner or admin, organizations
+   whose members may put workspaces on it. Press **Connect**. Nothing is
+   copied: the app gets what it needs from Yard, sets the computer up and
+   starts it in the background.
 5. **Create a workspace** on it, from the app or in Yard, and work as usual.
+
+## Run it from the app {#run}
+
+**This computer** shows whether the runner is online, with:
+
+- **Start runner** and **Stop runner**: the background service that runs it.
+- **Test connection**: checks that the runner runs here, that it is connected
+  to Yard, and that Yard answers this computer.
+- **Who this computer runs for**: just you, and each organization it serves.
+  **Add an organization** opens the same page in your browser; **Remove**
+  stops serving one (its files stay on the computer).
+
+**Logs** follows the runner's log as it is written, with a filter for
+warnings and errors and **Copy for support**. Keys and tokens are taken out.
+It is the same log as `yard runner service logs -f`: the app works through the
+`yard` command line it installs, which you can also use in a terminal.
 
 Yard keeps running in the background after you close the window, and starts
 with your computer. Quitting the app from its tray icon closes the window
