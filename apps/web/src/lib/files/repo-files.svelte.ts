@@ -162,6 +162,12 @@ export class RepoFilesState {
 
 	readonly nodes = $derived.by((): FileTreeNode[] => repoNodes(this.roots, (slug) => this.#shown(slug), (key) => this.open.has(key)));
 
+	/** A repository's files as the tree lists them (none until it is listed), for a search to follow. */
+	listed(slug: string): { files: readonly string[]; truncated: boolean } {
+		const list = this.#shown(slug);
+		return list?.status === "ready" ? { files: list.files, truncated: list.truncated } : { files: [], truncated: true };
+	}
+
 	/** The selected file's row key, for the tree. */
 	readonly selectedKey = $derived(this.selected ? repoKey(this.selected.slug, this.selected.path) : "");
 
