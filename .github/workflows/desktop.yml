@@ -14,7 +14,8 @@
 #   APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY, APPLE_ID, APPLE_PASSWORD, APPLE_TEAM_ID
 #                                 Developer ID signing and notarization. APPLE_CERTIFICATE is the base64 of the .p12
 #                                 (`base64 -i DeveloperID.p12`); scripts/apple-certificate.sh checks it before the
-#                                 build. Without it the macOS app is built unsigned and not notarized.
+#                                 build. Without it, or with one it cannot use, the macOS app is built unsigned and not
+#                                 notarized (a warning says why); the variable APPLE_SIGNING_REQUIRED=1 fails it instead.
 #   WINDOWS_CERTIFICATE, WINDOWS_CERTIFICATE_PASSWORD   Authenticode.
 # And the variable DESKTOP_DOWNLOAD_URL, where the app looks for `latest.json` (updates): the API's
 # `<PUBLIC_API_URL>/v1/desktop/latest`, which serves the newest published release of this repository when the API has
@@ -151,7 +152,8 @@ jobs:
       # Tauri's `security import` only says "Unable to decode the provided data" when the certificate is off. This
       # turns the secret into a PKCS#12 macOS reads (from wrapped base64, a PEM bundle, or OpenSSL 3's AES .p12),
       # checks it holds APPLE_SIGNING_IDENTITY, and says what is wrong otherwise. It hands the APPLE_* values to the
-      # build through $GITHUB_ENV, so the build step below must not set them itself (a step's env wins).
+      # build through $GITHUB_ENV, so the build step below must not set them itself (a step's env wins). A certificate
+      # it cannot use gives an unsigned app and a warning; set the variable APPLE_SIGNING_REQUIRED to 1 to fail instead.
       - name: The macOS signing certificate
         if: runner.os == 'macOS'
         env:
@@ -161,6 +163,7 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_SIGNING_REQUIRED: ${{ vars.APPLE_SIGNING_REQUIRED }}
         run: bash scripts/apple-certificate.sh
       # Build only (no release id): a release is made from these files by a `desktop-v*` tag, below.
       - name: Build, sign and notarize

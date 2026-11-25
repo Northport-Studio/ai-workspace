@@ -11,12 +11,19 @@
 # It then imports the result into a throwaway keychain and checks that it holds the signing identity.
 #
 # Reads APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY, APPLE_ID, APPLE_PASSWORD and
-# APPLE_TEAM_ID, and writes the values the build should use to $GITHUB_ENV. Without APPLE_CERTIFICATE it writes none of
-# them, so the app is built unsigned (and not notarized) instead of failing on a signing identity it cannot find.
+# APPLE_TEAM_ID, and writes the values the build should use to $GITHUB_ENV. Without a certificate it can use (unset, or
+# one of the problems below) it writes none of them, so the app is built unsigned and not notarized, with a warning
+# that says what is wrong, instead of failing the build. APPLE_SIGNING_REQUIRED=1 makes such a certificate fail it.
 set -euo pipefail
 
-say_error() { echo "::error title=macOS signing certificate::$*" >&2; }
-fail() { say_error "$@"; exit 1; }
+fail() {
+	if [ "${APPLE_SIGNING_REQUIRED:-}" = 1 ]; then
+		echo "::error title=macOS signing certificate::$*" >&2
+		exit 1
+	fi
+	echo "::warning title=macOS signing certificate::$* The app is built unsigned and not notarized."
+	exit 0
+}
 
 out="${GITHUB_ENV:?GITHUB_ENV is not set}"
 work="$(mktemp -d)"
@@ -44,8 +51,7 @@ put() { # name value: one variable for the next steps, masked in the log when it
 raw="${APPLE_CERTIFICATE:-}"
 password="${APPLE_CERTIFICATE_PASSWORD:-}"
 if [ -z "$(printf '%s' "$raw" | tr -d '[:space:]')" ]; then
-	echo "::warning title=macOS signing certificate::APPLE_CERTIFICATE is not set: the app is built unsigned and not notarized."
-	exit 0
+	fail "APPLE_CERTIFICATE is not set."
 fi
 
 # Text as pasted: drop surrounding quotes, then either PEM text or base64 (line breaks and spaces removed).
