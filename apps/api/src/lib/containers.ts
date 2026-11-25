@@ -1440,8 +1440,8 @@ export class Containers {
 			.where(and(eq(containerCriterion.containerId, row.id), inArray(containerCriterion.text, unticked), isNull(containerCriterion.revokedAt)));
 	}
 
-	/** `yard spec status`: the stage, its label, the criteria, and a `done` an agent asked for that waits for its turn to end. */
-	async specStatus(row: ContainerRow): Promise<{ status: ContainerStatus; label: string; criteria: { done: number; total: number; open: number; accepted: boolean }; pending: "done" | null }> {
+	/** `yard spec status`: the stage, its label, the criteria, and a stage an agent asked for that waits for its turn to end. */
+	async specStatus(row: ContainerRow): Promise<{ status: ContainerStatus; label: string; criteria: { done: number; total: number; open: number; accepted: boolean }; pending: "done" | "draft" | null }> {
 		const criteria = await this.criteriaNow(row);
 		const accepted = !!row.criteriaAcceptedAt;
 		const info = containerStatusInfo(row.status, { direct: row.flow === "direct", agentState: row.agentState, criteria: { done: criteria.done, total: criteria.total, skipped: criteria.skipped, accepted, priorities: criteria.breakdown?.priorities ?? null } });
@@ -1467,6 +1467,22 @@ export class Containers {
 	}
 
 	/**
+	 * `yard spec status draft`, from an agent's turn that wrote a plan for work not done yet: a project worked on without
+	 * a spec (prototypes, explorations) reads as done once its progress file is, and the plan written after it would have
+	 * no **Start work**. Applied when the turn ends well. Refused while the project is set up or a pull request is open.
+	 */
+	async requestDraft(row: ContainerRow, by: { turnId: string }): Promise<{ status: ContainerStatus; pending: "draft" | null; already: boolean }> {
+		if (row.closedAt || row.deletedAt) throw new RequestError(409, "invalid_transition", "The project is closed.");
+		if (row.status === "creating") throw new RequestError(409, "spec_not_ready", "The project is still being set up; it opens as a draft once its spec is written.");
+		if (row.status === "draft") return { status: "draft", pending: null, already: true };
+		if ((await this.repoRows(row.id)).some(({ link }) => link.prState === "open")) {
+			throw new RequestError(409, "pr_open", "A pull request of this project is open: the work is under review, so the project stays where it is. Propose a follow-up project for the new plan instead.");
+		}
+		await this.set(row.id, { statusRequest: "draft", statusRequestTurnId: by.turnId });
+		return { status: row.status, pending: "draft", already: false };
+	}
+
+	/**
 	 * A `done` the agent asked for in the turn that just ended: applied when the turn ended well, asked nothing and left
 	 * nothing running, and the criteria are still all ticked (or accepted). Cleared either way, except for a turn that
 	 * carries on: its continuation inherits it. Returns the change to make, with what the chat should say.
@@ -1476,6 +1492,12 @@ export class Containers {
 		if (!asked) return { change: {}, say: null };
 		if (end.continues || end.held) return { change: { statusRequestTurnId: end.turnId }, say: null };
 		const cleared = { statusRequest: null, statusRequestTurnId: null };
+		if (row.statusRequest === "draft") {
+			// The plan is the spec to work on now: back to draft, where Start work is the step. Not a project being implemented right now.
+			if (!end.ok || end.cancelled || !TRANSITIONS[row.status].includes("draft") || this.deps.chats.busy(row.id, ["implement", "spec-draft"])) return { change: cleared, say: null };
+			if (row.status === "done") await this.deps.mergeQueue.drop(row, "Merge queue: the agent wrote a new plan, so the project is a draft again and left the queue.");
+			return { change: { ...cleared, status: "draft" }, say: "The agent wrote a plan: the project is a draft again. Review spec.md and press Start work." };
+		}
 		if (!end.ok || end.cancelled || end.questions.length || inBackground || !TRANSITIONS[row.status].includes("done")) return { change: cleared, say: null };
 		if (this.deps.chats.busy(row.id)) return { change: cleared, say: "The project was not marked done: another chat of the project is still working." };
 		const criteria = await this.criteriaNow(row);

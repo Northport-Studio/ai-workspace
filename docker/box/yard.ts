@@ -24,7 +24,7 @@
  *   yard preview [<port>]
  *   yard context [show | add <path>…]
  *   yard criteria [tick <n> [--note "…"] | open <n> "<reason>"]
- *   yard spec status [done]
+ *   yard spec status [done | draft]
  *   yard goal show | iteration | project add "<title>" --plan <file> | section "<heading>" | update --health <h> --text "<text>"|- | repo <repo> [--branch <b>] | met [--tag <tag>] [--goal <slug>]
  *   yard check -- <command…>
  *   yard tests config show|set | baseline <repo> | compare <repo> | base <repo>
@@ -168,6 +168,8 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard spec status                               the project's state (Draft, Working, Done) and its ticked criteria
   yard spec status done                          mark the project done once every criterion is ticked; from an agent
                                                  turn it is applied when the turn ends well
+  yard spec status draft                         from an agent turn that wrote a plan for work not done yet: the project
+                                                 is a draft again when the turn ends, so a person presses Start work
   yard check -- <command…>                       run a check; its exit code, time and output tail are kept with the commits
 
   yard tests config show <repo>                  how Yard runs a repository's tests (commands, formats, setup)
@@ -1854,16 +1856,22 @@ if (group === "goal") {
 
 if (group === "spec") {
 	const scoped = project ? { project } : {};
-	const usage = "usage: yard spec status [done]";
+	const usage = "usage: yard spec status [done | draft]";
 	if (command !== "status") fail(usage);
 	const STAGES = { creating: "Setting up", draft: "Draft", ready: "Working", done: "Done" };
 	if (!target) {
 		done(await ask({ op: "spec.status", ...scoped }), (d) => {
 			const criteria = d.criteria.total ? ` · ${d.criteria.done}/${d.criteria.total} criteria ticked${d.criteria.open && d.criteria.accepted ? " (accepted as is)" : ""}` : " · no criteria";
-			console.log(`${STAGES[d.status] ?? d.status}${criteria}${d.pending === "done" ? " (done when this turn ends)" : ""}`);
+			console.log(`${STAGES[d.status] ?? d.status}${criteria}${d.pending === "done" ? " (done when this turn ends)" : d.pending === "draft" ? " (a draft again when this turn ends)" : ""}`);
 		});
 	}
-	if (target !== "done" || positional.length > 3) fail(`${usage}  (only done can be set; Work starts a project in Yard)`);
+	if ((target !== "done" && target !== "draft") || positional.length > 3) fail(`${usage}  (Work starts a project in Yard)`);
+	if (target === "draft") {
+		done(await ask({ op: "spec.setStatus", ...scoped, status: "draft" }), (d) => {
+			if (d.already) console.log("The project is already a draft.");
+			else console.log("The project is a draft again when this turn ends: a person reviews the plan and presses Start work.");
+		});
+	}
 	done(await ask({ op: "spec.setStatus", ...scoped, status: "done" }), (d) => {
 		if (d.already) console.log("The project is already done.");
 		else if (d.pending === "done") console.log("The project is marked done when this turn ends.");
