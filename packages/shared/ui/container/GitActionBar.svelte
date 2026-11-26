@@ -45,9 +45,11 @@
 		onupdate?: () => void;
 		/** Shown when given: a Push beside the primary step. */
 		onpush?: () => void;
+		/** Commits of this worktree not on GitHub yet: Push then says how many ("Push 3 commits"). */
+		unpushed?: number;
 	}
 
-	let { base, ahead, behind, changed, upstreamBehind = 0, pr = null, primary = null, status, statusTone = "accent", busy = null, readonly = false, onprimary, onfetch, onpull, onupdate, onpush }: Props = $props();
+	let { base, ahead, behind, changed, upstreamBehind = 0, pr = null, primary = null, status, statusTone = "accent", busy = null, readonly = false, onprimary, onfetch, onpull, onupdate, onpush, unpushed = 0 }: Props = $props();
 
 	const MERGEABLE: Record<GitBarMergeable, { label: (base: string) => string; tone: string }> = {
 		mergeable: { label: () => "Can be merged", tone: "text-ok-text" },
@@ -86,7 +88,7 @@
 			<button type="button" class={BTN} disabled={busy !== null} title={`Merge ${base} into this branch`} data-git-action="update" onclick={() => onupdate()}>{#if busy === "update"}<Spinner size={12} tone="current" />{/if}Update from {base}</button>
 		{/if}
 		{#if onpush}
-			<button type="button" class={BTN} disabled={busy !== null} data-git-action="push" onclick={() => onpush()}>{#if busy === "push"}<Spinner size={12} tone="current" />{/if}Push</button>
+			<button type="button" class={BTN} disabled={busy !== null} title="Push this repository's branch to GitHub; the other repositories stay as they are" data-git-action="push" onclick={() => onpush()}>{#if busy === "push"}<Spinner size={12} tone="current" />{/if}{busy === "push" ? "Pushing…" : unpushed > 0 ? `Push ${unpushed} ${unpushed === 1 ? "commit" : "commits"}` : "Push"}</button>
 		{/if}
 		{#if primary}
 			<button
