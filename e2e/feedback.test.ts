@@ -60,6 +60,9 @@ describe("a workspace's feedback", () => {
 			await link.waitFor(T);
 			const formUrl = (await link.getAttribute("href"))!;
 			expect(formUrl.startsWith(`${e2e.apiUrl}/feedback/`)).toBe(true);
+			// Connect an app: what to tell a project's agent, and the one variable, the form's submit address.
+			expect(await settings.locator("[data-feedback-connect-ask]").textContent()).toBe("Connect Yard feedback with this app");
+			expect(await settings.locator("[data-feedback-connect-variable]").textContent()).toBe(`YARD_FEEDBACK_URL=${e2e.apiUrl}/v1/feedback-forms/${formUrl.split("/feedback/")[1]}`);
 			await settings.getByRole("button", { name: "Close" }).click();
 			await view.locator("[data-feedback-form-state='published']").waitFor(T);
 
