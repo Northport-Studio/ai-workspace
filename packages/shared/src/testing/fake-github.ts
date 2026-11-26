@@ -236,10 +236,45 @@ export function startFakeGithub(): FakeGithub {
 
 		// --- REST -----------------------------------------------------------------
 		const user = userFor(req);
-		// GraphQL: only what REST cannot do, taking a pull request out of draft.
+		// GraphQL: taking a pull request out of draft, and a repository's open pull requests with their checks.
 		if (path === "/graphql" && req.method === "POST") {
-			if (!user) return json({ message: "Bad credentials" }, 401);
+			const viaInstallation = (req.headers.get("authorization") ?? "").includes("ghs_");
+			if (!user && !viaInstallation) return json({ message: "Bad credentials" }, 401);
 			const query = String(body?.query ?? "");
+			if (query.includes("pullRequests(")) {
+				const vars = (body?.variables ?? {}) as { owner?: string; name?: string; first?: number };
+				const repo = repos.get(`${vars.owner}/${vars.name}`);
+				if (!repo || (!viaInstallation && !canSee(user, repo))) return json({ data: { repository: null }, errors: [{ type: "NOT_FOUND", message: `Could not resolve to a Repository with the name '${vars.owner}/${vars.name}'.` }] });
+				const open = pulls.filter((p) => p.repo === repo.fullName && p.state === "open").sort((a, b) => b.number - a.number).slice(0, vars.first ?? 30);
+				const nodes = await Promise.all(
+					open.map(async (p) => {
+						const sha = await run(repo.dir, "rev-parse", `refs/heads/${p.head}`).catch(() => "");
+						const found = fake.checks.get(sha) ?? fake.checks.get("*") ?? { runs: [], statuses: [] };
+						fake.checkReads++;
+						const states = [
+							...found.runs.map((r) => (r.status !== "completed" ? "PENDING" : r.conclusion === "success" || r.conclusion === "neutral" || r.conclusion === "skipped" ? "SUCCESS" : "FAILURE")),
+							...found.statuses.map((s) => (s.state === "success" ? "SUCCESS" : s.state === "pending" ? "PENDING" : "FAILURE")),
+						];
+						const rollup = states.length ? (states.includes("FAILURE") ? "FAILURE" : states.includes("PENDING") ? "PENDING" : "SUCCESS") : null;
+						const mergeable = fake.conflictUntilPush.has(p.number) ? "CONFLICTING" : (await canMerge(repo.dir, p)) ? "MERGEABLE" : "CONFLICTING";
+						return {
+							number: p.number,
+							title: p.title,
+							url: `${fake.url}/${p.repo}/pull/${p.number}`,
+							headRefName: p.head,
+							baseRefName: p.base,
+							isDraft: !!p.draft,
+							isCrossRepository: !!p.headRepo && p.headRepo !== p.repo,
+							mergeable,
+							updatedAt: new Date().toISOString(),
+							author: { login: p.author },
+							commits: { nodes: [{ commit: { statusCheckRollup: rollup ? { state: rollup } : null } }] },
+						};
+					}),
+				);
+				return json({ data: { repository: { pullRequests: { nodes } } } });
+			}
+			if (!user) return json({ message: "Bad credentials" }, 401);
 			if (!query.includes("markPullRequestReadyForReview")) return json({ errors: [{ message: "This fake GitHub only knows markPullRequestReadyForReview." }] });
 			const id = String((body?.variables as { id?: unknown } | undefined)?.id ?? "");
 			const pull = pulls.find((p) => `PR_${p.number}` === id);
