@@ -5,7 +5,7 @@ description: Connect GitHub repositories to your organization, add them to a wor
 section: How-to
 group: Run a project
 order: 5
-updated: 2026-11-25
+updated: 2026-11-27
 covers:
   - apps/web/src/lib/repos/**
   - apps/web/src/lib/canvas/repo-menu.svelte.ts
@@ -17,6 +17,7 @@ covers:
   - packages/shared/ui/app/composer/ComposerChips.svelte
   - apps/web/src/lib/canvas/repo-refs.svelte.ts
   - apps/api/src/lib/github/pulls.ts
+  - apps/web/src/lib/org-settings/RepositoriesSection.svelte
   - apps/web/src/lib/canvas/blocks/Repo.svelte
   - apps/web/src/lib/canvas/repo-status.svelte.ts
   - apps/web/src/lib/code/diff.ts
@@ -85,6 +86,26 @@ A repository is connected to the organization, under **Settings**,
 new one. Every workspace of the organization can then add it to its canvases.
 An admin disconnects it there too, once no workspace shows it and no project
 works in it; Yard says which workspace still has it.
+
+### Contributing to someone else's repository
+
+To contribute to a repository you cannot push to (an open source project, for
+example), fork it on GitHub and connect **your fork**. Yard sees that it is a
+fork and shows "Fork of `owner/name`" under it in **Settings**,
+**Repositories**. Projects push their branches to your fork, and their pull
+requests open on the repository it was forked from, from your fork's branch
+(`you:branch`), into the branch of the same name there (usually `main`). Yard
+follows those pull requests there: their state, whether they can be merged,
+their descriptions and the open criteria. Merging them is up to that
+repository's maintainers, unless your account may merge there.
+
+The switch next to "Fork of …" keeps a fork's pull requests on the fork itself
+instead, for a fork you work on as your own copy. A fork connected before Yard
+recognised forks gets its "Fork of …" line when it is connected again.
+
+A project's follow-up branches (a sub-project on its parent's branch) exist only
+in your fork: their pull requests can only open once they target a branch the
+other repository has, so open the parent's first.
 
 ## Reading a file at a branch or worktree
 
