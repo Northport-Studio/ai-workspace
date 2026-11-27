@@ -1,7 +1,8 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import type { TestRun } from "@yard/shared/contract";
 import type { Env } from "../../env.ts";
-import { listOpenPulls, rollupChecks, withBaseResults, withOpenCriteria, withRelatedPulls } from "./pulls.ts";
+import { pullHead, pullsRepo } from "../repos.ts";
+import { findPull, listOpenPulls, openPull, rollupChecks, withBaseResults, withOpenCriteria, withRelatedPulls } from "./pulls.ts";
 
 describe("the Open criteria section of a pull request", () => {
 	const body = "From the project Bulk select.\n\n## Summary\n\nAdded bulk select.";
@@ -175,5 +176,45 @@ describe("the open pull requests of a repository", () => {
 
 	test("GitHub's rollup states", () => {
 		expect(["SUCCESS", "PENDING", "EXPECTED", "FAILURE", "ERROR", null].map(rollupChecks)).toEqual(["success", "pending", "pending", "failure", "failure", null]);
+	});
+});
+
+describe("a pull request from a connected fork", () => {
+	const asked: { method: string; path: string; head: string | null; body: Record<string, unknown> | null }[] = [];
+	const server = Bun.serve({
+		port: 0,
+		async fetch(req) {
+			const url = new URL(req.url);
+			const body = req.method === "POST" ? ((await req.json()) as Record<string, unknown>) : null;
+			asked.push({ method: req.method, path: url.pathname, head: url.searchParams.get("head"), body });
+			// GitHub refuses a second pull request for the same head: the open one is looked up instead.
+			if (req.method === "POST" && asked.filter((a) => a.method === "POST").length > 1) return Response.json({ message: "Validation Failed" }, { status: 422 });
+			const pull = { number: 7, html_url: "https://github.com/upstream/atlas/pull/7", title: "Fix", state: "open", draft: false };
+			return Response.json(req.method === "POST" ? pull : [pull], { status: req.method === "POST" ? 201 : 200 });
+		},
+	});
+	const env = { GITHUB_API_URL: `http://localhost:${server.port}` } as Env;
+	afterAll(() => server.stop(true));
+	const fork = { fullName: "henrik/atlas", parent: "upstream/atlas", pullsToParent: true };
+
+	test("opens on the parent, from the fork's branch", async () => {
+		expect(pullsRepo(fork)).toBe("upstream/atlas");
+		expect(pullHead(fork, "ctr/fix")).toBe("henrik:ctr/fix");
+		const pr = await openPull(env, "ghu_fork", { fullName: pullsRepo(fork), branch: pullHead(fork, "ctr/fix"), base: "main", title: "Fix", body: "" });
+		expect(pr.number).toBe(7);
+		expect(asked[0]).toMatchObject({ method: "POST", path: "/repos/upstream/atlas/pulls", body: { head: "henrik:ctr/fix", base: "main" } });
+	});
+
+	test("is found again on the parent by the fork owner's branch", async () => {
+		await openPull(env, "ghu_fork", { fullName: pullsRepo(fork), branch: pullHead(fork, "ctr/fix"), base: "main", title: "Fix", body: "" });
+		expect(asked.at(-1)).toMatchObject({ method: "GET", path: "/repos/upstream/atlas/pulls", head: "henrik:ctr/fix" });
+	});
+
+	test("stays on the fork when it does not contribute, and on the repository itself when it is no fork", async () => {
+		expect(pullsRepo({ ...fork, pullsToParent: false })).toBe("henrik/atlas");
+		expect(pullHead({ ...fork, pullsToParent: false }, "ctr/fix")).toBe("ctr/fix");
+		expect(pullsRepo({ fullName: "o/r", parent: null, pullsToParent: true })).toBe("o/r");
+		await findPull(env, "ghu_fork", "o/r", "b1");
+		expect(asked.at(-1)).toMatchObject({ path: "/repos/o/r/pulls", head: "o:b1" });
 	});
 });

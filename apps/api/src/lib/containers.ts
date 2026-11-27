@@ -13,13 +13,13 @@ import { entitiesOfBody, placeFieldsOf } from "./chat/entities/of-body.ts";
 import { trackGiven } from "./container-attachments.ts";
 import { mergeManifest, projectContextOf } from "./project-plan.ts";
 import { resolveContext } from "@yard/shared/entity";
-import { and, asc, count, eq, gte, inArray, isNull, isNotNull, desc, ne, sql } from "drizzle-orm";
+import { and, asc, count, eq, gte, inArray, isNull, isNotNull, desc, ne, or, sql } from "drizzle-orm";
 import type { z } from "zod";
 import type * as Y from "yjs";
 import { CreateContainerBody } from "@yard/shared/contract";
 import { appConfig, chat, chatMessage, container, containerCheck, containerCriterion, containerRepo, org, repo, user, workspace, workspaceRepo, type CommitShas, notification } from "../db/schema/index.ts";
 import { type CriterionLine, criteriaLines, setCriterion, tickByText, ticksToReapply } from "./criteria.ts";
-import { readOnlyError } from "./repos.ts";
+import { pullHead, pullsRepo, readOnlyError } from "./repos.ts";
 import type { AppDeps } from "../deps.ts";
 import { CARRY_ON_MARK, type TurnEnd } from "./chat/engine.ts";
 import type { TurnMode } from "../db/schema/index.ts";
@@ -1216,18 +1216,18 @@ export class Containers {
 		const failed: string[] = [];
 		for (const { link, repo: r } of pulls) {
 			try {
-				const body = await pullBody(env, token, r.fullName, link.prNumber!);
+				const body = await pullBody(env, token, pullsRepo(r), link.prNumber!);
 				// A ranked spec lists its open shoulds and nice-to-haves too; they never make it a draft.
 				const next = withOpenCriteria(body, count || ranked ? open : [], fresh.criteriaSkipped, ranked);
-				if (next !== body) await setPullBody(env, token, r.fullName, link.prNumber!, next);
+				if (next !== body) await setPullBody(env, token, pullsRepo(r), link.prNumber!, next);
 				if (count === 0 && link.prDraft) {
-					await markPullReady(env, token, r.fullName, link.prNumber!);
+					await markPullReady(env, token, pullsRepo(r), link.prNumber!);
 					await this.deps.db.update(containerRepo).set({ prDraft: false }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, r.id), eq(containerRepo.dir, link.dir)));
-					readied.push(`${r.fullName}#${link.prNumber}`);
+					readied.push(`${pullsRepo(r)}#${link.prNumber}`);
 				}
 			} catch (err) {
 				console.error(JSON.stringify({ tag: "criteria_pull_sync_failed", containerId: row.id, repo: r.fullName, number: link.prNumber, error: String(err instanceof Error ? err.message : err) }));
-				failed.push(`${r.fullName}#${link.prNumber}: ${(err instanceof Error ? err.message : String(err)).slice(0, 200)}`);
+				failed.push(`${pullsRepo(r)}#${link.prNumber}: ${(err instanceof Error ? err.message : String(err)).slice(0, 200)}`);
 			}
 		}
 		if (readied.length) await this.sayInChats(fresh, `Pull requests marked ready for review: ${accepted ? "the open criteria were accepted as is" : ranked && open.length ? "every must-have is met" : fresh.criteriaSkipped.length ? "every criterion is ticked or skipped" : "all criteria ticked"} (${readied.join(", ")}).`);
@@ -1257,9 +1257,9 @@ export class Containers {
 		if (!token) return;
 		const runs = await this.deps.testRuns.forPull(row.id, repo);
 		for (const { link, repo: r } of pulls) {
-			const body = await pullBody(env, token, r.fullName, link.prNumber!);
+			const body = await pullBody(env, token, pullsRepo(r), link.prNumber!);
 			const next = withBaseResults(body, runs);
-			if (next !== body) await setPullBody(env, token, r.fullName, link.prNumber!, next);
+			if (next !== body) await setPullBody(env, token, pullsRepo(r), link.prNumber!, next);
 		}
 	}
 
@@ -2259,9 +2259,9 @@ export class Containers {
 			}
 			// The agent's failed test runs here, and what they did on the base branch: from Yard, not from what the agent copied.
 			const text = withBaseResults(referencesToGithub(body, linked), await this.deps.testRuns.forPull(row.id, r.slug));
-			const pr = await openPull(env, token, { fullName: r.fullName, branch: link.branch, base, title: partTitle(input.title ?? row.title, link, all), body: listed.length || row.criteriaSkipped.length ? withOpenCriteria(text, listed, row.criteriaSkipped, criteria.ranked) : text, draft });
+			const pr = await openPull(env, token, { fullName: pullsRepo(r), branch: pullHead(r, link.branch), base, title: partTitle(input.title ?? row.title, link, all), body: listed.length || row.criteriaSkipped.length ? withOpenCriteria(text, listed, row.criteriaSkipped, criteria.ranked) : text, draft });
 			await this.setPr(row, r, link, pr, { name: actor.name, onGitHub: false });
-			opened.push({ fullName: r.fullName, number: pr.number, url: pr.url, draft: pr.draft });
+			opened.push({ fullName: pullsRepo(r), number: pr.number, url: pr.url, draft: pr.draft });
 		}
 		await this.linkPulls(row, token).catch((err) => console.error(JSON.stringify({ tag: "pr_link_failed", containerId: row.id, error: String(err instanceof Error ? err.message : err) })));
 		return opened;
@@ -2293,10 +2293,10 @@ export class Containers {
 		if (all.length < 2) return;
 		for (const { link, repo: r } of all) {
 			if (link.prState !== "open") continue;
-			const related = all.filter((o) => o.repo.id !== r.id).map((o) => ({ fullName: o.repo.fullName, number: o.link.prNumber!, url: o.link.prUrl! }));
-			const body = await pullBody(env, token, r.fullName, link.prNumber!);
+			const related = all.filter((o) => o.repo.id !== r.id).map((o) => ({ fullName: pullsRepo(o.repo), number: o.link.prNumber!, url: o.link.prUrl! }));
+			const body = await pullBody(env, token, pullsRepo(r), link.prNumber!);
 			const next = withRelatedPulls(body, related);
-			if (next !== body) await setPullBody(env, token, r.fullName, link.prNumber!, next);
+			if (next !== body) await setPullBody(env, token, pullsRepo(r), link.prNumber!, next);
 		}
 	}
 
@@ -2313,7 +2313,7 @@ export class Containers {
 		const open = (await this.repoRows(row.id)).filter(({ link }) => link.prState === "open" && link.prNumber);
 		const states: { slug: string; number: number; base: string; mergeable: Mergeable }[] = [];
 		for (const { link, repo: r } of open) {
-			const asked = known?.has(r.slug) ? { mergeable: known.get(r.slug)!, baseSha: undefined } : await pullMergeability(env, token, r.fullName, link.prNumber!);
+			const asked = known?.has(r.slug) ? { mergeable: known.get(r.slug)!, baseSha: undefined } : await pullMergeability(env, token, pullsRepo(r), link.prNumber!);
 			const mergeable = asked.mergeable;
 			if (mergeable !== link.prMergeable) await this.setPr(row, r, link, { number: link.prNumber!, url: link.prUrl ?? "", state: "open", mergeable, baseSha: asked.baseSha }, { name: actor.name, onGitHub: false });
 			states.push({ slug: r.slug, number: link.prNumber!, base: link.base.replace(/^origin\//, ""), mergeable });
@@ -2328,7 +2328,7 @@ export class Containers {
 		}
 		let merged = 0;
 		for (const { link, repo: r } of open) {
-			await mergePull(env, token, r.fullName, link.prNumber!, method);
+			await mergePull(env, token, pullsRepo(r), link.prNumber!, method);
 			await this.setPr(row, r, link, { number: link.prNumber!, url: link.prUrl ?? "", state: "merged" }, { name: actor.name, onGitHub: false });
 			merged++;
 			// What follows it moves onto its base before it is merged itself.
@@ -2394,7 +2394,7 @@ export class Containers {
 		const token = await githubUsers.token(actor.id).catch(() => null);
 		if (token) {
 			const chain = await this.repoRows(row.id);
-			for (const r of chain) if (r.link.repoId === current.link.repoId && r.link.prState === "open" && r.link.prNumber) await updatePull(env, token, r.repo.fullName, r.link.prNumber, { title: partTitle(row.title, r.link, chain) }).catch((err) => console.warn(JSON.stringify({ tag: "pr_title_failed", error: String(err) })));
+			for (const r of chain) if (r.link.repoId === current.link.repoId && r.link.prState === "open" && r.link.prNumber) await updatePull(env, token, pullsRepo(r.repo), r.link.prNumber, { title: partTitle(row.title, r.link, chain) }).catch((err) => console.warn(JSON.stringify({ tag: "pr_title_failed", error: String(err) })));
 		}
 		this.deps.broker.publish(`ws:${ws.id}`, "git.changed", { workspaceId: ws.id, container: row.slug, repo: dir });
 		return this.refresh((await this.byId(row.id)) ?? row);
@@ -2447,7 +2447,7 @@ export class Containers {
 			}
 			if (merged) {
 				await db.update(containerRepo).set({ base: parent.link.base, followsId: parent.link.followsId, followsSha: parent.link.followsSha }).where(eq(containerRepo.id, follower.link.id));
-				if (follower.link.prState === "open" && follower.link.prNumber) await updatePull(env, git.token, follower.repo.fullName, follower.link.prNumber, { base: parent.link.base.replace(/^origin\//, "") }).catch((err) => console.warn(JSON.stringify({ tag: "pr_base_failed", error: String(err) })));
+				if (follower.link.prState === "open" && follower.link.prNumber) await updatePull(env, git.token, pullsRepo(follower.repo), follower.link.prNumber, { base: parent.link.base.replace(/^origin\//, "") }).catch((err) => console.warn(JSON.stringify({ tag: "pr_base_failed", error: String(err) })));
 			} else await db.update(containerRepo).set({ followsSha: parentHead }).where(eq(containerRepo.id, follower.link.id));
 			this.deps.broker.publish(`ws:${ws.id}`, "git.changed", { workspaceId: ws.id, container: row.slug, repo: follower.repo.slug });
 		}
@@ -2604,11 +2604,11 @@ export class Containers {
 		let mergedNow = false;
 		for (const { link, repo: r } of await this.repoRows(row.id)) {
 			if (link.mode !== "worktree" || !link.prNumber) continue;
-			const pr = await findPull(env, token, r.fullName, link.branch).catch(() => null);
+			const pr = await findPull(env, token, pullsRepo(r), pullHead(r, link.branch)).catch(() => null);
 			if (!pr) continue;
 			// Whether an open one can be merged changes with every push to either branch: asked each time. Reads are not held up
 			// by GitHub still computing it (`unknown` is shown as "Checking…" and asked again), a push waits once.
-			const asked = pr.state === "open" ? await pullMergeability(env, token, r.fullName, pr.number, options.retryMs ?? 0).catch(() => ({ mergeable: link.prMergeable ?? ("unknown" as const), baseSha: undefined })) : null;
+			const asked = pr.state === "open" ? await pullMergeability(env, token, pullsRepo(r), pr.number, options.retryMs ?? 0).catch(() => ({ mergeable: link.prMergeable ?? ("unknown" as const), baseSha: undefined })) : null;
 			const mergeable = asked?.mergeable ?? null;
 			if (pr.state === link.prState && pr.number === link.prNumber && mergeable === link.prMergeable && pr.draft === link.prDraft) continue;
 			await this.setPr(row, r, link, { ...pr, mergeable, baseSha: asked?.baseSha }, { name: null, onGitHub: true });
@@ -3231,15 +3231,18 @@ export class Containers {
 		// webhook where the app is installed, and by looking now and then otherwise.
 		this.deps.githubWebhook.push(async (event, payload) => {
 			if (event !== "pull_request") return;
-			const p = payload as { pull_request?: { number: number; html_url: string; state: string; merged?: boolean; head?: { ref?: string } }; repository?: { full_name?: string }; sender?: { login?: string } };
+			const p = payload as { pull_request?: { number: number; html_url: string; state: string; merged?: boolean; head?: { ref?: string; repo?: { full_name?: string } | null } }; repository?: { full_name?: string }; sender?: { login?: string } };
 			const pr = p.pull_request;
 			if (!pr?.head?.ref || !p.repository?.full_name) return;
+			// A fork's contribution is on its parent (`repository`), from the fork (`head.repo`).
+			const headRepo = pr.head.repo?.full_name;
+			const onRepo = or(and(eq(repo.fullName, p.repository.full_name), or(isNull(repo.parent), eq(repo.pullsToParent, false))), headRepo ? and(eq(repo.parent, p.repository.full_name), eq(repo.pullsToParent, true), eq(repo.fullName, headRepo)) : undefined);
 			const matches = await db
 				.select({ c: container, repoId: repo.id, branch: containerRepo.branch })
 				.from(containerRepo)
 				.innerJoin(repo, eq(repo.id, containerRepo.repoId))
 				.innerJoin(container, eq(container.id, containerRepo.containerId))
-				.where(and(eq(repo.fullName, p.repository.full_name), eq(containerRepo.branch, pr.head.ref), eq(containerRepo.mode, "worktree"), isNull(container.deletedAt)));
+				.where(and(onRepo, eq(containerRepo.branch, pr.head.ref), eq(containerRepo.mode, "worktree"), isNull(container.deletedAt)));
 			const state = pr.merged ? "merged" : pr.state === "open" ? "open" : "closed";
 			for (const { c, repoId, branch } of matches) await this.recordPr(c.workspaceId, c.slug, repoId, { number: pr.number, url: pr.html_url, state }, { name: p.sender?.login ?? null, onGitHub: true }, branch).catch(() => {});
 		});
