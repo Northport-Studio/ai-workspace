@@ -3,11 +3,11 @@ import { BOX_CLI_DIR, BoxCliOp, BoxCliRequest, BoxCliRequestName, type BoxCliPro
 import { RUNNER_VERSION } from "../version.ts";
 import { log } from "../log.ts";
 import { safeList, safeRead, safeRemove, safeWrite } from "../fs/safe.ts";
-import { type BoxSpec, MEMBER_CLI_DIR } from "./driver.ts";
+import { type BoxSpec, memberCliDir } from "./driver.ts";
 
 interface Held {
 	spec: BoxSpec;
-	/** Where its requests are: a member's own directory (`<member>/run/cli`), or the box's run directory. */
+	/** Where its requests are: a member's own directory (`<member>/run/cli/<box id>`), or the box's run directory. */
 	root: string;
 	dir: string;
 	count: number;
@@ -46,11 +46,12 @@ export class BoxCliRelay {
 
 	/** Starts answering requests from this box until every holder has let go. */
 	hold(spec: BoxSpec): () => void {
-		// A member's requests are looked for in their own directory, apart from every other member's in the same box.
+		// A member's requests are looked for in their own directory, apart from every other member's in the same box, and
+		// in this box's folder of it: the member's directory is the same in every box of the workspace.
 		const key = spec.member ? `${spec.id}:${spec.member.user}` : spec.id;
 		let entry = this.held.get(key);
 		if (!entry) {
-			const created: Held = { spec, root: spec.member ? spec.member.dir : spec.runDir, dir: spec.member ? MEMBER_CLI_DIR : BOX_CLI_DIR, count: 0, inFlight: new Set<string>(), timer: setInterval(() => this.sweep(created), POLL_MS) };
+			const created: Held = { spec, root: spec.member ? spec.member.dir : spec.runDir, dir: spec.member ? memberCliDir(spec) : BOX_CLI_DIR, count: 0, inFlight: new Set<string>(), timer: setInterval(() => this.sweep(created), POLL_MS) };
 			created.timer.unref?.();
 			this.held.set(key, created);
 			entry = created;
