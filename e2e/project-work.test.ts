@@ -80,11 +80,23 @@ describe("the project page", () => {
 			// The context row: a chip per thing the agent reads, with its kind.
 			await alex.locator("[data-project-context-row] [data-project-context-chip]").first().waitFor(T);
 
-			// The tabs are those of what exists; Overview and Crew are in the project menu.
+			// The tabs are those of what exists, Overview first; Crew is in the project menu.
 			const tabs = await work.locator("[data-project-tabs] a").allInnerTexts();
 			const names = tabs.map((t) => t.trim().split(/[\s\d+−,]/)[0]);
+			expect(names[0]).toBe("Overview");
 			for (const name of ["Changes", "Files", "App"]) expect(names).toContain(name);
 			expect(names).not.toContain("Crew");
+			// Its spec waits for review, so it opens on Plan; Overview is one press away, and its Open Plan goes back to Plan.
+			await work.locator("[data-project-panel='plan']").waitFor(T);
+			await work.locator("[data-project-tabs] a", { hasText: "Overview" }).click();
+			await work.locator("[data-project-overview]").waitFor(T);
+			const openPlan = work.locator("[data-overview-open='plan']");
+			if (await openPlan.count()) {
+				await openPlan.click();
+				await work.locator("[data-project-panel='plan']").waitFor(T);
+				await alex.goBack();
+				await work.locator("[data-project-overview]").waitFor(T);
+			}
 
 			// The next step is in the header, with at most one primary button on the page.
 			await head.locator("[data-next-step]").waitFor(T);
@@ -312,9 +324,11 @@ describe("the project page", () => {
 			await open();
 			await alex.locator("[data-project-more] button").click();
 			const menu = alex.getByRole("menu", { name: "Project menu" });
-			expect((await menu.locator("[data-project-command]").evaluateAll((items) => items.map((item) => item.getAttribute("data-project-command"))))).toEqual(["big-chat", "close", "delete"]);
-			// The views that are not tabs: Overview, all the context, Crew.
-			expect(await menu.locator("[data-project-view-item]").evaluateAll((items) => items.map((item) => item.getAttribute("data-project-view-item")))).toContain("crew");
+			expect((await menu.locator("[data-project-command]").evaluateAll((items) => items.map((item) => item.getAttribute("data-project-command"))))).toEqual(["big-chat", "move-under", "close", "delete"]);
+			// The views that are not tabs: all the context and Crew. Overview is on the row, not here.
+			const views = await menu.locator("[data-project-view-item]").evaluateAll((items) => items.map((item) => item.getAttribute("data-project-view-item")));
+			expect(views).toContain("crew");
+			expect(views).not.toContain("overview");
 			await alex.keyboard.press("Escape");
 			// Rename on the title, the chat log with the chat, verification with Plan, files with Files, a screenshot with Attached.
 			await alex.locator("[data-project-title] button").waitFor(T);

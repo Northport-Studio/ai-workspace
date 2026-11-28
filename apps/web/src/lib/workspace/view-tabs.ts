@@ -81,5 +81,5 @@ export const sectionTab = (section: ProjectSectionId): ProjectViewId => (section
 
 /** A project's tabs on the keys 1 to 4: what most projects have. */
 export function projectTabs(base: string, slug: string, counts: Partial<Record<ProjectViewId, string>> = {}): ViewTab[] {
-	return (["changes", "plan", "files", "apps"] as ProjectViewId[]).map((id, index) => ({ id, label: PROJECT_VIEW_LABEL[id], icon: PROJECT_VIEW_ICON[id], count: counts[id], href: projectViewHref(base, slug, id), key: key(index) }));
+	return (["overview", "plan", "changes", "files"] as ProjectViewId[]).map((id, index) => ({ id, label: PROJECT_VIEW_LABEL[id], icon: PROJECT_VIEW_ICON[id], count: counts[id], href: projectViewHref(base, slug, id), key: key(index) }));
 }

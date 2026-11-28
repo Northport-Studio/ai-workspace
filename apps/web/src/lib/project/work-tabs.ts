@@ -31,24 +31,25 @@ export function workTabIds(facts: WorkFacts): ProjectViewId[] {
 }
 
 /**
- * The views that are not tabs of their own: the summary, the full context list and the crew. The header, the context
- * row and the plan say what they hold; the project menu opens them, and the open one shows as a tab while it is.
+ * The views that are not tabs of their own: the full context list and the crew. The context row and the header say
+ * what they hold; the project menu opens them, and the open one shows as a tab while it is.
  */
-export const MORE_VIEWS: ProjectViewId[] = ["overview", "context", "crew"];
+export const MORE_VIEWS: ProjectViewId[] = ["context", "crew"];
 /** Their names in the project menu: "Context" there is the full list behind the context row. */
-export const MORE_VIEW_LABEL: Record<string, string> = { overview: "Overview", context: "All context", crew: "Crew" };
-/** The row's order: what was asked for, what changed, what was made, then the files and the app. */
-const ROW_ORDER: ProjectViewId[] = ["plan", "changes", "screens", "sheet", "files", "apps"];
+export const MORE_VIEW_LABEL: Record<string, string> = { context: "All context", crew: "Crew" };
+/** The row's order: the summary, what was asked for, what changed, what was made, then the files and the app. */
+const ROW_ORDER: ProjectViewId[] = ["overview", "plan", "changes", "screens", "sheet", "files", "apps"];
 
-/** The tabs on the row: the project's own work (Plan, Changes, Screens, Sheet, Files, App), and the view open from the menu. */
+/** The tabs on the row: Overview and the project's own work (Plan, Changes, Screens, Sheet, Files, App), and the view open from the menu. */
 export function rowTabIds(ids: ProjectViewId[], current: ProjectViewId): ProjectViewId[] {
 	const main = ROW_ORDER.filter((id) => ids.includes(id));
 	return main.includes(current) ? main : [...main, current];
 }
 
-/** The tab a project opens on: its spec while that waits for a review, else its changes, else the first on the row. */
+/** The tab a project opens on: its spec while that waits for a review, else its summary, else its changes, else the first on the row. */
 export function firstWorkTab(ids: ProjectViewId[], specPage: boolean): ProjectViewId {
 	if (specPage && ids.includes("plan")) return "plan";
+	if (ids.includes("overview")) return "overview";
 	if (ids.includes("changes")) return "changes";
 	return ids.find((id) => !MORE_VIEWS.includes(id)) ?? "files";
 }
