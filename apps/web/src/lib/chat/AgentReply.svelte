@@ -19,9 +19,25 @@
 		referenceChip?: RenderOptions["referenceChip"];
 		/** Pictures the turn made that the text only names: shown after it as a gallery (`turn-images.ts`). */
 		moreImages?: string[];
+		/**
+		 * What this reply's pictures are loaded as (the message's id): each reply asks for a file at an address of its own,
+		 * so a later reply that names a file the agent changed since draws it anew instead of the earlier copy the
+		 * browser kept, and an earlier reply keeps what it showed while the page is open.
+		 */
+		version?: string;
 	}
 
-	let { text, streaming = false, fileHref, fileSrc, githubPill, referencePill, referenceChip, moreImages }: Props = $props();
+	let { text, streaming = false, fileHref, fileSrc, githubPill, referencePill, referenceChip, moreImages, version }: Props = $props();
+
+	const src = $derived.by(() => {
+		const from = fileSrc;
+		if (!from || !version) return from;
+		const tag = `v=${encodeURIComponent(version)}`;
+		return (path: string) => {
+			const url = from(path);
+			return url ? `${url}${url.includes("?") ? "&" : "?"}${tag}` : null;
+		};
+	});
 
 	/** Bumped when highlighted code for this reply becomes available. */
 	let highlighted = $state(0);
@@ -29,7 +45,7 @@
 	const html = $derived.by(() => {
 		void highlighted;
 		const shown = streaming ? hideOpenQuestions(text) : text;
-		return renderMarkdown(shown, { fileHref, workspaceUrl: fileSrc, githubPill, referencePill, referenceChip, moreImages: streaming ? undefined : moreImages });
+		return renderMarkdown(shown, { fileHref, workspaceUrl: src, githubPill, referencePill, referenceChip, moreImages: streaming ? undefined : moreImages });
 	});
 
 	$effect(() => {
