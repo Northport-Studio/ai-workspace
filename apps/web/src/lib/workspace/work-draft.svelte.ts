@@ -538,7 +538,7 @@ export class WorkDraft {
 		const open = this.branchChoices.open?.repoId;
 		const reads = this.#reads;
 		const chipOf = (ref: WorkRef): ComposerChip => {
-			// A repository (or something in one) keeps its branch picker wherever it came from: a pin, a drop or the picker.
+			// A repository (or something in one) keeps its branch picker wherever it came from: `@`, a drop or the picker.
 			// Reading, only a repository's own chip has it: the branch is what is read of the whole repository.
 			const repoId = ref.repoId ?? (ref.kind === "repo" ? ref.id : undefined);
 			const picks = !!repoId && (!reads || isRepoChip(ref)) && this.branchKinds(repoId).length > 0 && !!this.#mountedRepo(repoId);

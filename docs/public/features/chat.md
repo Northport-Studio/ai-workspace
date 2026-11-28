@@ -241,8 +241,8 @@ after the first show what the agent will also look at:
 - Blocks are context only when you select them (or pick them with **+**):
   nothing goes along by itself. Each message tells the agent which doc or
   canvas it was sent from, so one chat follows you from page to page. Your
-  sidebar **Pinned** items are yours to open quickly; the work composer
-  offers them as a **Pinned** chip you can unselect per message.
+  sidebar **Pinned** items are yours to open quickly; they go along only when
+  you add one (the work composer's `@` lists them first).
 
 For repositories, the lines you highlighted are marked as worth particular
 attention.
