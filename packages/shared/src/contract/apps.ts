@@ -31,8 +31,11 @@ export type AppConfig = z.infer<typeof AppConfig>;
 
 export const PutAppConfigBody = z.object({ spec: AppSpec }).meta({ id: "PutAppConfigBody" });
 
-/** `domain`: under the runner's own verified domain; `edge`: a free name on the public edge (yrd.sh). */
-export const AppUrl = z.object({ port: z.string(), url: z.string(), visibility: z.enum(["team", "public"]), kind: z.enum(["domain", "edge"]) }).meta({ id: "AppUrl" });
+/**
+ * `domain`: under the runner's own verified domain; `edge`: a free name on the public edge (yrd.sh). `link`: anyone
+ * with the link, at an unguessable address.
+ */
+export const AppUrl = z.object({ port: z.string(), url: z.string(), visibility: z.enum(["team", "public", "link"]), kind: z.enum(["domain", "edge"]) }).meta({ id: "AppUrl" });
 export type AppUrl = z.infer<typeof AppUrl>;
 
 /** A running (or stopped, or failed) app of one project or of the workspace itself, on a runner with hosting. */
@@ -69,6 +72,12 @@ export const ResolvedApp = z
 		instance: AppInstance.nullable(),
 		/** The app keeps an address that spells a domain (browsers flag it): the one it has and the one a rename gives. */
 		hostRename: z.object({ from: z.string(), to: z.string() }).nullish(),
+		/** A `link` address of this app is listed in public certificate logs (its domain's TLS is `http01`): why, or null. */
+		linkWarning: z.string().nullish(),
+		/** `spec.deviceLinks` filled in, while the app and every app they name run; empty otherwise. */
+		deviceLinks: z.array(z.object({ label: z.string(), url: z.string() })).optional(),
+		/** The app has device links that cannot be filled in yet (it, or an app they name, is not running). */
+		deviceLinksPending: z.boolean().optional(),
 	})
 	.meta({ id: "ResolvedApp" });
 export type ResolvedApp = z.infer<typeof ResolvedApp>;

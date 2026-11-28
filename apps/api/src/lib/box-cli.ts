@@ -23,6 +23,7 @@ import { chatScopeOf, type ChatRow, isSheetChat } from "./chat/engine.ts";
 import { isMonitorOp, monitorBoxOp } from "./monitors/box-ops.ts";
 import { actionBoxOp, isActionOp } from "./actions/box-ops.ts";
 import { goalBoxOp, isGoalOp } from "./goals/box-ops.ts";
+import { qrText } from "./apps/qr-text.ts";
 import { familyOf, relationOf } from "./sub-projects.ts";
 import { commentsBoxOp, isCommentsOp } from "./comments-box.ts";
 
@@ -667,6 +668,18 @@ export class BoxCli {
 			case "apps.list": {
 				const row = await projectOf(request.project);
 				return this.deps.apps.view(row);
+			}
+			case "apps.links": {
+				const view = params.container || request.project ? await this.deps.apps.view(await projectOf(request.project)) : await this.deps.apps.workspaceView(ws);
+				const app = view.apps.find((a) => a.repo === request.app.repo && a.name === request.app.name);
+				if (!app) throw new RequestError(404, "app_not_found", `There is no app ${request.app.repo}/${request.app.name} (yard app list shows them).`);
+				return {
+					app: `${app.repo}/${app.name}`,
+					configured: app.spec.deviceLinks.length,
+					pending: !!app.deviceLinksPending,
+					links: (app.deviceLinks ?? []).map((link) => ({ ...link, ...(request.qr ? { qr: qrText(link.url) } : {}) })),
+					linkWarning: app.linkWarning ?? null,
+				};
 			}
 			case "apps.start":
 			case "apps.restart":

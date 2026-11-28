@@ -16,6 +16,7 @@ import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { AppEnvState } from "./app-env.svelte.ts";
 import type { AppRef } from "./apps.svelte.ts";
 import { appsApi, type AppAction } from "./client.ts";
+import { DeviceLinks } from "./device-links.svelte.ts";
 
 const REFRESH_MS = 250;
 const LOG_POLL_MS = 2000;
@@ -84,7 +85,12 @@ export class EnvironmentsState {
 	#timer: ReturnType<typeof setTimeout> | null = null;
 	#seq = 0;
 
-	constructor(private readonly session: WorkspaceSession) {}
+	/** "Open on a device" for an app of the open environment. */
+	readonly devices: DeviceLinks;
+
+	constructor(private readonly session: WorkspaceSession) {
+		this.devices = new DeviceLinks((text, tone) => session.toast(text, tone));
+	}
 
 	get #ws(): string {
 		return this.session.workspace?.id ?? "";

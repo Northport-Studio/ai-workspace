@@ -29,7 +29,7 @@ export const PublicLabel = z
 		port: z.string(),
 		/** The instance's state, or null when the app is not started. */
 		state: HostedInstanceState.nullable(),
-		visibility: z.enum(["team", "public"]).nullable(),
+		visibility: z.enum(["team", "public", "link"]).nullable(),
 		runner: z.object({ id: z.string(), name: z.string(), mode: z.enum(["proxy", "tunnel"]) }).nullable(),
 		suspendedAt: z.string().nullable(),
 		suspendedReason: z.string().nullable(),

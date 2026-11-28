@@ -20,7 +20,7 @@
  *   yard worktree add <repo> [--base <branch>] [--readonly] [--project <name>]
  *   yard worktree fetch [<repo>] [--project <name>]
  *   yard git push [--project <name>]
- *   yard app list | start | stop | restart | reset | logs | db | config | ticket
+ *   yard app list | start | stop | restart | reset | logs | links | db | config | ticket
  *   yard preview [<port>]
  *   yard context [show | add <path>…]
  *   yard criteria [tick <n> [--note "…"] | open <n> "<reason>"]
@@ -130,7 +130,8 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard git push [--project <name>]               push a project's branches with your GitHub, from your own terminal
                                                  (the shell's own token can only read; an agent's turn cannot push)
 
-  yard app list                                  apps of this project: state, URLs, "not on this branch"
+  yard app list                                  apps of this project: state, URLs, "not on this branch", device links
+  yard app links <repo>/<app> [--qr]             an app's device links (a development build's deep link); --qr draws each as a QR code
   yard app start|stop|restart [<repo>/<app>|--all]
   yard app reset [<repo>/<app>|--all] [--keep-data]
   yard app logs <repo>/<app> [--tail 200] [--follow]
@@ -1564,6 +1565,11 @@ if (group === "app" || group === "apps") {
 			...d.apps.map((a) => [`${a.repo}/${a.name}`, a.spec.kind, a.source, a.missing.length ? "not on this branch" : (a.instance?.state ?? "not started"), (a.instance?.urls ?? []).map((u) => u.url).join(" ") || "-"]),
 		]);
 		for (const a of d.apps) if (a.instance?.error) console.log(`${a.repo}/${a.name}: ${a.instance.error}`);
+		for (const a of d.apps) {
+			for (const link of a.deviceLinks ?? []) console.log(`${a.repo}/${a.name} on a device (${link.label}): ${link.url}`);
+			if (a.deviceLinksPending) console.log(`${a.repo}/${a.name} on a device: starts with the apps (yard app links ${a.repo}/${a.name} once they run)`);
+			if (a.linkWarning) console.log(`! ${a.repo}/${a.name}: ${a.linkWarning}`);
+		}
 	};
 	const nInt = (v: string | undefined) => (v === undefined ? undefined : Number.parseInt(v, 10));
 	if ((command ?? "list") === "list") done(await ask({ op: "apps.list", ...scoped }), showApps);
@@ -1583,6 +1589,18 @@ if (group === "app" || group === "apps") {
 			}
 		}
 		done(result, showApps);
+	}
+	if (command === "links") {
+		const app = appRef(target, "yard app links <repo>/<app> [--qr]");
+		done(await ask({ op: "apps.links", ...scoped, app, qr: args.includes("--qr") }), (d) => {
+			if (!d.configured) return console.log(`${d.app} has no device links. Add "deviceLinks" to its config, such as { "label": "Development build", "url": "exp+<scheme>://expo-development-client/?url={{app.${app.name}.url|urlencode}}" }.`);
+			if (d.pending) return console.log(`${d.app}: starts with the apps. Its device links are shown once it and the apps they name run (yard app start ${d.app}).`);
+			for (const link of d.links) {
+				console.log(`${link.label}: ${link.url}`);
+				if (link.qr) console.log(`\n${link.qr.join("\n")}\n`);
+			}
+			if (d.linkWarning) console.log(`! ${d.linkWarning}`);
+		});
 	}
 	if (command === "logs") {
 		const app = appRef(target, "yard app logs <repo>/<app> [--tail 200] [--follow]");
@@ -1664,7 +1682,7 @@ if (group === "app" || group === "apps") {
 		if (!target) fail("usage: yard app ticket <url>");
 		done(await ask({ op: "apps.ticket", ...scoped, url: target }), (d) => console.log(`x-yard-ticket: ${d.ticket}`));
 	}
-	fail("usage: yard app list | start | stop | restart | reset | logs | db | config | ticket");
+	fail("usage: yard app list | start | stop | restart | reset | logs | links | db | config | ticket");
 }
 
 /** The task directory: the project's own directory this command runs in (or under), else where it runs. */

@@ -13,7 +13,7 @@ const IdParam = z.object({ id: z.string() });
 const AppParam = IdParam.extend({ repo: z.string(), name: z.string() });
 
 const list = createRoute({ method: "get", path: "/containers/{id}/apps", tags, summary: "A project's apps: their config after the layers are merged, and their instances on the runner that hosts them", request: { params: IdParam }, responses: { 200: jsonRes(ProjectApps), ...errorResponses } });
-const one = (action: "start" | "stop" | "restart" | "reset", summary: string) =>
+const one = (action: "start" | "stop" | "restart" | "reset" | "rotate-link", summary: string) =>
 	createRoute({ method: "post", path: `/containers/{id}/apps/{repo}/{name}/${action}`, tags, summary, request: { params: AppParam, body: jsonBody(AppActionBody) }, responses: { 200: jsonRes(ProjectApps), ...errorResponses } });
 const all = (action: "start" | "stop" | "reset", summary: string) =>
 	createRoute({ method: "post", path: `/containers/{id}/apps/${action}`, tags, summary, request: { params: IdParam, body: jsonBody(AppActionBody) }, responses: { 200: jsonRes(ProjectApps), ...errorResponses } });
@@ -38,7 +38,7 @@ const wsView = createRoute({
 	responses: { 200: jsonRes(WorkspaceApps), ...errorResponses },
 });
 const wsRunning = createRoute({ method: "get", path: "/workspaces/{ws}/apps/running", tags, summary: "How many of the workspace's own apps run right now", request: { params: WsParam }, responses: { 200: jsonRes(WorkspaceAppsRunning), ...errorResponses } });
-const wsOne = (action: "start" | "stop" | "restart" | "reset", summary: string) =>
+const wsOne = (action: "start" | "stop" | "restart" | "reset" | "rotate-link", summary: string) =>
 	createRoute({ method: "post", path: `/workspaces/{ws}/apps/{repo}/{name}/${action}`, tags, summary, request: { params: WsAppParam, body: jsonBody(AppActionBody) }, responses: { 200: jsonRes(WorkspaceApps), ...errorResponses } });
 const wsAll = (action: "start" | "stop" | "reset", summary: string) =>
 	createRoute({ method: "post", path: `/workspaces/{ws}/apps/${action}`, tags, summary, request: { params: WsParam, body: jsonBody(AppActionBody) }, responses: { 200: jsonRes(WorkspaceApps), ...errorResponses } });
@@ -81,8 +81,14 @@ export function registerAppRoutes(v1: App, deps: AppDeps): void {
 		return c.json(await apps.view(row), 200);
 	});
 
-	for (const action of ["start", "stop", "restart", "reset"] as const) {
-		const summary = { start: "Start an app (and what it depends on)", stop: "Stop an app; its data stays", restart: "Restart an app; it is rebuilt only when the source changed", reset: "Remove an app's container, image and logs, and its data unless keepData" }[action];
+	for (const action of ["start", "stop", "restart", "reset", "rotate-link"] as const) {
+		const summary = {
+			start: "Start an app (and what it depends on)",
+			stop: "Stop an app; its data stays",
+			restart: "Restart an app; it is rebuilt only when the source changed",
+			reset: "Remove an app's container, image and logs, and its data unless keepData",
+			"rotate-link": "Give an app's ports open to anyone with the link new random addresses; the old ones stop answering. A running app is restarted on the new ones. 409 `no_link_port` when no port is `link`.",
+		}[action];
 		v1.openapi(one(action, summary), async (c) => {
 			const { id, repo, name } = c.req.valid("param");
 			const { row, scope } = await requireProject(c, id, "edit");
@@ -90,6 +96,7 @@ export function registerAppRoutes(v1: App, deps: AppDeps): void {
 			const target = { repo, name };
 			if (action === "stop") return c.json(await apps.stop(row, target), 200);
 			if (action === "reset") return c.json((await apps.reset(row, target, { keepData: !!body.keepData }))!, 200);
+			if (action === "rotate-link") return c.json(await apps.rotateLink(row, target, scope.auth.user), 200);
 			return c.json(await apps.start(row, target, scope.auth.user, { restart: action === "restart", renameHost: !!body.renameHost }), 200);
 		});
 	}
@@ -117,8 +124,9 @@ export function registerAppRoutes(v1: App, deps: AppDeps): void {
 		return c.json({ running: await apps.runningCount(scope.workspace.id) }, 200);
 	});
 
-	for (const action of ["start", "stop", "restart", "reset"] as const) {
+	for (const action of ["start", "stop", "restart", "reset", "rotate-link"] as const) {
 		const summary = {
+			"rotate-link": "Give a workspace app's ports open to anyone with the link new random addresses; the old ones stop answering",
 			start: "Start an app of the workspace itself (and what it depends on), from the workspace's copy of the repository",
 			stop: "Stop a workspace app; its data stays",
 			restart: "Restart a workspace app; it is rebuilt only when the source changed",
@@ -132,6 +140,7 @@ export function registerAppRoutes(v1: App, deps: AppDeps): void {
 			const target = { repo, name };
 			if (action === "stop") await apps.stop(owner, target);
 			else if (action === "reset") await apps.reset(owner, target, { keepData: !!body.keepData });
+			else if (action === "rotate-link") await apps.rotateLink(owner, target, scope.auth.user);
 			else await apps.start(owner, target, scope.auth.user, { restart: action === "restart", renameHost: !!body.renameHost });
 			return c.json(await apps.workspaceView(scope.workspace), 200);
 		});

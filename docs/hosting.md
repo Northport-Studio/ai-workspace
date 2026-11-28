@@ -524,17 +524,19 @@ several (a web front end, an API, a worker, a database). `AppSpec` in
 | `name`, `repo`, `workdir` | which app, where in the repository |
 | `kind` | `service` (a long-running process in a base image), `static` (build, then serve a directory), `dockerfile`, `database`; `compose` is not built |
 | `setup`, `build`, `start` | commands |
+| `release` | `service`/`dockerfile`: a command run before every start (migrations), in the app's image on the project network with its full env, after the apps it depends on run; a non-zero exit fails the start and the apps that depend on it. Needs a hosting runner with `capabilities.hosting.release` (`409 runner_too_old` otherwise) |
 | `baseImage` | for `service`/`static`; default a Bun + Node image |
 | `ports[]` | `{ name, port, protocol, public, visibility }`; the first public `http` port is the app's URL |
-| `env` | values, `{{secret:NAME}}` references, and references to other apps (`{{app.api.url}}`) |
-| `dependsOn`, `databases` | start order; a `database` app binds its connection URL into the apps that use it |
+| `env` | values, `{{secret:NAME}}` references, and references to other apps: `{{app.api.url}}` in the same repository, `{{app.<repo>/<name>.url}}` in another repository of the workspace, `\|urlencode` to encode the address (`{{app.metro.url\|urlencode}}`) |
+| `dependsOn`, `databases` | start order, also across repositories (`"backend/api"`): the runner waits until each dependency runs (`HostedAppRequest.after`) before the release step and the start; a `database` app of the same repository binds its connection URL into the apps that use it |
+| `deviceLinks` | up to 4 `{ label, url }` a phone opens (a development build's `exp+<scheme>://expo-development-client/?url={{app.metro.url\|urlencode}}`), filled in like `env` while the app and the apps they name run, and shown as QR codes (**Open on a device**, `yard app links --qr`). `javascript:`, `data:` and `file:` links and secrets are refused |
 | `healthcheck` | HTTP path or TCP probe; the route goes live only when healthy |
 | `restart`, `resources`, `volumes` | on-failure policy; CPU and memory caps; named volumes kept across restarts |
-| `visibility` | `team` (behind a Yard sign-in, the default), `public` per port |
+| `visibility` | `team` (behind a Yard sign-in, the default), `public`, or `link` per port. `link` is public at `<app>-<10 random characters>` (under the domain and on the edge), kept in `public_host` across restarts and a closed project, new after **New link** (`POST …/rotate-link`) or a reset without data. Runners are sent it as `public`. Under an `http01` domain the name is in Certificate Transparency logs, and the app's row and `yard app list` say so |
 
 **Web** (`http`) and **sockets** (`ws`) are routed by host name; `PORT`,
 `HOST=0.0.0.0` and `PUBLIC_URL` are set, upgrades pass through, and no
-timeouts cut them. Raw TCP/UDP ports and Expo dev servers are not built (see
+timeouts cut them, so Metro's hot reload works through an app's address. Raw TCP/UDP ports are not built (see
 [What is not built](#what-is-not-built)).
 
 ## Where settings live
@@ -1131,8 +1133,9 @@ Open work is in the [roadmap](roadmap.md); out of scope for this design:
   ports in general.
 - A per-org quota for official hosting enforced on the machine itself.
 - The rest of the old plan: sleeping and waking, `compose`, dev servers with
-  file sync, Expo, AI-drafted settings for several repositories with prompt
-  templates. Branch environments are built ([Environments](#environments));
+  file sync (Metro gets a project's changes at a restart, not live), building
+  Expo development builds (EAS), AI-drafted settings for several repositories
+  with prompt templates. Branch environments are built ([Environments](#environments));
   their config layer of their own, pinning one to a commit or tag, promoting
   a build from one to another and copying data between them are not.
 - Moving the runner's direct address behind the same Traefik. A direct

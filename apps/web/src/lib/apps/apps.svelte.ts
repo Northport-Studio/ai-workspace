@@ -14,7 +14,8 @@ import { SvelteMap } from "svelte/reactivity";
 import { channels } from "@yard/shared/protocol";
 import { hub } from "#lib/realtime/hub.ts";
 import { copyText, errorText } from "#lib/format/nav.ts";
-import { appsApi, type AppAction } from "./client.ts";
+import { appsApi, type AppAction, type AppRowAction } from "./client.ts";
+import { DeviceLinks } from "./device-links.svelte.ts";
 import { AppEnvState } from "./app-env.svelte.ts";
 import { ConfigEditor, type ConfigLayer } from "./config-editor.svelte.ts";
 import { EnvLayer } from "./env.svelte.ts";
@@ -84,8 +85,12 @@ export class AppsView {
 	#timer: ReturnType<typeof setTimeout> | null = null;
 	#seq = 0;
 
+	/** "Open on a device": the dialog with an app's device links. */
+	readonly devices: DeviceLinks;
+
 	constructor(private readonly options: AppsViewOptions) {
 		const { containerId, workspaceId } = options;
+		this.devices = new DeviceLinks(options.toast);
 		this.projectEnv = new EnvLayer({ load: () => appsApi.projectEnv(containerId), save: (entries) => appsApi.putProjectEnv(containerId, workspaceId, entries) });
 		this.workspaceEnv = new EnvLayer({ load: () => appsApi.workspaceEnv(workspaceId), save: (entries) => appsApi.putWorkspaceEnv(workspaceId, entries) });
 	}
@@ -195,7 +200,7 @@ export class AppsView {
 	}
 
 	// ── Actions ───────────────────────────────────────────────────────
-	async act(ref: AppRef, action: AppAction, keepData?: boolean, renameHost?: boolean): Promise<boolean> {
+	async act(ref: AppRef, action: AppRowAction, keepData?: boolean, renameHost?: boolean): Promise<boolean> {
 		const key = appKey(ref);
 		if (this.busy.get(key)) return false;
 		this.busy.set(key, action);
@@ -216,6 +221,8 @@ export class AppsView {
 	restartApp = (ref: AppRef) => this.act(ref, "restart");
 	/** Restarts under the address the naming rules make (the one it kept spells a domain): the old address stops working. */
 	renameApp = (ref: AppRef) => this.act(ref, "restart", undefined, true);
+	/** New random addresses for the app's `link` ports; the old ones stop answering. */
+	rotateLink = (ref: AppRef) => this.act(ref, "rotate-link");
 
 	async all(action: "start" | "stop" | "reset", keepData?: boolean): Promise<boolean> {
 		if (this.allBusy) return false;
