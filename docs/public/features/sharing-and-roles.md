@@ -5,7 +5,7 @@ description: Organization and workspace roles, the Share dialog, organization-wi
 section: How-to
 group: Work together
 order: 12
-updated: 2026-11-03
+updated: 2026-11-25
 covers:
   - packages/shared/src/roles.ts
   - apps/api/src/lib/workspace-scope.ts
@@ -35,10 +35,7 @@ your role on each **workspace**.
 | **Admin** | Manages members and invites, runners, repositories, storage, usage and organization API keys. Owns every workspace. |
 | **Owner** | Everything an admin can, plus making people owners, changing an owner's role, removing admins, and deleting the organization. |
 
-Owners, admins and members can edit, as long as they hold a
-[license](billing.md) that counts there. Owners edit their own
-organization without one, and whoever created a workspace edits it
-without one; everyone else without a license reads everything, read-only.
+Owners, admins and members can edit; viewers read everything, read-only.
 
 An organization always keeps at least one owner. To leave as the last
 owner, make someone else an owner first.
@@ -59,9 +56,7 @@ people**:
   role, for 7 days.
 
 A new link is shown once, so copy it before you close it. Pending invites
-can be revoked. Billing never limits invites: whoever joins without a
-license reads everything until they get one, or the organization pays for
-it.
+can be revoked. Nothing limits how many people an organization invites.
 
 Someone new who opens an invite creates their account from it, confirms
 their address with the emailed code and lands in the organization, without
@@ -98,7 +93,7 @@ workspace role allows. There are no restrictions on a single doc or sheet: what 
 the workspace's own, with its chats and links. To keep something from someone, keep it in another workspace.
 
 When someone loses access (removed from the organization, given a smaller
-role, signed out, their account disabled, or their license or API key ended),
+role, signed out, their account disabled, or their API key ended),
 what they had open stops updating at once: they are dropped from the
 canvases, chats and channels they may no longer see, a preview of a port they
 had open closes, and a terminal they opened ends, with everything it left

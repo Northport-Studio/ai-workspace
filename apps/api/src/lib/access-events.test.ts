@@ -1,11 +1,11 @@
 /**
  * Changes that take edit access away without removing anyone still announce it (`access.changed`), so open shells and
  * sockets are checked again (`ws/terminal.ts`, `lib/previews.ts`): a personal runner's owner turning "others can edit"
- * off, and a license that ends. What is published on the access channel is recorded.
+ * off. What is published on the access channel is recorded.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { RunnerCapabilities } from "@yard/shared/protocol";
-import { license, runner, workspace } from "../db/schema/index.ts";
+import { runner, workspace } from "../db/schema/index.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 import { ACCESS_CHANNEL, type AccessChange } from "./access-changed.ts";
 
@@ -24,7 +24,7 @@ async function heard(match: (change: AccessChange) => boolean): Promise<void> {
 }
 
 beforeAll(async () => {
-	t = await createTestApp({ BILLING: "1", STRIPE_SECRET_KEY: "sk_test_key" });
+	t = await createTestApp();
 	sam = await t.signUp("sam@northport.dev", "Sam Ito");
 	const publish = t.deps.broker.publish.bind(t.deps.broker) as (...args: unknown[]) => void;
 	t.deps.broker.publish = ((channel: string, name: string, payload: unknown) => {
@@ -42,13 +42,5 @@ describe("access changes are announced", () => {
 		seen.length = 0;
 		expect((await sam.patch(`/v1/me/runners/${own!.id}`, { othersCanEdit: false })).status).toBe(200);
 		await heard((c) => c.workspaceId === ws!.id && !c.userId);
-	});
-
-	test("a license that ends now (one carried over from a seat plan, cancelled)", async () => {
-		const [carried] = await t.deps.db.insert(license).values({ userId: sam.id, status: "active" }).returning();
-		seen.length = 0;
-		const res = await sam.post(`/v1/me/licenses/${carried!.id}/cancel`, {});
-		expect(res.status).toBe(200);
-		await heard((c) => c.userId === sam.id);
 	});
 });

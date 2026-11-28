@@ -1,11 +1,10 @@
 <script lang="ts">
 	import { onMount } from "svelte";
-	import { Button, ChartLegend, ColumnChart, DeltaBadge, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, Segmented, SettingsHeading, SettingRow, Skeleton, StatTile, Status, Tag, TextField } from "@yard/shared/ui";
+	import { Button, ChartLegend, ColumnChart, DeltaBadge, EmptyState, Segmented, SettingsHeading, SettingRow, Skeleton, StatTile, Status, Tag, TextField } from "@yard/shared/ui";
 	import { admin, type AdminUser } from "#lib/admin/admin.svelte.ts";
 	import InsightCard from "#lib/admin/InsightCard.svelte";
 	import PeriodBar from "#lib/admin/PeriodBar.svelte";
 	import { beforeName, n, pct, periodName, rangeText, ratio, weekLabel } from "#lib/admin/insights.ts";
-	import { longDate } from "#lib/state/billing.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
@@ -34,45 +33,6 @@
 	/** Other admins are the owner's to manage. */
 	const canManage = (u: AdminUser) => isOwner || !u.isAdmin || u.id === auth.user?.id;
 
-	/** Free licenses: who the dialog is for, and for how long it holds. */
-	const TERMS = [
-		{ value: "none", label: "No end" },
-		{ value: "1", label: "1 month" },
-		{ value: "3", label: "3 months" },
-		{ value: "12", label: "1 year" },
-	];
-	let licensing = $state<AdminUser | null>(null);
-	let term = $state("none");
-	/** What the license holds for now: `keep` for a free one with an end date (saving it unchanged does nothing). */
-	const current = $derived(licensing?.license?.free ? (licensing.license.expiresAt ? "keep" : "none") : null);
-	const terms = $derived(current === "keep" ? [{ value: "keep", label: "As now" }, ...TERMS] : TERMS);
-	const until = (months: string): string | null => {
-		if (months === "none") return null;
-		const d = new Date();
-		d.setMonth(d.getMonth() + Number(months));
-		return d.toISOString();
-	};
-	const openLicense = (u: AdminUser) => {
-		term = u.license?.free && u.license.expiresAt ? "keep" : "none";
-		licensing = u;
-	};
-	async function grant() {
-		const u = licensing;
-		if (!u) return;
-		const expiresAt = until(term);
-		if (await admin.grantLicense(u.id, expiresAt)) {
-			licensing = null;
-			toasts.show(expiresAt ? `${u.name} has a free license until ${longDate(expiresAt)}` : `${u.name} has a free license`);
-		} else toasts.show(admin.error ?? "Could not give the license", "error");
-	}
-	async function takeBack(u: AdminUser) {
-		if (await admin.takeBackLicense(u.id)) {
-			licensing = null;
-			toasts.show(`${u.name}'s free license was taken back`);
-		}
-		else toasts.show(admin.error ?? "Could not take the license back", "error");
-	}
-	const licenseTag = (l: NonNullable<AdminUser["license"]>) => (!l.free ? "License" : l.expiresAt ? `Free license until ${longDate(l.expiresAt)}` : "Free license");
 
 	async function toggle(u: AdminUser, body: { isAdmin?: boolean; disabled?: boolean; approved?: true }, done: string) {
 		if (await admin.updateUser(u.id, body)) toasts.show(done);
@@ -171,7 +131,7 @@
 	</InsightCard>
 {/if}
 
-<SettingsHeading title="Everyone" description="Everyone with an account. Only the owner makes and removes admins. Disabling someone signs them out and stops them signing in. Waiting: new accounts that asked for early access, until you let them in. A license you give is free: nothing is billed, and you can take it back." />
+<SettingsHeading title="Everyone" description="Everyone with an account. Only the owner makes and removes admins. Disabling someone signs them out and stops them signing in. Waiting: new accounts that asked for early access, until you let them in." />
 <div class="flex flex-wrap items-end gap-[10px]">
 	<Segmented
 		items={[
@@ -201,14 +161,10 @@
 						{#if u.isOwner}<Tag>Owner</Tag>{:else if u.isAdmin}<Tag>Admin</Tag>{/if}
 						{#if u.disabled}<Status label="Disabled" tone="danger" />{/if}
 						{#if !u.approved}<Status label="Waiting" tone="warn" />{/if}
-						{#if u.license}<Tag>{licenseTag(u.license)}</Tag>{/if}
 					{/snippet}
 					{#snippet actions()}
 						{#if !u.approved && !u.disabled}
 							<Button variant="primary" size="sm" disabled={admin.busy !== null} onclick={() => toggle(u, { approved: true }, `${u.name} is in: we emailed them`)}>Approve</Button>
-						{/if}
-						{#if !u.license || u.license.free}
-							<Button variant="ghost" size="sm" disabled={admin.busy !== null} onclick={() => openLicense(u)}>{u.license ? "Change license" : "Give license"}</Button>
 						{/if}
 						{#if isOwner && !u.isOwner}
 							<Button variant="ghost" size="sm" disabled={admin.busy !== null} onclick={() => toggle(u, { isAdmin: !u.isAdmin }, u.isAdmin ? `${u.name} is no longer an admin` : `${u.name} is an admin`)}>{u.isAdmin ? "Remove admin" : "Make admin"}</Button>
@@ -224,30 +180,4 @@
 			</div>
 		{/each}
 	</div>
-{/if}
-
-{#if licensing}
-	<Modal label="Give license" width={480} onclose={() => (licensing = null)} data-admin-license-dialog="">
-		<DialogHeader
-			title={licensing.license?.free ? `Change ${licensing.name}'s free license` : `Give ${licensing.name} a license`}
-			description="Free: nothing is billed. They edit in every organization they are in, where their role allows it, and can use hosted domains. You can take it back here at any time."
-		/>
-		<DialogBody>
-			<div class="flex flex-col gap-2">
-				<span class="text-small text-fg-muted">Holds for</span>
-				<div class="max-w-full overflow-x-auto"><Segmented items={terms} value={term} onchange={(v) => (term = v)} label="Holds for" /></div>
-				<span class="text-small text-fg-muted">
-					{#if term === "keep" && licensing.license?.expiresAt}Until {longDate(licensing.license.expiresAt)}, as now.{:else if term === "none"}Until you take it back.{:else}Until {longDate(until(term)!)}, then it ends on its own.{/if}
-				</span>
-			</div>
-		</DialogBody>
-		<DialogFooter>
-			{#if licensing.license?.free}
-				{@const holder = licensing}
-				<Button variant="ghost" size="sm" class="mr-auto text-danger-text" disabled={admin.busy !== null} onclick={() => void takeBack(holder)}>Take back license</Button>
-			{/if}
-			<Button variant="ghost" size="sm" onclick={() => (licensing = null)}>Cancel</Button>
-			<Button variant="primary" size="sm" disabled={admin.busy !== null || term === current} loading={admin.busy === `license:${licensing.id}`} onclick={() => void grant()}>{licensing.license?.free ? "Save" : "Give license"}</Button>
-		</DialogFooter>
-	</Modal>
 {/if}

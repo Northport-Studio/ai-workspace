@@ -135,6 +135,14 @@ export class ReposState {
 		});
 	}
 
+	/** A fork's pull requests open on the repository it was forked from (`parent`), or on the fork itself. */
+	setPullsTo(id: string, parent: boolean): Promise<boolean> {
+		return this.#run(id, async (org) => {
+			const repo = await unwrap(api.PUT("/v1/orgs/{org}/repos/{id}/pulls-to", { params: { path: { org, id } }, body: { parent } }));
+			this.repos = this.repos.map((r) => (r.id === id ? repo : r));
+		});
+	}
+
 	/** Stops a pending search request (the page is going away). */
 	dispose(): void {
 		if (this.#timer) clearTimeout(this.#timer);

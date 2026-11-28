@@ -1,5 +1,9 @@
 # Deploying Yard
 
+For one machine, `yard server` runs all of it from the `yard` executable:
+[self-hosting.md](self-hosting.md). This page is the team setup with Docker
+Compose, a domain and TLS.
+
 Three things run in production:
 
 | Piece | What | Where |
@@ -140,8 +144,6 @@ a secret environment variable. It wins over the file.
 | `LOG_REQUESTS` | no | one JSON log line per request (method, path, status, ms); default `true`, `false` silences it |
 | `S3_*` | no | the bucket for account content (avatars, org images); not used for workspace files |
 | `GITHUB_APP_*` | no | see [github-app.md](github-app.md); without it people connect with personal tokens |
-| `BILLING` | no | plans limit every organization unless `BILLING=0` (see [Plans and billing](#plans-and-billing)) |
-| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | no | Stripe takes the payments for paid plans; without them limits still apply and paid plans cannot be bought |
 | `RUNNER_DIST_DIR` | no | compiled runner archives to serve; `dist/runner` in a checkout, `/app/dist/runner` in the image |
 
 `YARD_ENABLE_FAKE_AGENT` and `YARD_TEST_ENDPOINTS` are test switches; the
@@ -208,26 +210,6 @@ be passed on by hand. Every account confirms its email with a code before it
 can use the app. With `console`, read the code from the API log (`docker
 compose logs api`) and pass it on, and hand invite links over yourself (the
 app shows each link once when it is created).
-
-## Plans and billing
-
-Billing is **on** unless the API runs with `BILLING=0`: every organization is
-limited by its plan, and a new one starts on the default plan (free, one
-person who can edit), even before Stripe is set up. With `BILLING=0` nothing
-is limited; viewers are still read-only, which is a role, not billing.
-
-Plans are not configuration: instance admins create and edit them in
-**Admin → Plans** (prices, limits, order, which one is the default), and the
-pricing page and docs read them from `GET /v1/plans`. To take payments, set
-`STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`, create a product and a
-monthly and a yearly price per paid plan in the Stripe dashboard (Stripe Tax
-on, tax behaviour inclusive), paste the price ids into the plan in Admin →
-Plans, and point a Stripe webhook at `<api>/v1/webhooks/stripe` for
-`checkout.session.completed`, `customer.subscription.created`,
-`customer.subscription.updated`, `customer.subscription.deleted`,
-`subscription_schedule.released` and `invoice.payment_failed`. Yard never creates Stripe products or prices. Until
-then Settings → Billing shows the plans with "Payments are not set up yet"
-instead of a buy button. See [Plans and billing](public/features/billing.md).
 
 ## Storage
 
@@ -307,6 +289,39 @@ private: `GET /install.sh`, `GET /install.ps1`, `GET /runner-compose.yml` and
 output). The API image builds them for every platform, which adds about
 150 MB and a few minutes to `docker build`; pass
 `--build-arg RUNNER_TARGETS=linux-x64,darwin-arm64` to build fewer.
+
+### Yard for desktop
+
+The Register runner dialog offers the desktop app's installers once there are
+some to offer. The API serves them itself when `DESKTOP_RELEASES_REPO` is set
+to the repository the desktop workflow (`.github/workflows/desktop.yml`)
+publishes to, for example `Northport-Studio/ai-workspace`; it may be private,
+since the API reads it with its GitHub App (installed on that repository,
+`contents: read`). A release:
+
+1. Merge into `main`. Every push to `main` tests, builds and signs the app
+   and keeps the installers with that workflow run; nothing is published.
+2. Push a `desktop-v0.1.1` tag on the commit to release (or create it from
+   GitHub's Releases page, saved as a draft: the run then fills that release
+   instead of making one). The tag's run tests and builds that commit with
+   the tag's version, so `version` in
+   `apps/desktop/src-tauri/tauri.conf.json` does not need a bump (it only
+   names the version of builds of `main`). The tag must be
+   `desktop-v<MAJOR>.<MINOR>.<PATCH>`, since the Windows MSI takes nothing
+   else. The run leaves a draft release holding
+   `Yard-macos-arm64.dmg`, `Yard-macos-x64.dmg`, `Yard-windows-x64.exe`,
+   `Yard-linux-x64.AppImage`, the updater's files and its `latest.json`.
+   When a test or build fails, no release is made: fix it, then move the tag
+   (`git push --delete origin desktop-v0.1.1`, then push it again).
+3. Publish the draft on GitHub. Within five minutes the dialog links to
+   `/v1/desktop/latest/<installer>`, a redirect to GitHub's signed download
+   link, and the app's updater reads `/v1/desktop/latest/latest.json`.
+
+The workflow needs the secrets listed at its top, and the repository variable
+`DESKTOP_DOWNLOAD_URL` when the API is not `https://api.useyard.app`
+(`<PUBLIC_API_URL>/v1/desktop/latest`: where the app looks for updates). To
+host the installers elsewhere (a bucket), set the API's `DESKTOP_DOWNLOAD_URL`
+to that folder instead; it wins over `DESKTOP_RELEASES_REPO`.
 
 ## One API process, or several
 

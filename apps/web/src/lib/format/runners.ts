@@ -78,3 +78,12 @@ export function runnerToolProblems(capabilities: { os?: string; tools?: { git: s
 	if (!tools.agents.length) out.push({ text: "No agent CLI: agents cannot run on this runner", command: windows ? "irm https://claude.ai/install.ps1 | iex" : "curl -fsSL https://claude.ai/install.sh | bash" });
 	return out;
 }
+
+/** A runner its owner paused on their machine (local control, packages/shared/src/protocol/control.ts). */
+export const PAUSED_NOTICE = "Paused by its owner: nothing new starts on it until they resume it.";
+
+/** What the owner of a runner's machine lets Yard do there, for the runner's line; nothing for `org` (as every runner before). */
+export function controlLabel(control: { level: "ask" | "approved" | "org"; paused: boolean } | null | undefined): string | null {
+	if (!control || control.level === "org") return null;
+	return control.level === "ask" ? "asks its owner first" : "asks its owner about new workspaces";
+}

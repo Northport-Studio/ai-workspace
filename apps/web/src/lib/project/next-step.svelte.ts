@@ -96,7 +96,8 @@ export class NextStepSystem {
 		return this.session.canEdit;
 	}
 	get busy(): boolean {
-		return !!this.containers.isBusy(this.container.id);
+		// A merge from the bar counts until it is over, the close after "Merge and finish" included.
+		return !!this.containers.isBusy(this.container.id) || !!this.containers.mergingOf(this.container.id);
 	}
 
 	async act(run: () => Promise<boolean>, done?: string): Promise<boolean> {
@@ -285,11 +286,11 @@ export class NextStepSystem {
 		this.confirmMerge = null;
 		const { containers, session } = this;
 		const container = this.container;
-		void this.act(() => containers.merge(container.id), andClose ? undefined : "Merged").then(async (merged) => {
-			if (!merged || !andClose) return;
-			const { slug, title } = container;
-			const next = session.nextAfterClose(container.id);
-			if (await this.act(() => containers.close(container.id))) session.containerClosed(slug, `Merged and finished "${title}". It is under Done on the Projects page, to read or reopen.`, next);
+		const { slug, title } = container;
+		// Read before the close: once closed, the project is no longer in the list it is the next one after.
+		let next: string | null = null;
+		void this.act(() => containers.mergeAndFinish(container.id, { close: andClose, beforeClose: () => (next = session.nextAfterClose(container.id)) }), andClose ? undefined : "Merged").then((done) => {
+			if (done && andClose) session.containerClosed(slug, `Merged and finished "${title}". It is under Done on the Projects page, to read or reopen.`, next);
 		});
 	}
 

@@ -15,8 +15,20 @@ export const toRepo = (row: RepoRow): Repo => ({
 	description: row.description,
 	private: row.private,
 	defaultBranch: row.defaultBranch,
+	parent: row.parent,
+	pullsTo: pullsRepo(row),
 	createdAt: row.createdAt.toISOString(),
 });
+
+/** The repository a connected one's pull requests are opened, read and merged on: a fork's parent when it contributes there. */
+export const pullsRepo = (row: Pick<RepoRow, "fullName" | "parent" | "pullsToParent">): string => (row.parent && row.pullsToParent ? row.parent : row.fullName);
+
+/**
+ * A branch as a pull request names its head: `<fork owner>:<branch>` when the pull request is on another repository
+ * than the one the branch is pushed to, else the branch alone.
+ */
+export const pullHead = (row: Pick<RepoRow, "fullName" | "parent" | "pullsToParent">, branch: string): string =>
+	pullsRepo(row) === row.fullName ? branch : `${row.fullName.split("/")[0]}:${branch}`;
 
 type MountRow = typeof workspaceRepo.$inferSelect;
 
@@ -45,6 +57,9 @@ export interface GithubRepoInfo {
 	private: boolean;
 	default_branch: string;
 	clone_url: string;
+	/** Set on a fork: the repository it was forked from. */
+	fork?: boolean;
+	parent?: { full_name: string } | null;
 }
 
 /** Git's own words for a clone that was refused, turned into what to do about it. */
@@ -100,11 +115,17 @@ export class Repos {
 	}
 
 	async connect(orgId: string, userId: string, info: GithubRepoInfo): Promise<RepoRow> {
+		const parent = info.fork && info.parent?.full_name ? info.parent.full_name : null;
 		const [existing] = await this.deps.db.select().from(repo).where(and(eq(repo.orgId, orgId), eq(repo.fullName, info.full_name)));
-		if (existing) return existing;
+		if (existing) {
+			// A fork connected before Yard knew forks: connecting it again records what it was forked from.
+			if (existing.parent || !parent) return existing;
+			const [updated] = await this.deps.db.update(repo).set({ parent }).where(eq(repo.id, existing.id)).returning();
+			return updated!;
+		}
 		const [row] = await this.deps.db
 			.insert(repo)
-			.values({ orgId, slug: await this.freeSlug(orgId, info.full_name), fullName: info.full_name, cloneUrl: info.clone_url, description: info.description, private: info.private, defaultBranch: info.default_branch, createdBy: userId })
+			.values({ orgId, slug: await this.freeSlug(orgId, info.full_name), fullName: info.full_name, cloneUrl: info.clone_url, description: info.description, private: info.private, defaultBranch: info.default_branch, parent, createdBy: userId })
 			.returning();
 		return row!;
 	}

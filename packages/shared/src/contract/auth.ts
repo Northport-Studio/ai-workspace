@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { OrgRole } from "../roles.ts";
+import { PASTE_AS_FILE_MAX, PASTE_AS_FILE_MIN } from "../paste-as-file.ts";
 
 export const Email = z
 	.string()
@@ -190,6 +191,13 @@ export const Preferences = z
 		pins: z.record(z.string().max(100), z.array(NavPin).max(200)),
 		/** What this person opened last, newest first, across workspaces. Replaced whole by a change. */
 		recent: z.array(RecentItem).max(60),
+		/** How composers treat pasted text. */
+		composer: z
+			.object({
+				/** Pasted text this long or longer is attached as a file. Null: never by length. Not set: `PASTE_AS_FILE_DEFAULT`. */
+				pasteAsFileAt: z.number().int().min(PASTE_AS_FILE_MIN).max(PASTE_AS_FILE_MAX).nullable(),
+			})
+			.partial(),
 		/** Ports of a box (docs/previews.md). */
 		previews: z
 			.object({

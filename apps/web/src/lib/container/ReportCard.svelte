@@ -192,7 +192,7 @@
 						<p class="m-0 text-small text-fg-muted">More the agent can do. Pick the ones to make into sub-projects of this project: they are set up as drafts on this project's branch, and no agent starts until someone opens one. Or have the agent continue them on this branch. When the project closes, follow-ups left here move to Feedback.</p>
 					{/if}
 					<ul class="m-0 flex list-none flex-col gap-2 p-0">
-						{#each parts.items as item (item.title)}
+						{#each parts.items as item, n (n)}
 							{@const sent = followUps.sent[item.title]}
 							{@const entry = closed ? followUpEntry(report.followUps, item) : null}
 							{@const made = closed ? null : madeFrom(children, item)}

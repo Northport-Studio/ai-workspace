@@ -15,11 +15,19 @@ export interface DbHandle {
 
 const MIGRATIONS_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "drizzle");
 
+export interface DbOptions {
+	/** Where the migrations are: `apps/api/drizzle` unless given (a compiled `yard server` unpacks its own copy). */
+	migrationsDir?: string;
+	/** PGlite's WebAssembly and data bundle, for a compiled executable that cannot read them from node_modules. */
+	pglite?: Record<string, unknown>;
+}
+
 /**
  * `postgres://…` uses a real server. `pglite://<dir>` or `pglite://memory`
- * runs Postgres in-process, which is what development and tests use.
+ * runs Postgres in-process: development, tests, and a self-hosted `yard server`.
  */
-export async function createDb(url: string): Promise<DbHandle> {
+export async function createDb(url: string, options: DbOptions = {}): Promise<DbHandle> {
+	const migrationsFolder = options.migrationsDir ?? MIGRATIONS_DIR;
 	if (url.startsWith("pglite://")) {
 		const { PGlite } = await import("@electric-sql/pglite");
 		const { drizzle } = await import("drizzle-orm/pglite");
@@ -27,17 +35,17 @@ export async function createDb(url: string): Promise<DbHandle> {
 		const target = url.slice("pglite://".length);
 		let client: InstanceType<typeof PGlite>;
 		if (target === "memory" || target === "") {
-			client = new PGlite();
+			client = new PGlite(options.pglite);
 		} else {
 			const dir = resolve(target);
 			mkdirSync(dirname(dir), { recursive: true });
-			client = new PGlite(dir);
+			client = new PGlite(dir, options.pglite);
 		}
 		const db = drizzle(client, { schema });
 		return {
 			db: db as unknown as Db,
 			kind: "pglite",
-			migrate: () => migrate(db, { migrationsFolder: MIGRATIONS_DIR }),
+			migrate: () => migrate(db, { migrationsFolder }),
 			close: () => client.close(),
 		};
 	}
@@ -55,7 +63,7 @@ export async function createDb(url: string): Promise<DbHandle> {
 	return {
 		db: db as unknown as Db,
 		kind: "postgres",
-		migrate: () => migrate(db, { migrationsFolder: MIGRATIONS_DIR }),
+		migrate: () => migrate(db, { migrationsFolder }),
 		close: () => client.end({ timeout: 5 }),
 	};
 }

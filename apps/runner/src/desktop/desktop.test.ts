@@ -1,0 +1,197 @@
+import { describe, expect, test } from "bun:test";
+import { DesktopBackend, redactSecrets } from "./backend.ts";
+import { fixtureDeps } from "./fixtures.ts";
+import { serveDesktop } from "./server.ts";
+import { LOCAL_API_URL, normalizeApiUrl, serverKind } from "./host.ts";
+
+describe("Yard for desktop's backend", () => {
+	test("connecting the computer runs `yard runner connect`: no token passes through the window, and the browser opens on the code", async () => {
+		const calls: { args: string[]; stdin?: string }[] = [];
+		const prepared: unknown[] = [];
+		const opened: string[] = [];
+		const deps = {
+			...fixtureDeps("setup"),
+			openUrl: async (url: string) => void opened.push(url),
+			yard: async (args: string[], on: (e: never) => void, stdin?: string) => {
+				calls.push({ args, stdin });
+				on({ type: "connect", code: "HQ4M-7TZC", verifyUrl: "https://useyard.app/connect/runner?code=HQ4M-7TZC", expiresAt: "2026-11-25T10:00:00Z" } as never);
+				return 0;
+			},
+			prepareDataDir: (dir: string, owner: unknown) => void prepared.push({ dir, owner }),
+		};
+		const backend = new DesktopBackend(deps);
+		await backend.refreshAccount();
+		expect(await backend.setUp({ dataDir: "C:\\Users\\alex\\yard" })).toBe(true);
+		expect(calls).toEqual([{ args: ["connect", "--api", "https://api.useyard.app", "--service", "--mode", "docker", "--no-install-docker", "--no-browser", "--data-dir", "C:\\Users\\alex\\yard"], stdin: undefined }]);
+		expect(opened).toEqual(["https://useyard.app/connect/runner?code=HQ4M-7TZC"]);
+		// The owner and the desktop's control level are saved before the runner first starts.
+		expect(prepared).toEqual([{ dir: "C:\\Users\\alex\\yard", owner: { userId: "usr_alex", name: "Alex Rivera" } }]);
+	});
+
+	test("while the browser is waited for, the window shows the code; organizations are added and removed through the CLI", async () => {
+		const calls: string[][] = [];
+		const backend = new DesktopBackend({ ...fixtureDeps("computer"), yard: async (args: string[]) => (calls.push(args), 0) });
+		await backend.refreshAccount();
+		const waiting = new DesktopBackend(fixtureDeps("setup"));
+		await waiting.refreshAccount();
+		void waiting.setUp();
+		await Bun.sleep(5);
+		expect((await waiting.state()).connecting).toEqual({ code: "HQ4M-7TZC", verifyUrl: "https://useyard.app/connect/runner?code=HQ4M-7TZC" });
+
+		expect((await backend.state()).connections.map((c) => c.orgName)).toEqual([null, "Northport"]);
+		await backend.addOrganizations();
+		await backend.removeOrganization("org_northport");
+		await expect(backend.removeOrganization("default")).rejects.toThrow();
+		await backend.service("stop");
+		expect(calls.map((a) => a.slice(0, 2))).toEqual([["connect", "--add"], ["remove-org", "org_northport"], ["service", "stop"]]);
+		const logs = await backend.logs();
+		expect(logs.join("\n")).not.toContain("yrn_abcdefghijklmnop");
+		expect((await backend.testConnection()).ok).toBe(true);
+	});
+
+	test("a dependency is installed only through `install --yes`, the window's yes", async () => {
+		const calls: string[][] = [];
+		const backend = new DesktopBackend({ ...fixtureDeps("setup"), yard: async (args: string[]) => (calls.push(args), 0) });
+		await backend.install("docker");
+		expect(calls).toEqual([["install", "docker", "--yes"]]);
+	});
+
+	test("it leads with the failing check: Docker installed but stopped is YRD-DOCKER-002 with its fix and guide", async () => {
+		const backend = new DesktopBackend(fixtureDeps("problem"));
+		await backend.refreshAccount();
+		await backend.check();
+		const state = await backend.state();
+		expect(state.problem).toMatchObject({ code: "YRD-DOCKER-002", fix: "start-docker", guide: "https://useyard.app/docs/troubleshooting/docker-not-running" });
+		expect(state.setUp).toBe(true);
+	});
+
+	test("the checks follow the mode saved in the app's own folder, not the default one", async () => {
+		const asked: { dataDir: string; mode: string }[] = [];
+		const deps = { ...fixtureDeps("problem"), savedMode: (dir: string) => (dir === "C:\\Users\\alex\\yard" ? ("direct" as const) : null), checks: async (dataDir: string, mode: "docker" | "direct") => (asked.push({ dataDir, mode }), []) };
+		const backend = new DesktopBackend(deps);
+		await backend.check("docker");
+		// A runner set up without containers keeps its mode, whatever the setup screen chose.
+		expect(asked).toEqual([{ dataDir: "C:\\Users\\alex\\yard", mode: "direct" }]);
+		expect((await backend.state()).mode).toBe("direct");
+	});
+
+	test("setting up without containers passes the person's confirmation as --yes", async () => {
+		const calls: string[][] = [];
+		const backend = new DesktopBackend({ ...fixtureDeps("setup"), yard: async (args: string[]) => (calls.push(args), 0) });
+		await backend.refreshAccount();
+		expect(await backend.check("direct")).toContainEqual(expect.objectContaining({ id: "python", state: "ready" }));
+		expect((await backend.state()).mode).toBe("direct");
+		await backend.setUp({ dataDir: "C:\\Users\\alex\\yard" });
+		expect(calls[0]).toEqual(["connect", "--api", "https://api.useyard.app", "--service", "--mode", "direct", "--yes", "--no-install-docker", "--no-browser", "--data-dir", "C:\\Users\\alex\\yard"]);
+	});
+
+	test("a Docker runner whose engine is stopped switches to running without containers, and the Docker problem goes", async () => {
+		const backend = new DesktopBackend(fixtureDeps("problem"));
+		await backend.refreshAccount();
+		await backend.check();
+		expect((await backend.state()).problem?.code).toBe("YRD-DOCKER-002");
+		expect(await backend.setMode("direct")).toBe(true);
+		const state = await backend.state();
+		expect(state.mode).toBe("direct");
+		expect(state.problem).toBeNull();
+		expect(state.task).toMatchObject({ kind: "mode", ok: true });
+	});
+
+	test("support details hold version, OS, checks and log lines, with tokens taken out", async () => {
+		const backend = new DesktopBackend(fixtureDeps("problem"));
+		const text = await backend.supportDetails();
+		expect(text).toContain("Yard for desktop 0.14.0 on win32");
+		expect(text).toContain("YRD-DOCKER-002");
+		expect(text).toContain("runner_link_up");
+		expect(text).not.toContain("yrn_abcdefghijklmnop");
+		expect(redactSecrets("Authorization: Bearer yard_0123456789abcdef and ghs_abcdefghijklmnop")).toBe("Authorization: [redacted] and [redacted]");
+	});
+
+	test("a CLI-installed runner is offered to be managed, not a second install", async () => {
+		const backend = new DesktopBackend({ ...fixtureDeps("setup"), existingRunners: () => [{ dataDir: "/home/alex/.yard", desktop: false, enrolled: true }] });
+		const state = await backend.state();
+		expect(state.existing).toEqual([{ dataDir: "/home/alex/.yard", desktop: false, enrolled: true }]);
+		expect(state.setUp).toBe(false);
+	});
+});
+
+describe("the window's server", () => {
+	test("answers only with the session key, from its own origin, on 127.0.0.1", async () => {
+		const server = serveDesktop(new DesktopBackend(fixtureDeps("computer")), { ui: null });
+		try {
+			const url = `${server.url}/api/state`;
+			expect((await fetch(url)).status).toBe(403);
+			expect((await fetch(url, { headers: { "x-yard-desktop-key": "wrong" } })).status).toBe(403);
+			expect((await fetch(url, { headers: { "x-yard-desktop-key": server.key, origin: "https://evil.example" } })).status).toBe(403);
+			expect((await fetch(url.replace("127.0.0.1", "localhost"), { headers: { "x-yard-desktop-key": server.key } })).status).toBe(403);
+			const ok = await fetch(url, { headers: { "x-yard-desktop-key": server.key } });
+			expect(ok.status).toBe(200);
+			expect(((await ok.json()) as { runner: { connected: boolean } }).runner.connected).toBe(true);
+		} finally {
+			server.stop();
+		}
+	});
+});
+
+describe("the Automatic updates switch", () => {
+	test("turned off, the window offers the waiting version; Update now asks the running runner", async () => {
+		const asked: string[] = [];
+		const base = fixtureDeps("computer");
+		const deps = { ...base, control: async (dir: string, req: Parameters<typeof base.control>[1]) => (asked.push(req.op), base.control(dir, req)) };
+		const backend = new DesktopBackend(deps);
+		expect((await backend.state()).updates).toMatchObject({ auto: true, available: null });
+		const server = serveDesktop(backend, { ui: null });
+		try {
+			const post = (path: string, body: unknown) => fetch(`${server.url}${path}`, { method: "POST", headers: { "x-yard-desktop-key": server.key, "content-type": "application/json" }, body: JSON.stringify(body) });
+			expect((await post("/api/updates/auto", { on: false })).status).toBe(200);
+			expect((await backend.state()).updates).toMatchObject({ auto: false, available: "0.15.0" });
+			expect((await post("/api/updates/auto", { on: "no" })).status).toBe(400);
+			expect(await (await post("/api/updates/now", {})).json()).toEqual({ installing: "0.15.0" });
+			expect(asked).toContain("update-now");
+		} finally {
+			server.stop();
+		}
+	});
+
+	test("Update now says so when Yard is not running in the background", async () => {
+		await expect(new DesktopBackend(fixtureDeps("setup")).updateNow()).rejects.toThrow("not running");
+	});
+});
+
+describe("an update that was put back", () => {
+	test("leads the window for a day as YRD-UPDATE-001", async () => {
+		const deps = { ...fixtureDeps("computer"), updates: () => ({ notice: null, entries: [{ from: "0.14.0", to: "0.15.0", at: new Date().toISOString(), outcome: "rolled_back" }], auto: true, available: null }) };
+		const backend = new DesktopBackend(deps);
+		await backend.check();
+		expect((await backend.state()).problem).toMatchObject({ code: "YRD-UPDATE-001", detail: "0.15.0 did not come online; 0.14.0 runs again" });
+	});
+});
+
+describe("choosing the server", () => {
+	test("the address people type becomes an API origin; anything but http(s) is refused", () => {
+		expect(normalizeApiUrl(" api.yard.example.com/ ")).toBe("https://api.yard.example.com");
+		expect(normalizeApiUrl("http://10.0.0.5:8787")).toBe("http://10.0.0.5:8787");
+		expect(() => normalizeApiUrl("ftp://example.com")).toThrow();
+		expect(serverKind("https://api.useyard.app")).toBe("official");
+		expect(serverKind(LOCAL_API_URL)).toBe("local");
+		expect(serverKind("https://api.yard.example.com")).toBe("custom");
+	});
+
+	test("switching asks the deps, signs the window out of the old server's code, and reads the account again", async () => {
+		const used: unknown[] = [];
+		let current = { kind: "official" as const, apiUrl: "https://api.useyard.app", webUrl: "https://useyard.app", reachable: true };
+		const deps = {
+			...fixtureDeps("sign-in"),
+			useServer: async (kind: "official" | "custom" | "local", apiUrl?: string) => {
+				used.push([kind, apiUrl]);
+				current = { ...current, kind: kind as "official", apiUrl: apiUrl ?? current.apiUrl };
+			},
+			server: async () => current,
+		};
+		const backend = new DesktopBackend(deps);
+		await expect(backend.useServer("custom")).rejects.toThrow("address");
+		await backend.useServer("custom", "https://api.yard.example.com");
+		expect(used).toEqual([["custom", "https://api.yard.example.com"]]);
+		expect((await backend.state()).server).toMatchObject({ apiUrl: "https://api.yard.example.com" });
+	});
+});

@@ -107,7 +107,7 @@ was open, not pages. Workspace and organization settings share one shell
 under it and a close button, a tab rail at the left (184px; a scrolling strip
 on top and the whole window below 640px), the open tab scrolling at the
 right, and a foot. Organization settings ("Organization settings", the
-organization's name; General, Members, Billing, Repositories, Models,
+organization's name; General, Members, Repositories, Models,
 Integrations, Storage & git, and for admins Usage and API keys) save per
 section, so the foot reads "Each section saves its own changes" with a
 secondary "Done". The address carries the open section
@@ -133,7 +133,7 @@ One `Sidebar`, a `Tabs` strip and a slim bottom bar are the only chrome.
   opened by going somewhere is a preview, its label in italics: the next new place takes its spot. It
   stays once its row or tab is pressed while on screen, double clicked, written in or dragged, and a
   project just made stays.
-- `OfflineBanner` and the over-seats banner are at the top of the work. Below 1150px the sidebar is a drawer from ☰; tabs scroll; a project's chat and work
+- `OfflineBanner` is at the top of the work. Below 1150px the sidebar is a drawer from ☰; tabs scroll; a project's chat and work
   are a `Segmented` switch.
 - **Bottom bar**: the head commit, unsaved changes, Git and Terminal on the left; Send feedback and
   the runner's health on the right. Terminal and Git open as a panel under the work, which pushes it up;

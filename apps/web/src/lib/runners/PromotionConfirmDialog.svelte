@@ -51,7 +51,7 @@
 			</div>
 
 			<TextField size="sm" mono label="Name" value={form.name} hint={p.preview.nameTaken ? `An official runner is called ${p.runner.name} already` : "As official runners list it"} oninput={(v) => (form.name = v)} />
-			<Segmented items={[{ value: "standard", label: "Standard" }, { value: "pro", label: "Pro (paid plans)" }]} value={form.tier} onchange={(v) => (form.tier = v as "standard" | "pro")} label="Tier" />
+			<Segmented items={[{ value: "standard", label: "Standard" }, { value: "pro", label: "Pro" }]} value={form.tier} onchange={(v) => (form.tier = v as "standard" | "pro")} label="Tier" />
 			{#if p.runner.hostingEnabled}
 				<div class="flex flex-col gap-[6px]">
 					<div class="max-w-full overflow-x-auto"><Segmented items={HOSTING_CHOICES.map((c) => ({ value: c.value, label: c.label }))} value={form.hosting} onchange={(v) => (form.hosting = v as typeof form.hosting)} label="Its hosting" /></div>

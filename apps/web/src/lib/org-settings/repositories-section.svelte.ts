@@ -96,6 +96,11 @@ export class RepositoriesSectionView {
 		if (!(await this.github.connect(this.back))) toasts.show(this.github.error ?? "Could not reach GitHub", "error");
 	};
 
+	setPullsTo = async (repo: Repo, parent: boolean) => {
+		if (await this.repos.setPullsTo(repo.id, parent)) toasts.show(parent ? `Pull requests from ${repo.fullName} now open on ${repo.parent}` : `Pull requests from ${repo.fullName} now stay on it`);
+		else toasts.show(this.repos.error ?? "Could not change where pull requests open", "error");
+	};
+
 	confirmDisconnect = async () => {
 		const repo = this.disconnecting;
 		if (!repo) return;

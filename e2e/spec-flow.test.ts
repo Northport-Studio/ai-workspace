@@ -2,9 +2,9 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Glob } from "bun";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { Locator, Page } from "@playwright/test";
+import type { Locator, Page, Route } from "@playwright/test";
 import { type E2E, startE2E, until, blockActionNames } from "./harness.ts";
-import { nextButton, openNextStep, boardRequest, boxOf, byId, CANVAS_READY, caretToEnd, closeProjectSpec, gotoProject, journey, newProject, openCanvas, openProjectSpec, projectForm, projectPage, requestComposer, requestFromBoard, setRole, specTab, startFrom, toast, toWorkspaceCanvas, workMode } from "./helpers.ts";
+import { nextButton, openNextStep, sidebarView, boardRequest, boxOf, byId, CANVAS_READY, caretToEnd, closeProjectSpec, gotoProject, journey, newProject, openCanvas, openProjectSpec, projectForm, projectPage, requestComposer, requestFromBoard, setRole, specTab, startFrom, toast, toWorkspaceCanvas, workMode } from "./helpers.ts";
 
 /**
  * A project (a "container" in code, routes and the API) from start to
@@ -674,7 +674,21 @@ describe("a project from selection to merged pull request, then closed, reopened
 			await until("the merge button", () => bar.locator("[data-primary]").innerText(), (t) => t === "Merge PRs and finish", 45_000);
 			await openNextStep(alex);
 			await alex.locator("[data-next-variants]").getByRole("button", { name: "Merge PRs only" }).click();
+			// While the merge request runs, the project's row in the sidebar says so, with a spinner; once it ends, it does not.
+			const active = await sidebarView(alex, "projects");
+			const merging = active.locator(`[data-nav-doc='${idA}'] [data-nav-status='info'] [role='img'][aria-label='Merging: Merging pull requests']`);
+			let releaseMerge = () => {};
+			const mergeHeld = new Promise<void>((resolve) => (releaseMerge = resolve));
+			await alex.route("**/v1/containers/*/merge", async (route: Route) => {
+				await mergeHeld;
+				await route.fallback();
+			});
 			await alex.locator("[role='dialog']").getByRole("button", { name: "Merge PRs", exact: true }).click();
+			await merging.waitFor(T);
+			expect(await active.locator(`[data-nav-doc='${idA}'] [data-nav-status] .animate-spin`).count()).toBe(1);
+			releaseMerge();
+			await merging.waitFor({ state: "detached", timeout: 60_000 });
+			await alex.unroute("**/v1/containers/*/merge");
 			// The links to the pull requests are under the next step's chevron.
 			await alex.locator("[data-done-bar='merged']").waitFor(T);
 			await openNextStep(alex);

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
+import { ControlLevel, RequestedBy } from "@yard/shared/protocol";
 
 /** How workspaces run on this machine: each in its own Docker container, or as plain processes on the machine itself. */
 export const RunnerMode = z.enum(["docker", "direct"]);
@@ -48,6 +49,29 @@ const PersistedConfig = z.object({
 			}),
 		)
 		.optional(),
+	/**
+	 * Set up by the desktop app: it updates itself without asking, installing only signed builds and putting the
+	 * previous one back when a new one does not come online (`desktop-update.ts`).
+	 */
+	desktop: z.boolean().optional(),
+	/**
+	 * Desktop runners: false when the person turned automatic updates off (the desktop app's Help & logs, or `yard runner
+	 * config set auto-update off`). Absent: on. The runner reads it at every check, so a change needs no restart.
+	 */
+	autoUpdate: z.boolean().optional(),
+	/**
+	 * Local control (docs/runner.md → Trust model): set on this machine only, by the desktop app or `yard runner config
+	 * set control`. Absent: `org`, everything the API sends runs, as before local control.
+	 */
+	control: z
+		.object({
+			level: ControlLevel,
+			paused: z.boolean().default(false),
+			approvedWorkspaces: z.array(z.string()).default([]),
+			blockedWorkspaces: z.array(z.string()).default([]),
+			owner: RequestedBy.optional(),
+		})
+		.optional(),
 	/** Direct runner domain: where this runner listens for browsers (`yard runner direct set`). */
 	direct: z.object({ listen: z.string(), cert: z.string().optional(), key: z.string().optional() }).optional(),
 	/**
@@ -82,7 +106,9 @@ export function loadPersistedConfig(dataDir: string): PersistedConfig | null {
 
 /** Write-then-rename so a crash never leaves a half-written file. Mode 0600: it holds the runner token. */
 export function writeFileAtomic(file: string, contents: string, mode = 0o600): void {
-	mkdirSync(dirname(file), { recursive: true });
+	// Only when missing: Bun on Windows throws EEXIST for a recursive mkdir of a folder that exists, such as "." for a bare file name.
+	const dir = dirname(file);
+	if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
 	const tmp = `${file}.${process.pid}.tmp`;
 	writeFileSync(tmp, contents, { mode });
 	chmodSync(tmp, mode);

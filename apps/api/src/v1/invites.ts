@@ -1,5 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { randomToken, RequestError, sha256Hex, takesSeat } from "@yard/shared";
+import { randomToken, RequestError, sha256Hex } from "@yard/shared";
 import { AcceptedInvite, CreatedInvite, CreateInviteBody, Invite, InvitePreview, Ok } from "@yard/shared/contract";
 import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
 import type { App } from "../app.ts";
@@ -167,7 +167,7 @@ export function registerInviteRoutes(v1: App, deps: AppDeps): void {
 				.returning({ id: orgInvite.id });
 			if (!claimed) throw new RequestError(404, "invite_not_found", "This invite is no longer valid.");
 			await db.insert(orgMember).values({ orgId: found.org.id, userId: auth.user.id, role: found.invite.role }).onConflictDoNothing();
-			if (takesSeat(found.invite.role)) deps.billing.seatsChanged(found.org.id);
+
 		}
 		// Someone a team invited skips the early-access queue: the organization vouches for them.
 		if (!auth.user.approvedAt) await db.update(user).set({ approvedAt: new Date() }).where(and(eq(user.id, auth.user.id), isNull(user.approvedAt)));

@@ -38,7 +38,7 @@
 			</div>
 		</div>
 	{:else}
-		<SettingRow label="Tier" description="Pro runners are offered to paid plans only.">
+		<SettingRow label="Tier" description="A label for the runner: standard or pro. Both are offered to every organization.">
 			<Segmented items={[{ value: "standard", label: "Standard" }, { value: "pro", label: "Pro" }]} value={form.tier} onchange={(v) => (form.tier = v as "standard" | "pro")} label="Tier" />
 		</SettingRow>
 		{#if hostingOn}

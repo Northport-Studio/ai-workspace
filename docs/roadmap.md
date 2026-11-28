@@ -7,6 +7,27 @@ new, add it.
 
 ## Open work
 
+### Connecting runners through the browser (yard runner connect)
+
+- No browser journey covers `/connect/runner` and the setup wizard's runner step yet (API and CLI are tested in
+  `apps/api/src/v1/runner-connect.test.ts` and `apps/runner/src/runner-connect.test.ts`): add one to `e2e/` that starts a
+  connection through the API, confirms it in the page and sees the runner online.
+- The Register runner dialog still leads with copying a setup token for servers; lead with `yard runner connect` there too.
+- Yard for desktop's organizations can be removed but not paused one by one; the runner has no per-org pause yet.
+- A runner connected before `connections.json` existed shows no list of who it runs for in the desktop app.
+
+### Self-hosting (yard server)
+
+- `yard server` runs in the foreground: give it a service (`yard server service install`, launchd/systemd like
+  the runner's `apps/runner/src/service.ts`) so a self-hosted instance survives a reboot without the desktop app.
+- The desktop app's "server on this computer" is started by the app (detached), not by a service: after a reboot it
+  comes back only when the app starts (it starts at login).
+- A runner already set up by the desktop app stays enrolled with its first server when the person switches server;
+  offer "connect this computer to the new server" in the desktop app instead of setting it up by hand.
+- Migration `0126` drops the billing tables (`plan`, `plan_version`, `license`) and the billing columns of `org` on
+  the hosted instance: export them first if the Stripe history is still needed.
+- Windows and macOS builds of `yard server` are untested (PGlite and the embedded web app were checked on linux-x64).
+
 ### Release notes for the rebuild
 
 **Before this deploys, tell workspace owners:** restrictions on individual sheets and docs are
@@ -193,16 +214,15 @@ Public status pages, incidents, maintenance, subscribers and AI drafts (`apps/ap
 - Subscriber emails are sent from the API in one leader process, up to 500 a tick; a page with many thousands of subscribers takes several ticks. A subscriber cannot choose components; every update goes to everyone confirmed.
 - Unsubscribing by GET (the link in the email) is immediate, so a mail scanner that opens links could unsubscribe someone; the `List-Unsubscribe-Post` one-click POST is the header's target.
 
-### Plans, billing and server sizes, the rest
+### Server sizes, the rest
 
-Plans and seats (`packages/shared/src/plans.ts`, `apps/api/src/lib/billing.ts`, docs/public/features/billing.md) and runner sizes (`packages/shared/src/sizing.ts`) are built. Still open:
+Runner sizes (`packages/shared/src/sizing.ts`) are built. Still open:
 
-- **Server setup:** connect a DigitalOcean, Hetzner or Vultr API key, create a server of the right size and install Yard on it. Its default size comes from `sizing.ts` and the org's plan (`SIZES`: Solo → `solo`, Team 5 → `team5`, Team 10 and Business → `team10`); `/pricing` and the register dialog only mention it as coming.
+- **Server setup:** connect a DigitalOcean, Hetzner or Vultr API key, create a server of the right size and install Yard on it. Its default size comes from `sizing.ts` (`SIZES`); the register dialog only mentions it as coming.
 - **Measure the sizes before release:** run 1, 2 and 4 agent turns on a test repository on 2/4/8-CPU machines, read peak usage from the runner's usage samples (`apps/runner/src/usage.ts`) and adjust `sizing.ts`, then `bun run scripts/sizing-docs.ts`. The Vultr and DigitalOcean examples for the larger sizes are the nearest the providers list, not exact matches.
-- **Next charge** in Settings → Billing is the list price of the plan; a subscription bought at an older price keeps it in Stripe, so read the upcoming invoice from Stripe instead once prices change.
-- Stripe products, prices (tax behaviour inclusive) and the webhook endpoint are set up by hand for each instance, and the price ids pasted into Admin → Plans. Billing is on unless `BILLING=0`, so the over-seats email goes out the first time an instance from before that runs the new API; deploy it in the morning, or set `BILLING=0` first.
+
 - The register dialog shows the minimum and recommended sizes as a step; the concept's "how many agents at once" slider with the size it needs is not built.
-- Two editor invites accepted at the same moment can both take the last seat (the check and the insert are not one transaction); the org is then over seats and says so.
+
 
 ### Test baselines, the rest
 
@@ -391,7 +411,7 @@ The sidebar of places, Home with the work composer, the context picker, investig
   fields today.
 - **Sending from a browser on another site.** `POST /v1/feedback-forms/<address>` is refused with an `Origin`
   that is not the web app's; an embeddable widget needs allowed origins per form.
-- **A form's own look**: logo and accent colour, a custom domain, and the "Powered by Yard" line off on paid plans.
+- **A form's own look**: logo and accent colour, a custom domain, and the "Powered by Yard" line off.
 - **Deleting in the workspace and the admin inbox.** Deleting a "Yard app" entry leaves the item in the admin
   inbox, and after a disconnect the two no longer follow each other.
 - **The admin inbox's kinds.** The workspace page, the Send feedback dialog and the hosted form call the `other` kind Feedback and open on it. Decide whether the admin inbox's own lists should too.
@@ -437,6 +457,19 @@ repos.
   `.yard/sources/` stay on disk until someone removes them.
 - **Other dependency folders** (`.venv`, `__pycache__`) under `.yard/sources/` are still committed.
 - **Regular expressions** in `yard edit`, if a real need shows up.
+
+### Contributions from a fork
+
+A connected fork (`repo.parent`) opens its pull requests on its parent, from `<fork owner>:<branch>`
+(`pullsRepo` / `pullHead` in `apps/api/src/lib/repos.ts`). Still open:
+
+- **Follow-up chains in a fork.** A sub-project's pull request targets its parent's branch, which exists only in the
+  fork: GitHub refuses it on the parent (`pr_not_possible`). Open those on the fork until the parent's merges, then
+  move them (a per-link record of where each pull request is, instead of deciding from the repository alone).
+- **Forking for the person.** Connecting a repository the person cannot push to could offer to fork it on GitHub
+  (`POST /repos/{owner}/{repo}/forks`) and connect the fork, rather than leaving that to them.
+- **The parent's own pull requests.** The repository page and the project-from-a-pull-request picker list the fork's
+  pull requests, not the parent's; the contribution itself shows only on the project.
 
 ## From the product owner, 2026-10-04
 
@@ -799,8 +832,7 @@ service; they are listed so they are picked up where those exist.
   check 140 below and [hosting.md](hosting.md)).
 - **Integrations** — Luma (image/video generation), Figma frames as context,
   Linear issues. Each needs an account with the service.
-- **Billing** — plans, metered official GPU runners. Needs a payment
-  provider account.
+
 - **Scale-out API** — first part built (`CLUSTER=postgres`: a process
   registry, runner calls forwarded to the process holding the runner, hub
   events on every process through `LISTEN/NOTIFY`, periodic jobs under
@@ -900,7 +932,7 @@ each with the command to run.
 ### Round of 2026-10-11 — repository files on the workspace's Files page
 
 - **Repositories in the Files tree, read-only.** Not run here: `bun run capture --stack --target workspace-files,workspace-files-repo` at 1440×900 and 390×844 next to `prototypes/onboarding-and-changes/round-1/shots/repo-files.png`, and the journeys (`code` has the new one, `code-files-repositories`; `files`, `chat`, `workspace` and `prototypes` use the same tree). By hand: unfold a large repository (the list is one request for the whole repository, cut off by the runner at its cap, which the tree says), read a Markdown file with relative pictures, a picture, a binary file and a file over 2 MB; "Add to canvas" with the repository's block on a second board tab (the block must land beside it there and "Show on canvas" must open that tab), and with two people adding the same file at once.
-- **The Files page still has the workbench's "Files | Search" tabs and file tabs**, which the prototype does not draw: the workspace's own files are still edited there, with search across them (⌘/Ctrl+Shift+F) and open-by-name (⌘/Ctrl+P). Search across the files' text covers the workspace's own files only; searching a repository's text is in its explorer on the board.
+- **The Files page still has the workbench's "Files | Search" tabs and file tabs**, which the prototype does not draw: the workspace's own files are still edited there, with search across them (⌘/Ctrl+Shift+F) and open-by-name (⌘/Ctrl+P). Search across the files' text covers the workspace's own files only; searching a repository's text is in its explorer on the board and on its page (**Files** → **Search**, ⌘/Ctrl+Shift+F). A hit on the repository page marks its line in code files only: Markdown and plain text open at the top.
 - **"Find a file" matches names, not text**, and ranks each place on its own (the workspace's files, then each repository): there is no one list ranked across all of them.
 - **A repository file has no address of its own yet.** `?root=repo:<slug>&path=…` opens one (what `fileHref` already made for a reference clone), but picking a file in the tree does not put it in the address, so a reload goes back to the workspace's first file. The same is true of the workspace's own files.
 - **Lines of a repository file cannot be picked on the Files page**: "Add to canvas" takes the whole file. Picking lines is in the repository's explorer.
@@ -908,7 +940,7 @@ each with the command to run.
 
 ### Round of 2026-10-11 — organization settings as a dialog
 
-- **Organization settings dialog.** Not run here: `bun run capture --stack --target org-settings-general,org-settings-members,org-settings-billing,org-settings-storage,org-settings-usage,org-settings-api-keys,settings-models` at 1440×900 and 390×844 next to `prototypes/onboarding-and-changes/round-1/shots/org-settings.png`, and the journeys that open it (`org`, `connections`, `frame`, `workspace`, `chat`). By hand: open it over a workspace from the account menu and Search, connect GitHub from Repositories while it is open over a workspace (GitHub must come back to that workspace with the section open), pay for a plan (Stripe comes back to `/{org}/settings/billing?checkout=done`, which must open Billing with the "Payment received" note), and rename the organization's URL with the dialog open over a workspace (it lands on the organization's home under the new URL, not back in the workspace).
+- **Organization settings dialog.** Not run here: `bun run capture --stack --target org-settings-general,org-settings-members,org-settings-storage,org-settings-usage,org-settings-api-keys,settings-models` at 1440×900 and 390×844 next to `prototypes/onboarding-and-changes/round-1/shots/org-settings.png`, and the journeys that open it (`org`, `connections`, `frame`, `workspace`, `chat`). By hand: open it over a workspace from the account menu and Search, connect GitHub from Repositories while it is open over a workspace (GitHub must come back to that workspace with the section open), pay for a plan (Stripe comes back to `/{org}/settings/billing?checkout=done`, which must open Billing with the "Payment received" note), and rename the organization's URL with the dialog open over a workspace (it lands on the organization's home under the new URL, not back in the workspace).
 - **Usage in the dialog** shows its totals three to a row (five did not fit the dialog's width); check the tiles and the containers table at 390px.
 - **Capture targets** for organization settings still go to `/:org/settings/<section>` and so show the dialog over "All workspaces". A target that opens it over a workspace (as the prototype draws it) is missing.
 - **The foot of the dialog** says "Each section saves its own changes" where the prototype reads "Saved": sections save on their own (Storage has its own Save button), and nothing tells the dialog when one is mid-save. A real "Saving… / Saved" needs the sections' models to report it.
@@ -926,7 +958,7 @@ each with the command to run.
 - **The two steps and the Agent context tab.** Not run here: `bun test ./e2e/onboarding.test.ts --timeout 180000`, the journeys that sign up in the browser and now pass the steps with `skipOnboarding` (`auth`, `early-access`), and pictures of `/onboarding` (both steps) and Account settings → Agent context at 1440×900 and 390×844 next to `prototypes/onboarding-and-changes/round-1/shots/onboarding-appearance.png` and `onboarding-context.png`. `/onboarding` has no capture target yet: every seeded person has the steps behind them, so a target needs an account of its own.
 - **Existing accounts after the migration.** `0059` adds `user.onboarded_at` with the default `now()`, so every row there is gets a date and is never shown the steps. By hand on a copy of a real database: migrate, sign in with an old account (the app opens), then sign up a new one (the steps come up once).
 - **The whole workspace with a real agent.** The list is one line per block of every tab the sender may open, with no note inlined. Send a message with nothing selected on a workspace with a few hundred blocks and check that the agent opens the files it needs rather than stopping at the list, and how long the prompt gets.
-- **Not built.** The choice applies to chat messages a person sends. "Write spec" and "Start work without a spec" with nothing selected start from the instructions alone, and the work composer on Home shows the person's sidebar pins as its chips, whatever the account says. The other pages of a workspace (Files, Monitors, Projects, Apps) follow the board's setting, since their chat is the same workspace chat.
+- **Not built.** The choice applies to chat messages a person sends. "Write spec" and "Start work without a spec" with nothing selected start from the instructions alone, whatever the account says. (Sidebar pins are never context: the work composer adds none of them by itself.) The other pages of a workspace (Files, Monitors, Projects, Apps) follow the board's setting, since their chat is the same workspace chat.
 - **The context line of a project waiting for an answer.** A message in a project whose agent is waiting for an answer continues the work only when the question came from a work turn (`modeFor`); the page is not told which kind of turn asked, so with "Only the spec and what I select" chosen the line says "Whole project" for every waiting project. Exact would need the kind of turn a message will become on `Container` or the chat.
 - **The GitHub sign-up path.** `POST /v1/auth/github/signup` makes the account with the steps still to come, like the form does; only the form is walked in a browser journey.
 

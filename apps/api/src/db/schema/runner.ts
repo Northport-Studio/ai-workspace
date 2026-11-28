@@ -186,3 +186,26 @@ export const directTicket = pgTable(
 	},
 	(t) => [index("direct_ticket_expires_idx").on(t.expiresAt)],
 );
+
+/**
+ * A runner connection waiting for the browser (docs/runner.md → Connect a runner): the device-code flow of `yard login`
+ * for runners. The machine polls with its device token; once the person confirms, the runners it became are listed in
+ * `registrations` and their setup tokens are sealed (in `secret`, under this row's id) until the machine picks them up,
+ * once. In the database so any API process can answer.
+ */
+export const runnerConnect = pgTable("runner_connect", {
+	id: id("rcn"),
+	codeHash: text("code_hash").notNull().unique(),
+	deviceTokenHash: text("device_token_hash").notNull().unique(),
+	purpose: text("purpose", { enum: ["setup", "add"] }).notNull(),
+	/** What the machine said about itself (RunnerConnectMachine): shown, never trusted. */
+	machine: jsonb("machine").$type<{ hostname: string; os: string; arch: string; mode: string; cpus: number; memBytes: number; version: string }>().notNull(),
+	userId: text("user_id").references(() => user.id, { onDelete: "cascade" }),
+	/** The runners made on approval, in order: the first is the machine's main one when it is set up. */
+	registrations: jsonb("registrations").$type<{ runnerId: string; name: string; scope: "personal" | "org"; orgId: string | null; orgSlug: string | null; orgName: string | null }[]>(),
+	deniedAt: ts("denied_at"),
+	approvedAt: ts("approved_at"),
+	pickedUpAt: ts("picked_up_at"),
+	expiresAt: ts("expires_at").notNull(),
+	createdAt: createdAt(),
+});

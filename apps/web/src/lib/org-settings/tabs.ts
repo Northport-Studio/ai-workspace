@@ -33,9 +33,9 @@ export function closeOrgSettings(): Promise<void> {
 }
 
 /**
- * Where an old settings page (`/{org}/settings/billing?checkout=done`, in emails, docs and what GitHub and Stripe
- * come back to) is now: the organization's home with the dialog on that section. What the address carried
- * (`?github=…`, `?checkout=…`) goes along, for the section that reads it.
+ * Where an old settings page (`/{org}/settings/members`, in emails, docs and what GitHub comes back to) is now: the
+ * organization's home with the dialog on that section. What the address carried (`?github=…`) goes along, for the
+ * section that reads it.
  */
 export function orgSettingsFromPath(org: string, section: string | undefined, search: string): string {
 	const params = new URLSearchParams(search);

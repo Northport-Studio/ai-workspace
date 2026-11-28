@@ -5,7 +5,7 @@ description: Start work or a spec from the work composer, review the spec on its
 section: How-to
 group: Run a project
 order: 6
-updated: 2026-11-13
+updated: 2026-11-25
 covers:
   - apps/web/src/lib/container/**
   - apps/web/src/lib/workspace/ProjectsList.svelte
@@ -80,11 +80,11 @@ spec** (`⌘/Ctrl+Enter`). See [the work composer](canvas.md#work-composer).
 The project is made at once, without a dialog, and you land on [its spec
 page](#the-spec-page) while the agent writes the plan (from a doc's or a
 prototype's page it opens as a tab of the chat column instead). The context
-is what the chips show: what you added or dragged in, what is selected on
-the page, and your **Pinned** items (one chip, **N Pinned**, that lists them;
-remove one there to leave it out of this message, it stays pinned).
+is what the chips show: what you added or dragged in, and what is selected on
+the page. Your **Pinned** items are not added by themselves; `@` lists them
+first.
 Repositories among them are checked out, as a worktree unless the workspace
-has them read-only; a pinned or dropped branch or pull request is where that
+has them read-only; a branch or pull request added as a chip is where that
 repository's project starts. A doc among the chips goes with its text, and
 the project keeps it: the doc shows it as [linked
 work](canvas.md#linked-work). A project is not made on a canvas: everything in
@@ -550,6 +550,13 @@ must-have being met is enough. The stage changes when its turn ends without an
 error, a stop or a question, the chat says "The agent marked the project
 done", and no worktree is removed. With criteria still open it cannot: it
 ticks them, or leaves them open with a reason for a person to accept as is.
+
+A project started without a spec reads as done once the agent's progress
+file is, for example after a few rounds of prototypes. When you then ask the
+agent for a plan, it writes it in spec.md, adds its steps to the progress file
+as pending and runs `yard spec status draft`: when its turn ends the project
+is a Draft again, the chat says "The agent wrote a plan", and **Start work**
+implements the plan. Not while a pull request of the project is open.
 
 Commits are made as the person who pressed Start. **Stop** halts the agent
 and returns the project to draft (to done when only work it left running in the

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, lchownSync, mkdirSync, renameSync } from "node:fs";
+import { existsSync, lchownSync, lstatSync, mkdirSync, renameSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { isValidContainerSlug, mainWorktreeSlug, PROGRESS_FILE, parseProgressFile, readReport, REPORT_FILE, SCRATCH_DIR } from "@yard/shared";
 import { Block, type BlockOf, linkable, BlockPath, blocksMap, emptySpot, hasNoteText, type MeasureBlock, NOTE_MAX_HEIGHT, nearestFreeSpot, noteFilePath, noteFragmentName, noteHeightFor, parseDocId, PROTOTYPE_MANIFEST, PrototypeDir, readBlocks, roundDir, specImages } from "@yard/shared/canvas";
@@ -15,6 +15,8 @@ import type { DocStore } from "../doc/store.ts";
 import { safeCopy, safeList, safeRead, safeReadText, safeWrite } from "../fs/safe.ts";
 import { ARCHIVED_DIR, archivedDir, containerDir, isValidRepoSlug, repoDir, worktreeDir } from "../fs/layout.ts";
 import { ensureDir, type Owner } from "../fs/ops.ts";
+import { assertEntryUnderRoot } from "../fs/jail.ts";
+import { ownTree } from "../posix/accounts.ts";
 import { assertBranch, EMPTY_TREE, type GitOps } from "../git/ops.ts";
 import type { Git, GitOptions } from "../git/run.ts";
 import { log } from "../log.ts";
@@ -35,6 +37,39 @@ export function ensureScratch(account: WorkspaceAccount, slug: string, owner: Ow
 	const dir = containerDir(account, slug);
 	const exclude = safeReadText(dir, ".git/info/exclude");
 	if (exclude !== null && !exclude.split("\n").includes(`/${SCRATCH_DIR}/`)) safeWrite(dir, ".git/info/exclude", `${CONTAINER_EXCLUDE}\n`);
+}
+
+/**
+ * Before a person's turn: their agent CLI's temp folder in the project (`.yard/scratch/claude-<uid>/`, see the Claude
+ * adapter) must be owned by the uid the CLI runs as, or the CLI refuses to start. One left owned by another uid (by a
+ * runner from before `ownTree` kept out of the scratch folder) is given back with what is in it, never following a
+ * link. Anything else at that name (a symlink, a file) is moved to the trash, its target untouched. Runs on the host.
+ */
+export function ensureAgentTmp(account: WorkspaceAccount, slug: string, member: Owner, trashDir: string, chown: (path: string, uid: number, gid: number) => void = lchownSync): void {
+	assertSlug(slug);
+	if (!member.chown) return;
+	const name = `claude-${member.uid}`;
+	let abs: string;
+	let stat: ReturnType<typeof lstatSync>;
+	try {
+		// The scratch folder itself is proven inside the project: a box could have swapped it for a link.
+		abs = assertEntryUnderRoot(containerDir(account, slug), `${SCRATCH_DIR}/${name}`);
+		stat = lstatSync(abs);
+	} catch {
+		return;
+	}
+	if (stat.isDirectory() && stat.uid === member.uid) return;
+	if (stat.isDirectory()) ownTree(abs, member.uid, member.gid, chown);
+	else {
+		try {
+			mkdirSync(trashDir, { recursive: true });
+			renameSync(abs, join(trashDir, `${account.user}-${slug}-${name}-${Date.now()}`));
+		} catch (err) {
+			log.warn("agent_tmp_repair_failed", { workspaceId: account.workspaceId, container: slug, uid: member.uid, error: String(err) });
+			return;
+		}
+	}
+	log.info("agent_tmp_repaired", { workspaceId: account.workspaceId, container: slug, uid: member.uid, was: stat.isDirectory() ? `owned by ${stat.uid}` : "not a directory" });
 }
 
 export interface ContainerDeps {
@@ -88,6 +123,8 @@ const measureNotes =
 
 /** Big enough for the pictures and files blocks point at. */
 const MAX_FILE = 64 * 1024 * 1024;
+/** An attachment copied into a new project: `safeCopy`'s own bound. */
+const MAX_ATTACHMENT = 512 * 1024 * 1024;
 
 const sameBytes = (a: Buffer | null, b: Buffer | null) => !!a && !!b && a.equals(b);
 
@@ -329,11 +366,26 @@ async function outcomeConflict(deps: Pick<ContainerDeps, "conflicts">, account: 
 /** Where a project keeps the manifest of what it was given (`ContextManifestEntry[]`), from its directory. */
 export const CONTEXT_MANIFEST = ".yard/context.json";
 
+/**
+ * Writes a file of a project and gives it to the workspace user: the directories it needs are made for that user
+ * (`ensureDir`), and only the file itself goes through `chown`. Never the project directory as a whole: that would
+ * re-own its agents' temp folders under `.yard/scratch/` (`claude-<uid>/`), which their CLI then refuses to use.
+ */
+function writeOwned(deps: Pick<ContainerDeps, "owner" | "chown">, account: WorkspaceAccount, dir: string, rel: string, data: string | Uint8Array): void {
+	const parent = dirname(rel);
+	if (parent !== ".") ensureDir(dir, parent, deps.owner(account));
+	deps.chown(safeWrite(dir, rel, data), account);
+}
+
 /** A file or directory of the home, copied to the same path in the project; what is there already is kept. Bounded like a prototype's round. */
-function copyContextPath(fromDir: string, toDir: string, path: string): number {
+function copyContextPath(fromDir: string, toDir: string, path: string, write: (rel: string, data: Buffer) => void): number {
 	let copied = 0;
 	const copy = (rel: string) => {
-		if (copied < 2000 && safeRead(toDir, rel, 1) === null && safeCopy(fromDir, rel, toDir, rel, MAX_FILE)) copied++;
+		if (copied >= 2000 || safeRead(toDir, rel, 1) !== null) return;
+		const data = safeRead(fromDir, rel, MAX_FILE);
+		if (data === null) return;
+		write(rel, data);
+		copied++;
 	};
 	const walk = (rel: string, depth: number) => {
 		for (const name of safeList(fromDir, rel)) {
@@ -396,23 +448,23 @@ export async function applyPlan(deps: Pick<ContainerDeps, "docs" | "owner" | "ch
 	let copied = 0;
 	for (const group of plan.blocks) if (group.ids.length) copied += (await copyBlocks(deps, account, slug, "link", group.ids, undefined, group.sheet)).copied;
 	let files = 0;
+	const write = (rel: string, data: string | Uint8Array) => writeOwned(deps, account, dir, rel, data);
 	for (const path of plan.files) {
 		try {
-			files += copyContextPath(account.home, dir, path);
+			files += copyContextPath(account.home, dir, path, write);
 		} catch (err) {
 			log.warn("context_file_copy_failed", { path, error: String(err) });
 		}
 	}
 	// Written fresh: a stat's last result or a monitor's last failure is as of now (under `.yard/run/`, which no history keeps).
 	for (const file of plan.generated) {
-		safeWrite(dir, file.path, file.text);
+		write(file.path, file.text);
 		files++;
 	}
 	const before = ContextManifest.safeParse(JSON.parse(safeReadText(dir, CONTEXT_MANIFEST) ?? "[]"));
 	const entries = new Map((before.success ? before.data : []).map((entry) => [entry.key, entry]));
 	for (const entry of plan.manifest) entries.set(entry.key, entry);
-	safeWrite(dir, CONTEXT_MANIFEST, `${JSON.stringify([...entries.values()], null, 2)}\n`);
-	deps.chown(dir, account);
+	write(CONTEXT_MANIFEST, `${JSON.stringify([...entries.values()], null, 2)}\n`);
 	return { copied, files };
 }
 
@@ -432,26 +484,29 @@ export async function createContainer(
 	for (const path of input.attachments) {
 		try {
 			const name = path.split("/").pop() ?? "";
-			if (name && name !== "." && name !== "..") safeCopy(account.home, path, dir, `.yard/attachments/${name}`);
+			const data = name && name !== "." && name !== ".." ? safeRead(account.home, path, MAX_ATTACHMENT) : null;
+			if (data !== null) writeOwned(deps, account, dir, `.yard/attachments/${name}`, data);
 		} catch (err) {
 			log.warn("attachment_copy_failed", { path, error: String(err) });
 		}
 	}
 	// A project made from a spec block starts with that spec. Only on the first call: a retry never overwrites what was written since.
 	if (safeRead(dir, "spec.md", 1) === null) {
-		safeWrite(dir, "spec.md", input.spec ?? "");
+		writeOwned(deps, account, dir, "spec.md", input.spec ?? "");
 		// The pictures it shows are files of the workspace (or of the sheet it was on): the project gets its own copies at the same paths.
 		const prefix = input.sheet ? `sheets/${input.sheet}/` : "";
 		for (const image of specImages(input.spec ?? "").slice(0, 100)) {
 			if (!BlockPath.safeParse(image.path).success || image.path.startsWith(".yard/")) continue;
 			try {
-				if (!safeCopy(account.home, `${prefix}${image.path}`, dir, image.path) && prefix) safeCopy(account.home, image.path, dir, image.path);
+				const data = safeRead(account.home, `${prefix}${image.path}`, MAX_FILE) ?? (prefix ? safeRead(account.home, image.path, MAX_FILE) : null);
+				if (data !== null) writeOwned(deps, account, dir, image.path, data);
 			} catch (err) {
 				log.warn("spec_image_copy_failed", { path: image.path, error: String(err) });
 			}
 		}
 	}
-	deps.chown(dir, account);
+	// Only what this call wrote is chowned (`writeOwned`), never the directory as a whole: on a retry, its agents'
+	// temp folders under `.yard/scratch/` are there already and keep their owners.
 
 	const spec = await deps.boxes.ensure(deps.boxes.spec(account, input.slug, { gpu: input.gpu, kvm: input.kvm }));
 	await setupStep(input.slug, null, "history repo", () => deps.gitOps.initHistoryRepo(spec, dir, CONTAINER_EXCLUDE));

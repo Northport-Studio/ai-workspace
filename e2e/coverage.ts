@@ -84,6 +84,21 @@ export const RULES: readonly Rule[] = [
 		run: "none",
 	},
 	{
+		why: "Yard for desktop (its own window, backend and shell; covered by desktop.test.ts and its fixture screenshots, not by the web app's journeys)",
+		paths: ["apps/desktop/**", "apps/runner/src/desktop/**", "apps/runner/src/desktop-update.ts"],
+		run: "none",
+	},
+	{
+		why: "the setup's checks, installs, error catalog and JSON lines (covered by deps.test.ts, setup-json.test.ts and runner-errors.test.ts)",
+		paths: ["apps/runner/src/deps/**", "apps/runner/src/setup-steps.ts", "apps/runner/src/docker-install.ts", "packages/shared/src/runner-errors.ts", "packages/shared/src/release-signing.ts"],
+		run: "none",
+	},
+	{
+		why: "local control on a runner's machine: approvals, Pause, the activity log and its socket (control.test.ts runs a runner with it); refused calls reach the terminal and chat journeys",
+		paths: ["apps/runner/src/control/**", "packages/shared/src/protocol/control.ts", "apps/api/src/lib/requested-by.ts"],
+		run: ["runner-settings", "chat", "agent-terminal"],
+	},
+	{
 		why: "several orgs in one runner process: add-org, org sessions and who owns a data directory (covered by orgs.test.ts, org-sessions.test.ts and the stack test data-safety.test.ts)",
 		paths: ["apps/runner/src/orgs.ts", "apps/runner/src/org-sessions.ts", "apps/runner/src/data-dir-owner.ts"],
 		run: "none",
@@ -201,7 +216,7 @@ export const RULES: readonly Rule[] = [
 	},
 
 	// --- the marketing site and signing in ---------------------------------------------------------------------
-	{ why: "the public pages", paths: ["apps/web/src/routes/+page.*", "apps/web/src/routes/(legal)/**", "apps/web/src/routes/(docs)/**", "apps/web/src/lib/docs/**", "apps/web/src/lib/marketing/**", "apps/web/static/**", "packages/shared/ui/app/MarketingNav.svelte", "packages/shared/ui/app/FeatureCard.svelte"], run: ["smoke"] },
+	{ why: "the public pages", paths: ["apps/web/src/routes/+page.*", "apps/web/src/routes/pricing/**", "packages/shared/ui/sizing/**", "apps/web/src/routes/(legal)/**", "apps/web/src/routes/(docs)/**", "apps/web/src/lib/docs/**", "apps/web/src/lib/marketing/**", "apps/web/static/**", "packages/shared/ui/app/MarketingNav.svelte", "packages/shared/ui/app/FeatureCard.svelte"], run: ["smoke"] },
 	{ why: "app redirect", paths: ["apps/web/src/routes/app/**"], run: ["smoke", "auth"] },
 	{
 		why: "two-step sign-in",
@@ -233,13 +248,8 @@ export const RULES: readonly Rule[] = [
 	{ why: "sign-up, sign-in and invites", paths: ["apps/web/src/routes/(auth)/**", "apps/web/src/lib/state/invite.svelte.ts", "packages/shared/ui/app/AuthShell.svelte", "apps/api/src/v1/invites.ts", "apps/api/src/lib/email.ts"], run: ["auth", "security", "smoke", "org", "early-access", "onboarding"] },
 	{
 		why: "early access: approval gate, waiting screen, approving under People",
-		paths: ["apps/web/src/routes/(auth)/early-access/**", "apps/web/src/routes/(app)/+layout.ts", "apps/web/src/routes/(app)/admin/users/**", "apps/web/src/routes/(app)/admin/system/**", "apps/web/src/lib/admin/**", "apps/api/src/lib/early-access.ts", "apps/api/src/middleware/auth.ts", "apps/api/src/v1/admin.ts"],
-		run: ["early-access", "admin-license", "smoke"],
-	},
-	{
-		why: "free licenses: an admin gives and takes back one under People",
-		paths: ["apps/api/src/lib/licenses.ts", "apps/api/src/db/schema/license.ts", "apps/web/src/lib/account/LicenseTab.svelte"],
-		run: ["admin-license", "smoke"],
+		paths: ["apps/web/src/routes/(auth)/early-access/**", "apps/web/src/routes/(app)/+layout.ts", "apps/web/src/routes/(app)/admin/users/**", "apps/web/src/routes/(app)/admin/system/**", "apps/web/src/lib/admin/**", "apps/api/src/lib/early-access.ts", "apps/api/src/middleware/auth.ts", "apps/api/src/v1/admin.ts", "apps/api/src/v1/admin-insights.ts"],
+		run: ["early-access", "smoke"],
 	},
 
 	// --- account, organization, runners ----------------------------------------------------------------------------
@@ -359,36 +369,13 @@ export const RULES: readonly Rule[] = [
 	{ why: "a runner's vault approval card: the Runners page outlines it for the chat's Approve vault access link", paths: ["packages/shared/ui/app/RunnerVaultApproval.svelte"], run: ["vault-approval", "org"] },
 	{
 		why: "runners",
-		paths: ["apps/web/src/routes/(app)/*/runners/**", "apps/web/src/lib/state/runners.svelte.ts", "packages/shared/ui/app/RunnerRow.svelte", "apps/api/src/v1/runners.ts", "apps/api/src/v1/runner-promotions.ts", "apps/api/src/lib/runner-promotion.ts", "apps/api/src/lib/official-runners.ts", "apps/api/src/lib/runner-devices.ts", "apps/api/src/v1/runner-releases.ts", "apps/api/src/lib/runner-dist.ts", "apps/api/src/lib/install-scripts.ts"],
+		paths: ["apps/web/src/routes/(app)/*/runners/**", "apps/web/src/lib/state/runners.svelte.ts", "packages/shared/ui/app/RunnerRow.svelte", "apps/api/src/v1/runners.ts", "apps/api/src/v1/runner-promotions.ts", "apps/api/src/lib/runner-promotion.ts", "apps/api/src/lib/official-runners.ts", "apps/api/src/lib/runner-devices.ts", "apps/api/src/v1/runner-releases.ts", "apps/api/src/lib/runner-dist.ts", "apps/api/src/lib/install-scripts.ts", "apps/api/src/v1/runner-connect.ts", "apps/api/src/lib/local-runner.ts", "apps/web/src/routes/(app)/connect/**", "apps/web/src/lib/state/runner-connect.svelte.ts"],
 		run: ["org", "settings", "runner-load", "runner-settings", "runner-promotion", "vault-approval"],
 	},
 	{
 		why: "the runner's load gate: its settings, the queue view, and what the chat says while a turn waits for load",
-		paths: ["apps/web/src/lib/runners/**", "apps/web/src/routes/(app)/admin/runners/**", "apps/runner/src/load.ts", "apps/runner/src/host-stats.ts", "apps/runner/src/box/manager.ts"],
+		paths: ["apps/web/src/lib/runners/**", "apps/web/src/lib/format/runners.ts", "apps/web/src/routes/(app)/admin/runners/**", "apps/runner/src/load.ts", "apps/runner/src/host-stats.ts", "apps/runner/src/box/manager.ts"],
 		run: ["runner-load", "runner-settings", "settings", "org", "runner-promotion", "vault-approval"],
-	},
-	{
-		why: "plans and billing: Admin → Plans, Settings → Billing, the pricing page and the docs' plans table",
-		paths: [
-			"apps/web/src/routes/(app)/admin/plans/**",
-			"apps/web/src/lib/admin/plans.svelte.ts",
-			"apps/web/src/lib/state/billing.svelte.ts",
-			"apps/web/src/lib/state/public-plans.svelte.ts",
-			"apps/web/src/lib/org-settings/BillingSection.svelte",
-			"apps/web/src/lib/catalog/billing-demo.ts",
-			"apps/web/src/routes/pricing/**",
-			"apps/web/src/lib/docs/demos/PlansDemo.svelte",
-			"packages/shared/ui/billing/**",
-			"packages/shared/src/plans.ts",
-			"packages/shared/src/contract/plans.ts",
-			"apps/api/src/lib/billing.ts",
-			"apps/api/src/lib/plans.ts",
-			"apps/api/src/lib/plan-admin.ts",
-			"apps/api/src/v1/billing.ts",
-			"apps/api/src/v1/plans.ts",
-			"apps/api/src/v1/admin-plans.ts",
-		],
-		run: ["billing", "org"],
 	},
 	{ why: "archived workspaces and recovering them", paths: ["apps/web/src/lib/archived/**", "apps/web/src/lib/workspace/RecoverDialog.svelte", "apps/web/src/lib/workspace/recover.svelte.ts"], run: ["org", "workspace"] },
 	{ why: "history (the workspace's own remote)", paths: ["apps/web/src/lib/state/history.svelte.ts", "packages/shared/ui/app/HistoryList.svelte", "apps/api/src/lib/history-remote.ts"], run: ["org", "workspace"] },
