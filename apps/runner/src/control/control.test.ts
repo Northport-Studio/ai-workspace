@@ -166,7 +166,8 @@ describe("the activity log", () => {
 		const lines = text.trim().split("\n").map((l) => JSON.parse(l));
 		expect(lines[0]).toEqual({ at: expect.any(String), method: "agent.turn", workspaceId: "ws_a", requestedBy: OTHER, outcome: "ok" });
 		expect(lines[1]).toMatchObject({ method: "fs.write", workspaceId: "ws_a", requestedBy: null, outcome: "refused" });
-		expect(statSync(activityPath(dir)).mode & 0o777).toBe(0o600);
+		// Windows has no POSIX modes (a file reads as 0o666 whatever it was made with); the data directory's ACL guards it there.
+		if (process.platform !== "win32") expect(statSync(activityPath(dir)).mode & 0o777).toBe(0o600);
 		expect(c.activity.read({ limit: 1 })[0]?.method).toBe("fs.write");
 		c.close();
 	});
@@ -200,7 +201,12 @@ describe("local control in a running runner", () => {
 		const provision = t.call("workspace.provision", { workspaceId: "ws_desk", orgId: "org_a", requestedBy: OTHER });
 		expect(await peek(provision)).toBe("pending");
 		control.answer(control.pending()[0]!.id, true);
-		expect((await provision).home).toBeTruthy();
+		// Past the gate the workspace is made for real. On Windows the test runner's process driver has no Git Bash set
+		// up, so making it fails there after the approval: what is under test is that the owner's answer let it through.
+		const windows = process.platform === "win32";
+		const provisioned = await provision.catch((e: unknown) => e);
+		if (windows) expect(provisioned).not.toMatchObject({ code: CONTROL_ERRORS.needsApproval });
+		else expect((provisioned as { home?: string }).home).toBeTruthy();
 
 		control.setPaused(true);
 		expect(await t.call("box.ensure", { workspaceId: "ws_desk" }).catch((e) => e)).toMatchObject({ code: CONTROL_ERRORS.paused });
@@ -208,7 +214,7 @@ describe("local control in a running runner", () => {
 		expect((await t.runner.registry.dispatch("runner.info", {}).then((i) => (i as { control?: unknown }).control))).toEqual({ level: "approved", paused: true });
 
 		const outcomes = control.activity.read().map((e) => `${e.method}:${e.outcome}`);
-		expect(outcomes).toContain("workspace.provision:approved");
+		expect(outcomes).toContain(windows ? "workspace.provision:error" : "workspace.provision:approved");
 		expect(outcomes).toContain("box.ensure:refused");
 		control.close();
 	});

@@ -23,6 +23,8 @@ const server = {
 	fail: false,
 	/** The API skips the project ("It has no changes to merge."). */
 	skip: false,
+	/** Merge and close requests wait here until released; `refuse` makes them fail with that code. */
+	steps: [] as { path: string; release: (refuse?: string) => void }[],
 };
 
 const ID = "c1";
@@ -69,6 +71,13 @@ const fakeApi = {
 				server.place = { state: "queued", position: 1, error: null, paused: false };
 				return queue([{ containerId: ID, state: "queued", position: 1, error: null }]);
 			})();
+		if (path === "/v1/containers/{id}/merge" || path === "/v1/containers/{id}/close")
+			return new Promise((resolve) =>
+				server.steps.push({
+					path,
+					release: (refuse) => resolve(refuse ? { error: { error: `Refused: ${refuse}.`, code: refuse }, response: new Response(null, { status: 409 }) } : ok(dto(server.place))),
+				}),
+			);
 		throw new Error(`unexpected POST ${path}`);
 	},
 };
@@ -82,7 +91,7 @@ beforeAll(async () => {
 
 let state: ContainersStateType;
 beforeEach(() => {
-	Object.assign(server, { place: null, held: [], hold: false, during: null, fail: false, skip: false });
+	Object.assign(server, { place: null, held: [], hold: false, during: null, fail: false, skip: false, steps: [] });
 });
 afterEach(() => state?.dispose());
 
@@ -198,4 +207,83 @@ test("events that keep coming while it is read again do not keep the new queue p
 	expect(place()?.state).toBe("preparing");
 	// What the event said is kept over the older read.
 	expect(state.byId(ID)?.agentState).toBe("running");
+});
+
+describe("mergeAndFinish", () => {
+	/** Waits for the next merge or close request to reach the API. */
+	async function nextStep(path: string) {
+		for (let i = 0; i < 50 && !server.steps.length; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+		const step = server.steps.shift();
+		expect(step?.path).toBe(path);
+		return step!;
+	}
+
+	test("says merging, then finishing, then nothing once the project is closed", async () => {
+		open(null);
+		let beforeClose = 0;
+		const run = state.mergeAndFinish(ID, { close: true, beforeClose: () => (beforeClose = state.mergingOf(ID) === "merging" ? 1 : -1) });
+		expect(state.mergingOf(ID)).toBe("merging");
+		(await nextStep("/v1/containers/{id}/merge")).release();
+		const close = await nextStep("/v1/containers/{id}/close");
+		expect(beforeClose).toBe(1);
+		expect(state.mergingOf(ID)).toBe("finishing");
+		close.release();
+		expect(await run).toBe(true);
+		expect(state.mergingOf(ID)).toBeNull();
+	});
+
+	test("merging alone ends at the merge", async () => {
+		open(null);
+		const run = state.mergeAndFinish(ID);
+		expect(state.mergingOf(ID)).toBe("merging");
+		(await nextStep("/v1/containers/{id}/merge")).release();
+		expect(await run).toBe(true);
+		expect(server.steps).toEqual([]);
+		expect(state.mergingOf(ID)).toBeNull();
+	});
+
+	test("a refused merge clears it and does not close", async () => {
+		open(null);
+		const run = state.mergeAndFinish(ID, { close: true });
+		(await nextStep("/v1/containers/{id}/merge")).release("not_mergeable");
+		expect(await run).toBe(false);
+		expect(server.steps).toEqual([]);
+		expect(state.mergingOf(ID)).toBeNull();
+		expect(state.errorCode).toBe("not_mergeable");
+	});
+
+	test("a refused close clears it", async () => {
+		open(null);
+		const run = state.mergeAndFinish(ID, { close: true });
+		(await nextStep("/v1/containers/{id}/merge")).release();
+		(await nextStep("/v1/containers/{id}/close")).release("unpushed_changes");
+		expect(await run).toBe(false);
+		expect(state.mergingOf(ID)).toBeNull();
+		expect(state.errorCode).toBe("unpushed_changes");
+	});
+
+	test("cancelling the monitors question clears it", async () => {
+		open(null);
+		const run = state.mergeAndFinish(ID, { close: true });
+		(await nextStep("/v1/containers/{id}/merge")).release();
+		(await nextStep("/v1/containers/{id}/close")).release("unmerged_outputs");
+		for (let i = 0; i < 50 && !state.outputsQuestion; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(state.mergingOf(ID)).toBe("finishing");
+		state.outputsQuestion!.answer(null);
+		expect(await run).toBe(false);
+		expect(state.errorCode).toBe("outputs_cancelled");
+		expect(state.mergingOf(ID)).toBeNull();
+	});
+
+	test("another action meanwhile does not clear it", async () => {
+		open(null);
+		const run = state.mergeAndFinish(ID);
+		const merge = await nextStep("/v1/containers/{id}/merge");
+		await state.retryMerge("other");
+		expect(state.isBusy(ID)).toBe(false);
+		expect(state.mergingOf(ID)).toBe("merging");
+		merge.release();
+		await run;
+		expect(state.mergingOf(ID)).toBeNull();
+	});
 });

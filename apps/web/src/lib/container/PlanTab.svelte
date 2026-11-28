@@ -254,7 +254,7 @@
 							{/if}
 							{#if !shut || !folds}
 							<ul class="m-0 flex list-none flex-col gap-0.5 p-0">
-								{#each group.rows as row (row.text)}
+								{#each group.rows as row, i (i)}
 									<li class={["flex items-start gap-2 rounded-control px-1 py-1 text-body max-sm:flex-wrap", asking?.text === row.text && "bg-surface-active"]} data-criterion={row.state} data-criterion-priority-row={row.priority}>
 										<Icon name={ICON[row.state]} size={18} class="mt-0.5 flex-none {TONE[row.state]}" label={WORD[row.state]} />
 										<span class={["min-w-0 flex-1 [overflow-wrap:anywhere]", row.state === "skipped" && "text-fg-muted"]}>

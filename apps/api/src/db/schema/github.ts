@@ -49,6 +49,13 @@ export const repo = pgTable(
 		description: text("description"),
 		private: boolean("private").notNull().default(true),
 		defaultBranch: text("default_branch").notNull().default("main"),
+		/** The repository this one is a fork of (GitHub's `parent`), as `owner/name`. Null: not a fork. */
+		parent: text("parent"),
+		/**
+		 * A fork's pull requests open on `parent` (a contribution: the branch is pushed to the fork, the pull request is
+		 * `<fork owner>:<branch>` into the parent), not on the fork itself. Means nothing without `parent`.
+		 */
+		pullsToParent: boolean("pulls_to_parent").notNull().default(true),
 		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
 		createdAt: createdAt(),
 	},

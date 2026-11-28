@@ -4,7 +4,8 @@
 	 * branches), and a tab for each of those and its files, read only. A ref switcher at the top (`?ref=`) says which
 	 * branch the references made here name. Every pull request, branch, issue, push and file is a drag source with a
 	 * reference that names the repository and the ref (and the path): it goes into the context box, onto a project, a
-	 * doc or the composer, or onto Pinned, and stays live.
+	 * doc or the composer, or onto Pinned, and stays live. On the Files tab, ⌘/Ctrl+Shift+F (from any tab) searches the
+	 * text of every file; a hit opens its file at that line.
 	 */
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
@@ -12,6 +13,8 @@
 	import { Button, FilePreview, FileTree, Icon, IconButton, OverviewTiles, RepoFileHead, setItemDrag, type WorkRef } from "@yard/shared/ui";
 	import MarkdownPictures from "#lib/chat/MarkdownPictures.svelte";
 	import "#lib/code/highlight.css";
+	import { FileSearch } from "#lib/code/file-search.svelte.ts";
+	import SearchPanel from "#lib/code/SearchPanel.svelte";
 	import { useFiles } from "#lib/files/context.ts";
 	import { RepoFilesState } from "#lib/files/repo-files.svelte.ts";
 	import { repoKey, repoName, splitRepoKey } from "#lib/files/repo-nodes.ts";
@@ -27,11 +30,46 @@
 	const slug = $derived((page.params as Record<string, string | undefined>).repo ?? "");
 	$effect(() => untrack(() => shell.setView("repos")));
 
-	const state = untrack(() => new RepoFilesState(shell.workspace.id, useFiles()));
-	$effect(() => untrack(() => state.start()));
+	const tree = untrack(() => new RepoFilesState(shell.workspace.id, useFiles()));
+	$effect(() => untrack(() => tree.start()));
 	const data = untrack(() => new RepoData(() => shell.workspace.id));
 
-	const mount = $derived(state.repos.find((entry) => entry.repo.slug === slug));
+	const mount = $derived(tree.repos.find((entry) => entry.repo.slug === slug));
+
+	// The Files tab's side bar: the tree, or a search across the text of every file (⌘/Ctrl+Shift+F).
+	let sidebar = $state<"files" | "search">("files");
+	/** Bumped to put the caret in the search box again. */
+	let searchFocus = $state(0);
+	/** The line of the open file a search hit asked for; 0 when the file was opened from the tree. */
+	let hitLine = $state(0);
+	const finder = $derived(new FileSearch(shell.workspace.id, { scope: "repo", repo: slug }, () => tree.listed(slug)));
+	$effect(() => {
+		const current = finder;
+		return () => current.dispose();
+	});
+
+	function openSearch(): void {
+		sidebar = "search";
+		searchFocus += 1;
+		if (tab !== "files") go({ tab: "files" });
+	}
+
+	function openHit(path: string, line: number): void {
+		tree.select(repoKey(slug, path));
+		hitLine = line;
+	}
+
+	function pickFile(key: string): void {
+		hitLine = 0;
+		tree.select(key);
+	}
+
+	/** ⌘/Ctrl+Shift+F anywhere on the page, unless something on it took the key first. */
+	function keydown(event: KeyboardEvent): void {
+		if (!(event.metaKey || event.ctrlKey) || !event.shiftKey || event.altKey || event.defaultPrevented || event.key.toLowerCase() !== "f" || !mount) return;
+		event.preventDefault();
+		openSearch();
+	}
 	const name = $derived(mount ? repoName(mount.repo.fullName) : slug);
 	const TABS = [
 		{ id: "overview", label: "Overview", icon: "home" },
@@ -49,7 +87,7 @@
 		return TABS.find((entry) => entry.id === asked)?.id ?? "overview";
 	});
 	/** The Files tab is a split of its own, its tree and its file each scrolling, so the page around it does not scroll. */
-	const filesTab = $derived(tab === "files" && state.loaded && !!mount);
+	const filesTab = $derived(tab === "files" && tree.loaded && !!mount);
 	/** The ref the references made here name: the address's, else the branch the workspace reads. */
 	const ref = $derived(page.url.searchParams.get("ref") || mount?.branch || mount?.repo.defaultBranch || "");
 	const readAt = $derived(mount?.branch || mount?.repo.defaultBranch || "");
@@ -76,16 +114,16 @@
 			void data.loadIssues(current.repo.id);
 			void data.loadPushes(slug, main);
 			if (shown === "files") {
-				if (!state.open.has(slug)) state.toggle(slug);
+				if (!tree.open.has(slug)) tree.toggle(slug);
 			}
 		});
 	});
 	$effect(() => {
-		void state.markdown;
-		untrack(() => void state.highlight());
+		void tree.markdown;
+		untrack(() => void tree.highlight());
 	});
 
-	const here = $derived(state.nodes.filter((node) => node.path === slug || node.path.startsWith(`${slug}/`)));
+	const here = $derived(tree.nodes.filter((node) => node.path === slug || node.path.startsWith(`${slug}/`)));
 	const branches = $derived(data.branchesOf(mount?.repo.id ?? ""));
 	const pulls = $derived(data.pullsOf(mount?.repo.id ?? ""));
 	const pushes = $derived(data.pushesOf(slug, main));
@@ -121,6 +159,21 @@
 </script>
 
 <svelte:head><title>{name} · Repositories · {shell.workspace.name} · Yard</title></svelte:head>
+<svelte:window onkeydown={keydown} />
+
+{#snippet sideTab(which: "files" | "search", icon: "folder" | "search", label: string, keys: string)}
+	<button
+		type="button"
+		role="tab"
+		aria-selected={sidebar === which}
+		title={keys ? `${label} (${keys})` : label}
+		class={["flex h-8 items-center gap-1.5 rounded-control border-none px-2 font-sans text-small font-medium", sidebar === which ? "bg-surface-active text-fg" : "bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg"]}
+		onclick={() => (which === "search" ? openSearch() : (sidebar = "files"))}
+		data-repo-side={which}
+	>
+		<Icon name={icon} size={16} />{label}
+	</button>
+{/snippet}
 
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="repo" data-repo={slug}>
 	<div class="flex flex-none flex-wrap items-center gap-3 border-b border-line bg-bg px-6 py-3 max-sm:px-4">
@@ -152,7 +205,7 @@
 
 	<!-- The Files tab fills this area and scrolls its tree and its file each on its own; the other tabs scroll here. -->
 	<div class={["min-h-0 flex-1", filesTab ? "flex flex-col overflow-hidden" : "overflow-y-auto"]} data-scroll={filesTab ? undefined : ""}>
-		{#if !state.loaded}
+		{#if !tree.loaded}
 			<p class="m-0 px-6 py-4 text-small text-fg-muted">Loading…</p>
 		{:else if !mount}
 			<p class="m-0 px-6 py-4 text-small text-fg-muted" data-repo-gone>This repository is not connected to the workspace (any more). <a href={`${base}/repos`}>Back to the list</a>.</p>
@@ -161,32 +214,53 @@
 				<p class="m-0 flex-none border-b border-line bg-surface px-6 py-2 text-small text-fg-muted" data-repo-ref-note>The files are read from the workspace's copy at <span class="font-mono">{readAt}</span>. References made here name <span class="font-mono">{ref}</span> and are read at that ref when they are used.</p>
 			{/if}
 			<div class="flex min-h-0 flex-1 gap-0 max-md:flex-col">
-				<div class="min-h-0 min-w-0 flex-none overflow-y-auto border-r border-line p-2 md:w-[320px] max-md:max-h-[40%] max-md:border-b max-md:border-r-0" data-scroll data-repo-files>
-					<FileTree
-						icons
-						label={`${name} files`}
-						nodes={here}
-						busy={state.busyKey}
-						selected={state.current ? state.selectedKey : ""}
-						onselect={(key) => state.select(key)}
-						ontoggle={(key) => state.toggle(key)}
-						ondragrow={(node, event) => dragFile(splitRepoKey(node.path).path, event)}
-					/>
+				<div class="flex min-h-0 min-w-0 flex-none flex-col border-r border-line md:w-[320px] max-md:max-h-[40%] max-md:border-b max-md:border-r-0">
+					<div class="flex flex-none items-center gap-0.5 border-b border-line px-1.5 py-1" role="tablist" aria-label="Side bar">
+						{@render sideTab("files", "folder", "Files", "")}
+						{@render sideTab("search", "search", "Search", "⌘/Ctrl+Shift+F")}
+					</div>
+					{#if sidebar === "search"}
+						<SearchPanel
+							query={finder.query}
+							searchedFor={finder.searchedFor}
+							results={finder.results}
+							searching={finder.searching}
+							error={finder.error}
+							truncated={finder.truncated}
+							focus={searchFocus}
+							oninput={(value) => finder.type(value)}
+							onsubmit={() => void finder.run()}
+							onopen={openHit}
+						/>
+					{:else}
+						<div class="min-h-0 flex-1 overflow-y-auto p-2" data-scroll data-repo-files>
+							<FileTree
+								icons
+								label={`${name} files`}
+								nodes={here}
+								busy={tree.busyKey}
+								selected={tree.current ? tree.selectedKey : ""}
+								onselect={pickFile}
+								ontoggle={(key) => tree.toggle(key)}
+								ondragrow={(node, event) => dragFile(splitRepoKey(node.path).path, event)}
+							/>
+						</div>
+					{/if}
 				</div>
 				<div class="flex min-h-0 min-w-0 flex-1 flex-col">
-					{#if state.current && state.preview}
-						{@const open = state.current}
-						{@const preview = state.preview}
+					{#if tree.current && tree.preview}
+						{@const open = tree.current}
+						{@const preview = tree.preview}
 						<section class="flex min-h-0 min-w-0 flex-1 flex-col" aria-label={open.path} data-repo-file={repoKey(slug, open.path)}>
-							<RepoFileHead crumbs={open.crumbs} branch={open.branch} href={open.githubUrl} adding={false} onexport={preview.kind === "markdown" && preview.text?.status === "ready" ? (as) => state.exportMarkdown(as) : undefined} />
+							<RepoFileHead crumbs={open.crumbs} branch={open.branch} href={open.githubUrl} adding={false} onexport={preview.kind === "markdown" && preview.text?.status === "ready" ? (as) => tree.exportMarkdown(as) : undefined} />
 							{#if preview.kind === "other"}
 								<p class="m-0 px-4 py-3 text-small text-fg-muted">There is no preview for this kind of file. It can be opened on GitHub.</p>
 							{:else}
-								<MarkdownPictures><FilePreview kind={preview.kind} name={open.path} mode="full" src={preview.src} text={preview.text} offline={!shell.runnerOnline} /></MarkdownPictures>
+								<MarkdownPictures><FilePreview kind={preview.kind} name={open.path} mode="full" src={preview.src} text={preview.text} offline={!shell.runnerOnline} line={hitLine} /></MarkdownPictures>
 							{/if}
 						</section>
 					{:else}
-						<p class="m-0 px-4 py-4 text-small text-fg-muted">Pick a file to read it. Drag a file onto a doc, a project or the composer to reference it.</p>
+						<p class="m-0 px-4 py-4 text-small text-fg-muted">Pick a file to read it, or search the text of every file (⌘/Ctrl+Shift+F). Drag a file onto a doc, a project or the composer to reference it.</p>
 					{/if}
 				</div>
 			</div>

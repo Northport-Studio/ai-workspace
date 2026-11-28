@@ -91,9 +91,11 @@ export const CommentThread = z
 	.meta({ id: "CommentThread" });
 export type CommentThread = z.infer<typeof CommentThread>;
 
-const Body = z.string().trim().min(1).max(8000);
+/** The most a comment may hold, in characters. A composer attaches longer pasted text as a file. */
+export const COMMENT_BODY_MAX = 8000;
+const Body = z.string().trim().min(1).max(COMMENT_BODY_MAX);
 /** A comment's words and what it attaches: either may be left out, not both. */
-const Said = { body: z.string().trim().max(8000).default(""), attachments: z.array(CommentAttachmentDto).max(MAX_COMMENT_ATTACHMENTS).default([]) };
+const Said = { body: z.string().trim().max(COMMENT_BODY_MAX).default(""), attachments: z.array(CommentAttachmentDto).max(MAX_COMMENT_ATTACHMENTS).default([]) };
 const saysSomething = (value: { body: string; attachments: unknown[] }) => value.body.length > 0 || value.attachments.length > 0;
 
 /** `container`: the project (its slug) whose canvas or spec it is on; none for the workspace canvas. */

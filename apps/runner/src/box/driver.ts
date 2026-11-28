@@ -170,8 +170,13 @@ export const memberGitEnv = (): Record<string, string> => ({
 	GIT_CONFIG_VALUE_1: "group",
 });
 
-/** Where a member's `yard` requests go (they carry the box session): their own run directory, never the shared one. */
-export const MEMBER_CLI_DIR = "run/cli";
+/**
+ * Where a member's `yard` requests from one box go (they carry the box session): their own run directory, never the
+ * shared one, in a folder of that box's own. A member's directory is the workspace's and is mounted in every box, so
+ * one folder for all of them would be swept by the relay of each box they work in, and the first to look would send
+ * the request as from its own box: refused there ("Yard does not know this box's session").
+ */
+export const memberCliDir = (spec: Pick<BoxSpec, "id">): string => `run/cli/${spec.id}`;
 
 /**
  * What the `yard` command in a process needs besides its box session: the shared run directory (`yard run` output)
@@ -179,7 +184,7 @@ export const MEMBER_CLI_DIR = "run/cli";
  */
 export const boxCliEnv = (driver: Pick<BoxDriver, "runPath" | "memberDir">, spec: BoxSpec): Record<string, string> => ({
 	YARD_RUN_DIR: driver.runPath(spec),
-	...(spec.member ? { YARD_CLI_DIR: `${driver.memberDir(spec, spec.member)}/${MEMBER_CLI_DIR}` } : {}),
+	...(spec.member ? { YARD_CLI_DIR: `${driver.memberDir(spec, spec.member)}/${memberCliDir(spec)}` } : {}),
 });
 
 /** Every command in a box starts with umask 002: files and directories anyone makes stay writable to the workspace group. */

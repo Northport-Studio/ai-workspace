@@ -2,9 +2,9 @@
  * The window's state: one poll of `yard desktop`'s `/api/state` every two seconds, and the calls the pages make.
  * The session key comes in the URL fragment the shell opened the window with (`#key=…`), which no request carries.
  */
-import type { ActivityEntry, CheckResult, DesktopState } from "./types.ts";
+import type { ActivityEntry, CheckResult, DesktopState, RunMode, ServerKind } from "./types.ts";
 
-export type Page = "computer" | "control" | "activity" | "help";
+export type Page = "computer" | "logs" | "control" | "activity" | "help";
 
 /** What the tray shows (the Tauri shell's `set_tray`). */
 export type TrayState = "online" | "working" | "needs-you" | "paused" | "offline";
@@ -36,6 +36,8 @@ export class Desktop {
 	error = $state<string | null>(null);
 	activity = $state<ActivityEntry[]>([]);
 	copied = $state(false);
+	/** Switching servers (starting the one on this computer takes a while). */
+	switching = $state(false);
 	private timer: ReturnType<typeof setInterval> | null = null;
 	private readonly key: string;
 
@@ -99,10 +101,39 @@ export class Desktop {
 	}
 
 	check = () => this.act("/api/check");
+	/** The setup screen's choice: the checks are asked again for it. */
+	chooseMode = (mode: RunMode) => this.act("/api/check", { mode });
+	/** Switches a runner already set up; the window asked the person to confirm first. */
+	setMode = (mode: RunMode) => this.act("/api/mode", { mode });
+	addOrgs = () => this.act("/api/orgs/add");
+	removeOrg = (local: string) => this.act("/api/orgs/remove", { local });
+	startRunner = () => this.act("/api/runner/service", { action: "start" });
+	stopRunner = () => this.act("/api/runner/service", { action: "stop" });
+	/** The last "Test connection", shown until the next. */
+	tested = $state<{ ok: boolean; lines: { ok: boolean; text: string }[] } | null>(null);
+	testing = $state(false);
+	testConnection = async () => {
+		this.testing = true;
+		try {
+			this.tested = await this.call("/api/runner/test", {});
+		} catch (err) {
+			this.error = err instanceof Error ? err.message : String(err);
+		}
+		this.testing = false;
+	};
+	/** The Logs page: the runner's last lines, read again every few seconds while it follows. */
+	logLines = $state<string[]>([]);
+	loadLogs = async () => {
+		try {
+			this.logLines = (await this.call<{ lines: string[] }>("/api/logs", { lines: 400 })).lines;
+		} catch (err) {
+			this.error = err instanceof Error ? err.message : String(err);
+		}
+	};
 	signIn = () => this.act("/api/sign-in");
 	install = (dep: string) => this.act("/api/install", { dep });
 	fix = (fix: string) => this.act("/api/fix", { fix });
-	setUp = (dataDir: string, mode: "docker" | "direct" = "docker") => this.act("/api/setup", { dataDir, mode });
+	setUp = (dataDir: string, mode: RunMode) => this.act("/api/setup", { dataDir, mode });
 	adopt = (dataDir: string) => this.act("/api/adopt", { dataDir });
 	answer = (approvalId: string, approve: boolean) => this.act("/api/control/answer", { approvalId, approve });
 	setLevel = (level: string) => this.act("/api/control/level", { level });
@@ -111,6 +142,11 @@ export class Desktop {
 	block = (workspaceId: string) => this.act("/api/control/block", { workspaceId });
 	allow = (workspaceId: string) => this.act("/api/control/allow", { workspaceId });
 	setAutoUpdate = (on: boolean) => this.act("/api/updates/auto", { on });
+	useServer = async (kind: ServerKind, apiUrl?: string) => {
+		this.switching = true;
+		await this.act("/api/server", { kind, ...(apiUrl ? { apiUrl } : {}) });
+		this.switching = false;
+	};
 	updateNow = async () => {
 		await this.act("/api/updates/now");
 		this.shellUpdateNow();
@@ -136,8 +172,9 @@ export class Desktop {
 		setTimeout(() => (this.copied = false), 3000);
 	}
 
+	/** The web app of the server in use (what its API says), else the hosted Yard's. */
 	openYard(path = ""): void {
-		const api = this.state?.account?.apiUrl ?? "https://api.useyard.app";
-		window.open(`${api.replace(/\/\/api\./, "//")}${path}`, "_blank");
+		const web = this.state?.server?.webUrl ?? (this.state?.account?.apiUrl ?? "https://api.useyard.app").replace(/\/\/api\./, "//");
+		window.open(`${web}${path}`, "_blank");
 	}
 }

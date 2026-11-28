@@ -765,7 +765,7 @@
 						<AgentMessageCard from={{ provider: of(message.fromAgentId)?.provider ?? "", name: of(message.fromAgentId)?.name ?? "An agent" }} to={{ provider: of(message.toAgentId)?.provider ?? "", name: of(message.toAgentId)?.name ?? "the agents here" }}>
 							<AgentReply text={message.text} {fileHref} {fileSrc} {githubPill} {referencePill} {referenceChip} />
 							{#snippet attachments()}
-								{#each message.attachments as path (path)}<span class="inline-flex h-7 max-w-full items-center rounded-control border border-line bg-surface px-2 font-mono text-small text-fg" data-agent-attachment={path}><span class="min-w-0 truncate">{fileName(path)}</span></span>{/each}
+								{#each message.attachments as path, i (i)}<span class="inline-flex h-7 max-w-full items-center rounded-control border border-line bg-surface px-2 font-mono text-small text-fg" data-agent-attachment={path}><span class="min-w-0 truncate">{fileName(path)}</span></span>{/each}
 							{/snippet}
 						</AgentMessageCard>
 					{/if}

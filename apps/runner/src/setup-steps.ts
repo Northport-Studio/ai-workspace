@@ -20,6 +20,9 @@ export type SetupEvent =
 	| { type: "done"; ok: boolean; exitCode: number }
 	/** `yard runner check`: one per check (`deps/check.ts`). */
 	| { type: "check"; result: import("./deps/check.ts").CheckResult }
+	/** `yard runner connect`: the code and link to confirm in the browser, then who the machine now runs for. */
+	| { type: "connect"; code: string; verifyUrl: string; expiresAt: string }
+	| { type: "connected"; runners: { name: string; scope: "personal" | "org"; orgName: string | null }[] }
 	/** `yard runner install`: each step of the plan as it starts and ends. */
 	| { type: "install"; dep: string; label: string; state: "running" | "done" | "failed"; error: RunnerErrorReport | null };
 

@@ -1,11 +1,11 @@
 ---
 title: Account preferences
 slug: features/account-preferences
-description: The two steps a new account is shown once, and where to change how Yard looks and what the agent reads when nothing is selected.
+description: The two steps a new account is shown once, and where to change how Yard looks, what the agent reads when nothing is selected, and when pasted text becomes a file.
 section: How-to
 group: Connect and configure
 order: 25
-updated: 2026-11-01
+updated: 2026-11-13
 covers:
   - apps/web/src/routes/(app)/onboarding/**
   - apps/web/src/lib/onboarding/**
@@ -18,6 +18,9 @@ covers:
   - apps/web/src/lib/account/DefaultContextFields.svelte
   - apps/web/src/lib/workspace/chat-place.ts
   - apps/api/src/lib/chat/context.ts
+  - apps/web/src/lib/account/ComposerTab.svelte
+  - apps/web/src/lib/account/composer-tab.svelte.ts
+  - packages/shared/src/paste-as-file.ts
 ---
 
 ## The first steps of a new account {#first-steps}
@@ -94,3 +97,20 @@ or stats, and the turns that write a spec or carry it out. A project's chat
 also reads the whole project until the project is started, and while it
 waits for your answer to a question (those always read everything linked
 to the project).
+
+## Long pasted text {#pasted-text}
+
+**Account settings → Composer** decides when text you paste into a message
+box is attached as a file instead. With **Attach long pasted text as a
+file** on, a paste of at least the number of characters you set (10,000
+unless you change it; from 1,000 to 100,000) becomes a
+`pasted-text-<date>-<time>.txt` attachment, and the box keeps what you had
+typed. A paste that would make the message longer than it may be (20,000
+characters for a chat message or a new request, 8,000 for a comment, 4,000
+for a comment on a prototype) is always attached as a file, even with the
+setting off.
+
+This applies in every box that takes files: a chat, the box that starts
+work, comments on a canvas, a spec or a prototype, and the Actions page. It is kept on your
+account, so it follows you to every browser. See
+[chat](chat.md#attachments) for what happens in the box.

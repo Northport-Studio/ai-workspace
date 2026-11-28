@@ -8,8 +8,6 @@ import type { Db } from "../db/client.ts";
 import { canvasSheet, org, orgMember, runner, user, workspace, workspaceMember } from "../db/schema/index.ts";
 import { requireAuth } from "../middleware/auth.ts";
 import { type ApiKeyAuth, roleThroughKey } from "./api-keys.ts";
-import { noLicenseRefusal, seatLimited } from "./licenses.ts";
-import { takesSeat } from "@yard/shared";
 import type { OrgRow } from "./scope.ts";
 
 export type WorkspaceRow = typeof workspace.$inferSelect;
@@ -18,7 +16,7 @@ export type WorkspaceRow = typeof workspace.$inferSelect;
 export const personalPolicy = (r: Pick<typeof runner.$inferSelect, "scope" | "ownerId" | "othersCanEdit"> | null | undefined): PersonalRunnerPolicy | null =>
 	r?.scope === "personal" && r.ownerId ? { ownerId: r.ownerId, othersCanEdit: r.othersCanEdit } : null;
 
-/** How a runner is shown: shared by Yard (on a paid plan or not), an organization's, or one person's. */
+/** How a runner is shown: shared by the instance (standard or pro tier), an organization's, or one person's. */
 export const runnerKind = (r: Pick<typeof runner.$inferSelect, "scope" | "tier"> | null | undefined): "official" | "official-pro" | "org" | "personal" =>
 	r?.scope === "personal" ? "personal" : r?.scope === "org" ? "org" : r?.tier === "pro" ? "official-pro" : "official";
 
@@ -28,8 +26,6 @@ export interface WorkspaceScope {
 	orgRole: OrgRole;
 	workspace: WorkspaceRow;
 	role: WorkspaceRole;
-	/** Read-only only for lack of a license (billing): a write is `402 plan_required`, not 403. */
-	seatLimited?: boolean;
 }
 
 export type Need = "view" | "edit" | "own";
@@ -55,11 +51,9 @@ export async function workspaceAccess(db: Db, userId: string, workspaceId: strin
 		.from(workspaceMember)
 		.where(and(eq(workspaceMember.workspaceId, workspaceId), eq(workspaceMember.userId, userId)));
 	const input = { orgRole, memberRole: member?.role ?? null, orgAccess: row.workspace.orgAccess, personalRunner: personalPolicy(row.runner), userId };
-	// Without a license: capped at viewer, except the org's owners and whoever created the workspace (lib/licenses.ts).
-	const limited = await seatLimited(db, row.org, userId, orgRole, row.workspace);
-	const role = effectiveWorkspaceRole({ ...input, readOnly: limited });
+	const role = effectiveWorkspaceRole(input);
 	if (!role) return null;
-	return { workspace: row.workspace, org: row.org, orgRole, role, seatLimited: limited && canEditWorkspace(effectiveWorkspaceRole(input)) };
+	return { workspace: row.workspace, org: row.org, orgRole, role };
 }
 
 export type SheetRow = typeof canvasSheet.$inferSelect;
@@ -157,7 +151,7 @@ export async function requireSheet(c: Context<AppEnv>, sheetId: string, need: "v
 	const auth = requireAuth(c);
 	const access = await sheetAccess(c.get("deps").db, auth.user.id, sheetId, auth.apiKey);
 	if (!access) throw notFound("sheet_not_found");
-	if (need !== "view" && access.seatLimited && !(need === "edit" ? canEditWorkspace(access.sheetRole) : access.canManage)) throw noLicenseRefusal(access.org.name);
+
 	if (need === "edit" && !canEditWorkspace(access.sheetRole)) throw new RequestError(403, "forbidden", "You have view-only access to this canvas.");
 	if (need === "manage" && !access.canManage) throw new RequestError(403, "forbidden", "Only workspace owners and whoever made this canvas can delete it.");
 	return { auth, ...access };
@@ -174,7 +168,7 @@ export async function requireWorkspace(c: Context<AppEnv>, workspaceId: string, 
 	const auth = requireAuth(c);
 	const access = await workspaceAccess(c.get("deps").db, auth.user.id, workspaceId, auth.apiKey);
 	if (!access) throw notFound("workspace_not_found");
-	if (!satisfies(access.role, need) && access.seatLimited) throw noLicenseRefusal(access.org.name);
+
 	if (!satisfies(access.role, need)) throw new RequestError(403, "forbidden", need === "own" ? "Only workspace owners can do this." : "You have view-only access to this workspace.");
 	return { auth, ...access };
 }

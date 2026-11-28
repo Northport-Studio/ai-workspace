@@ -24,7 +24,7 @@
  *   yard preview [<port>]
  *   yard context [show | add <path>…]
  *   yard criteria [tick <n> [--note "…"] | open <n> "<reason>"]
- *   yard spec status [done]
+ *   yard spec status [done | draft]
  *   yard goal show | iteration | project add "<title>" --plan <file> | section "<heading>" | update --health <h> --text "<text>"|- | repo <repo> [--branch <b>] | met [--tag <tag>] [--goal <slug>]
  *   yard check -- <command…>
  *   yard tests config show|set | baseline <repo> | compare <repo> | base <repo>
@@ -34,6 +34,7 @@
  *   yard redis start | stop | reset | url
  *   yard android setup | start | shot -o <file.png> | install-expo-go [--sdk <n>] | stop
  *   yard feedback ["<title>"] --details "<text>" [--area environment]
+ *   yard feedback connect
  *   yard needs set desktop [--os windows|macos|linux] [--real-screen] [--gpu] [--kvm] --why "<text>" | show
  *   yard remote runners | run [--timeout <minutes>] -- <command…> | status [<run>] | cancel <run>
  *   yard flow list | show <id> | create <file.json> [--draft [--sheet <sht_…>]] [--source <repo>:<path>]… | update <id> <file.json> [--source <repo>:<path>]… | run <id> [--env <name>] | runs <id>
@@ -168,6 +169,8 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard spec status                               the project's state (Draft, Working, Done) and its ticked criteria
   yard spec status done                          mark the project done once every criterion is ticked; from an agent
                                                  turn it is applied when the turn ends well
+  yard spec status draft                         from an agent turn that wrote a plan for work not done yet: the project
+                                                 is a draft again when the turn ends, so a person presses Start work
   yard check -- <command…>                       run a check; its exit code, time and output tail are kept with the commits
 
   yard tests config show <repo>                  how Yard runs a repository's tests (commands, formats, setup)
@@ -235,6 +238,9 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard feedback ["<title>"] --details "<text>" [--area environment]
                                                  tell the people who build Yard what this environment lacks (when the
                                                  organization lets agents do so); the runner's details go with it
+  yard feedback connect                          this workspace's feedback form, for connecting an app to its
+                                                 Feedback inbox: published or not, the address the app's server
+                                                 posts to ($YARD_FEEDBACK_URL), and the fields it takes
 
   yard action list                               the actions you may call as tools here, with their parameters (in
                                                  the workspace's box also every action, in ~/actions/<slug>/)
@@ -1854,16 +1860,22 @@ if (group === "goal") {
 
 if (group === "spec") {
 	const scoped = project ? { project } : {};
-	const usage = "usage: yard spec status [done]";
+	const usage = "usage: yard spec status [done | draft]";
 	if (command !== "status") fail(usage);
 	const STAGES = { creating: "Setting up", draft: "Draft", ready: "Working", done: "Done" };
 	if (!target) {
 		done(await ask({ op: "spec.status", ...scoped }), (d) => {
 			const criteria = d.criteria.total ? ` · ${d.criteria.done}/${d.criteria.total} criteria ticked${d.criteria.open && d.criteria.accepted ? " (accepted as is)" : ""}` : " · no criteria";
-			console.log(`${STAGES[d.status] ?? d.status}${criteria}${d.pending === "done" ? " (done when this turn ends)" : ""}`);
+			console.log(`${STAGES[d.status] ?? d.status}${criteria}${d.pending === "done" ? " (done when this turn ends)" : d.pending === "draft" ? " (a draft again when this turn ends)" : ""}`);
 		});
 	}
-	if (target !== "done" || positional.length > 3) fail(`${usage}  (only done can be set; Work starts a project in Yard)`);
+	if ((target !== "done" && target !== "draft") || positional.length > 3) fail(`${usage}  (Work starts a project in Yard)`);
+	if (target === "draft") {
+		done(await ask({ op: "spec.setStatus", ...scoped, status: "draft" }), (d) => {
+			if (d.already) console.log("The project is already a draft.");
+			else console.log("The project is a draft again when this turn ends: a person reviews the plan and presses Start work.");
+		});
+	}
 	done(await ask({ op: "spec.setStatus", ...scoped, status: "done" }), (d) => {
 		if (d.already) console.log("The project is already done.");
 		else if (d.pending === "done") console.log("The project is marked done when this turn ends.");
@@ -2493,6 +2505,28 @@ if (group === "remote") {
 		process.exit(last.state === "passed" ? 0 : last.exitCode || 1);
 	}
 	fail("usage: yard remote runners | run [--timeout <minutes>] -- <command…> | status [<run>] | cancel <run>");
+}
+
+if (group === "feedback" && positional[1] === "connect" && positional.length === 2 && flag("--details") === undefined) {
+	done(await ask({ op: "feedback.connect" }), (d) => {
+		const form = d.form as { published: boolean; title: string; email: string; publicUrl: string; submitUrl: string } | null;
+		console.log(`Feedback inbox of ${d.workspaceName} (${d.workspace}): ${d.settingsUrl}`);
+		if (!form) {
+			console.log("\nNo feedback form yet. A person who can edit the workspace sets one up on the Feedback page, under");
+			console.log("Settings → Set up form, and publishes it. Build the feedback button and dialog anyway, reading the");
+			console.log(`address from ${d.variable}; ask the person to set the form up and give you its submit address.`);
+		} else {
+			console.log(`\nForm      ${form.title} · ${form.published ? "published" : "draft (not published: it refuses entries until a person publishes it)"}`);
+			console.log(`Submit    ${form.submitUrl}`);
+			console.log(`Hosted    ${form.publicUrl}`);
+			console.log(`Email     ${form.email === "required" ? "required" : form.email === "optional" ? "optional" : "off (not kept)"}`);
+			console.log(`\nSet ${d.variable}=${form.submitUrl} for the app's server.`);
+		}
+		console.log(`\nPOST <${d.variable}> with Content-Type: application/json, from the app's server (browsers on other`);
+		console.log("sites are refused). No key. It answers { \"id\": \"…\" }; 400 feedback_empty, 400 email_required, 429 too many.");
+		table([["FIELD", "TYPE", "NOTE"], ...(d.fields as { name: string; type: string; note: string }[]).map((f) => [f.name, f.type, f.note])]);
+		if (!d.canEdit) console.log("\nYou can only read this workspace: a person with edit access sets up and publishes the form.");
+	});
 }
 
 if (group === "feedback") {

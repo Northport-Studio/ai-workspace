@@ -18,7 +18,7 @@
 		<span class="mt-[2px] flex-none text-fg-muted"><Icon name="monitor" size={18} /></span>
 		<div class="flex min-w-0 flex-col gap-[4px]">
 			<span class="text-body font-semibold text-fg">This computer, with Yard for desktop</span>
-			<span class="text-small text-fg-muted">Open the app and sign in: it checks the computer, installs what is missing when you say so, and connects it as your own runner. No terminal, and you choose what Yard may do on it.</span>
+			<span class="text-small text-fg-muted">Open the app and sign in: it checks the computer, installs what is missing when you say so, and connects it through your browser, where you pick who may use it. No terminal, no token, and you choose what Yard may do on it.</span>
 		</div>
 	</div>
 	{#if downloads}

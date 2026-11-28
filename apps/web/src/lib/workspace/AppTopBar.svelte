@@ -8,7 +8,7 @@
 	 */
 	import { openAccount } from "#lib/account/tabs.ts";
 	import type { ComponentProps } from "svelte";
-	import { AccountPanel, Button, ContextSwitcher, Icon, OverSeatsStrip, PresenceStack, RunnerChip, SettingsMenu, TopNav, type NavMenuAction, type PresencePerson } from "@yard/shared/ui";
+	import { AccountPanel, Button, ContextSwitcher, Icon, PresenceStack, RunnerChip, SettingsMenu, TopNav, type NavMenuAction, type PresencePerson } from "@yard/shared/ui";
 	import { pageScope } from "#lib/settings/settings-menu.ts";
 	import type { WorkspaceDto } from "#lib/state/workspace.svelte.ts";
 	import { appTopBar } from "./app-top-bar.svelte.ts";
@@ -53,7 +53,7 @@
 	const searchKeys = $derived(bar.searchKeys);
 	const phone = $derived(bar.phone);
 	const level = $derived(bar.level);
-	const readOnly = $derived(bar.readOnly);
+
 	const orgName = $derived(bar.orgName);
 	const query = $derived(nav.queries.workspace);
 	const orgQuery = $derived(bar.orgQuery);
@@ -187,6 +187,4 @@
 	<!-- A phone has no room for the pill: the strip shows only when the runner is in trouble. -->
 	<RunnerChip {...runner} phone open={runnerOpen} ontoggle={(open) => (runnerOpen = open)} />
 {/if}
-{#if readOnly}
-	<OverSeatsStrip headline={readOnly.headline} detail={readOnly.detail} planHref="/account/license" actionLabel="Get a license" />
-{/if}
+

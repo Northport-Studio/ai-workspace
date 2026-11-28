@@ -79,3 +79,32 @@ describe("yard feedback", () => {
 		expect(row!.context?.by).toBeUndefined();
 	});
 });
+
+describe("yard feedback connect", () => {
+	type Connect = { workspace: string; settingsUrl: string; canEdit: boolean; variable: string; form: null | { published: boolean; slug: string; email: string; submitUrl: string; publicUrl: string }; fields: { name: string }[] };
+	const connect = async () => {
+		const answer = (await call("turn-3", { op: "feedback.connect" })) as unknown as { ok: true; data: Connect };
+		expect(answer.ok).toBe(true);
+		return answer.data;
+	};
+
+	test("says there is no form yet, with where to set one up", async () => {
+		const d = await connect();
+		expect(d).toMatchObject({ workspace: "atlas", canEdit: true, variable: "YARD_FEEDBACK_URL", form: null });
+		expect(d.settingsUrl).toEndWith("/w/atlas/feedback");
+		expect(d.fields.map((f) => f.name)).toEqual(["kind", "title", "body", "name", "email", "page"]);
+	});
+
+	test("gives the form's submit address once it is saved, and whether it is published", async () => {
+		expect((await alex.put(`/v1/workspaces/${wsId}/feedback/form`, { title: "Atlas feedback", slug: "atlas-app", email: "optional" })).status).toBe(200);
+		expect((await connect()).form).toMatchObject({ published: false, slug: "atlas-app", email: "optional" });
+		expect((await alex.put(`/v1/workspaces/${wsId}/feedback/form`, { published: true })).status).toBe(200);
+		const { form } = await connect();
+		expect(form).toMatchObject({ published: true });
+		expect(form!.submitUrl).toEndWith("/v1/feedback-forms/atlas-app");
+		expect(form!.publicUrl).toContain("/feedback/atlas-app");
+		// What the agent wires the app to takes an entry without a key.
+		const sent = await t.request(new URL(form!.submitUrl).pathname, { method: "POST", origin: null, json: { kind: "bug", title: "From the app", page: "/checkout" } });
+		expect(sent.status).toBe(200);
+	});
+});

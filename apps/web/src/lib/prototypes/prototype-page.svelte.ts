@@ -5,10 +5,12 @@
  * the prototype is a block of the document that keeps the docs, so everything here is live for everyone there.
  */
 import { goto } from "$app/navigation";
-import { type Block, type BlockOf, type CommentAttachment, commentState, isKept, NO_CHANGES, type PrototypeChanges, type PrototypeComment, type PrototypeScreen, refinable, ROUND_COMMENTS, specLinks } from "@yard/shared/canvas";
+import { type Block, type BlockOf, type CommentAttachment, commentState, isKept, NO_CHANGES, PROTOTYPE_COMMENT_MAX, type PrototypeChanges, type PrototypeComment, type PrototypeScreen, refinable, ROUND_COMMENTS, specLinks } from "@yard/shared/canvas";
 import { type CommentAttachmentChip, type CommentItem, type ComposerAttachFind, type PrototypeCard, type PrototypeProgressState, type PrototypeStage, type PrototypeUsedIn, type ProjectContextChip, type ScreenPin, type ScreenThumb, type WorkRef } from "@yard/shared/ui";
 import { attachmentChips, attachmentName, CommentAttachments, type DraftAttachment } from "#lib/comments/comment-attachments.svelte.ts";
 import { attachables } from "#lib/chat/attachables.ts";
+import { pasteTextRule } from "#lib/chat/paste-text.ts";
+import type { PasteTextRule } from "@yard/shared";
 import type { CanvasState } from "#lib/canvas/canvas.svelte.ts";
 import type { DocChatsState } from "#lib/library/doc-chats.svelte.ts";
 import { blockContextChip, type LibraryState } from "#lib/library/library.svelte.ts";
@@ -586,6 +588,11 @@ export class PrototypePageState {
 
 	#files(to: AttachTarget): CommentAttachments {
 		return to === "screen" ? this.#screenFiles : this.#pinFiles;
+	}
+
+	/** Long pasted text goes in as a file: at the person's threshold, or past what a comment may hold. */
+	get pasteText(): PasteTextRule {
+		return pasteTextRule(PROTOTYPE_COMMENT_MAX);
 	}
 
 	/** Files picked, pasted or dropped: uploaded into the workspace's attachments, then saved with the comment. */

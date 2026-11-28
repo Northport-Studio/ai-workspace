@@ -104,6 +104,8 @@
 	import { applySuggestion, suggestionsFor, type ComposerCommand, type ComposerRef, type ComposerSuggestion } from "./composer-assist.ts";
 	import ComposerAttachMenu, { type ComposerAttachFind, type ComposerAttachSource } from "./composer/ComposerAttachMenu.svelte";
 	import ComposerChips, { type ComposerChip } from "./composer/ComposerChips.svelte";
+	import PastedTextNotice from "./composer/PastedTextNotice.svelte";
+	import { PastedText, pastedAttachment, type PasteTextRule } from "./composer/pasted-text.svelte.ts";
 	import SpecFirstToggle from "./composer/SpecFirstToggle.svelte";
 	import SpecifyPrefs from "./composer/SpecifyPrefs.svelte";
 	import GoalAlwaysAsk, { type GoalAlwaysAskItem } from "./composer/GoalAlwaysAsk.svelte";
@@ -165,6 +167,11 @@
 		onsend: () => void;
 		onstop?: () => void;
 		onattach?: (files: File[]) => void;
+		/**
+		 * Long pasted text becomes a `.txt` file given to `onattach` (or `onfiles`): at `threshold` characters, or when
+		 * the text would pass `limit`. Left out, or with nothing to attach to, text pastes as text.
+		 */
+		pasteText?: PasteTextRule | null;
 		/** More places to attach from, after this device and a workspace file: a board, a repository, a screenshot. */
 		attachFrom?: ComposerAttachSource[];
 		/** The attach menu's search over the workspace (the chat variant): the place's things and the rest, attached as links. */
@@ -297,7 +304,8 @@
 		oninput,
 		onsend,
 		onstop,
-		onattach = () => {},
+		onattach: onattachProp,
+		pasteText = null,
 		attachFrom: attachFromProp = [],
 		attachFind: attachFindProp = null,
 		onremoveattachment = () => {},
@@ -385,6 +393,7 @@
 	}: Props = $props();
 
 	const attachments = $derived(attachmentList as ComposerAttachment[]);
+	const onattach = (files: File[]) => onattachProp?.(files);
 	const work = $derived(variant === "start");
 	const small = $derived(variant === "comment" || variant === "question");
 
@@ -610,11 +619,33 @@
 		else onsend();
 	}
 
+	const pastedText = new PastedText();
+
 	function paste(event: ClipboardEvent) {
 		const pasted = [...(event.clipboardData?.files ?? [])];
-		if (pasted.length === 0) return;
+		if (pasted.length > 0) {
+			event.preventDefault();
+			onattach(pasted);
+			return;
+		}
+		// Long text goes in as a file, when there is somewhere to attach it.
+		const file = onattachProp ? pastedText.take(event, field, value, pasteText) : null;
+		if (!file) return;
 		event.preventDefault();
-		onattach(pasted);
+		onattach([file]);
+	}
+
+	/** "Insert as text": the converted paste comes off the attachments and goes back where it was pasted. */
+	async function insertPasted() {
+		const name = pastedText.notice?.name;
+		const next = pastedText.inserted(value);
+		if (!name || !next) return;
+		const chip = pastedAttachment(attachments, name);
+		if (chip) onremoveattachment(chip.id);
+		oninput(next.value);
+		await tick();
+		field?.focus();
+		field?.setSelectionRange(next.caret, next.caret);
 	}
 
 	const typesOf = (event: DragEvent) => [...(event.dataTransfer?.types ?? [])];
@@ -823,6 +854,7 @@
 			data-composer-text
 			oninput={(e) => {
 				dismissed = false;
+				pastedText.dismiss();
 				track(e.currentTarget);
 				oninput(e.currentTarget.value);
 			}}
@@ -870,6 +902,7 @@
 			</ul>
 			{#if failed > 0}<p class="m-0 px-2.5 text-small text-fg-muted" data-composer-uploads-note>The message can still be sent; failed files stay out.</p>{/if}
 		{/if}
+		<PastedTextNotice notice={pastedText.notice} oninsert={() => void insertPasted()} class="px-3 pb-0.5 pt-1" />
 
 		{#if work && specify?.open && mode === "prototype"}
 			<div class="px-2.5 pt-1.5">
@@ -982,7 +1015,7 @@
 
 {#if small}
 	<div data-composer={variant} class="contents">
-		<CommentField {value} {placeholder} {label} {ariaLabel} {layout} {leading} {rows} {maxRows} {autofocus} {disabled} {enterSends} canSend={canSendProp} {oninput} {onsend} {oncancel} attachments={attachmentList as CommentProps["attachments"]} {onfiles} accepts={acceptsProp} ondropdata={ondropdataProp} {onremoveattachment} {onretryattachment} attachFind={attachFindProp} mentions={people} {suggestPlacement} {sendLabel} {data} {onfield} {actions} />
+		<CommentField {value} {placeholder} {label} {ariaLabel} {layout} {leading} {rows} {maxRows} {autofocus} {disabled} {enterSends} canSend={canSendProp} {oninput} {onsend} {oncancel} attachments={attachmentList as CommentProps["attachments"]} {onfiles} {pasteText} accepts={acceptsProp} ondropdata={ondropdataProp} {onremoveattachment} {onretryattachment} attachFind={attachFindProp} mentions={people} {suggestPlacement} {sendLabel} {data} {onfield} {actions} />
 	</div>
 {:else if room}
 	<div class="flex min-w-0 flex-col gap-1.5" data-chat-drop data-place-composer={room.kind} use:canvasDrop={{ onover: (on) => (blocksOver = on), ondrop: (refs) => droppable && onrefs?.(refs) }}>

@@ -223,6 +223,10 @@
   -H "Content-Type: application/json" \\
   -d '{"kind":"feature","title":"Dark mode"}'` : "");
 	const ROW = "flex flex-wrap items-center gap-x-4 gap-y-2 py-[12px]";
+	/** Connect an app: what to tell an agent in a project on the app's repository, and the one variable the app needs. */
+	const CONNECT_ASK = "Connect Yard feedback with this app";
+	const connectVariable = $derived(form ? `YARD_FEEDBACK_URL=${form.submitUrl}` : "");
+	const CODE = "min-w-0 flex-1 rounded-control border border-line bg-bg px-2 py-1 font-mono text-small text-fg [overflow-wrap:anywhere]";
 </script>
 
 <svelte:head><title>Feedback · {workspace.name} · Yard</title></svelte:head>
@@ -454,6 +458,25 @@
 							<span class="text-small text-fg-muted">Send entries from your own product or support tool, with an API key.</span>
 						</div>
 						<Button variant="secondary" size="sm" onclick={() => (apiOpen = true)}>Show request</Button>
+					</div>
+					<div class="flex flex-col gap-2 py-[12px]" data-feedback-source-row="app">
+						<div class="flex min-w-0 flex-col gap-0.5">
+							<span class="text-body font-medium text-fg">Connect an app</span>
+							<span class="text-small text-fg-muted">In a project on your app's repository, tell its agent this. It adds a feedback button and dialog in your app's own design that send here.</span>
+						</div>
+						<div class="flex items-center gap-2">
+							<code class={CODE} data-feedback-connect-ask>{CONNECT_ASK}</code>
+							<IconButton label="Copy what to tell the agent" onclick={() => void inbox.copy(CONNECT_ASK, "what to tell the agent")}><Icon name="copy" size={16} /></IconButton>
+						</div>
+						{#if form}
+							<span class="text-small text-fg-muted">Then set this variable for the app's server{form.published ? "" : ". The form is a draft: publish it, or the app's entries are refused"}.</span>
+							<div class="flex items-center gap-2">
+								<code class={CODE} data-feedback-connect-variable>{connectVariable}</code>
+								<IconButton label="Copy the variable" onclick={() => void inbox.copy(connectVariable, "the variable")}><Icon name="copy" size={16} /></IconButton>
+							</div>
+						{:else}
+							<span class="text-small text-fg-muted">The app sends to the hosted form's address: set up the form first, then set YARD_FEEDBACK_URL for the app's server.</span>
+						{/if}
 					</div>
 				</div>
 			{/if}

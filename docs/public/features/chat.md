@@ -5,7 +5,7 @@ description: Talk to the workspace agent and project agents, each chat in the ro
 section: How-to
 group: Run a project
 order: 8
-updated: 2026-11-11
+updated: 2026-11-13
 covers:
   - apps/web/src/lib/chat/**
   - apps/web/src/lib/chat/ChatPanel.svelte
@@ -303,6 +303,13 @@ workspace's [Uploads](canvas.md#uploads).
 Files already in the workspace or a project are attached by typing `@` and
 part of the name (see below); nothing is uploaded, the agent is told where
 they are.
+
+Long pasted text is attached as a `.txt` file instead of filling the box:
+from 10,000 characters (you set the number, or turn it off, in [account
+settings → Composer](account-preferences.md#pasted-text)), and always when
+it would make the message longer than 20,000 characters. A line under the
+box says how many characters went into the file; **Insert as text** puts
+them back in the message while they still fit.
 
 In a project's chat **A repository** picks a repository to add to the
 project, and **Blocks into this project** picks blocks from a canvas. A block or repository you pick is linked to the project and

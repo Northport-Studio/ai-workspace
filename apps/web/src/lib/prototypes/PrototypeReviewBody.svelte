@@ -130,6 +130,7 @@
 				attachments={proto.screenAttached}
 				attachFind={proto.canComment ? proto.screenAttachFind : null}
 				onfiles={proto.canComment ? (files) => proto.attachFiles(files, "screen") : undefined}
+				pasteText={proto.pasteText}
 				ondropdata={(data) => proto.attachDrop(data, "screen")}
 				onremoveattachment={(id) => proto.unattach(id, "screen")}
 				today={proto.canCompare ? proto.todaySrc : null}
@@ -217,6 +218,7 @@
 		attached={proto.attached}
 		attachFind={proto.canComment ? proto.attachFind : null}
 		onfiles={proto.canComment ? (files) => proto.attachFiles(files) : undefined}
+		pasteText={proto.pasteText}
 		ondropdata={(data) => proto.attachDrop(data)}
 		onunattach={(id) => proto.unattach(id)}
 		editing={proto.editing}

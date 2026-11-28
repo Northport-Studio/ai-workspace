@@ -28,11 +28,11 @@
 
 	interface Props {
 		user: { id: string; name: string; email: string };
-		/** The organisation you are in: its name, your role and plan, its seats. */
-		org?: { id: string; name: string; detail: string; seats?: { used: number; included: number | null } } | null;
+		/** The organisation you are in: its name and your role. */
+		org?: { id: string; name: string; detail: string } | null;
 		/** Where "Switch" goes, or what it opens. */
 		onswitch?: () => void;
-		/** The organisation card's links: Members, Runners, Billing, Settings. */
+		/** The organisation card's links: Members, Runners, Settings. */
 		orgLinks?: AccountPanelLink[];
 		/** The rows under "You", then the rest (Docs, shortcuts, feedback). */
 		links: AccountPanelLink[];
@@ -56,7 +56,6 @@
 		{ id: "dark", label: "Dark" },
 		{ id: "system", label: "System" },
 	];
-	const seatShare = $derived(org?.seats?.included ? Math.min(100, Math.round((org.seats.used / org.seats.included) * 100)) : null);
 	const split = $derived(links.findIndex((link) => link.divider));
 	const youLinks = $derived(split === -1 ? links : links.slice(0, split));
 	const moreLinks = $derived(split === -1 ? [] : links.slice(split));
@@ -114,12 +113,6 @@
 				</div>
 				{#if onswitch}<button type="button" class={cx("flex-none rounded-control border-none bg-transparent px-1 text-small font-medium text-accent-text hover:underline", phone && "min-h-11")} onclick={() => (close(false), onswitch())}>Switch</button>{/if}
 			</div>
-			{#if org.seats && seatShare !== null}
-				<div class="flex flex-col gap-1">
-					<div class="flex justify-between text-small"><span class="text-fg-muted">Seats</span><span class="text-fg">{org.seats.used} of {org.seats.included}</span></div>
-					<div class="h-1.5 overflow-hidden rounded-full bg-gray-4" role="meter" aria-label="Seats used" aria-valuemin={0} aria-valuemax={org.seats.included ?? 0} aria-valuenow={org.seats.used}><div class="h-full rounded-full bg-accent-text" style="width:{seatShare}%"></div></div>
-				</div>
-			{/if}
 			{#if orgLinks.length}
 				<div class="grid grid-cols-2 gap-1">
 					{#each orgLinks as link (link.id)}

@@ -3,9 +3,6 @@
 	import {
 		Button,
 		DialogFooter,
-		OverSeatsStrip,
-		PlanTable,
-		SizingTable,
 		ApiKeySecret,
 		ChipListField,
 		ContainerUsageTable,
@@ -35,7 +32,7 @@
 	const SHELL_TABS = [
 		{ value: "general", label: "General" },
 		{ value: "members", label: "Members" },
-		{ value: "billing", label: "Billing" },
+		{ value: "storage", label: "Storage & git" },
 	];
 
 	let section = $state("security");
@@ -108,18 +105,6 @@
 
 	let cpus = $state<number | null>(2);
 	let memory = $state<number | null>(null);
-	// Billing: what the pricing page, Settings → Billing and the read-only strip are made of.
-	import { SIZES } from "@yard/shared";
-	import { demoPlanCatalog } from "../billing-demo.ts";
-	import { planRows } from "#lib/format/public-plans.ts";
-	const PLAN_ROWS = planRows({ plans: demoPlanCatalog, updatedAt: "2026-10-01T09:00:00.000Z" });
-	const PLAN_CHOICES = [
-		{ id: "free", name: "Free", description: "Join any organization and read; edit what you own or create.", price: "$0", per: "", current: true },
-		{ id: "license", name: "License", description: "Yours in every organization you are in.", price: "$199.90", per: "/ year", perMonth: "$16.65 a month" },
-		{ id: "enterprise", name: "Enterprise", description: "Every member of the organization, from 10 seats.", price: "$149.90", per: "/ seat a year", perMonth: "$12.49 a month", unavailable: "Payments are not set up yet" },
-	];
-	let planChoice = $state("license");
-	const SIZE_ROWS = SIZES.map((s) => ({ id: s.id, label: `${s.label}, ${s.agentsAtOnce} ${s.agentsAtOnce === 1 ? "agent" : "agents"}`, cpus: s.cpus, memoryGb: s.memoryGb, diskGb: s.diskGb, strong: s.id === "solo" }));
 </script>
 
 

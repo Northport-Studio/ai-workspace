@@ -1,4 +1,4 @@
-# Yard
+# Yard (beta)
 
 An AI workspace for planning software work and having agents carry it out.
 
@@ -15,7 +15,31 @@ bigger through a board of such projects.
 - Workspaces live on **runners** you start on any machine: a server, a cloud
   VM, or the PC with a GPU under your desk.
 
-## Try it
+> **Beta.** Yard is beta software, provided as is, without warranty. Keep
+> backups of what matters and review what agents do before you merge it.
+
+## License
+
+Copyright © 2026 Northport Studio. All rights reserved. No license is granted
+yet: you may read this code, but not use, copy, change or distribute it
+without written permission.
+
+## Use it
+
+- **Hosted:** sign up at [useyard.app](https://useyard.app) and connect a
+  runner (your own computer with Yard for desktop, or any server).
+- **Self-hosted, one command:** the `yard` executable from the releases holds
+  the runner, the API, the web app and its database.
+
+  ```sh
+  ./yard server --runner     # then open http://localhost:8080
+  ```
+
+  The desktop app can also start a server on your computer, or connect to
+  your team's: Help & logs → Server. Everything about running your own
+  instance, Docker Compose included: [docs/self-hosting.md](docs/self-hosting.md).
+
+## Try it from a checkout
 
 ```sh
 bun install
@@ -35,6 +59,7 @@ bun install
 bun run dev        # API on :8787, web on :5173
 bun run check      # typecheck, tests, generated types, docs, component catalog
 bun run e2e        # browser tests against the built app (bun run build:web first)
+bun run build:runner --host   # the yard executable for this machine, in dist/runner
 ```
 
 See [docs/development.md](docs/development.md).
@@ -45,14 +70,17 @@ See [docs/development.md](docs/development.md).
 | --- | --- |
 | `apps/web` | SvelteKit interface (a static app that calls the API directly) |
 | `apps/api` | Accounts, organizations, workspaces, chat, projects, GitHub, signed upload URLs, realtime relay. Runs no files, git or containers |
-| `apps/runner` | The daemon that owns workspace files, POSIX users, containers, worktrees, terminals and agents |
+| `apps/runner` | The `yard` executable: the runner daemon (workspace files, POSIX users, containers, worktrees, terminals, agents), the CLI, and `yard server` |
+| `apps/desktop` | Yard for desktop: a Tauri shell around `yard desktop` |
 | `packages/shared` | API contract and generated types, wire protocols, canvas model, UI components |
+| `packages/monitors` | Flows, cron monitors and insights |
 | `docker/box` | The image every workspace and project container runs |
 | `deploy` | Compose file, runner installer, web server config |
 | `e2e` | Browser tests of whole journeys |
 
 ## Documentation
 
+- [Self-hosting](docs/self-hosting.md) — `yard server`, Docker Compose, pointing clients at your instance
 - [Architecture](docs/architecture.md) — the pieces and how they talk
 - [Agents, chat and projects](docs/agents.md)
 - [Runners](docs/runner.md) — install, GPU, screenshots, trust model

@@ -10,10 +10,10 @@
 import { createPrivateKey, createPublicKey, sign, verify } from "node:crypto";
 
 /**
- * The release keys a runner trusts, as base64 SPKI DER. Empty until a person creates the key pair and stores the
- * private half as the release pipeline's secret: until then runners that require signatures install no update.
+ * The release keys a runner trusts, as base64 SPKI DER. The private half of each is the release pipeline's secret
+ * YARD_RELEASE_SIGNING_KEY. To rotate, add the new key here first, ship it, then switch the secret.
  */
-export const RELEASE_PUBLIC_KEYS: readonly string[] = [];
+export const RELEASE_PUBLIC_KEYS: readonly string[] = ["MCowBQYDK2VwAyEAHHLUFFrD+KUkuSYEYlwYAuBhALdsZ6QSeMUm4SjAUQ0="];
 
 /** What is signed for one archive: its name and checksum, so a signature cannot be moved to another file. */
 export const releaseSigningMessage = (name: string, sha256: string) => `yard-release:v1:${name}:${sha256}`;

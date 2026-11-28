@@ -34,10 +34,6 @@ export const AdminOrg = z
 		members: z.number().int(),
 		workspaces: z.number().int(),
 		runners: z.number().int(),
-		/** The plan's id and name, and the version the org bought. */
-		plan: z.object({ id: z.string(), name: z.string(), version: z.number().int().nullable() }),
-		/** On earlier terms of its plan: keeps its price and the better limits. */
-		grandfathered: z.boolean(),
 		createdAt: z.string(),
 	})
 	.meta({ id: "AdminOrg" });
@@ -55,17 +51,10 @@ export const AdminUser = z
 		approved: z.boolean(),
 		sessions: z.number().int(),
 		orgs: z.number().int(),
-		/**
-		 * The license the person holds now, if any: `free` when an admin gave it (and may take it back), else one the
-		 * person or an organization pays for. `expiresAt`: it holds until then.
-		 */
-		license: z.object({ free: z.boolean(), expiresAt: z.string().nullable() }).nullable(),
 		createdAt: z.string(),
 	})
 	.meta({ id: "AdminUser" });
 
-/** Give someone a license for free, or change until when it holds. `expiresAt` null: until an admin takes it back. */
-export const GrantLicenseBody = z.object({ expiresAt: z.iso.datetime({ offset: true }).nullable().default(null) }).meta({ id: "GrantLicenseBody" });
 
 export const UpdateAdminUserBody = z
 	.object({
@@ -102,8 +91,6 @@ export const AdminSystem = z
 		directTickets: z.boolean(),
 		/** Early access: new accounts wait for an admin's approval (`signup.requiresApproval`). */
 		signupRequiresApproval: z.boolean(),
-		/** Plans limit organizations (`BILLING`, on unless `BILLING=0`); Stripe takes payments when its key is set, and the webhook secret lets it report them. */
-		billing: z.object({ enabled: z.boolean(), stripeKey: z.boolean(), stripeWebhook: z.boolean() }),
 	})
 	.meta({ id: "AdminSystem" });
 
@@ -230,7 +217,6 @@ export const AdminOrgsInsights = z
 		newOrgs: AdminInsightPair,
 		/** Organizations that ran an agent turn. */
 		activeOrgs: AdminInsightPair,
-		plans: z.array(z.object({ id: z.string(), name: z.string(), orgs: z.number().int(), newOrgs: z.number().int() })),
 	})
 	.meta({ id: "AdminOrgsInsights" });
 

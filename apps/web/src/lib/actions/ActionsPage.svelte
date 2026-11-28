@@ -115,6 +115,7 @@
 							}}
 							attachments={page.attachments}
 							onattach={(files) => page.attach(files)}
+							pasteText={page.pasteText}
 							onremoveattachment={(id) => page.removeAttachment(id)}
 							sendLabel="Describe"
 							rows={2}
