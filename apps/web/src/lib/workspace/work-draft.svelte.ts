@@ -7,8 +7,9 @@
  *   its spec before any code), Goal sets a goal (its agent interviews, plans projects and builds them), Prototype makes a
  *   prototype, Investigate opens an investigation, and Refine makes an open prototype's next round.
  * - **What it reads** is the chips: docs, prototypes, projects, research, blocks, a canvas, a monitor, files and
- *   repositories, added with `+`, `@`, a drop or a page's "Add this doc". Nothing is added by itself but the person's
- *   sidebar pins (one "Pinned" chip, each in until unselected). A page's own "Start work" adds that page's item;
+ *   repositories, added with `+`, `@`, a drop or a page's "Add this doc". Nothing is added by itself: the person's
+ *   sidebar pins are bookmarks, never context, and go only when added like anything else (`@` offers them first).
+ *   A page's own "Start work" adds that page's item;
  *   the dock never offers the doc on screen. A canvas's bar also reads the canvas selection, as chips of its own.
  * - **Feedback** a draft was started from (the inbox's "Prototype", "Write spec" and "Start work") is a chip of its own: the project
  *   or prototype it makes is listed on those entries. Removing the chip unties them.
@@ -41,6 +42,9 @@ import { errorText } from "#lib/format/nav.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { isRepoChip, projectRepos, readRefs } from "./request-repos.ts";
 import { modeFromText } from "./intent.ts";
+
+/** The most a request may hold, in characters (`CreateContainerBody.instructions`, a goal's statement). Longer pasted text is attached as a file. */
+export const WORK_TEXT_MAX = 20_000;
 
 const storage = {
 	get(key: string): string | null {
@@ -219,8 +223,7 @@ export class WorkDraft {
 	place = $state.raw<WorkPlace | null>(null);
 	/** The floating dock: open, minimised to its pill, or closed. */
 	dock = $state<"closed" | "open" | "minimised">("closed");
-	/** Sidebar pins (their keys) taken out of this compose session. They stay pinned. */
-	excludedSidebar = $state.raw<string[]>([]);
+
 	/** Composers on the page itself (Home): ⌘J focuses the first instead of opening the dock. */
 	inline = $state.raw<HTMLTextAreaElement[]>([]);
 	/** The dock's text box, to focus it again. */
@@ -387,13 +390,6 @@ export class WorkDraft {
 		if (!quiet && count) this.session.toast(count === 1 ? "Added to your context" : `${count} added to your context`);
 	}
 
-	/** A pinned branch or pull request is where its repository starts, until the person picks another. Run from an effect. */
-	seedPinnedBranches(): void {
-		for (const ref of this.sidebarPins) {
-			const repoId = ref.repoId ?? (ref.kind === "repo" ? ref.id : undefined);
-			if (repoId && ref.ref && !(repoId in this.branchChoices.choices)) this.#preselect(ref);
-		}
-	}
 
 	/** A branch or pull request that arrives as a chip is where the project starts: "existing branch", set to it. */
 	#preselect(ref: WorkRef): void {
@@ -430,16 +426,9 @@ export class WorkDraft {
 		return (this.place?.selection?.() ?? []).filter((ref) => !keys.has(refKey(ref)));
 	}
 
-	/** The sidebar's pinned items of this workspace that are not out of this compose session and not a chip already. */
-	get sidebarPins(): WorkRef[] {
-		const out = new Set(this.excludedSidebar);
-		const have = new Set(this.refs.map(refKey));
-		return this.session.pins.live.filter((ref) => !out.has(refKey(ref)) && !have.has(refKey(ref)));
-	}
-
-	/** Every ref the message reads. */
+	/** Every ref the message reads: what the person added and the canvas selection. Sidebar pins are never in it. */
 	get context(): WorkRef[] {
-		return [...this.refs, ...this.#selected, ...this.sidebarPins];
+		return [...this.refs, ...this.#selected];
 	}
 
 	remove(key: string): void {
@@ -447,10 +436,7 @@ export class WorkDraft {
 			this.feedback = null;
 			return;
 		}
-		if (this.sidebarPins.some((ref) => refKey(ref) === key)) {
-			this.excludedSidebar = [...new Set([...this.excludedSidebar, key])];
-			return;
-		}
+
 		const selected = this.#selected.find((ref) => refKey(ref) === key);
 		if (selected) return this.place?.deselect?.(selected.id);
 		this.refs = this.refs.filter((ref) => refKey(ref) !== key);
@@ -552,18 +538,15 @@ export class WorkDraft {
 		const open = this.branchChoices.open?.repoId;
 		const reads = this.#reads;
 		const chipOf = (ref: WorkRef): ComposerChip => {
-			// A repository (or something in one) keeps its branch picker wherever it came from: a pin, a drop or the picker.
+			// A repository (or something in one) keeps its branch picker wherever it came from: `@`, a drop or the picker.
 			// Reading, only a repository's own chip has it: the branch is what is read of the whole repository.
 			const repoId = ref.repoId ?? (ref.kind === "repo" ? ref.id : undefined);
 			const picks = !!repoId && (!reads || isRepoChip(ref)) && this.branchKinds(repoId).length > 0 && !!this.#mountedRepo(repoId);
 			const branch = picks ? { branch: { label: this.branchLabel(repoId!), open: open === repoId, reading: reads } } : {};
 			return { id: refKey(ref), label: ref.label || "Untitled", icon: REF_ICON[ref.kind], kind: ref.kind === "repo" ? "repo" : undefined, ...branch };
 		};
-		const sidebar = new Set(this.sidebarPins.map(refKey));
-		const members = this.sidebarPins.map(chipOf);
-		const group: ComposerChip[] = members.length ? [{ id: "pinned", label: `${members.length} Pinned`, icon: "pin", group: members }] : [];
 		const feedback: ComposerChip[] = this.feedback ? [{ id: FEEDBACK_CHIP, label: this.feedback.label, kind: "Feedback", icon: "feedback" }] : [];
-		return [...group, ...feedback, ...this.context.filter((ref) => !sidebar.has(refKey(ref))).map(chipOf)];
+		return [...feedback, ...this.context.map(chipOf)];
 	}
 
 	showBranch(key: string, anchor: HTMLElement): void {
@@ -596,12 +579,14 @@ export class WorkDraft {
 
 	// ── @ and Attach ─────────────────────────────────────────────────────
 
-	/** `@` offers the page's docs and blocks, then everything under Resources (Recent first), then the files. */
+	/** `@` offers the person's sidebar pins, then the page's docs and blocks, then everything under Resources (Recent first), then the files. */
 	get mentions(): ResourceMention[] {
 		const resources = this.session.resources?.();
+		// Pins are bookmarks, not context: `@` lists them first so adding one on purpose is quick.
+		const pinned = this.session.pins.live.map((ref): ResourceMention => ({ id: refKey(ref), label: ref.label || "Untitled", group: "Pinned", icon: REF_ICON[ref.kind], ref }));
 		// Without a sidebar (a page in a pane), the repositories at least.
 		const repos = resources ? [] : sourcesOf(this.session.workspace!.id).repos.map((mounted): ResourceMention => ({ id: `repo:${mounted.repo.id}`, label: mounted.repo.fullName, group: "Repos", icon: "repo", ref: { kind: "repo", id: mounted.repo.id, repoId: mounted.repo.id, label: mounted.repo.fullName.split("/").pop() ?? mounted.repo.fullName } }));
-		return resourceMentions(resources, { first: [...(this.place?.mentions?.() ?? []), ...repos] });
+		return resourceMentions(resources, { first: [...pinned, ...(this.place?.mentions?.() ?? []), ...repos] });
 	}
 
 	mention(id: string): void {
@@ -755,7 +740,7 @@ export class WorkDraft {
 		this.alwaysAsk = DEFAULT_ALWAYS_ASK.map((item) => ({ ...item }));
 		this.autonomy = "ask";
 		this.queued = false;
-		this.excludedSidebar = [];
+
 		this.branchChoices.reset();
 	}
 
@@ -897,7 +882,7 @@ export class WorkDraft {
 		});
 		const body: CreateContainerInput = {
 			// From a spec block, nothing written: the spec is the request.
-			instructions: this.#withNames(message.text || (this.empty || this.origin?.specBlockId ? "" : "Work from the context.")).slice(0, 20_000),
+			instructions: this.#withNames(message.text || (this.empty || this.origin?.specBlockId ? "" : "Work from the context.")).slice(0, WORK_TEXT_MAX),
 			// Docs, blocks of any tab and files are given as themselves: the project gets their files and what they depend on.
 			...contextFields(message.given),
 			start: !this.empty,
@@ -966,7 +951,7 @@ export class WorkDraft {
 				return { repoId: repo.repoId, ...(branch ? { branch } : {}) };
 			});
 		const body: CreateGoalBody = {
-			statement: this.#withNames(message.text).slice(0, 20_000),
+			statement: this.#withNames(message.text).slice(0, WORK_TEXT_MAX),
 			autonomy: this.autonomy,
 			alwaysAsk: this.alwaysAsk,
 			...(repos.length ? { repos } : {}),

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { addBlock, boxOf, groupBlocks, noteFragmentName, noteHeightFor, readBlocks, updateBlock } from "@yard/shared/canvas";
 import type { AgentEvent, AgentLoginEvent } from "@yard/shared/contract";
@@ -275,7 +275,9 @@ describe("agent turns", () => {
 		const [creds, cli, memberHome, mode] = readFileSync(join(home, "member-paths.txt"), "utf8").trim().split("\n");
 		const member = join(`${home}.members`, "ym-agent000-alice");
 		expect(creds).toBe(join(member, "run", "creds", "tmember"));
-		expect(cli).toBe(join(member, "run", "cli"));
+		// In a folder of this box's own: the member's directory is the same in every box of the workspace.
+		expect(dirname(cli ?? "")).toBe(join(member, "run", "cli"));
+		expect(basename(cli ?? "")).toMatch(/^(ws|ctr)-/);
 		expect(memberHome).toBe(join(member, "home"));
 		expect(mode).toBe("700");
 		// Their home leads to the workspace at `~/workspace`, as the workspace user's does.

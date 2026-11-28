@@ -24,7 +24,6 @@ export const Org = z
 		id: z.string(),
 		slug: z.string(),
 		name: z.string(),
-		plan: z.string(),
 		/** 0 keeps files forever. */
 		retentionDays: z.number().int(),
 		defaultAgent: z.string().nullable(),
@@ -97,7 +96,7 @@ export const CreateInviteBody = z
 	.object({
 		/** Omit to create a link anyone with it can use. */
 		email: Email.optional(),
-		/** `viewer` reads everything and writes nothing; viewers are free on every team plan; Solo has none, so there the invite is refused with `402 plan_required`. */
+		/** `viewer` reads everything and writes nothing. */
 		role: z.enum(["admin", "member", "viewer"]).default("member"),
 		maxUses: z.number().int().min(1).max(500).optional(),
 	})

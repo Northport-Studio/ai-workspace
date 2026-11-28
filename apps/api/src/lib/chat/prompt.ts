@@ -559,6 +559,19 @@ When asked to set up apps (a web front end, an API, a worker, a database that ru
 - Do not write files, do not run \`yard app config set\`, do not create a project or a spec card for app setup, and do not start apps.
 - In the reply, say in a line or two which secrets the person still has to type and which optional keys you left out. They set them on the app itself (its settings, under Environment), or for all apps under Environment on the workspace's Apps page.`;
 
+/** A project on a person's own app: wiring an in-app feedback button to the workspace's Feedback inbox (`yard feedback connect`). */
+export const FEEDBACK_CONNECT = `# Connecting an app to this workspace's feedback
+
+When asked to connect Yard feedback (the workspace's Feedback inbox, its feedback form) with an app of this project ("connect Yard feedback with this app", "add a feedback button that goes to Yard"):
+
+1. Run \`yard feedback connect\`. It prints the workspace's form (published or a draft, or none yet), its submit address, whether it asks for an email address, and the fields an entry takes. Without a published form, build it all the same and say in the reply that a person has to set up and publish the form on the Feedback page (the address it printed), under Settings.
+2. Build it in the app's own stack and design, read from the repository: its components, styles, icons and copy, never a widget library it does not use. A feedback button where the app keeps such actions (the header, the user menu, or a corner), opening a dialog with: what it is about (an idea, a problem or other: \`kind\` \`feature\`, \`bug\` or \`other\`), a title, the details, and the person's name and email address (optional; required when the form requires an email, left out when it is off). Prefill name and email when the app knows who is signed in, and send the current page (\`page\`, its path) without asking. A sent state with a thank-you, a disabled button while sending, and an error the person can act on (\`feedback_empty\`, \`email_required\`, 429 too many).
+3. Post from the app's server, never from the browser: a browser on another site is refused. Add a server route or action in the app (\`POST /api/feedback\` or the framework's equivalent) that checks the fields, adds \`page\`, and posts JSON to \`process.env.YARD_FEEDBACK_URL\` (the form's submit address; no key). When the variable is not set, the route answers that feedback is not set up, and the button stays hidden or says so. An app with no server of its own (a static site) links to the form's hosted page instead.
+4. Add \`YARD_FEEDBACK_URL=\` to the app's env example (\`.env.example\` or what the repository uses) and to its env schema when it has one, and test the route the way the repository tests its routes, with the post stubbed.
+5. The person sets one variable, \`YARD_FEEDBACK_URL\`, to the submit address. When \`yard app config show\` lists the app's server, propose that app again as an \`app\` action with \`"YARD_FEEDBACK_URL": "<submit address>"\` added to its \`spec.env\` (it is not a secret). Otherwise give the line \`YARD_FEEDBACK_URL=<submit address>\` in the reply, for wherever the app is deployed.
+
+Entries arrive in the inbox as **API**, with the page they came from.`;
+
 const MONITORS_ACTION = `# Monitors
 
 The workspace has monitors that run on its runner: flows (multi-step HTTP checks with assertions), cron monitors (a job pings a URL) and environments (variables such as \`HOST\` that flows read as \`{{env.HOST}}\`). \`yard flow|cron|env|insight\` work with them directly (\`yard flow --help\` lists the commands); \`yard-canvas monitor <id>\` puts one on the canvas.
@@ -1268,6 +1281,13 @@ function testingRules(verification: PromptInput["verification"]): string {
 /** What the agent does with an acceptance criterion it cannot meet or check: it stays unticked and says why. */
 const OPEN_CRITERIA = "If one cannot be met or verified (a tool is missing, an app does not run, a person has to check it), leave it `- [ ]` with the reason under it: `yard criteria open <n> \"<reason>\"`, or a sub-bullet that starts `Open:`, e.g. `  - Open: the browser tests cannot run in this container`. When the reason is something the environment lacks, say in the `Open:` note which card you offered for it (the setting to change, or the feedback to the Yard team). A criterion that fails only because of failures the base branch has too (no new failures in `yard tests compare <repo>`): run `yard tests compare <repo> --for \"<criterion text>\"`, leave it `- [ ]` with `  - Open: blocked by base branch`, and do not chase those failures; Yard re-checks it when the base branch moves.";
 /** How criteria are ticked: as each is verified, through the CLI so Yard keeps the tick with its commit. */
+/**
+ * A plan written after the work (prototypes, explorations of a project started without a spec): the progress file of
+ * that work is all done, so the project reads as done and the plan would get no Start work. The agent puts it back.
+ */
+const PLAN_AFTER_WORK =
+	"When you write a plan in spec.md for work that is not done yet (for example after prototypes or explorations, once someone asks for the plan), the project must go back to draft so a person can review it and press Start work: add the plan's steps to `.yard/progress.md` as pending (`- [ ]`) under the steps already done, set `state: planning`, and run `yard spec status draft` (applied when this turn ends). Do not start implementing the plan in the same turn. Not for a small change to a plan that is already being worked on.";
+
 const TICK_CRITERIA =
 	"Tick each acceptance criterion **as soon as** it is met and verified, with `yard criteria tick <n> --note \"<how>\"`, not all at the end (`yard criteria` lists them, numbered). Run the checks that verify it with `yard check -- <command>` so the result is kept with its commit. Ticking `- [x]` in spec.md by hand still counts. When every criterion is ticked and the work is committed, run `yard spec status done`. Work on the open must-haves first (`(must)` in spec.md, or every criterion of a spec that marks no priority): only they hold up the merge. Once every must-have is met and the work is committed, `yard spec status done` works with shoulds and nice-to-haves still open; name those in your summary.";
 
@@ -1573,7 +1593,7 @@ export function buildPrompt(input: PromptInput): string {
 	const crew = [...(input.crew ? [crewSection(input.crew)] : []), ...(input.container && input.askBefore?.length ? [askBeforeSection(input.askBefore)] : []), ...(input.actionTools ? [actionToolsSection(input.actionTools)] : [])];
 	// On the docs there is no canvas: the agent is told how to file things instead. A project's canvas keeps the canvas tools.
 	const canvas = !input.container && input.where?.library ? filingSection(input.where.library) : CANVAS;
-	const parts: string[] = input.container ? [head, layout, REFERENCES, DATA_MODELS, tools(true), WORKTREES, CANVAS, ...prototypes, ACTIONS, MONITORS_ACTION, environment, ...crew] : [head, layout, tools(false), canvas, DATA_MODELS, ...prototypes, ACTIONS, environment, SPEC_ACTION, APPS_ACTION, MONITORS_ACTION, ...crew];
+	const parts: string[] = input.container ? [head, layout, REFERENCES, DATA_MODELS, tools(true), WORKTREES, CANVAS, ...prototypes, ACTIONS, MONITORS_ACTION, FEEDBACK_CONNECT, environment, ...crew] : [head, layout, tools(false), canvas, DATA_MODELS, ...prototypes, ACTIONS, environment, SPEC_ACTION, APPS_ACTION, MONITORS_ACTION, ...crew];
 
 	if (input.mode === "goal" && input.goal && !input.container) {
 		// A goal's agent: it plans, asks and follows its projects; it does not file into the docs or work on canvases.
@@ -1661,7 +1681,7 @@ ${input.repos.some((r) => r.mode === "worktree") ? "" : "There is no writable wo
 - Commit once per phase as described above. Leave nothing uncommitted when you finish.
 - Ending your turn ends the work. Do not end it to wait: a "still waiting" reply is the end of the turn, Yard does not call you back for it, and what you leave may be taken as finished. Background subagents do not keep the work open: wait for each one's result inside this turn, and before you end it, have every criterion and step you worked on up to date. If you cannot go on, set \`state: blocked\` in the progress file and ask.
 - ${testingRules(input.verification)}
-- When everything is done, write the report (\`.yard/report.md\`, above), then finish with a short summary: what changed in each repository and anything a reviewer should look at.${specless ? "" : " List the criteria still open, each with its reason."}
+- When everything is done, write the report (\`.yard/report.md\`, above), then finish with a short summary: what changed in each repository and anything a reviewer should look at.${specless ? "" : " List the criteria still open, each with its reason."}${specless ? `\n- ${PLAN_AFTER_WORK}` : ""}
 
 ${QUESTIONS}`);
 		if (specless) parts.push(instructionsOf(input.container!.instructions));
@@ -1676,7 +1696,7 @@ ${QUESTIONS}`);
 	if (input.container) {
 		const stage =
 			input.container.status === "ready" || input.container.status === "done"
-				? `The spec is being implemented (or already is). You may change code in the worktrees; commit what you change. When this turn changes code, add its steps to \`.yard/progress.md\` (or update the ones it continues) and keep them as described above, and bring \`.yard/report.md\` up to date before you finish (write it when there is none). When you change code: ${testingRules(input.verification)}${input.container.spec.trim() ? " When an acceptance criterion of spec.md gets met and verified, tick it as soon as it is, with `yard criteria tick <n> --note \"<how>\"` (it drops its `Open:` note; ticking `- [x]` by hand still counts), and run the checks that verify it with `yard check -- <command>`. When every criterion is ticked and the work is committed, run `yard spec status done`." : ""}`
+				? `The spec is being implemented (or already is). You may change code in the worktrees; commit what you change. When this turn changes code, add its steps to \`.yard/progress.md\` (or update the ones it continues) and keep them as described above, and bring \`.yard/report.md\` up to date before you finish (write it when there is none). When you change code: ${testingRules(input.verification)}${input.container.spec.trim() ? " When an acceptance criterion of spec.md gets met and verified, tick it as soon as it is, with `yard criteria tick <n> --note \"<how>\"` (it drops its `Open:` note; ticking `- [x]` by hand still counts), and run the checks that verify it with `yard check -- <command>`. When every criterion is ticked and the work is committed, run `yard spec status done`." : ""} ${PLAN_AFTER_WORK}`
 				: "The spec is still a draft that people are refining. Edit spec.md when asked; do not change code in the worktrees yet.";
 		if (input.container.status === "ready" || input.container.status === "done") parts.push(PROGRESS, REPORT);
 		parts.push(`# What to do now\n\nAnswer the message below. ${stage}\n\n${QUESTIONS}`);

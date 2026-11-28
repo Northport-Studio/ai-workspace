@@ -4,7 +4,7 @@ slug: install/runner
 description: Turn a server, a cloud VM or your own computer into a runner that hosts your organization's workspaces.
 section: Install
 order: 2
-updated: 2026-11-06
+updated: 2026-11-25
 covers:
   - apps/runner/src/tool-path.ts
   - apps/runner/src/log.ts
@@ -98,9 +98,27 @@ Plus what your own builds and browser tests need. Monitors, cron checks and insi
 
 [//]: # "sizing:end"
 
+## Connect a runner with no token {#connect}
+
+The quickest way, on any machine with the `yard` CLI (or with Yard for
+desktop, which runs the same thing when you press **Connect this computer**):
+
+```sh
+curl -fsSL https://api.useyard.app/install.sh | sh
+yard runner connect
+```
+
+`yard runner connect` prints a link and a code and opens your browser. On
+**Connect a runner** check the code, pick who may use the machine (**Just
+me**, and organizations you are an owner or admin of) and press **Connect**.
+The machine gets its tokens from Yard itself, then sets up as
+`yard runner up` would (`--mode`, `--service` and `--data-dir` work the same).
+For a self-hosted Yard add `--api <url>`. `yard runner connect --add` gives a
+machine that already runs more organizations, through the same page.
+
 ## Register a runner
 
-Organization admins register runners:
+The other way, with a token you copy. Organization admins register runners:
 
 1. Open the Runners page (**All runners** in the menu behind the runner's
    name in the workspace switcher) and choose **Register runner**. That menu
@@ -689,6 +707,17 @@ there, whether the runner is connected to Yard, the GPU, whether Docker has
 the Sysbox runtime (`sandboxedDocker`), the direct-address settings, and
 hosting's listen address with any clash between the two. Use
 it when a runner does not behave as expected.
+
+```sh
+yard runner check
+yard runner install docker      # or git, python, wsl
+```
+
+`check` lists what the computer has and lacks, one line each, and every
+problem names its error code and a guide (for example `YRD-DOCKER-002 ·
+https://useyard.app/docs/troubleshooting/docker-not-running`). `install`
+installs one missing piece the usual way for the platform. A failed
+`yard runner up` ends with the same code and guide on its `Next:` line.
 
 ## Docker inside containers {#docker}
 

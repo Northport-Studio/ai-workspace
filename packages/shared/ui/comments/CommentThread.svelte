@@ -3,6 +3,7 @@
 	import Status from "../Status.svelte";
 	import type { ComposerAttachFind } from "../app/composer/ComposerAttachMenu.svelte";
 	import Composer from "../app/Composer.svelte";
+	import type { PasteTextRule } from "../app/composer/pasted-text.svelte.ts";
 	import CommentList from "./CommentList.svelte";
 	import type { CommentAttachmentChip, CommentItem, CommentMention } from "./comment-item.ts";
 
@@ -28,6 +29,8 @@
 		/** What the answer being written has attached; with `onfiles` it can attach files. */
 		attachments?: CommentAttachmentChip[];
 		onfiles?: (files: File[]) => void;
+		/** Long pasted text becomes a file given to `onfiles` (`Composer`'s `pasteText`). */
+		pasteText?: PasteTextRule | null;
 		accepts?: (types: readonly string[]) => boolean;
 		ondropdata?: (data: DataTransfer) => void;
 		onremoveattachment?: (id: string) => void;
@@ -35,7 +38,7 @@
 		attachFind?: ComposerAttachFind | null;
 	}
 
-	let { comments, quote, resolved = false, resolvedBy, canWrite = false, draft, busy = false, ondraft, onreply, onresolve, ondelete, oncancel, mentions = [], attachments = [], onfiles, accepts, ondropdata, onremoveattachment, onretryattachment, attachFind = null }: Props = $props();
+	let { comments, quote, resolved = false, resolvedBy, canWrite = false, draft, busy = false, ondraft, onreply, onresolve, ondelete, oncancel, mentions = [], attachments = [], onfiles, pasteText = null, accepts, ondropdata, onremoveattachment, onretryattachment, attachFind = null }: Props = $props();
 </script>
 
 <!-- One comment thread: what was said, in order, and an answer box. -->
@@ -53,6 +56,7 @@
 			people={mentions}
 			{attachments}
 			{onfiles}
+			{pasteText}
 			{accepts}
 			{ondropdata}
 			{onremoveattachment}

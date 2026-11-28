@@ -7,11 +7,12 @@
 	import AgentsTab from "./AgentsTab.svelte";
 	import ApiKeysTab from "./ApiKeysTab.svelte";
 	import AppearanceTab from "./AppearanceTab.svelte";
+	import ComposerTab from "./ComposerTab.svelte";
 	import ContextTab from "./ContextTab.svelte";
 	import EmailTab from "./EmailTab.svelte";
 	import GithubTab from "./GithubTab.svelte";
 	import IntegrationsTab from "./IntegrationsTab.svelte";
-	import LicenseTab from "./LicenseTab.svelte";
+
 	import ProfileTab from "./ProfileTab.svelte";
 	import SecurityTab from "./SecurityTab.svelte";
 
@@ -39,12 +40,12 @@
 			<p class="m-0 text-body text-fg-muted">Sign in to change your account.</p>
 		{:else if tab === "profile"}
 			<ProfileTab {user} />
-		{:else if tab === "license"}
-			<LicenseTab />
 		{:else if tab === "appearance"}
 			<AppearanceTab {appearance} />
 		{:else if tab === "context"}
 			<ContextTab />
+		{:else if tab === "composer"}
+			<ComposerTab />
 		{:else if tab === "security"}
 			<SecurityTab {user} />
 		{:else if tab === "email"}

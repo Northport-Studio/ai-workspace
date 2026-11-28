@@ -68,8 +68,7 @@ export async function bootDemoStack(options: { webUrl: string; apiPort?: number 
 			YARD_ENABLE_FAKE_AGENT: "1",
 			// Goals carry on between turns as they do in production (e2e/goals.test.ts follows one to its first stage).
 			GOAL_DRIVER: "on",
-			// The seeded orgs have several editors and no plan: the demo shows the product, not the limits.
-			BILLING: "0",
+
 			GITHUB_API_URL: github.url,
 			GITHUB_WEB_URL: github.url,
 			GITHUB_APP_ID: "12345",

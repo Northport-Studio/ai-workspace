@@ -18,12 +18,12 @@ import { sealedAad } from "@yard/shared/vault";
 import { customerSecretForRunner, deleteCustomerSecret, requireOpener, type RunnerSecret, type SealedForRunner } from "../vault.ts";
 import { and, count, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
-import { assertHostedDomains } from "../licenses.ts";
+
 import { appEnvironment, appEnvironmentSource, container, containerRepo, hostedDbCredential, hostedInstance, org, publicHost, repo, runner, workspace, workspaceRepo } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
 import { keys } from "../storage.ts";
 import { workspaceAccess } from "../workspace-scope.ts";
-import { planIncludes } from "../official-runners.ts";
+
 import { envSecretName, storedOrgSecretNames, storedSecretRows } from "./env.ts";
 import { dependenciesOf, type EnvVar, envRows, layerRows, type MergedApp, mergeLayers, missingLine, browserLinkNotes, networkAlias, plannedHosts, portVisibility, publicPorts, renderDeviceLinks, runnerVisibility, renderEnv, requiredPaths, type SiblingInfo, startOrder } from "./resolve.ts";
 
@@ -236,11 +236,11 @@ export class Apps {
 
 	/**
 	 * A runner may host this workspace's apps: never the edge; an org's only for that org; a personal one only for its
-	 * owner's workspaces; an official one (official hosting) for a workspace on it or an org whose plan includes it.
+	 * owner's workspaces; an official one (official hosting) for any workspace.
 	 */
 	private async mayHost(r: RunnerRow, ws: WorkspaceRow): Promise<boolean> {
 		if (r.hostingEdge) return false;
-		if (r.scope === "official") return ws.runnerId === r.id || (await planIncludes(this.deps.db, ws.orgId, r));
+		if (r.scope === "official") return true;
 		if (r.scope === "org") return r.orgId === ws.orgId;
 		return ws.runnerId === r.id || (!!r.ownerId && ws.createdBy === r.ownerId);
 	}
@@ -252,8 +252,7 @@ export class Apps {
 
 	/**
 	 * The runner a workspace's apps run on: its choice; else its own runner when that hosts; else an org runner with
-	 * hosting, one that can run apps right now first; last an official runner with hosting the org's plan includes
-	 * (official hosting). The edge is never chosen. None: null, and `blockedReason` asks for hosting on a runner.
+	 * hosting, one that can run apps right now first; last an official runner with hosting (official hosting). The edge is never chosen. None: null, and `blockedReason` asks for hosting on a runner.
 	 */
 	async hostingRunnerFor(ws: WorkspaceRow): Promise<RunnerRow | null> {
 		const { db, hosting } = this.deps;
@@ -276,7 +275,7 @@ export class Apps {
 		return official.find(serving) ?? official.find(usable) ?? null;
 	}
 
-	/** Runners a workspace may run its apps on: the org's with hosting, the person's own personal ones, and official ones with hosting its plan includes. */
+	/** Runners a workspace may run its apps on: the org's with hosting, the person's own personal ones, and official ones with hosting. */
 	async hostingChoices(ws: WorkspaceRow, userId: string): Promise<RunnerRow[]> {
 		const rows = await this.deps.db
 			.select()
@@ -953,11 +952,7 @@ export class Apps {
 		/** Instance ids of the apps started in this call, so the next ones can wait for them. */
 		const startedHere = new Map<string, string>();
 		await this.assertOrgRoom(ctx, h, ordered);
-		// Names on the public edge are for people with a license (lib/licenses.ts).
-		if (ctx.edge && actor && ordered.some((a) => publicPorts(a.spec).length > 0)) {
-			const [o] = await db.select().from(org).where(eq(org.id, ctx.ws.orgId));
-			if (o) await assertHostedDomains(db, o, actor.id);
-		}
+
 		// Every name on the edge first, so the env (`PUBLIC_URL`, `{{app.<name>.url}}`) is complete for each app.
 		for (const app of ctx.merged) if (ordered.includes(app) || ctx.instances.some((i) => i.repoId === app.repoId && i.appName === app.name)) await this.ensureLabels(ctx, app);
 		for (const app of ordered) {

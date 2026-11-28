@@ -49,6 +49,12 @@ const UNDRAGGABLE: ReadonlySet<string> = new Set(["view"]);
 const NO_DROP: ReadonlySet<string> = new Set(["chat", "monitor", "app", "insight", "view", "file", "action"]);
 const NEEDS_INPUT = { label: "Needs input", tone: "warn" } as const;
 
+/** A project's row while this browser merges it from its Done bar (`ContainersState.mergingOf`). */
+export const MERGING_STATUS = {
+	merging: { label: "Merging", tone: "info", spin: true, title: "Merging pull requests" },
+	finishing: { label: "Finishing", tone: "info", spin: true, title: "Merged, closing the project" },
+} as const satisfies Record<string, NonNullable<NavDoc["status"]>>;
+
 /** A project of Active's tree, with its row. */
 type ActiveNode = ProjectNode<{ id: string; entry: { container: ContainerDto; row: NavDoc } }>;
 /** Where a project's own state puts it among Active's groups (lower is more urgent). */
@@ -68,12 +74,12 @@ function readActionsOpen(workspaceId: string): boolean | null {
 	}
 }
 
-/** The second line of a project's row: where it works, and where it stands. */
-export function projectLine(container: ContainerDto): string {
+/** The second line of a project's row: where it works, and where it stands (`merging`: what this browser's merge of it is at). */
+export function projectLine(container: ContainerDto, merging: "merging" | "finishing" | null = null): string {
 	const repos = container.repos.filter((repo) => !repo.worktreeRemoved);
 	const where = repos.length > 1 ? `${repos.length} repos` : repos[0] ? (repos[0].fullName.split("/").pop() ?? repos[0].fullName) : "";
 	const group = projectGroup(container);
-	const state = group === "needs_you" ? nextStep(container) : group === "running" ? `${agentOf(container)} working` : projectStatus(container).label.toLowerCase();
+	const state = merging ?? (group === "needs_you" ? nextStep(container) : group === "running" ? `${agentOf(container)} working` : projectStatus(container).label.toLowerCase());
 	return [where, state].filter(Boolean).join(", ");
 }
 
@@ -234,14 +240,15 @@ export class SidebarState {
 		return session.containers.map((container) => {
 			const base = projectRow(session, container, open?.id === container.id);
 			const status = projectStatus(container);
+			const merging = session.containerState?.mergingOf(container.id) ?? null;
 			const row: NavDoc = {
 				...base,
-				detail: projectLine(container),
+				detail: projectLine(container, merging),
 				note: undefined,
 				running: false,
 				// A finished project can be waiting for an answer too: its badge elsewhere says Done, its row here says so.
 				// A failed one carries why ("Setup failed: …") as its tooltip and accessible name.
-				status: container.agentState === "awaiting_input" ? NEEDS_INPUT : specWaits(container) ? { label: "Spec waits for review", tone: "warn" } : { label: status.label, tone: status.tone, spin: projectGroup(container) === "running", ...(container.agentState === "error" && container.error ? { title: container.error } : {}) },
+				status: merging ? MERGING_STATUS[merging] : container.agentState === "awaiting_input" ? NEEDS_INPUT : specWaits(container) ? { label: "Spec waits for review", tone: "warn" } : { label: status.label, tone: status.tone, spin: projectGroup(container) === "running", ...(container.agentState === "error" && container.error ? { title: container.error } : {}) },
 				selected: this.selection.has(container.id),
 				pinned: this.#pinnedKeys.has(`project:${container.id}`),
 				...(this.#shownPrototype?.projects.has(container.id) ? { related: true, mark: { icon: "monitor" as const, label: `${this.#shownPrototype.title} is on screen` } } : {}),

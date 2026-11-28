@@ -1,7 +1,7 @@
 import { newId, RequestError } from "@yard/shared";
 import { buildConflictPrompt } from "@yard/shared/chat";
 import type { MergeQueue as MergeQueueDto, MergeQueueItem as MergeQueueItemDto, MergeQueueState } from "@yard/shared/contract";
-import { and, asc, desc, eq, inArray, isNull, ne, notInArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, ne, notInArray, or, sql } from "drizzle-orm";
 import { chatMessage, container, containerRepo, mergeQueueItem, repo, user, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import type { TurnEnd } from "./chat/engine.ts";
@@ -10,6 +10,7 @@ import { criteriaHolding, criteriaRanked, holdingWords } from "@yard/shared/ui/a
 import { type Mergeable, pullChecks, pullState, type PullState } from "./github/pulls.ts";
 import { budgetOf, GithubRateLimitError } from "./github/rate-limit.ts";
 import { notify } from "./notify.ts";
+import { pullsRepo } from "./repos.ts";
 import type { WorkspaceRow } from "./workspace-scope.ts";
 
 type ItemRow = typeof mergeQueueItem.$inferSelect;
@@ -570,8 +571,8 @@ export class MergeQueue {
 		this.spare(token);
 		const locked = await containers.readOnlyRepos(ws.id);
 		const pulls = new Map<string, PullState>();
-		const read = async (r: { id: string; fullName: string }, number: number) => {
-			const pr = await pullState(env, token, r.fullName, number);
+		const read = async (r: { id: string; fullName: string; parent: string | null; pullsToParent: boolean }, number: number) => {
+			const pr = await pullState(env, token, pullsRepo(r), number);
 			pulls.set(`${r.id}:${number}`, pr);
 			const heads = this.heads.get(item.id) ?? new Set();
 			heads.add(pr.headSha);
@@ -665,7 +666,7 @@ export class MergeQueue {
 			const failing: string[] = [];
 			let pending = false;
 			for (const s of open) {
-				const checks = await pullChecks(env, token, s.repo.fullName, pulls.get(`${s.repo.id}:${s.link.prNumber}`)!.headSha);
+				const checks = await pullChecks(env, token, pullsRepo(s.repo), pulls.get(`${s.repo.id}:${s.link.prNumber}`)!.headSha);
 				if (checks.state === "failed") failing.push(`${s.repo.slug}: ${checks.failing.join(", ")}`);
 				pending ||= checks.state === "pending";
 			}
@@ -874,7 +875,7 @@ export class MergeQueue {
 				.from(mergeQueueItem)
 				.innerJoin(containerRepo, eq(containerRepo.containerId, mergeQueueItem.containerId))
 				.innerJoin(repo, eq(repo.id, containerRepo.repoId))
-				.where(and(eq(repo.fullName, about.fullName), inArray(mergeQueueItem.state, ACTIVE)));
+				.where(and(onRepo(about.fullName), inArray(mergeQueueItem.state, ACTIVE)));
 			for (const r of rows) {
 				const [front] = await this.active(r.id);
 				if (!front) continue;
@@ -882,7 +883,7 @@ export class MergeQueue {
 					.select({ branch: containerRepo.branch, prNumber: containerRepo.prNumber })
 					.from(containerRepo)
 					.innerJoin(repo, eq(repo.id, containerRepo.repoId))
-					.where(and(eq(containerRepo.containerId, front.containerId), eq(repo.fullName, about.fullName)));
+					.where(and(eq(containerRepo.containerId, front.containerId), onRepo(about.fullName)));
 				const heads = this.heads.get(front.id);
 				const ours = links.some((l) => (l.prNumber !== null && about.numbers.includes(l.prNumber)) || about.branches.includes(l.branch)) || about.shas.some((sha) => heads?.has(sha));
 				if (!ours) continue;
@@ -935,6 +936,9 @@ interface PullRef {
  * branches and commits it names, and whether it says something finished (a check completed, a status that is not
  * pending). Null for events the queue does not follow.
  */
+/** A webhook's repository is a connected one, or the parent a connected fork opens its pull requests on. */
+const onRepo = (fullName: string) => or(eq(repo.fullName, fullName), and(eq(repo.parent, fullName), eq(repo.pullsToParent, true)));
+
 export function aboutOf(event: string, payload: unknown): { fullName: string; numbers: number[]; branches: string[]; shas: string[]; finished: boolean } | null {
 	const p = payload as {
 		action?: string;

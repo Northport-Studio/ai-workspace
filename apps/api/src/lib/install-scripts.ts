@@ -14,7 +14,8 @@ export function installSh(apiUrl: string): string {
 	return `#!/bin/sh
 # Yard CLI installer for macOS and Linux. It installs "yard", which runs runners ("yard runner ...").
 #
-#   curl -fsSL ${api}/install.sh | sh -s -- --token <token>
+#   curl -fsSL ${api}/install.sh | sh                          then: yard runner connect
+#   curl -fsSL ${api}/install.sh | sh -s -- --token <token>    with a token from Yard -> Runners -> Register runner
 #
 # Options:
 #   --token <token>   from Yard -> Runners -> Register runner (or YARD_TOKEN)
@@ -173,7 +174,7 @@ PATH="$BIN:$PATH"
 export PATH
 
 if [ -z "$TOKEN" ]; then
-	echo "Next: $DIR/yard runner up --api $API --token <token>\${DATA_DIR:+ --data-dir $DATA_DIR}   (the token is in Yard -> Runners -> Register runner)"
+	echo "Next: $DIR/yard runner connect --api $API\${DATA_DIR:+ --data-dir $DATA_DIR}   (shows a link: confirm it in the browser where you use Yard)"
 	exit 0
 fi
 if [ "$SERVICE" -eq 1 ]; then EXTRA="--service $EXTRA"; else EXTRA="--no-service $EXTRA"; fi
@@ -262,7 +263,7 @@ if (-not $Token) {
 		Write-Host "Updated. Restart the runner to use it (stop the running one, then: yard runner start)"
 		return
 	}
-	Write-Host "Next: & \\"$Exe\\" runner up --api $Api --token <token>   (the token is in Yard -> Runners -> Register runner)"
+	Write-Host "Next: & \\"$Exe\\" runner connect --api $Api   (shows a link: confirm it in the browser where you use Yard)"
 	return
 }
 & $Exe runner up --api $Api --token $Token @DataDirArgs

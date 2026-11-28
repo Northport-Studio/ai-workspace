@@ -5,6 +5,7 @@
  */
 import { z } from "zod";
 import { defineMethod, RunnerCapabilities } from "./link.ts";
+import { RequestedBy, RunnerControlState } from "./control.ts";
 import { BoxCliOp, BoxCliProof, BoxCliResult } from "./box-cli.ts";
 import { ProjectProgress } from "../contract/agent.ts";
 import { ContextManifestEntry } from "../contract/context.ts";
@@ -295,6 +296,8 @@ export const runnerMethods = {
 			projects: z.record(z.string(), z.object({ cpus: z.number().nullable(), memoryMb: z.number().nullable(), shmMb: z.number().nullable() })).optional(),
 			/** What the boxes call themselves (`hostname`): the workspace's slug. */
 			hostname: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/).optional(),
+			/** Who caused it (local control: a runner at `approved` asks its owner about a workspace it has not seen). */
+			requestedBy: RequestedBy.optional(),
 		}),
 		WorkspaceAccount,
 	),
@@ -479,6 +482,8 @@ export const runnerMethods = {
 	"tests.run": defineMethod(
 		z.object({
 			root: RootRef,
+			/** Who started the run (local control). */
+			requestedBy: RequestedBy.optional(),
 			setup: z.string().max(2000).nullable().optional(),
 			commands: z
 				.array(
@@ -809,6 +814,8 @@ export const BoxGithub = z.object({ token: z.string().min(8).max(4096), host: z.
 /** Streams the API opens on a runner. Params are validated; chunks are free-form per stream. */
 export const AgentTurnParams = z.object({
 	workspaceId: z.string(),
+	/** Who started the turn (local control: at `ask`, a turn of someone other than the owner waits for them). */
+	requestedBy: RequestedBy.optional(),
 	/** Container slug; omit for the workspace agent. */
 	container: z.string().optional(),
 	turnId: z.string(),
@@ -906,6 +913,8 @@ export const runnerStreams = {
 		loginId: z.string(),
 		provider: z.enum(["claude", "codex", "cursor", "grok", "fake"]),
 		resume: z.boolean().optional(),
+		/** Who is signing an agent in (local control: the owner is asked first at `approved` and `ask`). */
+		requestedBy: RequestedBy.optional(),
 		/** The vaults the sign-in is sealed for before it leaves the runner (decision 22): `authorized` then carries `sealed`, not `bundle`. */
 		sealTo: z.array(SealTarget).max(50).optional(),
 	}),
@@ -935,6 +944,8 @@ export const runnerStreams = {
 		watch: z.boolean().optional(),
 		/** A shell inside this hosted app's container (`docker exec`) instead of in a box. */
 		appInstanceId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).optional(),
+		/** Who opened it (local control: a terminal of someone other than the machine's owner waits for their approval). */
+		requestedBy: RequestedBy.optional(),
 	}),
 	/**
 	 * Moving a workspace between runners without a bucket. `export` packs the
@@ -1030,6 +1041,8 @@ export const runnerEvents = {
 	"monitor.step": z.object({ workspaceId: z.string(), runId: z.string(), step: StepResult }),
 	/** An update waits for the runner to be idle, or no longer does (0.30.0+). Sent when it changes and, while one waits, on every connection. */
 	"runner.updatePending": z.object({ pending: z.boolean() }),
+	/** The owner changed the local control level or paused/resumed the machine (`protocol/control.ts`). */
+	"runner.control": RunnerControlState,
 	/** The org's quota usage on this runner changed (a box or app started, stopped or was resized), or its limits did. */
 	"runner.quota": z.object({
 		orgId: z.string(),
