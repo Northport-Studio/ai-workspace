@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { type GithubRef, githubUrlOf, parseGithubUrl, RequestError } from "@yard/shared";
-import { ConnectRepoBody, CreateRepoBody, GithubPeek, GithubRepo, MountRepoBody, Ok, ReleaseRepoResult, Repo, WorkspaceRepo, RepoBranches, RepoIssues, RepoPulls, SetRepoBranchBody, SetRepoReadOnlyBody } from "@yard/shared/contract";
+import { ConnectRepoBody, CreateRepoBody, GithubPeek, GithubRepo, MountRepoBody, Ok, ReleaseRepoResult, Repo, WorkspaceRepo, RepoBranches, RepoIssues, RepoPulls, SetRepoBranchBody, SetRepoPullsToBody, SetRepoReadOnlyBody } from "@yard/shared/contract";
 import { and, eq, isNull } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { githubInstallation, repo, workspace, workspaceRepo } from "../db/schema/index.ts";
@@ -26,6 +26,7 @@ const available = createRoute({ method: "get", path: "/orgs/{org}/github/repos",
 const list = createRoute({ method: "get", path: "/orgs/{org}/repos", tags, summary: "Repositories connected to the organization", request: { params: OrgParam }, responses: { 200: jsonRes(z.object({ repos: z.array(Repo) })), ...errorResponses } });
 const connect = createRoute({ method: "post", path: "/orgs/{org}/repos", tags, summary: "Connect a GitHub repository", request: { params: OrgParam, body: jsonBody(ConnectRepoBody) }, responses: { 200: jsonRes(Repo), ...errorResponses } });
 const createNew = createRoute({ method: "post", path: "/orgs/{org}/repos/new", tags, summary: "Create a repository on GitHub and connect it", request: { params: OrgParam, body: jsonBody(CreateRepoBody) }, responses: { 200: jsonRes(Repo), ...errorResponses } });
+const setPullsTo = createRoute({ method: "put", path: "/orgs/{org}/repos/{id}/pulls-to", tags, summary: "Open a fork's pull requests on the repository it was forked from (a contribution), or on the fork itself", request: { params: OrgParam.extend({ id: z.string() }), body: jsonBody(SetRepoPullsToBody) }, responses: { 200: jsonRes(Repo), ...errorResponses } });
 const disconnect = createRoute({ method: "delete", path: "/orgs/{org}/repos/{id}", tags, summary: "Disconnect a repository", request: { params: OrgParam.extend({ id: z.string() }) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const mounted = createRoute({ method: "get", path: "/workspaces/{ws}/repos", tags, summary: "Repositories mounted in a workspace", request: { params: WsParam }, responses: { 200: jsonRes(z.object({ repos: z.array(WorkspaceRepo) })), ...errorResponses } });
 const mount = createRoute({ method: "post", path: "/workspaces/{ws}/repos", tags, summary: "Mount a repository in a workspace", request: { params: WsParam, body: jsonBody(MountRepoBody) }, responses: { 200: jsonRes(WorkspaceRepo), ...errorResponses } });
@@ -133,6 +134,17 @@ export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 		const path = target?.accountType === "Organization" ? `/orgs/${target.accountLogin}/repos` : "/user/repos";
 		const info = await githubRest<GithubRepoInfo>(env, path, { method: "POST", token: actor.token, body: { name: body.name, private: body.private, auto_init: true } });
 		return c.json(toRepo(await repos.connect(scope.org.id, scope.auth.user.id, info)), 200);
+	});
+
+	v1.openapi(setPullsTo, async (c) => {
+		const { org: orgRef, id } = c.req.valid("param");
+		const scope = await requireOrgEditor(c, orgRef);
+		const [found] = await db.select().from(repo).where(and(eq(repo.id, id), eq(repo.orgId, scope.org.id)));
+		if (!found) throw new RequestError(404, "repo_not_found");
+		const { parent } = c.req.valid("json");
+		if (parent && !found.parent) throw new RequestError(409, "repo_not_a_fork", `${found.fullName} is not a fork: its pull requests can only open on it.`);
+		const [row] = await db.update(repo).set({ pullsToParent: parent }).where(eq(repo.id, found.id)).returning();
+		return c.json(toRepo(row!), 200);
 	});
 
 	v1.openapi(disconnect, async (c) => {

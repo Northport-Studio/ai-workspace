@@ -458,6 +458,19 @@ repos.
 - **Other dependency folders** (`.venv`, `__pycache__`) under `.yard/sources/` are still committed.
 - **Regular expressions** in `yard edit`, if a real need shows up.
 
+### Contributions from a fork
+
+A connected fork (`repo.parent`) opens its pull requests on its parent, from `<fork owner>:<branch>`
+(`pullsRepo` / `pullHead` in `apps/api/src/lib/repos.ts`). Still open:
+
+- **Follow-up chains in a fork.** A sub-project's pull request targets its parent's branch, which exists only in the
+  fork: GitHub refuses it on the parent (`pr_not_possible`). Open those on the fork until the parent's merges, then
+  move them (a per-link record of where each pull request is, instead of deciding from the repository alone).
+- **Forking for the person.** Connecting a repository the person cannot push to could offer to fork it on GitHub
+  (`POST /repos/{owner}/{repo}/forks`) and connect the fork, rather than leaving that to them.
+- **The parent's own pull requests.** The repository page and the project-from-a-pull-request picker list the fork's
+  pull requests, not the parent's; the contribution itself shows only on the project.
+
 ## From the product owner, 2026-10-04
 
 Asked for in one list; not built yet unless said. Bugs from the same list

@@ -19,10 +19,13 @@ export type PullDto = z.infer<typeof PullRequest>;
 
 const toPr = (p: GithubPull): PullDto => ({ number: p.number, url: p.html_url, title: p.title, state: p.merged_at ? "merged" : p.state, draft: !!p.draft });
 
-/** The pull request for a branch: the open one if there is one, else the most recent. */
-export async function findPull(env: Env, token: string, fullName: string, branch: string): Promise<PullDto | null> {
-	const owner = fullName.split("/")[0];
-	const pulls = await githubRest<GithubPull[]>(env, `/repos/${fullName}/pulls`, { token, query: { head: `${owner}:${branch}`, state: "all", per_page: 5 } });
+/**
+ * The pull request for a branch: the open one if there is one, else the most recent. `head` is the branch, or
+ * `<fork owner>:<branch>` for one pushed to a fork of `fullName` (git refuses `:` in a branch name).
+ */
+export async function findPull(env: Env, token: string, fullName: string, head: string): Promise<PullDto | null> {
+	const qualified = head.includes(":") ? head : `${fullName.split("/")[0]}:${head}`;
+	const pulls = await githubRest<GithubPull[]>(env, `/repos/${fullName}/pulls`, { token, query: { head: qualified, state: "all", per_page: 5 } });
 	const found = pulls.find((p) => p.state === "open") ?? pulls[0];
 	return found ? toPr(found) : null;
 }
@@ -114,7 +117,8 @@ export async function listOpenPulls(env: Env, token: string, fullName: string): 
 
 /**
  * Opens a pull request as the token's owner, as a draft when `draft` (spec criteria are still open). If one already
- * exists for the branch, that one is returned.
+ * exists for the branch, that one is returned. `branch` is `<fork owner>:<branch>` for a fork's contribution to
+ * `fullName` (`pullHead`).
  */
 export async function openPull(env: Env, token: string, input: { fullName: string; branch: string; base: string; title: string; body: string; draft?: boolean }): Promise<PullDto> {
 	try {
@@ -123,6 +127,7 @@ export async function openPull(env: Env, token: string, input: { fullName: strin
 		if (err instanceof GithubError && err.githubStatus === 422) {
 			const existing = await findPull(env, token, input.fullName, input.branch);
 			if (existing) return existing;
+			if (input.branch.includes(":")) throw new RequestError(409, "pr_not_possible", `GitHub could not open a pull request on ${input.fullName}. Push the branch to your fork first, make sure it has commits, and that ${input.fullName} has a branch ${input.base}.`);
 			throw new RequestError(409, "pr_not_possible", "GitHub could not open a pull request. Push the branch first and make sure it has commits.");
 		}
 		throw err;

@@ -24,6 +24,8 @@ interface FakeRepo {
 	description: string | null;
 	defaultBranch: string;
 	dir: string;
+	/** The repository this one is a fork of. */
+	parent?: string;
 }
 
 interface FakePull {
@@ -39,6 +41,8 @@ interface FakePull {
 	draft?: boolean;
 	/** The repository the head branch is in when it is not this one (a pull request from a fork). */
 	headRepo?: string;
+	/** Opened from a fork's branch: its commits are fetched into `refs/pull/<n>/head` here, as GitHub does. */
+	fromFork?: boolean;
 	/** The commit its merge left on the base branch. */
 	mergeSha?: string;
 }
@@ -47,7 +51,8 @@ export interface FakeGithub {
 	url: string;
 	/** Adds a person. `repos` are the repositories they can access. */
 	addUser(login: string, options?: { name?: string; email?: string; repos?: string[] }): FakeUser;
-	addRepo(fullName: string, options?: { private?: boolean; description?: string; files?: Record<string, string> }): Promise<FakeRepo>;
+	/** With `parent`, a fork of that repository (added first): a copy of its history, and GitHub's `fork`/`parent`. */
+	addRepo(fullName: string, options?: { private?: boolean; description?: string; files?: Record<string, string>; parent?: string }): Promise<FakeRepo>;
 	addInstallation(id: number, account: string, type?: "Organization" | "User"): void;
 	/** The person the browser-facing pages (authorize, install) act as. */
 	actingAs(login: string): void;
@@ -115,10 +120,18 @@ export function startFakeGithub(): FakeGithub {
 
 	const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 	const notFound = () => json({ message: "Not Found" }, 404);
-	const repoJson = (r: FakeRepo) => ({ full_name: r.fullName, description: r.description, private: r.private, default_branch: r.defaultBranch, clone_url: `file://${r.dir}`, permissions: { push: true } });
+	const repoJson = (r: FakeRepo) => ({ full_name: r.fullName, description: r.description, private: r.private, default_branch: r.defaultBranch, clone_url: `file://${r.dir}`, permissions: { push: true }, fork: !!r.parent, ...(r.parent ? { parent: { full_name: r.parent } } : {}) });
+	/** Where a pull request's head commit is in its base repository. */
+	const headRef = (p: FakePull) => (p.fromFork ? `refs/pull/${p.number}/head` : `refs/heads/${p.head}`);
+	/** A fork's pull request follows pushes to the fork's branch, as GitHub's does. */
+	const syncHead = async (dir: string, p: FakePull) => {
+		const from = p.fromFork && p.headRepo ? repos.get(p.headRepo) : undefined;
+		if (from) await run(dir, "fetch", "-q", from.dir, `+refs/heads/${p.head}:refs/pull/${p.number}/head`).catch(() => "");
+	};
 	/** Whether the pull request's head merges into its base without a conflict. */
 	const canMerge = async (dir: string, p: FakePull): Promise<boolean> => {
-		const proc = Bun.spawn(["git", "merge-tree", "--write-tree", `refs/heads/${p.base}`, `refs/heads/${p.head}`], { cwd: dir, stdout: "ignore", stderr: "ignore" });
+		await syncHead(dir, p);
+		const proc = Bun.spawn(["git", "merge-tree", "--write-tree", `refs/heads/${p.base}`, headRef(p)], { cwd: dir, stdout: "ignore", stderr: "ignore" });
 		return (await proc.exited) === 0;
 	};
 	const pullJson = (p: FakePull) => ({
@@ -144,8 +157,16 @@ export function startFakeGithub(): FakeGithub {
 	}
 	const canSee = (user: FakeUser | null, repo: FakeRepo) => !repo.private || !!user?.repos.has(repo.fullName);
 
-	async function createRepo(fullName: string, options: { private?: boolean; description?: string; files?: Record<string, string> } = {}): Promise<FakeRepo> {
+	async function createRepo(fullName: string, options: { private?: boolean; description?: string; files?: Record<string, string>; parent?: string } = {}): Promise<FakeRepo> {
 		const dir = join(root, `${fullName}.git`);
+		const parent = options.parent ? repos.get(options.parent) : undefined;
+		if (parent) {
+			mkdirSync(join(dir, ".."), { recursive: true });
+			await run(join(dir, ".."), "clone", "-q", "--bare", parent.dir, dir);
+			const fork: FakeRepo = { fullName, private: options.private ?? parent.private, description: options.description ?? parent.description, defaultBranch: parent.defaultBranch, dir, parent: parent.fullName };
+			repos.set(fullName, fork);
+			return fork;
+		}
 		mkdirSync(dir, { recursive: true });
 		await run(dir, "init", "--bare", "-q", "-b", "main");
 		const seed = mkdtempSync(join(tmpdir(), "yard-seed-"));
@@ -248,7 +269,7 @@ export function startFakeGithub(): FakeGithub {
 				const open = pulls.filter((p) => p.repo === repo.fullName && p.state === "open").sort((a, b) => b.number - a.number).slice(0, vars.first ?? 30);
 				const nodes = await Promise.all(
 					open.map(async (p) => {
-						const sha = await run(repo.dir, "rev-parse", `refs/heads/${p.head}`).catch(() => "");
+						const sha = await run(repo.dir, "rev-parse", headRef(p)).catch(() => "");
 						const found = fake.checks.get(sha) ?? fake.checks.get("*") ?? { runs: [], statuses: [] };
 						fake.checkReads++;
 						const states = [
@@ -344,7 +365,8 @@ export function startFakeGithub(): FakeGithub {
 			const repo = repos.get(m[1]!);
 			const pull = repo ? pulls.find((p) => p.repo === repo.fullName && p.number === Number(m![2])) : undefined;
 			if (!repo || !pull) return notFound();
-			const sha = await run(repo.dir, "rev-parse", `refs/heads/${pull.head}`).catch(() => "");
+			await syncHead(repo.dir, pull);
+			const sha = await run(repo.dir, "rev-parse", headRef(pull)).catch(() => "");
 			if (fake.conflictUntilPush.has(pull.number) && (fake.conflictUntilPush.get(pull.number) ?? sha) !== sha) fake.conflictUntilPush.delete(pull.number);
 			else if (fake.conflictUntilPush.has(pull.number)) fake.conflictUntilPush.set(pull.number, sha);
 			const forced = pull.state === "open" && fake.conflictUntilPush.has(pull.number);
@@ -389,7 +411,7 @@ export function startFakeGithub(): FakeGithub {
 				if (!(await canMerge(repo.dir, pull))) return json({ message: "Pull Request has merge conflicts" }, 405);
 				if (fake.refuseMerge.has(pull.number)) return json({ message: "At least 1 approving review is required by reviewers with write access." }, 405);
 				fake.merges.push(pull.number);
-				const head = await run(repo.dir, "rev-parse", `refs/heads/${pull.head}`);
+				const head = await run(repo.dir, "rev-parse", headRef(pull));
 				await run(repo.dir, "update-ref", `refs/heads/${pull.base}`, head);
 				pull.mergeSha = head;
 				pull.state = "closed";
@@ -397,16 +419,25 @@ export function startFakeGithub(): FakeGithub {
 				return json({ merged: true });
 			}
 			if (req.method === "GET") {
-				const head = url.searchParams.get("head")?.split(":")[1];
+				const [owner, head] = url.searchParams.get("head")?.split(":") ?? [];
 				const state = url.searchParams.get("state") ?? "open";
-				return json(pulls.filter((p) => p.repo === repo.fullName && (!head || p.head === head) && (state === "all" || p.state === state)).sort((a, b) => b.number - a.number).map(pullJson));
+				// A fork's pull requests are told apart by the fork's owner, as GitHub does; others match by branch alone.
+				const byOwner = (p: FakePull) => !p.fromFork || p.headRepo!.split("/")[0] === owner;
+				return json(pulls.filter((p) => p.repo === repo.fullName && (!head || (p.head === head && byOwner(p))) && (state === "all" || p.state === state)).sort((a, b) => b.number - a.number).map(pullJson));
 			}
 			if (!user) return json({ message: "Bad credentials" }, 401);
-			const head = String(body?.head);
-			const exists = await run(repo.dir, "rev-parse", "--verify", "-q", `refs/heads/${head}`).catch(() => "");
-			if (!exists || pulls.some((p) => p.repo === repo.fullName && p.head === head && p.state === "open")) return json({ message: "Validation Failed" }, 422);
-			const pull: FakePull = { number: ++pullSeq, repo: repo.fullName, title: String(body?.title), body: String(body?.body ?? ""), head, base: String(body?.base), state: "open", mergedAt: null, author: user.login, draft: body?.draft === true };
+			// `<owner>:<branch>` names a branch of that owner's fork of this repository.
+			const [prefix, branch] = String(body?.head).includes(":") ? String(body?.head).split(":") : [repo.fullName.split("/")[0], String(body?.head)];
+			const from = prefix === repo.fullName.split("/")[0] ? repo : [...repos.values()].find((r) => r.parent === repo.fullName && r.fullName.split("/")[0] === prefix);
+			const head = branch!;
+			const exists = from ? await run(from.dir, "rev-parse", "--verify", "-q", `refs/heads/${head}`).catch(() => "") : "";
+			const base = String(body?.base);
+			const baseExists = await run(repo.dir, "rev-parse", "--verify", "-q", `refs/heads/${base}`).catch(() => "");
+			const fromFork = !!from && from !== repo;
+			if (!exists || (fromFork && !baseExists) || pulls.some((p) => p.repo === repo.fullName && p.head === head && (p.headRepo ?? p.repo) === from!.fullName && p.state === "open")) return json({ message: "Validation Failed" }, 422);
+			const pull: FakePull = { number: ++pullSeq, repo: repo.fullName, title: String(body?.title), body: String(body?.body ?? ""), head, base, state: "open", mergedAt: null, author: user.login, draft: body?.draft === true, ...(fromFork ? { headRepo: from!.fullName, fromFork: true } : {}) };
 			pulls.push(pull);
+			await syncHead(repo.dir, pull);
 			return json(pullJson(pull), 201);
 		}
 
