@@ -276,6 +276,9 @@ export type ActionDetail = z.infer<typeof ActionDetail>;
 export const ActionFileWrite = z.object({ path: z.string().min(1).max(300), content: z.string().max(2_000_000).nullable() }).meta({ id: "ActionFileWrite" });
 export type ActionFileWrite = z.infer<typeof ActionFileWrite>;
 
+/** The most a description of an action may hold, in characters. A composer attaches longer pasted text as a file. */
+export const ACTION_DESCRIBE_MAX = 20_000;
+
 export const CreateActionBody = z
 	.object({
 		title: z.string().min(1).max(200),
@@ -284,7 +287,7 @@ export const CreateActionBody = z
 		/** The first version's files; an `action.yaml` is written from `title` when there is none. */
 		files: z.array(ActionFileWrite).max(50).default([]),
 		/** What a person described: kept as the draft's description for the agent to work from. */
-		describe: z.string().max(20_000).optional(),
+		describe: z.string().max(ACTION_DESCRIBE_MAX).optional(),
 		/** What was attached to the description, given to the agent that builds it as a chat message's context is. */
 		context: z.array(ContextEntity).max(CONTEXT_LIMIT).optional(),
 		contextPaths: z.array(ContextPath).max(CONTEXT_LIMIT).optional(),

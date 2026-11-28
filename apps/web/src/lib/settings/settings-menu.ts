@@ -66,6 +66,7 @@ const ACCOUNT: Record<(typeof ACCOUNT_SECTIONS)[number]["id"], About> = {
 
 	appearance: { detail: "Theme and text size", icon: "sun", keywords: "dark light theme" },
 	context: { detail: "What agents know about you", icon: "note" },
+	composer: { detail: "Long pasted text as a file", icon: "paperclip", keywords: "paste attach characters limit" },
 	security: { detail: "Two-factor, passkeys, sessions", icon: "lock", keywords: "password 2fa" },
 	email: { detail: "Notification settings", icon: "mail", keywords: "notifications" },
 	agents: { detail: "Agent sign-ins and tokens", icon: "terminal", keywords: "claude codex" },

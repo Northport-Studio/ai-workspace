@@ -13,6 +13,8 @@ import { appendDictated, type Dictation } from "./dictation.svelte.ts";
 import { dropIntoChat, refusedText, type RoomHas } from "./drop-context.ts";
 import type { ResourceMention } from "./mentionables.ts";
 import { canCaptureScreen } from "./screen-capture.ts";
+import { CHAT_TEXT_MAX } from "@yard/shared/contract";
+import { pasteTextRule } from "./paste-text.ts";
 
 export interface ChatComposerOptions {
 	/** The chat written in, when there is one yet. */
@@ -100,6 +102,10 @@ export function chatComposerModel(options: ChatComposerOptions) {
 		},
 		async onattach(files: File[]): Promise<void> {
 			(await ensure())?.attach(files);
+		},
+		/** Long pasted text goes in as a file: at the person's threshold, or past what a message may hold. */
+		get pasteText() {
+			return pasteTextRule(CHAT_TEXT_MAX);
 		},
 		onremoveattachment: (id: string) => options.chat()?.removeAttachment(id),
 		onretryattachment: (id: string) => options.chat()?.retryAttachment(id),

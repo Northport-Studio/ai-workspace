@@ -18,3 +18,4 @@ export * from "./runner-errors.ts";
 export * from "./untrusted.ts";
 export * from "./git-ref.ts";
 export * from "./needs.ts";
+export * from "./paste-as-file.ts";

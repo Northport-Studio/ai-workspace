@@ -65500,6 +65500,9 @@ export interface components {
                 [key: string]: components["schemas"]["NavPin"][];
             };
             recent?: components["schemas"]["RecentItem"][];
+            composer?: {
+                pasteAsFileAt?: number | null;
+            };
             previews?: {
                 quiet?: string[];
             };
@@ -65565,6 +65568,9 @@ export interface components {
                 [key: string]: components["schemas"]["NavPin"][];
             };
             recent?: components["schemas"]["RecentItem"][];
+            composer?: {
+                pasteAsFileAt?: number | null;
+            };
             previews?: {
                 quiet?: string[];
             };
