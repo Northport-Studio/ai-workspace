@@ -40,7 +40,8 @@ export function titleFromInstructions(instructions: string): string {
 	return (first || "New project").slice(0, 42);
 }
 
-export const containerBranch = (slug: string): string => `ctr/${slug}`;
+/** A project's branch in each of its worktrees. Projects made before `yard/` keep the `ctr/<slug>` branch they have. */
+export const containerBranch = (slug: string): string => `yard/${slug}`;
 
 /** Last segments that make a name read as a domain (`useyard.app`). Kept short on purpose: only ones people really use. */
 const TLD_LIKE = new Set(["app", "io", "com", "net", "org", "dev", "ai", "co", "sh", "me", "xyz", "cloud", "tech", "online", "site", "page", "pro", "info", "biz", "eu", "de", "uk", "us", "fr", "nl", "ch", "at", "so", "to", "run", "gg"]);

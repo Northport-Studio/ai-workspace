@@ -53,7 +53,7 @@ it like any note, together with your team, until it says what you mean.
 
 Choose **Start work**. The agent plans first, then works through its
 plan in its own container, in a worktree of each repository on a
-`ctr/<project>` branch. You see each step as it runs, and the criteria tick
+`yard/<project>` branch. You see each step as it runs, and the criteria tick
 off as soon as each one is verified (Yard keeps each tick with the commit it
 was verified on). **Stop** halts it at any time.
 

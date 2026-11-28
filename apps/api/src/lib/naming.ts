@@ -120,8 +120,11 @@ export function parseNameReply(text: string): SuggestedName | null {
 	return { title: title || humanizeSlug(slug), type, slug };
 }
 
-/** The project branch for a suggested name: under `ctr/`, like every project branch. */
-export const namedBranch = (name: Pick<SuggestedName, "type" | "slug">): string => `ctr/${name.type}-${name.slug}`;
+/** Kinds a branch name keeps in front of its slug; every other kind is left out, as in commit messages. */
+const BRANCH_TYPES: readonly NameType[] = ["fix", "docs"];
+
+/** The project branch for a suggested name: under `yard/`, like every project branch, with `fix-`/`docs-` kept and no other kind. */
+export const namedBranch = (name: Pick<SuggestedName, "type" | "slug">): string => `yard/${BRANCH_TYPES.includes(name.type) ? `${name.type}-` : ""}${name.slug}`;
 
 /** `base`, else `base-2`, `base-3`, … : the first that `taken` does not have. Null after 99. */
 export function uniqueBranch(base: string, taken: (branch: string) => boolean): string | null {

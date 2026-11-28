@@ -19,7 +19,7 @@
 
 	interface Props {
 		repos: ImplementRepo[];
-		/** "ctr/bulk-select from main". */
+		/** "yard/bulk-select from main". */
 		branch?: string;
 		busy?: boolean;
 		onrepo: (id: string, ticked: boolean) => void;

@@ -62,7 +62,7 @@ describe("deploy order", () => {
 		expect(ordered.repos.map((r) => [r.slug, r.deployOrder])).toEqual([["beta", 1], ["atlas", 2]]);
 		await alex.json(`/v1/workspaces/${wsId}/merge-queue`, { json: { containerIds: [made.id] } });
 		await until(async () => (await container(made.id)).repos.every((r) => r.pr?.state === "merged"), 40_000, "both to merge");
-		const merged = gh.pulls.filter((p) => p.head.startsWith("ctr/") || p.title === "Two repos");
+		const merged = gh.pulls.filter((p) => p.head.startsWith("yard/") || p.title === "Two repos");
 		const order = gh.merges.map((n) => merged.find((p) => p.number === n)?.repo);
 		expect(order.filter(Boolean)).toEqual(["northport/beta", "northport/atlas"]);
 	}, 120_000);

@@ -120,7 +120,7 @@ describe("the spec page", () => {
 			expect(await context.locator(`[data-context-block='${brief}'] [data-context-unlink]`).getByRole("button", { name: /^Remove .+ from the context$/ }).count()).toBe(1);
 			expect((await context.locator("[data-context-add]").innerText()).trim()).toBe("Add blocks");
 			const worktrees = alex.locator("[data-project-section='worktrees']");
-			expect(await worktrees.locator("[data-worktree-row='atlas'] [data-project-row-sub]").innerText()).toContain(`ctr/${spec.slug}`);
+			expect(await worktrees.locator("[data-worktree-row='atlas'] [data-project-row-sub]").innerText()).toContain(`yard/${spec.slug}`);
 			await specTab(alex, "chat");
 
 			// The next step: what starting does, Discard, and the one primary button.
