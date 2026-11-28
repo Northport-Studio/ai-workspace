@@ -1,0 +1,67 @@
+/**
+ * Remote runs on the runner link (docs/runner.md → Remote runs): a project's command run on another runner of its org.
+ * The API packs the project's worktrees on the workspace's runner (`container.sourceArchive`), hands the target runner
+ * signed URLs for them and for the output (`remote.run`), follows it by its events, and has the workspace's runner
+ * unpack the output into the project (`container.remoteArtifacts`).
+ */
+import { z } from "zod";
+import { defineMethod } from "./link.ts";
+import { Need, RemoteRunState } from "../needs.ts";
+
+const Ok = z.object({ ok: z.literal(true) });
+const RunId = z.string().regex(/^rrn_[A-Za-z0-9_-]{4,60}$/, "a remote run id");
+const RepoName = z.string().regex(/^[a-z0-9][a-z0-9._-]{0,99}$/, "a repository slug");
+
+export const RemoteRunParams = z.object({
+	runId: RunId,
+	need: Need,
+	/** Run with `bash -lc` in the run's directory, each repository under its slug; empty for a probe. */
+	command: z.string().max(4096),
+	timeoutMs: z.number().int().min(1000).max(120 * 60_000),
+	/** The project's worktrees, packed: signed GETs, with the tree sha each was packed from. */
+	sources: z.array(z.object({ repo: RepoName, url: z.string().max(4096), sha: z.string().regex(/^[0-9a-f]{40,64}$/) })).max(20),
+	/** Signed PUT for what the command left in `$YARD_OUT` (a tar.gz). */
+	outputUrl: z.string().max(4096),
+	maxOutputBytes: z.number().int().positive(),
+	/** A probe (`Run probe` on the card): no source and no command; the runner checks the OS and takes a screenshot. */
+	probe: z.boolean().default(false),
+});
+export type RemoteRunParams = z.infer<typeof RemoteRunParams>;
+
+export const RemoteLogLine = z.object({ stream: z.enum(["out", "err", "yard"]), text: z.string().max(4000) });
+export type RemoteLogLine = z.infer<typeof RemoteLogLine>;
+
+export const RemoteRunStatus = z.object({
+	runId: RunId,
+	state: RemoteRunState,
+	exitCode: z.number().int().nullable(),
+	error: z.string().max(2000).nullable(),
+	/** The packed output's size once it was uploaded; null when there was none. */
+	outputBytes: z.number().int().nullable(),
+});
+export type RemoteRunStatus = z.infer<typeof RemoteRunStatus>;
+
+export const RemoteArtifact = z.object({ path: z.string().max(1000), size: z.number().int() });
+export type RemoteArtifact = z.infer<typeof RemoteArtifact>;
+
+/** Methods the API calls on runners for remote runs. */
+export const remoteMethods = {
+	/** On the target runner: starts the run and answers once it is under way; it ends with a `remote.status` event. */
+	"remote.run": defineMethod(RemoteRunParams, z.object({ accepted: z.literal(true) })),
+	/** Stops a run (its command is killed; the status event says `cancelled`). Ok for a run that is not there. */
+	"remote.cancel": defineMethod(z.object({ runId: RunId }), Ok),
+	/**
+	 * On the workspace's runner: fetches a run's output and unpacks its regular files into the project's
+	 * `.yard/remote/<runId>/` through the path jail, copying PNGs to `.yard/screenshots/remote-<runId>-<name>.png`.
+	 */
+	"container.remoteArtifacts": defineMethod(
+		z.object({ workspaceId: z.string(), slug: z.string(), runId: RunId, url: z.string().max(4096), maxBytes: z.number().int().positive() }),
+		z.object({ files: z.array(RemoteArtifact), screenshots: z.array(z.string()) }),
+	),
+} as const;
+
+/** Events a target runner sends while a run goes. */
+export const remoteEvents = {
+	"remote.log": z.object({ runId: RunId, lines: z.array(RemoteLogLine).max(500) }),
+	"remote.status": RemoteRunStatus,
+} as const;

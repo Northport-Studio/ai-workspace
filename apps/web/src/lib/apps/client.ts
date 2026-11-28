@@ -10,6 +10,8 @@ import type { SealedSecretInput } from "@yard/shared/vault";
 import { sealForWorkspace, withSealed } from "#lib/vault.ts";
 
 export type AppAction = "start" | "stop" | "restart" | "reset";
+/** A project's and the workspace's own apps also take New link (`rotate-link`); an environment's do not. */
+export type AppRowAction = AppAction | "rotate-link";
 export type EnvEntryInput = PutAppEnvBody["entries"][number];
 
 const app = (id: string, repo: string, name: string) => ({ params: { path: { id, repo, name } } });
@@ -33,8 +35,9 @@ function withSealedVar<T>(ws: string, value: string | null, secret: boolean, sen
 export const appsApi = {
 	// ── A project's apps ───────────────────────────────────────────────
 	list: (id: string) => unwrap(api.GET("/v1/containers/{id}/apps", { params: { path: { id } } })),
-	action: (id: string, repo: string, name: string, kind: AppAction, keepData?: boolean, renameHost?: boolean) => {
+	action: (id: string, repo: string, name: string, kind: AppRowAction, keepData?: boolean, renameHost?: boolean) => {
 		const init = { ...app(id, repo, name), body: action(keepData, renameHost) };
+		if (kind === "rotate-link") return unwrap(api.POST("/v1/containers/{id}/apps/{repo}/{name}/rotate-link", init));
 		if (kind === "start") return unwrap(api.POST("/v1/containers/{id}/apps/{repo}/{name}/start", init));
 		if (kind === "stop") return unwrap(api.POST("/v1/containers/{id}/apps/{repo}/{name}/stop", init));
 		if (kind === "restart") return unwrap(api.POST("/v1/containers/{id}/apps/{repo}/{name}/restart", init));
@@ -77,8 +80,9 @@ export const appsApi = {
 	// ── A workspace's own apps (run from its copy of each repository) ──
 	workspaceView: (ws: string) => unwrap(api.GET("/v1/workspaces/{ws}/apps/view", { params: { path: { ws } } })),
 	workspaceRunning: (ws: string) => unwrap(api.GET("/v1/workspaces/{ws}/apps/running", { params: { path: { ws } } })),
-	workspaceAction: (ws: string, repo: string, name: string, kind: AppAction, keepData?: boolean, renameHost?: boolean) => {
+	workspaceAction: (ws: string, repo: string, name: string, kind: AppRowAction, keepData?: boolean, renameHost?: boolean) => {
 		const init = { params: { path: { ws, repo, name } }, body: action(keepData, renameHost) };
+		if (kind === "rotate-link") return unwrap(api.POST("/v1/workspaces/{ws}/apps/{repo}/{name}/rotate-link", init));
 		if (kind === "start") return unwrap(api.POST("/v1/workspaces/{ws}/apps/{repo}/{name}/start", init));
 		if (kind === "stop") return unwrap(api.POST("/v1/workspaces/{ws}/apps/{repo}/{name}/stop", init));
 		if (kind === "restart") return unwrap(api.POST("/v1/workspaces/{ws}/apps/{repo}/{name}/restart", init));

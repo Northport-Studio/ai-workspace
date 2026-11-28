@@ -256,4 +256,7 @@
 	{:else}
 		<RunnerChip kind={runnerKind as RunnerChipKind} name={c.name} detail={c.detail} since={c.since} explanation={c.explanation} meters={runnerKind === "ok" ? RUNNER_METERS : []} facts={c.facts} onretry={runnerKind === "ok" ? undefined : () => {}} onmove={runnerKind === "offline" || runnerKind === "ok" ? () => {} : undefined} settingsHref="#RunnerChip" others={OTHER_RUNNERS} allHref="#RunnerChip" open={shown} ontoggle={(v) => (shown = v)} />
 	{/if}
+{:else if kind === "MarketingNav"}
+	<!-- On a narrow preview (phone) the links and both calls to action fold into "Menu". -->
+	<MarketingNav links={[{ label: "Docs", href: "#MarketingNav" }, { label: "Security", href: "#MarketingNav" }]} signInHref="#MarketingNav" startHref="#MarketingNav" startLabel="Join early access" {signedIn} {scrolled} menuOpen={shown} onmenu={(v) => (shown = v)} />
 {/if}

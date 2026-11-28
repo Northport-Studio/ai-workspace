@@ -1,0 +1,227 @@
+/**
+ * Local control on this machine (docs/runner.md → Trust model): the owner's control level, the workspaces they
+ * allowed, Pause, the approvals waiting for them, and the activity log. One per runner process (the data directory),
+ * shared by every org session in it. It is changed only from this machine: the control socket (`socket.ts`, the
+ * desktop app) and `yard runner config set control`. No RPC method reaches it.
+ */
+import { randomBytes } from "node:crypto";
+import { APPROVAL_TIMEOUT_MS, CONTROL_ERRORS, type ControlLevel, type RequestedBy, type RunnerControlState } from "@yard/shared/protocol";
+import { log } from "../log.ts";
+import { loadPersistedConfig, updatePersistedConfig } from "../persist.ts";
+import { RpcError } from "../rpc.ts";
+import { ActivityLog, type ActivityOutcome } from "./activity.ts";
+import { type AskKind, callRequester, callWorkspace, type ControlState, decide } from "./policy.ts";
+
+export interface PendingApproval {
+	id: string;
+	kind: AskKind;
+	method: string;
+	workspaceId: string | null;
+	requestedBy: RequestedBy | null;
+	at: string;
+	expiresAt: string;
+}
+
+interface Waiting {
+	approval: PendingApproval;
+	key: string;
+	promise: Promise<void>;
+	resolve: () => void;
+	reject: (err: Error) => void;
+	timer: ReturnType<typeof setTimeout>;
+}
+
+export interface LocalControlOptions {
+	/** How long a call waits for the owner (5 minutes; shorter in tests). */
+	approvalTimeoutMs?: number;
+	/** Told when the level or Pause changes, so every org session reports it (`runner.control`). */
+	onChange?: (state: RunnerControlState) => void;
+	/** Told when an approval starts waiting: the desktop app shows a notification. */
+	onApproval?: (approval: PendingApproval) => void;
+	/** The workspaces already on this machine, approved when the level first leaves `org`. */
+	knownWorkspaces?: () => string[];
+	activity?: ActivityLog;
+}
+
+/** What a runner set up by the CLI starts with: today's behaviour. The desktop app sets `approved`. */
+export const DEFAULT_LEVEL: ControlLevel = "org";
+
+export class LocalControl {
+	private level: ControlLevel;
+	private paused: boolean;
+	private approved: Set<string>;
+	private blocked: Set<string>;
+	private owner: RequestedBy | null;
+	/** Approvals the owner gave for as long as this process runs (a terminal, an `ask`-level turn). */
+	private readonly remembered = new Set<string>();
+	private readonly waiting = new Map<string, Waiting>();
+	readonly activity: ActivityLog;
+	onChange: LocalControlOptions["onChange"];
+	onApproval: LocalControlOptions["onApproval"];
+	knownWorkspaces: LocalControlOptions["knownWorkspaces"];
+
+	constructor(
+		private readonly dataDir: string,
+		private readonly o: LocalControlOptions = {},
+	) {
+		const saved = loadPersistedConfig(dataDir)?.control;
+		this.level = saved?.level ?? DEFAULT_LEVEL;
+		this.paused = saved?.paused ?? false;
+		this.approved = new Set(saved?.approvedWorkspaces ?? []);
+		this.blocked = new Set(saved?.blockedWorkspaces ?? []);
+		this.owner = saved?.owner ?? null;
+		this.activity = o.activity ?? new ActivityLog(dataDir);
+		this.onChange = o.onChange;
+		this.onApproval = o.onApproval;
+		this.knownWorkspaces = o.knownWorkspaces;
+	}
+
+	state(): RunnerControlState {
+		return { level: this.level, paused: this.paused };
+	}
+
+	/** Everything the desktop app shows under Privacy & control. */
+	details() {
+		return { level: this.level, paused: this.paused, owner: this.owner, approvedWorkspaces: [...this.approved], blockedWorkspaces: [...this.blocked], pending: this.pending() };
+	}
+
+	pending(): PendingApproval[] {
+		return [...this.waiting.values()].map((w) => w.approval);
+	}
+
+	private snapshot(): ControlState {
+		return { level: this.level, paused: this.paused, approved: this.approved, blocked: this.blocked, owner: this.owner, remembered: this.remembered };
+	}
+
+	private save(): void {
+		updatePersistedConfig(this.dataDir, {
+			control: { level: this.level, paused: this.paused, approvedWorkspaces: [...this.approved], blockedWorkspaces: [...this.blocked], ...(this.owner ? { owner: this.owner } : {}) },
+		});
+	}
+
+	private changed(): void {
+		this.save();
+		this.onChange?.(this.state());
+	}
+
+	setLevel(level: ControlLevel): void {
+		if (level === this.level) return;
+		// Leaving `org` must not lock the owner out of what already runs here.
+		if (this.level === "org") for (const id of this.knownWorkspaces?.() ?? []) if (id !== "ws_agentlogin" && !this.blocked.has(id)) this.approved.add(id);
+		this.level = level;
+		log.info("control_level", { control: level });
+		this.changed();
+	}
+
+	setPaused(paused: boolean): void {
+		if (paused === this.paused) return;
+		this.paused = paused;
+		log.info(paused ? "control_paused" : "control_resumed", {});
+		this.changed();
+	}
+
+	setOwner(owner: RequestedBy | null): void {
+		this.owner = owner;
+		this.save();
+	}
+
+	allow(workspaceId: string): void {
+		this.blocked.delete(workspaceId);
+		this.approved.add(workspaceId);
+		this.save();
+	}
+
+	/** Takes a workspace off this machine's allowlist: every call for it is refused from now on (not at `org`). */
+	block(workspaceId: string): void {
+		this.approved.delete(workspaceId);
+		this.blocked.add(workspaceId);
+		this.save();
+	}
+
+	/**
+	 * The RPC guard: returns when the call may run (`approved` when the owner had to say yes), throws an RpcError with a
+	 * code from CONTROL_ERRORS when it may not.
+	 */
+	async check(name: string, params: unknown): Promise<"approved" | undefined> {
+		const decision = decide(name, params, this.snapshot());
+		if ("ask" in decision) {
+			await this.ask(name, params, decision.ask, decision.key);
+			return "approved";
+		}
+		if (!decision.allow) throw new RpcError(decision.code, decision.message);
+		return undefined;
+	}
+
+	private ask(method: string, params: unknown, kind: AskKind, key: string): Promise<void> {
+		// The same question twice (a retried provision, a reconnecting terminal) waits on the one answer.
+		const same = [...this.waiting.values()].find((w) => w.key === key);
+		if (same) return same.promise;
+		const now = Date.now();
+		const timeoutMs = this.o.approvalTimeoutMs ?? APPROVAL_TIMEOUT_MS;
+		const approval: PendingApproval = {
+			id: `apr_${randomBytes(8).toString("hex")}`,
+			kind,
+			method,
+			workspaceId: callWorkspace(params),
+			requestedBy: callRequester(params),
+			at: new Date(now).toISOString(),
+			expiresAt: new Date(now + timeoutMs).toISOString(),
+		};
+		let resolve!: () => void;
+		let reject!: (err: Error) => void;
+		const promise = new Promise<void>((res, rej) => {
+			resolve = res;
+			reject = rej;
+		});
+		// Not unref'd: Bun on Windows never fires an unref'd timer when nothing else keeps the loop alive (the CI test
+		// that awaits a timed-out approval hung there). close() settles every waiting approval, so shutdown is not held.
+		const timer = setTimeout(() => this.finish(approval.id, false, "timeout"), timeoutMs);
+		this.waiting.set(approval.id, { approval, key, promise, resolve, reject, timer });
+		log.info("control_approval_waiting", { id: approval.id, kind, method, workspaceId: approval.workspaceId });
+		this.onApproval?.(approval);
+		return promise;
+	}
+
+	/**
+	 * The owner's answer from this machine. A yes to a workspace puts it on the allowlist; a yes to a terminal or a turn
+	 * holds for that person in that workspace until the runner restarts (`remember`, on by default); a sign-in is asked each time.
+	 */
+	answer(id: string, approve: boolean, remember = true): boolean {
+		return this.finish(id, approve, approve ? "approved" : "denied", remember);
+	}
+
+	private finish(id: string, approve: boolean, why: "approved" | "denied" | "timeout", remember = true): boolean {
+		const w = this.waiting.get(id);
+		if (!w) return false;
+		clearTimeout(w.timer);
+		this.waiting.delete(id);
+		log.info("control_approval_answered", { id, outcome: why });
+		if (approve) {
+			if (w.approval.kind === "workspace" && w.approval.workspaceId) this.allow(w.approval.workspaceId);
+			else if (remember && w.approval.kind !== "agent-login") this.remembered.add(w.key);
+			w.resolve();
+		} else {
+			const text = why === "timeout" ? "The owner of this computer did not answer in time." : "The owner of this computer said no.";
+			w.reject(new RpcError(CONTROL_ERRORS.needsApproval, text));
+		}
+		return true;
+	}
+
+	/** Every handled call, as the activity log keeps it: never its params. */
+	record(name: string, params: unknown, outcome: ActivityOutcome): void {
+		this.activity.append({ at: new Date().toISOString(), method: name, workspaceId: callWorkspace(params), requestedBy: callRequester(params), outcome });
+	}
+
+	/** The outcome to log for an error a call ended with. */
+	static outcomeOf(err: unknown): ActivityOutcome {
+		const code = err instanceof RpcError ? err.code : null;
+		if (code === CONTROL_ERRORS.needsApproval) return "denied";
+		if (code === CONTROL_ERRORS.paused || code === CONTROL_ERRORS.blocked) return "refused";
+		return "error";
+	}
+
+	close(): void {
+		for (const id of [...this.waiting.keys()]) this.finish(id, false, "denied");
+		this.activity.close();
+	}
+}

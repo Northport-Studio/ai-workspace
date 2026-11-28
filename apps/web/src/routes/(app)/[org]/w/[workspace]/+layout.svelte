@@ -5,7 +5,7 @@
 	import { isOrgAdmin } from "@yard/shared";
 	import { slugify } from "@yard/shared/canvas";
 	import type { ChatPlace } from "@yard/shared/contract";
-	import { Button, ConfirmDialog, Drawer, Icon, OfflineBanner, OverSeatsStrip, PresenceStack, Spinner, Tabs, TabCard, type PresencePerson, type TabsItem, type WorkRef } from "@yard/shared/ui";
+	import { Button, ConfirmDialog, Drawer, Icon, OfflineBanner, PresenceStack, Spinner, Tabs, TabCard, type PresencePerson, type TabsItem, type WorkRef } from "@yard/shared/ui";
 	import { api } from "#lib/api.ts";
 	import { hub } from "#lib/realtime/hub.ts";
 	import ContainerDialogs from "#lib/container/ContainerDialogs.svelte";
@@ -22,11 +22,13 @@
 	import { fileDialog } from "#lib/files/file-dialog.svelte.ts";
 	import FileDialogHost from "#lib/files/FileDialogHost.svelte";
 	import { FilesPanelState } from "#lib/files/files-panel.svelte.ts";
-	import { readOnlyText } from "#lib/state/billing.svelte.ts";
+
 	import { githubResultText } from "#lib/state/github.svelte.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { closeSettings, openSettings, parseSettingsTab, PROJECT_PARAM, SETTINGS_PARAM } from "#lib/settings/tabs.ts";
+	import { setupView } from "#lib/workspace/setup-state.ts";
+	import WorkspaceSetupState from "#lib/workspace/WorkspaceSetupState.svelte";
 	import { contextDefaults, projectChatReads } from "#lib/format/default-context.ts";
 	import { preferences } from "#lib/state/preferences.svelte.ts";
 	import { provideSession, WorkspaceSession, type WorkspaceDto } from "#lib/state/workspace.svelte.ts";
@@ -36,9 +38,7 @@
 	import { shareRequest } from "#lib/workspace/home.svelte.ts";
 	import { PeopleCount } from "#lib/workspace/people.svelte.ts";
 	import { RunningApps } from "#lib/apps/running.svelte.ts";
-	import { WorkspaceNav } from "#lib/workspace/nav.svelte.ts";
-	import NewWorkspaceDialog from "#lib/workspace/NewWorkspaceDialog.svelte";
-	import { PROVIDER_LABEL } from "#lib/state/buckets.svelte.ts";
+	import { getOrgNav, WorkspaceNav } from "#lib/workspace/nav.svelte.ts";
 	import { feedback } from "#lib/feedback/feedback.svelte.ts";
 	import PageChat from "#lib/workspace/PageChat.svelte";
 	import SettingsDialog from "#lib/workspace/SettingsDialog.svelte";
@@ -48,6 +48,7 @@
 	import WorkspaceFooter from "#lib/workspace/WorkspaceFooter.svelte";
 	import TerminalPanel from "#lib/terminal/TerminalPanel.svelte";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
+	import { repoChoice } from "#lib/code/repo-choice.ts";
 	import DragLayer from "#lib/workspace/DragLayer.svelte";
 	import { provideDrag } from "#lib/workspace/drag-context.ts";
 	import { DragSystem } from "#lib/workspace/drag.svelte.ts";
@@ -138,6 +139,24 @@
 	const layout = $derived(session?.layout ?? null);
 	// While the workspace is being set up there is nothing to list or chat with: the setup message stands alone.
 	const settingUp = $derived(workspace?.status === "provisioning");
+	// The clock the setup screen reads to say it takes longer than usual: ticks only while there is one.
+	let setupNow = $state(Date.now());
+	$effect(() => {
+		if (!settingUp) return;
+		setupNow = Date.now();
+		const timer = setInterval(() => (setupNow = Date.now()), 15_000);
+		return () => clearInterval(timer);
+	});
+	const setup = $derived(
+		workspace && session
+			? setupView({ status: workspace.status, error: workspace.error, updatedAt: workspace.updatedAt, runnerName: workspace.runner?.name ?? null, runnerOnline: session.runnerOnline, isOwner: session.isOwner }, setupNow)
+			: null,
+	);
+	let confirmReset = $state(false);
+	// Repositories whose clone runs: a strip says so (with how far it is) until they are ready.
+	const repoSources = $derived(workspace && !settingUp ? sourcesOf(workspace.id) : null);
+	$effect(() => repoSources?.use());
+	const cloning = $derived((repoSources?.repos ?? []).filter((mounted) => repoChoice(mounted).tone === "info" && mounted.state !== "offline"));
 	const viewBase = $derived(`/${orgSlug}/w/${slug}`);
 	const containerSlug = $derived(page.params.container);
 	// The place on screen. The Monitors view and everything under it (a flow's editor, a run, an insight board) is one place.
@@ -348,10 +367,13 @@
 	});
 
 	// The header's switchers: the person's organizations, and this organization's workspaces (kept live while a workspace is open).
-	const nav = new WorkspaceNav(
-		() => org.org?.id,
-		() => orgSlug,
-	);
+	// The organisation layout's own: its New workspace dialog is the one this page opens too.
+	const nav =
+		getOrgNav() ??
+		new WorkspaceNav(
+			() => org.org?.id,
+			() => orgSlug,
+		);
 	const palette = new CommandPalette({
 		session: () => session,
 		orgSlug: () => orgSlug,
@@ -365,9 +387,6 @@
 	});
 	$effect(() => {
 		if (org.org?.id) return nav.workspaces.watch();
-	});
-	$effect(() => {
-		if (nav.newOpen && org.org?.id) return nav.runners.watch();
 	});
 	const orgAdmin = $derived(isOrgAdmin(org.org?.role));
 
@@ -383,6 +402,10 @@
 	const tabs = $derived(workspaceId && !embedded ? untrack(() => new OpenTabs(auth.user!.id, workspaceId!)) : null);
 	$effect(() => {
 		if (session) session.openTabs = tabs;
+	});
+	$effect(() => {
+		const side = sidebar;
+		if (session) session.resources = side ? () => ({ kinds: side.kinds, folders: side.folders }) : null;
 	});
 	function go(href: string) {
 		if (layout) layout.drawer = false;
@@ -462,8 +485,9 @@
 	// The pages under this layout are made once per layout: what they read of the drag follows it.
 	provideDrag({ offer: (offer) => drag?.offer(offer), closeSelection: () => drag?.closeSelection() });
 	const tabItems = $derived<TabsItem[]>([
+		// Home is always the first tab: its icon, never closed.
+		{ value: "home", label: "Home", icon: "home" as const, href: viewBase },
 		...(tabs?.tabs ?? []).map((tab) => ({ value: tab.key, label: tab.label, icon: tab.icon, ref: tab.ref, closable: true, preview: tab.preview, href: `${viewBase}${tab.href}` })),
-		...(place === "home" ? [{ value: "new", label: "New project", icon: "plus" as const }] : []),
 	]);
 	/** The card of the tab the pointer rests on: the whole name, and what is useful for its kind. */
 	function cardOf(key: string) {
@@ -487,20 +511,13 @@
 			},
 		});
 	}
-	const tabValue = $derived(place === "home" ? "new" : (tabs?.active ?? ""));
+	const tabValue = $derived(place === "home" ? "home" : (tabs?.active ?? ""));
 	function closeTab(key: string) {
 		const next = tabs?.close(key);
 		if (next?.go) void goto(next.href ? `${viewBase}${next.href}` : viewBase);
 	}
 
-	// Read-only for lack of a license: a strip at the top of the work area.
-	const readOnly = $derived(readOnlyText(org.billing.billing, org.org?.name ?? orgSlug));
 	const offline = $derived(!!workspace && workspace.status === "ready" && !session?.runnerOnline);
-
-	async function createWorkspace(name: string, runnerId: string, useGpu: boolean, storageBucketId: string | null) {
-		const href = await nav.create(name, runnerId, useGpu, storageBucketId);
-		if (href) await goto(href);
-	}
 
 	function saved(ws: WorkspaceDto) {
 		// The same page under the new address; it has no `?settings=`, so going there closes the dialog too.
@@ -590,43 +607,37 @@
 
 				<div class="relative flex min-w-0 flex-1 flex-col" data-work-area>
 					{#if !settingUp && !embedded}
-						<div class="flex h-10 flex-none items-stretch border-b border-line bg-bg-subtle max-sm:h-12" data-tab-strip>
+						<!-- The tabs: Menu (the sidebar as a drawer, on a narrow window or a phone, or hidden by ⌘B), Home, the open pages, +. -->
+						<div class="flex flex-none items-stretch border-b border-line bg-bg-subtle" data-tab-strip>
 							{#if drawerMode || !layout.sidebarOpen}
-								<button type="button" class="relative grid w-11 flex-none place-items-center border-none border-r border-line bg-transparent text-fg hover:bg-surface-hover" aria-label="Open the sidebar{sidebar?.needsYou ? `, ${sidebar.needsYou} need you` : ''}" aria-haspopup={drawerMode ? "dialog" : undefined} aria-expanded={drawerMode ? layout.drawer : false} data-sidebar-open onclick={() => (drawerMode ? (layout.drawer = true) : layout.setSidebar(true))}>
-									<Icon name="menu" size={20} />
-									{#if sidebar?.needsYou}<span class="absolute right-2 top-2 size-2 rounded-full bg-warn" aria-hidden="true"></span>{/if}
+								<button type="button" class={["relative flex flex-none items-center justify-center gap-2 border-none border-r border-line bg-transparent text-small font-medium text-fg hover:bg-surface-hover", viewport.phone ? "w-11" : "px-3"]} aria-label="{viewport.phone ? 'Open the sidebar' : 'Menu'}{sidebar?.needsYou ? `, ${sidebar.needsYou} need you` : ''}" data-tip="Open the sidebar" aria-haspopup={drawerMode ? "dialog" : undefined} aria-expanded={drawerMode ? layout.drawer : false} data-sidebar-open onclick={() => (drawerMode ? (layout.drawer = true) : layout.setSidebar(true))}>
+									<Icon name="menu" size={viewport.phone ? 20 : 16} />{#if !viewport.phone}Menu{/if}
+									{#if sidebar?.needsYou}<span class="absolute right-1.5 top-1.5 size-2 rounded-full bg-warn" aria-hidden="true"></span>{/if}
 								</button>
 							{/if}
-							<Tabs items={tabItems} value={tabValue} variant="strip" label="Open tabs" class="min-w-0 flex-1 border-b-0" onclose={closeTab} onmove={(from, to) => tabs?.move(from, to)} card={tabCardOf} onadd={place === "home" || !session.canEdit ? undefined : () => newProject()} />
+							<Tabs items={tabItems} value={tabValue} variant="strip" label="Open tabs" class="min-w-0 flex-1 border-b-0" onclose={closeTab} onmove={(from, to) => tabs?.move(from, to)} card={tabCardOf} onadd={session.canEdit ? () => newProject() : undefined} />
 							{#if here.length > 1 && !viewport.phone}
 								<span class="flex flex-none items-center px-2" data-presence><PresenceStack people={here} oninvite={() => (shareOpen = true)} open={presenceOpen} ontoggle={(open) => (presenceOpen = open)} /></span>
 							{/if}
 						</div>
 					{/if}
-					{#if readOnly}
-						<OverSeatsStrip headline={readOnly.headline} detail={readOnly.detail} planHref="/account/license" actionLabel="Get a license" />
+
+					{#if cloning.length && !offline}
+						<button type="button" class="flex min-h-9 w-full cursor-pointer items-center gap-2 border-0 border-b border-line bg-surface px-4 py-1 text-left text-small text-fg-muted hover:bg-surface-hover" data-cloning-strip onclick={() => void openSettings("repositories")}>
+							<Spinner size={12} />
+							<span class="min-w-0 truncate">
+								{#each cloning as mounted, i (mounted.repo.id)}{i ? " · " : ""}<span class="font-mono text-fg">{mounted.repo.fullName}</span> {repoChoice(mounted).note}{/each}
+							</span>
+							<span class="ml-auto flex-none">Projects can use {cloning.length === 1 ? "it" : "them"} once cloned</span>
+						</button>
 					{/if}
 					{#if offline}
 						<div data-offline-banner><OfflineBanner runnerName={workspace.runner?.name ?? "of this workspace"} storage={workspace.storageConnected} /></div>
 					{/if}
 					<div class={["relative flex min-h-0 min-w-0 flex-1", chatDocked && !chatFloats ? "flex-row" : "flex-col"]} style={chatCover ? `--chat-cover:${chatCover}px` : undefined} bind:this={workEl} bind:clientWidth={frameWidth} bind:clientHeight={frameHeight} data-content-frame>
 						<div class={["relative min-h-0 min-w-0 flex-1 flex-col overflow-hidden", session.chatPin?.fill && !embedded ? "hidden" : "flex"]} data-content>
-							{#if workspace.status === "provisioning"}
-								<div class="grid h-full place-items-center p-6">
-									<div class="flex max-w-[400px] flex-col items-center gap-3 text-center" data-workspace-state="provisioning">
-										<Spinner size={20} />
-										<p class="m-0 text-body text-fg">Setting up the workspace on <span class="font-mono text-small">{workspace.runner?.name ?? "its runner"}</span></p>
-										<p class="m-0 text-body text-fg-muted">The workspace opens as soon as it is ready.</p>
-									</div>
-								</div>
-							{:else if workspace.status === "error"}
-								<div class="grid h-full place-items-center p-6">
-									<div class="flex max-w-[440px] flex-col items-center gap-3 text-center" data-workspace-state="error">
-										<h1 class="m-0 text-h3 font-bold">This workspace could not be set up</h1>
-										<p class="m-0 break-words text-body text-fg-muted">{workspace.error ?? "The runner reported a failure while creating it."}</p>
-										{#if session.isOwner}<Button variant="primary" loading={session.retrying} onclick={() => session!.retry()}>Retry setup</Button>{/if}
-									</div>
-								</div>
+							{#if setup}
+								<WorkspaceSetupState view={setup} retrying={session.retrying} resetting={session.resetting} onretry={() => session!.retry()} onreset={() => (confirmReset = true)} onsettings={() => void openSettings("general")} />
 							{:else}
 								{@render children()}
 							{/if}
@@ -679,6 +690,19 @@
 				</svelte:boundary>
 			{/if}
 			<ContainerDialogs {session} />
+			{#if confirmReset}
+				<ConfirmDialog
+					title="Reset workspace files?"
+					body={`${workspace?.runner?.name ?? "The runner"} moves what is left of this workspace's files to its trash (kept for a day) and starts them again empty. Its repositories, projects, canvas and settings are kept: repositories are cloned again and projects set up again.`}
+					confirmLabel="Reset files"
+					tone="danger"
+					busy={session?.resetting ?? false}
+					onconfirm={async () => {
+						if (await session!.resetFiles()) confirmReset = false;
+					}}
+					oncancel={() => (confirmReset = false)}
+				/>
+			{/if}
 			{#if confirmDelete?.current}
 				{@const ask = confirmDelete.current}
 				<ConfirmDialog title={ask.title} body={ask.body} confirmLabel={ask.confirmLabel} tone="danger" busy={ask.busy} onconfirm={ask.confirm} oncancel={ask.cancel} />
@@ -704,9 +728,6 @@
 				{/key}
 			{/if}
 			<PaletteHost {palette} />
-			{#if nav.newOpen}
-				<NewWorkspaceDialog runners={nav.runners.runners} loaded={nav.runners.loaded} runnersHref="/{orgSlug}/runners" buckets={nav.buckets.choices.map((b) => ({ ...b, provider: PROVIDER_LABEL[b.provider] }))} busy={nav.creating} error={nav.createError} oncreate={createWorkspace} onclose={() => (nav.newOpen = false)} />
-			{/if}
 		{/if}
 	{/key}
 </div>

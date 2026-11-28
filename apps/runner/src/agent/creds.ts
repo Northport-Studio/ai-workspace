@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, lchownSync, lstatSync, readdirSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, lchownSync, lstatSync, mkdirSync, readdirSync, rmdirSync, rmSync, symlinkSync, unlinkSync } from "node:fs";
 import { join, posix } from "node:path";
 import type { BoxDriver, BoxSpec } from "../box/driver.ts";
 import { runInBox } from "../box/driver.ts";
@@ -168,6 +168,7 @@ export class TurnCredentials {
 	async linkSessions(chatId: string, provider: string, dirs: string[]): Promise<string | null> {
 		if (!/^[A-Za-z0-9_-]{1,64}$/.test(chatId) || !/^[a-z]{1,16}$/.test(provider) || !dirs.length) return null;
 		// In the workspace user's home, not the member's: whoever of the workspace carries the chat on resumes it.
+		if (process.platform === "win32" && this.driver.name === "process") return this.junctionSessions(chatId, provider, dirs);
 		const shared = this.driver.boxPath(this.spec, join(this.spec.home, USER_HOME_DIR));
 		const script = 'set -e; root="$4/.yard/agent-sessions/$1/$2"; into="$3"; shift 4; for n in "$@"; do mkdir -p "$root/$n"; rm -rf "${into:?}/$n"; ln -sfn "$root/$n" "$into/$n"; done; printf %s "$root"';
 		const res = await runInBox(this.driver, this.spec, ["sh", "-c", script, "sh", chatId, provider, this.boxDir, shared, ...dirs], { timeoutMs: 15_000 });
@@ -178,10 +179,51 @@ export class TurnCredentials {
 		return res.stdout.trim() || null;
 	}
 
+	/**
+	 * Windows (direct mode): the same links, made by the runner as directory junctions, which need neither admin rights
+	 * nor Developer Mode (Git Bash's `ln -s` needs one of them). The runner and the CLI run as the same account there.
+	 */
+	private junctionSessions(chatId: string, provider: string, dirs: string[]): string | null {
+		const root = join(this.spec.home, USER_HOME_DIR, ".yard", "agent-sessions", chatId, provider);
+		try {
+			for (const name of dirs) {
+				if (!/^[A-Za-z0-9._-]{1,64}$/.test(name) || name === "." || name === "..") continue;
+				mkdirSync(join(root, name), { recursive: true });
+				const link = join(this.hostDir, name);
+				unlinkJunction(link);
+				rmSync(link, { recursive: true, force: true });
+				symlinkSync(join(root, name), link, "junction");
+			}
+			return root;
+		} catch (err) {
+			log.warn("creds_link_sessions_failed", { error: String(err) });
+			return null;
+		}
+	}
+
 	/** Removes every trace from the run directory. */
 	dispose(): void {
+		// Junctions first, on their own: a recursive remove must never walk through one into the sessions it points to.
+		if (process.platform === "win32") {
+			try {
+				for (const name of readdirSync(this.hostDir)) unlinkJunction(join(this.hostDir, name));
+			} catch {
+				// No directory: nothing linked.
+			}
+		}
 		this.remove(this.rel);
 		this.remove(this.relArchive);
+	}
+}
+
+/** Removes `path` when it is a link or junction (never what it points to); anything else is left alone. */
+function unlinkJunction(path: string): void {
+	const found = lstatSync(path, { throwIfNoEntry: false });
+	if (!found?.isSymbolicLink()) return;
+	try {
+		unlinkSync(path);
+	} catch {
+		rmdirSync(path);
 	}
 }
 

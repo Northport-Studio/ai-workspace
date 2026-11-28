@@ -8,11 +8,15 @@
 		ProofChecks,
 		RepoCard,
 		RepoCards,
+		NextStepBar,
 		ProjectHeader,
+		ProjectContextBar,
 		DiffLines,
+		DiffThread,
 		FilePathBar,
 		GitActionBar,
 		GitOperationDialog,
+		Icon,
 		ImageViewer,
 		TerminalFrame,
 		ZoomButtons,
@@ -81,11 +85,30 @@
 	<div class="w-full max-w-[720px]">
 		<BranchesPanel repo="atlas-api" rows={[{ id: "1", part: 1, branch: "project/resumable-uploads", base: "main", title: "[1/2] Resumable uploads", status: { label: "Ready", tone: "ok" } }, { id: "2", part: 2, branch: "project/resumable-uploads-2", base: "project/resumable-uploads", title: "[2/2] Resumable uploads", status: { label: "Working", tone: "info" } }]} autoRebase={!!p.autoRebase} lastMove={p.lastMove || undefined} ontoggle={(on) => (note = String(on))} onsee={noteAct("see")} />
 	</div>
+{:else if kind === "ProjectContextBar"}
+	<div class="w-full max-w-[1000px]">
+		<ProjectContextBar
+			chips={[
+				{ id: "doc:1", ref: { kind: "doc", id: "1", label: "Main spec" }, label: "Main spec", kind: "doc", removable: true },
+				{ id: "prototype:2", ref: { kind: "prototype", id: "2", label: "Bulk bar" }, label: "Bulk bar", kind: "prototype", removable: true },
+				{ id: "repo:3", label: "atlas", kind: "main", icon: "repo" },
+				{ id: "attachment:4", label: "upload-flow.png", kind: "upload", icon: "image", removable: true },
+			]}
+			dropping={!!p.dropping}
+			open={!!p.open}
+			onremove={(id) => (note = `remove ${id}`)}
+			onadd={() => (note = "add")}
+			ontoggle={noteAct("toggle")}
+		/>
+	</div>
+	<span class="text-small text-fg-muted">Last action: {note}</span>
 {:else if kind === "ProofChecks"}
 	<div class="w-full max-w-[720px]"><ProofChecks checks={[{ id: "a", label: "signin-dialog.spec.ts", state: "passed", note: "Failed before, passes now" }, { id: "b", label: "bun test", state: "failed" }, { id: "c", label: "bun run e2e", state: "running" }]} /></div>
 {:else if kind === "ProjectHeader"}
-	<div class="w-full max-w-[560px]">
-		<ProjectHeader title="Resumable uploads" status={{ label: "Working in 3 repos", tone: "info" }} attached={7} agents={["claude", "codex"]} people={[{ id: "h", name: "Hannah Berg" }]} big={!!p.big} ontoggle={noteAct("toggle")} />
+	<div class="w-full max-w-[1000px]">
+		<ProjectHeader title="Bulk select for assets" status={p.working ? { label: "Working", tone: "info" } : { label: "Asks a question", tone: "warn" }} people={[{ id: "h", name: "Hannah Berg" }]} chat={p.big ? { open: false, waiting: !p.working, ontoggle: noteAct("chat") } : undefined}>
+			{#snippet actions()}<Button variant="secondary" onclick={noteAct("open app")}><Icon name="play" size={16} />Open app</Button>{#if p.working}<NextStepBar header head="Agent working" text="3/6 tasks done, 1 in progress: selection state and shift-range" working actions={[{ id: "stop", label: "Stop", danger: true }]} onaction={(id) => (note = id)} />{/if}{/snippet}
+		</ProjectHeader>
 	</div>
 	<span class="text-small text-fg-muted">Last action: {note}</span>
 {:else if kind === "GitActionBar"}
@@ -104,6 +127,8 @@
 			<GitActionBar base={p.base} ahead={Number(p.ahead)} behind={Number(p.behind)} changed={Number(p.changed)} status="A merge is half done, 2 in conflict" statusTone="amber" primary={{ label: "Finish or abort the merge…" }} onprimary={noteAct("finish")} onfetch={noteAct("fetch")} />
 		{:else if p.bar === "fetching"}
 			<GitActionBar base={p.base} ahead={Number(p.ahead)} behind={Number(p.behind)} changed={Number(p.changed)} busy="fetch" onfetch={noop} />
+		{:else if p.bar === "push"}
+			<GitActionBar base={p.base} ahead={Number(p.ahead)} behind={Number(p.behind)} changed={Number(p.changed)} unpushed={Number(p.ahead)} onfetch={noteAct("fetch")} onupdate={noteAct("update")} onpush={noteAct("push")} />
 		{:else}
 			<GitActionBar base={p.base} ahead={Number(p.ahead)} behind={Number(p.behind)} changed={Number(p.changed)} readonly />
 		{/if}
@@ -128,6 +153,40 @@
 			onclose={() => (shown = false)}
 		/>
 	{/if}
+{:else if kind === "DiffThread"}
+	{@const said = [
+		{ id: "c1", author: "Alex Kim", when: "9:52", text: "Shift-click should select a range from the last one, like Finder.", replies: [], attachments: [], state: "open" as const },
+		...(p.state === "open" || p.state === "answering" ? [] : [{ id: "c2", author: "Sam Lee", when: "9:58", text: "Agreed, with Cmd-click to add one.", replies: [], attachments: [], state: "open" as const }]),
+	]}
+	<div class="w-full max-w-[720px] overflow-hidden rounded-panel border border-line">
+		<DiffLines lines={numbered} numbers oncomment={(i) => (note = `comment on row ${i}`)} onrevert={(i) => (note = `revert the hunk at row ${i}`)}>
+			{#snippet below(i)}
+				{#if i === 2 && p.state !== "outdated"}
+					<DiffThread
+						title={p.state === "new" ? "Comment on line 13" : "Alex Kim on line 13"}
+						comments={p.state === "new" ? [] : said}
+						resolved={p.state === "resolved"}
+						canWrite={!!p.canWrite}
+						agent="Claude Code"
+						onsend={() => (note = "sent to Claude Code")}
+						onresolve={(r) => (note = r ? "resolved" : "reopened")}
+						replying={p.state === "answering"}
+						onreplying={(open) => (note = open ? "answer" : "cancel")}
+						draft={commitMsg}
+						ondraft={(text) => (commitMsg = text)}
+						onreply={() => (note = "sent the comment")}
+					/>
+				{/if}
+			{/snippet}
+		</DiffLines>
+		{#if p.state === "outdated"}
+			<div class="flex flex-col border-t border-line pt-2">
+				<span class="px-3 text-small text-fg-muted">1 comment on lines no longer in this diff</span>
+				<DiffThread title="Alex Kim on line 13" comments={said} outdated quote="  const selection = useAssetSelection(sorted)" canWrite={!!p.canWrite} agent="Claude Code" onsend={() => (note = "sent")} onresolve={() => (note = "resolved")} draft="" ondraft={() => {}} onreply={() => {}} />
+			</div>
+		{/if}
+	</div>
+	<p class="m-0 mt-2 text-small text-fg-muted">Last: {note}</p>
 {:else if kind === "DiffLines"}
 	<div class="w-full max-w-[720px]">
 		<DiffLines lines={p.numbers ? numbered : diff} numbers={!!p.numbers} maxHeight={p.maxHeight ? Number(p.maxHeight) : undefined} />

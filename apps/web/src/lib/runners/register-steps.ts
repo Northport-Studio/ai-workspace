@@ -144,11 +144,17 @@ function platformSteps(platform: Platform, result: CreatedRunner): RegisterStep[
 		];
 	if (platform === "windows")
 		return [
-			{ id: "docker", title: "Install and start Docker Desktop", link: { href: DOCKER_DOCS, label: "Get Docker Desktop" } },
+			{
+				id: "docker",
+				title: "Install and start Docker Desktop",
+				link: { href: DOCKER_DOCS, label: "Get Docker Desktop" },
+				note: "Or run workspaces directly on this PC (direct mode, for a game or a desktop app): no Docker, but Git for Windows, Python 3 and an agent CLI such as Claude Code. Agents then run as your Windows account.",
+			},
 			{
 				id: "install",
 				title: "Run in PowerShell",
 				code: { text: result.installCommandWindows, kind: "command", copyLabel: "Copy command", copied: "Command copied" },
+				body: "It asks how to run workspaces: answer 2 for direct mode. Install Git or Python first, and open a new PowerShell window afterwards so it finds them.",
 				note: "Windows support is experimental.",
 			},
 			wait,
@@ -235,4 +241,30 @@ export function setupAgain(runner: Pick<Runner, "online" | "setupPending" | "las
 		// The setup token is still there to show; otherwise a new one comes with a rotation, on Machine and token.
 		tab: runner.setupPending ? undefined : "security",
 	};
+}
+
+/** Yard for desktop's guide, which also lists every download. */
+export const DESKTOP_DOCS = "/docs/install/desktop";
+
+export interface DesktopDownload {
+	label: string;
+	href: string;
+}
+
+/**
+ * Yard for desktop's download for the visitor's system first (from the browser's user agent), then the others.
+ * Apple silicon cannot be told from Intel by the user agent, so a Mac gets both, Apple silicon first.
+ */
+export function desktopDownloads(desktop: { macArm: string; macIntel: string; windows: string; linux: string } | null | undefined, userAgent: string): { primary: DesktopDownload[]; others: DesktopDownload[] } | null {
+	if (!desktop) return null;
+	const mac = [
+		{ label: "Download for Mac (Apple silicon)", href: desktop.macArm },
+		{ label: "Download for Mac (Intel)", href: desktop.macIntel },
+	];
+	const windows = [{ label: "Download for Windows", href: desktop.windows }];
+	const linux = [{ label: "Download for Linux (AppImage)", href: desktop.linux }];
+	if (/Windows/i.test(userAgent)) return { primary: windows, others: [...mac, ...linux] };
+	if (/Mac OS X|Macintosh/i.test(userAgent) && !/iPhone|iPad/i.test(userAgent)) return { primary: mac, others: [...windows, ...linux] };
+	if (/Linux/i.test(userAgent) && !/Android/i.test(userAgent)) return { primary: linux, others: [...mac, ...windows] };
+	return { primary: [], others: [...mac, ...windows, ...linux] };
 }

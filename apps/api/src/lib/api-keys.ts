@@ -123,6 +123,8 @@ const NEVER: Rule[] = [
 	{ path: "/v1/github/connect-url" },
 	{ path: "/v1/github/pat" },
 	{ path: "/v1/cli/login" },
+	// Connecting a runner mints its tokens: confirmed by a person in the app, never with a key.
+	{ path: "/v1/runners/connect" },
 	{ path: "/v1/admin/claim" },
 	{ path: "/v1/invites" },
 	{ writes: true, path: "/v1/orgs/*/invites" },
@@ -138,13 +140,8 @@ const NEVER: Rule[] = [
 	{ writes: true, path: "/v1/admin/storage" },
 	{ writes: true, path: "/v1/admin/users" },
 	{ writes: true, path: "/v1/admin/settings" },
-	// What plans cost and allow is set in Admin → Plans, by a person.
-	{ writes: true, path: "/v1/admin/plans" },
+
 	{ method: "DELETE", path: "/v1/orgs/*", exact: true },
-	// Payment sessions, licenses and Enterprise are a person's, in the app.
-	{ writes: true, path: "/v1/orgs/*/billing" },
-	{ writes: true, path: "/v1/me/license" },
-	{ writes: true, path: "/v1/me/licenses" },
 ];
 
 /** A person's own things: an org key, which acts for an organization, does not reach them. */

@@ -15,7 +15,7 @@ async function readStdin(): Promise<string> {
 }
 
 /** Opens the address in the person's browser, when there is one to open. */
-async function openBrowser(url: string): Promise<boolean> {
+export async function openBrowser(url: string): Promise<boolean> {
 	const argv = process.platform === "darwin" ? ["open", url] : process.platform === "win32" ? ["cmd", "/c", "start", "", url] : ["xdg-open", url];
 	return (await hostExec(argv, { timeoutMs: 5_000 }).catch(() => ({ code: 1 }))).code === 0;
 }

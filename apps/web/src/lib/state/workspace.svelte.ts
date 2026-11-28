@@ -46,6 +46,7 @@ import { containerStatusInfo } from "@yard/shared/ui/app/container-status.ts";
 import { monitorUi } from "#lib/monitors/ui.svelte.ts";
 import type { LibraryScreen } from "#lib/library/nav-props.svelte.ts";
 import { blockRef } from "#lib/workspace/context-ref.ts";
+import { sourcesOf } from "#lib/code/sources.svelte.ts";
 import { startGoalOnCanvas } from "#lib/canvas/goal-placement.svelte.ts";
 
 export type WorkspaceDto = components["schemas"]["Workspace"];
@@ -101,6 +102,7 @@ type MountedRepo = { repoId: string; slug: string; title: string; branch: string
 export type ContainerFlow = components["schemas"]["Container"]["flow"];
 
 /** What the "Create spec" dialog starts from. */
+/** What a project is started from (`createSpec`, `writeSpec`, `projectFrom`, `proposeSpec`): filled into Home's composer. */
 export interface SpecRequest {
 	/** The blocks that become the new project's context, by their id on the workspace canvas. `local`: made in the project `from` and not on the workspace canvas yet (`children`: the blocks inside it, when it is a group). */
 	blocks: { id: string; label: string; local?: boolean; children?: string[]; /** The repository a repo or code block stands for: the project checks it out. */ repoId?: string }[];
@@ -201,8 +203,6 @@ export class WorkspaceSession {
 	containerState = $state.raw<ContainersState | null>(null);
 	/** Where each project sits in its sidebar group, steady while its status settles; shared by the sidebar and the Projects page. */
 	readonly projectOrder = new GroupOrder();
-	/** "Create spec →" was pressed: the dialog is open with these blocks as context (none when nothing was selected: the pinned ones still go in). */
-	specRequest = $state.raw<SpecRequest | null>(null);
 	/** A container whose deletion is waiting to be confirmed. */
 	deleteRequest = $state.raw<{ id: string; slug: string; title: string } | null>(null);
 	/** A project whose closing (archived, reopenable) is waiting to be confirmed. */
@@ -240,6 +240,8 @@ export class WorkspaceSession {
 	quickStart = $state.raw<{ done: number; total: number } | null>(null);
 	/** The open tabs of this person here; Home lists them. Set by the workspace's frame. */
 	openTabs = $state.raw<import("#lib/workspace/tabs.svelte.ts").OpenTabs | null>(null);
+	/** What the sidebar lists under Resources, for `@` in the start box (set by the workspace layout); null without a sidebar. */
+	resources = $state.raw<(() => import("#lib/chat/mentionables.ts").ResourceSource) | null>(null);
 	/**
 	 * "Open its log" was pressed on a block an agent works on (a stat, a prototype): the chat panel shows that block's
 	 * own chat, titled with the block's name, until it is closed there. `chatId` is null while the chat is fetched.
@@ -335,7 +337,7 @@ export class WorkspaceSession {
 	 */
 	createSpec: (blocks: Block[], from?: string | null, childrenOf?: (block: Block) => string[], flow?: ContainerFlow) => void = (blocks, from = null, childrenOf, flow = "spec") => {
 		const source = from ? (this.containerState?.bySlug(from) ?? null) : null;
-		this.specRequest = {
+		this.#compose({
 			sheetId: source ? null : this.sheetId,
 			blocks: blocks.filter(contextual).map((block) => {
 				const repo = block.type === "repo" || block.type === "code" ? { repoId: block.repoId } : {};
@@ -345,20 +347,21 @@ export class WorkspaceSession {
 			}),
 			from: source ? { id: source.id, slug: source.slug, title: source.title } : null,
 			flow,
-		};
+		});
 	};
 	/**
-	 * "Write spec" (or, `direct`, "Start work") on a spec block of the open tab: the confirmation, with the blocks the
-	 * spec is about as its context. The project is made from the block when it is confirmed.
+	 * "Write spec" (or, `direct`, "Start work") on a spec block of the open tab: Home's composer, with the spec and the
+	 * blocks it is about as its chips. The project is made from the block when it is sent.
 	 */
 	writeSpec(block: Block, links: Block[], flow: ContainerFlow = "spec"): void {
-		this.specRequest = {
+		this.#compose({
 			sheetId: this.sheetId,
-			blocks: links.filter(contextual).map((link) => ({ id: link.id, label: this.titleOf(link) || "Untitled", ...(link.type === "repo" || link.type === "code" ? { repoId: link.repoId } : {}) })),
+			// The spec itself is a chip too (the API leaves it out of the context: it is the spec), then what it is about.
+			blocks: [block, ...links.filter((link) => link.id !== block.id)].filter(contextual).map((link) => ({ id: link.id, label: this.titleOf(link) || "Untitled", ...(link.type === "repo" || link.type === "code" ? { repoId: link.repoId } : {}) })),
 			from: null,
 			flow,
 			specBlock: { id: block.id, title: this.titleOf(block) || "Untitled spec" },
-		};
+		});
 	}
 	/**
 	 * "New project from this" on a pull request or branch of a repo block: the dialog, with the block as context, the
@@ -366,14 +369,62 @@ export class WorkspaceSession {
 	 */
 	projectFrom(block: Block, source: ProjectSource, intent: ProjectIntent): void {
 		const { instructions, flow, idle } = projectRequest(source, intent);
-		this.specRequest = {
+		this.#compose({
 			blocks: [{ id: block.id, label: this.titleOf(block) || source.repo, repoId: source.repoId }],
 			from: null,
 			flow,
 			instructions,
 			source,
 			...(idle ? { idle } : {}),
+		});
+	}
+
+	/**
+	 * Starts a project from a request (a selection, a spec block, a branch or pull request, the agent's spec card) in Home's
+	 * composer, the one way a project is made: its words, the blocks as chips, the repositories at their branch and the
+	 * files, with "Create a spec first" on unless the request goes straight to work. What only the project needs to know
+	 * (the card, the spec block, blocks to copy from a project's canvas) rides along as the draft's `origin`.
+	 */
+	#compose(request: SpecRequest): void {
+		const work = this.work;
+		if (!work) {
+			this.toast("The composer is not ready yet. Try again in a moment.", "error");
+			return;
+		}
+		const sheetId = request.sheetId ?? (request.from ? null : this.sheetId);
+		const mounted = this.workspace ? sourcesOf(this.workspace.id).repos : [];
+		const refs: WorkRef[] = request.blocks.map((chip) => ({ kind: "block", id: chip.id, label: chip.label, sheetId: sheetId ?? null, ...(chip.repoId ? { repoId: chip.repoId } : {}) }));
+		// The repositories the agent's card named, by slug.
+		for (const slug of request.repos ?? []) {
+			const found = mounted.find((entry) => entry.repo.slug === slug);
+			if (found) refs.push({ kind: "repo", id: found.repo.id, repoId: found.repo.id, label: found.repo.fullName.split("/").pop() ?? found.repo.fullName });
+		}
+		// "New project from this" on a branch or pull request: the repository, at that branch. The branch the workspace
+		// reads cannot be checked out twice: a new branch starts from it instead.
+		const source = request.source;
+		if (source) {
+			const reads = mounted.find((entry) => entry.repo.id === source.repoId)?.branch;
+			const at = source.pull ? { type: "pr" as const, name: source.branch, number: source.pull.number } : source.branch !== reads ? { type: "branch" as const, name: source.branch } : undefined;
+			refs.push({ kind: "repo", id: source.repoId, repoId: source.repoId, label: source.repo.split("/").pop() ?? source.repo, ...(at ? { ref: at } : {}) });
+		}
+		work.reset();
+		// One by one: a branch or pull request chip sets where its repository's worktree starts.
+		for (const ref of refs) work.add(ref);
+		if (request.attachments?.length) work.files.addPaths(request.attachments.map((path) => ({ name: path.split("/").pop() || path, path })));
+		const local = request.from ? request.blocks.filter((chip) => chip.local).map((chip) => chip.id) : [];
+		const children = request.blocks.flatMap((chip) => chip.children ?? []);
+		const title = source ? (source.pull ? source.pull.title : source.branch).slice(0, 80) : undefined;
+		work.origin = {
+			...(request.fromChat ? { fromChat: request.fromChat } : {}),
+			...(request.specBlock ? { specBlockId: request.specBlock.id } : {}),
+			...(sheetId && !request.from ? { sheetId } : {}),
+			...(request.from && local.length ? { syncFrom: { id: request.from.id, title: request.from.title, blockIds: local } } : {}),
+			...(children.length ? { blockIds: children } : {}),
+			...(title ? { title } : {}),
+			...(source?.pull ? { pull: { repoId: source.repoId, number: source.pull.number } } : {}),
 		};
+		work.start({ mode: "work", specFirst: request.flow !== "direct", text: request.instructions ?? "" });
+		if (request.unresolved?.length) this.toast(`Not found, so not in the context: ${request.unresolved.join(", ")}.`, "error");
 	}
 	/** A container block (or its sidebar row) was opened. `tab` is "files" or "git"; the canvas and spec otherwise. */
 	/** Where the conflicts of this workspace are reviewed; with `id`, that one is open. */
@@ -846,7 +897,7 @@ export class WorkspaceSession {
 			...proposal.files.filter((path) => path.startsWith("canvas/") && !canvas?.blocks().some((block) => noteFilePath(block) === path)),
 			...(proposal.unresolved ?? []),
 		].filter((name, i, all) => all.indexOf(name) === i);
-		this.specRequest = {
+		this.#compose({
 			blocks: found.map((block) => ({ id: block.id, label: this.titleOf(block) || "Untitled" })),
 			from: null,
 			instructions: proposal.instructions,
@@ -854,7 +905,7 @@ export class WorkspaceSession {
 			attachments: proposal.files,
 			...(unresolved.length ? { unresolved } : {}),
 			...(source ? { fromChat: source } : {}),
-		};
+		});
 		return unresolved;
 	}
 
@@ -911,7 +962,29 @@ export class WorkspaceSession {
 		this.#apply(ws);
 	}
 
-	/** Tries provisioning again after it failed. */
+	/** "Reset workspace files" is being asked for. */
+	resetting = $state(false);
+
+	/**
+	 * Starts the workspace's files again on its runner (owners, a failed or stuck workspace): the old files go to the
+	 * runner's trash, repositories are cloned again and projects' boxes made again. True when it went through.
+	 */
+	async resetFiles(): Promise<boolean> {
+		if (!this.workspace) return false;
+		this.resetting = true;
+		try {
+			this.#apply(await unwrap(api.POST("/v1/workspaces/{ws}/reset-files", { params: { path: { ws: this.workspace.id } } })));
+			this.toast("The workspace's files were started again. Repositories are being cloned.");
+			return true;
+		} catch (err) {
+			this.toast(errorText(err), "error");
+			return false;
+		} finally {
+			this.resetting = false;
+		}
+	}
+
+	/** Tries provisioning again after it failed, or when setup takes longer than usual. */
 	async retry(): Promise<void> {
 		if (!this.workspace) return;
 		this.retrying = true;
@@ -1035,14 +1108,14 @@ export class WorkspaceSession {
 	 * One message to a project's agent, in this person's chat of that project ("Refine" on a prototype the project
 	 * made). The chat opens so the work can be watched. Resolves to whether it was sent.
 	 */
-	async askProject(slug: string, text: string, blockIds: string[] = []): Promise<boolean> {
+	async askProject(slug: string, text: string, blockIds: string[] = [], options: { commentThreads?: string[] } = {}): Promise<boolean> {
 		const containerId = this.containers.find((c) => c.slug === slug)?.id;
 		if (!containerId) return false;
 		const tabs = this.chats.tabs(containerId);
 		if (!tabs.loaded) await tabs.load();
 		if (!tabs.mineId) return false;
 		tabs.select(tabs.mineId);
-		const sent = await this.chats.controller(tabs.mineId, containerId).send(text, sendContext(blockIds.map((id) => ({ kind: "block", id }))));
+		const sent = await this.chats.controller(tabs.mineId, containerId).send(text, { ...sendContext(blockIds.map((id) => ({ kind: "block", id }))), ...(options.commentThreads?.length ? { commentThreads: options.commentThreads } : {}) });
 		if (sent) this.showAgentWork();
 		return sent;
 	}
@@ -1221,6 +1294,17 @@ export class WorkspaceSession {
 		if (this.blockLog?.blockId === blockId && this.blockLog.chatId === chatId) return;
 		this.blockLog = { blockId, sheetId, title, kind: "investigation", chatId, error: chatId ? null : "This project's chat is gone." };
 		this.chatFocus = { kind: "investigation", title };
+	}
+
+	/**
+	 * An action's page is on screen: the action's own chat (where its agent changes it, in the workspace's box) is the
+	 * one the chat column shows. Leaving the page gives the workspace's chats back (`closeBlockLog`).
+	 */
+	openActionChat(actionId: string, chatId: string, title: string): void {
+		if (this.blockLog?.blockId === actionId && this.blockLog.chatId === chatId) return;
+		this.blockLog = { blockId: actionId, sheetId: null, title, kind: "action", chatId, error: null };
+		this.chatFocus = { kind: "action", title };
+		void this.chats.controller(chatId, null).load();
 	}
 
 	/**

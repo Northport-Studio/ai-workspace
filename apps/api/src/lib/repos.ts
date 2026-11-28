@@ -15,8 +15,20 @@ export const toRepo = (row: RepoRow): Repo => ({
 	description: row.description,
 	private: row.private,
 	defaultBranch: row.defaultBranch,
+	parent: row.parent,
+	pullsTo: pullsRepo(row),
 	createdAt: row.createdAt.toISOString(),
 });
+
+/** The repository a connected one's pull requests are opened, read and merged on: a fork's parent when it contributes there. */
+export const pullsRepo = (row: Pick<RepoRow, "fullName" | "parent" | "pullsToParent">): string => (row.parent && row.pullsToParent ? row.parent : row.fullName);
+
+/**
+ * A branch as a pull request names its head: `<fork owner>:<branch>` when the pull request is on another repository
+ * than the one the branch is pushed to, else the branch alone.
+ */
+export const pullHead = (row: Pick<RepoRow, "fullName" | "parent" | "pullsToParent">, branch: string): string =>
+	pullsRepo(row) === row.fullName ? branch : `${row.fullName.split("/")[0]}:${branch}`;
 
 type MountRow = typeof workspaceRepo.$inferSelect;
 
@@ -45,12 +57,19 @@ export interface GithubRepoInfo {
 	private: boolean;
 	default_branch: string;
 	clone_url: string;
+	/** Set on a fork: the repository it was forked from. */
+	fork?: boolean;
+	parent?: { full_name: string } | null;
 }
 
 /** Git's own words for a clone that was refused, turned into what to do about it. */
 export function cloneError(message: string, fullName: string): string {
 	if (/could not read Username|Authentication failed|terminal prompts disabled|Repository not found|returned error: 40[134]/i.test(message)) {
 		return `GitHub would not let Yard read ${fullName}. Connect your GitHub account (Account → GitHub), or install the Yard GitHub App for its owner (Settings → Repositories), then try again.`;
+	}
+	// The lfs filter is required by git's config, but git-lfs is not installed where git runs.
+	if (/git-lfs['"]? (was )?not found|git-lfs: command not found|'lfs' is not a git command|smudge filter lfs failed|filter-process: git-lfs/i.test(message)) {
+		return `${fullName} uses Git LFS, and git-lfs is not installed on the runner's machine. Install it (git lfs install), then fetch the repository again.`;
 	}
 	return message;
 }
@@ -79,6 +98,8 @@ export class Repos {
 	readonly headChanged: ((ws: { id: string; orgId: string; runnerId: string | null }, row: RepoRow, head: string) => void)[] = [];
 	/** Every fetch of the workspace's copy that succeeded, moved or not: other branches than the base may have moved. */
 	readonly synced: ((ws: { id: string; orgId: string; runnerId: string | null }, row: RepoRow) => void)[] = [];
+	/** A running clone reported how far it is (`repo.progress`): a project being set up says so in its setup step. */
+	readonly progressed: ((workspaceId: string, slug: string) => void)[] = [];
 
 	constructor(private readonly deps: AppDeps) {}
 
@@ -94,11 +115,17 @@ export class Repos {
 	}
 
 	async connect(orgId: string, userId: string, info: GithubRepoInfo): Promise<RepoRow> {
+		const parent = info.fork && info.parent?.full_name ? info.parent.full_name : null;
 		const [existing] = await this.deps.db.select().from(repo).where(and(eq(repo.orgId, orgId), eq(repo.fullName, info.full_name)));
-		if (existing) return existing;
+		if (existing) {
+			// A fork connected before Yard knew forks: connecting it again records what it was forked from.
+			if (existing.parent || !parent) return existing;
+			const [updated] = await this.deps.db.update(repo).set({ parent }).where(eq(repo.id, existing.id)).returning();
+			return updated!;
+		}
 		const [row] = await this.deps.db
 			.insert(repo)
-			.values({ orgId, slug: await this.freeSlug(orgId, info.full_name), fullName: info.full_name, cloneUrl: info.clone_url, description: info.description, private: info.private, defaultBranch: info.default_branch, createdBy: userId })
+			.values({ orgId, slug: await this.freeSlug(orgId, info.full_name), fullName: info.full_name, cloneUrl: info.clone_url, description: info.description, private: info.private, defaultBranch: info.default_branch, parent, createdBy: userId })
 			.returning();
 		return row!;
 	}
@@ -323,7 +350,8 @@ export class Repos {
 			if (!ws.runnerId) throw new Error("the workspace has no runner");
 			const token = fromBox ? await this.boxReadToken(ws.orgId, row.fullName) : await this.readToken(ws.orgId, userId, row.fullName);
 			const result = await links.call(ws.runnerId, "repo.ensure", { workspaceId: ws.id, slug: row.slug, url: row.cloneUrl, auth: token ? { token } : undefined, branch: before?.branch ?? undefined }, { timeoutMs: 20 * 60_000 });
-			await db.update(workspaceRepo).set({ status: "ready", error: null, errorAt: null, head: result.head, syncingAt: null, checkedAt: new Date() }).where(where);
+			// Usable but incomplete (its Git LFS files were not downloaded): ready, with the warning as its error text.
+			await db.update(workspaceRepo).set({ status: "ready", error: result.warning ?? null, errorAt: null, head: result.head, syncingAt: null, checkedAt: new Date() }).where(where);
 			if (result.defaultBranch !== row.defaultBranch) await db.update(repo).set({ defaultBranch: result.defaultBranch }).where(eq(repo.id, row.id));
 			if (result.head && result.head !== before?.head) for (const hook of this.headChanged) hook(ws, { ...row, defaultBranch: result.defaultBranch }, result.head);
 			for (const hook of this.synced) hook(ws, { ...row, defaultBranch: result.defaultBranch });
@@ -333,6 +361,7 @@ export class Repos {
 			const errorAt = sql`case when ${workspaceRepo.status} = 'error' and ${workspaceRepo.error} = ${error} then coalesce(${workspaceRepo.errorAt}, now()) else now() end`;
 			await db.update(workspaceRepo).set({ status: "error", error, errorAt, syncingAt: null, checkedAt: new Date() }).where(where);
 		}
+		this.#progress.delete(`${ws.id}\n${row.slug}`);
 		// The start was announced, so the end is too: the repository block stops saying `fetching…`.
 		announce();
 	}
@@ -378,7 +407,27 @@ export class Repos {
 
 	#retryTimer: ReturnType<typeof setInterval> | null = null;
 
+	/** The last progress each running clone reported (`repo.progress`), by workspace and repository slug. Memory only. */
+	readonly #progress = new Map<string, { phase: "receiving" | "resolving" | "checkout" | "lfs"; percent: number }>();
+
+	/** Keeps a clone's latest progress and tells the workspace's people. */
+	noteProgress(workspaceId: string, slug: string, p: { phase: "receiving" | "resolving" | "checkout" | "lfs"; percent: number }): void {
+		this.#progress.set(`${workspaceId}\n${slug}`, p);
+		this.deps.broker.publish(`ws:${workspaceId}`, "repo.progress", { workspaceId, repo: slug, ...p });
+		for (const hook of this.progressed) hook(workspaceId, slug);
+	}
+
+	/** How far a running clone is, as its runner last said; null when it has not said. */
+	progressOf(workspaceId: string, slug: string): { phase: "receiving" | "resolving" | "checkout" | "lfs"; percent: number } | null {
+		return this.#progress.get(`${workspaceId}\n${slug}`) ?? null;
+	}
+
 	install(): void {
+		// A clone's progress goes straight to the workspace's people; the repository list reads the last one.
+		this.deps.links.on("repo.progress", async (runnerId, p) => {
+			if (!(await this.deps.workspaces.hostedBy(runnerId, p.workspaceId))) return;
+			this.noteProgress(p.workspaceId, p.repo, { phase: p.phase, percent: p.percent });
+		});
 		// A push to a branch a workspace reads moves its copy: the repository block, its excerpts and the explorer follow.
 		this.deps.githubWebhook.push((event, payload) => {
 			if (event !== "push") return;

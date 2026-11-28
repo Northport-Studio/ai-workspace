@@ -2,6 +2,7 @@ import { chmodSync, existsSync, mkdtempSync, realpathSync, renameSync, rmSync, w
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { updateKind, type UpdateKind } from "@yard/shared";
+import { verifyRelease } from "@yard/shared/release-signing";
 import type { HostExec } from "./exec.ts";
 import { RUNNER_VERSION } from "./version.ts";
 
@@ -18,6 +19,8 @@ export interface ReleaseFile {
 	arch: string;
 	size: number;
 	sha256: string;
+	/** The release pipeline's signature (`@yard/shared/release-signing`), on signed builds. */
+	signature?: string;
 	url: string;
 }
 
@@ -44,10 +47,26 @@ export async function checkForUpdate(apiUrl: string, options: { fetch?: typeof f
 	return { current, latest: body.latest.version, kind: kind ?? "patch", file: body.latest.files.find((f) => f.os === platform() && f.arch === process.arch) ?? null };
 }
 
-/** One line for a person: what is available and how to get it. */
-export function updateNotice(update: AvailableUpdate): string {
+/**
+ * The commands that update a checkout: `git pull` and `bun install` in its root. `yard update` cannot swap a checkout's
+ * executable (it runs as `bun`), so these are what a person runs, or `yard update --pull` runs for them.
+ */
+export function checkoutUpdateCommands(root: string): string[] {
+	return [`cd "${root}"`, "git pull --ff-only", "bun install"];
+}
+
+/** The checkout's commands on one line, for a notice: `cd "<root>" && git pull --ff-only && bun install`. */
+export const checkoutUpdateLine = (root: string) => checkoutUpdateCommands(root).join(" && ");
+
+/**
+ * One line for a person: what is available and how to get it. An installed build is updated with `yard update`; a
+ * checkout (`checkoutRoot` given) with git in its root, then a restart: `yard update` would only refuse there.
+ */
+export function updateNotice(update: AvailableUpdate, checkoutRoot: string | null = null): string {
 	const what = update.kind === "major" ? "A new major version" : update.kind === "minor" ? "A new version" : "An update";
-	return `${what} of yard is available: ${update.current} → ${update.latest}. Run: yard update`;
+	const head = `${what} of yard is available: ${update.current} → ${update.latest}.`;
+	if (checkoutRoot) return `${head} This runner runs from a checkout; update it with: ${checkoutUpdateLine(checkoutRoot)} (or: yard update --pull), then restart the runner`;
+	return `${head} Run: yard update`;
 }
 
 /**
@@ -120,9 +139,22 @@ const sha256 = (data: Uint8Array) => new Bun.CryptoHasher("sha256").update(data)
  * it. The old file is renamed aside first, which works while it is running
  * on every platform, and put back if anything fails.
  */
-export async function installUpdate(update: AvailableUpdate, target: string, exec: HostExec, options: { fetch?: typeof fetch } = {}): Promise<void> {
+export async function installUpdate(
+	update: AvailableUpdate,
+	target: string,
+	exec: HostExec,
+	options: {
+		fetch?: typeof fetch;
+		/** Install only a build signed by one of these release keys (the desktop app's runners, which update without asking). */
+		requireSignature?: readonly string[];
+		/** Keep the build being replaced as `<target>.prev`, for the update guard to put back (`desktop-update.ts`). */
+		keepPrevious?: boolean;
+	} = {},
+): Promise<void> {
 	const file = update.file;
 	if (!file) throw new Error(`there is no ${update.latest} build for ${platform()}-${process.arch}`);
+	// Checked before downloading: an unsigned or wrongly signed build is never fetched, let alone run.
+	if (options.requireSignature && !verifyRelease(file, options.requireSignature)) throw new Error(file.signature ? "the build's signature does not match Yard's release key; nothing was changed" : "the build is not signed; nothing was changed");
 	const res = await (options.fetch ?? fetch)(file.url);
 	if (!res.ok) throw new Error(`download failed with ${res.status}`);
 	const archive = new Uint8Array(await res.arrayBuffer());
@@ -157,6 +189,13 @@ export async function installUpdate(update: AvailableUpdate, target: string, exe
 		} catch (err) {
 			renameSync(aside, target);
 			throw err;
+		}
+		if (options.keepPrevious) {
+			// The build that worked, for the update guard; copied, since Windows keeps the running `.old` locked.
+			const previous = `${target}.prev`;
+			rmSync(previous, { force: true });
+			await Bun.write(previous, Bun.file(aside));
+			chmodSync(previous, 0o755);
 		}
 		// On Windows the running file cannot be deleted; it is removed by the next update instead.
 		if (process.platform !== "win32") rmSync(aside, { force: true });

@@ -60,6 +60,9 @@ describe("a workspace's feedback", () => {
 			await link.waitFor(T);
 			const formUrl = (await link.getAttribute("href"))!;
 			expect(formUrl.startsWith(`${e2e.apiUrl}/feedback/`)).toBe(true);
+			// Connect an app: what to tell a project's agent, and the one variable, the form's submit address.
+			expect(await settings.locator("[data-feedback-connect-ask]").textContent()).toBe("Connect Yard feedback with this app");
+			expect(await settings.locator("[data-feedback-connect-variable]").textContent()).toBe(`YARD_FEEDBACK_URL=${e2e.apiUrl}/v1/feedback-forms/${formUrl.split("/feedback/")[1]}`);
 			await settings.getByRole("button", { name: "Close" }).click();
 			await view.locator("[data-feedback-form-state='published']").waitFor(T);
 
@@ -413,6 +416,86 @@ describe("a workspace's feedback", () => {
 			await toast(alex, "Undone").waitFor(T);
 			const { entries } = await e2e.api<{ entries: { title: string; status: string; statusBy: { name: string } | null }[] }>("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/feedback?archived=false`);
 			for (const title of titles) expect(entries.find((e) => e.title === title)).toMatchObject({ status: "done", statusBy: { name: "Alex Kim" } });
+		}),
+		120_000,
+	);
+
+	test(
+		"Delete asks nothing: the entry collapses to a removed row with Undo in its place, Undo puts it back where it was without deleting it, and once the Undo is no longer offered it is deleted; an archive is taken back with Ctrl Z",
+		journey("feedback-removed", () => [alex], async () => {
+			const ws = e2e.seeded.workspace!.id;
+			const titles = ["Removed first", "Removed middle", "Removed last"];
+			for (const title of titles) await e2e.api("alex", `/v1/workspaces/${ws}/feedback`, { json: { kind: "feature", title } });
+			const deletes: string[] = [];
+			alex.on("request", (request) => {
+				if (request.method() === "DELETE" && request.url().includes("/v1/feedback-entries/")) deletes.push(request.url());
+			});
+			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/feedback")}`);
+			const view = alex.locator("[data-view='feedback'][data-feedback-loaded='true']");
+			const entry = (title: string) => view.locator("[data-feedback-entry]", { hasText: title });
+			await entry(titles[2]!).waitFor(T);
+			await view.getByRole("tablist", { name: "Filter by state" }).getByRole("tab", { name: /^All/ }).click();
+			await view.locator("[data-feedback-states='all']").waitFor(T);
+			// The list's rows in order: these entries by title, and "removed" for a removed row.
+			const order = async () =>
+				(await view.locator("[data-feedback-entries] > li").evaluateAll((rows, names) => rows.map((row) => (row.hasAttribute("data-feedback-removed") ? "removed" : (names.find((n) => row.textContent?.includes(n)) ?? ""))), titles)).filter(Boolean);
+			const before = await order();
+
+			// Delete, without a dialog: a removed row stands where the entry was, its Undo has the focus.
+			await entry(titles[1]!).getByRole("button", { name: "More" }).click();
+			await alex.getByRole("menu").getByRole("menuitem", { name: "Delete", exact: true }).click();
+			expect(await alex.getByRole("dialog").count()).toBe(0);
+			const removed = view.locator("[data-feedback-removed]", { hasText: `"${titles[1]}" deleted` });
+			await removed.waitFor(T);
+			await entry(titles[1]!).waitFor({ state: "detached", ...T });
+			expect(await order()).toEqual(before.map((t) => (t === titles[1] ? "removed" : t)));
+			await until("Undo has the focus", () => alex.evaluate(() => document.activeElement?.hasAttribute("data-removed-undo") ?? false), Boolean, T.timeout);
+			expect(await removed.getByRole("button", { name: /^Undo/ }).getAttribute("aria-keyshortcuts")).toBe("Control+Z");
+
+			// Undo: back in its place, and nothing was deleted.
+			await removed.getByRole("button", { name: /^Undo/ }).click();
+			await entry(titles[1]!).waitFor(T);
+			await removed.waitFor({ state: "detached", ...T });
+			expect(await order()).toEqual(before);
+			expect(deletes).toEqual([]);
+
+			// Deleted again and left: once the 10 s are over the row closes and the entry is deleted on the server.
+			await entry(titles[1]!).getByRole("button", { name: "More" }).click();
+			await alex.getByRole("menu").getByRole("menuitem", { name: "Delete", exact: true }).click();
+			await removed.waitFor(T);
+			// The pointer off the list: pointing at the row would hold its time. Undo's own focus does not.
+			await alex.mouse.move(0, 0);
+			await removed.waitFor({ state: "detached", timeout: 15_000 });
+			await until("the delete is sent", () => deletes.length, (n) => n === 1, T.timeout);
+			await alex.reload();
+			await entry(titles[2]!).waitFor(T);
+			expect(await entry(titles[1]!).count()).toBe(0);
+			expect((await entriesOf()).some((e) => e.title === titles[1])).toBe(false);
+
+			// With less motion asked for, nothing in the list animates: the entry is replaced at once, the bar stands still.
+			await alex.emulateMedia({ reducedMotion: "reduce" });
+			await entry(titles[0]!).getByRole("button", { name: "More" }).click();
+			await alex.getByRole("menu").getByRole("menuitem", { name: "Delete", exact: true }).click();
+			const still = view.locator("[data-feedback-removed]", { hasText: `"${titles[0]}" deleted` });
+			await still.waitFor(T);
+			expect(await entry(titles[0]!).count()).toBe(0);
+			expect(await still.locator("[data-removed-bar]").evaluate((bar) => getComputedStyle(bar).animationName)).toBe("none");
+			expect(await alex.evaluate(() => document.getAnimations().filter((a) => (a.effect as KeyframeEffect | null)?.target?.closest("[data-feedback-entries]")).length)).toBe(0);
+			await still.getByRole("button", { name: /^Undo/ }).click();
+			await entry(titles[0]!).waitFor(T);
+			expect(await still.count()).toBe(0);
+			await alex.emulateMedia({ reducedMotion: "no-preference" });
+
+			// Archived: a removed row that says so, and Ctrl Z takes the archive back.
+			await entry(titles[2]!).getByRole("button", { name: "More" }).click();
+			await alex.getByRole("menu").getByRole("menuitem", { name: "Archive", exact: true }).click();
+			const archived = view.locator("[data-feedback-removed]", { hasText: `"${titles[2]}" archived` });
+			await archived.waitFor(T);
+			await entry(titles[2]!).waitFor({ state: "detached", ...T });
+			await alex.keyboard.press("Control+z");
+			await archived.waitFor({ state: "detached", ...T });
+			await entry(titles[2]!).waitFor(T);
+			expect((await entriesOf()).find((e) => e.title === titles[2])).toBeTruthy();
 		}),
 		120_000,
 	);

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { BottomPanel, ConfirmDialog, GitPanelRow, Icon, Menu, MenuItem, ResizeHandle, Sheet, Status, TerminalFrame } from "@yard/shared/ui";
+	import { BottomPanel, Button, ConfirmDialog, GitPanelRow, Icon, Menu, MenuItem, ResizeHandle, Sheet, Status, TerminalFrame } from "@yard/shared/ui";
 	import { agentTabTitle } from "#lib/terminal/list.svelte.ts";
 	import Terminal from "#lib/terminal/Terminal.svelte";
 	import { terminalPanel, type TerminalPanelProps } from "./terminal-panel.svelte.ts";
@@ -67,8 +67,13 @@
 
 {#snippet panelBody()}
 	{#if panel === "terminal"}
-		{#if settingUp}
-			<TerminalFrame message="This project is still being set up. Its terminal opens when it is ready." />
+		{#if view.setup?.state === "failed"}
+			<div class="flex h-full min-h-0 flex-1 flex-col items-center justify-center gap-2.5 bg-bg p-4 text-center font-sans text-body text-fg-muted" role="status" data-terminal-setup-failed>
+				<p class="m-0 max-w-[560px] break-words">{view.setup.message}</p>
+				{#if view.canRetrySetup}<Button variant="secondary" size="sm" onclick={() => view.retrySetup()}>Retry setup</Button>{/if}
+			</div>
+		{:else if view.setup}
+			<TerminalFrame message={view.setup.message} />
 		{:else if session.runnerOnline}
 			<!-- Keyed on the tab, not its terminal: a shell that is replaced keeps its tab. -->
 			{#key current?.key}

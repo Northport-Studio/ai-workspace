@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { AgentProvider } from "./agent-events.ts";
 import { AgentChoice, Chat, ChatStepRun, ChatSummary } from "./agent.ts";
+import { GoalAlwaysAsk } from "./goal.ts";
 
 /** An agent as a workspace defines it. Every member reads these, so instructions must not hold secrets. */
 export const WorkspaceAgent = z
@@ -84,15 +85,22 @@ export const CrewSettings = z
 		/** At the end of a rule's list, with everyone out of usage: `ask` holds the message until a person chooses, `wait` starts it by itself at the reset. */
 		crewNoOneLeft: z.enum(["ask", "wait"]),
 		agentsMayMessage: z.boolean(),
+		/** Every agent edit to a doc waits for Accept. Off: edits asked for (in the doc's chat, or naming the doc) apply at once, with Undo. */
+		askBeforeAgentDocEdits: z.boolean(),
 		/** How many agent-to-agent messages a chat runs after a person's last message. */
 		agentTurnLimit: z.number().int().min(0).max(50),
 		/** Children at once per turn. */
 		delegateMaxChildren: z.number().int().min(0).max(50),
 		/** 1: a child cannot delegate. */
 		delegateMaxDepth: z.number().int().min(0).max(5),
+		/** "Ask before": what agents stop and ask about on every project. With `merge`, a finished project waits for a person's Merge. */
+		askBefore: z.array(GoalAlwaysAsk).max(20),
+		/** "Who reviews": the workspace's agent that reads each changed diff and comments on its lines. Null: nobody. */
+		reviewerAgentId: z.string().max(60).nullable(),
 	})
 	.meta({ id: "CrewSettings" });
 export type CrewSettings = z.infer<typeof CrewSettings>;
+/** Owners change every setting; editors change `askBefore` and `reviewerAgentId`. */
 export const UpdateCrewSettingsBody = CrewSettings.partial().meta({ id: "UpdateCrewSettingsBody" });
 
 /** `GET /v1/workspaces/{ws}/crew` and `GET /v1/containers/{id}/crew`: the rules (a project's: with its changes), and the settings. */

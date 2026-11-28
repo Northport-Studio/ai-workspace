@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { boardRequest, byId, journey, keepShot, openCanvas, requestFromBoard, selectionOf, toWorkspaceCanvas, WIDE } from "./helpers.ts";
+import { boardRequest, byId, journey, keepShot, modeList, openCanvas, requestFromBoard, selectionOf, toWorkspaceCanvas, WIDE } from "./helpers.ts";
 
 /**
  * A prototype, from a selection to a project: "Prototype" in the board's work composer makes a prototype of the
@@ -33,7 +33,7 @@ afterAll(() => e2e?.stop());
 
 describe("prototypes", () => {
 	test(
-		"Build prototype on a selection, from the board's work composer: it is listed at once and its page shows its round; the files are in Files",
+		"Build prototype on a selection, from the board's work composer: its page opens by itself and shows its round; the files are in Files",
 		journey("prototype-make", () => [alex], async () => {
 			await byId(alex, brief).locator("[data-note-head]").click();
 			await until("one block selected", () => selectionOf(alex), (ids) => ids.length === 1);
@@ -41,16 +41,15 @@ describe("prototypes", () => {
 			const field = boardRequest(alex);
 			await field.waitFor(T);
 			expect(await field.locator("[data-composer-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-chip")))).toEqual([`block:${brief}`]);
-			expect(await field.locator("[data-composer-mode]").evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-mode")))).toEqual(["ask", "work", "goal", "prototype", "investigate"]);
+			expect((await modeList(field)).map((item) => item.split(":")[0])).toEqual(["ask", "work", "prototype", "goal"]);
 			await requestFromBoard(alex, "prototype", "Bulk select in the asset library");
 			expect(await alex.locator("[data-dialog], [data-add-prototype]").count()).toBe(0);
 
-			// Listed at once under Prototypes; its card opens its page.
-			const card = alex.locator("[data-overview-card]").first();
-			await card.waitFor({ timeout: 30_000 });
-			proto = (await card.getAttribute("data-overview-card"))!;
-			await card.locator("a").first().click();
-			await alex.waitForURL((url) => url.pathname.endsWith(`/prototypes/${proto}`), T);
+			// The new prototype's page opens by itself instead of leaving you on the list of Prototypes.
+			await alex.waitForURL((url) => /\/prototypes\/[^/]+$/.test(url.pathname), { timeout: 30_000 });
+			proto = decodeURIComponent(new URL(alex.url()).pathname.split("/").pop()!);
+			await review().waitFor(T);
+			expect(await review().getAttribute("data-prototype-page")).toBe(proto);
 			protoUrl = alex.url();
 
 			// Then its screens: the capture of the page as it is, and two more, as pictures that load.
@@ -77,6 +76,11 @@ describe("prototypes", () => {
 			await review().locator("[data-screen-view='bulk-bar']").waitFor(T);
 			expect(await review().locator("[data-screen-view] a[title='Open page']").getAttribute("target")).toBe("_blank");
 			expect(await review().getByRole("button", { name: /approve|reject/i }).count()).toBe(0);
+			// "Compare with today": the capture of the page as it is now, beside the screen, and away again.
+			await review().locator("[data-screen-compare='off']").click();
+			await review().locator("[data-screen-today] img").waitFor(T);
+			await review().locator("[data-screen-compare='on']").click();
+			await until("the comparison is closed", () => review().locator("[data-screen-today]").count(), (n) => n === 0);
 			// The open screen can be looked into: zoomed and fitted again.
 			const zoom = () => review().locator("[data-zoom-image]").getAttribute("data-zoom");
 			const fitted = await zoom();
@@ -115,7 +119,7 @@ describe("prototypes", () => {
 			expect((await file(`${DIR}/round-2/selecting.html`)).content).toBe((await file(`${DIR}/round-1/selecting.html`)).content);
 			expect((await file(`${DIR}/round-2/bulk-bar.html`)).content).toContain("Reworked for round 2");
 			expect(await review().locator("[data-screen-card='bulk-bar']").getAttribute("data-badge")).toBe("Reworked");
-			expect((await review().locator("[data-screen-comments-button='bulk-bar']").innerText()).trim()).toBe("+");
+			expect((await review().locator("[data-screen-comments-button='bulk-bar']").innerText()).trim()).toBe("No comments");
 			await keepShot(alex, "impl-prototype-review-round-2");
 			// Round 1, with the comment its round was made from.
 			await review().locator("[data-round-switcher] [data-round]").click();
@@ -144,7 +148,8 @@ describe("prototypes", () => {
 
 			const before = await containers();
 			// Write spec: no dialog; Home's composer, focused, with the prototype in the context and "Create a spec first" on.
-			await review().locator("[data-prototype-header]").getByRole("button", { name: "Write spec" }).click();
+			await review().locator("[data-prototype-header]").getByRole("button", { name: "More prototype actions" }).click();
+			await alex.getByRole("menuitem", { name: "Write spec" }).click();
 			const create = alex.locator("[data-view='home'] [data-overview-composer] [data-composer='start']").first();
 			await create.waitFor(T);
 			expect(await alex.locator("[role='dialog'][aria-label='Write spec']").count()).toBe(0);
@@ -178,9 +183,8 @@ describe("prototypes", () => {
 			await alex.locator("[data-canvas]").first().focus();
 			await alex.keyboard.press("r");
 			await requestFromBoard(alex, "prototype", "Share a folder with a client\n@@ask Which page does it start from?|The folder list|The folder itself");
-			const card = alex.locator("[data-overview-card]").filter({ hasText: "Share a folder" }).first();
-			await card.waitFor({ timeout: 30_000 });
-			await card.locator("a").first().click();
+			// Its page opens by itself.
+			await alex.waitForURL((url) => /\/prototypes\/[^/]+$/.test(url.pathname) && !url.pathname.endsWith(`/prototypes/${proto}`), { timeout: 30_000 });
 
 			// The question is on the page, not only in its chat: Needs you, what is asked, and Answer.
 			await review().locator("[data-prototype-stage='Needs you']").first().waitFor({ timeout: 60_000 });
@@ -249,7 +253,8 @@ describe("prototypes", () => {
 			const other = (await cards.first().getAttribute("data-overview-card"))!;
 			await cards.first().locator("a").click();
 			await alex.waitForURL((url) => url.pathname.endsWith(`/prototypes/${other}`), T);
-			await alex.getByRole("button", { name: "Delete", exact: true }).click();
+			await alex.getByRole("button", { name: "More prototype actions" }).click();
+			await alex.getByRole("menuitem", { name: "Delete…" }).click();
 			await alex.getByRole("button", { name: "Delete prototype" }).click();
 			await alex.waitForURL((url) => url.pathname === list, T);
 			await until("the list is empty", () => cards.count(), (n) => n === 0, 20_000);

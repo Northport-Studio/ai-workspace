@@ -66,7 +66,7 @@ describe("background work", () => {
 			// The row is on the Projects page, which this page left: a second page reads it.
 			const projects = await e2e.open("alex", "/:org/w/:workspace/projects");
 			try {
-				await until("the row says Done", () => rowOf(projects, made.slug).locator("[data-status-label]").innerText(), (text) => text === "Done", 60_000);
+				await until("the row says Ready to review", () => rowOf(projects, made.slug).locator("[data-status-label]").innerText(), (text) => text === "Ready to review", 60_000);
 			} finally {
 				await projects.close();
 			}
@@ -92,7 +92,7 @@ describe("background work", () => {
 
 			await showProjects(alex);
 			const row = rowOf(alex, made.slug);
-			await until("the row says Done", () => row.locator("[data-status-label]").innerText(), (text) => text === "Done");
+			await until("the row says Ready to review", () => row.locator("[data-status-label]").innerText(), (text) => text === "Ready to review");
 			await row.locator("button").first().click();
 			const list = alex.locator("[data-sidebar='right'] [data-chat-background='serving']");
 			await list.filter({ hasText: "Serving in the box (1)" }).waitFor(T);

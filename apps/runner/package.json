@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "bun --watch src/cli.ts start",
     "start": "bun src/cli.ts start",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "NODE_OPTIONS=--max-old-space-size=4096 tsc --noEmit",
     "test": "bun test --timeout 30000"
   },
   "dependencies": {

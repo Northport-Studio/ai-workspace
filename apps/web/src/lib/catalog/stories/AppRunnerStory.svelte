@@ -30,6 +30,8 @@
 		waiting = true,
 		busy = "none",
 		hasPinned = true,
+		// RunnerVaultApproval: the card a chat link pointed at
+		highlight = false,
 		// RunnerUpdateDialog
 		open = false,
 		updateVariant = "busy",
@@ -48,6 +50,7 @@
 		waiting?: boolean;
 		busy?: string;
 		hasPinned?: boolean;
+		highlight?: boolean;
 		open?: boolean;
 		updateVariant?: string;
 	} = $props();
@@ -131,7 +134,7 @@
 	</div>
 {:else if kind === "RunnerVaultApproval"}
 	<div class="flex max-w-[620px] flex-col gap-[12px]">
-		<RunnerVaultApproval runner="northport-02" hostname="build-box" fingerprint="k3f9-2mdx-q8vt-0hra-p5nc" {online} busy={busy === "approve"} onapprove={() => {}} />
+		<RunnerVaultApproval runner="northport-02" hostname="build-box" fingerprint="k3f9-2mdx-q8vt-0hra-p5nc" {online} busy={busy === "approve"} {highlight} onapprove={() => {}} />
 	</div>
 {:else}
 	<Button variant="secondary" size="sm" onclick={() => (shown = true)}>Update the runner</Button>

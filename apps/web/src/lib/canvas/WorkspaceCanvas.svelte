@@ -38,6 +38,7 @@
 		UploadDropzone,
 		ZoomControl,
 		type ArchivedItem,
+		type SelectionAction,
 	} from "@yard/shared/ui";
 	import { takeDialogBody } from "#lib/files/take-blocks.ts";
 	import CanvasBlock from "./CanvasBlock.svelte";
@@ -85,11 +86,13 @@
 		 */
 		request?: Snippet;
 		requestOpen?: boolean;
-		/** A phone shows one line for a selection ("2 selected", "Ask for something"): this opens the field over it. */
+		/** A phone shows one bar for a selection ("2 selected", "Project…", "Remove", More): this opens the field over it. */
 		onrequestopen?: () => void;
+		/** "Start a project" and "Add to a chat…" on the selection's bar: the request field opens in that mode, the selection as its chips. */
+		onrequestmode?: (mode: "work" | "ask") => void;
 	}
 
-	let { canvas, phone, narrow, bar, heading, tabs, end, list, notice, toolsRight = false, request, requestOpen = false, onrequestopen }: Props = $props();
+	let { canvas, phone, narrow, bar, heading, tabs, end, list, notice, toolsRight = false, request, requestOpen = false, onrequestopen, onrequestmode }: Props = $props();
 	let rowWidth = $state(0);
 	/** A head at the left of a short row (a canvas beside the chat column): Select and Hand give their words up, so its name keeps the room. */
 	const rowTight = $derived(toolsRight && rowWidth > 0 && rowWidth < 900);
@@ -134,6 +137,17 @@
 	// The cursor mode sits in the corner where a block near the top-left opens its action bar, and the canvas's own
 	// layer cannot paint over it: the switch makes way while the two would overlap (V and H still switch).
 	let area = $state<HTMLDivElement>();
+	// How far down the page frame the canvas itself starts (under a sheet's head, its Context row and the toolbar row):
+	// a canvas tab's floating chat box (PageChat) stays below it, so it never covers the zoom or the tools.
+	$effect(() => {
+		const el = area;
+		void width;
+		void height;
+		const frame = el?.closest<HTMLElement>("[data-content-frame]");
+		if (!el || !frame) return;
+		frame.style.setProperty("--canvas-top", `${Math.max(0, Math.round(el.getBoundingClientRect().top - frame.getBoundingClientRect().top))}px`);
+		return () => frame.style.removeProperty("--canvas-top");
+	});
 	/** The pointer mode lives in the toolbar row above the board now: it never has to make way for a block. */
 	const modeYields = false;
 
@@ -279,17 +293,29 @@
 		else if (!pressing) requestShown = true;
 	});
 
-	/** The selection's "More" menu over the request field, and the button it hangs from. */
-	let moreAnchor = $state<HTMLElement | null>(null);
 	const navPins = $derived(canvas.host.sidebarPins);
 	/** One block selected: "Pin to the sidebar" lists it in the nav's Pinned section. */
 	const navPinnable = $derived(navPins && selected.length === 1 ? selected[0]! : null);
-	const moreEntries = $derived([...(navPinnable ? [{ id: "pin-nav", label: navPins!.isPinned(navPinnable) ? "Unpin from the sidebar" : "Pin to the sidebar" }] : []), ...sheetActions.map((action) => ({ id: action.id, label: action.label }))]);
-	function more(id: string) {
-		const anchor = moreAnchor;
-		moreAnchor = null;
-		if (id === "pin-nav" && navPinnable) navPins?.toggle({ id: navPinnable.id, type: navPinnable.type, title: canvas.titleOf(navPinnable) });
-		else if (anchor) selectionAction(id, anchor);
+
+	/** The selection's bar: Start a project, Add to a chat…, Pin (one block), Remove from sheet, and the rest in More. On a phone: Project… and Remove, the rest and Clear in More. */
+	const dockActions = $derived<SelectionAction[]>([
+		...(onrequestmode
+			? [
+					{ id: "project", label: "Start a project", short: "Project…", icon: "layers" as const, keep: true, title: "A new project with the selected blocks as its context", data: { "data-selection-project": "" } },
+					{ id: "chat", label: "Add to a chat…", short: "Chat…", icon: "at" as const, title: "Ask in a chat with the selected blocks", data: { "data-selection-chat": "" } },
+				]
+			: []),
+		...(navPinnable ? [{ id: "pin-nav", label: navPins!.isPinned(navPinnable) ? "Unpin" : "Pin", icon: "pin" as const, title: navPins!.isPinned(navPinnable) ? "Unpin from the sidebar" : "Pin to the sidebar" }] : []),
+		{ id: "remove", label: "Remove from sheet", short: "Remove", icon: "trash", danger: true, keep: true, title: "Linked items stay in the workspace", data: { "data-selection-remove": "" } },
+		...sheetActions.map((action) => ({ id: action.id, label: action.label, title: action.title, more: true })),
+	]);
+	function dockAction(id: string, anchor: HTMLElement) {
+		if (id === "remove") canvas.removeWithUndo([...canvas.selection]);
+		else if (id === "project") onrequestmode?.("work");
+		else if (id === "chat") onrequestmode?.("ask");
+		else if (id === "request") onrequestopen?.();
+		else if (id === "pin-nav" && navPinnable) navPins?.toggle({ id: navPinnable.id, type: navPinnable.type, title: canvas.titleOf(navPinnable) });
+		else selectionAction(id, anchor);
 	}
 	/** With nothing selected a spec, a project and a chat message start from the instructions alone. */
 	const summary = $derived(selected.length ? selected.map((block) => canvas.titleOf(block)).join(", ") : "Start from instructions alone");
@@ -546,25 +572,19 @@
 			</div>
 		{/if}
 		<!-- A prototype's review covers the board (its own footer has the next step), and "New prototype" hangs from the Add button. -->
-		<BoardPrototypes {canvas} {phone} />
+		<BoardPrototypes {canvas} />
 	</div>
 
 	{#if docked && request && requestShown && !openSpec && !canvas.prototypes.opened && !canvas.expanded}
 		<!-- A narrow board: the request field is a strip across the bottom, right above the chat bar, never a card over the board. -->
 		{#if phone && !requestOpen && onrequestopen}
-			<!-- A phone: one line, so the board keeps its height; the field opens from it. -->
-			<div class="relative z-20 flex-none border-t border-line bg-surface px-3 py-1.5" data-canvas-selection-bar="docked" data-board-request="closed">
-				<SelectionBar
-					variant="strip"
-					large
-					label="Selected blocks"
-					count={selected.length}
-					actions={[
-						...(moreEntries.length > 0 && !canvas.readOnly ? [{ id: "more", label: "More", menu: true, expanded: moreAnchor !== null, data: { "data-selection-more": "" } }] : []),
-						{ id: "request", label: "Ask for something", data: { "data-request-open": "" } },
-					]}
-					onaction={(id, anchor) => (id === "more" ? (moreAnchor = moreAnchor ? null : anchor) : onrequestopen?.())}
-				/>
+			<!-- A phone: the one phone bulk bar along the bottom (as on Files), so the board keeps its height; Project… and Chat… open the field in their mode. -->
+			<div class="relative z-20 h-14 flex-none" data-canvas-selection-bar="docked" data-board-request="closed">
+				{#if canvas.readOnly}
+					<SelectionBar variant="dock" label="Selected blocks" count={selected.length} actions={[{ id: "request", label: "Ask for something", short: "Ask…", keep: true, data: { "data-request-open": "" } }]} onaction={dockAction} onclear={() => canvas.select([])} />
+				{:else}
+					<SelectionBar variant="dock" label="Selected blocks" count={selected.length} actions={[...dockActions, { id: "request", label: "Ask for something", more: true }]} onaction={dockAction} onclear={() => canvas.select([])} />
+				{/if}
 			</div>
 		{:else}
 			<div class="relative z-20 flex max-h-[70%] flex-none flex-col overflow-y-auto border-t border-line bg-surface p-2" data-canvas-selection-bar="docked">{@render requestBar()}</div>
@@ -574,7 +594,7 @@
 	{#if canvas.expanded}
 		<!-- Over the canvas, not beside it: a window, or the whole canvas where that would be too narrow. The frame's corner buttons stay clear of it. The window is moved to the end of <body> and carries `data-expand-pane` itself. -->
 		<div class="contents" data-expand-pane={overlay ? undefined : "full"} style="--expand-edge-left:var(--edge-left,0px);--expand-edge-right:var(--edge-right,0px)">
-			<ExpandOverlay {canvas} variant={overlay ? "overlay" : "full"} />
+			<ExpandOverlay {canvas} variant={overlay ? "overlay" : "full"} within={area} />
 		</div>
 	{/if}
 
@@ -598,26 +618,24 @@
 	<!-- Only the field and the two pills take the pointer: the row the pills stand in is as wide as the field, and a block under its empty part must stay clickable. -->
 	<div class="pointer-events-none flex w-full flex-col gap-1" data-board-request>
 		{#if selected.length > 0 && !canvas.readOnly}
-			<SelectionBar
-				variant="float"
-				class="[&>*]:pointer-events-auto"
-				label="Selected blocks"
-				count={selected.length}
-				actions={moreEntries.length > 0 ? [{ id: "more", label: "More", menu: true, expanded: moreAnchor !== null, data: { "data-selection-more": "" } }] : []}
-				onaction={(_, anchor) => (moreAnchor = moreAnchor ? null : anchor)}
-			/>
+			<!-- One bar for what is selected: Start a project, Add to a chat…, Pin, Remove from sheet, More, Clear and how to select; the dock hangs at the foot of this box. Over the canvas it may reach past the field's width, so Shortcuts is not cut off. -->
+			<div class="pointer-events-auto relative h-16 w-full" data-canvas-selection-dock>
+				<SelectionBar
+					variant="dock"
+					class={docked ? "" : "max-w-[calc(100%+160px)]!"}
+					label={`${selected.length} blocks selected`}
+					count={selected.length}
+					actions={dockActions}
+					shortcuts="Select more with Shift-click, all with {formatKeys(KEYS.selectAll)}"
+					onaction={dockAction}
+					onclear={() => canvas.select([])}
+				/>
+			</div>
 		{/if}
 		<div class="pointer-events-auto">{@render request?.()}</div>
 	</div>
 {/snippet}
 
-{#if moreAnchor}
-	<Menu anchor={moreAnchor} placement="top-end" width={200} label="More for the selection" onclose={() => (moreAnchor = null)}>
-		{#each moreEntries as entry (entry.id)}
-			<MenuItem onselect={() => more(entry.id)}><span data-selection-action={entry.id}>{entry.label}</span></MenuItem>
-		{/each}
-	</Menu>
-{/if}
 
 {#if toolbar.overflowOpen && toolbar.anchor}
 	<Menu anchor={toolbar.anchor} placement="bottom-start" width={260} label="More tools" onclose={() => (toolbar.overflowOpen = false)}>

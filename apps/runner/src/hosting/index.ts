@@ -257,12 +257,12 @@ export class Hosting {
 	}
 
 	/** What this machine offers for hosting, for the hello (`capabilities.hosting`). */
-	async capabilities(): Promise<{ docker: boolean; maxApps: number }> {
+	async capabilities(): Promise<{ docker: boolean; maxApps: number; release: boolean }> {
 		const was = this.hasDocker;
 		this.hasDocker = (await dockerAvailable(this.docker)).ok;
 		// Docker came back since the last configure found none: set hosting up now instead of at the next retry.
 		if (was === false && this.hasDocker && this.settings?.enabled && this.pending === 0) void this.reapply();
-		return { docker: this.hasDocker, maxApps: this.hasDocker ? (this.settings?.maxApps ?? DEFAULT_MAX_APPS) : 0 };
+		return { docker: this.hasDocker, maxApps: this.hasDocker ? (this.settings?.maxApps ?? DEFAULT_MAX_APPS) : 0, release: true };
 	}
 
 	// ---- configure ----
@@ -516,7 +516,7 @@ export class Hosting {
 					proxy,
 					quota: this.o.quota,
 					org: this.o.org,
-					networkLabels: proxy.names ? { "yard.runner": proxy.names.id } : undefined,
+					networkLabels: proxy.names ? { "yard.runner": proxy.names.id, ...(this.o.org ? { "yard.org": this.o.org } : {}) } : undefined,
 					limits: this.o.local.appLimits,
 					emitStatus: (st: HostedInstanceStatus) => this.emit("app.status", st),
 					probe: this.o.probe,
@@ -532,7 +532,11 @@ export class Hosting {
 					},
 				});
 				this.db ??= new DbBrowser(this.docker);
-				if (first || !before?.enabled) await this.apps.reconcile();
+				if (first || !before?.enabled) {
+					await this.apps.reconcile();
+					// Networks left by apps that stopped, or by a reset while this runner was offline, free their subnets.
+					await this.apps.sweepNetworks().catch((err) => log.warn("hosting_network_sweep_failed", { error: String(err) }));
+				}
 				// The proxy is new, recreated or adopted, or the runner restarted: every running app's network is joined again.
 				await this.checkJoins();
 			}
@@ -619,6 +623,7 @@ export class Hosting {
 			return;
 		}
 		await this.checkJoins();
+		await this.apps?.sweepNetworks().catch((err) => log.warn("hosting_network_sweep_failed", { error: String(err) }));
 	}
 
 	private listenHost(): string {

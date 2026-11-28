@@ -64,6 +64,32 @@ describe("composer", () => {
 	);
 
 	test(
+		"on Home @ in the start box offers Resources, the docs among them; Enter adds the picked doc as a chip",
+		journey("composer-mention-resources", () => [alex], async () => {
+			await alex.goto(e2e.baseUrl + e2e.path("/:org/w/:workspace"), { waitUntil: "domcontentloaded" });
+			await openComposer();
+			await text().fill("Read @ma");
+			const list = composer().locator("[data-composer-suggest='ref']");
+			await list.waitFor(T);
+			const doc = list.locator("[role='option'][aria-label$=', Docs']").first();
+			await doc.waitFor(T);
+			const id = (await doc.locator("[data-suggest-ref]").getAttribute("data-suggest-ref"))!;
+			expect(id).toMatch(/^doc:/);
+			// Each thing once.
+			const ids = await list.locator("[data-suggest-ref]").evaluateAll((els) => els.map((el) => el.getAttribute("data-suggest-ref")));
+			expect(new Set(ids).size).toBe(ids.length);
+			await keepShot(alex, "composer-mention-resources");
+			// Down to the doc, then Enter.
+			const at = ids.indexOf(id);
+			for (let i = 0; i < at; i++) await text().press("ArrowDown");
+			await text().press("Enter");
+			await composer().locator(`[data-composer-chip='${id}']`).waitFor(T);
+			expect((await text().inputValue()).trim()).toBe("Read");
+			await text().fill("");
+		}),
+	);
+
+	test(
 		"Ask from the start box answers in a project of its own, with the doc as its context",
 		journey("composer-ask", () => [alex], async () => {
 			await addThisDoc();
@@ -108,7 +134,7 @@ describe("composer", () => {
 			await workMode(composer(), "ask");
 			await composer().locator("[data-composer-attach]").click();
 			const from = await alex.locator("[data-attach-from]").evaluateAll((els) => els.map((el) => el.getAttribute("data-attach-from")));
-			expect(from).toEqual(["device", "workspace", "board", "repo", "screenshot"]);
+			expect(from).toEqual(["device", "context", "screenshot"]);
 			await alex.keyboard.press("Escape");
 			await alex.locator("[data-attach-from]").first().waitFor({ state: "detached", ...T });
 			await openComposer();
@@ -126,6 +152,78 @@ describe("composer", () => {
 				15_000,
 			);
 			expect(sent!.attachments?.some((path) => path.endsWith("pricing-tiers.csv"))).toBe(true);
+		}),
+	);
+
+	test(
+		"long pasted text is attached as a file at the account's threshold; shorter text pastes inline",
+		journey("composer-paste-as-file", () => [alex], async () => {
+			// A paste as the browser fires it; true when the composer left it to the browser (inline text).
+			const paste = (chars: number) =>
+				text().evaluate((el, n) => {
+					const data = new DataTransfer();
+					data.setData("text/plain", "log line\n".repeat(Math.ceil(n / 9)).slice(0, n));
+					(el as HTMLTextAreaElement).focus();
+					return el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+				}, chars);
+			const pastedChips = () => composer().locator("[data-attachment^='pasted-text-']");
+
+			await alex.goto(e2e.baseUrl + e2e.path("/:org/w/:workspace"), { waitUntil: "domcontentloaded" });
+			await addThisDoc();
+			await workMode(composer(), "ask");
+			await text().fill("@@say Here is the log.");
+
+			// 12,000 characters, over the default 10,000: a file, and the field is as it was.
+			expect(await paste(12_000)).toBe(false);
+			await pastedChips().first().waitFor(T);
+			const name = (await pastedChips().first().getAttribute("data-attachment"))!;
+			expect(name).toMatch(/^pasted-text-\d{4}-\d{2}-\d{2}-\d{4}\.txt$/);
+			expect(await text().inputValue()).toBe("@@say Here is the log.");
+			await composer().locator("[data-pasted-notice] :text('Pasted 12,000 characters as a file.')").waitFor(T);
+			await composer().locator(`[data-attachment='${name}'][data-attachment-state='ready']`).waitFor(T);
+			await keepShot(alex, "composer-pasted-as-file");
+
+			// Insert as text: the chip goes and the text is back in the box, after what was typed.
+			await composer().locator("[data-pasted-insert]").click();
+			await pastedChips().first().waitFor({ state: "detached", ...T });
+			expect((await text().inputValue()).length).toBe("@@say Here is the log.".length + 12_000);
+			await text().fill("@@say Here is the log.");
+			expect(await paste(12_000)).toBe(false);
+			await composer().locator("[data-attachment^='pasted-text-'][data-attachment-state='ready']").waitFor(T);
+
+			// Under the threshold and within the limit: the browser pastes it as text.
+			expect(await paste(2_000)).toBe(true);
+			expect(await pastedChips().count()).toBe(1);
+
+			await send().click();
+			const sent = await until(
+				"the message has the pasted file",
+				async () => (await e2e.api<{ messages: Msg[] }>("alex", `/v1/chats/${await shownChat()}`)).messages.find((m) => m.role === "user" && m.text.includes("Here is the log.")),
+				(message) => !!message,
+				30_000,
+			);
+			expect(sent!.attachments?.some((path) => path.endsWith(name))).toBe(true);
+
+			// Account → Composer: from 50,000 characters, 12,000 paste inline, with no reload.
+			await alex.goto(e2e.baseUrl + e2e.path("/:org/w/:workspace") + "?account=composer", { waitUntil: "domcontentloaded" });
+			const field = alex.locator("[data-paste-as-file-at]");
+			await field.waitFor(T);
+			expect(await field.inputValue()).toBe("10000");
+			await field.fill("50000");
+			await field.press("Enter");
+			await keepShot(alex, "account-composer");
+			await until("the threshold is saved", async () => (await e2e.api<{ preferences: { composer?: { pasteAsFileAt?: number | null } } }>("alex", "/v1/auth/me/preferences")).preferences.composer?.pasteAsFileAt, (at) => at === 50_000, 10_000);
+			await alex.keyboard.press("Escape");
+			await openComposer();
+			await text().fill("");
+			expect(await paste(12_000)).toBe(true);
+			expect(await pastedChips().count()).toBe(0);
+			// Over the limit is always a file, whatever the threshold.
+			expect(await paste(25_000)).toBe(false);
+			await pastedChips().first().waitFor(T);
+			await pastedChips().first().locator("button[aria-label^='Remove']").click();
+			await pastedChips().first().waitFor({ state: "detached", ...T });
+			await e2e.api("alex", "/v1/auth/me/preferences", { method: "PATCH", json: { composer: { pasteAsFileAt: 10_000 } } });
 		}),
 	);
 

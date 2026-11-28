@@ -58,13 +58,73 @@ export function removePin(list: readonly NavPin[], ref: Pick<WorkRef, "kind" | "
 	return list.filter((pin) => pinKey(pin) !== key);
 }
 
-/** The pin `ref` stands for moved to index `to`. Not pinned: the list as it is. */
+/** The pin `ref` stands for moved to the gap before index `to` of the list as it is (its length: the end). Not pinned: the list as it is. */
 export function movePin(list: readonly NavPin[], ref: Pick<WorkRef, "kind" | "id" | "path" | "ref" | "repoId">, to: number): NavPin[] {
 	const key = refPinKey(ref);
 	const from = list.findIndex((pin) => pinKey(pin) === key);
 	if (from < 0) return [...list];
 	const next = [...list];
 	const [pin] = next.splice(from, 1);
-	next.splice(Math.max(0, Math.min(to, next.length)), 0, pin!);
+	// `to` is a gap in the list as it was, the pin still in it: below its old place, one fewer is before it.
+	const at = to > from ? to - 1 : to;
+	next.splice(Math.max(0, Math.min(at, next.length)), 0, pin!);
 	return next;
+}
+
+/** Why a pin is not shown as a live row: its target is archived, or it is not there any more. */
+export type MissingReason = "archived" | "gone";
+
+/**
+ * What a pin stands for, as the lists know it:
+ * - `{ row, sheetId? }`: found. `sheetId` is where the target really is, when the pin names another document (a doc
+ *   or block of a board tab that was merged into the workspace's own document).
+ * - `{ missing }`: archived, or not there.
+ * - `"pending"`: the list it would be found in is not read yet. Pending pins are neither shown nor counted.
+ */
+export type PinTarget<Row> = { row: Row; sheetId?: string | null } | { missing: MissingReason } | "pending";
+
+export interface ResolvedPins<Row> {
+	/** Found, in the order of the list, each with its pin as it should be stored (`sheetId` corrected). */
+	live: { pin: NavPin; row: Row }[];
+	/** Archived or not there: shown so they can be unpinned, never counted or given to the agent. */
+	missing: { pin: NavPin; reason: MissingReason }[];
+	/** The whole list with the corrected `sheetId`s, when one was corrected; null when nothing changed. */
+	corrected: NavPin[] | null;
+}
+
+/**
+ * The one reading of a Pinned list, for every place that shows or counts it (the sidebar's Overview row, the composer,
+ * the overview's cards), so they cannot disagree.
+ */
+export function resolvePins<Row>(list: readonly NavPin[], find: (pin: NavPin) => PinTarget<Row>): ResolvedPins<Row> {
+	const live: ResolvedPins<Row>["live"] = [];
+	const missing: ResolvedPins<Row>["missing"] = [];
+	let changed = false;
+	const corrected = list.map((pin) => {
+		const target = find(pin);
+		if (target === "pending") return pin;
+		if ("missing" in target) {
+			missing.push({ pin, reason: target.missing });
+			return pin;
+		}
+		const moved = target.sheetId !== undefined && (pin.sheetId ?? null) !== target.sheetId;
+		const next: NavPin = moved ? { ...pin, sheetId: target.sheetId } : pin;
+		if (moved) changed = true;
+		live.push({ pin: next, row: target.row });
+		return next;
+	});
+	return { live, missing, corrected: changed ? corrected : null };
+}
+
+/**
+ * Where a pinned block is: in the document its pin names while that document is there; else (a board tab merged into
+ * the workspace's own document, which keeps its blocks' ids) in the workspace's document when that has the block.
+ * `sheetKnown` is undefined while the sheets are not read, `workspaceHas` while the workspace's blocks are not known.
+ */
+export function blockHome(pin: Pick<NavPin, "sheetId">, sheetKnown: boolean | undefined, workspaceHas: boolean | undefined): { sheetId: string | null } | { missing: MissingReason } | "pending" {
+	const named = pin.sheetId ?? null;
+	if (sheetKnown === undefined) return "pending";
+	if (sheetKnown) return { sheetId: named };
+	if (workspaceHas) return { sheetId: null };
+	return { missing: "gone" };
 }

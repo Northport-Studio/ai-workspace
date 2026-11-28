@@ -453,6 +453,12 @@ export class TurnRunner {
 	private async headless(ctx: SessionContext, params: AgentTurnParams, hooks: { onStopOne(fn: (id: string) => void): void; onInject(fn: (text: string) => boolean): void }): Promise<number> {
 		const { spec, setup, adapter, emit, memoryBefore } = ctx;
 		const { env } = setup;
+		// Settings every turn needs, not only a terminal session (Claude Code's hooks): merged into the account's config dir.
+		const credsDir = setup.request.credsDir;
+		if (adapter.firstRun && adapter.firstRunEveryTurn && credsDir) {
+			const res = await runInBox(this.deps.driver, spec, [...adapter.firstRun, credsDir, this.deps.driver.boxPath(spec, ctx.cwd)], { timeoutMs: 15_000 }).catch((err) => ({ code: 1, stdout: "", stderr: String(err) }));
+			if (res.code !== 0) log.warn("agent_first_run_failed", { turn: params.turnId, stderr: res.stderr.trim().slice(0, 200) });
+		}
 		// A session the CLI no longer has (a new runner, a wiped box) is started afresh once: the prompt carries the
 		// conversation anyway.
 		let resume = setup.request.resume;

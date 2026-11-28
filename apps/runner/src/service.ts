@@ -1,12 +1,13 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { homedir, userInfo } from "node:os";
+import { homedir, release, userInfo } from "node:os";
 import { basename, join, resolve } from "node:path";
 import type { HostExec } from "./exec.ts";
+import { launcherDataDir, parseSchtasksQuery, stopLauncherArgv, supportsHeadless, taskDir, taskLauncher, taskName, taskXml, utf16 } from "./windows/task.ts";
 
 /**
  * Keeps the runner running across logins and reboots: a launchd job on
- * macOS, a systemd unit on Linux. Both start `yard runner start` with the
+ * macOS, a systemd unit on Linux, a Scheduled Task at logon on Windows (`windows/task.ts`). Both start `yard runner start` with the
  * same data directory and settings the installing shell had. As root it is
  * a system-wide LaunchDaemon / system unit; otherwise the person's own
  * LaunchAgent / user unit.
@@ -25,6 +26,7 @@ export interface ServiceEnv {
 
 /** The `RUNNER_*` settings `yard runner up` carries from the installing shell into the service. One not listed here is lost there. */
 export const SERVICE_EXTRA_KEYS = [
+	"RUNNER_HOME_ROOT",
 	"RUNNER_SHARE_HOST_DISPLAY",
 	"RUNNER_BOX_IDLE_MINUTES",
 	"RUNNER_AGENT_CONCURRENCY",
@@ -74,10 +76,10 @@ export const currentTarget = (): ServiceTarget => ({
 	user: userName(),
 });
 
-export type ServiceManager = "launchd" | "systemd";
+export type ServiceManager = "launchd" | "systemd" | "schtasks";
 
 export function serviceManager(t: ServiceTarget = currentTarget()): ServiceManager | null {
-	return t.platform === "darwin" ? "launchd" : t.platform === "linux" ? "systemd" : null;
+	return t.platform === "darwin" ? "launchd" : t.platform === "linux" ? "systemd" : t.platform === "win32" ? "schtasks" : null;
 }
 
 /** `user LaunchAgent`, `system unit`, … */
@@ -85,6 +87,7 @@ export function serviceKind(t: ServiceTarget = currentTarget()): string {
 	const manager = serviceManager(t);
 	if (manager === "launchd") return t.root ? "launchd, system LaunchDaemon" : "launchd, user LaunchAgent";
 	if (manager === "systemd") return t.root ? "systemd, system unit" : "systemd, user unit";
+	if (manager === "schtasks") return "Task Scheduler, at logon";
 	return process.platform;
 }
 
@@ -146,10 +149,14 @@ export interface InstalledService {
 
 /** Where the service files of this target live. */
 const serviceDir = (t: ServiceTarget) =>
-	t.platform === "darwin" ? (t.root ? "/Library/LaunchDaemons" : join(t.home, "Library", "LaunchAgents")) : t.root ? "/etc/systemd/system" : join(t.home, ".config", "systemd", "user");
+	t.platform === "win32"
+		? taskDir(t.home)
+		: t.platform === "darwin" ? (t.root ? "/Library/LaunchDaemons" : join(t.home, "Library", "LaunchAgents")) : t.root ? "/etc/systemd/system" : join(t.home, ".config", "systemd", "user");
 
 /** The data directory a unit file or plist was written for (its RUNNER_DATA_DIR). */
 export function serviceDataDir(text: string): string | null {
+	const task = launcherDataDir(text);
+	if (task) return task;
 	const unit = text.match(/^Environment=RUNNER_DATA_DIR=(.+)$/m);
 	if (unit) return unit[1]!.trim();
 	const plist = text.match(/<key>RUNNER_DATA_DIR<\/key>\s*<string>([^<]+)<\/string>/);
@@ -167,7 +174,7 @@ export function installedServices(t: ServiceTarget = currentTarget()): Installed
 	} catch {
 		return [];
 	}
-	const pattern = manager === "systemd" ? /^(yard-runner(?:-[a-z0-9-]+)?)\.service$/ : /^(app\.useyard\.runner(?:\.[a-z0-9-]+)?)\.plist$/;
+	const pattern = manager === "systemd" ? /^(yard-runner(?:-[a-z0-9-]+)?)\.service$/ : manager === "schtasks" ? /^(yard-runner(?:-[a-z0-9-]+)?)\.cmd$/ : /^(app\.useyard\.runner(?:\.[a-z0-9-]+)?)\.plist$/;
 	const out: InstalledService[] = [];
 	for (const name of names.sort()) {
 		const m = name.match(pattern);
@@ -183,7 +190,7 @@ export function installedServices(t: ServiceTarget = currentTarget()): Installed
 		// A default service without RUNNER_DATA_DIR in its file used the default directory.
 		const dirOf = dataDir ? resolve(dataDir) : isDefault ? resolve(defaultDataDirFor(t)) : null;
 		if (!dirOf) continue;
-		const suffix = manager === "systemd" ? m[1]!.slice(UNIT.length) : m[1]!.slice(serviceLabel.length);
+		const suffix = manager !== "launchd" ? m[1]!.slice(UNIT.length) : m[1]!.slice(serviceLabel.length);
 		const slug = suffix.slice(1);
 		out.push({ file, instance: { dataDir: dirOf, unit: slug ? `${UNIT}-${slug}` : UNIT, label: slug ? `${serviceLabel}.${slug}` : serviceLabel, isDefault: !slug } });
 	}
@@ -204,11 +211,11 @@ const defaultInstance = (t: ServiceTarget) => serviceInstance(defaultDataDirFor(
 export const EXIT_CONFIG = 78;
 
 export function serviceFile(t: ServiceTarget = currentTarget(), inst: ServiceInstance = defaultInstance(t)): string {
-	return join(serviceDir(t), t.platform === "darwin" ? `${inst.label}.plist` : `${inst.unit}.service`);
+	return join(serviceDir(t), t.platform === "darwin" ? `${inst.label}.plist` : t.platform === "win32" ? `${inst.unit}.cmd` : `${inst.unit}.service`);
 }
 
 /** The name people see: the unit on Linux, the label on macOS. */
-export const serviceName = (inst: ServiceInstance, t: ServiceTarget = currentTarget()) => (t.platform === "darwin" ? inst.label : inst.unit);
+export const serviceName = (inst: ServiceInstance, t: ServiceTarget = currentTarget()) => (t.platform === "darwin" ? inst.label : t.platform === "win32" ? taskName(inst.unit) : inst.unit);
 
 export function logFile(dataDir: string): string {
 	return join(dataDir, "logs", "runner.log");
@@ -376,6 +383,10 @@ const systemctl = (t: ServiceTarget) => (t.root ? ["systemctl"] : ["systemctl", 
 /** How to follow the runner's output. */
 export function logsCommand(dataDir: string, t: ServiceTarget = currentTarget(), options: { follow?: boolean; lines?: number; since?: Date } = {}, inst: ServiceInstance = serviceInstance(dataDir, t)): string[] {
 	const lines = String(options.lines ?? 50);
+	if (serviceManager(t) === "schtasks") {
+		const log = logFile(dataDir).replace(/'/g, "''");
+		return ["powershell.exe", "-NoProfile", "-Command", `Get-Content -LiteralPath '${log}' -Tail ${lines}${options.follow ? " -Wait" : ""}`];
+	}
 	if (serviceManager(t) === "systemd")
 		return ["journalctl", ...(t.root ? [] : ["--user"]), "-u", inst.unit, ...(options.since ? ["--since", `@${Math.floor(options.since.getTime() / 1000)}`] : ["-n", lines]), "--no-pager", "-o", "cat", ...(options.follow ? ["-f"] : [])];
 	return ["tail", "-n", lines, ...(options.follow ? ["-f"] : []), logFile(dataDir)];
@@ -420,6 +431,21 @@ export async function installService(env: ServiceEnv, exec: HostExec, t: Service
 		}
 		return { file, logs };
 	}
+	if (t.platform === "win32") {
+		mkdirSync(join(file, ".."), { recursive: true });
+		writeFileSync(file, taskLauncher(env.argv, envPairs(env, t, "schtasks", inst), logFile(env.dataDir), EXIT_CONFIG));
+		const xmlFile = file.replace(/\.cmd$/, ".xml");
+		const user = process.env.USERDOMAIN && t.user ? `${process.env.USERDOMAIN}\\${t.user}` : (t.user ?? "");
+		writeFileSync(xmlFile, utf16(taskXml({ user, launcher: file, description: `Yard runner${inst.isDefault ? "" : ` (${env.dataDir})`}: starts at logon, in this desktop session.`, headless: supportsHeadless(release()) })));
+		// Replace a running one so the new settings take.
+		await exec(["schtasks", "/End", "/TN", taskName(inst.unit)]);
+		await exec(stopLauncherArgv(file));
+		const created = await exec(["schtasks", "/Create", "/TN", taskName(inst.unit), "/XML", xmlFile, "/F"]);
+		if (created.code !== 0) throw new Error(`schtasks /Create failed: ${created.stderr.trim() || created.stdout.trim()}`);
+		const run = await exec(["schtasks", "/Run", "/TN", taskName(inst.unit)]);
+		if (run.code !== 0) throw new Error(`schtasks /Run failed: ${run.stderr.trim() || run.stdout.trim()}`);
+		return { file, logs };
+	}
 	throw new Error(`installing a service is not supported on ${t.platform} yet; run "yard runner start" in a terminal`);
 }
 
@@ -430,6 +456,11 @@ export async function uninstallService(exec: HostExec, t: ServiceTarget = curren
 		await exec(["launchctl", "bootout", domain(t), file]);
 	} else if (t.platform === "linux") {
 		await exec([...systemctl(t), "disable", "--now", inst.unit], managerEnv(t));
+	} else if (t.platform === "win32") {
+		await exec(["schtasks", "/End", "/TN", taskName(inst.unit)]);
+		await exec(stopLauncherArgv(file));
+		await exec(["schtasks", "/Delete", "/TN", taskName(inst.unit), "/F"]);
+		rmSync(file.replace(/\.cmd$/, ".xml"), { force: true });
 	}
 	rmSync(file, { force: true });
 	if (t.platform === "linux") await exec([...systemctl(t), "daemon-reload"], managerEnv(t));
@@ -509,6 +540,7 @@ export function parseSystemctlShow(text: string): ServiceState {
 
 export function statusCommand(t: ServiceTarget = currentTarget(), inst: ServiceInstance = defaultInstance(t)): string[] {
 	if (serviceManager(t) === "launchd") return ["launchctl", "print", `${domain(t)}/${inst.label}`];
+	if (serviceManager(t) === "schtasks") return ["schtasks", "/Query", "/TN", taskName(inst.unit), "/V", "/FO", "LIST"];
 	return [...systemctl(t), "show", inst.unit, "--no-pager", `--property=${SYSTEMD_PROPERTIES.join(",")}`];
 }
 
@@ -520,6 +552,7 @@ export async function serviceState(exec: HostExec, t: ServiceTarget = currentTar
 	// launchctl: 113 "Could not find service … in domain". systemctl show answers 0 with LoadState=not-found.
 	if (res.code !== 0) return NOT_LOADED;
 	if (manager === "systemd") return parseSystemctlShow(res.stdout);
+	if (manager === "schtasks") return { ...parseSchtasksQuery(res.stdout), pid: null, since: null, restarts: null };
 	const state = parseLaunchctlPrint(res.stdout);
 	// A LaunchAgent is started at every login, a LaunchDaemon at every boot (RunAtLoad), unless it was disabled.
 	return { ...state, enabled: true };
@@ -533,6 +566,13 @@ export type ServiceAction = "start" | "stop" | "restart";
  */
 export function controlCommands(action: ServiceAction, loaded: boolean, t: ServiceTarget = currentTarget(), inst: ServiceInstance = defaultInstance(t)): string[][] {
 	if (serviceManager(t) === "systemd") return [[...systemctl(t), action, inst.unit]];
+	if (serviceManager(t) === "schtasks") {
+		const end = ["schtasks", "/End", "/TN", taskName(inst.unit)];
+		// /End ends the task's own process only: the launcher's loop and the runner under it are ended by command line.
+		const tree = stopLauncherArgv(serviceFile(t, inst));
+		const run = ["schtasks", "/Run", "/TN", taskName(inst.unit)];
+		return action === "stop" ? [end, tree] : action === "start" ? [run] : [end, tree, run];
+	}
 	const job = `${domain(t)}/${inst.label}`;
 	if (action === "stop") return loaded ? [["launchctl", "bootout", job]] : [];
 	if (!loaded) return [["launchctl", "bootstrap", domain(t), serviceFile(t, inst)]];
@@ -570,7 +610,7 @@ export async function restartAllServices(exec: HostExec, t: ServiceTarget = curr
 
 /** The last `lines` lines the runner logged, from its log file (launchd) or the journal (systemd). */
 export async function recentLogs(exec: HostExec, dataDir: string, t: ServiceTarget = currentTarget(), lines = 10, inst: ServiceInstance = serviceInstance(dataDir, t)): Promise<string[]> {
-	if (serviceManager(t) === "launchd" && !existsSync(logFile(dataDir))) return [];
+	if (serviceManager(t) !== "systemd" && !existsSync(logFile(dataDir))) return [];
 	const res = await exec(logsCommand(dataDir, t, { lines }, inst), { timeoutMs: 10_000, ...managerEnv(t) });
 	if (res.code !== 0) return [];
 	return res.stdout.split("\n").filter((l) => l.trim() !== "" && !/^-- (No entries|Logs begin|Journal begins)/.test(l));

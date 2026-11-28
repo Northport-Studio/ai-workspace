@@ -1,6 +1,6 @@
 <script lang="ts">
 	/* Organization settings, Repositories: the GitHub App, your own GitHub account and the repositories connected. */
-	import { Banner, Button, ConfirmDialog, EmptyState, Icon, ResourceRow, SettingsHeading, SettingsPanel, Skeleton, Status } from "@yard/shared/ui";
+	import { Banner, Button, ConfirmDialog, EmptyState, Icon, ResourceRow, SettingsHeading, SettingsPanel, Skeleton, Status, Toggle } from "@yard/shared/ui";
 	import ConfigDialog from "#lib/apps/ConfigDialog.svelte";
 	import AddRepoPanel from "#lib/repos/AddRepoPanel.svelte";
 	import type { OrgState } from "#lib/state/orgs.svelte.ts";
@@ -15,7 +15,7 @@
 
 	const org = $derived(orgState.org);
 	const view = new RepositoriesSectionView(() => orgState);
-	const { github, repos, orgApps, install, confirmRemoveInstallation, reconnect, confirmDisconnect } = view;
+	const { github, repos, orgApps, install, confirmRemoveInstallation, reconnect, confirmDisconnect, setPullsTo } = view;
 
 	const ACCOUNT_TYPE: Record<string, string> = { Organization: "Organization", User: "Personal account" };
 </script>
@@ -96,6 +96,17 @@
 								{/if}
 							{/snippet}
 						</ResourceRow>
+						{#if repo.parent}
+							<!-- A fork: its branches are pushed to it, its pull requests can go to what it was forked from. -->
+							<div class="flex flex-wrap items-center gap-x-[10px] gap-y-[4px] px-[2px] pb-[10px] pl-[30px]" data-repo-fork={repo.slug}>
+								<span class="min-w-[180px] flex-1 text-small text-fg-muted">
+									Fork of <span class="font-mono text-fg">{repo.parent}</span>. Pull requests open on <span class="font-mono text-fg">{repo.pullsTo}</span>{repo.pullsTo === repo.parent ? ", from your fork's branch" : ""}.
+								</span>
+								{#if org.role !== "viewer"}
+									<Toggle checked={repo.pullsTo === repo.parent} label={`Open pull requests on ${repo.parent}`} disabled={repos.busy === repo.id} onchange={(parent) => void setPullsTo(repo, parent)} />
+								{/if}
+							</div>
+						{/if}
 					</li>
 				{/each}
 			</SettingsPanel>

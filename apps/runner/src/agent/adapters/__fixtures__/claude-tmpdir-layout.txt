@@ -1,0 +1,7 @@
+# claude 2.1.318, CLAUDE_CODE_TMPDIR=<task>/.yard/scratch, cwd <task>/ai-workspace; one --print turn that wrote probe.txt to its scratchpad. find . -mindepth 1 | sort
+./claude-62009
+./claude-62009/-home-yws-k62f1mt0-workspace-feedback-fbe-bmbfztbjjvt-ai-workspace
+./claude-62009/-home-yws-k62f1mt0-workspace-feedback-fbe-bmbfztbjjvt-ai-workspace/42d91dd5-2389-4443-a700-6bf3181a32d9
+./claude-62009/-home-yws-k62f1mt0-workspace-feedback-fbe-bmbfztbjjvt-ai-workspace/42d91dd5-2389-4443-a700-6bf3181a32d9/scratchpad
+./claude-62009/-home-yws-k62f1mt0-workspace-feedback-fbe-bmbfztbjjvt-ai-workspace/42d91dd5-2389-4443-a700-6bf3181a32d9/scratchpad/probe.txt
+./claude-62009/-home-yws-k62f1mt0-workspace-feedback-fbe-bmbfztbjjvt-ai-workspace/42d91dd5-2389-4443-a700-6bf3181a32d9/tasks

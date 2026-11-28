@@ -108,6 +108,11 @@ describe("the Files view of the workspace", () => {
 			await put("scope=workspace", "uploads/panel-note.md", "# Panel note\n\nFirst line.\n");
 			await put("scope=workspace", "uploads/.tool-cache", "hidden\n");
 			await page.goto(`${wsUrl}/files`, { waitUntil: "domcontentloaded" });
+			// The bare page lists every resource, uploads among them, hidden files left out; Browse folders shows the tree.
+			const listed = page.locator("[data-view='files'] [data-files-list]");
+			await listed.locator("[data-file-list-row='upload:uploads/panel-note.md']").waitFor(T);
+			expect(await listed.locator("[data-file-list-row='upload:uploads/.tool-cache']").count()).toBe(0);
+			await listed.locator("[data-files-browse]").click();
 			await tree().locator("[role='treeitem']").first().waitFor(T);
 			expect(new URL(page.url()).pathname).toMatch(/\/files$/);
 			expect(await page.locator("[data-view='home']").count()).toBe(0);
@@ -263,6 +268,55 @@ describe("the Files view of the workspace", () => {
 	);
 
 	test(
+		"Delete on the Files list's bar asks nothing: the toast's Undo (or Ctrl+Z) brings the files back, and once it is no longer offered they are gone",
+		journey("files-list-delete-undo", pages, async () => {
+			const names = ["undo-one.md", "undo-two.md"];
+			for (const name of names) writeFileSync(join(home, "uploads", name), `# ${name}\n`);
+			const listRow = (name: string) => page.locator(`[data-file-list-row='upload:uploads/${name}']`);
+			const onDisk = () => names.filter((name) => existsSync(join(home, "uploads", name))).length;
+			await page.goto(`${wsUrl}/files`, { waitUntil: "domcontentloaded" });
+			await listRow(names[1]!).waitFor({ timeout: 20_000 });
+			const pickBoth = async () => {
+				for (const name of names) await listRow(name).click({ modifiers: ["ControlOrMeta"], position: { x: 420, y: 12 } });
+				const bar = page.locator("[data-files-selection]");
+				await bar.waitFor(T);
+				await bar.locator("[data-bulk-action='delete']").click();
+				const said = toast(page, "2 files deleted");
+				await said.waitFor(T);
+				for (const name of names) await listRow(name).waitFor({ state: "detached", ...T });
+				return said;
+			};
+
+			// No confirm: the rows go at once, and the toast offers Undo with its keys.
+			const said = await pickBoth();
+			expect(await page.getByRole("dialog").count()).toBe(0);
+			expect(await said.locator("[data-toast-keys]").innerText()).toBe("Ctrl Z");
+			expect(await said.locator("[data-toast-action]").getAttribute("aria-keyshortcuts")).toBe("Control+Z");
+			await page.screenshot({ path: "test-results/screenshots/files-list-delete-undo.png" });
+			// Held back for the window: nothing is deleted yet.
+			expect(onDisk()).toBe(2);
+			await said.locator("[data-toast-action]").click();
+			await toast(page, "Restored 2 files").waitFor(T);
+			for (const name of names) await listRow(name).waitFor(T);
+
+			// Ctrl+Z does the same while the toast shows.
+			await pickBoth();
+			await page.keyboard.press("ControlOrMeta+z");
+			for (const name of names) await listRow(name).waitFor(T);
+			expect(onDisk()).toBe(2);
+
+			// Left alone, the window ends and the files are deleted for good.
+			await pickBoth();
+			await until("the files are deleted on the runner", async () => onDisk(), (n) => n === 0, 30_000);
+			await toast(page, "2 files deleted").waitFor({ state: "detached", ...T });
+			await page.reload();
+			await page.locator("[data-files-list]").waitFor(T);
+			for (const name of names) expect(await listRow(name).count()).toBe(0);
+		}),
+		90_000,
+	);
+
+	test(
 		"a row's menu deletes a file, after asking, and closes its tab; a folder goes with what is in it",
 		journey("files-view-delete", pages, async () => {
 			await put("scope=workspace", "scratch.md", "To be deleted.\n");
@@ -415,7 +469,9 @@ describe("previews of files on the canvas", () => {
 			await until("the preview follows the file", () => preview("preview.md").locator("h1").innerText(), (t) => t === "Rewritten heading", 15_000);
 
 			// Expanded, a file shows whole, with its download.
-			await fileBlock("main.rs").dblclick();
+			// Sent to the block itself: fitted, it sits at the foot of the canvas, where the selection bar its first click
+			// brings up would take a real second click.
+			await fileBlock("main.rs").dispatchEvent("dblclick");
 			const expanded = page.locator("[data-file-expanded='code']");
 			await expanded.waitFor(T);
 			expect(await expanded.innerText()).toContain("println!");
@@ -484,17 +540,36 @@ describe("between a project and the workspace", () => {
 	);
 
 	test(
-		"a project's report is listed in its Files tab (nothing else of .yard/ is), and its pictures and links are read from the project's directory",
+		"a project's report and its agent's work folders are listed in its Files tab (nothing else of .yard/ is), and its pictures and links are read from the project's directory",
 		journey("files-project-report", pages, async () => {
 			mkdirSync(join(project, ".yard"), { recursive: true });
 			mkdirSync(join(project, "uploads"), { recursive: true });
 			writeFileSync(join(project, "uploads", "report-shot.png"), PNG);
 			writeFileSync(join(project, ".yard", "progress.md"), "---\nstate: done\n---\n");
 			writeFileSync(join(project, ".yard", "report.md"), "# The report\n\n![The shot](uploads/report-shot.png)\n\nSee [the spec](spec.md).\n");
+			// What the agent makes while it works: pictures, their sources, throwaway files, Claude Code's scratchpad and its own bookkeeping.
+			const cli = join(project, ".yard", "scratch", "claude-1001", "-home-ws-app", "s1");
+			for (const dir of ["screenshots", "sources/chart"]) mkdirSync(join(project, ".yard", dir), { recursive: true });
+			for (const dir of ["scratchpad", "tasks"]) mkdirSync(join(cli, dir), { recursive: true });
+			writeFileSync(join(project, ".yard", "screenshots", "after.png"), PNG);
+			writeFileSync(join(project, ".yard", "sources", "chart", "draw.py"), "print('chart')\n");
+			writeFileSync(join(project, ".yard", "scratch", "out.json"), "{}\n");
+			writeFileSync(join(cli, "scratchpad", "notes.md"), "Notes.\n");
+			writeFileSync(join(cli, "tasks", "b1.output"), "output of a background shell\n");
 			await openFiles(`c/${slug}?tab=files`);
 			await row(".yard").locator("[role='treeitem']").click();
 			await row(".yard/report.md").waitFor(T);
-			expect((await rowPaths()).filter((path) => path.startsWith(".yard/"))).toEqual([".yard/report.md"]);
+			// Every folder under .yard/ unfolded (a chain of single folders is one row), then its files read off the tree.
+			const folded = tree().locator("[data-dir='true'][data-file-row^='.yard/'] [role='treeitem'][aria-expanded='false']");
+			while ((await folded.count()) > 0) await folded.first().click();
+			const files = () => tree().locator("[data-file-row^='.yard/']:not([data-dir])").evaluateAll((els) => els.map((el) => el.getAttribute("data-file-row") ?? "").sort());
+			const session = ".yard/scratch/claude-1001/-home-ws-app/s1";
+			// The CLI's `tasks/` is not listed: only the agent's scratchpad.
+			await until("the agent's work files are listed, and nothing else of .yard/", files, (paths) => JSON.stringify(paths) === JSON.stringify([".yard/report.md", ".yard/scratch/out.json", `${session}/scratchpad/notes.md`, ".yard/screenshots/after.png", ".yard/sources/chart/draw.py"].sort()));
+			await page.screenshot({ path: "test-results/screenshots/files-project-work-folders.png" });
+			// A picture there opens in the preview like any other.
+			await row(".yard/screenshots/after.png").locator("[role='treeitem']").click();
+			await until("the picture is previewed", () => page.locator("[data-file-workbench] img").first().evaluate((img) => (img as HTMLImageElement).naturalWidth).catch(() => 0), (width) => width === 1);
 
 			await row(".yard/report.md").locator("[role='treeitem']").click();
 			const md = page.locator("[data-workbench-md-preview]");
@@ -567,8 +642,8 @@ describe("between a project and the workspace", () => {
 			await row("uploads/findings-q3.md").locator(`button[aria-label="Add findings-q3.md to canvas"]`).click();
 			await row("uploads/findings-q3.md").locator("[title='On the canvas']").waitFor(T);
 
-			// The project's Attached tab: both are rows there.
-			await page.goto(`${wsUrl}/c/${slug}?tab=attached`, { waitUntil: "domcontentloaded" });
+			// The project's Context tab: both are rows there.
+			await page.goto(`${wsUrl}/c/${slug}?tab=context`, { waitUntil: "domcontentloaded" });
 			const context = page.locator("[data-attachment-table]");
 			const made = context.locator("[data-context-block]").filter({ hasText: "findings-q3.md" }).first();
 			await made.waitFor(T);

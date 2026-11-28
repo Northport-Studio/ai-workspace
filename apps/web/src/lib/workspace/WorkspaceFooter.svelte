@@ -1,6 +1,6 @@
 <script lang="ts">
 	/*
-	 * The slim bar under the work. A phone has room for the branch, the unsaved pill and the status: the rest is in "…".
+	 * The slim bar under the work. A phone has room for the hash (its tooltip says the branch), the unsaved pill and the status: the rest is in "…".
 	 * What it does is `workspace-footer.svelte.ts`.
 	 */
 	import { ConfirmDialog, FooterBar, FooterButton, HealthCard, HistoryList, Icon, IconButton, Menu, MenuDivider, MenuItem, Popover, RunnerChip, SavePanel } from "@yard/shared/ui";
@@ -17,7 +17,7 @@
 
 <FooterBar>
 	{#snippet left()}
-		<FooterButton data={{ "data-footer-history": "" }} label={bar.headLabel} dot="accent" active={open?.what === "history"} onclick={bar.fromEvent("history")} />
+		<FooterButton data={{ "data-footer-history": "" }} icon="branch" code={bar.headHash ?? undefined} label={bar.headHash ? (bar.phone ? "" : "on main") : "No history"} tip={bar.headHash && bar.phone ? `${bar.headHash} on main` : undefined} active={open?.what === "history"} onclick={bar.fromEvent("history")} />
 		{#if bar.canSave}
 			<FooterButton data={{ "data-footer-unsaved": "", "data-waiting": bar.away ? "" : undefined }} tip={bar.away ? bar.AWAY_TEXT : undefined} label={bar.unsavedLabel} tone="warn" active={open?.what === "save"} onclick={bar.fromEvent("save")} />
 		{/if}
@@ -39,12 +39,15 @@
 	{/snippet}
 	{#snippet right()}
 		{#if !bar.phone}
-			<FooterButton data={{ "data-feedback-button": "", "data-footer-feedback": "" }} label="Send feedback" icon="megaphone" onclick={onfeedback} />
-			<!-- The runner this workspace is on; it opens its card, the organisation's runners and where they are managed. -->
-			<FooterButton data={{ "data-footer-runner": "" }} label={bar.runnerName} icon="server" mono active={open?.what === "runner"} onclick={bar.fromEvent("runner")} />
+			<FooterButton data={{ "data-feedback-button": "", "data-footer-feedback": "" }} label="Send feedback" onclick={onfeedback} />
 		{/if}
-		<!-- One status for the connection, the runner and storage; the card it opens has the round trips, how busy the machine is and the rest. -->
-		<FooterButton data={{ "data-footer-status": bar.status.dot, "data-lagging": bar.lag ?? undefined, "data-load": bar.load?.level ?? "normal", "data-load-source": bar.loadSource ?? undefined }} label={bar.status.label} dot={bar.status.dot} active={open?.what === "health"} onclick={bar.fromEvent("health")} />
+		<!-- "northport-gpu-01 online": the runner (its card: the organisation's runners and where they are managed) and, beside it, one status for the connection, the runner and storage (its card: the round trips, how busy the machine is and the rest). -->
+		<span class="flex min-w-0 items-center" data-footer-runner-status>
+			{#if !bar.phone}
+				<FooterButton data={{ "data-footer-runner": "" }} code={bar.runnerName} label="" dot={bar.status.dot} active={open?.what === "runner"} onclick={bar.fromEvent("runner")} />
+			{/if}
+			<FooterButton data={{ "data-footer-status": bar.status.dot, "data-lagging": bar.lag ?? undefined, "data-load": bar.load?.level ?? "normal", "data-load-source": bar.loadSource ?? undefined }} label={bar.status.label} dot={bar.phone ? bar.status.dot : undefined} active={open?.what === "health"} onclick={bar.fromEvent("health")} />
+		</span>
 	{/snippet}
 </FooterBar>
 

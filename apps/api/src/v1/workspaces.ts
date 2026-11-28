@@ -5,14 +5,13 @@ import { and, desc, eq, inArray } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { accessChanged as announceAccess } from "../lib/access-changed.ts";
 import { normaliseHistoryRemote } from "../lib/history-remote.ts";
-import { provisionInput } from "../lib/workspaces.ts";
+import { provisionInput, SETUP_STUCK_MS } from "../lib/workspaces.ts";
 import { orgMember, repo, runner, user, workspace, workspaceMember, workspaceRepo } from "../db/schema/index.ts";
 import { checkLogo, githubOwnerLogo } from "../lib/workspace-logo.ts";
 import type { AppDeps } from "../deps.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
-import { requireOrgMember } from "../lib/scope.ts";
-import { requireOrgEditor } from "../lib/billing.ts";
-import { seatLimited } from "../lib/licenses.ts";
+import { requireOrgEditor, requireOrgMember } from "../lib/scope.ts";
+
 import { personalPolicy, requireWorkspace } from "../lib/workspace-scope.ts";
 import { createInvite } from "./invites.ts";
 
@@ -28,13 +27,25 @@ const update = createRoute({ method: "patch", path: "/workspaces/{ws}", tags, su
 const setQuickStart = createRoute({ method: "put", path: "/workspaces/{ws}/quick-start", tags, summary: "Hide the Quick start guide for everyone in the workspace, or show it again", request: { params: WsParam, body: jsonBody(SetQuickStartBody) }, responses: { 200: jsonRes(Workspace), ...errorResponses } });
 const setLogo = createRoute({ method: "put", path: "/workspaces/{ws}/logo", tags, summary: "Set the workspace's logo", request: { params: WsParam, body: jsonBody(SetWorkspaceLogoBody) }, responses: { 200: jsonRes(Workspace), ...errorResponses } });
 const clearLogo = createRoute({ method: "delete", path: "/workspaces/{ws}/logo", tags, summary: "Remove the workspace's logo (its initials show)", request: { params: WsParam }, responses: { 200: jsonRes(Workspace), ...errorResponses } });
-const retry = createRoute({ method: "post", path: "/workspaces/{ws}/retry", tags, summary: "Retry provisioning after a failure", request: { params: WsParam }, responses: { 200: jsonRes(Workspace), ...errorResponses } });
+const retry = createRoute({ method: "post", path: "/workspaces/{ws}/retry", tags, summary: "Retry provisioning after a failure, or when setup is taking longer than usual", request: { params: WsParam }, responses: { 200: jsonRes(Workspace), ...errorResponses } });
+const resetFiles = createRoute({
+	method: "post",
+	path: "/workspaces/{ws}/reset-files",
+	tags,
+	summary: "Start a failed or stuck workspace's files again on its runner, keeping its repositories, projects and canvas",
+	description: "The runner moves what is left of the workspace's home to its trash and provisions an empty one; repositories are cloned again and projects' boxes made again. Owners only, for a workspace that failed or has been setting up for more than two minutes.",
+	request: { params: WsParam },
+	responses: { 200: jsonRes(Workspace), ...errorResponses },
+});
 const unarchive = createRoute({ method: "post", path: "/workspaces/{ws}/unarchive", tags, summary: "Bring an archived workspace back onto a runner", request: { params: WsParam, body: jsonBody(UnarchiveBody) }, responses: { 200: jsonRes(Workspace), ...errorResponses } });
 const archive = createRoute({ method: "post", path: "/workspaces/{ws}/archive", tags, summary: "Stop the runtime; files stay in storage for the retention period", request: { params: WsParam }, responses: { 200: jsonRes(Workspace), ...errorResponses } });
 const remove = createRoute({ method: "delete", path: "/workspaces/{ws}", tags, summary: "Delete an archived workspace", request: { params: WsParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const share = createRoute({ method: "get", path: "/workspaces/{ws}/share", tags, summary: "Who can open this workspace", request: { params: WsParam }, responses: { 200: jsonRes(Share), ...errorResponses } });
 const setRole = createRoute({ method: "put", path: "/workspaces/{ws}/share/members/{userId}", tags, summary: "Grant, change or clear one person's role", request: { params: WsParam.extend({ userId: z.string() }), body: jsonBody(SetShareRoleBody) }, responses: { 200: jsonRes(Share), ...errorResponses } });
 const invite = createRoute({ method: "post", path: "/workspaces/{ws}/share/invite", tags, summary: "Share with someone by email", request: { params: WsParam, body: jsonBody(ShareInviteBody) }, responses: { 200: jsonRes(ShareInviteResult), ...errorResponses } });
+
+/** In setup for longer than usual: owners may retry it or reset its files. */
+const setupStuck = (row: { status: string; updatedAt: Date }, now = Date.now()) => row.status === "provisioning" && now - row.updatedAt.getTime() > SETUP_STUCK_MS;
 
 export function registerWorkspaceRoutes(v1: App, deps: AppDeps): void {
 	const { db, links, workspaces, rooms } = deps;
@@ -74,12 +85,11 @@ export function registerWorkspaceRoutes(v1: App, deps: AppDeps): void {
 			(await db.select().from(workspaceMember).where(and(eq(workspaceMember.userId, scope.auth.user.id), rows.length ? inArray(workspaceMember.workspaceId, rows.map((r) => r.id)) : undefined))).map((g) => [g.workspaceId, g.role]),
 		);
 		const runners = new Map((await db.select().from(runner)).map((r) => [r.id, r]));
-		// Without a license: read-only, except in the workspaces they created (lib/licenses.ts).
-		const unlicensed = await seatLimited(db, scope.org, scope.auth.user.id, scope.role);
+
 		const out = [];
 		for (const row of rows) {
 			if ((row.status === "archived") !== wantArchived) continue;
-			const role = effectiveWorkspaceRole({ orgRole: scope.role, memberRole: grants.get(row.id) ?? null, orgAccess: row.orgAccess, personalRunner: personalPolicy(row.runnerId ? runners.get(row.runnerId) : null), userId: scope.auth.user.id, readOnly: unlicensed && row.createdBy !== scope.auth.user.id });
+			const role = effectiveWorkspaceRole({ orgRole: scope.role, memberRole: grants.get(row.id) ?? null, orgAccess: row.orgAccess, personalRunner: personalPolicy(row.runnerId ? runners.get(row.runnerId) : null), userId: scope.auth.user.id });
 			if (role) out.push(await workspaces.toDto(row, role, row.runnerId ? (runners.get(row.runnerId) ?? null) : null));
 		}
 		return c.json({ workspaces: out }, 200);
@@ -260,11 +270,18 @@ export function registerWorkspaceRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(retry, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws, "own");
-		if (scope.workspace.status !== "error") throw new RequestError(409, "not_failed", "This workspace is not in a failed state.");
+		if (scope.workspace.status !== "error" && !setupStuck(scope.workspace)) throw new RequestError(409, "not_failed", "This workspace is not in a failed state.");
 		if (!scope.workspace.runnerId || !links.isOnline(scope.workspace.runnerId)) throw new RequestError(409, "runner_offline", "The runner is offline.");
 		const row = await workspaces.set(scope.workspace.id, { status: "provisioning", error: null });
 		void workspaces.provision(row!);
 		return c.json(await workspaces.toDto(row!, scope.role), 200);
+	});
+
+	v1.openapi(resetFiles, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").ws, "own");
+		if (scope.workspace.status !== "error" && !setupStuck(scope.workspace)) throw new RequestError(409, "not_failed", "Only a workspace that failed, or has been setting up for more than two minutes, can have its files reset.");
+		const row = await workspaces.resetFiles(scope.workspace, scope.auth.user.id);
+		return c.json(await workspaces.toDto(row, scope.role), 200);
 	});
 
 	v1.openapi(unarchive, async (c) => {

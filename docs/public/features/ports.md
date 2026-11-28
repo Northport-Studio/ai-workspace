@@ -5,7 +5,7 @@ description: Open what the agent or a terminal runs in a project's box, a dev se
 section: How-to
 group: Run a project
 order: 17
-updated: 2026-11-03
+updated: 2026-11-05
 covers:
   - apps/api/src/lib/previews.ts
   - apps/api/src/v1/previews.ts
@@ -23,7 +23,9 @@ When the agent starts a server in a project's box (`bun run dev`, `vite
 dev`, `python3 -m http.server 4173`), you can open it from Yard right away.
 Nothing has to be set up: no app, no runner with hosting, no tunnel. The
 address is private: only people who can see the project open it, signed in
-to Yard. Hot reload works.
+to Yard. Hot reload works. (On a Windows runner in direct mode, a port counts
+as the workspace's when the program listening on it was started from that
+workspace's agents or terminals.)
 
 ## Open it from the chat
 
@@ -79,7 +81,8 @@ Any member of the project can publish, as Team or as Public; viewers see
 what is published and change nothing. Closing or deleting the project
 unpublishes its ports.
 
-Publishing needs hosting on the runner that holds the project's box. Without
+Publishing needs hosting on the runner that holds the project's box (an
+official runner with hosting on counts, the public edge does not). Without
 it, the dialog says so and links to the runner's settings; the private
 address still works. Vite answers only hosts it allows: if it refuses the
 published address, the agent adds it to `server.allowedHosts`.

@@ -20,19 +20,23 @@
  *   yard worktree add <repo> [--base <branch>] [--readonly] [--project <name>]
  *   yard worktree fetch [<repo>] [--project <name>]
  *   yard git push [--project <name>]
- *   yard app list | start | stop | restart | reset | logs | db | config | ticket
+ *   yard app list | start | stop | restart | reset | logs | links | db | config | ticket
  *   yard preview [<port>]
  *   yard context [show | add <path>…]
  *   yard criteria [tick <n> [--note "…"] | open <n> "<reason>"]
- *   yard spec status [done]
+ *   yard spec status [done | draft]
  *   yard goal show | iteration | project add "<title>" --plan <file> | section "<heading>" | update --health <h> --text "<text>"|- | repo <repo> [--branch <b>] | met [--tag <tag>] [--goal <slug>]
  *   yard check -- <command…>
  *   yard tests config show|set | baseline <repo> | compare <repo> | base <repo>
  *   yard run [--memory [<size>]] [--timeout <minutes>] -- <command…>
+ *   yard edit [--file <path>]   (checked edits to many files; works without a session, see yard-edit.ts)
  *   yard pg start | stop | reset | url
  *   yard redis start | stop | reset | url
  *   yard android setup | start | shot -o <file.png> | install-expo-go [--sdk <n>] | stop
  *   yard feedback ["<title>"] --details "<text>" [--area environment]
+ *   yard feedback connect
+ *   yard needs set desktop [--os windows|macos|linux] [--real-screen] [--gpu] [--kvm] --why "<text>" | show
+ *   yard remote runners | run [--timeout <minutes>] -- <command…> | status [<run>] | cancel <run>
  *   yard flow list | show <id> | create <file.json> [--draft [--sheet <sht_…>]] [--source <repo>:<path>]… | update <id> <file.json> [--source <repo>:<path>]… | run <id> [--env <name>] | runs <id>
  *   yard cron list | show <id> | create <file.json> [--draft [--sheet <sht_…>]] [--source <repo>:<path>]…
  *   yard env list | set <environment> <NAME> [<value>|-] [--secret] [--create [--draft [--sheet <sht_…>]] [--source <repo>:<path>]…]
@@ -55,20 +59,37 @@ const USAGE = `yard — this Yard workspace, from inside its box
 
   yard whoami                                    who this shell or agent acts as, and where
   yard repo list                                 repositories mounted in the workspace
-  yard project list                              open projects
-  yard project create --title "<title>" [--instructions <file>|-] [--repo <repo>[@<branch>]]… [--base <branch>] [--attach <path>]…
-                                                 a follow-up project, set up but not started: its spec draft is the
-                                                 instructions (a file, or - for stdin); each repository gets a new
-                                                 ctr/… branch from <base> (default: its main branch here, fetched first).
-                                                 --repo defaults to this project's repositories; its linked blocks go
-                                                 with it. Prints the new project's name and URL
+  yard project list                              open projects, sub-projects indented under their parent
+  yard project family                            this project's parent, siblings and sub-projects, with state and branch
+  yard project create --title "<title>" [--instructions <file>|-] [--repo <repo>[@<branch>]]… [--base <branch>] [--attach <path>]… [--parent <project>|--top-level]
+                                                 a sub-project of this project (or of --parent; --top-level: of
+                                                 nothing), set up but not started: its spec draft is the instructions
+                                                 (a file, or - for stdin). Each repository gets a new ctr/… branch from
+                                                 the parent's branch (pushed first) while that is not merged, else from
+                                                 <base> (default: its main branch here, fetched first). --repo defaults
+                                                 to this project's repositories; its linked blocks go with it. Prints the
+                                                 new project's name and URL. Sub-projects are projects of their own,
+                                                 not crew children
+  yard project create --batch <file.jsonl|-> [--parent <project>] [--base main]
+                                                 many sub-projects in one call (up to 100 a turn): one JSON object per
+                                                 line, {"title", "instructions", "repos"?}; none of them starts
   yard project message <project> (--file <path> | -) [--no-wake]
                                                  a message to another project's agent, in its chat, marked as from
                                                  this project. It starts that agent on it (after its current turn when
                                                  busy); --no-wake only delivers it. A project not started yet only gets it
+  yard comments list [--all]                     comments people left on lines of this project's diff (the Changes tab):
+                                                 each thread's id, repo, path:line, side, the line as it read, whether it
+                                                 is outdated (the line changed since), and who said what. --all: resolved too
+  yard comments resolve <cth_…> [--note "<what was done>"]
+                                                 resolve a thread once you addressed it; --note answers in it first, as
+                                                 you. People see it resolved by you in the Changes tab
+  yard comments reply <cth_…> "<text>"           answer in a thread without resolving it (a question, or why not)
   yard doc edit <doc> --after <file|-> [--before <file>]
-                                                 propose an edit to a doc: --before's text becomes --after's when someone
-                                                 accepts it; without --before it is added at the end
+                                                 edit a doc: --before's text becomes --after's (it may be copied
+                                                 from the doc's file, title line included). Applied at once when the
+                                                 person asked in the doc's chat or named the doc, else proposed for
+                                                 Accept; without --before it is added after this turn's previous edit
+                                                 (else at the end). Says which it was
   yard worktree order <repo>… [--project <name>]  the order they deploy and merge in, first first
   yard chat list                                 the chats you may write to: id, what each is about, status
   yard chat message <chat|canvas:<id>|doc:<id>|project:<slug>> (--file <path> | -) [--no-wake]
@@ -109,7 +130,8 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard git push [--project <name>]               push a project's branches with your GitHub, from your own terminal
                                                  (the shell's own token can only read; an agent's turn cannot push)
 
-  yard app list                                  apps of this project: state, URLs, "not on this branch"
+  yard app list                                  apps of this project: state, URLs, "not on this branch", device links
+  yard app links <repo>/<app> [--qr]             an app's device links (a development build's deep link); --qr draws each as a QR code
   yard app start|stop|restart [<repo>/<app>|--all]
   yard app reset [<repo>/<app>|--all] [--keep-data]
   yard app logs <repo>/<app> [--tail 200] [--follow]
@@ -148,6 +170,8 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard spec status                               the project's state (Draft, Working, Done) and its ticked criteria
   yard spec status done                          mark the project done once every criterion is ticked; from an agent
                                                  turn it is applied when the turn ends well
+  yard spec status draft                         from an agent turn that wrote a plan for work not done yet: the project
+                                                 is a draft again when the turn ends, so a person presses Start work
   yard check -- <command…>                       run a check; its exit code, time and output tail are kept with the commits
 
   yard tests config show <repo>                  how Yard runs a repository's tests (commands, formats, setup)
@@ -176,6 +200,9 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard run --memory [<size>] -- <command…>       with more memory, when the workspace allows it and the runner has room:
                                                  up to <size> (8g, 6144m; default: the workspace's "check runs may use up to")
 
+  yard edit [--file <path>]                      checked edits to many files in one call: blocks on stdin (or in <path>),
+                                                 each must match before any file is written. yard edit --help: the format
+
   yard pg start                                  a Postgres server of this box's own (127.0.0.1 only); prints its DATABASE_URL
   yard pg url                                    the DATABASE_URL of the running server
   yard pg reset                                  empty the database (drop and create it again)
@@ -193,10 +220,48 @@ const USAGE = `yard — this Yard workspace, from inside its box
                                                  npx expo start --android opens the app in it
   yard android stop                              stop the emulator; it stops with the box too
 
+  yard needs set desktop [--os windows|macos|linux] [--real-screen] [--gpu] [--kvm] --why "<text>"
+                                                 this project needs a machine this box is not (another OS, a real
+                                                 screen, a GPU, KVM): saved, and a card in the chat lets a person pick
+                                                 one of the organization's runners to run its checks on
+  yard needs show                                the need, whether this box meets it, and the runner picked
+  yard remote runners                            the organization's runners for the need: confirmed, reported,
+                                                 not accepting runs, or what they lack
+  yard remote run [--timeout <minutes>] -- <command…>
+                                                 run a command on the picked runner, against this project's worktrees
+                                                 as they are now (uncommitted changes too), each under its repo's name.
+                                                 Files it writes to $YARD_OUT come back to .yard/remote/<run>/, PNGs also
+                                                 to .yard/screenshots/. Streams the log; its exit code is yard's.
+                                                 Default time limit 30 minutes, at most 120.
+  yard remote status [<run>]                     a run (the latest without one): state, exit code, log
+  yard remote cancel <run>                       stop a run
+
   yard feedback ["<title>"] --details "<text>" [--area environment]
                                                  tell the people who build Yard what this environment lacks (when the
                                                  organization lets agents do so); the runner's details go with it
+  yard feedback connect                          this workspace's feedback form, for connecting an app to its
+                                                 Feedback inbox: published or not, the address the app's server
+                                                 posts to ($YARD_FEEDBACK_URL), and the fields it takes
 
+  yard action list                               the actions you may call as tools here, with their parameters (in
+                                                 the workspace's box also every action, in ~/actions/<slug>/)
+  yard action show <name>                        an action's parameters and steps
+  yard action run <name> [--param k=v]… [--file k=<path>]… [--version <acv_…>] [--no-wait]
+                                                 run it on the workspace's runner (files are copied from here into
+                                                 the run); waits until it ends or waits for a person, then prints
+                                                 its files or the failing step's log. Approvals wait for a person
+  yard action status <acr_…>                     a run's steps, files and, when it failed, the end of its log
+  yard action create "<title>" [--from <dir>] [--kind workflow] [--describe "<text>"]
+                                                 (workspace's chats) a draft action from a folder with action.yaml
+                                                 and its scripts; a person saves it
+  yard action edit <name> [<dir>]                copy its files to <dir> (default ./<name>) to change them
+  yard action propose <name> [<dir>] --summary "<what changed>" [--from-run <acr_…>]
+                                                 the folder as a proposed version on a branch; try it with
+                                                 yard action run <name> --version <acv_…>; a person applies it
+  yard action secret <NAME> [--action <name>]    name a secret a step needs; a person gives the value (never you)
+  yard action tool <name> <install.sh> [--version <v>] [--source "<where from>"]
+                                                 add a program to the workspace's toolbox: the script installs it
+                                                 into $TOOLBOX ($TOOLBOX/bin is on every step's PATH)
   yard flow list                                 the workspace's flows (multi-step HTTP checks) and their health
   yard flow show <flw_…>                         a flow's steps and its last run, step by step
   yard flow create <file.json>                   { "name", "steps": [{ "name", "method", "url", "headers", "body",
@@ -252,7 +317,8 @@ const flag = (name: string) => {
 	const i = own.indexOf(name);
 	return i > -1 ? own[i + 1] : undefined;
 };
-const VALUED = new Set(["--plan", "--doc", "--after", "--env", "--project", "--tail", "--limit", "--offset", "--note", "--for", "--details", "--area", "--title", "--instructions", "--repo", "--base", "--attach", "--file", "--sql", "--viz", "--value", "--x", "--y", "--source", "--sheet", "--goal", "--health", "--text", "--branch", "--tag", "--setup", "-o", "--sdk", "--agent", "--role", "--key", "--timeout", "--label", "--domain", "--until"]);
+const VALUED = new Set(["--os", "--why", "--parent", "--batch", "--param", "--from", "--from-run", "--summary", "--version", "--describe", "--kind", "--action", "--plan", "--doc", "--after", "--env", "--project", "--tail", "--limit", "--offset", "--note", "--for", "--details", "--area", "--title", "--instructions", "--repo", "--base", "--attach", "--file", "--sql", "--viz", "--value", "--x", "--y", "--source", "--sheet", "--goal", "--health", "--text", "--branch", "--tag", "--setup", "-o", "--sdk", "--agent", "--role", "--key", "--timeout", "--label", "--domain", "--until"]);
+
 /** Every value of a flag that may be given more than once (`--repo a --repo b`). */
 const flags = (name: string) => own.flatMap((a, i) => (a === name && own[i + 1] !== undefined ? [own[i + 1]] : []));
 const positional = own.filter((a, i) => !a.startsWith("--") && !VALUED.has(own[i - 1]));
@@ -313,6 +379,9 @@ function beatAlive(dir: string): void {
  * check; Yard stops it from the chat; `--timeout` stops it by itself. In a terminal (a TTY) it runs as before, in
  * the foreground, without its output kept.
  */
+// Local files only: no session, no request to Yard.
+if (args[0] === "edit") process.exit(await (await import("./yard-edit.ts")).main(args.slice(1)));
+
 if (args[0] === "run") {
 	const dash = args.indexOf("--");
 	const own = dash === -1 ? args.slice(1) : args.slice(1, dash);
@@ -502,11 +571,20 @@ async function follow(dir: string, flags: string[], command: string[]): Promise<
 	}
 	// `sh` starts the supervisor in the background and exits at once: its parent is then the box's init, so nothing
 	// that ends this process's tree (by walking its children) reaches the check. `detached` gives it its own session.
-	const launcher = spawn("sh", ["-c", 'exec 0</dev/null 1>/dev/null 2>&1; "$@" & exit 0', "sh", process.execPath, script, "run", "--supervise", dir, ...flags, "--", ...command], { stdio: "ignore", detached: true });
-	await new Promise((done) => {
-		launcher.once("exit", done);
-		launcher.once("error", done);
-	});
+	const supervise = [script, "run", "--supervise", dir, ...flags, "--", ...command];
+	if (process.platform === "win32") {
+		// Windows (a direct-mode runner): no sh in between. `detached` gives the supervisor a process of its own that
+		// outlives this one; its windows (a game the command starts) stay visible.
+		const child = spawn(process.execPath, supervise, { stdio: "ignore", detached: true, windowsHide: false });
+		child.once("error", () => {});
+		child.unref();
+	} else {
+		const launcher = spawn("sh", ["-c", 'exec 0</dev/null 1>/dev/null 2>&1; "$@" & exit 0', "sh", process.execPath, ...supervise], { stdio: "ignore", detached: true });
+		await new Promise((done) => {
+			launcher.once("exit", done);
+			launcher.once("error", done);
+		});
+	}
 	let pid: number | null = null;
 	const metaBy = Date.now() + 15_000;
 	while (pid === null) {
@@ -1240,7 +1318,7 @@ if (group === "crew") {
 
 if (group === "doc" || group === "docs") {
 	if (command === "edit") {
-		const usage = "usage: yard doc edit <doc id or title> --after <file|-> [--before <file>]   (shown with Accept and Undo; without --before it is added at the end)";
+		const usage = "usage: yard doc edit <doc id or title> --after <file|-> [--before <file>]   (applied with Undo when asked for, else proposed; without --before it is added after this turn's previous edit, else at the end)";
 		const beforeFile = flag("--before");
 		const afterFile = flag("--after");
 		if (!target || !afterFile) fail(usage);
@@ -1253,14 +1331,54 @@ if (group === "doc" || group === "docs") {
 		};
 		const before = beforeFile ? await readOf(beforeFile) : "";
 		const after = await readOf(afterFile);
-		done(await ask({ op: "docs.edit", doc: target, before, after }), (d) => console.log(`Proposed edit ${d.edit} to ${d.doc}: it applies when someone accepts it.`));
+		done(await ask({ op: "docs.edit", doc: target, before, after }), (d) => console.log(d.mode === "direct" ? `Edited ${d.doc} (edit ${d.edit}): it is in the doc now; Undo is in the chat.` : `Proposed edit ${d.edit} to ${d.doc}: it applies when someone accepts it.`));
 	}
 	fail("usage: yard doc edit <doc id or title> --after <file|-> [--before <file>]");
 }
 
 if (group === "project" || group === "projects") {
+	if (command === "create" && flag("--batch")) {
+		const usage = "usage: yard project create --batch <file.jsonl|-> [--parent <project>] [--base main]";
+		const from = flag("--batch")!;
+		let raw = "";
+		try {
+			raw = from === "-" ? await new Response(Bun.stdin.stream()).text() : readFileSync(resolve(from), "utf8");
+		} catch (err) {
+			fail(`cannot read ${from === "-" ? "stdin" : from}: ${err.message ?? err}`);
+		}
+		const items = raw
+			.split("\n")
+			.map((line, at) => [line.trim(), at + 1] as const)
+			.filter(([line]) => line)
+			.map(([line, no]) => {
+				try {
+					const item = JSON.parse(line);
+					if (!item || typeof item.title !== "string" || !item.title.trim()) fail(`line ${no}: give a "title". ${usage}`);
+					return { title: item.title.trim().slice(0, 80), instructions: typeof item.instructions === "string" ? item.instructions : "", ...(Array.isArray(item.repos) ? { repos: item.repos } : {}) };
+				} catch {
+					return fail(`line ${no} is not JSON: one {"title", "instructions"} object per line. ${usage}`);
+				}
+			});
+		if (!items.length) fail(`the batch is empty. ${usage}`);
+		const parent = flag("--parent");
+		const base = flag("--base");
+		if (base && base !== "main" && base !== "parent") fail(`--base is main or parent with --batch. ${usage}`);
+		if (!json) console.error(`Creating ${items.length} sub-projects…`);
+		done(await ask({ op: "projects.createBatch", items, ...(parent ? { parent } : {}), ...(base ? { base } : {}) }, 600_000), (d) => {
+			console.log(`Created ${d.created.length} sub-projects of ${d.parent}:`);
+			for (const c of d.created) console.log(`  ${c.project}  ${c.title}`);
+			console.log("None of them is started: each one's agent writes its spec once someone opens it.");
+		});
+	}
+	if (command === "family") {
+		done(await ask({ op: "projects.family", ...(project ? { project } : {}) }), (d) => {
+			const rows = [...(d.parent ? [["parent", d.parent]] : []), ...d.siblings.map((s) => ["sibling", s]), ...d.children.map((c) => ["sub-project", c])];
+			if (!rows.length) return console.log(`${d.project} has no family: no parent, no siblings and no sub-projects.`);
+			table([["RELATION", "PROJECT", "STATUS", "BRANCH", "TITLE", "ABOUT"], ...rows.map(([rel, m]) => [rel, m.project, m.status, m.branch ?? "-", m.title, m.about])]);
+		});
+	}
 	if (command === "create") {
-		const usage = 'usage: yard project create --title "<title>" [--instructions <file>|-] [--repo <repo>[@<branch>]]… [--base <branch>] [--attach <path>]…';
+		const usage = 'usage: yard project create --title "<title>" [--instructions <file>|-] [--repo <repo>[@<branch>]]… [--base <branch>] [--attach <path>]… [--parent <project>|--top-level]';
 		const title = flag("--title");
 		const from = flag("--instructions");
 		if (!title) fail(usage);
@@ -1288,9 +1406,9 @@ if (group === "project" || group === "projects") {
 		const base = flag("--base");
 		if (!json) console.error(`Creating ${title}…`);
 		done(
-			await ask({ op: "projects.create", title, instructions, ...(repos.length ? { repos } : {}), ...(Object.keys(onBranch).length ? { onBranch } : {}), ...(base ? { base } : {}), ...(attachments.length ? { attachments } : {}), ...(project ? { followUpOf: project } : {}) }, 120_000),
+			await ask({ op: "projects.create", title, instructions, ...(repos.length ? { repos } : {}), ...(Object.keys(onBranch).length ? { onBranch } : {}), ...(base ? { base } : {}), ...(attachments.length ? { attachments } : {}), ...(project ? { followUpOf: project } : {}), ...(flag("--parent") ? { parent: flag("--parent") } : {}), ...(own.includes("--top-level") ? { topLevel: true } : {}) }, 600_000),
 			(d) => {
-				console.log(`Created ${d.project}: ${d.title}`);
+				console.log(`Created ${d.project}: ${d.title}${d.parent ? ` (a sub-project of ${d.parent})` : ""}`);
 				console.log(d.url);
 				for (const w of d.worktrees) console.log(`  ${w.repo}  ${w.mode}  ${onBranch[w.repo] ? `on ${w.branch}` : `${w.branch} from ${w.base}`}`);
 				console.log("It is not started: its agent writes the spec once someone opens it and sends a message or edits spec.md.");
@@ -1298,11 +1416,14 @@ if (group === "project" || group === "projects") {
 		);
 	}
 	if (command === "message" || command === "note") {
-		const usage = command === "message" ? "usage: yard project message <project> (--file <path> | -) [--no-wake]   (yard project list shows the projects)" : 'usage: yard project note <project> --title "<title>" (--file <path> | -)   (yard project list shows the projects)';
+		const usage = command === "message" ? "usage: yard project message (<project> | --parent | --siblings | --children) (--file <path> | -) [--no-wake]   (yard project list shows the projects)" : 'usage: yard project note (<project> | --parent | --siblings | --children) --title "<title>" (--file <path> | -)   (yard project list shows the projects)';
 		const from = flag("--file") ?? (own.includes("-") ? "-" : undefined);
 		const title = flag("--title");
-		if (!target || target === "-" || !from || positional.filter((a) => a !== "-").length > 3 || (command === "note" && !title)) fail(usage);
-		if (target === process.env.YARD_CONTAINER) fail(`${target} is this project; name another one. ${usage}`);
+		// `--parent`, `--siblings`, `--children` stand for the project's family, in place of a name. A bare `--parent` has no value here.
+		const family = own.includes("--siblings") ? "siblings" : own.includes("--children") ? "children" : own.includes("--parent") ? "parent" : undefined;
+		const named = family ? undefined : target;
+		if ((!named && !family) || named === "-" || !from || positional.filter((a) => a !== "-").length > 3 || (command === "note" && !title)) fail(usage);
+		if (named && named === process.env.YARD_CONTAINER) fail(`${named} is this project; name another one. ${usage}`);
 		let text = "";
 		try {
 			text = from === "-" ? await new Response(Bun.stdin.stream()).text() : readFileSync(resolve(from), "utf8");
@@ -1311,21 +1432,62 @@ if (group === "project" || group === "projects") {
 		}
 		if (!text.trim()) fail(`the ${command} is empty. ${usage}`);
 		if (command === "message") {
-			done(await ask({ op: "projects.message", to: target, text, wake: !own.includes("--no-wake") }), (d) => {
+			const say = (d) => {
 				const said = d.waiting ? "waiting until it starts" : d.delivered === "queued" ? "queued behind its agent's current turn" : d.delivered === "started" ? "delivered; its agent is on it" : "delivered";
 				console.log(`Sent to ${d.project}: ${said}`);
 				console.log(d.url);
 				if (d.file) console.log(`Also on its canvas as ${d.file}: its agent reads it in full when it starts.`);
 				if (d.note) console.log(d.note);
-			});
+			};
+			done(await ask({ op: "projects.message", ...(family ? { family } : { to: named }), text, wake: !own.includes("--no-wake") }), (d) => (d.sent ? d.sent.forEach(say) : say(d)));
 		}
-		done(await ask({ op: "projects.note", to: target, title, markdown: text }), (d) => {
-			console.log(`Added ${d.file} to ${d.project}`);
+		done(await ask({ op: "projects.note", ...(family ? { family } : { to: named }), title, markdown: text }), (d) => {
+			for (const one of d.noted ?? [d]) {
+				console.log(`Added ${one.file} to ${one.project}`);
+				console.log(one.url);
+			}
+		});
+	}
+	if ((command ?? "list") !== "list") fail('usage: yard project list | family | create --title "<title>" --instructions <file>|- | create --batch <file.jsonl> | message <project>|--siblings --file <path>|- | note <project>|--siblings --title "<title>" --file <path>|-');
+	done(await ask({ op: "projects.list" }), (d) => (d.projects.length ? table([["PROJECT", "STATUS", "TITLE"], ...d.projects.map((p) => [`${"  ".repeat(p.depth ?? 0)}${p.project}`, p.status, p.title])]) : console.log("No open projects.")));
+}
+
+if (group === "comments" || group === "comment") {
+	const usage = 'usage: yard comments list [--all] | resolve <thread> [--note "<what was done>"] | reply <thread> "<text>"';
+	const sideOf = (t: { side: string; line: number }) => (t.side === "old" ? `removed line ${t.line}` : `line ${t.line}`);
+	const print = (t: any) => {
+		const state = [t.resolved ? `resolved${t.resolvedBy ? ` by ${t.resolvedBy}` : ""}` : "open", ...(t.outdated ? ["outdated: the line changed since"] : []), ...(t.sentAt ? [`sent to the agent ${ago(t.sentAt)}`] : [])];
+		console.log(`${t.id}  ${t.repo}  ${t.path}:${t.line} (${sideOf(t)})  ${state.join(" · ")}`);
+		console.log(`  > ${t.quote}`);
+		for (const c of t.comments) console.log(`  ${c.author}${c.agent ? " (agent)" : ""}: ${c.text.replace(/\n/g, "\n    ")}`);
+	};
+	if ((command ?? "list") === "list") {
+		done(await ask({ op: "comments.list", ...(own.includes("--all") ? { all: true } : {}) }), (d) => {
+			if (!d.threads.length) return console.log(own.includes("--all") ? "No comments on this project's diff." : "No open comments on this project's diff.");
+			d.threads.forEach((t: any, i: number) => {
+				if (i) console.log("");
+				print(t);
+			});
+			console.log(`\nResolve what you addressed: yard comments resolve <id> --note "<what was done>"`);
+		});
+	}
+	if (command === "resolve") {
+		const note = flag("--note");
+		if (!target || positional.length > 3 || (own.includes("--note") && !note?.trim())) fail(usage);
+		done(await ask({ op: "comments.resolve", thread: target, ...(note?.trim() ? { note } : {}) }), (d) => {
+			console.log(`Resolved ${d.id} (${d.path}:${d.line})${d.resolvedBy ? ` as ${d.resolvedBy}` : ""}`);
 			console.log(d.url);
 		});
 	}
-	if ((command ?? "list") !== "list") fail('usage: yard project list | create --title "<title>" --instructions <file>|- | message <project> --file <path>|- | note <project> --title "<title>" --file <path>|-');
-	done(await ask({ op: "projects.list" }), (d) => (d.projects.length ? table([["PROJECT", "STATUS", "TITLE"], ...d.projects.map((p) => [p.project, p.status, p.title])]) : console.log("No open projects.")));
+	if (command === "reply" || command === "answer") {
+		const text = positional[3];
+		if (!target || !text?.trim() || positional.length > 4) fail(usage);
+		done(await ask({ op: "comments.reply", thread: target, text }), (d) => {
+			console.log(`Answered in ${d.id} (${d.path}:${d.line})`);
+			console.log(d.url);
+		});
+	}
+	fail(usage);
 }
 
 if (group === "canvas" || group === "canvases") {
@@ -1403,6 +1565,11 @@ if (group === "app" || group === "apps") {
 			...d.apps.map((a) => [`${a.repo}/${a.name}`, a.spec.kind, a.source, a.missing.length ? "not on this branch" : (a.instance?.state ?? "not started"), (a.instance?.urls ?? []).map((u) => u.url).join(" ") || "-"]),
 		]);
 		for (const a of d.apps) if (a.instance?.error) console.log(`${a.repo}/${a.name}: ${a.instance.error}`);
+		for (const a of d.apps) {
+			for (const link of a.deviceLinks ?? []) console.log(`${a.repo}/${a.name} on a device (${link.label}): ${link.url}`);
+			if (a.deviceLinksPending) console.log(`${a.repo}/${a.name} on a device: starts with the apps (yard app links ${a.repo}/${a.name} once they run)`);
+			if (a.linkWarning) console.log(`! ${a.repo}/${a.name}: ${a.linkWarning}`);
+		}
 	};
 	const nInt = (v: string | undefined) => (v === undefined ? undefined : Number.parseInt(v, 10));
 	if ((command ?? "list") === "list") done(await ask({ op: "apps.list", ...scoped }), showApps);
@@ -1422,6 +1589,18 @@ if (group === "app" || group === "apps") {
 			}
 		}
 		done(result, showApps);
+	}
+	if (command === "links") {
+		const app = appRef(target, "yard app links <repo>/<app> [--qr]");
+		done(await ask({ op: "apps.links", ...scoped, app, qr: args.includes("--qr") }), (d) => {
+			if (!d.configured) return console.log(`${d.app} has no device links. Add "deviceLinks" to its config, such as { "label": "Development build", "url": "exp+<scheme>://expo-development-client/?url={{app.${app.name}.url|urlencode}}" }.`);
+			if (d.pending) return console.log(`${d.app}: starts with the apps. Its device links are shown once it and the apps they name run (yard app start ${d.app}).`);
+			for (const link of d.links) {
+				console.log(`${link.label}: ${link.url}`);
+				if (link.qr) console.log(`\n${link.qr.join("\n")}\n`);
+			}
+			if (d.linkWarning) console.log(`! ${d.linkWarning}`);
+		});
 	}
 	if (command === "logs") {
 		const app = appRef(target, "yard app logs <repo>/<app> [--tail 200] [--follow]");
@@ -1503,7 +1682,7 @@ if (group === "app" || group === "apps") {
 		if (!target) fail("usage: yard app ticket <url>");
 		done(await ask({ op: "apps.ticket", ...scoped, url: target }), (d) => console.log(`x-yard-ticket: ${d.ticket}`));
 	}
-	fail("usage: yard app list | start | stop | restart | reset | logs | db | config | ticket");
+	fail("usage: yard app list | start | stop | restart | reset | logs | links | db | config | ticket");
 }
 
 /** The task directory: the project's own directory this command runs in (or under), else where it runs. */
@@ -1699,16 +1878,22 @@ if (group === "goal") {
 
 if (group === "spec") {
 	const scoped = project ? { project } : {};
-	const usage = "usage: yard spec status [done]";
+	const usage = "usage: yard spec status [done | draft]";
 	if (command !== "status") fail(usage);
 	const STAGES = { creating: "Setting up", draft: "Draft", ready: "Working", done: "Done" };
 	if (!target) {
 		done(await ask({ op: "spec.status", ...scoped }), (d) => {
 			const criteria = d.criteria.total ? ` · ${d.criteria.done}/${d.criteria.total} criteria ticked${d.criteria.open && d.criteria.accepted ? " (accepted as is)" : ""}` : " · no criteria";
-			console.log(`${STAGES[d.status] ?? d.status}${criteria}${d.pending === "done" ? " (done when this turn ends)" : ""}`);
+			console.log(`${STAGES[d.status] ?? d.status}${criteria}${d.pending === "done" ? " (done when this turn ends)" : d.pending === "draft" ? " (a draft again when this turn ends)" : ""}`);
 		});
 	}
-	if (target !== "done" || positional.length > 3) fail(`${usage}  (only done can be set; Work starts a project in Yard)`);
+	if ((target !== "done" && target !== "draft") || positional.length > 3) fail(`${usage}  (Work starts a project in Yard)`);
+	if (target === "draft") {
+		done(await ask({ op: "spec.setStatus", ...scoped, status: "draft" }), (d) => {
+			if (d.already) console.log("The project is already a draft.");
+			else console.log("The project is a draft again when this turn ends: a person reviews the plan and presses Start work.");
+		});
+	}
 	done(await ask({ op: "spec.setStatus", ...scoped, status: "done" }), (d) => {
 		if (d.already) console.log("The project is already done.");
 		else if (d.pending === "done") console.log("The project is marked done when this turn ends.");
@@ -1993,6 +2178,128 @@ if (group === "flow" || group === "flows") {
 	fail("usage: yard flow list | show <id> | create <file.json> [--draft [--sheet <sht_…>]] [--source <repo>:<path>]… | update <id> <file.json> [--source <repo>:<path>]… | run <id> [--env <name>] | runs <id>");
 }
 
+if (group === "action" || group === "actions") {
+	const name = target;
+	const usage = 'usage: yard action list | show <name> | run <name> [--param k=v]… [--file k=<path>]… [--no-wait] | status <acr_…> | create "<title>" [--from <dir>] [--kind workflow] [--describe "<text>"] | edit <name> [<dir>] | propose <name> [<dir>] --summary "<what changed>" [--branch <name>] [--from-run <acr_…>] | secret <NAME> [--action <name>] | tool <name> <install.sh> [--version <v>] [--source "<where from>"]';
+	const abs = (p) => resolve(process.cwd(), p);
+	/** `k=v` pairs of a repeated flag. */
+	const pairs = (flagName) =>
+		flags(flagName).map((pair) => {
+			const at = pair.indexOf("=");
+			if (at < 1) fail(`${flagName} ${pair}: write it as <name>=<value>`);
+			return [pair.slice(0, at), pair.slice(at + 1)];
+		});
+	const printRun = (d) => {
+		const r = d.run;
+		const state = r.status === "waiting" ? `WAITING for ${r.waitingLabel ?? (r.waitingFor === "approval" ? "an approval" : "a person")}` : r.status.toUpperCase();
+		console.log(`Run ${r.number} (${r.id}): ${state}${r.error ? ` · ${r.error}` : ""}\n${d.url}`);
+		for (const s of r.steps) console.log(`  ${s.status === "passed" ? "✓" : s.status === "failed" ? "✗" : s.status === "waiting" ? "…" : "·"} ${s.name}${s.durationMs != null ? ` · ${ms(s.durationMs)}` : ""}${s.summary ? ` · ${s.summary}` : ""}`);
+		if (r.outputs.length) {
+			console.log("Files it made:");
+			for (const f of r.outputs) console.log(`  ~/${f.path}  (${f.bytes} bytes)`);
+		}
+		if (d.failedLog) console.log(`\nEnd of the failing step's log:\n${d.failedLog}`);
+		if (r.status === "waiting" && r.waitingFor === "approval") console.log("\nIt waits for a person to approve it in Yard; you cannot approve it. Check again later: yard action status " + r.id);
+	};
+	if ((command ?? "list") === "list") {
+		done(await ask({ op: "actions.list" }), (d) => {
+			if (!d.tools.length && !d.all?.length) return console.log('No actions you may call here. In the workspace\'s chats: yard action create "<title>"');
+			if (d.tools.length) {
+				console.log("Actions you may call as tools (yard action run <name> …):");
+				for (const t of d.tools) {
+					console.log(`  ${t.name}(${t.params.map((p) => `${p.name}${p.required ? "" : "?"}: ${p.type}${p.options ? ` [${p.options.join("|")}]` : ""}`).join(", ")})${t.returns.length ? ` → ${t.returns.join(", ")}` : ""}`);
+					console.log(`    ${t.description}${t.scriptOnly ? "" : " · has an agent step"}${t.approvals ? ` · waits for ${t.approvals} approval${t.approvals === 1 ? "" : "s"}` : ""}`);
+				}
+			}
+			if (d.all?.length) {
+				console.log("\nAll actions of the workspace (~/actions/<slug>/):");
+				table([["SLUG", "TITLE", "KIND", "VERSION", "STEPS", "TOOL"], ...d.all.map((a) => [a.slug, a.title, a.kind, a.draft ? "draft" : `v${a.version}`, `${a.stepCount}${a.scriptOnly ? "" : " (agent)"}`, a.toolName])]);
+			}
+		});
+	}
+	if (command === "show") {
+		if (!name) fail(usage);
+		done(await ask({ op: "actions.show", name }), (d) => {
+			console.log(`${d.action.title} (${d.action.slug}) · ${d.action.draft ? "draft" : `v${d.action.version}`} · tool ${d.action.toolName}${d.callable ? "" : " (not callable from here)"}\n${d.url}\nFiles: ${d.action.folder}`);
+			if (d.params.length) {
+				console.log("Parameters:");
+				for (const p of d.params) console.log(`  ${p.name}${p.required ? "" : "?"}: ${p.type}${p.options ? ` [${p.options.join("|")}]` : ""}  ${p.description}`);
+			}
+			if (d.manifest) d.manifest.steps.forEach((s, i) => console.log(`${String(i + 1).padStart(2)}. ${s.name} (${s.kind})${s.run ? `: ${s.run}` : ""}`));
+		});
+	}
+	if (command === "run") {
+		if (!name) fail(usage);
+		const params = Object.fromEntries(pairs("--param"));
+		const files = {};
+		for (const [k, p] of pairs("--file")) (files[k] ??= []).push(abs(p));
+		const version = flag("--version");
+		const started = await ask({ op: "actions.run", name, params, files, ...(version ? { version } : {}) });
+		if (!started.ok) done(started, () => {});
+		if (own.includes("--no-wait")) done(started, (d) => console.log(`Started run ${d.number} (${d.runId}): ${d.status}\n${d.url}\nFollow it: yard action status ${d.runId}`));
+		const until = Date.now() + 30 * 60_000;
+		for (;;) {
+			const res = await ask({ op: "actions.runs.show", id: started.data.runId });
+			if (!res.ok) done(res, () => {});
+			const r = res.data.run;
+			if (["succeeded", "failed", "cancelled", "waiting"].includes(r.status) || Date.now() > until) {
+				if (json) done(res, () => {});
+				printRun(res.data);
+				process.exit(r.status === "succeeded" || r.status === "waiting" ? 0 : 1);
+			}
+			await new Promise((ok) => setTimeout(ok, 2000));
+		}
+	}
+	if (command === "status") {
+		if (!name) fail("usage: yard action status <acr_…>");
+		done(await ask({ op: "actions.runs.show", id: name }), printRun);
+	}
+	if (command === "create") {
+		if (!name) fail(usage);
+		const from = flag("--from");
+		const kind = flag("--kind");
+		const describe = flag("--describe");
+		done(await ask({ op: "actions.create", title: name, ...(from ? { from: abs(from) } : {}), ...(kind ? { kind } : {}), ...(describe ? { describe } : {}) }), (d) =>
+			console.log(`Drafted ${d.slug} on ${d.branch}: a person checks it and saves it.\n${d.url}${d.problems.length ? `\naction.yaml has problems:\n${d.problems.map((p) => `  ${p}`).join("\n")}` : ""}\nChange it: yard action edit ${d.slug}, then yard action propose ${d.slug} --summary "…"`),
+		);
+	}
+	if (command === "edit") {
+		if (!name) fail(usage);
+		const to = abs(positional[3] ?? name);
+		done(await ask({ op: "actions.edit", name, to }), (d) => console.log(`The action's files are in ${to}. Change them, try them (yard action run ${d.slug} --version … after proposing), then: yard action propose ${d.slug} ${positional[3] ?? d.slug} --summary "<what changed>"`));
+	}
+	if (command === "propose") {
+		if (!name) fail(usage);
+		const from = abs(positional[3] ?? name);
+		const summary = flag("--summary");
+		const branch = flag("--branch");
+		const fromRun = flag("--from-run");
+		done(await ask({ op: "actions.propose", name, from, ...(summary ? { summary } : {}), ...(branch ? { branch } : {}), ...(fromRun ? { fromRun } : {}) }), (d) => {
+			const v = d.version;
+			console.log(`Proposed on ${v.branch} (${v.commitSha.slice(0, 7)}): ${v.filesChanged.map((f) => `${f.path} +${f.added} −${f.removed}`).join(", ") || "no changes"}\n${d.url}`);
+			if (v.problems.length) console.log(`action.yaml has problems (it cannot be applied until fixed):\n${v.problems.map((p) => `  ${p}`).join("\n")}`);
+			else console.log(`A person applies it. Try it first: yard action run ${name} --version ${v.id} [--param …]`);
+		});
+	}
+	if (command === "secret") {
+		if (!name) fail(usage);
+		const forAction = flag("--action");
+		done(await ask({ op: "actions.secret.ask", name, ...(forAction ? { action: forAction } : {}) }), (d) => console.log(d.empty ? `Named ${d.name}: a person gives it a value under Actions › Secrets.\n${d.url}` : `${d.name} is already set.`));
+	}
+	if (command === "tool") {
+		const script = positional[3];
+		if (!name || !script) fail(usage);
+		const version = flag("--version");
+		const source = flag("--source");
+		done(await ask({ op: "actions.tool.add", name, script: readFileSync(abs(script), "utf8"), ...(version ? { version } : {}), ...(source ? { source } : {}) }), (d) => {
+			console.log(d.ok ? `Installed ${name} into the toolbox (~/.yard/toolbox; bin/ is on every step's PATH).` : `The install script failed:`);
+			if (d.log) console.log(d.log);
+			process.exit(d.ok ? 0 : 1);
+		});
+	}
+	fail(usage);
+}
+
 if (group === "cron") {
 	if ((command ?? "list") === "list") {
 		done(await ask({ op: "monitors.cron.list" }), (d) => {
@@ -2126,6 +2433,118 @@ if (group === "incident" || group === "incidents") {
 		});
 	}
 	fail('usage: yard incident list | show <inc_…> | update <inc_…> <status> "<text>" | postmortem <inc_…> [--brief]');
+}
+
+if (group === "needs") {
+	const usage = 'usage: yard needs set desktop [--os windows|macos|linux] [--real-screen] [--gpu] [--kvm] --why "<text>" | yard needs show';
+	const showNeeds = (d: any) => {
+		if (!d.need) return console.log("This project has not said what it needs (yard needs set).");
+		console.log(`Needs: ${d.needLabel}${d.need.why ? ` (${d.need.why})` : ""}`);
+		if (d.metHere) return console.log("This box's runner already has it: run the checks here.");
+		console.log(d.chosen ? `Remote runs go to ${d.chosen.name}: yard remote run -- <command>` : "No runner is picked yet: a person picks one on the Needs card in the chat.");
+	};
+	if ((command ?? "show") === "show") done(await ask({ op: "needs.show" }), showNeeds);
+	if (command !== "set") fail(usage);
+	if (target !== undefined && target !== "desktop" && target !== "machine") fail(usage);
+	const os = flag("--os");
+	if (os !== undefined && !["windows", "macos", "linux"].includes(os)) fail("--os is windows, macos or linux");
+	const need = { desktop: target !== "machine", ...(os ? { os } : {}), ...(own.includes("--real-screen") ? { realScreen: true } : {}), ...(own.includes("--gpu") ? { gpu: true } : {}), ...(own.includes("--kvm") ? { kvm: true } : {}), why: flag("--why") ?? "" };
+	done(await ask({ op: "needs.set", need }), (d) => {
+		if (d.metHere) return console.log(`Saved (${d.needKey}). This box's runner already has it: run the checks here.`);
+		if (d.chosen) return console.log(`Saved (${d.needKey}). Remote runs go to ${d.chosen}: yard remote run -- <command>`);
+		console.log(`Saved (${d.needKey}).${d.posted ? " A card in the project's chat asks a person to pick a runner." : ""} No runner is picked yet: say so in your reply and end your turn; the next one is told which runner was picked.`);
+	});
+}
+
+if (group === "remote") {
+	const STATE_LABEL: Record<string, string> = { confirmed: "confirmed", reported: "should work", "not-accepting": "not accepting runs", missing: "does not match" };
+	const printRun = (r: any) => console.log(`${r.id}  ${r.state}${r.exitCode !== null ? ` (exit ${r.exitCode})` : ""}  on ${r.runnerName}  ${r.probe ? "probe" : r.command}${r.error ? `\n  ${r.error}` : ""}`);
+	if (command === "runners") {
+		done(await ask({ op: "remote.runners" }), (d) => {
+			if (d.need) console.log(`Need: ${d.needLabel}${d.metHere ? " (this box's runner has it)" : ""}`);
+			if (!d.runners.length) return console.log("The organization has no other runners you can use.");
+			table([["RUNNER", "STATE", "ONLINE", "PLATFORM", "NOTE"], ...d.runners.map((r: any) => [`${r.name}${d.chosen?.id === r.id ? " *" : ""}`, STATE_LABEL[r.state] ?? r.state, r.online ? "yes" : "no", r.platform, r.outdated ? "needs an update" : r.missing.join(", ")])]);
+			if (d.chosen) console.log("* picked for this project's remote runs");
+		});
+	}
+	if (command === "cancel") {
+		if (!target) fail("usage: yard remote cancel <run>");
+		done(await ask({ op: "remote.cancel", run: target }), (d) => printRun(d.run));
+	}
+	if (command === "status") {
+		done(await ask({ op: "remote.status", ...(target ? { run: target } : {}) }), (d) => {
+			printRun(d.run);
+			for (const line of d.lines.slice(-200)) console.log(line);
+			if (d.run.artifacts.length) console.log(`output: ${d.run.artifacts.length} file(s) in .yard/remote/${d.run.id}/${d.run.screenshots.length ? `; screenshots: ${d.run.screenshots.join(", ")}` : ""}`);
+		});
+	}
+	if (command === "run") {
+		const dash = args.indexOf("--");
+		const words = dash > -1 ? args.slice(dash + 1) : [];
+		if (!words.length) fail("usage: yard remote run [--timeout <minutes>] -- <command…>");
+		// One argument is a shell command as written; several are quoted word by word.
+		const quote = (w: string) => (/^[A-Za-z0-9_./:=@%+,-]+$/.test(w) ? w : `'${w.replace(/'/g, `'\\''`)}'`);
+		const commandLine = words.length === 1 ? words[0]! : words.map(quote).join(" ");
+		const timeout = flag("--timeout");
+		const minutes = timeout === undefined ? undefined : Number(timeout);
+		if (minutes !== undefined && (!Number.isInteger(minutes) || minutes < 1 || minutes > 120)) fail("--timeout is whole minutes, 1 to 120");
+		const startedAt = Date.now();
+		const started = await ask({ op: "remote.run", command: commandLine, ...(minutes ? { timeoutMinutes: minutes } : {}) }, 120_000);
+		if (!started.ok) {
+			if (json) done(started, () => {});
+			fail(started.error ?? started.code ?? "refused");
+		}
+		let runId: string | undefined = started.data?.run?.id;
+		if (!runId) console.error("yard: packing the worktrees takes a while; following the run once it starts…");
+		let since = 0;
+		let last: any = null;
+		for (;;) {
+			const res = await ask({ op: "remote.status", ...(runId ? { run: runId } : {}), since }, 60_000, true);
+			if (res.ok) {
+				const run = res.data.run;
+				// Without its id yet: only a run started by this command counts.
+				if (!runId && Date.parse(run.createdAt) >= startedAt - 5000) runId = run.id;
+				if (runId === run.id) {
+					if (!last) console.error(`yard: ${run.id} on ${run.runnerName}`);
+					for (const line of res.data.lines) console.log(line);
+					since = res.data.total;
+					last = run;
+					if (!["queued", "running"].includes(run.state)) break;
+				}
+			}
+			await Bun.sleep(1000);
+		}
+		if (json) {
+			console.log(JSON.stringify({ ok: true, data: { run: last } }));
+		} else {
+			console.error(`yard: ${last.id} ${last.state}${last.exitCode !== null ? ` (exit ${last.exitCode})` : ""}${last.error ? `: ${last.error}` : ""}`);
+			if (last.artifacts.length) console.error(`yard: output in .yard/remote/${last.id}/${last.screenshots.length ? `; screenshots: ${last.screenshots.join(", ")}` : ""}`);
+		}
+		process.exit(last.state === "passed" ? 0 : last.exitCode || 1);
+	}
+	fail("usage: yard remote runners | run [--timeout <minutes>] -- <command…> | status [<run>] | cancel <run>");
+}
+
+if (group === "feedback" && positional[1] === "connect" && positional.length === 2 && flag("--details") === undefined) {
+	done(await ask({ op: "feedback.connect" }), (d) => {
+		const form = d.form as { published: boolean; title: string; email: string; publicUrl: string; submitUrl: string } | null;
+		console.log(`Feedback inbox of ${d.workspaceName} (${d.workspace}): ${d.settingsUrl}`);
+		if (!form) {
+			console.log("\nNo feedback form yet. A person who can edit the workspace sets one up on the Feedback page, under");
+			console.log("Settings → Set up form, and publishes it. Build the feedback button and dialog anyway, reading the");
+			console.log(`address from ${d.variable}; ask the person to set the form up and give you its submit address.`);
+		} else {
+			console.log(`\nForm      ${form.title} · ${form.published ? "published" : "draft (not published: it refuses entries until a person publishes it)"}`);
+			console.log(`Submit    ${form.submitUrl}`);
+			console.log(`Hosted    ${form.publicUrl}`);
+			console.log(`Email     ${form.email === "required" ? "required" : form.email === "optional" ? "optional" : "off (not kept)"}`);
+			console.log(`\nSet ${d.variable}=${form.submitUrl} for the app's server.`);
+		}
+		console.log(`\nPOST <${d.variable}> with Content-Type: application/json, from the app's server (browsers on other`);
+		console.log("sites are refused). No key. It answers { \"id\": \"…\" }; 400 feedback_empty, 400 email_required, 429 too many.");
+		table([["FIELD", "TYPE", "NOTE"], ...(d.fields as { name: string; type: string; note: string }[]).map((f) => [f.name, f.type, f.note])]);
+		if (!d.canEdit) console.log("\nYou can only read this workspace: a person with edit access sets up and publishes the form.");
+	});
 }
 
 if (group === "feedback") {

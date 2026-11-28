@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { belowMinimum, RUNNER_NAME_PATTERN, runnerName } from "@yard/shared";
-	import { Banner, Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Icon, Modal, PageHeader, RunnerDeviceChange, RunnerRow, RunnerVaultApproval, Segmented, TextField } from "@yard/shared/ui";
+	import { Banner, Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Icon, IconButton, Modal, PageHeader, RunnerDeviceChange, RunnerRow, RunnerVaultApproval, Segmented, TextField } from "@yard/shared/ui";
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
@@ -9,11 +9,13 @@
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { VaultState } from "#lib/state/vault.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
-	import { runnerSettingsUrl } from "#lib/runners/settings-param.ts";
+	import { APPROVE_PARAM, runnerSettingsUrl } from "#lib/runners/settings-param.ts";
 	import { orgSettingsUrl } from "#lib/org-settings/tabs.ts";
 	import { cancelRunnerUpdate, restartRunner, updateRunner } from "#lib/runners/update.ts";
 	import RunnerUpdateConfirm from "#lib/runners/RunnerUpdateConfirm.svelte";
-	import { loadMachineMode, type MachineMode, type Platform, setupAgain } from "#lib/runners/register-steps.ts";
+	import { desktopDownloads, loadMachineMode, type MachineMode, type Platform, setupAgain } from "#lib/runners/register-steps.ts";
+	import DesktopOption from "#lib/runners/DesktopOption.svelte";
+	import { controlLabel, PAUSED_NOTICE } from "#lib/format/runners.ts";
 	import RunnerSetupSteps from "#lib/runners/RunnerSetupSteps.svelte";
 
 	const org = getOrgState();
@@ -32,6 +34,30 @@
 	$effect(() => {
 		void onlineKey;
 		if (org.org?.id) void vault.load();
+	});
+
+	/** The approval card a link pointed at (`?approve=<runner>`): outlined and focused until it is approved. */
+	let highlighted = $state<string | null>(null);
+	/** Why that link has nothing to approve here: not an admin, or a runner that waits for no approval. */
+	let approveNotice = $state<string | null>(null);
+	// `?approve=<runner>` (the chat's "Approve vault access" after a turn failed with vault_missing): once the runners and
+	// the vault are read, scroll to that runner's approval card, or say why there is none; the address is then clean again.
+	$effect(() => {
+		const wanted = page.url.searchParams.get(APPROVE_PARAM);
+		if (!wanted || !org.org?.id || !runners.loaded || (org.isAdmin && !vault.data && !vault.error)) return;
+		untrack(() => {
+			const runner = runners.runners.find((r) => r.id === wanted);
+			const status = vault.statusOf(wanted);
+			highlighted = null;
+			approveNotice = null;
+			if (!org.isAdmin) approveNotice = "Only an org admin can approve vault access. Send this page's link to one of your organization's admins.";
+			else if (vault.candidate(wanted)) highlighted = wanted;
+			else if (status === "holder" || status === "unloaded" || status === "waiting") toasts.show(`${runner?.name ?? "That runner"} already has vault access. Retry the message in the chat.`);
+			else approveNotice = runner ? `${runner.name} is not waiting for vault access approval.` : "That runner is not one of this organization's runners.";
+		});
+		const url = new URL(page.url.href);
+		url.searchParams.delete(APPROVE_PARAM);
+		void goto(`${url.pathname}${url.search}${url.hash}`, { replace: true, reset: false });
 	});
 
 	async function approveVault(runner: Runner) {
@@ -171,6 +197,12 @@
 			No runners yet. {org.isAdmin ? "Register one on a server or on your own PC to host this organization's workspaces." : "Register a personal runner on your own PC: only you can use it, in every organization you are in. For one the whole organization can use, ask an admin."}
 		</EmptyState>
 	{:else}
+		{#if approveNotice}
+			<div data-vault-approve-notice><Banner tone="info">
+				{approveNotice}
+				{#snippet action()}<IconButton label="Dismiss" size={24} onclick={() => (approveNotice = null)}><Icon name="close" size={16} /></IconButton>{/snippet}
+			</Banner></div>
+		{/if}
 		{#if org.isAdmin && vault.stuck}
 			<div data-vault-stuck><Banner tone="amber">
 				No online runner can share this organization's vault key, so runners approved for it cannot get it. Bring a runner that holds the vault back online, or reset the vault.
@@ -204,11 +236,11 @@
 					name={runner.name}
 					kind={runner.kind}
 					owner={runner.kind === "personal" ? (runner.owner?.name ?? undefined) : undefined}
-					spec={runnerSpec(runner)}
+					spec={[runnerSpec(runner), controlLabel(runner.capabilities?.control)].filter(Boolean).join(" · ")}
 					workspaces={runner.workspaceCount}
 					online={runner.online}
 					lastSeen={runner.online ? undefined : relativeTime(runner.lastSeenAt, now) || undefined}
-					notice={manages(runner) ? (runnerUpdateNotice(runner, latest?.version, runners.updating[runner.id]?.to) ?? again?.notice ?? undefined) : undefined}
+					notice={runner.online && runner.capabilities?.control?.paused ? PAUSED_NOTICE : manages(runner) ? (runnerUpdateNotice(runner, latest?.version, runners.updating[runner.id]?.to) ?? again?.notice ?? undefined) : undefined}
 					compose={composeNotice(runner)}
 					problem={runner.capabilities?.dataDirProblem ?? undefined}
 					warning={runner.online && runner.capabilities ? (belowMinimum(runner.capabilities) ?? undefined) : undefined}
@@ -236,7 +268,7 @@
 				</RunnerRow>
 				{#if org.isAdmin && vault.candidate(runner.id)}
 					{@const candidate = vault.candidate(runner.id)!}
-					<RunnerVaultApproval runner={runner.name} hostname={candidate.hostname} fingerprint={candidate.fingerprint} online={candidate.online} busy={vault.busy === runner.id} onapprove={() => approveVault(runner)} />
+					<RunnerVaultApproval runner={runner.name} hostname={candidate.hostname} fingerprint={candidate.fingerprint} online={candidate.online} busy={vault.busy === runner.id} highlight={highlighted === runner.id} onapprove={() => approveVault(runner)} />
 				{/if}
 				{#if manages(runner) && runner.device?.change}
 					{@const change = runner.device.change}
@@ -259,6 +291,8 @@
 		{#if !created}
 			<DialogHeader title="Register runner" description="A runner is a machine with Docker that hosts workspaces: a server, a cloud VM or your own PC (macOS, Linux or Windows). It connects out to Yard; no inbound port is needed." />
 			<DialogBody>
+				<DesktopOption downloads={desktopDownloads(runners.releases?.desktop, typeof navigator === "undefined" ? "" : navigator.userAgent)} />
+				<p class="m-0 text-small font-medium text-fg" data-register-command-heading>Or a server, a VM or another machine, with a command</p>
 				{#if org.isAdmin}
 					<Segmented items={KIND_ITEMS} value={registerKind} onchange={(v) => (registerKind = v as "org" | "personal")} label="Who can use it" />
 				{/if}

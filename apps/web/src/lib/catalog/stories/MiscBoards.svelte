@@ -30,6 +30,7 @@
 		answerAge = "just now",
 		canChange = true,
 		tone = "info",
+		inline = false,
 	}: {
 		kind?: string;
 		open?: boolean;
@@ -44,6 +45,7 @@
 		answerAge?: string;
 		canChange?: boolean;
 		tone?: string;
+		inline?: boolean;
 	} = $props();
 
 	let note = $state("");
@@ -61,10 +63,6 @@
 		{ id: "a", name: "interview-sam.m4a", progress: 0.64 },
 		{ id: "b", name: "competitor-board.png", thumb: SHOT },
 		{ id: "c", name: "walkthrough.mov", error: "Too large: 212 MB, 50 MB max" },
-	];
-	const TARGETS = [
-		{ id: "dev", label: "New project in Development" },
-		{ id: "mkt", label: "New project in Marketing" },
 	];
 	let text = $state("");
 	let pickedMode = $state<WorkMode>("work");
@@ -152,7 +150,6 @@
 			onmode={(m) => (pickedMode = m)}
 			specFirst={spec}
 			onspecfirst={(on) => (spec = on)}
-			target={{ value: "dev", options: TARGETS, onchange: (id) => (note = `target ${id}`) }}
 			{alwaysAsk}
 			onalwaysask={(items) => (alwaysAsk = items)}
 			{autonomy}
@@ -198,6 +195,7 @@
 				{ id: "c1", title: "Docs gather: sidebar groups", state: "Working", tone: "info", progress: 0.5, step: "step 3 of 6", onopen: say("open c1") },
 				{ id: "c2", title: "Files beside the sidebar", state: "Needs you", tone: tone === "info" ? "warn" : (tone as "warn"), progress: null, onopen: say("open c2") },
 			]}
+			{inline}
 		/>
 	</div>
 {/if}

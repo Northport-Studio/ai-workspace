@@ -5,7 +5,7 @@ description: Discuss blocks and passages of a spec in comment threads, attach fi
 section: How-to
 group: Plan in docs
 order: 13
-updated: 2026-11-01
+updated: 2026-11-11
 covers:
   - apps/web/src/lib/comments/**
   - packages/shared/ui/comments/**
@@ -65,12 +65,15 @@ repository's file is not attached (give it to a chat instead).
 Comments on a canvas block or a spec are for people: an agent given the
 block does not read its threads yet, so give it what a comment attaches
 directly. A prototype's screen comments are different: the agent reads them
-and what they attach ([prototypes](prototypes.md#review-and-comment)).
+and what they attach ([prototypes](prototypes.md#review-and-comment)). So are
+comments on lines of a project's diff: its agent lists, answers and resolves
+them with `yard comments`
+([repositories and git](repositories-and-git.md#comments-on-lines)).
 
 ## Resolving and reopening
 
 When a thread is settled, press **Resolve**. It stays visible, marked
-**resolved** with the name of the person who resolved it, and its badge no
+**resolved** with the name of the person (or the project's agent) who resolved it, and its badge no
 longer counts it, and the mentions and replies in it stop asking for anyone
 in the **Notifications** menu. **Reopen** brings the thread back (those
 notifications stay cleared).  Answering a resolved thread

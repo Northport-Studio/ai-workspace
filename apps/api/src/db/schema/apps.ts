@@ -73,7 +73,7 @@ export const appEnv = pgTable(
 );
 
 /** `kind`: under the runner's own domain, or a free name on the public edge (rows from before have none: `domain`). */
-export type HostedUrl = { port: string; host: string; url: string; visibility: "team" | "public"; kind?: "domain" | "edge" };
+export type HostedUrl = { port: string; host: string; url: string; visibility: "team" | "public" | "link"; kind?: "domain" | "edge" };
 
 /**
  * One app on a runner with hosting on: a project's (its preview, from its worktree), or the workspace's own

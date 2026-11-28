@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import type { CDPSession, Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { boxOf, journey, selectionOf, viaPalette, viewOf, workMode } from "./helpers.ts";
+import { boxOf, journey, modeList, selectionOf, viaPalette, viewOf, workMode } from "./helpers.ts";
 
 /**
  * The main loop on a phone (390×844, a touch screen): sign in, open the workspace, ask from the work composer of a
@@ -94,8 +94,12 @@ test(
 		// ☰, then a row of More: the drawer closes on the way.
 		const go = async (id: string) => {
 			if (!(await drawer.count())) await menu.tap();
-			await drawer.locator("[data-sidebar-more]").tap();
-			await p.locator(`[data-more-item='${id}']`).tap();
+			// Monitors and Apps are rows of Runs; the other places are in More in workspace.
+			if (id === "monitors" || id === "apps") await drawer.locator(`[data-nav-kind-section='runs'] [data-nav-doc='${id}'] a`).tap();
+			else {
+				await drawer.locator("[data-sidebar-more]").tap();
+				await p.locator(`[data-more-item='${id}']`).tap();
+			}
 			await drawer.waitFor({ state: "detached", ...T });
 		};
 		expect(await p.locator("[data-chat-bar-phone]").count()).toBe(0);
@@ -117,7 +121,7 @@ test(
 			const box = await boxOf(section);
 			expect(box.x >= 0 && box.x + box.width <= PHONE.width).toBe(true);
 		}
-		// A tap on a row selects its block: one line docks above the bottom bars (the count, "More", "Ask for something"), so the board keeps its height.
+		// A tap on a row selects its block: the one phone bulk bar docks above the bottom bars ("1 selected", "Project…", "Remove", More), so the board keeps its height.
 		const brief = e2e.seeded.blocks!.brief;
 		await list.locator(`[data-list-row='${brief}']`).tap();
 		await until("the row's block is selected", () => selectionOf(p), (ids) => ids.join() === brief);
@@ -125,24 +129,24 @@ test(
 		await until("the line says so", () => bar.locator("[data-selection-count]").innerText().catch(() => ""), (t) => t.trim() === "1 selected");
 		expect(await bar.getAttribute("data-board-request")).toBe("closed");
 		expect(await bar.locator("[data-composer]").count()).toBe(0);
-		expect((await bar.locator("button").evaluateAll((els) => els.map((el) => el.textContent?.trim()))).join()).toBe("More,Ask for something");
+		expect((await bar.locator("button").evaluateAll((els) => els.map((el) => el.textContent?.trim()))).join()).toBe("Project…,Remove,More");
 		expect((await boxOf(bar)).height).toBeLessThanOrEqual(64);
-		expect((await boxOf(bar.locator("[data-request-open]"))).height).toBeGreaterThanOrEqual(44);
+		expect((await boxOf(bar.locator("[data-selection-project]"))).height).toBeGreaterThanOrEqual(44);
 		expect(await overflow(p)).toEqual({ page: 0, clipped: [] });
-		// "Ask for something" opens the whole work composer, with the block as a chip.
-		await bar.locator("[data-request-open]").tap();
+		// "Project…" opens the whole work composer in Work, with the block as a chip.
+		await bar.locator("[data-selection-project]").tap();
 		const request = p.locator("[data-canvas-selection-bar='docked'] [data-board-request] [data-composer='start']");
 		await request.waitFor(T);
 		expect(await request.locator("[data-composer-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-chip")))).toEqual([`block:${brief}`]);
 		// The four modes, and one primary whose word follows the mode (and, for Work, "Create a spec first").
-		expect(await request.locator("[data-composer-mode]").evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-mode")))).toEqual(["ask", "work", "goal", "prototype", "investigate"]);
+		expect((await modeList(request)).map((item) => item.split(":")[0])).toEqual(["ask", "work", "prototype", "goal"]);
 		await workMode(request, "work");
 		const submit = request.locator("[data-composer-submit]");
 		expect(await submit.innerText()).toMatch(/^New project/);
 		await workMode(request, "spec");
 		await until("the button follows the mode", () => submit.innerText(), (t) => t.startsWith("Start with a spec"));
 		await workMode(request, "work");
-		for (const part of ["[data-composer-text]", "[data-composer-submit]", "[data-composer-chip-add]"]) {
+		for (const part of ["[data-composer-text]", "[data-composer-submit]", "[data-composer-attach]"]) {
 			const box = await boxOf(request.locator(part));
 			expect({ part, inside: box.x >= 0 && box.x + box.width <= PHONE.width && box.y + box.height <= PHONE.height }).toEqual({ part, inside: true });
 		}
@@ -150,18 +154,21 @@ test(
 		// Its Close collapses it to the one line again.
 		await request.getByRole("button", { name: "Close" }).tap();
 		await p.locator("[data-canvas-selection-bar='docked'][data-board-request='closed']").waitFor(T);
-		// Pinning to the sidebar and the rest are in "More", a finger tall.
+		// Add to a chat, Pin and the rest are in "More", a finger tall, and Clear ends it.
 		expect((await boxOf(bar.locator("[data-selection-more]"))).height).toBeGreaterThanOrEqual(44);
 		await bar.locator("[data-selection-more]").tap();
-		const moreMenu = p.getByRole("menu", { name: "More for the selection" });
+		const moreMenu = p.locator("[data-selection-menu]");
 		await moreMenu.waitFor({ timeout: 10_000 });
-		expect((await moreMenu.locator("[data-selection-action]").first().innerText()).trim()).toBe("Pin to the sidebar");
+		const inMore = await moreMenu.locator("[data-bulk-action]").evaluateAll((els) => els.map((el) => el.textContent?.trim()));
+		expect(inMore.slice(0, 2)).toEqual(["Add to a chat…", "Pin"]);
+		expect(inMore).toContain("Ask for something");
+		await moreMenu.locator("[data-selection-menu-clear]").waitFor();
 		// From there it is pinned to the sidebar, and the menu then offers to unpin it; that puts it back as it was.
-		await moreMenu.locator("[data-selection-action='pin-nav']").tap();
+		await moreMenu.locator("[data-bulk-action='pin-nav']").tap();
 		await moreMenu.waitFor({ state: "detached", timeout: 10_000 });
 		await bar.locator("[data-selection-more]").tap();
-		await until("the menu offers Unpin", () => moreMenu.locator("[data-selection-action='pin-nav']").innerText().catch(() => ""), (t) => t.trim() === "Unpin from the sidebar");
-		await moreMenu.locator("[data-selection-action='pin-nav']").tap();
+		await until("the menu offers Unpin", () => moreMenu.locator("[data-bulk-action='pin-nav']").innerText().catch(() => ""), (t) => t.trim() === "Unpin");
+		await moreMenu.locator("[data-bulk-action='pin-nav']").tap();
 		await moreMenu.waitFor({ state: "detached", timeout: 10_000 });
 		// A section folds from its heading.
 		const firstSection = list.locator("section[data-list-section]").first();
@@ -261,9 +268,10 @@ test(
 		await menu.tap();
 		await drawer.waitFor(T);
 		expect(await drawer.locator("[data-sidebar='left']").count()).toBe(1);
-		for (const part of ["[data-context-switcher]", "[data-sidebar-search] button", "[data-new-project]", "[data-pane-fold='workspace']", "[data-pane-fold='projects']", "[data-pane-fold='resources']", "[data-place-list-chip='docs']", "[data-sidebar-more]", "[data-account-menu]", "[data-notifications] button"]) {
+		// Drawer rows are 40px; the switcher and the close button a finger's 44px.
+		for (const part of ["[data-context-switcher]", "[data-sidebar-nav='search']", "[data-new-project]", "[data-sidebar-nav='projects']", "[data-nav-section-fold='pinned']", "[data-sidebar-foot='settings']", "[data-sidebar-more]", "[data-account-menu]", "[data-notifications] button"]) {
 			const box = await boxOf(drawer.locator(part).first());
-			expect({ part, finger: box.height >= 44, inside: box.x >= 0 && box.x + box.width <= PHONE.width }).toEqual({ part, finger: true, inside: true });
+			expect({ part, finger: box.height >= 40, inside: box.x >= 0 && box.x + box.width <= PHONE.width }).toEqual({ part, finger: true, inside: true });
 		}
 		const drawerBox = await boxOf(drawer);
 		expect(drawerBox.height).toBeGreaterThan(PHONE.height - 4);
@@ -294,9 +302,7 @@ test(
 		await projects.locator(`[data-container-row='${project.slug}'] button`).first().tap();
 		await p.waitForURL(new RegExp(`/c/${project.slug}`), T);
 		await menu.tap();
-		const work = drawer.locator("[data-place-list='work']");
-		const quiet = work.locator("[data-pane-quiet='projects']");
-		if ((await quiet.count()) && (await quiet.getAttribute("aria-expanded")) === "false") await quiet.tap();
+		const work = drawer.locator("[data-nav-kind-section='active']");
 		await work.locator("[data-nav-doc][data-nav-kind='project'] [aria-current='page']").waitFor(T);
 		await p.keyboard.press("Escape");
 		await drawer.waitFor({ state: "detached", ...T });
@@ -308,16 +314,17 @@ test(
 		expect(Math.round(content.width)).toBe(PHONE.width);
 		await p.locator("[data-view='container']").waitFor(T);
 
-		// The chat: the switch shows it across the whole width; after a send it stays and shows the reply.
-		await p.locator("[data-project-pane-switch]").getByRole("tab", { name: "Chat" }).tap();
-		const sheet = p.locator("[data-chat-side='right']");
+		// The chat: the header's Chat shows it across the whole width; after a send it stays and shows the reply.
+		await p.locator("[data-project-chat-toggle] button").tap();
+		const sheet = p.locator("[data-chat-side='left']");
 		await sheet.waitFor(T);
 		expect((await boxOf(sheet)).width).toBe(PHONE.width);
 		await sheet.locator("textarea").fill("@@say Hello from the phone.");
 		await sheet.locator("textarea").press("Enter");
 		await sheet.getByText("Hello from the phone.", { exact: true }).waitFor({ timeout: 30_000 });
 		expect(await sheet.isVisible()).toBe(true);
-		await p.locator("[data-project-pane-switch]").first().getByRole("tab", { name: "Work" }).tap();
+		await p.locator("[data-project-chat-toggle] button").tap();
+		await sheet.waitFor({ state: "detached", ...T });
 		await p.locator("[data-project-work]").waitFor(T);
 
 		// Home: the work composer in the phone's width.
@@ -329,12 +336,12 @@ test(
 		await p.locator("[data-view='monitors']").waitFor(T);
 		expect(await overflow(p)).toEqual({ page: 0, clipped: [] });
 
-		// More has the other places, a finger tall, and the people and settings.
+		// More in workspace has the other places, a phone's 40px rows (44px is for the thumb bars), and the people and settings.
 		await menu.tap();
 		await drawer.locator("[data-sidebar-more]").tap();
 		const moreRows = await p.locator("[data-more-item]").evaluateAll((els) => els.map((el) => el.getAttribute("data-more-item")));
-		expect(moreRows).toEqual(["repositories", "monitors", "insights", "apps", "feedback", "people", "settings"]);
-		for (const row of await p.getByRole("menu", { name: "More" }).getByRole("menuitem").all()) expect((await boxOf(row)).height).toBeGreaterThanOrEqual(44);
+		for (const id of ["repositories", "insights", "feedback", "history", "people", "settings"]) expect(moreRows).toContain(id);
+		for (const row of await p.getByRole("menu", { name: "More" }).getByRole("menuitem").all()) expect(Math.round((await boxOf(row)).height)).toBeGreaterThanOrEqual(40);
 		await p.keyboard.press("Escape");
 		await p.getByRole("menu", { name: "More" }).waitFor({ state: "detached", ...T });
 		// The bottom bar has the branch and the status; the rest is behind its "…", and the panels open as a sheet (Git here: a live terminal's first try for a direct line is an expected 409, which this journey counts as an error).
@@ -348,10 +355,11 @@ test(
 		await p.locator("[data-panel-sheet]").waitFor({ state: "detached", ...T });
 		if (await drawer.count()) await drawer.locator("[data-sidebar-toggle] button").tap();
 		await drawer.waitFor({ state: "detached", ...T });
-		// Resources' chips pick its list in the drawer; Files is a page in the phone's width (from the palette).
+		// Pinned unfolds in the drawer; Files is a page in the phone's width (from the palette).
 		await menu.tap();
-		await drawer.locator("[data-place-list='library'] [data-place-list-chip='docs']").tap();
-		await drawer.locator("[data-place-list='library'] [data-nav-kind-section='docs']").waitFor(T);
+		const pins = drawer.locator("[data-nav-section-fold='pinned']");
+		if ((await pins.getAttribute("aria-expanded")) === "false") await pins.tap();
+		await drawer.locator("[data-nav-kind-section='pinned']:not([data-folded])").waitFor(T);
 		await p.keyboard.press("Escape");
 		await drawer.waitFor({ state: "detached", ...T });
 		await viaPalette(p, "Go to files");
@@ -404,8 +412,11 @@ test(
 		await strip.locator("[data-tab='canvas:main']:not([data-tab-preview])").waitFor(T);
 		for (const place of ["monitors", "insights", "apps", "feedback", "repositories"]) {
 			await strip.locator("[data-sidebar-open]").tap();
-			await drawer.locator("[data-sidebar-more]").tap();
-			await p.locator(`[data-more-item='${place}']`).tap();
+			if (place === "monitors" || place === "apps") await drawer.locator(`[data-nav-kind-section='runs'] [data-nav-doc='${place}'] a`).tap();
+			else {
+				await drawer.locator("[data-sidebar-more]").tap();
+				await p.locator(`[data-more-item='${place}']`).tap();
+			}
 			await drawer.waitFor({ state: "detached", ...T });
 			// Tapped again it stays; else the next place takes its spot.
 			const opened = strip.locator(`[data-tab='page:${place === "repositories" ? "repos" : place}'][data-tab-active]`);

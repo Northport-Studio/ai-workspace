@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
 import { hostExec } from "./exec.ts";
-import { checkForUpdate, installUpdate, pathNotice, type ReleaseFile, shadowingYard, shadowWarning } from "./update.ts";
+import { checkForUpdate, installUpdate, pathNotice, type ReleaseFile, shadowingYard, shadowWarning, updateNotice } from "./update.ts";
 
 const platform = process.platform === "win32" ? "windows" : process.platform;
 const sha256 = (data: Uint8Array) => new Bun.CryptoHasher("sha256").update(data).digest("hex");
@@ -124,5 +124,17 @@ describe("another yard earlier on PATH", () => {
 		expect(shadowingYard(mine, { env: { PATH: `${dir("home-bin")}:${dir("usr-local-bin")}` }, platform: "linux" })).toBeNull();
 		expect(shadowingYard(mine, { env: { PATH: `${dir("links")}:${dir("usr-local-bin")}` }, platform: "linux" })).toBeNull();
 		expect(shadowingYard(mine, { env: { PATH: "/nonexistent" }, platform: "linux" })).toBeNull();
+	});
+});
+
+describe("updateNotice", () => {
+	const update = { current: "0.50.1", latest: "0.51.0", kind: "minor" as const, file: null };
+	test("an installed build is told to run yard update", () => {
+		expect(updateNotice(update)).toBe("A new version of yard is available: 0.50.1 → 0.51.0. Run: yard update");
+	});
+	test("a checkout is told its folder and the git commands, never yard update alone", () => {
+		const notice = updateNotice(update, "/home/me/ai-workspace");
+		expect(notice).toContain('cd "/home/me/ai-workspace" && git pull --ff-only && bun install');
+		expect(notice).not.toContain("Run: yard update");
 	});
 });

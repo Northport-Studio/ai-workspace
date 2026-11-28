@@ -57,6 +57,12 @@ takes props and gives callbacks. `scripts/check-stateless.ts` keeps the existing
     canvas/  .yard/                 (its notes, block metadata, Yjs state)
   .yard/archive/sheets/<sheet-id>/  a deleted sheet, kept in the history
   goals/<slug>/                     a goal agent's own files
+  actions/                          the workspace's actions, a git repo: one folder per action
+    <slug>/action.yaml              (its manifest) and its scripts; .toolbox/ holds install scripts
+  files/                            folders actions, projects and agents share (files/builds/, …)
+  .yard/toolbox/                    programs the toolbox installed (bin/ on every step's PATH)
+  .yard/action-runs/<run>/          a run: action/ (its version's files), inputs/, home/
+  .yard/action-state/<slug>/<step>/ folders a step keeps between runs (a sign-in)
   repos/<repo>/                     primary clones (reference only)
   <container-slug>/                 one per project, its own git repo
     spec.md
@@ -125,7 +131,9 @@ was sent from (`ChatPlace`, `whereSection` in `lib/chat/prompt.ts`); with nothin
 the message, or, when the sender's account chose the whole workspace, every
 document that person may open (`otherTabs` in `lib/sheets.ts`). Canvas
 context pins are gone: a workspace's old ones were moved once into its
-people's sidebar pins (`lib/pins-migration.ts`). A block shown on another sheet is a `mirror` block there: its own place
+people's sidebar pins (`lib/pins-migration.ts`). Sidebar pins are each person's
+bookmarks and never context: no composer adds them by itself, and the agent
+reads a pinned item only when someone adds it to a message (`@` offers pins first). A block shown on another sheet is a `mirror` block there: its own place
 and size, its content read live from `source` (the source block in its own
 document). Restriction stops at the API and the UI: the agent and anyone with
 a terminal in the workspace box can read `~/sheets/<id>/` on disk. The API keeps an in-memory replica
@@ -313,7 +321,9 @@ chat whose block id is the goal's id (`isGoalChat`), with mode `goal` (`goalSect
 (`lib/goals/box-ops.ts`), and adds draft projects with their plan as spec through `yard goal project
 add`. `lib/goals/driver.ts` wakes it when the goal is set, answered or resumed, or a project finishes
 or gets stuck, starts approved projects up to `concurrency`, stops at `reviewCap`, and keeps the stall
-limit and spend check. `lib/goals/model.ts` says which board column a project is in. A project runs on
+limit and spend check. A goal's `budget_cents` is held by `Goals.enforceBudget` before every driver step and every
+approval: at the budget (the cost `Goals.usage` sums) the goal pauses with `paused_reason = 'budget'`, Resume answers 409
+until `PUT /v1/goals/{id}/budget` raises it, and raising it resumes the goal. `lib/goals/model.ts` says which board column a project is in. A project runs on
 the account of whoever approved it, else the goal's creator; with neither it becomes a review card.
 Its pull requests go into the goal's branch for that repository, created if missing. The web's board
 is `apps/web/src/lib/goals` (`GoalBoardSystem`) with stateless `BoardColumn`, `BoardCard`, `ReportPanel`.

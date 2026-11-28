@@ -13,6 +13,7 @@
 <script lang="ts">
 	import type { Snippet } from "svelte";
 	import { cx } from "../cx.ts";
+	import { trapTab } from "../dialog-stack.ts";
 	import Icon from "../Icon.svelte";
 	import Skeleton from "../controls/Skeleton.svelte";
 	import Status, { type StatusTone } from "../Status.svelte";
@@ -49,6 +50,8 @@
 		class?: string;
 	}
 
+	/** On a phone it is the whole view: Tab stays inside it, as in every full-screen view. */
+	let panel = $state<HTMLDivElement>();
 	let { project = null, where, variant = "side", loading = false, error = null, links, onlink, onunlink, onpick, picking = false, onclose, children, extra, footer, class: klass = "" }: Props = $props();
 
 </script>
@@ -62,6 +65,8 @@
 	data-spec-panel={variant}
 	data-nodrag="1"
 	class={cx("paper flex min-h-0 min-w-0 flex-col bg-surface text-fg", variant === "side" ? "h-full border-l border-line shadow-overlay" : "h-full w-full", klass)}
+	bind:this={panel}
+	onkeydown={(event) => variant === "full" && panel && trapTab(event, panel)}
 >
 	<header class={cx("flex flex-none items-center gap-2 border-b border-line px-4", variant === "full" ? "min-h-14" : "min-h-12")}>
 		<Icon name="file-text" size={16} class="flex-none text-fg-muted" />

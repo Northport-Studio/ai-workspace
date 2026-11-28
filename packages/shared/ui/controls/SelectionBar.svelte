@@ -24,6 +24,12 @@
 		title?: string;
 		/** Set on its button, for tests and callers that look it up. */
 		data?: Record<string, string>;
+		/** `dock`: the label on a phone ("Chat…" for "Add to a chat…"). */
+		short?: string;
+		/** `dock`: it stays on a phone's bar (the main action, Delete); the others go into More. */
+		keep?: boolean;
+		/** `dock`: it is always in More, never on the bar. */
+		more?: boolean;
 	}
 </script>
 
@@ -36,9 +42,16 @@
 	 * - `row`: a card that wraps on one line (the feedback inbox): the count, then each group of actions.
 	 * - `strip`: no card, one line in a toolbar or along the bottom of a board: the count and the actions.
 	 * - `float`: pills over a board, each with the overlay shadow.
+	 * - `dock`: one bar floating at the bottom of a list page (Files, Projects): the count in bold, the actions with
+	 *   their icons, More, Clear and Shortcuts. On a phone it lies along the bottom edge: the count as a badge, the
+	 *   actions marked `keep` with their short label, and More, which holds the rest and Clear. The caller puts it in a
+	 *   `relative` box the height of the page.
 	 */
+	import { onMount } from "svelte";
 	import Icon from "../Icon.svelte";
+	import { PHONE_BELOW } from "../breakpoints.ts";
 	import { cx } from "../cx.ts";
+	import BulkMenu from "./BulkMenu.svelte";
 
 	interface Props {
 		count: number;
@@ -50,7 +63,9 @@
 		running?: string | null;
 		/** Names the bar for a screen reader: "Selected projects". */
 		label?: string;
-		variant?: "stack" | "row" | "strip" | "float";
+		variant?: "stack" | "row" | "strip" | "float" | "dock";
+		/** `dock`: how to select, in the Shortcuts button's tooltip ("Select with X, a range with Shift, all with ⌘A"). */
+		shortcuts?: string;
 		/** Taller targets (a phone). */
 		large?: boolean;
 		class?: string;
@@ -63,7 +78,23 @@
 		onclear?: () => void;
 	}
 
-	let { count, text, actions, running = null, label = "Selected", variant = "stack", large = false, class: klass = "", data = {}, countData = {}, onaction, onclear }: Props = $props();
+	let { count, text, actions, running = null, label = "Selected", variant = "stack", shortcuts, large = false, class: klass = "", data = {}, countData = {}, onaction, onclear }: Props = $props();
+
+	/** `dock`: the phone's bar keeps fewer buttons, so More holds more. */
+	let phone = $state(false);
+	/** `dock`: the More button, while its menu is open. */
+	let moreAt = $state<HTMLElement | null>(null);
+	onMount(() => {
+		if (variant !== "dock") return;
+		const query = window.matchMedia(`(max-width: ${PHONE_BELOW - 1}px)`);
+		const read = () => (phone = query.matches);
+		read();
+		query.addEventListener("change", read);
+		return () => query.removeEventListener("change", read);
+	});
+	const onBar = $derived(actions.filter((action) => !action.more && (!phone || action.keep)));
+	const inMore = $derived(actions.filter((action) => !onBar.includes(action)));
+	const hasMore = $derived(inMore.length > 0 || (phone && !!onclear));
 
 	const said = $derived(text ?? `${count} selected`);
 	const groups = $derived([...new Set(actions.map((a) => a.group ?? ""))].map((group) => ({ group, items: actions.filter((a) => (a.group ?? "") === group) })));
@@ -72,9 +103,9 @@
 	function buttonClass(action: SelectionAction): string {
 		const ghost = action.tone === "ghost";
 		return cx(
-			"inline-flex min-w-0 items-center justify-center gap-1.5 rounded-control px-2.5 text-small font-medium transition-colors duration-150 disabled:opacity-60",
+			"inline-flex min-w-0 items-center justify-center gap-1.5 rounded-control px-2.5 text-small font-medium transition-colors disabled:opacity-50",
 			height,
-			ghost ? "border-none bg-transparent hover:bg-surface-hover" : "border border-line-strong bg-surface hover:bg-surface-hover",
+			ghost ? "border-none bg-transparent hovered:bg-surface-hover pressed:bg-surface-active" : "border border-line-strong bg-surface hovered:bg-surface-hover pressed:border-gray-9 pressed:bg-surface-active",
 			variant === "float" && !ghost && "border-line shadow-overlay",
 			action.danger ? "text-danger-text" : "text-fg",
 			variant === "stack" && cx("truncate", action.wide && "col-span-2"),
@@ -102,11 +133,11 @@
 {/snippet}
 
 {#snippet clear()}
-	{#if onclear}<button type="button" class={cx("rounded-control border-none bg-transparent px-2 text-small text-fg hover:bg-surface-hover", large ? "min-h-11" : "min-h-8 max-sm:min-h-11")} data-selection-clear onclick={onclear}>Clear</button>{/if}
+	{#if onclear}<button type="button" class={cx("rounded-control border-none bg-transparent px-2 text-small text-fg transition-colors hovered:bg-surface-hover pressed:bg-surface-active", large ? "min-h-11" : "min-h-8 max-sm:min-h-11")} data-selection-clear onclick={onclear}>Clear</button>{/if}
 {/snippet}
 
 {#if variant === "stack"}
-	<div class={cx("sticky bottom-2 z-10 flex flex-none flex-col gap-2 rounded-panel border border-line-strong bg-surface px-3 py-2 shadow-overlay", klass)} role="group" aria-label={label} data-selection-bar={count} {...data}>
+	<div class={cx("sticky bottom-2 z-10 flex flex-none animate-rise-in flex-col gap-2 rounded-panel border border-line-strong bg-surface px-3 py-2 shadow-overlay", klass)} role="group" aria-label={label} data-selection-bar={count} {...data}>
 		<div class="flex items-center gap-2">
 			<span class="min-w-0 flex-1 truncate text-small text-fg" aria-live="polite" data-selection-count {...countData}>{said}</span>
 			{@render clear()}
@@ -118,7 +149,7 @@
 		{/if}
 	</div>
 {:else if variant === "row"}
-	<div class={cx("sticky bottom-3 z-10 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-panel border border-line-strong bg-surface px-3 py-2 shadow-overlay", klass)} role="group" aria-label={label} data-selection-bar={count} {...data}>
+	<div class={cx("sticky bottom-3 z-10 flex animate-rise-in flex-wrap items-center gap-x-3 gap-y-2 rounded-panel border border-line-strong bg-surface px-3 py-2 shadow-overlay", klass)} role="group" aria-label={label} data-selection-bar={count} {...data}>
 		<span class="min-w-0 flex-1 basis-[160px] text-small text-fg" aria-live="polite" data-selection-count {...countData}>{said}</span>
 		{#each groups as { group, items } (group)}
 			<div class="flex flex-wrap items-center gap-[6px]" data-selection-group={group || undefined}>
@@ -134,8 +165,55 @@
 		{#each actions as action (action.id)}{@render button(action)}{/each}
 		{@render clear()}
 	</div>
+{:else if variant === "dock"}
+	{@const DOCK_BUTTON = "inline-flex h-8 flex-none items-center justify-center gap-2 rounded-control border px-3 text-small font-medium transition-colors disabled:opacity-50 max-sm:h-11"}
+	<div
+		class={cx(
+			"absolute bottom-4 left-[min(50%,556px)] z-30 flex h-12 max-w-[calc(100%-32px)] -translate-x-1/2 animate-rise-in items-center gap-2 overflow-x-auto rounded-panel border border-line-overlay bg-surface pr-2 pl-4 text-small whitespace-nowrap shadow-overlay",
+			"max-sm:inset-x-0 max-sm:bottom-0 max-sm:h-14 max-sm:max-w-none max-sm:translate-x-0 max-sm:rounded-none max-sm:border-x-0 max-sm:border-b-0 max-sm:shadow-none",
+			klass,
+		)}
+		role="toolbar"
+		aria-label={label}
+		data-selection-bar={count}
+		{...data}
+	>
+		<b class="flex-none font-bold text-fg max-sm:mr-auto max-sm:rounded-control max-sm:bg-surface-active max-sm:px-2 max-sm:py-1" aria-live="polite" data-selection-count {...countData}>{said}</b>
+		{#each onBar as action (action.id)}
+			<button
+				type="button"
+				class={cx(DOCK_BUTTON, "border-line-strong bg-transparent hovered:bg-surface-hover pressed:bg-surface-active", action.danger ? "text-danger-text" : "text-fg")}
+				disabled={running !== null || action.disabled}
+				aria-busy={running === action.id || undefined}
+				aria-haspopup={action.menu ? "menu" : undefined}
+				aria-expanded={action.menu ? !!action.expanded : undefined}
+				aria-label={phone && action.short ? action.label : undefined}
+				title={action.title}
+				data-bulk-action={action.id}
+				{...action.data ?? {}}
+				onclick={(event) => onaction(action.id, event.currentTarget)}
+			>
+				{#if action.icon}<Icon name={action.icon} size={16} class="flex-none" />{/if}
+				<span>{running === action.id ? "Working…" : phone ? (action.short ?? action.label) : action.label}</span>
+			</button>
+		{/each}
+		{#if hasMore}
+			<button type="button" class={cx(DOCK_BUTTON, "border-line-strong bg-transparent text-fg hovered:bg-surface-hover pressed:bg-surface-active max-sm:w-11 max-sm:px-0")} aria-haspopup="menu" aria-expanded={!!moreAt} aria-label="More bulk actions" data-tip={phone ? "More bulk actions" : undefined} data-selection-more onclick={(event) => (moreAt = moreAt ? null : event.currentTarget)}>
+				<Icon name="dots" size={16} class="flex-none" /><span class="max-sm:hidden">More</span>
+			</button>
+		{/if}
+		{#if onclear && !phone}<button type="button" class={cx(DOCK_BUTTON, "border-transparent bg-transparent text-fg-muted hovered:bg-surface-hover hovered:text-fg")} data-selection-clear onclick={onclear}>Clear</button>{/if}
+		{#if shortcuts && !phone}
+			<button type="button" class={cx(DOCK_BUTTON, "border-transparent bg-transparent text-fg-muted hovered:bg-surface-hover hovered:text-fg")} aria-label={`Shortcuts: ${shortcuts}`} data-tip={shortcuts} data-selection-shortcuts>
+				<Icon name="help" size={16} class="flex-none" />Shortcuts
+			</button>
+		{/if}
+	</div>
+	{#if moreAt}
+		<BulkMenu anchor={moreAt} {count} text={said} label={`More actions for ${said}`} actions={inMore} {running} onaction={(id, anchor) => ((moreAt = null), onaction(id, anchor))} onclear={phone && onclear ? () => ((moreAt = null), onclear()) : undefined} onclose={() => (moreAt = null)} />
+	{/if}
 {:else}
-	<div class={cx("flex items-center justify-end gap-2", klass)} role="group" aria-label={label} data-selection-bar={count} {...data}>
+	<div class={cx("flex animate-rise-in items-center justify-end gap-2", klass)} role="group" aria-label={label} data-selection-bar={count} {...data}>
 		<span class="rounded-control bg-surface px-2 py-1 text-small text-fg-muted shadow-overlay" aria-live="polite" data-selection-count {...countData}>{said}</span>
 		{#each actions as action (action.id)}{@render button(action)}{/each}
 	</div>

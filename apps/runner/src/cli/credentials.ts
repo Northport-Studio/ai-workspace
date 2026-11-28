@@ -126,6 +126,13 @@ export async function forget(exec: HostExec, apiUrl: string): Promise<void> {
 	saveConfig(config);
 }
 
+/** Makes `apiUrl` the instance the CLI and the desktop app use, signed in there or not (the desktop's Server setting). */
+export function useApi(apiUrl: string): void {
+	const config = loadConfig();
+	config.current = apiUrl;
+	saveConfig(config);
+}
+
 export function setOrg(apiUrl: string, org: string): void {
 	const config = loadConfig();
 	const profile = config.profiles[apiUrl];

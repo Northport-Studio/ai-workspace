@@ -1,8 +1,6 @@
 <script lang="ts">
 	import Button from "../Button.svelte";
-	import DialogFooter from "../controls/DialogFooter.svelte";
-	import DialogHeader from "../controls/DialogHeader.svelte";
-	import Modal from "../Modal.svelte";
+	import ConfirmDialog from "../controls/ConfirmDialog.svelte";
 	import RunnerBusyList, { type RunnerBusyRow } from "./RunnerBusyList.svelte";
 
 	interface Props {
@@ -38,21 +36,11 @@
 </script>
 
 <!-- Before updating a busy runner: what runs, and whether to wait for it or stop it. -->
-<Modal width={480} label={title} onclose={() => !busy && oncancel()}>
-	<div data-runner-update-dialog>
-		<DialogHeader {title} />
-		<div class="flex flex-col gap-3 px-5 pt-1 pb-5">
-			<p class="m-0 text-body text-fg" data-runner-update-body>{body}</p>
-			{#if listed && (rows.length > 0 || hidden > 0)}
-				<RunnerBusyList {rows} {hidden} />
-			{/if}
-		</div>
-		<DialogFooter>
-			<Button variant="secondary" size="md" disabled={!!busy} onclick={() => oncancel()}>Cancel</Button>
-			<Button variant={canWait ? "secondary" : "primary"} size="md" loading={busy === "force"} disabled={!!busy} onclick={() => onforce()}>Stop and update</Button>
-			{#if canWait}
-				<Button variant="primary" size="md" loading={busy === "idle"} disabled={!!busy} onclick={() => onidle()}>Update when idle</Button>
-			{/if}
-		</DialogFooter>
-	</div>
-</Modal>
+<ConfirmDialog {title} {body} confirmLabel={canWait ? "Update when idle" : "Stop and update"} busy={canWait ? busy === "idle" : busy === "force"} onconfirm={() => (canWait ? onidle() : onforce())} oncancel={() => !busy && oncancel()} data-runner-update-dialog="">
+	{#if listed && (rows.length > 0 || hidden > 0)}
+		<RunnerBusyList {rows} {hidden} />
+	{/if}
+	{#snippet extraActions()}
+		{#if canWait}<Button variant="secondary" size="md" loading={busy === "force"} disabled={!!busy} onclick={() => onforce()}>Stop and update</Button>{/if}
+	{/snippet}
+</ConfirmDialog>

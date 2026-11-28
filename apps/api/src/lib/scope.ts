@@ -38,6 +38,13 @@ export async function requireOrgMember(c: Context<AppEnv>, orgRef: string): Prom
 	return { auth, org: found.org, role };
 }
 
+/** The caller may change things at the org level (create a workspace, connect a repository): anyone but a viewer. */
+export async function requireOrgEditor(c: Context<AppEnv>, orgRef: string): Promise<OrgScope> {
+	const scope = await requireOrgMember(c, orgRef);
+	if (scope.role === "viewer") throw new RequestError(403, "forbidden", "Viewers can look at everything but not change it.");
+	return scope;
+}
+
 export async function requireOrgAdmin(c: Context<AppEnv>, orgRef: string): Promise<OrgScope> {
 	const scope = await requireOrgMember(c, orgRef);
 	if (!isOrgAdmin(scope.role)) throw new RequestError(403, "forbidden", "Only org admins can do this.");

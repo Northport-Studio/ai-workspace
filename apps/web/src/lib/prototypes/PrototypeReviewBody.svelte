@@ -20,7 +20,7 @@
 	 * a board or a project opens it in (`PrototypeReviewDialog`) both draw this. On a phone the grid is one column and
 	 * the comments a sheet.
 	 */
-	import { EmptyState, Icon, Menu, MenuItem, PrototypeChangeLog, PrototypeHeader, PrototypeProgress, PrototypeProjectStrip, PrototypeScreenCard, PrototypeScreenView, ScreenComments, Spinner } from "@yard/shared/ui";
+	import { EmptyState, Icon, Menu, MenuItem, PrototypeChangeLog, PrototypeHeader, PrototypeProgress, PrototypeProjectStrip, PrototypeScreenCard, PrototypeScreenView, ProjectContextBar, ScreenComments, Spinner } from "@yard/shared/ui";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import type { PrototypePageState } from "./prototype-page.svelte.ts";
 
@@ -86,6 +86,8 @@
 		refining: proto.refining,
 		onfiles: actions.onfiles,
 		ondelete: actions.ondelete,
+		comments: proto.refineCount,
+		oncompare: proto.canCompare ? () => proto.toggleCompare() : undefined,
 	});
 </script>
 
@@ -128,8 +130,12 @@
 				attachments={proto.screenAttached}
 				attachFind={proto.canComment ? proto.screenAttachFind : null}
 				onfiles={proto.canComment ? (files) => proto.attachFiles(files, "screen") : undefined}
+				pasteText={proto.pasteText}
 				ondropdata={(data) => proto.attachDrop(data, "screen")}
 				onremoveattachment={(id) => proto.unattach(id, "screen")}
+				today={proto.canCompare ? proto.todaySrc : null}
+				comparing={proto.comparing}
+				oncompare={() => proto.toggleCompare()}
 			/>
 			{#snippet popover(style: string)}{@render comments(screen.id, style)}{/snippet}
 		{:else}
@@ -140,6 +146,12 @@
 			{:else}
 				<PrototypeProjectStrip projects={proto.projects} canEdit={proto.canEdit} onopen={(slug) => proto.openUsed(`project:${slug}`)} onlink={(anchor) => (linking = anchor)} onstart={actions.oncompose} />
 				<PrototypeHeader {...header} onused={(id) => proto.openUsed(id)} onspec={actions.onspec} />
+			{/if}
+			{#if !embedded}
+				<!-- The Context row, as on a doc, edge to edge under the head: what its rounds were made from. -->
+				<div class={phone ? "-mx-3 -mt-4" : "-mx-6 border-t border-line"}>
+					<ProjectContextBar chips={proto.contextChips} data={{ "data-prototype-context": proto.contextChips.length }} onopen={(id) => proto.openContext(id)} open={proto.contextOpen} ontoggle={() => (proto.contextOpen = !proto.contextOpen)} hint={proto.contextChips.length ? "What its rounds were made from. A prototype keeps no context list of its own yet." : "Nothing yet: the agent lists what each round was made from."} />
+				</div>
 			{/if}
 			{#if proto.progress}
 				<PrototypeProgress progress={proto.progress} canEdit={proto.canEdit} onanswer={onchat} onlog={onchat} />
@@ -206,6 +218,7 @@
 		attached={proto.attached}
 		attachFind={proto.canComment ? proto.attachFind : null}
 		onfiles={proto.canComment ? (files) => proto.attachFiles(files) : undefined}
+		pasteText={proto.pasteText}
 		ondropdata={(data) => proto.attachDrop(data)}
 		onunattach={(id) => proto.unattach(id)}
 		editing={proto.editing}

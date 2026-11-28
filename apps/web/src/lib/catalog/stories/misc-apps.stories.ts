@@ -1,4 +1,5 @@
 import { defineStory } from "../story.ts";
+import DeviceLinkStory from "./DeviceLinkStory.svelte";
 import MiscApps from "./MiscApps.svelte";
 
 const section = "apps";
@@ -22,9 +23,10 @@ export default [
 			internal: { control: "boolean" },
 			readOnly: { control: "boolean" },
 			withUrls: { control: "boolean", label: "Addresses" },
+			mobile: { control: "boolean", label: "Metro, link address" },
 			error: { control: "text" },
 		},
-		args: { kind: "AppRow", layout: "card", appKind: "service", appState: "running", source: "workspace", busy: "", envIssues: 0, internal: false, readOnly: false, withUrls: true, error: "" },
+		args: { kind: "AppRow", layout: "card", appKind: "service", appState: "running", source: "workspace", busy: "", envIssues: 0, internal: false, readOnly: false, withUrls: true, mobile: false, error: "" },
 		presets: {
 			Running: {},
 			Building: { appState: "building", envIssues: 2 },
@@ -34,7 +36,22 @@ export default [
 			Stopped: { appState: "stopped", appKind: "static", source: "project" },
 			"Viewer's row": { readOnly: true },
 			Line: { layout: "line" },
+			"Metro for a phone": { mobile: true },
 		},
+	}),
+	defineStory({
+		component: "DeviceLinkDialog",
+		title: "DeviceLinkDialog",
+		section,
+		note: "Open on a device: an app's device links as QR codes a phone scans, with the link to copy; until the apps run, it says the code starts with them",
+		render: DeviceLinkStory,
+		argTypes: {
+			open: { control: "action", target: "open", label: "Open" },
+			pending: { control: "boolean", label: "Apps not running yet" },
+			links: { control: "number", min: 1, max: 2, label: "Links" },
+		},
+		args: { open: false, pending: false, links: 1 },
+		presets: { "Development build": {}, "Two links": { links: 2 }, "Starts with the apps": { pending: true } },
 	}),
 	defineStory({
 		component: "DomainOptionRow",

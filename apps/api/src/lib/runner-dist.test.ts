@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createTestApp, type TestApp } from "../testing/harness.ts";
-import { installSh, RUNNER_COMPOSE_VERSION, runnerCompose } from "./install-scripts.ts";
+import { installPs1, installSh, RUNNER_COMPOSE_VERSION, runnerCompose } from "./install-scripts.ts";
 
 const sha = "a".repeat(64);
 let t: TestApp;
@@ -108,6 +108,27 @@ describe("runner downloads", () => {
 	});
 });
 
+describe("install.ps1", () => {
+	const script = installPs1("https://api.example.com");
+	test("moves a running yard.exe aside before copying the new one over it", () => {
+		const rename = script.indexOf("Rename-Item -Path $Target");
+		const copy = script.indexOf('Copy-Item (Join-Path $Tmp "yard.exe") $Target');
+		expect(rename).toBeGreaterThan(0);
+		expect(copy).toBeGreaterThan(rename);
+		expect(script).not.toContain('Copy-Item (Join-Path $Tmp "yard.exe") (Join-Path $Dir "yard.exe")');
+	});
+	test("without a token it restarts the runners' scheduled tasks on the new build", () => {
+		const restart = script.slice(script.indexOf("if (-not $Token)"));
+		expect(restart).toContain('Get-ScheduledTask -TaskPath "\\Yard\\"');
+		expect(restart.indexOf("Stop-ScheduledTask")).toBeLessThan(restart.indexOf("Stop-Process"));
+		expect(restart.indexOf("Stop-Process")).toBeLessThan(restart.indexOf("Start-ScheduledTask"));
+	});
+	test("passes YARD_DATA_DIR on to the guided setup", () => {
+		expect(script).toContain("$DataDir = $env:YARD_DATA_DIR");
+		expect(script).toContain("runner up --api $Api --token $Token @DataDirArgs");
+	});
+});
+
 describe("install.sh", () => {
 	/**
 	 * Runs the script against a stand-in for the API that serves a `yard` which records how it was called: what the
@@ -187,6 +208,33 @@ describe("install.sh", () => {
 	test("another yard earlier on PATH is named once, with its version and the rm", async () => {
 		const run = await install(["--token", "yrn_test"], { SHADOW: "/usr/local/bin/yard" });
 		expect(run.stdout.split("Another yard (0.12.1) at /usr/local/bin/yard comes first on PATH. Remove it: rm /usr/local/bin/yard")).toHaveLength(2);
+	});
+
+	test("in Git Bash (MINGW64) it hands over to PowerShell's installer with the token, and never says unsupported", async () => {
+		const work = mkdtempSync(join(tmpdir(), "yard-mingw-"));
+		const fake = join(work, "fakebin");
+		mkdirSync(fake);
+		writeFileSync(join(fake, "uname"), `#!/bin/sh\nif [ "$1" = -s ]; then echo MINGW64_NT-10.0-26200; else echo x86_64; fi\n`, { mode: 0o755 });
+		writeFileSync(join(fake, "powershell.exe"), `#!/bin/sh\necho "$YARD_TOKEN|$YARD_API|$YARD_DATA_DIR" > "${work}/ps-env"\nfor a in "$@"; do printf '%s\\n' "$a"; done > "${work}/ps-args"\nexit 4\n`, { mode: 0o755 });
+		const run = await install(["--token", "yrn_test", "--data-dir", "C:/yard-data"], { PATH: `${fake}:${process.env.PATH}` }, work);
+		expect(run.code).toBe(4);
+		expect(run.stderr).not.toContain("unsupported operating system");
+		expect((await Bun.file(join(work, "ps-env")).text()).trim()).toMatch(/^yrn_test\|http:\/\/127\.0\.0\.1:\d+\|C:\/yard-data$/);
+		const args = (await Bun.file(join(work, "ps-args")).text()).trim().split("\n");
+		expect(args.slice(0, 4)).toEqual(["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command"]);
+		expect(args[4]).toMatch(/^irm http:\/\/127\.0\.0\.1:\d+\/install\.ps1 \| iex$/);
+	});
+
+	test("in Git Bash without powershell.exe it prints the PowerShell command and exits 1", async () => {
+		const work = mkdtempSync(join(tmpdir(), "yard-mingw-"));
+		const fake = join(work, "fakebin");
+		mkdirSync(fake);
+		writeFileSync(join(fake, "uname"), `#!/bin/sh\nif [ "$1" = -s ]; then echo MINGW64_NT-10.0-26200; else echo x86_64; fi\n`, { mode: 0o755 });
+		// A PATH with the fake uname and the tools sh needs, but no powershell.exe.
+		const run = await install([], { PATH: `${fake}:/usr/bin:/bin` }, work);
+		expect(run.code).toBe(1);
+		expect(run.stderr).not.toContain("unsupported operating system");
+		expect(run.stderr).toMatch(/irm http:\/\/127\.0\.0\.1:\d+\/install\.ps1 \| iex/);
 	});
 
 	test("no variable runs into a non-ASCII character: macOS's bash 3.2 would read its bytes as part of the name", () => {

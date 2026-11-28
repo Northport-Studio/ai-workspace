@@ -1,12 +1,14 @@
 <script lang="ts">
-	import { OverviewTiles, PinnedGrid, ResourceCards, type PinnedCard, type ResourceCard } from "@yard/shared/ui";
+	import { OverviewTiles, PinnedGrid, ResourceCards, type MissingPinCard, type PinnedCard, type ResourceCard } from "@yard/shared/ui";
 
 	interface Props {
 		part?: "tiles" | "pinned" | "cards";
 		empty?: boolean;
 		canEdit?: boolean;
+		/** The tiles, or Home's one line of links. */
+		variant?: "tiles" | "line";
 	}
-	let { part = "pinned", empty = false, canEdit = true }: Props = $props();
+	let { part = "pinned", empty = false, canEdit = true, variant = "tiles" }: Props = $props();
 	let note = $state("nothing yet");
 
 	const PINNED: PinnedCard[] = [
@@ -17,6 +19,8 @@
 	];
 	let removed = $state<string[]>([]);
 	const pinned = $derived(empty ? [] : PINNED.filter((card) => !removed.includes(card.key)));
+	const MISSING: MissingPinCard[] = [{ key: "block:b9", title: "Launch checklist", detail: "Can't be found", ref: { kind: "block", id: "b9", label: "Launch checklist" } }];
+	const missing = $derived(empty ? [] : MISSING.filter((card) => !removed.includes(card.key)));
 	const CARDS: ResourceCard[] = [
 		{ id: "docs", label: "Docs", icon: "file-text", count: 12, rows: [{ key: "d1", title: "Release notes", detail: "Created yesterday", icon: "file-text", href: "#d1", ref: { kind: "doc", id: "d1", label: "Release notes" } }, { key: "d2", title: "Onboarding copy", detail: "Created Oct 30", icon: "file-text", href: "#d2", ref: { kind: "doc", id: "d2", label: "Onboarding copy" } }], all: { onselect: () => (note = "all docs") } },
 		{ id: "repos", label: "Repositories", icon: "repo", count: 2, rows: [{ key: "r1", title: "northport/atlas", detail: "main · 4 open PRs · pushed 11 hours ago", icon: "repo", href: "#r1", ref: { kind: "repo", id: "r1", label: "atlas" } }], all: { href: "#repos" } },
@@ -27,9 +31,9 @@
 
 <div class="flex w-full max-w-[1040px] flex-col gap-3 bg-bg p-4" data-overview-note={note}>
 	{#if part === "tiles"}
-		<OverviewTiles tiles={[{ id: "needs_you", count: empty ? 0 : 2, label: "need you", href: "#needs", tone: "warn" }, { id: "working", count: 3, label: "working", href: "#working" }, { id: "ready", count: 1, label: "ready to review", href: "#ready" }, { id: "goals", count: 2, label: "goals" }]} onnavigate={(href) => (note = href)} />
+		<OverviewTiles {variant} tiles={[{ id: "needs_you", count: empty ? 0 : 2, label: "need you", href: "#needs", tone: "warn" }, { id: "working", count: 3, label: "working", href: "#working" }, { id: "ready", count: 1, label: "ready to review", href: "#ready" }, { id: "goals", count: 2, label: "goals" }]} onnavigate={(href) => (note = href)} />
 	{:else if part === "pinned"}
-		<PinnedGrid items={pinned} {canEdit} onnavigate={(href) => (note = href)} ondrop={(refs, at) => (note = `pin ${refs.length} at ${at}`)} onunpin={(card) => (removed = [...removed, card.key])} />
+		<PinnedGrid items={pinned} {missing} {canEdit} onnavigate={(href) => (note = href)} ondrop={(refs, at) => (note = `pin ${refs.length} at ${at}`)} onunpin={(card) => (removed = [...removed, card.key])} />
 	{:else}
 		<ResourceCards cards={empty ? CARDS.map((card) => ({ ...card, count: 0, rows: [] })) : CARDS} onnavigate={(href) => (note = href)} />
 	{/if}

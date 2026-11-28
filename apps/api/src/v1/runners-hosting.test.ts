@@ -2,13 +2,14 @@
  * Hosting domains and who may serve apps (docs/hosting.md): tenant isolation
  * on domains, the TXT record with the token issued for that runner, URLs only
  * under a verified domain, the daily recheck and its grace period, and that
- * no customer app ever lands on an official runner.
+ * official hosting: who an official runner hosts for, its cap per org, and
+ * that the edge runs no apps.
  */
 import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import type { RunnerHosting } from "@yard/shared/contract";
 import type { HostingSettings, LinkMessage } from "@yard/shared/protocol";
 import { eq } from "drizzle-orm";
-import { appConfig, container, containerRepo, hostingDomain, notification, repo, runner, workspace } from "../db/schema/index.ts";
+import { appConfig, container, containerRepo, hostedInstance, hostingDomain, notification, org as orgTable, repo, runner, workspace } from "../db/schema/index.ts";
 import { body, createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 
 let t: TestApp;
@@ -192,25 +193,79 @@ describe("URLs only under a verified domain", () => {
 	});
 });
 
-describe("official runners never run customer apps", () => {
-	test("hostingRunnerFor never returns one, not even as a fallback, and the org is told to turn on hosting", async () => {
-		const created = await body(await root.post("/v1/admin/runners", { name: "official-01" }));
-		const official = created.runner.id as string;
-		// Turning hosting on is refused for an official runner that is not the edge.
-		const refused = await root.put(`/v1/admin/runners/${official}/hosting`, { enabled: true });
-		expect(refused.status).toBe(409);
-		expect(((await refused.json()) as { code: string }).code).toBe("official_runs_no_apps");
-		// Even when one has hosting on (carried over from before), it is never chosen, nor when a workspace names it.
-		await t.deps.db.update(runner).set({ hostingEnabled: true, acceptsWorkspaces: false }).where(eq(runner.id, official));
+describe("official hosting", () => {
+	let official: string;
+	let noHosting: string;
+
+	test("an instance admin turns hosting on for an official runner, and it is the last fallback for an org without hosting", async () => {
+		official = (await body(await root.post("/v1/admin/runners", { name: "official-01" }))).runner.id as string;
 		connect(official);
-		const org = (await body(await bea.post("/v1/orgs", { name: "No hosting" }))).id as string;
-		const [ws] = await t.deps.db.insert(workspace).values({ orgId: org, slug: "w", name: "W", status: "ready", appsRunnerId: official, createdBy: bea.id }).returning();
-		expect(await t.deps.apps.hostingRunnerFor(ws!)).toBeNull();
-		const [ctr] = await t.deps.db.insert(container).values({ workspaceId: ws!.id, slug: "p", title: "P", instructions: "P", status: "draft" }).returning();
-		expect((await t.deps.apps.view(ctr!)).blocked).toContain("Turn on hosting on one of your runners");
-		// Nor can a workspace choose it.
-		const choose = await bea.put(`/v1/workspaces/${ws!.id}/apps/settings`, { runnerId: official });
-		expect(choose.status).toBe(404);
+		const on = await root.put(`/v1/admin/runners/${official}/hosting`, { enabled: true, maxAppsPerOrg: 2 });
+		expect(on.status).toBe(200);
+		expect(((await body(on)) as RunnerHosting).maxAppsPerOrg).toBe(2);
+		noHosting = (await body(await bea.post("/v1/orgs", { name: "No hosting" }))).id as string;
+		const [ws] = await t.deps.db.insert(workspace).values({ orgId: noHosting, slug: "w", name: "W", status: "ready", createdBy: bea.id }).returning();
+		expect((await t.deps.apps.hostingRunnerFor(ws!))?.id).toBe(official);
+		// Listed as a choice, as an official runner, and a workspace may pick it.
+		const settings = await body(await bea.get(`/v1/workspaces/${ws!.id}/apps/settings`));
+		expect((settings.runners as { id: string; kind: string }[]).find((r) => r.id === official)?.kind).toBe("official");
+		expect((await bea.put(`/v1/workspaces/${ws!.id}/apps/settings`, { runnerId: official })).status).toBe(200);
+		// An org runner with hosting comes first.
+		const own = await runnerIn(bea, noHosting, "own-hosting");
+		connect(own);
+		await setHosting(bea, noHosting, own, {});
+		const [ws2] = await t.deps.db.insert(workspace).values({ orgId: noHosting, slug: "w2", name: "W2", status: "ready", createdBy: bea.id }).returning();
+		expect((await t.deps.apps.hostingRunnerFor(ws2!))?.id).toBe(own);
+	});
+
+	test("a workspace on an official runner runs its apps there; a pro one hosts for any organization", async () => {
+		const pro = (await body(await root.post("/v1/admin/runners", { name: "official-pro", tier: "pro" }))).runner.id as string;
+		connect(pro);
+		expect((await root.put(`/v1/admin/runners/${pro}/hosting`, { enabled: true })).status).toBe(200);
+		const freeOrg = (await body(await bea.post("/v1/orgs", { name: "Any org" }))).id as string;
+		const [onIt] = await t.deps.db.insert(workspace).values({ orgId: freeOrg, slug: "on", name: "On", status: "ready", runnerId: pro, createdBy: bea.id }).returning();
+		expect((await t.deps.apps.hostingRunnerFor(onIt!))?.id).toBe(pro);
+		const [elsewhere] = await t.deps.db.insert(workspace).values({ orgId: freeOrg, slug: "off", name: "Off", status: "ready", appsRunnerId: pro, createdBy: bea.id }).returning();
+		expect((await t.deps.apps.hostingRunnerFor(elsewhere!))?.id).toBe(pro);
+		expect((await bea.put(`/v1/workspaces/${elsewhere!.id}/apps/settings`, { runnerId: pro })).status).toBe(200);
+	});
+
+	test("the per-org cap refuses a start beyond it, and the edge refuses a runner that runs apps", async () => {
+		const [ws] = await t.deps.db.insert(workspace).values({ orgId: noHosting, slug: "capped", name: "Capped", status: "ready", appsRunnerId: official, createdBy: bea.id }).returning();
+		const [rp] = await t.deps.db.insert(repo).values({ orgId: noHosting, slug: "site", name: "site", fullName: "nh/site", cloneUrl: "https://example.test/site.git" } as never).returning();
+		for (const name of ["a", "b"]) await t.deps.db.insert(hostedInstance).values({ workspaceId: ws!.id, repoId: rp!.id, appName: name, runnerId: official, subdomain: `${name}-capped`, state: "running" });
+		const [row] = await t.deps.db.select().from(runner).where(eq(runner.id, official));
+		const room = (apps: string[]) => (t.deps.apps as unknown as { assertOrgRoom(ctx: unknown, h: unknown, a: unknown[]): Promise<void> }).assertOrgRoom({ ws, instances: [] }, row, apps.map((name) => ({ repoId: rp!.id, name })));
+		const full = await room(["c"]).catch((err: { code?: string }) => err.code);
+		expect(full).toBe("official_hosting_full");
+		// Another org is not counted against this one.
+		const [other] = await t.deps.db.insert(workspace).values({ orgId: orgB, slug: "other-capped", name: "Other", status: "ready", createdBy: bea.id }).returning();
+		expect(await (t.deps.apps as unknown as { assertOrgRoom(ctx: unknown, h: unknown, a: unknown[]): Promise<void> }).assertOrgRoom({ ws: other, instances: [] }, row, [{ repoId: rp!.id, name: "c" }])).toBeUndefined();
+		const edge = await root.put(`/v1/admin/runners/${official}/hosting/edge`, { edge: true });
+		expect(edge.status).toBe(409);
+		expect(((await edge.json()) as { code: string }).code).toBe("edge_has_apps");
+	});
+
+	test("a team app of one org on an official runner opens only for people of that org", async () => {
+		const [ws] = await t.deps.db.insert(workspace).values({ orgId: noHosting, slug: "team-app", name: "Team", status: "ready", createdBy: bea.id }).returning();
+		const [rp] = await t.deps.db.insert(repo).values({ orgId: noHosting, slug: "team", name: "team", fullName: "nh/team", cloneUrl: "https://example.test/team.git" } as never).returning();
+		const host = "web-team.apps.official.test";
+		await t.deps.db.insert(hostedInstance).values({ workspaceId: ws!.id, repoId: rp!.id, appName: "web", runnerId: official, subdomain: "web-team", state: "running", urls: [{ port: "http", host, url: `https://${host}`, visibility: "team" }] as never });
+		// Alex is in another org: the host is refused as if it did not exist.
+		const refused = await alex.post("/v1/hosted/auth/ticket", { url: `https://${host}/` });
+		expect(refused.status).toBe(404);
+		// Bea's org owns the workspace: a ticket, and the official runner accepts it for that host only.
+		const ok = await bea.post("/v1/hosted/auth/ticket", { url: `https://${host}/` });
+		expect(ok.status).toBe(200);
+		const { ticket } = (await body(ok)) as { ticket: string };
+		expect(await t.deps.apps.checkTicket(ticket, host, official)).toMatchObject({ userId: bea.id });
+		expect(await t.deps.apps.checkTicket(ticket, "other.apps.official.test", official)).toBeNull();
+	});
+
+	test("the per-org cap is for official runners only", async () => {
+		const id = await runnerIn(alex, orgA, "no-cap");
+		const res = await setHosting(alex, orgA, id, { maxAppsPerOrg: 3 });
+		expect(res.status).toBe(400);
 	});
 
 	test("a hosting-only runner is never chosen for a new workspace", async () => {

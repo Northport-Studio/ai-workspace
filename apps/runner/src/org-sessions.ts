@@ -67,6 +67,11 @@ export const stillFailed = (dataDir: string, entry: OrgEntry) => !!entry.failed 
 
 export class OrgSessions {
 	readonly sessions = new Map<string, Runner>();
+
+	/** Every session's runner with its org id, for the control socket's status. */
+	runners(): { org: string; runner: Runner }[] {
+		return [...this.sessions.entries()].map(([org, runner]) => ({ org, runner }));
+	}
 	private readonly links = new Map<string, OrgSessionStatus>();
 	private timer: ReturnType<typeof setInterval> | null = null;
 	private busy: Promise<unknown> = Promise.resolve();

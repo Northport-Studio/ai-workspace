@@ -38,6 +38,7 @@
 	import Icon from "../Icon.svelte";
 	import IconButton from "../IconButton.svelte";
 	import Modal from "../Modal.svelte";
+	import DialogFooter from "../controls/DialogFooter.svelte";
 	import QuestionOption from "./QuestionOption.svelte";
 	import Spinner from "../Spinner.svelte";
 	import Composer from "./Composer.svelte";
@@ -158,9 +159,10 @@
 		{/if}
 	</div>
 {:else}
-	<div class="flex flex-col gap-3 rounded-panel border border-line-strong bg-surface p-3">
-		<span class="flex items-center gap-2 text-body font-semibold text-fg">
-			<Icon name="alert" size={16} class="flex-none text-warn-text" />The agent needs input
+	<!-- A question waiting is yellow, like every "needs input"; its choices keep their own surfaces. -->
+	<div class="flex flex-col gap-3 rounded-panel border border-warn bg-warn-bg p-3" data-questions-pending>
+		<span class="flex items-center gap-2 text-body font-bold text-fg">
+			<Icon name="question" size={16} class="flex-none" />The agent needs input
 		</span>
 		{#each questions as q (q.id)}
 			<div class="flex flex-col gap-[6px]">
@@ -330,10 +332,10 @@
 	{@const on = q.type === "multi" ? picked(q.id).includes(media.option) : answers[q.id] === media.option}
 	<Modal width={960} label={media.option} onclose={() => (enlarged = null)} data-question-preview={media.kind}>
 		<DialogHeader title={media.option} description={media.path} />
-		<div class="px-5 pb-1">
+		<div class="px-5 pb-3">
 			<div class="overflow-hidden rounded-control border border-line bg-bg">{@render pictureOf(media, media.option, null)}</div>
 		</div>
-		<div class="flex justify-end gap-2 px-5 pb-5 pt-3">
+		<DialogFooter>
 			<Button variant="ghost" onclick={() => (enlarged = null)}>Close</Button>
 			{#if !answered}
 				<Button
@@ -346,6 +348,6 @@
 					}}>{q.type === "multi" ? (on ? "Remove from choice" : "Add to choice") : on ? "Chosen" : "Choose this"}</Button
 				>
 			{/if}
-		</div>
+		</DialogFooter>
 	</Modal>
 {/if}

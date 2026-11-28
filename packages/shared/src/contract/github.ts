@@ -81,6 +81,10 @@ export const Repo = z
 		description: z.string().nullable(),
 		private: z.boolean(),
 		defaultBranch: z.string(),
+		/** The repository this one is a fork of, as `owner/name`. Null: not a fork. */
+		parent: z.string().nullable(),
+		/** Where its pull requests are opened: `parent` for a fork that contributes to it, else `fullName`. */
+		pullsTo: z.string(),
 		createdAt: z.string(),
 	})
 	.meta({ id: "Repo" });
@@ -106,8 +110,10 @@ export const WorkspaceRepo = z
 		 * past error is not the state once a later attempt runs or succeeds. `yard repo list` says the same.
 		 */
 		state: z.enum(["cloning", "fetching", "ready", "error", "offline"]),
-		/** Why the last clone or fetch failed, while `status` is `error`. */
+		/** Why the last clone or fetch failed, while `status` is `error`; with `ready`, a warning (its Git LFS files were not downloaded). */
 		error: z.string().nullable(),
+		/** How far a running clone is: git's phase and percent, as the runner last said (absent when nothing runs or it has not said). */
+		progress: z.object({ phase: z.enum(["receiving", "resolving", "checkout", "lfs"]), percent: z.number().int().min(0).max(100) }).nullable().optional(),
 		/** Since when `error` has been the outcome (ISO time). */
 		errorAt: z.string().nullable(),
 		/** When the last clone or fetch ended (ISO time). */
@@ -120,6 +126,8 @@ export const WorkspaceRepo = z
 	})
 	.meta({ id: "WorkspaceRepo" });
 export const SetRepoReadOnlyBody = z.object({ readOnly: z.boolean() }).meta({ id: "SetRepoReadOnlyBody" });
+/** A fork's pull requests open on its parent (`true`: contributions) or on the fork itself (`false`). */
+export const SetRepoPullsToBody = z.object({ parent: z.boolean() }).meta({ id: "SetRepoPullsToBody" });
 /** A branch of a repository's remote with its last commit, for picking one to start a project from or work on. */
 export const RepoBranch = z.object({ name: z.string(), commit: z.string(), date: z.string(), subject: z.string() }).meta({ id: "RepoBranch" });
 export type RepoBranch = z.infer<typeof RepoBranch>;
@@ -246,6 +254,8 @@ export const GitFileChangeDto = z
 export const GitDiff = z.object({ diff: z.string(), truncated: z.boolean() }).meta({ id: "GitDiff" });
 export const CommitBody = z.object({ message: z.string().trim().min(1).max(500) }).meta({ id: "CommitBody" });
 export const DiscardBody = z.object({ paths: z.array(z.string()).max(500) }).meta({ id: "DiscardBody" });
+/** One hunk of a file's diff to take back out of the working tree: from its `@@` line on, as `git diff` printed it. */
+export const RevertHunkBody = z.object({ path: z.string().min(1).max(1000), hunk: z.string().min(1).max(4_000_000) }).meta({ id: "RevertHunkBody" });
 /** Files and folders to delete under one root; a folder goes with everything in it. */
 export const RemovePathsBody = z.object({ paths: z.array(z.string().min(1).max(1000)).min(1).max(500) }).meta({ id: "RemovePathsBody" });
 

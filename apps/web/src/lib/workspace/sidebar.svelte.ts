@@ -1,60 +1,104 @@
 /**
- * What the workspace's one sidebar lists, in three panes: Workspace (the overview), Projects (one list, by what they wait
- * for) and Resources (docs, prototypes, sheets, repositories and research, filtered by a chip), each kept live from the
- * session. Pane folds, sizes and the chip are remembered per workspace in this browser. The sidebar component draws them.
+ * What the workspace's one sidebar lists under its places: Active (the open projects with their state in a word), Pinned
+ * and Runs, kept live from the session, with every doc, prototype, sheet, repository and pin the rows and Home read.
+ * Pinned's fold is remembered per workspace in this browser. The sidebar component draws them.
  */
-import { getContext, setContext } from "svelte";
+import { getContext, setContext, untrack } from "svelte";
 import { goto } from "$app/navigation";
 import { page } from "$app/state";
-import { acceptedBy, dropTargetOf, itemOfWorkRef, refFieldsOfItem, workRefOfItem, type NavDoc, type NavKindSection, type NavPane, type NavSelectHow, type WorkRef } from "@yard/shared/ui";
+import { acceptedBy, dropTargetOf, itemOfWorkRef, refFieldsOfItem, workRefOfItem, type NavDoc, type NavKindSection, type NavSectionLink, type NavSelectHow, type WorkRef } from "@yard/shared/ui";
 import { libraryDocsProps } from "#lib/library/nav-props.svelte.ts";
 import { libraryHref } from "#lib/library/screen.svelte.ts";
 import { sharedDocsOf } from "#lib/library/doc-share.svelte.ts";
 import { sourcesOf } from "#lib/code/sources.svelte.ts";
-import { auth } from "#lib/state/auth.svelte.ts";
 import type { ContainerDto } from "#lib/state/containers.svelte.ts";
-import { pinKey, refOfPin } from "#lib/state/pins.ts";
+import { blockHome, pinKey, refOfPin, resolvePins, type PinTarget, type ResolvedPins } from "#lib/state/pins.ts";
 import { preferences } from "#lib/state/preferences.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { registerNavDropTargets } from "./drop-targets.ts";
 import { goalDocIds } from "./goal-docs.ts";
 import { investigationHref, investigationOf } from "./investigations.ts";
-import type { AttachTarget } from "./nav-attach.ts";
-import { NavBulk, type BulkSection } from "./nav-bulk.svelte.ts";
+import { dropRefusal, type AttachTarget } from "./nav-attach.ts";
+import { placeInOrder, sortByOrder } from "./row-order.ts";
+import { counting, NavBulk, type BulkSection } from "./nav-bulk.svelte.ts";
+import { dragSet } from "./drag-set.ts";
 import { prototypeProjects } from "#lib/prototypes/projects.ts";
 import { goalRow, NavItemActions, projectRow, prototypeHref, prototypeRows } from "./nav-items.svelte.ts";
-import { NavTree, type PaneId, type ResourceChip } from "./nav-tree.svelte.ts";
-import { listFor } from "./recent.ts";
-import { newDoc } from "./new-doc.ts";
+import { FOLDER_LABEL, HIDEABLE, NavTree, type NavItemId } from "./nav-tree.svelte.ts";
+import { queueEntries } from "#lib/container/merge-queue.ts";
 import { openConnectRepos } from "#lib/repos/connect.ts";
-import { agentOf, needsYouRows } from "./place-lists.ts";
+import { openSettings } from "#lib/settings/tabs.ts";
+import { newDoc } from "./new-doc.ts";
+import { agentOf, cutActive, needsYouRows } from "./place-lists.ts";
+import { projectNeed, type AskingItem } from "./home-lists.ts";
 import { tabHref, type WorkspacePlace } from "./places.ts";
-import { ProjectBulk } from "./project-bulk.svelte.ts";
+import { bulkActions, ProjectBulk } from "./project-bulk.svelte.ts";
 import { nextStep, projectGroup, projectStatus, SIDEBAR_SECTIONS } from "./project-groups.ts";
+import { descendants, holds, projectTree, urgentRank, type ProjectNode } from "./project-tree.ts";
 import { recordVisit } from "./recent.svelte.ts";
 import { Selection } from "./selection.svelte.ts";
 import { relativeTime } from "./time.ts";
+import { actsOnSelection } from "./selection-menu.ts";
+import type { SelectionAction } from "@yard/shared/ui";
+import { actionsOf } from "#lib/actions/store.svelte.ts";
+import { actionIcon } from "#lib/actions/rows.ts";
 
 /** Rows that stand for no item of the workspace: not dragged, nothing dropped on them. */
 const UNDRAGGABLE: ReadonlySet<string> = new Set(["view"]);
 /** What a row of these kinds stands for takes nothing dropped on it. */
-const NO_DROP: ReadonlySet<string> = new Set(["chat", "monitor", "app", "insight", "view", "file"]);
+const NO_DROP: ReadonlySet<string> = new Set(["chat", "monitor", "app", "insight", "view", "file", "action"]);
 const NEEDS_INPUT = { label: "Needs input", tone: "warn" } as const;
-/** Recent lists at most this many rows. */
-const RECENT_ROWS = 20;
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-/** The second line of a project's row: where it works, and where it stands. */
-export function projectLine(container: ContainerDto): string {
+/** A project's row while this browser merges it from its Done bar (`ContainersState.mergingOf`). */
+export const MERGING_STATUS = {
+	merging: { label: "Merging", tone: "info", spin: true, title: "Merging pull requests" },
+	finishing: { label: "Finishing", tone: "info", spin: true, title: "Merged, closing the project" },
+} as const satisfies Record<string, NonNullable<NavDoc["status"]>>;
+
+/** A project of Active's tree, with its row. */
+type ActiveNode = ProjectNode<{ id: string; entry: { container: ContainerDto; row: NavDoc } }>;
+/** Where a project's own state puts it among Active's groups (lower is more urgent). */
+const activeRank = (item: { entry: { container: ContainerDto } }): number => SIDEBAR_SECTIONS.findIndex(({ group }) => group === projectGroup(item.entry.container));
+
+const FOLDER_EMPTY: Record<NavItemId, string> = { docs: "No docs yet", prototypes: "No prototypes yet", canvases: "No sheets yet", repos: "No repositories yet", research: "No research yet" };
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const ACTIONS_OPEN_KEY = "yard:sidebar-actions";
+
+/** Whether the person left the Actions row unfolded in this browser; null when they never folded or unfolded it. */
+function readActionsOpen(workspaceId: string): boolean | null {
+	try {
+		const stored = localStorage.getItem(`${ACTIONS_OPEN_KEY}:${workspaceId}`);
+		return stored === null ? null : stored === "1";
+	} catch {
+		return null;
+	}
+}
+
+/** The second line of a project's row: where it works, and where it stands (`merging`: what this browser's merge of it is at). */
+export function projectLine(container: ContainerDto, merging: "merging" | "finishing" | null = null): string {
 	const repos = container.repos.filter((repo) => !repo.worktreeRemoved);
 	const where = repos.length > 1 ? `${repos.length} repos` : repos[0] ? (repos[0].fullName.split("/").pop() ?? repos[0].fullName) : "";
 	const group = projectGroup(container);
-	const state = group === "needs_you" ? nextStep(container) : group === "running" ? `${agentOf(container)} working` : projectStatus(container).label.toLowerCase();
+	const state = merging ?? (group === "needs_you" ? nextStep(container) : group === "running" ? `${agentOf(container)} working` : projectStatus(container).label.toLowerCase());
 	return [where, state].filter(Boolean).join(", ");
 }
 
 /** Whether a project was made from an old chat and has had no message since. Until then it folds under Earlier. */
 const isEarlier = (container: ContainerDto): boolean => !!(container as ContainerDto & { convertedAt?: string | null }).convertedAt;
+
+/** A project's state in one short word, at the right of its row in Active: asks, failed, working, ready, draft, stopped. */
+const specWaits = (container: ContainerDto): boolean => projectNeed(container)?.label === "Spec waits for review";
+
+export function stateWord(container: ContainerDto): string {
+	const group = projectGroup(container);
+	const { kind } = projectStatus(container);
+	if (group === "needs_you") return kind === "setup_failed" || kind === "error" ? "failed" : "asks";
+	if (group === "running") return "working";
+	if (group === "review") return "ready";
+	// A draft whose spec waits for review waits on you, as Home's Needs you says.
+	if (specWaits(container)) return "review";
+	return kind === "stopped" ? "stopped" : "draft";
+}
 
 export class SidebarState {
 	#session: WorkspaceSession;
@@ -62,15 +106,13 @@ export class SidebarState {
 	#place: () => WorkspacePlace;
 
 	readonly tree: NavTree;
-	mine = $state(false);
-	query = $state("");
-	/** Resources' filter field is out. */
-	filtering = $state(false);
 	/** ⌘/Ctrl-click, Shift-click and a long press: the projects selected, or the rows of one other section. */
 	readonly selection = new Selection();
 	readonly rows = new Selection();
 	rowsSection = $state<BulkSection | null>(null);
 	picking = $state(false);
+	/** The row of a doc just made by Docs' "+": its name is typed in at once. */
+	renaming = $state<string | null>(null);
 
 	readonly items: NavItemActions;
 	readonly bulk: ProjectBulk;
@@ -85,6 +127,8 @@ export class SidebarState {
 		// Made here, not on first read: state made while a derived runs is not followed by that derived, and the list would stay empty.
 		sourcesOf(id);
 		sharedDocsOf(id);
+		actionsOf(id);
+		this.actionsOpen = readActionsOpen(id);
 		this.items = new NavItemActions(session, base(), onnavigate);
 		this.bulk = new ProjectBulk(session, this.selection);
 		this.rowsBulk = new NavBulk(session, this.items, () => this.rows.clear());
@@ -100,7 +144,17 @@ export class SidebarState {
 
 	/** What keeps the lists live while the sidebar is on screen. Called from a component's effect. */
 	use(): () => void {
-		const stops = [this.#sharedDocs.use(), this.#sources.use(), this.#session.attention.start()];
+		const pins = this.#session.pins;
+		const stops = [this.#sharedDocs.use(), this.#sources.use(), this.#session.attention.start(), pins.resolveWith(() => this.resolvedPins), actionsOf(this.#session.workspace!.id).use()];
+		// A pin found in another document than it names (its board tab was merged) is stored with that document, once.
+		stops.push(
+			$effect.root(() => {
+				$effect(() => {
+					const corrected = this.resolvedPins.corrected;
+					untrack(() => pins.heal(corrected));
+				});
+			}),
+		);
 		return () => stops.forEach((stop) => stop?.());
 	}
 
@@ -186,13 +240,15 @@ export class SidebarState {
 		return session.containers.map((container) => {
 			const base = projectRow(session, container, open?.id === container.id);
 			const status = projectStatus(container);
+			const merging = session.containerState?.mergingOf(container.id) ?? null;
 			const row: NavDoc = {
 				...base,
-				detail: projectLine(container),
+				detail: projectLine(container, merging),
 				note: undefined,
 				running: false,
 				// A finished project can be waiting for an answer too: its badge elsewhere says Done, its row here says so.
-				status: container.agentState === "awaiting_input" ? NEEDS_INPUT : { label: status.label, tone: status.tone, spin: projectGroup(container) === "running" },
+				// A failed one carries why ("Setup failed: …") as its tooltip and accessible name.
+				status: merging ? MERGING_STATUS[merging] : container.agentState === "awaiting_input" ? NEEDS_INPUT : specWaits(container) ? { label: "Spec waits for review", tone: "warn" } : { label: status.label, tone: status.tone, spin: projectGroup(container) === "running", ...(container.agentState === "error" && container.error ? { title: container.error } : {}) },
 				selected: this.selection.has(container.id),
 				pinned: this.#pinnedKeys.has(`project:${container.id}`),
 				...(this.#shownPrototype?.projects.has(container.id) ? { related: true, mark: { icon: "monitor" as const, label: `${this.#shownPrototype.title} is on screen` } } : {}),
@@ -256,34 +312,66 @@ export class SidebarState {
 		return this.repoFacts(repoId);
 	}
 
-	/** The person's pins as rows; a pin whose target is gone is left out. */
-	readonly pinnedRows = $derived.by<NavDoc[]>(() => {
+	/**
+	 * The person's pins, read once for every place that shows or counts them (`resolvePins`): the live ones as rows, the
+	 * archived or gone ones apart (the overview shows them to be unpinned), and those whose list is not read yet in neither.
+	 */
+	readonly resolvedPins = $derived.by<ResolvedPins<NavDoc>>(() => {
 		const { docs, prototypes, research } = this.sections;
 		const base = this.#base();
-		const sheets = this.#session.sheets;
+		const session = this.#session;
+		const sheets = session.sheets;
 		const projects = this.#projectEntries.map((entry) => entry.row);
-		const rows: NavDoc[] = [];
-		for (const pin of this.#pinList) {
-			if (pin.kind === "repo") {
-				const row = this.repoRows.find((item) => item.id === pin.id);
-				if (row) {
+		const sheetsRead = !!sheets?.loaded;
+		const libraryRead = !!sheets?.libraryLoaded;
+		const found = (row: NavDoc | undefined, read: boolean): PinTarget<NavDoc> => (row ? (row.archived ? { missing: "archived" } : { row }) : read ? { missing: "gone" } : "pending");
+		return resolvePins<NavDoc>(this.#pinList, (pin) => {
+			switch (pin.kind) {
+				case "repo": {
+					const row = this.repoRows.find((item) => item.id === pin.id);
+					if (!row) return this.#sources.loaded ? { missing: "gone" } : "pending";
 					const at = pin.ref ? `@${pin.ref.type}:${pin.ref.number ?? pin.ref.name}` : "";
-					rows.push({ ...row, id: `${row.id}${at}`, pinned: true, ref: refOfPin(pin), ...(pin.ref ? { note: { label: pin.ref.type === "pr" ? `#${pin.ref.number ?? pin.ref.name}` : pin.ref.name } } : {}) });
+					return { row: { ...row, id: `${row.id}${at}`, pinned: true, ref: refOfPin(pin), ...(pin.ref ? { note: { label: pin.ref.type === "pr" ? `#${pin.ref.number ?? pin.ref.name}` : pin.ref.name } } : {}) } };
 				}
-				continue;
+				case "doc":
+				case "prototype": {
+					const row = (pin.kind === "doc" ? docs : prototypes).find((item) => item.id === pin.id);
+					const target = found(row && { ...row, pinned: true, children: undefined }, libraryRead);
+					// A doc is wherever the library keeps it, whichever document the pin names (a board tab merged since).
+					return typeof target === "object" && "row" in target && pin.sheetId !== undefined ? { ...target, sheetId: row!.sheetId ?? null } : target;
+				}
+				case "research": {
+					const row = research.find((item) => item.id === pin.id);
+					return found(row && { ...row, pinned: true, children: undefined }, sheetsRead);
+				}
+				case "project": {
+					const row = projects.find((item) => item.id === pin.id);
+					return found(row && { ...row, pinned: true, children: undefined }, !!session.containerState?.loaded);
+				}
+				case "file":
+					return pin.path ? { row: { id: `file:${pin.path}`, title: pin.label || pin.path.split("/").pop() || pin.path, href: `${base}/files?path=${encodeURIComponent(pin.path)}`, icon: "file", kind: "file", mono: true, pinned: true, menu: true, ref: refOfPin(pin) } } : { missing: "gone" };
+				case "block": {
+					const home = blockHome(pin, sheetsRead ? !!sheets?.byId(pin.sheetId ?? null) : undefined, this.#workspaceHasBlock(pin.id));
+					if (home === "pending" || "missing" in home) return home;
+					const at = { ...pin, sheetId: home.sheetId };
+					return { row: { id: `block:${pin.id}`, title: pin.label || "Block", href: tabHref(base, home.sheetId), icon: "square-dashed", kind: "block", pinned: true, menu: true, ref: refOfPin(at) }, sheetId: home.sheetId };
+				}
+				default:
+					return { missing: "gone" };
 			}
-			const list = pin.kind === "doc" ? docs : pin.kind === "prototype" ? prototypes : pin.kind === "project" ? projects : pin.kind === "research" ? research : null;
-			if (list) {
-				const row = list.find((item) => item.id === pin.id);
-				if (row && !row.archived) rows.push({ ...row, pinned: true, children: undefined });
-			} else if (pin.kind === "file" && pin.path) {
-				rows.push({ id: `file:${pin.path}`, title: pin.label || pin.path.split("/").pop() || pin.path, href: `${base}/files?path=${encodeURIComponent(pin.path)}`, icon: "file", kind: "file", mono: true, pinned: true, menu: true, ref: refOfPin(pin) });
-			} else if (pin.kind === "block" && sheets?.byId(pin.sheetId ?? null)) {
-				rows.push({ id: `block:${pin.id}`, title: pin.label || "Block", href: tabHref(base, pin.sheetId ?? null), icon: "square-dashed", kind: "block", pinned: true, menu: true, ref: refOfPin(pin) });
-			}
-		}
-		return rows;
+		});
 	});
+
+	/** Whether the workspace's own document has a block, as far as this tab has seen it; undefined when it has not. */
+	#workspaceHasBlock(id: string): boolean | undefined {
+		const blocks = this.#session.canvasBlocks;
+		return blocks ? blocks.some((entry) => entry.block.id === id) : undefined;
+	}
+
+	/** The live pins as rows, in the order pinned. */
+	readonly pinnedRows = $derived(this.resolvedPins.live.map((entry) => entry.row));
+	/** Pins whose target is archived or gone. */
+	readonly missingPins = $derived(this.resolvedPins.missing);
 
 	// ── Goals ───────────────────────────────────────────────────────────
 	readonly goalRows = $derived.by<NavDoc[]>(() => {
@@ -293,17 +381,23 @@ export class SidebarState {
 		return (this.#session.goals?.items ?? []).map((goal) => goalRow(base, goal, goal.id === open || goal.slug === open));
 	});
 
+	/** Docs, prototypes, research and sheets whose chat asks the person something: Active and Home's Needs you list them. */
+	readonly #asked = $derived.by(() => {
+		const { docs, prototypes, research, canvases } = this.sections;
+		const asked = (rows: NavDoc[], kind: AskingItem["kind"], word: string) => rows.filter((row) => row.note === NEEDS_INPUT && !row.archived).map((row) => ({ row, kind, word }));
+		return [...asked(prototypes, "prototype", "Prototype"), ...asked(docs, "doc", "Doc"), ...asked(research, "research", "Research"), ...asked(canvases, "canvas", "Sheet")];
+	});
+	readonly asking = $derived<AskingItem[]>(this.#asked.map(({ row, kind }) => ({ kind, id: row.id, title: row.title, href: row.href })));
+
 	/** What waits for you beyond the projects: goals, things whose chat asks something, conflicts. */
 	readonly #waiting = $derived.by<NavDoc[]>(() => {
 		const session = this.#session;
-		const { docs, prototypes, research, canvases } = this.sections;
 		const waiting: { row: NavDoc; kind: string; why: string }[] = [];
 		for (const goal of session.goals?.items ?? []) {
 			const row = this.goalRows.find((entry) => entry.id === goal.id);
 			if (row && goal.needsYou) waiting.push({ row, kind: "Goal", why: goal.openQuestion ?? "waits for you" });
 		}
-		const asked = (rows: NavDoc[], kind: string) => rows.filter((row) => row.note === NEEDS_INPUT && !row.archived).map((row) => ({ row, kind, why: "waits for an answer" }));
-		waiting.push(...asked(prototypes, "Prototype"), ...asked(docs, "Doc"), ...asked(research, "Project"), ...asked(canvases, "Canvas"));
+		waiting.push(...this.#asked.map(({ row, word }) => ({ row, kind: word, why: "waits for an answer" })));
 		const rows = needsYouRows(waiting);
 		const conflicts = session.conflicts?.count ?? 0;
 		if (conflicts > 0) rows.push({ id: "conflicts", title: `${conflicts} conflict${conflicts === 1 ? "" : "s"}`, href: session.conflictsHref(), icon: "alert", kind: "view", detail: "Two changes to one file", dot: "danger" });
@@ -313,24 +407,8 @@ export class SidebarState {
 	/** How many things wait for the person: the mark on a phone's ☰. */
 	readonly needsYou = $derived(this.#projectEntries.filter((entry) => projectGroup(entry.container) === "needs_you").length + this.#waiting.length);
 
-	// ── The three panes ─────────────────────────────────────────────────
-	/** Projects: one list by state, and the earlier ones (made from old chats) behind a quiet line. */
-	readonly projectLists = $derived.by(() => {
-		const me = auth.user?.id ?? null;
-		const entries = this.mine ? this.#projectEntries.filter((entry) => entry.container.createdBy?.id === me) : this.#projectEntries;
-		const earlier = entries.filter((entry) => isEarlier(entry.container)).map((entry) => entry.row);
-		const current = entries.filter((entry) => !isEarlier(entry.container));
-		// One list in the order of the sidebar's sections: what needs you (and what else waits for you), then drafts (a
-		// draft waits for someone to review its spec and start it, so it is not buried), then working, then ready.
-		const items: NavDoc[] = [];
-		for (const { group } of SIDEBAR_SECTIONS) {
-			items.push(...current.filter((entry) => projectGroup(entry.container) === group).map((entry) => entry.row));
-			if (group === "needs_you") items.push(...this.#waiting);
-		}
-		return { items, earlier };
-	});
-
-	/** Every row of a kind of Resources, before the filter. */
+	// ── The list ────────────────────────────────────────────────────────
+	/** Every resource of a kind (the Files place counts them; Home reads them). */
 	readonly kinds = $derived.by(() => {
 		const session = this.#session;
 		const { docs, prototypes, research, canvases } = this.sections;
@@ -342,83 +420,253 @@ export class SidebarState {
 			canvases,
 			repos: this.repoRows,
 			research: mark(research, "research"),
-		} satisfies Record<Exclude<ResourceChip, "recent">, NavDoc[]>;
+		} satisfies Record<NavItemId, NavDoc[]>;
 	});
 
-	/** Recent: what this person opened last in this workspace, every kind mixed; filled up from the newest of each kind. */
-	readonly #recent = $derived.by<NavDoc[]>(() => {
-		const kinds = this.kinds;
-		const byKind: Record<string, NavDoc[]> = { doc: kinds.docs, prototype: kinds.prototypes, research: kinds.research };
-		const rows: NavDoc[] = [];
-		const seen = new Set<string>();
-		const take = (row: NavDoc | undefined) => {
-			if (row && !row.archived && !seen.has(row.id) && rows.length < RECENT_ROWS) (seen.add(row.id), rows.push(row));
-		};
-		for (const visit of listFor(preferences.value.recent ?? [], this.#session.workspace!.id)) take(byKind[visit.kind]?.find((row) => row.id === visit.id));
-		const current = [...kinds.docs, ...kinds.prototypes, ...kinds.canvases, ...kinds.repos, ...kinds.research].find((row) => row.current);
-		take(current);
-		for (let at = 0; rows.length < 8 && at < 8; at++) for (const list of [kinds.docs, kinds.prototypes, kinds.canvases, kinds.repos]) take(list[at]);
-		return rows;
-	});
+	/** Docs' "+": the doc is made and opened, its folder unfolded, and its row waits for a name. */
+	async newDoc(): Promise<void> {
+		const made = await newDoc(this.#session, this.#base());
+		if (!made) return;
+		if (this.tree.folded("docs")) this.tree.fold("docs", false);
+		this.renaming = made;
+	}
 
-	readonly chip = $derived.by<ResourceChip>(() => {
-		const chip = this.tree.panes.chip;
-		if (chip !== "recent" && (this.tree.isHidden(chip) || (chip === "research" && !this.kinds.research.length))) return "recent";
-		return chip;
-	});
+	/**
+	 * "Merge queue 3" over the projects while the queue holds any (its failed ones too, which it does not count): it
+	 * opens the queue on the Projects page. Paused, it says so in the warn tone.
+	 */
+	#queueLink(base: string): NavSectionLink[] {
+		const queue = queueEntries(this.#session.containers);
+		if (!queue.length) return [];
+		const active = queue.filter((entry) => !entry.failed);
+		const paused = active.some((entry) => entry.paused);
+		const label = paused ? "Merge queue paused" : "Merge queue";
+		return [{ id: "merge-queue", label, href: `${base}/projects?queue`, icon: "pull-request", count: active.length, ...(paused ? { tone: "warn" as const } : {}), ariaLabel: `${label}, ${plural(active.length, "project")}` }];
+	}
 
-	readonly panes = $derived.by<NavPane[]>(() => {
-		const tree = this.tree;
+	/** The Actions row is unfolded to list the actions: null until the person folds or unfolds it (then: open on its pages). */
+	actionsOpen = $state<boolean | null>(null);
+
+	/** Folds or unfolds the Actions row; remembered in this browser, per workspace. */
+	toggleActions(open: boolean): void {
+		this.actionsOpen = open;
+		try {
+			localStorage.setItem(`${ACTIONS_OPEN_KEY}:${this.#session.workspace!.id}`, open ? "1" : "0");
+		} catch {
+			// Storage is off: it is kept for this page only.
+		}
+	}
+
+	/** "Actions" under Runs, with how many there are; unfolded, each action is a row under it that goes to its page. */
+	readonly #actionsRow = $derived.by<NavDoc>(() => {
 		const base = this.#base();
 		const place = this.#place();
-		const pins = this.#pinList.length;
-		const workspace: NavPane = {
-			id: "workspace",
-			label: "Workspace",
-			folded: tree.paneFolded("workspace"),
-			sections: [{ id: "workspace", label: "Workspace", headless: true, items: [{ id: "overview", title: "Overview", href: base, icon: "home", kind: "view", current: place === "home", ...(pins ? { mark: { icon: "pin" as const, label: `${plural(pins, "pinned item")}` }, count: pins } : {}) }] }],
+		const store = actionsOf(this.#session.workspace!.id);
+		const list = store.actions.filter((action) => !action.archivedAt);
+		const path = page.url.pathname;
+		const openSlug = place === "actions" && path.startsWith(`${base}/actions/`) ? decodeURIComponent(path.slice(base.length + 9).split("/")[0] ?? "") : null;
+		const open = (this.actionsOpen ?? place === "actions") && list.length > 0;
+		const href = `${base}/actions`;
+		return {
+			id: "actions",
+			title: "Actions",
+			href,
+			icon: "zap",
+			kind: "view",
+			current: place === "actions" && !(open && openSlug),
+			...(list.length ? { count: list.length, unfolds: open ? ("open" as const) : ("folded" as const) } : {}),
+			// The row goes to the page; on the page it folds and unfolds the list instead.
+			onselect: () => {
+				if (place === "actions" && !openSlug) return this.toggleActions(!open);
+				if (!open) this.toggleActions(true);
+				void goto(href);
+			},
+			...(open
+				? {
+						children: list.map((action) => ({
+							id: `action:${action.id}`,
+							title: action.title,
+							href: `${base}/actions/${encodeURIComponent(action.slug)}`,
+							icon: actionIcon(action),
+							// Dragged into a chat's composer, it gives that chat's agent the action as a tool.
+							kind: "action" as const,
+							ref: { kind: "action" as const, id: action.id, label: action.title },
+							depth: 1,
+							current: openSlug === action.slug,
+							...(action.draft ? { note: { label: "Draft", tone: "info" as const } } : {}),
+							...(action.lastRun?.status === "waiting" ? { dot: "warn" as const } : action.lastRun?.status === "running" ? { running: true } : {}),
+						})),
+					}
+				: {}),
 		};
-		const { items, earlier } = this.projectLists;
-		const quiet = earlier.length ? `${earlier.length} earlier` : "";
-		const projects: NavPane = {
-			id: "projects",
-			label: "Projects",
-			folded: tree.paneFolded("projects"),
-			size: tree.panes.sizes.projects,
-			sections: [{ id: "projects", label: "Projects", headless: true, items, empty: this.mine ? "None of your projects is open" : "No open projects" }],
-			...(quiet ? { quiet: { label: quiet, open: tree.panes.quietOpen, ontoggle: () => tree.toggleQuiet(), sections: [{ id: "earlier" as const, label: "Earlier", headless: true, items: earlier }] } } : {}),
-			links: [{ id: "closed", label: "Closed projects", href: `${base}/projects?closed=1` }],
-		};
-		const kinds = this.kinds;
-		const chip = this.chip;
-		const needle = this.query.trim().toLowerCase();
-		const shown = (chip === "recent" ? this.#recent : kinds[chip]).filter((item) => !needle || item.title.toLowerCase().includes(needle));
-		const labels: Record<Exclude<ResourceChip, "recent">, string> = { docs: "Docs", prototypes: "Prototypes", canvases: "Sheets", repos: "Repos", research: "Research" };
-		const chips = tree
-			.sorted((Object.keys(labels) as Exclude<ResourceChip, "recent">[]).map((id) => ({ id })))
-			.filter(({ id }) => !tree.isHidden(id) && (id !== "research" || kinds.research.length > 0))
-			.map(({ id }) => ({ id, label: labels[id], count: kinds[id].filter((row) => !row.archived).length, active: chip === id }));
-		const empty: Record<ResourceChip, string> = { recent: "Nothing opened yet", docs: "No docs yet", prototypes: "No prototypes yet", canvases: "No sheets yet", repos: "No repositories yet", research: "No research yet" };
-		const resources: NavPane = {
-			id: "resources",
-			label: "Resources",
-			folded: tree.paneFolded("resources"),
-			size: tree.panes.sizes.resources,
-			chips: [{ id: "recent", label: "Recent", active: chip === "recent" }, ...chips],
-			onchip: (id) => tree.setChip(id as ResourceChip),
-			filter: { placeholder: "Filter resources", value: this.query, open: this.filtering || !!this.query, oninput: (value) => ((this.filtering = true), (this.query = value)) },
-			sections: [{ id: chip, label: chip === "recent" ? "Recent" : labels[chip], headless: true, items: shown, empty: needle ? "Nothing matches" : empty[chip] }],
-			...(chip === "repos" && this.#session.canEdit ? { links: [{ id: "connect", label: "Connect a repository", icon: "plus" as const, onselect: () => void openConnectRepos() }] } : {}),
-			...(chip === "prototypes" && !needle ? { links: [{ id: "all-prototypes", label: "All prototypes", href: `${base}/prototypes` }] } : {}),
-			outline: true,
-		};
-		const once = (rows: NavDoc[]) => rows.filter((row, at) => rows.findIndex((other) => other.id === row.id) === at);
-		const marked = (section: NavKindSection): NavKindSection => ({ ...section, items: once(section.items).map((item) => (section.id === this.rowsSection && this.rows.has(item.id) ? { ...item, selected: true } : item)) });
-		return [workspace, projects, resources].map((pane) => ({ ...pane, sections: pane.sections.map(marked), ...(pane.quiet ? { quiet: { ...pane.quiet, sections: pane.quiet.sections.map(marked) } } : {}) }));
 	});
 
-	foldPane(id: PaneId): void {
-		this.tree.foldPane(id);
+	/** "Foundation, from Build my own Discord, atlas, started 2h ago": what tells a project from another of its name. */
+	#whichProject(container: ContainerDto): string {
+		const from = container.sourceSheetId ? this.#session.sheets?.byId(container.sourceSheetId)?.name : undefined;
+		const repos = container.repos.filter((repo) => !repo.worktreeRemoved).map((repo) => repo.fullName.split("/").pop() ?? repo.fullName);
+		const started = relativeTime(container.createdAt);
+		return [container.title || container.slug, from && `from ${from}`, repos.join(", "), started && `started ${started}`].filter(Boolean).join(", ");
+	}
+
+	/** Apps of the workspace that run: Runs' Apps row counts them (the layout follows them). */
+	appsRunning = $state(0);
+
+	/**
+	 * The sidebar under its places: Active (the open projects, by what they wait for, the one on screen always among
+	 * them), Pinned (folded to its count until unfolded), Resources (a folder per kind: Docs, Prototypes, Sheets, Repos,
+	 * Research when there is any, each folding, with its "+", its rows draggable) and Runs (Monitors, Apps and Actions).
+	 */
+	readonly list = $derived.by<NavKindSection[]>(() => {
+		const base = this.#base();
+		const place = this.#place();
+		const session = this.#session;
+		const pins = this.pinnedRows;
+		const open = this.#projectEntries;
+		const ordered = this.#activeTree;
+		const current = open.find((entry) => entry.row.current)?.container.id ?? null;
+		// Two open projects can share a name (each goal has its own "Foundation"): their tooltips say which is which.
+		const { shown, toggle } = cutActive(ordered, this.tree.activeAll, (node) => holds(node, current));
+		const names = new Map<string, number>();
+		for (const node of shown) names.set(node.item.entry.row.title, (names.get(node.item.entry.row.title) ?? 0) + 1);
+		// The project on screen is always shown: its parents unfold to it.
+		const isOpen = (node: ActiveNode) => this.tree.projectOpen(node.item.id) || node.children.some((child) => holds(child, current));
+		const rowOf = (node: ActiveNode, depth: number): NavDoc => {
+			const { entry } = node.item;
+			const below = descendants(node).map((one) => one.entry.container);
+			const unfolded = isOpen(node);
+			// A parent says what its most urgent sub-project needs, when that is more than its own state.
+			const word = below.some((one) => projectGroup(one) === "needs_you") && projectGroup(entry.container) !== "needs_you" ? "asks" : stateWord(entry.container);
+			return {
+				...entry.row,
+				detail: undefined,
+				note: { label: word },
+				...(depth ? { depth } : {}),
+				...((names.get(entry.row.title) ?? 0) > 1 ? { tip: this.#whichProject(entry.container) } : {}),
+				...(node.children.length
+					? {
+							count: below.length,
+							unfolds: unfolded ? ("open" as const) : ("folded" as const),
+							foldsWhat: "sub-projects",
+							onfold: () => this.tree.foldProject(node.item.id, !unfolded),
+							...(unfolded ? { children: node.children.map((child) => rowOf(child, depth + 1)) } : {}),
+						}
+					: {}),
+			};
+		};
+		const listed: NavDoc[] = shown.map((node) => rowOf(node, 0));
+		// What else waits for you (a goal, a doc or prototype whose chat asks, conflicts) goes right after the projects
+		// that ask, each with its word, so everything the ☰ badge counts is listed; the tooltip says what it is.
+		const asks = shown.filter((node) => urgentRank(node, activeRank) === 0).length;
+		const waiting = this.#waiting.map((row): NavDoc => ({ ...row, detail: undefined, dot: undefined, tip: `${row.title}: ${row.detail ?? ""}`, ...(row.id === "conflicts" ? { status: { label: "Conflict", tone: "danger" as const } } : { status: NEEDS_INPUT, note: { label: "asks" } }) }));
+		listed.splice(asks, 0, ...waiting);
+		const monitors = session.monitorsNav;
+		const sections: NavKindSection[] = [
+			{ id: "active", label: "Active", items: listed, empty: "No open projects", links: this.#queueLink(base), ...(toggle ? { more: { ...toggle, onselect: () => this.tree.showAllActive() } } : {}) },
+			{ id: "pinned", label: "Pinned", items: pins, total: pins.length, folded: this.tree.pinsFolded, pins: true, empty: "Drag things here to pin them", more: { label: "All pinned", href: `${base}/pinned` } },
+			...this.#folders(),
+			{
+				id: "runs",
+				label: "Runs",
+				items: [
+					{ id: "monitors", title: "Monitors", href: `${base}/monitors`, icon: "activity", kind: "monitor", current: place === "monitors", ...(monitors?.note ? { note: monitors.note } : monitors?.count ? { count: monitors.count } : {}) },
+					{ id: "apps", title: "Apps", href: `${base}/apps`, icon: "grid", kind: "app", current: place === "apps", ...(this.appsRunning ? { count: this.appsRunning } : {}) },
+					this.#actionsRow,
+				],
+			},
+		];
+		const once = (rows: NavDoc[]) => rows.filter((row, at) => rows.findIndex((other) => other.id === row.id) === at);
+		return sections.map((section) => ({ ...section, items: once(section.items).map((item) => (section.id === this.rowsSection && this.rows.has(item.id) ? { ...item, selected: true } : item)) }));
+	});
+
+	/**
+	 * Active's open projects as a tree: sub-projects fold under their parent, the top level lists each parent in the group
+	 * of whatever under it is most urgent (a sub-project that asks puts its parent under Needs you), and every level keeps
+	 * the order the person dragged its rows into.
+	 */
+	readonly #activeTree = $derived.by(() => {
+		const open = sortByOrder(
+			this.#projectEntries.filter((entry) => !isEarlier(entry.container)),
+			(entry) => entry.container.id,
+			this.tree.projectOrder,
+		);
+		const tree = projectTree(open.map((entry) => ({ id: entry.container.id, parentId: entry.container.parentId, entry })));
+		return SIDEBAR_SECTIONS.flatMap((_, at) => tree.filter((node) => urgentRank(node, activeRank) === at));
+	});
+
+	/** Every row of Active's tree, top to bottom, with the rows it can be moved among: its siblings, in the same group at the top. */
+	readonly #activeLines = $derived.by(() => {
+		const lines: { id: string; among: string }[] = [];
+		const walk = (nodes: ActiveNode[], among: (node: ActiveNode) => string) => {
+			for (const node of nodes) {
+				lines.push({ id: node.item.id, among: among(node) });
+				walk(node.children, () => `under:${node.item.id}`);
+			}
+		};
+		walk(this.#activeTree, (node) => `top:${urgentRank(node, activeRank)}`);
+		return lines;
+	});
+
+	/** The folders of Resources in the person's order, without the hidden ones (and Research while it holds nothing). */
+	readonly folders = $derived.by<NavItemId[]>(() =>
+		this.tree
+			.sorted(HIDEABLE.map((id) => ({ id })))
+			.map(({ id }) => id)
+			.filter((id) => !this.tree.isHidden(id) && (id !== "research" || this.kinds.research.length > 0)),
+	);
+
+	/** Resources: a folder per kind, in the person's order, under one quiet heading; Research only once there is any. */
+	#folders(): NavKindSection[] {
+		const kinds = this.kinds;
+		return this.folders.map((id, at): NavKindSection => {
+			// Every row, so none comes and goes as pages change; the folder folds, and the list scrolls. Archived rows are
+			// listed apart, behind the folder's "Archived N".
+			const rows = kinds[id];
+			const live = rows.filter((row) => !row.archived).length;
+			const add = this.#folderAdd(id);
+			const menu = this.#folderMenu(id);
+			return {
+				id,
+				label: FOLDER_LABEL[id],
+				folder: true,
+				...(at === 0 ? { group: "Resources" } : {}),
+				// One step in, under the folder's heading, so a row never reads as another folder.
+				items: rows.map((row) => ({ ...row, depth: (row.depth ?? 0) + 1 })),
+				total: live,
+				folded: this.tree.folded(id),
+				empty: FOLDER_EMPTY[id],
+				...(add ? { add } : {}),
+				...(menu ? { menu } : {}),
+				...(id === "prototypes" && live > 0 ? { more: { label: "All prototypes", href: `${this.#base()}/prototypes` } } : {}),
+			};
+		});
+	}
+
+	/** A folder's "+": what it makes. */
+	#folderAdd(id: NavItemId): NavKindSection["add"] {
+		const session = this.#session;
+		if (id === "docs" && session.canEdit && session.sheets?.loaded) return { label: "New doc", onselect: () => void this.newDoc() };
+		if (id === "canvases" && session.canEdit && session.sheets) return { label: "New sheet", onselect: () => void this.newCanvas() };
+		if (id === "prototypes" && session.canEdit && session.work) return { label: "New prototype", onselect: () => session.work?.start({ mode: "prototype" }) };
+		if (id === "repos" && session.canEdit) return { label: "Connect a repository", onselect: () => void openConnectRepos() };
+		return undefined;
+	}
+
+	/** A folder's ⋯: Repos' connect one, or manage them in Settings (a viewer has only the latter). */
+	#folderMenu(id: NavItemId): NavKindSection["menu"] {
+		if (id !== "repos") return undefined;
+		const session = this.#session;
+		const manage = { id: "manage", label: "Manage repositories", icon: "gear" as const, hint: "Settings", divider: session.canEdit, onselect: () => void openSettings("repositories") };
+		return session.canEdit ? [{ id: "connect", label: "Connect a repository…", icon: "plus", onselect: () => void openConnectRepos() }, manage] : [manage];
+	}
+
+	/** How many resources the workspace holds (docs, prototypes, sheets, repositories, research): the Files place counts them. */
+	readonly fileCount = $derived(Object.values(this.kinds).reduce((all, rows) => all + rows.filter((row) => !row.archived).length, 0));
+
+	/** Folds Pinned, or unfolds it. */
+	fold(id: NavKindSection["id"]): void {
+		if (id === "pinned") this.tree.foldPins();
+		else this.tree.fold(id);
 	}
 
 	/** The New resource menu of Resources' "+". */
@@ -446,9 +694,46 @@ export class SidebarState {
 		}
 	}
 
-	readonly rowsOrder = $derived(this.panes.flatMap((pane) => [...pane.sections, ...(pane.quiet?.sections ?? [])]).find((section) => section.id === this.rowsSection)?.items ?? []);
+	readonly rowsOrder = $derived(this.list.find((section) => section.id === this.rowsSection)?.items ?? []);
 	readonly rowsPicked = $derived(this.rows.ordered(this.rowsOrder.map((item) => item.id)).map((id) => this.rowsOrder.find((item) => item.id === id)!).filter(Boolean));
 	readonly selecting = $derived(!this.picking ? null : this.picked.length ? ("projects" as const) : this.rowsPicked.length ? this.rowsSection : null);
+
+	/**
+	 * The selection's menu for a row's right-click or ⋯, when the row is one of two or more selected: the selection
+	 * bar's actions, and what they do. Null keeps the row's own menu (outside the selection, one selected, a viewer).
+	 */
+	selectionMenu(item: NavDoc, section: NavKindSection["id"] | null | undefined): SelectionMenuModel | null {
+		if (!section || section === "projects" || item.kind === "project") {
+			const picked = this.picked;
+			const actions = this.#session.canEdit ? bulkActions(picked) : [];
+			if (!actsOnSelection(item.id, { ids: picked.map((container) => container.id), actionable: actions.length > 0 })) return null;
+			const n = picked.length;
+			return {
+				count: n,
+				text: `${n} projects selected`,
+				label: `Actions for ${n} selected projects`,
+				actions,
+				running: this.bulk.running ?? (this.#session.containerState?.busy?.startsWith("queue:") ? "queue" : null),
+				onaction: (id) => this.bulk.ask(id, picked),
+				onclear: () => this.selection.clear(),
+			};
+		}
+		const rowsSection = this.rowsSection;
+		if (section !== rowsSection || !rowsSection) return null;
+		const rows = this.rowsPicked;
+		const actions = this.rowsBulk.actions(rowsSection, rows);
+		if (!actsOnSelection(item.id, { ids: rows.map((row) => row.id), actionable: actions.length > 0 })) return null;
+		const said = counting(rowsSection, rows.length);
+		return {
+			count: rows.length,
+			text: `${said} selected`,
+			label: `Actions for ${said} selected`,
+			actions,
+			running: this.rowsBulk.running,
+			onaction: (id) => this.rowsBulk.ask(id, rowsSection, rows),
+			onclear: () => this.rows.clear(),
+		};
+	}
 
 	select(item: NavDoc, how: NavSelectHow, section: NavKindSection["id"] | null): void {
 		if (how === "pick") this.picking = true;
@@ -492,9 +777,9 @@ export class SidebarState {
 	/** The section of the item on screen unfolds, once. */
 	reveal(): void {
 		const { docs, prototypes, research, canvases } = this.sections;
-		const lists = { docs, prototypes, research, canvases } as const;
+		const lists = { docs, prototypes, research, canvases, repos: this.repoRows } as const;
 		let found: [NavKindSection["id"], string] | null = null;
-		for (const kind of ["docs", "prototypes", "research", "canvases"] as const) {
+		for (const kind of ["docs", "prototypes", "research", "canvases", "repos"] as const) {
 			const row = lists[kind].find((item) => item.current);
 			if (row) found = [kind, row.id];
 		}
@@ -502,7 +787,33 @@ export class SidebarState {
 	}
 
 	draggable = (item: NavDoc): boolean => (!!item.menu || !!item.ref) && !this.goalRows.some((goal) => goal.id === item.id) && !UNDRAGGABLE.has(item.kind ?? "doc");
-	attachable = (target: NavDoc): boolean => !NO_DROP.has(target.kind ?? "doc") && !!dropTargetOf(target.kind ?? "doc");
+	/** What a drag of a row carries: with two or more selected in its section, every selected row of its kind. */
+	dragSet(item: NavDoc, section: NavKindSection["id"] | null): NavDoc[] {
+		const projects = !section || section === "projects" || item.kind === "project";
+		const selected = projects ? this.picked.map((container) => this.#projectEntries.find((entry) => entry.container.id === container.id)?.row).filter((row): row is NavDoc => !!row) : section === this.rowsSection ? this.rowsPicked : [];
+		return dragSet(item, selected, this.draggable);
+	}
+
+	/** Whether `target` takes a drop; with the row being `dragged` in the sidebar, whether it takes that one. */
+	attachable = (target: NavDoc, dragged?: NavDoc | null): boolean => {
+		if (NO_DROP.has(target.kind ?? "doc") || !dropTargetOf(target.kind ?? "doc")) return false;
+		return !dragged || !dropRefusal({ kind: (target.kind ?? "doc") as WorkRef["kind"], id: target.id }, dragged.ref ?? ({ kind: dragged.kind ?? "doc", id: dragged.id } as WorkRef));
+	};
+
+	/** Whether `dragged` can be put before or after `target` in `section`: Active's projects, among siblings of one group. */
+	movable = (section: NavKindSection["id"], dragged: NavDoc, target: NavDoc): boolean => {
+		if (section !== "active" || dragged.kind !== "project" || target.kind !== "project" || dragged.id === target.id) return false;
+		const of = (id: string) => this.#activeLines.find((line) => line.id === id)?.among;
+		const from = of(dragged.id);
+		return !!from && from === of(target.id);
+	};
+
+	/** Puts `dragged` before (or `after`) `target` in Active, and remembers that order in this browser. */
+	move(section: NavKindSection["id"], dragged: NavDoc, target: NavDoc, after: boolean): void {
+		if (!this.movable(section, dragged, target)) return;
+		const next = placeInOrder(this.#activeLines.map((line) => line.id), this.tree.projectOrder, dragged.id, target.id, after);
+		if (next) this.tree.setProjectOrder(next);
+	}
 
 	/** A drop on a row, through the row kind's registered target: what it takes goes to its natural place, a refusal says why. */
 	async drop(target: NavDoc, ref: WorkRef): Promise<void> {
@@ -517,3 +828,14 @@ export class SidebarState {
 const SIDEBAR = Symbol("yard.sidebar-state");
 export const provideSidebar = (get: () => SidebarState | null): void => void setContext(SIDEBAR, get);
 export const useSidebar = (): (() => SidebarState | null) => getContext<(() => SidebarState | null) | undefined>(SIDEBAR) ?? (() => null);
+
+/** What `BulkMenu` is drawn with for a row of a selection (`Sidebar.selectionMenu`). */
+export interface SelectionMenuModel {
+	count: number;
+	text: string;
+	label: string;
+	actions: SelectionAction[];
+	running: string | null;
+	onaction: (id: string) => void;
+	onclear: () => void;
+}

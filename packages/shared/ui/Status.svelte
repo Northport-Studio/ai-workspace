@@ -50,7 +50,7 @@
 		{#if children}<span class="text-small">{@render children()}</span>{/if}
 	</div>
 {:else if variant === "icon"}
-	<span class={cx("inline-grid flex-none place-items-center", TEXT[tone], klass)} role="img" aria-label={label} data-tip={title ?? label} data-status={tone}>
+	<span class={cx("inline-grid flex-none place-items-center", TEXT[tone], klass)} role="img" aria-label={title && title !== label ? `${label}: ${title}` : label} data-tip={title ?? label} data-status={tone}>
 		<Icon name={icon ?? ICON[tone]} size={16} class={spin ? "animate-spin" : ""} />
 	</span>
 {:else}

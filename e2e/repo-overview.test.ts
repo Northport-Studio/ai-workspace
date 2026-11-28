@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Locator, Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey } from "./helpers.ts";
+import { journey, resourcesFolder } from "./helpers.ts";
 
 /**
  * A repository's page: it opens on its Overview (pull requests, pushes to the default branch, issues, branches), its tabs
@@ -37,10 +37,9 @@ async function drag(page: Page, from: Locator, to: () => Locator): Promise<void>
 
 describe("a repository's page", () => {
 	test(
-		"it opens on its Overview from the sidebar, with its git lists, and its tabs hold each list and the files",
+		"it opens on its Overview from the Files list, with its git lists, and its tabs hold each list and the files",
 		journey("repo-overview-tabs", () => [alex], async () => {
-			await sidebar(alex).locator("[data-place-list-chip='repos']").click();
-			await sidebar(alex).locator("[data-nav-kind-section='repos'] [data-nav-kind='repo'] a").first().click();
+			await (await resourcesFolder(alex, "repos")).locator("[data-file-list-row^='repo:'] a").first().click();
 			await alex.locator("[data-view='repo'] [data-repo-tab='overview'][aria-selected='true']").waitFor(T);
 			for (const card of ["pulls", "pushes", "issues", "branches"]) await alex.locator(`[data-repo-overview] [data-repo-card='${card}']`).waitFor(T);
 			await alex.locator("[data-repo-card='branches'] [data-repo-branch]").first().waitFor(T);
@@ -50,11 +49,40 @@ describe("a repository's page", () => {
 			await alex.locator("[data-repo-list='branches'] [data-repo-branch]").first().waitFor(T);
 			await alex.locator("[data-repo-tab='files']").click();
 			await alex.locator("[data-repo-files]").waitFor(T);
+			// The tree and the open file each scroll on their own: a wheel over a long file scrolls the file, not nothing.
+			await alex.locator("[data-repo-files] [data-file-row='atlas/README.md'] [role='treeitem']").click();
+			const body = alex.locator("[data-repo-file='atlas/README.md'] [data-file-preview-body]");
+			await body.waitFor(T);
+			await body.evaluate((element) => element.append(Object.assign(document.createElement("pre"), { textContent: "a long file\n".repeat(400) })));
+			const box = (await body.boundingBox())!;
+			expect(box.y + box.height).toBeLessThanOrEqual(WIDE.height);
+			await body.hover();
+			await alex.mouse.wheel(0, 600);
+			await until("the file scrolls under the wheel", () => body.evaluate((element) => element.scrollTop), (top) => top > 0);
 			await alex.locator("[data-repo-tab='issues']").click();
 			await alex.locator("[data-repo-list='issues']").waitFor(T);
 			// The old Commits tab is Pushes to main.
 			await alex.goto(`${alex.url().split("?")[0]}?tab=commits`);
 			await alex.locator("[data-repo-tab='pushes'][aria-selected='true']").waitFor(T);
+		}),
+	);
+
+	test(
+		"⌘/Ctrl+Shift+F from any tab searches the text of every file, and a hit opens its file",
+		journey("repo-overview-search", () => [alex], async () => {
+			await alex.locator("[data-repo-tab='overview']").click();
+			await alex.locator("[data-repo-tab='overview'][aria-selected='true']").waitFor(T);
+			await alex.keyboard.press("Control+Shift+F");
+			await alex.locator("[data-repo-tab='files'][aria-selected='true']").waitFor(T);
+			await alex.locator("[data-repo-side='search'][aria-selected='true']").waitFor(T);
+			const input = alex.locator("[data-workbench-search] input");
+			await until("the search box has the caret", () => input.evaluate((element) => element === document.activeElement), (focused) => focused);
+			await input.fill("atlas");
+			await alex.locator("[data-search-hit='README.md:1']").click(T);
+			await alex.locator("[data-repo-file='atlas/README.md'] [data-file-preview-body]").waitFor(T);
+			// Back to the tree.
+			await alex.locator("[data-repo-side='files']").click();
+			await alex.locator("[data-repo-files]").waitFor(T);
 		}),
 	);
 
@@ -76,7 +104,7 @@ describe("a repository's page", () => {
 			// A push pinned: it is a card of the overview's Pinned.
 			const push = alex.locator("[data-repo-card='pushes'] [data-repo-commit]").first();
 			await push.locator("button[aria-label^='Pin']").click();
-			await sidebar(alex).locator("[data-nav-doc='overview'] a").click();
+			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/pinned")}`);
 			await alex.locator("[data-overview-section='pinned'] [data-pinned-card*='@commit:']").waitFor(T);
 			expect(await alex.locator("[data-overview-section='pinned'] [data-pinned-card*='@commit:']").count()).toBe(1);
 			await box(alex).locator("[data-context-head]").click();

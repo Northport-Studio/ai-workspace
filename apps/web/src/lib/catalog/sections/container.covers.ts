@@ -12,9 +12,11 @@ export const covers = [
 	"PaperPane",
 	"PlanBar",
 		"ProjectSpecSummary",
+		"NeedsCard",
 		"ShareAccessRow",
 	"NextStepBar",
 	"ProjectHeader",
+	"ProjectContextBar",
 	"ProofChecks",
 	"RepoCard",
 	"RepoCards",
@@ -25,4 +27,6 @@ export const covers = [
 	"ZoomButtons",
 	"QueueMergeDialog",
 	"CloseProjectsDialog",
+	"DiffThread",
+	"ReviewerStatus",
 ];

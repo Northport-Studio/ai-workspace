@@ -1,17 +1,19 @@
 import { isGitBranchName, isValidContainerSlug, SCREENSHOTS_DIR } from "@yard/shared";
-import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
-import { dirname, join, posix } from "node:path";
+import { existsSync, lstatSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
+import { dirname, join, posix, resolve } from "node:path";
 import type { AgentEvent, AgentLoginEvent, TestRun } from "@yard/shared/contract";
 import type { AgentTerminalParams, ConflictActor, ConflictRecord, GitAuthor, LinkPreviousExit, LoadPolicy, RootRef, SealTarget, WorkspaceAccount } from "@yard/shared/protocol";
 import { blockMetadata } from "./box/metadata-block.ts";
 import { DockerDriver } from "./box/docker.ts";
 import type { BoxDriver, BoxSpec } from "./box/driver.ts";
 import { asMember, boxCliEnv, runInBox } from "./box/driver.ts";
+import { LocalControl } from "./control/local-control.ts";
 import { BoxManager } from "./box/manager.ts";
 import { type BoxOom, OomWatcher } from "./box/oom.ts";
 import { type BoxExited, BoxExitWatcher } from "./box/exits.ts";
 import { MemoryHeadroom } from "./box/headroom.ts";
 import { ProcessDriver } from "./box/process.ts";
+import { windowsDriverContext } from "./windows/resolve.ts";
 import { detectCapabilities } from "./capabilities.ts";
 import { DOCKER_SIDECAR_IMAGE, DockerSidecars } from "./box/docker-sidecar.ts";
 import { HostSampler } from "./host-stats.ts";
@@ -23,20 +25,21 @@ import { BoxPortProxy, listBoxPorts } from "./box/port-proxy.ts";
 import { type TurnBox, TurnRunner } from "./agent/turn.ts";
 import type { AgentSessionParams } from "./agent/setup.ts";
 import { AgentTerminal } from "./agent/terminal.ts";
-import { applyPlan, attachRepos, closeContainer, containerStatus, copyBlocks, createContainer, dropWorktrees, reopenContainer, removeContainer, renameWorktreeBranch, restoreWorktrees, scanWorktrees, syncAttachments, type ContainerDeps } from "./container/lifecycle.ts";
+import { applyPlan, attachRepos, closeContainer, containerStatus, copyBlocks, createContainer, dropWorktrees, ensureAgentTmp, ensureScratch, reopenContainer, removeContainer, renameWorktreeBranch, restoreWorktrees, scanWorktrees, syncAttachments, type ContainerDeps } from "./container/lifecycle.ts";
 import { forgetOrigin, originOf, recordOrigin, updateOriginBase } from "./conflicts/bases.ts";
 import { decide, digest } from "./conflicts/reconcile.ts";
 import { ConflictStore } from "./conflicts/store.ts";
 import { DocStore } from "./doc/store.ts";
+import { compiled } from "./compiled.ts";
 import { directToolsDir, orgRoot, paths, type RunnerConfig } from "./config.ts";
 import { QuotaLedger } from "./quota.ts";
 import { hostExec, type HostExec } from "./exec.ts";
-import { assertChildOfRoot, assertUnderRoot } from "./fs/jail.ts";
+import { assertChildOfRoot, assertEntryUnderRoot, assertUnderRoot } from "./fs/jail.ts";
 import { safeMkdir, safeRead, safeReadText, safeWrite, safeWriteStream } from "./fs/safe.ts";
 import { ARCHIVED_DIR, archivedSheetPath, isValidRepoSlug, repoDir, resolveRoot, sheetPath, USER_HOME_DIR, WORKSPACE_EXCLUDE } from "./fs/layout.ts";
 import { ensureDir, listDir, listFiles, movePath, transferPath, type Owner, readFile, removePath, statPath, writeFile } from "./fs/ops.ts";
 import { isRepoPath } from "./git/blobs.ts";
-import { assertBranch, GitOps, YARD_AUTHOR } from "./git/ops.ts";
+import { assertBranch, type CloneProgress, GitOps, YARD_AUTHOR } from "./git/ops.ts";
 import { Git } from "./git/run.ts";
 import { gitToolingEnv } from "./git/tooling-env.ts";
 import { loadDevice } from "./device.ts";
@@ -48,8 +51,10 @@ import { startDirectServer } from "./direct/server.ts";
 import { Hosting, type HostingOptions } from "./hosting/index.ts";
 import { hostingDir } from "./hosting/migrate.ts";
 import { storeSource } from "./hosting/preflight.ts";
+import { isInternalWorkspace, REMOTE_RUNS_WORKSPACE, RemoteRunner, unpackArtifacts } from "./remote/run.ts";
 import { Link, nullChannel } from "./link.ts";
 import { log, redact } from "./log.ts";
+import { addToProcessPath, hostToolProbe, resolveToolPath } from "./tool-path.ts";
 import { loadPersistedConfig, saveRotatedToken, updatePersistedConfig } from "./persist.ts";
 import { ensureOwner, verifyOwner } from "./data-dir-owner.ts";
 import { dataDirProblem } from "./data-dir-mount.ts";
@@ -57,6 +62,7 @@ import { PosixAccounts } from "./posix/accounts.ts";
 import { initialPosixState, PosixAllocator } from "./posix/alloc.ts";
 import { fetchPreview } from "./preview.ts";
 import { checkInsightDisplay, queryInsight, runMonitor } from "./monitors.ts";
+import { ActionsHost } from "./actions/index.ts";
 import { BoxLoadSampler, boxProcesses, boxUsage, diskUsage, parseGpu } from "./usage.ts";
 import { PtyRegistry } from "./pty/session.ts";
 import { type BoxCliCall, BoxCliRelay } from "./box/cli-relay.ts";
@@ -68,6 +74,7 @@ import { runHousekeeping } from "./trash.ts";
 import { LoopLag } from "./loop-lag.ts";
 import { ReviewDigester } from "./review/digest.ts";
 import { runAtCommit, runSuite } from "./tests/run.ts";
+import { setNetworkPool } from "./net-pool.ts";
 import { provisionWorkspace } from "./workspace/provision.ts";
 import { restoreWorkspace } from "./workspace/restore.ts";
 import { exportWorkspace, importWorkspace, manifestOf } from "./workspace/transfer.ts";
@@ -141,6 +148,8 @@ export interface RunnerOptions {
 	onTokenRotated?: (previous: string | null, token: string) => void;
 	/** Hosting's stand-ins in tests: Docker, the proxy, the health probe, ports. */
 	hosting?: Partial<Pick<HostingOptions, "docker" | "proxy" | "probe" | "fetcher" | "pollMs" | "internalPort" | "edgePort" | "tunnelBackoffMs" | "edgeUsageMs">>;
+	/** Local control of this machine, one per process and shared by its org sessions (`control/local-control.ts`). Left out: everything runs, as before local control. */
+	control?: LocalControl;
 }
 
 /** Everything a runner is, assembled once. Later features register more RPC handlers on `registry`. */
@@ -177,6 +186,16 @@ export class Runner {
 	/** Boxes whose containers ended without the runner stopping them, reported as `box.exited`. */
 	readonly exits: BoxExitWatcher;
 	private exitBacklog: BoxExited[] = [];
+	/** Actions (docs/public/features/actions.md): their git repository, run folders and script steps, all in the workspace box. */
+	readonly actions = new ActionsHost({
+		driver: { exec: (...a) => this.driver.exec(...a), boxPath: (...a) => this.driver.boxPath(...a) } as BoxDriver,
+		box: async (workspaceId) => {
+			const account = this.account(workspaceId);
+			return { spec: await this.boxes.ensure(this.boxes.spec(account, null)), home: account.home };
+		},
+		open: (sealed) => this.vault.openAll(sealed),
+		emit: (payload) => this.api.emit("action.output", payload),
+	});
 	readonly testRuns = new TestRunTracker((report) => this.api.emit("tests.progress", report), undefined, { stalledMs: (ms) => this.loopLag.worstWithin(ms) });
 	/** What a turn or terminal holds while it runs in a box: the `yard` command is answered, and test runs are followed. */
 	private readonly boxWatch = {
@@ -219,6 +238,8 @@ export class Runner {
 	direct: ReturnType<typeof startDirectServer> | null = null;
 	/** Hosting: apps behind this machine's proxy, and the public edge (docs/hosting.md). Off until the API configures it. */
 	readonly hosting: Hosting;
+	/** Remote runs (docs/runner.md → Remote runs): commands of other workspaces' projects of this org, run here. */
+	readonly remote: RemoteRunner;
 	/** Tests: pretend to be another machine. */
 	deviceOverride: { machineId?: string | null; hostname?: string } | undefined;
 	/** How handlers reach the API. A no-op until the link is up. */
@@ -229,6 +250,11 @@ export class Runner {
 	selfUpdate: ((force?: boolean) => Promise<{ from: string; to: string; restart: "service" | "container" | "self" }>) | null = null;
 	/** An update asked for "when idle" (`runner.update` with `whenIdle`): installed once nothing holds a box. Kept in memory only. */
 	updatePending = false;
+	/**
+	 * A desktop runner's update waited 24 hours for the runner to be idle (`desktop-update.ts`): new turns and test runs
+	 * wait (refused with `runner_updating`) while the running ones finish, then it installs.
+	 */
+	updateDrain = false;
 	/** Told whenever `updatePending` changes (the daemon writes it into its status file). */
 	onUpdatePending?: (pending: boolean) => void;
 
@@ -238,6 +264,8 @@ export class Runner {
 	) {
 		const exec = options.exec ?? hostExec;
 		this.exec = exec;
+		// One Docker daemon per machine: every network this process makes takes its subnet from the same pool.
+		if (config.networkPool) setNetworkPool(config.networkPool);
 		const dirs = paths(config);
 		for (const dir of [config.homeRoot, dirs.state, dirs.run, dirs.archive, dirs.trash]) mkdirSync(dir, { recursive: true });
 
@@ -250,6 +278,9 @@ export class Runner {
 						fakeMemory: config.enableFakeAgent && config.mode !== "direct",
 						// A runner installed in direct mode has no checkout next to it: `up` unpacks the helpers into the data directory.
 						toolsDir: config.mode === "direct" ? directToolsDir(config.dataDir) : undefined,
+						// Direct mode on Windows: commands are translated for Windows with the tools setup found.
+						// Direct mode on Windows always gets its context: without the tools it throws rather than run `sh -c …`.
+						windows: windowsDriverContext(config, { toolsDir: directToolsDir(config.dataDir), runner: compiled ? process.execPath : null, host: process.env }),
 					});
 		// Boxes never reach the cloud metadata address (the machine's credentials); the first session sets it up.
 		if (config.driver === "docker" && config.blockMetadata !== false && !config.secondary) void blockMetadata(exec);
@@ -320,7 +351,7 @@ export class Runner {
 			},
 			chown: (path, account) => this.accounts.chownTree(path, account),
 			// A sheet is part of the workspace's history repo: committed from the home (one lock for the repo), restored on its own directory only.
-			commit: async (ref, dir, message, author) => this.gitOps.commitAll(await this.boxFor(ref), ref.sheet ? this.account(ref.workspaceId).home : dir, message, author),
+			commit: async (ref, dir, message, author) => this.commitHistory(await this.boxFor(ref), ref.sheet ? this.account(ref.workspaceId).home : dir, message, author),
 			restore: async (ref, dir, sha, author) => (ref.sheet ? this.gitOps.restorePathTo(await this.boxFor(ref), this.account(ref.workspaceId).home, sha, sheetPath(ref.sheet), author) : this.gitOps.restoreTo(await this.boxFor(ref), dir, sha, author)),
 			head: async (ref, dir) => this.gitOps.head(await this.boxFor(ref), dir),
 			emitUpdate: (ref, update) => this.api.emit("doc.update", { ...ref, update }),
@@ -466,6 +497,17 @@ export class Runner {
 			...options.hosting,
 		});
 		this.hosting.register(this.registry);
+		this.remote = new RemoteRunner({
+			driver: this.driver,
+			// One account that belongs to no workspace: its box sees run directories only, never a workspace's files.
+			box: async ({ gpu, kvm }) => {
+				const account = await this.accounts.ensureWorkspace({ workspaceId: REMOTE_RUNS_WORKSPACE, orgId: "org_remoteruns" });
+				const spec = await this.boxes.ensure(this.boxes.spec(account, null, { gpu, kvm }));
+				return { spec, release: this.boxes.hold(spec.id) };
+			},
+			chown: (spec, path) => this.accounts.chownTree(path, this.account(spec.workspaceId)),
+			emit: (name: "remote.log" | "remote.status", payload: never) => this.api.emit(name, payload),
+		});
 		this.vault = new RunnerVault(orgRoot(config), () => this.link?.runnerId ?? null);
 		this.vault.register(this.registry);
 		this.registerHandlers();
@@ -474,12 +516,24 @@ export class Runner {
 		for (const workspaceId of this.accounts.workspaceIds()) {
 			// A workspace made before member uids gets its own group and a shared home (its files follow in its box).
 			void this.accounts.upgradeWorkspace(workspaceId).catch((err) => log.warn("workspace_upgrade_failed", { workspaceId, error: String(err) }));
-			if (workspaceId === "ws_agentlogin") continue;
+			if (isInternalWorkspace(workspaceId)) continue;
 			const account = this.accounts.lookup(workspaceId);
-			if (account && !existsSync(account.home)) log.error("workspace_home_missing", { workspaceId, home: account.home, note: "the account is mapped but its files are gone; check <dataDir>/archive and <dataDir>/trash before re-provisioning" });
+			if (account && !existsSync(account.home)) {
+				// A home under another folder than the configured one: the home root changed (a new `yard runner up` answer),
+				// and the files may well still be in the old one.
+				const movedFrom = resolve(dirname(account.home)) !== resolve(config.homeRoot) ? dirname(account.home) : null;
+				log.error("workspace_home_missing", {
+					workspaceId,
+					home: account.home,
+					...(movedFrom ? { oldHomeRoot: movedFrom, homeRoot: config.homeRoot } : {}),
+					note: movedFrom
+						? `the account is mapped to a home under ${movedFrom}, but this runner's home root is now ${config.homeRoot}; set it back (yard runner config) or move the files, before resetting the workspace's files in the app`
+						: "the account is mapped but its files are gone; check <dataDir>/archive and <dataDir>/trash, or reset the workspace's files from its setup page in the app",
+				});
+			}
 		}
 		// No workspace mapped, but workspace files on the machine: this data directory was reset, copied or swapped.
-		if (!this.accounts.workspaceIds().some((id) => id !== "ws_agentlogin")) {
+		if (!this.accounts.workspaceIds().some((id) => !isInternalWorkspace(id))) {
 			const count = (dir: string) => (existsSync(dir) ? readdirSync(dir).filter((name) => name.startsWith("yws-")).length : 0);
 			const homes = count(config.homeRoot);
 			const archived = count(dirs.archive);
@@ -640,6 +694,17 @@ export class Runner {
 
 	/** Workspaces whose history repo is known to track `sheets/` (homes made before sheets existed get the new exclude list once). */
 	private readonly sheetsTracked = new Set<string>();
+	/** History repos already told to leave `node_modules` out, this process. */
+	private readonly dependenciesExcluded = new Set<string>();
+
+	/** A commit of a history repo (a workspace's or a project's own), never of a worktree: dependencies stay out of it. */
+	private async commitHistory(spec: BoxSpec, dir: string, message: string, author: GitAuthor): Promise<string | null> {
+		if (!this.dependenciesExcluded.has(dir)) {
+			await this.gitOps.excludeDependencies(spec, dir);
+			this.dependenciesExcluded.add(dir);
+		}
+		return this.gitOps.commitAll(spec, dir, message, author);
+	}
 
 	/**
 	 * A sheet's directory, `~/sheets/<id>`, made on first use. The id was checked by `DocRef`. The history repo of a
@@ -667,7 +732,7 @@ export class Runner {
 		const to = archivedSheetPath(sheet);
 		if (statPath(account.home, to) !== null) removePath(account.home, to);
 		movePath(account.home, from, to, this.owner(account));
-		const head = await this.gitOps.commitAll(await this.boxFor({ workspaceId, container: null }), account.home, "Delete sheet", author);
+		const head = await this.commitHistory(await this.boxFor({ workspaceId, container: null }), account.home, "Delete sheet", author);
 		if (head) this.committed(account, { workspaceId, scope: "workspace" }, head);
 	}
 
@@ -754,7 +819,13 @@ export class Runner {
 
 	private registerHandlers(): void {
 		const r = this.registry;
-		r.guard = (name, params) => this.refuseFrozen(name, params);
+		r.guard = (name, params) => {
+			this.refuseFrozen(name, params);
+			if (this.updateDrain && this.updatePending && (name === "agent.turn" || name === "tests.run"))
+				throw new RpcError("runner_updating", "This computer installs an update as soon as its running work finishes. Try again in a few minutes.");
+			return this.options.control?.check(name, params);
+		};
+		r.observe = (name, params, { note, error }) => this.options.control?.record(name, params, error ? LocalControl.outcomeOf(error) : note === "approved" ? "approved" : "ok");
 
 		r.method("runner.info", () => this.capabilities());
 		// Saved before answering: the API revokes the old token as soon as this returns.
@@ -807,7 +878,22 @@ export class Runner {
 
 		r.method("workspace.provision", (p) => provisionWorkspace({ accounts: this.accounts, boxes: this.boxes, gitOps: this.gitOps, owner: (a) => this.owner(a) }, p));
 		// The sign-in sandbox has an account too, but it is not a workspace.
-		r.method("workspace.list", () => ({ workspaceIds: this.accounts.workspaceIds().filter((id) => id !== "ws_agentlogin") }));
+		r.method("workspace.list", () => ({ workspaceIds: this.accounts.workspaceIds().filter((id) => !isInternalWorkspace(id)) }));
+		// Remote runs: a project of another workspace of this org runs a command here; its output comes back into the
+		// project through the workspace's runner (docs/runner.md → Remote runs).
+		r.method("remote.run", (p) => this.remote.start(p));
+		r.method("remote.cancel", (p) => this.remote.cancel(p.runId));
+		r.method("container.remoteArtifacts", async (p) => {
+			const { account, root } = this.located({ workspaceId: p.workspaceId, scope: "container", container: p.slug });
+			const written: string[] = [];
+			const result = await unpackArtifacts(p, (rel, data) => {
+				ensureDir(root, dirnameRel(root, assertChildOfRoot(root, rel)), this.owner(account));
+				written.push(safeWrite(root, rel, data));
+			});
+			for (const path of written) this.accounts.chownTree(path, account);
+			this.changed(account, { workspaceId: p.workspaceId, scope: "container", container: p.slug }, [`.yard/remote/${p.runId}`, ...result.screenshots]);
+			return result;
+		});
 		r.method("workspace.status", (p) => {
 			const account = this.accounts.lookup(p.workspaceId);
 			return { provisioned: !!account, account, homeMissing: !!account && !existsSync(account.home) };
@@ -998,7 +1084,7 @@ export class Runner {
 		r.method("git.commit", async (p) => {
 			const { account, root, spec } = await this.rooted(p.root);
 			// A half-done merge is not committed from the Git tab by accident: it is finished or aborted on purpose.
-			const sha = await this.gitOps.commitAll(spec, root, p.message, p.author ?? YARD_AUTHOR, { refuseMidOperation: p.root.scope === "worktree" });
+			const sha = p.root.scope === "worktree" ? await this.gitOps.commitAll(spec, root, p.message, p.author ?? YARD_AUTHOR, { refuseMidOperation: true }) : await this.commitHistory(spec, root, p.message, p.author ?? YARD_AUTHOR);
 			if (sha) this.committed(account, p.root, sha);
 			return { sha };
 		});
@@ -1012,6 +1098,17 @@ export class Runner {
 			const { account, root, spec } = await this.rooted(p.root);
 			await this.gitOps.discard(spec, root, p.paths);
 			this.changed(account, p.root, p.paths);
+			return { ok: true as const };
+		});
+		r.method("git.revertHunk", async (p) => {
+			if (p.root.scope === "repo") throw new RpcError("read_only", "Reference clones are read-only.");
+			const { account, root, spec } = await this.rooted(p.root);
+			if (!isRepoPath(p.path)) throw new RpcError("invalid_path", "invalid path");
+			// The folders on the way must stay inside the checkout, and the file itself is a file, not a link out of it.
+			const entry = assertEntryUnderRoot(root, p.path);
+			if (existsSync(entry) && lstatSync(entry).isSymbolicLink()) throw new RpcError("invalid_path", "That path is a symbolic link.");
+			await this.gitOps.revertHunk(spec, root, p.path, p.hunk);
+			this.changed(account, p.root, [p.path]);
 			return { ok: true as const };
 		});
 		r.method("git.push", async (p) => {
@@ -1149,6 +1246,26 @@ export class Runner {
 			log.warn("workspace_home_recreated", { workspaceId: p.workspaceId, held: p.backupExpected });
 			return { source: "empty" as const };
 		});
+		r.method("workspace.resetFiles", async (p) => {
+			// Looked at before the account is ensured, which makes a home of its own.
+			const mapped = this.accounts.lookup(p.workspaceId);
+			const hadHome = !!mapped && existsSync(mapped.home);
+			const account = mapped ?? (await this.accounts.ensureWorkspace({ workspaceId: p.workspaceId, orgId: p.orgId }));
+			this.sync.forget(p.workspaceId);
+			await this.docs.closeWorkspace(p.workspaceId);
+			await this.removeBoxes(p.workspaceId);
+			// Never deleted: what was left moves to the trash, which housekeeping empties after its grace period.
+			let trashed: string | null = null;
+			if (hadHome && existsSync(account.home)) {
+				trashed = join(paths(this.config).trash, `${account.user}-reset-${Date.now()}`);
+				renameSync(account.home, trashed);
+			}
+			// An empty home for the same account: provisioning lets an existing home through, and fills it.
+			mkdirSync(account.home, { recursive: true });
+			await provisionWorkspace({ accounts: this.accounts, boxes: this.boxes, gitOps: this.gitOps, owner: (a) => this.owner(a) }, { workspaceId: p.workspaceId, orgId: p.orgId });
+			log.warn("workspace_files_reset", { workspaceId: p.workspaceId, trashed });
+			return { trashed };
+		});
 		r.method("workspace.archive", async (p) => {
 			const account = this.account(p.workspaceId);
 			this.leaving.add(p.workspaceId);
@@ -1226,7 +1343,9 @@ export class Runner {
 			// https for real hosts; file:// only exists so tests can clone local fixtures.
 			if (url.protocol !== "https:" && !(url.protocol === "file:" && this.config.driver === "process")) throw new RpcError("invalid_url", "repository urls must use https");
 			const spec = await this.boxes.ensure(this.boxes.spec(account, null));
-			const result = await this.gitOps.ensurePrimary(spec, repoDir(account, p.slug), p.url, { auth: p.auth, branch: p.branch });
+			const onProgress = (progress: CloneProgress) => this.api.emit("repo.progress", { workspaceId: p.workspaceId, repo: p.slug, ...progress });
+			await this.findTools();
+			const result = await this.gitOps.ensurePrimary(spec, repoDir(account, p.slug), p.url, { auth: p.auth, branch: p.branch, onProgress });
 			this.api.emit("git.changed", { workspaceId: p.workspaceId, container: null, repo: p.slug });
 			return result;
 		});
@@ -1350,9 +1469,10 @@ export class Runner {
 
 		r.method("container.create", async (p) => {
 			const account = this.account(p.workspaceId);
-			const created = await createContainer(this.containerDeps(), account, p);
+			await this.findTools();
+			const created = await createContainer(this.containerDeps(), account, { ...p, repos: p.repos.map((repo) => ({ ...repo, auth: this.gitAuth(repo.auth) })) });
 			this.sync.schedule(account);
-			return { path: created.path };
+			return { path: created.path, ...(created.warnings.length ? { warnings: created.warnings.map((w) => ({ repo: w.repo, text: w.text.slice(0, 600) })) } : {}) };
 		});
 		r.method("link.preview", async (p) => {
 			const account = this.account(p.workspaceId);
@@ -1365,6 +1485,14 @@ export class Runner {
 			const spec = await this.boxes.ensure(this.boxes.spec(account, null));
 			return runMonitor(this.driver, spec, { ...p, env, sealedEnv: undefined }, (step) => this.api.emit("monitor.step", { workspaceId: p.workspaceId, runId: p.runId, step }));
 		});
+		r.method("actions.git", (p) => this.actions.git(p));
+		r.method("actions.prepare", (p) => this.actions.prepare(p));
+		r.method("actions.step", (p) => this.actions.step(p));
+		r.method("actions.outputs", (p) => this.actions.outputs(p));
+		r.method("actions.cancel", async (p) => this.actions.cancel(p));
+		r.method("actions.sweep", (p) => this.actions.sweep(p));
+		r.method("actions.tool", (p) => this.actions.installTool(p));
+		r.method("actions.folders", (p) => this.actions.folderSizes(p));
 		r.method("insight.query", async (p) => {
 			const account = this.account(p.workspaceId);
 			const url = p.sealedUrl ? await this.vault.open(p.sealedUrl.sealed, p.sealedUrl.aad) : p.url;
@@ -1777,6 +1905,10 @@ export class Runner {
 			// The agent runs as the member uid of the person whose credentials it carries.
 			const spec = await this.asPerson(base, p.member);
 			await this.boxes.ensure(spec);
+			// Where the agent's CLI keeps its scratchpad (`AgentSetup`): there before the CLI starts, also in a project made before it existed.
+			if (container !== null) ensureScratch(account, container, this.owner(account));
+			// Its CLI's own temp folder there must be the member's, or the CLI refuses to start (`ensureAgentTmp`).
+			if (container !== null && spec.member) ensureAgentTmp(account, container, { ...this.owner(account), uid: spec.member.uid }, paths(this.config).trash);
 			this.runOwners.set(spec.runDir, account);
 			release = this.boxes.hold(spec.id, { kind: "turn", workspaceId: p.workspaceId, container, turnId: p.turnId });
 			const stopped = await this.stopLeftovers(spec, p.turnId, p.keepBackground ?? [], emit, p.supersedes);
@@ -1980,12 +2112,39 @@ export class Runner {
 	}
 
 	/** What this machine offers. Boxes only ask for the GPU when there is one Docker can hand over. */
+	/**
+	 * Direct mode: a git-lfs the runner's PATH lacks (installed after it started, or only on the login shell's PATH)
+	 * is looked for and its folder added (`resolveToolPath`). Run at start and before each project's setup.
+	 */
+	async findTools(): Promise<void> {
+		if (this.config.mode !== "direct") return;
+		const found = await resolveToolPath(hostToolProbe(this.config.windowsTools?.bash));
+		if (found.add.length) {
+			addToProcessPath(found.add);
+			log.info("tool_path_added", { added: found.add, gitLfs: found.gitLfs });
+		} else if (!found.gitLfs && !this.lfsWarned) {
+			this.lfsWarned = true;
+			log.warn("git_lfs_not_found", { note: found.msys2 ? `only an MSYS2 git-lfs (${found.msys2}) is on this machine, which the runner's Git for Windows cannot use: install Git LFS for Windows (winget install --id GitHub.GitLFS -e)` : "repositories that use Git LFS get pointer files: install git-lfs" });
+		}
+	}
+	private lfsWarned = false;
+
 	private async capabilities() {
 		const found = await detectCapabilities(this.config);
 		this.boxes.gpuAvailable = found.gpu.length > 0;
 		this.boxes.dockerAvailable = !!found.sandboxedDocker;
 		this.boxes.kvmGid = found.kvm?.gid ?? null;
-		return { ...found, hosting: await this.hosting.capabilities(), vault: true, loginTerminal: true, quota: this.quota.report() };
+		return { ...found, hosting: await this.hosting.capabilities(), vault: true, loginTerminal: true, remoteRuns: true, quota: this.quota.report(), ...(this.options.control ? { control: this.options.control.state() } : {}) };
+	}
+
+	/** CPU, memory and disk of this machine, for the desktop app's status page (`control/status.ts`). */
+	machineStats() {
+		return this.hostSampler.sample();
+	}
+
+	/** The owner changed the control level or paused this machine: the API shows it on the runner. */
+	reportControl(): void {
+		if (this.options.control) this.api.emit("runner.control", this.options.control.state());
 	}
 
 	/** Records whether an update waits for the runner to be idle, and tells the API when that changes. */

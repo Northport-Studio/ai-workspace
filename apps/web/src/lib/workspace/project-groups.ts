@@ -1,7 +1,7 @@
 import type { NavKindSection, StatusTone } from "@yard/shared/ui";
 import { containerStatusInfo, worktreePrs } from "@yard/shared/ui/app/container-status.ts";
 import type { ContainerDto } from "#lib/state/containers.svelte.ts";
-import { statusShip } from "#lib/container/progress.ts";
+import { containerProgress, projectTestRuns, statusShip, testCaption, testsFailing } from "#lib/container/progress.ts";
 
 /**
  * What a project needs, the same in the Projects menu, the projects sidebar and the home page's "Needs you":
@@ -26,17 +26,94 @@ export const SIDEBAR_SECTIONS: readonly { id: NavKindSection["id"]; group: Proje
 ];
 
 /** `repos`, when given, lets a done project read where its branches stand, and "Merged" once its pull requests are all merged. */
-type ProjectLike = Pick<ContainerDto, "status" | "agentState" | "flow" | "criteria"> & { repos?: ContainerDto["repos"] };
+type ProjectLike = Pick<ContainerDto, "status" | "agentState" | "flow" | "criteria" | "setup"> & { repos?: ContainerDto["repos"] };
 
-export function projectStatus(container: ProjectLike): { label: string; tone: StatusTone; kind: ReturnType<typeof containerStatusInfo>["kind"] } {
+export function projectStatus(container: ProjectLike): { label: string; tone: StatusTone; kind: ReturnType<typeof containerStatusInfo>["kind"]; ship?: ReturnType<typeof containerStatusInfo>["ship"] } {
 	const info = containerStatusInfo(container.status, {
 		direct: container.flow === "direct",
+		settingUp: !!container.setup,
 		agentState: container.agentState,
 		criteria: container.criteria ? { done: container.criteria.done, total: container.criteria.total, skipped: container.criteria.skipped?.length ?? 0, accepted: !!container.criteria.acceptedAt, priorities: container.criteria.breakdown?.priorities ?? null } : null,
 		ship: container.repos ? statusShip({ status: container.status, repos: container.repos }) : null,
 		prs: worktreePrs(container.repos),
 	});
-	return { label: info.label, tone: info.tone, kind: info.kind };
+	return { label: info.label, tone: info.tone, kind: info.kind, ...(info.ship && { ship: info.ship }) };
+}
+
+/**
+ * The Projects page's groups, finer than `ProjectGroup`: done work is split into what waits for a review, what waits
+ * to be shipped (push, PR, merge) and what is merged, and a stopped project is not listed under Draft.
+ */
+export type PageGroup = "needs_you" | "running" | "review" | "ship" | "merged" | "stopped" | "drafts";
+
+/**
+ * A project's group on the Projects page and the word its row reads, from one mapping, so the word always agrees with
+ * the group's heading: under "Ready to review" a row never reads "Ready to push" or "Finished".
+ */
+export function pageState(container: ProjectLike): { group: PageGroup; label: string; tone: StatusTone } {
+	if (container.agentState === "awaiting_input") return { group: "needs_you", label: "Needs input", tone: "warn" };
+	const status = projectStatus(container);
+	const word = { label: status.label, tone: status.tone };
+	switch (status.kind) {
+		case "needs_input":
+		case "setup_failed":
+		case "error":
+			return { group: "needs_you", ...word };
+		case "working":
+		case "background":
+		case "creating":
+			return { group: "running", ...word };
+		case "merged":
+			return { group: "merged", ...word };
+		case "done":
+			if (status.ship === "merged") return { group: "merged", ...word };
+			return status.ship ? { group: "ship", ...word } : { group: "review", label: "Ready to review", tone: "ok" };
+		case "done_open":
+			return { group: "review", ...word };
+		case "stopped":
+			return { group: "stopped", ...word };
+		default:
+			return { group: "drafts", ...word };
+	}
+}
+
+/**
+ * Where a project's work is, in a few muted words, for the State column of the Projects page: the group's heading
+ * already says what it needs, so the row says how far it is ("Asks a question", "Spec waits for review", "Step 3 of
+ * 5", "Tests pass", "Not started"). `tone` marks what went wrong (`danger`: failing tests, a failed agent) or is stuck.
+ */
+export function pageWhere(container: ContainerDto): { label: string; tone: "muted" | "warn" | "danger" } {
+	const muted = (label: string) => ({ label, tone: "muted" as const });
+	const status = projectStatus(container);
+	if (container.agentState === "awaiting_input" || status.kind === "needs_input") return muted("Asks a question");
+	if (status.kind === "setup_failed" || status.kind === "error") return { label: status.label, tone: "danger" };
+	const spec = container.flow === "spec";
+	if (status.kind === "creating") return muted(spec ? "Writing the spec" : "Starting");
+	if (status.kind === "draft") return muted(spec ? "Spec waits for review" : "Not started");
+	const progress = containerProgress(container);
+	const step = progress && progress.total > 0 ? (progress.source === "criteria" ? `${progress.done} of ${progress.total} criteria` : `Step ${Math.min(progress.done + 1, progress.total)} of ${progress.total}`) : null;
+	// The agent's last finished test run: how it came out.
+	const runs = projectTestRuns(container).filter((run) => run.origin === "agent" && run.state !== "running");
+	const last = runs.reduce<(typeof runs)[number] | null>((latest, run) => (!latest || run.startedAt > latest.startedAt ? run : latest), null);
+	const unit = (n: number) => (last?.unit === "tests" || !last ? (n === 1 ? "test" : "tests") : n === 1 ? last.unit.slice(0, -1) : last.unit);
+	const tests = last ? (last.failed ? { label: `${last.failed} ${unit(last.failed)} ${last.failed === 1 ? "fails" : "fail"}`, tone: "danger" as const } : last.passed ? muted("Tests pass") : null) : null;
+	switch (status.kind) {
+		case "working":
+			if (progress?.blocked) return { label: step ? `Stuck at ${step[0]!.toLowerCase()}${step.slice(1)}` : "Stuck", tone: "warn" };
+			return testsFailing(container) && tests ? tests : muted(step ?? "Working");
+		case "background":
+			return muted(testCaption(container) ? "Tests running" : "Runs in the background");
+		case "stopped":
+			return muted(step ? `Stopped at ${step[0]!.toLowerCase()}${step.slice(1)}` : "Stopped");
+		case "merged":
+			return muted("Merged");
+		case "done":
+		case "done_open":
+			if (status.ship) return muted(status.label);
+			return tests ?? muted(progress?.source === "criteria" ? `${progress.done} of ${progress.total} criteria met` : "No tests run");
+		default:
+			return muted(status.label);
+	}
 }
 
 export function projectGroup(container: ProjectLike): ProjectGroup {

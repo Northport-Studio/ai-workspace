@@ -4,7 +4,7 @@ slug: tutorials/first-project
 description: Hand a piece of work to a coding agent, from selecting what describes it to a merged pull request, with a demo of the whole road.
 section: Tutorials
 order: 2
-updated: 2026-11-02
+updated: 2026-11-11
 covers:
   - apps/web/src/lib/container/**
   - packages/shared/ui/container/NextStepBar.svelte
@@ -34,7 +34,7 @@ one chip you can open and leave out.
 
 ## 2. Start with a spec
 
-Choose **Work** and turn on **Create a spec first**. Then:
+Open the mode menu (it says **Project**) and tick **Write a spec first**, right under **Project**. Then:
 
 - write what the project should do, in a sentence or two (for example
   "Add bulk select to the asset grid using the sketch. Keep Undo.");
@@ -44,7 +44,9 @@ If the instructions name a note that is not on the workspace canvas, the dialog 
 that the project will not get it. Each repository in the context gets a worktree the agent may change,
 unless the workspace keeps it read-only. Press **Start with a spec** (or
 `⌘/Ctrl+Enter`). The project opens with its agent drafting `spec.md`: a
-goal and acceptance criteria. Read it and edit
+goal and acceptance criteria, and for a change people see, pictures of the
+page today and of how it could look
+([pictures in the spec](../features/projects-and-specs.md#spec-pictures)). Read it and edit
 it like any note, together with your team, until it says what you mean.
 
 ## 3. Work

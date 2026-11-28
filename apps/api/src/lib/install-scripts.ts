@@ -14,7 +14,8 @@ export function installSh(apiUrl: string): string {
 	return `#!/bin/sh
 # Yard CLI installer for macOS and Linux. It installs "yard", which runs runners ("yard runner ...").
 #
-#   curl -fsSL ${api}/install.sh | sh -s -- --token <token>
+#   curl -fsSL ${api}/install.sh | sh                          then: yard runner connect
+#   curl -fsSL ${api}/install.sh | sh -s -- --token <token>    with a token from Yard -> Runners -> Register runner
 #
 # Options:
 #   --token <token>   from Yard -> Runners -> Register runner (or YARD_TOKEN)
@@ -71,7 +72,18 @@ API="\${API%/}"
 case "$(uname -s)" in
 	Darwin) OS=darwin ;;
 	Linux) OS=linux ;;
-	*) echo "unsupported operating system: $(uname -s)" >&2; exit 1 ;;
+	MINGW*|MSYS*|CYGWIN*)
+		# Git Bash, MSYS2 or Cygwin on Windows: yard installs there with PowerShell, which this hands over to.
+		PS_CMD="irm $API/install.ps1 | iex"
+		if command -v powershell.exe >/dev/null 2>&1; then
+			echo "This is Windows ($(uname -s)): handing over to PowerShell's installer ($PS_CMD)"
+			YARD_TOKEN="$TOKEN" YARD_API="$API" YARD_DATA_DIR="$DATA_DIR" exec powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$PS_CMD"
+		fi
+		echo "This is Windows ($(uname -s)), where yard installs with PowerShell, and powershell.exe was not found here." >&2
+		echo "Open PowerShell and run:" >&2
+		if [ -n "$TOKEN" ]; then echo '  $env:YARD_TOKEN = "<token>"; '"$PS_CMD" >&2; else echo "  $PS_CMD" >&2; fi
+		exit 1 ;;
+	*) echo "unsupported operating system: $(uname -s) (yard runs on macOS, Linux and Windows)" >&2; exit 1 ;;
 esac
 case "$(uname -m)" in
 	x86_64|amd64) ARCH=x64 ;;
@@ -162,7 +174,7 @@ PATH="$BIN:$PATH"
 export PATH
 
 if [ -z "$TOKEN" ]; then
-	echo "Next: $DIR/yard runner up --api $API --token <token>\${DATA_DIR:+ --data-dir $DATA_DIR}   (the token is in Yard -> Runners -> Register runner)"
+	echo "Next: $DIR/yard runner connect --api $API\${DATA_DIR:+ --data-dir $DATA_DIR}   (shows a link: confirm it in the browser where you use Yard)"
 	exit 0
 fi
 if [ "$SERVICE" -eq 1 ]; then EXTRA="--service $EXTRA"; else EXTRA="--no-service $EXTRA"; fi
@@ -183,11 +195,16 @@ export function installPs1(apiUrl: string): string {
 #
 #   $env:YARD_TOKEN = "<token>"; irm ${api}/install.ps1 | iex
 #
-# Variables: YARD_TOKEN (required to connect), YARD_API (another API), YARD_DIR (install directory).
-# The install directory is added to the user Path; the line that adds it to the running session is printed.
+# Variables: YARD_TOKEN (required to connect), YARD_API (another API), YARD_DIR (install directory), YARD_DATA_DIR
+# (the runner's data directory). The install directory is added to the user Path; the line that adds it to the
+# running session is printed.
+#
+# Run again without a token, it updates yard.exe in place and restarts the runner's scheduled task: the way to update a
+# runner that cannot update itself (Windows builds before 0.50.2 take themselves for a checkout).
 $ErrorActionPreference = "Stop"
 $Api = if ($env:YARD_API) { $env:YARD_API.TrimEnd("/") } else { "${api}" }
 $Token = $env:YARD_TOKEN
+$DataDir = $env:YARD_DATA_DIR
 $Dir = if ($env:YARD_DIR) { $env:YARD_DIR } else { Join-Path $env:LOCALAPPDATA "Yard\\bin" }
 $Arch = if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq "Arm64") { "arm64" } else { "x64" }
 if ($Arch -ne "x64") { throw "only x64 Windows builds exist today" }
@@ -207,7 +224,13 @@ try {
 	}
 	Expand-Archive -Path (Join-Path $Tmp $File) -DestinationPath $Tmp -Force
 	New-Item -ItemType Directory -Path $Dir -Force | Out-Null
-	Copy-Item (Join-Path $Tmp "yard.exe") (Join-Path $Dir "yard.exe") -Force
+	$Target = Join-Path $Dir "yard.exe"
+	# A running yard.exe cannot be overwritten, but it can be renamed: move it aside first. Earlier copies set aside
+	# are removed when nothing runs them any more.
+	Get-ChildItem -Path $Dir -Filter "yard.exe.old*" -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+	$Updating = Test-Path $Target
+	if ($Updating) { Rename-Item -Path $Target -NewName ("yard.exe.old-" + [guid]::NewGuid().ToString("N").Substring(0, 8)) -Force }
+	Copy-Item (Join-Path $Tmp "yard.exe") $Target -Force
 } finally {
 	Remove-Item $Tmp -Recurse -Force -ErrorAction SilentlyContinue
 }
@@ -223,11 +246,27 @@ if (-not ($env:Path -split ";" | Where-Object { $_ -eq $Dir })) {
 	Write-Host "$Dir is on your Path in new terminals. To use yard in this one, run:"
 	Write-Host ('  $env:Path += ";' + $Dir + '"')
 }
+$DataDirArgs = if ($DataDir) { @("--data-dir", $DataDir) } else { @() }
 if (-not $Token) {
-	Write-Host "Next: & \\"$Exe\\" runner up --api $Api --token <token>   (the token is in Yard -> Runners -> Register runner)"
+	# An update: the runners' scheduled tasks (\\Yard\\…) start the new yard.exe once the old one has stopped.
+	$Tasks = @(Get-ScheduledTask -TaskPath "\\Yard\\" -ErrorAction SilentlyContinue)
+	if ($Updating -and $Tasks.Count -gt 0) {
+		Write-Host "Restarting the runner on the new build…"
+		foreach ($Task in $Tasks) { Stop-ScheduledTask -InputObject $Task -ErrorAction SilentlyContinue }
+		# Ending the task ends its launcher, not always the runner it started: stop those too.
+		Get-Process -Name yard -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($Dir, [System.StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force -ErrorAction SilentlyContinue
+		foreach ($Task in $Tasks) { Start-ScheduledTask -InputObject $Task }
+		Write-Host "Restarted: $(($Tasks | ForEach-Object { $_.TaskName }) -join ', '). Check it with: yard runner service status"
+		return
+	}
+	if ($Updating) {
+		Write-Host "Updated. Restart the runner to use it (stop the running one, then: yard runner start)"
+		return
+	}
+	Write-Host "Next: & \\"$Exe\\" runner connect --api $Api   (shows a link: confirm it in the browser where you use Yard)"
 	return
 }
-& $Exe runner up --api $Api --token $Token
+& $Exe runner up --api $Api --token $Token @DataDirArgs
 `;
 }
 

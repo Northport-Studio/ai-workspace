@@ -4,7 +4,7 @@
  */
 import { goto } from "$app/navigation";
 import { SvelteMap } from "svelte/reactivity";
-import { type Block, type BlockOf, blockTitle, isKept, type PlaceAt, pageFragment } from "@yard/shared/canvas";
+import { type Block, type BlockOf, blockTitle, isKept, type PlaceAt, pageFragment, prototypeFacts, shownScreens } from "@yard/shared/canvas";
 import { baseName, parseCodeTarget, type DocQuestion, type Reference } from "@yard/shared/doc";
 import { containerStatusInfo, type DocEmbedData } from "@yard/shared/ui";
 import { containerProgress } from "#lib/container/progress.ts";
@@ -177,7 +177,7 @@ export class DocPageState {
 	}
 
 	#prototype(block: BlockOf<"prototype">, base: Omit<DocEmbedData, "kind">): DocEmbedData {
-		const kept = block.screens.filter((screen) => isKept(screen) && !screen.capture);
+		const kept = shownScreens(block);
 		const left = block.screens.filter((screen) => !isKept(screen)).length;
 		const open = (screen: string) => block.comments.filter((c) => c.screen === screen && !c.usedInRound && !c.replyTo);
 		const comments = kept.reduce((sum, screen) => sum + open(screen.id).length, 0);
@@ -187,7 +187,7 @@ export class DocPageState {
 			kind: "prototype",
 			tag: "Prototype",
 			thumb: first ? this.session.fileUrl(first.image) : "",
-			meta: ["Prototype", block.round ? `round ${block.round}` : "being made", `${kept.length} screen${kept.length === 1 ? "" : "s"}`].join(" · "),
+			meta: `Prototype · ${prototypeFacts(block)}`,
 			screens: kept.map((screen) => ({ id: screen.id, name: screen.name, src: this.session.fileUrl(screen.image), comments: open(screen.id).length })),
 			note: `Used whole: ${kept.length} kept screen${kept.length === 1 ? "" : "s"} and their ${comments} comment${comments === 1 ? "" : "s"}.${left ? ` ${left} screen${left === 1 ? "" : "s"} not kept ${left === 1 ? "is" : "are"} left out.` : ""}`,
 		};

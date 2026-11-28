@@ -3,7 +3,7 @@
  * the workspace, and who is told.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { notification, workspace, workspaceMember } from "../db/schema/index.ts";
+import { commentThread, container, notification, workspace, workspaceMember } from "../db/schema/index.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 import { eq } from "drizzle-orm";
 
@@ -92,5 +92,32 @@ describe("comments", () => {
 		expect(replied.comments[1]!.attachments).toEqual([{ kind: "file", path: "notes/a.md", name: "" }]);
 		expect((await alex.post(`/v1/comment-threads/${thread.id}/comments`, { body: "  " })).status).toBe(400);
 		expect((await alex.post(`/v1/comment-threads/${thread.id}/comments`, { attachments: [{ kind: "file", path: "../etc/passwd" }] })).status).toBe(400);
+	});
+
+	test("a comment on a line of a project's diff is that project's, authorised from the project's row", async () => {
+		const [ctr] = await t.deps.db.insert(container).values({ workspaceId: wsId, slug: "bulk-select", title: "Bulk select", instructions: "", createdBy: alex.id } as never).returning();
+		const anchor = { kind: "diff", repo: "atlas", path: "src/lib/assets/AssetGrid.svelte", line: 43, side: "new", quote: "onselect={(range) => selection.toggle(asset.id, range)} />" };
+		// Without its project there is nowhere for it to be.
+		expect((await alex.post(`/v1/workspaces/${wsId}/comments`, { anchor, body: "x" })).status).toBe(400);
+		expect((await alex.post(`/v1/workspaces/${wsId}/comments`, { anchor: { ...anchor, repo: "../x" }, container: "bulk-select", body: "x" })).status).toBe(400);
+		expect((await alex.post(`/v1/workspaces/${wsId}/comments`, { anchor: { ...anchor, side: "both" }, container: "bulk-select", body: "x" })).status).toBe(400);
+		const thread = (await (await alex.post(`/v1/workspaces/${wsId}/comments`, { anchor, container: "bulk-select", body: "Shift-click should select a range from the last one, like Finder." })).json()) as Thread & { containerId: string; anchor: unknown };
+		expect(thread.containerId).toBe(ctr!.id);
+		expect(thread.anchor).toEqual(anchor);
+		const listed = ((await (await sam.get(`/v1/workspaces/${wsId}/comments?container=bulk-select`)).json()) as { threads: Thread[] }).threads;
+		expect(listed.map((x) => x.id)).toEqual([thread.id]);
+		// The workspace canvas does not show it.
+		expect(((await (await alex.get(`/v1/workspaces/${wsId}/comments`)).json()) as { threads: Thread[] }).threads.some((x) => x.id === thread.id)).toBe(false);
+		expect((await hannah.post(`/v1/comment-threads/${thread.id}/comments`, { body: "Agreed" })).status).toBe(200);
+		expect((await sam.post(`/v1/comment-threads/${thread.id}/resolve`)).status).toBe(403);
+		expect((await mallory.post(`/v1/comment-threads/${thread.id}/resolve`)).status).toBe(404);
+		expect((await mallory.get(`/v1/workspaces/${wsId}/comments?container=bulk-select`)).status).toBe(404);
+
+		// A thread row naming another tenant's workspace with this project in it is refused: the project's row decides.
+		const theirs = ((await (await mallory.post("/v1/orgs", { name: "Elsewhere" })).json()) as { id: string }).id;
+		const [their] = await t.deps.db.insert(workspace).values({ orgId: theirs, slug: "theirs", name: "Theirs", status: "ready", createdBy: mallory.id }).returning();
+		const [forged] = await t.deps.db.insert(commentThread).values({ workspaceId: their!.id, containerId: ctr!.id, anchor: anchor as never, createdBy: mallory.id }).returning();
+		expect((await mallory.post(`/v1/comment-threads/${forged!.id}/comments`, { body: "hi" })).status).toBe(404);
+		expect((await mallory.post(`/v1/comment-threads/${forged!.id}/resolve`)).status).toBe(404);
 	});
 });

@@ -28,6 +28,19 @@ export const CommentAnchor = z.discriminatedUnion("kind", [
 		to: z.string().max(200).optional(),
 		quote: z.string().max(300),
 	}),
+	/**
+	 * A line of a project's diff (the Changes tab): `repo` is the worktree's slug, `line` its number on the `side` the
+	 * row shows (`new` for added and unchanged lines, `old` for removed ones), and `quote` the line as it read, so a
+	 * comment whose line has changed since is listed as outdated instead of landing on another line.
+	 */
+	z.object({
+		kind: z.literal("diff"),
+		repo: z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/),
+		path: z.string().min(1).max(1000),
+		line: z.number().int().min(1).max(10_000_000),
+		side: z.enum(["old", "new"]),
+		quote: z.string().max(300),
+	}),
 ]);
 export type CommentAnchor = z.infer<typeof CommentAnchor>;
 
@@ -45,6 +58,21 @@ export const CommentDto = z
 	.meta({ id: "Comment" });
 export type CommentDto = z.infer<typeof CommentDto>;
 
+/**
+ * When a diff thread was last sent to the project's agent ("Send to <agent>"): who sent it, the agent as the chat named
+ * it, and the chat and message it went into (the queued message keeps its id once its turn starts).
+ */
+export const CommentThreadSent = z
+	.object({
+		at: z.string(),
+		by: z.object({ id: z.string(), name: z.string() }).nullable(),
+		agent: z.string(),
+		chatId: z.string().nullable(),
+		messageId: z.string().nullable(),
+	})
+	.meta({ id: "CommentThreadSent" });
+export type CommentThreadSent = z.infer<typeof CommentThreadSent>;
+
 export const CommentThread = z
 	.object({
 		id: z.string(),
@@ -53,16 +81,21 @@ export const CommentThread = z
 		containerId: z.string().nullable(),
 		anchor: CommentAnchor,
 		resolved: z.boolean(),
-		resolvedBy: z.object({ id: z.string(), name: z.string() }).nullable(),
+		/** A person, or a project's agent that resolved it with `yard comments resolve` (`agent: true`, its name as it was then). */
+		resolvedBy: z.object({ id: z.string(), name: z.string(), agent: z.boolean().optional() }).nullable(),
 		createdAt: z.string(),
 		comments: z.array(CommentDto),
+		/** Last sent to the project's agent; null when it never was. */
+		sent: CommentThreadSent.nullable(),
 	})
 	.meta({ id: "CommentThread" });
 export type CommentThread = z.infer<typeof CommentThread>;
 
-const Body = z.string().trim().min(1).max(8000);
+/** The most a comment may hold, in characters. A composer attaches longer pasted text as a file. */
+export const COMMENT_BODY_MAX = 8000;
+const Body = z.string().trim().min(1).max(COMMENT_BODY_MAX);
 /** A comment's words and what it attaches: either may be left out, not both. */
-const Said = { body: z.string().trim().max(8000).default(""), attachments: z.array(CommentAttachmentDto).max(MAX_COMMENT_ATTACHMENTS).default([]) };
+const Said = { body: z.string().trim().max(COMMENT_BODY_MAX).default(""), attachments: z.array(CommentAttachmentDto).max(MAX_COMMENT_ATTACHMENTS).default([]) };
 const saysSomething = (value: { body: string; attachments: unknown[] }) => value.body.length > 0 || value.attachments.length > 0;
 
 /** `container`: the project (its slug) whose canvas or spec it is on; none for the workspace canvas. */

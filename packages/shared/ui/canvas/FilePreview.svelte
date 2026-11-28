@@ -48,9 +48,18 @@
 		scroll?: boolean;
 		/** "Try again" after a failed read. */
 		onretry?: () => void;
+		/** A line of code to mark and scroll to (a search hit), 1-based. */
+		line?: number;
 	}
 
-	let { kind, name, mode = "block", src, text, fill = false, offline = false, limit = "64 KB", scroll = false, onretry }: Props = $props();
+	let { kind, name, mode = "block", src, text, fill = false, offline = false, limit = "64 KB", scroll = false, onretry, line = 0 }: Props = $props();
+
+	// The marked line is scrolled to once its file has been read.
+	let codeHost = $state<HTMLElement>();
+	$effect(() => {
+		if (!line || !codeHost || !text?.lines) return;
+		codeHost.querySelector(`[data-preview-line="${line}"]`)?.scrollIntoView({ block: "center" });
+	});
 
 	const full = $derived(mode === "full");
 	const textual = $derived(kind === "markdown" || kind === "text" || kind === "code");
@@ -149,12 +158,12 @@
 						{@html text.html ?? ""}
 					</div>
 				{:else if kind === "code" && text.lines}
-					<div class={cx("hljs-host w-max min-w-full font-mono text-fg-muted", full ? "py-[12px] text-small" : "py-[8px] text-small")}>
-						{#each text.lines as line, i (i)}
-							<div class={cx("flex", full ? "gap-[14px] px-[14px]" : "gap-[10px] px-[10px]")}>
+					<div bind:this={codeHost} class={cx("hljs-host w-max min-w-full font-mono text-fg-muted", full ? "py-[12px] text-small" : "py-[8px] text-small")}>
+						{#each text.lines as code, i (i)}
+							<div class={cx("flex", full ? "gap-[14px] px-[14px]" : "gap-[10px] px-[10px]", line === i + 1 && "bg-warn-bg")} data-preview-line={i + 1} data-preview-marked={line === i + 1 ? "" : undefined}>
 								<span class="flex-none select-none text-right text-fg-muted" style="width:{numberWidth}">{i + 1}</span>
 								<!-- eslint-disable-next-line svelte/no-at-html-tags -- highlight.js output of escaped text -->
-								<span class="whitespace-pre">{@html line || " "}</span>
+								<span class="whitespace-pre">{@html code || " "}</span>
 							</div>
 						{/each}
 					</div>

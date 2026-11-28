@@ -7,6 +7,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { staleSizingDocs } from "./sizing-docs.ts";
+import { RUNNER_ERRORS } from "../packages/shared/src/runner-errors.ts";
 
 const root = join(import.meta.dir, "..");
 const problems: string[] = [];
@@ -73,6 +74,14 @@ if (existsSync(publicDir)) {
 		if (changed && changed > updated) warnings.push(`${file}: updated ${updated}, but the code it covers changed ${changed}`);
 	}
 	if (!history) console.log("· docs/public: no git history here, so pages were not compared with the code they cover");
+}
+
+// Every runner error code links to its guide (packages/shared/src/runner-errors.ts): the page must exist, and say its code.
+for (const [code, def] of Object.entries(RUNNER_ERRORS) as [string, { slug: string; retired?: true }][]) {
+	if ("retired" in def && def.retired) continue;
+	const page = join(publicDir, `${def.slug}.md`);
+	if (!existsSync(page)) problems.push(`runner error ${code} links to docs/public/${def.slug}.md, which does not exist`);
+	else if (!readFileSync(page, "utf8").includes(code)) problems.push(`docs/public/${def.slug}.md does not mention ${code}, the runner error that links to it`);
 }
 
 if (warnings.length) console.warn(warnings.map((w) => `⚠ ${w}`).join("\n") + `\n${warnings.length} docs page${warnings.length === 1 ? "" : "s"} may be out of date: check them and bump \`updated\``);

@@ -295,10 +295,10 @@ the assertion off. If you download
 the archive with a browser instead of the script, macOS quarantines it:
 `xattr -d com.apple.quarantine yard-runner` before running it.
 
-**Windows notes.** Boxes are Linux containers under Docker Desktop (WSL 2).
-The build exists and `yard runner up` runs, but workspaces have not been
-exercised on Windows yet; running Windows programs for screenshots needs
-Windows containers, which is future work.
+**Windows notes.** In Docker mode boxes are Linux containers under Docker
+Desktop (WSL 2). To run Windows programs (a game, a desktop app) and take
+screenshots of them, use [direct mode on Windows](#direct-mode-on-windows)
+instead: no Docker, agents run on the PC itself.
 
 **Linux servers.** As root, `yard runner up` creates one POSIX user per
 workspace (`host` mode) and installs a system-wide systemd unit. As an
@@ -498,6 +498,92 @@ the question in scripts).
 
 The choice is saved in `config.json`; `yard runner up --mode docker`
 switches back.
+
+In direct mode the setup writes launchers for `yard`, `yard-canvas`,
+`yard-shot`, `yard-acp` and `yard-display` into `<dataDir>/tools/bin`, which
+the process driver puts first on every command's `PATH` (as `/opt/yard/bin`
+is in a box). A compiled runner is Bun itself: the launchers, and the
+runner's own `bun <tool>.ts` calls when Bun is not installed, run the
+runner's executable with `BUN_BE_BUN=1`.
+
+### Direct mode on Windows
+
+`yard runner up --mode direct` on Windows 10 or 11 (no Docker, no WSL) runs
+workspaces as Windows programs as the person's own account. The code is in
+`apps/runner/src/windows/`.
+
+- **Prerequisites.** Git for Windows (its `bash`, `sh` and `usr\bin` Unix
+  tools run the runner's scripts), a real Python 3 and an agent CLI.
+  `findWindowsTools` looks for Git under `%ProgramFiles%\Git`,
+  `%LOCALAPPDATA%\Programs\Git` and above `where git`, and for Python with
+  `py -3`, `python`, `python3`, skipping the Microsoft Store stub under
+  `WindowsApps`. What it finds is saved in `config.json` as `windowsTools`.
+  What is missing is printed as an **ACTION NEEDED** block with a download
+  page and a `winget` command. It installs `pywinpty` into `<dataDir>\pylib`
+  for terminals.
+- **Warning.** The Windows text says agents run as the person's account
+  with their files, network, devices, screen and keyboard in reach, reuse
+  sign-ins, and have no per-workspace limits; the person types `direct`.
+- **Workspace folder.** `--home-root <folder>` (or the question on the first
+  direct `up`, default `%USERPROFILE%\yard`) is saved as `homeRoot` in
+  `config.json`; `RUNNER_HOME_ROOT` wins over it and is carried into the
+  service. `yard runner config set home-root <folder>` changes it for new
+  workspaces (existing ones are not moved).
+- **Logon task, not a service.** `yard runner up` registers `\Yard\<unit>`
+  in Task Scheduler: at logon of this user, `InteractiveToken`, no admin
+  rights, no time limit. It runs `%LOCALAPPDATA%\Yard\tasks\<unit>.cmd`,
+  which sets the runner's environment, appends its output to
+  `<dataDir>\logs\runner.log` and starts it again after a crash (not after
+  exit 0 or 78). On Windows 10 1809 and later the task starts it under
+  `conhost --headless`, so there is no console window. A Windows service
+  would run in session 0, which has no desktop. `yard runner service
+  status|start|stop|logs` use `schtasks` and PowerShell's `Get-Content`;
+  `stop` also ends the launcher's process tree by its command line, since
+  `schtasks /End` ends only the task's own process.
+- **Commands** (`windows/exec.ts`). Every box command gets a Windows
+  environment: `SystemRoot`, `PATHEXT` and the other variables programs need,
+  `USERPROFILE`/`HOME`/`APPDATA`/`LOCALAPPDATA`/`TEMP` inside the workspace
+  home (each workspace keeps its own agent sign-in), and `PATH` with the
+  launchers, Git Bash, its Unix tools and Python first. `sh`, `bash` and
+  `python3` are the programs setup found; an npm `.cmd` shim runs as
+  `node <script>`, any other batch file through `cmd.exe /d /s /c` with every
+  argument escaped. Arguments to Git Bash and its tools that are drive paths
+  become `/c/…`. There is no umask wrapper and no `setpriv`. Stopping a
+  command runs `taskkill /T /F`, so what it started (a game) ends with it.
+- **Files and links.** `safe.ts` reaches directories by path on Windows (no
+  directory file descriptors, no `O_NOFOLLOW`); the jail still resolves every
+  component. The member `~/workspace` link and an agent's session links are
+  directory junctions, which need neither admin rights nor Developer Mode.
+- **Git.** `GIT_ASKPASS` is `tools\bin\askpass.cmd`, which runs
+  `askpass.sh` with Git's `sh`; `yard-git-auth.py` waits for git instead of
+  `exec`ing it; the runner's git calls set `core.longpaths=true`; worktree
+  paths git prints as `C:/…` are matched case-insensitively. Reference
+  clones are not made read-only.
+- **Screens.** `yard-shot screen` captures the desktop (`--monitor <n>` one
+  monitor, `--window "<title>"` one window, with `PrintWindow` and the screen
+  under it as a fallback for GPU windows) through PowerShell
+  (`yard-shot-windows.ps1`). Without a desktop session it says to start the
+  runner at logon. `yard-shot url|file|dir` start Chrome or Edge with a
+  debugging port and connect over CDP (`YARD_SHOT_CDP=1` takes that path on
+  any machine). `yard-display` only prints a note. The runner reports
+  `display` when it has a `SESSIONNAME`, and the agent prompt has a Windows
+  block (Git Bash, windows on the real screen, `yard-shot --window`, Godot).
+- **Terminals.** `yard-pty.py` hands over to `yard-conpty.py`, which runs
+  the shell (Git's `bash -l`) on a ConPTY through `pywinpty`; sizes arrive
+  in a plain file instead of a FIFO. Without `pywinpty` the terminal says how
+  to install it.
+- **Processes and ports** (`windows/procs.ts`). Windows cannot read another
+  process's environment, so `YARD_TURN`/`YARD_BOX` tags are kept by the
+  runner: every process the driver starts is registered with its box and
+  turn, and one PowerShell listing (`Win32_Process`, `Get-NetTCPConnection
+  -State Listen`, cached 1.5 s) attributes every descendant by parent pid.
+  A process keeps its tags while it lives (by pid and start time), so work
+  that outlives its shell stays the turn's; a reused pid does not inherit
+  them. Background work, its Stop (`taskkill /PID`, then `/T /F`) and a
+  workspace's ports use it. Limit: a process orphaned before any listing saw
+  it cannot be tied to a workspace.
+- **Not available:** hosted apps (Docker), per-workspace limits and usage,
+  and isolation between workspaces.
 
 ### Updating
 
@@ -713,6 +799,20 @@ cat <dataDir>/state/posix.json                    # which workspace ids this run
 - **A copy was archived** (`<dataDir>/archive/yws-<id>-<ms>`): Unarchive
   (or the recovery a missing home triggers) takes the newest archived copy
   of that workspace back.
+
+- **The account is mapped but its home is gone** (`workspace_home_missing`
+  at start; when the home root changed it names the old and new folder as
+  `oldHomeRoot` / `homeRoot`): a ready workspace, or one still being set
+  up, is brought back from the archive, else from storage, else started
+  empty. A workspace that stays in setup for 10 minutes on an online runner
+  is failed with the reason (`workspace_setup_timed_out`).
+- **Its files are broken or gone for good**: after two minutes in setup, or
+  once setup failed, the workspace's owner gets **Reset workspace files**
+  on its page (`POST /v1/workspaces/{ws}/reset-files`). The runner moves
+  what is left of the home to `<dataDir>/trash/yws-<id>-reset-<ms>` and
+  provisions an empty one (`workspace.resetFiles`, logged as
+  `workspace_files_reset`); repositories are cloned again and projects set
+  up again. The database keeps repositories, projects, canvas and settings.
 
 Nothing in the archive or trash is deleted by hand-off or by a failed move:
 `workspace.remove` moves the home into the archive too. The hourly sweep
@@ -993,6 +1093,93 @@ windows on the real monitor instead of the virtual display. This lets code
 in a box read and control everything on that screen, so only use it on a
 machine where you are the only person with workspaces.
 
+A project that needs a machine like this only to check its work (a Windows
+or macOS window, a GPU) does not have to move its whole workspace: see
+[Remote runs](#remote-runs).
+
+## Remote runs
+
+A project can run commands on another runner of its organization, for checks
+its own box cannot do: a Windows or macOS app, a window on a real signed-in
+screen, a GPU or KVM the workspace's runner lacks. The workspace, its files,
+the agent and its chat stay where they are; only the command runs elsewhere.
+
+**Needs.** The agent says what the project needs from a machine:
+
+```sh
+yard needs set desktop --os windows --why "the WinForms settings window"
+yard needs set desktop --os macos --real-screen --why "screenshots of the menu bar app"
+yard needs set machine --gpu --why "the CUDA tests"
+```
+
+`desktop` wants a screen (a Docker box's virtual display counts unless
+`--real-screen`); `machine` does not. The need is saved on the project
+(`container.needs`) and said once in its chat as a **Needs card**. A Linux
+desktop is not a need: every Docker box has one (`yard-display`).
+
+**Which runners are offered.** The organization's own runners and the
+person's own personal runners, never official runners, edge runners, another
+organization's runners, someone else's personal runners or the workspace's
+own runner. Naming one of those answers 404. Each runner is listed with where
+it stands, from what it reports now (`runnerMeets` in
+`packages/shared/src/needs.ts`):
+
+| State | Means |
+| --- | --- |
+| Confirmed | A probe or a run with this need passed there, and it still matches. |
+| Reported | Its capabilities match the need (OS, a display or signed-in session, GPU, KVM). |
+| Not accepting runs | It matches, but **Take remote runs from projects** is off in its settings. |
+| Doesn't match | It lacks something, named on its row. |
+
+A Docker-mode runner runs commands in Linux boxes, whatever its machine is; a
+direct-mode runner runs them on its own OS, and has a real screen when it runs
+in a signed-in session (`display`).
+
+**Picking and running.** A workspace editor picks a runner on the card (or
+on the project's Overview), or first presses **Run probe**: it reports the OS
+and takes a screenshot of the runner's screen into the card. Then:
+
+```sh
+yard remote runners                 # the runners and where each stands
+yard remote run -- dotnet test      # streams the log; its exit code is yard's
+yard remote run --timeout 60 -- 'npm ci && npx playwright test --project=webkit'
+yard remote status [<run>]          # state, exit code, the log Yard keeps
+yard remote cancel <run>
+```
+
+The API packs every worktree of the project on the workspace's runner
+(`container.sourceArchive`: its current state, uncommitted changes included)
+into the organization's bucket and hands the target runner signed URLs
+(`remote.run`). There each repository is unpacked under its slug in a fresh
+directory, and the command runs there with `bash -lc` and `$YARD_OUT`. What it
+writes to `$YARD_OUT` is packed and uploaded, and the workspace's runner
+unpacks it into the project (`container.remoteArtifacts`): under
+`.yard/remote/<run>/`, PNGs also under `.yard/screenshots/`, so they show on
+the project's page. A run that passed confirms its runner for the need.
+
+**Trust.** A runner takes runs only once someone who manages it turns
+**Take remote runs from projects** on (org admins, a personal runner's
+owner); it is off by default. On a Docker-mode runner each run goes in a box
+of an account that belongs to no workspace (`ws_remoteruns`): every
+capability dropped, `no-new-privileges`, no Docker socket, no workspace's
+home, and a GPU or `/dev/kvm` only when the need asks. A direct-mode runner
+runs the command as its machine's account, with that machine's files, screen
+and network in reach; the setting says so. The source is unpacked, the
+command run, the output packed and the run's directory removed inside the
+box, as its own user: the runner host never follows a path the command could
+have planted. On the way back only regular files are written into the
+project, through the path jail; links and `..` are dropped. No secrets or app
+variables go with a run.
+
+**Limits.** At most 2 runs at once per project and 4 per runner; 30 minutes
+by default, 120 at most (`--timeout`); 512 MB per packed repository and
+200 MB of packed output. Past its time limit or on Cancel the command is
+killed; output written until then still comes back. A run whose runner stops
+answering is ended by the API after its time limit and five minutes more.
+Remote runs need the organization's storage bucket (`409 storage_required`
+without one) and runner 0.53.0 or later on both sides
+(`409 runner_update_required`).
+
 ## KVM and the Android emulator
 
 An agent working on a React Native or Expo app needs an Android emulator to
@@ -1227,6 +1414,48 @@ What runs where:
   from (see "The runner's machine" below), so a leaked token alone does not
   let another machine receive workspace files or agent turns.
 
+### Local control
+
+Whoever controls the API can ask a runner to do anything its methods allow.
+**Local control** lets the owner of the machine limit that from the machine
+itself (`apps/runner/src/control/`, `packages/shared/src/protocol/control.ts`):
+
+| Level | Waits for the owner on this machine | Refused |
+| --- | --- | --- |
+| `org` (the CLI's default) | nothing | nothing: everything runs, as before local control |
+| `approved` (the desktop app's default) | putting a workspace here that is not on the allowlist (`workspace.provision`, `restore`, `unarchive`, `recover`); a terminal (`pty.open`) of anyone but the owner; every agent sign-in (`agent.login`) | anything for a workspace the owner removed |
+| `ask` | the above, plus agent turns and test runs of anyone but the owner (or of Yard itself, such as a baseline run) | the same |
+
+- **Set on the machine only.** `yard runner config set control <ask|approved|org>`
+  or the desktop app. It is saved in `config.json` under `control`; no RPC
+  method or API route changes it (a runner test checks the method list). The
+  runner tells the API its level and whether it is paused (`runner.control`),
+  only so the web app can explain a refused call.
+- **Approvals** wait up to 5 minutes, then the call fails with
+  `needs_owner_approval`. A yes to a workspace puts it on the allowlist; a
+  yes to a terminal or an `ask` turn holds for that person in that workspace
+  until the runner restarts; a sign-in is asked every time. Leaving `org`
+  approves the workspaces already on the machine.
+- **Pause** refuses everything that starts work (`agent.turn`,
+  `agent.terminal`, `pty.open`, `tests.run`, `monitor.run`, `box.ensure`,
+  `container.create`, `preview.open`, `insight.query`) with `runner_paused`,
+  at every level. Files, git and documents stay readable.
+- **Activity log**: `<dataDir>/logs/activity.jsonl` (0600), one line per call:
+  time, method, workspace, who asked (`requestedBy`) and outcome (`ok`,
+  `approved`, `denied`, `refused`, `error`). Never params or file contents,
+  and never sent to the API. Moved to `activity.1.jsonl` at 10 MB.
+- **The control socket** is how the app talks to the runner:
+  `<dataDir>/control.sock` (0600; a named pipe on Windows). Every request
+  carries the key in `<dataDir>/control.key` (0600, new at every start), so
+  only the account that can read the data directory is answered. Requests
+  are one JSON line each: `status`, `control`, `activity`, `approvals`,
+  `answer`, `level`, `pause`, `resume`, `allow`, `block`, `owner`.
+- **Who asked** comes from the API (`requestedBy` on `agent.turn`,
+  `pty.open`, `agent.login`, `tests.run`, `workspace.provision`). It is the
+  API's word, not proof: an API that lies about it gets past "anyone but the
+  owner". Who the owner is is saved on the machine (`control.owner`) by the
+  desktop app when it signs in, not taken from the API.
+
 Direct mode (the `process` driver) has no containers, so the points about
 boxes do not apply to it: a workspace is separated from the machine only by
 its POSIX user where there is one (root on Linux), and by nothing at all
@@ -1252,6 +1481,46 @@ token and revokes the old one (org admins; `POST
   shows the commands to reconnect the machine: `yard runner up --api …
   --token … --service` on a machine that has the CLI, the installer one-liner,
   or the compose variables. The new token is shown only once.
+
+## Promoting a runner
+
+An instance admin can turn a runner that already works, an organization's
+(one they are an admin of) or their own personal runner, into an official
+runner without setting a machine up again. A runner's **Settings** → **Make
+official** (shown to instance admins only) submits it with a tier, what its
+hosting becomes, the domains to give back and a note (`POST
+/v1/orgs/{org}/runners/{id}/promotion`, `POST
+/v1/me/runners/{id}/promotion`; `DELETE` on the same path withdraws it).
+The request waits in **Admin → Runners** → *Requests to become official*,
+where any instance admin, the submitter included, reviews what changes and
+confirms or declines it (`GET /v1/admin/runner-promotions`, `POST
+…/{id}/confirm`, `POST …/{id}/decline`). Every step is in the audit log; a
+confirm records `selfConfirmed` when the submitter confirmed their own.
+
+Refused: an official runner (`already_official`), a runner with an open
+request (`promotion_open`) or a pending device change
+(`device_change_pending`), on confirm a name an official runner has
+(`name_taken`, rename it in the dialog), and the public edge while another
+runner is the edge (`edge_taken`) or while apps run on it (`edge_has_apps`).
+
+Confirming (`RunnerPromotions.confirm` in
+`apps/api/src/lib/runner-promotion.ts`) changes the same row: scope
+`official`, no org and no owner, the tier and name chosen. The token, device
+pin, encryption key, direct address and load settings stay, and so do the
+workspaces on it; other organizations can then place workspaces on it as
+its tier allows. Its hosting becomes one of:
+
+| Choice | What happens |
+| --- | --- |
+| **Keep** (default) | Official hosting ([hosting.md](hosting.md#official-hosting)): apps keep running with their addresses, published ports and edge names stay. Kept domains become the instance's; domains given back are removed, so the former org (or owner) can add them to another runner. |
+| **Off** | Its apps stop with their data kept and start on another runner next time; "Hosted on" choices pointing at it are cleared; its domains and published ports are removed. |
+| **Public edge** | It forwards free subdomains and runs no apps; it takes no workspaces. |
+
+Then the API drops the runner's link with a close code it reconnects on
+(`links.drop`, not `disconnect`, whose 4003 tells the runner its token is
+rejected): the runner reconnects with the same token and its `welcome` says
+`scope: official`. The submitter and the former org's admins (or the owner)
+get a notification of what happened to its apps and domains.
 
 ## The runner's machine
 
@@ -1343,6 +1612,25 @@ own. On a machine where another proxy holds 80 and 443 (Coolify's
 `RUNNER_HOSTING_LISTEN`) to a free address and use the edge or that proxy in
 front:
 [hosting.md](hosting.md#runner-behind-coolify-or-another-proxy).
+
+**Network addresses.** Every Docker network the runner makes (a project's
+`yard-net-<project>`, the proxy's, a workspace's `yard-box-<workspace>` and
+`yard-ws-<workspace>`) gets a subnet of its own range, not one of Docker's
+default pools (about 31 per daemon, after which `docker network create`
+fails with "all predefined address pools have been fully subnetted").
+`RUNNER_NETWORK_POOL` is the range (default `10.213.0.0/16`) and
+`RUNNER_NETWORK_PREFIX` the size of each subnet (default `24`, 20 to 28);
+`RUNNER_NETWORK_POOL=docker` passes no `--subnet`, as before. A subnet used by
+another Docker network or on one of the host's routes (`/proc/net/route`) is
+skipped. Change the range when the machine's LAN or a VPN it does not route
+uses it; a wrong value stops the runner at start-up. A project's network is
+removed when its last app stops, and the runner sweeps its own project
+networks that no app is on (labels `yard.hosting=1`, `yard.runner=<id>` and,
+with several orgs, `yard.org`) at start and on the health check, and once more
+before giving up when no address is left. The error then says so plainly
+("The runner has no network addresses left for this project…"), and the
+hosting doctor's `network-pool` check shows how full the range is. Code:
+`apps/runner/src/net-pool.ts`.
 
 **Several runners on one server.** Paste the token, start the runner, nothing
 else. Each runner has its own proxy, `yard-proxy-<id>`, and network of the

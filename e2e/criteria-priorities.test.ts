@@ -3,7 +3,7 @@ import { Glob } from "bun";
 import { writeFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { gotoProject, journey, keepShot, openCanvas, openNextStep } from "./helpers.ts";
+import { gotoProject, journey, keepShot, openCanvas, openNextStep, toast } from "./helpers.ts";
 
 /**
  * Acceptance criteria with areas, priorities and tags (`### Area`, `(must)`, `(should)`, `(nice)`, `#tag` in spec.md):
@@ -17,7 +17,7 @@ interface Ctr {
 	slug: string;
 	status: string;
 	agentState: string;
-	criteria: { done: number; total: number; breakdown: { priorities: Record<"must" | "should" | "nice", { done: number; total: number }> } | null };
+	criteria: { done: number; total: number; acceptedAt?: string | null; breakdown: { priorities: Record<"must" | "should" | "nice", { done: number; total: number }> } | null };
 }
 let e2e: E2E;
 let alex: Page;
@@ -75,10 +75,11 @@ describe("criteria with areas, priorities and tags", () => {
 			const held = await until("done, with two must-haves open", () => containerOf(made.id), (c) => c.status === "done" && c.agentState !== "running" && c.criteria.done === 6, 120_000);
 			expect(held.criteria.breakdown?.priorities.must).toMatchObject({ done: 3, total: 5 });
 			await gotoProject(e2e, alex, made.slug);
-			// The project opens on Overview; the next step names what holds it up: the must-haves not ticked, by name.
-			const holds = alex.locator("[data-project-work='overview']");
-			// The card waits behind the bar's "…".
+			// The project opens on Changes; the next step names what holds it up: the must-haves not ticked, by name.
+			await alex.locator("[data-project-work='changes']").waitFor({ timeout: 15_000 });
+			// The card waits behind the next step's chevron in the header.
 			await openNextStep(alex);
+			const holds = alex.locator("[data-next-panel]");
 			await until("the verdict", () => holds.innerText(), (t) => t.includes("2 of 5 must-haves are not ticked.") && t.includes("Select all covers") && t.includes("Partial failures"), 30_000);
 			// Held: the status names the must-haves.
 			await until("the status says must-haves", () => alex.locator("[data-project-header] [data-status-pill]").first().innerText(), (t) => t === "2 must-haves open", 20_000);
@@ -86,7 +87,13 @@ describe("criteria with areas, priorities and tags", () => {
 
 			// The address "Review criteria" leads to: only what holds the merge, and the tab counts it. Filters can be cleared.
 			await gotoProject(e2e, alex, made.slug, "?tab=plan&criteria=must-open");
-			await plan().locator("[data-plan-must-note]").filter({ hasText: "These hold up the merge." }).waitFor({ timeout: 15_000 });
+			// It says what holds the merge once, and offers the two ways on right there, not only behind the bar's "…".
+			const holding = plan().locator("[data-plan-holding='2'][data-plan-must-note]");
+			await holding.filter({ hasText: "2 must-haves hold up the merge." }).waitFor({ timeout: 15_000 });
+			expect(await holding.getAttribute("role")).toBe("group");
+			expect(await holding.getAttribute("aria-label")).toBe("Open criteria");
+			expect(await holding.getByRole("button").allInnerTexts()).toEqual(["Continue working", "Accept as is"]);
+			expect(await plan().getByText("hold up the merge", { exact: false }).count()).toBe(1);
 			expect(await plan().locator("[data-criterion]").count()).toBe(2);
 			expect(await plan().locator("[data-criterion-priority-row='must']").count()).toBe(2);
 			expect(await alex.locator("[data-project-tabs]").getByRole("tab", { name: /Plan/ }).innerText()).toContain("2");
@@ -138,6 +145,30 @@ describe("criteria with areas, priorities and tags", () => {
 			await keepShot(alex, "criteria-plan-must");
 			await plan().locator("[data-plan-clear]").click();
 
+			// On a phone the strip's buttons are full width and tall enough to tap, and nothing is wider than the screen.
+			await alex.setViewportSize({ width: 390, height: 844 });
+			await gotoProject(e2e, alex, made.slug, "?tab=plan&criteria=must-open");
+			const phoneStrip = plan().locator("[data-plan-holding]");
+			await phoneStrip.getByRole("button", { name: "Accept as is" }).waitFor({ timeout: 15_000 });
+			const actions = await phoneStrip.locator("[data-plan-holding-actions]").boundingBox();
+			for (const name of ["Continue working", "Accept as is"]) {
+				const box = (await phoneStrip.getByRole("button", { name }).boundingBox())!;
+				expect(box.height).toBeGreaterThanOrEqual(44);
+				expect(Math.abs(box.width - actions!.width)).toBeLessThan(2);
+			}
+			expect(await alex.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+			await phoneStrip.scrollIntoViewIfNeeded();
+			await keepShot(alex, "criteria-holding-phone");
+			await alex.setViewportSize({ width: 1440, height: 900 });
+
+			// Accept as is, from the page "Review criteria" leads to: the strip goes and the bar no longer waits on the criteria.
+			await gotoProject(e2e, alex, made.slug, "?tab=plan&criteria=must-open");
+			await plan().locator("[data-plan-holding]").getByRole("button", { name: "Accept as is" }).click();
+			await toast(alex, "Accepted as it is, merging is open").waitFor({ timeout: 15_000 });
+			await until("the strip goes", () => plan().locator("[data-plan-holding]").count(), (n) => n === 0, 15_000);
+			expect((await containerOf(made.id)).criteria.acceptedAt).not.toBeNull();
+			await until("the bar moves on", () => alex.locator("[data-done-bar]").first().getAttribute("data-done-bar"), (kind) => !!kind && kind !== "criteria-open", 15_000);
+
 			// A person checks the two must-haves and ticks them: only the nice-to-haves are open, and they hold nothing up.
 			const ticked = (await Bun.file(file).text()).replace("- [ ] Select all covers", "- [x] Select all covers").replace("- [ ] Partial failures", "- [x] Partial failures");
 			writeFileSync(file, ticked);
@@ -148,7 +179,8 @@ describe("criteria with areas, priorities and tags", () => {
 			// Not held: the status reads where the branch stands, and the bar is ready for review.
 			const label = await alex.locator("[data-project-header] [data-status-pill]").first().innerText();
 			expect(label).not.toContain("open");
-			await until("the done bar", () => alex.locator("[data-spec-actions]").innerText(), (t) => /Every must-have and should is met; 2 nice-to-haves are open\./.test(t), 20_000);
+			// In a few words in the header; the whole sentence is its tooltip.
+			await until("the done bar", () => alex.locator("[data-spec-actions] [data-next-text]").first().getAttribute("title"), (t) => /Every must-have and should is met; 2 nice-to-haves are open\./.test(t ?? ""), 20_000);
 			await keepShot(alex, "criteria-review-ready");
 
 			// On a phone, nothing is wider than the screen.
@@ -164,7 +196,7 @@ describe("criteria with areas, priorities and tags", () => {
 			await plan().locator("[data-criteria-group]").first().scrollIntoViewIfNeeded();
 			await keepShot(alex, "criteria-plan-phone");
 			await gotoProject(e2e, alex, made.slug);
-			await alex.locator("[data-project-work='overview']").waitFor({ timeout: 15_000 });
+			await alex.locator("[data-project-work='changes']").waitFor({ timeout: 15_000 });
 			expect(await alex.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 			await keepShot(alex, "criteria-overview-phone");
 			await alex.setViewportSize({ width: 1440, height: 900 });

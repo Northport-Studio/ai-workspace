@@ -23,8 +23,32 @@ export interface GithubRequest {
 }
 
 /**
+ * Answers to GETs, by token and URL, with the `etag` GitHub gave them. The same GET asks again with `if-none-match`,
+ * and GitHub's 304 for it does not count against the token's rate limit: polling a pull request, its checks or a
+ * branch's pull requests costs nothing while they do not change. Least recently used first out.
+ * https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#use-conditional-requests-if-appropriate
+ */
+const conditional = new Map<string, { etag: string; body: unknown }>();
+const CONDITIONAL_MAX = 2000;
+/** Larger answers are not kept: memory over a few calls. */
+const CONDITIONAL_MAX_BYTES = 256 * 1024;
+
+function remember(key: string, etag: string, body: unknown, size: number): void {
+	conditional.delete(key);
+	if (size > CONDITIONAL_MAX_BYTES) return;
+	conditional.set(key, { etag, body });
+	if (conditional.size > CONDITIONAL_MAX) conditional.delete(conditional.keys().next().value!);
+}
+
+/** Forgets every kept answer (tests). */
+export function resetConditional(): void {
+	conditional.clear();
+}
+
+/**
  * Minimal GitHub REST client. No SDK: every call is one `fetch`. A token's calls run one at a time, and none while
  * GitHub's rate limit for it holds: those fail at once with a `GithubRateLimitError`, as does a rate-limit answer.
+ * A GET GitHub answered before is asked conditionally (see `conditional`).
  */
 export function githubRest<T>(env: Env, path: string, request: GithubRequest = {}): Promise<T> {
 	return serially(request.token, () => call<T>(env, path, request));
@@ -34,15 +58,20 @@ async function call<T>(env: Env, path: string, request: GithubRequest): Promise<
 	assertNotLimited(request.token);
 	const url = new URL(env.GITHUB_API_URL.replace(/\/$/, "") + path);
 	for (const [key, value] of Object.entries(request.query ?? {})) if (value !== undefined) url.searchParams.set(key, String(value));
+	const method = request.method ?? "GET";
+	// Only an authorized 304 is free, so only calls with a token are asked conditionally.
+	const key = method === "GET" && request.token ? `${request.token}\n${url}` : null;
+	const kept = key ? conditional.get(key) : undefined;
 	let res: Response;
 	try {
 		res = await fetch(url, {
-			method: request.method ?? "GET",
+			method,
 			headers: {
 				accept: "application/vnd.github+json",
 				"x-github-api-version": "2022-11-28",
 				"user-agent": "yard",
 				...(request.token ? { authorization: `Bearer ${request.token}` } : {}),
+				...(kept ? { "if-none-match": kept.etag } : {}),
 				...(request.body !== undefined ? { "content-type": "application/json" } : {}),
 			},
 			body: request.body !== undefined ? JSON.stringify(request.body) : undefined,
@@ -53,6 +82,13 @@ async function call<T>(env: Env, path: string, request: GithubRequest): Promise<
 		throw new RequestError(502, "github_unreachable", `Could not reach GitHub: ${err instanceof Error ? err.message : String(err)}`);
 	}
 	noteHeaders(request.token, res.headers);
+	if (res.status === 304 && key && kept) {
+		await res.body?.cancel();
+		// Used again: the last one out of the cache.
+		conditional.delete(key);
+		conditional.set(key, kept);
+		return kept.body as T;
+	}
 	const text = await res.text();
 	let body: unknown = null;
 	try {
@@ -65,6 +101,11 @@ async function call<T>(env: Env, path: string, request: GithubRequest): Promise<
 		const limited = rateLimitOf(request.token, res.status, res.headers, message);
 		if (limited) throw limited;
 		throw new GithubError(res.status, message, body);
+	}
+	if (key) {
+		const etag = res.headers.get("etag");
+		if (etag) remember(key, etag, body, text.length);
+		else conditional.delete(key);
 	}
 	return body as T;
 }

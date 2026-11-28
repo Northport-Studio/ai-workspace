@@ -107,7 +107,7 @@ was open, not pages. Workspace and organization settings share one shell
 under it and a close button, a tab rail at the left (184px; a scrolling strip
 on top and the whole window below 640px), the open tab scrolling at the
 right, and a foot. Organization settings ("Organization settings", the
-organization's name; General, Members, Billing, Repositories, Models,
+organization's name; General, Members, Repositories, Models,
 Integrations, Storage & git, and for admins Usage and API keys) save per
 section, so the foot reads "Each section saves its own changes" with a
 secondary "Done". The address carries the open section
@@ -133,7 +133,7 @@ One `Sidebar`, a `Tabs` strip and a slim bottom bar are the only chrome.
   opened by going somewhere is a preview, its label in italics: the next new place takes its spot. It
   stays once its row or tab is pressed while on screen, double clicked, written in or dragged, and a
   project just made stays.
-- `OfflineBanner` and the over-seats banner are at the top of the work. Below 1150px the sidebar is a drawer from ☰; tabs scroll; a project's chat and work
+- `OfflineBanner` is at the top of the work. Below 1150px the sidebar is a drawer from ☰; tabs scroll; a project's chat and work
   are a `Segmented` switch.
 - **Bottom bar**: the head commit, unsaved changes, Git and Terminal on the left; Send feedback and
   the runner's health on the right. Terminal and Git open as a panel under the work, which pushes it up;
@@ -201,10 +201,14 @@ the Write spec dialog) adds:
 - A row under the text: the modes (`Segmented` with `role="radio"`, a radio group: Ask, Work,
   Prototype, Investigate, and Refine only on an open prototype round, with
   the round as a chip over the text, "Round 24 · 6 comments"). Work starts
-  in the workspace; there is no target to choose.
+  in the workspace; there is no target to choose. In the start composer the
+  modes are the "What it starts" menu, and "Write a spec first" (`/spec`) is
+  a `menuitemcheckbox` indented right under Project: ticking it picks
+  Project, the menu stays open, and the closed picker reads "Project · with
+  spec". Neither "+" nor Start's arrow menu lists it.
 - In the toolbar: "Specify" (Prototype; opens `SpecifyPrefs` over the row:
   Kind, Directions, Look, Also show, "Reset", and "Left as it is, it would
-  make …") or "Create a spec first" (`SpecFirstToggle`, Work), and the one
+  make …"), and the one
   primary button, whose word follows the mode: "Ask", "Start work" or
   "Start with a spec", "Build prototype", "Investigate", "Refine", with
   "⌘↵". Enter is a new line; ⌘/Ctrl+Enter presses the button.
@@ -423,14 +427,20 @@ One column up to 820px.
 - Header: "Projects", "5 open, 2 need you. Each one is an agent in its own
   branch, with its spec and its chat.", and the primary "New project", which
   opens Home.
+- While anything is queued, "Merge queue" first, with its count and Pause
+  (or "Merge queue paused" and Resume), unfolded by default (the fold is
+  remembered per browser): an ordered list of the queued projects in merge
+  order, each with its place, its title (opens it) and its state, then the
+  failed ones ("Merge failed", Retry and Remove for editors), which the
+  count leaves out. It comes before the groups so a long list never hides
+  it. The sidebar's Projects pane links to it as "Merge queue N" over the
+  project rows (`/projects?queue` unfolds it and scrolls it into view).
 - "Find a project" once there are more than three.
 - Groups in this order, each a small muted heading over its rows: Needs you,
   Drafts, Ready for review, Running. A row carries the project's status
   word, its progress and +/−, and one button ("Start work" on a draft,
   "Resume" on a stopped one). ⌘/Ctrl-click and Shift-click select several;
   a bar under the list then offers "Queue for merge".
-- "Merge queue" with its count and Pause (or "Merge queue paused" and
-  Resume), unfolding to the queued projects.
 - "Done", folded, with its count.
 
 ## Monitors (`/monitors`)
@@ -551,7 +561,7 @@ A project with a spec or criteria has a Plan tab: the request, the spec in the e
 ## Project (`/c/{project}`)
 
 `ChatPanel` on the left under `ProjectHeader` (title, status, attachment count, agents); on the right
-work tabs for what exists (Changes, Attached, Plan, Screens, Docs, Canvas, Files, Apps, Crew) and
+work tabs for what exists (Changes, Context, Plan, Screens, Docs, Canvas, Files, Apps, Crew) and
 `NextStepBar` floating at the bottom of the work, the only primary button. Big chat with Show the work
 collapses the right side.
 
@@ -564,7 +574,7 @@ goal and monitor pages run in a frame of the app with no chrome.
 - **Changes**: `RepoCard`s with several repositories, `CommitPicker` (Uncommitted when any, All changes,
   each commit), files with Changed and All files, `ProofChecks`, `DiffFileCard`, and `CommitBox` on
   Uncommitted. The report and screenshots are at the top on done work.
-- **Attached**: `AttachmentTable` with Kept as and Since then.
+- **Context** (was Attached): `AttachmentTable` with Kept as and Since then.
 - **Crew**: `RuleCard`s.
 
 ## Goal (`/g/{goal}`)

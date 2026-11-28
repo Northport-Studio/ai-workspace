@@ -17,6 +17,8 @@
 		dot?: StatusTone | LegacyTone;
 		/** A leading icon for a plain action ("Send feedback"); a status uses `dot`. */
 		icon?: IconName;
+		/** Code before the label, in the monospace face: the hash in "e18f4a5 on main", the runner in "northport-gpu-01 online". */
+		code?: string;
 		/** The label is a name a machine has (a runner): set in the monospace face. */
 		mono?: boolean;
 		/** The tooltip, when the label does not say it all. */
@@ -26,7 +28,7 @@
 		onclick: (event: MouseEvent) => void;
 	}
 
-	let { label, active = false, tone = "default", dot, icon, mono = false, tip, data = {}, onclick }: Props = $props();
+	let { label, active = false, tone = "default", dot, icon, code, mono = false, tip, data = {}, onclick }: Props = $props();
 
 	const LEGACY: Record<LegacyTone, StatusTone> = { accent: "info", green: "ok", amber: "warn", red: "danger", muted: "neutral" };
 	const ICON: Record<StatusTone, IconName> = { ok: "check-circle", warn: "alert", danger: "x-circle", info: "commit", neutral: "circle" };
@@ -40,12 +42,13 @@
 	type="button"
 	{onclick}
 	aria-pressed={active}
-	title={tip ?? label}
+	title={tip ?? [code, label].filter(Boolean).join(" ")}
 	class={cx(
-		"flex h-6 min-w-0 flex-none items-center gap-1.5 whitespace-nowrap rounded-control border-none px-1.5 text-small transition-colors duration-150 max-sm:h-11 max-sm:flex-initial",
-		warn ? "bg-warn-bg text-warn-text hover:bg-warn-bg" : active ? "bg-surface-active text-fg" : "bg-transparent text-fg hover:bg-surface-hover",
+		"flex h-7 min-w-0 flex-none items-center gap-2 whitespace-nowrap rounded-control border-none px-1 text-small transition-colors duration-150 max-sm:h-11 max-sm:flex-initial",
+		warn ? "bg-warn-bg px-2 text-warn-text hover:bg-warn-bg" : active ? "bg-surface-active text-fg" : "bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg",
 	)}
 >
 	{#if resolved}<Icon name={ICON[resolved]} size={14} class={cx("flex-none", TEXT[resolved])} />{:else if icon}<Icon name={icon} size={14} class="flex-none text-fg-muted" />{/if}
-	<span class={cx("min-w-0 truncate", mono && "font-mono")}>{label}</span>
+	{#if code}<span class="min-w-0 truncate font-mono">{code}</span>{/if}
+	{#if label}<span class={cx("min-w-0 truncate", mono && "font-mono")}>{label}</span>{/if}
 </button>

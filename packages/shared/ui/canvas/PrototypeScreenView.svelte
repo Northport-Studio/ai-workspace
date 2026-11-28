@@ -30,6 +30,7 @@
 	 * on the whole screen (`draft`, `oncomment`), when `oncomment` is given.
 	 */
 	import type { Snippet } from "svelte";
+	import type { PasteTextRule } from "../app/composer/pasted-text.svelte.ts";
 	import Icon from "../Icon.svelte";
 	import Button from "../Button.svelte";
 	import type { ComposerAttachFind } from "../app/composer/ComposerAttachMenu.svelte";
@@ -78,15 +79,23 @@
 		/** What the field under the picture has attached; with `onfiles` it attaches files, pasted, dropped or picked. */
 		attachments?: CommentAttachmentChip[];
 		onfiles?: (files: File[]) => void;
+		/** Long pasted text becomes a file given to `onfiles` (`Composer`'s `pasteText`). */
+		pasteText?: PasteTextRule | null;
 		ondropdata?: (data: DataTransfer) => void;
 		onremoveattachment?: (id: string) => void;
 		onretryattachment?: (id: string) => void;
 		attachFind?: ComposerAttachFind | null;
 		/** People `@` offers. */
 		mentions?: CommentMention[];
+		/** "Compare with today": the picture of the page as it is today (the round's capture). Absent: no button. */
+		today?: string | null;
+		/** The capture is shown: beside the screen, or on a phone instead of it. */
+		comparing?: boolean;
+		oncompare?: () => void;
 	}
 
-	let { name, src, thumbs, currentId, pins, openPin = null, comments, commentsOpen = false, kept, canEdit = true, pageHref, phone = false, onall, onscreen, onpick, onarea, words = [], onquote, embedded = false, onpin, oncomments, onkept, popover, draft = "", ondraft, oncomment, attachments = [], onfiles, ondropdata, onremoveattachment, onretryattachment, attachFind = null, mentions = [] }: Props = $props();
+	let { name, src, thumbs, currentId, pins, openPin = null, comments, commentsOpen = false, kept, canEdit = true, pageHref, phone = false, onall, onscreen, onpick, onarea, words = [], onquote, embedded = false, onpin, oncomments, onkept, popover, draft = "", ondraft, oncomment, attachments = [], onfiles, pasteText = null, ondropdata, onremoveattachment, onretryattachment, attachFind = null, mentions = [], today = null, comparing = false, oncompare }: Props = $props();
+	const compared = $derived(!!today && comparing);
 
 	/** Where the pointer is over the picture's frame, in px, for the "Click to comment" label; null: not over it, or dragging. */
 	let hover = $state<{ x: number; y: number } | null>(null);
@@ -148,8 +157,24 @@
 			<span class="min-w-0">{phone ? "Tap anywhere on the screen to pin a comment to that spot." : onarea ? "Click a spot or drag over an area to comment." : "Click anywhere on the screen to pin a comment to that spot."}{#if words.length && onquote}{" "}Select text below to comment on the words.{/if}</span>
 		</p>
 	{/if}
+	{#if compared && today && phone}
+		<!-- A phone has no room for both: today's page instead of the screen, until Compare is pressed again. -->
+		<div class="flex min-w-0 flex-col gap-2" data-screen-today>
+			<span class="text-small font-medium text-fg-muted">Today, as the page is now</span>
+			<ZoomImage src={today} alt="{name} today" canvas frame="w-full" controls="start" />
+		</div>
+	{/if}
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
-	<div class="min-w-0" onpointermove={track} onpointerleave={() => (hover = null)}>
+	<div class={["min-w-0", compared && !phone && "grid grid-cols-2 gap-3", compared && phone && "hidden"]} onpointermove={track} onpointerleave={() => (hover = null)}>
+		{#if compared && today && !phone}
+			<div class="flex min-w-0 flex-col gap-2" data-screen-today>
+				<span class="text-small font-medium text-fg-muted">Today</span>
+				<ZoomImage src={today} alt="{name} today" canvas frame="w-full" controls="none" />
+			</div>
+		{/if}
+		{#if compared && !phone}<div class="flex min-w-0 flex-col gap-2"><span class="text-small font-medium text-fg-muted">This round</span>{@render picture()}</div>{:else}{@render picture()}{/if}
+	</div>
+	{#snippet picture()}
 		<ZoomImage
 			{src}
 			alt={name}
@@ -161,7 +186,7 @@
 			overlay={pinsLayer}
 			{floating}
 		/>
-	</div>
+	{/snippet}
 	{#if !phone && embedded}
 		<ScreenStrip {thumbs} {currentId} onstep={onscreen}>{@render actions()}</ScreenStrip>
 	{/if}
@@ -190,6 +215,7 @@
 				onsend={() => ready && oncomment()}
 				{attachments}
 				{onfiles}
+				{pasteText}
 				{ondropdata}
 				{onremoveattachment}
 				{onretryattachment}
@@ -258,6 +284,9 @@
 	<button type="button" aria-pressed={kept} disabled={!canEdit} title={kept ? "Kept: click to leave it out of the next round" : "Not kept: click to keep it"} class={["inline-flex h-8 flex-none items-center gap-1.5 rounded-control border border-line bg-transparent px-2 text-small font-medium", kept ? "text-fg" : "text-fg-muted", canEdit && "hover:bg-surface-hover"]} data-screen-kept={currentId} onclick={() => onkept(!kept)}>
 		{#if kept}<Icon name="check" size={14} class="text-ok-text" />Kept{:else}<Icon name="ban" size={14} />Not kept{/if}
 	</button>
+	{#if today && oncompare}
+		<button type="button" aria-pressed={comparing} class={["inline-flex h-8 flex-none items-center gap-1.5 rounded-control border px-2 text-small font-medium", comparing ? "border-accent-text bg-accent-subtle text-accent-text" : "border-line bg-transparent text-fg hover:bg-surface-hover"]} data-screen-compare={comparing ? "on" : "off"} onclick={oncompare}><Icon name="eye" size={14} />{phone && comparing ? "Back to the screen" : "Compare with today"}</button>
+	{/if}
 	{#if phone}<span class="flex-1"></span>{/if}
 	{#if pageHref}<a href={pageHref} target="_blank" rel="noopener noreferrer" class="grid size-8 flex-none place-items-center rounded-control text-fg-muted hover:bg-surface-hover hover:text-fg" aria-label="Open page" title="Open page"><Icon name="external" size={16} /></a>{/if}
 {/snippet}

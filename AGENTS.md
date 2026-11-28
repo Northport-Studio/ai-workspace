@@ -61,6 +61,12 @@ the visual contract: `docs/design/`.
   describes (its `covers` lists the code), update the page and its `updated`
   date in the same change. `bun run check:docs` warns about pages older than
   the code they cover.
+- **Edit with the edit tools.** Your edit tool for one or two edits;
+  `yard edit` for more, in one call (`docker/box/yard-edit.ts`; outside a
+  box, `bun docker/box/yard.ts edit`). Your write tool for a new file or a
+  full rewrite. Renames with `yard edit --all`, structural changes with
+  `ast-grep`, then verify with `rg`. No throwaway scripts in any language
+  to edit source files.
 - **Never** mount `docker.sock` into a box, run a box privileged, or disable
   the origin guard. Docker for a workspace runs only in its Sysbox sidecar
   (`apps/runner/src/box/docker-sidecar.ts`, `--runtime sysbox-runc`), never

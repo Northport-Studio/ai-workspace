@@ -1,5 +1,6 @@
 import { chmodSync, chownSync, existsSync, lchownSync, lstatSync, mkdirSync, readdirSync, rmSync, symlinkSync } from "node:fs";
-import { join } from "node:path";
+import { join, sep } from "node:path";
+import { SCRATCH_DIR } from "@yard/shared";
 import type { WorkspaceAccount } from "@yard/shared/protocol";
 import type { RunnerConfig } from "../config.ts";
 import type { HostExec } from "../exec.ts";
@@ -108,7 +109,8 @@ export class PosixAccounts {
 			if (!lstatSync(path, { throwIfNoEntry: false })) {
 				mkdirSync(path, { mode: 0o700 });
 				// A new home gets `~/workspace`, where the workspace is in every box: made before the member owns the directory.
-				if (sub === "home" && options.workspaceLink) symlinkSync(options.workspaceLink, join(path, "workspace"));
+				// A junction on Windows: a symbolic link there needs admin rights or Developer Mode.
+				if (sub === "home" && options.workspaceLink) symlinkSync(options.workspaceLink, join(path, "workspace"), process.platform === "win32" ? "junction" : undefined);
 				if (mode !== "off") {
 					if (sub === "home" && options.workspaceLink) lchownSync(join(path, "workspace"), uid, account.gid);
 					lchownSync(path, uid, account.gid);
@@ -213,16 +215,27 @@ export class PosixAccounts {
 		// A whole home handed back (restored, unarchived) may come with modes from before member uids: migrated again.
 		if (account.workspaceId && account.home === path) this.alloc.setSharedVersion(account.workspaceId, 0);
 		if (this.config.posixMode === "off" || !existsSync(path)) return;
-		const visit = (p: string) => {
-			const stat = lstatSync(p);
-			try {
-				// lchown semantics: do not follow a symlink out of the workspace.
-				lchownSync(p, account.uid, account.gid);
-			} catch (err) {
-				log.warn("chown_failed", { path: p, error: String(err) });
-			}
-			if (stat.isDirectory()) for (const name of readdirSync(p)) visit(join(p, name));
-		};
-		visit(path);
+		ownTree(path, account.uid, account.gid);
 	}
+}
+
+/** A project's scratch folder (`SCRATCH_DIR`), as the last components of a path. */
+const SCRATCH_SUFFIX = `${sep}${SCRATCH_DIR.split("/").join(sep)}`;
+
+/**
+ * Gives a path and everything under it to `uid:gid`, with lchown semantics: a symlink is re-owned, never followed.
+ * A project's scratch folder is given, but not what is in it: each member's agent keeps its CLI's temp folder there
+ * (`claude-<uid>/`), and the CLI refuses one owned by another uid.
+ */
+export function ownTree(path: string, uid: number, gid: number, chown: (path: string, uid: number, gid: number) => void = lchownSync): void {
+	const visit = (p: string) => {
+		const stat = lstatSync(p);
+		try {
+			chown(p, uid, gid);
+		} catch (err) {
+			log.warn("chown_failed", { path: p, error: String(err) });
+		}
+		if (stat.isDirectory() && !p.endsWith(SCRATCH_SUFFIX)) for (const name of readdirSync(p)) visit(join(p, name));
+	};
+	visit(path);
 }

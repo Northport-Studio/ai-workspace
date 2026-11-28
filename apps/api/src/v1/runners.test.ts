@@ -20,7 +20,7 @@ const rowOf = async (id: string) => (await t.deps.db.query.runner.findFirst({ wh
 const hashOf = async (id: string) => (await rowOf(id)).tokenHash;
 
 /** A connected runner that answers `method` (`runner.rotateToken` unless told otherwise) the way it is told to. */
-function fakeRunner(runnerId: string, answer: (token: string) => { code: string } | { [key: string]: unknown; code?: never }, method = "runner.rotateToken") {
+function fakeRunner(runnerId: string, answer: (token: string) => { code: string } | { [key: string]: unknown; code?: never }, method = "runner.rotateToken", options: { os?: string; version?: string; install?: "build" | "checkout"; checkoutRoot?: string } = {}) {
 	const closed: { code: number; reason: string }[] = [];
 	const socket = {
 		send(message: LinkMessage) {
@@ -36,7 +36,7 @@ function fakeRunner(runnerId: string, answer: (token: string) => { code: string 
 			t.deps.links.detach(runnerId, socket);
 		},
 	};
-	t.deps.links.attach(runnerId, socket, { capabilities: { os: "linux", arch: "x64", hostname: "fake", cpus: 1, memBytes: 1, docker: null, gpu: [], driver: "process", posixMode: "off" } as never, version: "0.9.0", instance: "fake" });
+	t.deps.links.attach(runnerId, socket, { capabilities: { os: options.os ?? "linux", arch: "x64", hostname: "fake", cpus: 1, memBytes: 1, docker: null, gpu: [], driver: "process", posixMode: "off", ...(options.install ? { install: options.install, checkoutRoot: options.checkoutRoot ?? null } : {}) } as never, version: options.version ?? "0.9.0", instance: "fake" });
 	return { closed };
 }
 
@@ -187,6 +187,35 @@ describe("runner update", () => {
 		const error = await body(res);
 		expect(error.code).toBe("runner_update_unsupported");
 		expect(error.error).toContain("yard update");
+	});
+
+	test("a Windows build before 0.50.2 cannot update itself: it is handed the PowerShell installer, and never asked", async () => {
+		const created = await body(await owner.post(`/v1/orgs/${orgId}/runners`, { name: "update-win-old" }));
+		let asked = 0;
+		fakeRunner(created.runner.id, () => (asked++, { from: "0.50.1", to: "0.51.0", restart: "service" }), "runner.update", { os: "win32", version: "0.50.1" });
+		const res = await owner.post(`/v1/orgs/${orgId}/runners/${created.runner.id}/update`, {});
+		expect(res.status).toBe(409);
+		const error = await body(res);
+		expect(error.code).toBe("runner_update_manual");
+		expect(error.command).toMatch(/^irm .+\/install\.ps1 \| iex$/);
+		expect(error.error).toContain("install.ps1");
+		expect(asked).toBe(0);
+	});
+
+	test("a Windows build from 0.50.2 on updates as any other", async () => {
+		const created = await body(await owner.post(`/v1/orgs/${orgId}/runners`, { name: "update-win-new" }));
+		fakeRunner(created.runner.id, () => ({ from: "0.50.2", to: "0.51.0", restart: "service" }), "runner.update", { os: "win32", version: "0.50.2", install: "build" });
+		expect((await owner.post(`/v1/orgs/${orgId}/runners/${created.runner.id}/update`, {})).status).toBe(200);
+	});
+
+	test("a runner run from a checkout is handed the git commands for its folder", async () => {
+		const created = await body(await owner.post(`/v1/orgs/${orgId}/runners`, { name: "update-checkout" }));
+		fakeRunner(created.runner.id, () => ({ code: "update_unavailable" }), "runner.update", { install: "checkout", checkoutRoot: "/home/me/ai-workspace" });
+		const res = await owner.post(`/v1/orgs/${orgId}/runners/${created.runner.id}/update`, {});
+		expect(res.status).toBe(409);
+		const error = await body(res);
+		expect(error.code).toBe("runner_update_manual");
+		expect(error.command).toBe('cd "/home/me/ai-workspace" && git pull --ff-only && bun install');
 	});
 
 	test("a runner older than 0.30.0 is not asked to wait until idle: it is told it cannot, before anything is sent", async () => {

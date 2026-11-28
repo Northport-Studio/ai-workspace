@@ -5,6 +5,7 @@
  */
 import { z } from "zod";
 import { defineMethod, RunnerCapabilities } from "./link.ts";
+import { RequestedBy, RunnerControlState } from "./control.ts";
 import { BoxCliOp, BoxCliProof, BoxCliResult } from "./box-cli.ts";
 import { ProjectProgress } from "../contract/agent.ts";
 import { ContextManifestEntry } from "../contract/context.ts";
@@ -17,6 +18,8 @@ import { ReviewDigest } from "../contract/review.ts";
 import { hostingApiMethods, hostingEvents, hostingMethods } from "./hosting.ts";
 import { hostingDoctorMethods } from "./hosting-doctor.ts";
 import { SealedBundle, SealedValue, SealTarget, vaultMethods } from "./vault.ts";
+import { actionEvents, actionMethods } from "./actions.ts";
+import { remoteEvents, remoteMethods } from "./remote.ts";
 
 /** Where a path is rooted inside a workspace home. */
 export const RootRef = z.object({
@@ -245,6 +248,10 @@ export const runnerMethods = {
 	...hostingDoctorMethods,
 	/** The org vault (decision 22): only runners that report `capabilities.vault` know these. */
 	...vaultMethods,
+	/** Actions (0.52.0+): git on `actions/`, run folders and script steps in the workspace box. */
+	...actionMethods,
+	/** Remote runs (docs/runner.md → Remote runs): only runners that report `capabilities.remoteRuns` know these. */
+	...remoteMethods,
 	"runner.info": defineMethod(Empty, RunnerCapabilities),
 	/** A new token for this runner: it saves it to its config and uses it from the next connection on. The API revokes the old one once this answers. */
 	"runner.rotateToken": defineMethod(z.object({ token: z.string().min(16).max(200) }), z.object({ ok: z.literal(true), fromEnv: z.boolean() })),
@@ -289,6 +296,8 @@ export const runnerMethods = {
 			projects: z.record(z.string(), z.object({ cpus: z.number().nullable(), memoryMb: z.number().nullable(), shmMb: z.number().nullable() })).optional(),
 			/** What the boxes call themselves (`hostname`): the workspace's slug. */
 			hostname: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/).optional(),
+			/** Who caused it (local control: a runner at `approved` asks its owner about a workspace it has not seen). */
+			requestedBy: RequestedBy.optional(),
 		}),
 		WorkspaceAccount,
 	),
@@ -330,6 +339,12 @@ export const runnerMethods = {
 	"workspace.unarchive": defineMethod(z.object({ workspaceId: z.string(), orgId: z.string() }), z.object({ restored: z.boolean() })),
 	/** Brings back a workspace whose home vanished while it stayed mapped: the runner's newest archived copy, else an empty home. `backupExpected`: a bucket copy exists, so a recreated home uploads nothing until `workspace.restore` refilled it. */
 	"workspace.recover": defineMethod(z.object({ workspaceId: z.string(), orgId: z.string(), backupExpected: z.boolean() }), z.object({ source: z.enum(["present", "archive", "empty"]) })),
+	/**
+	 * Starts a workspace's files again: whatever is left of its home moves to `<dataDir>/trash` (never deleted), and an
+	 * empty home is provisioned for the same account. `trashed`: where the old home went, null when there was none.
+	 * The API then syncs its repositories and remakes its projects. Since 0.51.0.
+	 */
+	"workspace.resetFiles": defineMethod(z.object({ workspaceId: z.string(), orgId: z.string() }), z.object({ trashed: z.string().nullable() })),
 	/** Every workspace that has a home on this runner, so the API can tell it which ones have since moved away. */
 	"workspace.list": defineMethod(Empty, z.object({ workspaceIds: z.array(z.string()) })),
 	"workspace.status": defineMethod(z.object({ workspaceId: z.string() }), z.object({ provisioned: z.boolean(), account: WorkspaceAccount.nullable(), homeMissing: z.boolean().default(false) })),
@@ -389,6 +404,12 @@ export const runnerMethods = {
 	"git.commit": defineMethod(z.object({ root: RootRef, message: z.string(), author: GitAuthor }), z.object({ sha: z.string().nullable() })),
 	"git.revert": defineMethod(z.object({ root: RootRef, sha: z.string(), author: GitAuthor }), z.object({ sha: z.string() })),
 	"git.discard": defineMethod(z.object({ root: RootRef, paths: z.array(z.string()) }), OkResult),
+	/**
+	 * Takes one hunk of a diff back out of the working tree (`git apply -R`), nothing committed. `hunk` is the hunk as
+	 * `git diff` printed it, from its `@@` line on; the runner writes the file header itself, so it touches `path` only.
+	 * Refused with `hunk_stale` when the file no longer has that change.
+	 */
+	"git.revertHunk": defineMethod(z.object({ root: RootRef, path: z.string().max(1000), hunk: z.string().max(4_000_000) }), OkResult),
 	/** `url` is the repository's URL as the API stores it: the push goes there, never to whatever `origin` says now. */
 	"git.push": defineMethod(z.object({ root: RootRef, auth: GitAuth, url: z.string().max(500), branch: z.string().optional() }), z.object({ branch: z.string() })),
 	/** Refreshes `origin/*` of a checkout; nothing in the tree moves. */
@@ -461,6 +482,8 @@ export const runnerMethods = {
 	"tests.run": defineMethod(
 		z.object({
 			root: RootRef,
+			/** Who started the run (local control). */
+			requestedBy: RequestedBy.optional(),
 			setup: z.string().max(2000).nullable().optional(),
 			commands: z
 				.array(
@@ -484,7 +507,8 @@ export const runnerMethods = {
 	),
 	"repo.ensure": defineMethod(
 		z.object({ workspaceId: z.string(), slug: z.string(), url: z.string(), auth: GitAuth.optional(), /** Stay on this branch instead of the remote's default. */ branch: z.string().optional() }),
-		z.object({ defaultBranch: z.string(), head: z.string().nullable() }),
+		/** `warning`: the clone is usable but incomplete, e.g. its Git LFS files were not downloaded. Since 0.51.0. */
+		z.object({ defaultBranch: z.string(), head: z.string().nullable(), warning: z.string().max(400).nullable().optional() }),
 	),
 	/** Remote branches of a primary clone, and the one it is checked out at. */
 	"repo.branches": defineMethod(
@@ -590,8 +614,11 @@ export const runnerMethods = {
 			slug: z.string(),
 			gpu: z.boolean().optional(),
 			kvm: z.boolean().optional(),
-			/** Repositories to check out: a writable worktree on `branch`, or a read-only checkout of the default branch. */
-			repos: z.array(z.object({ slug: z.string(), mode: z.enum(["worktree", "readonly"]), branch: z.string(), base: z.string() })),
+			/**
+			 * Repositories to check out: a writable worktree on `branch`, or a read-only checkout of the default branch.
+			 * `auth` (0.55.0+): the repository's credentials, for its Git LFS files, which are downloaded after the checkout.
+			 */
+			repos: z.array(z.object({ slug: z.string(), mode: z.enum(["worktree", "readonly"]), branch: z.string(), base: z.string(), auth: GitAuth.optional() })),
 			/** Ids of workspace blocks to copy into the container's canvas. */
 			blockIds: z.array(z.string()),
 			/** Paths (relative to the workspace home) of attachment files to copy into the container. */
@@ -605,7 +632,8 @@ export const runnerMethods = {
 			/** Since 0.39.0: the context plan, applied in place of `blockIds`, `sheet` and `sources` (which older runners read). */
 			plan: ProjectPlan.optional(),
 		}),
-		z.object({ path: z.string() }),
+		/** `warnings` (0.55.0+): repositories set up without all of their Git LFS files, and why. */
+		z.object({ path: z.string(), warnings: z.array(z.object({ repo: z.string(), text: z.string().max(600) })).optional() }),
 	),
 	/** Since 0.39.0: brings what a context plan holds into a project (linking later is the same as at creation), and adds it to `.yard/context.json`. */
 	"container.applyPlan": defineMethod(z.object({ workspaceId: z.string(), slug: z.string(), plan: ProjectPlan }), z.object({ copied: z.number().int(), files: z.number().int() })),
@@ -786,6 +814,8 @@ export const BoxGithub = z.object({ token: z.string().min(8).max(4096), host: z.
 /** Streams the API opens on a runner. Params are validated; chunks are free-form per stream. */
 export const AgentTurnParams = z.object({
 	workspaceId: z.string(),
+	/** Who started the turn (local control: at `ask`, a turn of someone other than the owner waits for them). */
+	requestedBy: RequestedBy.optional(),
 	/** Container slug; omit for the workspace agent. */
 	container: z.string().optional(),
 	turnId: z.string(),
@@ -883,6 +913,8 @@ export const runnerStreams = {
 		loginId: z.string(),
 		provider: z.enum(["claude", "codex", "cursor", "grok", "fake"]),
 		resume: z.boolean().optional(),
+		/** Who is signing an agent in (local control: the owner is asked first at `approved` and `ask`). */
+		requestedBy: RequestedBy.optional(),
 		/** The vaults the sign-in is sealed for before it leaves the runner (decision 22): `authorized` then carries `sealed`, not `bundle`. */
 		sealTo: z.array(SealTarget).max(50).optional(),
 	}),
@@ -912,6 +944,8 @@ export const runnerStreams = {
 		watch: z.boolean().optional(),
 		/** A shell inside this hosted app's container (`docker exec`) instead of in a box. */
 		appInstanceId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).optional(),
+		/** Who opened it (local control: a terminal of someone other than the machine's owner waits for their approval). */
+		requestedBy: RequestedBy.optional(),
 	}),
 	/**
 	 * Moving a workspace between runners without a bucket. `export` packs the
@@ -989,6 +1023,8 @@ export type ApiMethod = keyof typeof apiMethods;
 /** Events a runner emits. */
 export const runnerEvents = {
 	...hostingEvents,
+	...actionEvents,
+	...remoteEvents,
 	/** `stoppedBy` says who stopped it, and `paused` that the runner stopped it under load and starts it again once load is back to normal. */
 	"box.status": z.object({ boxId: z.string(), workspaceId: z.string(), container: z.string().nullable(), running: z.boolean(), stoppedBy: StoppedBy.nullable().optional(), paused: z.boolean().optional(), restarted: z.boolean().optional() }),
 	/**
@@ -1005,6 +1041,8 @@ export const runnerEvents = {
 	"monitor.step": z.object({ workspaceId: z.string(), runId: z.string(), step: StepResult }),
 	/** An update waits for the runner to be idle, or no longer does (0.30.0+). Sent when it changes and, while one waits, on every connection. */
 	"runner.updatePending": z.object({ pending: z.boolean() }),
+	/** The owner changed the local control level or paused/resumed the machine (`protocol/control.ts`). */
+	"runner.control": RunnerControlState,
 	/** The org's quota usage on this runner changed (a box or app started, stopped or was resized), or its limits did. */
 	"runner.quota": z.object({
 		orgId: z.string(),
@@ -1015,6 +1053,8 @@ export const runnerEvents = {
 	"runner.load": z.object({ state: LoadState, cpuPercent: z.number().nullable(), memPercent: z.number().nullable(), running: z.number().int(), queued: z.number().int() }),
 	"fs.changed": z.object({ workspaceId: z.string(), container: z.string().nullable(), paths: z.array(z.string()) }),
 	"git.changed": z.object({ workspaceId: z.string(), container: z.string().nullable(), repo: z.string().nullable() }),
+	/** How far a primary clone is (`repo.ensure`): git's phase and percent, at most every two seconds. Since 0.51.0. */
+	"repo.progress": z.object({ workspaceId: z.string(), repo: z.string(), phase: z.enum(["receiving", "resolving", "checkout", "lfs"]), percent: z.number().int().min(0).max(100) }),
 	"canvas.dirty": z.object({ workspaceId: z.string(), container: z.string().nullable(), sheet: z.string().nullable().default(null), changes: z.array(z.string()), blocks: z.number().int() }),
 	/** A document changed on the runner (a file was edited on disk). Base64 Yjs update. */
 	"doc.update": z.object({ workspaceId: z.string(), container: z.string().nullable(), sheet: z.string().nullable().default(null), update: z.string() }),

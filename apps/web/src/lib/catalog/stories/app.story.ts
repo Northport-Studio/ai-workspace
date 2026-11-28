@@ -9,7 +9,7 @@ export default [
 		component: "SidebarCustomizeDialog",
 		title: "SidebarCustomizeDialog",
 		section: "app",
-		note: "choose which kinds Resources has a chip for, and in which order; Recent always comes first",
+		note: "choose which folders Resources shows, and in which order; Recent always comes first",
 		render: SidebarCustomizeStory,
 		argTypes: { open: { control: "action", target: "open", label: "Open" }, hideFirst: { control: "boolean", label: "First row hidden" } },
 		args: { open: false, hideFirst: false },

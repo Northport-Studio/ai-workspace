@@ -184,7 +184,7 @@ describe("the file workbench", () => {
 	test(
 		"a note's file in the workspace is edited and saved; leaving unsaved changes asks first",
 		journey("code-files-edit", pages, async () => {
-			await page.goto(`${wsUrl}/files`, { waitUntil: "domcontentloaded" });
+			await page.goto(`${wsUrl}/files?editor`, { waitUntil: "domcontentloaded" });
 			await workbenchReady("workspace");
 			const path = await openFile();
 			expect(path).toMatch(/\.md$/);
@@ -365,6 +365,8 @@ describe("the file workbench", () => {
 describe("git", () => {
 	const LINE = "Bulk select is on its way.";
 	const worktree = () => page.locator("[data-worktree='atlas']");
+	/** The commits and the file list sit behind Changes' "Show commits and files". */
+	const showCommits = () => page.click("[data-worktree='atlas'] [data-changes-list-toggle] button[aria-expanded='false']");
 
 	test(
 		"a change written in a container's worktree shows under Uncommitted with its diff, and can be committed",
@@ -383,6 +385,7 @@ describe("git", () => {
 			await page.waitForSelector("[role=treeitem]:has-text('README.md') >> text=M", T);
 
 			await page.goto(`${wsUrl}/c/${e2e.seeded.container!.slug}?tab=git`, { waitUntil: "domcontentloaded" });
+			await showCommits();
 			await page.waitForSelector("[data-worktree='atlas'] [data-commit-row='uncommitted']", T);
 			await page.waitForSelector("[data-worktree='atlas'][data-git-selected='uncommitted']", T);
 			await until("the diff shows the new line", async () => plain(await page.locator("[data-git-diff]").innerText().catch(() => "")), (t) => t.includes(LINE));
@@ -391,7 +394,7 @@ describe("git", () => {
 			expect(card).toMatch(/\+[1-9]/);
 
 						await page.fill("[data-worktree='atlas'] textarea", "Say bulk select is coming");
-			await page.click("[data-git-diff] button:has-text('Commit')");
+			await page.click("[data-git-diff] button:text-is('Commit')");
 			await page.waitForSelector("[data-worktree='atlas'] [role='option']:has-text('Say bulk select is coming')", T);
 			await until("Uncommitted changes is gone", () => worktree().innerText(), (t) => !t.includes("Uncommitted"));
 			await page.locator("[data-git-action='push'] button").waitFor(T);
@@ -415,6 +418,7 @@ describe("git", () => {
 			}
 			await page.goto(`${wsUrl}/c/${e2e.seeded.container!.slug}?tab=git`, { waitUntil: "domcontentloaded" });
 			const option = (name: string) => worktree().locator(`[role='option']:has-text('${name}')`);
+			await showCommits();
 			await option("Range three").waitFor(T);
 			await option("Range one").click();
 			await page.waitForSelector("[data-worktree='atlas'][data-git-selected]:not([data-git-selected='all'])", T);

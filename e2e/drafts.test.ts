@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, keepShot, navSection } from "./helpers.ts";
+import { createEmpty, journey, keepShot, modeList, navSection, pickMode } from "./helpers.ts";
 
 /**
  * Your context (the box above New project, the workspace draft's refs): anything dropped on it from any page is added
@@ -85,7 +85,7 @@ describe("your context", () => {
 
 			// Create empty: the project, no turn, with the doc in its context.
 			const before = new Set((await e2e.api<{ containers: { id: string }[] }>("alex", `/v1/workspaces/${ws()}/containers`)).containers.map((one) => one.id));
-			await box.locator("[data-composer-empty]").click();
+			await createEmpty(box);
 			await alex.waitForURL(/\/c\//, T);
 			type Made = { id: string; unstarted?: boolean; context: { title: string }[] };
 			const made = await until("the project is made", async () => (await e2e.api<{ containers: Made[] }>("alex", `/v1/workspaces/${ws()}/containers`)).containers.find((one) => !before.has(one.id)) ?? null, (one) => !!one, 20_000);
@@ -101,19 +101,25 @@ describe("your context", () => {
 			const box = alex.locator("[data-composer='start']").first();
 			await box.waitFor(T);
 			// What it starts as and the spec are there from the first look, not only after a command; there is no Set up here.
-			await box.locator("[data-composer-mode='work'][aria-checked='true']").waitFor(T);
-			await box.locator("[data-composer-mode='prototype']").waitFor(T);
+			await box.locator("[data-composer-mode-now='work']").waitFor(T);
+			expect(await modeList(box)).toEqual(["ask:false", "work:true", "prototype:false", "goal:false"]);
 			await box.locator("[data-composer-spec-first='off']").waitFor(T);
 			expect(await box.locator("[data-composer-setup]").count()).toBe(0);
-			await box.locator("[data-composer-empty]").waitFor(T);
+			// Start's arrow menu: other ways to start the same text, as menus.html draws; Create empty is in the + menu.
+			await box.locator("[data-composer-start-menu]").click();
+			for (const way of ["open", "stay", "later"]) await alex.locator(`[role='menu'] [data-composer-start-way='${way}']`).waitFor(T);
+			await alex.keyboard.press("Escape");
+			await box.locator("[data-composer-attach]").click();
+			await alex.locator("[role='menu'] [data-composer-empty]").waitFor(T);
+			await alex.keyboard.press("Escape");
 			expect((await box.locator("[data-composer-send]").innerText()).trim()).toContain("Start");
 			await box.locator("[data-composer-text]").fill("/goal");
 			await box.locator("[data-composer-text]").press("Enter");
-			await box.locator("[data-composer-mode='goal'][aria-checked='true']").waitFor(T);
-			await box.locator("[data-composer-mode='work']").click();
-			await box.locator("[data-composer-mode='prototype']").click();
-			await box.locator("[data-composer-mode='prototype'][aria-checked='true']").waitFor(T);
-			await box.locator("[data-composer-mode='work']").click();
+			await box.locator("[data-composer-mode-now='goal']").waitFor(T);
+			await pickMode(box, "work");
+			await pickMode(box, "prototype");
+			await box.locator("[data-composer-mode-now='prototype']").waitFor(T);
+			await pickMode(box, "work");
 		}),
 	);
 });
@@ -125,7 +131,7 @@ describe("Attached", () => {
 			const container = e2e.seeded.container!;
 			await put("uploads/limits.md", "about 200 MB\n");
 			await e2e.api("alex", `/v1/containers/${container.id}/attachments/from-origin`, { json: { origin: "uploads/limits.md", keptAs: "live", addedBecause: "It links this file" } });
-			await alex.goto(`${base()}/c/${container.slug}?tab=attached`, { waitUntil: "domcontentloaded" });
+			await alex.goto(`${base()}/c/${container.slug}?tab=context`, { waitUntil: "domcontentloaded" });
 			const row = alex.locator("[data-attachment-table] [data-attachment-row^='attachment:']", { hasText: "limits.md" });
 			await row.waitFor(T);
 			expect(await row.locator("[data-attachment-kept]").getAttribute("data-attachment-kept")).toBe("live");

@@ -570,6 +570,35 @@ if (/<!-- yard:mode=doc-names -->/.test(prompt)) {
 	await finish(answer);
 }
 
+// The workspace's reviewer ("Who reviews"): for each `Review: <worktree> against <base>` it reads the diff and comments
+// on the first added line that is not blank, quoting it; a line `@@reviewfail` in that line's text fails the turn.
+if (prompt.includes("<!-- yard:diff-review -->")) {
+	const comments: { repo: string; path: string; line: number; side: "new"; body: string }[] = [];
+	for (const [, repo, base] of prompt.matchAll(/^Review: (\S+) against (\S+)$/gm)) {
+		// Against the merge base, uncommitted changes included, as the Changes tab's Branch shows it.
+		const from = Bun.spawnSync(["git", "-C", repo!, "merge-base", base!, "HEAD"], { stdout: "pipe", stderr: "pipe" }).stdout.toString().trim() || base!;
+		const diff = Bun.spawnSync(["git", "-C", repo!, "diff", from], { stdout: "pipe", stderr: "pipe" }).stdout.toString();
+		let path = "";
+		let at = 0;
+		let inHunk = false;
+		for (const raw of diff.split("\n")) {
+			if (raw.startsWith("diff --git ")) (inHunk = false), (path = raw.match(/ b\/(.*)$/)?.[1] ?? "");
+			else if (raw.startsWith("@@ ")) (inHunk = true), (at = Number(raw.match(/\+(\d+)/)?.[1] ?? 1));
+			else if (inHunk && raw.startsWith("+")) {
+				if (raw.slice(1).trim()) {
+					if (raw.includes("@@reviewfail")) await finish("fake-agent: the review failed", true);
+					comments.push({ repo: repo!, path, line: at, side: "new", body: `Check this line: “${raw.slice(1).trim().slice(0, 80)}”.` });
+					break;
+				}
+				at++;
+			} else if (inHunk && raw.startsWith(" ")) at++;
+		}
+	}
+	const answer = ["```json yard-review", JSON.stringify({ summary: comments.length ? "One line to look at." : "Nothing to comment on.", comments }), "```"].join("\n");
+	await say(answer);
+	await finish(answer);
+}
+
 // --- explicit directives ---------------------------------------------------------
 // When the prompt carries a new message, only that message is the script: instructions and
 // history repeated around it were already acted on in an earlier turn.
@@ -694,6 +723,61 @@ if (/^Set up apps for this workspace/.test(latest ?? "")) {
 	const checkouts = existsSync("repos") ? readdirSync("repos") : readdirSync(".", { withFileTypes: true }).filter((d) => d.isDirectory() && existsSync(join(d.name, ".git"))).map((d) => d.name);
 	const repo = checkouts.filter((d) => !d.startsWith(".")).sort()[0] ?? "app";
 	const project = (latest ?? "").match(/\(slug `([^`]+)`\)/)?.[1];
+	// A mobile app (an Expo app.json) next to a backend: the stack a phone tests against, across both repositories.
+	const root = (name: string) => (existsSync("repos") ? join("repos", name) : name);
+	const schemeOf = (name: string): string | null => {
+		try {
+			const json = JSON.parse(readFileSync(join(root(name), "app.json"), "utf8")) as { expo?: { scheme?: unknown } };
+			return json.expo && typeof json.expo.scheme === "string" ? json.expo.scheme : null;
+		} catch {
+			return null;
+		}
+	};
+	const mobile = checkouts.find((d) => !d.startsWith(".") && schemeOf(d));
+	const backend = checkouts.filter((d) => !d.startsWith(".") && d !== mobile).sort()[0];
+	if (mobile && backend) {
+		const scheme = schemeOf(mobile)!;
+		await useTool("Read", { file_path: join(root(mobile), "app.json") });
+		await useTool("Bash", { command: `yard app config show` });
+		const on = project ? { project } : {};
+		const apps = [
+			{ kind: "app", repo: backend, name: "db", why: "the API reads DATABASE_URL and migrates it", ...on, spec: { kind: "database", engine: "postgres", version: "16" } },
+			{
+				kind: "app",
+				repo: backend,
+				name: "api",
+				why: "the phone calls it: a link port, since a phone cannot sign in to Yard; migrations run as its release step",
+				...on,
+				spec: { kind: "service", setup: "bun install", release: "bun run db:migrate", start: "bun run start", ports: [{ name: "api", port: 3000, visibility: "link" }], healthcheck: { path: "/health" }, dependsOn: ["db"], databases: [{ app: "db", env: "DATABASE_URL" }] },
+				secrets: [
+					{ name: "LEGACY_MYSQL_URL", why: "the legacy MySQL the API reads; only you have it" },
+					{ name: "BACK_ORIGIN_SECRET", why: "shared with the origin in front of the API" },
+					{ name: "FOREX_API_KEY", why: "exchange rates" },
+					{ name: "KEYCLOAK_CLIENT_SECRET", why: "the API's Keycloak client" },
+				],
+			},
+			{
+				kind: "app",
+				repo: mobile,
+				name: "metro",
+				why: `app.json is an Expo app with the scheme ${scheme}; Metro serves the development build's bundle`,
+				...on,
+				spec: {
+					kind: "service",
+					setup: "bun install",
+					start: "npx expo start --dev-client --port $PORT",
+					ports: [{ name: "web", port: 8081, visibility: "link" }],
+					healthcheck: { path: "/status", graceS: 300 },
+					dependsOn: [`${backend}/api`],
+					env: { CI: "1", EXPO_PACKAGER_PROXY_URL: "{{app.metro.url}}", EXPO_PUBLIC_API_URL: `{{app.${backend}/api.url}}` },
+					deviceLinks: [{ label: "Development build", url: `exp+${scheme}://expo-development-client/?url={{app.metro.url|urlencode}}` }],
+				},
+			},
+		];
+		const text = `I propose a stack to test ${mobile} on a phone against ${backend}: Postgres, the API (migrated before each start) and Metro. The API and Metro get addresses anyone with the link can open, so the phone needs no sign-in. Type LEGACY_MYSQL_URL, BACK_ORIGIN_SECRET, FOREX_API_KEY and KEYCLOAK_CLIENT_SECRET on the api app after saving. Build and install the development build yourself (eas build --profile development); then scan the code under Open on a device on the metro app.\n\n\`\`\`json chat-actions\n${JSON.stringify(apps, null, 2)}\n\`\`\``;
+		await say(text);
+		await finish("Proposed three apps.");
+	}
 	await useTool("Bash", { command: `yard app config show ${repo}` });
 	const apps = [
 		{ kind: "app", repo, name: "web", why: "package.json has a dev script", ...(project ? { project } : {}), spec: { kind: "service", setup: "bun install", start: "bun run dev --port 3000", ports: [{ name: "web", port: 3000 }], healthcheck: { path: "/" }, dependsOn: ["db"], databases: [{ app: "db", env: "DATABASE_URL" }] } },

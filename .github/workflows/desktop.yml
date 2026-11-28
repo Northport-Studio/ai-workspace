@@ -1,0 +1,273 @@
+# Yard for desktop: tests, builds and signs the app for macOS and Windows (and a Linux AppImage) on every push to
+# main, and keeps the installers with the run. A `desktop-v*` tag (`desktop-v0.1.1`) tests and builds the commit it is
+# on with the tag's version (it overrides `version` in apps/desktop/src-tauri/tauri.conf.json, so nothing has to be
+# bumped for a release) and publishes those files as a draft release, or makes none when a test or build fails. Before
+# a build, on each system, it runs the tests of what is
+# different there (the control socket is a named pipe on Windows, the update guard swaps executables) and a smoke test
+# of the bundled `yard`. A run started by hand builds the branch it is started on and publishes nothing.
+#
+# Secrets a person sets up once (none of them is in the repository):
+#   YARD_RELEASE_SIGNING_KEY      Ed25519 PKCS#8 (base64 DER) that signs runner builds; its public half goes in
+#                                 RELEASE_PUBLIC_KEYS (packages/shared/src/release-signing.ts). The API image signs
+#                                 the builds it serves with it too.
+#   TAURI_SIGNING_PRIVATE_KEY     the app's own updater key (`bunx @tauri-apps/cli signer generate`), with
+#   TAURI_SIGNING_PRIVATE_KEY_PASSWORD, and its public key as the variable TAURI_UPDATER_PUBKEY.
+#   APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY, APPLE_ID, APPLE_PASSWORD, APPLE_TEAM_ID
+#                                 Developer ID signing and notarization. APPLE_CERTIFICATE is the base64 of the .p12
+#                                 (`base64 -i DeveloperID.p12`); scripts/apple-certificate.sh checks it before the
+#                                 build. Without it, or with one it cannot use, the macOS app is built unsigned and not
+#                                 notarized (a warning says why); the variable APPLE_SIGNING_REQUIRED=1 fails it instead.
+#   WINDOWS_CERTIFICATE, WINDOWS_CERTIFICATE_PASSWORD   Authenticode.
+# And the variable DESKTOP_DOWNLOAD_URL, where the app looks for `latest.json` (updates): the API's
+# `<PUBLIC_API_URL>/v1/desktop/latest`, which serves the newest published release of this repository when the API has
+# DESKTOP_RELEASES_REPO set (docs/deploy.md → Yard for desktop). Unset: https://api.useyard.app/v1/desktop/latest.
+# A tag leaves a draft release; publishing it on GitHub is what puts the installers in the Register runner dialog.
+name: desktop
+
+on:
+  push:
+    branches: [main]
+    tags: ["desktop-v*"]
+  workflow_dispatch:
+
+# A newer push to main replaces the build of the one before it; a tag's build always runs to the end.
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref == 'refs/heads/main' }}
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.14
+      - run: bun install --frozen-lockfile
+      - name: Local control, the desktop backend, checks and updates on this system
+        run: bun test apps/runner/src/control apps/runner/src/desktop apps/runner/src/deps apps/runner/src/desktop-update.test.ts apps/runner/src/setup-json.test.ts
+      - name: The window's backend answers with its key only
+        shell: bash
+        run: |
+          bun apps/runner/src/cli.ts desktop --fixture computer --port 47811 --port-file desktop.json &
+          for i in $(seq 1 50); do [ -s desktop.json ] && break; sleep 0.2; done
+          key="$(bun -e 'console.log(JSON.parse(require("fs").readFileSync("desktop.json","utf8")).key)')"
+          [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:47811/api/state)" = 403 ]
+          curl -sf -H "x-yard-desktop-key: $key" http://127.0.0.1:47811/api/state | grep -q '"connected":true'
+      # The check runs to the end and says what this machine lacks. GitHub's hosted runners lack things a person's
+      # computer would have (macOS ones have no container engine), so a check that finds something missing (exit 1,
+      # with its `done` line) passes here; one that stops without finishing, or ends otherwise, fails.
+      - name: yard runner check on this system
+        shell: bash
+        run: |
+          set +e
+          bun apps/runner/src/cli.ts runner check --json | tee check.jsonl
+          code="${PIPESTATUS[0]}"
+          set -e
+          done_line="$(grep '"type":"done"' check.jsonl | tail -1)"
+          [ -n "$done_line" ] || { echo "::error::yard runner check stopped before its done line (exit $code)"; exit 1; }
+          reported="$(bun -e 'console.log(JSON.parse(process.argv[1]).exitCode)' "$done_line")"
+          [ "$reported" = "$code" ] || { echo "::error::yard runner check said exit $reported but exited $code"; exit 1; }
+          [ "$code" -le 1 ] || { echo "::error::yard runner check exited $code"; exit 1; }
+          [ "$code" = 0 ] || echo "::notice::yard runner check found something missing on this ${{ runner.os }} runner (see above); expected on GitHub's hosted machines."
+
+  build:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        # `out`: the name an installer is published under at DESKTOP_DOWNLOAD_URL (desktopDownloads in
+        # apps/api/src/v1/runner-releases.ts). `update`: the file the app's updater downloads (on Windows and Linux the
+        # installer itself), and `platform` its key in the updater's `latest.json`.
+        include:
+          - os: macos-15
+            target: aarch64-apple-darwin
+            yard: darwin-arm64
+            out: Yard-macos-arm64.dmg
+            update: Yard-macos-arm64.app.tar.gz
+            platform: darwin-aarch64
+          - os: macos-15
+            target: x86_64-apple-darwin
+            yard: darwin-x64
+            out: Yard-macos-x64.dmg
+            update: Yard-macos-x64.app.tar.gz
+            platform: darwin-x86_64
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            yard: windows-x64
+            out: Yard-windows-x64.exe
+            update: Yard-windows-x64.exe
+            platform: windows-x86_64
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            yard: linux-x64
+            out: Yard-linux-x64.AppImage
+            update: Yard-linux-x64.AppImage
+            platform: linux-x86_64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.14
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - name: WebKit for the Linux build
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+      - run: bun install --frozen-lockfile
+      - name: The bundled yard, signed for self-updates
+        shell: bash
+        env:
+          YARD_RELEASE_SIGNING_KEY: ${{ secrets.YARD_RELEASE_SIGNING_KEY }}
+        run: |
+          bun run build:runner --targets ${{ matrix.yard }}
+          dir="$(ls -d dist/runner/*/ | head -1)"
+          dir="${dir%/}"
+          mkdir -p unpack
+          # Name the archive exactly: a glob also matches its .sha256. Options go before the file, since
+          # macOS's bsdtar reads anything after it as a member name. Git Bash's GNU tar cannot read the
+          # Windows .zip, so PowerShell unpacks that one.
+          ext=""
+          if [ "${{ runner.os }}" = Windows ]; then
+            ext=".exe"
+            pwsh -NoProfile -Command "Expand-Archive -Force -Path '$dir/yard-${{ matrix.yard }}.zip' -DestinationPath unpack"
+          else
+            tar -xzf "$dir/yard-${{ matrix.yard }}.tar.gz" -C unpack
+          fi
+          cp "unpack/yard$ext" "apps/desktop/src-tauri/binaries/yard-${{ matrix.target }}$ext"
+      - name: Icons from the logo
+        run: bunx @tauri-apps/cli@2 icon apps/web/static/icon-512.png --output apps/desktop/src-tauri/icons
+      # Tauri's `security import` only says "Unable to decode the provided data" when the certificate is off. This
+      # turns the secret into a PKCS#12 macOS reads (from wrapped base64, a PEM bundle, or OpenSSL 3's AES .p12),
+      # checks it holds APPLE_SIGNING_IDENTITY, and says what is wrong otherwise. It hands the APPLE_* values to the
+      # build through $GITHUB_ENV, so the build step below must not set them itself (a step's env wins). A certificate
+      # it cannot use gives an unsigned app and a warning; set the variable APPLE_SIGNING_REQUIRED to 1 to fail instead.
+      - name: The macOS signing certificate
+        if: runner.os == 'macOS'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_SIGNING_REQUIRED: ${{ vars.APPLE_SIGNING_REQUIRED }}
+        run: bash scripts/apple-certificate.sh
+      # The app's version: a `desktop-v*` tag's (passed to the build in --config, over tauri.conf.json's), else
+      # tauri.conf.json's. MSI takes only MAJOR.MINOR.PATCH, so a tag like desktop-v0.2.0-beta is refused.
+      - name: The version
+        id: version
+        shell: bash
+        run: |
+          if [ "${{ github.ref_type }}" = tag ]; then
+            version="${GITHUB_REF_NAME#desktop-v}"
+            [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::The tag $GITHUB_REF_NAME is not desktop-v<MAJOR>.<MINOR>.<PATCH> (e.g. desktop-v0.1.1). No release was made."; exit 1; }
+            echo "config=\"version\":\"$version\"," >> "$GITHUB_OUTPUT"
+          else
+            version="$(bun -e 'console.log(require("./apps/desktop/src-tauri/tauri.conf.json").version)')"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Building version $version"
+      # Build only (no release id): a release is made from these files by the `release` job below, on a tag.
+      - name: Build, sign and notarize
+        uses: tauri-apps/tauri-action@v0
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        with:
+          projectPath: apps/desktop
+          tauriScript: bunx @tauri-apps/cli@2
+          args: >-
+            --target ${{ matrix.target }}
+            --config {${{ steps.version.outputs.config }}"plugins":{"updater":{"pubkey":"${{ vars.TAURI_UPDATER_PUBKEY }}","endpoints":["${{ vars.DESKTOP_DOWNLOAD_URL || 'https://api.useyard.app/v1/desktop/latest' }}/latest.json"]}}}
+      # The installer under the name the API links to, the updater's file with its signature, and what the release
+      # needs to know about them (`desktop.json`), kept with the run for a tag to publish.
+      - name: The files a release publishes
+        shell: bash
+        run: |
+          bundle="apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle"
+          case "${{ matrix.out }}" in
+            *.dmg) src="$(ls "$bundle"/dmg/*.dmg | head -1)"; update="$(ls "$bundle"/macos/*.app.tar.gz | head -1)" ;;
+            *.exe) src="$(ls "$bundle"/nsis/*-setup.exe | head -1)"; update="$src" ;;
+            *.AppImage) src="$(ls "$bundle"/appimage/*.AppImage | head -1)"; update="$src" ;;
+          esac
+          [ -f "$src" ] || { echo "no installer found under $bundle" >&2; exit 1; }
+          [ -f "$update.sig" ] || { echo "no updater signature next to $update (is TAURI_SIGNING_PRIVATE_KEY set?)" >&2; exit 1; }
+          mkdir -p out
+          cp "$src" "out/${{ matrix.out }}"
+          cp "$update" "out/${{ matrix.update }}"
+          cp "$update.sig" "out/${{ matrix.update }}.sig"
+          printf '{"version":"%s","platform":"%s","update":"%s","sha":"%s"}\n' "${{ steps.version.outputs.version }}" "${{ matrix.platform }}" "${{ matrix.update }}" "$GITHUB_SHA" > out/desktop.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.yard }}
+          path: out/
+          if-no-files-found: error
+
+  # A `desktop-v*` tag: this run's own build (of the tagged commit, with the tag's version) becomes a draft release.
+  # It runs only when every test and build above passed, so a failed one leaves no release behind; fix it and move the
+  # tag (git push --delete origin <tag> && git push origin <tag>).
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/desktop-v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-*
+          path: build
+      - name: Its files, for this tag's version
+        id: files
+        run: |
+          want="${GITHUB_REF_NAME#desktop-v}"
+          for target in darwin-arm64 darwin-x64 windows-x64 linux-x64; do
+            meta="build/desktop-$target/desktop.json"
+            [ -f "$meta" ] || { echo "::error::This run's build has no files for $target. No release was made."; exit 1; }
+            version="$(jq -r .version "$meta")"
+            [ "$version" = "$want" ] || { echo "::error::The $target build is version $version, not $want. No release was made."; exit 1; }
+          done
+          echo "version=$want" >> "$GITHUB_OUTPUT"
+      # The updater's manifest, as tauri-action would write it, pointing at this release's files (the API serves it
+      # with every link pointed at itself: lib/desktop-releases.ts).
+      - name: The updater's latest.json
+        run: |
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
+          jq -n --arg v "${{ steps.files.outputs.version }}" --arg notes "Yard for desktop ${{ steps.files.outputs.version }}" --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            '{version: $v, notes: $notes, pub_date: $date, platforms: {}}' > latest.json
+          for meta in build/desktop-*/desktop.json; do
+            dir="$(dirname "$meta")"
+            update="$(jq -r .update "$meta")"
+            jq --arg p "$(jq -r .platform "$meta")" --arg s "$(cat "$dir/$update.sig")" --arg u "$base/$update" \
+              '.platforms[$p] = {signature: $s, url: $u}' latest.json > latest.json.tmp
+            mv latest.json.tmp latest.json
+          done
+          cat latest.json
+      - name: The draft release
+        run: |
+          notes="Built from $GITHUB_SHA by $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID."
+          gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
+            || gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --draft --verify-tag --title "Yard for desktop $GITHUB_REF_NAME" --notes "$notes"
+          shopt -s nullglob
+          files=(latest.json)
+          for dir in build/desktop-*; do
+            for f in "$dir"/*; do [ "$(basename "$f")" = desktop.json ] || files+=("$f"); done
+          done
+          gh release upload "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --clobber "${files[@]}"

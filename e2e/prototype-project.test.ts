@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { openCanvasDoc } from "../apps/web/scripts/canvas-doc.ts";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, keepShot, navSection, showProjects } from "./helpers.ts";
+import { journey, keepShot, navSection, pinnedSection, showProjects } from "./helpers.ts";
 
 /**
  * The project a prototype is in, and Work as a place. A prototype in no project has the quiet strip over its head: Link
@@ -80,8 +80,9 @@ describe("the project a prototype is in", () => {
 			expect(await crumbs.innerText()).toContain("Prototypes");
 			expect(await crumbs.locator("[data-crumb-project]").count()).toBe(0);
 			expect(await page().locator("[data-prototype-stage]").count()).toBe(1);
-			// The prototype's row has no project mark yet.
-			const protoRow = (await navSection(alex, "prototypes")).locator(`[data-nav-doc='${prototypeId}'][data-nav-kind='prototype']`);
+			// The prototype's row (pinned in the sidebar) has no project mark yet.
+			const protoRow = (await pinnedSection(e2e, alex, [{ kind: "prototype", id: prototypeId, label: "Prototype" }])).locator(`[data-nav-doc='${prototypeId}'][data-nav-kind='prototype']`);
+			await strip.waitFor(T);
 			await protoRow.waitFor(T);
 			expect(await protoRow.locator("[data-nav-mark]").count()).toBe(0);
 			await keepShot(alex, "prototype-no-project");
@@ -163,6 +164,15 @@ describe("the project a prototype is in", () => {
 			await row.locator("a").hover();
 			await alex.locator(`[data-nav-card='${project.id}']`).waitFor(T);
 			await alex.mouse.move(800, 600);
+
+			// The Projects page shows the same card under a project's name, and leaving the name closes it.
+			const name = alex.locator(`[data-view='projects'] [data-container-row='${project.slug}'] [data-project-open]`);
+			await name.hover();
+			const card = alex.locator(`[data-project-card='${project.slug}']`);
+			await card.locator("[data-project-state-title]").waitFor(T);
+			await keepShot(alex, "projects-hover-card");
+			await alex.mouse.move(800, 20);
+			await card.waitFor({ state: "detached", ...T });
 
 			// ⋯ menu: Pin to the sidebar marks the row pinned.
 			await row.hover();

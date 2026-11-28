@@ -4,8 +4,8 @@ import { type E2E, startE2E, until } from "./harness.ts";
 import { canvasChatPath, journey } from "./helpers.ts";
 
 /**
- * The chat column beside the page: the list button shows every chat as a list with what its agent is doing, and the
- * collapse button folds the column to a rail of its chats, as the left sidebar folds; the choice is kept.
+ * A canvas's chat box: the list button shows every chat as a list with what its agent is doing, and Minimise puts the
+ * box away to the corner button, which shows an agent at work and opens the box again on the same chat.
  */
 let e2e: E2E;
 let page: Page | undefined;
@@ -23,7 +23,7 @@ afterAll(() => e2e?.stop());
 
 describe("the chat column", () => {
 	test(
-		"the list button lists every chat with a status while its agent works; collapse folds the column to a rail and stays so",
+		"the list button lists every chat with a status while its agent works; minimise puts the box away to a corner button that opens it on the same chat",
 		journey("chat-list", () => [page], async () => {
 			page = await e2e.open("alex", await canvasChatPath(e2e));
 			await page.waitForSelector(`${SIDEBAR} textarea`, T);
@@ -53,14 +53,16 @@ describe("the chat column", () => {
 			expect(await page.locator(`${SIDEBAR} [data-chat-list]`).count()).toBe(0);
 			await shot("chat-tabs");
 
-			// Collapsed: a rail with a dot on the working chat. It is kept over a reload; a chat on it opens the column on that chat.
-			await page.click(`${SIDEBAR} [data-chat-collapse] button`);
-			await page.waitForSelector(`[data-chat-window='collapsed'] [data-chat-rail]`, T);
-			await page.waitForSelector(`[data-chat-rail-tab='${second}'][data-chat-rail-state='info']`, T);
-			await shot("chat-rail");
-			await page.reload({ waitUntil: "domcontentloaded" });
-			await page.waitForSelector(`[data-chat-window='collapsed'] [data-chat-rail]`, T);
-			await page.click(`[data-chat-rail-tab='${second}']`);
+			// A canvas's chat is a box over the canvas, not a column: it has no rail to collapse to. Minimise puts it away to
+			// the corner button, which shows an agent at work; the button opens the box on the chat it was showing.
+			expect(await page.locator(`[data-chat-floating] [data-chat-collapse]`).count()).toBe(0);
+			await page.click(`${SIDEBAR} [data-chat-tab='${second}']`);
+			await until("the second chat", shown, (id) => id === second, 20_000);
+			await page.locator("[data-chat-floating]").getByRole("button", { name: "Minimise chat" }).click();
+			const corner = page.locator(`[data-chat-window='minimised'] [data-chat-bar][data-chat-id='${second}']`);
+			await corner.locator("[data-chat-running]").waitFor(T);
+			await shot("chat-corner");
+			await corner.locator("button").click();
 			await page.waitForSelector(`[data-chat-window='open'] ${SIDEBAR} textarea`, T);
 			await until("the second chat", shown, (id) => id === second, 20_000);
 		}),

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, keepShot, navSection, startFrom, WIDE, resourcesChip } from "./helpers.ts";
+import { journey, keepShot, navSection, startFrom, WIDE, resourcesFolder } from "./helpers.ts";
 
 /**
  * An investigation, from a question to what it leads to: "Investigate" in the work composer adds a doc to the board
@@ -94,7 +94,7 @@ describe("investigations", () => {
 			await row.waitFor(T);
 			expect((await row.innerText()).trim()).toStartWith("Investigate: ");
 			// Research stays readable under Resources, as the frame says.
-			await resourcesChip(alex, "research");
+			await resourcesFolder(alex, "research");
 			await keepShot(alex, "impl-investigation-finished");
 		}),
 		240_000,
@@ -106,6 +106,9 @@ describe("investigations", () => {
 			const chatId = (await sheets()).find((s) => s.id === first.sheetId)!.investigation!.chatId!;
 			const asked = async () => (await e2e.api<{ messages: { role: string }[] }>("alex", `/v1/chats/${chatId}`)).messages.filter((m) => m.role === "user").length;
 			const before = await asked();
+			// Back on the doc (Research is on the Files page now).
+			await alex.goto(`${e2e.baseUrl}${e2e.path(`/:org/w/:workspace/docs/${first.docId}`)}`);
+			await alex.locator(DOC_READY).waitFor(T);
 			await chat().locator("[data-composer-text]").fill("Does it also affect single sign-on?");
 			await chat().locator("[data-composer-send]").click();
 			await until("the follow-up is in the same chat", asked, (n) => n === before + 1, 20_000);

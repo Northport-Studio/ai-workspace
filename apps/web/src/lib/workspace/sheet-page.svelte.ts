@@ -5,7 +5,7 @@
 import { untrack } from "svelte";
 import { goto } from "$app/navigation";
 import { page } from "$app/state";
-import { ancestorsOf, boardOutline, docIds } from "@yard/shared/canvas";
+import { ancestorsOf, boardOutline, contextual, docIds } from "@yard/shared/canvas";
 import type { BoardView } from "@yard/shared/ui";
 import { boardViews } from "#lib/canvas/board-view.svelte.ts";
 import { CanvasState, detachedCanvas } from "#lib/canvas/canvas.svelte.ts";
@@ -14,7 +14,7 @@ import { activityText } from "@yard/shared/chat";
 import { CONTINUE, investigationUi, type ContinueAs } from "#lib/workspace/investigation.svelte.ts";
 import { investigationHref, investigationOf } from "#lib/workspace/investigations.ts";
 import { hotkeys } from "#lib/hotkeys.svelte.ts";
-import { selectionRefs } from "#lib/workspace/context-ref.ts";
+import { blockRef, selectionRefs } from "#lib/workspace/context-ref.ts";
 import { tabName } from "#lib/state/sheets.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { viewport } from "#lib/state/viewport.svelte.ts";
@@ -22,7 +22,7 @@ import { projectStatus } from "#lib/workspace/project-groups.ts";
 import { homeHref } from "#lib/workspace/places.ts";
 import { openLibraryScreen, type LibraryParts } from "#lib/library/screen.svelte.ts";
 import { holdCanvas } from "#lib/library/canvas-hold.ts";
-import { LIBRARY_CANVAS_KEY } from "#lib/library/library.svelte.ts";
+import { blockContextChip, LIBRARY_CANVAS_KEY } from "#lib/library/library.svelte.ts";
 
 export interface SheetPageProps {
 	session: WorkspaceSession;
@@ -90,7 +90,22 @@ export function sheetPage(props: () => SheetPageProps) {
 		canvas = state;
 		const release = untrack(() => {
 			session.setView("canvas");
-			return session.bindCanvas({ select: (ids) => state.select(ids), titleOf: (block) => state.titleOf(block), block: (id) => state.byId.get(id), blocks: () => state.blocks, addNote: () => void state.addNote(), addStat: (at) => state.stats.ask(at), startPrototype: (ids) => state.prototypes.start(ids), addPrototype: (at) => state.prototypes.add(at) });
+			// "Prototype" on a selection and Add → Prototype: the work composer in Prototype mode, with the selection as its context.
+			const refsOf = (ids: string[]) =>
+				ids.flatMap((id) => {
+					const block = state.byId.get(id);
+					return block && contextual(block) && block.type !== "prototype" ? [blockRef(block, session.sheetId, state.titleOf(block))] : [];
+				});
+			return session.bindCanvas({
+				select: (ids) => state.select(ids),
+				titleOf: (block) => state.titleOf(block),
+				block: (id) => state.byId.get(id),
+				blocks: () => state.blocks,
+				addNote: () => void state.addNote(),
+				addStat: (at) => state.stats.ask(at),
+				startPrototype: (ids) => session.work?.start({ mode: "prototype", refs: refsOf(ids) }),
+				addPrototype: () => session.work?.start({ mode: "prototype" }),
+			});
 		});
 		return () => {
 			release();
@@ -298,7 +313,7 @@ export function sheetPage(props: () => SheetPageProps) {
 		});
 	});
 
-	// The work composer over the canvas: the selection is in its context. A prototype is never made on a canvas: it goes to the Prototypes page. "R" opens it with nothing selected.
+	// The work composer over the canvas: the selection is in its context. A prototype is made in the prototype library (the Prototypes page), not on this canvas. "R" opens it with nothing selected.
 	$effect(() => {
 		const work = session.work;
 		const state = canvas;
@@ -317,6 +332,15 @@ export function sheetPage(props: () => SheetPageProps) {
 	$effect(() =>
 		hotkeys.register([{ keys: "R", label: "New request", group: "Canvas", when: () => !!canvas && !canvas.readOnly, run: () => void (requesting = true) }]),
 	);
+
+	/** "Start a project" / "Add to a chat…" on the selection's bar: the request field opens in that mode (the selection is its chips) and takes the focus. */
+	function requestAs(mode: "work" | "ask") {
+		const work = session.work;
+		if (!work) return;
+		requesting = true;
+		work.choose(mode);
+		requestAnimationFrame(() => work.inline[0]?.focus());
+	}
 
 	// ── An investigation's tab: its own chat is the column at the right, and a bar over the canvas says how it stands ──
 	// One that answers in a doc has no tab: an address of its record (an old link) opens its doc.
@@ -366,6 +390,13 @@ export function sheetPage(props: () => SheetPageProps) {
 	let barWidth = $state(0);
 	const tab = $derived(session.sheet);
 
+	/**
+	 * The sheet's Context row: a sheet keeps no context list of its own (the API has none), and work given the sheet
+	 * reads every block on it. So the row shows the blocks that link something of the workspace, read-only, and says so.
+	 */
+	const contextChips = $derived(canvas ? canvas.topLevel.filter(contextual).map((block) => blockContextChip(block, canvas!.titleOf(block), session.sheetId, false)) : []);
+	let contextOpen = $state(false);
+
 	return {
 		session,
 		CONTINUE,
@@ -382,6 +413,11 @@ export function sheetPage(props: () => SheetPageProps) {
 		get narrow() { return viewport.narrow; },
 		get tabTitle() { return tab ? tabName(tab) : "Canvas"; },
 		get sections() { return sections; },
+		get contextChips() { return contextChips; },
+		get contextOpen() { return contextOpen; },
+		toggleContext: () => void (contextOpen = !contextOpen),
+		/** A chip of the Context row: the block, selected and shown on the canvas. */
+		openContext: (id: string) => canvas?.activate(id),
 		get folded() { return folded; },
 		get requesting() { return requesting; },
 		set requesting(value) { requesting = value; },
@@ -389,6 +425,6 @@ export function sheetPage(props: () => SheetPageProps) {
 		set barWidth(value) { barWidth = value; },
 		get listEl() { return listEl; },
 		set listEl(value) { listEl = value; },
-		setView, fold, listKeys, askAgain, continueAs: (as: string) => void investigationUi.continueAs(as as ContinueAs),
+		setView, fold, listKeys, askAgain, requestAs, continueAs: (as: string) => void investigationUi.continueAs(as as ContinueAs),
 	};
 }

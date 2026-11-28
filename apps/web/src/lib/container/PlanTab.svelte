@@ -14,9 +14,10 @@
 	import ProjectProgress from "./ProjectProgress.svelte";
 	import CriteriaTiles from "./CriteriaTiles.svelte";
 	import CriterionMarks from "./CriterionMarks.svelte";
-	import { projectPlan } from "./progress.ts";
+	import { projectPlan, statusCriteria } from "./progress.ts";
 	import { criteriaRows, criteriaSummary, filterCriteria, groupCriteria, type CriterionRow, type SpecOutline } from "./project-page.ts";
 	import type { CriterionPriority } from "@yard/shared";
+	import { holdingWords } from "@yard/shared/ui/app/container-status.ts";
 
 	interface Props {
 		container: ContainerDto;
@@ -36,9 +37,19 @@
 		/** Resolves to whether it was skipped. */
 		onskip: (text: string, reason: string) => Promise<boolean>;
 		onrestore: (text: string) => void;
+		/** Open criteria that hold up the merge (`openCriteria()`): 0 when none do, it was accepted, or it is not done. */
+		holding?: number;
+		/** "Continue working": the agent takes the open criteria on. */
+		oncontinue?: () => void;
+		/** "Accept as is": merging no longer waits for them. */
+		onaccept?: () => void;
+		continuing?: boolean;
+		accepting?: boolean;
+		/** A request about the project is in flight: the strip's buttons wait. */
+		acting?: boolean;
 	}
 
-	let { container, criteria, outline, columns, phone, canEdit, busy, narrowAsk = null, onanswer, onskip, onrestore }: Props = $props();
+	let { container, criteria, outline, columns, phone, canEdit, busy, narrowAsk = null, onanswer, onskip, onrestore, holding = 0, oncontinue, onaccept, continuing = false, accepting = false, acting = false }: Props = $props();
 
 	type Filter = "all" | "open" | "needs" | "done";
 	let filter = $state<Filter>("all");
@@ -181,8 +192,24 @@
 					<span class="text-small text-fg-muted" data-plan-criteria-count>{#if mustView}Open must-haves · {shownRows.length} of {criteria.total}{:else}{criteria.done} of {criteria.total} met{skipped ? ` · ${skipped} skipped` : ""}{by === "area" && groups.length > 1 ? " · grouped by area" : ""}{/if}</span>
 				</div>
 				<div class="flex min-w-0 flex-col gap-3 p-4">
+					{#if holding > 0 && criteria.total > 0}
+						<div class="flex min-w-0 flex-col gap-2 rounded-control bg-warn-bg px-2.5 py-2 text-small text-warn-text" role="group" aria-label="Open criteria" data-plan-holding={holding} data-plan-must-note={mustView ? "" : undefined}>
+							<p class="m-0 flex items-start gap-2">
+								<Icon name="alert" size={16} class="mt-0.5 flex-none" />
+								<span><b class="font-semibold">{holdingWords(holding, statusCriteria(container))} {holding === 1 ? "holds" : "hold"} up the merge.</b> Continue working to let the agent take {holding === 1 ? "it" : "them"} on, or accept the project as it is.</span>
+							</p>
+							{#if canEdit && oncontinue && onaccept}
+								<div class={["flex gap-2", phone ? "flex-col" : "flex-wrap pl-6"]} data-plan-holding-actions>
+									<Button variant="secondary" size={phone ? "lg" : "sm"} class={phone ? "w-full" : ""} loading={continuing} disabled={acting} onclick={() => oncontinue()}>Continue working</Button>
+									<Button variant="secondary" size={phone ? "lg" : "sm"} class={phone ? "w-full" : ""} loading={accepting} disabled={acting} onclick={() => onaccept()}>Accept as is</Button>
+								</div>
+							{/if}
+						</div>
+					{/if}
 					{#if criteria.total === 0}
 						<p class="m-0 text-small text-fg-muted">The spec has no acceptance criteria.</p>
+					{:else if mustView && holding > 0}
+						<!-- The strip above says what holds the merge and what to do about it. -->
 					{:else if mustView}
 						<p class="m-0 flex items-start gap-2 rounded-control bg-warn-bg px-2.5 py-2 text-small text-warn-text" data-plan-must-note>
 							<Icon name="alert" size={16} class="mt-0.5 flex-none" />
@@ -227,7 +254,7 @@
 							{/if}
 							{#if !shut || !folds}
 							<ul class="m-0 flex list-none flex-col gap-0.5 p-0">
-								{#each group.rows as row (row.text)}
+								{#each group.rows as row, i (i)}
 									<li class={["flex items-start gap-2 rounded-control px-1 py-1 text-body max-sm:flex-wrap", asking?.text === row.text && "bg-surface-active"]} data-criterion={row.state} data-criterion-priority-row={row.priority}>
 										<Icon name={ICON[row.state]} size={18} class="mt-0.5 flex-none {TONE[row.state]}" label={WORD[row.state]} />
 										<span class={["min-w-0 flex-1 [overflow-wrap:anywhere]", row.state === "skipped" && "text-fg-muted"]}>

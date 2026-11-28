@@ -1,12 +1,14 @@
-import { existsSync, mkdirSync } from "node:fs";
-import { safeMkdir, safeWrite } from "../fs/safe.ts";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readdirSync, rmdirSync } from "node:fs";
+import { safeMkdir, safeReadText, safeWrite } from "../fs/safe.ts";
+import { dirname, join, parse } from "node:path";
 import type { GitAuthor, GitCommit, GitFileChange, GitOperation, GitStatus } from "@yard/shared/protocol";
 import type { BoxSpec } from "../box/driver.ts";
 import { RpcError } from "../rpc.ts";
 import { parseLastCommit, parseLsTree } from "./blobs.ts";
+import { hunkPatch } from "./hunk.ts";
 import { MigrationRenumber, onlyMigrations, renumberMessage, type Renumbered } from "./migrations.ts";
 import type { Git, GitOptions } from "./run.ts";
+import { lfsFailure } from "./lfs-failure.ts";
 
 export const YARD_AUTHOR: GitAuthor = { name: "Yard", email: "yard@localhost" };
 
@@ -59,11 +61,139 @@ export function assertBranch(value: string): string {
 /** The largest file `git.show` hands over: what an editor tab can hold. */
 const SHOW_MAX_BYTES = 4 * 1024 * 1024;
 
+export type CloneProgress = { phase: "receiving" | "resolving" | "checkout" | "lfs"; percent: number };
+
+const PROGRESS_PHASES: [RegExp, CloneProgress["phase"]][] = [
+	[/Receiving objects:\s+(\d{1,3})%/g, "receiving"],
+	[/Resolving deltas:\s+(\d{1,3})%/g, "resolving"],
+	[/(?:Updating files|Checking out files):\s+(\d{1,3})%/g, "checkout"],
+	[/(?:Downloading LFS objects|Filtering content):\s+(\d{1,3})%/g, "lfs"],
+];
+
+/**
+ * The last progress git printed in a chunk of `--progress` stderr (lines end in `\r` while they update), or null. A
+ * later phase wins over an earlier one in the same chunk.
+ */
+export function parseCloneProgress(text: string): CloneProgress | null {
+	let found: CloneProgress | null = null;
+	let at = -1;
+	for (const [re, phase] of PROGRESS_PHASES) {
+		for (const m of text.matchAll(re)) {
+			if ((m.index ?? 0) < at) continue;
+			at = m.index ?? 0;
+			found = { phase, percent: Math.min(100, Number(m[1])) };
+		}
+	}
+	return found;
+}
+
+/** Hands on progress at most every `everyMs`, and always a phase's first report. */
+export function throttleProgress(report: (p: CloneProgress) => void, everyMs = 2_000, now = () => Date.now()): (text: string) => void {
+	let last = 0;
+	let phase: string | null = null;
+	return (text) => {
+		const p = parseCloneProgress(text);
+		if (!p) return;
+		if (p.phase === phase && now() - last < everyMs) return;
+		last = now();
+		phase = p.phase;
+		report(p);
+	};
+}
+
+/**
+ * How long a checkout (`worktree add`, `switch`, `checkout`) may take: it writes every file of the tree, LFS ones
+ * through their filter, which for a repository of large assets on Windows takes minutes, not the 2 of other commands.
+ */
+export const CHECKOUT_TIMEOUT_MS = 30 * 60_000;
+
+/**
+ * A worktree's checkout leaves Git LFS files as pointers and does not run git-lfs at all: the LFS filter is off for
+ * it (an empty `process` and `smudge`, not required), so a git-lfs that is missing, fails to start or cannot download
+ * does not fail it. A long-running filter that cannot start is fatal to git whatever `required` says ("the remote end
+ * hung up unexpectedly"). `checkoutLfs` brings the files in afterwards with `git lfs pull`, with the repository's
+ * credentials and its own time limit, and says plainly what went wrong if it cannot.
+ */
+const LFS_DEFERRED = ["-c", "filter.lfs.required=false", "-c", "filter.lfs.process=", "-c", "filter.lfs.smudge="];
+const CHECKOUT = { timeoutMs: CHECKOUT_TIMEOUT_MS, env: { GIT_LFS_SKIP_SMUDGE: "1" } };
+
+
+/** What a repository's (or worktree's) LFS download that failed says, as a warning: the checkout keeps pointer files. */
+function lfsWarning(result: { stdout: string; stderr: string; timedOut?: boolean }): string {
+	if (result.timedOut) return "Git LFS files could not be downloaded: git lfs pull took longer than 30 minutes and was stopped.";
+	const failure = lfsFailure(`${result.stderr}\n${result.stdout}`);
+	const said = failure?.line ?? (result.stderr || result.stdout).trim().split("\n").pop()?.slice(0, 200) ?? "git lfs pull failed";
+	const why = failure?.kind === "auth" ? "GitHub refused the download" : failure?.kind === "not_found" ? "some LFS files are not on GitHub" : failure?.kind === "missing" ? "git-lfs is not installed where git runs" : null;
+	return `Git LFS files could not be downloaded${why ? ` (${why})` : ""}: ${said}`;
+}
+
+/** What a repository says when it uses Git LFS and the runner has no git-lfs: its LFS files are pointers only. */
+export const LFS_MISSING = "Git LFS files were not downloaded: install git-lfs on the runner's machine (git lfs install), then fetch the repository again.";
+
+/**
+ * Windows: where `git worktree add` put a checkout when an older runner handed git.exe `/c/…` for `C:\…`
+ * (`windowsCommand`): native git reads `/c/Users/…` as `C:\c\Users\…`. Null for anything but a drive path.
+ */
+export function misMappedPath(target: string): string | null {
+	const m = /^([A-Za-z]):[\\/]+(.+)$/.exec(target);
+	if (!m) return null;
+	return `${m[1]}:\\${m[1]!.toLowerCase()}\\${m[2]!.replace(/\//g, "\\").replace(/\\+$/, "")}`;
+}
+
+/** A path as git and Windows compare it: `/` for `\`, no trailing separator, any case. */
+const samePath = (a: string, b: string) => {
+	const key = (p: string) => p.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+	return key(a) === key(b);
+};
+
+/** Removes `dir` and its parents while they are empty, never past the first folder under the root (`C:\c`). */
+function removeEmptyParents(dir: string): void {
+	const { root } = parse(dir);
+	for (let at = dir; at !== root && dirname(at) !== at; at = dirname(at)) {
+		try {
+			if (readdirSync(at).length) return;
+			rmdirSync(at);
+		} catch {
+			return;
+		}
+		if (dirname(at) === root) return;
+	}
+}
+
+export interface GitOpsOptions {
+	/** Where an earlier, mis-mapped `worktree add` may have put a checkout (`misMappedPath` on Windows, nothing elsewhere). */
+	strayPath?: ((target: string) => string | null) | null;
+}
+
 export class GitOps {
 	private readonly migrations: MigrationRenumber;
+	private readonly strayPath: ((target: string) => string | null) | null;
 
-	constructor(private readonly git: Git) {
+	constructor(
+		private readonly git: Git,
+		options: GitOpsOptions = {},
+	) {
 		this.migrations = new MigrationRenumber(git);
+		this.strayPath = options.strayPath !== undefined ? options.strayPath : process.platform === "win32" ? misMappedPath : null;
+	}
+
+	/**
+	 * A checkout an earlier `worktree add` made in the wrong place (`strayPath`) is moved to `target`, where Yard
+	 * keeps it, with its branch and anything in it; the empty folders it leaves are removed. Called under the clone's lock.
+	 */
+	private async recoverStrayWorktree(spec: BoxSpec, primary: string, target: string): Promise<void> {
+		const stray = this.strayPath?.(target);
+		if (!stray || existsSync(join(target, ".git"))) return;
+		const found = (await this.listWorktrees(spec, primary)).find((w) => samePath(w.path, stray));
+		if (!found || !existsSync(stray)) return;
+		// `worktree move` into a folder that exists would put it inside: an empty one is removed first, anything else stays as it is.
+		if (existsSync(target)) {
+			if (readdirSync(target).length) return;
+			rmdirSync(target);
+		}
+		mkdirSync(dirname(target), { recursive: true });
+		await this.git.run(spec, primary, ["worktree", "move", found.path, target]);
+		removeEmptyParents(dirname(stray));
 	}
 
 	/** A history repo: created once, with an exclude file that controls what is tracked. */
@@ -80,6 +210,18 @@ export class GitOps {
 		if (head.code !== 0) {
 			await this.git.run(spec, dir, ["commit", "-q", "--allow-empty", "-m", "Workspace created"], { author: YARD_AUTHOR });
 		}
+	}
+
+	/**
+	 * A history repo made before `node_modules/` was excluded learns to leave it out, and what it already tracks there
+	 * leaves the index (`git add -A` would keep staging it whatever the exclude says). Only the index: the files stay.
+	 */
+	excludeDependencies(spec: BoxSpec, dir: string): Promise<void> {
+		return withLock(dir, async () => {
+			const current = safeReadText(dir, ".git/info/exclude");
+			if (current !== null && !current.split("\n").includes("node_modules/")) safeWrite(dir, ".git/info/exclude", `${current.replace(/\n*$/, "")}\nnode_modules/\n`);
+			await this.git.run(spec, dir, ["rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", ":(glob)**/node_modules/**"], { allowFail: true });
+		});
 	}
 
 	async head(spec: BoxSpec, dir: string): Promise<string | null> {
@@ -459,6 +601,19 @@ export class GitOps {
 		});
 	}
 
+	/**
+	 * Takes one hunk back out of the working tree (`git apply -R`), nothing staged or committed. Checked first, so a
+	 * hunk the file no longer has (the diff moved on) changes nothing and says so.
+	 */
+	revertHunk(spec: BoxSpec, dir: string, path: string, hunk: string): Promise<void> {
+		const patch = hunkPatch(path, hunk);
+		return withLock(dir, async () => {
+			const check = await this.git.run(spec, dir, ["apply", "-R", "--check", "-"], { stdin: patch, allowFail: true });
+			if (check.code !== 0) throw new RpcError("hunk_stale", `${path} no longer has this change as shown: the diff has moved on. Look at it again before reverting.`);
+			await this.git.run(spec, dir, ["apply", "-R", "-"], { stdin: patch });
+		});
+	}
+
 	async discard(spec: BoxSpec, dir: string, paths: string[]): Promise<void> {
 		if (paths.length === 0) {
 			await this.git.run(spec, dir, ["reset", "-q", "--hard", "HEAD"]);
@@ -482,6 +637,8 @@ export class GitOps {
 	 * the mode back on purpose: this stops accidents, it is not a wall.
 	 */
 	private async lockPrimary(spec: BoxSpec, dir: string, locked: boolean): Promise<void> {
+		// Windows (direct mode): a read-only attribute would stop git itself (worktrees, fetches) from writing there.
+		if (process.platform === "win32") return;
 		const mode = locked ? "a-w" : "u+w";
 		await this.git.exec(spec, dir, ["sh", "-c", `find . -path ./.git -prune -o -exec chmod ${mode} {} + 2>/dev/null; exit 0`]);
 	}
@@ -529,7 +686,7 @@ export class GitOps {
 			if (known.code !== 0) throw new RpcError("unknown_branch", `The repository has no branch called ${branch}.`);
 			await this.lockPrimary(spec, dir, false);
 			try {
-				await this.git.run(spec, dir, ["checkout", "-q", "-f", "-B", branch, `origin/${branch}`]);
+				await this.git.run(spec, dir, ["checkout", "-q", "-f", "-B", branch, `origin/${branch}`], { timeoutMs: CHECKOUT_TIMEOUT_MS });
 			} finally {
 				await this.lockPrimary(spec, dir, true);
 			}
@@ -542,12 +699,47 @@ export class GitOps {
 		return this.lockPrimary(spec, dir, false);
 	}
 
-	ensurePrimary(spec: BoxSpec, dir: string, url: string, options: Pick<GitOptions, "auth"> & { branch?: string }): Promise<{ defaultBranch: string; head: string | null }> {
+	/**
+	 * Git LFS files of a primary clone: when the checked-out tree uses LFS (`filter=lfs` in a `.gitattributes`) they are
+	 * downloaded with `git lfs pull`. Null when there is nothing to say; otherwise the plain-language warning for the
+	 * repository: git-lfs is missing where git runs, or the download failed. The clone itself stays usable either way.
+	 */
+	async pullLfs(spec: BoxSpec, dir: string, options: Pick<GitOptions, "auth" | "onStderr">): Promise<string | null> {
+		const uses = await this.git.run(spec, dir, ["grep", "-q", "-I", "filter=lfs", "HEAD", "--", ".gitattributes", ":(glob)**/.gitattributes"], { allowFail: true });
+		if (uses.code !== 0) return null;
+		const lfs = await this.git.run(spec, dir, ["lfs", "version"], { allowFail: true });
+		if (lfs.code !== 0) return LFS_MISSING;
+		// Hooks off (core.hooksPath) and the filters set for this clone only: the box image's git has no global ones.
+		await this.git.run(spec, dir, ["lfs", "install", "--local", "--skip-repo"], { allowFail: true });
+		const pull = await this.git.run(spec, dir, ["lfs", "pull"], { ...options, allowFail: true, timeoutMs: 30 * 60_000 });
+		if (pull.code !== 0 || pull.timedOut) return lfsWarning(pull);
+		return null;
+	}
+
+	/**
+	 * The Git LFS files of a worktree that was checked out with them left as pointers (`CHECKOUT`): `git lfs pull` with
+	 * the repository's credentials. Objects the primary clone has already (the shared `.git/lfs/objects`) are not
+	 * downloaded again. Null when there is nothing to say (no LFS, or every file came in); otherwise the warning. The
+	 * worktree is usable either way, with pointer files where the download failed.
+	 */
+	async checkoutLfs(spec: BoxSpec, dir: string, options: Pick<GitOptions, "auth" | "onStderr"> = {}): Promise<string | null> {
+		const uses = await this.git.run(spec, dir, ["grep", "-q", "-I", "filter=lfs", "HEAD", "--", ".gitattributes", ":(glob)**/.gitattributes"], { allowFail: true });
+		if (uses.code !== 0) return null;
+		const lfs = await this.git.run(spec, dir, ["lfs", "version"], { allowFail: true });
+		if (lfs.code !== 0) return LFS_MISSING;
+		const pull = await this.git.run(spec, dir, ["lfs", "pull"], { ...options, allowFail: true, timeoutMs: CHECKOUT_TIMEOUT_MS });
+		if (pull.code !== 0 || pull.timedOut) return lfsWarning(pull);
+		return null;
+	}
+
+	ensurePrimary(spec: BoxSpec, dir: string, url: string, options: Pick<GitOptions, "auth"> & { branch?: string; onProgress?: (p: CloneProgress) => void }): Promise<{ defaultBranch: string; head: string | null; warning: string | null }> {
+		const onStderr = options.onProgress ? throttleProgress(options.onProgress) : undefined;
 		return withLock(dir, async () => {
 			if (existsSync(join(dir, ".git"))) await this.lockPrimary(spec, dir, false);
 			if (!existsSync(join(dir, ".git"))) {
 				mkdirSync(join(dir, ".."), { recursive: true });
-				await this.git.run(spec, join(dir, ".."), ["clone", "-q", "--", url, dir], { ...options, timeoutMs: 15 * 60_000 });
+				// --progress: git prints how far it is (on stderr) even when that is not a terminal; -q would hide it.
+				await this.git.run(spec, join(dir, ".."), ["clone", "--progress", "--", url, dir], { auth: options.auth, onStderr, timeoutMs: 15 * 60_000 });
 				await this.git.run(spec, dir, ["config", "core.hooksPath", "/dev/null"]);
 			} else {
 				await this.git.run(spec, dir, ["remote", "set-url", "origin", url]);
@@ -558,24 +750,30 @@ export class GitOps {
 			// Keep the reference checkout at the remote's tip, on the branch this workspace reads it at; nobody edits it.
 			const wanted = options.branch && (await this.git.run(spec, dir, ["rev-parse", "--verify", "-q", `refs/remotes/origin/${assertBranch(options.branch)}`], { allowFail: true })).code === 0 ? options.branch : defaultBranch;
 			await this.git.run(spec, dir, ["checkout", "-q", "-f", "-B", wanted, `origin/${wanted}`], { allowFail: true });
+			const warning = await this.pullLfs(spec, dir, { auth: options.auth, onStderr });
 			await this.lockPrimary(spec, dir, true);
-			return { defaultBranch, head: await this.head(spec, dir) };
+			return { defaultBranch, head: await this.head(spec, dir), warning };
 		});
 	}
 
-	addWorktree(spec: BoxSpec, primary: string, target: string, branch: string, base: string): Promise<void> {
+	/** Makes (or keeps) the worktree, then brings in its Git LFS files (`checkoutLfs`): the warning when that failed, else null. */
+	addWorktree(spec: BoxSpec, primary: string, target: string, branch: string, base: string, options: Pick<GitOptions, "auth"> = {}): Promise<string | null> {
 		return withLock(primary, async () => {
 			assertBranch(branch);
+			await this.recoverStrayWorktree(spec, primary, target);
 			await this.git.run(spec, primary, ["worktree", "prune"]);
-			if (existsSync(join(target, ".git"))) return;
+			if (existsSync(join(target, ".git"))) {
+				await this.git.run(spec, target, ["config", "core.hooksPath", "/dev/null"], { allowFail: true });
+				return null;
+			}
 			// --no-track: the new branch must not count origin/<default> as its upstream, or "pushed" would look true before any push.
 			const exists = await this.git.run(spec, primary, ["rev-parse", "--verify", "-q", `refs/heads/${branch}`], { allowFail: true });
 			// The local branch may have been deleted with a finished container while its work lives on the remote: pick it up from there.
 			const remote = exists.code === 0 ? null : await this.git.run(spec, primary, ["rev-parse", "--verify", "-q", `refs/remotes/origin/${branch}`], { allowFail: true });
 			if (exists.code !== 0 && remote?.code !== 0 && !(await this.resolves(spec, primary, base))) {
 				// A repository without a commit yet: the branch starts unborn, and its first commit is the repository's first.
-				await this.git.run(spec, primary, ["worktree", "add", "-q", "--detach", target, await this.emptyCommit(spec, primary)]);
-				await this.git.run(spec, target, ["switch", "-q", "--orphan", branch]);
+				await this.git.run(spec, primary, [...LFS_DEFERRED, "worktree", "add", "-q", "--detach", target, await this.emptyCommit(spec, primary)], CHECKOUT);
+				await this.git.run(spec, target, [...LFS_DEFERRED, "switch", "-q", "--orphan", branch], CHECKOUT);
 			} else {
 				const args =
 					exists.code === 0
@@ -583,9 +781,10 @@ export class GitOps {
 						: remote?.code === 0
 							? ["worktree", "add", "-q", "--track", "-b", branch, target, `origin/${branch}`]
 							: ["worktree", "add", "-q", "--no-track", "-b", branch, target, base];
-				await this.git.run(spec, primary, args);
+				await this.git.run(spec, primary, [...LFS_DEFERRED, ...args], CHECKOUT);
 			}
 			await this.git.run(spec, target, ["config", "core.hooksPath", "/dev/null"], { allowFail: true });
+			return this.checkoutLfs(spec, target, options);
 		});
 	}
 
@@ -629,13 +828,15 @@ export class GitOps {
 		});
 	}
 
-	/** A read-only checkout: detached at the default branch, so nothing can be committed to a branch from it. */
-	addDetachedWorktree(spec: BoxSpec, primary: string, target: string, base: string): Promise<void> {
+	/** A read-only checkout: detached at the default branch, so nothing can be committed to a branch from it. Returns `checkoutLfs`'s warning. */
+	addDetachedWorktree(spec: BoxSpec, primary: string, target: string, base: string, options: Pick<GitOptions, "auth"> = {}): Promise<string | null> {
 		return withLock(primary, async () => {
+			await this.recoverStrayWorktree(spec, primary, target);
 			await this.git.run(spec, primary, ["worktree", "prune"]);
-			if (existsSync(join(target, ".git"))) return;
+			if (existsSync(join(target, ".git"))) return null;
 			const at = (await this.resolves(spec, primary, base)) ? base : await this.emptyCommit(spec, primary);
-			await this.git.run(spec, primary, ["worktree", "add", "-q", "--detach", target, at]);
+			await this.git.run(spec, primary, [...LFS_DEFERRED, "worktree", "add", "-q", "--detach", target, at], CHECKOUT);
+			return this.checkoutLfs(spec, target, options);
 		});
 	}
 
@@ -647,7 +848,8 @@ export class GitOps {
 			const exists = await this.git.run(spec, primary, ["rev-parse", "--verify", "-q", `refs/heads/${branch}`], { allowFail: true });
 			// A checkout of a repository that had no commit gets an unborn branch: the placeholder commit stays out of it.
 			const args = exists.code === 0 ? ["switch", "-q", branch] : (await this.onEmptyCommit(spec, target)) ? ["switch", "-q", "--orphan", branch] : ["switch", "-q", "--no-track", "-c", branch];
-			await this.git.run(spec, target, args);
+			// A switch keeps the files that are the same on both sides: LFS files that change come in through their filter.
+			await this.git.run(spec, target, args, { timeoutMs: CHECKOUT_TIMEOUT_MS });
 			await this.git.run(spec, target, ["config", "core.hooksPath", "/dev/null"], { allowFail: true });
 		});
 	}

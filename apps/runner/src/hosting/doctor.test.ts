@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { applyProposal, StaleProposalError } from "./doctor-apply.ts";
 import { type DoctorEnv, runDoctor } from "./doctor.ts";
 import type { Docker, DockerResult } from "./docker.ts";
+import { FakeDocker } from "../testing/fake-docker.ts";
 
 const okRoute = { addresses: ["203.0.113.7"], response: { status: 200, body: '{"yard":"runner"}' } };
 const badRoute = { addresses: ["203.0.113.7"], response: { status: 502, body: "Bad Gateway" } };
@@ -149,10 +150,10 @@ describe("hosting doctor: no Docker", () => {
 });
 
 describe("hosting doctor: read only and apply", () => {
-	test("only ps, inspect, network inspect, version and exec wget|curl are run; nothing is written", async () => {
+	test("only ps, inspect, network ls and inspect, version and exec wget|curl are run; nothing is written", async () => {
 		const { docker, calls } = fakeDocker([coolifyProxy]);
 		await runDoctor(envOf(docker, { probe: async () => badRoute }));
-		const allowed = (a: string[]) => a[0] === "ps" || a[0] === "version" || (a[0] === "container" && a[1] === "inspect") || (a[0] === "network" && a[1] === "inspect") || (a[0] === "exec" && ["wget", "curl"].includes(a[2]!));
+		const allowed = (a: string[]) => a[0] === "ps" || a[0] === "version" || (a[0] === "container" && a[1] === "inspect") || (a[0] === "network" && (a[1] === "inspect" || a[1] === "ls")) || (a[0] === "exec" && ["wget", "curl"].includes(a[2]!));
 		expect(calls.length).toBeGreaterThan(0);
 		for (const c of calls) expect(allowed(c)).toBe(true);
 		const src = await Bun.file(new URL("./doctor.ts", import.meta.url)).text();
@@ -191,5 +192,35 @@ describe("hosting doctor: read only and apply", () => {
 		const { report } = await runDoctor(envOf(docker, { probe: async () => badRoute, canWrite: () => false }));
 		expect(report.proposal!.applicable).toBe(true);
 		expect(report.proposal!.manual.join("\n")).toContain("Paste the route file");
+	});
+});
+
+describe("hosting doctor: network pool", () => {
+	const pool = { cidr: "10.213.0.0/16", prefix: 24 };
+	const check = (r: Awaited<ReturnType<typeof runDoctor>>) => r.report.checks.find((c) => c.id === "network-pool")!;
+
+	test("ok with room left, counting what Docker and the host's routes take", async () => {
+		const docker = new FakeDocker({ networks: true });
+		docker.addNetwork("a", "10.213.0.0/24");
+		docker.addNetwork("b", "10.213.1.0/24");
+		const c = check(await runDoctor(envOf(docker, { networkPool: pool, routes: ["10.213.8.0/22"] })));
+		expect(c).toMatchObject({ status: "ok" });
+		expect(c.reason).toBe("6 of 256 subnets of 10.213.0.0/16 in use (/24 each).");
+	});
+
+	test("a warning above 80%", async () => {
+		const docker = new FakeDocker({ networks: true });
+		docker.addNetwork("lan", "10.213.0.0/17");
+		docker.addNetwork("more", "10.213.128.0/18");
+		docker.addNetwork("most", "10.213.192.0/19");
+		const c = check(await runDoctor(envOf(docker, { networkPool: pool, routes: [] })));
+		expect(c.status).toBe("warn");
+		expect(c.reason).toContain("widen RUNNER_NETWORK_POOL");
+	});
+
+	test("a warning when the pool is Docker's own", async () => {
+		const c = check(await runDoctor(envOf(new FakeDocker({ networks: true }), { networkPool: "docker" })));
+		expect(c.status).toBe("warn");
+		expect(c.reason).toContain("RUNNER_NETWORK_POOL=docker");
 	});
 });

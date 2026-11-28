@@ -17,7 +17,7 @@ const select = (options: string[], label?: string): ArgType => ({ control: "sele
 const open: ArgType = { control: "action", target: "open", label: "Open" };
 const presetsOf = (key: string, values: string[]): Record<string, Args> => Object.fromEntries(values.map((v) => [v, { [key]: v }]));
 
-const messageVariants = ["assistant", "user", "other author", "markdown", "image", "gallery", "table", "log", "git line", "memory kill", "via terminal"];
+const messageVariants = ["assistant", "user", "mentions", "references", "other author", "markdown", "image", "gallery", "table", "log", "git line", "memory kill", "via terminal"];
 const pillKinds = ["file", "pull", "issue", "commit", "repo"];
 const pillStates = ["none", "open", "merged", "draft", "closed"];
 const healthScenarios = ["healthy", "lagging", "runner offline", "not synced", "small machine", "busy", "at CPU limit"];
@@ -34,7 +34,7 @@ export default [
 	}),
 	chat({
 		component: "ChatActivity",
-		note: "a turn's steps: running (open), finished (collapsed) and empty; a file step links, an image read shows it, a command opens to its commands",
+		note: "a turn's steps: running (open), finished (collapsed) and empty; a file step links, an image read shows it, a command opens to its commands, an edit (Edit or `yard edit`) opens to its removed and added lines",
 		argTypes: { running: { control: "boolean" }, open: { control: "boolean", label: "Open" }, variant: select(["steps", "empty"]) },
 		args: { running: true, open: true, variant: "steps" },
 		presets: { Running: {}, Finished: { running: false, open: false }, Empty: { variant: "empty" } },
@@ -110,6 +110,27 @@ export default [
 		presets: presetsOf("status", ["ready", "loading", "binary", "error"]),
 	}),
 	chat({
+		component: "MentionChip",
+		note: "a mention in a chat message: a file (a file link), a person in their avatar's hue, a doc, a block, a repository, a monitor, and a block that is gone",
+		argTypes: {},
+		args: {},
+		presets: { "Every kind": {} },
+	}),
+	chat({
+		component: "MessageMentions",
+		note: "what a person's message was sent with, under its bubble: chips grouped by kind (labelled at two or more groups); past six, “+N more” shows the rest",
+		argTypes: { variant: select(["grouped", "many", "one group"], "Row") },
+		args: { variant: "grouped" },
+		presets: presetsOf("variant", ["grouped", "many", "one group"]),
+	}),
+	chat({
+		component: "MentionPeek",
+		note: "the card a mention chip shows while the pointer rests on it or it has focus: a doc with its first lines, a failing flow, loading, and a block that is gone",
+		argTypes: { variant: select(["doc", "monitor"], "Kind"), status: select(["ready", "loading", "missing"]) },
+		args: { variant: "doc", status: "ready" },
+		presets: { Doc: {}, Monitor: { variant: "monitor" }, Loading: { status: "loading" }, Missing: { status: "missing" } },
+	}),
+	chat({
 		component: "GithubPeek",
 		note: "the card a GitHub link shows while the pointer rests on it: a pull request, an issue, a commit, a file excerpt, loading, an error",
 		argTypes: { variant: select(["pull", "issue", "commit", "file"], "Kind"), status: select(["ready", "loading", "error"]), state: select(pillStates), heading: { control: "text" } },
@@ -118,10 +139,10 @@ export default [
 	}),
 	chat({
 		component: "ComposerSuggest",
-		note: "what a composer offers while typing: /commands at the start, @files after a space; the highlighted row is picked with Enter or Tab",
-		argTypes: { variant: select(["commands", "files"], "Offers"), active: { control: "range", min: 0, max: 3, step: 1, label: "Highlighted" }, placement: select(["above", "below"]) },
+		note: "what a composer offers while typing: /commands at the start; after @, Resources (each with its kind's icon and folder) before the files; the highlighted row is picked with Enter or Tab",
+		argTypes: { variant: select(["commands", "resources", "files"], "Offers"), active: { control: "range", min: 0, max: 3, step: 1, label: "Highlighted" }, placement: select(["above", "below"]) },
 		args: { variant: "commands", active: 1, placement: "below" },
-		presets: { Commands: {}, Files: { variant: "files", active: 0 } },
+		presets: { Commands: {}, Resources: { variant: "resources", active: 0 }, Files: { variant: "files", active: 0 } },
 		frame: { height: 320 },
 	}),
 	chat({
@@ -166,7 +187,7 @@ export default [
 	}),
 	account({
 		component: "AccountPanel",
-		note: "the account, last in the bar: you, your organisation with its role, plan and seats and its links, your settings, the theme in place (Light, Dark or System), Docs, feedback and Sign out",
+		note: "the account, last in the bar: you, your organisation with your role and its links, your settings, the theme in place (Light, Dark or System), Docs, feedback and Sign out",
 		surface: "deep",
 		argTypes: { open, theme: select(["system", "light", "dark"]) },
 		args: { open: false, theme: "system" },

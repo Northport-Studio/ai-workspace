@@ -7,7 +7,7 @@
 import { goto } from "$app/navigation";
 import { SvelteMap } from "svelte/reactivity";
 import * as Y from "yjs";
-import { docIds, contextual, noteFragmentName, readBlocks, type Block } from "@yard/shared/canvas";
+import { docIds, contextual, noteFragmentName, prototypeFacts, readBlocks, shownScreens, type Block, type BlockOf } from "@yard/shared/canvas";
 import { fragmentToMarkdown, parseCodeTarget, referenceLabel, titleFromMarkdown, type Reference } from "@yard/shared/doc";
 import { DocProvider } from "@yard/shared/realtime";
 import type { ReferenceKind } from "@yard/shared/ui";
@@ -27,10 +27,14 @@ export interface SpecReferenceHost {
 	showCanvas(): void;
 	/** Opens a file in the Files view: of the container, or of one of its worktrees. */
 	openFile(path: string | null, repo?: string): void;
+	/** Opens the project's Screens tab on one of its prototype blocks, at a screen when one is named. */
+	openScreens?(blockId: string, screenId?: string): void;
+	/** Opens a prototype of the workspace (by its block id) at its own page. */
+	openPrototype?(id: string): void;
 }
 
-const KIND: Partial<Record<Block["type"], ReferenceKind>> = { note: "note", image: "image", file: "file", link: "link", repo: "repo", code: "code", context: "context" };
-const LABEL: Partial<Record<Block["type"], string>> = { note: "Note", image: "Image", file: "File", link: "Link", repo: "Repository", code: "Code", context: "Group" };
+const KIND: Partial<Record<Block["type"], ReferenceKind>> = { note: "note", image: "image", file: "file", link: "link", repo: "repo", code: "code", context: "context", prototype: "prototype" };
+const LABEL: Partial<Record<Block["type"], string>> = { note: "Note", image: "Image", file: "File", link: "Link", repo: "Repository", code: "Code", context: "Group", prototype: "Prototype" };
 
 const ON_CANVAS = "On this project's canvas";
 const IN_WORKSPACE = "Workspace canvas, linked when added";
@@ -63,6 +67,25 @@ export class SpecReferences implements EditorReferences {
 		return this.host.canvas.blocks.find((block): block is Extract<Block, { type: "repo" }> => block.type === "repo" && block.slug === slug);
 	}
 
+	/** A block of this canvas by its own id, or by the workspace id it was linked from. */
+	#block(id: string): Block | undefined {
+		const canvas = this.host.canvas;
+		return canvas.byId.get(id) ?? canvas.blocks.find((candidate) => candidate.origin === id);
+	}
+
+	/** A prototype block of this canvas, by its own id or the workspace id it was linked from. */
+	#prototype(id: string): BlockOf<"prototype"> | undefined {
+		const block = this.#block(id);
+		return block?.type === "prototype" ? block : undefined;
+	}
+
+	/** A prototype as the spec shows it: its kept screens, the first as its picture. */
+	#showPrototype(block: BlockOf<"prototype">, title: string): ReferenceShown {
+		const canvas = this.host.canvas;
+		const screens = shownScreens(block).map((screen) => ({ id: screen.id, name: screen.name, src: canvas.host.fileUrl(screen.image) }));
+		return { kind: "prototype", title: canvas.titleOf(block) || block.title || title, label: "Prototype", meta: prototypeFacts(block), src: screens[0]?.src, screens };
+	}
+
 	#blockFacts(block: Block): string | undefined {
 		const canvas = this.host.canvas;
 		switch (block.type) {
@@ -93,9 +116,10 @@ export class SpecReferences implements EditorReferences {
 		switch (ref.kind) {
 			case "block": {
 				// A block cited by its workspace id is here as the copy linked from it.
-				const block = canvas.byId.get(ref.target) ?? canvas.blocks.find((candidate) => candidate.origin === ref.target);
+				const block = this.#block(ref.target);
 				// The label it was given is kept: it is all that is left to say what was meant.
 				if (!block || !KIND[block.type]) return { kind: "block", title, label: "Block", meta: "no longer on this canvas", missing: true };
+				if (block.type === "prototype") return this.#showPrototype(block, title);
 				return { kind: KIND[block.type]!, title: canvas.titleOf(block) || title, label: LABEL[block.type], meta: this.#blockFacts(block), src: block.type === "image" && block.file && !block.uploading ? canvas.host.fileUrl(block.file) : undefined };
 			}
 			case "image":
@@ -124,8 +148,13 @@ export class SpecReferences implements EditorReferences {
 			case "doc":
 				// A doc lives on its board, not on a task's canvas: it reads as its title.
 				return { kind: "doc", title, label: "Doc", meta: "a doc of the workspace" };
+			case "prototype": {
+				// On this canvas (linked into the project): its screens. Elsewhere in the workspace: its title.
+				const block = this.#prototype(ref.target);
+				if (block) return this.#showPrototype(block, title);
+				return { kind: "prototype", title, label: "Prototype", meta: "a prototype of the workspace" };
+			}
 			case "project":
-			case "prototype":
 			case "canvas":
 			case "research":
 				return { kind: ref.kind, title, label: ref.kind === "research" ? "Research project" : ref.kind[0]!.toUpperCase() + ref.kind.slice(1), meta: ref.target };
@@ -149,8 +178,10 @@ export class SpecReferences implements EditorReferences {
 		const { canvas } = this.host;
 		switch (ref.kind) {
 			case "block": {
-				const block = canvas.byId.get(ref.target) ?? canvas.blocks.find((candidate) => candidate.origin === ref.target);
+				const block = this.#block(ref.target);
 				if (!block) return canvas.host.toast("That block is no longer on this project's canvas.");
+				// A prototype opens where it is reviewed.
+				if (block.type === "prototype" && this.host.openScreens) return this.host.openScreens(block.id);
 				this.host.showCanvas();
 				// A code excerpt and a repository open in the explorer; a link in its own tab; everything else in the overlay.
 				if (block.type === "link") return canvas.openLink(block.url);
@@ -186,8 +217,13 @@ export class SpecReferences implements EditorReferences {
 			}
 			case "doc":
 				return canvas.host.toast("That doc is in the workspace's docs, not on this project's canvas.");
+			case "prototype": {
+				const block = this.#prototype(ref.target);
+				if (block && this.host.openScreens) return this.host.openScreens(block.id);
+				if (this.host.openPrototype) return this.host.openPrototype(ref.target);
+				return canvas.host.toast("Open it from the sidebar: it is not on this project's canvas.");
+			}
 			case "project":
-			case "prototype":
 			case "canvas":
 			case "research":
 				return canvas.host.toast("Open it from the sidebar: it is not on this project's canvas.");
@@ -200,6 +236,12 @@ export class SpecReferences implements EditorReferences {
 				return canvas.host.toast(attached ? `${attached.fullName} is checked out at ${attached.slug}/ in this project.` : "That repository is not attached to this project.");
 			}
 		}
+	}
+
+	openScreen(ref: Reference, screenId: string): void {
+		const block = ref.kind === "block" || ref.kind === "prototype" ? this.#prototype(ref.target) : undefined;
+		if (block && this.host.openScreens) return this.host.openScreens(block.id, screenId);
+		this.open(ref);
 	}
 
 	// ── Picking one ─────────────────────────────────────────────────────
