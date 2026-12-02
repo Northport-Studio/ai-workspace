@@ -2,7 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { DesktopBackend, redactSecrets } from "./backend.ts";
 import { fixtureDeps } from "./fixtures.ts";
 import { serveDesktop } from "./server.ts";
-import { LOCAL_API_URL, normalizeApiUrl, serverKind } from "./host.ts";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { hostDesktopDeps, LOCAL_API_URL, normalizeApiUrl, serverKind } from "./host.ts";
 
 describe("Yard for desktop's backend", () => {
 	test("connecting the computer runs `yard runner connect`: no token passes through the window, and the browser opens on the code", async () => {
@@ -178,8 +181,63 @@ describe("the Automatic updates switch", () => {
 		}
 	});
 
+	test("after an app update, the service's older copy of yard is replaced and a runner that does not run is started", async () => {
+		const calls: string[][] = [];
+		let refreshed = 0;
+		const deps = { ...fixtureDeps("stopped"), yard: async (args: string[]) => (calls.push(args), 0), refreshYard: async () => (refreshed++, true) };
+		expect(await new DesktopBackend(deps).upgradeRunner()).toBe("started");
+		expect(calls.map((a) => a.slice(0, 2))).toEqual([["service", "start"]]);
+		// Start refreshes the copy too, so the start above checked it twice.
+		expect(refreshed).toBe(2);
+
+		// A runner that runs keeps running: it takes the new copy at its next restart.
+		const running = { ...fixtureDeps("computer"), yard: async (args: string[]) => (calls.push(args), 0), refreshYard: async () => true };
+		expect(await new DesktopBackend(running).upgradeRunner()).toBe("replaced");
+		// Not updated (the copy is as new as this app, or newer): nothing at all.
+		const current = { ...fixtureDeps("stopped"), yard: async (args: string[]) => (calls.push(args), 0), refreshYard: async () => false };
+		expect(await new DesktopBackend(current).upgradeRunner()).toBe("current");
+		// Not set up here: nothing either.
+		expect(await new DesktopBackend({ ...fixtureDeps("setup"), refreshYard: async () => true }).upgradeRunner()).toBe("current");
+		expect(calls).toHaveLength(1);
+	});
+
 	test("Update now says so when Yard is not running in the background", async () => {
 		await expect(new DesktopBackend(fixtureDeps("setup")).updateNow()).rejects.toThrow("not running");
+	});
+});
+
+describe("the service's copy of yard after an app update", () => {
+	// The copy answers `version --json` like a real yard; this test's own executable stands in for the app's yard.
+	const setUp = (version: string) => {
+		const dir = mkdtempSync(join(tmpdir(), "yard-copy-"));
+		mkdirSync(join(dir, "bin"));
+		const bin = join(dir, "bin", "yard");
+		writeFileSync(bin, `#!/bin/sh\necho '{"version":"${version}","path":null}'\n`);
+		chmodSync(bin, 0o755);
+		const deps = hostDesktopDeps({ version: "0.55.3", compiled: true, defaultDataDir: dir, yardArgv: [], serverArgv: [], probe: () => ({}) as never, boxImage: () => "" });
+		return { dir, bin, deps };
+	};
+
+	test.skipIf(process.platform === "win32")("an older copy is replaced with this build, the old one kept beside it", async () => {
+		const { dir, bin, deps } = setUp("0.40.0");
+		try {
+			expect(await deps.refreshYard!(dir)).toBe(true);
+			expect(statSync(bin).size).toBe(statSync(process.execPath).size);
+			expect(readFileSync(`${bin}.old`, "utf8")).toContain("0.40.0");
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	test.skipIf(process.platform === "win32")("a copy as new or newer (the runner updated itself) is left alone", async () => {
+		const { dir, bin, deps } = setUp("0.56.0");
+		try {
+			expect(await deps.refreshYard!(dir)).toBe(false);
+			expect(readFileSync(bin, "utf8")).toContain("0.56.0");
+			expect(existsSync(`${bin}.old`)).toBe(false);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
 	});
 });
 

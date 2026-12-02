@@ -478,6 +478,8 @@ async function desktopCommand(): Promise<number> {
 				}),
 	);
 	await backend.refreshAccount();
+	// After an update of the app: the service's copy of yard is brought up to this build, and started if it is not running.
+	if (!fixture) void backend.upgradeRunner().catch(() => {});
 	if (fixture) {
 		await backend.check();
 		if (fixture === "setup") void backend.install("docker");

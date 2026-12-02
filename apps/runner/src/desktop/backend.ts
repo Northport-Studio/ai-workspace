@@ -54,6 +54,11 @@ export interface DesktopDeps {
 	installYard?(dataDir: string): string[] | null;
 	/** How to run the copy `installYard` made, without copying it again (it may be running); null when there is none. */
 	installedYard?(dataDir: string): string[] | null;
+	/**
+	 * Replaces that copy with this `yard` when the copy is older (this app was updated; the service still runs the build
+	 * it was set up with). True when it was replaced; the runner uses it from its next start.
+	 */
+	refreshYard?(dataDir: string): Promise<boolean>;
 	/** What this computer has and lacks for workspaces run in `mode`. */
 	checks(dataDir: string, mode: RunMode): Promise<CheckResult[]>;
 	/** The mode saved in the folder's `config.json` (or set by RUNNER_MODE); null before a runner was set up there. */
@@ -330,8 +335,25 @@ export class DesktopBackend {
 		return this.run("orgs", "Removing the organization", ["remove-org", local, "--data-dir", this.dataDir], undefined, argv);
 	}
 
+	/**
+	 * At the window's start: after this app was updated, the service's copy of `yard` is replaced with this one, and a
+	 * runner that does not run (the old build stuck, or stopped by the update) is started from it. A runner that runs
+	 * keeps running; it uses the new copy from its next restart. Nothing when the app was not updated.
+	 */
+	async upgradeRunner(): Promise<"current" | "replaced" | "started"> {
+		const here = this.d.existingRunners().find((r) => r.dataDir === this.dataDir);
+		if (!here?.desktop || !here.enrolled) return "current";
+		if (!(await this.d.refreshYard?.(this.dataDir).catch(() => false))) return "current";
+		if ((await this.d.control(this.dataDir, { op: "status" }))?.ok) return "replaced";
+		await this.service("start");
+		return "started";
+	}
+
 	/** Start or Stop: the background service that runs the runner (`yard runner service start|stop`). */
 	async service(action: "start" | "stop"): Promise<boolean> {
+		if (this.task?.running) throw new Error("something is already being set up; wait for it to finish");
+		// Start runs this app's build: a copy left from before an update would only do what it did before.
+		if (action === "start") await this.d.refreshYard?.(this.dataDir).catch(() => false);
 		const argv = this.d.installedYard?.(this.dataDir) ?? undefined;
 		return this.run("service", action === "start" ? "Starting the runner" : "Stopping the runner", ["service", action, "--data-dir", this.dataDir], undefined, argv);
 	}
