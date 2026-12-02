@@ -299,21 +299,24 @@ publishes to, for example `Northport-Studio/ai-workspace`; it may be private,
 since the API reads it with its GitHub App (installed on that repository,
 `contents: read`). A release:
 
-1. Merge into `main`. Every push to `main` tests, builds and signs the app
-   and keeps the installers with that workflow run; nothing is published.
-2. Push a `desktop-v0.1.1` tag on the commit to release (or create it from
-   GitHub's Releases page, saved as a draft: the run then fills that release
-   instead of making one). The tag's run tests and builds that commit with
-   the tag's version, so `version` in
-   `apps/desktop/src-tauri/tauri.conf.json` does not need a bump (it only
-   names the version of builds of `main`). The tag must be
-   `desktop-v<MAJOR>.<MINOR>.<PATCH>`, since the Windows MSI takes nothing
-   else. The run leaves a draft release holding
+1. Merge into `main`. A push to `main` builds nothing: the app is tested and
+   built once per release, when one is asked for.
+2. In GitHub's Actions tab, run the `desktop` workflow on `main` (or the
+   branch to release) with a version, for example `0.1.5`. Pushing a
+   `desktop-v0.1.5` tag on a commit does the same. The run tests and builds
+   that commit with that version, so `version` in
+   `apps/desktop/src-tauri/tauri.conf.json` does not need a bump. The version
+   must be `<MAJOR>.<MINOR>.<PATCH>`, since the Windows MSI takes nothing
+   else. The run leaves a draft release `desktop-v0.1.5` holding
    `Yard-macos-arm64.dmg`, `Yard-macos-x64.dmg`, `Yard-windows-x64.exe`,
    `Yard-linux-x64.AppImage`, the updater's files and its `latest.json`.
-   When a test or build fails, no release is made: fix it, then move the tag
-   (`git push --delete origin desktop-v0.1.1`, then push it again).
-3. Publish the draft on GitHub. Within five minutes the dialog links to
+   When a test or build fails, no release is made: fix it and run it again.
+   Running it again for a version whose draft exists rebuilds the draft's
+   files; a version already published is refused. Run without a version, it
+   only builds (installers kept with the run, nothing published).
+3. Publish the draft on GitHub. Publishing creates the tag, whose push starts
+   the workflow again; it stops in its first job, since the release already
+   holds its build, so nothing is built twice. Within five minutes the dialog links to
    `/v1/desktop/latest/<installer>`, a redirect to GitHub's signed download
    link, and the app's updater reads `/v1/desktop/latest/latest.json`.
 
