@@ -29,6 +29,9 @@
 	let { desk, name, onfix, onpause, onresume, onlevel, onopen, oncreate, oncontrol, onupdate, onmode, onstart, onstop, ontest, tested, testing, onaddorgs, onremoveorg }: Props = $props();
 	const busy = $derived(!!desk.task?.running);
 	const serviceBusy = $derived(desk.task?.kind === "service" && desk.task.running);
+	/** A Start or Stop that did not work, with what the runner said (its last lines), until the next task. */
+	const serviceFailed = $derived(desk.task?.kind === "service" && !desk.task.running && desk.task.ok === false ? desk.task : null);
+	const serviceReason = $derived(serviceFailed ? ([...serviceFailed.events].reverse().find((e) => e.type === "detail") as { text: string } | undefined)?.text : undefined);
 	/** "Your own runner" for the main runner; the organization's name for one it serves. */
 	const who = (c: Connection) => (c.scope === "personal" ? "Just you" : (c.orgName ?? c.name));
 	const whoNote = (c: Connection) => (c.scope === "personal" ? "Your workspaces, in every organization you are in" : `Everyone in ${c.orgName ?? "the organization"} can put workspaces here`);
@@ -66,6 +69,12 @@
 		{/if}
 		<Button variant={r ? "primary" : "secondary"} onclick={() => onopen()}>Open Yard</Button>
 	</header>
+
+	{#if serviceFailed}
+		<Banner tone="amber">
+			<span data-service-failed>{serviceFailed.label === "Starting the runner" ? "The runner did not start" : "The runner did not stop"}{serviceReason ? `: ${serviceReason.replace(/[.\s]+$/, "")}.` : "."} The Logs page shows what it said.</span>
+		</Banner>
+	{/if}
 
 	{#if tested}
 		<Banner tone={tested.ok ? "info" : "amber"}>

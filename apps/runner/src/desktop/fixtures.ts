@@ -8,7 +8,7 @@ import type { ActivityEntry } from "../control/activity.ts";
 import type { SetupEvent } from "../setup-steps.ts";
 import type { DesktopDeps } from "./backend.ts";
 
-export const FIXTURES = ["sign-in", "setup", "computer", "problem", "approval", "paused", "updates-off", "direct"] as const;
+export const FIXTURES = ["sign-in", "setup", "computer", "problem", "approval", "paused", "updates-off", "direct", "stopped"] as const;
 export type Fixture = (typeof FIXTURES)[number];
 
 /** The runner's log as the Logs page shows it; one line carries a token, which the window must never show. */
@@ -88,7 +88,9 @@ export function fixtureDeps(name: Fixture): DesktopDeps {
 	const pending = name === "approval" ? PENDING : [];
 	let auto = name !== "updates-off";
 	// What the runner's folder saved; `config set mode` changes it, as the real command does.
-	let saved: "docker" | "direct" | null = name === "direct" ? "direct" : running ? "docker" : null;
+	// `stopped`: set up and signed in, its background runner not running (after an update or a restart).
+	const setUp = running || name === "stopped";
+	let saved: "docker" | "direct" | null = name === "direct" ? "direct" : setUp ? "docker" : null;
 	return {
 		version: "0.14.0",
 		platform: "win32",
@@ -107,6 +109,11 @@ export function fixtureDeps(name: Fixture): DesktopDeps {
 				return new Promise<number>(() => {});
 			}
 			if (args[0] === "config" && args[1] === "set" && args[2] === "mode") saved = args[3] === "direct" ? "direct" : "docker";
+			// `stopped`: Start does not bring it up, so the window shows why.
+			if (name === "stopped" && args[0] === "service" && args[1] === "start") {
+				onEvent({ type: "detail", text: "the service did not come up (ready, last exit code 1). Look at: yard runner service logs" });
+				return 1;
+			}
 			return 0;
 		},
 		checks: async (_dataDir, mode) => (mode === "direct" ? DIRECT_READY : name === "setup" ? CLEAN_PC : name === "problem" ? DOCKER_STOPPED : READY),
@@ -116,7 +123,7 @@ export function fixtureDeps(name: Fixture): DesktopDeps {
 		openUrl: async () => {},
 		startDocker: async () => {},
 		connections: () =>
-			running
+			setUp
 				? [
 						{ runnerId: "rnr_alexpc", name: "ALEX-PC", scope: "personal", orgId: null, orgSlug: null, orgName: null, local: "default", at: "2026-11-20T09:00:00.000Z" },
 						{ runnerId: "rnr_alexpc_np", name: "ALEX-PC", scope: "org", orgId: "org_northport", orgSlug: "northport", orgName: "Northport", local: "org_northport", at: "2026-11-20T09:00:00.000Z" },
@@ -132,7 +139,7 @@ export function fixtureDeps(name: Fixture): DesktopDeps {
 			return { ok: true, result: {} };
 		},
 		prepareDataDir: () => {},
-		existingRunners: () => (running ? [{ dataDir: "C:\\Users\\alex\\yard", desktop: true, enrolled: true }] : []),
+		existingRunners: () => (setUp ? [{ dataDir: "C:\\Users\\alex\\yard", desktop: true, enrolled: true }] : []),
 		recentLogs: async () => LOG_LINES,
 		updates: () => ({ notice: name === "computer" ? { to: "0.14.0", at: new Date().toISOString() } : null, entries: [{ from: "0.13.2", to: "0.14.0", at: new Date().toISOString(), outcome: "installed" }], auto, available: auto ? null : "0.15.0" }),
 		setAutoUpdate: (_dataDir, on) => {

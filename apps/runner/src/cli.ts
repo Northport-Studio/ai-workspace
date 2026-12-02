@@ -1629,7 +1629,10 @@ async function followService(config: RunnerConfig, inst: ServiceInstance, from: 
 			}
 			state = await serviceState(hostExec, t, inst);
 			const runtime = readRuntimeStatus(config.dataDir);
-			if (state.running && runtime && runtime.pid === state.pid && runtime.connected && runtime.runnerId) {
+			// The runner this start made: the service's own pid, or where the service manager gives none (schtasks), the runner
+			// holding the data directory that started after this command did.
+			const ours = !!runtime && (state.pid !== null ? runtime.pid === state.pid : runningInstance(config.dataDir) === runtime.pid && Date.parse(runtime.startedAt) >= from.since.getTime() - 5_000);
+			if (state.running && runtime && ours && runtime.connected && runtime.runnerId) {
 				runnerId = runtime.runnerId;
 				outcome = "online";
 				break;
@@ -1819,6 +1822,9 @@ async function serviceControlCommand(config: RunnerConfig, action: ServiceAction
 	}
 	const before = await serviceState(hostExec, t, inst);
 	const holder = otherInstance(config.dataDir);
+	// Windows' scheduled task stays "Running" while its restart loop has no runner (one that keeps exiting, or an older
+	// one left waiting on a lock): Start then restarts it rather than saying it runs and doing nothing.
+	if (action === "start" && before.running && holder === null && manager === "schtasks") action = "restart";
 	if (action === "start" && before.running) {
 		say(`the background service is already running (pid ${before.pid}). Restart it with: yard runner service restart${d}`);
 		return 0;
@@ -1854,7 +1860,8 @@ async function serviceControlCommand(config: RunnerConfig, action: ServiceAction
 	let now = before;
 	const up = await waitFor(async () => {
 		now = await serviceState(hostExec, t, inst);
-		return now.running && (action === "start" || now.pid !== before.pid);
+		// schtasks knows no pid: its task running again after the restart is all it says.
+		return now.running && (action === "start" || now.pid === null || now.pid !== before.pid);
 	}, 20_000);
 	if (!up) {
 		fail(`the service did not come up (${now.state}${now.lastExitCode ? `, last exit code ${now.lastExitCode}` : ""}). Look at: yard runner service logs${d}`);

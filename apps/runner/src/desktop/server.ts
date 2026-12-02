@@ -90,7 +90,10 @@ export function serveDesktop(backend: DesktopBackend, options: { ui: string | nu
 			case "POST /api/orgs/remove":
 				return json({ ok: await backend.removeOrganization(parse(Body.removeOrg).local) });
 			case "POST /api/runner/service":
-				return json({ ok: await backend.service(parse(Body.service).action) });
+				// Started, not awaited: starting can take a minute and a half (it waits for the runner to come online), longer
+				// than a request lives. The window's poll shows the task, and its failure, as it goes.
+				void backend.service(parse(Body.service).action).catch(() => {});
+				return json({ started: true });
 			case "POST /api/runner/test":
 				return json(await backend.testConnection());
 			case "POST /api/logs":
@@ -131,6 +134,8 @@ export function serveDesktop(backend: DesktopBackend, options: { ui: string | nu
 	const server = Bun.serve({
 		hostname: "127.0.0.1",
 		port: options.port ?? 0,
+		// Bun drops a request idle for 10 seconds; a state answer that waits on a slow runner may take longer.
+		idleTimeout: 120,
 		async fetch(req) {
 			const url = new URL(req.url);
 			// Only this window's own pages: no other origin, and only the 127.0.0.1 host it was opened on (DNS rebinding).
