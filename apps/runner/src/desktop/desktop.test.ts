@@ -201,6 +201,35 @@ describe("the Automatic updates switch", () => {
 		expect(calls).toHaveLength(1);
 	});
 
+	test(
+		"a control pipe that never answers is counted as no runner within 6 s, and the trace the window shows says where it waited",
+		async () => {
+			const backend = new DesktopBackend(fixtureDeps("hang"));
+			await backend.refreshAccount();
+			const server = serveDesktop(backend, { ui: null });
+			try {
+				const pending = backend.state();
+				await Bun.sleep(50);
+				// The trace answers while the state request waits.
+				const res = await fetch(`${server.url}/api/trace?after=0`, { headers: { "x-yard-desktop-key": server.key } });
+				const { lines } = (await res.json()) as { lines: { n: number; text: string }[] };
+				expect(lines.map((l) => l.text)).toContain("Asking the runner how it is (control pipe)…");
+				const state = await pending;
+				expect(state.runner).toBeNull();
+				const texts = backend.trace.map((l) => l.text);
+				expect(texts.some((t) => t.includes("gave no answer within 6 s"))).toBe(true);
+				expect(texts).toContain("Ready: showing the window");
+				// Only newer lines after a given one.
+				const after = lines.at(-1)!.n;
+				const more = (await (await fetch(`${server.url}/api/trace?after=${after}`, { headers: { "x-yard-desktop-key": server.key } })).json()) as { lines: { n: number }[] };
+				expect(more.lines.every((l) => l.n > after)).toBe(true);
+			} finally {
+				server.stop();
+			}
+		},
+		15_000,
+	);
+
 	test("Update now says so when Yard is not running in the background", async () => {
 		await expect(new DesktopBackend(fixtureDeps("setup")).updateNow()).rejects.toThrow("not running");
 	});

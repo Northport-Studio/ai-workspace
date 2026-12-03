@@ -477,6 +477,7 @@ async function desktopCommand(): Promise<number> {
 					boxImage: () => loadConfig().boxImage,
 				}),
 	);
+	backend.note(`Yard for desktop ${RUNNER_VERSION} on ${process.platform}, data folder ${backend.dataDir}`);
 	await backend.refreshAccount();
 	// After an update of the app: the service's copy of yard is brought up to this build, and started if it is not running.
 	if (!fixture) void backend.upgradeRunner().catch(() => {});

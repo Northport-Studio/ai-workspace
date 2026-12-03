@@ -8,7 +8,7 @@ import type { ActivityEntry } from "../control/activity.ts";
 import type { SetupEvent } from "../setup-steps.ts";
 import type { DesktopDeps } from "./backend.ts";
 
-export const FIXTURES = ["sign-in", "setup", "computer", "problem", "approval", "paused", "updates-off", "direct", "stopped"] as const;
+export const FIXTURES = ["sign-in", "setup", "computer", "problem", "approval", "paused", "updates-off", "direct", "stopped", "hang"] as const;
 export type Fixture = (typeof FIXTURES)[number];
 
 /** The runner's log as the Logs page shows it; one line carries a token, which the window must never show. */
@@ -89,7 +89,8 @@ export function fixtureDeps(name: Fixture): DesktopDeps {
 	let auto = name !== "updates-off";
 	// What the runner's folder saved; `config set mode` changes it, as the real command does.
 	// `stopped`: set up and signed in, its background runner not running (after an update or a restart).
-	const setUp = running || name === "stopped";
+	// `hang`: set up, but the runner's control pipe never answers (the window stays on "Starting" and shows why).
+	const setUp = running || name === "stopped" || name === "hang";
 	let saved: "docker" | "direct" | null = name === "direct" ? "direct" : setUp ? "docker" : null;
 	return {
 		version: "0.14.0",
@@ -131,6 +132,7 @@ export function fixtureDeps(name: Fixture): DesktopDeps {
 				: [],
 		createWorkspace: async (org, n) => ({ url: `https://useyard.app/${org}/w/${n.toLowerCase().replace(/\s+/g, "-")}` }),
 		async control(_dataDir, req) {
+			if (name === "hang") return new Promise(() => {});
 			if (!running) return null;
 			if (req.op === "status") return { ok: true, result: status(name === "paused", true, pending.length) };
 			if (req.op === "control") return { ok: true, result: { level: "approved", paused: name === "paused", owner: { userId: ALEX.user.id, name: ALEX.user.name }, approvedWorkspaces: ["ws_asset_library", "ws_marketing_site"], blockedWorkspaces: [], pending } };

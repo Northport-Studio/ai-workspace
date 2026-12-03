@@ -9,6 +9,7 @@
 	import Logs from "#lib/screens/Logs.svelte";
 	import Setup from "#lib/screens/Setup.svelte";
 	import SignIn from "#lib/screens/SignIn.svelte";
+	import TraceLog from "#lib/screens/TraceLog.svelte";
 	import type { RunMode } from "#lib/types.ts";
 
 	const app = new Desktop();
@@ -52,7 +53,10 @@
 	{#if app.error}<div class="px-4 pt-3"><Banner tone="red">{app.error}</Banner></div>{/if}
 
 	{#if at === "loading"}
-		<main class="grid flex-1 place-items-center"><Status label="Starting" tone="info" spin /></main>
+		<main class="flex flex-1 flex-col items-center gap-6 px-4 py-10">
+			<Status label="Starting" tone="info" spin />
+			<div class="w-full max-w-3xl"><TraceLog lines={app.trace} /></div>
+		</main>
 	{:else if at === "sign-in"}
 		<main class="flex-1 px-4"><SignIn signIn={s!.signIn} server={s!.server} switching={app.switching} onsignin={app.signIn} onserver={app.useServer} /></main>
 	{:else if at === "setup"}
@@ -77,7 +81,10 @@
 				{#if app.page === "computer"}
 					<Computer desk={s!} name={s!.account ? `${s!.account.user.name.split(" ")[0]}'s computer` : "This computer"} onfix={app.fix} onpause={app.pause} onresume={app.resume} onlevel={app.setLevel} onopen={(p?: string) => app.openYard(p)} oncreate={(org: string, name: string) => app.createWorkspace(org, name)} oncontrol={() => go("control")} onupdate={app.updateNow} onmode={app.setMode} onstart={app.startRunner} onstop={app.stopRunner} ontest={app.testConnection} tested={app.tested} testing={app.testing} onaddorgs={app.addOrgs} onremoveorg={app.removeOrg} />
 				{:else if app.page === "logs"}
-					<Logs lines={app.logLines} {follow} copied={app.copied} onfollow={(on: boolean) => (follow = on)} onrefresh={() => void app.loadLogs()} oncopy={() => app.copySupport()} />
+					<div class="flex flex-col gap-6">
+						<Logs lines={app.logLines} {follow} copied={app.copied} onfollow={(on: boolean) => (follow = on)} onrefresh={() => void app.loadLogs()} oncopy={() => app.copySupport()} />
+						<TraceLog lines={app.trace} />
+					</div>
 				{:else if app.page === "control"}
 					<Control control={s!.control} onlevel={app.setLevel} onanswer={app.answer} onblock={app.block} onallow={app.allow} />
 				{:else if app.page === "activity"}

@@ -57,6 +57,11 @@ export function serveDesktop(backend: DesktopBackend, options: { ui: string | nu
 		switch (`${req.method} ${path}`) {
 			case "GET /api/state":
 				return json(await backend.state());
+			case "GET /api/trace": {
+				// Never waits on anything: it answers while /api/state hangs, so the window can say where.
+				const after = Number(new URL(req.url).searchParams.get("after") ?? 0) || 0;
+				return json({ lines: backend.trace.filter((l) => l.n > after) });
+			}
 			case "POST /api/account":
 				await backend.refreshAccount();
 				return json({ account: backend.account });

@@ -45,11 +45,33 @@ export class Desktop {
 		this.key = new URLSearchParams(location.hash.slice(1)).get("key") ?? "";
 	}
 
-	private async call<T>(path: string, body?: unknown): Promise<T> {
+	/** What the backend did while the window waits for it (`/api/trace`), with the window's own lines: the "Starting" screen shows it. */
+	trace = $state<{ at: string; text: string; from: "backend" | "window" }[]>([]);
+	private traceAfter = 0;
+
+	private noteWindow(text: string): void {
+		this.trace = [...this.trace, { at: new Date().toISOString(), text, from: "window" as const }].slice(-400);
+	}
+
+	/** New backend lines since the last read; quiet when the backend does not answer (the window's own lines say so). */
+	async loadTrace(): Promise<void> {
+		try {
+			const { lines } = await this.call<{ lines: { n: number; at: string; text: string }[] }>(`/api/trace?after=${this.traceAfter}`, undefined, 5_000);
+			if (!lines.length) return;
+			this.traceAfter = lines[lines.length - 1]!.n;
+			this.trace = [...this.trace, ...lines.map((l) => ({ at: l.at, text: l.text, from: "backend" as const }))].slice(-400);
+		} catch {
+			// Shown by the state request's own lines.
+		}
+	}
+
+	/** `timeoutMs`: give up instead of waiting forever on a backend that does not answer. */
+	private async call<T>(path: string, body?: unknown, timeoutMs?: number): Promise<T> {
 		const res = await fetch(`${this.base}${path}`, {
 			method: body === undefined ? "GET" : "POST",
 			headers: { "x-yard-desktop-key": this.key, ...(body === undefined ? {} : { "content-type": "application/json" }) },
 			...(body === undefined ? {} : { body: JSON.stringify(body) }),
+			...(timeoutMs ? { signal: AbortSignal.timeout(timeoutMs) } : {}),
 		});
 		const data = (await res.json().catch(() => ({}))) as T & { error?: string };
 		if (!res.ok) throw new Error(data.error ?? `${res.status}`);
@@ -66,16 +88,35 @@ export class Desktop {
 		await this.refresh();
 	}
 
+	private refreshing = false;
+
 	async refresh(): Promise<void> {
+		// One state request at a time: a slow backend is not piled up with more.
+		if (this.refreshing) return;
+		this.refreshing = true;
+		const first = !this.state;
+		const started = Date.now();
+		if (first) this.noteWindow("Asking the backend for this computer's state…");
+		const waiting = first ? setInterval(() => this.noteWindow(`Still no answer after ${Math.round((Date.now() - started) / 1000)} s`), 5_000) : null;
 		try {
-			this.state = await this.call<DesktopState>("/api/state");
+			this.state = await this.call<DesktopState>("/api/state", undefined, 60_000);
+			if (first) this.noteWindow(`The backend answered in ${Date.now() - started} ms`);
 			this.tray();
 		} catch (err) {
-			this.error = err instanceof Error ? err.message : String(err);
+			const message = err instanceof Error ? (err.name === "TimeoutError" ? "the backend did not answer within 60 s" : err.message) : String(err);
+			if (first) this.noteWindow(`State request failed: ${message}`);
+			this.error = message;
+		} finally {
+			if (waiting) clearInterval(waiting);
+			this.refreshing = false;
 		}
 	}
 
 	start(): () => void {
+		this.noteWindow(`Window opened${this.key ? "" : " without its key (#key=…): every request will be refused"}`);
+		void this.loadTrace();
+		// The trace, so the "Starting" screen (and the Logs page) shows what happens.
+		const tracer = setInterval(() => void this.loadTrace(), 1500);
 		void this.refresh().then(() => (this.state?.account && !this.state.checks ? this.check() : undefined));
 		this.timer = setInterval(() => void this.refresh(), 2000);
 		// A problem is checked again every 30 seconds, so a fixed one clears by itself.
@@ -83,6 +124,7 @@ export class Desktop {
 		return () => {
 			if (this.timer) clearInterval(this.timer);
 			clearInterval(recheck);
+			clearInterval(tracer);
 		};
 	}
 

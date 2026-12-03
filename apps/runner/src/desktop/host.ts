@@ -1,6 +1,6 @@
 /** The real `DesktopDeps`: this computer, the CLI's key store, the API, and the `yard` executable itself. */
 import { spawn } from "node:child_process";
-import { chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, renameSync, rmSync } from "node:fs";
+import { appendFileSync, chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { dirname, join } from "node:path";
 import { compareVersions, VERSION_RE } from "@yard/shared";
@@ -115,6 +115,13 @@ export function hostDesktopDeps(input: { version: string; compiled: boolean; def
 			return [bin, "runner"];
 		},
 		installedYard: (dataDir) => (input.compiled && existsSync(yardCopy(dataDir)) ? [yardCopy(dataDir), "runner"] : null),
+		appendTrace(dataDir, line) {
+			const file = join(dataDir, "logs", "desktop.log");
+			mkdirSync(dirname(file), { recursive: true });
+			// Kept small: started again once it passes 1 MB.
+			if (existsSync(file) && statSync(file).size > 1_000_000) writeFileSync(file, "");
+			appendFileSync(file, `${line}\n`);
+		},
 		async refreshYard(dataDir) {
 			if (!input.compiled) return false;
 			const bin = yardCopy(dataDir);
