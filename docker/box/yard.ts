@@ -2441,7 +2441,8 @@ if (group === "needs") {
 		if (!d.need) return console.log("This project has not said what it needs (yard needs set).");
 		console.log(`Needs: ${d.needLabel}${d.need.why ? ` (${d.need.why})` : ""}`);
 		if (d.metHere) return console.log("This box's runner already has it: run the checks here.");
-		console.log(d.chosen ? `Remote runs go to ${d.chosen.name}: yard remote run -- <command>` : "No runner is picked yet: a person picks one on the Needs card in the chat.");
+		const allowed = (d.runners ?? []).find((r: any) => (r.state === "confirmed" || r.state === "reported") && r.online);
+		console.log(d.chosen ? `Remote runs go to ${d.chosen.name}: yard remote run -- <command>` : allowed ? `Remote runs go to ${allowed.name} (allowed in this workspace): yard remote run -- <command>` : "No runner that fits is allowed yet: a person presses Connect on the card in the chat.");
 	};
 	if ((command ?? "show") === "show") done(await ask({ op: "needs.show" }), showNeeds);
 	if (command !== "set") fail(usage);
@@ -2452,12 +2453,12 @@ if (group === "needs") {
 	done(await ask({ op: "needs.set", need }), (d) => {
 		if (d.metHere) return console.log(`Saved (${d.needKey}). This box's runner already has it: run the checks here.`);
 		if (d.chosen) return console.log(`Saved (${d.needKey}). Remote runs go to ${d.chosen}: yard remote run -- <command>`);
-		console.log(`Saved (${d.needKey}).${d.posted ? " A card in the project's chat asks a person to pick a runner." : ""} No runner is picked yet: say so in your reply and end your turn; the next one is told which runner was picked.`);
+		console.log(`Saved (${d.needKey}).${d.posted ? " A card in the project's chat asks a person to connect a runner that fits." : ""} No runner that fits is allowed yet: say so in your reply and end your turn; the next one is told which runner was connected.`);
 	});
 }
 
 if (group === "remote") {
-	const STATE_LABEL: Record<string, string> = { confirmed: "confirmed", reported: "should work", "not-accepting": "not accepting runs", missing: "does not match" };
+	const STATE_LABEL: Record<string, string> = { confirmed: "confirmed", reported: "should work", "not-allowed": "fits, not allowed here yet", missing: "does not match" };
 	const printRun = (r: any) => console.log(`${r.id}  ${r.state}${r.exitCode !== null ? ` (exit ${r.exitCode})` : ""}  on ${r.runnerName}  ${r.probe ? "probe" : r.command}${r.error ? `\n  ${r.error}` : ""}`);
 	if (command === "runners") {
 		done(await ask({ op: "remote.runners" }), (d) => {

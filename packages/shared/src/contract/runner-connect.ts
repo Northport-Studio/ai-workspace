@@ -1,14 +1,16 @@
 import { z } from "zod";
 
 /**
- * Connecting a runner without a token to copy (docs/runner.md → Connect a runner). The machine (Yard for desktop, or
- * `yard runner connect`) starts a connection and shows a code and a link; the person opens the link where they are
- * signed in, sees the machine, picks who may use it (only themselves: a personal runner; and organizations they
- * administer: an organization's runner) and confirms; the machine, polling with its device token, receives one setup
- * token per runner it now is, exactly once. The device-code flow of `yard login`, for runners.
+ * Connecting a machine without a token to copy (docs/runner.md → Connect). The machine (`yard connect`, Yard for
+ * desktop) starts a connection and shows a code and a link; the person opens the link where they are signed in, sees
+ * the machine, and chooses what it may do: use Yard from its terminal (always, for `connect`), and, if they want, run
+ * workspaces as a runner: their own (personal) or of organizations they administer, allowed in workspaces they pick.
+ * The machine, polling with its device token, receives the CLI key and one setup token per runner, exactly once.
+ *
+ * `setup` and `add` are what older `yard runner connect` binaries ask for: runners only, no CLI key.
  */
 
-export const RunnerConnectPurpose = z.enum(["setup", "add"]).meta({ id: "RunnerConnectPurpose" });
+export const RunnerConnectPurpose = z.enum(["setup", "add", "connect"]).meta({ id: "RunnerConnectPurpose" });
 
 /** What the machine says about itself: shown on the confirmation page, never trusted for anything else. */
 export const RunnerConnectMachine = z
@@ -68,6 +70,9 @@ export const RunnerConnectPoll = z
 		status: RunnerConnectStatus,
 		/** Only in the first answer after approval. */
 		registrations: z.array(RunnerConnectRegistration).optional(),
+		/** `connect`: the personal API key for the CLI, in the first answer after approval. */
+		key: z.string().optional(),
+		keyId: z.string().optional(),
 	})
 	.meta({ id: "RunnerConnectPoll" });
 
@@ -80,16 +85,24 @@ export const RunnerConnectRequest = z
 		machine: RunnerConnectMachine,
 		/** Organizations the person is in; `canShare`: an owner or admin, who may make the machine the organization's runner. */
 		orgs: z.array(z.object({ id: z.string(), slug: z.string(), name: z.string(), role: z.string(), canShare: z.boolean() })),
+		/** Workspaces the person may edit, to allow the runner in. */
+		workspaces: z.array(z.object({ id: z.string(), slug: z.string(), name: z.string(), orgId: z.string() })),
+		/** The Yard the machine connects to (this API's public address), shown so a self-hosted one is never a surprise. */
+		server: z.string(),
 		expiresAt: z.string(),
 	})
 	.meta({ id: "RunnerConnectRequest" });
 
 export const RunnerConnectApproveBody = z
 	.object({
+		/** `connect`: whether the machine also runs workspaces. Off: the CLI only. Older purposes always make runners. */
+		runner: z.boolean().default(true),
 		/** A personal runner: only the person's own workspaces, in any organization. Ignored for `add`. */
 		personal: z.boolean().default(true),
 		/** Organizations the machine serves as their runner (the person must be an owner or admin of each). */
 		orgIds: z.array(z.string().max(64)).max(20).default([]),
+		/** Workspaces that allow the new runner for remote runs (the person must be able to edit each). */
+		workspaceIds: z.array(z.string().max(64)).max(50).default([]),
 	})
-	.refine((b) => b.personal || b.orgIds.length > 0, "Pick at least one: just you, or an organization.")
+	.refine((b) => !b.runner || b.personal || b.orgIds.length > 0, "Pick at least one: just you, or an organization.")
 	.meta({ id: "RunnerConnectApproveBody" });

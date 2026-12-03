@@ -102,7 +102,7 @@ export const runner = pgTable(
 		hostingEdge: boolean("hosting_edge").notNull().default(false),
 		/** False: a hosting-only runner that never takes workspaces (what one carried over from before hosting was part of runners is). */
 		acceptsWorkspaces: boolean("accepts_workspaces").notNull().default(true),
-		/** Takes commands of other workspaces' projects of its org (docs/runner.md → Remote runs). Off until an admin or its owner turns it on. */
+		/** No longer read: a runner takes remote runs from the workspaces that allow it (`workspace_runner`). Kept so no data is dropped. */
 		acceptsRemoteRuns: boolean("accepts_remote_runs").notNull().default(false),
 		hostingCapabilities: jsonb("hosting_capabilities").$type<HostingCapabilities>(),
 		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
@@ -197,12 +197,15 @@ export const runnerConnect = pgTable("runner_connect", {
 	id: id("rcn"),
 	codeHash: text("code_hash").notNull().unique(),
 	deviceTokenHash: text("device_token_hash").notNull().unique(),
-	purpose: text("purpose", { enum: ["setup", "add"] }).notNull(),
+	/** `connect` (`yard connect`): a key for the CLI, and a runner only when the person chooses it; `setup`/`add`: older `yard runner connect`. */
+	purpose: text("purpose", { enum: ["setup", "add", "connect"] }).notNull(),
 	/** What the machine said about itself (RunnerConnectMachine): shown, never trusted. */
 	machine: jsonb("machine").$type<{ hostname: string; os: string; arch: string; mode: string; cpus: number; memBytes: number; version: string }>().notNull(),
 	userId: text("user_id").references(() => user.id, { onDelete: "cascade" }),
 	/** The runners made on approval, in order: the first is the machine's main one when it is set up. */
 	registrations: jsonb("registrations").$type<{ runnerId: string; name: string; scope: "personal" | "org"; orgId: string | null; orgSlug: string | null; orgName: string | null }[]>(),
+	/** The CLI key minted on approval (`connect`); revoked if the machine never picks it up. */
+	keyId: text("key_id"),
 	deniedAt: ts("denied_at"),
 	approvedAt: ts("approved_at"),
 	pickedUpAt: ts("picked_up_at"),

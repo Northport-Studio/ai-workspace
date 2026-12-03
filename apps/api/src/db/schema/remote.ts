@@ -59,3 +59,26 @@ export const runnerNeedCheck = pgTable(
 	},
 	(t) => [primaryKey({ columns: [t.runnerId, t.needKey] })],
 );
+
+/**
+ * A runner a workspace may use besides its home runner (docs/runner.md → Remote runs): another OS, a real screen, a
+ * GPU. Allowed in workspace settings, from a project's Needs card in the chat, or when a machine is connected. With
+ * `containerId` set it is allowed for that project only. A runner takes remote runs from exactly the workspaces that
+ * allow it.
+ */
+export const workspaceRunner = pgTable(
+	"workspace_runner",
+	{
+		workspaceId: text("workspace_id")
+			.notNull()
+			.references(() => workspace.id, { onDelete: "cascade" }),
+		runnerId: text("runner_id")
+			.notNull()
+			.references(() => runner.id, { onDelete: "cascade" }),
+		containerId: text("container_id").references(() => container.id, { onDelete: "cascade" }),
+		addedBy: text("added_by").references(() => user.id, { onDelete: "set null" }),
+		source: text("source", { enum: ["settings", "chat", "connect"] }).notNull(),
+		createdAt: createdAt(),
+	},
+	(t) => [primaryKey({ columns: [t.workspaceId, t.runnerId] }), index("workspace_runner_runner_idx").on(t.runnerId)],
+);

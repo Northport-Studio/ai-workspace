@@ -4,7 +4,7 @@
  * people's personal runners are never offered, and naming one is answered as if it did not exist.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import type { ProjectNeeds } from "@yard/shared/contract";
+import type { ProjectNeeds, WorkspaceRunners } from "@yard/shared/contract";
 import type { LinkMessage, RunnerCapabilities } from "@yard/shared/protocol";
 import { eq } from "drizzle-orm";
 import { chat, chatMessage, container, orgMember, runner, runnerNeedCheck, workspace, workspaceMember } from "../db/schema/index.ts";
@@ -19,6 +19,7 @@ let vic: TestUser;
 let orgA: string;
 let orgB: string;
 let ctrId: string;
+let wsId: string;
 const ids: Record<string, string> = {};
 
 const DOCKER: RunnerCapabilities = { os: "linux", arch: "x64", hostname: "box", cpus: 4, memBytes: 8e9, docker: "27", gpu: [], display: false, driver: "docker", posixMode: "off", remoteRuns: true };
@@ -62,13 +63,12 @@ beforeAll(async () => {
 	ids.carlPc = (await body(await carl.post("/v1/me/runners", { name: "carl-pc" }))).runner.id;
 	ids.official = (await t.deps.db.insert(runner).values({ scope: "official", name: "official-win", tokenHash: "official-remote-test" }).returning())[0]!.id;
 	for (const [key, caps] of [["home", DOCKER], ["win", WINDOWS], ["linux", DOCKER], ["other", WINDOWS], ["alexPc", WINDOWS], ["carlPc", WINDOWS], ["official", WINDOWS]] as const) connect(ids[key]!, caps);
-	// Every Windows runner takes runs, so only scoping keeps them out of the list.
-	for (const key of ["other", "alexPc", "carlPc", "official"]) await t.deps.db.update(runner).set({ acceptsRemoteRuns: true }).where(eq(runner.id, ids[key]!));
 
 	const [ws] = await t.deps.db.insert(workspace).values({ orgId: orgA, slug: "atlas", name: "Atlas", status: "ready", runnerId: ids.home, createdBy: alex.id }).returning();
 	await t.deps.db.insert(workspaceMember).values({ workspaceId: ws!.id, userId: vic.id, role: "viewer" });
 	const [ctr] = await t.deps.db.insert(container).values({ workspaceId: ws!.id, slug: "win-app", title: "Windows app", instructions: "Check the window", status: "draft", createdBy: alex.id }).returning();
 	ctrId = ctr!.id;
+	wsId = ws!.id;
 });
 afterAll(() => t.close());
 
@@ -93,22 +93,24 @@ describe("the need", () => {
 });
 
 describe("which runners are offered", () => {
-	test("the org's own runners and the viewer's personal ones; never official, other orgs', others' personal, or the workspace's own", async () => {
+	test("the org's own runners, official ones and the viewer's personal ones; never other orgs', others' personal, or the workspace's own", async () => {
 		const forAlex = await needs(alex);
 		const names = forAlex.runners.map((r) => r.name).sort();
-		expect(names).toEqual(["alex-pc", "linux-box", "win-desktop"]);
+		expect(names).toEqual(["alex-pc", "linux-box", "official-win", "win-desktop"]);
 		const forCarl = await needs(carl);
-		expect(forCarl.runners.map((r) => r.name).sort()).toEqual(["carl-pc", "linux-box", "win-desktop"]);
+		expect(forCarl.runners.map((r) => r.name).sort()).toEqual(["carl-pc", "linux-box", "official-win", "win-desktop"]);
 	});
 
-	test("each says where it stands, from its current capabilities", async () => {
+	test("each says where it stands, from its current capabilities: one that fits waits for Connect", async () => {
 		const byName = Object.fromEntries((await needs(alex)).runners.map((r) => [r.name, r]));
-		expect(byName["alex-pc"]).toMatchObject({ state: "reported", online: true, platform: "Windows · direct" });
-		expect(byName["win-desktop"]).toMatchObject({ state: "not-accepting" });
+		expect(byName["alex-pc"]).toMatchObject({ state: "not-allowed", allowed: null, online: true, platform: "Windows · direct", spec: "4 CPU · 7 GB · real screen" });
+		expect(byName["win-desktop"]).toMatchObject({ state: "not-allowed" });
 		expect(byName["linux-box"]).toMatchObject({ state: "missing", missing: ["runs Linux, not Windows"] });
 	});
 
 	test("a runner is confirmed only by a passed run, and only while it still matches", async () => {
+		expect((await alex.put(`/v1/workspaces/${wsId}/runners/${ids.alexPc}`, { containerId: null })).status).toBe(200);
+		expect((await needs(alex)).runners.find((r) => r.name === "alex-pc")).toMatchObject({ state: "reported", allowed: "workspace" });
 		await t.deps.db.insert(runnerNeedCheck).values({ runnerId: ids.alexPc!, needKey: "desktop:windows", confirmedAt: new Date() });
 		expect((await needs(alex)).runners.find((r) => r.name === "alex-pc")).toMatchObject({ state: "confirmed" });
 		// The same machine reconnects without a display: what it proved no longer counts.
@@ -118,40 +120,47 @@ describe("which runners are offered", () => {
 	});
 });
 
-describe("picking a runner", () => {
-	test("another org's runner, an official one or someone else's personal runner is answered as not found", async () => {
-		for (const id of [ids.other, ids.official, ids.carlPc, ids.home]) {
+describe("connecting a runner from the Needs card", () => {
+	test("another org's runner or someone else's personal runner is answered as not found; the home runner is refused", async () => {
+		for (const id of [ids.other, ids.carlPc]) {
 			const res = await alex.put(`/v1/containers/${ctrId}/remote-runner`, { runnerId: id });
 			expect(res.status).toBe(404);
 		}
+		expect((await alex.put(`/v1/containers/${ctrId}/remote-runner`, { runnerId: ids.home })).status).toBe(409);
+	});
+
+	test("Connect for this project only allows it there, not in the workspace's other projects", async () => {
+		const res = await alex.put(`/v1/containers/${ctrId}/remote-runner`, { runnerId: ids.official, scope: "project" });
+		expect(res.status).toBe(200);
+		expect(((await body(res)) as ProjectNeeds).runners.find((r) => r.name === "official-win")).toMatchObject({ allowed: "project", state: "reported" });
+		const settings = (await body(await alex.get(`/v1/workspaces/${wsId}/runners`))) as WorkspaceRunners;
+		expect(settings.allowed.find((a) => a.runner.id === ids.official)).toMatchObject({ containerId: ctrId, source: "chat" });
 	});
 
 	test("a viewer cannot pick one", async () => {
 		expect((await vic.put(`/v1/containers/${ctrId}/remote-runner`, { runnerId: ids.win })).status).toBe(403);
 	});
 
-	test("an editor picks one, and the chat says so", async () => {
-		const res = await alex.put(`/v1/containers/${ctrId}/remote-runner`, { runnerId: ids.win });
+	test("any editor connects an org runner: it is allowed in the workspace and picked, and the chat says so", async () => {
+		const res = await carl.put(`/v1/containers/${ctrId}/remote-runner`, { runnerId: ids.win });
 		expect(res.status).toBe(200);
-		expect(((await body(res)) as ProjectNeeds).chosen).toEqual({ id: ids.win!, name: "win-desktop" });
+		const out = (await body(res)) as ProjectNeeds;
+		expect(out.chosen).toEqual({ id: ids.win!, name: "win-desktop" });
+		expect(out.runners.find((r) => r.name === "win-desktop")).toMatchObject({ allowed: "workspace" });
 	});
 });
 
 describe("refusals before anything is packed", () => {
 	const start = (who: TestUser, json: Record<string, unknown> = { command: "dotnet test" }) => who.post(`/v1/containers/${ctrId}/remote-runs`, json);
 
-	test("a runner that does not take remote runs", async () => {
-		const res = await start(alex);
+	test("a runner the workspace does not allow", async () => {
+		const res = await start(alex, { command: "dotnet test", runnerId: ids.linux });
 		expect(res.status).toBe(409);
-		expect((await body(res)).code).toBe("remote_runs_off");
-	});
-
-	test("taking runs is off by default, and turned on in the runner's settings", async () => {
-		const [row] = await t.deps.db.select().from(runner).where(eq(runner.id, ids.win!));
-		expect(row!.acceptsRemoteRuns).toBe(false);
-		const res = await alex.patch(`/v1/orgs/${orgA}/runners/${ids.win}`, { acceptsRemoteRuns: true });
-		expect(res.status).toBe(200);
-		expect((await body(res)).acceptsRemoteRuns).toBe(true);
+		// linux-box does not fit either; what fits but is not allowed says so before anything else.
+		await t.deps.db.update(container).set({ needs: { desktop: false, why: "anything" } }).where(eq(container.id, ctrId));
+		const res2 = await start(alex, { command: "dotnet test", runnerId: ids.linux });
+		expect([res2.status, (await body(res2)).code]).toEqual([409, "runner_not_allowed"]);
+		await t.deps.db.update(container).set({ needs: { desktop: true, os: "windows", why: "WinForms window" } }).where(eq(container.id, ctrId));
 	});
 
 	test("a runner that is offline", async () => {
@@ -173,14 +182,28 @@ describe("refusals before anything is packed", () => {
 		expect([res.status, (await body(res)).code]).toEqual([409, "storage_required"]);
 	});
 
-	test("someone who did not pick a personal runner cannot run on it", async () => {
+	test("only its owner allows a personal runner; once allowed, the workspace's other editors use it too", async () => {
+		expect((await alex.delete(`/v1/workspaces/${wsId}/runners/${ids.alexPc}`)).status).toBe(200);
+		expect((await carl.put(`/v1/workspaces/${wsId}/runners/${ids.alexPc}`, { containerId: null })).status).toBe(404);
+		expect((await alex.put(`/v1/workspaces/${wsId}/runners/${ids.alexPc}`, { containerId: null })).status).toBe(200);
+		expect((await carl.put(`/v1/workspaces/${wsId}/runners/${ids.carlPc}`, { containerId: null })).status).toBe(200);
+		expect((await vic.put(`/v1/workspaces/${wsId}/runners/${ids.win}`, { containerId: null })).status).toBe(403);
+		expect((await alex.delete(`/v1/workspaces/${wsId}/runners/${ids.carlPc}`)).status).toBe(200);
 		await alex.put(`/v1/containers/${ctrId}/remote-runner`, { runnerId: ids.alexPc });
 		const res = await start(carl);
-		expect([res.status, (await body(res)).code]).toEqual([404, "runner_not_found"]);
+		expect([res.status, (await body(res)).code]).toEqual([409, "storage_required"]);
 	});
 
-	test("no runner picked names the ones that could run it", async () => {
+	test("without a pick, a run goes to an allowed runner that fits", async () => {
 		await alex.put(`/v1/containers/${ctrId}/remote-runner`, { runnerId: null });
+		const res = await start(alex);
+		expect([res.status, (await body(res)).code]).toEqual([409, "storage_required"]);
+	});
+
+	test("with none allowed, the refusal names the runners that fit, and removing one clears the projects' pick", async () => {
+		await alex.put(`/v1/containers/${ctrId}/remote-runner`, { runnerId: ids.win });
+		for (const id of [ids.win, ids.alexPc, ids.official]) expect((await alex.delete(`/v1/workspaces/${wsId}/runners/${id}`)).status).toBe(200);
+		expect((await needs(alex)).chosen).toBeNull();
 		const res = await start(alex);
 		const out = await body(res);
 		expect([res.status, out.code]).toEqual([409, "needs_runner"]);

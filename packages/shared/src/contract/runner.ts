@@ -81,8 +81,7 @@ export const Runner = z
 		load: RunnerLoadSettings,
 		/** An update waits for the runner to be idle ("Update when idle", runner 0.30.0+): it installs once nothing runs. */
 		updatePending: z.boolean(),
-		/** Takes commands of projects of other workspaces of its org (docs/runner.md → Remote runs). Off by default. */
-		acceptsRemoteRuns: z.boolean(),
+
 		/** Hosting at a glance (the badge on the runner's row); the settings themselves are `…/hosting`. */
 		hosting: z.object({
 			enabled: z.boolean(),
@@ -190,9 +189,9 @@ export const RunnerAgentConcurrency = z.number().int().min(1).max(64).nullable()
 /** Changes to the load gate; what is left out stays as it is. */
 export const RunnerLoadPatch = RunnerLoadSettings.partial().meta({ id: "RunnerLoadPatch" });
 
-export const UpdateRunnerBody = z.object({ agentConcurrency: RunnerAgentConcurrency.optional(), load: RunnerLoadPatch.optional(), acceptsRemoteRuns: z.boolean().optional() }).meta({ id: "UpdateRunnerBody" });
+export const UpdateRunnerBody = z.object({ agentConcurrency: RunnerAgentConcurrency.optional(), load: RunnerLoadPatch.optional() }).meta({ id: "UpdateRunnerBody" });
 
-export const UpdatePersonalRunnerBody = z.object({ othersCanEdit: z.boolean().optional(), agentConcurrency: RunnerAgentConcurrency.optional(), load: RunnerLoadPatch.optional(), acceptsRemoteRuns: z.boolean().optional() }).meta({ id: "UpdatePersonalRunnerBody" });
+export const UpdatePersonalRunnerBody = z.object({ othersCanEdit: z.boolean().optional(), agentConcurrency: RunnerAgentConcurrency.optional(), load: RunnerLoadPatch.optional() }).meta({ id: "UpdatePersonalRunnerBody" });
 
 /** One turn on a runner, as its queue view lists it. */
 export const RunnerQueueEntry = z

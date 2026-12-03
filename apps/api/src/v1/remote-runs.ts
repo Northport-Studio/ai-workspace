@@ -1,14 +1,50 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { ChooseRemoteRunnerBody, ProjectNeeds, RemoteRunDto, RemoteRunLog, StartRemoteRunBody } from "@yard/shared/contract";
+import { AllowWorkspaceRunnerBody, ChooseRemoteRunnerBody, ProjectNeeds, RemoteRunDto, RemoteRunLog, StartRemoteRunBody, WorkspaceRunners } from "@yard/shared/contract";
 import type { App } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
 import { requireProject } from "../lib/apps/scope.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
+import { requireWorkspace } from "../lib/workspace-scope.ts";
 import { requireAuth } from "../middleware/auth.ts";
 
 const tags = ["remote-runs"];
 const IdParam = z.object({ id: z.string() });
 const RunParam = IdParam.extend({ run: z.string().max(64) });
+const WsParam = z.object({ ws: z.string() });
+const WsRunnerParam = WsParam.extend({ runner: z.string().max(64) });
+
+const wsRunners = createRoute({
+	method: "get",
+	path: "/workspaces/{ws}/runners",
+	tags,
+	summary: "A workspace's home runner, the runners it allows for remote runs, and the ones the caller could allow",
+	request: { params: WsParam },
+	responses: { 200: jsonRes(WorkspaceRunners), ...errorResponses },
+});
+const allowRunner = createRoute({
+	method: "put",
+	path: "/workspaces/{ws}/runners/{runner}",
+	tags,
+	summary: "Allow a runner in a workspace (or for one of its projects): its agents' remote runs may go there",
+	request: { params: WsRunnerParam, body: jsonBody(AllowWorkspaceRunnerBody) },
+	responses: { 200: jsonRes(WorkspaceRunners), ...errorResponses },
+});
+const disallowRunner = createRoute({
+	method: "delete",
+	path: "/workspaces/{ws}/runners/{runner}",
+	tags,
+	summary: "Stop allowing a runner in a workspace",
+	request: { params: WsRunnerParam },
+	responses: { 200: jsonRes(WorkspaceRunners), ...errorResponses },
+});
+const clearNeed = createRoute({
+	method: "delete",
+	path: "/containers/{id}/needs",
+	tags,
+	summary: "Clear what a project needs from a machine (and its picked runner)",
+	request: { params: IdParam },
+	responses: { 200: jsonRes(ProjectNeeds), ...errorResponses },
+});
 
 const needs = createRoute({
 	method: "get",
@@ -71,9 +107,39 @@ export function registerRemoteRunRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(choose, async (c) => {
 		const { row, scope } = await requireProject(c, c.req.valid("param").id, "edit");
 		const actor = actorOf(c, scope.role);
-		await deps.remoteRuns.chooseRunner(scope.workspace, row, c.req.valid("json").runnerId, actor);
+		const body = c.req.valid("json");
+		await deps.remoteRuns.chooseRunner(scope.workspace, row, body.runnerId, actor, body.scope);
 		const fresh = (await deps.containers.byId(row.id)) ?? row;
 		return c.json(await deps.remoteRuns.needsOf(scope.workspace, fresh, actor), 200);
+	});
+
+	v1.openapi(clearNeed, async (c) => {
+		const { row, scope } = await requireProject(c, c.req.valid("param").id, "edit");
+		const actor = actorOf(c, scope.role);
+		await deps.remoteRuns.clearNeed(row);
+		const fresh = (await deps.containers.byId(row.id)) ?? row;
+		return c.json(await deps.remoteRuns.needsOf(scope.workspace, fresh, actor), 200);
+	});
+
+	v1.openapi(wsRunners, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").ws, "view");
+		return c.json(await deps.remoteRuns.workspaceRunners(scope.workspace, actorOf(c, scope.role)), 200);
+	});
+
+	v1.openapi(allowRunner, async (c) => {
+		const { ws, runner } = c.req.valid("param");
+		const scope = await requireWorkspace(c, ws, "edit");
+		const actor = actorOf(c, scope.role);
+		await deps.remoteRuns.allow(scope.workspace, runner, c.req.valid("json").containerId, actor, "settings");
+		return c.json(await deps.remoteRuns.workspaceRunners(scope.workspace, actor), 200);
+	});
+
+	v1.openapi(disallowRunner, async (c) => {
+		const { ws, runner } = c.req.valid("param");
+		const scope = await requireWorkspace(c, ws, "edit");
+		const actor = actorOf(c, scope.role);
+		await deps.remoteRuns.disallow(scope.workspace, runner, actor);
+		return c.json(await deps.remoteRuns.workspaceRunners(scope.workspace, actor), 200);
 	});
 
 	v1.openapi(start, async (c) => {
