@@ -80,7 +80,7 @@ export const ORG_ID_PLACEHOLDER = "<org-id>";
 /** The command that adds this org to the runner already on the machine (the compose variant runs in its folder). */
 export function addOrgCommand(token: string, orgId: string | undefined, compose = false): string {
 	const args = `${orgId || ORG_ID_PLACEHOLDER} ${token}`;
-	return compose ? `docker compose -f runner-compose.yml run --rm runner add-org ${args}` : `yard runner add-org ${args}`;
+	return compose ? `docker compose -f runner-compose.yml run --rm yard-runner add-org ${args}` : `yard runner add-org ${args}`;
 }
 
 /** A multi runner machine: the runner that is there serves this org too. Nothing to install. */
@@ -103,7 +103,7 @@ function multiSteps(platform: Platform, result: CreatedRunner, orgId: string | u
 			id: "check",
 			title: "Check it",
 			body: "The runner's status lists every organization it serves, and why one is not connected.",
-			code: { text: compose ? "docker compose -f runner-compose.yml run --rm runner status" : "yard runner status", kind: "command", copyLabel: "Copy command", copied: "Command copied" },
+			code: { text: compose ? "docker compose -f runner-compose.yml run --rm yard-runner status" : "yard runner status", kind: "command", copyLabel: "Copy command", copied: "Command copied" },
 		},
 		{ id: "wait", title: "Waiting for the runner" },
 	];

@@ -11,6 +11,8 @@ const safeUrl = (url: string) => url.replace(/[^A-Za-z0-9:/._-]/g, "");
 
 /** The official Yard: `yard connect` needs no --server for it. */
 const OFFICIAL_API = "https://api.useyard.app";
+/** The API deploy/runner-compose.yml (the repository's copy of `runnerCompose()`) defaults to. */
+export const REPO_COMPOSE_API = OFFICIAL_API;
 
 export function installSh(apiUrl: string): string {
 	const api = safeUrl(apiUrl.replace(/\/$/, ""));
@@ -273,14 +275,15 @@ if (-not $Token) {
  * The version of `runner-compose.yml`. Bump it by hand whenever the file below changes in a way a running deployment
  * should pick up: the file sets it as RUNNER_COMPOSE_VERSION, the runner reports it, and the Runners page tells the
  * person to redeploy the file when theirs is older than this. Files from before it was versioned count as 1.
- * 4: the service is called `runner`, takes `connect` and other runner commands, and needs no token.
+ * 4: the service (still `yard-runner`) takes `connect` and other runner commands, and needs no token.
  */
 export const RUNNER_COMPOSE_VERSION = 4;
 
 /**
  * `GET /runner-compose.yml`: the runner as one container, for hosts that deploy a compose file (Coolify, Portainer,
- * plain `docker compose`). This function is the file's only source: the repository keeps no copy of it, and the docs
- * point at the served one. It needs no token: `docker compose run --rm runner connect` prints a code to confirm in the
+ * plain `docker compose`). This function is the file's only source: deploy/runner-compose.yml in the repository is its
+ * output for the official API (`REPO_COMPOSE_API`), kept for deployments that point at that path, and a test fails
+ * when the two differ. It needs no token: `docker compose run --rm yard-runner connect` prints a code to confirm in the
  * browser (so does the first start without one, in the log), and the runner keeps what it gets in /var/lib/yard.
  * RUNNER_TOKEN still works for deployments made with one. RUNNER_DATA_DIR is only for a further runner on the same
  * server, and must stay inside the one folder mounted, /var/lib/yard.
@@ -293,7 +296,7 @@ export function runnerCompose(apiUrl: string): string {
 	return `# Yard runner as a container (Coolify, Portainer, or plain docker compose).
 #
 # Connect it once, with a code confirmed in the browser (no token to copy), then start it:
-#   docker compose -f runner-compose.yml run --rm runner connect
+#   docker compose -f runner-compose.yml run --rm yard-runner connect
 #   docker compose -f runner-compose.yml up -d
 # On a host without a terminal (Coolify, Portainer), just deploy it: the first start prints the code in the log.
 #
@@ -305,7 +308,7 @@ export function runnerCompose(apiUrl: string): string {
 #                    /var/lib/yard is mounted, and anything else (e.g. /var/lib/yard-2)
 #                    breaks every workspace on this runner.
 #
-# Other runner commands run the same way: docker compose -f runner-compose.yml run --rm runner status
+# Other runner commands run the same way: docker compose -f runner-compose.yml run --rm yard-runner status
 #
 # Workspaces still run one container each: the runner starts them as
 # siblings through the host's Docker socket, which is why the socket is
@@ -313,10 +316,7 @@ export function runnerCompose(apiUrl: string): string {
 # Workspace files live in RUNNER_DATA_DIR on the host, under /var/lib/yard. That
 # path has to be the same inside and outside this container, because the
 # workspace containers mount it by its host path. For a Linux host with Docker Engine.
-#
-# Deployed from a file before version 4 (its service was called yard-runner)? Redeploy with
-#   docker compose -f runner-compose.yml up -d --remove-orphans
-# so the old container stops.
+
 #
 # More than one runner on this server: each one needs
 #   - its own connection (connect it as above),
@@ -327,7 +327,7 @@ export function runnerCompose(apiUrl: string): string {
 #     never a sibling such as /var/lib/yard-2.
 # Nothing else in this file changes: every runner keeps the same volumes.
 services:
-  runner:
+  yard-runner:
     image: buildpack-deps:bookworm-curl
     restart: unless-stopped
     # When the server runs out of memory, the kernel ends a build or a test in a workspace container first, not the
@@ -354,7 +354,7 @@ services:
       - /var/lib/yard:/var/lib/yard
       # The host's machine id, so the runner stays pinned to this machine when its container is recreated.
       - /etc/machine-id:/etc/machine-id:ro
-    # The words after the service name ("run --rm runner connect") arrive as "$$@"; none means "up".
+    # The words after the service name ("run --rm yard-runner connect") arrive as "$$@"; none means "up".
     entrypoint:
       - /bin/sh
       - -c

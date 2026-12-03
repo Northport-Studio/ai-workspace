@@ -56,8 +56,8 @@ describe("the register dialog's steps", () => {
 			expect(JSON.stringify(steps)).not.toContain(created.installCommand);
 		}
 		const compose = registerSteps("multi", "compose", created, "org_42");
-		expect(compose[0]!.code!.text).toBe("docker compose -f runner-compose.yml run --rm runner add-org org_42 yrn_t");
-		expect(compose[2]!.code!.text).toBe("docker compose -f runner-compose.yml run --rm runner status");
+		expect(compose[0]!.code!.text).toBe("docker compose -f runner-compose.yml run --rm yard-runner add-org org_42 yrn_t");
+		expect(compose[2]!.code!.text).toBe("docker compose -f runner-compose.yml run --rm yard-runner status");
 		expect(registerSteps("multi", "unix", created)[0]!.code!.text).toBe("yard runner add-org <org-id> yrn_t");
 		expect(registerSteps("multi", "unix", created, "org_42")[1]!.body).toContain("replaces it");
 	});

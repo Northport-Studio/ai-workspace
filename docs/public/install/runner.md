@@ -385,7 +385,7 @@ the session opens when the runner starts. For a runner in a container, run
 it through compose, in the folder of its compose file:
 
 ```sh
-docker compose -f runner-compose.yml run --rm runner add-org <org-id> <token>
+docker compose -f runner-compose.yml run --rm yard-runner add-org <org-id> <token>
 ```
 
 To stop serving an organization:
@@ -864,7 +864,7 @@ its own address). It needs no token: connect it once, then start it.
 
 ```sh
 curl -fsSLO https://api.useyard.app/runner-compose.yml
-docker compose -f runner-compose.yml run --rm runner connect   # prints a code and a link; confirm it in the browser
+docker compose -f runner-compose.yml run --rm yard-runner connect   # prints a code and a link; confirm it in the browser
 docker compose -f runner-compose.yml up -d
 ```
 
@@ -877,7 +877,7 @@ the file with `RUNNER_API_URL` and `RUNNER_TOKEN` to set. Leave
 `RUNNER_DATA_DIR` unset.
 
 A server that already runs a compose runner takes another organization the
-same way as any runner: `docker compose -f runner-compose.yml run --rm runner
+same way as any runner: `docker compose -f runner-compose.yml run --rm yard-runner
 add-org <org-id> <token>` (see [Adding an organization to a
 runner](#add-org)).
 
@@ -926,9 +926,7 @@ To move to the new file, copy it again from **Register runner** (or from
 `/runner-compose.yml`), keep your `RUNNER_API_URL` and `RUNNER_TOKEN` (and
 `RUNNER_DATA_DIR` if you set one), and redeploy. The notice goes away once
 the runner is back online. Do not edit `RUNNER_COMPOSE_VERSION` yourself.
-From version 4 the service is called `runner` (it was `yard-runner`): with
-plain compose redeploy with `docker compose -f runner-compose.yml up -d
---remove-orphans`, so the old container stops.
+
 
 ### When the data directory is wrong
 
@@ -962,7 +960,7 @@ One compose runner serves every organization you add to it with `add-org`.
 Run a further compose runner only when you want one that is separate: its own
 container, data directory and update schedule. Each further runner needs:
 
-- **Its own connection.** `docker compose -p yard-runner-2 -f runner-compose.yml run --rm runner connect`
+- **Its own connection.** `docker compose -p yard-runner-2 -f runner-compose.yml run --rm yard-runner connect`
   with its own `RUNNER_DATA_DIR` (or a token from **Register runner**).
 - **Its own deployment.** A separate Coolify or Portainer resource, or with
   plain compose its own project name. Without `-p`, `docker compose up` in

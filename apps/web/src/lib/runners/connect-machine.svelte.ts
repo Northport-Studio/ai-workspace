@@ -66,7 +66,7 @@ export class ConnectMachineState {
 
 	/** Step 2's command: in the compose folder for Docker, else on the machine. */
 	get connectCommand(): string {
-		return this.way === "docker" ? "docker compose -f runner-compose.yml run --rm runner connect" : connectCommand();
+		return this.way === "docker" ? "docker compose -f runner-compose.yml run --rm yard-runner connect" : connectCommand();
 	}
 
 	get official(): boolean {

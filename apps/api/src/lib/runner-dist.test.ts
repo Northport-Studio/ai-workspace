@@ -1,9 +1,9 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createTestApp, type TestApp } from "../testing/harness.ts";
-import { installCommands, installPs1, installSh, RUNNER_COMPOSE_VERSION, runnerCompose } from "./install-scripts.ts";
+import { installCommands, installPs1, installSh, REPO_COMPOSE_API, RUNNER_COMPOSE_VERSION, runnerCompose } from "./install-scripts.ts";
 
 const sha = "a".repeat(64);
 let t: TestApp;
@@ -83,11 +83,11 @@ describe("runner downloads", () => {
 		expect(res.status).toBe(200);
 		const text = await res.text();
 		const compose = Bun.YAML.parse(text) as { services: Record<string, { environment: Record<string, string>; volumes: string[]; entrypoint: string[]; command: string[] }> };
-		// `runner`: what `docker compose run --rm runner connect` (and the Runners page's commands) name.
-		const service = compose.services.runner!;
+		// `yard-runner`, as in every compose file before: a redeploy replaces the container instead of adding a second one.
+		const service = compose.services["yard-runner"]!;
 		expect(service.environment.RUNNER_API_URL).toBe("${RUNNER_API_URL:-https://api.example.com}");
 		expect(service.environment.RUNNER_TOKEN).toBe("${RUNNER_TOKEN:-}");
-		expect(text).toContain("docker compose -f runner-compose.yml run --rm runner connect");
+		expect(text).toContain("docker compose -f runner-compose.yml run --rm yard-runner connect");
 		// Workspace containers mount the data directory by host path, so it is the same on both sides.
 		expect(service.volumes).toContain("/var/lib/yard:/var/lib/yard");
 		// Coolify refuses a variable in a volume's target, so the mount is fixed; a second runner on the server (another
@@ -116,8 +116,8 @@ describe("runner downloads", () => {
 
 	test("the compose script connects, then starts the runner, and hands other words to yard runner", async () => {
 		// The script as the container's shell sees it: compose turns `$$` into `$`.
-		const compose = Bun.YAML.parse(runnerCompose("https://api.example.com")) as { services: { runner: { entrypoint: string[] } } };
-		const body = compose.services.runner.entrypoint[2]!.replaceAll("$$", "$");
+		const compose = Bun.YAML.parse(runnerCompose("https://api.example.com")) as { services: { "yard-runner": { entrypoint: string[] } } };
+		const body = compose.services["yard-runner"]!.entrypoint[2]!.replaceAll("$$", "$");
 		const from = body.indexOf('CONNECT="');
 		const work = mkdtempSync(join(tmpdir(), "yard-compose-"));
 		// A yard that records its calls; `runner status` says whether a runner is enrolled.
@@ -141,7 +141,7 @@ describe("runner downloads", () => {
 		const HASHES: Record<number, string> = {
 			2: "498033b55ff31384b4273591cbfa20c94897359549e8bbdd6f528876a577b5d3",
 			3: "bc81d4385225e7507062b94c0cf20e7d1e178975a1f77fe0bfa6a5014f12229c",
-			4: "06fd6446e7c5c9ef3a1474ac9ad5bce4bd68e74e440e1fa40665a5a27a1200d7",
+			4: "385ef96226cc2dd601dd955d07434ff24e47f4398de27f5694ba761ab3c317d7",
 		};
 		const hash = new Bun.CryptoHasher("sha256").update(runnerCompose("https://api.example.com")).digest("hex");
 		expect(HASHES[RUNNER_COMPOSE_VERSION]).toBe(hash);
@@ -301,4 +301,17 @@ describe("install.sh", () => {
 		// `${PROFILE:-your shell's config}` failed there with "unexpected EOF while looking for matching `''".
 		expect(installSh("https://api.example.com").match(/\$\{[^}\n]*'[^}\n]*\}/g)).toBeNull();
 	});
+});
+
+// Coolify and Portainer deployments point at deploy/runner-compose.yml in the repository: it must stay the served file,
+// with the service name every older file had, so a redeploy replaces the runner's container instead of adding one.
+test("deploy/runner-compose.yml is runnerCompose()'s output and keeps the service name yard-runner", () => {
+	const file = readFileSync(join(import.meta.dir, "../../../../deploy/runner-compose.yml"), "utf8");
+	// To bring it up to date: bun -e 'import { runnerCompose, REPO_COMPOSE_API } from "./apps/api/src/lib/install-scripts.ts"; await Bun.write("deploy/runner-compose.yml", runnerCompose(REPO_COMPOSE_API))'
+	expect(file).toBe(runnerCompose(REPO_COMPOSE_API));
+	const compose = Bun.YAML.parse(file) as { services: Record<string, { environment: Record<string, string> }> };
+	expect(Object.keys(compose.services)).toEqual(["yard-runner"]);
+	// A deployment made with a token keeps working: the token and the API still come from the environment.
+	expect(compose.services["yard-runner"]!.environment.RUNNER_TOKEN).toBe("${RUNNER_TOKEN:-}");
+	expect(compose.services["yard-runner"]!.environment.RUNNER_API_URL).toBe("${RUNNER_API_URL:-https://api.useyard.app}");
 });

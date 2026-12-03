@@ -453,7 +453,7 @@ describe("organization", () => {
 			// Multi runner machine: the runner that is there serves this org too, with the org's real id.
 			await page.click('[data-runner-command] >> text="Multi runner machine"');
 			expect(await steps()).toEqual(["add-org", "add-org-again", "check", "wait"]);
-			expect(await page.locator("[data-runner-step='add-org'] code").innerText()).toMatch(/^docker compose -f runner-compose\.yml run --rm runner add-org org_\S+ yrs_\S+$/);
+			expect(await page.locator("[data-runner-step='add-org'] code").innerText()).toMatch(/^docker compose -f runner-compose\.yml run --rm yard-runner add-org org_\S+ yrs_\S+$/);
 			await page.click('[data-runner-command] >> text="CLI"');
 			expect(await page.locator("[data-runner-step='add-org'] code").innerText()).toMatch(/^yard runner add-org org_\S+ yrs_\S+$/);
 			expect(await page.locator('[data-runner-command] >> text="PowerShell"').count()).toBe(0);

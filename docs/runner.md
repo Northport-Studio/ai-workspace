@@ -423,7 +423,7 @@ then start it:
 
 ```sh
 curl -fsSLO https://api.useyard.app/runner-compose.yml
-docker compose -f runner-compose.yml run --rm runner connect   # prints the code and the link; confirm it in the browser
+docker compose -f runner-compose.yml run --rm yard-runner connect   # prints the code and the link; confirm it in the browser
 docker compose -f runner-compose.yml up -d
 ```
 
@@ -433,17 +433,18 @@ starts the runner with it. On a host without a terminal (Coolify,
 Portainer) just deploy the file: a first start with nothing saved runs
 `connect` itself and prints the code in the deployment's log. Other runner
 commands run the same way (`docker compose -f runner-compose.yml run --rm
-runner status`, `… run --rm runner add-org <org-id> <token>`). The settings
+runner status`, `… run --rm yard-runner add-org <org-id> <token>`). The settings
 are optional: `RUNNER_API_URL` (default: the server the file came from),
 `RUNNER_DATA_DIR` (unset for the first runner on a server), and
 `RUNNER_TOKEN`, for deployments made with a token from **Runners → Register
-runner**. A deployment from a file before version 4 (its service was called
-`yard-runner`) is redeployed with `docker compose up -d --remove-orphans`, so
-the old container stops.
+runner**. The service keeps its name, `yard-runner`, so a deployment from an
+older file is simply redeployed with the new one; Coolify and Portainer can
+keep pointing at [deploy/runner-compose.yml](../deploy/runner-compose.yml) in
+this repository, the same file.
 
 ```yaml
 services:
-  runner:
+  yard-runner:
     image: buildpack-deps:bookworm-curl
     restart: unless-stopped
     environment:
@@ -533,7 +534,7 @@ folder or remove it, and redeploy.
 Each further compose runner on the same server needs:
 
 - **its own connection**: `docker compose -p yard-runner-2 -f
-  runner-compose.yml run --rm runner connect` with its `RUNNER_DATA_DIR`
+  runner-compose.yml run --rm yard-runner connect` with its `RUNNER_DATA_DIR`
   (one runner per organization, or another runner for the same one);
 - **its own deployment**: a separate Coolify / Portainer resource, or with
   plain compose its own project name (`docker compose -p yard-runner-2 -f
