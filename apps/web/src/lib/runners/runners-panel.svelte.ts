@@ -30,6 +30,10 @@ export class RunnersPanelState {
 	deviceBusy = $state<string | null>(null);
 	/** "seen 2m ago" moves on by itself. */
 	now = $state(Date.now());
+	/** The `?approve=` link already answered, and whether the list was read again for it. */
+	#approveHandled: string | null = null;
+	#approveReloaded = false;
+	#approveReload: Promise<void> | null = null;
 
 	constructor(
 		readonly runners: RunnersState,
@@ -160,9 +164,24 @@ export class RunnersPanelState {
 	 */
 	handleApprove(): void {
 		const wanted = page.url.searchParams.get(APPROVE_PARAM);
-		if (!wanted || !this.runners.loaded || (this.admin && !this.vault.data && !this.vault.error)) return;
+		if (!wanted || wanted === this.#approveHandled || !this.runners.loaded || (this.admin && !this.vault.data && !this.vault.error)) return;
 		const runner = this.runners.runners.find((r) => r.id === wanted);
+		// A list read before the runner existed (or not read yet): read it once more, and decide once that is back,
+		// before saying it is not one of the organization's.
+		if (!runner) {
+			if (!this.#approveReload) {
+				this.#approveReload = this.runners.load().finally(() => {
+					this.#approveReloaded = true;
+					this.handleApprove();
+				});
+				return;
+			}
+			if (!this.#approveReloaded) return;
+		}
+		// Once per link: the address is cleaned up below, but effects may run again before it is.
+		this.#approveHandled = wanted;
 		const status = this.vault.statusOf(wanted);
+
 		this.highlighted = null;
 		this.approveNotice = null;
 		if (!this.admin) this.approveNotice = "Only an org admin can approve vault access. Send this page's link to one of your organization's admins.";

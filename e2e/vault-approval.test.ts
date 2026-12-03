@@ -100,8 +100,9 @@ describe("a turn refused for vault access", () => {
 			// Keyboard reaches it: a real link, focused and followed with Enter.
 			await approve.focus();
 			await alex.keyboard.press("Enter");
-			await alex.waitForURL((url) => url.pathname === `${e2e.path("/:org")}/runners`, T);
-			const approval = alex.locator(`[data-runner-vault-approval='de-threadripper-1'][data-highlighted]`);
+			// The old Runners address opens the Runners panel over the organization's home, on the runner's card.
+			await alex.waitForURL((url) => url.pathname === e2e.path("/:org") && url.searchParams.has("runners"), T);
+			const approval = alex.locator(`[data-runners-panel] [data-runner-vault-approval='de-threadripper-1'][data-highlighted]`);
 			await approval.waitFor(T);
 			// No settings dialog over it, the address is clean again, and the card has focus and is in view.
 			expect(await alex.locator("[data-dialog='runner-settings']").count()).toBe(0);

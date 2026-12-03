@@ -107,6 +107,7 @@
 	$effect(() => {
 		void page.url.search;
 		void nav.runners.loaded;
+		void nav.runners.runners;
 		void runnersPanel.vault.data;
 		if (runnersOpen) untrack(() => runnersPanel.handleApprove());
 	});

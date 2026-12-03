@@ -25,7 +25,11 @@ export class StandInRunner {
 	readonly #vaultMethods = new Map<string, (params: any) => Promise<unknown>>();
 	private ws!: WebSocket;
 
-	constructor(private readonly hostname: string) {}
+	/** `capabilities`: what it reports beyond a Linux server with Docker and hosting (another OS, remote runs). */
+	constructor(
+		private readonly hostname: string,
+		private readonly capabilities: Record<string, unknown> = {},
+	) {}
 
 	async connect(apiUrl: string, token: string): Promise<void> {
 		const dir = mkdtempSync(join(tmpdir(), "yard-e2e-hosting-"));
@@ -36,7 +40,7 @@ export class StandInRunner {
 		const encryptionKey = await signedEncryptionKey(key, device.signMessage!);
 		this.ws = new WebSocket(`${apiUrl.replace(/^http/, "ws")}/ws/runner`, { headers: { authorization: `Bearer ${token}` } } as never);
 		const send = (message: unknown) => this.ws.send(JSON.stringify(message));
-		const capabilities = { os: "linux", arch: "x64", hostname: this.hostname, cpus: 2, memBytes: 2 ** 31, docker: "27.0", gpu: [], display: false, driver: "docker", posixMode: "off", hosting: { docker: true, maxApps: 10 }, vault: true };
+		const capabilities = { os: "linux", arch: "x64", hostname: this.hostname, cpus: 2, memBytes: 2 ** 31, docker: "27.0", gpu: [], display: false, driver: "docker", posixMode: "off", hosting: { docker: true, maxApps: 10 }, vault: true, ...this.capabilities };
 		this.ws.addEventListener("open", () => send({ type: "hello", protocol: LINK_PROTOCOL_VERSION, version: RUNNER_VERSION, capabilities, instance: `e2e-${this.hostname}`, device: device.info, encryptionKey }));
 		this.ws.addEventListener("message", async (event) => {
 			const message = LinkMessage.parse(JSON.parse(String(event.data)));
