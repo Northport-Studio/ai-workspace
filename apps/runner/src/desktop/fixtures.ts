@@ -74,6 +74,9 @@ function status(paused: boolean, connected: boolean, pending: number) {
 	};
 }
 
+/** What the API names the stand-in workspaces. */
+const WORKSPACE_NAMES: Record<string, string> = { ws_asset_library: "Asset library", ws_marketing_site: "Marketing site" };
+
 const PENDING = [{ id: "apr_1", kind: "terminal", method: "pty.open", workspaceId: "ws_asset_library", requestedBy: { userId: "usr_sam", name: "Sam Okafor" }, at: new Date().toISOString(), expiresAt: new Date(Date.now() + 4 * 60_000).toISOString() }];
 
 const ACTIVITY: ActivityEntry[] = [
@@ -94,7 +97,8 @@ export function fixtureDeps(name: Fixture): DesktopDeps {
 	let saved: "docker" | "direct" | null = name === "direct" ? "direct" : setUp ? "docker" : null;
 	// Direct mode on Windows: the workspace account and the folders it may use; `isolate` changes them, as the real command does.
 	let isolated = false;
-	let shared: { path: string; write: boolean }[] = [];
+	let accounts = 0;
+	let shared: { path: string; write: boolean; workspace?: string }[] = [];
 	return {
 		version: "0.14.0",
 		platform: "win32",
@@ -113,9 +117,14 @@ export function fixtureDeps(name: Fixture): DesktopDeps {
 				return new Promise<number>(() => {});
 			}
 			if (args[0] === "config" && args[1] === "set" && args[2] === "mode") saved = args[3] === "direct" ? "direct" : "docker";
-			if (args[0] === "isolate" && (args[1] === "on" || args[1] === "off")) isolated = args[1] === "on";
-			if (args[0] === "isolate" && args[1] === "allow") shared = [...shared.filter((f) => f.path !== args[2]), { path: args[2]!, write: args.includes("--write") }];
-			if (args[0] === "isolate" && args[1] === "deny") shared = shared.filter((f) => f.path !== args[2]);
+			if (args[0] === "isolate" && (args[1] === "on" || args[1] === "off")) {
+				isolated = args[1] === "on";
+				accounts = isolated ? 8 : 0;
+			}
+			if (args[0] === "isolate" && args[1] === "more") accounts += 8;
+			const ws = args[args.indexOf("--workspace") + 1];
+			if (args[0] === "isolate" && args[1] === "allow") shared = [...shared.filter((f) => !(f.path === args[2] && f.workspace === ws)), { path: args[2]!, write: args.includes("--write"), workspace: ws }];
+			if (args[0] === "isolate" && args[1] === "deny") shared = shared.filter((f) => !(f.path === args[2] && f.workspace === ws));
 			// `stopped`: Start does not bring it up, so the window shows why.
 			if (name === "stopped" && args[0] === "service" && args[1] === "start") {
 				onEvent({ type: "detail", text: "the service did not come up (ready, last exit code 1). Look at: yard runner service logs" });
@@ -149,7 +158,8 @@ export function fixtureDeps(name: Fixture): DesktopDeps {
 			if (req.op === "update-now") return { ok: true, result: { installing: "0.15.0" } };
 			return { ok: true, result: {} };
 		},
-		isolation: () => ({ on: isolated, account: isolated ? "yard-ws-1a2b3c" : null, shared }),
+		isolation: () => ({ on: isolated, accounts, inUse: isolated ? 2 : 0, shared }),
+		workspaceNames: async (ids) => Object.fromEntries(ids.filter((id) => WORKSPACE_NAMES[id]).map((id) => [id, WORKSPACE_NAMES[id]!])),
 		prepareDataDir: () => {},
 		// `cli-runner`: a runner the CLI set up in the default folder, with no background service (not this app's).
 		existingRunners: () => (name === "cli-runner" ? [{ dataDir: "C:\\Users\\alex\\.yard", desktop: false, enrolled: true }] : setUp ? [{ dataDir: "C:\\Users\\alex\\yard", desktop: true, enrolled: true }] : []),

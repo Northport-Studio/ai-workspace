@@ -4,7 +4,7 @@
  */
 import type { ActivityEntry, CheckResult, DesktopState, RunMode, ServerKind } from "./types.ts";
 
-export type Page = "computer" | "logs" | "control" | "activity" | "help";
+export type Page = "computer" | "workspaces" | "settings" | "control" | "activity" | "logs";
 
 /** What the tray shows (the Tauri shell's `set_tray`). */
 export type TrayState = "online" | "working" | "needs-you" | "paused" | "offline";
@@ -160,7 +160,8 @@ export class Desktop {
 	removeOrg = (local: string) => this.act("/api/orgs/remove", { local });
 	startRunner = () => this.act("/api/runner/service", { action: "start" });
 	setIsolation = (on: boolean) => this.act("/api/isolation", { on });
-	shareFolder = (path: string, allow: boolean, write: boolean) => this.act("/api/isolation/folder", { path, allow, write });
+	moreAccounts = () => this.act("/api/isolation/more");
+	shareFolder = (workspace: string, path: string, allow: boolean, write: boolean) => this.act("/api/isolation/folder", { workspace, path, allow, write });
 	stopRunner = () => this.act("/api/runner/service", { action: "stop" });
 	/** The last "Test connection", shown until the next. */
 	tested = $state<{ ok: boolean; lines: { ok: boolean; text: string }[] } | null>(null);

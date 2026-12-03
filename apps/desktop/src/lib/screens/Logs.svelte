@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, Segmented, Toggle } from "@yard/shared/ui";
+	import { Button, PageHeader, Segmented, Toggle } from "@yard/shared/ui";
 
 	interface Props {
 		/** The runner's last log lines (JSON lines, keys and tokens taken out), oldest first. */
@@ -44,11 +44,14 @@
 </script>
 
 <section class="flex flex-col gap-4" data-screen="logs">
-	<header class="flex flex-wrap items-center gap-3">
-		<h1 class="m-0 flex-1 text-h2 font-bold">Logs</h1>
-		<Button variant="ghost" onclick={onrefresh}>Refresh</Button>
-		<Button onclick={oncopy}>{copied ? "Copied" : "Copy for support"}</Button>
-	</header>
+	<PageHeader title="Logs" description="What the runner wrote, newest last; keys and tokens are taken out.">
+		{#snippet action()}
+			<span class="flex gap-2">
+				<Button variant="ghost" onclick={onrefresh}>Refresh</Button>
+				<Button onclick={oncopy}>{copied ? "Copied" : "Copy for support"}</Button>
+			</span>
+		{/snippet}
+	</PageHeader>
 	<div class="flex flex-wrap items-center gap-3">
 		<Segmented items={FILTERS} value={filter} onchange={(v: string) => (filter = v as "all" | "problems")} role="radio" label="Which lines" />
 		<span class="flex-1"></span>

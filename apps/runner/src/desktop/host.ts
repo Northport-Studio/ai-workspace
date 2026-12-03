@@ -4,7 +4,7 @@ import { appendFileSync, chmodSync, closeSync, copyFileSync, existsSync, mkdirSy
 import { hostname } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { compareVersions, VERSION_RE } from "@yard/shared";
-import { loadSavedAccount, loadSharedFolders } from "../windows/account.ts";
+import { loadAssignments, loadSavedAccounts, loadSharedFolders } from "../windows/account.ts";
 import { createApiClient } from "@yard/shared/client";
 import type { RequestedBy } from "@yard/shared/protocol";
 import { apiUrl, unwrap } from "../cli/api.ts";
@@ -118,8 +118,21 @@ export function hostDesktopDeps(input: { version: string; compiled: boolean; def
 		installedYard: (dataDir) => (input.compiled && existsSync(yardCopy(dataDir)) ? [yardCopy(dataDir), "runner"] : null),
 		isolation(dataDir) {
 			if (process.platform !== "win32") return null;
-			const saved = loadSavedAccount(dataDir);
-			return { on: !!saved, account: saved?.name ?? null, shared: loadSharedFolders(dataDir) };
+			const saved = loadSavedAccounts(dataDir);
+			const names = new Set(saved?.accounts.map((a) => a.name) ?? []);
+			return { on: !!saved, accounts: names.size, inUse: Object.values(loadAssignments(dataDir)).filter((n) => names.has(n)).length, shared: loadSharedFolders(dataDir) };
+		},
+		async workspaceNames(ids) {
+			const client = await authed();
+			const out: Record<string, string> = {};
+			await Promise.all(
+				ids.map(async (ws) => {
+					const got = await client.GET("/v1/workspaces/{ws}", { params: { path: { ws } } }).catch(() => null);
+					const name = (got?.data as { name?: string } | undefined)?.name;
+					if (name) out[ws] = name;
+				}),
+			);
+			return out;
 		},
 		// Windows paths compare without case.
 		serviceInstalled: (dataDir) => {

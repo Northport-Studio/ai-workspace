@@ -98,17 +98,22 @@ export interface DesktopDeps {
 	 * folders outside the workspace the owner let it use. Null where it does not apply (containers, not Windows).
 	 */
 	isolation?(dataDir: string): Isolation | null;
+	/** The names of workspaces, from the API (`GET /v1/workspaces/{ws}`); those it does not know are left out. */
+	workspaceNames?(ids: string[]): Promise<Record<string, string>>;
 	/** Whether a background service is installed for the runner in this folder (false: set up in a terminal, none yet). */
 	serviceInstalled?(dataDir: string): boolean;
 	/** Keeps one line of the window's trace on disk (`<data folder>/logs/desktop.log`), for support when the window cannot show it. */
 	appendTrace?(dataDir: string, line: string): void;
 }
 
-/** Workspaces kept out of the owner's files (direct mode on Windows). */
+/** Workspaces kept out of the owner's files (direct mode on Windows): each runs as a hidden account of its own. */
 export interface Isolation {
 	on: boolean;
-	account: string | null;
-	shared: { path: string; write: boolean }[];
+	/** How many workspace accounts there are, and how many workspaces have one. */
+	accounts: number;
+	inUse: number;
+	/** Folders outside their workspaces the owner approved, each for one workspace (none: every workspace, from before). */
+	shared: { path: string; write: boolean; workspace?: string }[];
 }
 
 /** One line of what the backend is doing, shown while the window waits for it (the "Starting" screen). */
@@ -281,6 +286,7 @@ export class DesktopBackend {
 		const updates = await this.step("Reading the update history", () => this.d.updates(this.dataDir));
 		await this.step("Checking the Yard server", () => this.refreshServer(false));
 		const connections = await this.step("Reading who this computer runs for", () => this.d.connections(this.dataDir));
+		const names = this.namesFor(((running as { workspaces?: { id: string }[] } | null)?.workspaces ?? []).map((w) => w.id));
 		if (!this.answered) this.note("Ready: showing the window");
 		this.answered = true;
 		return {
@@ -294,6 +300,8 @@ export class DesktopBackend {
 			runner: running,
 			/** Who this computer runs for: its own runner and the organizations it serves. */
 			connections,
+			/** Workspace id → name, as far as the API told yet (asked once per id, in the background). */
+			workspaceNames: names,
 			/** The code and page of a connection waiting for the browser, while one does. */
 			connecting: this.connecting(),
 			control: control?.ok ? control.result : null,
@@ -481,11 +489,41 @@ export class DesktopBackend {
 		return this.run("isolation", on ? "Keeping workspaces out of your files" : "Letting workspaces run as you", ["isolate", on ? "on" : "off", "--data-dir", this.dataDir], undefined, argv);
 	}
 
-	/** A folder outside the workspace that workspaces may use (`write`: change too), or no longer (`yard runner isolate allow|deny`). */
-	async shareFolder(path: string, allow: boolean, write = false): Promise<boolean> {
-		if (!path.trim()) throw new Error("enter a folder");
+	/** Makes more workspace accounts (`yard runner isolate more`): when every account belongs to a workspace. */
+	async moreAccounts(): Promise<boolean> {
 		const argv = this.d.installedYard?.(this.dataDir) ?? undefined;
-		return this.run("isolation", allow ? `Letting workspaces use ${path}` : `Taking ${path} back`, ["isolate", allow ? "allow" : "deny", path.trim(), ...(allow && write ? ["--write"] : []), "--data-dir", this.dataDir], undefined, argv);
+		return this.run("isolation", "Making more workspace accounts", ["isolate", "more", "--data-dir", this.dataDir], undefined, argv);
+	}
+
+	/** A folder outside one workspace that it may use (`write`: change too), or no longer (`yard runner isolate allow|deny`). */
+	async shareFolder(workspace: string, path: string, allow: boolean, write = false): Promise<boolean> {
+		if (!path.trim()) throw new Error("enter a folder");
+		if (!workspace) throw new Error("pick a workspace");
+		const argv = this.d.installedYard?.(this.dataDir) ?? undefined;
+		const name = this.names.get(workspace) ?? workspace;
+		return this.run("isolation", allow ? `Letting ${name} use ${path.trim()}` : `Taking ${path.trim()} back from ${name}`, ["isolate", allow ? "allow" : "deny", path.trim(), "--workspace", workspace, ...(allow && write ? ["--write"] : []), "--data-dir", this.dataDir], undefined, argv);
+	}
+
+	/** Workspace names known so far; the missing ones are asked of the API once, without holding up the window. */
+	private readonly names = new Map<string, string>();
+	private readonly asked = new Set<string>();
+	private namesFor(ids: string[]): Record<string, string> {
+		const missing = ids.filter((id) => !this.asked.has(id));
+		if (missing.length && this.d.workspaceNames) {
+			for (const id of missing) this.asked.add(id);
+			void this.d
+				.workspaceNames(missing)
+				.then((got) => {
+					for (const [id, name] of Object.entries(got)) this.names.set(id, name);
+				})
+				.catch(() => {
+					// Asked again after a while: the server may have been away.
+					setTimeout(() => {
+						for (const id of missing) this.asked.delete(id);
+					}, 60_000);
+				});
+		}
+		return Object.fromEntries(ids.filter((id) => this.names.has(id)).map((id) => [id, this.names.get(id)!]));
 	}
 
 	/** Start or Stop: the background service that runs the runner (`yard runner service start|stop`). */

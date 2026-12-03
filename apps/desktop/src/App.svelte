@@ -1,12 +1,13 @@
 <script lang="ts">
 	import { onMount } from "svelte";
-	import { Banner, Button, Logo, Status } from "@yard/shared/ui";
+	import { Banner, Button, Icon, type IconName, Logo, Status } from "@yard/shared/ui";
 	import { checksPass, Desktop, type Page, stage } from "#lib/desktop.svelte.ts";
 	import Activity from "#lib/screens/Activity.svelte";
-	import Computer from "#lib/screens/Computer.svelte";
 	import Control from "#lib/screens/Control.svelte";
-	import Help from "#lib/screens/Help.svelte";
 	import Logs from "#lib/screens/Logs.svelte";
+	import Overview from "#lib/screens/Overview.svelte";
+	import Settings from "#lib/screens/Settings.svelte";
+	import Workspaces from "#lib/screens/Workspaces.svelte";
 	import Setup from "#lib/screens/Setup.svelte";
 	import SignIn from "#lib/screens/SignIn.svelte";
 	import TraceLog from "#lib/screens/TraceLog.svelte";
@@ -19,12 +20,14 @@
 
 	const s = $derived(app.state);
 	const at = $derived(stage(s));
-	const PAGES: { id: Page; label: string }[] = [
-		{ id: "computer", label: "This computer" },
-		{ id: "logs", label: "Logs" },
-		{ id: "control", label: "Privacy & control" },
-		{ id: "activity", label: "Activity" },
-		{ id: "help", label: "Help & logs" },
+	// As the app's sidebar: an icon and a word, the page in use filled.
+	const PAGES: { id: Page; label: string; icon: IconName }[] = [
+		{ id: "computer", label: "Overview", icon: "home" },
+		{ id: "workspaces", label: "Workspaces", icon: "layers" },
+		{ id: "control", label: "Privacy & control", icon: "shield" },
+		{ id: "activity", label: "Activity", icon: "history" },
+		{ id: "logs", label: "Logs", icon: "file-text" },
+		{ id: "settings", label: "Settings", icon: "gear" },
 	];
 	const pending = $derived(s?.control?.pending.length ?? 0);
 	const pill = $derived(!s?.runner ? { label: "Not running", tone: "neutral" as const } : s.problem || pending ? { label: "Needs you", tone: "danger" as const } : s.runner.control.paused ? { label: "Paused", tone: "warn" as const } : s.runner.connected ? { label: "Online", tone: "ok" as const } : { label: "Offline", tone: "danger" as const });
@@ -81,17 +84,23 @@
 				{#each PAGES as p (p.id)}
 					<button
 						type="button"
-						class="rounded-lg px-3 py-2 text-left text-small whitespace-nowrap {app.page === p.id ? 'bg-surface-active font-semibold' : 'hover:bg-surface-hover'}"
+						class="flex items-center gap-2.5 rounded-lg px-3 py-2 text-left text-small whitespace-nowrap {app.page === p.id ? 'bg-surface-active font-semibold text-fg' : 'text-fg-muted hover:bg-surface-hover hover:text-fg'}"
 						aria-current={app.page === p.id ? "page" : undefined}
 						onclick={() => go(p.id)}
 					>
-						{p.id === "control" && pending ? `${p.label} (${pending})` : p.label}
+						<Icon name={p.icon} size={16} />
+						<span class="flex-1">{p.label}</span>
+						{#if p.id === "control" && pending}<span class="rounded-full bg-danger px-1.5 text-tiny font-semibold text-on-accent tabular-nums">{pending}</span>{/if}
 					</button>
 				{/each}
 			</nav>
-			<main class="min-w-0 flex-1 p-4 md:p-8">
+			<main class="mx-auto w-full max-w-4xl min-w-0 flex-1 p-4 md:p-8">
 				{#if app.page === "computer"}
-					<Computer desk={s!} name={s!.account ? `${s!.account.user.name.split(" ")[0]}'s computer` : "This computer"} onfix={app.fix} onpause={app.pause} onresume={app.resume} onlevel={app.setLevel} onopen={(p?: string) => app.openYard(p)} oncreate={(org: string, name: string) => app.createWorkspace(org, name)} oncontrol={() => go("control")} onupdate={app.updateNow} onmode={app.setMode} onstart={app.startRunner} onstop={app.stopRunner} ontest={app.testConnection} tested={app.tested} testing={app.testing} onaddorgs={app.addOrgs} onremoveorg={app.removeOrg} onisolation={app.setIsolation} onfolder={app.shareFolder} />
+					<Overview desk={s!} name={s!.account ? `${s!.account.user.name.split(" ")[0]}'s computer` : "This computer"} tested={app.tested} testing={app.testing} onfix={app.fix} onpause={app.pause} onresume={app.resume} onopen={(p?: string) => app.openYard(p)} oncontrol={() => go("control")} onworkspaces={() => go("workspaces")} onupdate={app.updateNow} onmode={app.setMode} onstart={app.startRunner} onstop={app.stopRunner} ontest={app.testConnection} />
+				{:else if app.page === "workspaces"}
+					<Workspaces desk={s!} oncreate={(org: string, name: string) => app.createWorkspace(org, name)} onfolder={app.shareFolder} onsettings={() => go("settings")} />
+				{:else if app.page === "settings"}
+					<Settings desk={s!} copied={app.copied} switching={app.switching} onmode={app.setMode} onisolation={app.setIsolation} onmore={app.moreAccounts} onaddorgs={app.addOrgs} onremoveorg={app.removeOrg} onserver={app.useServer} onauto={app.setAutoUpdate} onupdate={app.updateNow} oncopy={() => app.copySupport()} oncheck={app.check} />
 				{:else if app.page === "logs"}
 					<div class="flex flex-col gap-6">
 						<Logs lines={app.logLines} {follow} copied={app.copied} onfollow={(on: boolean) => (follow = on)} onrefresh={() => void app.loadLogs()} oncopy={() => app.copySupport()} />
@@ -99,10 +108,8 @@
 					</div>
 				{:else if app.page === "control"}
 					<Control control={s!.control} onlevel={app.setLevel} onanswer={app.answer} onblock={app.block} onallow={app.allow} />
-				{:else if app.page === "activity"}
-					<Activity entries={app.activity} onfilter={(m: string) => app.loadActivity(m || undefined)} />
 				{:else}
-					<Help desk={s!} copied={app.copied} switching={app.switching} oncopy={() => app.copySupport()} oncheck={app.check} onauto={app.setAutoUpdate} onupdate={app.updateNow} onserver={app.useServer} />
+					<Activity entries={app.activity} onfilter={(m: string) => app.loadActivity(m || undefined)} />
 				{/if}
 			</main>
 		</div>

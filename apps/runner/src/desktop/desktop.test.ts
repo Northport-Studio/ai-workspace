@@ -248,25 +248,39 @@ describe("the Automatic updates switch", () => {
 		expect(calls[0]!.args.slice(0, 2)).toEqual(["service", "start"]);
 	});
 
-	test("direct mode: workspaces are kept out of your files through yard runner isolate, and folders allowed one by one", async () => {
+	test("direct mode: each workspace gets its own account through yard runner isolate, and its own folders", async () => {
 		const calls: string[][] = [];
 		const base = fixtureDeps("direct");
 		const backend = new DesktopBackend({ ...base, yard: async (args: string[], on: (e: never) => void) => (calls.push(args), base.yard(args, on as never)) });
-		expect((await backend.state()).isolation).toEqual({ on: false, account: null, shared: [] });
+		expect((await backend.state()).isolation).toEqual({ on: false, accounts: 0, inUse: 0, shared: [] });
 		await backend.setIsolation(true);
-		await backend.shareFolder("C:\\Users\\alex\\Documents\\game", true, false);
-		await backend.shareFolder("C:\\Users\\alex\\Pictures", true, true);
-		await backend.shareFolder("C:\\Users\\alex\\Documents\\game", false);
-		expect(calls.map((a) => a.slice(0, 4))).toEqual([
+		await backend.shareFolder("ws_asset_library", "C:\\Users\\alex\\Documents\\game", true, false);
+		await backend.shareFolder("ws_marketing_site", "C:\\Users\\alex\\Pictures", true, true);
+		await backend.shareFolder("ws_asset_library", "C:\\Users\\alex\\Documents\\game", false);
+		await backend.moreAccounts();
+		expect(calls.map((a) => a.slice(0, 5))).toEqual([
 			["isolate", "on", "--data-dir", "C:\\Users\\alex\\yard"],
-			["isolate", "allow", "C:\\Users\\alex\\Documents\\game", "--data-dir"],
-			["isolate", "allow", "C:\\Users\\alex\\Pictures", "--write"],
-			["isolate", "deny", "C:\\Users\\alex\\Documents\\game", "--data-dir"],
+			["isolate", "allow", "C:\\Users\\alex\\Documents\\game", "--workspace", "ws_asset_library"],
+			["isolate", "allow", "C:\\Users\\alex\\Pictures", "--workspace", "ws_marketing_site"],
+			["isolate", "deny", "C:\\Users\\alex\\Documents\\game", "--workspace", "ws_asset_library"],
+			["isolate", "more", "--data-dir", "C:\\Users\\alex\\yard"],
 		]);
-		expect((await backend.state()).isolation).toEqual({ on: true, account: "yard-ws-1a2b3c", shared: [{ path: "C:\\Users\\alex\\Pictures", write: true }] });
-		await expect(backend.shareFolder("  ", true)).rejects.toThrow("enter a folder");
+		expect(calls[2]).toContain("--write");
+		expect((await backend.state()).isolation).toEqual({ on: true, accounts: 16, inUse: 2, shared: [{ path: "C:\\Users\\alex\\Pictures", write: true, workspace: "ws_marketing_site" }] });
+		await expect(backend.shareFolder("ws_asset_library", "  ", true)).rejects.toThrow("enter a folder");
 		// With containers it does not apply.
 		expect((await new DesktopBackend(fixtureDeps("computer")).state()).isolation).toBeNull();
+	});
+
+	test("workspaces are shown by name: asked of the API once, in the background, the id until then", async () => {
+		let asked = 0;
+		const base = fixtureDeps("computer");
+		const backend = new DesktopBackend({ ...base, workspaceNames: async (ids: string[]) => (asked++, base.workspaceNames!(ids)) });
+		expect((await backend.state()).workspaceNames).toEqual({});
+		await Bun.sleep(5);
+		expect((await backend.state()).workspaceNames).toEqual({ ws_asset_library: "Asset library", ws_marketing_site: "Marketing site" });
+		await backend.state();
+		expect(asked).toBe(1);
 	});
 
 	test("Update now says so when Yard is not running in the background", async () => {

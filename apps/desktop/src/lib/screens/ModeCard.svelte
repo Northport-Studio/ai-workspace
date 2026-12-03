@@ -10,8 +10,10 @@
 		/** The computer's problem is the container engine: offered as the way around it. */
 		engineProblem: boolean;
 		onmode: (mode: RunMode) => void;
+		/** Inside a settings section, which already names it: no card, no title of its own. */
+		plain?: boolean;
 	}
-	let { mode, platform, task, engineProblem, onmode }: Props = $props();
+	let { mode, platform, task, engineProblem, onmode, plain = false }: Props = $props();
 	let open = $state(false);
 	let confirmed = $state(false);
 	const other: RunMode = $derived(mode === "docker" ? "direct" : "docker");
@@ -27,11 +29,11 @@
 	}
 </script>
 
-<section class="flex flex-col gap-3 rounded-xl border border-line bg-surface p-4" data-mode-card={mode}>
+<section class="flex flex-col gap-3 {plain ? '' : 'rounded-xl border border-line bg-surface p-4'}" data-mode-card={mode}>
 	<div class="flex flex-wrap items-center gap-3">
 		<div class="min-w-0 flex-1">
-			<h2 class="m-0 text-body font-semibold">How workspaces run here</h2>
-			<p class="m-0 text-small text-fg-muted">
+			{#if !plain}<h2 class="m-0 text-body font-semibold">How workspaces run here</h2>{/if}
+			<p class="m-0 text-small {plain ? '' : 'text-fg-muted'}">
 				{#if mode === "docker"}
 					With containers: each workspace has its own, kept apart from your files. Needs {engine} running.
 				{:else}

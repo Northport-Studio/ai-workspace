@@ -22,7 +22,7 @@ const Body = {
 	removeOrg: z.object({ local: z.string().min(1).max(64) }),
 	service: z.object({ action: z.enum(["start", "stop"]) }),
 	isolation: z.object({ on: z.boolean() }),
-	shared: z.object({ path: z.string().min(1).max(1000), allow: z.boolean(), write: z.boolean().optional() }),
+	shared: z.object({ workspace: z.string().min(1).max(200), path: z.string().min(1).max(1000), allow: z.boolean(), write: z.boolean().optional() }),
 	logs: z.object({ lines: z.number().int().min(10).max(2000).optional() }),
 	workspace: z.object({ org: z.string().max(80), name: z.string().trim().min(1).max(60) }),
 	answer: z.object({ approvalId: z.string().max(64), approve: z.boolean(), remember: z.boolean().optional() }),
@@ -107,8 +107,11 @@ export function serveDesktop(backend: DesktopBackend, options: { ui: string | nu
 				return json({ started: true });
 			case "POST /api/isolation/folder": {
 				const f = parse(Body.shared);
-				return json({ ok: await backend.shareFolder(f.path, f.allow, f.write ?? false) });
+				return json({ ok: await backend.shareFolder(f.workspace, f.path, f.allow, f.write ?? false) });
 			}
+			case "POST /api/isolation/more":
+				void backend.moreAccounts().catch(() => {});
+				return json({ started: true });
 			case "POST /api/runner/test":
 				return json(await backend.testConnection());
 			case "POST /api/logs":
