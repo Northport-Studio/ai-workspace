@@ -22,7 +22,7 @@ export interface Account {
 export type RunMode = "docker" | "direct";
 
 export interface Task {
-	kind: "install" | "setup" | "fix" | "workspace" | "mode" | "orgs" | "service";
+	kind: "install" | "setup" | "fix" | "workspace" | "mode" | "orgs" | "service" | "isolation";
 	label: string;
 	running: boolean;
 	ok: boolean | null;
@@ -54,6 +54,11 @@ export interface DesktopDeps {
 	installYard?(dataDir: string): string[] | null;
 	/** How to run the copy `installYard` made, without copying it again (it may be running); null when there is none. */
 	installedYard?(dataDir: string): string[] | null;
+	/**
+	 * Replaces that copy with this `yard` when the copy is older (this app was updated; the service still runs the build
+	 * it was set up with). True when it was replaced; the runner uses it from its next start.
+	 */
+	refreshYard?(dataDir: string): Promise<boolean>;
 	/** What this computer has and lacks for workspaces run in `mode`. */
 	checks(dataDir: string, mode: RunMode): Promise<CheckResult[]>;
 	/** The mode saved in the folder's `config.json` (or set by RUNNER_MODE); null before a runner was set up there. */
@@ -88,6 +93,57 @@ export interface DesktopDeps {
 	useServer(kind: ServerKind, apiUrl?: string): Promise<void>;
 	/** Starts the server on this computer when it is the one in use and does not answer (at start, and every minute). */
 	ensureLocalServer(): Promise<void>;
+	/**
+	 * Direct mode on Windows: whether workspaces run as the hidden workspace account (`windows/account.ts`), and the
+	 * folders outside the workspace the owner let it use. Null where it does not apply (containers, not Windows).
+	 */
+	isolation?(dataDir: string): Isolation | null;
+	/** The names of workspaces, from the API (`GET /v1/workspaces/{ws}`); those it does not know are left out. */
+	workspaceNames?(ids: string[]): Promise<Record<string, string>>;
+	/** Whether a background service is installed for the runner in this folder (false: set up in a terminal, none yet). */
+	serviceInstalled?(dataDir: string): boolean;
+	/** Keeps one line of the window's trace on disk (`<data folder>/logs/desktop.log`), for support when the window cannot show it. */
+	appendTrace?(dataDir: string, line: string): void;
+}
+
+/** Workspaces kept out of the owner's files (direct mode on Windows): each runs as a hidden account of its own. */
+export interface Isolation {
+	on: boolean;
+	/** How many workspace accounts there are, and how many workspaces have one. */
+	accounts: number;
+	inUse: number;
+	/** Folders outside their workspaces the owner approved, each for one workspace (none: every workspace, from before). */
+	shared: { path: string; write: boolean; workspace?: string }[];
+}
+
+/** One line of what the backend is doing, shown while the window waits for it (the "Starting" screen). */
+export interface TraceLine {
+	n: number;
+	at: string;
+	text: string;
+}
+
+/** A task's event as one line of the trace. */
+function eventLine(e: SetupEvent): string | null {
+	switch (e.type) {
+		case "step":
+			return `${e.step}: ${e.mark}${e.detail ? ` · ${e.detail}` : ""}`;
+		case "detail":
+		case "next":
+			return e.text;
+		case "done":
+			return `done (exit ${e.exitCode})`;
+		case "install":
+			return `${e.label}: ${e.state}`;
+		case "check":
+			return `check ${e.result.title}: ${e.result.state}${e.result.detail ? ` · ${e.result.detail}` : ""}`;
+		case "connect":
+			return `waiting for the browser (code ${e.code})`;
+		case "connected":
+			return "connected";
+		default:
+			return null;
+	}
 }
 
 /**
@@ -129,6 +185,57 @@ export class DesktopBackend {
 	private serverCheckedAt = 0;
 	/** The mode chosen on the setup screen, before a runner saved one in its folder. */
 	private chosenMode: RunMode = "docker";
+	/** What the backend did, newest last (`/api/trace`): every step until the window first has its state, then what is slow or fails. */
+	readonly trace: TraceLine[] = [];
+	private traceN = 0;
+	private answered = false;
+
+	note(text: string): void {
+		const line = { n: ++this.traceN, at: new Date().toISOString(), text };
+		this.trace.push(line);
+		if (this.trace.length > 500) this.trace.shift();
+		try {
+			this.d.appendTrace?.(this.dataDir, `${line.at} ${text}`);
+		} catch {
+			// The window still shows it.
+		}
+	}
+
+	/**
+	 * A control request for the window's state, never longer than 6 s: a pipe that takes the connection but never answers
+	 * (a runner stuck, an older one holding it) would otherwise keep the window on "Starting" for good. No answer counts
+	 * as no runner, and the trace says so.
+	 */
+	private async ask(req: ControlRequest): Promise<{ ok: boolean; result?: unknown; error?: string } | null> {
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const late = new Promise<"late">((resolve) => (timer = setTimeout(() => resolve("late"), 6_000)));
+		const answer = await Promise.race([this.d.control(this.dataDir, req).catch(() => null), late]);
+		clearTimeout(timer);
+		if (answer === "late") {
+			this.note(`The runner's control pipe took the request (${req.op}) but gave no answer within 6 s: counted as not running`);
+			return null;
+		}
+		return answer;
+	}
+
+	/** One step, traced: always before the window's first answer, afterwards only when slow or failing. */
+	private async step<T>(label: string, run: () => T | Promise<T>): Promise<T> {
+		const started = Date.now();
+		const loud = !this.answered;
+		if (loud) this.note(`${label}…`);
+		const slow = setTimeout(() => this.note(`${label}: still waiting after 3 s`), 3_000);
+		try {
+			const value = await run();
+			const ms = Date.now() - started;
+			if (loud || ms > 1_000) this.note(`${label}: done in ${ms} ms`);
+			return value;
+		} catch (err) {
+			this.note(`${label} failed: ${err instanceof Error ? err.message : String(err)}`);
+			throw err;
+		} finally {
+			clearTimeout(slow);
+		}
+	}
 
 	constructor(private readonly d: DesktopDeps) {
 		const existing = d.existingRunners().find((r) => r.desktop) ?? null;
@@ -141,8 +248,10 @@ export class DesktopBackend {
 	}
 
 	async refreshAccount(): Promise<void> {
-		await this.refreshServer();
-		this.account = await this.d.account().catch(() => null);
+		await this.step("Asking the Yard server whether it answers", () => this.refreshServer());
+		this.note(this.server ? `Server: ${this.server.apiUrl} (${this.server.reachable ? "answers" : "does not answer"})` : "Server: unknown");
+		this.account = await this.step("Reading who is signed in", () => this.d.account()).catch(() => null);
+		this.note(this.account ? `Signed in as ${this.account.user.name}` : "Not signed in");
 	}
 
 	/** Asks the server whether it answers: at most every 30 seconds from the window's poll, at once after a change. */
@@ -168,13 +277,18 @@ export class DesktopBackend {
 
 	/** Everything the window shows, in one answer it polls. */
 	async state() {
-		const status = await this.d.control(this.dataDir, { op: "status" });
-		const control = status?.ok ? await this.d.control(this.dataDir, { op: "control" }) : null;
+		const status = await this.step("Asking the runner how it is (control pipe)", () => this.ask({ op: "status" }));
+		if (!this.answered) this.note(status?.ok ? "The runner answers" : "No runner answers on this computer");
+		const control = status?.ok ? await this.step("Reading the runner's control settings", () => this.ask({ op: "control" })) : null;
 		const running = status?.ok ? (status.result as Record<string, unknown> & { connected?: boolean; runnerId?: string | null }) : null;
 		if (running?.runnerId) this.runnerId = running.runnerId;
-		const existing = this.d.existingRunners();
-		const updates = this.d.updates(this.dataDir);
-		await this.refreshServer(false);
+		const existing = await this.step("Looking for runners set up on this computer", () => this.d.existingRunners());
+		const updates = await this.step("Reading the update history", () => this.d.updates(this.dataDir));
+		await this.step("Checking the Yard server", () => this.refreshServer(false));
+		const connections = await this.step("Reading who this computer runs for", () => this.d.connections(this.dataDir));
+		const names = this.namesFor(((running as { workspaces?: { id: string }[] } | null)?.workspaces ?? []).map((w) => w.id));
+		if (!this.answered) this.note("Ready: showing the window");
+		this.answered = true;
 		return {
 			version: this.d.version,
 			platform: this.d.platform,
@@ -185,7 +299,9 @@ export class DesktopBackend {
 			mode: this.mode,
 			runner: running,
 			/** Who this computer runs for: its own runner and the organizations it serves. */
-			connections: this.d.connections(this.dataDir),
+			connections,
+			/** Workspace id → name, as far as the API told yet (asked once per id, in the background). */
+			workspaceNames: names,
 			/** The code and page of a connection waiting for the browser, while one does. */
 			connecting: this.connecting(),
 			control: control?.ok ? control.result : null,
@@ -195,6 +311,10 @@ export class DesktopBackend {
 			/** A runner the CLI installed on this computer: offered to be managed here rather than installing a second. */
 			existing: existing.filter((r) => r.enrolled && !r.desktop),
 			setUp: existing.some((r) => r.desktop && r.enrolled),
+			/** Direct mode on Windows: workspaces run as a hidden account without access to the owner's files, or as the owner. */
+			isolation: this.mode === "direct" ? (this.d.isolation?.(this.dataDir) ?? null) : null,
+			/** False when no background service is installed yet: Start installs one. */
+			serviceInstalled: this.d.serviceInstalled?.(this.dataDir) ?? true,
 			updates,
 		};
 	}
@@ -244,10 +364,13 @@ export class DesktopBackend {
 		if (this.task?.running) throw new Error("something is already being set up; wait for it to finish");
 		const task: Task = { kind, label, running: true, ok: null, events: [], error: null };
 		this.task = task;
+		this.note(`${label}: yard runner ${args.join(" ")}`);
 		const code = await this.d.yard(
 			args,
 			(e) => {
 				task.events = [...task.events, e].slice(-60);
+				const line = eventLine(e);
+				if (line) this.note(`  ${line}`);
 				// The confirmation page opens once, as soon as the CLI has its code.
 				if (e.type === "connect") void this.d.openUrl(e.verifyUrl).catch(() => {});
 				if (e.type === "next" && e.error) task.error = e.error;
@@ -258,8 +381,10 @@ export class DesktopBackend {
 			argv,
 		).catch((err) => {
 			task.events = [...task.events, { type: "detail", text: String(err instanceof Error ? err.message : err) }];
+			this.note(`  ${String(err instanceof Error ? err.message : err)}`);
 			return 1;
 		});
+		this.note(`${label}: ${code === 0 ? "done" : `failed (exit ${code})`}`);
 		task.running = false;
 		task.ok = code === 0;
 		if (task.ok) task.error = null;
@@ -330,8 +455,89 @@ export class DesktopBackend {
 		return this.run("orgs", "Removing the organization", ["remove-org", local, "--data-dir", this.dataDir], undefined, argv);
 	}
 
+	/**
+	 * At the window's start: after this app was updated, the service's copy of `yard` is replaced with this one, and a
+	 * runner that does not run (the old build stuck, or stopped by the update) is started from it. A runner that runs
+	 * keeps running; it uses the new copy from its next restart. Nothing when the app was not updated.
+	 */
+	async upgradeRunner(): Promise<"current" | "replaced" | "started"> {
+		const here = this.d.existingRunners().find((r) => r.dataDir === this.dataDir);
+		if (!here?.desktop || !here.enrolled) {
+			this.note(`No runner of this app in ${this.dataDir} yet`);
+			return "current";
+		}
+		const replaced = await this.step("Checking the runner's copy of yard against this app's", async () => (await this.d.refreshYard?.(this.dataDir)) ?? false).catch(() => false);
+		if (!replaced) {
+			this.note("The runner's copy of yard is up to date");
+			return "current";
+		}
+		this.note("Replaced the runner's copy of yard with this app's");
+		if ((await this.d.control(this.dataDir, { op: "status" }))?.ok) {
+			this.note("The runner runs: it uses the new copy from its next restart");
+			return "replaced";
+		}
+		await this.service("start");
+		return "started";
+	}
+
+	/**
+	 * Keeps workspaces out of the owner's files, or lets them run as the owner again (`yard runner isolate on|off`):
+	 * Windows asks for administrator rights once, then the runner restarts. The window explained both before this.
+	 */
+	async setIsolation(on: boolean): Promise<boolean> {
+		const argv = this.d.installedYard?.(this.dataDir) ?? undefined;
+		return this.run("isolation", on ? "Keeping workspaces out of your files" : "Letting workspaces run as you", ["isolate", on ? "on" : "off", "--data-dir", this.dataDir], undefined, argv);
+	}
+
+	/** Makes more workspace accounts (`yard runner isolate more`): when every account belongs to a workspace. */
+	async moreAccounts(): Promise<boolean> {
+		const argv = this.d.installedYard?.(this.dataDir) ?? undefined;
+		return this.run("isolation", "Making more workspace accounts", ["isolate", "more", "--data-dir", this.dataDir], undefined, argv);
+	}
+
+	/** A folder outside one workspace that it may use (`write`: change too), or no longer (`yard runner isolate allow|deny`). */
+	async shareFolder(workspace: string, path: string, allow: boolean, write = false): Promise<boolean> {
+		if (!path.trim()) throw new Error("enter a folder");
+		if (!workspace) throw new Error("pick a workspace");
+		const argv = this.d.installedYard?.(this.dataDir) ?? undefined;
+		const name = this.names.get(workspace) ?? workspace;
+		return this.run("isolation", allow ? `Letting ${name} use ${path.trim()}` : `Taking ${path.trim()} back from ${name}`, ["isolate", allow ? "allow" : "deny", path.trim(), "--workspace", workspace, ...(allow && write ? ["--write"] : []), "--data-dir", this.dataDir], undefined, argv);
+	}
+
+	/** Workspace names known so far; the missing ones are asked of the API once, without holding up the window. */
+	private readonly names = new Map<string, string>();
+	private readonly asked = new Set<string>();
+	private namesFor(ids: string[]): Record<string, string> {
+		const missing = ids.filter((id) => !this.asked.has(id));
+		if (missing.length && this.d.workspaceNames) {
+			for (const id of missing) this.asked.add(id);
+			void this.d
+				.workspaceNames(missing)
+				.then((got) => {
+					for (const [id, name] of Object.entries(got)) this.names.set(id, name);
+				})
+				.catch(() => {
+					// Asked again after a while: the server may have been away.
+					setTimeout(() => {
+						for (const id of missing) this.asked.delete(id);
+					}, 60_000);
+				});
+		}
+		return Object.fromEntries(ids.filter((id) => this.names.has(id)).map((id) => [id, this.names.get(id)!]));
+	}
+
 	/** Start or Stop: the background service that runs the runner (`yard runner service start|stop`). */
 	async service(action: "start" | "stop"): Promise<boolean> {
+		if (this.task?.running) throw new Error("something is already being set up; wait for it to finish");
+		// Start runs this app's build: a copy left from before an update would only do what it did before.
+		if (action === "start") await this.d.refreshYard?.(this.dataDir).catch(() => false);
+		// A runner set up in a terminal (`yard runner up` without a service) has no background service yet: Start installs
+		// one, run from a copy of yard in the data folder (never the app's own file, which an update replaces).
+		if (action === "start" && this.d.serviceInstalled?.(this.dataDir) === false) {
+			this.note("No background service is installed for this runner: installing it");
+			const argv = this.d.installedYard?.(this.dataDir) ?? this.d.installYard?.(this.dataDir) ?? undefined;
+			return this.run("service", "Installing and starting the runner", ["service", "install", "--data-dir", this.dataDir], undefined, argv);
+		}
 		const argv = this.d.installedYard?.(this.dataDir) ?? undefined;
 		return this.run("service", action === "start" ? "Starting the runner" : "Stopping the runner", ["service", action, "--data-dir", this.dataDir], undefined, argv);
 	}

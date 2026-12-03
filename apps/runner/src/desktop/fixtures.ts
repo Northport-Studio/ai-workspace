@@ -8,7 +8,7 @@ import type { ActivityEntry } from "../control/activity.ts";
 import type { SetupEvent } from "../setup-steps.ts";
 import type { DesktopDeps } from "./backend.ts";
 
-export const FIXTURES = ["sign-in", "setup", "computer", "problem", "approval", "paused", "updates-off", "direct"] as const;
+export const FIXTURES = ["sign-in", "setup", "computer", "problem", "approval", "paused", "updates-off", "direct", "stopped", "hang", "cli-runner", "broken"] as const;
 export type Fixture = (typeof FIXTURES)[number];
 
 /** The runner's log as the Logs page shows it; one line carries a token, which the window must never show. */
@@ -74,6 +74,9 @@ function status(paused: boolean, connected: boolean, pending: number) {
 	};
 }
 
+/** What the API names the stand-in workspaces. */
+const WORKSPACE_NAMES: Record<string, string> = { ws_asset_library: "Asset library", ws_marketing_site: "Marketing site" };
+
 const PENDING = [{ id: "apr_1", kind: "terminal", method: "pty.open", workspaceId: "ws_asset_library", requestedBy: { userId: "usr_sam", name: "Sam Okafor" }, at: new Date().toISOString(), expiresAt: new Date(Date.now() + 4 * 60_000).toISOString() }];
 
 const ACTIVITY: ActivityEntry[] = [
@@ -88,7 +91,14 @@ export function fixtureDeps(name: Fixture): DesktopDeps {
 	const pending = name === "approval" ? PENDING : [];
 	let auto = name !== "updates-off";
 	// What the runner's folder saved; `config set mode` changes it, as the real command does.
-	let saved: "docker" | "direct" | null = name === "direct" ? "direct" : running ? "docker" : null;
+	// `stopped`: set up and signed in, its background runner not running (after an update or a restart).
+	// `hang`: set up, but the runner's control pipe never answers (the window stays on "Starting" and shows why).
+	const setUp = running || name === "stopped" || name === "hang" || name === "broken";
+	let saved: "docker" | "direct" | null = name === "direct" ? "direct" : setUp ? "docker" : null;
+	// Direct mode on Windows: the workspace account and the folders it may use; `isolate` changes them, as the real command does.
+	let isolated = false;
+	let accounts = 0;
+	let shared: { path: string; write: boolean; workspace?: string }[] = [];
 	return {
 		version: "0.14.0",
 		platform: "win32",
@@ -107,6 +117,19 @@ export function fixtureDeps(name: Fixture): DesktopDeps {
 				return new Promise<number>(() => {});
 			}
 			if (args[0] === "config" && args[1] === "set" && args[2] === "mode") saved = args[3] === "direct" ? "direct" : "docker";
+			if (args[0] === "isolate" && (args[1] === "on" || args[1] === "off")) {
+				isolated = args[1] === "on";
+				accounts = isolated ? 8 : 0;
+			}
+			if (args[0] === "isolate" && args[1] === "more") accounts += 8;
+			const ws = args[args.indexOf("--workspace") + 1];
+			if (args[0] === "isolate" && args[1] === "allow") shared = [...shared.filter((f) => !(f.path === args[2] && f.workspace === ws)), { path: args[2]!, write: args.includes("--write"), workspace: ws }];
+			if (args[0] === "isolate" && args[1] === "deny") shared = shared.filter((f) => !(f.path === args[2] && f.workspace === ws));
+			// `stopped`: Start does not bring it up, so the window shows why.
+			if (name === "stopped" && args[0] === "service" && args[1] === "start") {
+				onEvent({ type: "detail", text: "the service did not come up (ready, last exit code 1). Look at: yard runner service logs" });
+				return 1;
+			}
 			return 0;
 		},
 		checks: async (_dataDir, mode) => (mode === "direct" ? DIRECT_READY : name === "setup" ? CLEAN_PC : name === "problem" ? DOCKER_STOPPED : READY),
@@ -115,8 +138,11 @@ export function fixtureDeps(name: Fixture): DesktopDeps {
 		startSignIn: async () => ({ code: "WXKD-7QPM", verifyUrl: "https://useyard.app/cli/login?code=WXKD-7QPM", wait: new Promise(() => {}) }),
 		openUrl: async () => {},
 		startDocker: async () => {},
+		// `broken`: a value the computer screen cannot draw, to show that the window says so instead of freezing.
 		connections: () =>
-			running
+			name === "broken"
+				? [null as never]
+				: setUp
 				? [
 						{ runnerId: "rnr_alexpc", name: "ALEX-PC", scope: "personal", orgId: null, orgSlug: null, orgName: null, local: "default", at: "2026-11-20T09:00:00.000Z" },
 						{ runnerId: "rnr_alexpc_np", name: "ALEX-PC", scope: "org", orgId: "org_northport", orgSlug: "northport", orgName: "Northport", local: "org_northport", at: "2026-11-20T09:00:00.000Z" },
@@ -124,6 +150,7 @@ export function fixtureDeps(name: Fixture): DesktopDeps {
 				: [],
 		createWorkspace: async (org, n) => ({ url: `https://useyard.app/${org}/w/${n.toLowerCase().replace(/\s+/g, "-")}` }),
 		async control(_dataDir, req) {
+			if (name === "hang") return new Promise(() => {});
 			if (!running) return null;
 			if (req.op === "status") return { ok: true, result: status(name === "paused", true, pending.length) };
 			if (req.op === "control") return { ok: true, result: { level: "approved", paused: name === "paused", owner: { userId: ALEX.user.id, name: ALEX.user.name }, approvedWorkspaces: ["ws_asset_library", "ws_marketing_site"], blockedWorkspaces: [], pending } };
@@ -131,8 +158,11 @@ export function fixtureDeps(name: Fixture): DesktopDeps {
 			if (req.op === "update-now") return { ok: true, result: { installing: "0.15.0" } };
 			return { ok: true, result: {} };
 		},
+		isolation: () => ({ on: isolated, accounts, inUse: isolated ? 2 : 0, shared }),
+		workspaceNames: async (ids) => Object.fromEntries(ids.filter((id) => WORKSPACE_NAMES[id]).map((id) => [id, WORKSPACE_NAMES[id]!])),
 		prepareDataDir: () => {},
-		existingRunners: () => (running ? [{ dataDir: "C:\\Users\\alex\\yard", desktop: true, enrolled: true }] : []),
+		// `cli-runner`: a runner the CLI set up in the default folder, with no background service (not this app's).
+		existingRunners: () => (name === "cli-runner" ? [{ dataDir: "C:\\Users\\alex\\.yard", desktop: false, enrolled: true }] : setUp ? [{ dataDir: "C:\\Users\\alex\\yard", desktop: true, enrolled: true }] : []),
 		recentLogs: async () => LOG_LINES,
 		updates: () => ({ notice: name === "computer" ? { to: "0.14.0", at: new Date().toISOString() } : null, entries: [{ from: "0.13.2", to: "0.14.0", at: new Date().toISOString(), outcome: "installed" }], auto, available: auto ? null : "0.15.0" }),
 		setAutoUpdate: (_dataDir, on) => {

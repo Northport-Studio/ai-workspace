@@ -7,14 +7,25 @@
 use std::{
     fs,
     sync::atomic::{AtomicBool, Ordering},
+    sync::Mutex,
     time::Duration,
 };
 use tauri::{
     menu::{Menu, MenuItem},
     tray::TrayIconBuilder,
-    AppHandle, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent,
+    AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent,
 };
-use tauri_plugin_shell::ShellExt;
+use tauri_plugin_shell::{process::CommandChild, ShellExt};
+
+/// The `yard desktop` this app started (the window's backend), stopped when the app quits or installs an update: left
+/// running, it keeps `yard.exe` in the install folder open and the installer cannot replace it.
+struct Backend(Mutex<Option<CommandChild>>);
+
+fn stop_backend(app: &AppHandle) {
+    if let Some(child) = app.try_state::<Backend>().and_then(|b| b.0.lock().ok().and_then(|mut c| c.take())) {
+        let _ = child.kill();
+    }
+}
 
 /// The window's "Automatic updates" switch, sent at every refresh (`tray()` in desktop.svelte.ts). The first check
 /// waits a minute for it, so a switch turned off is honoured from the start.
@@ -64,7 +75,9 @@ fn show(app: &AppHandle) {
 async fn update_shell(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     use tauri_plugin_updater::UpdaterExt;
     if let Some(update) = app.updater()?.check().await? {
-        update.download_and_install(|_, _| {}, || {}).await?;
+        let bytes = update.download(|_, _| {}, || {}).await?;
+        stop_backend(app);
+        update.install(bytes)?;
         // Closing the window never stops workspaces: the runner is a service of its own.
         app.restart();
     }
@@ -87,11 +100,12 @@ fn main() {
             fs::create_dir_all(port_file.parent().unwrap())?;
             let _ = fs::remove_file(&port_file);
             let ui = app.path().resolve("dist", tauri::path::BaseDirectory::Resource)?;
-            let (_events, _child) = app
+            let (_events, child) = app
                 .shell()
                 .sidecar("yard")?
                 .args(["desktop", "--ui", &ui.to_string_lossy(), "--port-file", &port_file.to_string_lossy()])
                 .spawn()?;
+            app.manage(Backend(Mutex::new(Some(child))));
 
             let mut address = None;
             for _ in 0..150 {
@@ -158,6 +172,11 @@ fn main() {
                 api.prevent_close();
             }
         })
-        .run(tauri::generate_context!())
-        .expect("Yard for desktop did not start");
+        .build(tauri::generate_context!())
+        .expect("Yard for desktop did not start")
+        .run(|app, event| {
+            if let RunEvent::Exit = event {
+                stop_backend(app);
+            }
+        });
 }

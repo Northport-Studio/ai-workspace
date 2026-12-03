@@ -280,7 +280,7 @@ export class Runner {
 						toolsDir: config.mode === "direct" ? directToolsDir(config.dataDir) : undefined,
 						// Direct mode on Windows: commands are translated for Windows with the tools setup found.
 						// Direct mode on Windows always gets its context: without the tools it throws rather than run `sh -c …`.
-						windows: windowsDriverContext(config, { toolsDir: directToolsDir(config.dataDir), runner: compiled ? process.execPath : null, host: process.env }),
+						windows: windowsDriverContext(config, { toolsDir: directToolsDir(config.dataDir), runner: compiled ? process.execPath : null, host: process.env, dataDir: config.dataDir, live: () => this.accounts?.workspaceIds() ?? null }),
 					});
 		// Boxes never reach the cloud metadata address (the machine's credentials); the first session sets it up.
 		if (config.driver === "docker" && config.blockMetadata !== false && !config.secondary) void blockMetadata(exec);

@@ -2,7 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { DesktopBackend, redactSecrets } from "./backend.ts";
 import { fixtureDeps } from "./fixtures.ts";
 import { serveDesktop } from "./server.ts";
-import { LOCAL_API_URL, normalizeApiUrl, serverKind } from "./host.ts";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { hostDesktopDeps, LOCAL_API_URL, normalizeApiUrl, serverKind } from "./host.ts";
 
 describe("Yard for desktop's backend", () => {
 	test("connecting the computer runs `yard runner connect`: no token passes through the window, and the browser opens on the code", async () => {
@@ -153,8 +156,170 @@ describe("the Automatic updates switch", () => {
 		}
 	});
 
+	test("Start runner answers at once and the poll shows how it went: a start can outlast a request", async () => {
+		let finish: (code: number) => void = () => {};
+		const backend = new DesktopBackend({
+			...fixtureDeps("stopped"),
+			yard: (args: string[], on: (e: never) => void) =>
+				new Promise<number>((resolve) => {
+					finish = (code) => {
+						if (code !== 0) on({ type: "detail", text: "the service did not come up (not loaded)" } as never);
+						resolve(code);
+					};
+				}),
+		});
+		const server = serveDesktop(backend, { ui: null });
+		try {
+			const res = await fetch(`${server.url}/api/runner/service`, { method: "POST", headers: { "x-yard-desktop-key": server.key, "content-type": "application/json" }, body: JSON.stringify({ action: "start" }) });
+			expect(await res.json()).toEqual({ started: true });
+			expect((await backend.state()).task).toMatchObject({ kind: "service", label: "Starting the runner", running: true });
+			finish(1);
+			await Bun.sleep(5);
+			expect((await backend.state()).task).toMatchObject({ kind: "service", running: false, ok: false, events: [{ type: "detail", text: "the service did not come up (not loaded)" }] });
+		} finally {
+			server.stop();
+		}
+	});
+
+	test("after an app update, the service's older copy of yard is replaced and a runner that does not run is started", async () => {
+		const calls: string[][] = [];
+		let refreshed = 0;
+		const deps = { ...fixtureDeps("stopped"), yard: async (args: string[]) => (calls.push(args), 0), refreshYard: async () => (refreshed++, true) };
+		expect(await new DesktopBackend(deps).upgradeRunner()).toBe("started");
+		expect(calls.map((a) => a.slice(0, 2))).toEqual([["service", "start"]]);
+		// Start refreshes the copy too, so the start above checked it twice.
+		expect(refreshed).toBe(2);
+
+		// A runner that runs keeps running: it takes the new copy at its next restart.
+		const running = { ...fixtureDeps("computer"), yard: async (args: string[]) => (calls.push(args), 0), refreshYard: async () => true };
+		expect(await new DesktopBackend(running).upgradeRunner()).toBe("replaced");
+		// Not updated (the copy is as new as this app, or newer): nothing at all.
+		const current = { ...fixtureDeps("stopped"), yard: async (args: string[]) => (calls.push(args), 0), refreshYard: async () => false };
+		expect(await new DesktopBackend(current).upgradeRunner()).toBe("current");
+		// Not set up here: nothing either.
+		expect(await new DesktopBackend({ ...fixtureDeps("setup"), refreshYard: async () => true }).upgradeRunner()).toBe("current");
+		expect(calls).toHaveLength(1);
+	});
+
+	test(
+		"a control pipe that never answers is counted as no runner within 6 s, and the trace the window shows says where it waited",
+		async () => {
+			const backend = new DesktopBackend(fixtureDeps("hang"));
+			await backend.refreshAccount();
+			const server = serveDesktop(backend, { ui: null });
+			try {
+				const pending = backend.state();
+				await Bun.sleep(50);
+				// The trace answers while the state request waits.
+				const res = await fetch(`${server.url}/api/trace?after=0`, { headers: { "x-yard-desktop-key": server.key } });
+				const { lines } = (await res.json()) as { lines: { n: number; text: string }[] };
+				expect(lines.map((l) => l.text)).toContain("Asking the runner how it is (control pipe)…");
+				const state = await pending;
+				expect(state.runner).toBeNull();
+				const texts = backend.trace.map((l) => l.text);
+				expect(texts.some((t) => t.includes("gave no answer within 6 s"))).toBe(true);
+				expect(texts).toContain("Ready: showing the window");
+				// Only newer lines after a given one.
+				const after = lines.at(-1)!.n;
+				const more = (await (await fetch(`${server.url}/api/trace?after=${after}`, { headers: { "x-yard-desktop-key": server.key } })).json()) as { lines: { n: number }[] };
+				expect(more.lines.every((l) => l.n > after)).toBe(true);
+			} finally {
+				server.stop();
+			}
+		},
+		15_000,
+	);
+
+	test("Start on a runner set up in a terminal (no service yet) installs the service, run from a copy in the data folder", async () => {
+		const calls: { args: string[]; argv?: string[] }[] = [];
+		const deps = {
+			...fixtureDeps("stopped"),
+			serviceInstalled: () => false,
+			installYard: (dir: string) => [`${dir}\\bin\\yard.exe`, "runner"],
+			yard: async (args: string[], _on: unknown, _stdin?: string, argv?: string[]) => (calls.push({ args, argv }), 0),
+		};
+		const backend = new DesktopBackend(deps);
+		expect((await backend.state()).serviceInstalled).toBe(false);
+		await backend.service("start");
+		expect(calls).toEqual([{ args: ["service", "install", "--data-dir", "C:\\Users\\alex\\yard"], argv: ["C:\\Users\\alex\\yard\\bin\\yard.exe", "runner"] }]);
+		// With a service, Start starts it.
+		calls.length = 0;
+		await new DesktopBackend({ ...deps, serviceInstalled: () => true }).service("start");
+		expect(calls[0]!.args.slice(0, 2)).toEqual(["service", "start"]);
+	});
+
+	test("direct mode: each workspace gets its own account through yard runner isolate, and its own folders", async () => {
+		const calls: string[][] = [];
+		const base = fixtureDeps("direct");
+		const backend = new DesktopBackend({ ...base, yard: async (args: string[], on: (e: never) => void) => (calls.push(args), base.yard(args, on as never)) });
+		expect((await backend.state()).isolation).toEqual({ on: false, accounts: 0, inUse: 0, shared: [] });
+		await backend.setIsolation(true);
+		await backend.shareFolder("ws_asset_library", "C:\\Users\\alex\\Documents\\game", true, false);
+		await backend.shareFolder("ws_marketing_site", "C:\\Users\\alex\\Pictures", true, true);
+		await backend.shareFolder("ws_asset_library", "C:\\Users\\alex\\Documents\\game", false);
+		await backend.moreAccounts();
+		expect(calls.map((a) => a.slice(0, 5))).toEqual([
+			["isolate", "on", "--data-dir", "C:\\Users\\alex\\yard"],
+			["isolate", "allow", "C:\\Users\\alex\\Documents\\game", "--workspace", "ws_asset_library"],
+			["isolate", "allow", "C:\\Users\\alex\\Pictures", "--workspace", "ws_marketing_site"],
+			["isolate", "deny", "C:\\Users\\alex\\Documents\\game", "--workspace", "ws_asset_library"],
+			["isolate", "more", "--data-dir", "C:\\Users\\alex\\yard"],
+		]);
+		expect(calls[2]).toContain("--write");
+		expect((await backend.state()).isolation).toEqual({ on: true, accounts: 16, inUse: 2, shared: [{ path: "C:\\Users\\alex\\Pictures", write: true, workspace: "ws_marketing_site" }] });
+		await expect(backend.shareFolder("ws_asset_library", "  ", true)).rejects.toThrow("enter a folder");
+		// With containers it does not apply.
+		expect((await new DesktopBackend(fixtureDeps("computer")).state()).isolation).toBeNull();
+	});
+
+	test("workspaces are shown by name: asked of the API once, in the background, the id until then", async () => {
+		let asked = 0;
+		const base = fixtureDeps("computer");
+		const backend = new DesktopBackend({ ...base, workspaceNames: async (ids: string[]) => (asked++, base.workspaceNames!(ids)) });
+		expect((await backend.state()).workspaceNames).toEqual({});
+		await Bun.sleep(5);
+		expect((await backend.state()).workspaceNames).toEqual({ ws_asset_library: "Asset library", ws_marketing_site: "Marketing site" });
+		await backend.state();
+		expect(asked).toBe(1);
+	});
+
 	test("Update now says so when Yard is not running in the background", async () => {
 		await expect(new DesktopBackend(fixtureDeps("setup")).updateNow()).rejects.toThrow("not running");
+	});
+});
+
+describe("the service's copy of yard after an app update", () => {
+	// The copy answers `version --json` like a real yard; this test's own executable stands in for the app's yard.
+	const setUp = (version: string) => {
+		const dir = mkdtempSync(join(tmpdir(), "yard-copy-"));
+		mkdirSync(join(dir, "bin"));
+		const bin = join(dir, "bin", "yard");
+		writeFileSync(bin, `#!/bin/sh\necho '{"version":"${version}","path":null}'\n`);
+		chmodSync(bin, 0o755);
+		const deps = hostDesktopDeps({ version: "0.55.3", compiled: true, defaultDataDir: dir, yardArgv: [], serverArgv: [], probe: () => ({}) as never, boxImage: () => "" });
+		return { dir, bin, deps };
+	};
+
+	test.skipIf(process.platform === "win32")("an older copy is replaced with this build, the old one kept beside it", async () => {
+		const { dir, bin, deps } = setUp("0.40.0");
+		try {
+			expect(await deps.refreshYard!(dir)).toBe(true);
+			expect(statSync(bin).size).toBe(statSync(process.execPath).size);
+			expect(readFileSync(`${bin}.old`, "utf8")).toContain("0.40.0");
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	test.skipIf(process.platform === "win32")("a copy as new or newer (the runner updated itself) is left alone", async () => {
+		const { dir, bin, deps } = setUp("0.56.0");
+		try {
+			expect(await deps.refreshYard!(dir)).toBe(false);
+			expect(readFileSync(bin, "utf8")).toContain("0.56.0");
+			expect(existsSync(`${bin}.old`)).toBe(false);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
 	});
 });
 

@@ -21,6 +21,8 @@ const Body = {
 	mode: z.object({ mode: z.enum(["docker", "direct"]) }),
 	removeOrg: z.object({ local: z.string().min(1).max(64) }),
 	service: z.object({ action: z.enum(["start", "stop"]) }),
+	isolation: z.object({ on: z.boolean() }),
+	shared: z.object({ workspace: z.string().min(1).max(200), path: z.string().min(1).max(1000), allow: z.boolean(), write: z.boolean().optional() }),
 	logs: z.object({ lines: z.number().int().min(10).max(2000).optional() }),
 	workspace: z.object({ org: z.string().max(80), name: z.string().trim().min(1).max(60) }),
 	answer: z.object({ approvalId: z.string().max(64), approve: z.boolean(), remember: z.boolean().optional() }),
@@ -57,6 +59,11 @@ export function serveDesktop(backend: DesktopBackend, options: { ui: string | nu
 		switch (`${req.method} ${path}`) {
 			case "GET /api/state":
 				return json(await backend.state());
+			case "GET /api/trace": {
+				// Never waits on anything: it answers while /api/state hangs, so the window can say where.
+				const after = Number(new URL(req.url).searchParams.get("after") ?? 0) || 0;
+				return json({ lines: backend.trace.filter((l) => l.n > after) });
+			}
 			case "POST /api/account":
 				await backend.refreshAccount();
 				return json({ account: backend.account });
@@ -90,7 +97,21 @@ export function serveDesktop(backend: DesktopBackend, options: { ui: string | nu
 			case "POST /api/orgs/remove":
 				return json({ ok: await backend.removeOrganization(parse(Body.removeOrg).local) });
 			case "POST /api/runner/service":
-				return json({ ok: await backend.service(parse(Body.service).action) });
+				// Started, not awaited: starting can take a minute and a half (it waits for the runner to come online), longer
+				// than a request lives. The window's poll shows the task, and its failure, as it goes.
+				void backend.service(parse(Body.service).action).catch(() => {});
+				return json({ started: true });
+			case "POST /api/isolation":
+				// Waits on an administrator prompt: started, not awaited; the poll shows the task.
+				void backend.setIsolation(parse(Body.isolation).on).catch(() => {});
+				return json({ started: true });
+			case "POST /api/isolation/folder": {
+				const f = parse(Body.shared);
+				return json({ ok: await backend.shareFolder(f.workspace, f.path, f.allow, f.write ?? false) });
+			}
+			case "POST /api/isolation/more":
+				void backend.moreAccounts().catch(() => {});
+				return json({ started: true });
 			case "POST /api/runner/test":
 				return json(await backend.testConnection());
 			case "POST /api/logs":
@@ -131,6 +152,8 @@ export function serveDesktop(backend: DesktopBackend, options: { ui: string | nu
 	const server = Bun.serve({
 		hostname: "127.0.0.1",
 		port: options.port ?? 0,
+		// Bun drops a request idle for 10 seconds; a state answer that waits on a slow runner may take longer.
+		idleTimeout: 120,
 		async fetch(req) {
 			const url = new URL(req.url);
 			// Only this window's own pages: no other origin, and only the 127.0.0.1 host it was opened on (DNS rebinding).

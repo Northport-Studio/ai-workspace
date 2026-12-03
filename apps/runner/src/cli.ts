@@ -6,6 +6,8 @@ import { materializeBoxContext } from "./box/context.ts";
 import { checkoutRoot, compiled } from "./compiled.ts";
 import { actionBlock, defaultWindowsHomeRoot, homeRootProblem, missingToolsBlock, windowsDirectWarning } from "./windows/setup.ts";
 import { ensureWindowsTools } from "./windows/resolve.ts";
+import { accountFile, accountNames, ASSIGN_FILE, assignAccount, elevatedArgv, grantArgv, loadAssignments, loadSavedAccounts, loadSharedFolders, POOL_SIZE, removeScript, revokeArgv, SHARED_FILE, setupScript, updateSharedFolders } from "./windows/account.ts";
+import { runAsFromEnv } from "./windows/runas.ts";
 import { writeToolLaunchers } from "./windows/launchers.ts";
 import { DOCKER_SIDECAR_IMAGE } from "./box/docker-sidecar.ts";
 import { ensureBoxImage, ensureDockerSidecarImage, looksRemote } from "./box/image.ts";
@@ -477,8 +479,12 @@ async function desktopCommand(): Promise<number> {
 					boxImage: () => loadConfig().boxImage,
 				}),
 	);
+	backend.note(`Yard for desktop ${RUNNER_VERSION} on ${process.platform}, data folder ${backend.dataDir}`);
 	await backend.refreshAccount();
-	if (fixture) {
+	// After an update of the app: the service's copy of yard is brought up to this build, and started if it is not running.
+	if (!fixture) void backend.upgradeRunner().catch(() => {});
+	// `cli-runner` opens as a real start does: no checks run before the window's first state.
+	if (fixture && fixture !== "cli-runner") {
 		await backend.check();
 		if (fixture === "setup") void backend.install("docker");
 	}
@@ -1629,7 +1635,10 @@ async function followService(config: RunnerConfig, inst: ServiceInstance, from: 
 			}
 			state = await serviceState(hostExec, t, inst);
 			const runtime = readRuntimeStatus(config.dataDir);
-			if (state.running && runtime && runtime.pid === state.pid && runtime.connected && runtime.runnerId) {
+			// The runner this start made: the service's own pid, or where the service manager gives none (schtasks), the runner
+			// holding the data directory that started after this command did.
+			const ours = !!runtime && (state.pid !== null ? runtime.pid === state.pid : runningInstance(config.dataDir) === runtime.pid && Date.parse(runtime.startedAt) >= from.since.getTime() - 5_000);
+			if (state.running && runtime && ours && runtime.connected && runtime.runnerId) {
 				runnerId = runtime.runnerId;
 				outcome = "online";
 				break;
@@ -1819,6 +1828,9 @@ async function serviceControlCommand(config: RunnerConfig, action: ServiceAction
 	}
 	const before = await serviceState(hostExec, t, inst);
 	const holder = otherInstance(config.dataDir);
+	// Windows' scheduled task stays "Running" while its restart loop has no runner (one that keeps exiting, or an older
+	// one left waiting on a lock): Start then restarts it rather than saying it runs and doing nothing.
+	if (action === "start" && before.running && holder === null && manager === "schtasks") action = "restart";
 	if (action === "start" && before.running) {
 		say(`the background service is already running (pid ${before.pid}). Restart it with: yard runner service restart${d}`);
 		return 0;
@@ -1854,7 +1866,8 @@ async function serviceControlCommand(config: RunnerConfig, action: ServiceAction
 	let now = before;
 	const up = await waitFor(async () => {
 		now = await serviceState(hostExec, t, inst);
-		return now.running && (action === "start" || now.pid !== before.pid);
+		// schtasks knows no pid: its task running again after the restart is all it says.
+		return now.running && (action === "start" || now.pid === null || now.pid !== before.pid);
 	}, 20_000);
 	if (!up) {
 		fail(`the service did not come up (${now.state}${now.lastExitCode ? `, last exit code ${now.lastExitCode}` : ""}). Look at: yard runner service logs${d}`);
@@ -2503,7 +2516,111 @@ async function configCommand(): Promise<number> {
 /** Commands that belong to `yard runner`. Given on their own they still work: that is how `yard-runner` was used. */
 const RUNNER_COMMANDS = new Set(["up", "connect", "setup", "enroll", "start", "service", "doctor", "status", "direct", "hosting", "adopt-data-dir"]);
 
+/**
+ * `yard runner isolate on|more|off|status`, `allow <folder> --workspace <id> [--write]`, `deny <folder> --workspace <id>`:
+ * direct mode on Windows, each workspace runs as a hidden account of its own, without access to your files or other
+ * workspaces' (`windows/account.ts`). `on`, `more` and `off` ask Windows for administrator rights once (UAC) and restart
+ * the background service; `allow` and `deny` change which folders outside it one workspace may use, at once.
+ */
+async function isolateCommand(): Promise<number> {
+	const config = loadConfig();
+	const d = dataDirFlag(config.dataDir);
+	const sub = process.argv[3] ?? "status";
+	const file = accountFile(config.dataDir);
+	const saved = loadSavedAccounts(config.dataDir);
+	const names = saved?.accounts.map((a) => a.name) ?? [];
+	const shared = loadSharedFolders(config.dataDir);
+	const assignments = loadAssignments(config.dataDir);
+	if (sub === "status") {
+		const status = { on: !!saved, accounts: names.length, assigned: assignments, mode: config.mode, shared };
+		if (has("json")) console.log(JSON.stringify(status));
+		else {
+			say(saved ? `Each workspace runs as a hidden account of its own (${names.length} made, ${Object.keys(assignments).length} in use), without access to your files.` : "Workspaces run as you: they can read and change your files.");
+			for (const f of shared) say(`  ${f.workspace ?? "every workspace"}: ${f.write ? "read and write" : "read only"} ${f.path}`);
+		}
+		return 0;
+	}
+	if (process.platform !== "win32") {
+		fail("separate workspace accounts are for direct mode on Windows; elsewhere workspaces run in containers, or as their own Unix users");
+		return 1;
+	}
+	const restart = async () => {
+		const t = currentTarget();
+		const inst = findInstance(config.dataDir, t);
+		if (existsSync(serviceFile(t, inst)) && (await serviceState(hostExec, t, inst)).running) return serviceControlCommand(config, "restart");
+		say("It applies when the runner next starts.");
+		return 0;
+	};
+	if (sub === "on" || sub === "more") {
+		if (config.mode !== "direct") {
+			fail(`this runner runs workspaces in containers already; workspace accounts are for direct mode. Switch with: yard runner config set mode direct${d}`);
+			return 1;
+		}
+		if (sub === "on" && saved) {
+			say(`Workspaces run as their own accounts already (${names.length}). More with: yard runner isolate more${d}`);
+			return 0;
+		}
+		const add = Math.max(1, Math.min(32, Number.parseInt(arg("accounts") ?? String(POOL_SIZE), 10) || POOL_SIZE));
+		const all = [...names, ...accountNames(config.dataDir, add, names.length)];
+		say(`Windows asks for administrator rights once, to make ${sub === "on" ? `${add} workspace accounts` : `${add} more workspace accounts`}.`);
+		const r = Bun.spawnSync(elevatedArgv(setupScript(all, file)), { stdout: "inherit", stderr: "inherit", stdin: "ignore" });
+		if (r.exitCode !== 0 || (loadSavedAccounts(config.dataDir)?.accounts.length ?? 0) !== all.length) {
+			fail(r.exitCode === 1223 ? "not set up: the administrator prompt was declined." : `not set up: the setup ended with code ${r.exitCode}.`);
+			return 1;
+		}
+		say(`Each workspace now runs as a hidden account of its own (${all.length}), without access to your files or other workspaces'.`);
+		return restart();
+	}
+	if (sub === "off") {
+		if (!saved) {
+			say("Workspaces run as you already.");
+			return 0;
+		}
+		say("Windows asks for administrator rights once, to remove the workspace accounts.");
+		const r = Bun.spawnSync(elevatedArgv(removeScript(names, file)), { stdout: "inherit", stderr: "inherit", stdin: "ignore" });
+		if (existsSync(file)) {
+			fail(r.exitCode === 1223 ? "not changed: the administrator prompt was declined." : `not changed: the removal ended with code ${r.exitCode}.`);
+			return 1;
+		}
+		rmSync(join(config.dataDir, ASSIGN_FILE), { force: true });
+		say("Workspaces run as you again: they can read and change your files.");
+		return restart();
+	}
+	if (sub === "allow" || sub === "deny") {
+		const folder = process.argv[4];
+		const workspace = arg("workspace");
+		if (!folder || folder.startsWith("--") || !workspace) {
+			fail(`usage: yard runner isolate ${sub} <folder> --workspace <id>${sub === "allow" ? " [--write]" : ""}${d}`);
+			return 1;
+		}
+		const target = { path: resolve(folder), write: has("write"), workspace };
+		if (sub === "allow" && !existsSync(target.path)) {
+			fail(`${target.path} does not exist`);
+			return 1;
+		}
+		const next = updateSharedFolders(shared, target, sub === "deny");
+		writeFileAtomic(join(config.dataDir, SHARED_FILE), `${JSON.stringify(next, null, 2)}\n`, 0o600);
+		// At once, for a workspace already running: its account's access to that folder, given or taken back.
+		const account = assignments[workspace] ?? (saved && sub === "allow" ? assignAccount(assignments, names, workspace, null)?.name : undefined);
+		if (account) {
+			if (!assignments[workspace]) writeFileAtomic(join(config.dataDir, ASSIGN_FILE), `${JSON.stringify({ ...assignments, [workspace]: account }, null, 2)}\n`, 0o600);
+			const argv = sub === "allow" ? grantArgv(target.path, account, target.write ? "M" : "RX", statSync(target.path).isDirectory()) : revokeArgv(target.path, account);
+			const r = Bun.spawnSync(argv, { stdout: "ignore", stderr: "pipe", stdin: "ignore" });
+			if (r.exitCode !== 0 && sub === "allow") {
+				fail(`could not give ${workspace} ${target.path}: ${r.stderr.toString().trim()}`);
+				return 1;
+			}
+		}
+		say(sub === "allow" ? `${workspace} may ${target.write ? "read and change" : "read"} ${target.path}.` : `${workspace} may no longer use ${target.path}.`);
+		return 0;
+	}
+	fail(`usage: yard runner isolate on|more|off|status|allow <folder> --workspace <id> [--write]|deny <folder> --workspace <id>${d}`);
+	return 1;
+}
+
 async function main(): Promise<number> {
+	// `yard __runas`: one command as a workspace account (windows/runas.ts), started by the runner itself.
+	if (process.argv[2] === "__runas") return runAsFromEnv();
 	// `yard hoster …` from before hosting was part of the runner: says where it went, and runs that.
 	if (process.argv[2] === "hoster") {
 		const moved = hosterAlias();
@@ -2770,6 +2887,8 @@ async function main(): Promise<number> {
 			return listCommand();
 		case "config":
 			return configCommand();
+		case "isolate":
+			return isolateCommand();
 		case "update":
 			return update(loadConfig());
 		case "service": {

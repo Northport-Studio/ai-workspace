@@ -40,7 +40,7 @@ export interface Connection {
 export type RunMode = "docker" | "direct";
 
 export interface Task {
-	kind: "install" | "setup" | "fix" | "workspace" | "mode" | "orgs" | "service";
+	kind: "install" | "setup" | "fix" | "workspace" | "mode" | "orgs" | "service" | "isolation";
 	label: string;
 	running: boolean;
 	ok: boolean | null;
@@ -98,6 +98,16 @@ export interface ServerChoice {
 	reachable: boolean;
 }
 
+/** Workspaces run as a hidden account without access to the owner's files (direct mode on Windows). */
+export interface Isolation {
+	on: boolean;
+	/** Workspace accounts made, and how many workspaces have one. */
+	accounts: number;
+	inUse: number;
+	/** Folders outside their workspaces, each for one workspace (none: every workspace, from before). */
+	shared: { path: string; write: boolean; workspace?: string }[];
+}
+
 export interface DesktopState {
 	version: string;
 	platform: string;
@@ -116,6 +126,12 @@ export interface DesktopState {
 	problem: RunnerErrorReport | null;
 	existing: { dataDir: string; desktop: boolean; enrolled: boolean }[];
 	setUp: boolean;
+	/** False when no background service is installed yet: Start installs one. */
+	serviceInstalled: boolean;
+	/** Direct mode on Windows: workspaces kept out of the owner's files, and the folders they may use; null elsewhere. */
+	isolation: Isolation | null;
+	/** Workspace id → name, as far as the API told yet. */
+	workspaceNames?: Record<string, string>;
 	updates: {
 		notice: { to: string; at: string } | null;
 		entries: { from: string; to: string; at: string; outcome: string; reason?: string }[];

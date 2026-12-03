@@ -1,8 +1,10 @@
 /** The real `DesktopDeps`: this computer, the CLI's key store, the API, and the `yard` executable itself. */
 import { spawn } from "node:child_process";
-import { chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync } from "node:fs";
+import { appendFileSync, chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { compareVersions, VERSION_RE } from "@yard/shared";
+import { loadAssignments, loadSavedAccounts, loadSharedFolders } from "../windows/account.ts";
 import { createApiClient } from "@yard/shared/client";
 import type { RequestedBy } from "@yard/shared/protocol";
 import { apiUrl, unwrap } from "../cli/api.ts";
@@ -114,6 +116,68 @@ export function hostDesktopDeps(input: { version: string; compiled: boolean; def
 			return [bin, "runner"];
 		},
 		installedYard: (dataDir) => (input.compiled && existsSync(yardCopy(dataDir)) ? [yardCopy(dataDir), "runner"] : null),
+		isolation(dataDir) {
+			if (process.platform !== "win32") return null;
+			const saved = loadSavedAccounts(dataDir);
+			const names = new Set(saved?.accounts.map((a) => a.name) ?? []);
+			return { on: !!saved, accounts: names.size, inUse: Object.values(loadAssignments(dataDir)).filter((n) => names.has(n)).length, shared: loadSharedFolders(dataDir) };
+		},
+		async workspaceNames(ids) {
+			const client = await authed();
+			const out: Record<string, string> = {};
+			await Promise.all(
+				ids.map(async (ws) => {
+					const got = await client.GET("/v1/workspaces/{ws}", { params: { path: { ws } } }).catch(() => null);
+					const name = (got?.data as { name?: string } | undefined)?.name;
+					if (name) out[ws] = name;
+				}),
+			);
+			return out;
+		},
+		// Windows paths compare without case.
+		serviceInstalled: (dataDir) => {
+			const key = (p: string) => (process.platform === "win32" ? resolve(p).toLowerCase() : resolve(p));
+			return installedServices().some((s) => key(s.instance.dataDir) === key(dataDir));
+		},
+		appendTrace(dataDir, line) {
+			const file = join(dataDir, "logs", "desktop.log");
+			mkdirSync(dirname(file), { recursive: true });
+			// Kept small: started again once it passes 1 MB.
+			if (existsSync(file) && statSync(file).size > 1_000_000) writeFileSync(file, "");
+			appendFileSync(file, `${line}\n`);
+		},
+		async refreshYard(dataDir) {
+			if (!input.compiled) return false;
+			const bin = yardCopy(dataDir);
+			if (!existsSync(bin)) return false;
+			// The copy's own version; one that cannot say (broken, or too old to know `--json`) is replaced too.
+			let theirs: string | null = null;
+			try {
+				const proc = Bun.spawn([bin, "version", "--json"], { stdin: "ignore", stdout: "pipe", stderr: "ignore" });
+				const timer = setTimeout(() => proc.kill(), 15_000);
+				const text = await new Response(proc.stdout as ReadableStream<Uint8Array>).text();
+				clearTimeout(timer);
+				const v = (JSON.parse(text.trim().split("\n").pop() ?? "") as { version?: string }).version;
+				theirs = v && VERSION_RE.test(v) ? v : null;
+			} catch {
+				theirs = null;
+			}
+			// Never downgrade: the runner updates its copy itself, and that build may be newer than this app's.
+			if (theirs && compareVersions(input.version, theirs) <= 0) return false;
+			// A running executable cannot be overwritten on Windows, but it can be renamed: the runner on it keeps running
+			// until the service restarts it from the new copy.
+			const old = `${bin}.old`;
+			rmSync(old, { force: true });
+			renameSync(bin, old);
+			try {
+				copyFileSync(process.execPath, bin);
+			} catch (err) {
+				renameSync(old, bin);
+				throw err;
+			}
+			if (process.platform !== "win32") chmodSync(bin, 0o755);
+			return true;
+		},
 		async yard(args, onEvent, stdin, argv) {
 			const proc = Bun.spawn([...(argv ?? input.yardArgv), ...args, "--json"], { stdin: stdin === undefined ? "ignore" : "pipe", stdout: "pipe", stderr: "pipe" });
 			// Commands without JSON events (`config set`) say why they stopped on stderr: kept as the task's last lines.
