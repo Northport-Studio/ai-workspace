@@ -102,12 +102,12 @@ describe("workspace settings", () => {
 			await settingsButton(alex).click();
 			await panel(alex, "general").waitFor(T);
 			expect(search(alex)).toBe("?settings=general");
-			expect(await dialog(alex).getByRole("tab").allInnerTexts()).toEqual(["General", "Agents", "Runner", "Resources", "Processes", "Repositories", "Access", "Field access", "Projects", "Actions"]);
+			expect(await dialog(alex).getByRole("tab").allInnerTexts()).toEqual(["General", "Agents", "Runners", "Resources", "Processes", "Repositories", "Access", "Field access", "Projects", "Actions"]);
 			expect(await tab(alex, "General").getAttribute("aria-selected")).toBe("true");
 			// The canvas under it was not torn down by the address changing.
 			expect(await alex.locator(CANVAS_READY).count()).toBeGreaterThan(0);
 
-			for (const [name, label] of [["runner", "Runner"], ["resources", "Resources"], ["processes", "Processes"], ["repositories", "Repositories"], ["projects", "Projects"], ["access", "Access"]] as const) {
+			for (const [name, label] of [["runner", "Runners"], ["resources", "Resources"], ["processes", "Processes"], ["repositories", "Repositories"], ["projects", "Projects"], ["access", "Access"]] as const) {
 				await show(alex, name, label);
 				expect(search(alex)).toBe(`?settings=${name}`);
 				expect(await tab(alex, label).getAttribute("aria-selected")).toBe("true");
@@ -166,7 +166,7 @@ describe("workspace settings", () => {
 	);
 
 	test(
-		"General and Runner keep what the old dialog did: a switch is saved with Save, the runner shows its state and version, and a member can only look",
+		"General and Runners keep what the old dialog did: a switch is saved with Save, the home runner shows its state and machine, Move… offers the others, and a member can only look",
 		journey("settings-general", pages, async () => {
 			const general = await openAt(alex, "general");
 			expect(await general.locator("input[name='workspace-name']").inputValue()).toBe("Asset library");
@@ -191,15 +191,17 @@ describe("workspace settings", () => {
 			expect(await context.getAttribute("aria-checked")).toBe("false");
 			await context.click();
 			// The draft is kept while another tab shows.
-			const runner = await show(alex, "runner", "Runner");
-			expect(await runner.locator("[data-runner-card]").getAttribute("data-online")).toBe("true");
-			expect(await runner.locator("[data-runner-card]").innerText()).toContain("northport-gpu-01");
-			expect(await runner.locator("[data-runner-card]").innerText()).toContain("Connected");
-			await runner.locator("[data-runner-version]").waitFor(T);
-			expect(await runner.locator("[data-runner-version]").innerText()).toMatch(/^v\d+\.\d+/);
-			expect(await runner.locator("[data-runner-spec]").innerText()).toContain("direct · not containerized");
-			expect(await runner.locator("[data-move-note]").innerText()).toContain("Moving copies the workspace's files straight to the new runner");
-			expect(await runner.getByRole("combobox", { name: /Runner/ }).innerText()).toContain("northport-gpu-01");
+			const runner = await show(alex, "runner", "Runners");
+			const home = runner.locator("[data-runner-card]");
+			expect(await home.getAttribute("data-online")).toBe("true");
+			expect(await home.innerText()).toContain("northport-gpu-01");
+			expect(await home.innerText()).toContain("Online");
+			await until("the home runner's machine", () => home.innerText(), (text) => text.includes("direct · not containerized"));
+			// Move… opens the picker of runners, the home one chosen, and says what a move does.
+			await home.getByRole("button", { name: "Move…" }).click();
+			const picker = runner.locator("[data-move-picker]");
+			await picker.locator("[data-runner-choice='northport-gpu-01'] input:checked").waitFor(T);
+			expect(await picker.locator("[data-move-note]").innerText()).toContain("Moving copies the workspace's files straight to the new runner");
 			expect(await runner.locator("[data-no-gpu]").innerText()).toBe("This runner has no GPU.");
 			// No Docker switch on a runner without Sysbox: the section says why instead of disappearing.
 			expect(await runner.locator("[data-no-docker]").innerText()).toContain("direct mode");
@@ -217,8 +219,9 @@ describe("workspace settings", () => {
 			expect(await hers.locator("input[name='workspace-name']").isDisabled()).toBe(true);
 			expect(await hers.getByRole("switch", { name: "Delete project worktrees when done" }).isDisabled()).toBe(true);
 			expect(await hers.getByText("Archive workspace").count()).toBe(0);
-			const herRunner = await show(hannah, "runner", "Runner");
-			expect(await herRunner.getByRole("combobox", { name: /Runner/ }).isDisabled()).toBe(true);
+			const herRunner = await show(hannah, "runner", "Runners");
+			await herRunner.locator("[data-runner-card] [data-runner='northport-gpu-01']").waitFor(T);
+			expect(await herRunner.getByRole("button", { name: "Move…" }).count()).toBe(0);
 			await dialog(hannah).getByRole("button", { name: "Done" }).click();
 			await dialog(hannah).waitFor({ state: "detached", ...T });
 		}),

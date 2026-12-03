@@ -28,7 +28,7 @@ afterAll(() => e2e?.stop());
 
 const T = { timeout: 15_000 };
 /** The tabs of the workspace settings, as the dialog lists them. */
-const SETTINGS_TABS = ["General", "Agents", "Runner", "Resources", "Processes", "Repositories", "Access", "Field access", "Projects"];
+const SETTINGS_TABS = ["General", "Agents", "Runners", "Resources", "Processes", "Repositories", "Access", "Field access", "Projects", "Actions"];
 const pages = () => [alex, hannah];
 const tools = (page: Page) => page.getByRole("toolbar", { name: "Canvas tools" });
 const canvasStatus = (page: Page) => page.locator("[data-canvas-status]").innerText().catch(() => "");
@@ -119,10 +119,10 @@ describe("the workspace frame", () => {
 			const dialog = alex.locator("[data-dialog='new-workspace']");
 			await dialog.waitFor(T);
 			// The online runner is the choice; the offline one cannot be picked.
-			const runners = dialog.getByRole("radiogroup", { name: "Runner" });
-			await runners.getByText("northport-gpu-01").waitFor(T);
-			expect(await runners.innerText()).toContain("yard-server-01");
-			expect(await runners.innerText()).toContain("offline");
+			const runners = dialog.getByRole("radiogroup", { name: "Where it runs" });
+			await runners.locator("[data-runner-choice='northport-gpu-01'] input:checked").waitFor(T);
+			expect(await runners.locator("[data-runner-choice='yard-server-01']").innerText()).toContain("Offline");
+			expect(await runners.locator("[data-runner-choice='yard-server-01'] input").isDisabled()).toBe(true);
 			await dialog.locator("input[name='workspace-name']").fill("Billing portal");
 			await dialog.getByRole("button", { name: "Create workspace" }).click();
 			// Set up on the runner, then it opens. (A browser that has not been here gets Home; the journeys' browsers ask for the board: `home.test.ts` has the first place.)
@@ -135,19 +135,18 @@ describe("the workspace frame", () => {
 			expect(await alex.locator("[data-top-nav]").count()).toBe(0);
 			const switcher = alex.locator("[data-sidebar='left'] [data-context-switcher]");
 			expect(await switcher.innerText()).toContain("Billing portal");
-			// The runner is in the bottom bar: this workspace's card, the organisation's other runners, and where they are managed.
-			await alex.locator("[data-footer-runner]").click();
-			const runnerCard = alex.locator("[data-footer-runner-card] [data-runner-card]");
-			await runnerCard.waitFor(T);
-			expect(await runnerCard.innerText()).toContain("northport-gpu-01");
-			await runnerCard.locator("[data-runner-other][data-online='false']").filter({ hasText: "yard-server-01" }).waitFor(T);
-			expect(await runnerCard.getByRole("link", { name: "Runner settings" }).count()).toBe(1);
-			expect(await runnerCard.locator("[data-runner-all]").count()).toBe(1);
-			// "Connect a runner" lands on the Runners page with the register dialog open, and the address clean.
-			await runnerCard.getByRole("link", { name: "Connect a runner" }).click();
-			await alex.waitForURL(new RegExp(`/${org}/runners$`), T);
-			await alex.getByRole("dialog").locator("input").first().waitFor(T);
-			await alex.goBack();
+			// The runners are the pill at the end of the tab strip: this workspace's runner, the organisation's others, each opening its settings.
+			expect(await alex.locator("[data-footer-runner]").count()).toBe(0);
+			await alex.locator("[data-tabs-runners] [data-runners-pill]").click();
+			const panel = alex.getByRole("dialog", { name: "Runners" });
+			await panel.locator("[data-runners-workspace] [data-runner='northport-gpu-01']").waitFor(T);
+			await panel.locator("[data-runner-list] [data-runner='yard-server-01'][data-online='false']").waitFor(T);
+			expect(await panel.locator("[data-runner-list] [data-runner='northport-gpu-01'] a").getAttribute("href")).toMatch(/[?&]runner=/);
+			// "Connect a machine" opens its dialog over the workspace, for this workspace.
+			await panel.getByRole("link", { name: "Connect a machine" }).click();
+			await alex.waitForURL((url) => url.pathname === `/${org}/w/billing-portal/canvases/main` && url.searchParams.has("connect"), T);
+			await alex.locator("[data-connect-dialog] [data-connect-steps]").waitFor(T);
+			await alex.goto(`${e2e.baseUrl}/${org}/w/billing-portal/canvases/main`);
 			await alex.waitForSelector("[data-view='canvas'] [data-canvas][data-sync='synced']", { timeout: 30_000 });
 			expect(await topCount(alex)).toBe(0);
 			expect(await tools(alex).locator("[data-tool='add']").isEnabled()).toBe(true);
@@ -848,8 +847,8 @@ describe("the workspace frame", () => {
 				await search.fill(`workspace settings ${tab}`);
 				await until(`${tab} is listed`, () => palette.locator("[role='option']").allInnerTexts(), (titles) => titles.some((title) => title.includes(`Workspace settings: ${tab}`)));
 			}
-			await search.fill("workspace settings runner");
-			expect(await selectedRow()).toContain("Workspace settings: Runner");
+			await search.fill("workspace settings runners");
+			expect(await selectedRow()).toContain("Workspace settings: Runners");
 			await alex.keyboard.press("Enter");
 			await alex.locator("[data-dialog='workspace-settings']").waitFor(T);
 			expect(new URL(alex.url()).search).toBe("?settings=runner");
@@ -1151,7 +1150,7 @@ describe("the workspace frame", () => {
 	);
 
 	test(
-		"a workspace at its own CPU limit, then a busy machine, shows Busy on the bottom bar's runner card and on the list; it stays editable",
+		"a workspace at its own CPU limit, then a busy machine, shows Under load on the bottom bar's status (its Runner tab says why) and Busy on the list; it stays editable",
 		journey("workspace-load", pages, async () => {
 			const shots = join(import.meta.dir, "..", "test-results", "screenshots", "workspace-load");
 			const status = alex.locator("[data-footer-status]");
@@ -1164,9 +1163,7 @@ describe("the workspace frame", () => {
 				await card.waitFor({ state: "detached", ...T });
 			};
 			const openRunner = async () => {
-				await alex.locator("[data-footer-runner]").click();
-				await alex.locator("[data-footer-runner-card] [data-runner-card='busy']").waitFor({ timeout: 60_000 });
-				await alex.keyboard.press("Escape");
+				await until("the status says Under load", () => status.innerText(), (t) => t === "Under load", 60_000);
 				await status.click();
 				await card.getByRole("tab", { name: "Runner" }).click();
 			};

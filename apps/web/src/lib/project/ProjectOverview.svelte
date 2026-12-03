@@ -10,6 +10,9 @@
 	import ReportCard from "#lib/container/ReportCard.svelte";
 	import ScreenshotsCard from "#lib/container/ScreenshotsCard.svelte";
 	import { NeedsCard } from "@yard/shared/ui";
+	import { goto } from "$app/navigation";
+	import { page } from "$app/state";
+	import { connectUrl } from "#lib/runners/settings-param.ts";
 	import { projectRemote } from "#lib/container/remote-runs.svelte.ts";
 	import { openSettings } from "#lib/settings/tabs.ts";
 	import SubProjectsCard from "./SubProjectsCard.svelte";
@@ -77,7 +80,10 @@
 				openRun={remote.openRun}
 				log={remote.log}
 				fileUrl={project.srcOf}
-				onchoose={(id) => void remote.choose(id)}
+				onchoose={(id, scope) => void remote.choose(id, scope)}
+				scope={remote.scope}
+				onscope={(scope) => (remote.scope = scope)}
+				onconnectmachine={() => void goto(connectUrl(page.url.href, true, project.session.workspace?.id ?? null))}
 				onprobe={(id) => void remote.probe(id)}
 				oncancel={(id) => void remote.cancel(id)}
 				ontogglelog={(id) => void remote.toggleLog(id)}

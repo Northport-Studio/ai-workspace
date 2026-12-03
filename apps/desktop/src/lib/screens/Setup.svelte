@@ -1,5 +1,10 @@
 <script lang="ts">
-	import { Banner, Button, Segmented, Status, TextField } from "@yard/shared/ui";
+	/**
+	 * Setup: the browser gave this computer a runner, but its setup stopped (most often a missing dependency). How
+	 * workspaces run, what is missing (installed when the person says so), then "Finish setting up", which carries on
+	 * from the token the connection saved. Nothing is asked in the browser again.
+	 */
+	import { Banner, Button, Segmented, Status } from "@yard/shared/ui";
 	import CheckList from "./CheckList.svelte";
 	import DirectWarning from "./DirectWarning.svelte";
 	import type { CheckResult, RunMode, Task } from "../types.ts";
@@ -14,27 +19,26 @@
 		/** A runner the CLI installed here already: offered to be managed rather than a second one. */
 		existing: { dataDir: string }[];
 		ready: boolean;
-		/** The browser is waited for: the code to check there. */
-		connecting: { code: string; verifyUrl: string } | null;
 		oninstall: (dep: string) => void;
 		oncheck: () => void;
 		onmode: (mode: RunMode) => void;
-		oncontinue: (dataDir: string, mode: RunMode) => void;
+		onfinish: (mode: RunMode) => void;
 		onadopt: (dataDir: string) => void;
 	}
-	let { checks, task, dataDir, platform, mode, existing, ready, connecting, oninstall, oncheck, onmode, oncontinue, onadopt }: Props = $props();
-	let folder = $state("");
+	let { checks, task, dataDir, platform, mode, existing, ready, oninstall, oncheck, onmode, onfinish, onadopt }: Props = $props();
 	let confirmed = $state(false);
 	const MODES = [
 		{ value: "docker", label: "With containers (recommended)" },
 		{ value: "direct", label: "Without containers" },
 	];
-	const canContinue = $derived(ready && (mode === "docker" || confirmed));
-	const chosen = $derived(folder.trim() || dataDir);
-	const steps = ["Sign in", "Get this computer ready", "Choose a folder", "Connect in the browser"];
-	const current = $derived(task?.kind === "setup" ? 3 : ready ? 2 : 1);
+	const canFinish = $derived(ready && (mode === "docker" || confirmed));
+	const steps = ["Connected", "Get this computer ready", "Finish setting up"];
+	const settingUp = $derived(task?.kind === "setup" || task?.kind === "connect" ? task : null);
+	const current = $derived(settingUp?.running ? 2 : 1);
 	const guide = $derived(`https://useyard.app/docs/install/desktop#${platform === "win32" ? "windows" : platform === "darwin" ? "mac" : "linux"}`);
-	const setupLine = $derived(task?.kind === "setup" ? [...task.events].reverse().find((e) => e.type === "step") : undefined);
+	const setupLine = $derived(settingUp ? [...settingUp.events].reverse().find((e) => e.type === "step") : undefined);
+	const stopped = $derived(settingUp && !settingUp.running && settingUp.ok === false ? settingUp : null);
+	const reason = $derived(stopped ? (stopped.error?.title ?? ([...stopped.events].reverse().find((e) => e.type === "next" || e.type === "detail") as { text: string } | undefined)?.text) : undefined);
 </script>
 
 <section class="mx-auto flex w-full max-w-3xl flex-col gap-4 py-6" data-screen="setup">
@@ -45,7 +49,7 @@
 	</ol>
 	<div>
 		<h1 class="m-0 text-h2 font-bold">Getting this computer ready</h1>
-		<p class="m-0 mt-1 text-fg-muted">Yard checks what it needs and installs what is missing when you say so. You can keep using your computer; this takes a few minutes the first time.</p>
+		<p class="m-0 mt-1 text-fg-muted">You chose to run workspaces here. Yard checks what it needs and installs what is missing when you say so. This takes a few minutes the first time.</p>
 	</div>
 
 	{#if existing.length}
@@ -55,9 +59,13 @@
 		</Banner>
 	{/if}
 
+	{#if stopped && reason}
+		<Banner tone="amber"><span data-setup-stopped>Setup stopped: {reason.replace(/[.\s]+$/, "")}. Fix what is marked below, then finish.</span></Banner>
+	{/if}
+
 	<div class="flex flex-col gap-2" data-mode={mode}>
 		<p class="m-0 font-semibold">How should workspaces run here?</p>
-		<Segmented items={MODES} value={mode} onchange={(v: string) => onmode(v as RunMode)} role="radio" label="How workspaces run" disabled={task?.kind === "setup" && task.running} />
+		<Segmented items={MODES} value={mode} onchange={(v: string) => onmode(v as RunMode)} role="radio" label="How workspaces run" disabled={!!settingUp?.running} />
 		<p class="m-0 text-small text-fg-muted">
 			{mode === "docker" ? `Each workspace gets its own container, kept apart from your files and from each other. Needs Docker Desktop${platform === "win32" ? " and WSL 2" : ""}.` : "Workspaces run as programs on this computer: what agents open shows on your screen."}
 		</p>
@@ -74,29 +82,18 @@
 	{/if}
 
 	<Banner tone="info">
-		<strong>What Yard can do on this computer.</strong> {mode === "docker" ? "Agents work inside containers in the folder you choose." : "Agents work in the folder you choose, as your account."} New workspaces, other people's terminals and agent sign-ins wait for your yes here. You can change this later under Privacy &amp; control.
+		<strong>What Yard can do on this computer.</strong> {mode === "docker" ? "Agents work inside containers" : "Agents work as your account"}, in <span class="font-mono">{dataDir}</span>. New workspaces, other people's terminals and agent sign-ins wait for your yes here. You can change this later under Privacy &amp; control.
 	</Banner>
 
-	{#if ready}
-		<TextField label="Folder for workspaces" value={folder} placeholder={dataDir} oninput={(v: string) => (folder = v)} />
-	{/if}
-
-	{#if connecting}
-		<Banner tone="info">
-			<span data-setup-connecting>Your browser opened Yard. Check that it shows the code <strong class="font-mono text-body">{connecting.code}</strong>, pick who may use this computer, and press Connect. This page carries on by itself.</span>
-			{#snippet action()}<Button size="sm" href={connecting.verifyUrl} external>Open the page again</Button>{/snippet}
-		</Banner>
-	{:else if task?.kind === "setup"}
+	{#if settingUp?.running}
 		<p class="m-0 text-small" data-setup-progress>
-			{#if task.running}<Status label={setupLine && setupLine.type === "step" ? `${setupLine.step}: ${setupLine.detail}` : "Connecting this computer"} tone="info" spin />
-			{:else if task.ok}<Status label="Connected" tone="ok" />
-			{:else}<Status label={task.error?.title ?? "Setup stopped"} tone="danger" />{/if}
+			<Status label={setupLine && setupLine.type === "step" ? `${setupLine.step}: ${setupLine.detail}` : "Setting up this computer"} tone="info" spin />
 		</p>
 	{/if}
 
 	<div class="flex flex-wrap items-center gap-3">
 		<span class="flex-1 text-small text-fg-muted">Problem? <a class="font-semibold text-accent-text underline" href={guide} target="_blank" rel="noreferrer">Setup guide</a></span>
 		<Button variant="ghost" onclick={oncheck} disabled={!!task?.running}>Check again</Button>
-		<Button variant="primary" size="lg" disabled={!canContinue || !!task?.running} loading={task?.kind === "setup" && task.running} onclick={() => oncontinue(chosen, mode)}>Connect this computer</Button>
+		<Button variant="primary" size="lg" disabled={!canFinish || !!task?.running} loading={!!settingUp?.running} onclick={() => onfinish(mode)} data-finish-setup>Finish setting up</Button>
 	</div>
 </section>

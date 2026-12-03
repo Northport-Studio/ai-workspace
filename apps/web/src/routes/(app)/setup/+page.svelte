@@ -12,11 +12,12 @@
 	import GithubAccount from "#lib/repos/GithubAccount.svelte";
 	import AgentLoginTerminal from "#lib/chat/AgentLoginTerminal.svelte";
 	import OneTimeLink from "../OneTimeLink.svelte";
-	import DesktopOption from "#lib/runners/DesktopOption.svelte";
-	import { desktopDownloads } from "#lib/runners/register-steps.ts";
-	import { API_URL } from "#lib/env.ts";
+	import ConnectMachineSteps from "#lib/runners/ConnectMachineSteps.svelte";
+	import { ConnectMachineState } from "#lib/runners/connect-machine.svelte.ts";
 
 	const wizard = new SetupWizard();
+	/** Step 2: install Yard on a machine, then connect it (the same steps as Connect a machine everywhere). */
+	const machine = new ConnectMachineState(() => wizard.runners.releases);
 	const github = wizard.github;
 	const repos = wizard.repos;
 	const agents = wizard.agents;
@@ -104,16 +105,15 @@
 			{#if wizard.org}<p class="m-0 text-body text-fg-muted">The organization is created. Change its name or URL later in Settings.</p>{/if}
 		{:else if wizard.step === 1}
 			{@render heading("Where should your agents run?", "A runner is the machine that holds your workspaces and runs the agents; your code and files stay on it. Add more machines later under Runners.")}
-			<div class="grid grid-cols-1 gap-[10px] min-[640px]:grid-cols-2" data-setup-runner>
-				<div class="flex flex-col gap-[10px]">
-					<DesktopOption downloads={desktopDownloads(wizard.runners.releases?.desktop, typeof navigator === "undefined" ? "" : navigator.userAgent)} />
+			<div class="flex flex-col gap-4 rounded-panel border border-line bg-surface px-[14px] py-[12px]" data-setup-runner>
+				<ConnectMachineSteps state={machine} />
+				<div class="flex gap-2">
+					{#if machine.step === 1}
+						<Button variant="secondary" size="sm" onclick={() => (machine.step = 2)}>Next: connect it</Button>
+					{:else}
+						<Button variant="ghost" size="sm" onclick={() => (machine.step = 1)}>Back</Button>
+					{/if}
 				</div>
-				<section class="flex flex-col gap-[10px] rounded-panel border border-line bg-bg px-[14px] py-[12px]" data-setup-server>
-					<span class="text-body font-semibold text-fg">On a server</span>
-					<span class="text-small text-fg-muted">A VM, a home server or a GPU box, with the yard command line and Docker. Connect it with the link it prints: no token to copy.</span>
-					<pre class="m-0 whitespace-pre-wrap break-all rounded-control bg-bg-subtle px-[10px] py-[8px] font-mono text-small" data-setup-server-commands>curl -fsSL {API_URL}/install.sh | sh
-yard runner connect --api {API_URL}</pre>
-				</section>
 			</div>
 			<div class="flex flex-wrap items-center gap-[10px] rounded-panel border border-line bg-bg px-[14px] py-[10px]" data-setup-runner-status>
 				{#if wizard.runnerReady}
@@ -121,7 +121,7 @@ yard runner connect --api {API_URL}</pre>
 					<span class="text-small text-fg-muted">{wizard.runners.online.filter((r) => r.kind === "org" || r.kind === "personal").map((r) => r.name).join(", ")} is online. Continue.</span>
 				{:else}
 					<Status tone="info" label="Waiting for a runner" spin />
-					<span class="text-small text-fg-muted">This step moves on as soon as a machine connects. Skip it to use shared runners, or add one later.</span>
+					<span class="text-small text-fg-muted">This step moves on as soon as a machine connects. Skip it to use Yard's official runners, or connect one later from the Runners pill.</span>
 				{/if}
 			</div>
 		{:else if wizard.step === 2}

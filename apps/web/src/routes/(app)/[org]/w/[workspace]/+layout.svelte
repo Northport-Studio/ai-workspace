@@ -5,7 +5,9 @@
 	import { isOrgAdmin } from "@yard/shared";
 	import { slugify } from "@yard/shared/canvas";
 	import type { ChatPlace } from "@yard/shared/contract";
-	import { Button, ConfirmDialog, Drawer, Icon, OfflineBanner, PresenceStack, Spinner, Tabs, TabCard, type PresencePerson, type TabsItem, type WorkRef } from "@yard/shared/ui";
+	import { Button, ConfirmDialog, Drawer, Icon, OfflineBanner, PresenceStack, RunnersPill, Spinner, Tabs, TabCard, type PresencePerson, type TabsItem, type WorkRef } from "@yard/shared/ui";
+	import { RUNNERS_PARAM, runnersPanelUrl } from "#lib/runners/settings-param.ts";
+	import { runnersPillOf } from "#lib/workspace/top-bar.ts";
 	import { api } from "#lib/api.ts";
 	import { hub } from "#lib/realtime/hub.ts";
 	import ContainerDialogs from "#lib/container/ContainerDialogs.svelte";
@@ -619,6 +621,8 @@
 							{#if here.length > 1 && !viewport.phone}
 								<span class="flex flex-none items-center px-2" data-presence><PresenceStack people={here} oninvite={() => (shareOpen = true)} open={presenceOpen} ontoggle={(open) => (presenceOpen = open)} /></span>
 							{/if}
+							<!-- The Runners pill: in the same place as on the organisation's pages, the top right. -->
+							<span class="flex flex-none items-center px-2" data-tabs-runners><RunnersPill {...runnersPillOf(nav.runners.runners, runnersPanelUrl(page.url.href, true), page.url.searchParams.has(RUNNERS_PARAM))} compact /></span>
 						</div>
 					{/if}
 

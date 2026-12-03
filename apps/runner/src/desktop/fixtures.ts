@@ -8,7 +8,11 @@ import type { ActivityEntry } from "../control/activity.ts";
 import type { SetupEvent } from "../setup-steps.ts";
 import type { DesktopDeps } from "./backend.ts";
 
-export const FIXTURES = ["sign-in", "setup", "computer", "problem", "approval", "paused", "updates-off", "direct", "stopped", "hang", "cli-runner", "broken"] as const;
+/**
+ * `welcome`: nothing connected yet. `terminal-only`: connected for the `yard` command, no workspaces run here. `setup`:
+ * connected, the computer lacking Docker. The others: a runner set up here, in different states.
+ */
+export const FIXTURES = ["welcome", "terminal-only", "setup", "computer", "problem", "approval", "paused", "updates-off", "direct", "stopped", "hang", "cli-runner", "broken"] as const;
 export type Fixture = (typeof FIXTURES)[number];
 
 /** The runner's log as the Logs page shows it; one line carries a token, which the window must never show. */
@@ -86,7 +90,7 @@ const ACTIVITY: ActivityEntry[] = [
 ];
 
 export function fixtureDeps(name: Fixture): DesktopDeps {
-	const signedIn = name !== "sign-in";
+	const signedIn = name !== "welcome";
 	const running = name === "computer" || name === "problem" || name === "approval" || name === "paused" || name === "updates-off" || name === "direct";
 	const pending = name === "approval" ? PENDING : [];
 	let auto = name !== "updates-off";
@@ -103,6 +107,7 @@ export function fixtureDeps(name: Fixture): DesktopDeps {
 		version: "0.14.0",
 		platform: "win32",
 		hostname: () => "ALEX-PC",
+		spec: () => ({ cpus: 8, memBytes: 16e9 }),
 		defaultDataDir: "C:\\Users\\alex\\yard",
 		async yard(args, onEvent: (e: SetupEvent) => void) {
 			// `setup`: Docker Desktop downloading, held there so the screen shows it.
@@ -135,7 +140,7 @@ export function fixtureDeps(name: Fixture): DesktopDeps {
 		checks: async (_dataDir, mode) => (mode === "direct" ? DIRECT_READY : name === "setup" ? CLEAN_PC : name === "problem" ? DOCKER_STOPPED : READY),
 		savedMode: () => saved,
 		account: async () => (signedIn ? ALEX : null),
-		startSignIn: async () => ({ code: "WXKD-7QPM", verifyUrl: "https://useyard.app/cli/login?code=WXKD-7QPM", wait: new Promise(() => {}) }),
+
 		openUrl: async () => {},
 		startDocker: async () => {},
 		// `broken`: a value the computer screen cannot draw, to show that the window says so instead of freezing.

@@ -25,17 +25,13 @@
 		oncancelupdate?: () => void;
 		accessBusy?: boolean;
 		onotherscanedit?: (value: boolean) => void;
-		/** "Take remote runs from projects" is being changed. */
-		remoteBusy?: boolean;
-		onremoteruns?: (value: boolean) => void;
+
 		onremove?: () => void;
 		/** "in the queue": opens the Queue tab. */
 		onqueue?: () => void;
 	}
 
-	let { runner, queue, canManage, updateNotice = null, canUpdate = false, updateBusy = false, manualUpdate = null, oncopy, onupdate, oncancelupdate, accessBusy = false, onotherscanedit, remoteBusy = false, onremoteruns, onremove, onqueue }: Props = $props();
-	const direct = $derived(runner.capabilities?.driver === "process");
-	const REMOTE_TEXT = "Projects of the organization's other workspaces may run their checks here (yard remote run): their worktrees are copied here for each run, and what the command writes comes back to them.";
+	let { runner, queue, canManage, updateNotice = null, canUpdate = false, updateBusy = false, manualUpdate = null, oncopy, onupdate, oncancelupdate, accessBusy = false, onotherscanedit, onremove, onqueue }: Props = $props();
 
 	const host = $derived(queue?.host ?? null);
 	const limit = $derived(runner.agentConcurrency ?? DEFAULT_AGENT_CONCURRENCY);
@@ -103,19 +99,8 @@
 			<Toggle checked={runner.othersCanEdit} label="Let others edit workspaces on this runner" disabled={accessBusy} onchange={(v) => onotherscanedit?.(v)} />
 		</SettingRow>
 	{/if}
-	{#if runner.kind === "org" || runner.kind === "personal"}
-		<!-- Remote runs (docs/runner.md → Remote runs): off until whoever manages the runner turns it on. -->
-		<span class="contents" data-runner-remote-runs={runner.acceptsRemoteRuns ? "on" : "off"}>
-			{#if canManage}
-				<SettingRow label="Take remote runs from projects" description={direct ? `${REMOTE_TEXT} This runner is in direct mode: those commands run as this machine's account, with its files, screen and network in reach.` : `${REMOTE_TEXT} Each run gets a box of its own, with no workspace's files.`}>
-					<Toggle checked={runner.acceptsRemoteRuns} label="Take remote runs from projects" disabled={remoteBusy || !runner.capabilities?.remoteRuns} onchange={(v) => onremoteruns?.(v)} />
-				</SettingRow>
-				{#if !runner.capabilities?.remoteRuns && runner.online}<p class="m-0 text-small text-fg-muted">Update this runner to take remote runs.</p>{/if}
-			{:else}
-				<SettingRow label="Remote runs" description="Whether projects of other workspaces may run their checks here." value={runner.acceptsRemoteRuns ? "On" : "Off"} />
-			{/if}
-		</span>
-	{/if}
+	<!-- Remote runs (docs/runner.md → Remote runs): it takes them from exactly the workspaces that allow it. -->
+	<SettingRow label="Remote runs" description={runner.capabilities?.driver === "process" ? "From the workspaces that allow it (their settings → Runners, or Connect on a Needs card). This runner is in direct mode: those commands run as this machine's account, with its files, screen and network in reach." : "From the workspaces that allow it (their settings → Runners, or Connect on a Needs card). Each run gets a box of its own, with no workspace's files."} value={runner.capabilities?.remoteRuns ? "Allowed per workspace" : "Update to take them"} />
 </SettingsSection>
 
 {#if canManage}

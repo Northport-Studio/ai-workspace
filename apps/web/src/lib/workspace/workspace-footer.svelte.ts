@@ -1,13 +1,14 @@
 /**
  * The slim bar under the work: history, unsaved work and conflicts at its left, the quick actions (Files, Git, Terminal),
- * then Send feedback, the runner and how the connection is. What `WorkspaceFooter` draws.
+ * then Send feedback and how the connection is (the runner itself is in the Runners pill, at the end of the tab strip).
+ * What `WorkspaceFooter` draws.
  */
 import { page } from "$app/state";
 import { goto } from "$app/navigation";
-import type { HealthTab, HistoryCommit, RunnerChipOther } from "@yard/shared/ui";
+import type { HealthTab, HistoryCommit } from "@yard/shared/ui";
 import { belowMinimum, loadSource } from "@yard/shared";
 import { agoText, LAG_AFTER_MS } from "#lib/realtime/health.svelte.ts";
-import { runnerSettingsUrl } from "#lib/runners/settings-param.ts";
+import { runnersPanelUrl } from "#lib/runners/settings-param.ts";
 import { openSettings } from "#lib/settings/tabs.ts";
 import { CommitDiff } from "#lib/state/commit-diff.svelte.ts";
 import { errorText } from "#lib/format/nav.ts";
@@ -16,7 +17,7 @@ import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import type { WorkspaceNav } from "./nav.svelte.ts";
 import type { WorkspacePlace } from "./places.ts";
 import { relativeTime } from "./time.ts";
-import { runnerChip, runnerOther } from "./top-bar.ts";
+
 
 export interface WorkspaceFooterProps {
 	session: WorkspaceSession;
@@ -67,49 +68,11 @@ export function workspaceFooter(props: () => WorkspaceFooterProps) {
 		if (lag) return { label: "Lagging, read-only", dot: "warn" };
 		// A warning, not a failure: red stays for offline, and nothing becomes read-only because of it.
 		if (load) return { label: "Under load", dot: "warn" };
-		// The runner's name stands beside it: "northport-gpu-01 online".
-		return { label: "online", dot: "ok" };
-	});
-
-	// ── The runner ──────────────────────────────────────────────────────
-	let checking = $state(false);
-	const runner = $derived.by(() => {
-		const chip = runnerChip({
-			runner: workspace.runner,
-			ready: workspace.status === "ready",
-			online: session.runnerOnline,
-			load: health.load,
-			lastSyncedAt: session.lastSyncedAt ?? workspace.lastSyncedAt,
-			storage: workspace.storageConnected,
-			lag: lag ? { reason: lag, sinceReplyMs: health.sinceReplyMs } : null,
-			host: health.host,
-			rttMs: health.runnerRttMs,
-		});
-		if (!chip) return null;
-		const row = nav.runners.runners.find((r) => r.id === workspace.runner?.id);
-		const canMove = workspace.role === "owner" && (chip.kind !== "offline" || workspace.storageConnected);
-		return {
-			...chip,
-			facts: [...(row ? [{ label: "Hosting", value: row.hosting.enabled ? `On · ${plural(props().appsRunning, "app")} running` : "Off" }, { label: "Workspaces on it", value: String(row.workspaceCount) }] : []), ...chip.facts],
-			others: nav.runners.runners.filter((r) => r.id !== workspace.runner?.id).map((r): RunnerChipOther => runnerOther(r, runnerSettingsUrl(page.url.href, r.id))),
-			allHref: `/${orgSlug}/runners`,
-			connectHref: props().admin ? `/${orgSlug}/runners?register=1` : undefined,
-			retrying: checking,
-			onretry: chip.kind === "ok" ? undefined : async () => {
-				checking = true;
-				try {
-					await session.refresh();
-				} finally {
-					checking = false;
-				}
-			},
-			onmove: canMove ? () => void openSettings("runner") : undefined,
-			settingsHref: workspace.runner ? runnerSettingsUrl(page.url.href, workspace.runner.id) : undefined,
-		};
+		return { label: "Connected", dot: "ok" };
 	});
 
 	// ── What hangs from the bar: one at a time ──────────────────────────
-	type Open = "history" | "save" | "runner" | "health" | "more";
+	type Open = "history" | "save" | "health" | "more";
 	let open = $state.raw<{ what: Open; anchor: HTMLElement } | null>(null);
 	let moreButton = $state<HTMLElement | null>(null);
 	let healthTab = $state<HealthTab>("connection");
@@ -122,7 +85,7 @@ export function workspaceFooter(props: () => WorkspaceFooterProps) {
 	function toggle(what: Open, anchor: HTMLElement) {
 		open = open?.what === what ? null : { what, anchor };
 		if (open?.what === "history" && session.runnerOnline) void history?.load();
-		if (open?.what === "runner") void nav.runners.load();
+
 	}
 	const close = () => (open = null);
 	const fromEvent = (what: Open) => (event: MouseEvent) => toggle(what, event.currentTarget as HTMLElement);
@@ -137,7 +100,7 @@ export function workspaceFooter(props: () => WorkspaceFooterProps) {
 	$effect(() => {
 		if (dirty.length === 0 && open?.what === "save") open = null;
 	});
-	// The runner's card says what kind of machine this is as soon as the organisation's list is read.
+	// The Runners pill counts the organisation's runners: read them once the workspace is open.
 	$effect(() => {
 		void nav.runners.load();
 	});
@@ -204,8 +167,7 @@ export function workspaceFooter(props: () => WorkspaceFooterProps) {
 		get lag() { return lag; },
 		get load() { return load; },
 		get loadSource() { return loadSource(load); },
-		get runner() { return runner; },
-		get runnerName() { return workspace.runner?.name ?? "No runner"; },
+		get runnersHref() { return runnersPanelUrl(page.url.href, true); },
 		get open() { return open; },
 		get moreButton() { return moreButton; },
 		set moreButton(value) { moreButton = value; },
@@ -228,7 +190,7 @@ export function workspaceFooter(props: () => WorkspaceFooterProps) {
 		get lagText() { return lag ? LAG_TEXT[lag] : null; },
 		get synced() { return synced; },
 		get sizeWarning() { return session.runnerOnline && health.host?.memTotalBytes ? belowMinimum({ memBytes: health.host.memTotalBytes }) : null; },
-		goRunners: () => void goto(`/${orgSlug}/runners`),
+		goRunners: () => void goto(runnersPanelUrl(page.url.href, true)),
 		limits: () => {
 			open = null;
 			void openSettings("resources");

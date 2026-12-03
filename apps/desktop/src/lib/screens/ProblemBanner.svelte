@@ -16,7 +16,7 @@
 		"install-python": "Install Python",
 		"wsl-update": "Fix it for me",
 		"restart-runner": "Restart Yard",
-		"sign-in": "Sign in again",
+		"sign-in": "Connect again",
 		"rebuild-image": "Try again",
 		update: "Check for updates",
 	};

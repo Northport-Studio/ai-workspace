@@ -1,14 +1,14 @@
 /** The real `DesktopDeps`: this computer, the CLI's key store, the API, and the `yard` executable itself. */
 import { spawn } from "node:child_process";
 import { appendFileSync, chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { hostname } from "node:os";
+import { cpus, hostname, totalmem } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { compareVersions, VERSION_RE } from "@yard/shared";
 import { loadAssignments, loadSavedAccounts, loadSharedFolders } from "../windows/account.ts";
 import { createApiClient } from "@yard/shared/client";
 import type { RequestedBy } from "@yard/shared/protocol";
 import { apiUrl, unwrap } from "../cli/api.ts";
-import { readKey, saveLogin, useApi } from "../cli/credentials.ts";
+import { readKey, useApi } from "../cli/credentials.ts";
 import { controlRequest } from "../control/socket.ts";
 import { type CheckResult, type Probe, runChecks } from "../deps/check.ts";
 import { autoUpdateOn, loadHistory, setAutoUpdate } from "../desktop-update.ts";
@@ -105,7 +105,11 @@ export function hostDesktopDeps(input: { version: string; compiled: boolean; def
 	return {
 		version: input.version,
 		platform: process.platform,
+		hostname: () => hostname().split(".")[0] || "This computer",
+		spec: () => ({ cpus: cpus().length, memBytes: totalmem() }),
 		defaultDataDir: input.defaultDataDir,
+		// `yard connect` is a command of `yard` itself: the argv of `yard runner` without its last word.
+		yardCli: input.yardArgv.at(-1) === "runner" ? input.yardArgv.slice(0, -1) : input.yardArgv,
 		installYard(dataDir) {
 			// A checkout (tests, development) runs as it is.
 			if (!input.compiled) return null;
@@ -218,26 +222,6 @@ export function hostDesktopDeps(input: { version: string; compiled: boolean; def
 			const key = await readKey(hostExec, url());
 			return key ? account(url(), key) : null;
 		},
-		async startSignIn() {
-			const client = createApiClient({ baseUrl: url() });
-			const started = await unwrap(client.POST("/v1/cli/login/start", { body: { hostname: hostname().slice(0, 120) || "this computer", scopes: ["read", "write", "runners"] } }));
-			const wait = (async (): Promise<Account | null> => {
-				const until = Date.parse(started.expiresAt);
-				while (Date.now() < until) {
-					await Bun.sleep(Math.max(1, started.interval) * 1000);
-					const answer = await unwrap(client.POST("/v1/cli/login/poll", { body: { deviceToken: started.deviceToken } })).catch(() => null);
-					if (!answer) continue;
-					if (answer.status === "approved" && answer.key) {
-						const who = await account(url(), answer.key);
-						await saveLogin(hostExec, url(), answer.key, { keyId: answer.keyId ?? null, email: who?.user.email ?? "", name: who?.user.name ?? "" });
-						return who;
-					}
-					if (answer.status === "denied" || answer.status === "expired") return null;
-				}
-				return null;
-			})();
-			return { code: started.code, verifyUrl: started.verifyUrl, wait };
-		},
 		openUrl,
 		async startDocker() {
 			const argv = startDockerDesktop(process.platform);
@@ -249,11 +233,13 @@ export function hostDesktopDeps(input: { version: string; compiled: boolean; def
 			return { url: `${await webUrlOf(url())}/${org}/w/${made.slug}` };
 		},
 		control: (dataDir, req) => controlRequest(dataDir, req),
-		prepareDataDir(dataDir: string, owner: RequestedBy) {
+		prepareDataDir(dataDir: string, given: RequestedBy | null) {
 			mkdirSync(dataDir, { recursive: true, mode: 0o700 });
 			const saved = loadPersistedConfig(dataDir)?.control;
+			// Before the first connection nobody is known yet: one saved earlier stays.
+			const owner = given ?? saved?.owner;
 			// The desktop app's default is "Workspaces I approved"; a runner it adopts keeps the level it has.
-			updatePersistedConfig(dataDir, { desktop: true, control: { level: saved?.level ?? "approved", paused: saved?.paused ?? false, approvedWorkspaces: saved?.approvedWorkspaces ?? [], blockedWorkspaces: saved?.blockedWorkspaces ?? [], owner } });
+			updatePersistedConfig(dataDir, { desktop: true, control: { level: saved?.level ?? "approved", paused: saved?.paused ?? false, approvedWorkspaces: saved?.approvedWorkspaces ?? [], blockedWorkspaces: saved?.blockedWorkspaces ?? [], ...(owner ? { owner } : {}) } });
 		},
 		existingRunners(): ExistingRunner[] {
 			const dirs = new Set<string>();

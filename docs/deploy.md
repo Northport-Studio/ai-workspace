@@ -276,12 +276,12 @@ from your web origin, because browsers upload straight to it.
 
 ## Runners
 
-Register one in the app (Runners → Register runner) and run the one-line
-installer it shows on the machine, or deploy the compose file it shows
-(`GET /runner-compose.yml`, for Coolify and other compose hosts) with
-`RUNNER_TOKEN` and `RUNNER_API_URL` set; details and the manual routes are in
-[runner.md](runner.md). Official runners, shared by every organization, are
-registered by an instance admin.
+Connect one from the app (the Runners pill → Connect a machine): install Yard
+on the machine (the desktop app, the one-line installer, or the compose file
+`GET /runner-compose.yml` for Coolify and other compose hosts; none of them
+carries a token), then run `yard connect` there and confirm its code in the
+browser. Details and the manual routes are in [runner.md](runner.md). Official
+runners, shared by every organization, are registered by an instance admin.
 
 The API hands out the runner builds itself, so the repository can stay
 private: `GET /install.sh`, `GET /install.ps1`, `GET /runner-compose.yml` and
@@ -292,7 +292,7 @@ output). The API image builds them for every platform, which adds about
 
 ### Yard for desktop
 
-The Register runner dialog offers the desktop app's installers once there are
+Connect a machine offers the desktop app's installers once there are
 some to offer. The API serves them itself when `DESKTOP_RELEASES_REPO` is set
 to the repository the desktop workflow (`.github/workflows/desktop.yml`)
 publishes to, for example `Northport-Studio/ai-workspace`; it may be private,

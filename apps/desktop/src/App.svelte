@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from "svelte";
 	import { Banner, Button, Icon, type IconName, Logo, Status } from "@yard/shared/ui";
-	import { checksPass, Desktop, type Page, stage } from "#lib/desktop.svelte.ts";
+	import { checksPass, Desktop, type Page, serverName, stage } from "#lib/desktop.svelte.ts";
 	import Activity from "#lib/screens/Activity.svelte";
 	import Control from "#lib/screens/Control.svelte";
 	import Logs from "#lib/screens/Logs.svelte";
@@ -9,8 +9,8 @@
 	import Settings from "#lib/screens/Settings.svelte";
 	import Workspaces from "#lib/screens/Workspaces.svelte";
 	import Setup from "#lib/screens/Setup.svelte";
-	import SignIn from "#lib/screens/SignIn.svelte";
 	import TraceLog from "#lib/screens/TraceLog.svelte";
+	import Welcome from "#lib/screens/Welcome.svelte";
 	import type { RunMode } from "#lib/types.ts";
 
 	const app = new Desktop();
@@ -51,8 +51,8 @@
 	<header class="flex items-center gap-3 border-b border-line bg-bg-subtle px-4 py-2" data-titlebar>
 		<Logo size={20} />
 		<span class="flex-1"></span>
-		{#if s?.account}<span class="text-small text-fg-muted">{s.account.user.name}</span>{/if}
-		{#if at === "computer"}<Status label={pill.label} tone={pill.tone} />{/if}
+		{#if s?.account}<span class="text-small text-fg-muted">{s.account.user.name} · {serverName(s.server)}</span>{/if}
+		{#if at === "computer" && (s?.setUp || s?.runner)}<Status label={pill.label} tone={pill.tone} />{/if}
 	</header>
 
 	{#if app.error}<div class="px-4 pt-3"><Banner tone="red">{app.error}</Banner></div>{/if}
@@ -72,11 +72,11 @@
 			<Status label="Starting" tone="info" spin />
 			<div class="w-full max-w-3xl"><TraceLog lines={app.trace} /></div>
 		</main>
-	{:else if at === "sign-in"}
-		<main class="flex-1 px-4"><SignIn signIn={s!.signIn} server={s!.server} switching={app.switching} onsignin={app.signIn} onserver={app.useServer} /></main>
+	{:else if at === "welcome"}
+		<main class="flex-1 px-4"><Welcome server={s!.server} connecting={s!.connecting} task={s!.task} switching={app.switching} onconnect={app.connect} onserver={app.useServer} /></main>
 	{:else if at === "setup"}
 		<main class="flex-1 px-4">
-			<Setup checks={s!.checks} task={s!.task} dataDir={s!.dataDir} platform={s!.platform} mode={s!.mode} existing={s!.existing} ready={checksPass(s!.checks)} connecting={s!.connecting} oninstall={app.install} oncheck={app.check} onmode={app.chooseMode} oncontinue={(dir: string, mode: RunMode) => app.setUp(dir, mode)} onadopt={app.adopt} />
+			<Setup checks={s!.checks} task={s!.task} dataDir={s!.dataDir} platform={s!.platform} mode={s!.mode} existing={s!.existing} ready={checksPass(s!.checks)} oninstall={app.install} oncheck={app.check} onmode={app.chooseMode} onfinish={(mode: RunMode) => app.finishSetup(mode)} onadopt={app.adopt} />
 		</main>
 	{:else}
 		<div class="flex flex-1 flex-col md:flex-row">
@@ -96,7 +96,7 @@
 			</nav>
 			<main class="mx-auto w-full max-w-4xl min-w-0 flex-1 p-4 md:p-8">
 				{#if app.page === "computer"}
-					<Overview desk={s!} name={s!.account ? `${s!.account.user.name.split(" ")[0]}'s computer` : "This computer"} tested={app.tested} testing={app.testing} onfix={app.fix} onpause={app.pause} onresume={app.resume} onopen={(p?: string) => app.openYard(p)} oncontrol={() => go("control")} onworkspaces={() => go("workspaces")} onupdate={app.updateNow} onmode={app.setMode} onstart={app.startRunner} onstop={app.stopRunner} ontest={app.testConnection} />
+					<Overview desk={s!} tested={app.tested} testing={app.testing} copied={app.commandCopied} switching={app.switching} onfix={app.fix} onpause={app.pause} onresume={app.resume} onopen={(p?: string) => app.openYard(p)} oncontrol={() => go("control")} onworkspaces={() => go("workspaces")} onsettings={() => go("settings")} onupdate={app.updateNow} onmode={app.setMode} onstart={app.startRunner} onstop={app.stopRunner} ontest={app.testConnection} onconnect={app.connect} onadopt={app.adopt} oncopy={app.copyCommand} onserver={app.useServer} />
 				{:else if app.page === "workspaces"}
 					<Workspaces desk={s!} oncreate={(org: string, name: string) => app.createWorkspace(org, name)} onfolder={app.shareFolder} onsettings={() => go("settings")} />
 				{:else if app.page === "settings"}

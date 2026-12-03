@@ -10,10 +10,10 @@
 	let { view = "pick" }: Props = $props();
 
 	const runners: NeedsRunner[] = [
-		{ id: "r1", name: "studio-win11", online: true, state: "confirmed", missing: [], platform: "Windows · direct", outdated: false },
-		{ id: "r2", name: "henrik-macbook", online: false, state: "reported", missing: [], platform: "macOS · direct", outdated: false },
-		{ id: "r3", name: "build-win-02", online: true, state: "not-accepting", missing: [], platform: "Windows · direct", outdated: false },
-		{ id: "r4", name: "yard-server-01", online: true, state: "missing", missing: ["runs Linux, not Windows"], platform: "Linux · docker · GPU", outdated: false },
+		{ id: "r1", name: "studio-win11", kind: "org", online: true, state: "confirmed", missing: [], platform: "Windows · direct", spec: "16 CPU · 32 GB · real screen", outdated: false, allowed: "workspace" },
+		{ id: "r2", name: "henrik-macbook", kind: "personal", online: false, state: "reported", missing: [], platform: "macOS · direct", spec: "10 CPU · 32 GB · real screen", outdated: false, allowed: "project" },
+		{ id: "r3", name: "Yard Windows", kind: "official", online: true, state: "not-allowed", missing: [], platform: "Windows · direct", spec: "8 CPU · 16 GB · real screen", outdated: false, allowed: null },
+		{ id: "r4", name: "yard-server-01", kind: "org", online: true, state: "missing", missing: ["runs Linux, not Windows"], platform: "Linux · docker · GPU", spec: "36 CPU · 251 GB · GPU", outdated: false, allowed: "workspace" },
 	];
 	const at = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
 	// A plain grey picture stands in for a screenshot: the catalog has no project files.
@@ -40,6 +40,9 @@
 		log,
 		fileUrl: () => shot,
 		onchoose: noop,
+		scope: "workspace",
+		onscope: noop,
+		onconnectmachine: view === "viewer" ? undefined : noop,
 		onprobe: noop,
 		oncancel: noop,
 		ontogglelog: noop,

@@ -4,7 +4,7 @@ slug: reference/cli
 description: Every yard command and flag, for signing in, working with workspaces, running a runner and hosting apps on it.
 section: Reference
 order: 2
-updated: 2026-11-25
+updated: 2026-12-03
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/cli/*.ts
@@ -40,34 +40,37 @@ On a machine that only uses the CLI, `yard update` installs the newest
 build from `https://api.useyard.app`; you can also [run the install script
 again](../install/cli.md#updating).
 
-## Sign-in
+## Connect and sign-in
 
 | Command | What it does |
 | --- | --- |
-| `yard login` | Sign in: shows a code to confirm in the browser, then keeps a personal API key. |
-| `yard login --with-key` | Sign in with an existing API key, read from standard input or `YARD_API_KEY`. |
-| `yard whoami` | Who you are signed in as, on which API, and the organization in use. |
+| `yard connect` | Connect this machine: shows a code to confirm in the browser, where you choose what it may do. Always keeps a personal API key (`read`, `write`, `runners`) so `yard` commands act as you; with **Run workspaces on it**, also sets up the runner (as `yard runner up`). `yard login` and `yard runner connect` are the same command. |
+| `yard status` | Which Yard (and whether it is the official one), who you are signed in as, and this machine's runner. Takes `--json`. |
+| `yard login --with-key` | Sign in with an existing API key, read from standard input or `YARD_API_KEY` (CI). |
+| `yard whoami` | Who you are signed in as, on which server, and the organization in use. |
 | `yard logout` | Revoke the CLI's key and forget it on this computer. |
 
-`yard login` flags:
+`yard connect` flags:
 
 | Flag | What it does |
 | --- | --- |
-| `--api <url>` | The API to sign in to. Default: `YARD_API_URL`, then the API you last signed in to, then `https://api.useyard.app`. |
-| `--scopes <list>` | Comma-separated scopes for the new key: `read`, `write`, `runners`. Default: `read,write`. |
+| `--server <url>` | The Yard to connect to; a bare host is fine (`yard.example.com`). Default: `YARD_SERVER`, then the server this machine last connected to, then `https://api.useyard.app`. `--api` is an older name. |
 | `--no-browser` | Print the confirmation address without opening a browser. |
-| `--with-key` | Use a key from standard input or `YARD_API_KEY` instead of the browser. |
+| `--json` | One JSON object per line on stdout: `connect` (`code`, `verifyUrl`, `expiresAt`), `connected` (`runners`, `cliKey`: `keychain`, `file` or null, `server`), the runner's setup events, and `done`. |
+| `--add` | Runners only, for a runner already on this machine: serve more organizations. |
+| `--no-start` | Save what was confirmed, and leave starting the runner to its service or container. |
+| `--mode`, `--service`, `--data-dir`, … | Passed on to the runner's setup ([yard runner up](#yard-runner-up)). |
 
 `yard whoami` takes `--json`.
 
 ## Common flags
 
-The commands under Sign-in (except `login`), Organizations and Workspaces
-accept:
+The commands under Connect and sign-in, Organizations and Workspaces
+accept (runner commands take `--server` too):
 
 | Flag | What it does |
 | --- | --- |
-| `--api <url>` | Which Yard to talk to. Default: `YARD_API_URL`, then the API you last signed in to, then `https://api.useyard.app`. |
+| `--server <url>` | Which Yard to talk to. Default: `YARD_SERVER`, then the server this machine last connected to (for runner commands: the one the runner is enrolled with), then `https://api.useyard.app`. `--api` is an older name. |
 | `--org <slug>` | Which organization to use for this command, instead of the one picked with `yard org use`. |
 
 When you belong to only one organization, it is used without asking.
@@ -143,8 +146,8 @@ own service. `up` and `start` never run two runners on one data directory.
 
 | Flag | What it does |
 | --- | --- |
-| `--api <url>` | The API to connect to, with `--token`. Default: `https://api.useyard.app`. |
-| `--token <token>` | The runner's token, from **Register runner** on the Runners page. |
+| `--server <url>` | The Yard to connect to, with `--token`. Default: `YARD_SERVER`, then the saved one, then `https://api.useyard.app`. |
+| `--token <token>` | The runner's token, from **Register runner** on the Runners page. Not needed after `yard connect`, which hands it over. |
 | `--mode docker` or `--mode direct` | How workspaces run: in a container each (default), or as processes on the machine (discouraged). Saved for later runs. |
 | `--home-root <folder>` | The folder for workspaces (default `<data dir>/home`; on Windows in direct mode the first run asks, Enter for `%USERPROFILE%\yard`). Saved for later runs. |
 | `--yes` | Skip the confirmation for direct mode. |
@@ -167,7 +170,7 @@ own service. `up` and `start` never run two runners on one data directory.
 
 | Flag | What it does |
 | --- | --- |
-| `--api <url>` | The API to connect to. Default: `https://api.useyard.app`. |
+| `--server <url>` | The Yard to connect to. Default: `YARD_SERVER`, then the saved one, then `https://api.useyard.app`. |
 | `--token <token>` | The runner's token (required). |
 | `--insecure` | Allow a plain `http://` API address. |
 
@@ -383,11 +386,11 @@ box's own project's comments, and do not work in the workspace's box.
 
 | Variable | Used by | What it does |
 | --- | --- | --- |
-| `YARD_API_URL` | sign-in, org, workspace | The API to use when `--api` is not given. Without either: the API you last signed in to, then `https://api.useyard.app`. |
+| `YARD_SERVER` | every command, the install scripts | The Yard to use when `--server` is not given. Without either: the server this machine last connected to, then `https://api.useyard.app`. The older `YARD_API_URL`, `RUNNER_API_URL` and `YARD_API` are still read, in that order. |
 | `YARD_API_KEY` | sign-in, org, workspace | An API key to use instead of the saved one; also read by `yard login --with-key`. |
 | `YARD_CONFIG_DIR` | sign-in, org, workspace | Where the CLI keeps its settings. |
-| `YARD_CREDENTIAL_STORE` | `yard login` | `file`: keep the key in a file even where there is a keychain. |
-| `RUNNER_API_URL`, `RUNNER_TOKEN` | runner | Connect the runner from its environment instead of saved settings. |
+| `YARD_CREDENTIAL_STORE` | `yard connect`, `yard login` | `file`: keep the key in a file even where there is a keychain. |
+| `RUNNER_TOKEN` | runner | Connect the runner from its environment instead of saved settings. |
 | `RUNNER_DATA_DIR` | runner | Where the runner keeps its data. With the compose file: unset, or a folder inside `/var/lib/yard` ([Several runners on one server](../install/runner.md#several-compose-runners)). |
 | `RUNNER_HOSTING_LISTEN`, `RUNNER_HOSTING_CERT`, `RUNNER_HOSTING_KEY`, `RUNNER_HOSTING_ACME_EMAIL`, `RUNNER_HOSTING_DNS_TOKEN_FILE`, `RUNNER_HOSTING_WEB_URL`, `RUNNER_HOSTING_TUNNEL_PORT` | runner | The same as the flags of `yard runner hosting set`; they win over the saved ones. `RUNNER_HOSTING_LISTEN` also wins over **Listen address** in the runner's Hosting settings in Yard. |
 

@@ -39,8 +39,8 @@ test("needKey and needLabel are stable", () => {
 });
 
 test("runnerNeedState: confirmed only while it still matches and accepts runs", () => {
-	expect(runnerNeedState({ meets: { ok: true }, acceptsRemoteRuns: true, confirmed: true })).toBe("confirmed");
-	expect(runnerNeedState({ meets: { ok: true }, acceptsRemoteRuns: true, confirmed: false })).toBe("reported");
-	expect(runnerNeedState({ meets: { ok: true }, acceptsRemoteRuns: false, confirmed: true })).toBe("not-accepting");
-	expect(runnerNeedState({ meets: { ok: false }, acceptsRemoteRuns: true, confirmed: true })).toBe("missing");
+	expect(runnerNeedState({ meets: { ok: true }, allowed: true, confirmed: true })).toBe("confirmed");
+	expect(runnerNeedState({ meets: { ok: true }, allowed: true, confirmed: false })).toBe("reported");
+	expect(runnerNeedState({ meets: { ok: true }, allowed: false, confirmed: true })).toBe("not-allowed");
+	expect(runnerNeedState({ meets: { ok: false }, allowed: true, confirmed: true })).toBe("missing");
 });

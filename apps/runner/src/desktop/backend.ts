@@ -1,9 +1,11 @@
 /**
  * Yard for desktop's backend: everything its window does, served on 127.0.0.1 by `yard desktop` (`server.ts`) and
- * nothing in the window itself but showing it. Signing in (the CLI's device code flow), checking and installing
- * what the computer lacks (`yard runner check|install --json`), registering the computer as the person's own runner
- * (`POST /v1/me/runners`, then `yard runner up --token-stdin --json`), its status, local control and support details
- * all go through here, and every side effect comes in through `DesktopDeps` so it is tested without a machine.
+ * nothing in the window itself but showing it. Connecting the computer (`yard connect --json --no-browser --service`:
+ * one code confirmed in the browser gives the `yard` command its key and, when the person chose to run workspaces
+ * here, the runner its registrations), checking and installing what the computer lacks (`yard runner check|install
+ * --json`), finishing a runner's setup (`yard runner up --service`, from the token the connection saved), its status,
+ * local control and support details all go through here. No key or token passes through the window, and every side
+ * effect comes in through `DesktopDeps` so it is tested without a machine.
  */
 import { type RunnerErrorReport, runnerError } from "@yard/shared";
 import type { Connection } from "../cli/connect.ts";
@@ -22,7 +24,7 @@ export interface Account {
 export type RunMode = "docker" | "direct";
 
 export interface Task {
-	kind: "install" | "setup" | "fix" | "workspace" | "mode" | "orgs" | "service" | "isolation";
+	kind: "connect" | "install" | "setup" | "fix" | "workspace" | "mode" | "orgs" | "service" | "isolation";
 	label: string;
 	running: boolean;
 	ok: boolean | null;
@@ -41,12 +43,16 @@ export interface DesktopDeps {
 	version: string;
 	platform: NodeJS.Platform;
 	hostname?: () => string;
+	/** This computer's processors and memory, for the Overview's header. */
+	spec?: () => { cpus: number; memBytes: number };
 	defaultDataDir: string;
 	/**
 	 * Runs `yard runner <args>` with `--json`, giving each event as it comes; `stdin` is written and closed. `argv`: the
-	 * `yard` to run instead of this one (the copy the service runs from, `installYard`).
+	 * `yard` to run instead of this one (the copy the service runs from, `installYard`), or `yardCli` for `yard <args>`.
 	 */
 	yard(args: string[], onEvent: (e: SetupEvent) => void, stdin?: string, argv?: string[]): Promise<number>;
+	/** How to run `yard` itself rather than `yard runner` (`yard connect`), when there is no copy in the data folder. */
+	yardCli?: string[];
 	/**
 	 * Copies this `yard` into the data folder and answers how to run that copy. The background service runs it from
 	 * there, not from inside the app (a runner updates its own executable, which must never be a signed app's file).
@@ -63,10 +69,8 @@ export interface DesktopDeps {
 	checks(dataDir: string, mode: RunMode): Promise<CheckResult[]>;
 	/** The mode saved in the folder's `config.json` (or set by RUNNER_MODE); null before a runner was set up there. */
 	savedMode(dataDir: string): RunMode | null;
-	/** The signed-in account of the CLI's key store, or null. */
+	/** The account of the key `yard connect` saved in the CLI's key store (the one `yard login` uses), or null. */
 	account(): Promise<Account | null>;
-	/** The device code flow: a code to confirm in the browser, then the account once confirmed. */
-	startSignIn(): Promise<{ code: string; verifyUrl: string; wait: Promise<Account | null> }>;
 	openUrl(url: string): Promise<void>;
 	/** Starts Docker Desktop (or the engine the computer has), as the person would. */
 	startDocker(): Promise<void>;
@@ -74,8 +78,11 @@ export interface DesktopDeps {
 	createWorkspace(org: string, name: string, runnerId: string): Promise<{ url: string }>;
 	/** A request to the running runner's control socket; null when none listens. */
 	control(dataDir: string, req: ControlRequest): Promise<{ ok: boolean; result?: unknown; error?: string } | null>;
-	/** Saved before the runner starts: `desktop: true`, the control level, its owner (config.json). */
-	prepareDataDir(dataDir: string, owner: RequestedBy): void;
+	/**
+	 * Saved before the runner starts: `desktop: true`, the control level, its owner (config.json). `owner` null: not known
+	 * yet (before the first connection); one saved earlier is kept.
+	 */
+	prepareDataDir(dataDir: string, owner: RequestedBy | null): void;
 	existingRunners(): ExistingRunner[];
 	/** The runner's last `lines` log lines (its service log, or the file a terminal runner writes). */
 	recentLogs(dataDir: string, lines?: number): Promise<string[]>;
@@ -140,7 +147,7 @@ function eventLine(e: SetupEvent): string | null {
 		case "connect":
 			return `waiting for the browser (code ${e.code})`;
 		case "connected":
-			return "connected";
+			return e.runners.length ? `confirmed: ${e.runners.map((r) => (r.scope === "personal" ? "your own runner" : `${r.orgName ?? r.name}'s runner`)).join(", ")}` : "confirmed: the yard command only, no workspaces here";
 		default:
 			return null;
 	}
@@ -176,8 +183,12 @@ export const redactSecrets = (text: string) => text.replace(SECRET, "[redacted]"
 
 export class DesktopBackend {
 	account: Account | null = null;
-	signIn: { code: string; verifyUrl: string } | null = null;
 	checks: CheckResult[] | null = null;
+	/**
+	 * The browser gave this computer runners in this session, but the runner is not set up to the end yet (a dependency
+	 * was missing): the setup screen leads until "Finish setting up" works.
+	 */
+	finishing = false;
 	task: Task | null = null;
 	dataDir: string;
 	runnerId: string | null = null;
@@ -264,14 +275,13 @@ export class DesktopBackend {
 	}
 
 	/**
-	 * Switches to another server. The signed-in account is that server's (the CLI keeps one per server), so the window
-	 * may ask to sign in again; a runner already set up here stays with the server it was set up with.
+	 * Switches to another server. The account is that server's (the CLI keeps one key per server), so the window may ask
+	 * to connect again; a runner already set up here stays with the server it was set up with.
 	 */
 	async useServer(kind: ServerKind, apiUrl?: string): Promise<void> {
 		if (this.task?.running) throw new Error("something is being set up; wait for it to finish");
 		if (kind === "custom" && !apiUrl) throw new Error("enter the address of the Yard API");
 		await this.d.useServer(kind, apiUrl);
-		this.signIn = null;
 		await this.refreshAccount();
 	}
 
@@ -294,7 +304,10 @@ export class DesktopBackend {
 			platform: this.d.platform,
 			account: this.account,
 			server: this.server,
-			signIn: this.signIn,
+			/** This computer's name and size, for the Overview's header. */
+			hostname: this.d.hostname?.() ?? null,
+			spec: this.d.spec?.() ?? null,
+			finishing: this.finishing,
 			dataDir: this.dataDir,
 			mode: this.mode,
 			runner: running,
@@ -307,7 +320,8 @@ export class DesktopBackend {
 			control: control?.ok ? control.result : null,
 			checks: this.checks,
 			task: this.task,
-			problem: this.problem(running, updates.entries as { outcome?: string; at?: string; to?: string; from?: string }[]),
+			// A computer connected for the `yard` command only has nothing a missing dependency would stop.
+			problem: running || this.finishing || existing.some((r) => r.dataDir === this.dataDir && r.enrolled) ? this.problem(running, updates.entries as { outcome?: string; at?: string; to?: string; from?: string }[]) : null,
 			/** A runner the CLI installed on this computer: offered to be managed here rather than installing a second. */
 			existing: existing.filter((r) => r.enrolled && !r.desktop),
 			setUp: existing.some((r) => r.desktop && r.enrolled),
@@ -332,10 +346,10 @@ export class DesktopBackend {
 		return null;
 	}
 
-	/** The `connect` event of a setup or an "Add organizations" that is still waiting for the browser. */
+	/** The `connect` event of a connection or an "Add organizations" that is still waiting for the browser. */
 	private connecting(): { code: string; verifyUrl: string } | null {
 		const t = this.task;
-		if (!t?.running || (t.kind !== "setup" && t.kind !== "orgs")) return null;
+		if (!t?.running || (t.kind !== "connect" && t.kind !== "orgs")) return null;
 		if (t.events.some((e) => e.type === "connected")) return null;
 		const e = [...t.events].reverse().find((x) => x.type === "connect");
 		return e && e.type === "connect" ? { code: e.code, verifyUrl: e.verifyUrl } : null;
@@ -348,23 +362,12 @@ export class DesktopBackend {
 		return this.checks;
 	}
 
-	async startSignIn(): Promise<{ code: string; verifyUrl: string }> {
-		const started = await this.d.startSignIn();
-		this.signIn = { code: started.code, verifyUrl: started.verifyUrl };
-		await this.d.openUrl(started.verifyUrl).catch(() => {});
-		void started.wait.then((account) => {
-			this.signIn = null;
-			if (account) this.account = account;
-		});
-		return this.signIn;
-	}
-
 	/** One command at a time, its events kept for the window. */
 	private async run(kind: Task["kind"], label: string, args: string[], stdin?: string, argv?: string[]): Promise<boolean> {
 		if (this.task?.running) throw new Error("something is already being set up; wait for it to finish");
 		const task: Task = { kind, label, running: true, ok: null, events: [], error: null };
 		this.task = task;
-		this.note(`${label}: yard runner ${args.join(" ")}`);
+		this.note(`${label}: ${kind === "connect" ? "yard" : "yard runner"} ${args.join(" ")}`);
 		const code = await this.d.yard(
 			args,
 			(e) => {
@@ -373,6 +376,11 @@ export class DesktopBackend {
 				if (line) this.note(`  ${line}`);
 				// The confirmation page opens once, as soon as the CLI has its code.
 				if (e.type === "connect") void this.d.openUrl(e.verifyUrl).catch(() => {});
+				// Confirmed: the key is saved, so the window can name the account while the runner (if any) is set up.
+				if (e.type === "connected") {
+					if (e.runners.length) this.finishing = true;
+					void this.refreshAccount().catch(() => {});
+				}
 				if (e.type === "next" && e.error) task.error = e.error;
 				if (e.type === "install" && e.error) task.error = e.error;
 				if (e.type === "check" && e.result.error && e.result.state !== "ready") task.error ??= e.result.error;
@@ -419,31 +427,67 @@ export class DesktopBackend {
 			case "restart-runner":
 				return this.run("fix", "Restarting Yard", ["service", "restart", "--data-dir", this.dataDir]);
 			case "sign-in":
-				await this.startSignIn();
-				return true;
+				return this.connect();
 			default:
 				return false;
 		}
 	}
 
+	private owner(): RequestedBy | null {
+		return this.account ? { userId: this.account.user.id, name: this.account.user.name } : null;
+	}
+
 	/**
-	 * Connects this computer (`yard runner connect`): the browser opens on the confirmation page, where the person checks
-	 * the code and picks who may use it (just them, and organizations they run); the runner's tokens go from the API to
-	 * the CLI, never through the window. Then the CLI sets the computer up and starts the background service.
+	 * Connects this computer (`yard connect`): the browser opens on the confirmation page, where the person checks the
+	 * code and chooses what the computer may do. The `yard` command gets its key (saved where `yard login` saves it) and,
+	 * when they chose to run workspaces here, the runner its registrations, which the CLI sets up and starts as a
+	 * background service at once. Keys and tokens go from the API to the CLI, never through the window. Also "Run
+	 * workspaces on this computer" later, and "Connect again" when the key no longer works.
 	 */
-	async setUp(input: { dataDir?: string; mode?: "docker" | "direct" } = {}): Promise<boolean> {
-		if (!this.account) throw new Error("sign in first");
-		if (input.dataDir) this.dataDir = input.dataDir;
-		this.d.prepareDataDir(this.dataDir, { userId: this.account.user.id, name: this.account.user.name });
+	async connect(): Promise<boolean> {
+		this.d.prepareDataDir(this.dataDir, this.owner());
+		const mode = this.mode;
+		this.chosenMode = mode;
+		// The service runs from a copy in the data folder: `yard connect` from that copy (its argv without `runner`).
+		const copy = this.d.installYard?.(this.dataDir) ?? null;
+		const argv = copy ? copy.slice(0, copy.at(-1) === "runner" ? -1 : undefined) : this.d.yardCli;
+		const server = this.server?.apiUrl;
+		const ok = await this.run("connect", "Connecting this computer", ["connect", ...(server ? ["--server", server] : []), "--service", "--mode", mode, ...(mode === "direct" ? ["--yes"] : []), "--no-install-docker", "--no-browser", "--data-dir", this.dataDir], undefined, argv);
+		await this.afterSetup(ok);
+		return ok;
+	}
+
+	/**
+	 * Finishes the runner's setup after a connection whose setup stopped (a dependency was missing, or the person chose
+	 * to run without containers): `yard runner up --service` carries on from the token the connection saved.
+	 */
+	async finishSetup(input: { mode?: RunMode } = {}): Promise<boolean> {
+		if (!this.account) throw new Error("connect this computer first");
 		const mode = input.mode ?? this.mode;
 		this.chosenMode = mode;
-		const argv = this.d.installYard?.(this.dataDir) ?? undefined;
-		return this.run("setup", "Connecting this computer", ["connect", "--api", this.account.apiUrl, "--service", "--mode", mode, ...(mode === "direct" ? ["--yes"] : []), "--no-install-docker", "--no-browser", "--data-dir", this.dataDir], undefined, argv);
+		this.d.prepareDataDir(this.dataDir, this.owner());
+		const argv = this.d.installedYard?.(this.dataDir) ?? this.d.installYard?.(this.dataDir) ?? undefined;
+		const ok = await this.run("setup", "Setting up this computer", ["up", "--service", "--mode", mode, ...(mode === "direct" ? ["--yes"] : []), "--no-install-docker", "--data-dir", this.dataDir], undefined, argv);
+		await this.afterSetup(ok);
+		return ok;
+	}
+
+	/** The account from the saved key, the runner told who owns it, and the checks again for the screen that follows. */
+	private async afterSetup(ok: boolean): Promise<void> {
+		await this.refreshAccount();
+		const owner = this.owner();
+		if (owner) {
+			this.d.prepareDataDir(this.dataDir, owner);
+			// A runner the CLI started before the owner was known learns it now.
+			void this.ask({ op: "owner", owner }).catch(() => null);
+		}
+		if (ok) this.finishing = false;
+		await this.check().catch(() => null);
 	}
 
 	/** More organizations for the runner here (`yard runner connect --add`): picked in the browser, like the first time. */
 	async addOrganizations(): Promise<boolean> {
-		if (!this.account) throw new Error("sign in first");
+		if (!this.account) throw new Error("connect this computer first");
 		const argv = this.d.installedYard?.(this.dataDir) ?? undefined;
 		return this.run("orgs", "Adding organizations", ["connect", "--add", "--api", this.account.apiUrl, "--no-browser", "--data-dir", this.dataDir], undefined, argv);
 	}
@@ -577,7 +621,8 @@ export class DesktopBackend {
 	/** Manages a runner the CLI installed, instead of installing a second one. */
 	adopt(dataDir: string): void {
 		this.dataDir = dataDir;
-		if (this.account) this.d.prepareDataDir(dataDir, { userId: this.account.user.id, name: this.account.user.name });
+		this.finishing = false;
+		if (this.account) this.d.prepareDataDir(dataDir, this.owner());
 	}
 
 	async createWorkspace(org: string, name: string): Promise<{ url: string }> {

@@ -67,7 +67,9 @@ One column, at most 1080px wide, 18px text, on the canvas's ground
 - Middle: the level's menus. Organisation pages: Runners, Settings.
   Workspace pages have none: the sidebar lists the places. The one you are in
   has a lichen underline (the bar is stone) and `aria-current`.
-- Right: Search (⌘K, the command palette), Notifications, the account menu
+- Right: the **Runners pill** (`RunnersPill`: "Runners · 5 online · 1 offline",
+  each count in words; it opens the Runners panel), then Search (⌘K, the
+  command palette), Notifications, the account menu
   (Account settings, Appearance, Sign out). Workspace pages add who is here,
   Feedback and "Invite" (the share dialog). Workspace settings are in the
   sidebar, not here.
@@ -91,7 +93,7 @@ One column up to 880px, no sidebar.
 - "All workspaces": a table of name (with its repositories), runner,
   projects written out, one `Status`, last edited.
 - Empty: two sentences on what a workspace is, and "Create workspace" (or
-  "Connect a runner" when none is online).
+  "Connect a machine" when none is online).
 - "Archived" in a disclosure; the runners online at the foot.
 
 ## Settings, account, admin, runners
@@ -113,6 +115,35 @@ section, so the foot reads "Each section saves its own changes" with a
 secondary "Done". The address carries the open section
 (`?org-settings=members`); `/{org}/settings/<section>` opens it over the
 organization's home.
+
+### Runners
+
+Runners are managed in one place, the **Runners panel** (`SidePanel`, 480px
+over the right side, the whole width on a phone), opened from the Runners pill
+in the same place on every page: the top bar's right on organisation pages,
+the end of the tab strip in a workspace. `?runners` opens it over the page that
+is open; `/{org}/runners` redirects there. Sections, each a list of
+`RunnerRow`s in their `item` form (the kind's icon, the name in mono, kind tags,
+the spec line, Online or Offline; the row opens the runner's settings):
+"This workspace" (inside one: its home runner and the ones it also allows,
+with "Manage"), "The organization's", "Yours", "Official" (the default one says
+so). Update and Restart sit at a row's end; vault approval and machine-change
+cards under their row. Foot: "Connect a machine" (primary).
+
+**Connect a machine** (`Modal`, 640px, `?connect` or `?connect=<workspace>`):
+two steps. 1 Install Yard: a `Segmented` of Desktop app, macOS and Linux,
+Windows, Docker; downloads or one command each, never with a token. 2 Connect:
+`yard connect` (with `--server` on a self-hosted Yard) and a field for the code
+it shows, which opens `/connect?code=`. That page (`AuthShell`) shows the
+machine and the server, then what it may do: use Yard from its terminal
+(always), and a toggle to run workspaces on it with who can use it and the
+workspaces that allow it. The setup wizard's second step embeds the same steps.
+
+Every runner choice is a `RunnerPicker` (new workspace, recover, move, allow):
+official runners first with the default tagged, then "Your machines".
+Workspace settings → **Runners**: the home runner with "Move…", then "Also
+allowed" (runners its agents' remote runs may use) with Remove and "Allow a
+runner".
 
 ## Workspace shell
 
@@ -136,7 +167,8 @@ One `Sidebar`, a `Tabs` strip and a slim bottom bar are the only chrome.
 - `OfflineBanner` is at the top of the work. Below 1150px the sidebar is a drawer from ☰; tabs scroll; a project's chat and work
   are a `Segmented` switch.
 - **Bottom bar**: the head commit, unsaved changes, Git and Terminal on the left; Send feedback and
-  the runner's health on the right. Terminal and Git open as a panel under the work, which pushes it up;
+  the connection's health on the right (the runner itself is in the Runners pill at the end of the
+  tab strip). Terminal and Git open as a panel under the work, which pushes it up;
   the bar's buttons switch between them. The panel's header names it ("Terminal" with the terminal tabs
   and "+", or just "Git") and has its close button. On a phone the actions are behind **…**.
 - States: every page and panel has loading, empty, error and offline through `ViewState`.

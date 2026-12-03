@@ -334,7 +334,6 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		agentConcurrency: row.agentConcurrency,
 		load: loadPolicyOf(row),
 		updatePending: row.updatePending,
-		acceptsRemoteRuns: row.acceptsRemoteRuns,
 		hosting: {
 			enabled: row.hostingEnabled,
 			domain: row.hostingDomain,
@@ -546,11 +545,9 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 	}
 
 	/** The settings a PATCH carries: the turn limit and the load gate, each only when sent. */
-	async function applySettings(row: RunnerRow, body: { agentConcurrency?: number | null; load?: Partial<RunnerLoadSettings>; acceptsRemoteRuns?: boolean }) {
+	async function applySettings(row: RunnerRow, body: { agentConcurrency?: number | null; load?: Partial<RunnerLoadSettings> }) {
 		if (body.agentConcurrency !== undefined) await setConcurrency(row, body.agentConcurrency);
 		if (body.load && Object.keys(body.load).length) await setLoad(row, body.load);
-		// Remote runs (docs/runner.md → Remote runs): only who manages the runner turns it on; an edge never runs anything.
-		if (body.acceptsRemoteRuns !== undefined) await db.update(runner).set({ acceptsRemoteRuns: body.acceptsRemoteRuns && !row.hostingEdge }).where(eq(runner.id, row.id));
 	}
 
 	/**
@@ -807,8 +804,8 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(meUpdate, async (c) => {
 		const { row, me } = await myRunner(c, c.req.valid("param").id);
-		const { othersCanEdit, agentConcurrency, load, acceptsRemoteRuns } = c.req.valid("json");
-		await applySettings(row, { agentConcurrency, load, acceptsRemoteRuns });
+		const { othersCanEdit, agentConcurrency, load } = c.req.valid("json");
+		await applySettings(row, { agentConcurrency, load });
 		if (othersCanEdit !== undefined) await db.update(runner).set({ othersCanEdit }).where(eq(runner.id, row.id));
 		// Open editors follow: everyone's role on what this runner hosts just changed.
 		if (othersCanEdit !== undefined && othersCanEdit !== row.othersCanEdit) {

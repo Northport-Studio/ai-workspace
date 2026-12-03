@@ -15,7 +15,7 @@ import type { DesktopBackend } from "./backend.ts";
 const Body = {
 	install: z.object({ dep: z.enum(["docker", "git", "python", "wsl"]) }),
 	fix: z.object({ fix: z.string().max(40) }),
-	setup: z.object({ dataDir: z.string().max(1000).optional(), mode: z.enum(["docker", "direct"]).optional() }),
+	setup: z.object({ mode: z.enum(["docker", "direct"]).optional() }),
 	adopt: z.object({ dataDir: z.string().max(1000) }),
 	check: z.object({ mode: z.enum(["docker", "direct"]).optional() }),
 	mode: z.object({ mode: z.enum(["docker", "direct"]) }),
@@ -72,8 +72,10 @@ export function serveDesktop(backend: DesktopBackend, options: { ui: string | nu
 				await backend.useServer(s.kind, s.apiUrl);
 				return json({ server: backend.server, account: backend.account });
 			}
-			case "POST /api/sign-in":
-				return json(await backend.startSignIn());
+			case "POST /api/connect":
+				// Answered at once: the window shows the code in /api/state while the browser is waited for.
+				void backend.connect().catch(() => {});
+				return json({ started: true });
 			case "POST /api/check":
 				return json({ checks: await backend.check(parse(Body.check).mode) });
 			case "POST /api/mode":
@@ -88,7 +90,7 @@ export function serveDesktop(backend: DesktopBackend, options: { ui: string | nu
 				void backend.fix(parse(Body.fix).fix);
 				return json({ started: true });
 			case "POST /api/setup":
-				void backend.setUp(parse(Body.setup)).catch(() => {});
+				void backend.finishSetup(parse(Body.setup)).catch(() => {});
 				return json({ started: true });
 			case "POST /api/orgs/add":
 				// Answered at once: the window shows the code in /api/state while the browser is waited for.

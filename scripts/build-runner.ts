@@ -89,21 +89,22 @@ console.log(`server assets: ${(statSync(serverAssets).size / 2 ** 20).toFixed(1)
 
 const readme = (t: Target) => `Yard ${version} (${t.os}-${t.arch})
 
-A runner hosts Yard workspaces on this machine: files, containers, terminals
-and agents. It needs Docker (Docker Desktop on macOS and Windows, Docker
-Engine on Linux) and connects out to the Yard API; no inbound port is needed.
+yard is Yard's command line: yard commands act as you, and a runner hosts
+Yard workspaces on this machine (files, containers, terminals and agents).
+A runner needs Docker (Docker Desktop on macOS and Windows, Docker Engine on
+Linux) and connects out to Yard; no inbound port is needed.
 
-Start it with the token from Yard → Runners → Register runner:
+Connect this machine:
 
-  ${t.os === "windows" ? "yard.exe" : "./yard"} runner up --api https://api.example.com --token <token>${t.os === "windows" ? "" : " --service"}
+  ${t.os === "windows" ? "yard.exe" : "./yard"} connect
 
-That checks Docker, builds the box image the first time (a few minutes),
-enrols the runner and keeps it running${t.os === "windows" ? "" : " as a service (launchd on macOS, systemd on Linux)"}.
+It shows a code and a link: confirm them in the browser where you use Yard,
+and choose what this machine may do (use Yard from this terminal, and, if you
+want, run workspaces). A self-hosted Yard: add --server yard.example.com.
+If it runs workspaces, it checks Docker, builds the box image the first time
+(a few minutes), and keeps the runner running${t.os === "windows" ? "" : " as a service (launchd on macOS, systemd on Linux)"}.
 
-The first run asks how workspaces should run: in Docker containers
-(recommended, the default) or directly on this machine (--mode direct: no
-containers, discouraged).
-
+  yard status                 which Yard, who you are, and the runner's state
   yard runner doctor          what this machine offers
   yard runner status          where it is enrolled, and whether a newer build exists
   yard update          install the newest build and restart the service

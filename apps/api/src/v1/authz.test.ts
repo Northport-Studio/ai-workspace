@@ -119,6 +119,12 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/runners/connect/{code}": { policy: "user" },
 	"POST /v1/runners/connect/{code}/approve": { policy: "user", body: { personal: true } },
 	"POST /v1/runners/connect/{code}/deny": { policy: "user" },
+	// The same flow under its own name (`yard connect`, Yard for desktop): one code for the CLI key and, if chosen, a runner.
+	"POST /v1/connect/start": { policy: "public", body: { machine: { hostname: "laptop", os: "linux", mode: "docker" }, purpose: "connect" } },
+	"POST /v1/connect/poll": { policy: "public", body: { deviceToken: "nope-nope-nope" }, skipAllowed: true },
+	"GET /v1/connect/{code}": { policy: "user" },
+	"POST /v1/connect/{code}/approve": { policy: "user", body: { runner: false } },
+	"POST /v1/connect/{code}/deny": { policy: "user" },
 
 	"POST /v1/me/api-keys/{id}/rotate": { policy: "mine", body: { graceHours: 0 } },
 	"DELETE /v1/me/api-keys/{id}": { policy: "mine", skipAllowed: true },
@@ -682,6 +688,12 @@ const ROUTES: Record<string, Route> = {
 	// picked a run is refused as `409 needs_runner`, past the gate.
 	"GET /v1/containers/{id}/needs": { policy: "ws.view" },
 	"PUT /v1/containers/{id}/remote-runner": { policy: "ws.edit", body: { runnerId: null } },
+	"DELETE /v1/containers/{id}/needs": { policy: "ws.edit" },
+	// Runners a workspace allows (Workspace settings → Runners): viewers read; editors allow and remove. No such runner
+	// is offered here, so a call past the gate ends in 404.
+	"GET /v1/workspaces/{ws}/runners": { policy: "ws.view" },
+	"PUT /v1/workspaces/{ws}/runners/{runner}": { policy: "ws.edit", body: { containerId: null } },
+	"DELETE /v1/workspaces/{ws}/runners/{runner}": { policy: "ws.edit" },
 	"POST /v1/containers/{id}/remote-runs": { policy: "ws.edit", body: { command: "bun test" } },
 	"GET /v1/containers/{id}/remote-runs": { policy: "ws.view" },
 	"GET /v1/containers/{id}/remote-runs/{run}": { policy: "ws.view" },
@@ -1034,6 +1046,8 @@ beforeAll(async () => {
 	ids.env = (await t.deps.db.insert(appEnvironment).values({ orgId: ids.org!, workspaceId: ids.ws!, name: "Staging", slug: "staging" }).returning())[0]!.id;
 	ids.doc = "doc_shared01";
 	ids["stage@stages"] = "1";
+	// A runner id the workspace does not allow: a call past the gate finds nothing (404).
+	ids["runner@runners"] = "rnr_nope";
 	ids["project@projects"] = (await t.deps.db.insert(container).values({ workspaceId: ids.ws!, slug: "goal-card", title: "A card", instructions: "The plan", status: "draft", agentState: "idle", unstarted: true, goalId: gl!.id, goalPosition: 0 }).returning())[0]!.id;
 	ids["change@changes"] = (await t.deps.db.insert(goalChange).values({ goalId: gl!.id, kind: "plan", summary: "First plan", undo: { plan: { stages: [] } } }).returning())[0]!.id;
 	ids["id@investigations"] = (await t.deps.db.insert(canvasSheet).values({ workspaceId: ids.ws!, name: "Why are thumbnails regenerated", kind: "investigation", question: "Why are thumbnails regenerated on every deploy?", state: "finished" }).returning())[0]!.id;

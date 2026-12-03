@@ -379,21 +379,6 @@ export class RunnersState {
 		}
 	}
 
-	/** Whether the runner takes commands of other workspaces' projects of its org (docs/runner.md → Remote runs). */
-	async setAcceptsRemoteRuns(id: string, acceptsRemoteRuns: boolean): Promise<boolean> {
-		const org = this.orgId();
-		this.error = null;
-		try {
-			const updated = this.#personal(id)
-				? await unwrap(api.PATCH("/v1/me/runners/{id}", { params: { path: { id } }, body: { acceptsRemoteRuns } }))
-				: await unwrap(api.PATCH("/v1/orgs/{org}/runners/{id}", { params: { path: { org: org ?? "", id } }, body: { acceptsRemoteRuns } }));
-			this.runners = this.runners.map((r) => (r.id === id ? updated : r));
-			return true;
-		} catch (err) {
-			this.error = errorText(err);
-			return false;
-		}
-	}
 
 	/** The load gate's settings (when turns wait for the machine's load). They apply on the runner at once. */
 	async setLoad(id: string, load: RunnerLoadSettings): Promise<boolean> {

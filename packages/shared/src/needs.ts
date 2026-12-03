@@ -79,16 +79,16 @@ export function runnerMeets(caps: NeedCapabilities, need: Need): { ok: boolean; 
 }
 
 /** Where a runner stands for a need, as the picker shows it. */
-export const RunnerNeedState = z.enum(["confirmed", "reported", "not-accepting", "missing"]);
+export const RunnerNeedState = z.enum(["confirmed", "reported", "not-allowed", "missing"]);
 export type RunnerNeedState = z.infer<typeof RunnerNeedState>;
 
 /**
  * `confirmed`: a probe or run with this need passed there and it still matches; `reported`: its capabilities match;
- * `not-accepting`: it matches but does not take remote runs; `missing`: it does not match.
+ * `not-allowed`: it matches but the workspace does not allow it yet (Connect allows it); `missing`: it does not match.
  */
-export function runnerNeedState(input: { meets: { ok: boolean }; acceptsRemoteRuns: boolean; confirmed: boolean }): RunnerNeedState {
+export function runnerNeedState(input: { meets: { ok: boolean }; allowed: boolean; confirmed: boolean }): RunnerNeedState {
 	if (!input.meets.ok) return "missing";
-	if (!input.acceptsRemoteRuns) return "not-accepting";
+	if (!input.allowed) return "not-allowed";
 	return input.confirmed ? "confirmed" : "reported";
 }
 

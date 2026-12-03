@@ -10,6 +10,7 @@ import type { AgentAccountsState, AgentProvider } from "#lib/state/agent-account
 import { GithubState } from "#lib/state/github.svelte.ts";
 import { errorText } from "#lib/format/nav.ts";
 import { orgSettingsUrl } from "#lib/org-settings/tabs.ts";
+import { connectUrl } from "#lib/runners/settings-param.ts";
 import { openProjectResources, openSettings, type SettingsTab } from "#lib/settings/tabs.ts";
 import type { SpecSource } from "#lib/state/workspace.svelte.ts";
 import { AppProposals } from "./app-proposals.svelte.ts";
@@ -241,6 +242,11 @@ export class ChatActionsState {
 	remote(): ProjectRemote | null {
 		const project = this.host.chatProject();
 		return project ? projectRemote(project.id) : null;
+	}
+
+	/** Connect a machine from a Needs card: the dialog over this page, the new runner allowed in this workspace. */
+	connectMachineHref(current: string): string {
+		return connectUrl(current, true, this.host.workspaceId() || null);
 	}
 
 	/** Where a project file (a probe's screenshot) is shown from. */

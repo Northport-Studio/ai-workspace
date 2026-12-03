@@ -1452,7 +1452,8 @@
 				"type": "string",
 				"enum": [
 					"setup",
-					"add"
+					"add",
+					"connect"
 				],
 				"default": "setup"
 			},
@@ -1467,6 +1468,12 @@
 						"items": {
 							"$ref": "#/components/schemas/RunnerConnectRegistration"
 						}
+					},
+					"key": {
+						"type": "string"
+					},
+					"keyId": {
+						"type": "string"
 					}
 				},
 				"required": [
@@ -1575,6 +1582,35 @@
 							]
 						}
 					},
+					"workspaces": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string"
+								},
+								"slug": {
+									"type": "string"
+								},
+								"name": {
+									"type": "string"
+								},
+								"orgId": {
+									"type": "string"
+								}
+							},
+							"required": [
+								"id",
+								"slug",
+								"name",
+								"orgId"
+							]
+						}
+					},
+					"server": {
+						"type": "string"
+					},
 					"expiresAt": {
 						"type": "string"
 					}
@@ -1585,12 +1621,18 @@
 					"purpose",
 					"machine",
 					"orgs",
+					"workspaces",
+					"server",
 					"expiresAt"
 				]
 			},
 			"RunnerConnectApproveBody": {
 				"type": "object",
 				"properties": {
+					"runner": {
+						"type": "boolean",
+						"default": true
+					},
 					"personal": {
 						"type": "boolean",
 						"default": true
@@ -1602,6 +1644,15 @@
 							"maxLength": 64
 						},
 						"maxItems": 20,
+						"default": []
+					},
+					"workspaceIds": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 64
+						},
+						"maxItems": 50,
 						"default": []
 					}
 				}
@@ -2122,9 +2173,6 @@
 					"updatePending": {
 						"type": "boolean"
 					},
-					"acceptsRemoteRuns": {
-						"type": "boolean"
-					},
 					"hosting": {
 						"type": "object",
 						"properties": {
@@ -2262,7 +2310,6 @@
 					"agentConcurrency",
 					"load",
 					"updatePending",
-					"acceptsRemoteRuns",
 					"hosting",
 					"token",
 					"promotion"
@@ -2581,9 +2628,6 @@
 					},
 					"load": {
 						"$ref": "#/components/schemas/RunnerLoadPatch"
-					},
-					"acceptsRemoteRuns": {
-						"type": "boolean"
 					}
 				}
 			},
@@ -2636,9 +2680,6 @@
 					},
 					"load": {
 						"$ref": "#/components/schemas/RunnerLoadPatch"
-					},
-					"acceptsRemoteRuns": {
-						"type": "boolean"
 					}
 				}
 			},
@@ -23341,7 +23382,7 @@
 						"enum": [
 							"confirmed",
 							"reported",
-							"not-accepting",
+							"not-allowed",
 							"missing"
 						]
 					},
@@ -23362,6 +23403,20 @@
 					},
 					"outdated": {
 						"type": "boolean"
+					},
+					"allowed": {
+						"type": [
+							"string",
+							"null"
+						],
+						"enum": [
+							"workspace",
+							"project",
+							null
+						]
+					},
+					"spec": {
+						"type": "string"
 					}
 				},
 				"required": [
@@ -23373,7 +23428,9 @@
 					"missing",
 					"confirmedAt",
 					"platform",
-					"outdated"
+					"outdated",
+					"allowed",
+					"spec"
 				]
 			},
 			"ChooseRemoteRunnerBody": {
@@ -23384,11 +23441,116 @@
 							"string",
 							"null"
 						]
+					},
+					"scope": {
+						"type": "string",
+						"enum": [
+							"workspace",
+							"project"
+						],
+						"default": "workspace"
 					}
 				},
 				"required": [
 					"runnerId"
 				]
+			},
+			"WorkspaceRunners": {
+				"type": "object",
+				"properties": {
+					"home": {
+						"allOf": [
+							{
+								"$ref": "#/components/schemas/RemoteRunner"
+							},
+							{
+								"type": [
+									"object",
+									"null"
+								]
+							}
+						]
+					},
+					"allowed": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/WorkspaceRunnerAllowance"
+						}
+					},
+					"candidates": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/RemoteRunner"
+						}
+					},
+					"canEdit": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"home",
+					"allowed",
+					"candidates",
+					"canEdit"
+				]
+			},
+			"WorkspaceRunnerAllowance": {
+				"type": "object",
+				"properties": {
+					"runner": {
+						"$ref": "#/components/schemas/RemoteRunner"
+					},
+					"containerId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"containerTitle": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"source": {
+						"type": "string",
+						"enum": [
+							"settings",
+							"chat",
+							"connect"
+						]
+					},
+					"addedBy": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"createdAt": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"runner",
+					"containerId",
+					"containerTitle",
+					"source",
+					"addedBy",
+					"createdAt"
+				]
+			},
+			"AllowWorkspaceRunnerBody": {
+				"type": "object",
+				"properties": {
+					"containerId": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 64,
+						"default": null
+					}
+				}
 			},
 			"RemoteRun": {
 				"type": "object",
@@ -34012,9 +34174,6 @@
 					"updatePending": {
 						"type": "boolean"
 					},
-					"acceptsRemoteRuns": {
-						"type": "boolean"
-					},
 					"hosting": {
 						"type": "object",
 						"properties": {
@@ -34170,7 +34329,6 @@
 					"agentConcurrency",
 					"load",
 					"updatePending",
-					"acceptsRemoteRuns",
 					"hosting",
 					"token",
 					"promotion",
@@ -38448,12 +38606,481 @@
 				}
 			}
 		},
+		"/v1/connect/start": {
+			"post": {
+				"tags": [
+					"connect"
+				],
+				"summary": "Start connecting a machine: a code to confirm in the browser",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/RunnerConnectStartBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/RunnerConnectStart"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/connect/poll": {
+			"post": {
+				"tags": [
+					"connect"
+				],
+				"summary": "Whether the person confirmed; the CLI key and the runners' setup tokens, once",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"deviceToken": {
+										"type": "string",
+										"minLength": 10
+									}
+								},
+								"required": [
+									"deviceToken"
+								]
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/RunnerConnectPoll"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/connect/{code}": {
+			"get": {
+				"tags": [
+					"connect"
+				],
+				"summary": "A machine waiting to be connected, with the choices the caller has",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "code",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/RunnerConnectRequest"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/connect/{code}/approve": {
+			"post": {
+				"tags": [
+					"connect"
+				],
+				"summary": "Connect the machine: its CLI, and as a runner if chosen",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "code",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/RunnerConnectApproveBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Ok"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/connect/{code}/deny": {
+			"post": {
+				"tags": [
+					"connect"
+				],
+				"summary": "Refuse a machine connection",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "code",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Ok"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/v1/runners/connect/start": {
 			"post": {
 				"tags": [
 					"runners"
 				],
-				"summary": "Start connecting a runner: a code to confirm in the browser (Yard for desktop, yard runner connect)",
+				"summary": "Start connecting a machine: a code to confirm in the browser (older yard runner connect; same as /connect)",
 				"requestBody": {
 					"required": true,
 					"content": {
@@ -38543,7 +39170,7 @@
 				"tags": [
 					"runners"
 				],
-				"summary": "Whether the person confirmed; the runners and their setup tokens, once",
+				"summary": "Whether the person confirmed; the CLI key and the runners' setup tokens, once (older yard runner connect; same as /connect)",
 				"requestBody": {
 					"required": true,
 					"content": {
@@ -38642,7 +39269,7 @@
 				"tags": [
 					"runners"
 				],
-				"summary": "A runner waiting to be connected, with the choices the caller has",
+				"summary": "A machine waiting to be connected, with the choices the caller has (older yard runner connect; same as /connect)",
 				"parameters": [
 					{
 						"schema": {
@@ -38732,7 +39359,7 @@
 				"tags": [
 					"runners"
 				],
-				"summary": "Connect the runner: as the caller's own, and as the runner of organizations they administer",
+				"summary": "Connect the machine: its CLI, and as a runner if chosen (older yard runner connect; same as /connect)",
 				"parameters": [
 					{
 						"schema": {
@@ -38832,7 +39459,7 @@
 				"tags": [
 					"runners"
 				],
-				"summary": "Refuse a runner connection",
+				"summary": "Refuse a machine connection (older yard runner connect; same as /connect)",
 				"parameters": [
 					{
 						"schema": {
@@ -83750,6 +84377,94 @@
 						}
 					}
 				}
+			},
+			"delete": {
+				"tags": [
+					"remote-runs"
+				],
+				"summary": "Clear what a project needs from a machine (and its picked runner)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ProjectNeeds"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
 			}
 		},
 		"/v1/containers/{id}/remote-runner": {
@@ -83785,6 +84500,302 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/ProjectNeeds"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/runners": {
+			"get": {
+				"tags": [
+					"remote-runs"
+				],
+				"summary": "A workspace's home runner, the runners it allows for remote runs, and the ones the caller could allow",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/WorkspaceRunners"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/runners/{runner}": {
+			"put": {
+				"tags": [
+					"remote-runs"
+				],
+				"summary": "Allow a runner in a workspace (or for one of its projects): its agents' remote runs may go there",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"maxLength": 64
+						},
+						"required": true,
+						"name": "runner",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/AllowWorkspaceRunnerBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/WorkspaceRunners"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": [
+					"remote-runs"
+				],
+				"summary": "Stop allowing a runner in a workspace",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"maxLength": 64
+						},
+						"required": true,
+						"name": "runner",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/WorkspaceRunners"
 								}
 							}
 						}

@@ -86,3 +86,31 @@ export function updateHrefFor(place: FixPlace, runnerId?: string | null): string
 	if (place.runner?.kind === "org" && !place.admin) return null;
 	return runnerSettingsUrl(`/${place.org}/runners`, id);
 }
+
+/** The Runners panel: open over any page of the organization, workspaces included (`?runners`). */
+export const RUNNERS_PARAM = "runners";
+/** The Connect a machine dialog (`?connect`, or `?connect=<workspace id>` to allow the new runner there). */
+export const CONNECT_PARAM = "connect";
+
+/** The same address with the Runners panel open or closed; everything else in it stays. */
+export function runnersPanelUrl(current: URL | string, open: boolean): string {
+	const url = new URL(current, "http://local");
+	if (open) url.searchParams.set(RUNNERS_PARAM, "");
+	else url.searchParams.delete(RUNNERS_PARAM);
+	return `${url.pathname}${url.search.replace(`${RUNNERS_PARAM}=&`, `${RUNNERS_PARAM}&`).replace(new RegExp(`${RUNNERS_PARAM}=$`), RUNNERS_PARAM)}${url.hash}`;
+}
+
+/** The same address with the Connect a machine dialog open (for `workspaceId`, when given) or closed. */
+export function connectUrl(current: URL | string, open: boolean, workspaceId?: string | null): string {
+	const url = new URL(current, "http://local");
+	if (open) url.searchParams.set(CONNECT_PARAM, workspaceId ?? "");
+	else url.searchParams.delete(CONNECT_PARAM);
+	return `${url.pathname}${url.search.replace(new RegExp(`${CONNECT_PARAM}=(&|$)`), `${CONNECT_PARAM}$1`)}${url.hash}`;
+}
+
+/** The confirmation page a code opens (`yard connect` prints the same address); `workspace` pre-checks that workspace. */
+export function connectPageUrl(code: string, workspaceId?: string | null): string {
+	const params = new URLSearchParams({ code });
+	if (workspaceId) params.set("workspace", workspaceId);
+	return `/connect?${params}`;
+}

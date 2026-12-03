@@ -30,7 +30,7 @@ describe("connecting a runner from the machine", () => {
 		});
 		while (!shown) await Bun.sleep(10);
 		const { code, url } = shown as { code: string; url: string };
-		expect(url).toContain(`/connect/runner?code=${code}`);
+		expect(url).toContain(`/connect?code=${code}`);
 		const request = await alex.json<{ machine: { mode: string; os: string }; orgs: { id: string; canShare: boolean }[] }>(`/v1/runners/connect/${code}`);
 		expect(request.machine.mode).toBe("docker");
 		expect(request.orgs).toEqual([expect.objectContaining({ id: orgId, canShare: true })]);

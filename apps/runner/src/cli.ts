@@ -13,7 +13,7 @@ import { DOCKER_SIDECAR_IMAGE } from "./box/docker-sidecar.ts";
 import { ensureBoxImage, ensureDockerSidecarImage, looksRemote } from "./box/image.ts";
 import { detectCapabilities, detectTools } from "./capabilities.ts";
 import { missingToolsAction, toolChecks, toolLines } from "./setup-tools.ts";
-import { defaultDataDir, directToolsDir, isRoot, isYardDataDir, loadConfig, orgRoot, type RunnerConfig, validateDataDir } from "./config.ts";
+import { defaultDataDir, directToolsDir, isRoot, isYardDataDir, loadConfig, normalizeServer, orgRoot, type RunnerConfig, serverFromEnv, validateDataDir } from "./config.ts";
 import { configView, envWinsNotice, formatConfigView, isConfigKey, CONFIG_KEYS, setToken, type TokenCheck } from "./config-command.ts";
 import { type DockerGroup, dockerGroup, dockerPlan, dockerProblem, yes } from "./docker-install.ts";
 import { commandChain, detailLine, emitSetup, failureCause, imageProgress, headerLine, type SetupStep, nextLine, noUserSessionLines, preflight, prompt, resumeSkips, setSetupSink, stepErrorCode, stepLine, tildePath, yesNoPrompt } from "./setup-steps.ts";
@@ -35,7 +35,10 @@ import { connectRunner, forgetConnection, localIdFor, saveConnections } from "./
 import { orgCommand, workspaceCommand } from "./cli/workspace.ts";
 import { hosterAlias } from "./cli/hoster.ts";
 import { hostingClash, hostingCommand } from "./cli/hosting.ts";
-import { DEFAULT_API_URL } from "./cli/util.ts";
+import { DEFAULT_API_URL, serverLabel } from "./cli/util.ts";
+import { loadConfig as loadCliConfig } from "./cli/credentials.ts";
+import { saveCliKey, type SavedKey, storeText } from "./cli/login.ts";
+import { apiUrl as cliServer, connectHint, explain, NotSignedIn, session, unwrap } from "./cli/api.ts";
 import { checkDataDirShared, setDataDirProblem } from "./data-dir-mount.ts";
 import { readOwner, releaseOwner } from "./data-dir-owner.ts";
 import { loadDevice } from "./device.ts";
@@ -83,14 +86,22 @@ import { serverCommand } from "./cli/server.ts";
 
 const USAGE = `yard ${RUNNER_VERSION}
 
+Getting started:
+  yard connect [--server <url>] [--mode docker|direct] [--service] [--no-browser] [--json]
+                                                  Connect this machine: it shows a code and a link; confirm them in the
+                                                  browser and choose what it may do. yard commands then act as you, and,
+                                                  if you chose it, it runs workspaces (just you, or organizations you run).
+                                                  yard login and yard runner connect do the same.
+  yard status [--json]                            Which Yard, who you are signed in as, and this machine's runner
+
 Usage:
-  yard runner up [--token <token>] [--api <url>] [--mode docker|direct] [--home-root <folder>] [--service | --no-service]
+  yard runner up [--token <token>] [--server <url>] [--mode docker|direct] [--home-root <folder>] [--service | --no-service]
                  [--install-docker | --no-install-docker] [--wait <seconds>] [--yes] [--verbose]
                                                   Set up this machine step by step, enrol, and start the runner.
                                                   Asks for what is missing; run it again to carry on after a failure.
                                                   --verbose also shows the runner's log and what host commands said.
   yard runner setup [--rebuild]                   Check Docker (offers to install it on Linux) and build or pull the box image
-  yard runner enroll --token <token> [--api <url>]
+  yard runner enroll --token <token> [--server <url>]
                                                   Register this machine with an API
   yard runner start [--debug]                     Connect and serve workspaces (in this terminal; also logged to <data-dir>/logs/runner.log).
                                                   --debug logs every git command with its timing and git's own trace
@@ -111,10 +122,8 @@ Usage:
                                                   and DNS, the TXT record, Docker, ports and the edge tunnel checked
   yard runner hosting set [--listen <host:port>] [--cert <file> --key <file>] [--acme-email <email>] [--dns-token-file <file>]
                                                   Hosting's settings that stay on this machine
-  yard runner connect [--api <url>] [--mode docker|direct] [--service] [--no-browser]
-                                                  Connect this machine with no token to copy: it shows a link and a code; confirm
-                                                  them in the browser and pick who may use it (just you, and organizations you run)
-  yard runner connect --add                       The same for a runner already here: serve more organizations
+  yard connect --add                              Runners only, for a runner already here: serve more organizations
+  yard connect --no-start                         Save what was confirmed; the runner starts with its service or container
   yard runner add-org <org-id> <token>            Add an organization to this runner: it serves it too, within seconds, no restart.
                                                   Again for an org already added: checks both tokens and replaces a stale one (--replace for a live one)
   yard runner remove-org <org-id>                 Stop serving an organization; its data stays under <data-dir>/orgs/<org-id>
@@ -145,9 +154,7 @@ Running your own Yard:
   own service (default: /var/lib/yard as root on Linux, ~/.yard otherwise).
 
 Working with Yard:
-  yard login [--api <url>] [--scopes read,write] [--no-browser]
-                                                  Sign this CLI in (a code to confirm in the browser)
-  yard login --with-key                           Sign in with an API key from stdin or YARD_API_KEY
+  yard login --with-key                           Sign in with an API key from stdin or YARD_API_KEY (CI; otherwise: yard connect)
   yard logout | yard whoami [--json]
   yard org list | yard org use <slug>
   yard workspace list [--json]                    Workspaces in the current organization
@@ -167,8 +174,9 @@ Several runners on one machine (say one per organization): give each its own dat
 that when this machine already has a runner and the token is another one's; start and up never run two runners on
 one data directory.
 
---api defaults to ${DEFAULT_API_URL}; give it only for a self-hosted Yard.
-Settings come from the environment (RUNNER_API_URL, RUNNER_TOKEN, RUNNER_DATA_DIR, …; see docs/runner.md).
+--server defaults to YARD_SERVER, then the server this machine last connected to, then the official ${DEFAULT_API_URL};
+give it only for a self-hosted Yard (a bare host is fine: --server yard.example.com).
+Settings come from the environment (YARD_SERVER, RUNNER_TOKEN, RUNNER_DATA_DIR, …; see docs/runner.md).
 `;
 
 function arg(name: string): string | undefined {
@@ -176,6 +184,15 @@ function arg(name: string): string | undefined {
 	return i > -1 ? process.argv[i + 1] : undefined;
 }
 const has = (name: string) => process.argv.includes(`--${name}`);
+
+/** `--server`, or its older name `--api`. */
+const serverArg = () => arg("server") ?? arg("api");
+
+/** The Yard a runner command talks to: the flag, then `YARD_SERVER` (or the older variables), then `saved`, then the official one. */
+function serverFor(saved: string | null | undefined): string {
+	const flag = serverArg();
+	return flag ? normalizeServer(flag) : (serverFromEnv() ?? saved ?? DEFAULT_API_URL);
+}
 
 /** True inside a `bun build --compile` binary: the sources live in the embedded filesystem. */
 /** What a service should run to get this same program. */
@@ -314,31 +331,36 @@ async function checkOrgToken(apiUrl: string, token: string, ownerDir: string): P
  * is replaced only with `replace` or a yes on the terminal. Throws with what to do when nothing was changed.
  */
 /**
- * `yard runner connect`: the browser confirms instead of a token being copied. A new machine is enrolled with the
- * first runner it became (`up`, which carries on with Docker, the image and the service as always) and serves the
- * others as more organizations; `--add` gives a machine that runs already more organizations.
+ * `yard connect` (also `yard login` and `yard runner connect`): connects this machine with one code confirmed in the
+ * browser, no token to copy. The terminal always gets an API key (kept as `yard login --with-key` keeps one); when
+ * the person chose to run workspaces on it, a new machine is enrolled with the first runner it became (`up`, which
+ * carries on with Docker, the image and the service as always) and serves the others as more organizations. On a
+ * machine that runs already, every runner that comes back is added as an organization. `--add`: runners only, more
+ * organizations for the runner here (what older desktop builds ask for). `--runner-only` (the compose file): runners
+ * only, no key. `--no-start`: save what came back and leave starting the runner to its service or container.
  */
 async function connectCommand(): Promise<number> {
 	const config = loadConfig();
 	const saved = loadPersistedConfig(config.dataDir);
 	const adding = has("add");
 	if (adding && !saved?.token) {
-		fail("No runner here yet to add organizations to. Connect it first: yard runner connect");
+		fail("No runner here yet to add organizations to. Connect it first: yard connect");
 		return 1;
 	}
-	if (!adding && saved?.token && !has("yes")) {
-		fail(`A runner is set up in ${config.dataDir} already. To serve more organizations: yard runner connect --add${dataDirFlag(config.dataDir)}`);
-		return 1;
-	}
-	const api = (arg("api") ?? (adding ? config.apiUrl : undefined) ?? config.apiUrl ?? DEFAULT_API_URL).replace(/\/$/, "");
+	const hasRunner = !!saved?.token && !has("yes");
+	const api = serverFor(saved?.apiUrl ?? loadCliConfig().current);
+	const purpose = adding || (has("runner-only") && hasRunner) ? "add" : has("runner-only") ? "setup" : "connect";
 	const flagged = arg("mode");
 	const mode = flagged === "direct" || flagged === "docker" ? flagged : (saved?.mode ?? config.mode ?? "docker");
-	const result = await connectRunner(api, mode, adding ? "add" : "setup", {
-		onCode: (code, verifyUrl, expiresAt) => {
+	const official = api === DEFAULT_API_URL;
+	say(`${"Server".padEnd(9)}${serverLabel(api)} (${official ? "official · another: yard connect --server yard.example.com" : "self-hosted · the official one: yard connect --server useyard.app"})`);
+	const result = await connectRunner(api, mode, purpose, {
+		onCode: async (code, verifyUrl, expiresAt) => {
 			emitSetup({ type: "connect", code, verifyUrl, expiresAt });
-			say(`To connect this machine, open ${verifyUrl}`);
-			say(`and check that it shows the code ${code}. Waiting for you to confirm there… (Ctrl-C stops)`);
-			if (!jsonMode() && !has("no-browser")) void openBrowser(verifyUrl).then((opened) => opened && say("(opened in your browser)"));
+			say(`${"Code".padEnd(9)}${code}`);
+			const opened = !jsonMode() && !has("no-browser") && (await openBrowser(verifyUrl));
+			say(`${"Open".padEnd(9)}${verifyUrl}${opened ? "  (opened in your browser)" : ""}`);
+			say("Check that the page shows this code, and confirm it there. Waiting… (Ctrl-C stops)");
 		},
 	}).catch((err: unknown) => ({ ok: false as const, reason: err instanceof Error ? err.message : String(err) }));
 	if (!result.ok) {
@@ -346,11 +368,27 @@ async function connectCommand(): Promise<number> {
 		emitSetup({ type: "next", text: `Not connected: ${result.reason}.`, error: null });
 		return 1;
 	}
+	say("✓ Confirmed");
+	let cliKey: SavedKey["store"] | null = null;
+	if (result.key) {
+		try {
+			const kept = await saveCliKey(api, result.key, result.keyId ?? null);
+			cliKey = kept.store;
+			say(`✓ ${"Terminal".padEnd(11)}yard commands act as you, ${kept.name} <${kept.email}> (key in ${storeText(kept.store)})`);
+		} catch (err) {
+			fail(`! Terminal: the key could not be kept: ${err instanceof Error ? err.message : String(err)}. Sign in later with: yard login --with-key`);
+		}
+	}
 	const regs = result.registrations;
-	const main = adding ? null : regs[0]!;
-	const extra = adding ? regs : regs.slice(1);
-	emitSetup({ type: "connected", runners: regs.map((r) => ({ name: r.name, scope: r.scope, orgName: r.orgName })) });
-	say(`Confirmed: ${regs.map((r) => (r.scope === "personal" ? "your own runner" : `${r.orgName}'s runner`)).join(", ")}.`);
+	const main = adding || hasRunner ? null : (regs[0] ?? null);
+	const extra = main ? regs.slice(1) : regs;
+	// Written by hand rather than through emitSetup: `cliKey` is this command's own field (where the CLI key was kept, null when none was).
+	if (jsonMode()) process.stdout.write(`${JSON.stringify({ type: "connected", runners: regs.map((r) => ({ name: r.name, scope: r.scope, orgName: r.orgName })), cliKey, server: api })}\n`);
+	if (!regs.length) {
+		say(`  ${"Runner".padEnd(11)}not chosen: this machine does not run workspaces (yard connect again to change that)`);
+		return 0;
+	}
+	say(`✓ ${"Runner".padEnd(11)}${regs.map((r) => (r.scope === "personal" ? "your own runner" : `${r.orgName}'s runner`)).join(", ")}`);
 	const at = new Date().toISOString();
 	// The other organizations first: a runner that keeps running in this terminal (`up` without a service) does not return.
 	mkdirSync(config.dataDir, { recursive: true, mode: 0o700 });
@@ -358,13 +396,81 @@ async function connectCommand(): Promise<number> {
 		const local = localIdFor(r);
 		addOrg(config.dataDir, local, r.token);
 		saveConnections(config.dataDir, [{ runnerId: r.runnerId, name: r.name, scope: r.scope, orgId: r.orgId, orgSlug: r.orgSlug, orgName: r.orgName, local, at }]);
-		say(`Added ${r.orgName ?? r.name}: the runner serves it ${otherInstance(config.dataDir) !== null ? "within a few seconds" : "once it starts"}.`);
+		say(`  Added ${r.orgName ?? r.name}: the runner serves it ${otherInstance(config.dataDir) !== null ? "within a few seconds" : "once it starts"}.`);
 	}
 	if (!main) return 0;
 	saveConnections(config.dataDir, [{ runnerId: main.runnerId, name: main.name, scope: main.scope, orgId: main.orgId, orgSlug: main.orgSlug, orgName: main.orgName, local: PRIMARY_ORG, at }]);
+	if (has("no-start")) {
+		const enrolled = await enroll(config, api, currentToken(config.dataDir, main.token));
+		if (!enrolled.ok) {
+			fail(`Not enrolled: ${enrolled.reason}`);
+			return 1;
+		}
+		say(`  Saved in ${config.dataDir}${enrolled.confirmed ? ` (runner ${enrolled.runnerId})` : ""}: the runner connects when it starts.`);
+		return 0;
+	}
 	// `up` reads the API from --api next to a token: the one this connection was made with.
 	process.argv.push("--api", api);
 	return up(main.token);
+}
+
+/** What `yard runner status` prints: the saved configuration, the running runner, its organizations. */
+async function runnerStatus(config: RunnerConfig) {
+	const available = await checkForUpdate(config.apiUrl ?? DEFAULT_API_URL, { timeoutMs: 4_000 }).catch(() => null);
+	const runtime = readRuntimeStatus(config.dataDir);
+	const saved = loadPersistedConfig(config.dataDir);
+	const file = serviceFile(currentTarget(), findInstance(config.dataDir));
+	const status = {
+		version: RUNNER_VERSION,
+		dataDir: config.dataDir,
+		configFile: configPath(config.dataDir),
+		apiUrl: config.apiUrl,
+		enrolled: !!config.token,
+		token: !config.token ? "none" : config.tokenFromEnv ? "from the environment" : saved?.enrolledAt ? `saved, confirmed ${saved.enrolledAt}` : "token saved, not confirmed yet",
+		mode: config.mode,
+		boxImage: config.mode === "docker" ? config.boxImage : null,
+		logFile: logFile(config.dataDir),
+		runningPid: runningInstance(config.dataDir),
+		running: runtime ? { pid: runtime.pid, startedAt: runtime.startedAt, by: runtime.service ?? "terminal", connected: runtime.connected, runnerId: runtime.runnerId, since: runtime.changedAt } : null,
+		// Each added org has a key of its own, in its directory: what its admin compares.
+		orgs: await Promise.all(orgsStatus(saved?.orgs ?? [], runtime).map(async (o) => ({ ...o, encryptionKey: await encryptionKeyFingerprint(orgNamespace(config.dataDir, o.id).dir) }))),
+		service: existsSync(file) ? file : null,
+		latest: available?.latest ?? RUNNER_VERSION,
+		// What an admin compares before approving this runner's vault access (decision 22).
+		encryptionKey: await encryptionKeyFingerprint(orgRoot(config)),
+	};
+	return { status, available };
+}
+
+/** `yard status`: which Yard, who the terminal acts as, and this machine's runner. `--json` for scripts. */
+async function overviewCommand(config: RunnerConfig): Promise<number> {
+	const server = cliServer();
+	const official = server === DEFAULT_API_URL;
+	let user: { name: string; email: string } | null = null;
+	let signedOut: string | null = null;
+	try {
+		const s = await session();
+		const me = await unwrap(s.client.GET("/v1/auth/me"));
+		user = { name: me.user.name, email: me.user.email };
+	} catch (err) {
+		signedOut = err instanceof NotSignedIn ? `not signed in: ${connectHint(server)}` : explain(err);
+	}
+	const { status: runner } = await runnerStatus(config);
+	if (has("json")) {
+		say(JSON.stringify({ server, official, user, runner }, null, 2));
+		return 0;
+	}
+	const running = runner.running && runner.runningPid === runner.running.pid ? runner.running : null;
+	const runnerLine = !runner.enrolled
+		? `not set up on this machine (${connectHint(server)}, and choose to run workspaces on it)`
+		: running
+			? `${running.connected ? `connected as ${running.runnerId}` : "running, not connected"} since ${when(running.since)} · ${running.by}${runner.apiUrl && runner.apiUrl !== server ? ` · to ${serverLabel(runner.apiUrl)}` : ""}`
+			: `set up, not running (yard runner service start${dataDirFlag(config.dataDir)})`;
+	say(`${"Server".padEnd(9)}${serverLabel(server)} (${official ? "official" : "self-hosted"})`);
+	say(`${"You".padEnd(9)}${user ? `${user.name} <${user.email}>` : signedOut}`);
+	say(`${"Runner".padEnd(9)}${runnerLine}`);
+	for (const o of runner.orgs) say(`${"".padEnd(9)}+ org ${o.id}: ${o.state}`);
+	return 0;
 }
 
 async function addOrgCommand(dataDir: string, apiUrl: string, id: string, token: string, replace: boolean): Promise<string> {
@@ -2067,7 +2173,7 @@ async function chooseDataDir(token: string | undefined, tty: boolean): Promise<D
 		// A new token for the same runner (rotated in Yard) is an update, not another runner. Asked without the device
 		// key first: another runner's token must not get pinned to this directory's key, which would hold it for an
 		// admin once it runs from a directory of its own. Only a runner already pinned (this one) is asked with it.
-		const api = (arg("api") ?? saved?.apiUrl ?? DEFAULT_API_URL).replace(/\/$/, "");
+		const api = serverFor(saved?.apiUrl);
 		let check = await checkToken(loadConfig(), api, token, { device: false });
 		if (!check.ok && check.refused && /refused this machine/.test(check.reason)) check = await checkToken(loadConfig(), api, token);
 		if (check.ok && check.runnerId === owner.runnerId) return { dir: current, note: "a new token for the runner that is here" };
@@ -2086,7 +2192,7 @@ async function chooseDataDir(token: string | undefined, tty: boolean): Promise<D
 	const replaceSteps = owner?.runnerId ? commandChain(["yard runner service stop", "yard runner adopt-data-dir --yes", "yard runner up --token <token> --replace"]) : "yard runner up --token <token> --replace";
 	const secondCommand = `yard runner up --token <token> --data-dir ${second.dir}   (the install script takes --data-dir too)`;
 	// The org the token belongs to: what `add-org` needs. Asked without the device key, so nothing is pinned by asking.
-	const api = (arg("api") ?? saved?.apiUrl ?? DEFAULT_API_URL).replace(/\/$/, "");
+	const api = serverFor(saved?.apiUrl);
 	let who = await checkToken(loadConfig(), api, token, { device: false });
 	if (!who.ok && who.refused && /refused this machine/.test(who.reason)) who = await checkToken(loadConfig(), api, token);
 	const orgId = who.ok ? who.org : null;
@@ -2157,8 +2263,8 @@ async function up(given?: string): Promise<number> {
 	const tokenArg = given ?? (has("token-stdin") ? (await new Response(Bun.stdin.stream()).text()).trim() || undefined : arg("token"));
 	const tty = hasTerminal();
 	let before = loadConfig();
-	if (arg("api") && !tokenArg && before.token) {
-		fail("--api goes with a token: yard runner up --token <token> --api <url>");
+	if (serverArg() && !tokenArg && before.token) {
+		fail("--server goes with a token: yard runner up --token <token> --server <url>");
 		fail(nextLine("yard runner config set api <url>   (to change only the API)"));
 		return 1;
 	}
@@ -2231,14 +2337,14 @@ async function up(given?: string): Promise<number> {
 	// 2. Token: checked and saved before anything that can fail, so it is never asked for twice.
 	let token = tokenArg ? currentToken(before.dataDir, tokenArg) : null;
 	if (!token && !before.token) {
-		token = tty ? askSecret(prompt("Runner token", "from Yard → Runners → Register runner; typing is hidden")) : null;
+		token = tty ? askSecret(prompt("Runner token", "from Yard → Runners → Register runner; typing is hidden; Enter without one: connect with a code instead (yard connect)")) : null;
 		if (!token) {
-			failStep("Token", "no token given", ["The token is shown in Yard → Runners → Register runner."], `yard runner up --token <token>${d}`);
+			failStep("Token", "not connected yet", ["Connect this machine with a code confirmed in the browser, no token to copy."], `yard connect${d}`);
 			return 1;
 		}
 	}
 	if (token) {
-		const apiUrl = (arg("api") ?? (tokenArg ? DEFAULT_API_URL : (before.apiUrl ?? DEFAULT_API_URL))).replace(/\/$/, "");
+		const apiUrl = serverFor(loadPersistedConfig(before.dataDir)?.apiUrl);
 		if (token === before.token && apiUrl === before.apiUrl && holder !== null) say(stepLine("Token", "done", "saved; the running service uses it"));
 		else {
 			const enrolled = await enroll(before, apiUrl, token);
@@ -2250,7 +2356,7 @@ async function up(given?: string): Promise<number> {
 		}
 	} else say(stepLine("Token", "done", before.tokenFromEnv ? "from the environment (RUNNER_TOKEN)" : `saved earlier${saved?.enrolledAt ? "" : ", not confirmed yet"}`));
 	if (!loadConfig().apiUrl) {
-		failStep("Token", "no API URL", ["(or set RUNNER_API_URL and RUNNER_TOKEN)"], `yard runner up --token <token> --api <url>${d}`);
+		failStep("Token", "no server", ["(or set YARD_SERVER and RUNNER_TOKEN)"], `yard connect${d}`);
 		return 1;
 	}
 
@@ -2627,9 +2733,13 @@ async function main(): Promise<number> {
 		if ("code" in moved) return moved.code;
 		process.argv.splice(2, process.argv.length - 2, ...moved.argv);
 	}
+	// `yard login` and `yard runner connect` are `yard connect`; `yard login --with-key` keeps its path for CI.
+	if (process.argv[2] === "login" && !has("with-key")) process.argv[2] = "connect";
 	const top = process.argv[2];
+	// `yard status` is the overview; `yard runner status` stays the runner's JSON.
+	const overview = top === "status";
 	// Working with an instance from a terminal: src/cli/.
-	if (top === "login") return loginCommand();
+	if (top === "login" && has("with-key")) return loginCommand();
 	if (top === "logout") return logoutCommand();
 	if (top === "whoami") return whoamiCommand();
 	if (top === "desktop") return desktopCommand();
@@ -2716,35 +2826,9 @@ async function main(): Promise<number> {
 		}
 		case "status": {
 			const config = loadConfig();
-			const available = await checkForUpdate(config.apiUrl ?? DEFAULT_API_URL, { timeoutMs: 4_000 }).catch(() => null);
-			const runtime = readRuntimeStatus(config.dataDir);
-			const saved = loadPersistedConfig(config.dataDir);
-			const file = serviceFile(currentTarget(), findInstance(config.dataDir));
-			say(
-				JSON.stringify(
-					{
-						version: RUNNER_VERSION,
-						dataDir: config.dataDir,
-						configFile: configPath(config.dataDir),
-						apiUrl: config.apiUrl,
-						enrolled: !!config.token,
-						token: !config.token ? "none" : config.tokenFromEnv ? "from the environment" : saved?.enrolledAt ? `saved, confirmed ${saved.enrolledAt}` : "token saved, not confirmed yet",
-						mode: config.mode,
-						boxImage: config.mode === "docker" ? config.boxImage : null,
-						logFile: logFile(config.dataDir),
-						runningPid: runningInstance(config.dataDir),
-						running: runtime ? { pid: runtime.pid, startedAt: runtime.startedAt, by: runtime.service ?? "terminal", connected: runtime.connected, runnerId: runtime.runnerId, since: runtime.changedAt } : null,
-						// Each added org has a key of its own, in its directory: what its admin compares.
-						orgs: await Promise.all(orgsStatus(saved?.orgs ?? [], runtime).map(async (o) => ({ ...o, encryptionKey: await encryptionKeyFingerprint(orgNamespace(config.dataDir, o.id).dir) }))),
-						service: existsSync(file) ? file : null,
-						latest: available?.latest ?? RUNNER_VERSION,
-						// What an admin compares before approving this runner's vault access (decision 22).
-						encryptionKey: await encryptionKeyFingerprint(orgRoot(config)),
-					},
-					null,
-					2,
-				),
-			);
+			if (overview) return overviewCommand(config);
+			const { status, available } = await runnerStatus(config);
+			say(JSON.stringify(status, null, 2));
 			if (available) say(updateNotice(available, checkoutRoot));
 			return 0;
 		}
@@ -2828,7 +2912,7 @@ async function main(): Promise<number> {
 				} else {
 					const t = token ?? process.env.RUNNER_ORG_TOKEN;
 					if (!id || !t) throw new Error("usage: yard runner add-org <org-id> <token> [--replace]   (or RUNNER_ORG_TOKEN)");
-					const api = (arg("api") ?? config.apiUrl ?? DEFAULT_API_URL).replace(/\/$/, "");
+					const api = serverFor(config.apiUrl);
 					say(await addOrgCommand(config.dataDir, api, id, t, has("replace")));
 				}
 				return 0;
@@ -2855,7 +2939,7 @@ async function main(): Promise<number> {
 		case "enroll": {
 			const given = arg("token");
 			const token = given ? currentToken(loadConfig().dataDir, given) : undefined;
-			const apiUrl = (arg("api") ?? DEFAULT_API_URL).replace(/\/$/, "");
+			const apiUrl = serverFor(loadPersistedConfig(loadConfig().dataDir)?.apiUrl);
 			if (!token) {
 				fail("usage: yard runner enroll --token <token> [--api <url>]");
 				return 1;

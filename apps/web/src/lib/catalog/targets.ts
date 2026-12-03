@@ -304,18 +304,19 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		steps: [{ click: "[data-runner='northport-gpu-01'] button:has-text('Update')" }, { waitFor: "[data-runner-busy-list]" }],
 	},
 	{
+		// Connect a machine, step 1: install (no token in any command).
 		id: "org-runners-register",
-		path: "/:org/runners",
-		waitFor: "[data-runner-list]",
+		path: "/:org?connect",
+		waitFor: "[data-connect-dialog]",
 		needsStack: true,
 		as: "alex",
-		steps: [{ click: "button:has-text('Register runner')" }, { fill: ["[role='dialog'] input", "my-pc-{viewport}"] }, { click: "text=Create runner" }, { waitFor: "[data-runner-command]" }],
+		steps: [{ click: 'text="macOS, Linux"' }, { waitFor: "[data-connect-command]" }],
 	},
 	{
 		// The first option: this computer, with Yard for desktop, its downloads published (DESKTOP_DOWNLOAD_URL).
 		id: "org-runners-register-desktop",
-		path: "/:org/runners",
-		waitFor: "[data-runner-list]",
+		path: "/:org?connect",
+		waitFor: "[data-connect-dialog]",
 		needsStack: true,
 		as: "alex",
 		mocks: [
@@ -331,15 +332,16 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 				},
 			},
 		],
-		steps: [{ click: "button:has-text('Register runner')" }, { waitFor: "[data-register-desktop]" }],
+		steps: [{ waitFor: "[data-connect-way='desktop']" }],
 	},
 	{
+		// Connect a machine, step 2: yard connect and the code it shows.
 		id: "org-runners-register-name",
-		path: "/:org/runners",
-		waitFor: "[data-runner-list]",
+		path: "/:org?connect",
+		waitFor: "[data-connect-dialog]",
 		needsStack: true,
 		as: "alex",
-		steps: [{ click: "button:has-text('Register runner')" }, { fill: ["[role='dialog'] input", "My PC_01"] }, { waitFor: "text=It will be registered as my-pc-01" }],
+		steps: [{ click: "text=Next: connect it" }, { fill: ["[data-connect-code-input]", "K7QM-4P2X"] }],
 	},
 	{
 		id: "org-runners-settings",
@@ -460,11 +462,11 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	},
 	{
 		id: "org-runners-compose",
-		path: "/:org/runners",
-		waitFor: "[data-runner-list]",
+		path: "/:org?connect",
+		waitFor: "[data-connect-dialog]",
 		needsStack: true,
 		as: "alex",
-		steps: [{ click: "button:has-text('Register runner')" }, { fill: ["[role='dialog'] input", "coolify-{viewport}"] }, { click: "text=Create runner" }, { waitFor: "[data-runner-command]" }, { click: 'text="Docker Compose"' }, { waitFor: "[data-runner-compose]" }],
+		steps: [{ click: 'text="Docker"' }, { waitFor: "[data-connect-way='docker']" }],
 	},
 	{ id: "org-settings-storage", path: "/:org/settings/storage", waitFor: "[data-page='settings-storage'] [role='radiogroup']", needsStack: true, as: "alex" },
 	{ id: "org-settings-general", path: "/:org/settings/general", waitFor: "[data-page='settings-general'] h2", needsStack: true, as: "alex" },
@@ -1723,8 +1725,6 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "org-settings-vault-reset", path: "/:org/settings/vault", waitFor: "[role='dialog']:has-text('Reset the vault?')", needsStack: true, as: "alex", mocks: [{ path: "^/v1/orgs/[^/]+/vault$", method: "GET", body: DEMO_VAULT_STUCK }], steps: [{ click: "[data-vault-unreachable] button:has-text('Reset vault')" }] },
 	// The same org vault without a key yet: what an admin sees before any runner made it.
 	{ id: "org-settings-vault-none", path: "/:org/settings/vault", waitFor: "[data-page='settings-vault'] button:has-text('Set up vault')", needsStack: true, as: "alex", mocks: [{ path: "^/v1/orgs/[^/]+/vault$", method: "GET", body: { vault: null, holders: [], pending: [], canManage: true } }] },
-	// A runner no machine has connected yet: its settings open on the setup steps, setup token included, until one does.
-	{ id: "org-runners-settings-setup", path: "/:org/runners", waitFor: "[data-runner-list]", needsStack: true, as: "alex", steps: [{ click: "button:has-text('Register runner')" }, { fill: ["[role='dialog'] input", "new-pc-{viewport}"] }, { click: "text=Create runner" }, { waitFor: "[data-runner-command]" }, { click: "[role='dialog'] button:has-text('Done')" }, { click: "[data-runner='new-pc-{viewport}'] >> text=Settings" }, { waitFor: "[data-runner-setup] [data-runner-command]" }] },
 	// A file the agent made for the person to take away: the link to it is followed by a Download button.
 	{
 		id: "workspace-chat-file-download",

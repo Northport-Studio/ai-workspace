@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { AgentAccountRow, Avatar, Drawer, Sheet, FeedbackDialog, FilePeek, ImageLightbox, type LightboxImage, GithubPeek, type FeedbackKind, AgentAddPanel, AgentLoginPanel, type AgentLoginView, CommandPalette, type CommandPaletteSection, NavMenu, type NavMenuAction, type NavMenuGroup, type NavMenuItem, TopNav, ContextSwitcher, RunnerChip, type RunnerChipKind, PresenceStack, type PresencePerson, NotificationsPanel, type NotificationFilter, type NotificationRow, AccountPanel, type AccountTheme, AuthShell, AvatarStack, Button, ChatActivity, SubagentList, type SubagentRow, BackgroundWorkList, type BackgroundRow, type BackgroundTestRun, SubagentThread, ChatForkConfirm, ChatMessage, ChatList, ChatRail, type ChatTab, Composer, ComposerSuggest, DictationButton, type ComposerCommand, GitPanelRow, HealthCard, HistoryList, IconButton, Icon, MarketingNav, MemberRow, NotificationItem, OfflineBanner, PageHeader, Status, Tag, QuestionsCard, QuestionOption, RunnerDeviceChange, RunnerBusyList, RunnerVaultApproval, DnsRecordList, DomainStatus, RunnerRow, SavePanel, SidebarContainerRow, TextField, type UsageTotals, type UsageWindow, containerStatusInfo, type ContainerAgentState, type ActivityStep, type ComposerAttachment, type HealthTab, type ContainerStatus, type PickerAgent, type OptionPicture, type Question, type QuestionAnswer, type ViewTab, QueuedMessages, RunnerUpdateDialog } from "@yard/shared/ui";
+	import { AgentAccountRow, Avatar, Drawer, Sheet, FeedbackDialog, FilePeek, ImageLightbox, type LightboxImage, GithubPeek, type FeedbackKind, AgentAddPanel, AgentLoginPanel, type AgentLoginView, CommandPalette, type CommandPaletteSection, NavMenu, type NavMenuAction, type NavMenuGroup, type NavMenuItem, TopNav, ContextSwitcher, PresenceStack, RunnerPicker, SidePanel, type PresencePerson, NotificationsPanel, type NotificationFilter, type NotificationRow, AccountPanel, type AccountTheme, AuthShell, AvatarStack, Button, ChatActivity, SubagentList, type SubagentRow, BackgroundWorkList, type BackgroundRow, type BackgroundTestRun, SubagentThread, ChatForkConfirm, ChatMessage, ChatList, ChatRail, type ChatTab, Composer, ComposerSuggest, DictationButton, type ComposerCommand, GitPanelRow, HealthCard, HistoryList, IconButton, Icon, MarketingNav, MemberRow, NotificationItem, OfflineBanner, PageHeader, Status, Tag, QuestionsCard, QuestionOption, RunnerDeviceChange, RunnerBusyList, RunnerVaultApproval, DnsRecordList, DomainStatus, RunnerRow, SavePanel, SidebarContainerRow, TextField, type UsageTotals, type UsageWindow, containerStatusInfo, type ContainerAgentState, type ActivityStep, type ComposerAttachment, type HealthTab, type ContainerStatus, type PickerAgent, type OptionPicture, type Question, type QuestionAnswer, type ViewTab, QueuedMessages, RunnerUpdateDialog } from "@yard/shared/ui";
 	import "#lib/code/highlight.css";
 	import Demo from "../Demo.svelte";
 
@@ -102,7 +102,7 @@
 			],
 		},
 	];
-	// ContextSwitcher, RunnerChip, PresenceStack, NotificationsPanel, AccountPanel: the new top bar's parts.
+	// ContextSwitcher, PresenceStack, NotificationsPanel, AccountPanel: the new top bar's parts.
 	const CONTEXT_ORGS = [
 		{ id: "o1", name: "Northport Studio", href: "#ContextSwitcher", detail: "Admin · 6 workspaces", current: true },
 		{ id: "o2", name: "Harbor Labs", href: "#ContextSwitcher", detail: "Member" },
@@ -123,7 +123,6 @@
 	};
 	let contextPreview = $state<string | null>(null);
 	const contextWorkspaces = $derived((contextPreview ? (PREVIEW_WORKSPACES[contextPreview] ?? []) : WORKSPACE_GROUPS.flatMap((group) => group.items)).filter((item) => !topQueryOf("ctx").trim() || item.name.toLowerCase().includes(topQueryOf("ctx").trim().toLowerCase())));
-	let runnerOpen = $state<RunnerChipKind | null>(null);
 	let presenceOpen = $state(false);
 	const PRESENCE: PresencePerson[] = [
 		{ id: "u2", name: "Maja Lindqvist", role: "Editor", where: "On the board", href: "#PresenceStack" },
