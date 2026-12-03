@@ -86,11 +86,15 @@ export class ProjectRemote {
 		return this.runs.find((r) => r.probe && r.runnerId === runnerId) ?? null;
 	}
 
-	async choose(runnerId: string | null): Promise<void> {
+	/** Where Connect on the card allows a runner: the whole workspace, or this project only. */
+	scope = $state<"workspace" | "project">("workspace");
+
+	/** Connect (allows the runner where `scope` says, and picks it) or Use this one; null drops the pick. */
+	async choose(runnerId: string | null, scope: "workspace" | "project" = this.scope): Promise<void> {
 		this.busy = `choose:${runnerId ?? "none"}`;
 		this.error = null;
 		try {
-			this.needs = await unwrap(api.PUT("/v1/containers/{id}/remote-runner", { params: { path: { id: this.containerId } }, body: { runnerId } }));
+			this.needs = await unwrap(api.PUT("/v1/containers/{id}/remote-runner", { params: { path: { id: this.containerId } }, body: { runnerId, scope } }));
 			this.picking = false;
 		} catch (err) {
 			this.error = errorText(err);

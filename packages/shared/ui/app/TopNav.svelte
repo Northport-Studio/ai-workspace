@@ -11,7 +11,7 @@
 		lead?: Snippet;
 		/** Where you are: the organisation / workspace `ContextSwitcher`. */
 		switchers: Snippet;
-		/** After the switcher: the runner pill (`RunnerChip`). */
+		/** After the switcher: status the page wants at hand. */
 		status?: Snippet;
 		/** Search, wide and in the middle of the bar. */
 		search?: Snippet;

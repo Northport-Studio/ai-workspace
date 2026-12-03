@@ -1,6 +1,9 @@
 <script lang="ts">
-	/* Runner: the machine this workspace lives on, moving it to another one, and whether its containers get the GPU, Docker and KVM. */
-	import { Banner, ConfirmDialog, Select, SettingsSection, Status, Tag, SettingRow, Toggle } from "@yard/shared/ui";
+	/*
+	 * Runners: the machine this workspace lives on (moving it to another one; GPU, Docker and KVM for its containers),
+	 * and the runners it also allows, where its agents run commands for what the home runner cannot do.
+	 */
+	import { Banner, Button, ConfirmDialog, Icon, RunnerPicker, RunnerRow, SettingsSection, SettingRow, Toggle } from "@yard/shared/ui";
 	import type { WorkspaceDto, WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import type { SettingsForm } from "./form.svelte.ts";
 	import type { RunnerSettings } from "./runner.svelte.ts";
@@ -18,31 +21,70 @@
 	const workspace = $derived(session.workspace!);
 	const canManage = $derived(session.isOwner);
 	const current = $derived(workspace.runner);
+	const allowed = $derived(runner.allowed.data);
+	let moveOpen = $state(false);
 </script>
 
-<SettingsSection title="This workspace runs on" description={canManage ? undefined : "Organization owners and admins can change these."}>
-	<div class="flex min-w-0 flex-col gap-[6px] rounded-panel border border-line bg-surface px-[12px] py-[10px]" data-runner-card data-online={current?.online ?? false}>
+<SettingsSection title="Home runner" description="The workspace's files, containers and terminals live here.{canManage ? '' : ' Workspace owners can move it.'}">
+	<div class="rounded-panel border border-line bg-surface p-0.5" data-runner-card data-online={current?.online ?? false}>
 		{#if current}
-			<div class="flex min-w-0 flex-wrap items-center gap-[8px]">
-				<span class="min-w-0 truncate text-body font-medium text-fg">{current.name}</span>
-				<Status label={current.online ? "Connected" : "Offline"} tone={current.online ? "ok" : "danger"} />
-				<Tag>{runner.kind}</Tag>
-				{#if runner.current?.version}<span class="font-mono text-small text-fg-muted" data-runner-version>v{runner.current.version}</span>{/if}
-			</div>
-			{#if runner.spec}<span class="text-small text-fg-muted" data-runner-spec>{runner.spec}</span>{/if}
+			<RunnerRow variant="item" name={current.name} kind={current.kind} spec={runner.spec || (runner.current?.version ? `v${runner.current.version}` : "")} online={current.online} workspaces={0}>
+				{#snippet trailing()}{#if canManage}<Button variant="secondary" size="sm" disabled={runner.moving || runner.stuck} onclick={() => (moveOpen = !moveOpen)}>Move…</Button>{/if}{/snippet}
+			</RunnerRow>
 		{:else}
-			<span class="text-body text-fg-muted">No runner. Pick one below to set the workspace up on it.</span>
+			<p class="m-0 px-3 py-2.5 text-body text-fg-muted">No runner. Pick one below to set the workspace up on it.</p>
 		{/if}
 	</div>
+	{#if canManage && (moveOpen || !current)}
+		<div class="flex flex-col gap-2" data-move-picker>
+			<RunnerPicker label="Move to" runners={runner.choices} value={current?.id ?? null} onchange={(id) => id !== current?.id && (runner.moveTo = id)} />
+			<span class={["text-small", runner.down ? "text-warn-text" : "text-fg-muted"]} data-move-note>{runner.note}</span>
+		</div>
+	{/if}
+	{#if workspace.status === "ready" && workspace.error}<span class="text-small text-danger-text" data-move-error>{workspace.error}</span>{/if}
+	{#if runner.error}<Banner tone="red">{runner.error}</Banner>{/if}
 </SettingsSection>
 
-<SettingsSection title="Move to another runner">
-	<div class="flex flex-col gap-[6px]">
-		<Select label="Runner" full value={current?.id ?? ""} options={runner.options} placeholder="No runner" disabled={!canManage || runner.moving || runner.stuck} onchange={(value) => (runner.moveTo = value)} />
-		<span class={["text-small", runner.down ? "text-warn-text" : "text-fg-muted"]} data-move-note>{runner.note}</span>
-		{#if workspace.status === "ready" && workspace.error}<span class="text-small text-danger-text" data-move-error>{workspace.error}</span>{/if}
+<SettingsSection title="Also allowed" description="Agents run commands on these for what the home runner can't do: another OS, a real screen, a GPU. Nothing moves: the agent sends its worktree and gets the results back. When none fits, the agent asks in the chat and you press Connect.">
+	<div class="flex flex-col gap-2" data-allowed-runners>
+		{#if allowed?.allowed.length}
+			<div class="rounded-panel border border-line bg-surface p-0.5">
+				{#each allowed.allowed as a, i (a.runner.id)}
+					<div class={i ? "border-t border-line" : ""} data-allowed-runner={a.runner.name}>
+						<RunnerRow
+							variant="item"
+							name={a.runner.name}
+							kind={a.runner.kind}
+							spec="{a.runner.platform.split(' · ')[0]} · {a.runner.spec}"
+							online={a.runner.online}
+							workspaces={0}
+							note={[a.containerTitle ? `only for ${a.containerTitle}` : null, a.source === "chat" ? "from the chat" : a.source === "connect" ? "when it was connected" : null, a.addedBy ? `by ${a.addedBy}` : null].filter(Boolean).join(", ")}
+						>
+							{#snippet trailing()}{#if allowed.canEdit}<Button variant="ghost" size="sm" loading={runner.allowed.busy === a.runner.id} onclick={() => runner.allowed.remove(a.runner.id)}>Remove</Button>{/if}{/snippet}
+						</RunnerRow>
+					</div>
+				{/each}
+			</div>
+		{:else if allowed}
+			<p class="m-0 rounded-panel border border-line bg-surface px-3 py-2.5 text-body text-fg-muted" data-no-allowed>None yet: agents here only use the home runner.</p>
+		{/if}
+		{#if allowed?.canEdit}
+			{#if runner.allowOpen}
+				{#if runner.allowChoices.length}
+					<RunnerPicker label="Allow a runner" runners={runner.allowChoices} value={runner.allowPick} onchange={(id) => (runner.allowPick = id)} ownLabel="The organization's and yours" />
+					<div class="flex gap-2">
+						<Button variant="primary" size="sm" disabled={!runner.allowPick} loading={!!runner.allowed.busy} onclick={() => runner.allowPicked()}>Allow</Button>
+						<Button variant="ghost" size="sm" onclick={() => (runner.allowOpen = false)}>Cancel</Button>
+					</div>
+				{:else}
+					<p class="m-0 text-small text-fg-muted">Every runner you could allow already is. Connect another machine from the Runners panel.</p>
+				{/if}
+			{:else}
+				<span><Button variant="secondary" size="sm" onclick={() => (runner.allowOpen = true)}><Icon name="plus" size={16} />Allow a runner</Button></span>
+			{/if}
+		{/if}
+		{#if runner.allowed.error}<Banner tone="red">{runner.allowed.error}</Banner>{/if}
 	</div>
-	{#if runner.error}<Banner tone="red">{runner.error}</Banner>{/if}
 </SettingsSection>
 
 <SettingsSection title="GPU" description="All or nothing: a container either gets the runner's GPU or it does not. There is no share of it to set.">

@@ -149,8 +149,7 @@
 				oncancelupdate={() => void dialog.cancelUpdate()}
 				accessBusy={dialog.accessBusy}
 				onotherscanedit={(v) => dialog.setOthersCanEdit(v)}
-				remoteBusy={dialog.remoteBusy}
-				onremoteruns={(v) => dialog.setAcceptsRemoteRuns(v)}
+
 				onremove={() => (dialog.confirmRemove = true)}
 				onqueue={queue ? () => ontab("queue") : undefined}
 			/>

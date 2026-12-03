@@ -11,14 +11,14 @@ import { ROLE_LABEL } from "#lib/format/nav.ts";
 import { formatKeys, hotkeys, KEYS } from "#lib/hotkeys.svelte.ts";
 import { orgSettingsUrl } from "#lib/org-settings/tabs.ts";
 import { HOTKEYS_DOCS } from "#lib/palette/palette.svelte.ts";
-import { runnerSettingsUrl } from "#lib/runners/settings-param.ts";
+import { RUNNERS_PARAM, runnersPanelUrl } from "#lib/runners/settings-param.ts";
 import { settingsScopes, type SettingsPage } from "#lib/settings/settings-menu.ts";
 import { appearance, type Theme } from "#lib/state/appearance.svelte.ts";
 import { auth } from "#lib/state/auth.svelte.ts";
 import { viewport } from "#lib/state/viewport.svelte.ts";
 import type { WorkspaceDto } from "#lib/state/workspace.svelte.ts";
 import type { WorkspaceNav } from "./nav.svelte.ts";
-import { orgRunnerPill, runnerOther } from "./top-bar.ts";
+import { runnersPillOf } from "./top-bar.ts";
 
 export interface AppTopBarProps {
 	nav: WorkspaceNav;
@@ -68,19 +68,9 @@ export function appTopBar(props: () => AppTopBarProps) {
 	const workspaces = $derived(nav.workspaceGroups(workspace?.id ?? null, workspace ?? undefined)[0]?.items ?? []);
 	const orgActions = $derived(instanceAdmin ? nav.orgActions(false, "") : nav.orgActions(admin, orgSettingsUrl(page.url.href, "general")));
 
-	// ── The runner pill: how many runners the organisation has ──
-	const runnersHref = $derived(`/${orgSlug}/runners`);
-	const orgRunner = $derived.by(() => {
-		if (level !== "org" || !nav.runners.loaded) return null;
-		return {
-			...orgRunnerPill(nav.runners.runners),
-			tip: "The organisation's runners",
-			others: nav.runners.runners.map((r) => runnerOther(r, runnerSettingsUrl(page.url.href, r.id))),
-			othersLabel: "Runners",
-			allHref: runnersHref,
-			connectHref: admin ? `${runnersHref}?register=1` : undefined,
-		};
-	});
+	// ── The Runners pill: how many runners are online and offline; it opens the Runners panel over this page ──
+	const runnersHref = $derived(runnersPanelUrl(page.url.href, true));
+	const runnersPill = $derived(level === "admin" || !nav.runners.loaded ? null : runnersPillOf(nav.runners.runners, runnersHref, page.url.searchParams.has(RUNNERS_PARAM)));
 
 	// ── Settings: one scope per level, opening on the page's own ──
 	const settingsMenu = $derived(
@@ -138,7 +128,7 @@ export function appTopBar(props: () => AppTopBarProps) {
 		get workspaces() { return workspaces; },
 		get switcherActions(): NavMenuAction[] { return nav.workspaceMenuActions(true).filter((a) => a.id !== "all"); },
 		get orgActions() { return orgActions; },
-		get orgRunner() { return orgRunner; },
+		get runnersPill() { return runnersPill; },
 		get settingsMenu() { return settingsMenu; },
 		get accountOrg() { return accountOrg; },
 		get orgLinks() { return orgLinks; },

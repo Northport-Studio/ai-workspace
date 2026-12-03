@@ -15,7 +15,11 @@
 	import { feedback } from "#lib/feedback/feedback.svelte.ts";
 	import AccountSettingsDialog from "#lib/account/AccountSettingsDialog.svelte";
 	import RunnerSettingsDialog from "#lib/runners/RunnerSettingsDialog.svelte";
-	import { parseRunnerTab, RUNNER_PARAM, RUNNER_TAB_PARAM, runnerSettingsUrl } from "#lib/runners/settings-param.ts";
+	import { CONNECT_PARAM, connectUrl, parseRunnerTab, RUNNER_PARAM, RUNNER_TAB_PARAM, RUNNERS_PARAM, runnerSettingsUrl, runnersPanelUrl } from "#lib/runners/settings-param.ts";
+	import ConnectMachineDialog from "#lib/runners/ConnectMachineDialog.svelte";
+	import RunnersPanel from "#lib/runners/RunnersPanel.svelte";
+	import { RunnersPanelState } from "#lib/runners/runners-panel.svelte.ts";
+	import RunnerUpdateConfirm from "#lib/runners/RunnerUpdateConfirm.svelte";
 	import { ACCOUNT_PARAM, closeAccount, openAccount, parseAccountTab } from "#lib/account/tabs.ts";
 	import OrgSettingsDialog from "#lib/org-settings/OrgSettingsDialog.svelte";
 	import { closeOrgSettings, openOrgSettings, ORG_SETTINGS_PARAM, orgSettingsUrl, parseOrgSection } from "#lib/org-settings/tabs.ts";
@@ -71,7 +75,50 @@
 		if (nav.newOpen && org.org?.id) return nav.runners.watch();
 	});
 
-	const onRunners = $derived(path.startsWith(`${base}/runners`));
+	// The Runners panel: over any page of the organization, workspaces included (`?runners`), from the Runners pill.
+	const runnersOpen = $derived(page.url.searchParams.has(RUNNERS_PARAM));
+	const onRunners = $derived(runnersOpen);
+	const workspaceSlug = $derived(inWorkspace ? (page.params.workspace ?? null) : null);
+	const panelWorkspaceId = $derived(workspaceSlug ? (nav.workspaces.workspaces.find((w) => w.slug === workspaceSlug)?.id ?? null) : null);
+	const runnersPanel = new RunnersPanelState(nav.runners, () => ({ orgId: org.org?.id, orgSlug: slug, admin, workspaceId: panelWorkspaceId }));
+	$effect(() => {
+		if (!runnersOpen || !org.org?.id) return;
+		untrack(() => {
+			void nav.runners.loadReleases();
+			void runnersPanel.vault.load();
+			if (!nav.workspaces.loaded) void nav.workspaces.load();
+		});
+		const timer = setInterval(() => (runnersPanel.now = Date.now()), 30_000);
+		const stop = nav.runners.watch();
+		return () => {
+			clearInterval(timer);
+			stop();
+		};
+	});
+	$effect(() => {
+		if (runnersOpen && panelWorkspaceId) untrack(() => void runnersPanel.workspace.load());
+	});
+	// A runner that connects may make the vault or receive its key: read it again then.
+	const onlineKey = $derived(nav.runners.runners.map((r) => `${r.id}:${r.online}`).join(","));
+	$effect(() => {
+		void onlineKey;
+		if (runnersOpen && org.org?.id) untrack(() => void runnersPanel.vault.load());
+	});
+	$effect(() => {
+		void page.url.search;
+		void nav.runners.loaded;
+		void runnersPanel.vault.data;
+		if (runnersOpen) untrack(() => runnersPanel.handleApprove());
+	});
+	$effect(() => {
+		if (nav.runners.stuck) untrack(() => runnersPanel.showStuck());
+	});
+	// Connect a machine: over any page (`?connect`, `?connect=<workspace id>`).
+	const connectOpen = $derived(page.url.searchParams.has(CONNECT_PARAM));
+	const connectWorkspace = $derived(page.url.searchParams.get(CONNECT_PARAM) || null);
+	$effect(() => {
+		if (connectOpen && org.org?.id) untrack(() => void nav.runners.loadReleases());
+	});
 	// Organization settings: a dialog over any page of the organization, workspaces included (`?org-settings=members`).
 	const orgSection = $derived(parseOrgSection(page.url.searchParams.get(ORG_SETTINGS_PARAM)));
 	const onSettings = $derived(!!orgSection);
@@ -88,7 +135,7 @@
 	const managesRunner = (runner: { kind: string; mine?: boolean }) => (runner.kind === "org" && org.isAdmin) || (runner.kind === "personal" && !!runner.mine);
 	const links = $derived([
 		{ label: "All workspaces", href: base, current: path === base },
-		{ label: "Runners", href: `${base}/runners`, count: nav.runners.loaded ? nav.runners.runners.length : undefined, current: onRunners },
+		{ label: "Runners", href: runnersPanelUrl(page.url.href, true), count: nav.runners.loaded ? nav.runners.runners.length : undefined, current: onRunners },
 		{ label: "Settings", href: orgSettingsUrl(page.url.href, "general"), current: onSettings },
 	]);
 
@@ -156,6 +203,13 @@
 			/>
 		{/key}
 	{/if}
+	{#if runnersOpen && org.org}
+		<RunnersPanel panel={runnersPanel} onclose={() => goto(runnersPanelUrl(page.url.href, false), { replace: true, reset: false })} />
+		<RunnerUpdateConfirm runners={nav.runners} />
+	{/if}
+	{#if connectOpen && org.org}
+		<ConnectMachineDialog releases={nav.runners.releases} workspaceId={connectWorkspace} onclose={() => goto(connectUrl(page.url.href, false), { replace: true, reset: false })} />
+	{/if}
 	{#if orgSection && org.org}
 		<OrgSettingsDialog orgState={org} section={orgSection} onsection={(section) => openOrgSettings(section)} onclose={() => closeOrgSettings()} />
 	{/if}
@@ -163,6 +217,6 @@
 		<AccountSettingsDialog user={auth.user} {appearance} tab={accountTab} ontab={(tab) => openAccount(tab)} onclose={() => closeAccount()} />
 	{/if}
 	{#if nav.newOpen}
-		<NewWorkspaceDialog runners={nav.runners.runners} loaded={nav.runners.loaded} runnersHref="/{slug}/runners" buckets={nav.buckets.choices.map((b) => ({ ...b, provider: PROVIDER_LABEL[b.provider] }))} busy={nav.creating} error={nav.createError} oncreate={createWorkspace} onclose={() => (nav.newOpen = false)} />
+		<NewWorkspaceDialog runners={nav.runners.runners} loaded={nav.runners.loaded} connectHref={connectUrl(page.url.href, true)} buckets={nav.buckets.choices.map((b) => ({ ...b, provider: PROVIDER_LABEL[b.provider] }))} busy={nav.creating} error={nav.createError} oncreate={createWorkspace} onclose={() => (nav.newOpen = false)} />
 	{/if}
 {/if}

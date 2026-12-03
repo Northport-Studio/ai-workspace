@@ -15,6 +15,7 @@
 	import type { AgentProvider } from "#lib/state/agent-accounts.svelte.ts";
 	import AppProposalsDialog from "./AppProposalsDialog.svelte";
 	import { NeedsCard } from "@yard/shared/ui";
+	import { page } from "$app/state";
 	import { needLabel } from "@yard/shared";
 	import type { ChatMessageDto } from "./chat.svelte.ts";
 	import { actionKey, connectLabel, integrationName, type ChatAction, type AppAction, type ChatActionsState, type ConfigureAction, type ConnectAction, type MonitorAction, type SpecAction } from "./chat-actions.svelte.ts";
@@ -190,7 +191,10 @@
 						openRun={remote.openRun}
 						log={remote.log}
 						fileUrl={(path) => state.fileUrl(path)}
-						onchoose={(id) => void remote.choose(id)}
+						onchoose={(id, scope) => void remote.choose(id, scope)}
+						scope={remote.scope}
+						onscope={(scope) => (remote.scope = scope)}
+						onconnectmachine={() => void goto(state.connectMachineHref(page.url.href))}
 						onprobe={(id) => void remote.probe(id)}
 						oncancel={(id) => void remote.cancel(id)}
 						ontogglelog={(id) => void remote.toggleLog(id)}
