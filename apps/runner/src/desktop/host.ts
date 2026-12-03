@@ -2,7 +2,7 @@
 import { spawn } from "node:child_process";
 import { appendFileSync, chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { compareVersions, VERSION_RE } from "@yard/shared";
 import { createApiClient } from "@yard/shared/client";
 import type { RequestedBy } from "@yard/shared/protocol";
@@ -115,6 +115,11 @@ export function hostDesktopDeps(input: { version: string; compiled: boolean; def
 			return [bin, "runner"];
 		},
 		installedYard: (dataDir) => (input.compiled && existsSync(yardCopy(dataDir)) ? [yardCopy(dataDir), "runner"] : null),
+		// Windows paths compare without case.
+		serviceInstalled: (dataDir) => {
+			const key = (p: string) => (process.platform === "win32" ? resolve(p).toLowerCase() : resolve(p));
+			return installedServices().some((s) => key(s.instance.dataDir) === key(dataDir));
+		},
 		appendTrace(dataDir, line) {
 			const file = join(dataDir, "logs", "desktop.log");
 			mkdirSync(dirname(file), { recursive: true });

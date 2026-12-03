@@ -230,6 +230,24 @@ describe("the Automatic updates switch", () => {
 		15_000,
 	);
 
+	test("Start on a runner set up in a terminal (no service yet) installs the service, run from a copy in the data folder", async () => {
+		const calls: { args: string[]; argv?: string[] }[] = [];
+		const deps = {
+			...fixtureDeps("stopped"),
+			serviceInstalled: () => false,
+			installYard: (dir: string) => [`${dir}\\bin\\yard.exe`, "runner"],
+			yard: async (args: string[], _on: unknown, _stdin?: string, argv?: string[]) => (calls.push({ args, argv }), 0),
+		};
+		const backend = new DesktopBackend(deps);
+		expect((await backend.state()).serviceInstalled).toBe(false);
+		await backend.service("start");
+		expect(calls).toEqual([{ args: ["service", "install", "--data-dir", "C:\\Users\\alex\\yard"], argv: ["C:\\Users\\alex\\yard\\bin\\yard.exe", "runner"] }]);
+		// With a service, Start starts it.
+		calls.length = 0;
+		await new DesktopBackend({ ...deps, serviceInstalled: () => true }).service("start");
+		expect(calls[0]!.args.slice(0, 2)).toEqual(["service", "start"]);
+	});
+
 	test("Update now says so when Yard is not running in the background", async () => {
 		await expect(new DesktopBackend(fixtureDeps("setup")).updateNow()).rejects.toThrow("not running");
 	});

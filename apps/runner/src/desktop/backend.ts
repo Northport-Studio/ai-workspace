@@ -93,6 +93,8 @@ export interface DesktopDeps {
 	useServer(kind: ServerKind, apiUrl?: string): Promise<void>;
 	/** Starts the server on this computer when it is the one in use and does not answer (at start, and every minute). */
 	ensureLocalServer(): Promise<void>;
+	/** Whether a background service is installed for the runner in this folder (false: set up in a terminal, none yet). */
+	serviceInstalled?(dataDir: string): boolean;
 	/** Keeps one line of the window's trace on disk (`<data folder>/logs/desktop.log`), for support when the window cannot show it. */
 	appendTrace?(dataDir: string, line: string): void;
 }
@@ -289,6 +291,8 @@ export class DesktopBackend {
 			/** A runner the CLI installed on this computer: offered to be managed here rather than installing a second. */
 			existing: existing.filter((r) => r.enrolled && !r.desktop),
 			setUp: existing.some((r) => r.desktop && r.enrolled),
+			/** False when no background service is installed yet: Start installs one. */
+			serviceInstalled: this.d.serviceInstalled?.(this.dataDir) ?? true,
 			updates,
 		};
 	}
@@ -459,6 +463,13 @@ export class DesktopBackend {
 		if (this.task?.running) throw new Error("something is already being set up; wait for it to finish");
 		// Start runs this app's build: a copy left from before an update would only do what it did before.
 		if (action === "start") await this.d.refreshYard?.(this.dataDir).catch(() => false);
+		// A runner set up in a terminal (`yard runner up` without a service) has no background service yet: Start installs
+		// one, run from a copy of yard in the data folder (never the app's own file, which an update replaces).
+		if (action === "start" && this.d.serviceInstalled?.(this.dataDir) === false) {
+			this.note("No background service is installed for this runner: installing it");
+			const argv = this.d.installedYard?.(this.dataDir) ?? this.d.installYard?.(this.dataDir) ?? undefined;
+			return this.run("service", "Installing and starting the runner", ["service", "install", "--data-dir", this.dataDir], undefined, argv);
+		}
 		const argv = this.d.installedYard?.(this.dataDir) ?? undefined;
 		return this.run("service", action === "start" ? "Starting the runner" : "Stopping the runner", ["service", action, "--data-dir", this.dataDir], undefined, argv);
 	}

@@ -116,6 +116,8 @@ export interface DesktopState {
 	problem: RunnerErrorReport | null;
 	existing: { dataDir: string; desktop: boolean; enrolled: boolean }[];
 	setUp: boolean;
+	/** False when no background service is installed yet: Start installs one. */
+	serviceInstalled: boolean;
 	updates: {
 		notice: { to: string; at: string } | null;
 		entries: { from: string; to: string; at: string; outcome: string; reason?: string }[];

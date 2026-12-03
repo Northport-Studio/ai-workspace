@@ -65,7 +65,7 @@
 			{/if}
 			<Button onclick={onstop} loading={serviceBusy} disabled={busy} data-runner-stop>Stop runner</Button>
 		{:else}
-			<Button variant="primary" onclick={onstart} loading={serviceBusy} disabled={busy} data-runner-start>Start runner</Button>
+			<Button variant="primary" onclick={onstart} loading={serviceBusy} disabled={busy} data-runner-start>{desk.serviceInstalled === false ? "Install and start runner" : "Start runner"}</Button>
 		{/if}
 		<Button variant={r ? "primary" : "secondary"} onclick={() => onopen()}>Open Yard</Button>
 	</header>
