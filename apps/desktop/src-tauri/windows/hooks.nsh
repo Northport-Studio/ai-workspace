@@ -12,10 +12,33 @@
   Pop $0
 !macroend
 
+; Whatever still holds yard.exe open (a process this user cannot stop, a scanner), the file is moved aside: Windows lets a
+; running executable be renamed, not overwritten. The new yard.exe is then written next to it, and the old one is
+; deleted now if it can be, else at the next restart.
+!macro YARD_SET_ASIDE
+  Push $1
+  Delete "$INSTDIR\yard.exe.old*"
+  StrCpy $1 0
+  yard_aside_next:
+    IntOp $1 $1 + 1
+    IfFileExists "$INSTDIR\yard.exe.old$1" yard_aside_next
+  ClearErrors
+  IfFileExists "$INSTDIR\yard.exe" 0 yard_aside_done
+  Rename "$INSTDIR\yard.exe" "$INSTDIR\yard.exe.old$1"
+  IfErrors 0 +3
+    DetailPrint "yard.exe is in use and could not be moved aside"
+    Goto yard_aside_done
+  Delete /REBOOTOK "$INSTDIR\yard.exe.old$1"
+  yard_aside_done:
+  Pop $1
+!macroend
+
 !macro NSIS_HOOK_PREINSTALL
-  ; The app first (asks, as Tauri's own step does; that step then finds it closed), then what it left running.
+  ; The app first (asks, as Tauri's own step does; that step then finds it closed), then what it left running, then the
+  ; file itself in case something still holds it.
   !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
   !insertmacro YARD_STOP_BACKEND
+  !insertmacro YARD_SET_ASIDE
 !macroend
 
 !macro NSIS_HOOK_PREUNINSTALL

@@ -49,9 +49,11 @@ export class Desktop {
 	trace = $state<{ at: string; text: string; from: "backend" | "window" }[]>([]);
 	private traceAfter = 0;
 
-	private noteWindow(text: string): void {
+	noteWindow(text: string): void {
 		this.trace = [...this.trace, { at: new Date().toISOString(), text, from: "window" as const }].slice(-400);
 	}
+
+	private oldBackendNoted = false;
 
 	/** New backend lines since the last read; quiet when the backend does not answer (the window's own lines say so). */
 	async loadTrace(): Promise<void> {
@@ -60,8 +62,12 @@ export class Desktop {
 			if (!lines.length) return;
 			this.traceAfter = lines[lines.length - 1]!.n;
 			this.trace = [...this.trace, ...lines.map((l) => ({ at: l.at, text: l.text, from: "backend" as const }))].slice(-400);
-		} catch {
-			// Shown by the state request's own lines.
+		} catch (err) {
+			// A backend without /api/trace is an older yard.exe than this window: the installer could not replace it.
+			if (!this.oldBackendNoted && err instanceof Error && /not found|404/.test(err.message)) {
+				this.oldBackendNoted = true;
+				this.noteWindow("The backend is an older yard.exe than this window (it has no log): the installer could not replace yard.exe in the install folder");
+			}
 		}
 	}
 
@@ -114,6 +120,9 @@ export class Desktop {
 
 	start(): () => void {
 		this.noteWindow(`Window opened${this.key ? "" : " without its key (#key=…): every request will be refused"}`);
+		// Errors outside a screen (a handler, a timer) go into the log too.
+		addEventListener("error", (e) => this.noteWindow(`Error: ${e.message}${e.filename ? ` (${e.filename.split("/").pop()}:${e.lineno})` : ""}`));
+		addEventListener("unhandledrejection", (e) => this.noteWindow(`Error: ${e.reason instanceof Error ? e.reason.message : String(e.reason)}`));
 		void this.loadTrace();
 		// The trace, so the "Starting" screen (and the Logs page) shows what happens.
 		const tracer = setInterval(() => void this.loadTrace(), 1500);

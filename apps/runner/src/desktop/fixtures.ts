@@ -8,7 +8,7 @@ import type { ActivityEntry } from "../control/activity.ts";
 import type { SetupEvent } from "../setup-steps.ts";
 import type { DesktopDeps } from "./backend.ts";
 
-export const FIXTURES = ["sign-in", "setup", "computer", "problem", "approval", "paused", "updates-off", "direct", "stopped", "hang"] as const;
+export const FIXTURES = ["sign-in", "setup", "computer", "problem", "approval", "paused", "updates-off", "direct", "stopped", "hang", "cli-runner", "broken"] as const;
 export type Fixture = (typeof FIXTURES)[number];
 
 /** The runner's log as the Logs page shows it; one line carries a token, which the window must never show. */
@@ -90,7 +90,7 @@ export function fixtureDeps(name: Fixture): DesktopDeps {
 	// What the runner's folder saved; `config set mode` changes it, as the real command does.
 	// `stopped`: set up and signed in, its background runner not running (after an update or a restart).
 	// `hang`: set up, but the runner's control pipe never answers (the window stays on "Starting" and shows why).
-	const setUp = running || name === "stopped" || name === "hang";
+	const setUp = running || name === "stopped" || name === "hang" || name === "broken";
 	let saved: "docker" | "direct" | null = name === "direct" ? "direct" : setUp ? "docker" : null;
 	return {
 		version: "0.14.0",
@@ -123,8 +123,11 @@ export function fixtureDeps(name: Fixture): DesktopDeps {
 		startSignIn: async () => ({ code: "WXKD-7QPM", verifyUrl: "https://useyard.app/cli/login?code=WXKD-7QPM", wait: new Promise(() => {}) }),
 		openUrl: async () => {},
 		startDocker: async () => {},
+		// `broken`: a value the computer screen cannot draw, to show that the window says so instead of freezing.
 		connections: () =>
-			setUp
+			name === "broken"
+				? [null as never]
+				: setUp
 				? [
 						{ runnerId: "rnr_alexpc", name: "ALEX-PC", scope: "personal", orgId: null, orgSlug: null, orgName: null, local: "default", at: "2026-11-20T09:00:00.000Z" },
 						{ runnerId: "rnr_alexpc_np", name: "ALEX-PC", scope: "org", orgId: "org_northport", orgSlug: "northport", orgName: "Northport", local: "org_northport", at: "2026-11-20T09:00:00.000Z" },
@@ -141,7 +144,8 @@ export function fixtureDeps(name: Fixture): DesktopDeps {
 			return { ok: true, result: {} };
 		},
 		prepareDataDir: () => {},
-		existingRunners: () => (setUp ? [{ dataDir: "C:\\Users\\alex\\yard", desktop: true, enrolled: true }] : []),
+		// `cli-runner`: a runner the CLI set up in the default folder, with no background service (not this app's).
+		existingRunners: () => (name === "cli-runner" ? [{ dataDir: "C:\\Users\\alex\\.yard", desktop: false, enrolled: true }] : setUp ? [{ dataDir: "C:\\Users\\alex\\yard", desktop: true, enrolled: true }] : []),
 		recentLogs: async () => LOG_LINES,
 		updates: () => ({ notice: name === "computer" ? { to: "0.14.0", at: new Date().toISOString() } : null, entries: [{ from: "0.13.2", to: "0.14.0", at: new Date().toISOString(), outcome: "installed" }], auto, available: auto ? null : "0.15.0" }),
 		setAutoUpdate: (_dataDir, on) => {

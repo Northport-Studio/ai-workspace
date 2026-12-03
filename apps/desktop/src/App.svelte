@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from "svelte";
-	import { Banner, Logo, Status } from "@yard/shared/ui";
+	import { Banner, Button, Logo, Status } from "@yard/shared/ui";
 	import { checksPass, Desktop, type Page, stage } from "#lib/desktop.svelte.ts";
 	import Activity from "#lib/screens/Activity.svelte";
 	import Computer from "#lib/screens/Computer.svelte";
@@ -13,6 +13,8 @@
 	import type { RunMode } from "#lib/types.ts";
 
 	const app = new Desktop();
+	/** An error as one line, with where it was thrown (the stack's first frames). */
+	const describe = (err: unknown) => (err instanceof Error ? `${err.message}${err.stack ? ` · ${err.stack.split("\n").slice(1, 4).map((l) => l.trim()).join(" · ")}` : ""}` : String(err));
 	onMount(() => app.start());
 
 	const s = $derived(app.state);
@@ -52,6 +54,16 @@
 
 	{#if app.error}<div class="px-4 pt-3"><Banner tone="red">{app.error}</Banner></div>{/if}
 
+	<!-- A screen that throws while it draws would otherwise freeze the whole window on what it showed last: here it says
+	     what failed, with the log, and can be tried again. -->
+	<svelte:boundary onerror={(err: unknown) => app.noteWindow(`This screen failed to draw: ${describe(err)}`)}>
+	{#snippet failed(err: unknown, reset: () => void)}
+		<main class="flex flex-1 flex-col items-center gap-4 px-4 py-10" data-screen-failed>
+			<div class="w-full max-w-3xl"><Banner tone="red">This screen failed to draw: {describe(err)}
+				{#snippet action()}<Button size="sm" onclick={reset}>Try again</Button>{/snippet}</Banner></div>
+			<div class="w-full max-w-3xl"><TraceLog lines={app.trace} /></div>
+		</main>
+	{/snippet}
 	{#if at === "loading"}
 		<main class="flex flex-1 flex-col items-center gap-6 px-4 py-10">
 			<Status label="Starting" tone="info" spin />
@@ -95,4 +107,5 @@
 			</main>
 		</div>
 	{/if}
+	</svelte:boundary>
 </div>

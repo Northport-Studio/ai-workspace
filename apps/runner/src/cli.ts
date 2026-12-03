@@ -481,7 +481,8 @@ async function desktopCommand(): Promise<number> {
 	await backend.refreshAccount();
 	// After an update of the app: the service's copy of yard is brought up to this build, and started if it is not running.
 	if (!fixture) void backend.upgradeRunner().catch(() => {});
-	if (fixture) {
+	// `cli-runner` opens as a real start does: no checks run before the window's first state.
+	if (fixture && fixture !== "cli-runner") {
 		await backend.check();
 		if (fixture === "setup") void backend.install("docker");
 	}

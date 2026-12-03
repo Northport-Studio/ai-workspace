@@ -152,7 +152,7 @@
 			</div>
 			<Button size="sm" onclick={onaddorgs} disabled={busy || !desk.connections.length} loading={desk.task?.kind === "orgs" && desk.task.running}>Add an organization</Button>
 		</div>
-		{#each desk.connections as c (c.runnerId)}
+		{#each desk.connections as c, i (i)}
 			<div class="flex flex-wrap items-center gap-3 border-t border-line px-4 py-2.5" data-connection={c.local}>
 				<div class="min-w-0 flex-1">
 					<p class="m-0 font-semibold">{who(c)}</p>
@@ -182,7 +182,7 @@
 			<table class="w-full border-collapse text-small">
 				<thead><tr class="text-left text-fg-muted"><th class="px-4 py-2 font-normal">Workspace</th><th class="px-4 py-2 font-normal">Organization</th><th class="px-4 py-2 font-normal">Now</th></tr></thead>
 				<tbody>
-					{#each r.workspaces as w (w.id)}
+					{#each r.workspaces as w, i (i)}
 						<tr class="border-t border-line">
 							<td class="px-4 py-2.5 font-mono">{w.id}</td>
 							<td class="px-4 py-2.5">{orgName(w.org)}</td>
