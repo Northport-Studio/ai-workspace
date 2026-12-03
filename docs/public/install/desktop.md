@@ -4,8 +4,9 @@ slug: install/desktop
 description: Use your own Mac or Windows PC as your Yard runner, with an app that sets it up, shows what it does, and lets you decide what Yard may do on it.
 section: Install
 order: 2
-updated: 2026-11-25
+updated: 2026-12-03
 covers:
+  - apps/runner/src/cli/connect.ts
   - apps/desktop/src/**
   - apps/desktop/src-tauri/src/main.rs
   - apps/runner/src/desktop/*.ts
@@ -35,12 +36,15 @@ server. There is no terminal to open and nothing to install by hand.
    it, and your computer may ask once for an administrator.
 4. **Choose a folder** for your workspaces (`~/.yard` on a Mac,
    `%USERPROFILE%\yard` on Windows unless you pick another) and press
-   **Connect this computer**. Your browser opens on **Connect a runner**:
-   check that it shows the code the app shows, and pick who may use the
-   computer: **Just me** (your **personal runner**: your workspaces in every
-   organization you are in) and, if you are an owner or admin, organizations
-   whose members may put workspaces on it. Press **Connect**. Nothing is
-   copied: the app gets what it needs from Yard, sets the computer up and
+   **Connect this computer**. Your browser opens on the connect page: check
+   that it shows the code the app shows, and choose what the computer may
+   do. It always gets the `yard` command line, acting as you. Under **Run
+   workspaces on it** pick **only me** (your **personal runner**: your
+   workspaces in every organization you are in) and, if you are an owner or
+   admin, organizations whose members may put workspaces on it; **allow it
+   in workspaces** lets the ones you pick send it remote runs. Press
+   **Connect**. Nothing is copied: the app gets what it needs from Yard
+   (the same as `yard connect` in a terminal), sets the computer up and
    starts it in the background.
 5. **Create a workspace** on it, from the app or in Yard, and work as usual.
 

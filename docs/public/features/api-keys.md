@@ -5,7 +5,7 @@ description: Create, rotate and revoke personal and organization API keys, choos
 section: How-to
 group: Connect and configure
 order: 14
-updated: 2026-11-03
+updated: 2026-12-03
 covers:
   - apps/web/src/lib/settings/ApiKeysPanel.svelte
   - apps/web/src/lib/state/api-keys.svelte.ts
@@ -85,19 +85,20 @@ requests a minute.
 
 ## Sign in the yard CLI
 
-`yard login` makes a personal key for the CLI without you copying anything:
+`yard connect` (also `yard login`) makes a personal key for the CLI without
+you copying anything:
 
-1. The CLI prints a code and opens a page in your browser
-   (`/cli/login?code=…`). Sign in to Yard if you are asked to.
-2. The page **Sign in the yard CLI** shows the **Code**, the **Computer**
-   it came from, and what the key **May** do.
-3. Check that the code matches the one in your terminal, then choose
-   **Confirm and sign in**. If you did not just run `yard login`, choose
-   **This was not me**.
+1. The CLI prints a code and opens the connect page in your browser
+   (`/connect?code=…`). Sign in to Yard if you are asked to.
+2. The page shows the code, the computer it came from and the server it
+   connects to, and what the machine may do: use Yard from the terminal
+   (always), and run workspaces on it if you choose.
+3. Check that the code matches the one in your terminal, then confirm. If
+   you did not just run `yard connect`, refuse it.
 
-The CLI receives its key and the key appears under **Account settings**,
-**API keys**,
-where you can revoke it like any other. `yard logout` revokes it too.
+The CLI receives its key (scopes `read`, `write` and `runners`) and the key
+appears under **Account settings**, **API keys**, where you can revoke it
+like any other. `yard logout` revokes it too.
 
 See [installing the CLI](../install/cli.md) and the
 [CLI reference](../reference/cli.md).

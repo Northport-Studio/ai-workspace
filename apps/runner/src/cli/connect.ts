@@ -1,8 +1,9 @@
 /**
- * `yard runner connect` (and Yard for desktop's "Connect this computer", which runs it): the machine's side of the
- * runner connect flow (apps/api/src/v1/runner-connect.ts). It asks the API for a code and a link, waits while the
- * person confirms in the browser and picks who may use the machine, and gets one setup token per runner it now is.
- * Nothing is copied by hand. `cli.ts` then enrols the first (`up`) and adds the others as organizations (`addOrg`).
+ * `yard connect` (also `yard login`, `yard runner connect`, and Yard for desktop's "Connect this computer"): the
+ * machine's side of the connect flow (apps/api/src/v1/runner-connect.ts). It asks the API for a code and a link, waits
+ * while the person confirms in the browser and chooses what the machine may do, and gets the CLI's API key and one
+ * setup token per runner it now is. Nothing is copied by hand. `cli.ts` keeps the key (as `yard login --with-key`
+ * does), enrols the first runner (`up`) and adds the others as organizations (`addOrg`).
  */
 import { existsSync, readFileSync } from "node:fs";
 import { cpus, hostname, totalmem } from "node:os";
@@ -73,20 +74,28 @@ export interface ConnectHooks {
 	now?: () => number;
 }
 
-export type ConnectResult = { ok: true; registrations: Registration[] } | { ok: false; reason: string };
+/** `key`: the CLI's API key, only for purpose `connect`. `registrations` may be empty then (the terminal only). */
+export type ConnectResult = { ok: true; registrations: Registration[]; key?: string; keyId?: string } | { ok: false; reason: string };
 
-/** Starts a connection and waits for the browser: until it is confirmed, refused, or expires. */
-export async function connectRunner(apiUrl: string, mode: "docker" | "direct", purpose: "setup" | "add", hooks: ConnectHooks): Promise<ConnectResult> {
+/**
+ * Starts a connection and waits for the browser: until it is confirmed, refused, or expires. `connect`: the CLI key
+ * and, when the person chose it, runners; `setup` / `add`: runners only (what `yard runner connect` asked for before).
+ */
+export async function connectRunner(apiUrl: string, mode: "docker" | "direct", purpose: "connect" | "setup" | "add", hooks: ConnectHooks): Promise<ConnectResult> {
 	const client = createApiClient({ baseUrl: apiUrl });
 	const sleep = hooks.sleep ?? ((ms: number) => Bun.sleep(ms));
 	const now = hooks.now ?? Date.now;
-	const started = await unwrap(client.POST("/v1/runners/connect/start", { body: { machine: thisMachine(mode), purpose } }));
+	const body = { machine: thisMachine(mode), purpose };
+	const started = await unwrap(purpose === "connect" ? client.POST("/v1/connect/start", { body }) : client.POST("/v1/runners/connect/start", { body }));
 	hooks.onCode(started.code, started.verifyUrl, started.expiresAt);
 	const until = Date.parse(started.expiresAt);
+	const poll = { body: { deviceToken: started.deviceToken } };
 	while (now() < until) {
 		await sleep(Math.max(1, started.interval) * 1000);
-		const answer = await unwrap(client.POST("/v1/runners/connect/poll", { body: { deviceToken: started.deviceToken } })).catch(() => null);
+		const answer = await unwrap(purpose === "connect" ? client.POST("/v1/connect/poll", poll) : client.POST("/v1/runners/connect/poll", poll)).catch(() => null);
 		if (!answer || answer.status === "pending") continue;
+		if (answer.status === "approved" && purpose === "connect" && (answer.key || answer.registrations?.length))
+			return { ok: true, registrations: answer.registrations ?? [], ...(answer.key ? { key: answer.key, keyId: answer.keyId } : {}) };
 		if (answer.status === "approved" && answer.registrations?.length) return { ok: true, registrations: answer.registrations };
 		if (answer.status === "denied") return { ok: false, reason: "the connection was refused in the browser" };
 		return { ok: false, reason: "the connection expired before it was confirmed" };

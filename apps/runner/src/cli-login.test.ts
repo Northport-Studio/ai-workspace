@@ -50,19 +50,19 @@ beforeAll(async () => {
 afterAll(() => stack.stop());
 
 describe("the yard CLI", () => {
-	test("yard login: the code is confirmed in the browser and the key is kept in a file only its user can read", async () => {
-		const login = yard(["login", "--api", stack.url, "--no-browser"]);
-		await until(() => /code in your browser: ([A-Z0-9]{4}-[A-Z0-9]{4})/.test(login.out()), 10_000, "the code");
-		const code = login.out().match(/([A-Z0-9]{4}-[A-Z0-9]{4})/)![1]!;
-		expect((await alex.request(`/v1/cli/login/${code}/approve`, { method: "POST", json: {} })).status).toBe(200);
+	test("yard login is yard connect: the code is confirmed in the browser (terminal only) and the key is kept in a file only its user can read", async () => {
+		const login = yard(["login", "--server", stack.url, "--no-browser"]);
+		await until(() => /Code\s+([A-Z0-9]{4}-[A-Z0-9]{4})/.test(login.out()), 10_000, "the code");
+		const code = login.out().match(/Code\s+([A-Z0-9]{4}-[A-Z0-9]{4})/)![1]!;
+		expect((await alex.request(`/v1/connect/${code}/approve`, { method: "POST", json: { runner: false } })).status).toBe(200);
 		const result = await login.done();
 		expect(result.code).toBe(0);
-		expect(result.out).toContain("signed in to");
+		expect(result.out).toContain("yard commands act as you");
 		const file = join(home, "credentials.json");
 		expect(statSync(file).mode & 0o777).toBe(0o600);
 		expect(Object.values(JSON.parse(readFileSync(file, "utf8")) as Record<string, string>)[0]).toMatch(/^yard_pk_/);
 		const keys = await alex.json<{ keys: { name: string }[] }>("/v1/me/api-keys");
-		expect(keys.keys.some((k) => k.name.startsWith("yard CLI on "))).toBe(true);
+		expect(keys.keys.some((k) => k.name.startsWith("yard on "))).toBe(true);
 
 		const who = await yard(["whoami", "--json"]).done();
 		expect(JSON.parse(who.out)).toMatchObject({ api: stack.url, user: { email: "alex@northport.dev" } });

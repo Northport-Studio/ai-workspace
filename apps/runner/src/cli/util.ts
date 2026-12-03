@@ -1,7 +1,18 @@
 /** Small helpers the `yard` CLI's commands share. */
 
-/** The hosted Yard. `--api` / `YARD_API_URL` point the CLI at another instance. */
+/** The official Yard. `--server` / `YARD_SERVER` point the CLI at another (self-hosted) one. */
 export const DEFAULT_API_URL = "https://api.useyard.app";
+
+/** How a server is shown to people: `useyard.app` for the official one, else its host. */
+export function serverLabel(url: string): string {
+	if (url === DEFAULT_API_URL) return "useyard.app";
+	try {
+		const u = new URL(url);
+		return u.protocol === "https:" ? u.host : url;
+	} catch {
+		return url;
+	}
+}
 
 export const say = (line: string) => console.log(line);
 export const fail = (line: string) => console.error(`yard: ${line}`);

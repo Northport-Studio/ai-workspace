@@ -8,6 +8,22 @@ import { layoutRoot, PRIMARY_ORG } from "./layout.ts";
 import { type NetworkPool, parseNetworkPool } from "./net-pool.ts";
 import { loadPersistedConfig, RunnerMode, tokenHash } from "./persist.ts";
 
+/**
+ * The Yard this machine talks to, from the environment: `YARD_SERVER`, then the older names `YARD_API_URL` (the CLI),
+ * `RUNNER_API_URL` (the runner, compose files) and `YARD_API` (the install scripts). Null when none is set.
+ */
+export function serverFromEnv(env: Record<string, string | undefined> = process.env): string | null {
+	const set = [env.YARD_SERVER, env.YARD_API_URL, env.RUNNER_API_URL, env.YARD_API].find((v) => v?.trim());
+	return set ? normalizeServer(set) : null;
+}
+
+/** A server address as a person types it: a bare host gets https://, the trailing slash goes, and the official web address (useyard.app) means its API. */
+export function normalizeServer(url: string): string {
+	let out = url.trim().replace(/\/+$/, "");
+	if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(out)) out = `https://${out}`;
+	return /^https:\/\/(www\.)?useyard\.app$/i.test(out) ? "https://api.useyard.app" : out;
+}
+
 /** Root on a Unix host: real accounts and /var/lib are available. */
 export const isRoot = () => process.platform !== "win32" && process.getuid?.() === 0;
 
@@ -216,7 +232,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
 		backgroundPollMs: Number(env.RUNNER_BACKGROUND_POLL_MS ?? 2000),
 		backgroundStopGraceMs: Number(env.RUNNER_BACKGROUND_STOP_GRACE_MS ?? 5000),
 		loadGate: env.RUNNER_LOAD_GATE !== "0",
-		apiUrl: env.RUNNER_API_URL?.replace(/\/$/, "") ?? persisted?.apiUrl ?? null,
+		apiUrl: serverFromEnv(env) ?? persisted?.apiUrl ?? null,
 		token: resolveToken(env.RUNNER_TOKEN, persisted),
 		tokenFromEnv: !!env.RUNNER_TOKEN,
 		// Direct mode is the same driver, switched on by a person who was told what it means.
