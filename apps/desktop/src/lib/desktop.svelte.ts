@@ -2,7 +2,7 @@
  * The window's state: one poll of `yard desktop`'s `/api/state` every two seconds, and the calls the pages make.
  * The session key comes in the URL fragment the shell opened the window with (`#key=…`), which no request carries.
  */
-import type { ActivityEntry, CheckResult, DesktopState, RunMode, ServerKind } from "./types.ts";
+import type { ActivityEntry, CheckResult, DesktopState, RunMode, ServerChoice, ServerKind } from "./types.ts";
 
 export type Page = "computer" | "workspaces" | "settings" | "control" | "activity" | "logs";
 
@@ -17,12 +17,26 @@ export function trayState(s: DesktopState | null): TrayState {
 	return s.runner.agents.working > 0 ? "working" : "online";
 }
 
-/** Which screen leads: signing in, getting the computer ready, or the computer itself. */
-export function stage(s: DesktopState | null): "loading" | "sign-in" | "setup" | "computer" {
+/**
+ * Which screen leads: Welcome until the computer is connected (the saved key names an account), the setup screen while
+ * a runner the browser gave it is not set up to the end, else the computer itself (with or without a runner).
+ */
+export function stage(s: DesktopState | null): "loading" | "welcome" | "setup" | "computer" {
 	if (!s) return "loading";
-	if (!s.account) return "sign-in";
-	if (!s.setUp && !s.runner) return "setup";
+	if (!s.account) return "welcome";
+	if (s.finishing) return "setup";
 	return "computer";
+}
+
+/** The server as one short name: `useyard.app`, `yard.example.com`, `this computer`. */
+export function serverName(server: ServerChoice | null): string {
+	if (!server) return "useyard.app";
+	if (server.kind === "local") return "this computer";
+	try {
+		return new URL(server.webUrl ?? server.apiUrl.replace(/\/\/api\./, "//")).host;
+	} catch {
+		return server.apiUrl;
+	}
 }
 
 /** Setup may go on once nothing it needs is missing or failing (the image is made by setup itself). */
@@ -184,10 +198,11 @@ export class Desktop {
 			this.error = err instanceof Error ? err.message : String(err);
 		}
 	};
-	signIn = () => this.act("/api/sign-in");
+	/** Welcome's Connect, and "Run workspaces on this computer" later: `yard connect`, one code in the browser. */
+	connect = () => this.act("/api/connect");
 	install = (dep: string) => this.act("/api/install", { dep });
 	fix = (fix: string) => this.act("/api/fix", { fix });
-	setUp = (dataDir: string, mode: RunMode) => this.act("/api/setup", { dataDir, mode });
+	finishSetup = (mode: RunMode) => this.act("/api/setup", { mode });
 	adopt = (dataDir: string) => this.act("/api/adopt", { dataDir });
 	answer = (approvalId: string, approve: boolean) => this.act("/api/control/answer", { approvalId, approve });
 	setLevel = (level: string) => this.act("/api/control/level", { level });
@@ -218,6 +233,14 @@ export class Desktop {
 			this.error = err instanceof Error ? err.message : String(err);
 		}
 	}
+
+	/** The Terminal card's command, copied: "Copied" for a few seconds. */
+	commandCopied = $state(false);
+	copyCommand = async (text: string) => {
+		await navigator.clipboard.writeText(text).catch(() => {});
+		this.commandCopied = true;
+		setTimeout(() => (this.commandCopied = false), 3000);
+	};
 
 	async copySupport(): Promise<void> {
 		const { text } = await this.call<{ text: string }>("/api/support");

@@ -40,7 +40,7 @@ export interface Connection {
 export type RunMode = "docker" | "direct";
 
 export interface Task {
-	kind: "install" | "setup" | "fix" | "workspace" | "mode" | "orgs" | "service" | "isolation";
+	kind: "connect" | "install" | "setup" | "fix" | "workspace" | "mode" | "orgs" | "service" | "isolation";
 	label: string;
 	running: boolean;
 	ok: boolean | null;
@@ -113,7 +113,11 @@ export interface DesktopState {
 	platform: string;
 	account: { apiUrl: string; user: { id: string; name: string; email: string }; orgs: { id: string; slug: string; name: string }[] } | null;
 	server: ServerChoice | null;
-	signIn: { code: string; verifyUrl: string } | null;
+	/** This computer's name and size (the Overview's header). */
+	hostname: string | null;
+	spec: { cpus: number; memBytes: number } | null;
+	/** The browser gave this computer runners, but their setup stopped: the setup screen leads until it is finished. */
+	finishing: boolean;
 	dataDir: string;
 	mode: RunMode;
 	runner: MachineStatus | null;

@@ -7,7 +7,7 @@
 	import { Button, PageHeader, SettingsSection, Status, Toggle } from "@yard/shared/ui";
 	import type { Connection, DesktopState, RunMode, ServerKind } from "../types.ts";
 	import ModeCard from "./ModeCard.svelte";
-	import ServerChoice from "./ServerChoice.svelte";
+	import ServerRow from "./ServerRow.svelte";
 
 	interface Props {
 		desk: DesktopState;
@@ -91,7 +91,7 @@
 		</SettingsSection>
 
 		<SettingsSection layout="field" title="Server" description="Which Yard this computer works with.">
-			<ServerChoice server={desk.server} runnerSetUp={desk.setUp} busy={switching} onuse={onserver} plain />
+			<ServerRow server={desk.server} runnerSetUp={desk.setUp} busy={switching} onuse={onserver} />
 		</SettingsSection>
 
 		<SettingsSection layout="field" title="Updates" description={`Yard ${desk.version}. Only versions signed by Yard are installed, never while an agent works.`} data-updates="">
