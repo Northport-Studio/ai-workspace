@@ -53,7 +53,7 @@
 			<div class="flex justify-center py-[14px]"><Spinner size={14} /></div>
 		{:else}
 			{#if offered.length > 0}
-				<RunnerPicker label="Where it runs" runners={offered.map((r) => runnerChoice(r))} value={runnerId} {defaultId} onchange={(id) => (picked = id)} />
+				<RunnerPicker label="Where it runs" runners={offered.map((r) => runnerChoice(r))} value={runnerId} defaultId={online.find(isOfficial)?.id ?? null} onchange={(id) => (picked = id)} />
 			{/if}
 			{#if online.length === 0}
 				<p class="m-0 rounded-panel border border-dashed border-line-strong p-[12px] text-small text-fg-muted" data-no-runner>

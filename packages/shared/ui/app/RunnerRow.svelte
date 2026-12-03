@@ -73,8 +73,8 @@
 
 {#snippet itemBody()}
 	<span class="grid size-8 flex-none place-items-center rounded-control border border-line bg-bg-subtle text-fg-muted" aria-hidden="true"><Icon name={KIND_ICON[kind]} size={16} /></span>
-	<span class="flex min-w-0 flex-1 flex-col gap-0.5">
-		<span class="flex min-w-0 flex-wrap items-center gap-2">
+	<span class="flex min-w-0 flex-1 flex-col gap-0.5 overflow-hidden">
+		<span class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
 			<span class="min-w-0 truncate font-mono text-small font-semibold text-fg">{name}</span>
 			{#each KINDS[kind] as tag (tag)}<Tag>{tag}</Tag>{/each}
 			{#if owner}<Tag>{owner}</Tag>{/if}

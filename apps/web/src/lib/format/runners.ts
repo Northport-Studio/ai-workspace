@@ -104,3 +104,9 @@ export function runnerChoice(runner: Runner, why?: string | null, note?: string)
 		note,
 	};
 }
+
+/** "Windows · 16 CPU · 32 GB · real screen": a runner as remote runs describe it (`RemoteRunner`), for its row. */
+export function platformSpec(r: { platform: string; spec: string }): string {
+	const os = r.platform.split(" · ")[0];
+	return os && os !== "unknown" ? `${os} · ${r.spec}` : r.spec;
+}

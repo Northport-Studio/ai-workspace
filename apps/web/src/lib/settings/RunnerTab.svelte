@@ -5,6 +5,7 @@
 	 */
 	import { Banner, Button, ConfirmDialog, Icon, RunnerPicker, RunnerRow, SettingsSection, SettingRow, Toggle } from "@yard/shared/ui";
 	import type { WorkspaceDto, WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+	import { platformSpec } from "#lib/format/runners.ts";
 	import type { SettingsForm } from "./form.svelte.ts";
 	import type { RunnerSettings } from "./runner.svelte.ts";
 
@@ -55,7 +56,7 @@
 							variant="item"
 							name={a.runner.name}
 							kind={a.runner.kind}
-							spec="{a.runner.platform.split(' · ')[0]} · {a.runner.spec}"
+							spec={platformSpec(a.runner)}
 							online={a.runner.online}
 							workspaces={0}
 							note={[a.containerTitle ? `only for ${a.containerTitle}` : null, a.source === "chat" ? "from the chat" : a.source === "connect" ? "when it was connected" : null, a.addedBy ? `by ${a.addedBy}` : null].filter(Boolean).join(", ")}

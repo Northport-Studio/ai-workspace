@@ -44,7 +44,10 @@ export class ConnectMachineState {
 		private readonly releases: () => RunnerReleases | null,
 		/** The workspace the new runner is allowed in (from a Needs card or a workspace's Runners panel). */
 		readonly workspaceId: string | null = null,
-	) {}
+	) {
+		// The desktop app when this Yard publishes one; otherwise the command for this browser's system.
+		if (!releases()?.desktop) this.way = typeof navigator !== "undefined" && /Windows/i.test(navigator.userAgent) ? "windows" : "unix";
+	}
 
 	get downloads() {
 		return desktopDownloads(this.releases()?.desktop, typeof navigator === "undefined" ? "" : navigator.userAgent);

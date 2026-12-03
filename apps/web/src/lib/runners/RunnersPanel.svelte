@@ -5,6 +5,7 @@
 	 * every row opens its settings. Connect a machine is the foot's one action.
 	 */
 	import { Banner, Button, Icon, IconButton, RunnerDeviceChange, RunnerRow, RunnerVaultApproval, SidePanel } from "@yard/shared/ui";
+	import { platformSpec } from "#lib/format/runners.ts";
 	import type { RunnersPanelState } from "./runners-panel.svelte.ts";
 
 	interface Props {
@@ -105,10 +106,10 @@
 			</div>
 			<div class="flex flex-col divide-y divide-line rounded-panel border border-line bg-surface p-0.5">
 				{#if ws.home}
-					<RunnerRow variant="item" name={ws.home.name} kind={ws.home.kind} spec="{ws.home.platform.split(' · ')[0]} · {ws.home.spec}" online={ws.home.online} workspaces={0} note="home" href={panel.settingsHref(ws.home)} />
+					<RunnerRow variant="item" name={ws.home.name} kind={ws.home.kind} spec={platformSpec(ws.home)} online={ws.home.online} workspaces={0} note="home" href={panel.settingsHref(ws.home)} />
 				{/if}
 				{#each ws.allowed as a (a.runner.id)}
-					<RunnerRow variant="item" name={a.runner.name} kind={a.runner.kind} spec="{a.runner.platform.split(' · ')[0]} · {a.runner.spec}" online={a.runner.online} workspaces={0} note={a.containerTitle ? `allowed for ${a.containerTitle}` : "also allowed"} href={panel.settingsHref(a.runner)} />
+					<RunnerRow variant="item" name={a.runner.name} kind={a.runner.kind} spec={platformSpec(a.runner)} online={a.runner.online} workspaces={0} note={a.containerTitle ? `allowed for ${a.containerTitle}` : "also allowed"} href={panel.settingsHref(a.runner)} />
 				{/each}
 			</div>
 		</section>

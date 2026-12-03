@@ -236,7 +236,7 @@ export function setupAgain(runner: Pick<Runner, "online" | "setupPending" | "las
 	if (runner.online) return null;
 	if (!runner.setupPending && runner.lastSeenAt && vault !== "waiting") return null;
 	return {
-		notice: "Not connected. Open the setup steps to connect it, or run yard runner add-org again on a multi runner machine.",
+		notice: runner.setupPending || !runner.lastSeenAt ? "Never connected. Remove it and connect the machine with yard connect, or open its setup steps." : "Not connected since it was approved for the vault. Start it again, or rotate its token under Machine and token.",
 		vaultLabel: vault === "waiting" ? "Vault · waiting for a key (runner offline)" : undefined,
 		// The setup token is still there to show; otherwise a new one comes with a rotation, on Machine and token.
 		tab: runner.setupPending ? undefined : "security",

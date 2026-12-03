@@ -1,6 +1,6 @@
 import { runnerKindLabel, type RunnerChoice } from "@yard/shared/ui";
 import { errorText } from "#lib/format/nav.ts";
-import { runnerChoice } from "#lib/format/runners.ts";
+import { platformSpec, runnerChoice } from "#lib/format/runners.ts";
 import { WorkspaceRunnersState } from "#lib/runners/workspace-runners.svelte.ts";
 import { RunnersState, runnerSpec, type Runner } from "#lib/state/runners.svelte.ts";
 import type { WorkspaceDto, WorkspaceSession } from "#lib/state/workspace.svelte.ts";
@@ -29,7 +29,7 @@ export class RunnerSettings {
 
 	/** Runners the viewer could allow here, in the one runner picker. */
 	get allowChoices(): RunnerChoice[] {
-		return (this.allowed.data?.candidates ?? []).map((r) => ({ id: r.id, name: r.name, kind: r.kind, spec: `${r.platform.split(" · ")[0]} · ${r.spec}`, online: r.online, disabled: r.outdated ? "Too old for remote runs: update it" : undefined }));
+		return (this.allowed.data?.candidates ?? []).map((r) => ({ id: r.id, name: r.name, kind: r.kind, spec: platformSpec(r), online: r.online, disabled: r.outdated ? "Too old for remote runs: update it" : undefined }));
 	}
 
 	async allowPicked(): Promise<void> {

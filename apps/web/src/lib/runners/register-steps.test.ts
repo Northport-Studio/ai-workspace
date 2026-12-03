@@ -79,7 +79,7 @@ describe("the register dialog's steps", () => {
 	test("an offline runner that never got going says how to set it up again", () => {
 		expect(setupAgain(runner({ online: true, setupPending: true }), "waiting")).toBeNull();
 		expect(setupAgain(runner({ lastSeenAt: "2026-10-05T10:00:00.000Z", setupPending: false }), "holder")).toBeNull();
-		expect(setupAgain(runner({ setupPending: true }))).toMatchObject({ tab: undefined, notice: expect.stringContaining("add-org") });
+		expect(setupAgain(runner({ setupPending: true }))).toMatchObject({ tab: undefined, notice: expect.stringContaining("yard connect") });
 		expect(setupAgain(runner({ lastSeenAt: "2026-10-05T10:00:00.000Z", setupPending: false }), "waiting")).toEqual({
 			notice: expect.stringContaining("Not connected"),
 			vaultLabel: "Vault · waiting for a key (runner offline)",

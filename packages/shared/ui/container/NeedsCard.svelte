@@ -128,24 +128,26 @@
 						<li class={cx("flex min-w-0 flex-col gap-1", i > 0 && "border-t border-line")} data-needs-runner={runner.name} data-needs-runner-state={runner.state} data-needs-chosen={chosen ? "" : undefined}>
 							<RunnerRow variant="item" name={runner.name} kind={runner.kind} spec="{runner.platform.split(' · ')[0]} · {runner.spec}" online={runner.online} workspaces={0} note={chosen ? "picked" : runner.allowed === "project" ? "allowed for this project" : runner.allowed ? state.label.toLowerCase() : undefined} notice={runner.outdated ? "Too old for remote runs: update it first." : undefined}>
 								{#snippet trailing()}
-									{#if canAct && !runner.outdated}
-										{#if runner.state === "not-allowed"}
-											<button type="button" class={cx(button, "border-accent bg-accent font-semibold text-accent-contrast hover:bg-accent-hover")} disabled={busy !== null} data-needs-connect onclick={() => onchoose(runner.id, scope)}>
-												{#if busy === `choose:${runner.id}`}<Spinner size={12} tone="current" />{/if}Connect
-											</button>
-										{:else}
-											<button type="button" class={cx(button, "border-line-strong bg-surface text-fg hover:bg-surface-hover")} disabled={!runner.online || busy !== null} data-needs-probe-button onclick={() => onprobe(runner.id)}>
-												{#if busy === `probe:${runner.id}`}<Spinner size={12} tone="current" />{/if}Run probe
-											</button>
-											{#if !chosen}
-												<button type="button" class={cx(button, "border-line-strong bg-surface text-fg hover:bg-surface-hover")} disabled={busy !== null} data-needs-choose onclick={() => onchoose(runner.id, scope)}>
-													{#if busy === `choose:${runner.id}`}<Spinner size={12} tone="current" />{/if}Use this one
-												</button>
-											{/if}
-										{/if}
+									{#if canAct && !runner.outdated && runner.state === "not-allowed"}
+										<button type="button" class={cx(button, "border-accent bg-accent font-semibold text-accent-contrast hover:bg-accent-hover")} disabled={busy !== null} data-needs-connect onclick={() => onchoose(runner.id, scope)}>
+											{#if busy === `choose:${runner.id}`}<Spinner size={12} tone="current" />{/if}Connect
+										</button>
 									{/if}
 								{/snippet}
 							</RunnerRow>
+							{#if canAct && !runner.outdated && runner.state !== "not-allowed"}
+								<!-- Allowed already: a probe first (a screenshot of its screen), or send the runs there. -->
+								<div class="flex flex-wrap justify-end gap-1.5 px-3 pb-2">
+									<button type="button" class={cx(button, "border-line-strong bg-surface text-fg hover:bg-surface-hover")} disabled={!runner.online || busy !== null} data-needs-probe-button onclick={() => onprobe(runner.id)}>
+										{#if busy === `probe:${runner.id}`}<Spinner size={12} tone="current" />{/if}Run probe
+									</button>
+									{#if !chosen}
+										<button type="button" class={cx(button, "border-line-strong bg-surface text-fg hover:bg-surface-hover")} disabled={busy !== null} data-needs-choose onclick={() => onchoose(runner.id, scope)}>
+											{#if busy === `choose:${runner.id}`}<Spinner size={12} tone="current" />{/if}Use this one
+										</button>
+									{/if}
+								</div>
+							{/if}
 							{#if probe}
 								{@const ps = RUN_STATE[probe.state]}
 								<div class="flex min-w-0 flex-col gap-1 px-3 pb-2" data-needs-probe={probe.state}>
