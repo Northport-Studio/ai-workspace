@@ -1,7 +1,8 @@
 <script lang="ts">
 	/*
-	 * The steps that get a new runner online, per way of running it, and how far it got: the Register runner dialog after
-	 * "Create runner", and a runner's settings until a machine has connected with its setup token.
+	 * The steps that get a runner registered with a setup token online (an official runner an instance admin made, a
+	 * rotated token), per way of running it, and how far it got: a runner's settings until a machine has connected.
+	 * Machines are otherwise connected with Connect a machine and `yard connect`, with no token to copy.
 	 */
 	import { Button, Icon, Segmented } from "@yard/shared/ui";
 	import type { CreatedRunner, Runner } from "#lib/state/runners.svelte.ts";

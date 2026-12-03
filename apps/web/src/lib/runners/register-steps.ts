@@ -2,8 +2,8 @@ import { BASE, MINIMUM, PER_AGENT, RECOMMENDED, SIZING_DOCS, SIZING_NOTE, sizeTe
 import type { CreatedRunner, Runner } from "#lib/state/runners.svelte.ts";
 
 /**
- * What the "Register runner" dialog shows after "Create runner": the steps that get the runner online on each
- * platform, in order, and how far the runner got. Yard only sees two things before the runner is online: the
+ * What a runner's settings show until a runner registered with a setup token (an official runner, a rotated token)
+ * is online: the steps on each platform, in order, and how far it got. Yard only sees two things before then: the
  * installer's first handshake (it checks the token before anything else) and the connection itself.
  */
 export type Platform = "unix" | "windows" | "compose" | "installed";

@@ -25,7 +25,6 @@
 		oncancelupdate?: () => void;
 		accessBusy?: boolean;
 		onotherscanedit?: (value: boolean) => void;
-		/** "Take remote runs from projects" is being changed. */
 
 		onremove?: () => void;
 		/** "in the queue": opens the Queue tab. */
