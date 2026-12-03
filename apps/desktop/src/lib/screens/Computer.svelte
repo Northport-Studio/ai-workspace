@@ -150,7 +150,8 @@
 				<h2 class="m-0 text-body font-semibold">Who this computer runs for</h2>
 				<p class="m-0 text-small text-fg-muted">Each one connected through your browser: no tokens.</p>
 			</div>
-			<Button size="sm" onclick={onaddorgs} disabled={busy || !desk.connections.length} loading={desk.task?.kind === "orgs" && desk.task.running}>Add an organization</Button>
+			<!-- `connect --add` needs only an enrolled runner: one connected before the list existed can add more too. -->
+			<Button size="sm" onclick={onaddorgs} disabled={busy} loading={desk.task?.kind === "orgs" && desk.task.running}>Add an organization</Button>
 		</div>
 		{#each desk.connections as c, i (i)}
 			<div class="flex flex-wrap items-center gap-3 border-t border-line px-4 py-2.5" data-connection={c.local}>
