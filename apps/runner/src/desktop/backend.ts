@@ -22,7 +22,7 @@ export interface Account {
 export type RunMode = "docker" | "direct";
 
 export interface Task {
-	kind: "install" | "setup" | "fix" | "workspace" | "mode" | "orgs" | "service";
+	kind: "install" | "setup" | "fix" | "workspace" | "mode" | "orgs" | "service" | "isolation";
 	label: string;
 	running: boolean;
 	ok: boolean | null;
@@ -93,10 +93,22 @@ export interface DesktopDeps {
 	useServer(kind: ServerKind, apiUrl?: string): Promise<void>;
 	/** Starts the server on this computer when it is the one in use and does not answer (at start, and every minute). */
 	ensureLocalServer(): Promise<void>;
+	/**
+	 * Direct mode on Windows: whether workspaces run as the hidden workspace account (`windows/account.ts`), and the
+	 * folders outside the workspace the owner let it use. Null where it does not apply (containers, not Windows).
+	 */
+	isolation?(dataDir: string): Isolation | null;
 	/** Whether a background service is installed for the runner in this folder (false: set up in a terminal, none yet). */
 	serviceInstalled?(dataDir: string): boolean;
 	/** Keeps one line of the window's trace on disk (`<data folder>/logs/desktop.log`), for support when the window cannot show it. */
 	appendTrace?(dataDir: string, line: string): void;
+}
+
+/** Workspaces kept out of the owner's files (direct mode on Windows). */
+export interface Isolation {
+	on: boolean;
+	account: string | null;
+	shared: { path: string; write: boolean }[];
 }
 
 /** One line of what the backend is doing, shown while the window waits for it (the "Starting" screen). */
@@ -291,6 +303,8 @@ export class DesktopBackend {
 			/** A runner the CLI installed on this computer: offered to be managed here rather than installing a second. */
 			existing: existing.filter((r) => r.enrolled && !r.desktop),
 			setUp: existing.some((r) => r.desktop && r.enrolled),
+			/** Direct mode on Windows: workspaces run as a hidden account without access to the owner's files, or as the owner. */
+			isolation: this.mode === "direct" ? (this.d.isolation?.(this.dataDir) ?? null) : null,
 			/** False when no background service is installed yet: Start installs one. */
 			serviceInstalled: this.d.serviceInstalled?.(this.dataDir) ?? true,
 			updates,
@@ -456,6 +470,22 @@ export class DesktopBackend {
 		}
 		await this.service("start");
 		return "started";
+	}
+
+	/**
+	 * Keeps workspaces out of the owner's files, or lets them run as the owner again (`yard runner isolate on|off`):
+	 * Windows asks for administrator rights once, then the runner restarts. The window explained both before this.
+	 */
+	async setIsolation(on: boolean): Promise<boolean> {
+		const argv = this.d.installedYard?.(this.dataDir) ?? undefined;
+		return this.run("isolation", on ? "Keeping workspaces out of your files" : "Letting workspaces run as you", ["isolate", on ? "on" : "off", "--data-dir", this.dataDir], undefined, argv);
+	}
+
+	/** A folder outside the workspace that workspaces may use (`write`: change too), or no longer (`yard runner isolate allow|deny`). */
+	async shareFolder(path: string, allow: boolean, write = false): Promise<boolean> {
+		if (!path.trim()) throw new Error("enter a folder");
+		const argv = this.d.installedYard?.(this.dataDir) ?? undefined;
+		return this.run("isolation", allow ? `Letting workspaces use ${path}` : `Taking ${path} back`, ["isolate", allow ? "allow" : "deny", path.trim(), ...(allow && write ? ["--write"] : []), "--data-dir", this.dataDir], undefined, argv);
 	}
 
 	/** Start or Stop: the background service that runs the runner (`yard runner service start|stop`). */

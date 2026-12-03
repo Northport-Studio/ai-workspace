@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Banner, Button, Segmented, Status, TextField } from "@yard/shared/ui";
+	import Isolation from "./Isolation.svelte";
 	import ModeCard from "./ModeCard.svelte";
 	import ProblemBanner from "./ProblemBanner.svelte";
 	import { LEVELS } from "../levels.ts";
@@ -18,6 +19,8 @@
 		onupdate: () => void;
 		onmode: (mode: RunMode) => void;
 		onstart: () => void;
+		onisolation: (on: boolean) => void;
+		onfolder: (path: string, allow: boolean, write: boolean) => void;
 		onstop: () => void;
 		ontest: () => void;
 		/** The last "Test connection", or null. */
@@ -26,7 +29,7 @@
 		onaddorgs: () => void;
 		onremoveorg: (local: string) => void;
 	}
-	let { desk, name, onfix, onpause, onresume, onlevel, onopen, oncreate, oncontrol, onupdate, onmode, onstart, onstop, ontest, tested, testing, onaddorgs, onremoveorg }: Props = $props();
+	let { desk, name, onfix, onpause, onresume, onlevel, onopen, oncreate, oncontrol, onupdate, onmode, onstart, onstop, ontest, tested, testing, onaddorgs, onremoveorg, onisolation, onfolder }: Props = $props();
 	const busy = $derived(!!desk.task?.running);
 	const serviceBusy = $derived(desk.task?.kind === "service" && desk.task.running);
 	/** A Start or Stop that did not work, with what the runner said (its last lines), until the next task. */
@@ -214,5 +217,9 @@
 
 	{#if !engineProblem}
 		<ModeCard mode={desk.mode} platform={desk.platform} task={desk.task} engineProblem={false} {onmode} />
+	{/if}
+
+	{#if desk.isolation}
+		<Isolation isolation={desk.isolation} task={desk.task} {onisolation} {onfolder} />
 	{/if}
 </section>

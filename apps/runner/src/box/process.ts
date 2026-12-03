@@ -1,5 +1,5 @@
 import { chmodSync, chownSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
 import { USER_HOME_DIR } from "../fs/layout.ts";
 import { ensureDir } from "../fs/ops.ts";
@@ -10,6 +10,8 @@ import { compiled } from "../compiled.ts";
 import { launcherDir } from "../windows/launchers.ts";
 import { windowsProcesses } from "../windows/procs.ts";
 import { killTreeArgv, type WindowsBoxContext, whichWindows, windowsBoxEnv, windowsCommand } from "../windows/exec.ts";
+import { grantArgv, programRoot, readableByAll, safeDirectoryEnv } from "../windows/account.ts";
+import { runAsEnv } from "../windows/runas.ts";
 import { OOM_DIR, parseCgroupMemory } from "./oom.ts";
 
 /**
@@ -196,9 +198,19 @@ export class ProcessDriver implements BoxDriver {
 		if (spec.env.PATH || options.env?.PATH) env.PATH = [options.env?.PATH, spec.env.PATH, base.PATH].filter(Boolean).join(";");
 		const command = windowsCommand(argv, ctx, env);
 		const cwd = existingCwd(options.cwd ?? spec.workdir, command.argv[0]);
-		const proc = Bun.spawn(command.argv, {
+		// With the workspace account: `yard __runas` starts the command as that account and stands in for it (`runas.ts`).
+		let spawnArgv = command.argv;
+		let spawnEnv: Record<string, string> = { ...env, ...command.env };
+		if (ctx.account && ctx.runner) {
+			const program = win32.isAbsolute(command.argv[0]!) ? command.argv[0]! : (whichWindows(command.argv[0]!, spawnEnv.PATH ?? "", spawnEnv.PATHEXT ?? ".COM;.EXE;.BAT;.CMD") ?? command.argv[0]!);
+			const resolved = [program, ...command.argv.slice(1)];
+			this.grantAccount(ctx, ctx.account.name, spec, resolved);
+			spawnEnv = { ...spawnEnv, ...safeDirectoryEnv(spawnEnv), ...runAsEnv(ctx.account, resolved, !!command.verbatim) };
+			spawnArgv = [ctx.runner, "__runas"];
+		}
+		const proc = Bun.spawn(spawnArgv, {
 			cwd,
-			env: { ...env, ...command.env },
+			env: spawnEnv,
 			stdout: "pipe",
 			stderr: "pipe",
 			stdin: interactive || options.stdin !== undefined ? "pipe" : "ignore",
@@ -229,6 +241,36 @@ export class ProcessDriver implements BoxDriver {
 			exited: proc.exited,
 			kill: () => killTree(),
 		};
+	}
+
+	/** What the workspace account was granted already, this run: `icacls` once per folder. */
+	private readonly granted = new Set<string>();
+
+	/**
+	 * Grants the workspace account what this command needs, and nothing of the owner's beyond it: change on the
+	 * workspace's folders (its home, members, run folder), read and run on the runner's tools and on the program itself
+	 * (an agent CLI installed in the owner's profile), and the folders the owner approved.
+	 */
+	private grantAccount(ctx: WindowsBoxContext, name: string, spec: BoxSpec, argv: string[]): void {
+		const want: { path: string; rights: "M" | "RX"; folder?: boolean }[] = [
+			{ path: spec.home, rights: "M" },
+			{ path: `${spec.home}.members`, rights: "M" },
+			{ path: spec.runDir, rights: "M" },
+			{ path: ctx.toolsDir, rights: "RX" },
+			...(ctx.dataDir ? [{ path: win32.join(ctx.dataDir, "pylib"), rights: "RX" as const }] : []),
+			...(ctx.runner ? [{ path: win32.dirname(ctx.runner), rights: "RX" as const }] : []),
+			...[ctx.tools.python, ctx.tools.bash].map((p) => ({ path: programRoot(p), rights: "RX" as const })),
+			{ path: programRoot(argv[0]!), rights: "RX" },
+			// A script a program runs (`node …\node_modules\@openai\codex\bin\codex.js`): its package too.
+			...argv.slice(1, 3).filter((a) => win32.isAbsolute(a) && /\.(c?js|mjs|py|ps1)$/i.test(a)).map((a) => ({ path: programRoot(a), rights: "RX" as const })),
+			...(ctx.shared ?? []).map((f) => ({ path: f.path, rights: f.write ? ("M" as const) : ("RX" as const) })),
+		];
+		for (const w of want) {
+			const key = `${w.rights}:${win32.resolve(w.path).toLowerCase()}`;
+			if (this.granted.has(key) || readableByAll(w.path, ctx.host) || !existsSync(w.path)) continue;
+			const r = Bun.spawnSync(grantArgv(w.path, name, w.rights, w.folder ?? true), { stdout: "ignore", stderr: "ignore", stdin: "ignore" });
+			if (r.exitCode === 0) this.granted.add(key);
+		}
 	}
 
 	async stop(id: string): Promise<void> {

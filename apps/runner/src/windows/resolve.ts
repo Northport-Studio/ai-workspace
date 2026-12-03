@@ -1,5 +1,6 @@
 import type { PersistedConfig } from "../persist.ts";
 import type { WindowsBoxContext } from "./exec.ts";
+import { loadSharedFolders, loadWindowsAccount } from "./account.ts";
 import { findWindowsTools, type WindowsTools, type WindowsToolsMissing, type WindowsToolsProbe } from "./tools.ts";
 
 /** What a Windows direct-mode runner needs of its config to find its tools. */
@@ -43,9 +44,12 @@ export async function ensureWindowsTools(config: WindowsToolsConfig, deps: Windo
  */
 export function windowsDriverContext(
 	config: WindowsToolsConfig,
-	opts: { toolsDir: string; runner: string | null; host: Record<string, string | undefined>; platform?: NodeJS.Platform },
+	opts: { toolsDir: string; runner: string | null; host: Record<string, string | undefined>; platform?: NodeJS.Platform; dataDir?: string },
 ): WindowsBoxContext | undefined {
 	if ((opts.platform ?? process.platform) !== "win32" || config.mode !== "direct") return undefined;
 	if (!config.windowsTools) throw new Error('direct mode on Windows needs Git for Windows, Python 3 and tar, and they were not found. Install them, then run "yard runner up" in a new PowerShell window.');
-	return { tools: config.windowsTools, toolsDir: opts.toolsDir, runner: opts.runner, host: opts.host };
+	// The hidden workspace account, when the owner set one up: started through the compiled runner (`yard __runas`).
+	const account = opts.dataDir ? loadWindowsAccount(opts.dataDir) : null;
+	if (account && !opts.runner) throw new Error("the workspace account needs the installed runner (yard.exe), not a checkout");
+	return { tools: config.windowsTools, toolsDir: opts.toolsDir, runner: opts.runner, host: opts.host, account, shared: opts.dataDir ? loadSharedFolders(opts.dataDir) : [], dataDir: opts.dataDir };
 }

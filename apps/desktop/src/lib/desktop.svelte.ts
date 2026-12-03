@@ -159,6 +159,8 @@ export class Desktop {
 	addOrgs = () => this.act("/api/orgs/add");
 	removeOrg = (local: string) => this.act("/api/orgs/remove", { local });
 	startRunner = () => this.act("/api/runner/service", { action: "start" });
+	setIsolation = (on: boolean) => this.act("/api/isolation", { on });
+	shareFolder = (path: string, allow: boolean, write: boolean) => this.act("/api/isolation/folder", { path, allow, write });
 	stopRunner = () => this.act("/api/runner/service", { action: "stop" });
 	/** The last "Test connection", shown until the next. */
 	tested = $state<{ ok: boolean; lines: { ok: boolean; text: string }[] } | null>(null);

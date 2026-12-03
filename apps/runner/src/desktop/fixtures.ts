@@ -92,6 +92,9 @@ export function fixtureDeps(name: Fixture): DesktopDeps {
 	// `hang`: set up, but the runner's control pipe never answers (the window stays on "Starting" and shows why).
 	const setUp = running || name === "stopped" || name === "hang" || name === "broken";
 	let saved: "docker" | "direct" | null = name === "direct" ? "direct" : setUp ? "docker" : null;
+	// Direct mode on Windows: the workspace account and the folders it may use; `isolate` changes them, as the real command does.
+	let isolated = false;
+	let shared: { path: string; write: boolean }[] = [];
 	return {
 		version: "0.14.0",
 		platform: "win32",
@@ -110,6 +113,9 @@ export function fixtureDeps(name: Fixture): DesktopDeps {
 				return new Promise<number>(() => {});
 			}
 			if (args[0] === "config" && args[1] === "set" && args[2] === "mode") saved = args[3] === "direct" ? "direct" : "docker";
+			if (args[0] === "isolate" && (args[1] === "on" || args[1] === "off")) isolated = args[1] === "on";
+			if (args[0] === "isolate" && args[1] === "allow") shared = [...shared.filter((f) => f.path !== args[2]), { path: args[2]!, write: args.includes("--write") }];
+			if (args[0] === "isolate" && args[1] === "deny") shared = shared.filter((f) => f.path !== args[2]);
 			// `stopped`: Start does not bring it up, so the window shows why.
 			if (name === "stopped" && args[0] === "service" && args[1] === "start") {
 				onEvent({ type: "detail", text: "the service did not come up (ready, last exit code 1). Look at: yard runner service logs" });
@@ -143,6 +149,7 @@ export function fixtureDeps(name: Fixture): DesktopDeps {
 			if (req.op === "update-now") return { ok: true, result: { installing: "0.15.0" } };
 			return { ok: true, result: {} };
 		},
+		isolation: () => ({ on: isolated, account: isolated ? "yard-ws-1a2b3c" : null, shared }),
 		prepareDataDir: () => {},
 		// `cli-runner`: a runner the CLI set up in the default folder, with no background service (not this app's).
 		existingRunners: () => (name === "cli-runner" ? [{ dataDir: "C:\\Users\\alex\\.yard", desktop: false, enrolled: true }] : setUp ? [{ dataDir: "C:\\Users\\alex\\yard", desktop: true, enrolled: true }] : []),

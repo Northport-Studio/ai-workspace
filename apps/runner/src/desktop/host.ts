@@ -4,6 +4,7 @@ import { appendFileSync, chmodSync, closeSync, copyFileSync, existsSync, mkdirSy
 import { hostname } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { compareVersions, VERSION_RE } from "@yard/shared";
+import { loadSavedAccount, loadSharedFolders } from "../windows/account.ts";
 import { createApiClient } from "@yard/shared/client";
 import type { RequestedBy } from "@yard/shared/protocol";
 import { apiUrl, unwrap } from "../cli/api.ts";
@@ -115,6 +116,11 @@ export function hostDesktopDeps(input: { version: string; compiled: boolean; def
 			return [bin, "runner"];
 		},
 		installedYard: (dataDir) => (input.compiled && existsSync(yardCopy(dataDir)) ? [yardCopy(dataDir), "runner"] : null),
+		isolation(dataDir) {
+			if (process.platform !== "win32") return null;
+			const saved = loadSavedAccount(dataDir);
+			return { on: !!saved, account: saved?.name ?? null, shared: loadSharedFolders(dataDir) };
+		},
 		// Windows paths compare without case.
 		serviceInstalled: (dataDir) => {
 			const key = (p: string) => (process.platform === "win32" ? resolve(p).toLowerCase() : resolve(p));

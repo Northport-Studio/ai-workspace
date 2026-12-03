@@ -248,6 +248,27 @@ describe("the Automatic updates switch", () => {
 		expect(calls[0]!.args.slice(0, 2)).toEqual(["service", "start"]);
 	});
 
+	test("direct mode: workspaces are kept out of your files through yard runner isolate, and folders allowed one by one", async () => {
+		const calls: string[][] = [];
+		const base = fixtureDeps("direct");
+		const backend = new DesktopBackend({ ...base, yard: async (args: string[], on: (e: never) => void) => (calls.push(args), base.yard(args, on as never)) });
+		expect((await backend.state()).isolation).toEqual({ on: false, account: null, shared: [] });
+		await backend.setIsolation(true);
+		await backend.shareFolder("C:\\Users\\alex\\Documents\\game", true, false);
+		await backend.shareFolder("C:\\Users\\alex\\Pictures", true, true);
+		await backend.shareFolder("C:\\Users\\alex\\Documents\\game", false);
+		expect(calls.map((a) => a.slice(0, 4))).toEqual([
+			["isolate", "on", "--data-dir", "C:\\Users\\alex\\yard"],
+			["isolate", "allow", "C:\\Users\\alex\\Documents\\game", "--data-dir"],
+			["isolate", "allow", "C:\\Users\\alex\\Pictures", "--write"],
+			["isolate", "deny", "C:\\Users\\alex\\Documents\\game", "--data-dir"],
+		]);
+		expect((await backend.state()).isolation).toEqual({ on: true, account: "yard-ws-1a2b3c", shared: [{ path: "C:\\Users\\alex\\Pictures", write: true }] });
+		await expect(backend.shareFolder("  ", true)).rejects.toThrow("enter a folder");
+		// With containers it does not apply.
+		expect((await new DesktopBackend(fixtureDeps("computer")).state()).isolation).toBeNull();
+	});
+
 	test("Update now says so when Yard is not running in the background", async () => {
 		await expect(new DesktopBackend(fixtureDeps("setup")).updateNow()).rejects.toThrow("not running");
 	});

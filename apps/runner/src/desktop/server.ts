@@ -21,6 +21,8 @@ const Body = {
 	mode: z.object({ mode: z.enum(["docker", "direct"]) }),
 	removeOrg: z.object({ local: z.string().min(1).max(64) }),
 	service: z.object({ action: z.enum(["start", "stop"]) }),
+	isolation: z.object({ on: z.boolean() }),
+	shared: z.object({ path: z.string().min(1).max(1000), allow: z.boolean(), write: z.boolean().optional() }),
 	logs: z.object({ lines: z.number().int().min(10).max(2000).optional() }),
 	workspace: z.object({ org: z.string().max(80), name: z.string().trim().min(1).max(60) }),
 	answer: z.object({ approvalId: z.string().max(64), approve: z.boolean(), remember: z.boolean().optional() }),
@@ -99,6 +101,14 @@ export function serveDesktop(backend: DesktopBackend, options: { ui: string | nu
 				// than a request lives. The window's poll shows the task, and its failure, as it goes.
 				void backend.service(parse(Body.service).action).catch(() => {});
 				return json({ started: true });
+			case "POST /api/isolation":
+				// Waits on an administrator prompt: started, not awaited; the poll shows the task.
+				void backend.setIsolation(parse(Body.isolation).on).catch(() => {});
+				return json({ started: true });
+			case "POST /api/isolation/folder": {
+				const f = parse(Body.shared);
+				return json({ ok: await backend.shareFolder(f.path, f.allow, f.write ?? false) });
+			}
 			case "POST /api/runner/test":
 				return json(await backend.testConnection());
 			case "POST /api/logs":

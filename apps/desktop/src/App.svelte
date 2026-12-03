@@ -91,7 +91,7 @@
 			</nav>
 			<main class="min-w-0 flex-1 p-4 md:p-8">
 				{#if app.page === "computer"}
-					<Computer desk={s!} name={s!.account ? `${s!.account.user.name.split(" ")[0]}'s computer` : "This computer"} onfix={app.fix} onpause={app.pause} onresume={app.resume} onlevel={app.setLevel} onopen={(p?: string) => app.openYard(p)} oncreate={(org: string, name: string) => app.createWorkspace(org, name)} oncontrol={() => go("control")} onupdate={app.updateNow} onmode={app.setMode} onstart={app.startRunner} onstop={app.stopRunner} ontest={app.testConnection} tested={app.tested} testing={app.testing} onaddorgs={app.addOrgs} onremoveorg={app.removeOrg} />
+					<Computer desk={s!} name={s!.account ? `${s!.account.user.name.split(" ")[0]}'s computer` : "This computer"} onfix={app.fix} onpause={app.pause} onresume={app.resume} onlevel={app.setLevel} onopen={(p?: string) => app.openYard(p)} oncreate={(org: string, name: string) => app.createWorkspace(org, name)} oncontrol={() => go("control")} onupdate={app.updateNow} onmode={app.setMode} onstart={app.startRunner} onstop={app.stopRunner} ontest={app.testConnection} tested={app.tested} testing={app.testing} onaddorgs={app.addOrgs} onremoveorg={app.removeOrg} onisolation={app.setIsolation} onfolder={app.shareFolder} />
 				{:else if app.page === "logs"}
 					<div class="flex flex-col gap-6">
 						<Logs lines={app.logLines} {follow} copied={app.copied} onfollow={(on: boolean) => (follow = on)} onrefresh={() => void app.loadLogs()} oncopy={() => app.copySupport()} />
