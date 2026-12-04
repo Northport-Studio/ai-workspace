@@ -44,6 +44,12 @@ describe("mentionMatches", () => {
 		expect(found.find((m) => m.group?.startsWith("Pull"))?.insert).toBe("[[pr:atlas::445]](#445 Stream exports in chunks)");
 	});
 
+	test("your own signed-in agents first, as plain @handle text; none without an account", () => {
+		const mine = mentionMatches({ ...src, agents: ["claude"] }, "cla", new Date(2026, 11, 3));
+		expect(mine[0]).toMatchObject({ group: "Ask your agent", label: "Claude (your agent)", insert: "@claude " });
+		expect(list.matches("cla").some((m) => m.group === "Ask your agent")).toBe(false);
+	});
+
 	test("people, and dates after the rest", () => {
 		expect(list.matches("mia")[0]?.insert).toBe("[[person:usr_mia]](Mia Chen)");
 		expect(list.matches("tomorrow").at(-1)?.group).toBe("Date");

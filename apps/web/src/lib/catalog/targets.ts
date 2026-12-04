@@ -2487,3 +2487,20 @@ CAPTURE_TARGETS.push(
 		],
 	},
 );
+
+CAPTURE_TARGETS.push(
+	// An agent's proposal cards: a project waiting for Start project, what a change in its thread did, a started one, and a suggested change with the owner's four Approve choices and Undo.
+	{ id: "proposal-cards", path: "/design-system?c=ProposalCard", waitFor: "[data-proposal]", only: "desktop", theme: "light" },
+);
+
+CAPTURE_TARGETS.push(
+	// Every proposal card state at once: changed in its thread, started, cancelled, the owner's Approve menu, applied by a rule with Undo.
+	{ id: "proposal-card-states", path: "/design-system?c=ProposalCard", waitFor: "[data-proposal]", only: "desktop", theme: "light", steps: [{ click: "button:has-text('All states')" }, { waitFor: "[data-proposal-state='applied']" }] },
+);
+
+CAPTURE_TARGETS.push(
+	// A project's Chat tab: the one conversation everyone on the project writes in, and the summaries people shared of their agent sessions.
+	{ id: "project-chat-tab", path: "/:org/w/:workspace/c/:container?tab=talk", waitFor: "[data-project-conversation] [data-project-summaries]", needsStack: true, as: "alex", only: "desktop", theme: "light" },
+	// The Crew tab's approval rules: whose suggested changes go through without asking, with Remove.
+	{ id: "project-approval-rules", path: "/:org/w/:workspace/c/:container?tab=crew", waitFor: "[data-approval-rules]", needsStack: true, as: "alex", only: "desktop", theme: "light" },
+);

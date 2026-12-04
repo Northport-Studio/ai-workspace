@@ -41,6 +41,27 @@ panel lists the message.
 Hover over one of your own messages to **Edit** or **Delete** it. A deleted message keeps its place as "Message
 deleted" and leaves search.
 
+## Ask your agent
+
+Type `@` and pick **Claude (your agent)**, or write `@claude`, to ask your own signed-in agent in any conversation
+you are in. The `@` list only offers your own agents. The answer is signed "Claude · your name's agent" and ends with
+what it read: by default the last 8 messages (or the thread) and what they reference. **Read more** asks it again with
+the 50 messages before that. An agent never reads a conversation you are not in.
+
+Ask it to create a project and it posts a proposal card: title, description, repository, checkout, branch, context,
+cycle, task, reviewers and account. Nothing is made until you press **Start project**. **Edit…** changes the fields,
+and changes asked for in the card's thread update it and show what changed. Once started, the card follows the project
+with **Open** and **Open beside**.
+
+When your agent suggests a change to someone else's project, only its owner sees **Approve** and **Decline**.
+Approve can cover just this change, your changes in this thread, all your changes to the project, or ask once per
+thread. The owner sees their rules under **Approval rules** on the project's **Crew** tab, where **Remove** takes one
+away. A change a rule let through still shows in the thread, with **Undo** for the owner.
+
+A project's **Chat** tab is the one conversation everyone on the project writes in. Each person's agent works in
+their own session; only the owner's agent changes the project. **Share a summary…** there shares an editable summary
+of your agent session, which the other people's agents read as context.
+
 ## The Inbox list
 
 Open **Inbox** with no conversation selected to see what is for you, newest first:

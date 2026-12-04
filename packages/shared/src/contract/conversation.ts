@@ -215,7 +215,7 @@ export const ApprovalRuleDto = z
 export type ApprovalRuleDto = z.infer<typeof ApprovalRuleDto>;
 
 /** A person's shared summary of their agent session on a project: other people's agents read it as context. */
-export const ChatSummaryDto = z.object({ chatId: z.string(), containerId: z.string(), user: ConversationPerson, summary: z.string(), sharedAt: z.string(), mine: z.boolean() }).meta({ id: "ChatSummary" });
+export const ChatSummaryDto = z.object({ chatId: z.string(), containerId: z.string(), user: ConversationPerson, summary: z.string(), sharedAt: z.string(), mine: z.boolean() }).meta({ id: "SharedChatSummary" });
 export type ChatSummaryDto = z.infer<typeof ChatSummaryDto>;
 export const ShareSummaryBody = z.object({ summary: z.string().trim().min(1).max(20_000) }).meta({ id: "ShareSummaryBody" });
 export type ShareSummaryBody = z.infer<typeof ShareSummaryBody>;

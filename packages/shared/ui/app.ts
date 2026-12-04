@@ -108,3 +108,4 @@ export { default as BottomPanel } from "./app/BottomPanel.svelte";
 export { default as PaneGrid, type PaneGridLeaf, type PaneGridNode, type PaneGridSplit } from "./app/PaneGrid.svelte";
 export { default as PaneTabs } from "./app/PaneTabs.svelte";
 export { default as PaneDropZone } from "./app/PaneDropZone.svelte";
+export { default as ProposalCard, APPROVE_CHOICES, type ProposalApproveChoice, type ProposalCardData } from "./app/ProposalCard.svelte";

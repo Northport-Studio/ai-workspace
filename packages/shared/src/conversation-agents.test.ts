@@ -1,5 +1,20 @@
 import { describe, expect, test } from "bun:test";
-import { agentHandlesIn, agentSignature, proposalDiff, readLine, readLines, ruleAllows } from "./conversation-agents.ts";
+import { agentHandlesIn, agentSignature, proposalAs, proposalDiff, readLine, readLines, ruleAllows } from "./conversation-agents.ts";
+
+describe("proposalAs", () => {
+	const card = { kind: "project", state: "proposed", askedBy: { id: "alex" }, owner: null, mayConfirm: false, mayDecide: false, mayUndo: false };
+	test("only the asker starts a project", () => {
+		expect(proposalAs(card, "alex").mayConfirm).toBe(true);
+		expect(proposalAs(card, "sam").mayConfirm).toBe(false);
+		expect(proposalAs({ ...card, state: "confirmed" }, "alex").mayConfirm).toBe(false);
+	});
+	test("only the owner decides and undoes a change", () => {
+		const change = { ...card, kind: "change", owner: { id: "mia" } };
+		expect(proposalAs(change, "mia")).toMatchObject({ mayConfirm: false, mayDecide: true, mayUndo: false });
+		expect(proposalAs(change, "alex")).toMatchObject({ mayConfirm: false, mayDecide: false, mayUndo: false });
+		expect(proposalAs({ ...change, state: "applied" }, "mia")).toMatchObject({ mayDecide: false, mayUndo: true });
+	});
+});
 
 describe("agentHandlesIn", () => {
 	test("finds each handle once, case-insensitive", () => {

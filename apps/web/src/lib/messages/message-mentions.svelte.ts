@@ -4,6 +4,7 @@
  * for a task, a pull request or a doc section, as a live card. Shift Enter on a file or a doc attaches it to the
  * message as a file instead. Read once when the list first opens, again after a minute.
  */
+import { AGENT_HANDLES } from "@yard/shared";
 import { docSlugs, type DocMeta } from "@yard/shared/canvas";
 import { writeReference } from "@yard/shared/doc";
 import { sheetPrefix } from "@yard/shared/entity";
@@ -83,6 +84,8 @@ export class MessageMentions {
 	files = $state.raw<string[]>([]);
 	pulls = $state.raw<{ repo: string; number: number; title: string }[]>([]);
 	sections = $state.raw<{ doc: string; title: string; heading: string; file: string }[]>([]);
+	/** The providers of my own signed-in agents: `@claude` asks mine, never anyone else's. */
+	agents = $state.raw<string[]>([]);
 	#at = 0;
 
 	constructor(readonly host: MessageMentionHost) {}
@@ -106,6 +109,9 @@ export class MessageMentions {
 					.catch(() => []),
 			),
 		).then((all) => (this.pulls = all.flat()));
+		void unwrap(api.GET("/v1/agent-accounts"))
+			.then(({ accounts }) => (this.agents = [...new Set(accounts.filter((a) => a.status === "active").map((a) => a.provider))]))
+			.catch(() => {});
 		void this.#loadSections();
 	}
 
@@ -138,11 +144,13 @@ export class MessageMentions {
 	/** What to show for the typed `@query`. Reactive: it fills in as each list is read. */
 	matches(query: string): MessageMention[] {
 		const docs = this.host.docs().map((doc) => ({ ...doc, file: this.docFile(doc.id) }));
-		return mentionMatches({ people: this.host.people(), docs, sections: this.sections, tasks: this.tasks, projects: this.host.projects(), pulls: this.pulls, files: this.files }, query, this.host.today?.() ?? new Date());
+		return mentionMatches({ agents: this.agents, people: this.host.people(), docs, sections: this.sections, tasks: this.tasks, projects: this.host.projects(), pulls: this.pulls, files: this.files }, query, this.host.today?.() ?? new Date());
 	}
 }
 
 export interface MentionSources {
+	/** My own signed-in agents, by provider. */
+	agents?: readonly string[];
 	people: readonly { userId: string; name: string }[];
 	docs: readonly { id: string; title: string; file: string | null }[];
 	sections: readonly { doc: string; title: string; heading: string; file: string }[];
@@ -155,6 +163,11 @@ export interface MentionSources {
 /** Everything `@` offers, in groups: people, docs and sections, tasks, projects, pull requests, files. */
 export function mentionEntries(src: MentionSources): MessageMention[] {
 	const out: (MessageMention | null)[] = [];
+	// Plain `@claude` text, not a reference: the server asks the writer's own agent of that kind.
+	for (const provider of src.agents ?? []) {
+		const agent = AGENT_HANDLES.find((a) => a.provider === provider);
+		if (agent) out.push({ id: `agent:${agent.handle}`, label: `${agent.name} (your agent)`, group: "Ask your agent", icon: "zap", insert: `@${agent.handle} ` });
+	}
 	for (const person of src.people) out.push(entry("person", person.userId, person.name, "Person", "user"));
 	for (const doc of src.docs) out.push(entry("doc", doc.id, doc.title || "Untitled", "Doc", "file-text", doc.file ?? undefined));
 	for (const section of src.sections) out.push(entry("doc", section.doc, `${section.title} › ${section.heading}`, "Doc section", "hash", section.file));

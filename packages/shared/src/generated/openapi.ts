@@ -61354,7 +61354,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["ChatSummary"][];
+                        "application/json": components["schemas"]["SharedChatSummary"][];
                     };
                 };
                 /** @description Invalid request */
@@ -61451,7 +61451,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["ChatSummary"];
+                        "application/json": components["schemas"]["SharedChatSummary"];
                     };
                 };
                 /** @description Invalid request */
@@ -75820,6 +75820,14 @@ export interface components {
             scope: "thread" | "project" | "once_per_thread";
             threadRootId: string | null;
             createdAt: string;
+        };
+        SharedChatSummary: {
+            chatId: string;
+            containerId: string;
+            user: components["schemas"]["ConversationPerson"];
+            summary: string;
+            sharedAt: string;
+            mine: boolean;
         };
         ShareSummaryBody: {
             summary: string;

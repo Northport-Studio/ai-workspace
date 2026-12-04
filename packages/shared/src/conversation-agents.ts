@@ -87,6 +87,20 @@ export function proposalDiff(before: Record<string, unknown> | null, after: Reco
 	return out;
 }
 
+/**
+ * A proposal card's buttons for this viewer. Live updates of a project's conversation reach everyone with the same
+ * card, so the viewer's own flags are worked out again from who asked and who owns the project.
+ */
+export function proposalAs<T extends { kind: string; state: string; askedBy: { id: string }; owner: { id: string } | null; mayConfirm: boolean; mayDecide: boolean; mayUndo: boolean }>(card: T, me: string): T {
+	const change = card.kind === "change";
+	return {
+		...card,
+		mayConfirm: !change && card.state === "proposed" && card.askedBy.id === me,
+		mayDecide: change && card.state === "proposed" && card.owner?.id === me,
+		mayUndo: change && card.state === "applied" && card.owner?.id === me,
+	};
+}
+
 /** Approval rules: does a standing rule of the owner let this person's change in this thread through without asking? */
 export function ruleAllows(rules: readonly { forUserId: string; scope: "thread" | "project" | "once_per_thread"; threadRootId: string | null }[], input: { userId: string; threadRootId: string | null; askedBeforeInThread: boolean }): boolean {
 	return rules.some((rule) => {

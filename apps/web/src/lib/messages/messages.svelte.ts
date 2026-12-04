@@ -1,10 +1,12 @@
-import type { Container, ConversationDto, ConversationMessageDto, InboxItem, MessageFile } from "@yard/shared/contract";
+import type { AgentProposalDto, ApproveChoice, Container, ConversationDto, ConversationMessageDto, InboxItem, MessageFile } from "@yard/shared/contract";
 import { api, unwrap } from "#lib/api.ts";
 import { errorText } from "#lib/format/nav.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { uploadFile } from "#lib/uploads.ts";
 
 export type InboxFilter = "all" | "messages" | "mentions" | "comments";
+
+export type ProposalAction = { kind: "confirm" | "cancel" | "undo" } | { kind: "edit"; payload: Record<string, unknown> } | { kind: "decide"; decision: "approve" | "decline"; choice: ApproveChoice };
 export const INBOX_FILTERS: { id: InboxFilter; label: string }[] = [
 	{ id: "all", label: "All" },
 	{ id: "messages", label: "Messages" },
@@ -260,6 +262,37 @@ export class ConversationView {
 			return false;
 		} finally {
 			this.uploading--;
+		}
+	}
+
+	/** The proposal card an action is running on, and the last refusal, by proposal id. */
+	proposalBusy = $state<string | null>(null);
+	proposalErrors = $state.raw<Record<string, string>>({});
+
+	/** An action on a message's proposal card (Start project, Edit, Cancel, Approve or Decline, Undo); the card as it is after. */
+	async proposal(message: ConversationMessageDto, action: ProposalAction): Promise<void> {
+		const card = message.proposal;
+		if (!card) return;
+		const path = { params: { path: { id: card.id } } };
+		this.proposalBusy = card.id;
+		try {
+			const next: AgentProposalDto =
+				action.kind === "edit"
+					? await unwrap(api.PATCH("/v1/agent-proposals/{id}", { ...path, body: { payload: action.payload } }))
+					: action.kind === "decide"
+						? await unwrap(api.POST("/v1/agent-proposals/{id}/decide", { ...path, body: { decision: action.decision, choice: action.choice } }))
+						: action.kind === "confirm"
+							? await unwrap(api.POST("/v1/agent-proposals/{id}/confirm", path))
+							: action.kind === "cancel"
+								? await unwrap(api.POST("/v1/agent-proposals/{id}/cancel", path))
+								: await unwrap(api.POST("/v1/agent-proposals/{id}/undo", path));
+			const now = this.messages.find((m) => m.id === message.id) ?? message;
+			this.messages = placeMessage(this.messages, { ...now, proposal: next });
+			this.proposalErrors = { ...this.proposalErrors, [card.id]: "" };
+		} catch (err) {
+			this.proposalErrors = { ...this.proposalErrors, [card.id]: errorText(err) };
+		} finally {
+			this.proposalBusy = null;
 		}
 	}
 

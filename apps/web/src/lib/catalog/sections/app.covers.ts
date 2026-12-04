@@ -75,4 +75,5 @@ export const covers = [
 	"PaneGrid",
 	"PaneTabs",
 	"PaneDropZone",
+	"ProposalCard",
 ];

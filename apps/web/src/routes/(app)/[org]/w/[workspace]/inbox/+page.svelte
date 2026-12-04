@@ -8,7 +8,9 @@
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import type { ConversationMessageDto, InboxItem } from "@yard/shared/contract";
-	import { Avatar, Button, Icon, IconButton, MentionPeek, dragCarries, itemOfWorkRef, readDrop, setItemDrag, MessageActions, MessageReactions, PageHeader, ReferenceCard, TextArea, TextField, UseInMenu, cx, type LinkedRow } from "@yard/shared/ui";
+	import { AGENT_HANDLES, agentSignature, proposalAs, readLine } from "@yard/shared";
+	import { Avatar, Button, Icon, IconButton, MentionPeek, ProposalCard, dragCarries, itemOfWorkRef, readDrop, setItemDrag, MessageActions, MessageReactions, PageHeader, ReferenceCard, TextArea, TextField, UseInMenu, cx, type LinkedRow } from "@yard/shared/ui";
+	import { NavItemActions, projectRow } from "#lib/workspace/nav-items.svelte.ts";
 	import type { Reference } from "@yard/shared/doc";
 	import type { EntityRef } from "@yard/shared/entity";
 	import { api, unwrap } from "#lib/api.ts";
@@ -33,6 +35,20 @@
 	const session = useSession();
 	$effect(() => untrack(() => session.setView("inbox")));
 	const base = $derived(`/${page.params.org}/w/${page.params.workspace}`);
+	/** A proposal card's Open beside: the project's chat beside what is on screen, as a sidebar row's does. */
+	const navItems = $derived(new NavItemActions(session, base, (href) => goto(href)));
+	function openBeside(projectId: string, href: string): void {
+		const container = session.containers.find((c) => c.id === projectId);
+		const open = container ? navItems.menu(projectRow(session, container, false)).onopenbeside : undefined;
+		if (open) open();
+		else void goto(href);
+	}
+	/** "Read more" under an agent's answer: asks the same agent for the 50 messages before the window it read. */
+	function readMore(on: ConversationView, message: ConversationMessageDto): void {
+		const handle = AGENT_HANDLES.find((a) => a.provider === message.agent?.provider)?.handle;
+		if (!handle) return;
+		void on.post(`@${handle} Read more: the 50 messages before #${message.seq}`, []);
+	}
 	const workspaceId = $derived(session.workspace?.id ?? "");
 	const me = $derived(session.user.id);
 	const messages = $derived(workspaceId ? messagesFor(workspaceId, me) : null);
@@ -341,7 +357,7 @@
 		<Avatar name={message.author.name} seed={message.author.id} size={28} src={message.author.image ?? undefined} />
 		<div class="min-w-0 flex-1">
 			<div class="flex items-baseline gap-2 text-body">
-				<span class="font-medium">{message.author.name}</span>
+				<span class="font-medium" data-message-author={message.agent ? "agent" : "person"}>{message.agent ? agentSignature(message.agent.provider, message.author.name) : message.author.name}</span>
 				<span class="text-small text-fg-muted">{relativeTime(message.createdAt)}{message.editedAt ? " · edited" : ""}</span>
 				{#if message.pinnedAt}<span class="flex items-center gap-0.5 text-small text-fg-muted" data-pinned><Icon name="pin" size={11} />Pinned</span>{/if}
 				{#if message.alsoInChannel && !inThread}<span class="text-small text-fg-muted">replied in a thread</span>{/if}
@@ -354,6 +370,29 @@
 				<div class="break-words text-body" data-message-body>
 					<AgentReply text={message.body} {githubPill} {referencePill} {referenceChip} />
 				</div>
+				{#if message.agent?.read.length}
+					<p class="mt-1 flex flex-wrap items-center gap-x-2 text-small text-fg-muted" data-agent-read>
+						<span>{readLine(message.agent.read)}</span>
+						<button type="button" class="font-medium text-accent-text hover:underline" onclick={() => readMore(on, message)}>Read more</button>
+					</p>
+				{/if}
+				{#if message.proposal}
+					{@const card = message.proposal}
+					<div class="mt-1.5 max-w-xl" data-message-proposal={card.id}>
+						<ProposalCard
+							proposal={proposalAs(card, me)}
+							busy={on.proposalBusy === card.id}
+							error={on.proposalErrors[card.id] || undefined}
+							onconfirm={() => void on.proposal(message, { kind: "confirm" })}
+							onsave={(payload) => void on.proposal(message, { kind: "edit", payload })}
+							oncancel={() => void on.proposal(message, { kind: "cancel" })}
+							ondecide={(decision, choice) => void on.proposal(message, { kind: "decide", decision, choice })}
+							onundo={() => void on.proposal(message, { kind: "undo" })}
+							onopen={(href) => void goto(href)}
+							onopenbeside={() => card.project && openBeside(card.project.id, card.project.href)}
+						/>
+					</div>
+				{/if}
 				{@const shown = cards.cards(message.body)}
 				{#if shown.length}
 					<div class="mt-1.5 flex flex-col gap-1.5" data-message-cards>
@@ -395,7 +434,7 @@
 					oncomment={() => side("m", message.id)}
 					onpin={() => void on.pin(message.id, !message.pinnedAt)}
 					oncopy={() => void copy(plain(message.body), "Text copied")}
-					onedit={message.author.id === me ? () => (editing = { id: message.id, body: message.body }) : undefined}
+					onedit={message.author.id === me && !message.agent ? () => (editing = { id: message.id, body: message.body }) : undefined}
 					ondelete={message.author.id === me ? () => void on.remove(message.id) : undefined}
 				/>
 			</span>

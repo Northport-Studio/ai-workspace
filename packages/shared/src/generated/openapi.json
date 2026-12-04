@@ -31416,6 +31416,37 @@
 					"createdAt"
 				]
 			},
+			"SharedChatSummary": {
+				"type": "object",
+				"properties": {
+					"chatId": {
+						"type": "string"
+					},
+					"containerId": {
+						"type": "string"
+					},
+					"user": {
+						"$ref": "#/components/schemas/ConversationPerson"
+					},
+					"summary": {
+						"type": "string"
+					},
+					"sharedAt": {
+						"type": "string"
+					},
+					"mine": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"chatId",
+					"containerId",
+					"user",
+					"summary",
+					"sharedAt",
+					"mine"
+				]
+			},
 			"ShareSummaryBody": {
 				"type": "object",
 				"properties": {
@@ -102313,7 +102344,7 @@
 								"schema": {
 									"type": "array",
 									"items": {
-										"$ref": "#/components/schemas/ChatSummary"
+										"$ref": "#/components/schemas/SharedChatSummary"
 									}
 								}
 							}
@@ -102414,7 +102445,7 @@
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/ChatSummary"
+									"$ref": "#/components/schemas/SharedChatSummary"
 								}
 							}
 						}
