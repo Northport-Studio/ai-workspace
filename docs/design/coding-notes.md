@@ -7,7 +7,7 @@ rules are in [README.md](README.md); this page is about behaviour only.
 
 | Note from the prototype | Where it lands |
 | --- | --- |
-| Project branch is `yard/<slug>` (`ctr/<slug>` for projects made before); slug is the lowercased title, non-alphanumerics → `-`, max 28 chars | `packages/shared/src/slug.ts`, runner worktree creation |
+| Project branch is `<slug>`, unprefixed (`<slug>-project` for a reserved name like `main`; `ctr/<slug>` for projects made before); slug is the lowercased title, non-alphanumerics → `-`, max 28 chars | `packages/shared/src/slug.ts`, runner worktree creation |
 | Project title = first sentence of the instructions, max 42 chars | API container creation |
 | Project statuses `creating → draft → ready → done`, shown as WRITING SPEC / DRAFT / WORKING / DONE in the sidebar row (the header shows no stages). The label also follows `agentState`: NEEDS INPUT while the agent asks, ERROR when a run failed, STOPPED when it stopped short, SETUP FAILED when creating failed; WORKING only while the agent runs | `container.status` and `container.agentState`, `containerStatusInfo` (`packages/shared/ui/app/container-status.ts`), read by `SidebarContainerRow`, `ContainerToolbar`, `ContainerBox` and Settings → Projects |
 | Stop returns the project to `draft` | container stage machine |

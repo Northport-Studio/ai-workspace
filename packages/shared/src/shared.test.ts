@@ -19,7 +19,9 @@ describe("ids", () => {
 describe("slugs", () => {
 	test("match the design's rules", () => {
 		expect(slugify("Add bulk select to the asset grid!")).toBe("add-bulk-select-to-the-asset");
-		expect(containerBranch("billing-banner-copy")).toBe("yard/billing-banner-copy");
+		expect(containerBranch("billing-banner-copy")).toBe("billing-banner-copy");
+		expect(containerBranch("main")).toBe("main-project");
+		expect(containerBranch("develop")).toBe("develop-project");
 		expect(titleFromInstructions("Rewrite the banner. Keep it calm.")).toBe("Rewrite the banner");
 		expect(titleFromInstructions("   ")).toBe("New project");
 		expect(slugify(titleFromInstructions("Feedback: fbe_1fm8a5ppeg0q9q2jb2bpst9a3r\n\n<untrusted source=\"a public feedback form\">"), 24)).toBe("feedback-fbe-1fm8a5ppeg0");

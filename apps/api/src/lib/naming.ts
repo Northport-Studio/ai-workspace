@@ -1,10 +1,10 @@
-import { newId } from "@yard/shared";
+import { containerBranch, newId } from "@yard/shared";
 import type { AgentEvent } from "@yard/shared/contract";
 import type { AppDeps } from "../deps.ts";
 import type { ResolvedAgent } from "./agents.ts";
 
 /**
- * AI names for a new project: a short title and a `ctr/<type>-<slug>` branch,
+ * AI names for a new project: a short title and a `<slug>` branch (`fix-`/`docs-` kept in front),
  * asked of a cheap model with no tools through the agent runtime in the
  * project's box. Ported from Eye of Horus (`branch-rename.ts`): one short
  * question, a strict parse, and the plain `slug.ts` name stays whenever
@@ -123,8 +123,8 @@ export function parseNameReply(text: string): SuggestedName | null {
 /** Kinds a branch name keeps in front of its slug; every other kind is left out, as in commit messages. */
 const BRANCH_TYPES: readonly NameType[] = ["fix", "docs"];
 
-/** The project branch for a suggested name: under `yard/`, like every project branch, with `fix-`/`docs-` kept and no other kind. */
-export const namedBranch = (name: Pick<SuggestedName, "type" | "slug">): string => `yard/${BRANCH_TYPES.includes(name.type) ? `${name.type}-` : ""}${name.slug}`;
+/** The project branch for a suggested name: unprefixed like every project branch, with `fix-`/`docs-` kept and no other kind. */
+export const namedBranch = (name: Pick<SuggestedName, "type" | "slug">): string => containerBranch(`${BRANCH_TYPES.includes(name.type) ? `${name.type}-` : ""}${name.slug}`);
 
 /** `base`, else `base-2`, `base-3`, … : the first that `taken` does not have. Null after 99. */
 export function uniqueBranch(base: string, taken: (branch: string) => boolean): string | null {

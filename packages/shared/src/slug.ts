@@ -40,8 +40,14 @@ export function titleFromInstructions(instructions: string): string {
 	return (first || "New project").slice(0, 42);
 }
 
-/** A project's branch in each of its worktrees. Projects made before `yard/` keep the `ctr/<slug>` branch they have. */
-export const containerBranch = (slug: string): string => `yard/${slug}`;
+/** Names a project branch never takes as they are, so it cannot land on a repository's main or long-lived branch. */
+const RESERVED_BRANCHES = new Set(["main", "master", "trunk", "develop", "development", "dev", "staging", "stage", "production", "prod", "release", "head", "gh-pages"]);
+
+/**
+ * A project's branch in each of its worktrees: the slug itself, unbranded (`bulk-select`); a reserved name gets
+ * `-project` (`main-project`). Projects made before keep the `ctr/<slug>` branch they have, stored with the project.
+ */
+export const containerBranch = (slug: string): string => (RESERVED_BRANCHES.has(slug) ? `${slug}-project` : slug);
 
 /** Last segments that make a name read as a domain (`useyard.app`). Kept short on purpose: only ones people really use. */
 const TLD_LIKE = new Set(["app", "io", "com", "net", "org", "dev", "ai", "co", "sh", "me", "xyz", "cloud", "tech", "online", "site", "page", "pro", "info", "biz", "eu", "de", "uk", "us", "fr", "nl", "ch", "at", "so", "to", "run", "gg"]);

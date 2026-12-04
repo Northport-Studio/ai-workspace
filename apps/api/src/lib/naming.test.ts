@@ -6,12 +6,13 @@ describe("project naming", () => {
 		const reply = '```json\n{"title": "Fix login redirect loop on expiry", "branch": "fix/login-redirect-loop-expiry"}\n```';
 		const name = parseNameReply(reply);
 		expect(name).toEqual({ title: "Fix login redirect loop on expiry", type: "fix", slug: "login-redirect-loop-expiry" });
-		expect(namedBranch(name!)).toBe("yard/fix-login-redirect-loop-expiry");
+		expect(namedBranch(name!)).toBe("fix-login-redirect-loop-expiry");
 	});
 
 	test("a branch keeps fix- and docs- in front of its slug and drops every other kind", () => {
-		expect(namedBranch({ type: "docs", slug: "crons-guide" })).toBe("yard/docs-crons-guide");
-		for (const type of ["feat", "chore", "style", "refactor"] as const) expect(namedBranch({ type, slug: "bulk-select" })).toBe("yard/bulk-select");
+		expect(namedBranch({ type: "docs", slug: "crons-guide" })).toBe("docs-crons-guide");
+		expect(namedBranch({ type: "feat", slug: "main" })).toBe("main-project");
+		for (const type of ["feat", "chore", "style", "refactor"] as const) expect(namedBranch({ type, slug: "bulk-select" })).toBe("bulk-select");
 	});
 
 	test("a bare branch line is enough; the title comes from the slug", () => {
@@ -38,9 +39,9 @@ describe("project naming", () => {
 	});
 
 	test("branch names are unique in the repository", () => {
-		const taken = new Set(["yard/a", "yard/a-2"]);
-		expect(uniqueBranch("yard/b", (b) => taken.has(b))).toBe("yard/b");
-		expect(uniqueBranch("yard/a", (b) => taken.has(b))).toBe("yard/a-3");
+		const taken = new Set(["a", "a-2"]);
+		expect(uniqueBranch("b", (b) => taken.has(b))).toBe("b");
+		expect(uniqueBranch("a", (b) => taken.has(b))).toBe("a-3");
 		expect(uniqueBranch("x", () => true)).toBeNull();
 	});
 

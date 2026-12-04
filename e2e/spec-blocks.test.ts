@@ -329,7 +329,7 @@ describe("spec blocks", () => {
 			expect(await worktree.innerText()).toContain("Read-only, on main");
 			await worktree.getByRole("button", { name: "Make writable" }).click();
 			await section("worktrees").locator("[data-worktree-row='atlas'][data-worktree-mode='worktree']").waitFor({ timeout: 60_000 });
-			expect(await worktree.innerText()).toMatch(/northport\/atlas[\s\S]*yard\/[\s\S]*No changes yet[\s\S]*No pull request/);
+			expect(await worktree.innerText()).toMatch(/northport\/atlas[\s\S]*No changes yet[\s\S]*No pull request/);
 			// The bar says where the agent will work now.
 			await until("the bar names the branch's repository", () => bar.locator("[data-next-text]").innerText(), (text) => text.includes("branch of atlas"));
 			// The linked block, with the place it is in.

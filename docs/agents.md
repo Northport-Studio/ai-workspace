@@ -361,7 +361,7 @@ answer is an ordinary message.
 ## Projects
 
 A project is one task: a directory `~/<slug>` in the workspace home, its
-own box, and a worktree per chosen repository on the branch `yard/<slug>`.
+own box, and a worktree per chosen repository on the branch `<slug>`.
 Code, routes and the API call it a `container`.
 
 | Status | Shown as | What is happening |

@@ -2,7 +2,7 @@
 export interface ConflictPromptInput {
 	/** The worktree's directory in the project: the repository's slug. */
 	dir: string;
-	/** The project's branch, `yard/<slug>`. */
+	/** The project's branch, `<slug>`. */
 	branch: string;
 	/** What it is merged with, as git names it: `origin/main`. */
 	base: string;
