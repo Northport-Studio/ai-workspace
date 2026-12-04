@@ -72,4 +72,7 @@ export const covers = [
 	"AskBeforeField",
 	"PlanChangeCard",
 	"PortNotice",
+	"PaneGrid",
+	"PaneTabs",
+	"PaneDropZone",
 ];

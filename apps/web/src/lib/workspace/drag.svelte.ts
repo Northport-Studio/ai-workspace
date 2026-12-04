@@ -53,6 +53,18 @@ export interface DropVerdict {
 	/** A sidebar row or a tab: it is marked in place, with its words beside it, so its neighbours stay in sight. */
 	row?: boolean;
 	run?: () => void | Promise<void>;
+	/** A split pane's drop (`layout.svelte.ts`): an edge or the line between two panes, drawn by `PaneDropZone`. */
+	pane?: { kind: "edge" | "between" | "middle" | "strip"; side?: "left" | "right" | "top" | "bottom"; axis?: "x" | "y" };
+}
+
+/** What a split-pane layout is asked when nothing else on the page takes the drop. */
+export interface PaneDropAsk {
+	items: readonly DragItem[];
+	target: Element | null;
+	x: number;
+	y: number;
+	/** The key of the tab being dragged, when it comes from a tab strip. */
+	fromTab: string | null;
 }
 
 export interface SelectionOffer {
@@ -93,6 +105,14 @@ export class DragSystem {
 	#fromStrip = false;
 	/** The sidebar section a dragged row is listed in; null for a drag from anywhere else. */
 	#fromSection: string | null = null;
+	#fromTab: string | null = null;
+	/** Split panes: a drop near a pane's edge, on the line between panes, in a pane or on its strip. */
+	panes: ((ask: PaneDropAsk) => DropVerdict | null) | null = null;
+
+	#paneVerdict(event: DragEvent): DropVerdict | null {
+		if (!this.items || !this.panes) return null;
+		return this.panes({ items: this.items, target: event.target as Element | null, x: event.clientX, y: event.clientY, fromTab: this.#fromTab });
+	}
 
 	/** What is being dragged; `files` when it comes from the computer. */
 	items = $state.raw<DragItem[] | null>(null);
@@ -389,6 +409,7 @@ export class DragSystem {
 		const target = event.target as Element | null;
 		this.closeAttach();
 		this.#fromStrip = !!target?.closest?.("[data-tab-strip]");
+		this.#fromTab = target?.closest?.("[data-tab-strip] [data-tab]")?.getAttribute("data-tab") ?? null;
 		this.#fromSection = (target?.closest?.("[data-nav-doc]") && target.closest("[data-sidebar-section]")?.getAttribute("data-sidebar-section")) || null;
 		let items: DragItem[] = [];
 		const offer = this.selection;
@@ -411,6 +432,12 @@ export class DragSystem {
 			}
 			const words = items[0]?.data?.text;
 			if (typeof words === "string" && data?.getData(ITEM_DRAG_TYPE)) data.setData("text/plain", words);
+		}
+		if (!items.length && this.#fromTab && this.panes) {
+			// A tab with no reference of its own (Inbox, Search…): it can still go to another pane, nowhere else.
+			document.documentElement.dataset.dragLayer = "";
+			this.items = [];
+			return;
 		}
 		if (!items.length) return;
 		document.documentElement.dataset.dragLayer = "";
@@ -456,11 +483,13 @@ export class DragSystem {
 		if (!this.items && !dragCarries(types)) return;
 		if (!this.items) this.files = true;
 		document.documentElement.dataset.dragLayer = "";
-		const verdict = this.verdictFor(event.target as Element | null);
+		const verdict = (this.items?.length !== 0 ? this.verdictFor(event.target as Element | null) : null) ?? this.#paneVerdict(event);
 		this.verdict = verdict;
 		if (!verdict?.mine) return;
 		event.preventDefault();
-		if (event.dataTransfer) event.dataTransfer.dropEffect = verdict.refusal ? "none" : "copy";
+		// A tab is moved between panes; the browser allows only what its drag said ("move", or "copyLink" with a reference).
+		const allowed = event.dataTransfer?.effectAllowed ?? "all";
+		if (event.dataTransfer) event.dataTransfer.dropEffect = verdict.refusal ? "none" : verdict.pane && allowed === "move" ? "move" : "copy";
 	};
 
 	#drop = (event: DragEvent): void => {
@@ -473,7 +502,7 @@ export class DragSystem {
 		}
 		// Not a drag this page started or saw come in (another window's): the target's own handler reads it.
 		if (!this.dragging) return;
-		const verdict = this.verdictFor(event.target as Element | null);
+		const verdict = (this.items?.length !== 0 ? this.verdictFor(event.target as Element | null) : null) ?? this.#paneVerdict(event);
 		if (verdict?.mine) {
 			event.preventDefault();
 			event.stopPropagation();
@@ -500,6 +529,7 @@ export class DragSystem {
 		this.verdict = null;
 		this.#fromStrip = false;
 		this.#fromSection = null;
+		this.#fromTab = null;
 		this.#ghost?.remove();
 		this.#ghost = null;
 	};

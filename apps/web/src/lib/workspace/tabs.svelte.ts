@@ -158,6 +158,8 @@ export class OpenTabs {
 	#holdingSelection = false;
 	/** To stay as soon as it opens: pressed twice before its address came on screen, or just made. */
 	#keepOnOpen: string | null = null;
+	/** Which preview tab a new address may take over (split panes: only one in the focused pane). Unset: any. */
+	previewWhere: ((key: string) => boolean) | null = null;
 
 	constructor(userId: string, workspaceId: string) {
 		this.#key = `yard:tabs:${userId}:${workspaceId}`;
@@ -210,7 +212,7 @@ export class OpenTabs {
 			this.tabs = this.tabs.map((tab) => (tab.key === found.key ? { ...tab, href, ...(keep ? { preview: undefined } : {}) } : tab));
 		} else {
 			const opened: OpenTab = { ...found, href, ...(keep ? {} : { preview: true }) };
-			const preview = this.tabs.findIndex((tab) => tab.preview);
+			const preview = this.tabs.findIndex((tab) => tab.preview && (this.previewWhere?.(tab.key) ?? true));
 			this.tabs = keep || preview < 0 ? capped([...this.tabs, opened]) : this.tabs.map((tab, at) => (at === preview ? opened : tab));
 		}
 		this.#save();
@@ -233,6 +235,20 @@ export class OpenTabs {
 		if (!found || this.tabs.some((tab) => tab.key === found.key)) return;
 		this.tabs = capped([...this.tabs, { ...found, href }]);
 		this.#save();
+	}
+
+	/**
+	 * An address shown somewhere other than the main page (a split pane): its tab opens and stays, or takes this
+	 * address, without becoming the one on screen. The tab's key, or null when the address is not a tab.
+	 */
+	track(href: string): string | null {
+		const found = tabOf(href);
+		if (!found) return null;
+		const known = this.tabs.find((tab) => tab.key === found.key);
+		if (known && known.href === href) return found.key;
+		this.tabs = known ? this.tabs.map((tab) => (tab.key === found.key ? { ...tab, href } : tab)) : capped([...this.tabs, { ...found, href }]);
+		this.#save();
+		return found.key;
 	}
 
 	/** Something was just made from the page on screen, and opens next: both stay. */

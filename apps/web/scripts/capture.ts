@@ -175,7 +175,19 @@ for (const target of targets) {
 			const one = async (step: Step): Promise<void> => {
 
 				if (step.store) {
-					await page.evaluate(([key, value]) => localStorage.setItem(key, value), step.store);
+					// A `*` in the key is this person and workspace, as the open tabs' key has them (`yard:layout:*`).
+					// Set as the next page starts: the page going away saves what it holds (its tabs, its layout) on top.
+					const [wanted, value] = step.store;
+					const own = wanted.includes("*") ? await page.evaluate(() => Object.keys(localStorage).find((at) => at.startsWith("yard:tabs:"))?.slice("yard:tabs:".length) ?? null) : null;
+					const key = own ? wanted.replace("*", own) : wanted;
+					await page.evaluate(([key, value]) => localStorage.setItem(key, value), [key, value] as const);
+					// Once: a later reload keeps what the page did since.
+					const mark = `capture:store:${Math.random()}`;
+					await page.addInitScript(([key, value, mark]) => {
+						if (window !== window.top || sessionStorage.getItem(mark)) return;
+						sessionStorage.setItem(mark, "1");
+						localStorage.setItem(key, value);
+					}, [key, value, mark] as const);
 					await page.reload({ waitUntil: "networkidle" });
 				}
 				if (step.click) await page.click(step.click.replace("{viewport}", shot));
@@ -203,17 +215,19 @@ for (const target of targets) {
 				if (step.hover) await page.hover(step.hover);
 				// A drag from one element (its own dragstart fills the payload) held over another, not dropped: what the target
 				// says before the drop. Headless Chromium starts no HTML drag from mouse moves, so the events are dispatched.
+				// The optional third value is where on the target, as shares of its width and height (else its middle).
 				if (step.dragHold) {
-					const [from, to] = step.dragHold;
+					const [from, to, offset] = step.dragHold;
 					await page.waitForSelector(to);
-					await page.locator(from).first().evaluate((node, to) => {
+					await page.locator(from).first().evaluate((node, [to, offset]) => {
 						const data = new DataTransfer();
 						node.dispatchEvent(new DragEvent("dragstart", { bubbles: true, cancelable: true, dataTransfer: data }));
-						const target = document.querySelector(to)!;
+						const target = document.querySelector(to as string)!;
 						const box = target.getBoundingClientRect();
-						const at = { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 };
+						const [x, y] = (offset as [number, number] | undefined) ?? [0.5, 0.5];
+						const at = { clientX: box.left + box.width * x, clientY: box.top + box.height * y };
 						for (const kind of ["dragenter", "dragover"]) target.dispatchEvent(new DragEvent(kind, { bubbles: true, cancelable: true, dataTransfer: data, ...at }));
-					}, to);
+					}, [to, offset] as const);
 				}
 				// The app's own drag payload (`application/x-yard-item`), dragged over a target (`dragOver`) or dropped on it (`drop`).
 				for (const [selector, items, kinds] of [step.dragOver && [step.dragOver[0], step.dragOver[1], ["dragstart", "dragenter", "dragover"]], step.drop && [step.drop[0], step.drop[1], ["dragstart", "dragenter", "dragover", "drop", "dragend"]]].filter(Boolean) as [string, unknown[], string[]][]) {

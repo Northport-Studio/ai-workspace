@@ -105,3 +105,6 @@ export { githubPillHtml, githubPillIcon, GITHUB_PILL_ICONS, type GithubPillKind,
 export { default as FooterBar } from "./app/FooterBar.svelte";
 export { default as FooterButton } from "./app/FooterButton.svelte";
 export { default as BottomPanel } from "./app/BottomPanel.svelte";
+export { default as PaneGrid, type PaneGridLeaf, type PaneGridNode, type PaneGridSplit } from "./app/PaneGrid.svelte";
+export { default as PaneTabs } from "./app/PaneTabs.svelte";
+export { default as PaneDropZone } from "./app/PaneDropZone.svelte";

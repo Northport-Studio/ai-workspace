@@ -4,7 +4,7 @@
 	 * the pointer, the attach menu (a right-click on a thing of the workspace: its rich menu, as its sidebar row has) and
 	 * the selection menu. All of it comes from `drag.svelte.ts`.
 	 */
-	import { DropZone, Icon, Menu, MenuItem, NavItemMenu, SelectionMenu } from "@yard/shared/ui";
+	import { DropZone, Icon, Menu, MenuItem, NavItemMenu, PaneDropZone, SelectionMenu } from "@yard/shared/ui";
 	import type { DragSystem } from "./drag.svelte.ts";
 
 	let { drag }: { drag: DragSystem } = $props();
@@ -17,7 +17,12 @@
 	const rich = $derived(drag.attaching ? drag.richMenu() : null);
 </script>
 
-{#if verdict?.row}
+{#if verdict?.pane && (verdict.pane.kind === "edge" || verdict.pane.kind === "between")}
+	<!-- Split panes: the half of a pane a new column or row takes, or a "+" on the line between two panes. -->
+	<div class="pointer-events-none fixed z-40 p-1" style="left:{verdict.rect.left}px;top:{verdict.rect.top}px;width:{verdict.rect.width}px;height:{verdict.rect.height}px">
+		<PaneDropZone kind={verdict.pane.kind} label={verdict.label} refusal={verdict.refusal} axis={verdict.pane.kind === "edge" ? (verdict.pane.side === "top" || verdict.pane.side === "bottom" ? "y" : "x") : verdict.pane.axis} />
+	</div>
+{:else if verdict?.row}
 	<!-- A row or a tab: a ring around it alone, and its words beside it where they cover no neighbour. -->
 	<div class={["pointer-events-none fixed z-40 rounded-control border-2", verdict.refusal ? "border-danger bg-danger-bg/40" : "border-accent-text bg-accent-subtle/40"]} style="left:{verdict.rect.left}px;top:{verdict.rect.top}px;width:{verdict.rect.width}px;height:{verdict.rect.height}px" data-drop-layer={verdict.refusal ? "refused" : "takes"} data-drop-row>
 		<span role="status" class={["absolute top-1/2 flex w-max max-w-[320px] -translate-y-1/2 items-center gap-1.5 rounded-control border px-2 py-1 text-small font-medium shadow-overlay", flip ? "right-full mr-2" : "left-full ml-2", verdict.refusal ? "border-danger bg-danger-bg text-danger-text" : "border-line bg-surface text-fg"]}><Icon name={verdict.refusal ? "ban" : "paperclip"} size={14} class="flex-none" /><span class="min-w-0">{verdict.refusal ?? verdict.label}</span></span>

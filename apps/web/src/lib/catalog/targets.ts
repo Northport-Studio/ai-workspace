@@ -15,7 +15,7 @@ import { DEMO_FEEDBACK_MOCKS, demoAdminFeedbackMocks } from "./feedback-demo.ts"
 import { DEMO_APP_ENV, DEMO_ENV, DEMO_LOGS, DEMO_ORG_CONFIGS, DEMO_PROJECT_APPS, DEMO_PROJECT_APPS_EMPTY, DEMO_ROWS, DEMO_TABLES, DEMO_WORKSPACE_APPS, DEMO_WORKSPACE_APPS_EMPTY, DEMO_WORKSPACE_APPS_EMPTY_SETTINGS, DEMO_WORKSPACE_APPS_SETTINGS, DEMO_WORKSPACE_CONFIGS, DEMO_WORKSPACE_ENV } from "./apps-demo.ts";
 
 /** One step of a shot. `unless`: these steps, only when nothing matches the selector (made by an earlier shot already). `long`: a `waitFor` for the scripted agent, which takes a while. */
-export type Step = { store?: [key: string, value: string]; click?: string; clickIfPresent?: string; clickIfVisible?: string; clickThrough?: string; shiftClick?: string; ctrlClick?: string; rightClick?: string; rightClickAt?: [selector: string, x: number, y: number]; clickOr?: [selector: string, opener: string, item: string]; press?: string; hover?: string; dragOver?: [selector: string, items: unknown[]]; dragHold?: [from: string, to: string]; drop?: [selector: string, items: unknown[]]; fill?: [selector: string, value: string]; waitFor?: string; gone?: string ; unless?: [selector: string, steps: Step[]]; long?: boolean };
+export type Step = { store?: [key: string, value: string]; click?: string; clickIfPresent?: string; clickIfVisible?: string; clickThrough?: string; shiftClick?: string; ctrlClick?: string; rightClick?: string; rightClickAt?: [selector: string, x: number, y: number]; clickOr?: [selector: string, opener: string, item: string]; press?: string; hover?: string; dragOver?: [selector: string, items: unknown[]]; dragHold?: [from: string, to: string, at?: [x: number, y: number]]; drop?: [selector: string, items: unknown[]]; fill?: [selector: string, value: string]; waitFor?: string; gone?: string ; unless?: [selector: string, steps: Step[]]; long?: boolean };
 
 export interface CaptureTarget {
 	id: string;
@@ -2418,5 +2418,72 @@ CAPTURE_TARGETS.push(
 		theme: "light",
 		mocks: CONVERSATION_RANGE_MOCKS,
 		steps: [...CONVERSATION_DROP, { click: "[data-range-choice='thread']" }, { click: "[data-range-add]" }, { gone: "[data-conversation-range]" }, { click: "[data-composer-chip='cnv_onboarding'] [tabindex='0']" }],
+	},
+);
+
+/** Plan, a project and Files opened and kept as tabs: what the split-pane targets start from. */
+const SPLIT_TABS: Step[] = [
+	{ waitFor: "[data-sidebar-nav='plan']" },
+	{ click: "[data-sidebar-nav='plan']" },
+	{ waitFor: "[data-tab-strip] [data-tab='page:plan']" },
+	{ click: "[data-tab-strip] [data-tab='page:plan']" },
+	{ click: "[data-sidebar-section='active'] [data-nav-kind='project']" },
+	{ waitFor: "[data-tab-strip] [data-tab^='project:']" },
+	{ click: "[data-tab-strip] [data-tab^='project:']" },
+	{ click: "[data-sidebar-nav='files']" },
+	{ waitFor: "[data-tab-strip] [data-tab='page:files']" },
+	{ click: "[data-tab-strip] [data-tab='page:files']" },
+];
+/** The project's tab split off to the right: two panes, the project and its chat in the new one. */
+const SPLIT_TWO: Step[] = [
+	...SPLIT_TABS,
+	{ rightClick: "[data-tab-strip] [data-tab^='project:']" },
+	{ click: "[data-tab-menu] [role='menuitem']:has-text('Split right')" },
+	{ waitFor: "[data-pane-grid] [data-pane-line]" },
+];
+CAPTURE_TARGETS.push(
+	// A tab held near the right edge of the page: "Open … in a new column on the right" over the half it would take.
+	{ id: "split-edge-drop", path: "/:org/w/:workspace", waitFor: "[data-pane-drop='edge']", needsStack: true, as: "alex", only: "desktop", theme: "light", steps: [...SPLIT_TABS, { dragHold: ["[data-tab-strip] [data-tab^='project:']", "[data-content-frame]", [0.97, 0.5]] }] },
+	// Three panes: Files, the project with its chat on the right, and Plan below Files; lines between them resize.
+	{
+		id: "split-layout",
+		path: "/:org/w/:workspace",
+		waitFor: "iframe[name='yard-split']",
+		needsStack: true,
+		as: "alex",
+		only: "desktop",
+		theme: "light",
+		steps: [
+			...SPLIT_TWO,
+			{ click: "[data-tab-strip] [data-tab='page:files']" },
+			{ rightClick: "[data-tab-strip] [data-tab='page:plan']" },
+			{ click: "[data-tab-menu] [role='menuitem']:has-text('Split down')" },
+			{ waitFor: "[data-pane-split][data-axis='y']" },
+			// The project's pane focused: it is the one drawn in this page, at the window's width, its chat beside its work.
+			{ click: "[data-tab-strip] [data-tab^='project:']" },
+			{ waitFor: "[data-pane-strip][data-pane-focused] [data-tab^='project:']" },
+			{ waitFor: "[data-chat-composer-area]" },
+		],
+	},
+	// A tab held on the line between two panes: a "+" and "Open … in a new pane here".
+	{ id: "split-between", path: "/:org/w/:workspace", waitFor: "[data-pane-drop='between']", needsStack: true, as: "alex", only: "desktop", theme: "light", steps: [...SPLIT_TWO, { dragHold: ["[data-tab-strip] [data-tab='page:plan']", "[data-pane-line]"] }] },
+	// On a phone a saved three-pane layout shows as one strip holding every pane's tabs.
+	{
+		id: "split-phone",
+		path: "/:org/w/:workspace/plan",
+		waitFor: "[data-tab-strip] [data-tab='page:inbox']",
+		needsStack: true,
+		as: "alex",
+		only: "mobile",
+		theme: "light",
+		steps: [
+			{ store: ["yard:tabs:*", JSON.stringify({ tabs: [{ key: "page:plan", href: "/plan", label: "Plan" }, { key: "page:files", href: "/files", label: "Files" }, { key: "page:inbox", href: "/inbox", label: "Inbox" }], active: "page:plan" })] },
+			{ store: ["yard:layout:*", JSON.stringify({ focused: "p1", tree: { kind: "split", id: "s1", axis: "x", sizes: [0.5, 0.5], children: [{ kind: "pane", id: "p1", tabs: ["page:plan"], active: "page:plan" }, { kind: "split", id: "s2", axis: "y", sizes: [0.5, 0.5], children: [{ kind: "pane", id: "p2", tabs: ["page:files"], active: "page:files" }, { kind: "pane", id: "p3", tabs: ["page:inbox"], active: "page:inbox" }] }] } })] },
+			{ waitFor: "[data-tab-strip] [data-tab='page:files']" },
+			// No pane grid; Files, from the second pane, is a tab of the one strip with Plan and Inbox either side.
+			{ gone: "[data-pane-grid]" },
+			{ click: "[data-tab-strip] [data-tab='page:files']" },
+			{ waitFor: "[data-tab-strip] [data-tab='page:files'][data-tab-active]" },
+		],
 	},
 );
