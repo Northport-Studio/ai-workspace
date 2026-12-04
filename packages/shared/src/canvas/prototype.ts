@@ -9,6 +9,12 @@ import { BlockId, BlockPath, NO_CHANGES, PrototypeChanges, ROUND_COMMENTS, type 
 
 /** The manifest's name inside a prototype's folder. */
 export const PROTOTYPE_MANIFEST = "prototype.json";
+/**
+ * The largest manifest the runner takes, in UTF-8 bytes. The prototype block holds all of it (screens, earlier rounds,
+ * change logs) in the canvas doc, so it must fit one sync update with room to spare: the API's websocket takes 16 MB
+ * per message. 4 MB leaves room for a long-running prototype at the schema's caps.
+ */
+export const PROTOTYPE_MANIFEST_MAX_BYTES = 4 * 1024 * 1024;
 /** Where prototypes live, in the workspace directory and in a project's. */
 export const PROTOTYPES_DIR = "prototypes";
 

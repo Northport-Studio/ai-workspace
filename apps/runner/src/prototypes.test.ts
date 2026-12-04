@@ -1,11 +1,12 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { addBlock, type BlockOf, connectBlocks, deleteBlocks, docIds, getBlock, noteFragmentName, pendingComments, prototypeRefineMessage, prototypeRequestMessage, readBlocks, readEdges, sendForRefine, SPEC_FRAGMENT, updateBlock } from "@yard/shared/canvas";
 import type { Container } from "@yard/shared/contract";
 import { formatAnswers } from "@yard/shared/chat";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import { startFakeGithub, type FakeGithub } from "@yard/shared/testing";
+import { log } from "./log.ts";
 import { bootStack, type Person, type TestStack, until } from "./testing/stack.ts";
 import type { TestRunner } from "./testing/harness.ts";
 
@@ -163,6 +164,81 @@ describe("prototypes", () => {
 		await rooms().edit(wsDoc(), runner.runnerId, (doc) => void deleteBlocks(doc, [waiting, a, b, made.blockId!]));
 		for (const slug of ["garden-theme", "other-theme"]) rmSync(join(home(), `prototypes/${slug}`), { recursive: true, force: true });
 	}, 60_000);
+
+	test("the manifest's limit is 4 MB in UTF-8 bytes: a long change log is taken, a larger one is refused with its size, and following it leaves the block alone", async () => {
+		const requests = join(home(), ".yard/run/canvas");
+		mkdirSync(requests, { recursive: true });
+		const ask = async (name: string, request: Record<string, unknown>) => {
+			writeFileSync(join(requests, `${name}.json`), JSON.stringify(request));
+			await until(() => existsSync(join(requests, `${name}.result.json`)), 30_000, "the runner's answer");
+			return JSON.parse(readFileSync(join(requests, `${name}.result.json`), "utf8")) as { ok: boolean; blockId?: string; round?: number; error?: string };
+		};
+		const slug = "long-change-log";
+		const dir = join(home(), `prototypes/${slug}`);
+		for (let n = 1; n <= 40; n++) {
+			mkdirSync(join(dir, `round-${n}/shots`), { recursive: true });
+			writeFileSync(join(dir, `round-${n}/shots/a.png`), "png");
+		}
+		// Every round at the schema's caps: 60 changes and 60 untouched entries with their longest texts, written in `char`.
+		const manifest = (rounds: number, char: string) => {
+			const text = (n: number) => char.repeat(n);
+			const changes = { changed: Array.from({ length: 60 }, () => ({ what: text(400), why: text(600), screens: ["a"] })), untouched: Array.from({ length: 60 }, () => ({ what: text(400), note: text(400) })) };
+			return JSON.stringify({ title: "Long change log", rounds: Array.from({ length: rounds }, (_, i) => ({ round: i + 1, screens: [{ id: "a", name: "A", image: `round-${i + 1}/shots/a.png`, capture: true }], changes })) });
+		};
+		const write = (text: string) => writeFileSync(join(dir, "prototype.json"), text);
+		const block = async (id: string) => (await rooms().read(wsDoc(), runner.runnerId, (doc) => getBlock(doc, id))) as Proto;
+
+		// About 330 000 three-byte characters, about 1 MB: taken.
+		const wide = manifest(3, "語");
+		expect(wide.length).toBeLessThan(400_000);
+		expect(Buffer.byteLength(wide)).toBeGreaterThan(900_000);
+		write(wide);
+		const first = await ask("size-1", { op: "prototype", dir: `prototypes/${slug}` });
+		expect(first).toMatchObject({ ok: true, round: 3 });
+		const id = first.blockId!;
+
+		// About 1.1 MB of ASCII over ten rounds: taken, and the block shows the highest round.
+		const long = manifest(10, "x");
+		expect(Buffer.byteLength(long)).toBeGreaterThan(1_000_000);
+		write(long);
+		expect(await ask("size-2", { op: "prototype", dir: `prototypes/${slug}` })).toMatchObject({ ok: true, round: 10 });
+		await until(async () => (await block(id)).round === 10, 10_000, "round 10 on the block");
+		const before = await block(id);
+		expect(before.rounds.map((r) => r.round)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+
+		// Over 4 MB: refused with its size and what to trim, and the block is as it was.
+		write(manifest(40, "x"));
+		const over = await ask("size-3", { op: "prototype", dir: `prototypes/${slug}` });
+		expect(over.ok).toBe(false);
+		expect(over.error).toMatch(new RegExp(`^prototypes/${slug}/prototype\\.json is 4\\.\\d MB, over the 4 MB limit: shorten the change logs of earlier rounds`));
+		expect(await block(id)).toEqual(before);
+
+		// Fewer characters than the limit, more bytes: measured in bytes, so refused.
+		const dense = manifest(14, "語");
+		expect(dense.length).toBeLessThan(4 * 1024 * 1024);
+		expect(Buffer.byteLength(dense)).toBeGreaterThan(4 * 1024 * 1024);
+		write(dense);
+		const bytes = await ask("size-4", { op: "prototype", dir: `prototypes/${slug}` });
+		expect(bytes.error).toMatch(/is 4\.\d MB, over the 4 MB limit/);
+		expect(await block(id)).toEqual(before);
+
+		// Written without the command: following the manifest skips it, warns once for this content, and does not throw.
+		const warn = spyOn(log, "warn");
+		try {
+			write(manifest(41, "x"));
+			expect(runner.test.runner.docs.followPrototypes(wsId, null)).toBe(0);
+			expect(runner.test.runner.docs.followPrototypes(wsId, null)).toBe(0);
+			await Bun.sleep(1_500);
+			const warned = warn.mock.calls.filter(([event]) => event === "prototype_manifest_too_large");
+			expect(warned).toHaveLength(1);
+			expect(warned[0]?.[1]).toMatchObject({ dir: `prototypes/${slug}`, block: id });
+			expect(await block(id)).toEqual(before);
+		} finally {
+			warn.mockRestore();
+		}
+		await rooms().edit(wsDoc(), runner.runnerId, (doc) => void deleteBlocks(doc, [id]));
+		rmSync(dir, { recursive: true, force: true });
+	}, 120_000);
 
 	test("Start work on a prototype: the project has the round's pages in its directory and context, and the open comments in its first instructions", async () => {
 		const made = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { blockIds: [protoId], flow: "direct", start: false } });
