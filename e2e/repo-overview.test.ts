@@ -68,6 +68,25 @@ describe("a repository's page", () => {
 	);
 
 	test(
+		"⌘/Ctrl+Shift+F from any tab searches the text of every file, and a hit opens its file",
+		journey("repo-overview-search", () => [alex], async () => {
+			await alex.locator("[data-repo-tab='overview']").click();
+			await alex.locator("[data-repo-tab='overview'][aria-selected='true']").waitFor(T);
+			await alex.keyboard.press("Control+Shift+F");
+			await alex.locator("[data-repo-tab='files'][aria-selected='true']").waitFor(T);
+			await alex.locator("[data-repo-side='search'][aria-selected='true']").waitFor(T);
+			const input = alex.locator("[data-workbench-search] input");
+			await until("the search box has the caret", () => input.evaluate((element) => element === document.activeElement), (focused) => focused);
+			await input.fill("atlas");
+			await alex.locator("[data-search-hit='README.md:1']").click(T);
+			await alex.locator("[data-repo-file='atlas/README.md'] [data-file-preview-body]").waitFor(T);
+			// Back to the tree.
+			await alex.locator("[data-repo-side='files']").click();
+			await alex.locator("[data-repo-files]").waitFor(T);
+		}),
+	);
+
+	test(
 		"a branch goes into the context by its button and by a drag, and a pinned push is on the overview",
 		journey("repo-overview-context", () => [alex], async () => {
 			await alex.locator("[data-repo-tab='overview']").click();

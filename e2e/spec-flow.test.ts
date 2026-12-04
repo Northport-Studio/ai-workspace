@@ -2,9 +2,9 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Glob } from "bun";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { Locator, Page } from "@playwright/test";
+import type { Locator, Page, Route } from "@playwright/test";
 import { type E2E, startE2E, until, blockActionNames } from "./harness.ts";
-import { nextButton, openNextStep, boardRequest, boxOf, byId, CANVAS_READY, caretToEnd, closeProjectSpec, gotoProject, journey, newProject, openCanvas, openProjectSpec, projectForm, projectPage, requestComposer, requestFromBoard, setRole, specTab, startFrom, toast, toWorkspaceCanvas, workMode } from "./helpers.ts";
+import { nextButton, openNextStep, sidebarView, boardRequest, boxOf, byId, CANVAS_READY, caretToEnd, closeProjectSpec, gotoProject, journey, newProject, openCanvas, openProjectSpec, projectForm, projectPage, requestComposer, requestFromBoard, setRole, specTab, startFrom, toast, toWorkspaceCanvas, workMode } from "./helpers.ts";
 
 /**
  * A project (a "container" in code, routes and the API) from start to
@@ -126,11 +126,11 @@ const contextTab = attachedCount;
 const nextStep = (page: Page) => page.locator("[data-view='container'] [data-spec-actions]");
 /** What the next step says: its few words in the header, and the whole line they stand for (their tooltip). */
 const nextSays = async (page: Page) => `${await nextStep(page).innerText()}\n${(await nextStep(page).locator("[data-next-text]").first().getAttribute("title")) ?? ""}`;
-/** A tab of the page, by its address; Overview and Context are views in the project menu. */
+/** A tab of the page, by its address; Context is a view in the project menu. */
 async function workTab(page: Page, tab: "overview" | "changes" | "context" | "plan" | "files") {
 	if ((await page.locator("[data-view='container']").getAttribute("data-project-view")) === tab) return;
 	const link = page.locator("[data-project-tabs] a", { hasText: `${tab[0]!.toUpperCase()}${tab.slice(1)}` });
-	if (tab === "overview" || tab === "context") {
+	if (tab === "context") {
 		await page.locator("[data-project-more] button").click();
 		await page.getByRole("menu", { name: "Project menu" }).locator(`[data-project-view-item='${tab}']`).click();
 	} else await link.click();
@@ -674,7 +674,21 @@ describe("a project from selection to merged pull request, then closed, reopened
 			await until("the merge button", () => bar.locator("[data-primary]").innerText(), (t) => t === "Merge PRs and finish", 45_000);
 			await openNextStep(alex);
 			await alex.locator("[data-next-variants]").getByRole("button", { name: "Merge PRs only" }).click();
+			// While the merge request runs, the project's row in the sidebar says so, with a spinner; once it ends, it does not.
+			const active = await sidebarView(alex, "projects");
+			const merging = active.locator(`[data-nav-doc='${idA}'] [data-nav-status='info'] [role='img'][aria-label='Merging: Merging pull requests']`);
+			let releaseMerge = () => {};
+			const mergeHeld = new Promise<void>((resolve) => (releaseMerge = resolve));
+			await alex.route("**/v1/containers/*/merge", async (route: Route) => {
+				await mergeHeld;
+				await route.fallback();
+			});
 			await alex.locator("[role='dialog']").getByRole("button", { name: "Merge PRs", exact: true }).click();
+			await merging.waitFor(T);
+			expect(await active.locator(`[data-nav-doc='${idA}'] [data-nav-status] .animate-spin`).count()).toBe(1);
+			releaseMerge();
+			await merging.waitFor({ state: "detached", timeout: 60_000 });
+			await alex.unroute("**/v1/containers/*/merge");
 			// The links to the pull requests are under the next step's chevron.
 			await alex.locator("[data-done-bar='merged']").waitFor(T);
 			await openNextStep(alex);

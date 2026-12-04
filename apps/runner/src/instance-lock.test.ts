@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
-import { acquireInstanceLock, heartbeatInstanceLock, heldByOtherRunner, lockPath, otherInstance, readRuntimeStatus, releaseInstanceLock, runningInstance, runtimeStatusPath, tokenFingerprint, writeRuntimeStatus } from "./instance-lock.ts";
+import { acquireInstanceLock, heartbeatInstanceLock, heldByOtherRunner, lockPath, otherInstance, proc, readRuntimeStatus, releaseInstanceLock, runningInstance, runtimeStatusPath, tokenFingerprint, writeRuntimeStatus } from "./instance-lock.ts";
 
 const dirs: string[] = [];
 const fresh = () => {
@@ -56,6 +56,27 @@ describe("one runner per data directory", () => {
 			writeFileSync(lockPath(dir), `${other.pid} 1\n`);
 			if (process.platform === "linux") expect(acquireInstanceLock(dir)).toBeNull();
 		} finally {
+			other.kill();
+		}
+	});
+
+	test("without /proc (Windows, macOS), a live pid in a lock nobody refreshed is a pid used again: taken over", () => {
+		const dir = fresh();
+		const other = Bun.spawn(["sleep", "30"]);
+		const root = proc.root;
+		proc.root = join(dir, "no-proc");
+		try {
+			writeFileSync(lockPath(dir), `${other.pid} - ${hostname()}\n`);
+			// Refreshed lately: that runner lives.
+			expect(otherInstance(dir)).toBe(other.pid);
+			// Left behind by a runner killed a minute ago, its pid now another program's.
+			const old = new Date(Date.now() - 60_000);
+			utimesSync(lockPath(dir), old, old);
+			expect(otherInstance(dir)).toBeNull();
+			expect(acquireInstanceLock(dir)).toBeNull();
+			expect(runningInstance(dir)).toBe(process.pid);
+		} finally {
+			proc.root = root;
 			other.kill();
 		}
 	});

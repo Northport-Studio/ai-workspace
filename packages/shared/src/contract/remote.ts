@@ -19,6 +19,10 @@ export const RemoteRunner = z
 		platform: z.string(),
 		/** Too old to take remote runs: it must be updated first. */
 		outdated: z.boolean(),
+		/** Whether the workspace allows it: for every project, for this project only, or not (Connect allows it). */
+		allowed: z.enum(["workspace", "project"]).nullable(),
+		/** What its spec line says: "36 CPU · 251 GB". */
+		spec: z.string(),
 	})
 	.meta({ id: "RemoteRunner" });
 export type RemoteRunner = z.infer<typeof RemoteRunner>;
@@ -65,7 +69,37 @@ export const ProjectNeeds = z
 	.meta({ id: "ProjectNeeds" });
 export type ProjectNeeds = z.infer<typeof ProjectNeeds>;
 
-export const ChooseRemoteRunnerBody = z.object({ runnerId: z.string().nullable() }).meta({ id: "ChooseRemoteRunnerBody" });
+/** Picks (and allows) the runner remote runs go to. `scope`: allow it for the whole workspace, or this project only. */
+export const ChooseRemoteRunnerBody = z.object({ runnerId: z.string().nullable(), scope: z.enum(["workspace", "project"]).default("workspace") }).meta({ id: "ChooseRemoteRunnerBody" });
+
+/** A runner a workspace allows besides its home runner (Workspace settings → Runners). */
+export const WorkspaceRunnerAllowance = z
+	.object({
+		runner: RemoteRunner,
+		/** Set: allowed for that project only. */
+		containerId: z.string().nullable(),
+		containerTitle: z.string().nullable(),
+		source: z.enum(["settings", "chat", "connect"]),
+		addedBy: z.string().nullable(),
+		createdAt: z.string(),
+	})
+	.meta({ id: "WorkspaceRunnerAllowance" });
+export type WorkspaceRunnerAllowance = z.infer<typeof WorkspaceRunnerAllowance>;
+
+export const WorkspaceRunners = z
+	.object({
+		/** The runner holding the workspace's files and containers. */
+		home: RemoteRunner.nullable(),
+		allowed: z.array(WorkspaceRunnerAllowance),
+		/** Runners the viewer could allow here: the organization's, official ones and their own. */
+		candidates: z.array(RemoteRunner),
+		/** The viewer may allow and remove runners (an editor of the workspace). */
+		canEdit: z.boolean(),
+	})
+	.meta({ id: "WorkspaceRunners" });
+export type WorkspaceRunners = z.infer<typeof WorkspaceRunners>;
+
+export const AllowWorkspaceRunnerBody = z.object({ containerId: z.string().max(64).nullable().default(null) }).meta({ id: "AllowWorkspaceRunnerBody" });
 export const StartRemoteRunBody = z
 	.object({ command: z.string().trim().max(4096).default(""), probe: z.boolean().default(false), runnerId: z.string().optional(), timeoutMinutes: z.number().int().min(1).max(120).optional() })
 	.refine((b) => b.probe || b.command.length > 0, "a command, or probe: true")

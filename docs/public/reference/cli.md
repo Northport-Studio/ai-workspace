@@ -4,7 +4,7 @@ slug: reference/cli
 description: Every yard command and flag, for signing in, working with workspaces, running a runner and hosting apps on it.
 section: Reference
 order: 2
-updated: 2026-11-11
+updated: 2026-12-03
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/cli/*.ts
@@ -40,34 +40,37 @@ On a machine that only uses the CLI, `yard update` installs the newest
 build from `https://api.useyard.app`; you can also [run the install script
 again](../install/cli.md#updating).
 
-## Sign-in
+## Connect and sign-in
 
 | Command | What it does |
 | --- | --- |
-| `yard login` | Sign in: shows a code to confirm in the browser, then keeps a personal API key. |
-| `yard login --with-key` | Sign in with an existing API key, read from standard input or `YARD_API_KEY`. |
-| `yard whoami` | Who you are signed in as, on which API, and the organization in use. |
+| `yard connect` | Connect this machine: shows a code to confirm in the browser, where you choose what it may do. Always keeps a personal API key (`read`, `write`, `runners`) so `yard` commands act as you; with **Run workspaces on it**, also sets up the runner (as `yard runner up`). `yard login` and `yard runner connect` are the same command. |
+| `yard status` | Which Yard (and whether it is the official one), who you are signed in as, and this machine's runner. Takes `--json`. |
+| `yard login --with-key` | Sign in with an existing API key, read from standard input or `YARD_API_KEY` (CI). |
+| `yard whoami` | Who you are signed in as, on which server, and the organization in use. |
 | `yard logout` | Revoke the CLI's key and forget it on this computer. |
 
-`yard login` flags:
+`yard connect` flags:
 
 | Flag | What it does |
 | --- | --- |
-| `--api <url>` | The API to sign in to. Default: `YARD_API_URL`, then the API you last signed in to, then `https://api.useyard.app`. |
-| `--scopes <list>` | Comma-separated scopes for the new key: `read`, `write`, `runners`. Default: `read,write`. |
+| `--server <url>` | The Yard to connect to; a bare host is fine (`yard.example.com`). Default: `YARD_SERVER`, then the server this machine last connected to, then `https://api.useyard.app`. `--api` is an older name. |
 | `--no-browser` | Print the confirmation address without opening a browser. |
-| `--with-key` | Use a key from standard input or `YARD_API_KEY` instead of the browser. |
+| `--json` | One JSON object per line on stdout: `connect` (`code`, `verifyUrl`, `expiresAt`), `connected` (`runners`, `cliKey`: `keychain`, `file` or null, `server`), the runner's setup events, and `done`. |
+| `--add` | Runners only, for a runner already on this machine: serve more organizations. |
+| `--no-start` | Save what was confirmed, and leave starting the runner to its service or container. |
+| `--mode`, `--service`, `--data-dir`, … | Passed on to the runner's setup ([yard runner up](#yard-runner-up)). |
 
 `yard whoami` takes `--json`.
 
 ## Common flags
 
-The commands under Sign-in (except `login`), Organizations and Workspaces
-accept:
+The commands under Connect and sign-in, Organizations and Workspaces
+accept (runner commands take `--server` too):
 
 | Flag | What it does |
 | --- | --- |
-| `--api <url>` | Which Yard to talk to. Default: `YARD_API_URL`, then the API you last signed in to, then `https://api.useyard.app`. |
+| `--server <url>` | Which Yard to talk to. Default: `YARD_SERVER`, then the server this machine last connected to (for runner commands: the one the runner is enrolled with), then `https://api.useyard.app`. `--api` is an older name. |
 | `--org <slug>` | Which organization to use for this command, instead of the one picked with `yard org use`. |
 
 When you belong to only one organization, it is used without asking.
@@ -143,8 +146,8 @@ own service. `up` and `start` never run two runners on one data directory.
 
 | Flag | What it does |
 | --- | --- |
-| `--api <url>` | The API to connect to, with `--token`. Default: `https://api.useyard.app`. |
-| `--token <token>` | The runner's token, from **Register runner** on the Runners page. |
+| `--server <url>` | The Yard to connect to, with `--token`. Default: `YARD_SERVER`, then the saved one, then `https://api.useyard.app`. |
+| `--token <token>` | The runner's token, from **Register runner** on the Runners page. Not needed after `yard connect`, which hands it over. |
 | `--mode docker` or `--mode direct` | How workspaces run: in a container each (default), or as processes on the machine (discouraged). Saved for later runs. |
 | `--home-root <folder>` | The folder for workspaces (default `<data dir>/home`; on Windows in direct mode the first run asks, Enter for `%USERPROFILE%\yard`). Saved for later runs. |
 | `--yes` | Skip the confirmation for direct mode. |
@@ -167,7 +170,7 @@ own service. `up` and `start` never run two runners on one data directory.
 
 | Flag | What it does |
 | --- | --- |
-| `--api <url>` | The API to connect to. Default: `https://api.useyard.app`. |
+| `--server <url>` | The Yard to connect to. Default: `YARD_SERVER`, then the saved one, then `https://api.useyard.app`. |
 | `--token <token>` | The runner's token (required). |
 | `--insecure` | Allow a plain `http://` API address. |
 
@@ -296,7 +299,8 @@ everything it can do needs edit access to the workspace anyway.
 | `yard worktree add <repo> [--base <branch>] [--readonly] [--project <name>]` | Check a repository out in the project as a worktree on its branch, or make a read-only checkout writable. With `--base`, a repository the project does not have yet starts from that branch instead of the workspace's, and its pull request goes into it. Yard's Git view, Git panel and agents see it at once. |
 | `yard worktree fetch [<repo>] [--project <name>]` | Refresh `origin/*` in a project's checkouts (one, or all of them) and print how far each is ahead of and behind its base. Yard fetches with the GitHub App's read-only access, so it works without a token in the box. |
 | `yard git push [--project <name>]` | From your own terminal: Yard pushes the project's branches with your GitHub connection (the shell itself can only read). Refused in an agent's turn and for viewers. |
-| `yard app list` | The project's apps: state, hosted URLs, and "not on this branch". |
+| `yard app list` | The project's apps: state, hosted URLs, and "not on this branch"; under the table, each app's device links (or that they start with the apps) and a warning for a `link` address listed in certificate logs. |
+| `yard app links <repo>/<app> [--qr]` | An app's device links, such as a development build's deep link, once it and the apps they name run. `--qr` draws each as a QR code in the terminal, to scan with a phone. |
 | `yard app start\|stop\|restart [<repo>/<app>\|--all]` | Start (with what it depends on), stop, or restart one app, or all of them. |
 | `yard app reset [<repo>/<app>\|--all] [--keep-data]` | Remove an app's container, image and logs; its data too, unless `--keep-data`. |
 | `yard app logs <repo>/<app> [--tail 200] [--follow]` | The build and run log. |
@@ -308,8 +312,9 @@ everything it can do needs edit access to the workspace anyway.
 | `yard criteria [--project <name>]` | The spec's acceptance criteria, numbered, with a tick on the ticked ones and the commits each stored tick was verified on; the `Open:` reason under an open one; each one's priority, area and tags when the spec has them (`(must · Behaviour · #e2e)`); the count, with the open must-haves (only they hold up the merge); and the last `yard check`. `--json` gives each item's `priority`, `area` and `tags`. |
 | `yard criteria tick <n> [--note "<how>"]` | Tick criterion `n` in spec.md. Yard keeps the tick with the `HEAD` of each worktree in the project's directory (and the note), so it survives the runner losing its copy of spec.md, and the project's counts change at once. |
 | `yard criteria open <n> "<reason>"` | Untick criterion `n` and put the reason under it (`- Open: …`). A tick Yard kept for it no longer holds. |
-| `yard spec status [--project <name>]` | The project's state (`Draft`, `Working`, `Done`) and how many criteria are ticked, e.g. `Draft · 5/5 criteria ticked`, with `(done when this turn ends)` when an agent asked for Done. `--json` prints `{ ok, data: { status, label, criteria, pending } }`. |
-| `yard spec status done [--project <name>]` | Mark the project done. Refused while criteria that hold the merge are open (every open one, or the open must-haves of a spec that ranks its criteria) and nobody accepted them as is (it names them), while the project is set up or its spec written, and for a member who can only read the workspace. From an agent's turn it is applied when that turn ends without an error, a stop or a question, and no worktree is removed. From a person's terminal it is **Mark done**, at once. Only `done` can be set. |
+| `yard spec status [--project <name>]` | The project's state (`Draft`, `Working`, `Done`) and how many criteria are ticked, e.g. `Draft · 5/5 criteria ticked`, with `(done when this turn ends)` when an agent asked for Done, or `(a draft again when this turn ends)`. `--json` prints `{ ok, data: { status, label, criteria, pending } }`. |
+| `yard spec status done [--project <name>]` | Mark the project done. Refused while criteria that hold the merge are open (every open one, or the open must-haves of a spec that ranks its criteria) and nobody accepted them as is (it names them), while the project is set up or its spec written, and for a member who can only read the workspace. From an agent's turn it is applied when that turn ends without an error, a stop or a question, and no worktree is removed. From a person's terminal it is **Mark done**, at once. |
+| `yard spec status draft [--project <name>]` | From an agent's turn that wrote a plan for work not done yet (a project started without a spec, after prototypes): the project is a Draft again when that turn ends without an error or a stop, so a person reviews the plan and presses **Start work**. Refused outside an agent's turn (people use **Back to draft**), while the project is set up, and while one of its pull requests is open. |
 | `yard check -- <command…>` | Run a check (`yard check -- bun run check`), print its output as it comes, and keep its exit code, duration, the last 4 kB of its output and the worktrees' commits in Yard. It exits with the command's own exit code. One argument after `--` is run by the shell. |
 | `yard tests config show <repo>` | How Yard runs the repository's tests: the commands, their output formats and the setup, with the latest baseline. |
 | `yard tests config set <repo> <file.json>` | Set them for the workspace (`{ "setup", "commands": [{ "name", "run", "format", "timeoutMin" }] }`). See [Test baselines](../features/test-baselines.md#config). |
@@ -319,6 +324,7 @@ everything it can do needs edit access to the workspace anyway.
 | `yard run [--timeout <minutes>] [--memory [<size>]] -- <command…>` | Run a slow command (tests above all) with its output kept for Yard, so the project shows how far the run is: tests done of the total and the failing ones by name. The output and the exit code stay the command's. `$YARD_TEST_PROGRESS` names a file the command may write its own progress to. See [Test progress](../features/test-progress.md). |
 | `yard run [--memory [<size>]] -- <command…>` | Run a command, with its container's memory limit raised to `<size>` (`8g`, `6144m`; by default the workspace's **Check runs may use up to**) while it runs, when the workspace allows it and the runner has room. The command always runs; `yard run` ends with its exit code. See [agents](../features/agents.md#when-a-command-runs-out-of-memory). |
 | `yard feedback ["<title>"] --details "<text>" [--area environment]` | Tell the people who build Yard what this environment lacks, with the runner's details, as sent by an agent on behalf of the person whose turn it is. Only when the organization turned on **Let agents send feedback about the environment to Yard**; at most five per turn. See [feedback](../features/feedback.md#agents-sending-it-themselves). |
+| `yard feedback connect` | This workspace's feedback form, for connecting an app to its [Feedback inbox](../features/feedback-inbox.md#connect-your-app): published or a draft (or none yet), the address the app's server posts entries to (`YARD_FEEDBACK_URL`), whether it asks for an email address, and the fields an entry takes. Reads only. |
 | `yard flow list` | The workspace's [flows](../features/monitors.md): health, schedule, step count and last run. |
 | `yard flow show <flw_…>` | A flow's steps and its last run, step by step, with why a failing step failed. |
 | `yard flow create <file.json> [--draft [--sheet <sht_…>]] [--source <repo>:<path>]…` | Create a flow from `{ "name", "steps": […], "schedule", "active", "environmentId" }` (the environment by name or id). Prints its id and the commands to run it and put it on the canvas. `--draft` makes a [draft](../features/monitors.md#drafts) with its block on the canvas the turn was sent from (or the canvas `--sheet` names), connected to its repositories; in a project's box it is always a draft of the project. `--source` (repeatable) records a [file it was written from](../features/monitors.md#linked-files). Needs edit access. |
@@ -380,11 +386,11 @@ box's own project's comments, and do not work in the workspace's box.
 
 | Variable | Used by | What it does |
 | --- | --- | --- |
-| `YARD_API_URL` | sign-in, org, workspace | The API to use when `--api` is not given. Without either: the API you last signed in to, then `https://api.useyard.app`. |
+| `YARD_SERVER` | every command, the install scripts | The Yard to use when `--server` is not given. Without either: the server this machine last connected to, then `https://api.useyard.app`. The older `YARD_API_URL`, `RUNNER_API_URL` and `YARD_API` are still read, in that order. |
 | `YARD_API_KEY` | sign-in, org, workspace | An API key to use instead of the saved one; also read by `yard login --with-key`. |
 | `YARD_CONFIG_DIR` | sign-in, org, workspace | Where the CLI keeps its settings. |
-| `YARD_CREDENTIAL_STORE` | `yard login` | `file`: keep the key in a file even where there is a keychain. |
-| `RUNNER_API_URL`, `RUNNER_TOKEN` | runner | Connect the runner from its environment instead of saved settings. |
+| `YARD_CREDENTIAL_STORE` | `yard connect`, `yard login` | `file`: keep the key in a file even where there is a keychain. |
+| `RUNNER_TOKEN` | runner | Connect the runner from its environment instead of saved settings. |
 | `RUNNER_DATA_DIR` | runner | Where the runner keeps its data. With the compose file: unset, or a folder inside `/var/lib/yard` ([Several runners on one server](../install/runner.md#several-compose-runners)). |
 | `RUNNER_HOSTING_LISTEN`, `RUNNER_HOSTING_CERT`, `RUNNER_HOSTING_KEY`, `RUNNER_HOSTING_ACME_EMAIL`, `RUNNER_HOSTING_DNS_TOKEN_FILE`, `RUNNER_HOSTING_WEB_URL`, `RUNNER_HOSTING_TUNNEL_PORT` | runner | The same as the flags of `yard runner hosting set`; they win over the saved ones. `RUNNER_HOSTING_LISTEN` also wins over **Listen address** in the runner's Hosting settings in Yard. |
 

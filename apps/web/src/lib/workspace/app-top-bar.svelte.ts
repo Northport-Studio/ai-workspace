@@ -6,20 +6,19 @@ import { goto } from "$app/navigation";
 import { page } from "$app/state";
 import type { AccountPanelLink, ContextOrg, NavMenuAction } from "@yard/shared/ui";
 import { accountUrl } from "#lib/account/tabs.ts";
-import { readOnlyText } from "#lib/format/billing.ts";
+
 import { ROLE_LABEL } from "#lib/format/nav.ts";
 import { formatKeys, hotkeys, KEYS } from "#lib/hotkeys.svelte.ts";
 import { orgSettingsUrl } from "#lib/org-settings/tabs.ts";
 import { HOTKEYS_DOCS } from "#lib/palette/palette.svelte.ts";
-import { runnerSettingsUrl } from "#lib/runners/settings-param.ts";
+import { RUNNERS_PARAM, runnersPanelUrl } from "#lib/runners/settings-param.ts";
 import { settingsScopes, type SettingsPage } from "#lib/settings/settings-menu.ts";
 import { appearance, type Theme } from "#lib/state/appearance.svelte.ts";
 import { auth } from "#lib/state/auth.svelte.ts";
-import { findOrgState } from "#lib/state/orgs.svelte.ts";
 import { viewport } from "#lib/state/viewport.svelte.ts";
 import type { WorkspaceDto } from "#lib/state/workspace.svelte.ts";
 import type { WorkspaceNav } from "./nav.svelte.ts";
-import { orgRunnerPill, runnerOther } from "./top-bar.ts";
+import { runnersPillOf } from "./top-bar.ts";
 
 export interface AppTopBarProps {
 	nav: WorkspaceNav;
@@ -48,10 +47,6 @@ export function appTopBar(props: () => AppTopBarProps) {
 	/** Which level the page is: the switcher, the runner pill and where the Settings menu opens follow it. */
 	const level = $derived<SettingsPage>(instanceAdmin ? "admin" : workspace ? "workspace" : "org");
 
-	// Read-only for lack of a license: a strip under this bar on every page of the organization, workspaces included.
-	const orgState = findOrgState();
-	const billing = $derived(orgState?.billing.billing ?? null);
-	const readOnly = $derived(readOnlyText(billing, org?.name ?? orgSlug));
 
 	const orgName = $derived(org?.name ?? orgSlug);
 
@@ -73,19 +68,9 @@ export function appTopBar(props: () => AppTopBarProps) {
 	const workspaces = $derived(nav.workspaceGroups(workspace?.id ?? null, workspace ?? undefined)[0]?.items ?? []);
 	const orgActions = $derived(instanceAdmin ? nav.orgActions(false, "") : nav.orgActions(admin, orgSettingsUrl(page.url.href, "general")));
 
-	// ── The runner pill: how many runners the organisation has ──
-	const runnersHref = $derived(`/${orgSlug}/runners`);
-	const orgRunner = $derived.by(() => {
-		if (level !== "org" || !nav.runners.loaded) return null;
-		return {
-			...orgRunnerPill(nav.runners.runners),
-			tip: "The organisation's runners",
-			others: nav.runners.runners.map((r) => runnerOther(r, runnerSettingsUrl(page.url.href, r.id))),
-			othersLabel: "Runners",
-			allHref: runnersHref,
-			connectHref: admin ? `${runnersHref}?register=1` : undefined,
-		};
-	});
+	// ── The Runners pill: how many runners are online and offline; it opens the Runners panel over this page ──
+	const runnersHref = $derived(runnersPanelUrl(page.url.href, true));
+	const runnersPill = $derived(level === "admin" || !nav.runners.loaded ? null : runnersPillOf(nav.runners.runners, runnersHref, page.url.searchParams.has(RUNNERS_PARAM)));
 
 	// ── Settings: one scope per level, opening on the page's own ──
 	const settingsMenu = $derived(
@@ -103,23 +88,13 @@ export function appTopBar(props: () => AppTopBarProps) {
 		}),
 	);
 
-	// ── The account: you, your organisation and whether you can edit there, and your own settings ──
-	const standing = $derived(!billing?.enabled ? null : billing.enterprise ? "Enterprise" : billing.caller.licensed ? "Licensed" : billing.caller.free ? "Owner" : "Read-only");
-	const accountOrg = $derived(
-		org
-			? {
-					id: org.id,
-					name: orgName,
-					detail: [roleLabel(org.role), standing].filter(Boolean).join(" · "),
-				}
-			: null,
-	);
+	// ── The account: you, your organisation and your role there, and your own settings ──
+	const accountOrg = $derived(org ? { id: org.id, name: orgName, detail: roleLabel(org.role) } : null);
 	const orgLinks = $derived<AccountPanelLink[]>([
 		{ id: "members", label: "Members", icon: "users", href: orgSettingsUrl(page.url.href, "members") },
 		{ id: "runners", label: nav.runners.loaded ? `Runners · ${nav.runners.runners.length}` : "Runners", icon: "server", href: `/${orgSlug}/runners` },
 		...(admin
 			? [
-					{ id: "billing", label: "Billing", icon: "key" as const, href: orgSettingsUrl(page.url.href, "billing") },
 					{ id: "org-settings", label: "Settings", icon: "gear" as const, href: orgSettingsUrl(page.url.href, "general") },
 				]
 			: []),
@@ -146,14 +121,14 @@ export function appTopBar(props: () => AppTopBarProps) {
 		get searchKeys() { return searchKeys; },
 		get phone() { return phone; },
 		get level() { return level; },
-		get readOnly() { return readOnly; },
+
 		get orgName() { return orgName; },
 		get orgQuery() { return orgQuery; },
 		get orgs() { return orgs; },
 		get workspaces() { return workspaces; },
 		get switcherActions(): NavMenuAction[] { return nav.workspaceMenuActions(true).filter((a) => a.id !== "all"); },
 		get orgActions() { return orgActions; },
-		get orgRunner() { return orgRunner; },
+		get runnersPill() { return runnersPill; },
 		get settingsMenu() { return settingsMenu; },
 		get accountOrg() { return accountOrg; },
 		get orgLinks() { return orgLinks; },

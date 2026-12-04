@@ -15,14 +15,22 @@ import type { DesktopBackend } from "./backend.ts";
 const Body = {
 	install: z.object({ dep: z.enum(["docker", "git", "python", "wsl"]) }),
 	fix: z.object({ fix: z.string().max(40) }),
-	setup: z.object({ dataDir: z.string().max(1000).optional(), mode: z.enum(["docker", "direct"]).optional() }),
+	setup: z.object({ mode: z.enum(["docker", "direct"]).optional() }),
 	adopt: z.object({ dataDir: z.string().max(1000) }),
+	check: z.object({ mode: z.enum(["docker", "direct"]).optional() }),
+	mode: z.object({ mode: z.enum(["docker", "direct"]) }),
+	removeOrg: z.object({ local: z.string().min(1).max(64) }),
+	service: z.object({ action: z.enum(["start", "stop"]) }),
+	isolation: z.object({ on: z.boolean() }),
+	shared: z.object({ workspace: z.string().min(1).max(200), path: z.string().min(1).max(1000), allow: z.boolean(), write: z.boolean().optional() }),
+	logs: z.object({ lines: z.number().int().min(10).max(2000).optional() }),
 	workspace: z.object({ org: z.string().max(80), name: z.string().trim().min(1).max(60) }),
 	answer: z.object({ approvalId: z.string().max(64), approve: z.boolean(), remember: z.boolean().optional() }),
 	level: z.object({ level: ControlLevel }),
 	workspaceId: z.object({ workspaceId: z.string().min(1).max(64) }),
 	activity: z.object({ limit: z.number().int().min(1).max(2000).optional(), method: z.string().max(64).optional() }),
 	autoUpdate: z.object({ on: z.boolean() }),
+	server: z.object({ kind: z.enum(["official", "custom", "local"]), apiUrl: z.string().max(500).optional() }),
 };
 
 export interface DesktopServer {
@@ -51,13 +59,29 @@ export function serveDesktop(backend: DesktopBackend, options: { ui: string | nu
 		switch (`${req.method} ${path}`) {
 			case "GET /api/state":
 				return json(await backend.state());
+			case "GET /api/trace": {
+				// Never waits on anything: it answers while /api/state hangs, so the window can say where.
+				const after = Number(new URL(req.url).searchParams.get("after") ?? 0) || 0;
+				return json({ lines: backend.trace.filter((l) => l.n > after) });
+			}
 			case "POST /api/account":
 				await backend.refreshAccount();
 				return json({ account: backend.account });
-			case "POST /api/sign-in":
-				return json(await backend.startSignIn());
+			case "POST /api/server": {
+				const s = parse(Body.server);
+				await backend.useServer(s.kind, s.apiUrl);
+				return json({ server: backend.server, account: backend.account });
+			}
+			case "POST /api/connect":
+				// Answered at once: the window shows the code in /api/state while the browser is waited for.
+				void backend.connect().catch(() => {});
+				return json({ started: true });
 			case "POST /api/check":
-				return json({ checks: await backend.check() });
+				return json({ checks: await backend.check(parse(Body.check).mode) });
+			case "POST /api/mode":
+				// Answered at once; the window follows the switch in /api/state.
+				void backend.setMode(parse(Body.mode).mode).catch(() => {});
+				return json({ started: true });
 			case "POST /api/install":
 				// Answered at once; the window follows the task in /api/state.
 				void backend.install(parse(Body.install).dep);
@@ -66,8 +90,34 @@ export function serveDesktop(backend: DesktopBackend, options: { ui: string | nu
 				void backend.fix(parse(Body.fix).fix);
 				return json({ started: true });
 			case "POST /api/setup":
-				void backend.setUp(parse(Body.setup)).catch(() => {});
+				void backend.finishSetup(parse(Body.setup)).catch(() => {});
 				return json({ started: true });
+			case "POST /api/orgs/add":
+				// Answered at once: the window shows the code in /api/state while the browser is waited for.
+				void backend.addOrganizations().catch(() => {});
+				return json({ started: true });
+			case "POST /api/orgs/remove":
+				return json({ ok: await backend.removeOrganization(parse(Body.removeOrg).local) });
+			case "POST /api/runner/service":
+				// Started, not awaited: starting can take a minute and a half (it waits for the runner to come online), longer
+				// than a request lives. The window's poll shows the task, and its failure, as it goes.
+				void backend.service(parse(Body.service).action).catch(() => {});
+				return json({ started: true });
+			case "POST /api/isolation":
+				// Waits on an administrator prompt: started, not awaited; the poll shows the task.
+				void backend.setIsolation(parse(Body.isolation).on).catch(() => {});
+				return json({ started: true });
+			case "POST /api/isolation/folder": {
+				const f = parse(Body.shared);
+				return json({ ok: await backend.shareFolder(f.workspace, f.path, f.allow, f.write ?? false) });
+			}
+			case "POST /api/isolation/more":
+				void backend.moreAccounts().catch(() => {});
+				return json({ started: true });
+			case "POST /api/runner/test":
+				return json(await backend.testConnection());
+			case "POST /api/logs":
+				return json({ lines: await backend.logs(parse(Body.logs).lines) });
 			case "POST /api/adopt":
 				backend.adopt(parse(Body.adopt).dataDir);
 				return json({ ok: true });
@@ -104,6 +154,8 @@ export function serveDesktop(backend: DesktopBackend, options: { ui: string | nu
 	const server = Bun.serve({
 		hostname: "127.0.0.1",
 		port: options.port ?? 0,
+		// Bun drops a request idle for 10 seconds; a state answer that waits on a slow runner may take longer.
+		idleTimeout: 120,
 		async fetch(req) {
 			const url = new URL(req.url);
 			// Only this window's own pages: no other origin, and only the 127.0.0.1 host it was opened on (DNS rebinding).

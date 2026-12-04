@@ -3,7 +3,7 @@
 	 * The slim bar under the work. A phone has room for the hash (its tooltip says the branch), the unsaved pill and the status: the rest is in "…".
 	 * What it does is `workspace-footer.svelte.ts`.
 	 */
-	import { ConfirmDialog, FooterBar, FooterButton, HealthCard, HistoryList, Icon, IconButton, Menu, MenuDivider, MenuItem, Popover, RunnerChip, SavePanel } from "@yard/shared/ui";
+	import { ConfirmDialog, FooterBar, FooterButton, HealthCard, HistoryList, Icon, IconButton, Menu, MenuDivider, MenuItem, Popover, SavePanel } from "@yard/shared/ui";
 	import CommitDiffOverlay from "./CommitDiffOverlay.svelte";
 	import { workspaceFooter, type WorkspaceFooterProps } from "./workspace-footer.svelte.ts";
 
@@ -41,12 +41,9 @@
 		{#if !bar.phone}
 			<FooterButton data={{ "data-feedback-button": "", "data-footer-feedback": "" }} label="Send feedback" onclick={onfeedback} />
 		{/if}
-		<!-- "northport-gpu-01 online": the runner (its card: the organisation's runners and where they are managed) and, beside it, one status for the connection, the runner and storage (its card: the round trips, how busy the machine is and the rest). -->
+		<!-- One status for the connection, the runner and storage (its card: the round trips, how busy the machine is and the rest). The runner itself is in the Runners pill. -->
 		<span class="flex min-w-0 items-center" data-footer-runner-status>
-			{#if !bar.phone}
-				<FooterButton data={{ "data-footer-runner": "" }} code={bar.runnerName} label="" dot={bar.status.dot} active={open?.what === "runner"} onclick={bar.fromEvent("runner")} />
-			{/if}
-			<FooterButton data={{ "data-footer-status": bar.status.dot, "data-lagging": bar.lag ?? undefined, "data-load": bar.load?.level ?? "normal", "data-load-source": bar.loadSource ?? undefined }} label={bar.status.label} dot={bar.phone ? bar.status.dot : undefined} active={open?.what === "health"} onclick={bar.fromEvent("health")} />
+			<FooterButton data={{ "data-footer-status": bar.status.dot, "data-lagging": bar.lag ?? undefined, "data-load": bar.load?.level ?? "normal", "data-load-source": bar.loadSource ?? undefined }} label={bar.status.label} dot={bar.status.dot} active={open?.what === "health"} onclick={bar.fromEvent("health")} />
 		</span>
 	{/snippet}
 </FooterBar>
@@ -56,7 +53,7 @@
 		<MenuItem onselect={() => bar.fromMore("history")}><span data-footer-item="history">History</span></MenuItem>
 		<MenuItem onselect={() => (bar.close(), bar.layout.openPanel("git"))}><span data-footer-item="git">Git</span></MenuItem>
 		{#if canTerminal}<MenuItem onselect={() => (bar.close(), bar.layout.openPanel("terminal"))}><span data-footer-item="terminal">Terminal</span></MenuItem>{/if}
-		<MenuItem onselect={() => bar.fromMore("runner")}><span data-footer-item="runner">Runner</span></MenuItem>
+		<MenuItem onselect={() => (bar.close(), bar.goRunners())}><span data-footer-item="runner">Runners</span></MenuItem>
 		<MenuItem onselect={() => (bar.close(), onfeedback())}><span data-footer-item="feedback">Send feedback</span></MenuItem>
 		{#if bar.conflictCount > 0}
 			<MenuDivider />
@@ -65,13 +62,6 @@
 	</Menu>
 {/if}
 
-{#if open?.what === "runner"}
-	<Popover anchor={open.anchor} placement="top-end" gap={8} width={340} padding={0} maxHeight={560} label="Runner" onclose={bar.close}>
-		<div class="p-2" data-footer-runner-card>
-			{#if bar.runner}<RunnerChip {...bar.runner} embedded open ontoggle={bar.close} />{:else}<p class="m-0 p-3 text-small text-fg-muted">No runner yet.</p>{/if}
-		</div>
-	</Popover>
-{/if}
 
 {#if open?.what === "history"}
 	<Popover anchor={open.anchor} placement="top-start" gap={8} width={380} padding={8} maxHeight={320} label="Workspace history" onclose={bar.close}>

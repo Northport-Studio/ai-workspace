@@ -15,7 +15,10 @@
  * display (start one with `yard-display`); on a Windows runner (direct mode) it
  * grabs the PC's own desktop, one monitor (`--monitor 2`) or one window by part
  * of its title (`--window "My Game"`). Prints one line of JSON:
- * `{ ok, path, width, height, warnings: [], copy? }`. Warnings name things worth
+ * `{ ok, path, width, height, view?, warnings: [], copy? }`. `view` is a copy at most
+ * 720 px wide, outside the task directory, for the agent to look at: a model reads a
+ * picture's pixels as tokens, and this copy costs about a quarter of the full one.
+ * Warnings name things worth
  * fixing before showing the result to anyone: a blank page, content wider
  * than the viewport, errors in the browser console.
  *
@@ -26,7 +29,7 @@
  */
 import { constants, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, statfsSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { basename, delimiter, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 const WINDOWS = process.platform === "win32";
@@ -249,6 +252,18 @@ if (mode === "url") {
 	if (spread.exitCode === 0 && Number(spread.stdout.toString().trim()) === 0) warnings.push("The display is blank: nothing has drawn on it yet.");
 }
 
+/** A copy of the picture at most `VIEW_WIDTH` wide for the agent to read, or nothing when it is that small already. */
+const VIEW_WIDTH = 720;
+function viewCopy(size: { width?: number }): string | undefined {
+	// Not on Windows: its `convert` is the system's disk converter, not ImageMagick's.
+	if (WINDOWS || !size.width || size.width <= VIEW_WIDTH) return undefined;
+	const dir = join(tmpdir(), "yard-shot");
+	mkdirSync(dir, { recursive: true });
+	const view = join(dir, `${Date.now().toString(36)}-${basename(target)}`);
+	const made = Bun.spawnSync(["convert", target, "-resize", `${VIEW_WIDTH}x`, view]);
+	return made.exitCode === 0 ? view : undefined;
+}
+
 /** A project's directory (`~/workspace/<slug>`), when this runs in a project's box; null in the workspace's own. */
 function projectDir(): string | null {
 	const slug = process.env.YARD_CONTAINER;
@@ -289,5 +304,7 @@ function keepCopy(file: string): string | null {
 	return null;
 }
 
+const size = pngSize(target);
+const view = viewCopy(size);
 const copy = keepCopy(target);
-console.log(JSON.stringify({ ok: true, path: target, ...pngSize(target), warnings, ...(copy ? { copy } : {}) }));
+console.log(JSON.stringify({ ok: true, path: target, ...size, ...(view ? { view } : {}), warnings, ...(copy ? { copy } : {}) }));

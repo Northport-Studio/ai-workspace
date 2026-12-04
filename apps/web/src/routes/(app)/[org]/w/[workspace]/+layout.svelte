@@ -5,7 +5,9 @@
 	import { isOrgAdmin } from "@yard/shared";
 	import { slugify } from "@yard/shared/canvas";
 	import type { ChatPlace } from "@yard/shared/contract";
-	import { Button, ConfirmDialog, Drawer, Icon, OfflineBanner, OverSeatsStrip, PresenceStack, Spinner, Tabs, TabCard, type PresencePerson, type TabsItem, type WorkRef } from "@yard/shared/ui";
+	import { Button, ConfirmDialog, Drawer, Icon, OfflineBanner, PresenceStack, RunnersPill, Spinner, Tabs, TabCard, type PresencePerson, type TabsItem, type WorkRef } from "@yard/shared/ui";
+	import { RUNNERS_PARAM, runnersPanelUrl } from "#lib/runners/settings-param.ts";
+	import { runnersPillOf } from "#lib/workspace/top-bar.ts";
 	import { api } from "#lib/api.ts";
 	import { hub } from "#lib/realtime/hub.ts";
 	import ContainerDialogs from "#lib/container/ContainerDialogs.svelte";
@@ -22,7 +24,7 @@
 	import { fileDialog } from "#lib/files/file-dialog.svelte.ts";
 	import FileDialogHost from "#lib/files/FileDialogHost.svelte";
 	import { FilesPanelState } from "#lib/files/files-panel.svelte.ts";
-	import { readOnlyText } from "#lib/state/billing.svelte.ts";
+
 	import { githubResultText } from "#lib/state/github.svelte.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
@@ -517,8 +519,6 @@
 		if (next?.go) void goto(next.href ? `${viewBase}${next.href}` : viewBase);
 	}
 
-	// Read-only for lack of a license: a strip at the top of the work area.
-	const readOnly = $derived(readOnlyText(org.billing.billing, org.org?.name ?? orgSlug));
 	const offline = $derived(!!workspace && workspace.status === "ready" && !session?.runnerOnline);
 
 	function saved(ws: WorkspaceDto) {
@@ -621,11 +621,11 @@
 							{#if here.length > 1 && !viewport.phone}
 								<span class="flex flex-none items-center px-2" data-presence><PresenceStack people={here} oninvite={() => (shareOpen = true)} open={presenceOpen} ontoggle={(open) => (presenceOpen = open)} /></span>
 							{/if}
+							<!-- The Runners pill: in the same place as on the organisation's pages, the top right. -->
+							<span class="flex flex-none items-center px-2" data-tabs-runners><RunnersPill {...runnersPillOf(nav.runners.runners, runnersPanelUrl(page.url.href, true), page.url.searchParams.has(RUNNERS_PARAM))} compact /></span>
 						</div>
 					{/if}
-					{#if readOnly}
-						<OverSeatsStrip headline={readOnly.headline} detail={readOnly.detail} planHref="/account/license" actionLabel="Get a license" />
-					{/if}
+
 					{#if cloning.length && !offline}
 						<button type="button" class="flex min-h-9 w-full cursor-pointer items-center gap-2 border-0 border-b border-line bg-surface px-4 py-1 text-left text-small text-fg-muted hover:bg-surface-hover" data-cloning-strip onclick={() => void openSettings("repositories")}>
 							<Spinner size={12} />

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, Segmented } from "@yard/shared/ui";
+	import { Button, PageHeader, Segmented } from "@yard/shared/ui";
 	import { APPROVAL_TEXT, LEVELS } from "../levels.ts";
 	import type { ControlDetails } from "../types.ts";
 
@@ -15,7 +15,7 @@
 </script>
 
 <section class="flex flex-col gap-5" data-screen="control">
-	<h1 class="m-0 text-h2 font-bold">Privacy &amp; control</h1>
+	<PageHeader title="Privacy & control" description="What Yard may do on this computer, and the requests that wait for you." />
 	{#if !control}
 		<p class="m-0 text-fg-muted">Yard is not running on this computer, so there is nothing to control yet.</p>
 	{:else}

@@ -411,6 +411,13 @@ function contextWindowOf(modelUsage: unknown, model: string | undefined): number
 	return typeof window === "number" ? window : undefined;
 }
 
+/**
+ * Context size (tokens) at which the CLI compacts a conversation by itself. Every turn re-reads the whole context, so a
+ * session left to grow toward a 1M window costs several times more per turn: in this workspace's agent logs 78% of
+ * cached input came from turns above 200k. A `CLAUDE_CODE_AUTO_COMPACT_WINDOW` set on the runner wins.
+ */
+export const AUTO_COMPACT_WINDOW = "200000";
+
 export const claude: AgentAdapter = {
 	argv(request) {
 		const argv = ["claude", "--print", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--permission-mode", "bypassPermissions"];
@@ -422,13 +429,15 @@ export const claude: AgentAdapter = {
 	},
 
 	env(request) {
-		const env: Record<string, string> = { CLAUDE_CODE_ENTRYPOINT: "yard", DISABLE_AUTOUPDATER: "1" };
+		const env: Record<string, string> = { CLAUDE_CODE_ENTRYPOINT: "yard", DISABLE_AUTOUPDATER: "1", CLAUDE_CODE_AUTO_COMPACT_WINDOW: process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW || AUTO_COMPACT_WINDOW };
 		// A config dir forces file-based credentials instead of a system keychain.
 		if (request.credsDir) env.CLAUDE_CONFIG_DIR = request.credsDir;
 		if (request.apiKey) env.ANTHROPIC_API_KEY = request.apiKey;
 		if (request.effort) env.CLAUDE_CODE_EFFORT_LEVEL = request.effort;
 		// Its own temp files only (the scratchpad, background task output), under `claude-<uid>/` there
 		// (`__fixtures__/claude-tmpdir-layout.txt`). Not TMPDIR: builds and package managers keep using /tmp.
+		// The CLI refuses a `claude-<uid>/` owned by any other uid than its own: the runner never re-owns what is in
+		// the scratch folder (`ownTree`), and gives a member's folder back before their turn (`ensureAgentTmp`).
 		if (request.scratchDir) env.CLAUDE_CODE_TMPDIR = request.scratchDir;
 		return env;
 	},

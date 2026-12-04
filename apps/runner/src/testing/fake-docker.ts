@@ -50,6 +50,8 @@ export class FakeDocker implements Docker {
 		if (o.running ?? true) this.running.add(name);
 	}
 	handler: (args: string[]) => DockerResult | null = () => null;
+	/** The exit code of a streamed command (a build, a release step); 0 unless a test says otherwise. */
+	streamExit: (args: string[]) => number = () => 0;
 
 	async run(args: string[], options: { env?: Record<string, string> } = {}): Promise<DockerResult> {
 		this.calls.push(args);
@@ -206,7 +208,7 @@ export class FakeDocker implements Docker {
 			return { stop, done };
 		}
 		onLine(`step: ${args.join(" ")}`, "stdout");
-		return { stop() {}, done: Promise.resolve(0) };
+		return { stop() {}, done: Promise.resolve(this.streamExit(args)) };
 	}
 
 	count(pred: (a: string[]) => boolean): number {

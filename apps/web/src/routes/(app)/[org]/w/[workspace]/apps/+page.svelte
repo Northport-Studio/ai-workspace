@@ -6,8 +6,9 @@
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { AppEnvList, AppRow, Banner, Button, Checkbox, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, DomainOptionRow, EmptyState, EnvEditor, EnvironmentRow, Icon, IconButton, LogView, Menu, MenuItem, Modal, Select, Spinner, TextField, WindowHeader } from "@yard/shared/ui";
+	import { AppEnvList, AppRow, Banner, Button, Checkbox, ConfirmDialog, DeviceLinkDialog, DialogBody, DialogFooter, DialogHeader, DomainOptionRow, EmptyState, EnvEditor, EnvironmentRow, Icon, IconButton, LogView, Menu, MenuItem, Modal, Select, Spinner, TextField, WindowHeader } from "@yard/shared/ui";
 	import { AppsPage, appRunsFrom, appsLead, appSummary } from "#lib/apps/apps-page.svelte.ts";
+	import { hasDeviceLinks } from "#lib/apps/device-links.svelte.ts";
 	import ConfigDialog from "#lib/apps/ConfigDialog.svelte";
 	import { runnerSettingsUrl } from "#lib/runners/settings-param.ts";
 	import Terminal from "#lib/terminal/Terminal.svelte";
@@ -147,6 +148,9 @@
 									onrestart={() => void apps.restartApp(ref)}
 									hostRename={app.hostRename}
 									onrename={() => void apps.renameApp(ref)}
+									onrotatelink={() => void apps.rotateLink(ref)}
+									ondevice={hasDeviceLinks(app) ? () => apps.devices.show(ref) : undefined}
+									linkWarning={app.linkWarning}
 									onlogs={() => apps.openLogs(ref)}
 									onterminal={app.spec.kind === "database" ? undefined : () => apps.openTerminal(ref)}
 									onreset={() => apps.askReset(ref)}
@@ -246,6 +250,7 @@
 													onstart={() => void envs.act(ref, "start")}
 													onstop={() => void envs.act(ref, "stop")}
 													onrestart={() => void envs.act(ref, "restart")}
+													ondevice={hasDeviceLinks(app) ? () => envs.devices.show(ref) : undefined}
 													onlogs={() => envs.openLogs(ref)}
 													onterminal={app.spec.kind === "database" ? undefined : () => envs.openTerminal(ref)}
 													onreset={() => envs.askReset(ref)}
@@ -522,4 +527,18 @@
 
 {#if apps.editor}
 	<ConfigDialog editor={apps.editor} onclose={() => (apps.editor = null)} />
+{/if}
+
+{#if apps.environments.devices.open}
+	{@const device = apps.environments.devices.view(apps.environments.apps)}
+	{#if device}
+		<DeviceLinkDialog name={device.name} links={device.links} pending={device.pending} selected={apps.environments.devices.selected} onselect={(i) => apps.environments.devices.select(i)} copied={apps.environments.devices.copied} oncopy={(url) => void apps.environments.devices.copy(url)} onclose={() => apps.environments.devices.close()} />
+	{/if}
+{/if}
+
+{#if apps.devices.open}
+	{@const device = apps.devices.view(apps.data?.apps ?? [])}
+	{#if device}
+		<DeviceLinkDialog name={device.name} links={device.links} pending={device.pending} selected={apps.devices.selected} onselect={(i) => apps.devices.select(i)} copied={apps.devices.copied} oncopy={(url) => void apps.devices.copy(url)} onclose={() => apps.devices.close()} />
+	{/if}
 {/if}

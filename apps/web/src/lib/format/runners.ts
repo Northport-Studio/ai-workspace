@@ -1,5 +1,6 @@
 import { updateKind } from "@yard/shared";
 import type { components } from "@yard/shared/client";
+import type { RunnerChoice } from "@yard/shared/ui";
 
 type Runner = components["schemas"]["Runner"];
 type RunnerBusy = components["schemas"]["RunnerBusy"];
@@ -86,4 +87,26 @@ export const PAUSED_NOTICE = "Paused by its owner: nothing new starts on it unti
 export function controlLabel(control: { level: "ask" | "approved" | "org"; paused: boolean } | null | undefined): string | null {
 	if (!control || control.level === "org") return null;
 	return control.level === "ask" ? "asks its owner first" : "asks its owner about new workspaces";
+}
+
+/**
+ * A runner as every picker shows it (`RunnerPicker`: new workspace, recover, move, allow). `why` makes it a choice
+ * that cannot be taken ("Offline"); an offline runner is one by default.
+ */
+export function runnerChoice(runner: Runner, why?: string | null, note?: string): RunnerChoice {
+	return {
+		id: runner.id,
+		name: runner.name,
+		kind: runner.kind,
+		spec: runnerSpec({ ...runner, version: null }),
+		online: runner.online,
+		disabled: why === null ? undefined : (why ?? (runner.online ? undefined : "Offline")),
+		note,
+	};
+}
+
+/** "Windows · 16 CPU · 32 GB · real screen": a runner as remote runs describe it (`RemoteRunner`), for its row. */
+export function platformSpec(r: { platform: string; spec: string }): string {
+	const os = r.platform.split(" · ")[0];
+	return os && os !== "unknown" ? `${os} · ${r.spec}` : r.spec;
 }

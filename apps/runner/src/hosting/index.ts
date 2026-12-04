@@ -257,12 +257,12 @@ export class Hosting {
 	}
 
 	/** What this machine offers for hosting, for the hello (`capabilities.hosting`). */
-	async capabilities(): Promise<{ docker: boolean; maxApps: number }> {
+	async capabilities(): Promise<{ docker: boolean; maxApps: number; release: boolean }> {
 		const was = this.hasDocker;
 		this.hasDocker = (await dockerAvailable(this.docker)).ok;
 		// Docker came back since the last configure found none: set hosting up now instead of at the next retry.
 		if (was === false && this.hasDocker && this.settings?.enabled && this.pending === 0) void this.reapply();
-		return { docker: this.hasDocker, maxApps: this.hasDocker ? (this.settings?.maxApps ?? DEFAULT_MAX_APPS) : 0 };
+		return { docker: this.hasDocker, maxApps: this.hasDocker ? (this.settings?.maxApps ?? DEFAULT_MAX_APPS) : 0, release: true };
 	}
 
 	// ---- configure ----

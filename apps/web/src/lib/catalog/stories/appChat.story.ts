@@ -187,7 +187,7 @@ export default [
 	}),
 	account({
 		component: "AccountPanel",
-		note: "the account, last in the bar: you, your organisation with its role, plan and seats and its links, your settings, the theme in place (Light, Dark or System), Docs, feedback and Sign out",
+		note: "the account, last in the bar: you, your organisation with your role and its links, your settings, the theme in place (Light, Dark or System), Docs, feedback and Sign out",
 		surface: "deep",
 		argTypes: { open, theme: select(["system", "light", "dark"]) },
 		args: { open: false, theme: "system" },

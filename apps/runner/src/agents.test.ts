@@ -896,6 +896,28 @@ describe("containers", () => {
 		await alex.json(`/v1/containers/${made.id}?force=true`, { method: "DELETE" });
 	}, 90_000);
 
+	test("yard spec status draft: a plan written after the work of a project started without a spec makes it a draft again, with Start work", async () => {
+		const containers = stack.api.deps.containers;
+		const said = async (chatId: string, text: string) => (await chatOf(alex, chatId)).messages.some((m) => m.text.includes(text));
+		const made = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Prototype the header", flow: "direct", repos: [{ repoId: atlasId, mode: "worktree" }] } });
+		await until(async () => (await container(made.id)).status === "done", 40_000, "the direct run");
+		await settled(alex, made.chatId);
+		// The person asks for the plan: a chat turn on the done project writes it and asks for the draft.
+		await say(alex, made.chatId, "@@yard spec status draft\n@@yard spec status\n@@sleep 3000\n@@say The plan is in spec.md.");
+		await until(async () => (await containers.specStatus((await containers.byId(made.id))!)).pending === "draft", 20_000, "the pending request");
+		expect(await container(made.id)).toMatchObject({ status: "done" });
+		await until(async () => (await container(made.id)).status === "draft", 20_000, "a draft after the turn");
+		expect(await said(made.chatId, "yard spec status draft → exit 0: The project is a draft again when this turn ends")).toBe(true);
+		expect(await said(made.chatId, "(a draft again when this turn ends)")).toBe(true);
+		expect(await said(made.chatId, "The agent wrote a plan: the project is a draft again.")).toBe(true);
+		expect((await containers.specStatus((await containers.byId(made.id))!)).pending).toBeNull();
+		// Already a draft: nothing to do.
+		await say(alex, made.chatId, "@@yard spec status draft");
+		await settled(alex, made.chatId);
+		await until(() => said(made.chatId, "The project is already a draft."), 10_000, "already a draft");
+		await alex.json(`/v1/containers/${made.id}?force=true`, { method: "DELETE" });
+	}, 90_000);
+
 	test("automation: the spec is approved, the branches are pushed and pull requests that link to each other are opened, with nobody pressing anything", async () => {
 		await gh.addRepo("northport/compass", { private: false, files: { "README.md": "# compass\n" } });
 		const compassId = (await alex.json<{ id: string }>(`/v1/orgs/${orgId}/repos`, { json: { fullName: "northport/compass" } })).id;

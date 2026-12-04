@@ -66,12 +66,11 @@ test("declare → pick → run → the output and screenshot are in the project,
 	expect(declared.posted).toBe(true);
 
 	let needs = await alex.json<ProjectNeeds>(`/v1/containers/${project.id}/needs`);
-	expect(needs.runners.map((r) => [r.name, r.state])).toEqual([["desktop", "not-accepting"]]);
-	await alex.json(`/v1/orgs/${orgId}/runners/${desktop.runnerId}`, { method: "PATCH", json: { acceptsRemoteRuns: true } });
-	needs = await alex.json<ProjectNeeds>(`/v1/containers/${project.id}/needs`);
-	expect(needs.runners[0]).toMatchObject({ name: "desktop", state: "reported", online: true });
+	expect(needs.runners.map((r) => [r.name, r.state])).toEqual([["desktop", "not-allowed"]]);
+	// Connect on the Needs card: allows the runner in the workspace and picks it.
 	needs = await alex.json<ProjectNeeds>(`/v1/containers/${project.id}/remote-runner`, { method: "PUT", json: { runnerId: desktop.runnerId } });
 	expect(needs.chosen?.name).toBe("desktop");
+	expect(needs.runners[0]).toMatchObject({ name: "desktop", state: "reported", online: true, allowed: "workspace" });
 
 	const started = await alex.json<RemoteRunDto>(`/v1/containers/${project.id}/remote-runs`, {
 		json: { command: 'cat atlas/app/window.txt && printf "png" > "$YARD_OUT/settings.png" && mkdir -p "$YARD_OUT/logs" && echo ok > "$YARD_OUT/logs/run.txt"' },
@@ -137,8 +136,8 @@ test("from the project's box: what yard needs and yard remote send, through the 
 		expect(await ask({ op: "needs.set", need: { desktop: false, os: "linux", why: "again" } })).toMatchObject({ ok: true, data: { needKey: "run:linux", posted: false, chosen: "desktop" } });
 		expect(await ask({ op: "remote.runners" })).toMatchObject({ ok: true, data: { chosen: { name: "desktop" }, runners: [{ name: "desktop", state: "confirmed" }] } });
 
-		// No runner picked: refused, naming the ones that could run it.
-		await alex.json(`/v1/containers/${project.id}/remote-runner`, { method: "PUT", json: { runnerId: null } });
+		// No runner allowed any more: refused, naming the ones that could run it.
+		await alex.json(`/v1/workspaces/${wsId}/runners/${desktop.runnerId}`, { method: "DELETE" });
 		const refused = await ask({ op: "remote.run", command: "true" });
 		expect(refused).toMatchObject({ ok: false, code: "needs_runner" });
 		expect(refused.error).toContain("desktop");

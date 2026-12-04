@@ -5,7 +5,7 @@ description: Run a project's web front end, API or database on one of your runne
 section: How-to
 group: Run a project
 order: 16
-updated: 2026-11-05
+updated: 2026-11-25
 covers:
   - apps/api/src/lib/apps/**
   - apps/api/src/lib/hosting.ts
@@ -180,8 +180,10 @@ storage bucket.
 A project's **Apps** tab shows its apps, with the address, the state and a
 link to open each:
 
-- **Start all** starts every app, the ones others depend on first.
-  **Stop all** stops them; their data stays.
+- **Start all** starts every app, the ones others depend on first, also
+  across repositories. An app waits until what it depends on runs, and is
+  not started when one of them fails. **Stop all** stops them; their data
+  stays.
 - Each app has **Start** or **Stop**, **Restart** (rebuilt only when the
   files changed), **Logs** (build and run, live) and, for a database,
   **Browse data**: its tables, their rows page by page, and a query box.
@@ -197,14 +199,17 @@ link to open each:
 
 An app is **team** by default, on yrd.sh too: opening its URL asks for a Yard
 sign-in, and only people who can see the project get in. A port can be made
-**public** instead.
+**public** instead, or **link** (*Anyone with the link*): public too, at an
+address with ten random characters (`https://<app>-k3j9xq2mwp.<domain>`), for
+something that cannot sign in to Yard, such as a phone. The address stays the
+same across restarts and when the project is closed and reopened. **New link**
+on the app's row gives it a new one, and so does a reset without keeping data;
+the old address stops answering. On a domain whose certificates are issued
+host by host (`http01`), every address is written in public certificate logs,
+so the row warns that the random name is no secret there: use the yrd.sh name
+or a wildcard certificate.
 
 ### Limits on yrd.sh
-
-Starting an app that gets a name on the edge (yrd.sh, or a domain through
-the edge) needs a [license](billing.md), owners included: without one it
-is refused with `402 plan_required`. Apps on your own domain, without the
-edge, need none.
 
 Free names are limited per organization: 10 names, and 10 GB a month through
 the edge (the organization's **Usage** page shows it). Each name takes up to
@@ -266,8 +271,23 @@ There are no personal values: whoever starts an app, a person or the agent,
 it gets the same env. A value can be **secret**: it is sealed in your browser to
 your organization's vault: only its runners can open it, Yard's servers cannot. The runner fills it in when the app starts. It is shown masked, never
 sent back by Yard, and kept out of logs. In a value,
-`{{secret:NAME}}` is filled in with a secret value called `NAME`, and
-`{{app.<name>.url}}` with the URL of another app of the same repository.
+`{{secret:NAME}}` is filled in with a secret value called `NAME`,
+`{{app.<name>.url}}` with the URL of another app of the same repository, and
+`{{app.<repo>/<name>.url}}` with that of an app of another repository of the
+workspace. Add `|urlencode` to put an address inside another URL
+(`{{app.metro.url|urlencode}}`).
+
+### Migrations before an app starts
+
+A `service` or `dockerfile` app can name a **release** command (**Release
+(runs before start)** in its settings, `"release"` in its JSON), such as
+`bun run db:migrate`. It runs before every start and restart, once the apps it
+depends on run, in the app's image with its env and on its network, so it
+reaches the database. Its output is in the app's **Logs**. When it fails, the
+app does not start, says `release failed (exit N)`, and the apps that depend
+on it are not started either. Make it safe to run again: migration tools are.
+The runner that hosts the apps has to be recent enough; an older one refuses
+the start and says to update it.
 
 ### Dev servers and allowed hosts
 
@@ -326,6 +346,55 @@ missing, for example
 place for values shared by all apps or by a repository. It is grouped by
 what each value applies to, and an app's group has a button to that app's
 own list.
+
+## Test a mobile app
+
+A phone can run an Expo app's development build against a branch's API, with
+nothing set up by hand: the API, its database and migrations, and Metro run as
+apps, and Yard shows the code to scan. Install the development build on the
+phone first (`eas build --profile development`).
+
+```json
+{
+  "backend/db": { "kind": "database", "engine": "postgres", "version": "16" },
+  "backend/api": {
+    "kind": "service", "setup": "bun install", "release": "bun run db:migrate", "start": "bun run start",
+    "ports": [{ "name": "api", "port": 3000, "visibility": "link" }],
+    "dependsOn": ["db"], "databases": [{ "app": "db", "env": "DATABASE_URL" }],
+    "env": { "LEGACY_MYSQL_URL": "{{secret:LEGACY_MYSQL_URL}}" }
+  },
+  "mobile/metro": {
+    "kind": "service", "setup": "bun install", "start": "npx expo start --dev-client --port $PORT",
+    "ports": [{ "name": "web", "port": 8081, "visibility": "link" }],
+    "healthcheck": { "path": "/status", "graceS": 300 },
+    "dependsOn": ["backend/api"],
+    "env": { "CI": "1", "EXPO_PACKAGER_PROXY_URL": "{{app.metro.url}}", "EXPO_PUBLIC_API_URL": "{{app.backend/api.url}}" },
+    "deviceLinks": [{ "label": "Development build", "url": "exp+myapp://expo-development-client/?url={{app.metro.url|urlencode}}" }]
+  }
+}
+```
+
+(Each key is one app, `<repository>/<app>`: add them one by one, or let the
+agent propose them.)
+
+- **Start all** starts the database, migrates it, starts the API and then
+  Metro.
+- The API and Metro are **link** apps: the phone opens their HTTPS addresses
+  without a Yard sign-in, and iOS App Transport Security accepts them.
+- `EXPO_PUBLIC_API_URL` is baked into the bundle, so the app already calls
+  this branch's API; a feature flag the app reads from an `EXPO_PUBLIC_…`
+  variable goes in the same `env`. Nothing is changed in the dev menu.
+- Credentials (a legacy database's URL, API keys, a Keycloak client secret)
+  are secret values of the API, sealed like any other.
+- **Open on a device** on Metro's row shows its **device links** as QR codes,
+  with the link to copy. They appear once Metro and the apps its links name
+  run; until then the dialog says the code starts with the apps.
+  `yard app links mobile/metro --qr` draws the code in a terminal. A device
+  link is `https`, `exp`, `exps` or the app's own scheme: `javascript:`,
+  `data:` and `file:` links and secrets are refused.
+
+Changes in the project reach Metro when it restarts; live sync of files is
+not built yet.
 
 ## The agent
 

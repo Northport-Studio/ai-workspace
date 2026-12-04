@@ -6,7 +6,7 @@ import type { BoxCliOp } from "@yard/shared/protocol";
 import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import type { BoxSessionClaims } from "./box-session.ts";
 import { appConfig, canvasSheet, chat, container, containerRepo, org, repo, user, workspaceRepo } from "../db/schema/index.ts";
-import { madeFromFeedback } from "./feedback-inbox.ts";
+import { formDto, formOf, madeFromFeedback } from "./feedback-inbox.ts";
 import type { AppDeps } from "../deps.ts";
 import { storeFeedback } from "./feedback.ts";
 import { LIMITS } from "./rate-limit.ts";
@@ -23,6 +23,7 @@ import { chatScopeOf, type ChatRow, isSheetChat } from "./chat/engine.ts";
 import { isMonitorOp, monitorBoxOp } from "./monitors/box-ops.ts";
 import { actionBoxOp, isActionOp } from "./actions/box-ops.ts";
 import { goalBoxOp, isGoalOp } from "./goals/box-ops.ts";
+import { qrText } from "./apps/qr-text.ts";
 import { familyOf, relationOf } from "./sub-projects.ts";
 import { commentsBoxOp, isCommentsOp } from "./comments-box.ts";
 
@@ -31,6 +32,25 @@ export const MIN_BOX_MEMORY_VERSION = "0.16.0";
 
 /** How many feedback items one agent turn (or terminal) may send with `yard feedback`. */
 export const FEEDBACK_PER_TURN = 5;
+
+/**
+ * The runner that sweeps each box's own folder of a member's `yard` requests (`run/cli/<box id>`, #540). An older one
+ * swept one folder per member for every box they were in, and could hand a request to the API as from the wrong box.
+ */
+export const MEMBER_CLI_RUNNER_VERSION = "0.56.0";
+
+/** The one variable an app connected to a workspace's Feedback inbox runs with: the form's `submitUrl`. */
+export const FEEDBACK_URL_VARIABLE = "YARD_FEEDBACK_URL";
+
+/** The fields `POST <submitUrl>` takes, as `yard feedback connect` lists them (`SubmitFeedbackBody`). */
+export const FEEDBACK_SUBMIT_FIELDS = [
+	{ name: "kind", type: "feature | bug | other", required: false, note: "What it is about: an idea, a problem, or anything else" },
+	{ name: "title", type: "string, up to 140", required: false, note: "A title or a body (or both) is needed" },
+	{ name: "body", type: "string, up to 5000", required: false, note: "The details" },
+	{ name: "name", type: "string, up to 120", required: false, note: "Who sent it, if they give it" },
+	{ name: "email", type: "email", required: false, note: "Required when the form asks for it (form.email is required); dropped when it is off" },
+	{ name: "page", type: "string, up to 300", required: false, note: "The page of the app it was sent from" },
+] as const;
 
 /** How many projects one agent turn (or terminal) may create with `yard project create`. */
 export const PROJECTS_PER_TURN = 3;
@@ -118,10 +138,18 @@ export class BoxCli {
 			const open = terminals.get(claims.ref);
 			if (!open || open.userId !== claims.userId || open.workspaceId !== claims.workspaceId) throw new RequestError(401, "session_expired", "This terminal has ended, and its Yard session with it. Open a new terminal.");
 		}
-		// A session from a project's box works only there; one from the workspace's box only in the workspace's box.
-		if ((claims.container ?? null) !== (params.container ?? null)) throw notHere();
 		const access = await workspaceAccess(db, claims.userId, params.workspaceId);
 		if (!access || access.workspace.runnerId !== runnerId) throw notHere();
+		// A session from a project's box works only there; one from the workspace's box only in the workspace's box.
+		// A good session of this workspace from another box was picked up by the wrong box's relay: still refused, but
+		// said for what it is (an outdated runner shares one request folder between a member's boxes).
+		if ((claims.container ?? null) !== (params.container ?? null)) {
+			const version = this.deps.links.version(runnerId);
+			if (version && compareVersions(version, MEMBER_CLI_RUNNER_VERSION) < 0) {
+				throw new RequestError(409, "runner_outdated", `This workspace's runner (${version}) hands a member's yard requests to the wrong box. Update the runner to ${MEMBER_CLI_RUNNER_VERSION} or newer (yard update on its machine), then run the command again.`);
+			}
+			throw new RequestError(409, "wrong_box", "This request reached Yard from another box of yours. Run it again.");
+		}
 		const ws = access.workspace;
 		const request = params.request;
 
@@ -655,6 +683,18 @@ export class BoxCli {
 				const row = await projectOf(request.project);
 				return this.deps.apps.view(row);
 			}
+			case "apps.links": {
+				const view = params.container || request.project ? await this.deps.apps.view(await projectOf(request.project)) : await this.deps.apps.workspaceView(ws);
+				const app = view.apps.find((a) => a.repo === request.app.repo && a.name === request.app.name);
+				if (!app) throw new RequestError(404, "app_not_found", `There is no app ${request.app.repo}/${request.app.name} (yard app list shows them).`);
+				return {
+					app: `${app.repo}/${app.name}`,
+					configured: app.spec.deviceLinks.length,
+					pending: !!app.deviceLinksPending,
+					links: (app.deviceLinks ?? []).map((link) => ({ ...link, ...(request.qr ? { qr: qrText(link.url) } : {}) })),
+					linkWarning: app.linkWarning ?? null,
+				};
+			}
 			case "apps.start":
 			case "apps.restart":
 			case "apps.stop":
@@ -765,6 +805,12 @@ export class BoxCli {
 			case "spec.setStatus": {
 				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot change its spec.");
 				const row = await projectOf(request.project);
+				if (request.status === "draft") {
+					// A person moves a project back with Back to draft in Yard; from a box, only the turn that wrote the plan does.
+					if (claims.kind !== "turn") throw new RequestError(409, "draft_from_turn", "Only an agent's turn can put the project back to draft (after writing its plan). In Yard, use Back to draft.");
+					if (!this.deps.chats.turnMode(claims.ref)) throw new RequestError(409, "turn_ended", "This agent turn has ended, so it cannot put the project back to draft.");
+					return containers.requestDraft(row, { turnId: claims.ref });
+				}
 				if (claims.kind !== "turn") return containers.requestDone(row, null);
 				// The agent's own turn is still running: the request waits for it to end. A spec is not done while it is written.
 				const mode = this.deps.chats.turnMode(claims.ref);
@@ -852,6 +898,22 @@ export class BoxCli {
 				});
 				await this.deps.limiter.record(`box-feedback:${claims.ref}`);
 				return { id: row.id };
+			}
+			case "feedback.connect": {
+				const [owner] = await db.select({ slug: org.slug }).from(org).where(eq(org.id, ws.orgId));
+				const row = await formOf(this.deps, ws.id);
+				const form = row ? formDto(this.deps, row) : null;
+				return {
+					workspace: ws.slug,
+					workspaceName: ws.name,
+					/** Where a person sets up or publishes the form: the Feedback page, whose Settings hold it. */
+					settingsUrl: webUrl(`/${owner?.slug ?? ""}/w/${ws.slug}/feedback`),
+					canEdit: canEditWorkspace(access.role),
+					variable: FEEDBACK_URL_VARIABLE,
+					form: form && { published: form.published, title: form.title, slug: form.slug, email: form.email, publicUrl: form.publicUrl, submitUrl: form.submitUrl },
+					/** What a POST to `submitUrl` takes, as JSON (`SubmitFeedbackBody`). */
+					fields: FEEDBACK_SUBMIT_FIELDS,
+				};
 			}
 			case "git.push": {
 				// A person pushes, after looking at the change; a turn's session is the agent's (decision 24).

@@ -13,8 +13,8 @@ const healthRoute = createRoute({
 	},
 });
 
-export function registerHealthRoutes(v1: App): void {
+export function registerHealthRoutes(v1: App, webUrl?: string): void {
 	v1.openapi(healthRoute, (c) =>
-		c.json({ ok: true, version: API_VERSION, time: new Date().toISOString() }, 200),
+		c.json({ ok: true, version: API_VERSION, time: new Date().toISOString(), ...(webUrl ? { webUrl } : {}) }, 200),
 	);
 }

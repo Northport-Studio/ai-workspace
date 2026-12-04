@@ -4,7 +4,7 @@ import type { RunnerErrorReport } from "@yard/shared";
 export type ControlLevel = "ask" | "approved" | "org";
 
 export interface CheckResult {
-	id: "resources" | "disk" | "git" | "engine" | "wsl" | "virtualization" | "image";
+	id: "resources" | "disk" | "git" | "python" | "engine" | "wsl" | "virtualization" | "image";
 	title: string;
 	state: "ready" | "missing" | "warn" | "failed" | "skipped";
 	detail: string;
@@ -19,10 +19,28 @@ export type SetupEvent =
 	| { type: "next"; text: string; error: RunnerErrorReport | null }
 	| { type: "done"; ok: boolean; exitCode: number }
 	| { type: "check"; result: CheckResult }
-	| { type: "install"; dep: string; label: string; state: "running" | "done" | "failed"; error: RunnerErrorReport | null };
+	| { type: "install"; dep: string; label: string; state: "running" | "done" | "failed"; error: RunnerErrorReport | null }
+	| { type: "connect"; code: string; verifyUrl: string; expiresAt: string }
+	| { type: "connected"; runners: { name: string; scope: "personal" | "org"; orgName: string | null }[] };
+
+/** One runner this computer is (`connections.json`): its own, or an organization's it serves. */
+export interface Connection {
+	runnerId: string;
+	name: string;
+	scope: "personal" | "org";
+	orgId: string | null;
+	orgSlug: string | null;
+	orgName: string | null;
+	/** `default` for the main runner; an extra organization's namespace otherwise (what Remove names). */
+	local: string;
+	at: string;
+}
+
+/** How workspaces run on this computer: a container each, or as programs on the computer itself. */
+export type RunMode = "docker" | "direct";
 
 export interface Task {
-	kind: "install" | "setup" | "fix" | "workspace";
+	kind: "connect" | "install" | "setup" | "fix" | "workspace" | "mode" | "orgs" | "service" | "isolation";
 	label: string;
 	running: boolean;
 	ok: boolean | null;
@@ -70,19 +88,54 @@ export interface ActivityEntry {
 	outcome: "ok" | "refused" | "approved" | "denied" | "error";
 }
 
+/** Which Yard this computer works with: the hosted one, another server, or one on this computer (`yard server`). */
+export type ServerKind = "official" | "custom" | "local";
+
+export interface ServerChoice {
+	kind: ServerKind;
+	apiUrl: string;
+	webUrl: string | null;
+	reachable: boolean;
+}
+
+/** Workspaces run as a hidden account without access to the owner's files (direct mode on Windows). */
+export interface Isolation {
+	on: boolean;
+	/** Workspace accounts made, and how many workspaces have one. */
+	accounts: number;
+	inUse: number;
+	/** Folders outside their workspaces, each for one workspace (none: every workspace, from before). */
+	shared: { path: string; write: boolean; workspace?: string }[];
+}
+
 export interface DesktopState {
 	version: string;
 	platform: string;
 	account: { apiUrl: string; user: { id: string; name: string; email: string }; orgs: { id: string; slug: string; name: string }[] } | null;
-	signIn: { code: string; verifyUrl: string } | null;
+	server: ServerChoice | null;
+	/** This computer's name and size (the Overview's header). */
+	hostname: string | null;
+	spec: { cpus: number; memBytes: number } | null;
+	/** The browser gave this computer runners, but their setup stopped: the setup screen leads until it is finished. */
+	finishing: boolean;
 	dataDir: string;
+	mode: RunMode;
 	runner: MachineStatus | null;
+	connections: Connection[];
+	/** A connection waiting for the browser: its code and page. */
+	connecting: { code: string; verifyUrl: string } | null;
 	control: ControlDetails | null;
 	checks: CheckResult[] | null;
 	task: Task | null;
 	problem: RunnerErrorReport | null;
 	existing: { dataDir: string; desktop: boolean; enrolled: boolean }[];
 	setUp: boolean;
+	/** False when no background service is installed yet: Start installs one. */
+	serviceInstalled: boolean;
+	/** Direct mode on Windows: workspaces kept out of the owner's files, and the folders they may use; null elsewhere. */
+	isolation: Isolation | null;
+	/** Workspace id → name, as far as the API told yet. */
+	workspaceNames?: Record<string, string>;
 	updates: {
 		notice: { to: string; at: string } | null;
 		entries: { from: string; to: string; at: string; outcome: string; reason?: string }[];

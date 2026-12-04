@@ -112,6 +112,19 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/cli/login/{code}/deny": { policy: "user" },
 	// Revokes the calling API key; a session is told to sign out in the app instead (asserted in api-keys.test.ts).
 	"POST /v1/cli/logout": { policy: "user", skipAllowed: true },
+	// Connecting a runner (runner-connect.test.ts): the machine starts and polls; a signed-in person confirms in the browser.
+	"POST /v1/runners/connect/start": { policy: "public", body: { machine: { hostname: "laptop", os: "linux", mode: "docker" } } },
+	"POST /v1/runners/connect/poll": { policy: "public", body: { deviceToken: "nope-nope-nope" }, skipAllowed: true },
+	// No pending connection has this code: a signed-in caller gets past the gate and finds nothing.
+	"GET /v1/runners/connect/{code}": { policy: "user" },
+	"POST /v1/runners/connect/{code}/approve": { policy: "user", body: { personal: true } },
+	"POST /v1/runners/connect/{code}/deny": { policy: "user" },
+	// The same flow under its own name (`yard connect`, Yard for desktop): one code for the CLI key and, if chosen, a runner.
+	"POST /v1/connect/start": { policy: "public", body: { machine: { hostname: "laptop", os: "linux", mode: "docker" }, purpose: "connect" } },
+	"POST /v1/connect/poll": { policy: "public", body: { deviceToken: "nope-nope-nope" }, skipAllowed: true },
+	"GET /v1/connect/{code}": { policy: "user" },
+	"POST /v1/connect/{code}/approve": { policy: "user", body: { runner: false } },
+	"POST /v1/connect/{code}/deny": { policy: "user" },
 
 	"POST /v1/me/api-keys/{id}/rotate": { policy: "mine", body: { graceHours: 0 } },
 	"DELETE /v1/me/api-keys/{id}": { policy: "mine", skipAllowed: true },
@@ -155,21 +168,9 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/admin/claim": { policy: "user", body: { code: "0000-0000" }, skipAllowed: true },
 	"GET /v1/admin/overview": { policy: "instance.admin" },
 	"GET /v1/admin/orgs": { policy: "instance.admin" },
-	// Admin → Plans (admin-plans.test.ts).
-	"GET /v1/admin/plans": { policy: "instance.admin" },
-	"POST /v1/admin/plans": { policy: "instance.admin", body: { id: "team3", name: "Team 3", monthlyCents: 1499, yearlyCents: 14990, limits: { minSeats: 3, coversOrg: false } } },
-	"PATCH /v1/admin/plans/{id}": { policy: "instance.admin", body: { summary: "Up to 5 people." } },
-	"DELETE /v1/admin/plans/{id}": { policy: "instance.admin", skipAllowed: true },
-	"PUT /v1/admin/plans/order": { policy: "instance.admin", body: { ids: ["free"] } },
-	"POST /v1/admin/plans/{id}/versions/preview": { policy: "instance.admin", body: { monthlyCents: 1999, yearlyCents: 19990, limits: { minSeats: 6, coversOrg: false } } },
-	"POST /v1/admin/plans/{id}/versions": { policy: "instance.admin", body: { monthlyCents: 1999, yearlyCents: 19990, limits: { minSeats: 6, coversOrg: false } } },
-	"PATCH /v1/admin/plans/{id}/versions/{version}/stripe": { policy: "instance.admin", body: {}, skipAllowed: true },
-	"GET /v1/admin/plans/{id}/versions/{version}/stripe": { policy: "instance.admin" },
 	"GET /v1/admin/users": { policy: "instance.admin" },
 	"PATCH /v1/admin/users/{id}": { policy: "instance.admin", body: { isAdmin: false } },
 	"DELETE /v1/admin/users/{id}/sessions": { policy: "instance.admin" },
-	"PUT /v1/admin/users/{id}/license": { policy: "instance.admin", body: { expiresAt: null } },
-	"DELETE /v1/admin/users/{id}/license": { policy: "instance.admin", skipAllowed: true },
 	"GET /v1/admin/runners": { policy: "instance.admin" },
 	"GET /v1/admin/usage/ai": { policy: "instance.admin" },
 	"GET /v1/admin/insights/overview": { policy: "instance.admin" },
@@ -331,6 +332,7 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/orgs/{org}/repos": { policy: "org.member", body: { fullName: "northport/atlas" } },
 	"POST /v1/orgs/{org}/repos/new": { policy: "org.member", body: { name: "new-repo", private: true } },
 	"DELETE /v1/orgs/{org}/repos/{id}": { policy: "org.admin" },
+	"PUT /v1/orgs/{org}/repos/{id}/pulls-to": { policy: "org.member", body: { parent: false } },
 
 	"GET /v1/workspaces/{ws}": { policy: "ws.view" },
 	"PATCH /v1/workspaces/{ws}": { policy: "ws.own", body: { deleteWorktreesWhenDone: true } },
@@ -425,6 +427,9 @@ const ROUTES: Record<string, Route> = {
 
 	"GET /v1/containers/{id}": { policy: "ws.view" },
 	"PATCH /v1/containers/{id}": { policy: "ws.edit", body: { title: "Bulk select v2" } },
+	// Sub-projects (sub-projects.test.ts): made by editors, listed for anyone who can see the project.
+	"POST /v1/containers/{id}/children": { policy: "ws.edit", body: { items: [{ title: "Follow-up" }] }, skipAllowed: true },
+	"GET /v1/containers/{id}/children": { policy: "ws.view" },
 	"DELETE /v1/containers/{id}": { policy: "ws.edit", skipAllowed: true },
 	"POST /v1/containers/{id}/retry": { policy: "ws.edit" },
 	"POST /v1/containers/{id}/repos": { policy: "ws.edit", body: { repos: [{ repoId: "repo_none", mode: "worktree" }] } },
@@ -683,6 +688,12 @@ const ROUTES: Record<string, Route> = {
 	// picked a run is refused as `409 needs_runner`, past the gate.
 	"GET /v1/containers/{id}/needs": { policy: "ws.view" },
 	"PUT /v1/containers/{id}/remote-runner": { policy: "ws.edit", body: { runnerId: null } },
+	"DELETE /v1/containers/{id}/needs": { policy: "ws.edit" },
+	// Runners a workspace allows (Workspace settings → Runners): viewers read; editors allow and remove. No such runner
+	// is offered here, so a call past the gate ends in 404.
+	"GET /v1/workspaces/{ws}/runners": { policy: "ws.view" },
+	"PUT /v1/workspaces/{ws}/runners/{runner}": { policy: "ws.edit", body: { containerId: null } },
+	"DELETE /v1/workspaces/{ws}/runners/{runner}": { policy: "ws.edit" },
 	"POST /v1/containers/{id}/remote-runs": { policy: "ws.edit", body: { command: "bun test" } },
 	"GET /v1/containers/{id}/remote-runs": { policy: "ws.view" },
 	"GET /v1/containers/{id}/remote-runs/{run}": { policy: "ws.view" },
@@ -698,6 +709,7 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/containers/{id}/apps/{repo}/{name}/start": { policy: "ws.edit", body: {} },
 	"POST /v1/containers/{id}/apps/{repo}/{name}/stop": { policy: "ws.edit", body: {} },
 	"POST /v1/containers/{id}/apps/{repo}/{name}/restart": { policy: "ws.edit", body: {} },
+	"POST /v1/containers/{id}/apps/{repo}/{name}/rotate-link": { policy: "ws.edit", body: {} },
 	"POST /v1/containers/{id}/apps/{repo}/{name}/terminal": { policy: "ws.edit" },
 	"POST /v1/containers/{id}/apps/{repo}/{name}/reset": { policy: "ws.edit", body: { keepData: true } },
 	"POST /v1/containers/{id}/apps/start": { policy: "ws.edit", body: {} },
@@ -743,24 +755,6 @@ const ROUTES: Record<string, Route> = {
 	"PUT /v1/workspaces/{ws}/uploads/{id}/content": { policy: "ws.edit" },
 	"GET /v1/workspaces/{ws}/conflicts/{id}/file": { policy: "ws.view", query: "side=ours" },
 
-	// Billing (docs/public/features/billing.md): any member reads who can edit; only owners pay for licenses or Enterprise (billing.test.ts).
-	"GET /v1/orgs/{org}/billing": { policy: "org.member" },
-	"POST /v1/orgs/{org}/billing/checkout": { policy: "org.owner", body: { interval: "month" } },
-	"POST /v1/orgs/{org}/billing/portal": { policy: "org.owner" },
-	"POST /v1/orgs/{org}/billing/licenses": { policy: "org.owner", body: { userId: "usr_nobody", interval: "month" } },
-	"POST /v1/orgs/{org}/billing/licenses/{id}/cancel": { policy: "org.owner" },
-	"POST /v1/orgs/{org}/billing/licenses/{id}/resume": { policy: "org.owner" },
-	"POST /v1/orgs/{org}/billing/cancel": { policy: "org.owner" },
-	"DELETE /v1/orgs/{org}/billing/pending": { policy: "org.owner" },
-	"POST /v1/orgs/{org}/billing/current-terms": { policy: "org.owner" },
-	// A person's own license (billing.test.ts).
-	"GET /v1/me/license": { policy: "user" },
-	"POST /v1/me/license/checkout": { policy: "user", body: { interval: "month" } },
-	"POST /v1/me/license/portal": { policy: "user" },
-	"POST /v1/me/licenses/{id}/cancel": { policy: "user" },
-	"POST /v1/me/licenses/{id}/resume": { policy: "user" },
-	// The plans people can choose: public, like the pricing page that shows them.
-	"GET /v1/plans": { policy: "public" },
 	// Status pages (docs/public/features/status-pages.md): viewers read, editors write; ids resolve through the page's workspace.
 	"GET /v1/workspaces/{ws}/status-pages": { policy: "ws.view" },
 	"POST /v1/workspaces/{ws}/status-pages": { policy: "ws.edit", body: { title: "Another status page" } },
@@ -810,6 +804,7 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/workspaces/{ws}/apps/{repo}/{name}/start": { policy: "ws.edit", body: {} },
 	"POST /v1/workspaces/{ws}/apps/{repo}/{name}/stop": { policy: "ws.edit", body: {} },
 	"POST /v1/workspaces/{ws}/apps/{repo}/{name}/restart": { policy: "ws.edit", body: {} },
+	"POST /v1/workspaces/{ws}/apps/{repo}/{name}/rotate-link": { policy: "ws.edit", body: {} },
 	"POST /v1/workspaces/{ws}/apps/{repo}/{name}/terminal": { policy: "ws.edit" },
 	"POST /v1/workspaces/{ws}/apps/{repo}/{name}/reset": { policy: "ws.edit", body: { keepData: true } },
 	"POST /v1/workspaces/{ws}/apps/start": { policy: "ws.edit", body: {} },
@@ -880,7 +875,6 @@ const SELF_AUTHENTICATING = [
 	"GET /v1/github/oauth/callback", // single-use signed state
 	"POST /v1/github/webhook", // HMAC signature
 	"GET /v1/test/outbox", // only mounted with YARD_TEST_ENDPOINTS
-	"POST /v1/webhooks/stripe", // Stripe-Signature HMAC (billing.test.ts)
 ];
 
 /** 404s that mean "you may not know this exists", as opposed to "the thing you named is not there". */
@@ -1000,8 +994,6 @@ beforeAll(async () => {
 		"id@agent-accounts": account.id,
 		"id@api-keys": key.key.id,
 		"id@users": spare.id,
-		"id@plans": "team5",
-		"id@licenses": "lic_none",
 		version: "1",
 		"id@buckets": "bkt_none",
 		label: "web-none0000",
@@ -1054,6 +1046,8 @@ beforeAll(async () => {
 	ids.env = (await t.deps.db.insert(appEnvironment).values({ orgId: ids.org!, workspaceId: ids.ws!, name: "Staging", slug: "staging" }).returning())[0]!.id;
 	ids.doc = "doc_shared01";
 	ids["stage@stages"] = "1";
+	// A runner id the workspace does not allow: a call past the gate finds nothing (404).
+	ids["runner@runners"] = "rnr_nope";
 	ids["project@projects"] = (await t.deps.db.insert(container).values({ workspaceId: ids.ws!, slug: "goal-card", title: "A card", instructions: "The plan", status: "draft", agentState: "idle", unstarted: true, goalId: gl!.id, goalPosition: 0 }).returning())[0]!.id;
 	ids["change@changes"] = (await t.deps.db.insert(goalChange).values({ goalId: gl!.id, kind: "plan", summary: "First plan", undo: { plan: { stages: [] } } }).returning())[0]!.id;
 	ids["id@investigations"] = (await t.deps.db.insert(canvasSheet).values({ workspaceId: ids.ws!, name: "Why are thumbnails regenerated", kind: "investigation", question: "Why are thumbnails regenerated on every deploy?", state: "finished" }).returning())[0]!.id;
@@ -1097,7 +1091,7 @@ describe("authorization matrix", () => {
 		expect(unlisted).toEqual([]);
 		const stale = Object.keys(ROUTES).filter((key) => !documented.includes(key) && !key.endsWith("/file") && !key.endsWith("/content") && !key.endsWith("/{file}"));
 		expect(stale).toEqual([]);
-		expect(SELF_AUTHENTICATING).toHaveLength(5);
+		expect(SELF_AUTHENTICATING).toHaveLength(4);
 	});
 
 	test("people who must be refused are refused, with the status that gives nothing away", async () => {

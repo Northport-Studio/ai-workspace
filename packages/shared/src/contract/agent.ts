@@ -901,9 +901,12 @@ export const ChatPlace = z
 	.meta({ id: "ChatPlace" });
 export type ChatPlace = z.infer<typeof ChatPlace>;
 
+/** The most a chat message may hold, in characters. A composer attaches longer pasted text as a file. */
+export const CHAT_TEXT_MAX = 20_000;
+
 export const SendChatBody = z
 	.object({
-		text: z.string().trim().min(1).max(20_000),
+		text: z.string().trim().min(1).max(CHAT_TEXT_MAX),
 		/** Deprecated: give blocks as `context`. Canvas blocks to use as context; empty or absent means what the sender's default context says (`Preferences.context`). */
 		contextBlockIds: z.array(z.string()).max(50).optional(),
 		/** The sheet of the workspace canvas that is open: the blocks above are its. Null or absent: the first sheet. Ignored in a project. */
@@ -978,7 +981,7 @@ export const SendChatBody = z
 export const ContinueChatBody = z
 	.object({
 		/** The first message of the new chat, sent after the summary. */
-		text: z.string().trim().min(1).max(20_000).optional(),
+		text: z.string().trim().min(1).max(CHAT_TEXT_MAX).optional(),
 		...AgentChoice.shape,
 	})
 	.meta({ id: "ContinueChatBody" });
@@ -1009,7 +1012,7 @@ export const ChatTerminal = z.object({ terminalId: z.string().nullable(), pendin
 export type ChatTerminal = z.infer<typeof ChatTerminal>;
 
 /** `PATCH /v1/chats/{id}/queue/{item}`: new words for a message that waits in the queue. It keeps its place. */
-export const EditQueuedBody = z.object({ text: z.string().trim().min(1).max(20_000) }).meta({ id: "EditQueuedBody" });
+export const EditQueuedBody = z.object({ text: z.string().trim().min(1).max(CHAT_TEXT_MAX) }).meta({ id: "EditQueuedBody" });
 
 /** What `chat.delta` carries. */
 export type ChatDelta =

@@ -64,6 +64,9 @@
 						{:else}
 							<TextField label="Dockerfile" mono size="sm" placeholder="Dockerfile" value={fields.file} oninput={(value) => editor.setField("file", value.trim())} class="col-span-2 max-[480px]:col-span-1" />
 						{/if}
+						{#if fields.kind === "service" || fields.kind === "dockerfile"}
+							<TextField label="Release (runs before start)" mono size="sm" placeholder="bun run db:migrate" value={fields.release} oninput={(value) => editor.setField("release", value)} class="col-span-2 max-[480px]:col-span-1" />
+						{/if}
 					{/if}
 				</div>
 			{:else}

@@ -16,7 +16,8 @@ function withQuery(path: string, query: Query = {}): string {
 
 /** An organization's own pages. */
 export const orgHref = (org: string): string => `/${part(org)}`;
-export const orgRunnersHref = (org: string): string => `${orgHref(org)}/runners`;
+/** The Runners panel over the organization's home (`/<org>/runners` redirects there too). */
+export const orgRunnersHref = (org: string): string => `${orgHref(org)}?runners`;
 /** Organization settings, on one section: `billing`, `repositories`. */
 export const orgSettingsHref = (org: string, section: string, query?: Query): string => withQuery(`${orgHref(org)}/settings/${part(section)}`, query);
 /** Where someone with no organization in the address lands. */

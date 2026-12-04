@@ -26,6 +26,8 @@
 	import { dragKinds } from "../../dnd/item.ts";
 	import { cx } from "../../cx.ts";
 	import CommentAttachments from "../../comments/CommentAttachments.svelte";
+	import PastedTextNotice from "./PastedTextNotice.svelte";
+	import { PastedText, pastedAttachment, type PasteTextRule } from "./pasted-text.svelte.ts";
 	import type { CommentAttachmentChip, CommentMention } from "../../comments/comment-item.ts";
 
 	interface Props {
@@ -54,6 +56,8 @@
 		attachments?: CommentAttachmentChip[];
 		/** Files picked, pasted or dropped. Left out, it attaches nothing. */
 		onfiles?: (files: File[]) => void;
+		/** Long pasted text becomes a `.txt` file given to `onfiles`: at `threshold` characters, or past `limit`. */
+		pasteText?: PasteTextRule | null;
 		/** Takes what is dragged over it besides files (a sidebar row, a block). */
 		accepts?: (types: readonly string[]) => boolean;
 		ondropdata?: (data: DataTransfer) => void;
@@ -93,6 +97,7 @@
 		oncancel,
 		attachments = [],
 		onfiles,
+		pasteText = null,
 		accepts,
 		ondropdata,
 		onremoveattachment,
@@ -222,11 +227,29 @@
 		if (files && dropped.length) onfiles?.(dropped);
 		else if (event.dataTransfer) ondropdata?.(event.dataTransfer);
 	}
+	const pastedText = new PastedText();
+
 	function paste(event: ClipboardEvent) {
+		if (!onfiles) return;
 		const pasted = [...(event.clipboardData?.files ?? [])];
-		if (!pasted.length || !onfiles) return;
+		// Long text goes in as a file.
+		const file = pasted.length ? null : pastedText.take(event, field, value, pasteText);
+		if (!pasted.length && !file) return;
 		event.preventDefault();
-		onfiles(pasted);
+		onfiles(file ? [file] : pasted);
+	}
+
+	/** "Insert as text": the converted paste comes off the attachments and goes back where it was pasted. */
+	async function insertPasted() {
+		const name = pastedText.notice?.name;
+		const next = pastedText.inserted(value);
+		if (!name || !next) return;
+		const chip = pastedAttachment(attachments.map((item) => ({ id: item.id, name: item.label })), name);
+		if (chip) onremoveattachment?.(chip.id);
+		oninput(next.value);
+		await tick();
+		field?.focus();
+		field?.setSelectionRange(next.caret, next.caret);
 	}
 	function picked(event: Event & { currentTarget: HTMLInputElement }) {
 		const chosen = [...(event.currentTarget.files ?? [])];
@@ -280,6 +303,7 @@
 				}}
 				oninput={(text) => {
 					dismissed = false;
+					pastedText.dismiss();
 					track();
 					oninput(text);
 				}}
@@ -303,6 +327,7 @@
 			</span>
 		{/if}
 	</div>
+	{#if onfiles}<PastedTextNotice notice={pastedText.notice} oninsert={() => void insertPasted()} />{/if}
 	{#if items.length > 0}
 		<ComposerSuggest {items} {active} id={listId} placement={suggestPlacement} onpick={(item) => void pick(item)} onhover={(i) => (active = i)} />
 	{/if}

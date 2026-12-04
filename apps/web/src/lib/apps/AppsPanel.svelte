@@ -5,9 +5,10 @@
 	 */
 	import type { ResolvedApp } from "@yard/shared/contract";
 	import { DB_ENGINES } from "@yard/shared/protocol";
-	import { AppRow, Banner, Button, Checkbox, ConfirmDialog, DbTableView, EmptyState, EnvEditor, LogView, PaperPane, Segmented, Spinner, Status, Tag, type AppRowUrl } from "@yard/shared/ui";
+	import { AppRow, Banner, Button, Checkbox, ConfirmDialog, DbTableView, DeviceLinkDialog, EmptyState, EnvEditor, LogView, PaperPane, Segmented, Spinner, Status, Tag, type AppRowUrl } from "@yard/shared/ui";
 	import type { AppsView } from "./apps.svelte.ts";
 	import ConfigDialog from "./ConfigDialog.svelte";
+	import { hasDeviceLinks } from "./device-links.svelte.ts";
 
 	interface Props {
 		view: AppsView;
@@ -151,6 +152,9 @@
 								onrestart={() => void view.restartApp(ref)}
 								hostRename={app.hostRename}
 								onrename={() => void view.renameApp(ref)}
+								onrotatelink={() => void view.rotateLink(ref)}
+								ondevice={hasDeviceLinks(app) ? () => view.devices.show(ref) : undefined}
+								linkWarning={app.linkWarning}
 								onlogs={() => view.toggleLogs(ref)}
 								onbrowse={() => view.toggleData(ref)}
 								onreset={() => view.askReset(ref)}
@@ -238,6 +242,13 @@
 		{/if}
 	</div>
 </PaperPane>
+
+{#if view.devices.open}
+	{@const device = view.devices.view(view.apps)}
+	{#if device}
+		<DeviceLinkDialog name={device.name} links={device.links} pending={device.pending} selected={view.devices.selected} onselect={(i) => view.devices.select(i)} copied={view.devices.copied} oncopy={(url) => void view.devices.copy(url)} onclose={() => view.devices.close()} />
+	{/if}
+{/if}
 
 {#if view.resetting}
 	{@const target = view.resetting}

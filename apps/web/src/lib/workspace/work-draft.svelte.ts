@@ -43,6 +43,9 @@ import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { isRepoChip, projectRepos, readRefs } from "./request-repos.ts";
 import { modeFromText } from "./intent.ts";
 
+/** The most a request may hold, in characters (`CreateContainerBody.instructions`, a goal's statement). Longer pasted text is attached as a file. */
+export const WORK_TEXT_MAX = 20_000;
+
 const storage = {
 	get(key: string): string | null {
 		try {
@@ -535,7 +538,7 @@ export class WorkDraft {
 		const open = this.branchChoices.open?.repoId;
 		const reads = this.#reads;
 		const chipOf = (ref: WorkRef): ComposerChip => {
-			// A repository (or something in one) keeps its branch picker wherever it came from: a pin, a drop or the picker.
+			// A repository (or something in one) keeps its branch picker wherever it came from: `@`, a drop or the picker.
 			// Reading, only a repository's own chip has it: the branch is what is read of the whole repository.
 			const repoId = ref.repoId ?? (ref.kind === "repo" ? ref.id : undefined);
 			const picks = !!repoId && (!reads || isRepoChip(ref)) && this.branchKinds(repoId).length > 0 && !!this.#mountedRepo(repoId);
@@ -879,7 +882,7 @@ export class WorkDraft {
 		});
 		const body: CreateContainerInput = {
 			// From a spec block, nothing written: the spec is the request.
-			instructions: this.#withNames(message.text || (this.empty || this.origin?.specBlockId ? "" : "Work from the context.")).slice(0, 20_000),
+			instructions: this.#withNames(message.text || (this.empty || this.origin?.specBlockId ? "" : "Work from the context.")).slice(0, WORK_TEXT_MAX),
 			// Docs, blocks of any tab and files are given as themselves: the project gets their files and what they depend on.
 			...contextFields(message.given),
 			start: !this.empty,
@@ -948,7 +951,7 @@ export class WorkDraft {
 				return { repoId: repo.repoId, ...(branch ? { branch } : {}) };
 			});
 		const body: CreateGoalBody = {
-			statement: this.#withNames(message.text).slice(0, 20_000),
+			statement: this.#withNames(message.text).slice(0, WORK_TEXT_MAX),
 			autonomy: this.autonomy,
 			alwaysAsk: this.alwaysAsk,
 			...(repos.length ? { repos } : {}),

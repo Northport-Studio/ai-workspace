@@ -1,11 +1,9 @@
 import { z } from "zod";
 
-/** `viewer` reads everything it can see and writes nothing; it takes no seat, and only team plans have viewers (`plans.ts`). */
+/** `viewer` reads everything it can see and writes nothing. */
 export const OrgRole = z.enum(["owner", "admin", "member", "viewer"]);
 export type OrgRole = z.infer<typeof OrgRole>;
 
-/** Roles that can edit, and so take a seat: owners, admins and members. */
-export const takesSeat = (role: OrgRole | null | undefined): boolean => role === "owner" || role === "admin" || role === "member";
 
 /** Role a person holds on one workspace. `owner` is display-only: org owners and admins. */
 export const WorkspaceRole = z.enum(["owner", "editor", "viewer"]);
@@ -29,8 +27,8 @@ export interface PersonalRunnerPolicy {
  * workspace membership wins next; otherwise the org-wide access applies.
  * On someone's personal runner the runner's owner owns the workspace and
  * everyone else is capped: viewer, or at most editor when the owner allows it.
- * An org viewer, and anyone `readOnly` (their org is over its seats), is at
- * most a viewer everywhere, whatever else says so, personal runners included.
+ * An org viewer is at most a viewer everywhere, whatever else says so,
+ * personal runners included.
  */
 export function effectiveWorkspaceRole(input: {
 	orgRole: OrgRole | null;
@@ -39,12 +37,10 @@ export function effectiveWorkspaceRole(input: {
 	/** Set when the workspace lives on someone's personal runner. */
 	personalRunner?: PersonalRunnerPolicy | null;
 	userId?: string;
-	/** The org is over its plan's seats and this person is not the one who keeps full access. */
-	readOnly?: boolean;
 }): WorkspaceRole | null {
 	const role = uncappedWorkspaceRole(input);
 	if (!role) return null;
-	return input.orgRole === "viewer" || input.readOnly ? "viewer" : role;
+	return input.orgRole === "viewer" ? "viewer" : role;
 }
 
 function uncappedWorkspaceRole(input: {

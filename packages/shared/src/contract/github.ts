@@ -81,6 +81,10 @@ export const Repo = z
 		description: z.string().nullable(),
 		private: z.boolean(),
 		defaultBranch: z.string(),
+		/** The repository this one is a fork of, as `owner/name`. Null: not a fork. */
+		parent: z.string().nullable(),
+		/** Where its pull requests are opened: `parent` for a fork that contributes to it, else `fullName`. */
+		pullsTo: z.string(),
 		createdAt: z.string(),
 	})
 	.meta({ id: "Repo" });
@@ -122,6 +126,8 @@ export const WorkspaceRepo = z
 	})
 	.meta({ id: "WorkspaceRepo" });
 export const SetRepoReadOnlyBody = z.object({ readOnly: z.boolean() }).meta({ id: "SetRepoReadOnlyBody" });
+/** A fork's pull requests open on its parent (`true`: contributions) or on the fork itself (`false`). */
+export const SetRepoPullsToBody = z.object({ parent: z.boolean() }).meta({ id: "SetRepoPullsToBody" });
 /** A branch of a repository's remote with its last commit, for picking one to start a project from or work on. */
 export const RepoBranch = z.object({ name: z.string(), commit: z.string(), date: z.string(), subject: z.string() }).meta({ id: "RepoBranch" });
 export type RepoBranch = z.infer<typeof RepoBranch>;

@@ -58,7 +58,7 @@ behaviour is unchanged; fixtures go in `apps/web/src/lib/catalog/*-demo.ts`.
 ## Not built yet (roadmap)
 
 Luma, Figma and Linear integrations; approving each AI change to the spec;
-multiple chat tabs; dictation; comments; billing for the PRO runner tier;
+multiple chat tabs; dictation; comments;
 hosted "apps" for worktrees.
 
 ## Overlays in the viewer

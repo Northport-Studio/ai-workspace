@@ -30,8 +30,8 @@ The design draws on the "apps runtime" of Eye of Horus, the product Yard grew
 out of ([eye-of-horus.md](eye-of-horus.md)). Nothing depends on that
 codebase.
 
-What whoever runs a Yard instance needs beyond hosting (billing setup, the
-admin feedback inbox, instance admins, the API's `admin` scope, runners on
+What whoever runs a Yard instance needs beyond hosting (the admin feedback
+inbox, instance admins, the API's `admin` scope, runners on
 a self-hosted Yard) is under [Running a Yard instance](#running-a-yard-instance).
 
 ## Hosting as a runner feature
@@ -200,10 +200,9 @@ runners (Settings → Runners → Hosting)."
 
 Instance admins can turn hosting on for an official runner that is not the
 edge (Admin → Runners → Hosting, `PUT /v1/admin/runners/{id}/hosting`). It
-then runs apps of every organization its tier allows (`planIncludes` in
-`apps/api/src/lib/official-runners.ts`, the same rule as placing a
-workspace on it: a `pro` runner only for paid plans): workspaces that run on
-it, workspaces that pick it under "Hosted on" (the picker shows it as
+then runs apps of every organization (`mayHost` in
+`apps/api/src/lib/apps/lifecycle.ts`; `standard` and `pro` are labels only):
+workspaces that run on it, workspaces that pick it under "Hosted on" (the picker shows it as
 official), and, as the last fallback above, workspaces of an org with no
 hosting runner of its own. Its domains belong to the instance (`ownerOf` →
 `official`): apps get `<app>-<workspace>.<domain>` as on any runner, and
@@ -217,7 +216,7 @@ answers `409 official_hosting_full`. The cap is checked by the API at start:
 the runner's own quota ledger is one per machine. Apps of different
 organizations share the machine as projects of one org already do: each on
 its project network (`yard-net-<project>`), team apps behind the per-host
-ticket check (security.md). Billing for official hosting is not built.
+ticket check (security.md).
 An org or personal runner with hosting becomes an official hosting runner
 when an instance admin promotes it ([runner.md, Promoting a
 runner](runner.md#promoting-a-runner)).
@@ -525,17 +524,19 @@ several (a web front end, an API, a worker, a database). `AppSpec` in
 | `name`, `repo`, `workdir` | which app, where in the repository |
 | `kind` | `service` (a long-running process in a base image), `static` (build, then serve a directory), `dockerfile`, `database`; `compose` is not built |
 | `setup`, `build`, `start` | commands |
+| `release` | `service`/`dockerfile`: a command run before every start (migrations), in the app's image on the project network with its full env, after the apps it depends on run; a non-zero exit fails the start and the apps that depend on it. Needs a hosting runner with `capabilities.hosting.release` (`409 runner_too_old` otherwise) |
 | `baseImage` | for `service`/`static`; default a Bun + Node image |
 | `ports[]` | `{ name, port, protocol, public, visibility }`; the first public `http` port is the app's URL |
-| `env` | values, `{{secret:NAME}}` references, and references to other apps (`{{app.api.url}}`) |
-| `dependsOn`, `databases` | start order; a `database` app binds its connection URL into the apps that use it |
+| `env` | values, `{{secret:NAME}}` references, and references to other apps: `{{app.api.url}}` in the same repository, `{{app.<repo>/<name>.url}}` in another repository of the workspace, `\|urlencode` to encode the address (`{{app.metro.url\|urlencode}}`) |
+| `dependsOn`, `databases` | start order, also across repositories (`"backend/api"`): the runner waits until each dependency runs (`HostedAppRequest.after`) before the release step and the start; a `database` app of the same repository binds its connection URL into the apps that use it |
+| `deviceLinks` | up to 4 `{ label, url }` a phone opens (a development build's `exp+<scheme>://expo-development-client/?url={{app.metro.url\|urlencode}}`), filled in like `env` while the app and the apps they name run, and shown as QR codes (**Open on a device**, `yard app links --qr`). `javascript:`, `data:` and `file:` links and secrets are refused |
 | `healthcheck` | HTTP path or TCP probe; the route goes live only when healthy |
 | `restart`, `resources`, `volumes` | on-failure policy; CPU and memory caps; named volumes kept across restarts |
-| `visibility` | `team` (behind a Yard sign-in, the default), `public` per port |
+| `visibility` | `team` (behind a Yard sign-in, the default), `public`, or `link` per port. `link` is public at `<app>-<10 random characters>` (under the domain and on the edge), kept in `public_host` across restarts and a closed project, new after **New link** (`POST …/rotate-link`) or a reset without data. Runners are sent it as `public`. Under an `http01` domain the name is in Certificate Transparency logs, and the app's row and `yard app list` say so |
 
 **Web** (`http`) and **sockets** (`ws`) are routed by host name; `PORT`,
 `HOST=0.0.0.0` and `PUBLIC_URL` are set, upgrades pass through, and no
-timeouts cut them. Raw TCP/UDP ports and Expo dev servers are not built (see
+timeouts cut them, so Metro's hot reload works through an app's address. Raw TCP/UDP ports are not built (see
 [What is not built](#what-is-not-built)).
 
 ## Where settings live
@@ -1029,34 +1030,6 @@ What whoever runs a Yard instance needs and the people using it do not. The
 product docs (`docs/public`) are written for people using Yard; setting up
 and administering an instance is here and in [deploy.md](deploy.md).
 
-### Billing setup
-
-Billing is on unless the API runs with `BILLING=0`: people without a
-license are read-only outside what they own, even before Stripe is set up.
-With `BILLING=0` nothing is limited, and viewers are still read-only, which
-is a role, not billing. To take payments, also set `STRIPE_SECRET_KEY` and
-`STRIPE_WEBHOOK_SECRET`, with Stripe Tax on, and point a Stripe webhook at
-`<api>/v1/webhooks/stripe` for `checkout.session.completed`,
-`customer.subscription.created`, `customer.subscription.updated`,
-`customer.subscription.deleted`, `subscription_schedule.released` and
-`invoice.payment_failed`.
-
-Instance admins manage the plans in **Admin → Plans**
-(`apps/web/src/routes/(app)/admin/plans`, `apps/api/src/v1/admin-plans.ts`):
-change prices, currency and the minimum number of seats, mark a plan as
-covering the whole organization (Enterprise), order, hide or archive it.
-
-Yard never creates Stripe products or prices. For each paid plan version,
-create a monthly and a yearly recurring per-unit price in Stripe's
-dashboard, in the version's currency and at its amounts per seat, and
-paste their ids into Admin → Plans. With a Stripe key set, Yard checks each
-id (it exists, is active, in the right currency, bills every month or year
-as pasted, at the right amount) and refuses one that does not match,
-saying what differs. A paid version without price ids saves and shows as
-"not buyable yet". Stripe prices cannot change, so a new price always means
-new Stripe prices in a new version. What users see of plans and licenses is in
-`docs/public/features/billing.md`.
-
 ### In-app feedback and the admin inbox
 
 What people send with the Feedback button, an agent's suggestion card or
@@ -1158,11 +1131,11 @@ Open work is in the [roadmap](roadmap.md); out of scope for this design:
 - DNS providers other than Cloudflare for `dns01`.
 - Raw TCP/UDP through the edge (it carries HTTP and WebSocket only), and raw
   ports in general.
-- Billing for official hosting beyond the configurable caps, and a per-org
-  quota enforced on the machine itself.
+- A per-org quota for official hosting enforced on the machine itself.
 - The rest of the old plan: sleeping and waking, `compose`, dev servers with
-  file sync, Expo, AI-drafted settings for several repositories with prompt
-  templates. Branch environments are built ([Environments](#environments));
+  file sync (Metro gets a project's changes at a restart, not live), building
+  Expo development builds (EAS), AI-drafted settings for several repositories
+  with prompt templates. Branch environments are built ([Environments](#environments));
   their config layer of their own, pinning one to a commit or tag, promoting
   a build from one to another and copying data between them are not.
 - Moving the runner's direct address behind the same Traefik. A direct

@@ -194,6 +194,8 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	z.object({ op: z.literal("apps.config.show"), project: Slug.optional(), repo: RepoSlug.optional() }),
 	/** Every variable one app runs with, its source and status; secret values are left out (`yard app env`). In the workspace box with no project named: the workspace's own app. */
 	z.object({ op: z.literal("apps.env"), project: Slug.optional(), app: AppRef }),
+	/** An app's device links, filled in while it and the apps they name run; `qr` adds each as lines of a terminal QR code (`yard app links`). */
+	z.object({ op: z.literal("apps.links"), project: Slug.optional(), app: AppRef, qr: z.boolean().optional() }),
 	/** Writes a project-layer app; people promote it to the workspace. */
 	z.object({ op: z.literal("apps.config.set"), project: Slug.optional(), repo: RepoSlug, name: AppName, spec: AppSpec }),
 	/**
@@ -232,11 +234,12 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	z.object({ op: z.literal("criteria.tick"), project: Slug.optional(), index: z.number().int().min(1).max(1000), note: z.string().max(2000).optional(), commits: Commits }),
 	z.object({ op: z.literal("criteria.untick"), project: Slug.optional(), index: z.number().int().min(1).max(1000), reason: z.string().trim().min(1).max(1000) }),
 	/**
-	 * The project's stage (`yard spec status`), and setting it (`yard spec status done`). Only `done` can be set: from
-	 * an agent turn it is applied when that turn ends well, from a person's terminal at once, as **Mark done**.
+	 * The project's stage (`yard spec status`), and setting it (`yard spec status done|draft`). `done` from an agent
+	 * turn is applied when that turn ends well, from a person's terminal at once, as **Mark done**. `draft` is an
+	 * agent's only, for a plan it wrote after the work: applied when its turn ends, so the project gets **Start work**.
 	 */
 	z.object({ op: z.literal("spec.status"), project: Slug.optional() }),
-	z.object({ op: z.literal("spec.setStatus"), project: Slug.optional(), status: z.literal("done") }),
+	z.object({ op: z.literal("spec.setStatus"), project: Slug.optional(), status: z.enum(["done", "draft"]) }),
 	/** What a `yard check -- <command>` returned, with the commits it ran on. */
 	z.object({ op: z.literal("checks.record"), project: Slug.optional(), command: z.string().min(1).max(2000), exitCode: z.number().int(), durationMs: z.number().int().min(0), outputTail: z.string().max(8192), commits: Commits }),
 	/** How Yard runs a repository's tests in this workspace (`yard tests config show`). */
@@ -254,6 +257,12 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	 * organization lets agents do so. Stored as the person's, marked as sent by an agent.
 	 */
 	z.object({ op: z.literal("feedback"), title: z.string().trim().max(140).default(""), details: z.string().trim().max(5000).default(""), area: z.enum(["environment"]).optional() }),
+	/**
+	 * `yard feedback connect`: what an agent needs to connect an app to this workspace's Feedback inbox — the hosted
+	 * form (published or a draft, or none yet), the address an app's server posts entries to, and the fields it takes.
+	 * Reads only; anyone who can open the workspace may ask.
+	 */
+	z.object({ op: z.literal("feedback.connect") }),
 	/**
 	 * Monitors of the workspace (`yard flow|cron|env|insight`), with the same checks as the routes: viewers read,
 	 * editors write and run. Ids are the monitors' own (`flw_…`, `cmon_…`, `ibrd_…`); an environment may be named.

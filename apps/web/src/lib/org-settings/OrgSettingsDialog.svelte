@@ -8,7 +8,6 @@
 	import type { OrgState } from "#lib/state/orgs.svelte.ts";
 	import { SETTINGS_SECTIONS } from "#lib/format/settings-sections.ts";
 	import ApiKeysSection from "./ApiKeysSection.svelte";
-	import BillingSection from "./BillingSection.svelte";
 	import GeneralSection from "./GeneralSection.svelte";
 	import IntegrationsSection from "./IntegrationsSection.svelte";
 	import MembersSection from "./MembersSection.svelte";
@@ -41,8 +40,6 @@
 	<svelte:boundary onerror={(error) => console.error("organization settings:", error)}>
 		{#if section === "members"}
 			<MembersSection {orgState} />
-		{:else if section === "billing"}
-			<BillingSection {orgState} />
 		{:else if section === "repositories"}
 			<RepositoriesSection {orgState} />
 		{:else if section === "models"}

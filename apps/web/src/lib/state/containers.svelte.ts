@@ -48,6 +48,12 @@ export class ContainersState {
 	loaded = $state(false);
 	/** `<action>:<containerId>` while a request is in flight. */
 	busy = $state<string | null>(null);
+	/**
+	 * Projects this browser is merging from their Done bar, by id: `merging` while their pull requests merge, `finishing`
+	 * while the project closes after "Merge and finish". Kept apart from `busy`, which holds one action at a time and is
+	 * empty between the merge and the close, so the sidebar row can say so for as long as it lasts.
+	 */
+	merging = $state.raw<Record<string, "merging" | "finishing">>({});
 	error = $state<string | null>(null);
 	errorCode = $state<string | null>(null);
 	/**
@@ -104,6 +110,16 @@ export class ContainersState {
 
 	isBusy(id: string, action?: string): boolean {
 		return this.busy !== null && (action ? this.busy === `${action}:${id}` : this.busy.endsWith(`:${id}`));
+	}
+
+	/** Where this browser's merge of a project is (`merging`), or null when none runs. */
+	mergingOf(id: string): "merging" | "finishing" | null {
+		return this.merging[id] ?? null;
+	}
+
+	#setMerging(id: string, step: "merging" | "finishing" | null): void {
+		const { [id]: _, ...rest } = this.merging;
+		this.merging = step ? { ...rest, [id]: step } : rest;
 	}
 
 	dispose(): void {
@@ -454,6 +470,25 @@ export class ContainersState {
 
 	merge(id: string, method: "merge" | "squash" | "rebase" = "squash"): Promise<boolean> {
 		return this.#act("merge", id, () => unwrap(api.POST("/v1/containers/{id}/merge", { params: { path: { id } }, body: { method } })));
+	}
+
+	/**
+	 * "Merge PRs" and "Merge and finish" of the Done bar: merges the project's pull requests and, with `close`, then
+	 * closes it (`beforeClose` runs between the two). While it runs, `mergingOf(id)` says which step it is at, for the
+	 * sidebar; whatever the outcome it is cleared at the end. True when every step it was asked for worked; otherwise
+	 * `error` says why, as for `merge` and `close`.
+	 */
+	async mergeAndFinish(id: string, options: { close?: boolean; beforeClose?: () => void } = {}): Promise<boolean> {
+		this.#setMerging(id, "merging");
+		try {
+			if (!(await this.merge(id))) return false;
+			if (!options.close) return true;
+			options.beforeClose?.();
+			this.#setMerging(id, "finishing");
+			return await this.close(id);
+		} finally {
+			this.#setMerging(id, null);
+		}
 	}
 
 	// ── Merge queue ─────────────────────────────────────────────────────

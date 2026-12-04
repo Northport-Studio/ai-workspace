@@ -5,7 +5,7 @@ description: Connect GitHub repositories to your organization, add them to a wor
 section: How-to
 group: Run a project
 order: 5
-updated: 2026-11-11
+updated: 2026-11-27
 covers:
   - apps/web/src/lib/repos/**
   - apps/web/src/lib/canvas/repo-menu.svelte.ts
@@ -17,6 +17,7 @@ covers:
   - packages/shared/ui/app/composer/ComposerChips.svelte
   - apps/web/src/lib/canvas/repo-refs.svelte.ts
   - apps/api/src/lib/github/pulls.ts
+  - apps/web/src/lib/org-settings/RepositoriesSection.svelte
   - apps/web/src/lib/canvas/blocks/Repo.svelte
   - apps/web/src/lib/canvas/repo-status.svelte.ts
   - apps/web/src/lib/code/diff.ts
@@ -86,9 +87,29 @@ new one. Every workspace of the organization can then add it to its canvases.
 An admin disconnects it there too, once no workspace shows it and no project
 works in it; Yard says which workspace still has it.
 
+### Contributing to someone else's repository
+
+To contribute to a repository you cannot push to (an open source project, for
+example), fork it on GitHub and connect **your fork**. Yard sees that it is a
+fork and shows "Fork of `owner/name`" under it in **Settings**,
+**Repositories**. Projects push their branches to your fork, and their pull
+requests open on the repository it was forked from, from your fork's branch
+(`you:branch`), into the branch of the same name there (usually `main`). Yard
+follows those pull requests there: their state, whether they can be merged,
+their descriptions and the open criteria. Merging them is up to that
+repository's maintainers, unless your account may merge there.
+
+The switch next to "Fork of …" keeps a fork's pull requests on the fork itself
+instead, for a fork you work on as your own copy. A fork connected before Yard
+recognised forks gets its "Fork of …" line when it is connected again.
+
+A project's follow-up branches (a sub-project on its parent's branch) exist only
+in your fork: their pull requests can only open once they target a branch the
+other repository has, so open the parent's first.
+
 ## Reading a file at a branch or worktree
 
-Under **Resources**, the **Repos** folder lists the repositories, each with the branch the workspace reads. Hovering one shows its branch, open pull requests and last push to its default branch. Clicking it opens its page on **Overview**: its open pull requests, its recent pushes to the default branch, its open issues and its branches, each with a tab of its own (**Pull requests**, **Branches**, **Issues**, **Pushes to main**), and **Files** for its tree. Every pull request, branch, issue and push there is a context item: drag it into the context box, onto a project, a doc or the composer, pin it, or use its buttons. A file opens in a tab, read only. The picker at its top right reads it at another branch or in a project's worktree.
+Under **Resources**, the **Repos** folder lists the repositories, each with the branch the workspace reads. Hovering one shows its branch, open pull requests and last push to its default branch. Clicking it opens its page on **Overview**: its open pull requests, its recent pushes to the default branch, its open issues and its branches, each with a tab of its own (**Pull requests**, **Branches**, **Issues**, **Pushes to main**), and **Files** for its tree. On **Files**, **Search** (or ⌘/Ctrl+Shift+F, from any tab of the page) searches the text of every file of the repository; the hits are listed by file, and a hit opens its file with that line marked. Every pull request, branch, issue and push there is a context item: drag it into the context box, onto a project, a doc or the composer, pin it, or use its buttons. A file opens in a tab, read only. The picker at its top right reads it at another branch or in a project's worktree.
 
 Select lines and a menu offers **Ask**, **Start a project from this**, **Attach to a project or your context** and **Copy a reference**. Its chip is the selection: drag it onto a chat, a tab, the context box or a project in the sidebar. Selected text in a doc offers the same.
 

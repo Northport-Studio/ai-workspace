@@ -20,11 +20,11 @@
  *   yard worktree add <repo> [--base <branch>] [--readonly] [--project <name>]
  *   yard worktree fetch [<repo>] [--project <name>]
  *   yard git push [--project <name>]
- *   yard app list | start | stop | restart | reset | logs | db | config | ticket
+ *   yard app list | start | stop | restart | reset | logs | links | db | config | ticket
  *   yard preview [<port>]
  *   yard context [show | add <path>…]
  *   yard criteria [tick <n> [--note "…"] | open <n> "<reason>"]
- *   yard spec status [done]
+ *   yard spec status [done | draft]
  *   yard goal show | iteration | project add "<title>" --plan <file> | section "<heading>" | update --health <h> --text "<text>"|- | repo <repo> [--branch <b>] | met [--tag <tag>] [--goal <slug>]
  *   yard check -- <command…>
  *   yard tests config show|set | baseline <repo> | compare <repo> | base <repo>
@@ -34,6 +34,7 @@
  *   yard redis start | stop | reset | url
  *   yard android setup | start | shot -o <file.png> | install-expo-go [--sdk <n>] | stop
  *   yard feedback ["<title>"] --details "<text>" [--area environment]
+ *   yard feedback connect
  *   yard needs set desktop [--os windows|macos|linux] [--real-screen] [--gpu] [--kvm] --why "<text>" | show
  *   yard remote runners | run [--timeout <minutes>] -- <command…> | status [<run>] | cancel <run>
  *   yard flow list | show <id> | create <file.json> [--draft [--sheet <sht_…>]] [--source <repo>:<path>]… | update <id> <file.json> [--source <repo>:<path>]… | run <id> [--env <name>] | runs <id>
@@ -129,7 +130,8 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard git push [--project <name>]               push a project's branches with your GitHub, from your own terminal
                                                  (the shell's own token can only read; an agent's turn cannot push)
 
-  yard app list                                  apps of this project: state, URLs, "not on this branch"
+  yard app list                                  apps of this project: state, URLs, "not on this branch", device links
+  yard app links <repo>/<app> [--qr]             an app's device links (a development build's deep link); --qr draws each as a QR code
   yard app start|stop|restart [<repo>/<app>|--all]
   yard app reset [<repo>/<app>|--all] [--keep-data]
   yard app logs <repo>/<app> [--tail 200] [--follow]
@@ -168,6 +170,8 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard spec status                               the project's state (Draft, Working, Done) and its ticked criteria
   yard spec status done                          mark the project done once every criterion is ticked; from an agent
                                                  turn it is applied when the turn ends well
+  yard spec status draft                         from an agent turn that wrote a plan for work not done yet: the project
+                                                 is a draft again when the turn ends, so a person presses Start work
   yard check -- <command…>                       run a check; its exit code, time and output tail are kept with the commits
 
   yard tests config show <repo>                  how Yard runs a repository's tests (commands, formats, setup)
@@ -235,6 +239,9 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard feedback ["<title>"] --details "<text>" [--area environment]
                                                  tell the people who build Yard what this environment lacks (when the
                                                  organization lets agents do so); the runner's details go with it
+  yard feedback connect                          this workspace's feedback form, for connecting an app to its
+                                                 Feedback inbox: published or not, the address the app's server
+                                                 posts to ($YARD_FEEDBACK_URL), and the fields it takes
 
   yard action list                               the actions you may call as tools here, with their parameters (in
                                                  the workspace's box also every action, in ~/actions/<slug>/)
@@ -1158,8 +1165,19 @@ function proofOf(session: string, request: Record<string, unknown>): { claims: s
 	return { claims, nonce, mac: createHmac("sha256", signature).update(`${nonce}\n${digest}`).digest("hex") };
 }
 
-/** Leaves a request for the runner and waits for Yard's answer. */
-async function ask(request: Record<string, unknown>, waitMs = 60_000, soft = false): Promise<{ ok: boolean; data?: any; code?: string; error?: string }> {
+type Answer = { ok: boolean; data?: any; code?: string; error?: string };
+
+/**
+ * Leaves a request for the runner and waits for Yard's answer. A request another box's relay picked up (`wrong_box`)
+ * was refused before it did anything, so it is asked once more, under a new id.
+ */
+async function ask(request: Record<string, unknown>, waitMs = 60_000, soft = false): Promise<Answer> {
+	const first = await askOnce(request, waitMs, soft);
+	return first.ok || first.code !== "wrong_box" ? first : askOnce(request, waitMs, soft);
+}
+
+/** One request, one answer. */
+async function askOnce(request: Record<string, unknown>, waitMs: number, soft: boolean): Promise<Answer> {
 	// A member's requests (they carry the box session) go to their own run directory, which no one else can read.
 	const dir = process.env.YARD_CLI_DIR || join(runDir, "cli");
 	mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -1558,6 +1576,11 @@ if (group === "app" || group === "apps") {
 			...d.apps.map((a) => [`${a.repo}/${a.name}`, a.spec.kind, a.source, a.missing.length ? "not on this branch" : (a.instance?.state ?? "not started"), (a.instance?.urls ?? []).map((u) => u.url).join(" ") || "-"]),
 		]);
 		for (const a of d.apps) if (a.instance?.error) console.log(`${a.repo}/${a.name}: ${a.instance.error}`);
+		for (const a of d.apps) {
+			for (const link of a.deviceLinks ?? []) console.log(`${a.repo}/${a.name} on a device (${link.label}): ${link.url}`);
+			if (a.deviceLinksPending) console.log(`${a.repo}/${a.name} on a device: starts with the apps (yard app links ${a.repo}/${a.name} once they run)`);
+			if (a.linkWarning) console.log(`! ${a.repo}/${a.name}: ${a.linkWarning}`);
+		}
 	};
 	const nInt = (v: string | undefined) => (v === undefined ? undefined : Number.parseInt(v, 10));
 	if ((command ?? "list") === "list") done(await ask({ op: "apps.list", ...scoped }), showApps);
@@ -1577,6 +1600,18 @@ if (group === "app" || group === "apps") {
 			}
 		}
 		done(result, showApps);
+	}
+	if (command === "links") {
+		const app = appRef(target, "yard app links <repo>/<app> [--qr]");
+		done(await ask({ op: "apps.links", ...scoped, app, qr: args.includes("--qr") }), (d) => {
+			if (!d.configured) return console.log(`${d.app} has no device links. Add "deviceLinks" to its config, such as { "label": "Development build", "url": "exp+<scheme>://expo-development-client/?url={{app.${app.name}.url|urlencode}}" }.`);
+			if (d.pending) return console.log(`${d.app}: starts with the apps. Its device links are shown once it and the apps they name run (yard app start ${d.app}).`);
+			for (const link of d.links) {
+				console.log(`${link.label}: ${link.url}`);
+				if (link.qr) console.log(`\n${link.qr.join("\n")}\n`);
+			}
+			if (d.linkWarning) console.log(`! ${d.linkWarning}`);
+		});
 	}
 	if (command === "logs") {
 		const app = appRef(target, "yard app logs <repo>/<app> [--tail 200] [--follow]");
@@ -1658,7 +1693,7 @@ if (group === "app" || group === "apps") {
 		if (!target) fail("usage: yard app ticket <url>");
 		done(await ask({ op: "apps.ticket", ...scoped, url: target }), (d) => console.log(`x-yard-ticket: ${d.ticket}`));
 	}
-	fail("usage: yard app list | start | stop | restart | reset | logs | db | config | ticket");
+	fail("usage: yard app list | start | stop | restart | reset | logs | links | db | config | ticket");
 }
 
 /** The task directory: the project's own directory this command runs in (or under), else where it runs. */
@@ -1854,16 +1889,22 @@ if (group === "goal") {
 
 if (group === "spec") {
 	const scoped = project ? { project } : {};
-	const usage = "usage: yard spec status [done]";
+	const usage = "usage: yard spec status [done | draft]";
 	if (command !== "status") fail(usage);
 	const STAGES = { creating: "Setting up", draft: "Draft", ready: "Working", done: "Done" };
 	if (!target) {
 		done(await ask({ op: "spec.status", ...scoped }), (d) => {
 			const criteria = d.criteria.total ? ` · ${d.criteria.done}/${d.criteria.total} criteria ticked${d.criteria.open && d.criteria.accepted ? " (accepted as is)" : ""}` : " · no criteria";
-			console.log(`${STAGES[d.status] ?? d.status}${criteria}${d.pending === "done" ? " (done when this turn ends)" : ""}`);
+			console.log(`${STAGES[d.status] ?? d.status}${criteria}${d.pending === "done" ? " (done when this turn ends)" : d.pending === "draft" ? " (a draft again when this turn ends)" : ""}`);
 		});
 	}
-	if (target !== "done" || positional.length > 3) fail(`${usage}  (only done can be set; Work starts a project in Yard)`);
+	if ((target !== "done" && target !== "draft") || positional.length > 3) fail(`${usage}  (Work starts a project in Yard)`);
+	if (target === "draft") {
+		done(await ask({ op: "spec.setStatus", ...scoped, status: "draft" }), (d) => {
+			if (d.already) console.log("The project is already a draft.");
+			else console.log("The project is a draft again when this turn ends: a person reviews the plan and presses Start work.");
+		});
+	}
 	done(await ask({ op: "spec.setStatus", ...scoped, status: "done" }), (d) => {
 		if (d.already) console.log("The project is already done.");
 		else if (d.pending === "done") console.log("The project is marked done when this turn ends.");
@@ -2411,7 +2452,8 @@ if (group === "needs") {
 		if (!d.need) return console.log("This project has not said what it needs (yard needs set).");
 		console.log(`Needs: ${d.needLabel}${d.need.why ? ` (${d.need.why})` : ""}`);
 		if (d.metHere) return console.log("This box's runner already has it: run the checks here.");
-		console.log(d.chosen ? `Remote runs go to ${d.chosen.name}: yard remote run -- <command>` : "No runner is picked yet: a person picks one on the Needs card in the chat.");
+		const allowed = (d.runners ?? []).find((r: any) => (r.state === "confirmed" || r.state === "reported") && r.online);
+		console.log(d.chosen ? `Remote runs go to ${d.chosen.name}: yard remote run -- <command>` : allowed ? `Remote runs go to ${allowed.name} (allowed in this workspace): yard remote run -- <command>` : "No runner that fits is allowed yet: a person presses Connect on the card in the chat.");
 	};
 	if ((command ?? "show") === "show") done(await ask({ op: "needs.show" }), showNeeds);
 	if (command !== "set") fail(usage);
@@ -2422,12 +2464,12 @@ if (group === "needs") {
 	done(await ask({ op: "needs.set", need }), (d) => {
 		if (d.metHere) return console.log(`Saved (${d.needKey}). This box's runner already has it: run the checks here.`);
 		if (d.chosen) return console.log(`Saved (${d.needKey}). Remote runs go to ${d.chosen}: yard remote run -- <command>`);
-		console.log(`Saved (${d.needKey}).${d.posted ? " A card in the project's chat asks a person to pick a runner." : ""} No runner is picked yet: say so in your reply and end your turn; the next one is told which runner was picked.`);
+		console.log(`Saved (${d.needKey}).${d.posted ? " A card in the project's chat asks a person to connect a runner that fits." : ""} No runner that fits is allowed yet: say so in your reply and end your turn; the next one is told which runner was connected.`);
 	});
 }
 
 if (group === "remote") {
-	const STATE_LABEL: Record<string, string> = { confirmed: "confirmed", reported: "should work", "not-accepting": "not accepting runs", missing: "does not match" };
+	const STATE_LABEL: Record<string, string> = { confirmed: "confirmed", reported: "should work", "not-allowed": "fits, not allowed here yet", missing: "does not match" };
 	const printRun = (r: any) => console.log(`${r.id}  ${r.state}${r.exitCode !== null ? ` (exit ${r.exitCode})` : ""}  on ${r.runnerName}  ${r.probe ? "probe" : r.command}${r.error ? `\n  ${r.error}` : ""}`);
 	if (command === "runners") {
 		done(await ask({ op: "remote.runners" }), (d) => {
@@ -2493,6 +2535,28 @@ if (group === "remote") {
 		process.exit(last.state === "passed" ? 0 : last.exitCode || 1);
 	}
 	fail("usage: yard remote runners | run [--timeout <minutes>] -- <command…> | status [<run>] | cancel <run>");
+}
+
+if (group === "feedback" && positional[1] === "connect" && positional.length === 2 && flag("--details") === undefined) {
+	done(await ask({ op: "feedback.connect" }), (d) => {
+		const form = d.form as { published: boolean; title: string; email: string; publicUrl: string; submitUrl: string } | null;
+		console.log(`Feedback inbox of ${d.workspaceName} (${d.workspace}): ${d.settingsUrl}`);
+		if (!form) {
+			console.log("\nNo feedback form yet. A person who can edit the workspace sets one up on the Feedback page, under");
+			console.log("Settings → Set up form, and publishes it. Build the feedback button and dialog anyway, reading the");
+			console.log(`address from ${d.variable}; ask the person to set the form up and give you its submit address.`);
+		} else {
+			console.log(`\nForm      ${form.title} · ${form.published ? "published" : "draft (not published: it refuses entries until a person publishes it)"}`);
+			console.log(`Submit    ${form.submitUrl}`);
+			console.log(`Hosted    ${form.publicUrl}`);
+			console.log(`Email     ${form.email === "required" ? "required" : form.email === "optional" ? "optional" : "off (not kept)"}`);
+			console.log(`\nSet ${d.variable}=${form.submitUrl} for the app's server.`);
+		}
+		console.log(`\nPOST <${d.variable}> with Content-Type: application/json, from the app's server (browsers on other`);
+		console.log("sites are refused). No key. It answers { \"id\": \"…\" }; 400 feedback_empty, 400 email_required, 429 too many.");
+		table([["FIELD", "TYPE", "NOTE"], ...(d.fields as { name: string; type: string; note: string }[]).map((f) => [f.name, f.type, f.note])]);
+		if (!d.canEdit) console.log("\nYou can only read this workspace: a person with edit access sets up and publishes the form.");
+	});
 }
 
 if (group === "feedback") {

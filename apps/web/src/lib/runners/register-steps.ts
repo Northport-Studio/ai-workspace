@@ -2,8 +2,8 @@ import { BASE, MINIMUM, PER_AGENT, RECOMMENDED, SIZING_DOCS, SIZING_NOTE, sizeTe
 import type { CreatedRunner, Runner } from "#lib/state/runners.svelte.ts";
 
 /**
- * What the "Register runner" dialog shows after "Create runner": the steps that get the runner online on each
- * platform, in order, and how far the runner got. Yard only sees two things before the runner is online: the
+ * What a runner's settings show until a runner registered with a setup token (an official runner, a rotated token)
+ * is online: the steps on each platform, in order, and how far it got. Yard only sees two things before then: the
  * installer's first handshake (it checks the token before anything else) and the connection itself.
  */
 export type Platform = "unix" | "windows" | "compose" | "installed";
@@ -80,7 +80,7 @@ export const ORG_ID_PLACEHOLDER = "<org-id>";
 /** The command that adds this org to the runner already on the machine (the compose variant runs in its folder). */
 export function addOrgCommand(token: string, orgId: string | undefined, compose = false): string {
 	const args = `${orgId || ORG_ID_PLACEHOLDER} ${token}`;
-	return compose ? `docker compose -f runner-compose.yml run --rm runner add-org ${args}` : `yard runner add-org ${args}`;
+	return compose ? `docker compose -f runner-compose.yml run --rm yard-runner add-org ${args}` : `yard runner add-org ${args}`;
 }
 
 /** A multi runner machine: the runner that is there serves this org too. Nothing to install. */
@@ -103,7 +103,7 @@ function multiSteps(platform: Platform, result: CreatedRunner, orgId: string | u
 			id: "check",
 			title: "Check it",
 			body: "The runner's status lists every organization it serves, and why one is not connected.",
-			code: { text: compose ? "docker compose -f runner-compose.yml run --rm runner status" : "yard runner status", kind: "command", copyLabel: "Copy command", copied: "Command copied" },
+			code: { text: compose ? "docker compose -f runner-compose.yml run --rm yard-runner status" : "yard runner status", kind: "command", copyLabel: "Copy command", copied: "Command copied" },
 		},
 		{ id: "wait", title: "Waiting for the runner" },
 	];
@@ -236,7 +236,7 @@ export function setupAgain(runner: Pick<Runner, "online" | "setupPending" | "las
 	if (runner.online) return null;
 	if (!runner.setupPending && runner.lastSeenAt && vault !== "waiting") return null;
 	return {
-		notice: "Not connected. Open the setup steps to connect it, or run yard runner add-org again on a multi runner machine.",
+		notice: runner.setupPending || !runner.lastSeenAt ? "Never connected. Remove it and connect the machine with yard connect, or open its setup steps." : "Not connected since it was approved for the vault. Start it again, or rotate its token under Machine and token.",
 		vaultLabel: vault === "waiting" ? "Vault · waiting for a key (runner offline)" : undefined,
 		// The setup token is still there to show; otherwise a new one comes with a rotation, on Machine and token.
 		tab: runner.setupPending ? undefined : "security",

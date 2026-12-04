@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { Glob } from "bun";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
 import { journey, setRole, toast } from "./helpers.ts";
 import { untrustedBlock } from "../packages/shared/src/untrusted.ts";
@@ -60,6 +60,9 @@ describe("a workspace's feedback", () => {
 			await link.waitFor(T);
 			const formUrl = (await link.getAttribute("href"))!;
 			expect(formUrl.startsWith(`${e2e.apiUrl}/feedback/`)).toBe(true);
+			// Connect an app: what to tell a project's agent, and the one variable, the form's submit address.
+			expect(await settings.locator("[data-feedback-connect-ask]").textContent()).toBe("Connect Yard feedback with this app");
+			expect(await settings.locator("[data-feedback-connect-variable]").textContent()).toBe(`YARD_FEEDBACK_URL=${e2e.apiUrl}/v1/feedback-forms/${formUrl.split("/feedback/")[1]}`);
 			await settings.getByRole("button", { name: "Close" }).click();
 			await view.locator("[data-feedback-form-state='published']").waitFor(T);
 
@@ -105,7 +108,9 @@ describe("a workspace's feedback", () => {
 	type Made = { kind: string; id: string; title: string; removed: boolean };
 	type Entry = { id: string; title: string; status: string; made: Made[] };
 	const entriesOf = async () => (await e2e.api<{ entries: Entry[] }>("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/feedback`)).entries;
-	const containers = async () => (await e2e.api<{ containers: { id: string; slug: string; flow: string; links: string[]; instructions: string }[] }>("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/containers`)).containers;
+	const containers = async () => (await e2e.api<{ containers: { id: string; slug: string; flow: string; links: string[]; instructions: string; repos: { repoId: string; mode: string }[] }[] }>("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/containers`)).containers;
+	/** The workspace's one repository, which a project made from feedback starts with as a chip. */
+	const repoChip = (dialog: Locator) => dialog.locator(`[data-composer-chip='repo:${e2e.seeded.repos!.atlas!.id}']`);
 	const TITLE = "Keep folder structure when exporting";
 
 	test(
@@ -163,6 +168,9 @@ describe("a workspace's feedback", () => {
 			await until("no spec first: the button says New project", () => dialog.locator("[data-composer-submit]").innerText(), (t) => t.trim().startsWith("New project"));
 			await dialog.locator("[data-composer-spec-first='off']").waitFor(T);
 			expect(await text.inputValue()).toContain(TITLE);
+			// The workspace has one repository: it is attached by default, so the agent need not check one out first.
+			await repoChip(dialog).waitFor(T);
+			expect(await dialog.locator("[data-feedback-make-repo-hint]").count()).toBe(0);
 			await text.fill(`${TITLE}\n\nOnly for zip exports.`);
 			await dialog.locator("[data-composer-submit]").click();
 			const made = toast(alex, /Project ".+" made/);
@@ -171,6 +179,7 @@ describe("a workspace's feedback", () => {
 			expect(new URL(alex.url()).pathname).toBe(url);
 			const project = (await until("the project is made", containers, (list) => list.length === before + 1)).find((c) => c.instructions.includes("Only for zip exports."))!;
 			expect(project.flow).toBe("direct");
+			expect(project.repos).toMatchObject([{ repoId: e2e.seeded.repos!.atlas!.id, mode: "worktree" }]);
 			// The entry lists it without a reload. Started, it is no longer New: the list opens on New, so it is looked for under All.
 			const showAll = () => view.locator("[data-feedback-states]").getByRole("tab", { name: /^All/ }).click();
 			await showAll();
@@ -249,6 +258,9 @@ describe("a workspace's feedback", () => {
 			const url = new URL(alex.url()).pathname;
 			await bar.getByRole("button", { name: "Write spec" }).click();
 			await dialog.locator("[data-composer-spec-first='on']").waitFor(T);
+			// The default repository is only a chip: removed, the project starts without it.
+			await repoChip(dialog).locator("button[aria-label^='Remove']").click();
+			await repoChip(dialog).waitFor({ state: "detached", ...T });
 			expect((await dialog.locator("[data-composer-text]").inputValue()).replace(/(^|\n\n\d\. )Feedback: fbe_[a-z0-9]+\n\n/g, "$1")).toBe(`Feedback: 2 entries, to handle together.\n\n1. ${untrustedBlock("a public feedback form", B)}\n\nFeedback from Priya, problem.\n\n2. ${untrustedBlock("a public feedback form", `${A}\n\nWith a pattern.`)}\n\nFeedback, idea.`);
 			await dialog.locator("[data-composer-submit]").click();
 			await toast(alex, /Project ".+" made: its agent drafts spec\.md/).waitFor(T);
@@ -258,6 +270,7 @@ describe("a workspace's feedback", () => {
 			await bar.waitFor({ state: "detached", ...T });
 			const project = (await until("one project is made", containers, (list) => list.length === before + 1)).find((c) => c.instructions.includes(A))!;
 			expect(project.instructions).toContain(B);
+			expect(project.repos).toEqual([]);
 			const both = await until("both entries list the project", entriesOf, (list) => [A, B].every((title) => list.find((e) => e.title === title)?.made.length === 1));
 			for (const title of [A, B]) {
 				expect(both.find((e) => e.title === title)).toMatchObject({ made: [{ kind: "project", id: project.id }] });

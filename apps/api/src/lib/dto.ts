@@ -35,7 +35,7 @@ export const toOrg = (row: OrgRow, role: OrgRole, memberCount: number): Org => (
 	id: row.id,
 	slug: row.slug,
 	name: row.name,
-	plan: row.plan,
+
 	retentionDays: row.retentionDays,
 	defaultAgent: row.defaultAgent,
 	defaultModel: row.defaultModel,

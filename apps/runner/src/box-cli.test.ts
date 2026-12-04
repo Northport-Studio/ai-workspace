@@ -279,7 +279,7 @@ describe("the yard command in a box", () => {
 		const total = read.data.criteria.total as number;
 		expect(total).toBeGreaterThan(0);
 		expect((await yard("spec", "status")).out.trim()).toBe(`Draft · 0/${total} criteria ticked`);
-		expect((await yard("spec", "status", "ready")).err).toContain("usage: yard spec status [done]");
+		expect((await yard("spec", "status", "ready")).err).toContain("usage: yard spec status [done | draft]");
 
 		// Criteria open: refused, naming them and the next steps.
 		const refused = await yard("spec", "status", "done");
@@ -295,6 +295,10 @@ describe("the yard command in a box", () => {
 		await stack.api.deps.db.update(table).set({ status: "creating" }).where(eq(table.id, made.id));
 		expect(await ask(box, { session: session(alex.id, wsA, made.slug), request: { op: "spec.setStatus", status: "done" } })).toMatchObject({ ok: false, code: "spec_not_ready" });
 		await stack.api.deps.db.update(table).set({ status: "draft" }).where(eq(table.id, made.id));
+		// Draft is an agent turn's only (after it wrote a plan): a person's terminal is refused, people use Back to draft.
+		const draft = await yard("spec", "status", "draft");
+		expect(draft.code).toBe(1);
+		expect(draft.err).toContain("Only an agent's turn can put the project back to draft");
 
 		// From a person's terminal it is Mark done, at once, from a draft.
 		const marked = await yard("spec", "status", "done");

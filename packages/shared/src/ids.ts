@@ -19,6 +19,7 @@ export const ID_PREFIXES = [
 	"apenv",
 	"act", "acv", "acg", "acr", "acs", "acx", "acf",
 	"rrn",
+	"rcn",
 ] as const;
 export type IdPrefix = (typeof ID_PREFIXES)[number];
 

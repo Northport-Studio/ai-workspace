@@ -60,6 +60,8 @@ export interface CommonFields {
 	workdir: string;
 	build: string;
 	start: string;
+	/** `service` / `dockerfile`: the command run before each start (migrations). */
+	release: string;
 	/** `static`: the directory to publish. */
 	publishDir: string;
 	/** `dockerfile`: the file, when it is not `Dockerfile`. */
@@ -119,6 +121,7 @@ export class ConfigEditor {
 			workdir: text(json.workdir),
 			build: text(json.build),
 			start: text(json.start),
+			release: text(json.release),
 			publishDir: text(json.publishDir),
 			file: text(json.file),
 			engine: text(json.engine),
@@ -141,7 +144,7 @@ export class ConfigEditor {
 			json.kind = value;
 			if (value === "database") {
 				json.engine = text(json.engine) || "postgres";
-				for (const gone of ["workdir", "build", "start", "publishDir", "file", "ports", "setup"]) delete json[gone];
+				for (const gone of ["workdir", "build", "start", "release", "publishDir", "file", "ports", "setup"]) delete json[gone];
 			} else {
 				delete json.engine;
 				delete json.version;
@@ -151,6 +154,7 @@ export class ConfigEditor {
 				if (value === "static") json.publishDir = text(json.publishDir) || "dist";
 				else delete json.publishDir;
 				if (value !== "dockerfile") delete json.file;
+				if (value === "static") delete json.release;
 			}
 		} else if (key === "port") {
 			const ports = Array.isArray(json.ports) ? [...(json.ports as Record<string, unknown>[])] : [];

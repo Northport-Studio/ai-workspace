@@ -201,14 +201,20 @@ describe("the project page", () => {
 			expect((await head().locator("[data-project-title]").innerText()).trim().length).toBeGreaterThan(0);
 			expect(await head().locator("[data-status-pill]").count()).toBe(1);
 			expect(await head().locator("[data-status-pill]").innerText()).toBe("Working");
-			// The tabs: what it has. A direct project has no Plan until it has a plan; it opens on Changes. No Docs tab;
-			// Overview, Context and Crew are in the project menu.
+			// The tabs: what it has. A direct project has no Plan until it has a plan. Overview leads the row and the
+			// project opens on it. No Docs tab; Context and Crew are in the project menu.
 			// A tab's label, without what follows it (a count, line changes, a badge).
 			const tabNames = () => view().locator("[data-project-tabs] a").allInnerTexts().then((names) => names.map((name) => name.trim().split(/[\s\d+−,]/)[0]!));
-			await until("the tabs", tabNames, (names) => names[0] === "Changes" && names.includes("Files") && names.includes("App") && !names.includes("Overview") && !names.includes("Crew") && !names.includes("Docs"));
-			await projectTab("overview");
+			await until("the tabs", tabNames, (names) => names[0] === "Overview" && names[1] === "Changes" && names.includes("Files") && names.includes("App") && !names.includes("Crew") && !names.includes("Docs"));
+			await view().locator("[data-project-panel='overview'] [data-project-overview]").waitFor(T);
 			await view().locator("[data-project-overview] [data-overview-card='git'] [data-overview-repo='atlas']").waitFor(T);
 			await keepShot(alex, "project-overview");
+			// Open Changes on its Git changes card goes to the Changes tab.
+			await view().locator("[data-overview-open='changes']").click();
+			await view().locator("[data-project-panel='changes']").waitFor(T);
+			// Back returns to Overview.
+			await alex.goBack();
+			await view().locator("[data-project-panel='overview']").waitFor(T);
 			await projectTab("changes");
 			// What moves it on: the agent is working, with Stop, on every tab.
 			const next = view().locator("[data-spec-actions]");

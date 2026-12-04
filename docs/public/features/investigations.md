@@ -5,7 +5,7 @@ description: Ask a question about your code and get the answer in a doc of its o
 section: How-to
 group: Plan in docs
 order: 24
-updated: 2026-11-03
+updated: 2026-11-11
 covers:
   - packages/shared/src/contract/investigation.ts
   - apps/api/src/v1/investigations.ts
@@ -39,7 +39,7 @@ Use the [start box](canvas.md#work-composer), on **Home** or with
 
 1. Write the question, for example "Why is sign-in slow?".
 2. Check the context: the chips (what you added, and what is ticked in a doc
-   or selected on a canvas, and your sidebar's **Pinned** chip). **+** picks blocks from the
+   or selected on a canvas; your sidebar pins only when you add them, `@` lists them first). **+** picks blocks from the
    docs' library or a canvas;
    **Attach**, then **A repository**, adds a repository.
 3. Choose **Research project** and press **Start**.

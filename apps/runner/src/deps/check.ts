@@ -9,7 +9,7 @@ import { agentsThatFit, BASE, dockerErrorCode, MINIMUM, memoryText, type RunnerE
 import { dockerProblem } from "../docker-install.ts";
 import type { HostResult } from "../exec.ts";
 
-export type CheckId = "resources" | "disk" | "git" | "engine" | "wsl" | "virtualization" | "image";
+export type CheckId = "resources" | "disk" | "git" | "python" | "engine" | "wsl" | "virtualization" | "image";
 export type CheckState = "ready" | "missing" | "warn" | "failed" | "skipped";
 /** What `yard runner install <dep>` can install. */
 export type Dep = "docker" | "git" | "python" | "wsl";
@@ -73,6 +73,16 @@ async function windowsChecks(probe: Probe): Promise<CheckResult[]> {
 	return out;
 }
 
+async function pythonCheck(probe: Probe): Promise<CheckResult> {
+	const launchers = probe.platform === "win32" ? [["py", "-3"], ["python"], ["python3"]] : [["python3"]];
+	for (const launcher of launchers) {
+		const res = await probe.run([...launcher, "--version"], 10_000).catch(() => null);
+		const said = `${res?.stdout ?? ""}${res?.stderr ?? ""}`.trim();
+		if (res?.code === 0 && /^Python 3\./.test(said)) return result("python", "Python 3", "ready", said);
+	}
+	return result("python", "Python 3", "missing", "not installed", "YRD-PY-001", probe.platform === "linux" ? null : "python");
+}
+
 export async function runChecks(probe: Probe, options: CheckOptions): Promise<CheckResult[]> {
 	const out: CheckResult[] = [];
 
@@ -96,6 +106,9 @@ export async function runChecks(probe: Probe, options: CheckOptions): Promise<Ch
 	else out.push(result("git", "Git", "missing", "not installed", "YRD-GIT-001", probe.platform === "linux" ? null : "git"));
 
 	if (options.mode === "direct") {
+		// Without containers the machine brings what the box image would: Python 3 runs the git sign-in helper and
+		// terminals. On Windows `python` is often the Microsoft Store stub, which fails `--version` until installed.
+		out.push(await pythonCheck(probe));
 		out.push(result("engine", "Container engine", "skipped", "not used: workspaces run without containers"));
 		return out;
 	}

@@ -63,6 +63,12 @@ export interface WindowsBoxContext {
 	runner: string | null;
 	/** The runner's own environment. */
 	host: Record<string, string | undefined>;
+	/** Each workspace runs as a hidden account of its own, with no access to the owner's files (`account.ts`); null: as the owner. */
+	accounts?: import("./account.ts").WorkspaceAccounts | null;
+	/** Folders outside their workspaces the owner approved, each for one workspace. */
+	shared?: import("./account.ts").SharedFolder[];
+	/** The data folder (`pylib`, `tools` and `bin` the account must be able to run). */
+	dataDir?: string;
 }
 
 /** The folders under a Windows home that programs keep their settings in. */

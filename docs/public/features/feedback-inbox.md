@@ -5,7 +5,7 @@ description: Collect feedback for your own product in a workspace, through a hos
 section: How-to
 group: Work together
 order: 18
-updated: 2026-11-04
+updated: 2026-11-25
 covers:
   - apps/api/src/v1/feedback-inbox.ts
   - apps/api/src/lib/feedback-inbox.ts
@@ -293,3 +293,27 @@ own backend; a browser on another site is refused, so link to the hosted
 form from a web page instead.
 
 Every route is in the [API reference](../api.md) under **feedback**.
+
+## Connect your app {#connect-your-app}
+
+An agent can add the feedback experience to your own app: a feedback
+button and a dialog in your app's design that send here.
+
+1. Set up and publish the [hosted form](#the-hosted-form). Your app sends
+   to its address.
+2. Start a project on your app's repository and tell its agent **Connect
+   Yard feedback with this app**. Under **Settings**, the copy button next
+   to **Connect an app** copies that sentence.
+3. The agent runs `yard feedback connect`, which gives it the form's
+   address and fields, and builds the button and dialog in your app's own
+   stack: what it is about, a title, details, and name and email address
+   (prefilled when someone is signed in). The current page is sent along.
+   The app posts from its own server, since browsers on other sites are
+   refused.
+4. Set one variable for the app's server: `YARD_FEEDBACK_URL`, the form's
+   submit address. **Settings** shows it ready to copy under **Connect an
+   app**; when the app is hosted in Yard, the agent proposes it on the
+   app's card.
+
+Entries from the app arrive labelled **API**, with the page they were sent
+from. While the form is a draft, the app's entries are refused.

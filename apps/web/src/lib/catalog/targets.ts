@@ -4,7 +4,6 @@
  * a valid invite token.
  * Plain data so bun scripts can import it.
  */
-import { DEMO_ADMIN_PLAN_LIST, DEMO_BILLING, DEMO_BILLING_ENTERPRISE, DEMO_BILLING_GRANDFATHERED, DEMO_BILLING_NO_PAYMENTS, DEMO_BILLING_PENDING, DEMO_BILLING_READ_ONLY, DEMO_MY_LICENSE, DEMO_PLAN_PREVIEW } from "./billing-demo.ts";
 import { DEMO_ADMIN_RUNNERS, DEMO_BEHIND_HOSTING, DEMO_COOLIFY_HOSTING, DEMO_EDGE_HOSTING, DEMO_PROMOTIONS, DEMO_PROXY_CONFIG, DEMO_PUBLIC_HOSTING, DEMO_RUNNER_HOSTING } from "./hosting-demo.ts";
 import { DEMO_QUEUE_CONTAINERS, DEMO_QUEUE_PAUSED } from "./merge-queue-demo.ts";
 import { DEMO_HOME_MOCKS } from "./home-demo.ts";
@@ -305,18 +304,19 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		steps: [{ click: "[data-runner='northport-gpu-01'] button:has-text('Update')" }, { waitFor: "[data-runner-busy-list]" }],
 	},
 	{
+		// Connect a machine, step 1: install (no token in any command).
 		id: "org-runners-register",
-		path: "/:org/runners",
-		waitFor: "[data-runner-list]",
+		path: "/:org?connect",
+		waitFor: "[data-connect-dialog]",
 		needsStack: true,
 		as: "alex",
-		steps: [{ click: "button:has-text('Register runner')" }, { fill: ["[role='dialog'] input", "my-pc-{viewport}"] }, { click: "text=Create runner" }, { waitFor: "[data-runner-command]" }],
+		steps: [{ click: 'text="macOS, Linux"' }, { waitFor: "[data-connect-command]" }],
 	},
 	{
 		// The first option: this computer, with Yard for desktop, its downloads published (DESKTOP_DOWNLOAD_URL).
 		id: "org-runners-register-desktop",
-		path: "/:org/runners",
-		waitFor: "[data-runner-list]",
+		path: "/:org?connect",
+		waitFor: "[data-connect-dialog]",
 		needsStack: true,
 		as: "alex",
 		mocks: [
@@ -332,15 +332,16 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 				},
 			},
 		],
-		steps: [{ click: "button:has-text('Register runner')" }, { waitFor: "[data-register-desktop]" }],
+		steps: [{ waitFor: "[data-connect-way='desktop']" }],
 	},
 	{
+		// Connect a machine, step 2: yard connect and the code it shows.
 		id: "org-runners-register-name",
-		path: "/:org/runners",
-		waitFor: "[data-runner-list]",
+		path: "/:org?connect",
+		waitFor: "[data-connect-dialog]",
 		needsStack: true,
 		as: "alex",
-		steps: [{ click: "button:has-text('Register runner')" }, { fill: ["[role='dialog'] input", "My PC_01"] }, { waitFor: "text=It will be registered as my-pc-01" }],
+		steps: [{ click: "text=Next: connect it" }, { fill: ["[data-connect-code-input]", "K7QM-4P2X"] }],
 	},
 	{
 		id: "org-runners-settings",
@@ -461,11 +462,11 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	},
 	{
 		id: "org-runners-compose",
-		path: "/:org/runners",
-		waitFor: "[data-runner-list]",
+		path: "/:org?connect",
+		waitFor: "[data-connect-dialog]",
 		needsStack: true,
 		as: "alex",
-		steps: [{ click: "button:has-text('Register runner')" }, { fill: ["[role='dialog'] input", "coolify-{viewport}"] }, { click: "text=Create runner" }, { waitFor: "[data-runner-command]" }, { click: 'text="Docker Compose"' }, { waitFor: "[data-runner-compose]" }],
+		steps: [{ click: 'text="Docker"' }, { waitFor: "[data-connect-way='docker']" }],
 	},
 	{ id: "org-settings-storage", path: "/:org/settings/storage", waitFor: "[data-page='settings-storage'] [role='radiogroup']", needsStack: true, as: "alex" },
 	{ id: "org-settings-general", path: "/:org/settings/general", waitFor: "[data-page='settings-general'] h2", needsStack: true, as: "alex" },
@@ -524,9 +525,6 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	// Admin, Feedback: in-app feedback sent to a workspace as well (each item opens there and shows what was made from it), and before one is chosen.
 	{ id: "admin-feedback", path: "/admin/feedback", waitFor: "[data-admin-feedback-workspace='ws_demo_product'] [role='combobox']", needsStack: true, as: "alex", mocks: [ADMIN_CLAIMED, ...demoAdminFeedbackMocks(true)], steps: [{ waitFor: "[data-feedback-open-in-workspace]" }] },
 	{ id: "admin-feedback-off", path: "/admin/feedback", waitFor: "[data-admin-feedback-workspace=''] [role='combobox']", needsStack: true, as: "alex", mocks: [ADMIN_CLAIMED, ...demoAdminFeedbackMocks(false)], steps: [{ waitFor: "[data-admin-feedback] article" }] },
-	// Admin → Plans (docs/public/features/billing.md): the seeded plans, and Team 5's editor with a preview of a new version.
-	{ id: "admin-plans", path: "/admin/plans", waitFor: "[data-admin-plan='enterprise']", needsStack: true, as: "alex", mocks: [ADMIN_CLAIMED, { path: "^/v1/admin/plans$", method: "GET", body: DEMO_ADMIN_PLAN_LIST }] },
-	{ id: "admin-plans-editor", path: "/admin/plans", waitFor: "[data-admin-plan='enterprise']", needsStack: true, as: "alex", mocks: [ADMIN_CLAIMED, { path: "^/v1/admin/plans$", method: "GET", body: DEMO_ADMIN_PLAN_LIST }, { path: "^/v1/admin/plans/enterprise/versions/preview$", method: "POST", body: DEMO_PLAN_PREVIEW }], steps: [{ click: "[data-admin-plan='enterprise'] button:has-text('Edit')" }, { waitFor: "[data-admin-plan-editor]" }, { click: "[data-admin-plan-editor] button:has-text('Preview')" }, { waitFor: "[data-admin-plan-preview]" }] },
 	{ id: "admin-usage", path: "/admin/usage", waitFor: "[data-page='admin']", needsStack: true, as: "alex" },
 	{ id: "account-totp-setup", path: "/account/security", waitFor: "[data-page='account'] [data-totp-setup] [data-qr]", needsStack: true, as: "sam", steps: [{ waitFor: "[data-page='account'] [data-totp='off']" }, { click: "[data-totp] >> text=Set up" }] },
 	{ id: "org-settings-usage", path: "/:org/settings/usage", waitFor: "[data-page='settings-usage'] [data-usage-table]", needsStack: true, as: "alex" },
@@ -1405,7 +1403,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		as: "alex",
 		steps: [{ waitFor: "[data-bid]" }, { click: "[data-context-switcher]" }],
 	},
-	// The account: you, the organisation with its plan and seats, your settings and the theme.
+	// The account: you, the organisation and your role there, your settings and the theme.
 	{ id: "workspace-account", path: "/:org/w/:workspace", waitFor: "[data-account-panel] [data-account-who]", needsStack: true, as: "alex", steps: [{ waitFor: "[data-bid]" }, { click: "[data-account-menu]" }] },
 	// Who is here: on a phone a pill that opens a sheet with Invite at its foot.
 	{ id: "workspace-presence", only: "mobile", path: "/:org/w/:workspace", waitFor: "[data-presence-sheet]", needsStack: true, as: "alex", steps: [{ waitFor: "[data-bid]" }, { click: "[data-presence]" }] },
@@ -1583,19 +1581,8 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "workspace-chat-sheet-mobile", only: "mobile", path: "/:org/w/:workspace", waitFor: "[data-chat-sheet] textarea:not([disabled])", needsStack: true, as: "alex", steps: [{ waitFor: "[data-bid]" }, { click: "[data-chat-bar-phone] [data-chat-bar]" }] },
 	{ id: "container-header-mobile", only: "mobile", path: "/:org/w/:workspace/c/:container", waitFor: "[data-project-header] [data-project-title]", needsStack: true, as: "alex", steps: [{ waitFor: "[data-project-page] :is([data-spec-summary], [data-spec-pane])" }] },
 	{ id: "org-workspaces-mobile", only: "mobile", path: "/:org", waitFor: "[data-workspace-grid='cards'] [data-workspace]", needsStack: true, as: "alex" },
-	// Plans and billing (docs/public/features/billing.md): the demo stack does not bill, so the plan is answered from demo data.
-	{ id: "pricing", path: "/pricing", waitFor: "[data-plan-table]" },
-	{ id: "pricing-live", path: "/pricing", waitFor: "[data-plan-table-updated]", needsStack: true },
-	{ id: "docs-billing", path: "/docs/features/billing", waitFor: "[data-docs-plans] [data-plan-table-updated]", needsStack: true },
-	{ id: "org-settings-billing", path: "/:org/settings/billing", waitFor: "[data-billing-people]", needsStack: true, as: "alex", mocks: [{ path: "^/v1/orgs/[^/]+/billing$", body: DEMO_BILLING }] },
-	{ id: "org-settings-billing-enterprise", path: "/:org/settings/billing", waitFor: "[data-billing-enterprise]", needsStack: true, as: "alex", mocks: [{ path: "^/v1/orgs/[^/]+/billing$", body: DEMO_BILLING_ENTERPRISE }] },
-	{ id: "org-settings-billing-grandfathered", path: "/:org/settings/billing", waitFor: "[data-billing-grandfathered]", needsStack: true, as: "alex", mocks: [{ path: "^/v1/orgs/[^/]+/billing$", body: DEMO_BILLING_GRANDFATHERED }], steps: [{ hover: "[data-billing-grandfathered]" }] },
-	{ id: "org-settings-billing-pending", path: "/:org/settings/billing", waitFor: "[data-billing-pending]", needsStack: true, as: "alex", mocks: [{ path: "^/v1/orgs/[^/]+/billing$", body: DEMO_BILLING_PENDING }], steps: [{ hover: "[data-billing-pending]" }] },
-	{ id: "org-settings-billing-no-payments", path: "/:org/settings/billing", waitFor: "[data-billing-payments-off]", needsStack: true, as: "alex", mocks: [{ path: "^/v1/orgs/[^/]+/billing$", body: DEMO_BILLING_NO_PAYMENTS }], steps: [{ hover: "[data-billing-payments-off]" }] },
-	{ id: "org-settings-members-billing", path: "/:org/settings/members", waitFor: "[data-page='settings-members'] [data-member-seat]", needsStack: true, as: "alex", mocks: [{ path: "^/v1/orgs/[^/]+/billing$", body: DEMO_BILLING }] },
-	{ id: "account-license", path: "/:org?account=license", waitFor: "[data-page='account-license'] [data-license-status]", needsStack: true, as: "alex", mocks: [{ path: "^/v1/me/license$", body: DEMO_MY_LICENSE }] },
-	{ id: "org-read-only", path: "/:org", waitFor: "[data-over-seats]", needsStack: true, as: "alex", mocks: [{ path: "^/v1/orgs/[^/]+/billing$", body: DEMO_BILLING_READ_ONLY }] },
-	{ id: "workspace-read-only", path: "/:org/w/:workspace", waitFor: "[data-over-seats]", needsStack: true, as: "alex", mocks: [{ path: "^/v1/orgs/[^/]+/billing$", body: DEMO_BILLING_READ_ONLY }], steps: [{ waitFor: "[data-bid]" }] },	// Monitors (docs/public/features/monitors.md): the view on a workspace with none yet, and the catalog section.
+	// The pricing page: Yard is free during the beta.
+	{ id: "pricing", path: "/pricing", waitFor: "[data-page='pricing'] [data-sizing-table]" },
 	{ id: "design-system-monitors", path: "/design-system?section=monitors", waitFor: "[data-component='FlowBlock'] [data-flow-pipeline]" },
 	{ id: "monitors-empty", path: "/:org/w/:workspace/monitors", waitFor: "[data-view='monitors'] [data-monitors-list] [data-monitors-state='empty']", needsStack: true, as: "alex" },
 	{ id: "monitors-alerts", path: "/:org/w/:workspace/monitors?section=alerts", waitFor: "[data-view='monitors'] [data-monitors-group='alerts'][data-open='true'] [data-monitors-alerts]", needsStack: true, as: "alex" },
@@ -1738,8 +1725,6 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "org-settings-vault-reset", path: "/:org/settings/vault", waitFor: "[role='dialog']:has-text('Reset the vault?')", needsStack: true, as: "alex", mocks: [{ path: "^/v1/orgs/[^/]+/vault$", method: "GET", body: DEMO_VAULT_STUCK }], steps: [{ click: "[data-vault-unreachable] button:has-text('Reset vault')" }] },
 	// The same org vault without a key yet: what an admin sees before any runner made it.
 	{ id: "org-settings-vault-none", path: "/:org/settings/vault", waitFor: "[data-page='settings-vault'] button:has-text('Set up vault')", needsStack: true, as: "alex", mocks: [{ path: "^/v1/orgs/[^/]+/vault$", method: "GET", body: { vault: null, holders: [], pending: [], canManage: true } }] },
-	// A runner no machine has connected yet: its settings open on the setup steps, setup token included, until one does.
-	{ id: "org-runners-settings-setup", path: "/:org/runners", waitFor: "[data-runner-list]", needsStack: true, as: "alex", steps: [{ click: "button:has-text('Register runner')" }, { fill: ["[role='dialog'] input", "new-pc-{viewport}"] }, { click: "text=Create runner" }, { waitFor: "[data-runner-command]" }, { click: "[role='dialog'] button:has-text('Done')" }, { click: "[data-runner='new-pc-{viewport}'] >> text=Settings" }, { waitFor: "[data-runner-setup] [data-runner-command]" }] },
 	// A file the agent made for the person to take away: the link to it is followed by a Download button.
 	{
 		id: "workspace-chat-file-download",

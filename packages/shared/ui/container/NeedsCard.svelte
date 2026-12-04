@@ -3,12 +3,17 @@
 	export interface NeedsRunner {
 		id: string;
 		name: string;
+		kind: RunnerKind;
 		online: boolean;
-		state: "confirmed" | "reported" | "not-accepting" | "missing";
+		state: "confirmed" | "reported" | "not-allowed" | "missing";
 		missing: string[];
 		/** "Windows · direct", "Linux · docker · GPU". */
 		platform: string;
+		/** "16 CPU · 32 GB · real screen". */
+		spec: string;
 		outdated: boolean;
+		/** Whether the workspace allows it: for every project, this project only, or not yet (Connect). */
+		allowed: "workspace" | "project" | null;
 	}
 
 	/** A remote run as the card shows it (`RemoteRun` on the wire). */
@@ -40,7 +45,7 @@
 	export const RUNNER_STATE: Record<NeedsRunner["state"], { label: string; tone: Tone }> = {
 		confirmed: { label: "Confirmed", tone: "ok" },
 		reported: { label: "Reported", tone: "info" },
-		"not-accepting": { label: "Not accepting runs", tone: "warn" },
+		"not-allowed": { label: "Fits, not allowed here yet", tone: "warn" },
 		missing: { label: "Doesn't match", tone: "neutral" },
 	};
 
@@ -54,10 +59,12 @@
 <script lang="ts">
 	/*
 	 * The Needs card (docs/runner.md → Remote runs): what a project needs from a machine and why, whether this box
-	 * already has it, and otherwise the organization's runners that could run its checks, each with where it stands
-	 * (Confirmed, Reported, Not accepting runs, Doesn't match). A person picks one, or runs a probe on it first (a
-	 * screenshot of its screen). Under it, the project's latest remote runs with their log and screenshots.
+	 * already has it, and otherwise the runners that fit (the organization's, official ones and the viewer's own).
+	 * Connect on one allows it in the workspace (or for this project only) and picks it; on one already allowed, a
+	 * probe (a screenshot of its screen) or Use this one. Runners that do not fit are named on one line, and Connect a
+	 * machine sets up a new one. Under it, the project's latest remote runs with their log and screenshots.
 	 */
+	import RunnerRow, { type RunnerKind } from "../app/RunnerRow.svelte";
 	import Card from "../resource/Card.svelte";
 	import Icon from "../Icon.svelte";
 	import Spinner from "../Spinner.svelte";
@@ -81,17 +88,22 @@
 		log: string[];
 		/** Where a project file (a screenshot) is shown from. */
 		fileUrl: (path: string) => string | null;
-		onchoose: (runnerId: string | null) => void;
+		/** Connect (allow and pick) or Use this one; null drops the pick. */
+		onchoose: (runnerId: string | null, scope: "workspace" | "project") => void;
+		/** Where Connect allows a runner. */
+		scope: "workspace" | "project";
+		onscope: (scope: "workspace" | "project") => void;
+		/** Connect a machine: install Yard on another machine and connect it, allowed in this workspace. */
+		onconnectmachine?: () => void;
 		onprobe: (runnerId: string) => void;
 		oncancel: (runId: string) => void;
 		ontogglelog: (runId: string) => void;
 	}
 
-	let { label, why, metHere, runners, chosenId, runs, canAct, loaded, busy, error, openRun, log, fileUrl, onchoose, onprobe, oncancel, ontogglelog }: Props = $props();
+	let { label, why, metHere, runners, chosenId, runs, canAct, loaded, busy, error, openRun, log, fileUrl, onchoose, scope, onscope, onconnectmachine, onprobe, oncancel, ontogglelog }: Props = $props();
 
 	const probeOn = (runnerId: string) => runs.find((r) => r.probe && r.runnerId === runnerId) ?? null;
 	const commands = $derived(runs.filter((r) => !r.probe).slice(0, 5));
-	const usable = (r: NeedsRunner) => r.state === "confirmed" || r.state === "reported";
 	const button = "inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-control border px-3 text-small font-medium transition-colors duration-150 disabled:opacity-60 max-sm:h-11";
 	const link = "min-h-6 border-0 bg-transparent p-0 text-small text-fg-muted underline underline-offset-2 hover:text-fg max-sm:min-h-11";
 </script>
@@ -101,52 +113,70 @@
 		<span class="flex items-center gap-2 text-body text-fg" role="status" data-needs-here><Icon name="check-circle" size={16} class="flex-none text-ok-text" />This box already has it: checks run here.</span>
 	{:else if !loaded}
 		<span class="flex items-center gap-2 text-small text-fg-muted"><Spinner size={14} tone="current" />Looking for runners…</span>
-	{:else if runners.length === 0}
-		<p class="m-0 text-small text-fg-muted" data-needs-none>The organization has no other runner you can use. Register one that has what this needs, and turn on “Take remote runs from projects” in its settings.</p>
 	{:else}
-		<ul class="m-0 flex list-none flex-col gap-1.5 p-0" aria-label="Runners for this need">
-			{#each runners as runner (runner.id)}
-				{@const state = RUNNER_STATE[runner.state]}
-				{@const probe = probeOn(runner.id)}
-				{@const chosen = runner.id === chosenId}
-				{@const shot = probe?.screenshots[0] ? fileUrl(probe.screenshots[0]) : null}
-				<li class={cx("flex min-w-0 flex-col gap-1.5 rounded-control border px-2.5 py-2", chosen ? "border-fg bg-surface" : "border-line bg-bg-subtle")} data-needs-runner={runner.name} data-needs-runner-state={runner.state} data-needs-chosen={chosen ? "" : undefined}>
-					<div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-						<span class={cx("size-2 flex-none rounded-full", runner.online ? "bg-ok" : "bg-line-strong")} title={runner.online ? "Online" : "Offline"} aria-label={runner.online ? "Online" : "Offline"} role="img"></span>
-						<span class="min-w-0 truncate text-body font-medium text-fg">{runner.name}</span>
-						<span class="text-small text-fg-muted">{runner.platform}</span>
-						<Status label={state.label} tone={state.tone} variant="chip" />
-						{#if chosen}<span class="text-small font-medium text-fg">Picked</span>{/if}
-					</div>
-					{#if runner.state === "missing" && runner.missing.length}
-						<span class="text-small text-fg-muted">Lacks: {runner.missing.join(", ")}</span>
-					{:else if runner.state === "not-accepting"}
-						<span class="text-small text-fg-muted">An admin can turn on “Take remote runs from projects” in its settings.</span>
-					{:else if runner.outdated}
-						<span class="text-small text-fg-muted">Too old for remote runs: update it first.</span>
-					{/if}
-					{#if probe}
-						{@const ps = RUN_STATE[probe.state]}
-						<div class="flex min-w-0 flex-col gap-1" data-needs-probe={probe.state}>
-							<span class="flex min-w-0 items-center gap-1.5 text-small text-fg-muted">Probe <Status label={ps.label} tone={ps.tone} variant="plain" />{#if probe.error}<span class="min-w-0 truncate">{probe.error}</span>{/if}</span>
-							{#if shot}<img src={shot} alt="{runner.name}'s screen, from the probe" class="max-h-40 w-full rounded-control border border-line object-contain" loading="lazy" />{/if}
-						</div>
-					{/if}
-					{#if canAct && usable(runner) && !runner.outdated}
-						<div class="flex flex-wrap justify-end gap-1.5">
-							<button type="button" class={cx(button, "border-line-strong bg-surface text-fg hover:bg-surface-hover")} disabled={!runner.online || busy !== null} data-needs-probe-button onclick={() => onprobe(runner.id)}>
-								{#if busy === `probe:${runner.id}`}<Spinner size={12} tone="current" />{/if}Run probe
-							</button>
-							{#if !chosen}
-								<button type="button" class={cx(button, "border-fg bg-surface text-fg hover:bg-surface-hover")} disabled={busy !== null} data-needs-choose onclick={() => onchoose(runner.id)}>
-									{#if busy === `choose:${runner.id}`}<Spinner size={12} tone="current" />{/if}Use this runner
-								</button>
+		{@const fits = runners.filter((r) => r.state !== "missing")}
+		{@const misfits = runners.filter((r) => r.state === "missing")}
+		{#if fits.length}
+			<div class="flex min-w-0 flex-col gap-1.5">
+				<span class="text-small font-semibold text-fg-muted">Fits</span>
+				<ul class="m-0 flex list-none flex-col rounded-panel border border-line bg-surface p-0.5" aria-label="Runners that fit this need">
+					{#each fits as runner, i (runner.id)}
+						{@const state = RUNNER_STATE[runner.state]}
+						{@const probe = probeOn(runner.id)}
+						{@const chosen = runner.id === chosenId}
+						{@const shot = probe?.screenshots[0] ? fileUrl(probe.screenshots[0]) : null}
+						<li class={cx("flex min-w-0 flex-col gap-1", i > 0 && "border-t border-line")} data-needs-runner={runner.name} data-needs-runner-state={runner.state} data-needs-chosen={chosen ? "" : undefined}>
+							<RunnerRow variant="item" name={runner.name} kind={runner.kind} spec="{runner.platform.split(' · ')[0]} · {runner.spec}" online={runner.online} workspaces={0} note={chosen ? "picked" : runner.allowed === "project" ? "allowed for this project" : runner.allowed ? state.label.toLowerCase() : undefined} notice={runner.outdated ? "Too old for remote runs: update it first." : undefined}>
+								{#snippet trailing()}
+									{#if canAct && !runner.outdated && runner.state === "not-allowed"}
+										<button type="button" class={cx(button, "border-accent bg-accent font-semibold text-accent-contrast hover:bg-accent-hover")} disabled={busy !== null} data-needs-connect onclick={() => onchoose(runner.id, scope)}>
+											{#if busy === `choose:${runner.id}`}<Spinner size={12} tone="current" />{/if}Connect
+										</button>
+									{/if}
+								{/snippet}
+							</RunnerRow>
+							{#if canAct && !runner.outdated && runner.state !== "not-allowed"}
+								<!-- Allowed already: a probe first (a screenshot of its screen), or send the runs there. -->
+								<div class="flex flex-wrap justify-end gap-1.5 px-3 pb-2">
+									<button type="button" class={cx(button, "border-line-strong bg-surface text-fg hover:bg-surface-hover")} disabled={!runner.online || busy !== null} data-needs-probe-button onclick={() => onprobe(runner.id)}>
+										{#if busy === `probe:${runner.id}`}<Spinner size={12} tone="current" />{/if}Run probe
+									</button>
+									{#if !chosen}
+										<button type="button" class={cx(button, "border-line-strong bg-surface text-fg hover:bg-surface-hover")} disabled={busy !== null} data-needs-choose onclick={() => onchoose(runner.id, scope)}>
+											{#if busy === `choose:${runner.id}`}<Spinner size={12} tone="current" />{/if}Use this one
+										</button>
+									{/if}
+								</div>
 							{/if}
-						</div>
-					{/if}
-				</li>
-			{/each}
-		</ul>
+							{#if probe}
+								{@const ps = RUN_STATE[probe.state]}
+								<div class="flex min-w-0 flex-col gap-1 px-3 pb-2" data-needs-probe={probe.state}>
+									<span class="flex min-w-0 items-center gap-1.5 text-small text-fg-muted">Probe <Status label={ps.label} tone={ps.tone} variant="plain" />{#if probe.error}<span class="min-w-0 truncate">{probe.error}</span>{/if}</span>
+									{#if shot}<img src={shot} alt="{runner.name}'s screen, from the probe" class="max-h-40 w-full rounded-control border border-line object-contain" loading="lazy" />{/if}
+								</div>
+							{/if}
+						</li>
+					{/each}
+				</ul>
+				{#if canAct && fits.some((r) => r.state === "not-allowed")}
+					<div class="flex flex-col gap-1 text-small" role="radiogroup" aria-label="Where Connect allows it" data-needs-scope={scope}>
+						<label class="flex min-h-6 items-center gap-2"><input type="radio" name="needs-scope-{label}" class="accent-accent-text" checked={scope === "workspace"} onchange={() => onscope("workspace")} />Allow it in this workspace, for every project</label>
+						<label class="flex min-h-6 items-center gap-2"><input type="radio" name="needs-scope-{label}" class="accent-accent-text" checked={scope === "project"} onchange={() => onscope("project")} />Only for this project</label>
+					</div>
+				{/if}
+			</div>
+		{:else}
+			<p class="m-0 text-small text-fg-muted" data-needs-none>No runner you can use fits yet. Install Yard on a machine that has it and connect it.</p>
+		{/if}
+		{#if misfits.length}
+			<p class="m-0 text-small text-fg-muted" data-needs-misfits>Doesn't fit: {misfits.map((r) => `${r.name} (${r.missing.join(", ") || "does not match"})`).join("; ")}</p>
+		{/if}
+	{/if}
+	{#if !metHere && canAct && onconnectmachine}
+		<div class="flex flex-wrap items-center gap-2 rounded-control bg-bg-subtle px-3 py-2" data-needs-connect-machine>
+			<span class="min-w-0 flex-1 text-small text-fg-muted">Another machine with what this needs? Install Yard on it and connect it.</span>
+			<button type="button" class={cx(button, "border-line-strong bg-surface text-fg hover:bg-surface-hover")} onclick={onconnectmachine}><Icon name="plus" size={14} />Connect a machine</button>
+		</div>
 	{/if}
 	{#if error}<span class="text-small text-danger-text" role="alert" data-needs-error>{error}</span>{/if}
 	{#if commands.length}

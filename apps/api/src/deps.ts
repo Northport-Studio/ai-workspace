@@ -52,7 +52,7 @@ import { TestRuns } from "./lib/test-runs.ts";
 import { Monitors } from "./lib/monitors/index.ts";
 import { Actions } from "./lib/actions/index.ts";
 import { Status } from "./lib/status/index.ts";
-import { Billing } from "./lib/billing.ts";
+
 
 /** Everything a request handler or background job may need. Built once in `bootApi`. */
 export interface AppDeps {
@@ -128,8 +128,7 @@ export interface AppDeps {
 	actions: Actions;
 	/** Status pages, incidents, maintenance, subscribers and AI drafts (docs/public/features/status-pages.md). */
 	status: Status;
-	/** Plans, seats and Stripe (docs/public/features/billing.md). */
-	billing: Billing;
+
 	/** Called before a project is closed, and before it is deleted (best effort: they must not throw). */
 	containerClosing: ((row: typeof container.$inferSelect) => Promise<void>)[];
 	containerRemoving: ((row: typeof container.$inferSelect) => Promise<void>)[];
@@ -213,7 +212,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 		monitors: null as never,
 		actions: null as never,
 		status: null as never,
-		billing: null as never,
+
 		containerClosing: [],
 		containerRemoving: [],
 		terminals: new Terminals(),
@@ -299,6 +298,6 @@ export function createDeps(env: Env, db: Db): AppDeps {
 	deps.conflicts = new Conflicts(deps);
 	deps.conflicts.install();
 	deps.retention = new Retention(deps);
-	deps.billing = new Billing(deps);
+
 	return deps;
 }

@@ -146,14 +146,12 @@ describe("deciding", () => {
 		expect(listed.find((r) => r.id === id)?.kind).toBe("official-pro");
 		const admin = (await body(await root.get("/v1/admin/runners"))).runners as (Runner & { org: unknown })[];
 		expect(admin.find((r) => r.id === id)).toMatchObject({ kind: "official-pro", org: null });
-		// Another org (paid) can place a workspace on it now; a free one cannot.
+		// Another org can place a workspace on it now.
 		const other = (await body(await ops.post("/v1/orgs", { name: "Elsewhere" }))).id as string;
-		expect((await ops.post(`/v1/orgs/${other}/workspaces`, { name: "Free", runnerId: id })).status).toBe(403);
-		await t.deps.db.update(org).set({ plan: "team" }).where(eq(org.id, other));
-		// The machine reconnects (the real runner does after the drop) and is offered to the paid org.
+		// The machine reconnects (the real runner does after the drop) and is offered to the other org.
 		connect(id);
-		const paid = await ops.post(`/v1/orgs/${other}/workspaces`, { name: "Paid", runnerId: id });
-		expect(paid.status).toBe(200);
+		const placed = await ops.post(`/v1/orgs/${other}/workspaces`, { name: "Placed", runnerId: id });
+		expect(placed.status).toBe(200);
 		// The former org's admins are told.
 		const told = await t.deps.db.select().from(notification).where(eq(notification.title, "Runner big-box is official now"));
 		expect(told.length).toBeGreaterThan(0);

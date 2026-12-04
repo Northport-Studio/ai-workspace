@@ -7,7 +7,8 @@ const { orgSettingsFromPath, orgSettingsUrl, parseOrgSection } = await import(".
 
 describe("organization settings addresses", () => {
 	test("an old settings page opens its section over the organization's home, with what the address carried", () => {
-		expect(orgSettingsFromPath("northport", "billing", "?checkout=done")).toBe("/northport?checkout=done&org-settings=billing");
+		expect(orgSettingsFromPath("northport", "members", "?from=email")).toBe("/northport?from=email&org-settings=members");
+		expect(orgSettingsFromPath("northport", "billing", "")).toBe("/northport?org-settings=general");
 		expect(orgSettingsFromPath("northport", "repositories", "?github=connected")).toBe("/northport?github=connected&org-settings=repositories");
 		expect(orgSettingsFromPath("northport", undefined, "")).toBe("/northport?org-settings=general");
 		expect(orgSettingsFromPath("northport", "nonsense", "")).toBe("/northport?org-settings=general");

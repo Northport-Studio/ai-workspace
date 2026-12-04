@@ -9,6 +9,7 @@
 	 */
 	import type { ComposerAttachFind } from "../app/composer/ComposerAttachMenu.svelte";
 	import Composer from "../app/Composer.svelte";
+	import type { PasteTextRule } from "../app/composer/pasted-text.svelte.ts";
 	import CommentList from "../comments/CommentList.svelte";
 	import type { CommentAttachmentChip, CommentItem, CommentMention } from "../comments/comment-item.ts";
 	import Icon from "../Icon.svelte";
@@ -44,6 +45,8 @@
 		attachFind?: ComposerAttachFind | null;
 		/** Files picked, pasted or dropped. Left out, the field attaches nothing. */
 		onfiles?: (files: File[]) => void;
+		/** Long pasted text becomes a file given to `onfiles` (`Composer`'s `pasteText`). */
+		pasteText?: PasteTextRule | null;
 		/** Something dragged from the sidebar or Files was dropped on it. */
 		ondropdata?: (data: DataTransfer) => void;
 		onunattach?: (id: string) => void;
@@ -60,7 +63,7 @@
 		ondelete?: (id: string) => void;
 	}
 
-	let { title, comments, placeholder, draft, replyTo = null, canEdit = true, sheet = false, style = "", autofocus = false, empty = "No comments yet.", ondraft, onsubmit, onreply, onclose, attached = [], attachFind = null, onfiles, ondropdata, onunattach, onretry, mentions = [], editing = null, onedit, oneditdraft, onsave, ondelete }: Props = $props();
+	let { title, comments, placeholder, draft, replyTo = null, canEdit = true, sheet = false, style = "", autofocus = false, empty = "No comments yet.", ondraft, onsubmit, onreply, onclose, attached = [], attachFind = null, onfiles, pasteText = null, ondropdata, onunattach, onretry, mentions = [], editing = null, onedit, oneditdraft, onsave, ondelete }: Props = $props();
 
 	let input = $state<HTMLTextAreaElement>();
 	$effect(() => {
@@ -114,6 +117,7 @@
 				oncancel={() => (replyTo && onreply ? onreply(null) : onclose())}
 				attachments={attached}
 				{onfiles}
+				{pasteText}
 				{ondropdata}
 				{attachFind}
 				onremoveattachment={onunattach}

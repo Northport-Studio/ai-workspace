@@ -7,15 +7,17 @@
  * into the org bucket, hands the target runner signed URLs (`remote.run`), follows the run by its events, and has the
  * workspace's runner unpack the output into the project (`container.remoteArtifacts`).
  *
- * Which runners are offered: the org's own (`scope = "org"`) and the viewer's personal runners, never official runners,
- * edge runners or the workspace's own runner. A runner only takes runs once `acceptsRemoteRuns` is turned on for it.
+ * Which runners are offered: the org's own, official ones, the viewer's personal runners, and any runner the workspace
+ * already allows; never edge runners or the workspace's own runner. A runner takes runs from exactly the workspaces
+ * that allow it (`workspace_runner`): in Workspace settings → Runners, or with Connect on a project's Needs card. Any
+ * editor of the workspace may allow an org or official runner; a personal runner only its owner.
  */
 import { canEditWorkspace, isRemoteRunDone, needKey, needLabel, newId, type Need, REMOTE_OUTPUT_MAX_BYTES, REMOTE_RUN_DEFAULT_MINUTES, REMOTE_RUNS_PER_PROJECT, type RemoteRunState, RequestError, runnerMeets, runnerNeedState, runnerOs } from "@yard/shared";
-import type { ProjectNeeds, RemoteRunDto, RemoteRunner, RemoteRunLog } from "@yard/shared/contract";
+import type { ProjectNeeds, RemoteRunDto, RemoteRunner, RemoteRunLog, WorkspaceRunners } from "@yard/shared/contract";
 import { channels, type RemoteLogLine, type RemoteRunStatus, type RunnerCapabilities } from "@yard/shared/protocol";
 import { and, desc, eq, inArray, or } from "drizzle-orm";
 import type { AppDeps } from "../deps.ts";
-import { container, remoteRun, runner, runnerNeedCheck, user, workspace } from "../db/schema/index.ts";
+import { container, remoteRun, runner, runnerNeedCheck, user, workspace, workspaceRunner } from "../db/schema/index.ts";
 import { keys } from "./storage.ts";
 import { runnerKind } from "./workspace-scope.ts";
 
@@ -46,6 +48,20 @@ const platformOf = (caps: RunnerCapabilities | null): string => {
 	return `${name} · ${caps.driver === "docker" ? "docker" : "direct"}${caps.gpu.length ? " · GPU" : ""}${caps.kvm ? " · KVM" : ""}`;
 };
 
+/** "16 CPU · 32 GB · real screen": the second line of a runner row. */
+const specOf = (caps: RunnerCapabilities | null): string => {
+	if (!caps) return "Waiting for its first connection";
+	const parts = [`${caps.cpus} CPU`, `${Math.round(caps.memBytes / 2 ** 30)} GB`];
+	if (caps.gpu.length) parts.push("GPU");
+	if (caps.driver === "process" && caps.display) parts.push("real screen");
+	return parts.join(" · ");
+};
+
+type AllowanceRow = typeof workspaceRunner.$inferSelect;
+/** How an allowance applies to a project: the whole workspace, this project only, or not to it (another project's). */
+const allowedFor = (a: AllowanceRow | undefined, containerId: string | null): "workspace" | "project" | null =>
+	!a ? null : a.containerId === null ? "workspace" : a.containerId === containerId ? "project" : null;
+
 export class RemoteRuns {
 	/** Writes to one run, in order: log lines and its status arrive as separate events. */
 	private readonly chains = new Map<string, Promise<unknown>>();
@@ -75,13 +91,26 @@ export class RemoteRuns {
 	 * The runners this person could send the project's commands to, with where each stands for the need. Without a
 	 * need, every runner counts as matching (only whether it accepts runs is said).
 	 */
-	async eligibleRunners(ws: Pick<WorkspaceRow, "orgId" | "runnerId">, need: Need | null, userId: string): Promise<RemoteRunner[]> {
+	async eligibleRunners(ws: Pick<WorkspaceRow, "id" | "orgId" | "runnerId">, need: Need | null, userId: string, containerId: string | null = null): Promise<RemoteRunner[]> {
 		const { db, links } = this.deps;
+		const allowances = await db.select().from(workspaceRunner).where(eq(workspaceRunner.workspaceId, ws.id));
+		const allowedIds = allowances.map((a) => a.runnerId);
 		const rows = await db
 			.select()
 			.from(runner)
-			.where(and(or(and(eq(runner.scope, "org"), eq(runner.orgId, ws.orgId)), and(eq(runner.scope, "personal"), eq(runner.ownerId, userId))), eq(runner.hostingEdge, false)));
+			.where(
+				and(
+					or(
+						and(eq(runner.scope, "org"), eq(runner.orgId, ws.orgId)),
+						eq(runner.scope, "official"),
+						and(eq(runner.scope, "personal"), eq(runner.ownerId, userId)),
+						allowedIds.length ? inArray(runner.id, allowedIds) : undefined,
+					),
+					eq(runner.hostingEdge, false),
+				),
+			);
 		const candidates = rows.filter((r) => r.id !== ws.runnerId);
+		const allowance = new Map(allowances.map((a) => [a.runnerId, a]));
 		const key = need ? needKey(need) : null;
 		const checks = key && candidates.length ? await db.select().from(runnerNeedCheck).where(and(inArray(runnerNeedCheck.runnerId, candidates.map((r) => r.id)), eq(runnerNeedCheck.needKey, key))) : [];
 		const confirmed = new Map(checks.map((c) => [c.runnerId, c.confirmedAt]));
@@ -90,7 +119,8 @@ export class RemoteRuns {
 				const caps = links.capabilities(r.id) ?? r.capabilities ?? null;
 				const meets = caps ? (need ? runnerMeets(caps, need) : { ok: true, missing: [] }) : { ok: false, missing: ["has never connected"] };
 				const proved = confirmed.get(r.id) ?? null;
-				const state = runnerNeedState({ meets, acceptsRemoteRuns: r.acceptsRemoteRuns, confirmed: !!proved });
+				const allowed = allowedFor(allowance.get(r.id), containerId);
+				const state = runnerNeedState({ meets, allowed: !!allowed, confirmed: !!proved });
 				return {
 					id: r.id,
 					name: r.name,
@@ -101,6 +131,8 @@ export class RemoteRuns {
 					confirmedAt: state === "confirmed" && proved ? proved.toISOString() : null,
 					platform: platformOf(caps),
 					outdated: !!caps && !caps.remoteRuns,
+					allowed,
+					spec: specOf(caps),
 				};
 			})
 			.sort((a, b) => rank(a) - rank(b) || Number(b.online) - Number(a.online) || a.name.localeCompare(b.name));
@@ -114,7 +146,7 @@ export class RemoteRuns {
 
 	async needsOf(ws: WorkspaceRow, ctr: ContainerRow, actor: RemoteActor): Promise<ProjectNeeds> {
 		const need = ctr.needs ?? null;
-		const runners = await this.eligibleRunners(ws, need, actor.userId);
+		const runners = await this.eligibleRunners(ws, need, actor.userId, ctr.id);
 		const chosen = ctr.remoteRunnerId ? ((await this.deps.db.select({ id: runner.id, name: runner.name }).from(runner).where(eq(runner.id, ctr.remoteRunnerId)))[0] ?? null) : null;
 		return {
 			need,
@@ -143,34 +175,116 @@ export class RemoteRuns {
 		if (before !== key) {
 			const row = await this.deps.chats.primary(ws.id, ctr.id, ctr.createdBy);
 			if (!row.closedAt) {
-				const text = metHere ? `This project needs a ${needLabel(need)}: this workspace's runner already has it.` : `This project needs a ${needLabel(need)} to check its work. Pick a runner of the organization to run its checks on.`;
+				const text = metHere ? `This project needs a ${needLabel(need)}: this workspace's runner already has it.` : `This project needs a ${needLabel(need)} to check its work. Connect a runner that fits, or connect a new machine.`;
 				await this.deps.chats.post(row, { role: "system", text, meta: { actions: [{ kind: "needs", need }] } });
 				posted = true;
 			}
 		}
 		this.publishNeeds(ctr.id);
-		const chosen = ctr.remoteRunnerId ? ((await this.deps.db.select({ name: runner.name }).from(runner).where(eq(runner.id, ctr.remoteRunnerId)))[0]?.name ?? null) : null;
-		return { needKey: key, posted, metHere, chosen };
+		// The picked runner, else one the workspace already allows that fits and is online: runs go there without asking.
+		const picked = ctr.remoteRunnerId ? ((await this.deps.db.select({ name: runner.name }).from(runner).where(eq(runner.id, ctr.remoteRunnerId)))[0]?.name ?? null) : null;
+		const allowed = picked ? null : (await this.eligibleRunners(ws, need, actor.userId, ctr.id)).find((r) => (r.state === "confirmed" || r.state === "reported") && r.online && !r.outdated);
+		return { needKey: key, posted, metHere, chosen: picked ?? allowed?.name ?? null };
 	}
 
 	/**
-	 * Picks the runner `yard remote run` uses (null: none). Only one this person could pick: an org runner, or a personal
-	 * runner of their own. Said in the chat; the agent is told on its next turn (the prompt names the runner).
+	 * Connect on the Needs card: allows the runner in the workspace (or for this project only) and picks it for
+	 * `yard remote run` (null: none). Said in the chat; the agent is told on its next turn (the prompt names the runner).
 	 */
-	async chooseRunner(ws: WorkspaceRow, ctr: ContainerRow, runnerId: string | null, actor: RemoteActor): Promise<{ id: string; name: string } | null> {
+	async chooseRunner(ws: WorkspaceRow, ctr: ContainerRow, runnerId: string | null, actor: RemoteActor, scope: "workspace" | "project" = "workspace"): Promise<{ id: string; name: string } | null> {
 		if (!canEditWorkspace(actor.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot pick a runner for its projects.");
 		let chosen: { id: string; name: string } | null = null;
 		if (runnerId) {
-			const offered = await this.eligibleRunners(ws, ctr.needs ?? null, actor.userId);
-			const found = offered.find((r) => r.id === runnerId);
-			if (!found) throw new RequestError(404, "runner_not_found", "There is no such runner in this organization that you can use.");
+			const found = await this.allow(ws, runnerId, scope === "project" ? ctr.id : null, actor, "chat");
 			chosen = { id: found.id, name: found.name };
 		}
 		await this.deps.db.update(container).set({ remoteRunnerId: chosen?.id ?? null }).where(eq(container.id, ctr.id));
 		const row = await this.deps.chats.primary(ws.id, ctr.id, ctr.createdBy);
-		if (!row.closedAt) await this.deps.chats.post(row, { role: "system", text: chosen ? `Remote runs go to ${chosen.name}: \`yard remote run -- <command>\` runs there.` : "No runner is picked for remote runs any more." });
+		if (!row.closedAt)
+			await this.deps.chats.post(row, {
+				role: "system",
+				text: chosen ? `${chosen.name} is allowed ${scope === "project" ? "for this project" : `in ${ws.name}`}: \`yard remote run -- <command>\` runs there.` : "No runner is picked for remote runs any more.",
+			});
 		this.publishNeeds(ctr.id);
 		return chosen;
+	}
+
+	/** Clears what the project needs, and the runner it picked. */
+	async clearNeed(ctr: ContainerRow): Promise<void> {
+		await this.deps.db.update(container).set({ needs: null, remoteRunnerId: null }).where(eq(container.id, ctr.id));
+		this.publishNeeds(ctr.id);
+	}
+
+	// ── Allowed runners (Workspace settings → Runners) ─────────────────────
+
+	/**
+	 * Allows a runner in a workspace (`containerId`: for that project only). Any editor may allow the organization's
+	 * runners and official ones; a personal runner only its owner, unless the workspace already allows it.
+	 */
+	async allow(ws: WorkspaceRow, runnerId: string, containerId: string | null, actor: RemoteActor, source: "settings" | "chat" | "connect"): Promise<RemoteRunner> {
+		if (!canEditWorkspace(actor.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot allow runners in it.");
+		if (runnerId === ws.runnerId) throw new RequestError(409, "runner_is_home", "This is the workspace's own runner: its projects already run there.");
+		const offered = await this.eligibleRunners(ws, null, actor.userId);
+		const found = offered.find((r) => r.id === runnerId);
+		if (!found) throw new RequestError(404, "runner_not_found", "There is no such runner you can use in this workspace.");
+		if (containerId) {
+			const [ctr] = await this.deps.db.select({ id: container.id }).from(container).where(and(eq(container.id, containerId), eq(container.workspaceId, ws.id)));
+			if (!ctr) throw new RequestError(404, "container_not_found", "There is no such project in this workspace.");
+		}
+		const { db } = this.deps;
+		const [existing] = await db.select().from(workspaceRunner).where(and(eq(workspaceRunner.workspaceId, ws.id), eq(workspaceRunner.runnerId, runnerId)));
+		if (!existing) await db.insert(workspaceRunner).values({ workspaceId: ws.id, runnerId, containerId, addedBy: actor.userId, source }).onConflictDoNothing();
+		// Widening a project-only allowance to the whole workspace; never narrowing one by allowing it again for a project.
+		else if (existing.containerId && existing.containerId !== containerId) await db.update(workspaceRunner).set({ containerId: null }).where(and(eq(workspaceRunner.workspaceId, ws.id), eq(workspaceRunner.runnerId, runnerId)));
+		this.publishWorkspace(ws.id);
+		return found;
+	}
+
+	/** Takes a runner's allowance away; projects that picked it stop sending runs there. */
+	async disallow(ws: WorkspaceRow, runnerId: string, actor: RemoteActor): Promise<void> {
+		if (!canEditWorkspace(actor.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot change its runners.");
+		const { db } = this.deps;
+		const gone = await db.delete(workspaceRunner).where(and(eq(workspaceRunner.workspaceId, ws.id), eq(workspaceRunner.runnerId, runnerId))).returning();
+		if (!gone.length) throw new RequestError(404, "runner_not_found", "This workspace does not allow that runner.");
+		const picked = await db.update(container).set({ remoteRunnerId: null }).where(and(eq(container.workspaceId, ws.id), eq(container.remoteRunnerId, runnerId))).returning({ id: container.id });
+		for (const p of picked) this.publishNeeds(p.id);
+		this.publishWorkspace(ws.id);
+	}
+
+	/** The workspace's home runner, the runners it allows and the ones the viewer could allow. */
+	async workspaceRunners(ws: WorkspaceRow, actor: RemoteActor): Promise<WorkspaceRunners> {
+		const { db, links } = this.deps;
+		const allowances = await db
+			.select({ a: workspaceRunner, title: container.title })
+			.from(workspaceRunner)
+			.leftJoin(container, eq(container.id, workspaceRunner.containerId))
+			.where(eq(workspaceRunner.workspaceId, ws.id))
+			.orderBy(workspaceRunner.createdAt);
+		const offered = await this.eligibleRunners(ws, null, actor.userId);
+		const byId = new Map(offered.map((r) => [r.id, r]));
+		let home: RemoteRunner | null = null;
+		if (ws.runnerId) {
+			const [h] = await db.select().from(runner).where(eq(runner.id, ws.runnerId));
+			if (h) {
+				const caps = links.capabilities(h.id) ?? h.capabilities ?? null;
+				home = { id: h.id, name: h.name, kind: runnerKind(h), online: links.isOnline(h.id), state: "reported", missing: [], confirmedAt: null, platform: platformOf(caps), outdated: false, allowed: "workspace", spec: specOf(caps) };
+			}
+		}
+		const names = await this.names(allowances.flatMap(({ a }) => (a.addedBy ? [a.addedBy] : [])));
+		return {
+			home,
+			allowed: allowances.flatMap(({ a, title }) => {
+				const r = byId.get(a.runnerId);
+				if (!r) return [];
+				return [{ runner: { ...r, allowed: a.containerId ? ("project" as const) : ("workspace" as const) }, containerId: a.containerId, containerTitle: title ?? null, source: a.source, addedBy: a.addedBy ? (names.get(a.addedBy) ?? null) : null, createdAt: a.createdAt.toISOString() }];
+			}),
+			candidates: offered.filter((r) => !r.allowed),
+			canEdit: canEditWorkspace(actor.role),
+		};
+	}
+
+	private publishWorkspace(workspaceId: string): void {
+		this.deps.broker.publish(channels.workspace(workspaceId), "workspace.runners", { workspaceId });
 	}
 
 	private publishNeeds(containerId: string): void {
@@ -191,17 +305,18 @@ export class RemoteRuns {
 		const probe = !!input.probe;
 		const need = ctr.needs ?? null;
 		if (probe && !need) throw new RequestError(409, "no_need", "This project has not said what it needs yet (yard needs set), so there is nothing to probe for.");
-		const targetId = input.runnerId ?? ctr.remoteRunnerId;
-		const offered = await this.eligibleRunners(ws, need, actor.userId);
+		const offered = await this.eligibleRunners(ws, need, actor.userId, ctr.id);
+		// Without a pick, the first runner the workspace allows that fits and is online (they are ranked best first).
+		const targetId = input.runnerId ?? ctr.remoteRunnerId ?? offered.find((r) => (r.state === "confirmed" || r.state === "reported") && r.online && !r.outdated)?.id;
 		if (!targetId) {
-			const names = offered.filter((r) => r.state === "confirmed" || r.state === "reported").map((r) => r.name);
-			throw new RequestError(409, "needs_runner", `No runner is picked for this project's remote runs. A person picks one on the Needs card in the project's chat${names.length ? `; runners that could run it: ${names.join(", ")}` : "; no runner of the organization meets the need yet"}.`);
+			const names = offered.filter((r) => r.state === "not-allowed").map((r) => r.name);
+			throw new RequestError(409, "needs_runner", `This workspace allows no runner that fits this project's need. A person presses Connect on the Needs card in the project's chat${names.length ? `; runners that fit: ${names.join(", ")}` : "; no runner fits yet: they can connect a new machine there"}.`);
 		}
 		const target = offered.find((r) => r.id === targetId);
 		if (!target) throw new RequestError(404, "runner_not_found", "The runner picked for this project is not one you can use: pick another on the Needs card.");
 		if (!target.online) throw new RequestError(409, "runner_offline", `${target.name} is offline: start it, or pick another runner.`);
 		if (target.outdated) throw new RequestError(409, "runner_update_required", `${target.name} is too old to take remote runs: update it (yard update).`);
-		if (target.state === "not-accepting") throw new RequestError(409, "remote_runs_off", `${target.name} does not take remote runs. An admin of the organization (or its owner, for a personal runner) can turn on "Take remote runs from projects" in its settings.`);
+		if (target.state === "not-allowed") throw new RequestError(409, "runner_not_allowed", `${target.name} is not allowed in this workspace. A person presses Connect on the Needs card, or allows it in Workspace settings → Runners.`);
 		if (target.state === "missing") throw new RequestError(409, "need_not_met", `${target.name} does not meet this project's need: ${target.missing.join(", ")}.`);
 		if (!ws.runnerId || !links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "This workspace's runner is offline, so the project's files cannot be packed.");
 		const running = await db.select({ id: remoteRun.id }).from(remoteRun).where(and(eq(remoteRun.containerId, ctr.id), inArray(remoteRun.state, ["queued", "running"])));
@@ -403,7 +518,7 @@ export class RemoteRuns {
 	}
 }
 
-const RANK = { confirmed: 0, reported: 1, "not-accepting": 2, missing: 3 } as const;
+const RANK = { confirmed: 0, reported: 1, "not-allowed": 2, missing: 3 } as const;
 const rank = (r: RemoteRunner) => RANK[r.state];
 
 /** The last lines of a log, at most `REMOTE_LOG_MAX_CHARS`, cut at a line. */
