@@ -33,6 +33,7 @@
 	import { Button, CommentThread, InvestigationBar, LinkedPanel } from "@yard/shared/ui";
 	import { canvasAttachmentHref, newThreadProps, threadProps } from "#lib/comments/thread-items.ts";
 	import { LinkedState } from "#lib/links/links.svelte.ts";
+	import LinkedAttach from "#lib/links/LinkedAttach.svelte";
 	import { investigationOfDoc } from "#lib/workspace/investigations.ts";
 	import { CONTINUE, investigationUi, type ContinueAs } from "#lib/workspace/investigation.svelte.ts";
 
@@ -263,6 +264,7 @@
 			canEdit={session.canEdit && !library.readOnly}
 			dropping={linkedState.dropping}
 			ondetach={(row) => void linkedState?.detach(row)}
+			onattach={() => linkedState?.pick()}
 			{...linkedState.drop}
 		>
 			{#snippet comments()}
@@ -283,6 +285,7 @@
 				{/if}
 			{/snippet}
 		</LinkedPanel>
+		<LinkedAttach linked={linkedState} target={library.current?.title || "Untitled"} />
 	{/if}
 {/snippet}
 

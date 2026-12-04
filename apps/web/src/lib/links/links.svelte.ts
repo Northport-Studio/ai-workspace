@@ -35,6 +35,11 @@ export class LinkedState {
 	loading = $state(false);
 	dropping = $state(false);
 	error = $state<string | null>(null);
+	/** The attach picker is open. */
+	picking = $state(false);
+	/** The key being attached from the picker, and why the last one could not be. */
+	busyKey = $state<string | null>(null);
+	pickError = $state<string | null>(null);
 	#off: (() => void) | null = null;
 
 	constructor(
@@ -79,6 +84,30 @@ export class LinkedState {
 		await unwrap(api.POST("/v1/workspaces/{ws}/links", { params: { path: { ws: this.workspaceId } }, body: { to: this.key, thing: key } }));
 		await this.load();
 	}
+
+	/** Opens (or closes) the attach picker. */
+	pick(open = true): void {
+		this.picking = open;
+		this.pickError = null;
+	}
+
+	/** Attaches what was picked in the picker, which closes once it is. */
+	async attachPicked(thing: EntityRef | string): Promise<void> {
+		const key = typeof thing === "string" ? thing : entityKey(thing);
+		this.busyKey = key;
+		this.pickError = null;
+		try {
+			await this.attach(thing);
+			this.picking = false;
+		} catch (err) {
+			this.pickError = err instanceof Error ? err.message : String(err);
+		} finally {
+			this.busyKey = null;
+		}
+	}
+
+	/** The keys attached already, for the picker. */
+	readonly attachedKeys = $derived(this.attached.map((row) => row.key));
 
 	async detach(row: LinkedRow): Promise<void> {
 		await unwrap(api.DELETE("/v1/links/{id}", { params: { path: { id: row.id } } }));

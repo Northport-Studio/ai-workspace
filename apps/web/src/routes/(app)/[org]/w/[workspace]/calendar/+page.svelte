@@ -6,6 +6,7 @@
 	 * On a phone the week is a list of days and the month a grid of dots.
 	 */
 	import { untrack } from "svelte";
+	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import type { CalendarDate, CalendarEntryDto } from "@yard/shared/contract";
 	import { Button, Checkbox, EmptyState, Icon, IconButton, PageHeader, Segmented, TextArea, TextField, cx } from "@yard/shared/ui";
@@ -14,6 +15,9 @@
 	import { today } from "#lib/plan/plan.svelte.ts";
 	import { resultHref } from "#lib/search/search.svelte.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
+	import type { LinkedRow } from "@yard/shared/ui";
+	import { EntityLinked } from "#lib/links/entity-linked.svelte.ts";
+	import EntityLinkedPanel from "#lib/links/EntityLinkedPanel.svelte";
 
 	const session = useSession();
 	$effect(() => untrack(() => session.setView("calendar")));
@@ -72,6 +76,28 @@
 		const body = { title: draft.title.trim(), notes: draft.notes.trim() || null, startsAt: at(draft.allDay ? "00:00" : draft.start), endsAt: at(draft.allDay ? "23:59" : draft.end), allDay: draft.allDay, visibility: draft.shared ? ("workspace" as const) : ("private" as const) };
 		const done = draft.id ? await cal.update(draft.id, body) : await cal.create(body);
 		if (done) draft = null;
+	}
+
+	// ── The open entry's Linked panel: its links, attachments and comments ──
+	const entryId = $derived(draft?.id ?? open?.id ?? null);
+	const entryTitle = $derived(draft?.id ? draft.title : (open?.title ?? ""));
+	let entryLinked = $state<EntityLinked | null>(null);
+	$effect(() => {
+		const id = entryId;
+		if (!id || !workspaceId) return;
+		const state = new EntityLinked(workspaceId, `calendar-entry:${id}`, { label: () => entryTitle, titles: (key) => cal?.entries.find((e) => key === `calendar-entry:${e.id}`)?.title, toast: (text) => session.toast(text, "error") });
+		entryLinked = state;
+		const stop = untrack(() => state.start());
+		return () => {
+			stop();
+			if (entryLinked === state) entryLinked = null;
+		};
+	});
+	/** Another entry opens here; anything else on its own page. */
+	function openLinked(row: LinkedRow) {
+		const entry = cal?.entries.find((e) => row.key === `calendar-entry:${e.id}`);
+		if (entry) return edit(entry);
+		void goto(resultHref({ ref: row.key }, base));
 	}
 
 	const SCOPES: { value: CalendarScope; label: string }[] = [
@@ -135,6 +161,9 @@
 				{#if draft.id}<Button size="sm" variant="ghost" onclick={async () => (await cal?.remove(draft!.id!), (draft = null))}>Delete</Button>{/if}
 			</div>
 		</form>
+		{#if entryLinked && draft.id && entryLinked.key === `calendar-entry:${draft.id}`}
+			<EntityLinkedPanel state={entryLinked} title={draft.title || "Untitled"} canEdit={session.canEdit} me={session.user.id} onopen={openLinked} class="mx-4 mt-2 max-w-3xl rounded-card border border-line" />
+		{/if}
 	{/if}
 
 	{#if open}
@@ -143,6 +172,9 @@
 			<p class="text-small text-fg-muted">On {open.owner.name}'s calendar, {dayLabel(localDay(open.startsAt))}{open.allDay ? "" : ` · ${time(open.startsAt)}–${time(open.endsAt)}`}</p>
 			{#if open.notes}<p class="whitespace-pre-wrap text-small">{open.notes}</p>{/if}
 		</div>
+		{#if entryLinked && entryLinked.key === `calendar-entry:${open.id}`}
+			<EntityLinkedPanel state={entryLinked} title={open.title} canEdit={session.canEdit} me={session.user.id} onopen={openLinked} class="mx-4 mt-2 max-w-3xl rounded-card border border-line" />
+		{/if}
 	{/if}
 
 	<div class="min-h-0 flex-1 overflow-auto p-4">

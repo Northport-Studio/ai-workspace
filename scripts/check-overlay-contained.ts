@@ -21,7 +21,7 @@ if (!base) {
 }
 /** Anchored panels hang off their button and do not cover the page: they only have to open and close. */
 const ANCHORED = new Set(["Menu", "Popover"]);
-const OVERLAYS = ["Modal", "ConfirmDialog", "Menu", "Popover", "SidebarCustomizeDialog", "Drawer", "ImageLightbox", "ExpandShell"];
+const OVERLAYS = ["Modal", "ConfirmDialog", "AttachPicker", "Menu", "Popover", "SidebarCustomizeDialog", "Drawer", "ImageLightbox", "ExpandShell"];
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
 const problems: string[] = [];
 const shots = args.includes("--shots") ? args[args.indexOf("--shots") + 1] : undefined;

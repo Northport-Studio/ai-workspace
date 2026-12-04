@@ -6,12 +6,18 @@
 	 * the task as its context and shows the project's state and pull requests on the task.
 	 */
 	import { untrack } from "svelte";
+	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import type { CycleDto, TaskDto, TaskStatus } from "@yard/shared/contract";
 	import { Avatar, Button, EmptyState, Icon, IconButton, PageHeader, Segmented, Select, TextArea, TextField, cx } from "@yard/shared/ui";
 	import { api, unwrap } from "#lib/api.ts";
 	import { BOARD, PlanState, STATUS_LABEL, addDays, doneIn, today, weekIndex, weeksOf } from "#lib/plan/plan.svelte.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
+	import type { LinkedRow } from "@yard/shared/ui";
+	import { kindItems, titleIn } from "#lib/links/attach-items.ts";
+	import { EntityLinked } from "#lib/links/entity-linked.svelte.ts";
+	import EntityLinkedPanel from "#lib/links/EntityLinkedPanel.svelte";
+	import { resultHref } from "#lib/search/search.svelte.ts";
 
 	const session = useSession();
 	$effect(() => untrack(() => session.setView("plan")));
@@ -79,7 +85,12 @@
 	const goalOptions = $derived([{ value: "", label: "No goal" }, ...(cycle?.goals ?? []).map((g) => ({ value: g.id, label: `${g.area} · ${g.title}` }))]);
 	const moveOptions = $derived([{ value: "", label: "Backlog" }, ...(plan?.cycles ?? []).map((c) => ({ value: c.id, label: c.name }))]);
 
-	let opened = $state<string | null>(page.url.searchParams.get("task"));
+	const refParam = page.url.searchParams.get("ref");
+	let opened = $state<string | null>(page.url.searchParams.get("task") ?? (refParam?.startsWith("task:") ? refParam.slice("task:".length) : null));
+	// From search or a backlink to a cycle: that cycle.
+	$effect(() => {
+		if (plan?.loaded && refParam?.startsWith("cycle:")) untrack(() => void plan.select(refParam.slice("cycle:".length)));
+	});
 	// The open task's title and notes, saved when the field is left.
 	let edit = $state({ title: "", body: "" });
 	function toggle(task: TaskDto) {
@@ -97,6 +108,54 @@
 	}
 	const unplanned = $derived((plan?.tasks ?? []).filter((t) => weekIndex(weeks, t.plannedOn) < 0 && t.status !== "dropped"));
 	const PR_TONE = { open: "text-fg", merged: "text-accent", closed: "text-fg-muted" } as const;
+
+	// ── Linked: the open task's and the cycle's links, attachments and comments ──
+	const allTasks = $derived([...(plan?.tasks ?? []), ...(plan?.backlog ?? [])]);
+	const taskItems = $derived(kindItems("task", "Tasks", allTasks.map((t) => ({ id: t.id, title: `${t.ref} ${t.title}` }))));
+	const cycleItems = $derived(kindItems("cycle", "Cycles", [...(plan?.cycles ?? []), ...(plan?.archived ?? [])].map((c) => ({ id: c.id, title: c.name }))));
+	const ownItems = $derived([...taskItems, ...cycleItems]);
+	const titles = (key: string) => titleIn(ownItems)(key);
+	const openedTask = $derived(allTasks.find((t) => t.id === opened) ?? null);
+	const openedTaskId = $derived(openedTask?.id ?? null);
+	let taskLinked = $state<EntityLinked | null>(null);
+	$effect(() => {
+		const id = openedTaskId;
+		if (!id || !workspaceId) return;
+		const state = new EntityLinked(workspaceId, `task:${id}`, { label: () => openedTask?.title ?? "", titles, toast: (text) => session.toast(text, "error") });
+		taskLinked = state;
+		const stop = untrack(() => state.start());
+		return () => {
+			stop();
+			if (taskLinked === state) taskLinked = null;
+		};
+	});
+	const cycleId = $derived(cycle?.id ?? null);
+	let cycleLinked = $state<EntityLinked | null>(null);
+	$effect(() => {
+		const id = cycleId;
+		if (!id || !workspaceId) return;
+		const state = new EntityLinked(workspaceId, `cycle:${id}`, { label: () => cycle?.name ?? "", titles, toast: (text) => session.toast(text, "error") });
+		cycleLinked = state;
+		const stop = untrack(() => state.start());
+		return () => {
+			stop();
+			if (cycleLinked === state) cycleLinked = null;
+		};
+	});
+	/** A task or cycle opens here; anything else on its own page. */
+	function openLinked(row: LinkedRow) {
+		const at = row.key.indexOf(":");
+		const kind = row.key.slice(0, at);
+		const id = row.key.slice(at + 1);
+		const task = kind === "task" ? allTasks.find((t) => t.id === id) : undefined;
+		if (task) {
+			opened = task.id;
+			edit = { title: task.title, body: task.body ?? "" };
+			return;
+		}
+		if (kind === "cycle" && plan && [...plan.cycles, ...plan.archived].some((c) => c.id === id)) return void plan.select(id);
+		void goto(resultHref({ ref: row.key }, base));
+	}
 </script>
 
 {#snippet taskRow(task: TaskDto)}
@@ -130,6 +189,9 @@
 					{#if !task.project}<Button size="xs" variant="secondary" disabled={starting === task.id} onclick={() => startProject(task)}><Icon name="play" size={12} />Start a project</Button>{/if}
 					<Button size="xs" variant="ghost" onclick={() => plan.removeTask(task)}><Icon name="trash" size={12} />Delete</Button>
 				</div>
+				{#if taskLinked?.key === `task:${task.id}`}
+					<EntityLinkedPanel state={taskLinked} title={task.title} canEdit={session.canEdit} me={session.user.id} own={ownItems} onopen={openLinked} class="-mx-2 border-t border-line" />
+				{/if}
 			</div>
 		{/if}
 	</div>
@@ -238,6 +300,13 @@
 					<Button size="sm" variant="secondary" type="submit" disabled={!goalDraft.area.trim() || !goalDraft.title.trim()}>Add goal</Button>
 				</form>
 			</section>
+
+			{#if cycleLinked?.key === `cycle:${cycle.id}`}
+				<section class="flex max-w-3xl flex-col gap-2" data-plan-cycle-linked>
+					<h2 class="m-0 text-body font-semibold">Linked</h2>
+					<EntityLinkedPanel state={cycleLinked} title={cycle.name} canEdit={session.canEdit} me={session.user.id} own={ownItems} onopen={openLinked} class="rounded-panel border border-line" />
+				</section>
+			{/if}
 		{:else if plan?.loaded}
 			<EmptyState size="page" title="No cycle yet">Make a cycle (or an event) with its key dates, or import your sprint sheet. Tasks without a cycle wait in the Backlog.</EmptyState>
 		{/if}

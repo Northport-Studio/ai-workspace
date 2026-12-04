@@ -1,7 +1,7 @@
 /**
- * The comment threads of one canvas (the workspace's, or a project's canvas and spec). Loaded once and kept
- * current from the workspace channel (`comment.thread`), so a block's badge and an open thread change as
- * people write.
+ * The comment threads of one canvas (the workspace's, or a project's canvas and spec), or of one thing (`ref`: a
+ * task, cycle or calendar entry, which has no canvas). Loaded once and kept current from the workspace channel
+ * (`comment.thread`), so a block's badge and an open thread change as people write.
  */
 import type { components } from "@yard/shared/client";
 import { api, unwrap } from "#lib/api.ts";
@@ -30,6 +30,8 @@ export class CommentsState {
 		/** A project's slug; null for the workspace canvas. */
 		readonly container: string | null,
 		private readonly attach: Pick<CommentAttachmentsOptions, "toast" | "sheetId"> = { toast: () => {} },
+		/** Only the threads on this thing (`task:<id>`), read with `?ref=` whatever canvas they were started from. */
+		readonly ref: string | null = null,
 	) {}
 
 	/** The attachments of the draft kept under `key` (a thread's id, or the key of a thread being started). */
@@ -57,7 +59,7 @@ export class CommentsState {
 
 	async load(): Promise<void> {
 		try {
-			this.threads = (await unwrap(api.GET("/v1/workspaces/{ws}/comments", { params: { path: { ws: this.workspaceId }, query: this.container ? { container: this.container } : {} } }))).threads as CommentThread[];
+			this.threads = (await unwrap(api.GET("/v1/workspaces/{ws}/comments", { params: { path: { ws: this.workspaceId }, query: this.ref ? { ref: this.ref } : this.container ? { container: this.container } : {} } }))).threads as CommentThread[];
 			this.error = null;
 		} catch (err) {
 			this.error = errorText(err);
@@ -68,7 +70,14 @@ export class CommentsState {
 
 	/** A thread belongs here when it is on this canvas: the workspace's (no project) or this project's. */
 	#mine(thread: CommentThread): boolean {
+		if (this.ref) return thread.workspaceId === this.workspaceId && this.#onRef(thread);
 		return thread.workspaceId === this.workspaceId && (this.container ? thread.containerId !== null : thread.containerId === null);
+	}
+
+	/** A thread on `ref`: on the thing itself, or on a passage of it when it is a doc. */
+	#onRef(thread: CommentThread): boolean {
+		const docId = this.ref?.startsWith("doc:") ? this.ref.slice(4) : null;
+		return (thread.anchor.kind === "entity" && thread.anchor.ref === this.ref) || (docId !== null && thread.anchor.kind === "text" && thread.anchor.doc === "doc" && thread.anchor.docId === docId);
 	}
 
 	#put(thread: CommentThread): void {

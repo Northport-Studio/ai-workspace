@@ -7,6 +7,7 @@
 	import type { ProjectPage } from "./project.svelte.ts";
 	import { LinkedPanel, type LinkedRow } from "@yard/shared/ui";
 	import { LinkedState } from "#lib/links/links.svelte.ts";
+	import LinkedAttach from "#lib/links/LinkedAttach.svelte";
 
 	interface Props {
 		project: ProjectPage;
@@ -207,7 +208,8 @@
 	{/if}
 	{#if linked}
 		<Card title="Linked">
-			<LinkedPanel outgoing={linked.outgoing} incoming={linked.incoming} attached={linked.attached} loading={linked.loading} canEdit={canEdit} onopen={openLinked} ondetach={(row) => void linked?.detach(row)} />
+			<LinkedPanel outgoing={linked.outgoing} incoming={linked.incoming} attached={linked.attached} loading={linked.loading} canEdit={canEdit} dropping={linked.dropping} onopen={openLinked} ondetach={(row) => void linked?.detach(row)} onattach={() => linked?.pick()} {...canEdit ? linked.drop : {}} />
+			<LinkedAttach {linked} target={container.title} />
 		</Card>
 	{/if}
 </div>
