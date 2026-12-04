@@ -30,11 +30,11 @@ describe("the sidebar", () => {
 		"the places in order, Active with the open project and its state word, Runs; no panes",
 		journey("sidebar-places", () => [alex], async () => {
 			const ids = await sidebar(alex).locator("[data-sidebar-places] [data-sidebar-nav]").evaluateAll((all) => all.map((el) => el.getAttribute("data-sidebar-nav")));
-			expect(ids).toEqual(["home", "projects", "files", "search"]);
+			expect(ids).toEqual(["home", "inbox", "calendar", "plan", "projects", "files", "search"]);
 			expect(await place(alex, "home").getAttribute("aria-current")).toBe("page");
 			expect(await sidebar(alex).locator("[data-sidebar-pane], [data-pane-fold]").count()).toBe(0);
 			const sections = await sidebar(alex).locator("[data-nav-kind-section]").evaluateAll((all) => all.map((el) => el.getAttribute("data-nav-kind-section")));
-			expect(sections).toEqual(["active", "pinned", "docs", "prototypes", "canvases", "repos", "runs"]);
+			expect(sections).toEqual(["active", "messages", "pinned", "docs", "prototypes", "canvases", "repos", "runs"]);
 			const project = sidebar(alex).locator(`[data-nav-kind-section='active'] [data-nav-doc='${e2e.seeded.container!.id}']`);
 			await project.waitFor(T);
 			expect((await project.locator("[data-nav-note]").innerText()).trim()).toMatch(/^(asks|failed|working|ready|review|draft|stopped)$/);
@@ -44,6 +44,12 @@ describe("the sidebar", () => {
 			await alex.locator("[data-view='projects']").waitFor(T);
 			expect(await place(alex, "projects").getAttribute("aria-current")).toBe("page");
 			for (const id of ["monitors", "apps"]) await sidebar(alex).locator(`[data-nav-kind-section='runs'] [data-nav-doc='${id}']`).waitFor(T);
+			await place(alex, "inbox").click();
+			await alex.locator("[data-view='inbox']").waitFor(T);
+			await place(alex, "calendar").click();
+			await alex.locator("[data-calendar]").waitFor(T);
+			await place(alex, "plan").click();
+			await alex.waitForURL(/\/plan/, T);
 			await place(alex, "files").click();
 			await alex.locator("[data-view='files']").waitFor(T);
 			await place(alex, "search").click();

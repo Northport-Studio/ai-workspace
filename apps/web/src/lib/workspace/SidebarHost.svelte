@@ -10,6 +10,7 @@
 	import ProjectBulkDialogs from "./ProjectBulkDialogs.svelte";
 	import { bulkActions } from "./project-bulk.svelte.ts";
 	import { sidebarHost, type SidebarHostProps } from "./sidebar-host.svelte.ts";
+	import { withMessages } from "./messages-section.ts";
 	import { HoldSheet } from "./hold-sheet.svelte.ts";
 
 	let props: SidebarHostProps = $props();
@@ -125,7 +126,7 @@
 	onnew={canEdit && session.work ? onnew : undefined}
 	newKeys={host.newKeys}
 	places={host.places}
-	sections={host.messagesList ? [host.messagesList, ...sidebar.list] : sidebar.list}
+	sections={host.messagesList ? withMessages(sidebar.list, host.messagesList) : sidebar.list}
 	{foot}
 	selection={selectionBar}
 	onkindfold={(kind) => sidebar.fold(kind)}

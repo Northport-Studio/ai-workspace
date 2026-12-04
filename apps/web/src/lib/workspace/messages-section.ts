@@ -32,3 +32,9 @@ export function messagesSection(conversations: ConversationDto[], inboxHref: str
 	};
 }
 
+
+/** Messages goes right after Active (or first when there is no Active section), as in the spec's section order. */
+export function withMessages(sections: NavKindSection[], messages: NavKindSection): NavKindSection[] {
+	const at = sections.findIndex((section) => section.id === "active") + 1;
+	return [...sections.slice(0, at), messages, ...sections.slice(at)];
+}
