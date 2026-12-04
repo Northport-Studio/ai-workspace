@@ -6,11 +6,22 @@ import { toasts } from "./toasts.svelte.ts";
 
 export type NotificationDto = components["schemas"]["Notification"];
 
+/** A page's path as notifications are matched on it (the API's `pagePath`): no query, no fragment, no trailing slash. */
+export function pagePath(href: string): string {
+	const path = href.split(/[?#]/)[0] ?? "";
+	return path.replace(/\/+$/, "") || "/";
+}
+
+/** Whether the person can see this tab; without a document (tests), they can. */
+const visible = () => typeof document === "undefined" || document.visibilityState === "visible";
+
 /**
  * The signed-in person's notifications: the recent ones from the API, and new
  * ones as they arrive on the person's own channel (each also shown as a
  * toast), and ones that no longer need anyone as they are settled (no toast).
- * `start()` begins listening; the returned function stops it.
+ * Opening the page a notification points at reads it (`viewing`): the bell
+ * only counts what the person has not seen yet. `start()` begins listening;
+ * the returned function stops it.
  */
 export class NotificationsState {
 	items = $state.raw<NotificationDto[]>([]);
@@ -22,6 +33,8 @@ export class NotificationsState {
 	#users = 0;
 	#off: (() => void) | null = null;
 	#joined = false;
+	/** The page the person is looking at, as `pagePath` gives it; null while the tab is hidden. */
+	#here: string | null = null;
 
 	/** Starts listening for `userId` and reads the list. Call the returned function when the view goes away. */
 	start(userId: string): () => void {
@@ -34,6 +47,9 @@ export class NotificationsState {
 					else if (event.name === "notification.settled") {
 						const { ids, settledAt } = event.payload as { ids: string[]; settledAt: string };
 						this.settled(ids, settledAt);
+					} else if (event.name === "notification.read") {
+						const { ids, readAt } = event.payload as { ids: string[]; readAt: string };
+						this.read(ids, readAt);
 					}
 				},
 				{
@@ -54,6 +70,7 @@ export class NotificationsState {
 			this.#off?.();
 			this.#off = null;
 			this.#joined = false;
+			this.#here = null;
 			this.items = [];
 			this.unread = 0;
 			this.loaded = false;
@@ -70,6 +87,8 @@ export class NotificationsState {
 			this.items = [...extra, ...notifications];
 			this.unread = unread + extra.filter((item) => !item.readAt).length;
 			this.error = null;
+			// Ones about the page already open were seen.
+			this.#readHere();
 			return true;
 		} catch (err) {
 			this.error = errorText(err);
@@ -83,8 +102,44 @@ export class NotificationsState {
 	#arrived(notification: NotificationDto): void {
 		if (this.items.some((item) => item.id === notification.id)) return;
 		this.items = [notification, ...this.items];
-		if (!notification.readAt) this.unread += 1;
+		if (notification.readAt) return;
+		this.unread += 1;
+		// About the page the person is looking at: they see it there, so no toast and nothing left unread.
+		if (this.#readHere()) return;
 		toasts.show(notification.title);
+	}
+
+	/**
+	 * The person is looking at `path` (null: at nothing, the tab is hidden). Unread notifications that point at that
+	 * page become read, here and on the API (which tells the person's other tabs).
+	 */
+	viewing(path: string | null): void {
+		this.#here = path === null ? null : pagePath(path);
+		this.#readHere();
+	}
+
+	/** Reads the unread ones about the page being looked at; whether there were any. */
+	#readHere(): boolean {
+		const here = this.#here;
+		if (here === null || !visible()) return false;
+		const ids = this.items.filter((item) => !item.readAt && pagePath(item.href) === here).map((item) => item.id);
+		if (ids.length === 0) return false;
+		this.read(ids, new Date().toISOString());
+		// On failure they come back unread with the next list.
+		void unwrap(api.POST("/v1/notifications/seen", { body: { path: here } })).catch(() => {});
+		return true;
+	}
+
+	/** These notifications were read (here or in another tab): the unread ones stop counting. Unknown ids are ignored. */
+	read(ids: string[], readAt: string): void {
+		const seen = new Set(ids);
+		let unread = 0;
+		this.items = this.items.map((entry) => {
+			if (!seen.has(entry.id) || entry.readAt) return entry;
+			unread += 1;
+			return { ...entry, readAt };
+		});
+		this.unread = Math.max(0, this.unread - unread);
 	}
 
 	/** What these notifications asked for was done, by anyone: they read as handled, and the unread ones stop counting. Unknown ids are ignored. */
