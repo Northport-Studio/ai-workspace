@@ -107,6 +107,7 @@ COPY yard-pty.py askpass.sh yard-git-auth.py yard-display.sh yard-oom.sh yard-pr
 ARG ACP_SDK_VERSION=2.2.0
 RUN npm install --prefix /opt/yard --no-save --no-package-lock @agentclientprotocol/sdk@${ACP_SDK_VERSION} \
     && chmod -R a+rX /opt/yard/node_modules
+# yard-bun.sh runs /opt/bun/bin/bun by its full path, so /usr/local/bin/bun (for login shells) can point at it: no loop.
 RUN chmod 755 /opt/yard/yard-bun.sh /opt/yard/yard-pty.py /opt/yard/askpass.sh /opt/yard/yard-git-auth.py /opt/yard/yard-display.sh /opt/yard/yard-procs.sh /opt/yard/free \
     && chmod 644 /opt/yard/yard-oom.sh \
     && ln -s /opt/yard/yard-oom.sh /etc/profile.d/yard-oom.sh \
@@ -114,6 +115,7 @@ RUN chmod 755 /opt/yard/yard-bun.sh /opt/yard/yard-pty.py /opt/yard/askpass.sh /
     && ln -s /opt/yard/yard-display.sh /opt/yard/bin/yard-display \
     && ln -s /opt/yard/free /opt/yard/bin/free \
     && ln -s /opt/yard/yard-bun.sh /opt/yard/bin/bun \
+    && ln -sf /opt/yard/bin/bun /usr/local/bin/bun \
     && printf '#!/bin/sh\nexec bun /opt/yard/yard-shot.ts "$@"\n' > /opt/yard/bin/yard-shot \
     && printf '#!/bin/sh\nexec bun /opt/yard/yard-canvas.ts "$@"\n' > /opt/yard/bin/yard-canvas \
     && printf '#!/bin/sh\nexec bun /opt/yard/yard.ts "$@"\n' > /opt/yard/bin/yard \
