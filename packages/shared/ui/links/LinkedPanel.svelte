@@ -40,6 +40,8 @@
 		ondragover?: (event: DragEvent) => void;
 		ondragleave?: (event: DragEvent) => void;
 		ondrop?: (event: DragEvent) => void;
+		/** Something copied in the app pasted while the panel has focus: attached, as a drop would. */
+		onpaste?: (event: ClipboardEvent) => void;
 		/** The thing's comments, below the links. */
 		comments?: Snippet;
 		/**
@@ -53,7 +55,7 @@
 		class?: string;
 	}
 
-	let { outgoing, incoming, attached, loading = false, canEdit = false, dropping = false, onopen, ondetach, onattach, ondragover, ondragleave, ondrop, comments, subscribed, subscribedWhy, onsubscribe, class: klass = "" }: Props = $props();
+	let { outgoing, incoming, attached, loading = false, canEdit = false, dropping = false, onopen, ondetach, onattach, ondragover, ondragleave, ondrop, onpaste, comments, subscribed, subscribedWhy, onsubscribe, class: klass = "" }: Props = $props();
 </script>
 
 {#snippet rows(title: string, list: LinkedRow[], empty: string, attach: boolean)}
@@ -93,9 +95,11 @@
 	role="region"
 	aria-label="Linked"
 	data-linked-drop={ondrop ? "" : undefined}
+	tabindex={onpaste ? -1 : undefined}
 	{ondragover}
 	{ondragleave}
 	{ondrop}
+	{onpaste}
 >
 	{#if subscribed !== undefined && onsubscribe}
 		<header class="flex min-h-7 items-center justify-between gap-2" data-linked-subscription={subscribed ? "on" : "off"}>

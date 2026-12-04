@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import os from "node:os";
 import path from "node:path";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, libraryOf, pinnedSection } from "./helpers.ts";
+import { journey, libraryOf, openDoc, pinnedSection } from "./helpers.ts";
 
 /**
  * Copy and paste of things (Phase 9, item 10): Ctrl C on a sidebar row copies the thing itself, and pasting it into a
@@ -27,6 +27,32 @@ async function pinnedDoc(page: Page) {
 	const doc = (await libraryOf(e2e)).docs[0]!;
 	const section = await pinnedSection(e2e, page, [{ kind: "doc", id: doc.id, label: doc.title }]);
 	return { doc, row: section.locator(`[data-nav-doc='${doc.id}']`).first() };
+}
+
+/** What copying a focused row puts on the clipboard (Ctrl C, or its copy event where headless Chrome runs none). */
+async function copyOf(link: Locator): Promise<Record<string, string>> {
+	return link.evaluate((el) => {
+		let copied: Record<string, string> = {};
+		const read = (event: ClipboardEvent) => {
+			const data = event.clipboardData;
+			if (data) copied = Object.fromEntries([...data.types].map((type) => [type, data.getData(type)]));
+		};
+		window.addEventListener("copy", read);
+		(el as HTMLElement).focus();
+		el.dispatchEvent(new ClipboardEvent("copy", { clipboardData: new DataTransfer(), bubbles: true, cancelable: true }));
+		window.removeEventListener("copy", read);
+		return copied;
+	});
+}
+
+/** A paste of that clipboard into a field. */
+async function paste(into: Locator, payload: Record<string, string>) {
+	await into.evaluate((el, payload) => {
+		const data = new DataTransfer();
+		for (const [type, value] of Object.entries(payload)) data.setData(type, value);
+		(el as HTMLElement).focus();
+		el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+	}, payload);
 }
 
 describe("copy and paste of things", () => {
@@ -67,6 +93,57 @@ describe("copy and paste of things", () => {
 			expect(await text.inputValue().catch(() => text.innerText())).not.toContain("http");
 			await alex.locator(`[data-overview-composer] [data-composer-chip='doc:${doc.id}'] button[aria-label^='Remove']`).click();
 		}),
+	);
+
+	test(
+		"a project copied from Active and pasted into a doc lands there as its block; a doc pasted into the project's chat is attached to it",
+		journey("copy-paste-doc-project", () => [alex], async () => {
+			const project = e2e.seeded.container!;
+			const { title } = await e2e.api<{ title: string }>("alex", `/v1/containers/${project.id}`);
+			const { doc, row } = await pinnedDoc(alex);
+			const projectLink = alex.locator(`[data-sidebar='left'] [data-nav-kind-section='active'] a[href$='/c/${project.slug}']`).first();
+			const docText = await copyOf(projectLink);
+			const docCopy = await copyOf(row.locator("a").first());
+			expect(JSON.parse(docText["application/x-yard-item"]!)[0]).toMatchObject({ id: project.id });
+
+			// Into the doc: after the caret's block, as dropping it there would.
+			await openDoc(alex, doc.title);
+			const body = alex.locator("[data-doc-page] [data-doc-body] .ProseMirror").first();
+			const blocks = () => body.evaluate((el) => el.children.length);
+			const before = await blocks();
+			await body.locator(":scope > *").last().click();
+			await paste(body, docText);
+			await until("the project's block is in the doc", blocks, (n) => n > before);
+			await until("it names the project", () => body.innerText(), (text) => text.includes(title));
+
+			// The doc, copied from its pinned row, pasted into the project's chat: attached to that chat.
+			await projectLink.click();
+			const box = alex.locator("[data-chat-composer-area] [data-composer-text]:visible").first();
+			await box.waitFor(T);
+			expect(JSON.parse(docCopy["application/x-yard-item"] ?? "[]")[0]).toMatchObject({ id: doc.id });
+			const chips = alex.locator("[data-chat-composer-area] [data-composer-chip]");
+			const attached = async () => (await chips.evaluateAll((all) => all.map((el) => el.getAttribute("data-composer-chip")))).some((id) => id?.includes(doc.id));
+			// The chat's composer may still be settling right after the project opens: paste again until it takes it.
+			await until("the doc is attached", async () => (await attached()) || (await paste(box, docCopy), attached()), (ok) => ok);
+			await alex.screenshot({ path: path.join(os.homedir(), "workspace/we-want-to-compete-with/.yard/screenshots/copy-paste-project-chat.png") });
+
+			// Into a task and its cycle: pasted on their Linked panels, the doc is linked to each, as a drop would.
+			const ws = e2e.seeded.workspace!.id;
+			const now = new Date();
+			const day = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+			const plus = (days: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + days);
+			const cycle = await e2e.api<{ id: string }>("alex", `/v1/workspaces/${ws}/cycles`, { json: { name: "Cycle 9", startsOn: day(plus(-3)), endsOn: day(plus(10)) } });
+			const task = await e2e.api<{ id: string; ref: string }>("alex", `/v1/workspaces/${ws}/tasks`, { json: { title: "Paste target", cycleId: cycle.id, plannedOn: day(now) } });
+			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}/plan?ref=cycle:${cycle.id}`, { waitUntil: "domcontentloaded" });
+			await alex.locator(`[data-plan-task='${task.ref}'] > button`).click();
+			for (const key of [`task:${task.id}`, `cycle:${cycle.id}`]) {
+				const panel = alex.locator(`[data-entity-linked='${key}'] [data-linked-drop]`);
+				await panel.waitFor(T);
+				await paste(panel, docCopy);
+				await alex.locator(`[data-entity-linked='${key}'] [data-linked-key*='${doc.id}']`).first().waitFor(T);
+			}
+		}),
+		120_000,
 	);
 
 	test(

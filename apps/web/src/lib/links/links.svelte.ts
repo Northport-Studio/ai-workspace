@@ -4,7 +4,7 @@
  */
 import { entityKey, entityKindOf, type EntityRef } from "@yard/shared/entity";
 import type { EntityLinkDto, LinksDto, SubscriptionDto } from "@yard/shared/contract";
-import { entityOfItem, readDrop, type LinkedRow } from "@yard/shared/ui";
+import { carriesItems, entityOfItem, readDrop, type LinkedRow } from "@yard/shared/ui";
 import type { IconName } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
 import { hub } from "#lib/realtime/hub.ts";
@@ -150,8 +150,16 @@ export class LinkedState {
 		await this.load();
 	}
 
-	/** Drag handlers for the panel: anything of the app dropped on it is attached. */
+	/** Drag handlers for the panel: anything of the app dropped on it, or pasted while it has focus, is attached. */
 	readonly drop = {
+		onpaste: (event: ClipboardEvent) => {
+			if (!carriesItems(event.clipboardData)) return;
+			event.preventDefault();
+			for (const item of readDrop(event.clipboardData)) {
+				const ref = entityOfItem(item);
+				if (ref) void this.attach(ref);
+			}
+		},
 		ondragover: (event: DragEvent) => {
 			event.preventDefault();
 			this.dropping = true;
