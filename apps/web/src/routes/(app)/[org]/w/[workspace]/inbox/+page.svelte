@@ -8,8 +8,15 @@
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import type { ConversationMessageDto, InboxItem } from "@yard/shared/contract";
-	import { Avatar, Button, Icon, IconButton, MessageActions, MessageReactions, PageHeader, TextArea, TextField, UseInMenu, cx, type LinkedRow } from "@yard/shared/ui";
+	import { Avatar, Button, Icon, IconButton, MentionPeek, MessageActions, MessageReactions, PageHeader, ReferenceCard, TextArea, TextField, UseInMenu, cx, type LinkedRow } from "@yard/shared/ui";
+	import type { Reference } from "@yard/shared/doc";
+	import type { EntityRef } from "@yard/shared/entity";
 	import { api, unwrap } from "#lib/api.ts";
+	import AgentReply from "#lib/chat/AgentReply.svelte";
+	import { MentionPeeks, mentionHost } from "#lib/chat/mention-peek.svelte.ts";
+	import { referenceChipOf } from "#lib/chat/message-mentions.ts";
+	import { githubLinksOf } from "#lib/github/links.svelte.ts";
+	import { MessageCards } from "#lib/messages/message-cards.svelte.ts";
 	import { rawFileUrl } from "#lib/code/roots.ts";
 	import EntityLinkedPanel from "#lib/links/EntityLinkedPanel.svelte";
 	import { EntityLinked } from "#lib/links/entity-linked.svelte.ts";
@@ -110,6 +117,46 @@
 		if (project) void fileUse.use(path, project);
 	};
 	const plain = plainMessage;
+
+	// ── What a message references: chips with a hover card in its text, live cards under it ──
+	const github = $derived(githubLinksOf(workspaceId));
+	$effect(() => (workspaceId ? github.use() : undefined));
+	const githubPlace = $derived({ base, container: null, worktrees: [] as string[] });
+	const githubPill = $derived((url: string, text: string | null) => github.pill(url, text, githubPlace));
+	const referencePill = $derived((source: string) => github.referencePill(source, githubPlace));
+	const mentions = $derived(new MentionPeeks(mentionHost({ session, workspaceId, base, project: () => null })));
+	const refHref = (key: string) => resultHref({ ref: key }, base, (id) => session.containers.find((container) => container.id === id)?.slug);
+	/** People, tasks, projects, dates and messages are chips here too (an agent's reply draws only what it can open). */
+	const OWN_CHIPS = new Set(["task", "project", "person", "date", "cycle", "calendar-entry", "conversation", "conversation-message"]);
+	const referenceChip = $derived((ref: Reference) => {
+		const drawn = referenceChipOf(ref, { chip: (r, extra) => mentions.chip(r, extra), missing: (r) => mentions.missing(r) });
+		if (drawn || !OWN_CHIPS.has(ref.kind)) return drawn;
+		return mentions.chip({ kind: ref.kind, id: ref.target, label: ref.title || ref.target } as EntityRef, { href: refHref(`${ref.kind}:${ref.target}`) });
+	});
+	const cards = $derived(
+		new MessageCards({
+			workspaceId,
+			base,
+			github,
+			docs: () => session.sheets?.library.docs ?? [],
+			taskHref: (id) => refHref(`task:${id}`),
+			docHref: (id) => refHref(`doc:${id}`),
+		}),
+	);
+	const chipOf = (event: Event) => (event.target instanceof Element ? event.target.closest<HTMLElement>("[data-mention]:not([data-file-link])") : null);
+	function chipOver(event: PointerEvent) {
+		if (event.pointerType !== "mouse" && event.pointerType !== "pen") return;
+		const chip = chipOf(event);
+		if (chip) mentions.hover(chip);
+	}
+	function chipOut(event: PointerEvent) {
+		const chip = chipOf(event);
+		if (chip && !chip.contains(event.relatedTarget as Node | null)) mentions.leave();
+	}
+	function chipFocus(event: FocusEvent) {
+		const chip = chipOf(event);
+		if (chip?.matches(":focus-visible")) mentions.focus(chip);
+	}
 	async function copy(text: string, said: string) {
 		try {
 			await navigator.clipboard.writeText(text);
@@ -173,7 +220,15 @@
 			{:else if editing?.id === message.id}
 				<TextArea value={editing.body} rows={2} autosize ariaLabel="Edit message" oninput={(value) => editing && (editing.body = value)} onkeydown={(event) => (event.key === "Enter" && !event.shiftKey ? (event.preventDefault(), void saveEdit(on, message)) : event.key === "Escape" && (editing = null))} />
 			{:else}
-				<p class="whitespace-pre-wrap break-words text-body">{plain(message.body)}</p>
+				<div class="break-words text-body" data-message-body>
+					<AgentReply text={message.body} {githubPill} {referencePill} {referenceChip} />
+				</div>
+				{@const shown = cards.cards(message.body)}
+				{#if shown.length}
+					<div class="mt-1.5 flex flex-col gap-1.5" data-message-cards>
+						{#each shown as card (card.key)}<ReferenceCard {...card} />{/each}
+					</div>
+				{/if}
 			{/if}
 			{#each message.attachments as path (path)}
 				{#if isPicture(path)}
@@ -272,7 +327,7 @@
 				{#if open}<span class="text-small text-fg-muted">{open.members.length} {open.members.length === 1 ? "person" : "people"}</span>{/if}
 			</header>
 			<!-- svelte-ignore a11y_no_static_element_interactions -->
-			<div class="min-h-0 flex-1 overflow-y-auto px-6 py-4" data-scroll ondragover={(event) => event.preventDefault()} {ondrop}>
+			<div class="min-h-0 flex-1 overflow-y-auto px-6 py-4" data-scroll ondragover={(event) => event.preventDefault()} {ondrop} onpointerover={chipOver} onpointerout={chipOut} onfocusin={chipFocus} onfocusout={() => mentions.hide()}>
 				{#if view.more}<Button variant="ghost" size="xs" onclick={() => view.load(view.messages[0]?.seq)}>Earlier messages</Button>{/if}
 				{#each view.messages as message (message.id)}
 					{@render messageRow(view, message, false)}
@@ -351,3 +406,7 @@
 		</aside>
 	{/if}
 </div>
+
+{#if mentions.anchor && mentions.view}
+	<MentionPeek anchor={mentions.anchor} id={mentions.id} {...mentions.view} onopen={"ref" in (mentions.target ?? {}) ? () => mentions.open() : undefined} onenter={() => mentions.keep()} onleave={() => mentions.leave()} />
+{/if}

@@ -2049,7 +2049,34 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 			{ waitFor: "[data-side-panel='message'] [data-entity-linked]" },
 		],
 	},
-	{ id: "files-empty-search", path: "/:org/w/:workspace/files", waitFor: "[data-files-clear-search]", needsStack: true, as: "alex", mocks: LISTS_FILES_MOCKS(), steps: [{ waitFor: "[data-files-list] [data-file-list-row='doc:doc_l2']" }, { fill: ["[data-files-find] input, input[data-files-find]", "invoices"] }] },
+	// A message that references a task and a pull request: chips in its text (a hover card on the task's) and a live
+	// card for each under it, read from the task and from GitHub (both answered here).
+	{
+		id: "message-cards",
+		path: "/:org/w/:workspace/inbox",
+		waitFor: "[data-message-cards] [data-reference-card='pr'] [data-reference-state]",
+		needsStack: true,
+		as: "alex",
+		only: "desktop",
+		theme: "light",
+		mocks: [
+			{ path: "^/v1/tasks/tsk_demo42$", method: "GET", body: { id: "tsk_demo42", ref: "T-42", number: 42, title: "Export queue stalls when a file is over 2 GB", status: "doing", assignee: { id: "usr_mia", name: "Mia Chen" }, dueOn: "2026-12-16" } },
+			{ path: "^/v1/workspaces/[^/]+/repos$", method: "GET", body: { repos: [{ repo: { id: "repo_atlas", slug: "atlas", fullName: "northport/atlas" }, branch: "main", readOnly: false }] } },
+			{ path: "^/v1/workspaces/[^/]+/repos/repo_atlas/pulls$", method: "GET", body: { pulls: [] } },
+			{ path: "^/v1/workspaces/[^/]+/github/peek$", method: "GET", body: { kind: "pull", url: "https://github.com/northport/atlas/pull/445", fullName: "northport/atlas", number: 445, title: "Stream exports in chunks", state: "open", draft: false, author: "alex", headRef: "export-chunks", baseRef: "main", additions: 120, deletions: 30, comments: 3, updatedAt: "2026-12-03T10:00:00Z" } },
+		],
+		steps: [
+			{ click: "[aria-label='New channel']" },
+			{ fill: ["input[aria-label='Channel name']", "exports"] },
+			{ click: "[data-new-conversation-start]" },
+			{ fill: ["[data-message-composer]", "Picking up [[task:tsk_demo42]](T-42 Export queue stalls) — the fix is in https://github.com/northport/atlas/pull/445"] },
+			{ press: "Enter" },
+			{ waitFor: "[data-message-cards] [data-reference-card='task'] [data-reference-state]" },
+			{ hover: "[data-message-body] [data-mention]" },
+			{ waitFor: "[data-mention-peek-heading], [data-mention-peek-loading], [data-mention-peek-error]" },
+		],
+	},
+	{ id: "files-empty-search", path:"/:org/w/:workspace/files", waitFor: "[data-files-clear-search]", needsStack: true, as: "alex", mocks: LISTS_FILES_MOCKS(), steps: [{ waitFor: "[data-files-list] [data-file-list-row='doc:doc_l2']" }, { fill: ["[data-files-find] input, input[data-files-find]", "invoices"] }] },
 	// Work fixes (round 38 audit): the project page once the scripted agent has finished its turn (no turn going on), so
 	// the chat opens on its last whole message under "Show N earlier messages", with the tool row and the Changes tab's count;
 	// then the same with the chat opened on a phone.

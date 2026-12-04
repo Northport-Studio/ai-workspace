@@ -183,6 +183,16 @@ export class GithubLinks {
 		return null;
 	}
 
+	/**
+	 * What GitHub says of a pull request, issue or commit address (read once, again after a minute): undefined while
+	 * it is read, null when it could not be. Reactive: read it in a `$derived` or a render.
+	 */
+	peekOf(url: string): GithubPeek | null | undefined {
+		const cached = this.#peeks.get(url);
+		if (!cached || Date.now() - cached.at > FRESH_MS) queueMicrotask(() => void this.#load(url));
+		return cached ? cached.value : undefined;
+	}
+
 	async #load(url: string): Promise<void> {
 		if (this.#inFlight.has(url)) return;
 		this.#inFlight.add(url);

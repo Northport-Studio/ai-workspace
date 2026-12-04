@@ -407,8 +407,9 @@ function githubLinks(state: StateCore): void {
  * `[[code:…]]` and `[[repo:…]]`, written before repository files were linked on GitHub: a chip when the caller can
  * tell which repository it is, else its label. The other kinds read as their label too: never as a broken link.
  */
-/** The references drawn as mention chips; `code` and `repo` are GitHub chips. */
-const CHIP_KINDS = new Set<Reference["kind"]>(["block", "file", "image", "link", "doc", "prototype"]);
+
+/** References drawn as GitHub chips, never as mention chips. */
+const GITHUB_KINDS = new Set<Reference["kind"]>(["code", "repo", "pr", "branch", "issue"]);
 
 function references(state: StateInline, silent: boolean): boolean {
 	if (state.src.charCodeAt(state.pos) !== 0x5b || state.src.charCodeAt(state.pos + 1) !== 0x5b) return false;
@@ -416,7 +417,8 @@ function references(state: StateInline, silent: boolean): boolean {
 	const chipFor = (state.env as RenderOptions | undefined)?.referenceChip;
 	if (chipFor) {
 		const read = readReference(source);
-		const chip = read && CHIP_KINDS.has(read.ref.kind) ? chipFor(read.ref) : null;
+		// The caller draws the kinds it can (null for the rest); what is on GitHub is a GitHub chip.
+		const chip = read && !GITHUB_KINDS.has(read.ref.kind) ? chipFor(read.ref) : null;
 		if (read && chip) {
 			if (!silent) state.push("mention_chip", "", 0).meta = chip;
 			state.pos += read.length;

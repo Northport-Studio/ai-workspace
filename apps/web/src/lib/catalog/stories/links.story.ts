@@ -1,6 +1,7 @@
 import { defineStory } from "../story.ts";
 import AttachPickerStory from "./AttachPickerStory.svelte";
 import LinkedPanelStory from "./LinkedPanelStory.svelte";
+import ReferenceCardStory from "./ReferenceCardStory.svelte";
 
 export default [
 	defineStory({
@@ -23,5 +24,15 @@ export default [
 		argTypes: { open: { control: "action", target: "open", label: "Open" }, empty: { control: "boolean", label: "Nothing to attach" }, error: { control: "boolean", label: "Error" } },
 		args: { open: false, empty: false, error: false },
 		presets: { Default: {}, Empty: { empty: true }, Error: { error: true } },
+	}),
+	defineStory({
+		component: "ReferenceCard",
+		title: "ReferenceCard",
+		section: "canvas",
+		note: "a live card for what a message references: a pull request with its state and size and Review, a task with its number, status and assignee, a doc section with its first lines; loading and not-available states",
+		render: ReferenceCardStory,
+		argTypes: { loading: { control: "boolean", label: "Loading" }, missing: { control: "boolean", label: "Not available" } },
+		args: { loading: false, missing: false },
+		presets: { Cards: {}, Loading: { loading: true }, Missing: { missing: true } },
 	}),
 ];
