@@ -53,6 +53,7 @@ const PAGES: Record<string, { label: string; icon: IconName }> = {
 	files: { label: "Files", icon: "folder" },
 	inbox: { label: "Inbox", icon: "bell" },
 	plan: { label: "Plan", icon: "board" },
+	calendar: { label: "Calendar", icon: "clock" },
 };
 
 /** Tabs from before the terminal became a panel under the work. */

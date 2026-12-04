@@ -19,6 +19,7 @@ import { registerSearchRoutes } from "./search.ts";
 import { registerConversationRoutes } from "./conversations.ts";
 import { registerCycleRoutes } from "./cycles.ts";
 import { registerTaskRoutes } from "./tasks.ts";
+import { registerCalendarRoutes } from "./calendar.ts";
 import { registerApiKeyRoutes } from "./api-keys.ts";
 import { registerCliLoginRoutes } from "./cli-login.ts";
 import { registerDirectRoutes } from "./direct.ts";
@@ -133,6 +134,7 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerConversationRoutes(v1, deps);
 	registerCycleRoutes(v1, deps);
 	registerTaskRoutes(v1, deps);
+	registerCalendarRoutes(v1, deps);
 	registerNotificationRoutes(v1, deps);
 	registerFeedbackRoutes(v1, deps);
 	registerFeedbackInboxRoutes(v1, deps);

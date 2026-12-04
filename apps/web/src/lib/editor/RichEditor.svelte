@@ -281,6 +281,7 @@
 	import { blockIdChips } from "./block-ids.ts";
 	import { fileDrop } from "./file-drop.ts";
 	import { referenceViews, type EditorReferences, type ReferenceOption, type ReferenceScope } from "./references.svelte.ts";
+	import { dayLabel, readDay } from "#lib/calendar/days.ts";
 	import { cardsAround, cardsPosOf, pageNodes, pageViews, placedKeys, type EditorPage, type PageNodeInfo } from "./page-views.svelte.ts";
 	import { baseType, CONTEXT_ITEM, docNodeOf, dragKinds, itemOfWorkRef, readDrop, refsOfContext, type DocNodeDraft, type DragItem } from "@yard/shared/ui";
 
@@ -751,7 +752,11 @@
 		if (!open || !references) return [];
 		const query = open.query.trim().toLowerCase();
 		const all = references.options("any");
-		return query ? all.filter((option) => option.title.toLowerCase().includes(query)) : all;
+		const matches = query ? all.filter((option) => option.title.toLowerCase().includes(query)) : all;
+		// "@16 Dec", "@tomorrow", "@2026-12-16": the day first, linking to the calendar (`[[date:…]]`).
+		const day = query ? readDay(open.query) : null;
+		const date: ReferenceOption[] = day ? [{ id: `date:${day}`, kind: "date", title: dayLabel(day), meta: day, group: "Date", ref: { kind: "date", target: day, title: dayLabel(day) } }] : [];
+		return [...date, ...matches];
 	});
 
 	// Escape with the "/" menu or the "@" list open closes only that. A window the editor sits in (an expanded note) listens
@@ -807,7 +812,7 @@
 		atBusy = option.id;
 		let ref: Reference;
 		try {
-			ref = await host.pick(option);
+			ref = option.kind === "date" ? option.ref : await host.pick(option);
 		} catch (err) {
 			host.failed?.(err);
 			return;

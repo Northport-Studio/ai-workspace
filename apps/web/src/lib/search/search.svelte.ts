@@ -35,6 +35,8 @@ export function resultHref(result: Pick<SearchResult, "ref">, base: string, proj
 			return `${base}/plan?ref=${encodeURIComponent(result.ref)}`;
 		case "calendar-entry":
 			return `${base}/calendar?ref=${encodeURIComponent(result.ref)}`;
+		case "date":
+			return `${base}/calendar?day=${encodeURIComponent(id)}`;
 		case "conversation-message":
 		case "conversation":
 			return `${base}/inbox?ref=${encodeURIComponent(result.ref)}`;
