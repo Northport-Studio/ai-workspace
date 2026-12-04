@@ -42,9 +42,11 @@
 		onchange: (range: ConversationRange) => void;
 		onadd: () => void;
 		oncancel: () => void;
+		/** "Choose in the chat": tick messages (or set where it starts) in the conversation itself, docked beside. */
+		onchooseinchat?: () => void;
 	}
 
-	let { name, range, messages, size, loading = false, editing = false, now, onchange, onadd, oncancel }: Props = $props();
+	let { name, range, messages, size, loading = false, editing = false, now, onchange, onadd, oncancel, onchooseinchat }: Props = $props();
 
 	let root = $state<HTMLElement>();
 	$effect(() => root?.focus());
@@ -149,8 +151,11 @@
 		</ul>
 	{/if}
 
-	<div class="flex items-center justify-end gap-2">
-		<span class="mr-auto text-small text-fg-muted">Enter to add · Esc to cancel</span>
+	<div class="flex flex-wrap items-center justify-end gap-2">
+		{#if onchooseinchat && (range.kind === "from" || range.kind === "selected")}
+			<Button size="sm" variant="ghost" onclick={onchooseinchat} data-range-in-chat><Icon name="panel-right" size={13} />Choose in the chat</Button>
+		{/if}
+		<span class="mr-auto whitespace-nowrap text-small text-fg-muted">Enter to add · Esc to cancel</span>
 		<Button size="sm" variant="ghost" onclick={oncancel} data-range-cancel>Cancel</Button>
 		<Button size="sm" variant="primary" disabled={!ready} onclick={onadd} data-range-add>{editing ? "Update" : "Add"}</Button>
 	</div>

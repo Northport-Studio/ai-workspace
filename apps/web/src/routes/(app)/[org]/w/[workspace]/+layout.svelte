@@ -68,6 +68,8 @@
 	import { RecoverFlow } from "#lib/workspace/recover.svelte.ts";
 	import { placeTabs, projectTabs, viewSwitch } from "#lib/workspace/views.svelte.ts";
 	import { conversationLabel, messagesFor } from "#lib/messages/messages.svelte.ts";
+	import { conversationDock } from "#lib/messages/dock.svelte.ts";
+	import DockedConversation from "#lib/messages/DockedConversation.svelte";
 	import { followable, unreadFor } from "#lib/workspace/unread.svelte.ts";
 
 	let { children } = $props();
@@ -412,6 +414,26 @@
 	// The person's conversations: a conversation's tab takes its name, and a dot while it has unread messages.
 	const conversationList = $derived(workspaceId && auth.user ? messagesFor(workspaceId, auth.user.id) : null);
 	$effect(() => conversationList?.start());
+	// A conversation docked in the side panel, beside any page but the Inbox (`dock.svelte.ts`).
+	$effect(() => {
+		if (conversationList && !embedded) conversationDock.bind(conversationList);
+	});
+	const docked = $derived(conversationDock.id && conversationList ? conversationList.byId(conversationDock.id) : undefined);
+	const dockShown = $derived(!!conversationDock.view && !embedded && place !== "inbox");
+	$effect(() => {
+		const leaving = conversationDock.leaving;
+		if (!leaving) return;
+		untrack(() => {
+			conversationDock.leaving = null;
+			closeTab(`conversation:${leaving}`);
+		});
+	});
+	function undock(): void {
+		const id = conversationDock.id;
+		if (!id) return;
+		conversationDock.close();
+		void goto(`${viewBase}/inbox?c=${id}`);
+	}
 	// What the person follows (docs, tasks, cycles, projects): a tab of one with something new has the same dot, and the
 	// tab on screen is read while it is (`unread.svelte.ts`).
 	const followed = $derived(workspaceId && auth.user ? unreadFor(workspaceId, auth.user.id) : null);
@@ -777,6 +799,7 @@
 					{/if}
 					{/snippet}
 					{#snippet work(paneId: string)}
+					<div class="flex min-h-0 min-w-0 flex-1 flex-row" data-work-row>
 					<div class={["relative flex min-h-0 min-w-0 flex-1", chatDocked && !chatFloats ? "flex-row" : "flex-col"]} style={chatCover ? `--chat-cover:${chatCover}px` : undefined} bind:this={workEl} bind:clientWidth={frameWidth} bind:clientHeight={frameHeight} data-content-frame data-pane-body data-pane={paneId}>
 						<div class={["relative min-h-0 min-w-0 flex-1 flex-col overflow-hidden [container:pane/size]", session!.chatPin?.fill && !embedded ? "hidden" : "flex"]} data-content>
 							{#if setup}
@@ -789,6 +812,10 @@
 						{#if (!embedded || splitFrame) && !settingUp && !libraryOn && (pageHasChat || session!.chatPin || layout!.chatAsked)}
 							<PageChat session={session!} layout={layout!} {rowWidth} {frameWidth} {frameHeight} floating={chatFloats} docked={chatDocked} has={pageHasChat || !!session!.chatPin} place={chatPlace} pin={session!.chatPin} prompt={place === "project" ? "Ask the project agent" : "Ask, or tell the agent what to do"} />
 						{/if}
+					</div>
+					{#if dockShown}
+						<DockedConversation dock={conversationDock} label={docked ? conversationLabel(docked) : "Conversation"} phone={viewport.phone} onopentab={undock} />
+					{/if}
 					</div>
 					{/snippet}
 

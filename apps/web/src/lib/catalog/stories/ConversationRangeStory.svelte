@@ -24,6 +24,6 @@
 </script>
 
 <div class="flex flex-col gap-2">
-	<ConversationRange name="#onboarding" {range} messages={MESSAGES} {size} {loading} {editing} now={NOW} onchange={(next) => (range = next)} onadd={() => (said = "Added")} oncancel={() => (said = "Cancelled")} />
+	<ConversationRange name="#onboarding" {range} messages={MESSAGES} {size} {loading} {editing} now={NOW} onchange={(next) => (range = next)} onadd={() => (said = "Added")} oncancel={() => (said = "Cancelled")} onchooseinchat={() => (said = "Choosing in the chat")} />
 	{#if said}<p class="text-small text-fg-muted">{said}</p>{/if}
 </div>

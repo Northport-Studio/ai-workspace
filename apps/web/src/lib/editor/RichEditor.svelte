@@ -276,6 +276,7 @@
 	import { CriteriaNotes, setCriteriaNotes, type NoteCriterion } from "./criteria-notes.ts";
 	import { cardPlace, quoteOf, type SelectionActions } from "./selection-actions.ts";
 	import { ProposedEdits, setProposedEdits, type ProposedEdit } from "./proposed-edits.ts";
+	import { DiscussedPassages, setDiscussedPassages, type DiscussedPassage } from "./discussed-passages.ts";
 	import { blockAtPoint, firstLineHeight, nearestGap, type BlockBox } from "./block-view.ts";
 	import BlockMenu, { type BlockMenuTarget } from "./BlockMenu.svelte";
 	import { isPersonColor } from "./caret.ts";
@@ -337,6 +338,8 @@
 		criteria?: readonly NoteCriterion[] | null;
 		/** Comment, Task and Start a project in the selection menu (a doc). A thing made is put as a card under the selection. */
 		selectionActions?: SelectionActions | null;
+		/** Passages a conversation quoted: marked, with a pill that opens it there (`discussed-passages.ts`). */
+		discussed?: readonly DiscussedPassage[] | null;
 		/** A block was changed through its handle while `editable` was off: the host should start editing here. */
 		onactivate?: () => void;
 		/** Files are being dragged over this editor, which will take them. */
@@ -345,7 +348,7 @@
 		onblur?: () => void;
 	}
 
-	let { fragment, provider, user, editable, compact = false, placeholder, placeholders = null, autofocus = false, label = "Text", writable, blocks = true, plus = false, files = null, references = null, page = null, dnd = null, proposedEdits, criteria = null, selectionActions = null, onactivate, onfilesover, onfocus, onblur }: Props = $props();
+	let { fragment, provider, user, editable, compact = false, placeholder, placeholders = null, autofocus = false, label = "Text", writable, blocks = true, plus = false, files = null, references = null, page = null, dnd = null, proposedEdits, criteria = null, selectionActions = null, discussed = null, onactivate, onfilesover, onfocus, onblur }: Props = $props();
 
 	const canWrite = $derived(writable ?? editable);
 	const showBlocks = $derived(blocks && canWrite);
@@ -379,7 +382,7 @@
 	 * A selection action: Comment is handed the quote; Task and Start a project make their thing, and its card goes on its
 	 * own line under the block the selection ended in, in one transaction, so one Undo takes the card away but not the thing.
 	 */
-	async function selectionAction(kind: "comment" | "task" | "project"): Promise<void> {
+	async function selectionAction(kind: "comment" | "quote" | "task" | "project"): Promise<void> {
 		const instance = editor;
 		const actions = selectionActions;
 		if (!instance || !actions || selectionBusy) return;
@@ -387,6 +390,10 @@
 		const quote = quoteOf(instance.state.doc.textBetween(from, to, "\n", " "));
 		if (!quote) return;
 		if (kind === "comment") return actions.comment?.(quote);
+		if (kind === "quote") {
+			bubble = null;
+			return actions.quote?.(quote);
+		}
 		const make = actions[kind];
 		if (!make) return;
 		selectionBusy = true;
@@ -996,6 +1003,7 @@
 						caretPlaceholder(() => (page ? placeholder : null)),
 						...(untrack(() => criteria) ? [CriteriaNotes] : []),
 						...(untrack(() => proposedEdits) ? [ProposedEdits] : []),
+						...(untrack(() => discussed) ? [DiscussedPassages] : []),
 						...(live
 							? [
 									CollaborationCaret.configure({
@@ -1058,6 +1066,13 @@
 		const instance = editor;
 		const edits = proposedEdits;
 		if (instance && edits && !instance.isDestroyed) untrack(() => setProposedEdits(instance.view, edits));
+	});
+
+	// The passages conversations discuss, as their links change.
+	$effect(() => {
+		const instance = editor;
+		const passages = discussed;
+		if (instance && passages && !instance.isDestroyed) untrack(() => setDiscussedPassages(instance.view, passages));
 	});
 
 	// The project's open criteria, as they change: drawn beside their checkboxes.
@@ -2368,6 +2383,9 @@
 				{#if selectionActions.comment}
 					<button type="button" data-selection-comment class={cx(BUTTON, "bg-transparent")} disabled={selectionBusy} onclick={() => void selectionAction("comment")}>Comment</button>
 				{/if}
+				{#if selectionActions.quote}
+					<button type="button" data-selection-quote class={cx(BUTTON, "bg-transparent")} disabled={selectionBusy} onclick={() => void selectionAction("quote")}>Quote in chat</button>
+				{/if}
 				{#if selectionActions.task}
 					<button type="button" data-selection-task class={cx(BUTTON, "bg-transparent")} disabled={selectionBusy} onclick={() => void selectionAction("task")}>Task</button>
 				{/if}
@@ -2454,6 +2472,28 @@
 		border-radius: var(--radius-control);
 		background: var(--accent-subtle);
 		box-shadow: 0 0 0 3px var(--accent-subtle);
+	}
+
+	/* A passage a conversation discusses: its block has an accent bar on the left, and its pill after the text. */
+	:global(.paper-doc .discussed-block) {
+		border-left: 3px solid var(--accent);
+		padding-left: 12px;
+	}
+	:global(.paper-doc .discussed-pill) {
+		margin-left: 6px;
+		border: 1px solid var(--line);
+		border-radius: 999px;
+		background: var(--surface);
+		padding: 0 8px;
+		font-size: var(--text-xs, 0.75rem);
+		line-height: 1.5rem;
+		color: var(--fg);
+		vertical-align: baseline;
+		cursor: pointer;
+		white-space: nowrap;
+	}
+	:global(.paper-doc .discussed-pill:hover) {
+		background: var(--surface-hover);
 	}
 
 	/* The block being written in has the focus ring, with room between it and the text. */

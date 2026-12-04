@@ -9,6 +9,8 @@ import type { Node as PmNode } from "@tiptap/pm/model";
 export interface SelectionActions {
 	/** Comment on the selected passage. */
 	comment?: (quote: string) => void;
+	/** Quote it in the conversation docked beside the doc (offered only while one is docked). */
+	quote?: (quote: string) => void;
 	/** Make a task of it. The task's reference, or null when nothing should be put in the doc. */
 	task?: (quote: string) => Promise<Reference | null>;
 	/** Start a project from it (a dialog asks first). Its reference, or null when it was cancelled or is not to be linked. */

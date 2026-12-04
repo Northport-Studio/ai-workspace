@@ -16,6 +16,7 @@
 	import { blockContextChip, type LibraryState } from "./library.svelte.ts";
 	import type { DocPageState } from "./doc-page.svelte.ts";
 	import type { SelectionActions } from "#lib/editor/selection-actions.ts";
+	import type { DiscussedPassage } from "#lib/editor/discussed-passages.ts";
 
 	interface Props {
 		library: LibraryState;
@@ -52,9 +53,11 @@
 		footer?: Snippet;
 		/** Comment, Task and Start a project on a selection in the doc. */
 		selectionActions?: SelectionActions | null;
+		/** Passages conversations discuss, marked in the text. */
+		discussed?: readonly DiscussedPassage[] | null;
 	}
 
-	let { library, docState, people, saved, start, onstartwork, picked, phone = false, chats, chatHidden = null, linked = [], onshare, oninvite, shared = false, band, onagentchanges, footer, selectionActions = null }: Props = $props();
+	let { library, docState, people, saved, start, onstartwork, picked, phone = false, chats, chatHidden = null, linked = [], onshare, oninvite, shared = false, band, onagentchanges, footer, selectionActions = null, discussed = null }: Props = $props();
 
 	const meta = $derived(library.current);
 	const canvas = $derived(library.canvas);
@@ -289,6 +292,7 @@
 							references={docState.references}
 							files={docState.files}
 							{selectionActions}
+							{discussed}
 						/>
 					</div>
 				{/key}

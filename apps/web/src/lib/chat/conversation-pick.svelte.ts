@@ -6,6 +6,7 @@
 import { DEFAULT_RANGE, rangeSize, rangeWords, type ConversationRange } from "@yard/shared/entity";
 import type { RangeOption } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
+import { conversationDock } from "#lib/messages/dock.svelte.ts";
 import type { ChatController, ChatDroppedDoc } from "./chat.svelte.ts";
 
 /** A message's text as one line: references by their labels. */
@@ -83,6 +84,35 @@ export class ConversationPick {
 		this.choosing = null;
 	}
 
+	/** What the range holds, as the docked chat's bar says it: "From 10:05 · 4 messages". */
+	get sizeWords(): string {
+		const c = this.choosing;
+		if (!c) return "";
+		const start = c.range.kind === "from" ? this.messages.find((m) => m.seq === (c.range as { seq: number }).seq)?.createdAt : undefined;
+		const words = rangeWords(c.range, this.size, start);
+		const text = words.includes("message") ? words : `${words} · ${this.size} message${this.size === 1 ? "" : "s"}`;
+		return text.charAt(0).toUpperCase() + text.slice(1);
+	}
+
+	/**
+	 * "Choose in the chat": the conversation docks beside the page with a tick on each message (or "Start here"), and
+	 * Done there adds the range to the chip; Cancel there leaves the picker as it was.
+	 */
+	chooseInChat(): void {
+		const c = this.choosing;
+		if (!c) return;
+		if (c.range.kind !== "from" && c.range.kind !== "selected") this.change(c.range.kind === "thread" ? { kind: "from", seq: c.range.seq } : { kind: "selected", seqs: [] });
+		conversationDock.choose({
+			conversationId: c.id,
+			forLabel: "this chat",
+			range: () => this.choosing?.range ?? DEFAULT_RANGE,
+			size: () => this.sizeWords,
+			onchange: (range) => this.change(range),
+			ondone: () => this.add(),
+			oncancel: () => {},
+		});
+	}
+
 	/** What `Composer` draws above the box, or null. */
 	get props() {
 		const c = this.choosing;
@@ -98,6 +128,7 @@ export class ConversationPick {
 			onchange: (range: ConversationRange) => this.change(range),
 			onadd: () => this.add(),
 			oncancel: () => this.cancel(),
+			onchooseinchat: () => this.chooseInChat(),
 		};
 	}
 }

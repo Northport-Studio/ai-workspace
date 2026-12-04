@@ -21,6 +21,7 @@
 	import { MessageCards } from "#lib/messages/message-cards.svelte.ts";
 	import { MessageMentions } from "#lib/messages/message-mentions.svelte.ts";
 	import MessageComposer from "#lib/messages/MessageComposer.svelte";
+	import { conversationDock } from "#lib/messages/dock.svelte.ts";
 	import { isEmptyDrop, messageOfDrop } from "#lib/messages/message-drop.ts";
 	import { rawFileUrl } from "#lib/code/roots.ts";
 	import EntityLinkedPanel from "#lib/links/EntityLinkedPanel.svelte";
@@ -588,6 +589,7 @@
 						{@const count = item.id === "files" ? files.length : item.id === "linked" ? linkedCount : pinned.length}
 						<Button size="xs" variant={tab === item.id ? "secondary" : "ghost"} pressed={tab === item.id} onclick={() => side("p", tab === item.id ? null : item.id)} data-conversation-tab={item.id}>{item.label}{#if count}<span class="ml-1 text-fg-muted">{count}</span>{/if}</Button>
 					{/each}
+					<Button size="xs" variant="ghost" onclick={() => conversationDock.dockBeside(view.id)} data-dock-beside><Icon name="panel-right" size={12} />Dock beside</Button>
 				</nav>
 			</header>
 			<!-- svelte-ignore a11y_no_static_element_interactions -->

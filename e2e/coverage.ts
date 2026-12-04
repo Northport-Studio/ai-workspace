@@ -631,6 +631,17 @@ export const RULES: readonly Rule[] = [
 		],
 		run: ["pane-sizes", "suite-journeys", "sidebar-panes"],
 	},
+	{
+		why: "a conversation docked beside a page: Dock beside, Quote in chat and the doc's discussed passages, a chat's range chosen in the conversation, the sheet at 390px",
+		paths: [
+			"apps/web/src/lib/messages/{dock.svelte.ts,DockedConversation.svelte,doc-discussions.svelte.ts}",
+			"apps/web/src/lib/editor/discussed-passages.ts",
+			"apps/web/src/lib/chat/conversation-pick.svelte.ts",
+			"packages/shared/ui/app/composer/ConversationRange.svelte",
+			"apps/web/src/lib/library/{DocShell,DocPage}.svelte",
+		],
+		run: ["chat-dock"],
+	},
 	// --- the workspace's docs ---------------------------------------------------------------------------------------
 	{ why: "the uploads/ folder (the Uploads page redirects there), Move to… and the filing rules", paths: ["packages/shared/ui/app/{UploadsTable,FilingRulesDialog,FiledCard}.svelte", "apps/web/src/routes/(app)/*/w/*/uploads/**"], run: ["uploads", "sidebar-panes"] },
 	{ why: "a prototype as a page of its own", paths: ["apps/web/src/lib/prototypes/**", "packages/shared/ui/canvas/{PrototypeHeader,PrototypeProgress,PrototypeScreenCard,PrototypeScreenView,ScreenComments}.svelte", "apps/web/src/routes/(app)/*/w/*/prototypes/**"], run: ["prototype-page", "prototypes"] },
