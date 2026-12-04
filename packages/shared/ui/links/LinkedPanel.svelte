@@ -83,6 +83,7 @@
 	class={cx("flex flex-col gap-4 rounded-panel p-3", dropping && "outline-2 outline-dashed outline-focus", klass)}
 	role="region"
 	aria-label="Linked"
+	data-linked-drop={ondrop ? "" : undefined}
 	{ondragover}
 	{ondragleave}
 	{ondrop}

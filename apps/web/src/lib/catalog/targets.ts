@@ -2172,6 +2172,23 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 			{ dragHold: ["[data-message-file$='export-report.csv'] a", "[data-sidebar-section='active'] [data-nav-kind='project']"] },
 		],
 	},
+	// A tab dragged out of its strip onto a project's composer: it is added as context and stays where it is.
+	{
+		id: "tab-to-composer",
+		path: "/:org/w/:workspace/files?path=uploads/export-report.csv",
+		waitFor: "text=Add as context. The tab stays where it is.",
+		needsStack: true,
+		as: "alex",
+		only: "desktop",
+		theme: "light",
+		steps: [
+			{ waitFor: "[data-tab-strip] [data-tab-kind='file']" },
+			{ click: "[data-tab-strip] [data-tab-kind='file']" },
+			{ click: "[data-sidebar-section='active'] [data-nav-kind='project']" },
+			{ waitFor: "[data-chat-composer-area] [data-field='box']" },
+			{ dragHold: ["[data-tab-strip] [data-tab-kind='file']", "[data-chat-composer-area] [data-field='box']"] },
+		],
+	},
 	// A conversation's header: Messages, Files, Linked and Pinned. Files opens in the side panel (title and Close, no
 	// tabs of its own) with kind filters, grid or list, bulk Use in / Attach / Send, and where the picked file is used.
 	{

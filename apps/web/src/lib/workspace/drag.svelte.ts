@@ -18,7 +18,9 @@ import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import type { SidebarState } from "./sidebar.svelte.ts";
 
 /** What takes a drop, by what is on the page: the first that holds the pointer wins. */
-const TARGETS = "[data-drop-target], [data-questions-note], [data-field='box'], [data-tab-strip] [data-tab], [data-nav-doc], [data-doc-body], [data-canvas]";
+const TARGETS = "[data-drop-target], [data-questions-note], [data-field='box'], [data-tab-strip] [data-tab], [data-nav-doc], [data-doc-body], [data-linked-drop], [data-canvas]";
+/** What a tab dragged out of its strip says over a place that takes it as context: it is added, never moved or closed. */
+export const TAB_STAYS = "Add as context. The tab stays where it is.";
 const ATTACHABLE: readonly string[] = ["doc", "project", "research", "prototype", "canvas"];
 /** What is its words, not a thing a composer can list as a chip: it goes into the text. */
 const WORDS: readonly string[] = ["text", "message", "file-lines", "url"];
@@ -187,7 +189,8 @@ export class DragSystem {
 		const htmlEl = el as HTMLElement;
 		const files = this.files;
 
-		if (htmlEl.dataset.dropTarget === "context") return { rect, label: "Drop to add to your context", refusal: null, mine: !files, run: () => void this.#toContext(items, []) };
+		const tab = this.#fromStrip && !files;
+		if (htmlEl.dataset.dropTarget === "context") return { rect, label: tab ? TAB_STAYS : "Drop to add to your context", refusal: null, mine: !files, run: () => void this.#toContext(items, []) };
 		if (htmlEl.hasAttribute("data-questions-note")) {
 			if (files) return { rect, label: "Drop to add to your answer", refusal: null, mine: false };
 			return { rect, label: "Drop to add to your answer", refusal: null, mine: true, run: () => {
@@ -203,12 +206,14 @@ export class DragSystem {
 				const field = htmlEl.querySelector<HTMLTextAreaElement>("[data-composer-text]");
 				if (field) typeInto(field, words.map(quoteOf).join("\n\n"));
 			} };
-			return { rect, label: "Drop to attach to this chat", refusal: null, mine: false };
+			return { rect, label: tab ? TAB_STAYS : "Drop to attach to this chat", refusal: null, mine: false };
 		}
 		if (htmlEl.hasAttribute("data-doc-body")) {
 			if (htmlEl.closest("[data-read-only]")) return { rect, label: "", refusal: "This doc cannot be edited", mine: false };
-			return { rect, label: files ? "Drop to add to this doc" : "Drop to reference in this doc", refusal: null, mine: false };
+			return { rect, label: tab ? TAB_STAYS : files ? "Drop to add to this doc" : "Drop to reference in this doc", refusal: null, mine: false };
 		}
+		// A task's, a cycle's (or anything's) Linked panel: it attaches what is dropped itself.
+		if (htmlEl.hasAttribute("data-linked-drop")) return { rect, label: tab ? TAB_STAYS : "Drop to attach here", refusal: null, mine: false };
 		if (htmlEl.hasAttribute("data-canvas")) return { rect, label: "Drop to place on this sheet", refusal: null, mine: false };
 
 		// A tab, or a row of the sidebar.
