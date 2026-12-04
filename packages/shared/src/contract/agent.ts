@@ -1708,10 +1708,20 @@ export const EnqueueMergeBody = z
 		 * main together in one pull request.
 		 */
 		into: MergeTargetBranch.optional(),
+		/**
+		 * Merge into a new project instead: a project is made on a new branch from the base (`merge/<slug>`), its spec
+		 * draft lists the queued projects with their pull requests and report summaries, and each pull request is merged
+		 * into its branch. Its agent then summarizes the combined changes, and its pull request takes them all to the base
+		 * together. Not with `into`.
+		 */
+		newProject: z.object({ title: z.string().trim().min(1).max(80).optional() }).optional(),
 	})
+	.refine((b) => !(b.into && b.newProject), { message: "Merge into a branch or a new project, not both.", path: ["newProject"] })
 	.meta({ id: "EnqueueMergeBody" });
-/** What was queued, and why the others were not. */
-export const EnqueueMergeResult = z.object({ queue: MergeQueue, skipped: z.array(z.object({ containerId: z.string(), reason: z.string() })) }).meta({ id: "EnqueueMergeResult" });
+/** What was queued, and why the others were not; the project made to merge into, when one was asked for. */
+export const EnqueueMergeResult = z
+	.object({ queue: MergeQueue, skipped: z.array(z.object({ containerId: z.string(), reason: z.string() })), project: z.object({ id: z.string(), slug: z.string(), title: z.string(), branch: z.string() }).optional() })
+	.meta({ id: "EnqueueMergeResult" });
 
 /** What `container.status` carries. */
 export interface ContainerStatusEvent {

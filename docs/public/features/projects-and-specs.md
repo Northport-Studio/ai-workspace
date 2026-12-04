@@ -907,6 +907,15 @@ open one pull request from it to main when they are ready to ship together.
 The queue line on the Projects page shows the branch (**→ staging**), and the
 project's chat says when its pull request was retargeted.
 
+**A new project** goes one step further. The queue makes a new branch
+(`merge/<title>`) from the base, and a new project that works on it (not
+started yet, titled as you name it). Its spec lists the queued projects with
+their pull requests and the summary of each one's report. The pull requests
+are then merged into its branch as with another branch. Start the project once
+they are in: its agent checks that they work together, fixes what breaks
+between them, and writes one report that summarizes all the changes. Its pull
+request takes them to main together.
+
 For each project, in turn, the queue:
 
 1. looks the pull requests up again. Merged already (by hand, here or on

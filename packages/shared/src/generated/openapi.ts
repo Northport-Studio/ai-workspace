@@ -70901,6 +70901,12 @@ export interface components {
                 containerId: string;
                 reason: string;
             }[];
+            project?: {
+                id: string;
+                slug: string;
+                title: string;
+                branch: string;
+            };
         };
         EnqueueMergeBody: {
             containerIds: string[];
@@ -70909,6 +70915,9 @@ export interface components {
             closeAfter: boolean;
             force?: boolean;
             into?: components["schemas"]["MergeTargetBranch"];
+            newProject?: {
+                title?: string;
+            };
         };
         MergeTargetBranch: string;
         AppResolvedEnv: {

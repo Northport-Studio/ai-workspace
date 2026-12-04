@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { container, containerRepo, mergeQueueItem, org, repo, runner, user, workspace } from "../db/schema/index.ts";
 import { createTestApp, type TestApp } from "../testing/harness.ts";
-import type { MergeQueue } from "./merge-queue.ts";
+import { type MergeQueue, reportSummary } from "./merge-queue.ts";
 
 /** What the fake GitHub was asked, as "METHOD path" with the JSON body. */
 const calls: { call: string; body: unknown }[] = [];
@@ -112,6 +112,46 @@ describe("queueing into a branch", () => {
 		expect(calls.some((c) => c.call === "POST /repos/northport/atlas/git/refs")).toBe(false);
 		expect(calls.find((c) => c.call === `PATCH /repos/northport/atlas/pulls/${second.link.prNumber}`)?.body).toEqual({ base: "staging" });
 		await t.deps.db.delete(mergeQueueItem).where(eq(mergeQueueItem.workspaceId, wsRow.id));
+	});
+
+	test("into a new project: the branch is made from the base, a project works on it, and its spec lists what it merges", async () => {
+		const first = await project();
+		const second = await project();
+		await t.deps.db.update(container).set({ report: "# Bulk bar\n\n## Summary\nSelect many assets at once.\n\n## What changed\n- x" }).where(eq(container.id, first.row.id));
+		const made: unknown[] = [];
+		const create = t.deps.containers.create;
+		t.deps.containers.create = (async (_ws: unknown, _actor: unknown, body: unknown, opts: unknown) => {
+			made.push({ body, opts });
+			return { id: "ctr_release", slug: "release", title: (body as { title: string }).title };
+		}) as never;
+		calls.length = 0;
+		try {
+			const result = await mq.enqueue(wsRow, [first.row.id, second.row.id], actor, { method: "squash", closeAfter: false, newProject: { title: "Release 12" } });
+			const branch = result.project!.branch;
+			expect(branch).toMatch(/^merge\/release-12-[a-z0-9]{1,4}$/);
+			expect(result.project).toMatchObject({ id: "ctr_release", title: "Release 12" });
+			expect(calls.find((c) => c.call === "POST /repos/northport/atlas/git/refs")?.body).toEqual({ ref: `refs/heads/${branch}`, sha: "a".repeat(40) });
+			const { body, opts } = made[0] as { body: { start: boolean; instructions: string; repos: unknown[]; linkedItems: { id: string }[] }; opts: unknown };
+			expect(opts).toEqual({ instructionsAsSpec: true });
+			expect(body.start).toBe(false);
+			expect(body.repos).toEqual([{ repoId: repoRow.id, mode: "worktree", branch, base: "main" }]);
+			expect(body.linkedItems.map((l) => l.id)).toEqual([first.row.id, second.row.id]);
+			expect(body.instructions).toContain(`1. **${first.row.title}** — ${first.link.prUrl}\n   Select many assets at once.`);
+			expect(body.instructions).toContain(`2. **${second.row.title}** — ${second.link.prUrl}`);
+			expect((await itemOf(first.row.id)).into).toBe(branch);
+			expect((await itemOf(second.row.id)).into).toBe(branch);
+			await expect(mq.enqueue(wsRow, [first.row.id], actor, { method: "squash", closeAfter: false, into: "staging", newProject: {} })).rejects.toThrow();
+		} finally {
+			t.deps.containers.create = create;
+			await t.deps.db.delete(mergeQueueItem).where(eq(mergeQueueItem.workspaceId, wsRow.id));
+		}
+	});
+
+	test("reportSummary takes the Summary section only", () => {
+		expect(reportSummary("# T\n\n## Summary\nOne.\nTwo.\n\n## Checks\n- ok")).toBe("One.\nTwo.");
+		expect(reportSummary("# T\n\n## Summary\nLast section.")).toBe("Last section.");
+		expect(reportSummary("# T\n\nNo summary")).toBeNull();
+		expect(reportSummary(null)).toBeNull();
 	});
 
 	test("a pull request already on the branch is not retargeted again", async () => {

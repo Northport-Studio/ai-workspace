@@ -1,11 +1,15 @@
 <script lang="ts" module>
 	/** How the queue merges each pull request. */
 	export type QueueMergeMethod = "merge" | "squash" | "rebase";
-	/** What the confirm sends: `into` is a branch to merge into instead of each pull request's base. */
+	/**
+	 * What the confirm sends: `into` is a branch to merge into instead of each pull request's base; `newProject` asks
+	 * for a new project to merge into, whose agent summarizes the combined changes.
+	 */
 	export interface QueueMergeOptions {
 		method: QueueMergeMethod;
 		closeAfter: boolean;
 		into?: string;
+		newProject?: { title?: string };
 	}
 	/** Why a branch name cannot be merged into, or null: the same rules as the API's `MergeTargetBranch`. */
 	export function branchProblem(name: string): string | null {
@@ -62,14 +66,22 @@
 	// What the person picks in the dialog; it goes with the confirm.
 	let method = $state<Method>("squash");
 	let closeAfter = $state(true);
-	let target = $state<"base" | "branch">("base");
+	let target = $state<"base" | "branch" | "project">("base");
 	let branch = $state("staging");
-	const problem = $derived(target === "branch" ? branchProblem(branch) : null);
+	let projectTitle = $state("");
+	const problem = $derived(target === "branch" ? branchProblem(branch) : target === "project" && projectTitle.trim().length > 80 ? "At most 80 characters." : null);
 
 	const TARGETS = [
 		{ value: "base", label: "Their base" },
 		{ value: "branch", label: "Another branch" },
+		{ value: "project", label: "A new project" },
 	];
+
+	function confirm() {
+		if (target === "branch") onconfirm({ method, closeAfter, into: branch.trim() });
+		else if (target === "project") onconfirm({ method, closeAfter, newProject: projectTitle.trim() ? { title: projectTitle.trim() } : {} });
+		else onconfirm({ method, closeAfter });
+	}
 
 	const METHODS = [
 		{ value: "squash", label: "Squash" },
@@ -88,7 +100,7 @@
 	{busy}
 	informOnly={none}
 	confirmDisabled={!!problem}
-	onconfirm={() => onconfirm(target === "branch" ? { method, closeAfter, into: branch.trim() } : { method, closeAfter })}
+	onconfirm={confirm}
 	{oncancel}
 >
 	<div class="mt-[6px] flex flex-col gap-[12px]" data-queue-dialog>
@@ -108,10 +120,12 @@
 			<div class="flex flex-col gap-[8px]" data-queue-target={target}>
 				<div class="flex flex-wrap items-center gap-[10px]">
 					<span class="text-small text-fg-muted">Merge into</span>
-					<Segmented items={TARGETS} value={target} label="Merge into" onchange={(value) => (target = value as "base" | "branch")} />
+					<Segmented items={TARGETS} value={target} label="Merge into" onchange={(value) => (target = value as "base" | "branch" | "project")} />
 				</div>
 				{#if target === "branch"}
 					<TextField label="Branch" ariaLabel="Branch to merge into" name="queue-into" mono size="sm" value={branch} error={problem} hint="Made from each pull request's base when it is missing. Each pull request is retargeted to it and merged there; open one pull request from it to main when they are ready together." oninput={(value) => (branch = value)} />
+				{:else if target === "project"}
+					<TextField label="Project title" ariaLabel="Title of the project to merge into" name="queue-into-project" size="sm" value={projectTitle} placeholder={`Merge ${titles.length} ${one ? "project" : "projects"}`} error={problem} hint="A new project on its own branch from the base. Each pull request is merged into it; its spec lists them with their summaries, and its agent checks they work together and summarizes all the changes. Its pull request takes them to main together." oninput={(value) => (projectTitle = value)} />
 				{/if}
 			</div>
 			<label class="flex cursor-pointer items-center gap-[9px] text-small text-fg">
