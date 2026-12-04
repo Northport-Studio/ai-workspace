@@ -116,7 +116,7 @@ const shots: Shot[] = [];
 for (const target of targets) {
 	for (const viewport of VIEWPORTS) {
 	for (const theme of THEMES) {
-		if ((viewportFilter && viewport.id !== viewportFilter) || (target.only && target.only !== viewport.id) || (themeFilter && theme !== themeFilter)) continue;
+		if ((viewportFilter && viewport.id !== viewportFilter) || (target.only && target.only !== viewport.id) || (target.theme && target.theme !== theme) || (themeFilter && theme !== themeFilter)) continue;
 		const size = narrow && viewport.id === "desktop" ? { width: 768, height: 1024 } : { width: viewport.width, height: viewport.height };
 		const context = await browser.newContext({ viewport: size, deviceScaleFactor: 1, colorScheme: theme, hasTouch: !!target.touch });
 		if (seeded && target.as) {

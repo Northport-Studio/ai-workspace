@@ -233,8 +233,10 @@
 					docTitle={library.current?.title ?? ""}
 					quote={open.quote}
 					onclose={(card) => {
+						// `open` follows `starting`: take its `done` before the dialog is put away, or it is gone.
+						const { done } = open;
 						starting = null;
-						open.done(card);
+						done(card);
 					}}
 				/>
 			{/if}

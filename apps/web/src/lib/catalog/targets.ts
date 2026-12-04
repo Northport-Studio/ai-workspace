@@ -38,6 +38,8 @@ export interface CaptureTarget {
 	steps?: Step[];
 	/** Captured at this size only: the state does not exist at the other one. */
 	only?: "desktop" | "mobile";
+	/** Captured in this theme only: the steps change the stack's data, so a second pass would start from another state. */
+	theme?: "light" | "dark";
 	/** A touch screen (`hover: none`): controls only touch shows, such as a project row's ⓘ. */
 	touch?: boolean;
 	/**
@@ -1926,6 +1928,29 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "files-found-inside", path: "/:org/w/:workspace/files", waitFor: "[data-files-list]", needsStack: true, as: "alex", steps: [{ fill: ["[data-files-find] input, input[data-files-find]", "asset"] }, { waitFor: "[data-files-content] [data-search-list], [data-files-content] [data-search-empty='']" }] },
 	{ id: "search-files", path: "/:org/w/:workspace/search?kinds=files", waitFor: "[data-files-list='search'] [data-files-filter='message']", needsStack: true, as: "alex" },
 	{ id: "files-messages", path: "/:org/w/:workspace/files", waitFor: "[data-files-filter='message']", needsStack: true, as: "alex", steps: [{ click: "[data-files-filter='message']" }, { waitFor: "[data-files-messages], [data-files-empty='messages']" }] },
+	// Start a project from a doc selection, end to end: the dialog makes the project and its card lands under the selection.
+	{
+		id: "doc-start-project",
+		path: "/:org/w/:workspace",
+		waitFor: "[data-doc-body] [data-reference-card]",
+		needsStack: true,
+		as: "alex",
+		docs: true,
+		only: "desktop",
+		theme: "light",
+		steps: [
+			...BOARD_OPEN,
+			{ click: "[data-doc-body] .paper-doc" },
+			{ press: "Control+End" },
+			...[..."Bulk select assets"].map((key): Step => ({ press: key === " " ? "Space" : key })),
+			{ press: "Shift+Home" },
+			{ waitFor: "[data-selection-project]" },
+			{ click: "[data-selection-project]" },
+			{ waitFor: "[data-start-project-dialog]" },
+			{ click: "[data-start-project-submit]" },
+			{ gone: "[data-start-project-dialog]", long: true },
+		],
+	},
 	{ id: "files-empty-search", path: "/:org/w/:workspace/files", waitFor: "[data-files-clear-search]", needsStack: true, as: "alex", mocks: LISTS_FILES_MOCKS(), steps: [{ waitFor: "[data-files-list] [data-file-list-row='doc:doc_l2']" }, { fill: ["[data-files-find] input, input[data-files-find]", "invoices"] }] },
 	// Work fixes (round 38 audit): the project page once the scripted agent has finished its turn (no turn going on), so
 	// the chat opens on its last whole message under "Show N earlier messages", with the tool row and the Changes tab's count;
