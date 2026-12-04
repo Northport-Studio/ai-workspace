@@ -7,7 +7,7 @@ import type { AppDeps } from "../deps.ts";
 import type { TurnEnd } from "./chat/engine.ts";
 import { type ContainerRow, isBlockedCriterion } from "./containers.ts";
 import { criteriaHolding, criteriaRanked, holdingWords } from "@yard/shared/ui/app/container-status.ts";
-import { type Mergeable, pullChecks, pullState, type PullState } from "./github/pulls.ts";
+import { ensureBranch, type Mergeable, pullChecks, pullState, type PullState, updatePull } from "./github/pulls.ts";
 import { budgetOf, GithubRateLimitError } from "./github/rate-limit.ts";
 import { notify } from "./notify.ts";
 import { pullsRepo } from "./repos.ts";
@@ -152,6 +152,7 @@ export class MergeQueue {
 			position: ACTIVE.includes(r.item.state) ? ++place : null,
 			method: r.item.method,
 			closeAfter: r.item.closeAfter,
+			into: r.item.into,
 			attempts: r.item.attempts,
 			error: r.item.error,
 			queuedBy: r.by?.id ? { id: r.by.id, name: r.by.name } : null,
@@ -175,7 +176,7 @@ export class MergeQueue {
 	 * Done bar holds it back, unless `force`. `autopilot`: nobody pressed Merge (a goal's autopilot); refused with 409
 	 * `merge_needs_person` while the workspace asks before merging ("Ask before": Merging to main).
 	 */
-	async enqueue(ws: WorkspaceRow, containerIds: string[], actor: UserRef, options: { method: Method; closeAfter: boolean; force?: boolean; by?: "person" | "autopilot" }): Promise<{ skipped: { containerId: string; reason: string }[] }> {
+	async enqueue(ws: WorkspaceRow, containerIds: string[], actor: UserRef, options: { method: Method; closeAfter: boolean; force?: boolean; by?: "person" | "autopilot"; into?: string | null }): Promise<{ skipped: { containerId: string; reason: string }[] }> {
 		const { db, containers } = this.deps;
 		if (options.by === "autopilot" && (await mergeNeedsPerson(db, ws.id))) throw new RequestError(409, "merge_needs_person", "This workspace asks before merging: a person presses Merge.");
 		const ids = [...new Set(containerIds)];
@@ -188,6 +189,7 @@ export class MergeQueue {
 				throw new RequestError(409, "criteria_open", `${named} still ${unfinished.length === 1 ? "has" : "have"} open acceptance criteria that hold up the merge. See ${unfinished.length === 1 ? "its Plan tab" : "their Plan tabs"} to continue working, or accept ${unfinished.length === 1 ? "it" : "them"} as ${unfinished.length === 1 ? "it is" : "they are"}.`);
 			}
 		}
+		const into = options.into?.trim() || null;
 		const skipped: { containerId: string; reason: string }[] = [];
 		for (const id of ids) {
 			const row = rows.find((r) => r.id === id)!;
@@ -208,11 +210,11 @@ export class MergeQueue {
 				continue;
 			}
 			const position = await this.nextPosition(ws.id);
-			if (held) await this.update(held, { state: "queued", position, error: null, attempts: 0, chatId: null, turnId: null, checksSince: null, method: options.method, closeAfter: options.closeAfter, queuedBy: actor.id, finishedAt: null });
+			if (held) await this.update(held, { state: "queued", position, error: null, attempts: 0, chatId: null, turnId: null, checksSince: null, method: options.method, closeAfter: options.closeAfter, into, queuedBy: actor.id, finishedAt: null });
 			else {
 				const inserted = await db
 					.insert(mergeQueueItem)
-					.values({ workspaceId: ws.id, containerId: id, position, method: options.method, closeAfter: options.closeAfter, queuedBy: actor.id })
+					.values({ workspaceId: ws.id, containerId: id, position, method: options.method, closeAfter: options.closeAfter, into, queuedBy: actor.id })
 					.onConflictDoNothing()
 					.returning();
 				if (!inserted.length) {
@@ -220,7 +222,7 @@ export class MergeQueue {
 					continue;
 				}
 			}
-			await this.say(row, `${actor.name} queued this project for merge.`);
+			await this.say(row, `${actor.name} queued this project for merge${into ? ` into ${into}` : ""}.`);
 		}
 		await this.announceAll(ws.id);
 		this.kick(ws.id);
@@ -618,6 +620,30 @@ export class MergeQueue {
 			if (repos.some((r) => r.link.prState === "merged")) return this.merged(item, row, "Merged by hand; the merge queue moves on.");
 			await this.finish(item, row, "failed", "There is no open pull request to merge.");
 			return "next";
+		}
+
+		// 2b. Target: queued to merge into another branch (a staging branch) than its base. The branch is made from the
+		// base on GitHub when it is missing, and each pull request is retargeted to it; from then on it is the worktree's
+		// base too, so conflicts are merged in from it. GitHub works out again whether they merge.
+		if (item.into) {
+			const into = item.into;
+			const moving = open.filter((r) => r.link.base.replace(/^origin\//, "") !== into);
+			if (moving.length) {
+				item = await this.move(item, row, "preparing");
+				const made: string[] = [];
+				for (const r of moving) {
+					const fullName = pullsRepo(r.repo);
+					const from = r.link.base.replace(/^origin\//, "") || r.repo.defaultBranch;
+					if (await ensureBranch(env, token, fullName, into, from)) made.push(`${into} was made from ${from} on ${fullName}`);
+					await updatePull(env, token, fullName, r.link.prNumber!, { base: into });
+					await db.update(containerRepo).set({ base: `origin/${into}` }).where(eq(containerRepo.id, r.link.id));
+				}
+				const slugs = moving.map((r) => r.repo.slug).join(", ");
+				await this.say(row, `Merge queue: ${slugs} ${moving.length === 1 ? "now merges" : "now merge"} into ${into} instead of ${moving[0]!.link.base.replace(/^origin\//, "")}${made.length ? ` (${made.join("; ")})` : ""}.`);
+				this.deps.broker.publish(`ws:${ws.id}`, "git.changed", { workspaceId: ws.id, container: row.slug, repo: moving[0]!.repo.slug });
+				await this.move(item, row, "waiting");
+				return this.wait(item);
+			}
 		}
 
 		// 3. Check: can GitHub merge every one of them? A pull request opened just now is read here, for the first time.

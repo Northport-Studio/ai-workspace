@@ -911,6 +911,13 @@
       "when": 1796330630825,
       "tag": "0129_abnormal_invaders",
       "breakpoints": true
+    },
+    {
+      "idx": 130,
+      "version": "7",
+      "when": 1796376578355,
+      "tag": "0130_big_angel",
+      "breakpoints": true
     }
   ]
 }

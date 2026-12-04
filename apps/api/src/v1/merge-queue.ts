@@ -36,7 +36,7 @@ export function registerMergeQueueRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(enqueue, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws, "edit");
 		const body = c.req.valid("json");
-		const { skipped } = await mergeQueue.enqueue(scope.workspace, body.containerIds, scope.auth.user, { method: body.method, closeAfter: body.closeAfter, force: body.force });
+		const { skipped } = await mergeQueue.enqueue(scope.workspace, body.containerIds, scope.auth.user, { method: body.method, closeAfter: body.closeAfter, force: body.force, into: body.into });
 		return c.json({ queue: await mergeQueue.list(scope.workspace.id), skipped }, 200);
 	});
 

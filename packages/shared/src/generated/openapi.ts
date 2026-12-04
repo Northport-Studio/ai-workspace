@@ -70883,6 +70883,7 @@ export interface components {
             position: number | null;
             method: components["schemas"]["MergeMethod"];
             closeAfter: boolean;
+            into: string | null;
             attempts: number;
             error: string | null;
             queuedBy: {
@@ -70906,7 +70907,9 @@ export interface components {
             /** @default true */
             closeAfter: boolean;
             force?: boolean;
+            into?: components["schemas"]["MergeTargetBranch"];
         };
+        MergeTargetBranch: string;
         AppResolvedEnv: {
             repo: string;
             app: string;

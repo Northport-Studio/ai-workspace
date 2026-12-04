@@ -1,0 +1,1 @@
+ALTER TABLE "merge_queue_item" ADD COLUMN "into" text;

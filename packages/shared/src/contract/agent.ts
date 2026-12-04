@@ -1649,6 +1649,15 @@ export const ContainerPrsBody = z
 		allowOpenCriteria: z.boolean().optional(),
 	})
 	.meta({ id: "ContainerPrsBody" });
+/** A branch name the merge queue may merge into: what `git check-ref-format --branch` takes, kept simple. */
+export const MergeTargetBranch = z
+	.string()
+	.trim()
+	.min(1)
+	.max(200)
+	.regex(/^[A-Za-z0-9][A-Za-z0-9._/-]*$/, "Use letters, digits, '.', '_', '-' and '/'.")
+	.refine((name) => !name.includes("..") && !name.includes("//") && !name.endsWith("/") && !name.endsWith(".") && !name.endsWith(".lock") && !name.split("/").some((part) => part.startsWith(".")), "That is not a valid branch name.")
+	.meta({ id: "MergeTargetBranch" });
 export const ContainerMergeBody = z.object({ method: MergeMethod.default("squash") }).meta({ id: "ContainerMergeBody" });
 
 export const MergeQueueItem = z
@@ -1662,6 +1671,8 @@ export const MergeQueueItem = z
 		position: z.number().int().nullable(),
 		method: MergeMethod,
 		closeAfter: z.boolean(),
+		/** The branch it merges into instead of each pull request's base; null: the base. */
+		into: z.string().nullable(),
 		attempts: z.number().int(),
 		error: z.string().nullable(),
 		queuedBy: z.object({ id: z.string(), name: z.string() }).nullable(),
@@ -1690,6 +1701,12 @@ export const EnqueueMergeBody = z
 		closeAfter: z.boolean().default(true),
 		/** Queue projects whose spec still has open criteria (not blocked by the base branch) all the same: "Merge anyway". */
 		force: z.boolean().optional(),
+		/**
+		 * Merge into this branch instead of each pull request's base, e.g. `staging`: it is made from the base on GitHub
+		 * when it is missing, and each pull request is retargeted to it. Several projects merged there can then go to
+		 * main together in one pull request.
+		 */
+		into: MergeTargetBranch.optional(),
 	})
 	.meta({ id: "EnqueueMergeBody" });
 /** What was queued, and why the others were not. */

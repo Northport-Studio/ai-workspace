@@ -19842,6 +19842,12 @@
 					"closeAfter": {
 						"type": "boolean"
 					},
+					"into": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
 					"attempts": {
 						"type": "integer"
 					},
@@ -19891,6 +19897,7 @@
 					"position",
 					"method",
 					"closeAfter",
+					"into",
 					"attempts",
 					"error",
 					"queuedBy",
@@ -19949,11 +19956,20 @@
 					},
 					"force": {
 						"type": "boolean"
+					},
+					"into": {
+						"$ref": "#/components/schemas/MergeTargetBranch"
 					}
 				},
 				"required": [
 					"containerIds"
 				]
+			},
+			"MergeTargetBranch": {
+				"type": "string",
+				"minLength": 1,
+				"maxLength": 200,
+				"pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]*$"
 			},
 			"AppResolvedEnv": {
 				"type": "object",
