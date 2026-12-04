@@ -6,7 +6,7 @@ import { journey, startFrom, toast, WIDE, workMode } from "./helpers.ts";
 /**
  * A goal, from a sentence on Home to its board: Goal mode in the work composer sets the goal and opens its page, with the
  * goal picker, Agents work on this, Board, Doc and Settings. The scripted agent writes its first decisions into goal.md and
- * asks one question, which waits as a card. Its plans arrive as cards: Approve plan starts one, Not now puts it back in Next
+ * asks one question, which waits as a card. Its plans arrive as cards: Approve plan starts one, Later puts it back in Next
  * up, dragging it does the same as the buttons, and a card opens beside the board. Settings holds the review cap, how many
  * run at once, the repositories, what it was given and its apps. A section the agent adds to goal.md can be undone there.
  * On Autopilot the driver carries a goal from its sentence to its first project at work; paused, it starts no iteration.
@@ -29,8 +29,8 @@ const column = (name: string) => alex.locator(`[data-board-column='${name}']`);
 
 /** Tells the goal's agent through the steer box. */
 async function steer(text: string) {
-	await alex.fill("[data-goal-steer] input", text);
-	await alex.press("[data-goal-steer] input", "Enter");
+	await alex.fill("[data-goal-steer] [data-composer-text]", text);
+	await alex.press("[data-goal-steer] [data-composer-text]", "Enter");
 }
 
 beforeAll(async () => {
@@ -91,7 +91,7 @@ describe("goals", () => {
 	);
 
 	test(
-		"plans arrive as cards: Not now puts one in Next up, Bring back returns it, a drag does the same, Approve plan starts it, and it opens beside the board",
+		"plans arrive as cards: Later puts one in Next up, Bring back returns it, a drag does the same, Approve plan starts it, and it opens beside the board",
 		journey("goal-board", () => [alex], async () => {
 			const projects = await until("plans to approve", board, (b) => b.columns.forYou.filter((c) => c.kind === "project" && c.reason === "plan").length >= 2, 90_000);
 			const [first, second] = projects.columns.forYou.filter((c) => c.kind === "project" && c.reason === "plan");
@@ -148,6 +148,34 @@ describe("goals", () => {
 			await alex.locator("[data-goal-switch='off'] button, [data-goal-switch='off'] input").first().click();
 			await until("running again", goal, (g) => g.state !== "paused", 15_000);
 			await alex.locator("[data-goal-page] [data-tab='board'] [role='tab']").click();
+		}),
+		60_000,
+	);
+
+	test(
+		"Budget in the goal's header sets what it may spend, reads Spent $X of $Y, and No limit clears it",
+		journey("goal-budget", () => [alex], async () => {
+			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}/g/${goalId}`, { waitUntil: "domcontentloaded" });
+			await alex.locator(`[data-goal-page='${goalId}']`).waitFor(T);
+			const spent = alex.locator("[data-goal-fact='spent']");
+			expect(await spent.innerText()).not.toContain(" of ");
+			await alex.locator("[data-goal-budget-button] button").click();
+			const form = alex.locator("[data-goal-budget-form]");
+			await form.waitFor(T);
+			// Not an amount: Save stays off and says why.
+			await form.locator("[data-goal-budget-input]").fill("ten");
+			await form.getByRole("alert").waitFor(T);
+			await form.locator("[data-goal-budget-input]").fill("50");
+			await form.getByRole("button", { name: "Set budget" }).click();
+			await toast(alex, "Budget set to $50").waitFor(T);
+			await until("the budget saved", () => e2e.api<{ budgetCents: number | null }>("alex", `/v1/goals/${goalId}`), (g) => g.budgetCents === 5_000, 15_000);
+			await until("Spent … of $50 in the header", () => spent.innerText(), (text) => text.includes("of $50"), 15_000);
+
+			await alex.locator("[data-goal-budget-button] button").click();
+			await form.getByRole("button", { name: "No limit" }).click();
+			await toast(alex, "The goal has no budget now").waitFor(T);
+			await until("the budget cleared", () => e2e.api<{ budgetCents: number | null }>("alex", `/v1/goals/${goalId}`), (g) => g.budgetCents === null, 15_000);
+			expect(await spent.innerText()).not.toContain(" of ");
 		}),
 		60_000,
 	);

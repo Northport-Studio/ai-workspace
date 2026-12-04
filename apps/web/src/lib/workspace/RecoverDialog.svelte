@@ -1,7 +1,7 @@
 <script lang="ts">
 	/* "Recover" on an archived workspace when more than one runner could take it (or none can): which one sets it up again. */
-	import { Button, DialogBody, DialogFooter, DialogHeader, Modal, SettingRow, Spinner, Status } from "@yard/shared/ui";
-	import { runnerSpec } from "#lib/format/runners.ts";
+	import { Button, DialogBody, DialogFooter, DialogHeader, Modal, RunnerPicker, Spinner } from "@yard/shared/ui";
+	import { runnerChoice } from "#lib/format/runners.ts";
 	import type { Runner } from "#lib/state/runners.svelte.ts";
 
 	interface Props {
@@ -37,18 +37,12 @@
 				<div class="flex justify-center py-[14px]"><Spinner size={14} /></div>
 			{:else if online.length === 0}
 				<p class="m-0 rounded-panel border border-dashed border-line-strong p-[12px] text-small text-fg-muted" data-no-runner>
-					None of this organization's runners is online, and recovering needs one to hold the files. Start one and try again.
-					<a href={runnersHref} class="whitespace-nowrap text-accent-text underline">Go to Runners</a>
+					None of the runners is online, and recovering needs one to hold the files. Start one and try again.
+					<a href={runnersHref} class="whitespace-nowrap text-accent-text underline">Open Runners</a>
 				</p>
 			{:else}
-				<span class="text-small font-medium text-fg-muted">Which runner?</span>
-				<div role="radiogroup" aria-label="Runner" class="flex flex-col gap-[6px]">
-					{#each online as option (option.id)}
-						<SettingRow variant="radio" label={option.name} description={runnerSpec(option) + (option.id === previousRunnerId ? ", where it was" : "")} selected={option.id === runnerId} onselect={() => (picked = option.id)}>
-							{#snippet lead()}<Status variant="icon" tone="ok" label="Online" />{/snippet}
-						</SettingRow>
-					{/each}
-				</div>
+				<span class="text-small font-medium text-fg-muted">Where it runs</span>
+				<RunnerPicker label="Where it runs" runners={online.map((r) => runnerChoice(r, undefined, r.id === previousRunnerId ? "where it was" : undefined))} value={runnerId} onchange={(id) => (picked = id)} />
 			{/if}
 			{#if error}<p class="m-0 text-small text-danger-text" role="alert">{error}</p>{/if}
 		</div>

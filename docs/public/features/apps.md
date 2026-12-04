@@ -5,7 +5,7 @@ description: Run a project's web front end, API or database on one of your runne
 section: How-to
 group: Run a project
 order: 16
-updated: 2026-11-02
+updated: 2026-11-25
 covers:
   - apps/api/src/lib/apps/**
   - apps/api/src/lib/hosting.ts
@@ -13,6 +13,7 @@ covers:
   - apps/api/src/v1/apps.ts
   - apps/api/src/v1/app-config.ts
   - apps/api/src/v1/app-env.ts
+  - apps/api/src/v1/app-environments.ts
   - apps/api/src/v1/app-proposals.ts
   - apps/api/src/v1/runners.ts
   - apps/api/src/v1/public-hosting.ts
@@ -32,6 +33,9 @@ DNS to set up per app.
 - The **Apps** page of the workspace (under **More** in the sidebar) runs the workspace's
   own apps, from its copy of each repository as it is on the base branch.
   Address: `<app>-<workspace>.<domain>`.
+- **Environments** on the same page run those apps again under a name, such
+  as a staging copy, from a branch you choose for each repository. No project
+  is started for them. Address: `<app>-<environment>-<workspace>.<domain>`.
 - The **Apps** view of a project runs a **preview** from the project's
   worktree as it is right now (uncommitted changes included). Address:
   `<app>-<project>-<repo>.<domain>`.
@@ -49,7 +53,9 @@ DNS to set up per app.
   database). The repository's own menu has
   **Add app here**, **Save as org default** and **Set up with the agent**.
 - **Hosted on** names the runner. With more than one to choose from, it is a
-  list: pick a runner, or leave the choice to Yard.
+  list: pick a runner, or leave the choice to Yard. An official runner with
+  hosting on is in the list too, marked *(official)*, when your plan
+  includes it; Yard falls back to one when none of your own runners hosts.
 - **Domain** lists the domains the workspace can use: every verified domain
   of the runner that hosts, and `yrd.sh` when that runner has the free
   subdomain on. Each row says where the domain is set up and how it is
@@ -58,6 +64,15 @@ DNS to set up per app.
   edge's `yrd.sh`) reads **Proxied by** that runner, with a note that the
   extra hop can make the apps slower. **Open runner settings** opens the
   hosting runner's settings, where domains are added.
+- **Environments** lists the workspace's environments: each one's name, the
+  branch of each repository, and how many of its apps run. **New
+  environment** asks for a name and a branch per repository (the base branch
+  first, then the branches on the remote), and starts its apps unless you
+  untick **Start its apps now**. Click a row to list its apps, with the same
+  Start, Stop, Logs, Terminal and Reset as above; the number on a row opens
+  that app's env in this environment. The row's menu has **Rename**,
+  **Change branch** (running apps restart on the new one) and **Delete**.
+  See [Environments](#environments).
 - **Project previews** lists what open projects run, with a link to each
   project. **Who can open them** sets who can open a preview started from
   now on: **Team sign-in** or **Anyone with the link**. A port or an app that
@@ -69,12 +84,44 @@ domain needs the hosting runner on 0.24.0 or newer. An older runner still
 runs project previews under its default domain, and Yard says which runner to
 update.
 
+## Environments
+
+An environment is a second (or third) copy of the workspace's apps, for a
+staging site or for a branch someone pushed, without starting a project.
+
+- **The same apps.** It runs the apps the workspace has, with their setup.
+  Only env values can differ: those set in an app's env from the
+  environment's row win over the workspace's, for that environment alone.
+- **Its own branch.** Each repository runs the branch you chose, as it was
+  last fetched from GitHub. When a fetch moves that branch, the
+  environment's running apps restart with it; stopped apps stay stopped. On
+  the base branch, it follows the base branch like the workspace's own apps.
+  A branch deleted on GitHub leaves the apps running on what they have, and
+  the row says **Branch gone** until you choose another.
+- **Its own addresses and data.** Its apps are at
+  `<app>-<environment>-<workspace>.<domain>`, on a network of their own,
+  with their own database volumes and credentials. Resetting or deleting an
+  environment never touches the workspace's own apps or another
+  environment.
+- **Delete** takes its apps down and removes their data and the
+  environment's env values.
+
+A workspace has at most 10 environments. An environment on another branch
+than the base needs the workspace's runner on 0.50.0 or newer; Yard says so
+on its row when the runner is older.
+
 ## Turn on hosting
 
 Hosting is a feature of a runner. An organization admin (or the owner of a
 personal runner) turns it on in **Settings → Runners →** the runner →
 **Hosting**. The runner needs Docker; it then starts a proxy (Traefik) on its
 machine by itself.
+
+An instance can also offer **official hosting**: an official runner with
+hosting on runs apps of every organization its tier allows, each app on its
+project's own network, up to a number of apps per organization the instance
+admin sets. Instance admins turn it on in **Admin → Runners → Hosting**, or
+keep a runner's hosting when they make that runner official.
 
 - **A domain of your own.** Enter a domain, say `apps.example.com`, and
   create the records Yard shows at your DNS provider:
@@ -133,8 +180,10 @@ storage bucket.
 A project's **Apps** tab shows its apps, with the address, the state and a
 link to open each:
 
-- **Start all** starts every app, the ones others depend on first.
-  **Stop all** stops them; their data stays.
+- **Start all** starts every app, the ones others depend on first, also
+  across repositories. An app waits until what it depends on runs, and is
+  not started when one of them fails. **Stop all** stops them; their data
+  stays.
 - Each app has **Start** or **Stop**, **Restart** (rebuilt only when the
   files changed), **Logs** (build and run, live) and, for a database,
   **Browse data**: its tables, their rows page by page, and a query box.
@@ -150,14 +199,17 @@ link to open each:
 
 An app is **team** by default, on yrd.sh too: opening its URL asks for a Yard
 sign-in, and only people who can see the project get in. A port can be made
-**public** instead.
+**public** instead, or **link** (*Anyone with the link*): public too, at an
+address with ten random characters (`https://<app>-k3j9xq2mwp.<domain>`), for
+something that cannot sign in to Yard, such as a phone. The address stays the
+same across restarts and when the project is closed and reopened. **New link**
+on the app's row gives it a new one, and so does a reset without keeping data;
+the old address stops answering. On a domain whose certificates are issued
+host by host (`http01`), every address is written in public certificate logs,
+so the row warns that the random name is no secret there: use the yrd.sh name
+or a wildcard certificate.
 
 ### Limits on yrd.sh
-
-Starting an app that gets a name on the edge (yrd.sh, or a domain through
-the edge) needs a [license](billing.md), owners included: without one it
-is refused with `402 plan_required`. Apps on your own domain, without the
-edge, need none.
 
 Free names are limited per organization: 10 names, and 10 GB a month through
 the edge (the organization's **Usage** page shows it). Each name takes up to
@@ -219,8 +271,23 @@ There are no personal values: whoever starts an app, a person or the agent,
 it gets the same env. A value can be **secret**: it is sealed in your browser to
 your organization's vault: only its runners can open it, Yard's servers cannot. The runner fills it in when the app starts. It is shown masked, never
 sent back by Yard, and kept out of logs. In a value,
-`{{secret:NAME}}` is filled in with a secret value called `NAME`, and
-`{{app.<name>.url}}` with the URL of another app of the same repository.
+`{{secret:NAME}}` is filled in with a secret value called `NAME`,
+`{{app.<name>.url}}` with the URL of another app of the same repository, and
+`{{app.<repo>/<name>.url}}` with that of an app of another repository of the
+workspace. Add `|urlencode` to put an address inside another URL
+(`{{app.metro.url|urlencode}}`).
+
+### Migrations before an app starts
+
+A `service` or `dockerfile` app can name a **release** command (**Release
+(runs before start)** in its settings, `"release"` in its JSON), such as
+`bun run db:migrate`. It runs before every start and restart, once the apps it
+depends on run, in the app's image with its env and on its network, so it
+reaches the database. Its output is in the app's **Logs**. When it fails, the
+app does not start, says `release failed (exit N)`, and the apps that depend
+on it are not started either. Make it safe to run again: migration tools are.
+The runner that hosts the apps has to be recent enough; an older one refuses
+the start and says to update it.
 
 ### Dev servers and allowed hosts
 
@@ -279,6 +346,55 @@ missing, for example
 place for values shared by all apps or by a repository. It is grouped by
 what each value applies to, and an app's group has a button to that app's
 own list.
+
+## Test a mobile app
+
+A phone can run an Expo app's development build against a branch's API, with
+nothing set up by hand: the API, its database and migrations, and Metro run as
+apps, and Yard shows the code to scan. Install the development build on the
+phone first (`eas build --profile development`).
+
+```json
+{
+  "backend/db": { "kind": "database", "engine": "postgres", "version": "16" },
+  "backend/api": {
+    "kind": "service", "setup": "bun install", "release": "bun run db:migrate", "start": "bun run start",
+    "ports": [{ "name": "api", "port": 3000, "visibility": "link" }],
+    "dependsOn": ["db"], "databases": [{ "app": "db", "env": "DATABASE_URL" }],
+    "env": { "LEGACY_MYSQL_URL": "{{secret:LEGACY_MYSQL_URL}}" }
+  },
+  "mobile/metro": {
+    "kind": "service", "setup": "bun install", "start": "npx expo start --dev-client --port $PORT",
+    "ports": [{ "name": "web", "port": 8081, "visibility": "link" }],
+    "healthcheck": { "path": "/status", "graceS": 300 },
+    "dependsOn": ["backend/api"],
+    "env": { "CI": "1", "EXPO_PACKAGER_PROXY_URL": "{{app.metro.url}}", "EXPO_PUBLIC_API_URL": "{{app.backend/api.url}}" },
+    "deviceLinks": [{ "label": "Development build", "url": "exp+myapp://expo-development-client/?url={{app.metro.url|urlencode}}" }]
+  }
+}
+```
+
+(Each key is one app, `<repository>/<app>`: add them one by one, or let the
+agent propose them.)
+
+- **Start all** starts the database, migrates it, starts the API and then
+  Metro.
+- The API and Metro are **link** apps: the phone opens their HTTPS addresses
+  without a Yard sign-in, and iOS App Transport Security accepts them.
+- `EXPO_PUBLIC_API_URL` is baked into the bundle, so the app already calls
+  this branch's API; a feature flag the app reads from an `EXPO_PUBLIC_…`
+  variable goes in the same `env`. Nothing is changed in the dev menu.
+- Credentials (a legacy database's URL, API keys, a Keycloak client secret)
+  are secret values of the API, sealed like any other.
+- **Open on a device** on Metro's row shows its **device links** as QR codes,
+  with the link to copy. They appear once Metro and the apps its links name
+  run; until then the dialog says the code starts with the apps.
+  `yard app links mobile/metro --qr` draws the code in a terminal. A device
+  link is `https`, `exp`, `exps` or the app's own scheme: `javascript:`,
+  `data:` and `file:` links and secrets are refused.
+
+Changes in the project reach Metro when it restarts; live sync of files is
+not built yet.
 
 ## The agent
 

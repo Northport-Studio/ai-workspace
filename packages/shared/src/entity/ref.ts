@@ -6,7 +6,7 @@
  */
 
 /** The kinds of the registry (`kinds.ts`). Open for new kinds: a string that is not here is `unknown`. */
-export const ENTITY_KINDS = ["doc", "prototype", "project", "research", "canvas", "block", "file", "repo", "repo-branch", "repo-pr", "repo-commit", "chat", "monitor", "stat", "goal", "url", "file-lines", "upload", "branch", "commit", "message"] as const;
+export const ENTITY_KINDS = ["doc", "prototype", "project", "research", "canvas", "block", "file", "repo", "repo-branch", "repo-pr", "repo-issue", "repo-commit", "chat", "monitor", "stat", "action", "goal", "url", "file-lines", "upload", "branch", "commit", "message"] as const;
 export type EntityKind = (typeof ENTITY_KINDS)[number];
 
 /**
@@ -25,7 +25,7 @@ export interface EntityScope {
 /** A repository, and what in it: a ref (branch, pull request, commit), a path and lines. */
 export interface EntityRepo {
 	repoId: string;
-	ref?: { type: "branch" | "pr" | "commit"; name: string; number?: number };
+	ref?: { type: "branch" | "pr" | "commit" | "issue"; name: string; number?: number };
 	path?: string;
 	lines?: { from: number; to?: number };
 }
@@ -60,5 +60,5 @@ export const repoIdOf = (ref: EntityRef): string | undefined => ref.repo?.repoId
 /** `repo` / `repo@branch` / `repo#12`, as a short label. */
 export function repoRefLabel(repoName: string, ref: EntityRepo["ref"]): string {
 	if (!ref) return repoName;
-	return ref.type === "pr" ? `${repoName}#${ref.number ?? ref.name}` : `${repoName}@${ref.name}`;
+	return ref.type === "pr" || ref.type === "issue" ? `${repoName}#${ref.number ?? ref.name}` : `${repoName}@${ref.name}`;
 }

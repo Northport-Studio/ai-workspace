@@ -5,7 +5,7 @@ description: The workspace holds its docs, prototypes, work and canvases directl
 section: How-to
 group: Plan in docs
 order: 1
-updated: 2026-11-02
+updated: 2026-11-11
 covers:
   - apps/web/src/lib/library/**
   - apps/api/src/lib/docs-merge.ts
@@ -15,7 +15,6 @@ covers:
   - packages/shared/ui/app/Composer.svelte
   - packages/shared/ui/app/composer/**
   - packages/shared/ui/app/LinkedWorkBand.svelte
-  - packages/shared/ui/app/UploadsTable.svelte
   - packages/shared/ui/resource/Picker.svelte
   - packages/shared/ui/app/FilingRulesDialog.svelte
   - packages/shared/ui/app/FiledCard.svelte
@@ -61,9 +60,10 @@ These are the workspace's kinds of things, side by side, held by the
 workspace itself: there are no boards. On a canvas the list is that canvas:
 **Find on this canvas** and **On this tab**, its blocks as a tree, with a link
 back to the Library. Under them, **From the Library** (folded at first) keeps
-the docs and prototypes at hand, to drag onto the canvas. **Customize sidebar** under the list hides a place of the
-rail or a kind of the Library and puts them in your order; hidden pages still
-open by their address. The button in the list's header (or `⌘\`/`Ctrl+\`, and
+the docs and prototypes at hand, to drag onto the canvas. **Customize sidebar** (in **More in workspace**) hides a
+folder of Resources (Docs, Prototypes, Sheets, Repos, Research) and puts them in
+your order; a hidden folder's things still open by their address and show in
+Files. The button in the list's header (or `⌘\`/`Ctrl+\`, and
 `⌘B`/`Ctrl+B`) hides the list, leaving the rail, and its right edge is dragged
 to make it wider. The keys `1` to `3` go to Home, Work and Monitors.
 
@@ -71,17 +71,24 @@ The **Docs**, **Prototypes** and **Canvases** pages show
 every item as a card with a search field and a **New …** button; a card has
 the same **⋯** menu as its sidebar row.
 
-Every row of a doc, prototype, project or research has a **⋯** menu. It
+Every row of a doc, prototype, project or research has a **⋯** menu, and a
+right-click on the same thing anywhere else (a row of Home's **Needs you** or
+**Recent files**, a tab, a chip) opens the same menu at the pointer. It
 starts with what the item is ("Doc · Launch · 3 references", "Project ·
-Launch · edited 2h ago") and three tiles: **Start work** (the [work
+Launch · edited 2h ago") and what else there is to know about it: a doc's
+opening words and when it was created, a project's status, plan step,
+criteria, repositories, changes and who started it, a prototype's round.
+Then three tiles: **Start work** (the [work
 composer](#start-work) with the item in its context), **New chat** (a chat
 on it in the chat column) and **Open beside** (a tab in the chat column).
 Under **Use it as context**: **Add to the open composer** (while one is
-open), **Mention in this chat** (puts an `@` mention in the open chat's
-message), **Add to…** (a doc or an open project: the same as dropping the row
-on it) and **Reference in…**, a searchable list of docs (**Open now** first),
-which puts a reference to the item at the end of the doc you pick. Then **Pin
-to the sidebar** (**Unpin**), **Copy link**, **Rename**, **Duplicate** (docs),
+open), **Mention in this chat** (attaches the item to the open chat's next
+message as a chip), **Attach to…**, a searchable list of **Your context** (the
+box above New project), the open projects and the docs (the same as dropping
+the row on them) and **Reference in…**, a searchable list of docs (**Open now**
+first), which puts a reference to the item at the end of the doc you pick.
+Then **Open in new tab**, **Pin to the sidebar** (**Unpin**), **Copy link**,
+**Rename**, **Duplicate** (docs),
 **Tick the whole doc** (docs), **Archive** or **Restore** (docs; **Close
 project** for a project) and **Delete…** (docs and prototypes). A row can
 also be dragged onto the work composer, a chat's reply box, a doc, a canvas
@@ -89,11 +96,21 @@ or a project to add it as context. A project's row in the sidebar takes docs,
 prototypes, blocks, files and repositories; what it does not take (another
 project, for one) is refused, and a note says why.
 
-**Pinned** lists what you pinned from a row's menu or by dragging it there
-(docs, prototypes, projects, research, repositories, blocks, files), in your
-order. A repository pinned at another branch is a row of its own with the
-branch. Every row can be unpinned from its menu. Pins are yours; the work
-composer offers them as one **Pinned** chip you can unselect per message.
+Projects in the sidebar's **Active** list are grouped by what they wait for.
+Within a group, drag a project above or below another to put them in your
+own order; this browser remembers it. In the sidebar's **Pinned**, drag a row
+onto another to move it there.
+
+**Pinned**, on the workspace overview (the sidebar's **Overview** row, which
+shows how many you pinned), lists what you pinned from a row's menu or by
+dragging it onto Pinned (docs, prototypes, projects, research, repositories,
+pull requests, branches, issues, pushes, blocks, files), in your order: a card
+dropped among the others goes where you drop it. A repository pinned at
+another branch is a card of its own with the branch. Every card can be
+unpinned from its menu. Pins are yours, and they are bookmarks: the agent
+never reads them unless you add one to a message. In the work composer, `@`
+lists them first, under **Pinned**, and a row dragged from the sidebar's
+Pinned section is added like any other.
 Blocks that were pinned on a canvas for the agent's context before canvas
 pins went were moved here, for everyone who may open their tab.
 
@@ -137,7 +154,7 @@ handle to move it: a line shows where it lands, between blocks or between the
 cards of a Cards block. Drag a card to reorder it. A block on its own
 (a picture, a file…) dragged onto a Cards block, by itself or by its handle,
 becomes one of its cards. A file dropped from your computer onto the doc is
-uploaded into **Uploads** and placed where it was dropped; dropped onto a
+uploaded into the `uploads/` folder and placed where it was dropped; dropped onto a
 Cards block, it becomes a card there. A block dragged in from another tab
 of the canvas is written in as a link card to it, since it cannot show on
 this doc.
@@ -277,8 +294,9 @@ and a chat on the doc reads it anyway.
 Every box you write in to start something or to reply is the same composer, in
 one of two variants. Both have the same tools: the paperclip's **Attach**
 menu (this device, a workspace file with `@`, and, where they apply, blocks,
-a repository or a screenshot), `@` to add a doc, a block, a repository or a
-file, `/` commands, the microphone, the model pill (the agent, model and
+a repository or a screenshot), `@` to add anything under **Resources** in the
+sidebar (docs, prototypes, sheets, repositories, research), a block of the
+page, or a file, `/` commands, the microphone, the model pill (the agent, model and
 effort), what the conversation used, and **Queue**, **Steer** and **Stop**
 while an agent works. Pasting or dropping files attaches them, up to 50 MB
 each; a file that is too large, or whose upload stops, stays out and the
@@ -335,8 +353,8 @@ see [below](#context-picker)), `@`, **Attach** (**Blocks** opens the same
 picker; **A repository** lists the workspace's repositories), a drag from the
 sidebar, the Files panel, a canvas or a chat tab, or **Add this doc**.
 On a doc, what is ticked (or, on a canvas, selected) shows as chips too,
-and removing such a chip unticks it. Your sidebar **Pinned** items go along
-as one **Pinned** chip; open it to leave one out of this message. For **Work**, each repository chip shows where the project
+and removing such a chip unticks it. Your sidebar **Pinned** items are not
+added by themselves: `@` offers them first. For **Work**, each repository chip shows where the project
 starts in it (`new from main` by default); see [the branch a project starts
 from](repositories-and-git.md#the-branch-a-project-starts-from).
 
@@ -372,8 +390,13 @@ border and "Drop to add as context", and what you drop becomes a chip.
 ## Chats belong to a doc {#chats}
 
 The right column holds the open chats as tabs: a spinner while the agent works,
-a dot for a new answer, and the doc's name when the chat is on another doc
-than the one open (with a banner that leads to the open doc's chats). **+**
+a dot for a new answer, and the doc's name when the chat, project or prototype
+is on another doc than the one open ("No doc" for a chat on none). Opening
+another doc switches to that doc's newest chat, or a new one. When a tab of
+another doc (or of none) is shown there, a note over the reply box says it is
+not attached to the open doc, with a button to the open doc's chats; what you
+write there still goes to that chat, and a question asked from the doc starts
+a chat of its own. **+**
 after the tabs starts a new chat, and the history (🕘) lists every chat of the
 docs by doc, those on no doc last. Under the tabs, one line says what a chat
 here does: "Focused on this doc · reads the workspace, repos and files · edits the
@@ -401,10 +424,12 @@ reloads. With the edge focused, `←` and `→` resize it by 16 pixels and
 
 ## Uploads and folders {#uploads}
 
-Everything uploaded, pasted or dropped lands in **Uploads** first (the
-`uploads` folder of the Files panel). The Uploads page lists it newest
-on top, by day, with where it came from ("Composer, asking on Launch",
-"Dropped on the side") and where it is used. Nothing is filed for you:
+Everything uploaded, pasted or dropped lands in the `uploads/` folder first.
+The workspace overview's **Files** card lists it first, with how many files
+it holds, and opens it in Files (the old Uploads page goes there too). Files
+dropped from your computer onto the card go into `uploads/` and are listed
+first.
+Nothing is filed for you:
 **Move to…** suggests the folder where similar files already are and the
 kind's own group, lists the folders, and makes a new one. Moving keeps a
 block's id, so every doc and chat that uses it keeps working; on the runner
@@ -667,8 +692,7 @@ those blocks link or attach, so you need not pick its blocks one by one.
 - Top: **Search by name** and **Selected only**. They narrow every list; on a
   canvas, the blocks they leave out are faded.
 
-- Left, **Docs**: the **Library** of the workspace's docs (and a restricted
-  document of docs you may open), with how many of its blocks you have chosen
+- Left, **Docs**: the **Library** of the workspace's docs, with how many of its blocks you have chosen
   ("2 selected"). Then **Canvases**, one row per canvas of the workspace.
   Under them, **Whole things**: **Repositories**,
   **Monitors** and **Insights**. Each lists every block of that kind, with
@@ -698,7 +722,7 @@ button reads **Pick blocks first**.
 A **spec** is a block: a document for one piece of work, with text,
 pictures and checklists. **Add**, then **Spec** puts an empty one on the
 tab. A workspace can hold many, on any canvas. To have the agent
-write the spec for you, use **Work** with **Create a spec first** in the
+write the spec for you, use **Project** with **Write a spec first** ticked in the
 [work composer](#work-composer) instead.
 
 The block shows the spec's title, its first paragraph and first picture, a
@@ -752,10 +776,6 @@ starts with its head: the Canvases icon (back to the **Canvases** page), the
 canvas's name, how many items it holds ("3 items") and its **⋯** menu:
 
 - **Rename** (or double-click the name).
-- **Access…** sets who can open it (see [Sharing and
-  roles](sharing-and-roles.md#canvases-and-docs)). A block of a restricted
-  canvas shown on one someone else can open reads **No access** to them,
-  without its title.
 - **Run all stats again**, while it holds stats.
 - **Delete…** removes it for everyone and goes to the Canvases page. What it
   linked from the workspace stays there; its own blocks stay in the
@@ -814,9 +834,8 @@ shows each where you put it:
 
 What only arranges the canvas is the canvas's own: frames, trees and
 connectors, and the blocks that stand for something running (repositories,
-specs, monitors, stats, goals). A canvas [restricted](sharing-and-roles.md#canvases-and-docs)
-to some people keeps what is added to it itself, so it does not reach the
-whole workspace. A project's canvas is unchanged: see [projects and
+specs, monitors, stats, goals). Every canvas is open to everyone in the
+workspace (see [Sharing and roles](sharing-and-roles.md#canvases-and-docs)). A project's canvas is unchanged: see [projects and
 specs](projects-and-specs.md).
 
 ## Working together

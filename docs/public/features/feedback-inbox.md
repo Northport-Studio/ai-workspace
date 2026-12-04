@@ -5,7 +5,7 @@ description: Collect feedback for your own product in a workspace, through a hos
 section: How-to
 group: Work together
 order: 18
-updated: 2026-11-02
+updated: 2026-11-25
 covers:
   - apps/api/src/v1/feedback-inbox.ts
   - apps/api/src/lib/feedback-inbox.ts
@@ -17,6 +17,8 @@ covers:
   - apps/web/src/lib/feedback/inbox.svelte.ts
   - apps/web/src/lib/feedback/made.ts
   - apps/web/src/lib/feedback/sources.ts
+  - apps/web/src/lib/feedback/make-dialog.svelte.ts
+  - apps/web/src/lib/library/make-prototype.svelte.ts
   - apps/web/src/lib/container/ReportCard.svelte
   - apps/web/src/routes/(app)/[[]org]/w/[[]workspace]/feedback/**
 ---
@@ -89,8 +91,8 @@ shown. A bar appears under the list with the number selected and:
   that state keeps who marked it.
 - **Archive** (in the inbox) or **Unarchive** (under **Archived**): they
   leave the list together.
-- **Prototype**, **Write spec** and **Start work**, which make one thing
-  from all of them ([below](#several)).
+- **Prototype**, **Write spec** and **New project**, which make one thing
+  from all of them, or one for each ([below](#several)).
 
 After a mark or an archive, the toast has **Undo** for a few seconds. It
 takes back that change only: each entry gets the state it had, with who
@@ -107,15 +109,16 @@ for ten minutes.
 ## Make something from an entry {#actions}
 
 Each entry's **Make** menu has three items that turn it into work. Nothing
-is made on the first click: each opens the start box, the same one **New project**
-(`⌘J`) opens anywhere in the workspace, with the request as its text and the
-entry as a **Feedback** chip.
+is made on the first click: each opens a dialog over the inbox with the start
+box in it, the same box **New project** (`⌘J`) opens anywhere in the workspace,
+with the request as its text and the entry as a **Feedback** chip. The dialog
+has a draft of its own: what you were writing in `⌘J` stays there.
 
 | Item | How the composer opens | What it makes |
 | --- | --- | --- |
 | **Prototype** | **Prototype** | A [prototype](prototypes.md), listed under **Prototypes** |
 | **Write spec** | **Work** with **Create a spec first** on | A [project](projects-and-specs.md) whose agent drafts spec.md and waits for you |
-| **Start work** | **Work** with **Create a spec first** off | A project whose agent starts on it at once |
+| **New project** | **Work** with **Create a spec first** off | A project whose agent starts on it at once |
 
 The request is filled in from the entry. It opens with `Feedback: <the
 entry's id>`, so the project is titled and its branch named after the entry
@@ -139,17 +142,15 @@ other projects but never wakes their agents.
 In the composer, **+** and `@` add docs, blocks and repositories (each
 repository with the branch it starts from), and you can attach files, pick
 the model, switch the mode and turn **Create a spec first** on or off.
-Closing it makes nothing; the draft stays for next time. Removing the
+Closing the dialog (**Cancel**, `Esc` or a click beside it) makes nothing. Removing the
 **Feedback** chip sends the request without tying what it makes to the
-entries. A prototype is listed under **Prototypes**, and you land on the
-Prototypes page with it.
+entries. A prototype is listed under **Prototypes**.
 
-Your sidebar **Pinned** items go along as one chip, as with every request;
-open it to leave one out.
-
-After **Start work** you stay in the inbox, to go on with the next entry:
-a message names the project, with **Open project** to go to it. After
-**Write spec** the project opens, since its spec waits for your review.
+Whatever you make, you stay in the inbox, to go on with the next entry: the
+dialog closes and a message at the bottom says what was made, with a button
+to go there: **Open project** (`Project "Export over 10 MB" made: its agent
+drafts spec.md, then waits for you.`) or **Open prototype**. If it cannot be
+made, the message says why and the dialog stays open with your text.
 
 The entry then lists what was made from it, with who made it and when:
 **Project: Export over 10 MB**, **Prototype**. Each is a link to the
@@ -162,7 +163,7 @@ sidebar reads it: **Working**, **Needs input**, **Ready to push**,
 
 - Once the project is started and its worktrees are set up, the entry
   becomes **In progress**, marked by whoever started it (**Write spec**
-  and **Start work** start it at once; a project created without starting
+  and **New project** start it at once; a project created without starting
   is started by its first message or spec edit).
 - Once every pull request of the project is merged, the entry becomes
   **Done** and is archived. Moving it back afterwards sticks.
@@ -177,26 +178,42 @@ is done.
 When several entries ask for the same thing, or belong in one piece of
 work, tick the checkbox in front of each. A bar appears under the list
 with the number selected and the same three buttons: **Prototype**,
-**Write spec** and **Start work**. Each opens the start box as on a
+**Write spec** and **New project**. Each opens the dialog as on a
 single entry, for all the selected entries together (the chip reads
-**Feedback: 2 entries**), and makes one prototype or one project.
+**Feedback: 2 entries**).
 
-The request starts with a line saying how many entries it holds, then
-lists them, numbered in the order of the list, each as it would read
-alone. When the entries are too long to fit together, their texts are
-shortened evenly; the titles and the sender lines stay. A prototype's
-request holds 2,000 characters, a project's 20,000. Change the text as
-you like before you send it.
+Above the start box, choose what it makes:
 
-Every selected entry then lists what was made, and each that was **New**
-becomes **Seen**. **Clear** unticks them all. The selection is for the
+- **One project** (**One prototype** for a prototype), the default: one
+  project or prototype from all the entries. The request starts with a line
+  saying how many entries it holds, then lists them, numbered in the order
+  of the list, each as it would read alone. When the entries are too long to
+  fit together, their texts are shortened evenly; the titles and the sender
+  lines stay. A prototype's request holds 2,000 characters, a project's
+  20,000. Change the text as you like before you send it.
+- **One per entry**: a project (or spec, or prototype) for each entry, with
+  that entry's own request, as if you had made it from the entry alone.
+  The start box then holds only what you want to add to every one of them
+  (optional). The model, **Create a spec first**, the chips, the
+  repositories and the files you choose go with each. They are made one
+  after another; the button says how far it is (**Making 2 of 5…**), and a
+  message then says how many were made, with **Open projects** or **Open
+  prototypes**. Each entry lists only what was made from it. If some could
+  not be made, the message says how many failed and the dialog stays open
+  with only those entries, to try again. One per entry makes up to 20 at a
+  time.
+
+Your choice is remembered in this browser for next time.
+
+Every selected entry then lists what was made, each that was **New**
+becomes **Seen**, and the selection is cleared. **Clear** unticks them all. The selection is for the
 list you are looking at: it is dropped when you switch between **Inbox**
 and **Archived**.
 
 ## Follow-ups of closed projects {#follow-ups}
 
-When an agent finishes a project, its report can list **Follow-ups**: work
-it left out on purpose. While the project is open they are on its page,
+When an agent finishes a project, its report can list **Follow-ups**: more work
+an agent can take on, which it left out on purpose. While the project is open they are on its page,
 where you can start one as a new project or have the agent continue it.
 
 When you close the project, each follow-up still listed in its report
@@ -276,3 +293,27 @@ own backend; a browser on another site is refused, so link to the hosted
 form from a web page instead.
 
 Every route is in the [API reference](../api.md) under **feedback**.
+
+## Connect your app {#connect-your-app}
+
+An agent can add the feedback experience to your own app: a feedback
+button and a dialog in your app's design that send here.
+
+1. Set up and publish the [hosted form](#the-hosted-form). Your app sends
+   to its address.
+2. Start a project on your app's repository and tell its agent **Connect
+   Yard feedback with this app**. Under **Settings**, the copy button next
+   to **Connect an app** copies that sentence.
+3. The agent runs `yard feedback connect`, which gives it the form's
+   address and fields, and builds the button and dialog in your app's own
+   stack: what it is about, a title, details, and name and email address
+   (prefilled when someone is signed in). The current page is sent along.
+   The app posts from its own server, since browsers on other sites are
+   refused.
+4. Set one variable for the app's server: `YARD_FEEDBACK_URL`, the form's
+   submit address. **Settings** shows it ready to copy under **Connect an
+   app**; when the app is hosted in Yard, the agent proposes it on the
+   app's card.
+
+Entries from the app arrive labelled **API**, with the page they were sent
+from. While the form is a draft, the app's entries are refused.

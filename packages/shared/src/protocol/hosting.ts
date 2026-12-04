@@ -24,6 +24,19 @@ export type DbEngine = z.infer<typeof DbEngine>;
 /** A name used in host names and Docker names: lower case, digits, dashes. */
 export const AppName = z.string().regex(/^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/, "lower-case letters, digits and dashes, up to 32");
 
+/**
+ * An app another one depends on or links to: `<name>` in the same repository, or `<repo>/<name>` in another
+ * repository of the workspace (its slug, as `yard app list` shows it).
+ */
+export const AppRef = z.string().regex(/^(?:[A-Za-z0-9][A-Za-z0-9._-]{0,99}\/)?[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/, "an app name, or <repo>/<app> for an app of another repository");
+export type AppRef = z.infer<typeof AppRef>;
+
+/** Splits an `AppRef` into its repository slug (null: the same repository) and app name. */
+export function parseAppRef(ref: string): { repo: string | null; name: string } {
+	const at = ref.lastIndexOf("/");
+	return at < 0 ? { repo: null, name: ref } : { repo: ref.slice(0, at), name: ref.slice(at + 1) };
+}
+
 /** A path inside the repository: relative, no `..`, no leading slash. */
 const RepoPath = z
 	.string()
@@ -33,6 +46,41 @@ const RepoPath = z
 
 const Command = z.string().max(4000);
 
+/** Schemes a device link never uses: they run code or read files where the link is opened. */
+const UNSAFE_SCHEMES = new Set(["javascript", "data", "file", "vbscript", "blob", "about", "filesystem"]);
+
+/**
+ * Whether a device link's URL (as written, or filled in) is one a phone may be handed: `https`, `exp`, `exps` or an
+ * app's own scheme (`myapp://…`), or one that starts with another app's URL (`{{app.metro.url}}…`). Never `javascript:`,
+ * `data:` or `file:`, and never a secret.
+ */
+export function deviceLinkProblem(url: string): string | null {
+	if (/\{\{\s*secret:/.test(url)) return "a device link cannot hold a secret: anyone who sees the code can read it";
+	if (/^\{\{\s*app\./.test(url)) return null;
+	const scheme = /^([A-Za-z][A-Za-z0-9+.-]*):/.exec(url)?.[1]?.toLowerCase();
+	if (!scheme) return "a device link starts with its scheme, such as exp+myapp:// or https://";
+	if (UNSAFE_SCHEMES.has(scheme)) return `${scheme}: links are not allowed`;
+	return null;
+}
+
+/**
+ * A link a phone opens to load the app, shown as a QR code on the app's row: an Expo development build's
+ * `exp+<scheme>://expo-development-client/?url={{app.metro.url|urlencode}}`, say. Filled in like `env`.
+ */
+export const DeviceLink = z.object({
+	label: z.string().trim().min(1).max(60),
+	url: z
+		.string()
+		.trim()
+		.min(1)
+		.max(2000)
+		.superRefine((url, ctx) => {
+			const problem = deviceLinkProblem(url);
+			if (problem) ctx.addIssue({ code: "custom", message: problem });
+		}),
+});
+export type DeviceLink = z.infer<typeof DeviceLink>;
+
 export const AppPort = z.object({
 	/** Part of the host name when the app has several public ports: `<app>-<name>-<project>-<repo>`. */
 	name: AppName.default("web"),
@@ -40,8 +88,11 @@ export const AppPort = z.object({
 	protocol: z.enum(["http", "ws", "tcp"]).default("http"),
 	/** Gets a hosted URL. `tcp` ports are reachable by sibling apps only. */
 	public: z.boolean().default(true),
-	/** Who may open the URL: `team` needs a Yard sign-in with access to the project, `public` is anyone. Defaults to the app's. */
-	visibility: z.enum(["team", "public"]).optional(),
+	/**
+	 * Who may open the URL: `team` needs a Yard sign-in with access to the project, `public` is anyone, `link` is anyone
+	 * with the link, at an unguessable address (`<app>-<10 random characters>`) a phone can open. Defaults to the app's.
+	 */
+	visibility: z.enum(["team", "public", "link"]).optional(),
 	/**
 	 * Same-origin paths: requests to `<this host><path>/…` go to a sibling app of the project (with the path
 	 * stripped), behind this host's own sign-in, so browser code calls it without CORS or a second cookie.
@@ -69,6 +120,11 @@ export const AppSpec = z.object({
 	setup: Command.nullable().default(null),
 	build: Command.nullable().default(null),
 	start: Command.nullable().default(null),
+	/**
+	 * `service` / `dockerfile`: run once before each start (migrations), in the app's image on the project network with
+	 * its full env, after the apps it depends on are running. A non-zero exit fails the start.
+	 */
+	release: Command.nullable().default(null),
 	/** `service` / `static`: the image the commands run in. */
 	baseImage: z.string().max(200).regex(/^[a-z0-9][a-z0-9._\-/:@]*$/i).nullable().default(null),
 	/** `static`: the directory to publish, relative to `workdir`. */
@@ -81,14 +137,16 @@ export const AppSpec = z.object({
 	ports: z.array(AppPort).max(8).default([]),
 	/** Defaults for this app; `{{secret:NAME}}` and `{{app.<name>.url}}` are filled in at start. */
 	env: z.record(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/), z.string().max(8000)).default({}),
-	/** Apps of the same repository started first. */
-	dependsOn: z.array(AppName).max(16).default([]),
+	/** Apps started first, and waited for: `<name>` of the same repository, `<repo>/<name>` of another. */
+	dependsOn: z.array(AppRef).max(16).default([]),
 	/** A `database` app of the same repository, and the variable its URL goes into. */
 	databases: z.array(z.object({ app: AppName, env: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/) })).max(8).default([]),
 	healthcheck: AppHealthcheck.nullable().default(null),
 	/** Named volumes kept across restarts and deleted by Reset. */
 	volumes: z.array(z.object({ name: AppName, path: z.string().max(300).regex(/^\//) })).max(8).default([]),
-	visibility: z.enum(["team", "public"]).default("team"),
+	visibility: z.enum(["team", "public", "link"]).default("team"),
+	/** Links a phone opens (a development build's deep link), shown as QR codes once the app and the apps they name run. */
+	deviceLinks: z.array(DeviceLink).max(4).default([]),
 	/** Hides an app inherited from a higher layer. */
 	disabled: z.boolean().default(false),
 });
@@ -180,6 +238,11 @@ export const HostedAppRequest = z.object({
 	/** The sealed values `env`'s tokens name (decision 22): the runner opens them. Only sent to runners with `capabilities.vault`. */
 	sealed: z.record(z.string(), SealedValue).default({}),
 	secretNames: z.array(z.string()).default([]),
+	/**
+	 * The instances of this owner's apps that this one depends on (`dependsOn`, `databases`): the runner waits until each
+	 * runs before the release step and the start, and fails the start when one fails. Runners without `capabilities.hosting.release` ignore it.
+	 */
+	after: z.array(z.object({ instanceId: z.string(), name: z.string().max(200) })).max(32).default([]),
 	/** No source for a `database` app. */
 	source: z.object({ url: z.string(), sha: z.string() }).nullable(),
 	/** The volume names this instance mounts (`yard-vol-…`), decided by the API so Reset can name them. */

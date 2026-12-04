@@ -4,6 +4,7 @@
  * long-lived output (terminals, agent turns, logins) flows over streams.
  */
 import { z } from "zod";
+import { RunnerControlState } from "./control.ts";
 
 /**
  * 2: the hello names the runner's device, and the API checks it with a
@@ -84,7 +85,7 @@ export const RunnerCapabilities = z.object({
 	/** Why Docker on the host cannot see this runner's data directory (a container runner with a RUNNER_DATA_DIR outside its shared volume); boxes are refused while it is set. */
 	dataDirProblem: z.string().max(1000).nullable().optional(),
 	/** Hosting (protocol 3): whether Docker is there for apps, and how many app instances this machine offers. */
-	hosting: z.object({ docker: z.boolean(), maxApps: z.number().int().min(0) }).optional(),
+	hosting: z.object({ docker: z.boolean(), maxApps: z.number().int().min(0), /** Runs an app's `release` step before its start. */ release: z.boolean().optional() }).optional(),
 	/** The org vault (decision 22): this runner has an encryption key, opens sealed secrets and answers the `vault.*` methods. */
 	vault: z.boolean().optional(),
 	/** A sign-in's CLI can be opened as a terminal (`pty.open` with `terminalId: "login-<loginId>"` attaches to it, never starts a shell). */
@@ -99,6 +100,27 @@ export const RunnerCapabilities = z.object({
 		.optional(),
 	/** The version of `runner-compose.yml` this runner was deployed from (its RUNNER_COMPOSE_VERSION); null when it was not deployed from that file. Since 0.29.0. */
 	composeFile: z.number().int().min(0).nullable().optional(),
+	/** How this runner was installed: the compiled executable (`yard update` swaps it) or a checkout run with `bun` (updated with git). Absent from older runners. */
+	install: z.enum(["build", "checkout"]).optional(),
+	/** A checkout's repository root, where `git pull && bun install` updates it. Null for a build. */
+	checkoutRoot: z.string().max(1000).nullable().optional(),
+	/** What a direct-mode runner found on its machine; absent in Docker mode, where the box image brings them. */
+	tools: z
+		.object({
+			/** `git --version`, null when git is missing. */
+			git: z.string().max(200).nullable(),
+			/** `git lfs version`, null when git-lfs is missing. */
+			gitLfs: z.string().max(200).nullable(),
+			/** Agent CLIs found on PATH: claude, codex, cursor-agent, grok, gemini. */
+			agents: z.array(z.string().max(40)).max(10),
+			/** Terminals can open (Windows: pywinpty importable; true elsewhere). */
+			terminals: z.boolean(),
+		})
+		.optional(),
+	/** Local control, set on the machine only (`protocol/control.ts`). Absent from runners before it. */
+	control: RunnerControlState.optional(),
+	/** Runs commands of other workspaces' projects (`remote.run`) and unpacks run output into projects (`container.remoteArtifacts`). Whether it may take them is the runner's `acceptsRemoteRuns` setting in Yard. */
+	remoteRuns: z.boolean().optional(),
 });
 export type RunnerCapabilities = z.infer<typeof RunnerCapabilities>;
 
@@ -179,7 +201,8 @@ export const LinkRpcResponse = z.object({
 	id: z.string(),
 	ok: z.boolean(),
 	result: z.unknown().optional(),
-	error: z.object({ code: z.string(), message: z.string() }).optional(),
+	/** `detail` (runner 0.55.0+): what a failed command left behind, e.g. a git failure's `GitFailureDetail`. Redacted by the runner. */
+	error: z.object({ code: z.string(), message: z.string(), detail: z.record(z.string(), z.unknown()).optional() }).optional(),
 });
 
 /** Stream chunk. `sid` is allocated by whoever opened the stream. */

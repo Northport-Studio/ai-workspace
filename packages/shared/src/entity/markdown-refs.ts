@@ -47,10 +47,12 @@ export function entityOfReference(ref: Reference, scope: ReferenceScope = {}): E
 			return withLabel({ kind: "file", id: `${repoId}:${code.path}`, repo: { repoId, path: code.path, ...(code.ref ? { ref: { type: "branch" as const, name: code.ref } } : {}), ...(code.from ? { lines: { from: code.from, ...(code.to ? { to: code.to } : {}) } } : {}) } });
 		}
 		case "branch":
+		case "issue":
 		case "pr": {
 			const at = ref.target.indexOf("::");
 			const repoId = repoOf(ref.target.slice(0, at));
 			const rest = ref.target.slice(at + 2);
+			if (ref.kind === "issue") return withLabel({ kind: "repo-issue", id: `${repoId}#${rest}`, repo: { repoId, ref: { type: "issue", name: rest, number: Number(rest) } } });
 			return ref.kind === "pr" ? withLabel({ kind: "repo-pr", id: `${repoId}#${rest}`, repo: { repoId, ref: { type: "pr", name: rest, number: Number(rest) } } }) : withLabel({ kind: "repo-branch", id: `${repoId}@${rest}`, repo: { repoId, ref: { type: "branch", name: rest } } });
 		}
 		default:

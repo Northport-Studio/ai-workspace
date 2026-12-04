@@ -1,6 +1,6 @@
 <script lang="ts">
 	type PreviewFit = "width" | "whole" | "actual";
-	import { type CommentItem, PrototypeBlock, PrototypeForm, PrototypeHeader, PrototypeChangeLog, PrototypeRoundRail, type RailRound, PrototypeProgress, PrototypeProjectStrip, PrototypeScreenCard, PrototypeScreenView, ScreenComments, type PrototypeCard, type PrototypeTile, type ScreenPin } from "@yard/shared/ui";
+	import { type CommentItem, PrototypeBlock, PrototypeHeader, PrototypeChangeLog, PrototypeRoundRail, type RailRound, PrototypeProgress, PrototypeProjectStrip, PrototypeScreenCard, PrototypeScreenView, ScreenComments, type PrototypeCard, type PrototypeTile, type ScreenPin } from "@yard/shared/ui";
 
 	let {
 		kind = "PrototypeBlock",
@@ -11,7 +11,6 @@
 		what = "",
 		from = "",
 		phone = false,
-		withBlocks = false,
 		stage = "In review",
 		making = false,
 		badge = "Reworked",
@@ -40,7 +39,6 @@
 		what?: string;
 		from?: string;
 		phone?: boolean;
-		withBlocks?: boolean;
 		stage?: string;
 		making?: boolean;
 		badge?: string;
@@ -134,6 +132,8 @@
 	let pageDraft = $state("");
 	let replyTo = $state<{ id: string; author: string } | null>(null);
 	let screenDraft = $state("");
+	/** "Compare with today" on the screen shown large. */
+	let comparing = $state(false);
 	let openComments = $state(false);
 	$effect(() => {
 		openComments = commentsOpen;
@@ -198,10 +198,6 @@
 	<div class="w-[640px] max-w-full">
 		<PrototypeChangeLog round={24} changed={logState === "untouched only" ? [] : CHANGED} untouched={logState === "changed only" ? [] : UNTOUCHED} />
 	</div>
-{:else if kind === "PrototypeForm"}
-	<div class="w-[400px] max-w-full">
-		<PrototypeForm {what} {from} {phone} blocks={withBlocks ? ["Bulk select in the asset library", "Support thread #4471"] : undefined} onwhat={noop} onfrom={noop} onphone={noop} onsubmit={say("make the prototype")} />
-	</div>
 {:else if kind === "PrototypeHeader"}
 	<div class={phone ? "w-[390px] max-w-full rounded-panel border border-line" : "w-[720px] max-w-full"}>
 		<PrototypeHeader
@@ -219,6 +215,7 @@
 			oninsert={say("insert into a doc")}
 			onstart={say("start work")}
 			onspec={say("write spec")}
+			oncompare={say("compare with today")}
 		/>
 	</div>
 {:else if kind === "PrototypeProjectStrip"}
@@ -301,6 +298,9 @@
 			draft={screenDraft}
 			ondraft={(text) => (screenDraft = text)}
 			oncomment={() => ((note = `comment on the screen: ${screenDraft}`), (screenDraft = ""))}
+			today={shot("bar")}
+			{comparing}
+			oncompare={() => (comparing = !comparing)}
 		/>
 		{#snippet pinComment(style: string)}
 			<ScreenComments title={`Comment ${PINS.find((p) => p.id === pin)?.n ?? 1}`} comments={PAGE_COMMENTS.filter((c) => c.id === pin)} placeholder="Reply, or comment on Comment 1" draft="" {style} ondraft={noop} onsubmit={noop} onclose={() => (pin = null)} />

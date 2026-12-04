@@ -2,14 +2,35 @@ import { defineStory } from "../story.ts";
 import DrawerStory from "./DrawerStory.svelte";
 import ExpandShellStory from "./ExpandShellStory.svelte";
 import LightboxStory from "./LightboxStory.svelte";
+import RunnersPanelStory from "./RunnersPanelStory.svelte";
 import SidebarCustomizeStory from "./SidebarCustomizeStory.svelte";
 
 export default [
 	defineStory({
+		component: "SidePanel",
+		title: "SidePanel",
+		section: "app",
+		note: "a panel over the right side of the page, opened from the frame (the Runners pill): title, one sentence, the content scrolling, a foot with its one action; the whole width on a phone",
+		render: RunnersPanelStory,
+		argTypes: { open: { control: "action", target: "open", label: "Open" }, offline: { control: "boolean", label: "One runner offline" } },
+		args: { kind: "SidePanel", open: false, offline: false },
+		presets: { Runners: {}, "One offline": { offline: true } },
+		frame: { height: 560 },
+	}),
+	defineStory({
+		component: "RunnerPicker",
+		title: "RunnerPicker",
+		section: "app",
+		note: "the one runner picker (new workspace, recover, move, allow): official runners first with the default tagged, then your machines; one that cannot be chosen is dimmed and says why",
+		render: RunnersPanelStory,
+		argTypes: {},
+		args: { kind: "RunnerPicker" },
+	}),
+	defineStory({
 		component: "SidebarCustomizeDialog",
 		title: "SidebarCustomizeDialog",
 		section: "app",
-		note: "choose which places and content kinds the sidebar shows",
+		note: "choose which folders Resources shows, and in which order; Recent always comes first",
 		render: SidebarCustomizeStory,
 		argTypes: { open: { control: "action", target: "open", label: "Open" }, hideFirst: { control: "boolean", label: "First row hidden" } },
 		args: { open: false, hideFirst: false },

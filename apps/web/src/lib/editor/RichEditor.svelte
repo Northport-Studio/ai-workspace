@@ -283,7 +283,7 @@
 	import { fileDrop } from "./file-drop.ts";
 	import { referenceViews, type EditorReferences, type ReferenceOption, type ReferenceScope } from "./references.svelte.ts";
 	import { cardsAround, cardsPosOf, pageNodes, pageViews, placedKeys, type EditorPage, type PageNodeInfo } from "./page-views.svelte.ts";
-	import { docNodeOf, dragKinds, readDrop, type DocNodeDraft, type DragItem } from "@yard/shared/ui";
+	import { baseType, CONTEXT_ITEM, docNodeOf, dragKinds, itemOfWorkRef, readDrop, refsOfContext, type DocNodeDraft, type DragItem } from "@yard/shared/ui";
 
 	interface Props {
 		/** The collaborative text this editor shows and edits. */
@@ -1069,6 +1069,27 @@
 		if (tr.steps.length) instance.view.dispatch(tr);
 	}
 
+	/**
+	 * The × of a doc's Context chip: every card, embed and inline mention of the page that points at one of `refs`
+	 * (`kind` and `target` as the nodes keep them) goes, in one change, so one undo brings them all back. Returns how
+	 * many went.
+	 */
+	export function removeReferences(refs: readonly { kind: string; target: string }[]): number {
+		const instance = editor;
+		if (!instance || !canWrite || !refs.length) return 0;
+		const hits: { from: number; to: number }[] = [];
+		instance.state.doc.descendants((node, pos) => {
+			if (node.type.name !== "reference" && node.type.name !== "mention") return true;
+			if (refs.some((ref) => ref.kind === node.attrs.kind && ref.target === node.attrs.target)) hits.push({ from: pos, to: pos + node.nodeSize });
+			return false;
+		});
+		if (!hits.length) return 0;
+		const tr = instance.state.tr;
+		for (const hit of hits.reverse()) tr.delete(hit.from, hit.to);
+		instance.view.dispatch(tr);
+		return hits.length;
+	}
+
 	export function focus(at?: { x: number; y: number } | null): void {
 		const instance = editor;
 		if (!instance) return;
@@ -1689,6 +1710,17 @@
 		if (!instance) return { nodes, refused };
 		for (const item of readDrop(data)) {
 			if (item.file) continue;
+			// The context box dropped as one: a group of its references, as they are now (a snapshot).
+			if (baseType(item.type) === CONTEXT_ITEM) {
+				const rows = refsOfContext(item).flatMap((ref) => {
+					const draft = docNodeHere({ ...itemOfWorkRef(ref), data: { ...(itemOfWorkRef(ref).data ?? {}), ...(ref.ref ? { ref: ref.ref } : {}) } });
+					const node = draft?.node === "reference" ? referenceNode(instance.schema, draft.attrs as unknown as Reference) : null;
+					if (!node) refused.push(`${ref.label || "This"} cannot be referenced in a doc.`);
+					return node ? [node] : [];
+				});
+				if (rows.length) nodes.push(instance.schema.nodes.refgroup!.create({ title: "Context" }, rows));
+				continue;
+			}
 			const draft = docNodeHere(item);
 			if (placed(draft)) continue;
 			const why = page?.refuse?.(item) ?? null;
@@ -2462,6 +2494,24 @@
 	:global(.paper-doc .doc-card) {
 		position: relative;
 		cursor: grab;
+	}
+	/* A group of references (the context box dropped as one): a framed list, its head over a row per reference. */
+	:global(.ProseMirror > .doc-refgroup) {
+		margin: 8px 0;
+		border: 1px solid var(--color-line-strong);
+		border-radius: var(--radius-panel);
+		overflow: hidden;
+	}
+	:global(.doc-refgroup-rows) {
+		display: flex;
+		flex-direction: column;
+	}
+	:global(.doc-refgroup-rows > *) {
+		margin: 0;
+		border-radius: 0;
+	}
+	:global(.doc-refgroup-rows > * + *) {
+		border-top: 1px solid var(--color-line);
 	}
 	:global(.paper-doc .doc-card.doc-card-dragging),
 	:global(.paper-doc .doc-embed.doc-card-dragging) {

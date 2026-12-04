@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "bun:test";
 
@@ -31,6 +32,19 @@ describe("askpass.sh", () => {
 		]) {
 			expect(ask(prompt)).toEqual({ out: "", code: 1 });
 		}
+	});
+
+	test("prints nothing for a prompt that is not exactly https://<host> or https://<user>@<host> (fixtures)", () => {
+		const prompts = readFileSync(fileURLToPath(new URL("__fixtures__/askpass-refused.txt", import.meta.url)), "utf8")
+			.split("\n")
+			.filter((line) => line && !line.startsWith("#"));
+		expect(prompts.length).toBeGreaterThan(10);
+		for (const prompt of prompts) expect({ prompt, ...ask(prompt) }).toEqual({ prompt, out: "", code: 1 });
+	});
+
+	test("refuses a host or username with characters a URL could hide something in", () => {
+		expect(ask("Password for 'https://github.com': ", { YARD_GIT_HOST: "github.com/x" })).toEqual({ out: "", code: 1 });
+		expect(ask("Password for 'https://a@b@github.com': ", { YARD_GIT_USERNAME: "a@b" })).toEqual({ out: "", code: 1 });
 	});
 
 	test("prints nothing when no host was set", () => {

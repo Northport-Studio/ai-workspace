@@ -4,7 +4,7 @@ slug: getting-started
 description: Sign up, set up an organization, invite your team and open your first workspace in Yard.
 section: Start
 order: 1
-updated: 2026-11-03
+updated: 2026-11-07
 covers:
   - apps/web/src/routes/(auth)/**
   - apps/web/src/routes/(app)/setup/**
@@ -98,22 +98,36 @@ it, or write in it.
 
 - The **workspace switcher** and search (`⌘K`) are at the top. The switcher also shows the
   runner and its state.
-- **New project** (`⌘J`) starts a draft that stays above whatever you read.
-- **Projects** groups by **Needs you**, **Working** and **Ready**. Only the open project unfolds,
-  into its worktrees, files, report.md and output. Old chats fold under **Earlier**.
-- **Resources** holds Docs, Uploads, Repositories and Sheets.
-- **Goals** sits above **More** when the workspace has goals, with how many run.
-- **More** holds People, Monitors, Insights, Apps, Feedback, History, Terminal, Manage
-  repositories and Settings.
+- The **context box** above New project gathers what you drag into it from anywhere: docs,
+  prototypes, repositories, pull requests, branches, issues, files. It shows while you drag, even
+  empty. Its menu starts a project with it, attaches it to a project or doc, pins it all or clears
+  it, and its grip drags all of it at once (into a doc it becomes one group of references).
+- **New** (`⌘J`) opens the composer on Home, with your context in it.
+- The places: **Home** (one composer, everything that needs you, and your recent files),
+  **Projects**, **Goals**, **Files** (every doc, prototype, sheet, repository and upload in one list)
+  and **Search** (`⌘K`).
+- Under them:
+  - **Active** lists the open projects, each with its state in a word (asks, working, ready, draft),
+    and **All N projects** under them.
+  - **Pinned** folds to its count; drag anything onto it to pin it.
+  - **Resources** has a folder each for **Docs**, **Prototypes**, **Sheets** and **Repos**, and
+    **Research** when there is some, each with its count. Click a folder to unfold its rows; its
+    **+** makes a new one (or connects a repository). Opening something unfolds its folder, and this
+    browser remembers which folders are open. Rows drag into the composer, onto **Pinned** or onto a
+    project. A repository shows the branch the workspace reads; clicking it opens its page.
+  - **Runs** has **Monitors** and **Apps**.
+- At the foot, **Workspace settings** and **More in workspace** (`⋯`), which holds Manage
+  repositories, Monitors, Insights, Apps, Feedback, History, making a doc or a sheet,
+  **Customize sidebar**, People and Settings.
 - The **account row** has your menu, theme and notifications.
 
 Tabs reopen where you left them, with the selection and unsent text, per person and browser.
-Drag a row, tab or chip onto a chat, tab, draft or sidebar project to attach it; a target says what
-a drop will do.
+Drag a row, tab or chip onto a chat, tab, the context box or a sidebar project to attach it; a target
+says what a drop will do.
 
-A project has its chat on the left and its work on the right: Changes, Attached, Plan, Screens,
-Docs, Canvas, Files, Apps, Terminal and Crew, each when it applies. One button says the next step.
-On a phone the sidebar is a drawer, tabs scroll, and a switch moves between chat and work.
+A project has its work on the left and its chat on the right. The work is Changes, Context, Plan,
+Screens, Docs, Canvas, Files, Apps, Terminal and Crew, each when it applies. One button says the next
+step. On a phone the sidebar is a drawer, tabs scroll, and a switch moves between work and chat.
 
 **Invite** is under More → People and in a doc's header.
 

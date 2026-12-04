@@ -809,21 +809,13 @@ describe("containers", () => {
 		await alex.json(`/v1/workspaces/${wsId}/repos/${atlasId}/branch`, { method: "PUT", json: { branch: "main" } });
 	}, 90_000);
 
-	test("a repository the context names is checked out, unless it was declined in Set up", async () => {
+	test("a repository the context names is checked out", async () => {
 		const context = [{ kind: "repo", id: atlasId, repo: { repoId: atlasId } }];
 		const named = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Named by the context", context } });
 		expect(named.repos).toEqual([expect.objectContaining({ repoId: atlasId, mode: "worktree" })]);
 		await until(async () => (await container(named.id)).status === "draft", 30_000, "the named draft");
 		expect(await git(join(dir(named.slug), "atlas"), "branch", "--show-current")).toBe(`ctr/${named.slug}`);
-
-		const declined = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Declined in Set up", context, declinedRepos: [atlasId] } });
-		expect(declined.repos).toEqual([]);
-		await until(async () => (await container(declined.id)).status === "draft", 30_000, "the declined draft");
-		expect(existsSync(join(dir(declined.slug), "atlas"))).toBe(false);
-		// Chosen outright, it is not a decline to overrule.
-		const chosen = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Chosen as well", context, declinedRepos: [atlasId], repos: [{ repoId: atlasId, mode: "worktree" }] } });
-		expect(chosen.repos).toEqual([expect.objectContaining({ repoId: atlasId })]);
-		for (const made of [named, declined, chosen]) await alex.json(`/v1/containers/${made.id}?force=true`, { method: "DELETE" });
+		await alex.json(`/v1/containers/${named.id}?force=true`, { method: "DELETE" });
 	}, 90_000);
 
 	test("a repository is added to a project that exists, and a read-only one is made writable in place", async () => {
@@ -901,6 +893,28 @@ describe("containers", () => {
 		expect(chat.messages[0]!.text).toBe("Fix the typo in the header");
 		expect(await rooms().read(docIds.container(wsId, made.slug), runner.runnerId, (doc) => fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT)))).toBe("");
 		expect(await git(join(dir(made.slug), "atlas"), "log", "-1", "--format=%s")).toStartWith("Implement");
+		await alex.json(`/v1/containers/${made.id}?force=true`, { method: "DELETE" });
+	}, 90_000);
+
+	test("yard spec status draft: a plan written after the work of a project started without a spec makes it a draft again, with Start work", async () => {
+		const containers = stack.api.deps.containers;
+		const said = async (chatId: string, text: string) => (await chatOf(alex, chatId)).messages.some((m) => m.text.includes(text));
+		const made = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Prototype the header", flow: "direct", repos: [{ repoId: atlasId, mode: "worktree" }] } });
+		await until(async () => (await container(made.id)).status === "done", 40_000, "the direct run");
+		await settled(alex, made.chatId);
+		// The person asks for the plan: a chat turn on the done project writes it and asks for the draft.
+		await say(alex, made.chatId, "@@yard spec status draft\n@@yard spec status\n@@sleep 3000\n@@say The plan is in spec.md.");
+		await until(async () => (await containers.specStatus((await containers.byId(made.id))!)).pending === "draft", 20_000, "the pending request");
+		expect(await container(made.id)).toMatchObject({ status: "done" });
+		await until(async () => (await container(made.id)).status === "draft", 20_000, "a draft after the turn");
+		expect(await said(made.chatId, "yard spec status draft → exit 0: The project is a draft again when this turn ends")).toBe(true);
+		expect(await said(made.chatId, "(a draft again when this turn ends)")).toBe(true);
+		expect(await said(made.chatId, "The agent wrote a plan: the project is a draft again.")).toBe(true);
+		expect((await containers.specStatus((await containers.byId(made.id))!)).pending).toBeNull();
+		// Already a draft: nothing to do.
+		await say(alex, made.chatId, "@@yard spec status draft");
+		await settled(alex, made.chatId);
+		await until(() => said(made.chatId, "The project is already a draft."), 10_000, "already a draft");
 		await alex.json(`/v1/containers/${made.id}?force=true`, { method: "DELETE" });
 	}, 90_000);
 

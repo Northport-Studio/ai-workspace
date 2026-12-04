@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { dock, journey, keepShot, navSection, openDock, openDoc, openFilesPage, newDocFromSidebar } from "./helpers.ts";
+import { dock, journey, keepShot, libraryOf, navSection, openDock, openDoc, openFilesPage, newDocFromSidebar, pinnedSection } from "./helpers.ts";
 
 /**
  * The workspace's docs: opened once, the workspace's own canvas becomes a doc (a group becomes a heading and a Cards
@@ -24,14 +24,14 @@ const ws = () => e2e.seeded.workspace!.id;
 const file = (path: string) => e2e.api<{ content: string }>("alex", `/v1/workspaces/${ws()}/fs/file?scope=workspace&path=${encodeURIComponent(path)}`);
 /** The file the doc "Main" is kept in (`docs/<id prefix>-main.md`), from the workspace's index of docs. */
 const mainFile = async () => (JSON.parse((await file(".yard/docs.json")).content) as { title: string; file: string }[]).find((d) => d.title === "Main")!.file;
-/** The workspace's docs in the sidebar (the archived ones are behind "Archived"). */
-const docRows = () => alex.locator("[data-sidebar='left'] [data-nav-doc][data-nav-kind='doc']:not([data-archived])");
-const titleOf = (el: Element) => el.querySelector("span.truncate, span[class*='truncate']")?.textContent?.trim() ?? "";
-const docTitles = () => docRows().evaluateAll((els) => els.map((el) => el.querySelector("span.truncate, span[class*='truncate']")?.textContent?.trim() ?? ""));
-/** A doc's row in the sidebar, by its title. */
-const navDoc = (title: string) => alex.locator("[data-sidebar='left'] [data-nav-doc][data-nav-kind='doc']").filter({ hasText: title }).first();
-/** Opens a doc from its row in the sidebar. */
-const openNavDoc = (title: string) => navDoc(title).locator("a").first().click();
+/** The workspace's docs on the Files page's list (archived ones only when searched for). */
+const FILES_LIST = "[data-view='files'] [data-files-list]";
+const docRows = () => alex.locator(`${FILES_LIST} [data-file-list-row^='doc:']`);
+const docTitles = () => docRows().evaluateAll((els) => els.map((el) => el.querySelector("[data-list-title]")?.textContent?.trim() ?? ""));
+/** A doc's row on the Files list, by its title. */
+const navDoc = (title: string) => docRows().filter({ hasText: title }).first();
+/** Opens a doc from its row on the Files list. */
+const openNavDoc = (title: string) => openDoc(alex, title);
 /** Writes a file into the workspace home through the API. */
 const put = (path: string, content: string) => e2e.api("alex", `/v1/workspaces/${ws()}/fs/file?scope=workspace&path=${encodeURIComponent(path)}`, { method: "PUT", json: { content } });
 /** A file placed in the open doc, by its name. */
@@ -55,8 +55,8 @@ async function dropFile(name: string, text: string) {
 	);
 	await placed(name).first().waitFor(T);
 }
-/** The workspace's docs: Resources in the sidebar, since the /docs overview page went (Phase 1). */
-const DOCS_PAGE = "[data-sidebar='left'] [data-nav-kind-section='docs']";
+/** The workspace's docs: the Files page's list, filtered to docs. */
+const DOCS_PAGE = FILES_LIST;
 const toDocsPage = async (page: Page = alex) => {
 	await navSection(page, "docs");
 };
@@ -90,7 +90,8 @@ describe("docs", () => {
 			const main = await mainFile();
 			if (!(await tree.locator(`[data-file-row="${main}"]`).count())) await docsRow.locator("[role='treeitem']").click();
 			await tree.locator(`[data-file-row="${main}"]`).waitFor(T);
-			await alex.goBack();
+			// Back to the doc (the Files page was two steps: its list, then its folders).
+			await openDoc(alex, "Main");
 			await alex.waitForSelector(DOC_READY, T);
 			// The doc is a Markdown file on the runner, its placed blocks as block references.
 			await until("Main's file is written", async () => (await file(main).catch(() => ({ content: "" }))).content, (text) => text.includes("[[block:"));
@@ -101,9 +102,7 @@ describe("docs", () => {
 	test(
 		"a doc's card on the Docs page opens it, a right-click on it opens its ⋯ menu; the sidebar's Docs heading goes back to the page",
 		journey("docs-page-cards", () => [alex], async () => {
-			const sidebar = alex.locator("[data-sidebar='left']").first();
 			// On a doc the Library is the current place, whose square only hides or shows its list: the Docs heading goes to the page.
-			if (!(await sidebar.locator("[data-place-list='library']").count())) await sidebar.locator("[data-sidebar-view='resources']").first().click();
 			await navSection(alex, "docs");
 			const card = alex.locator(`${DOCS_PAGE} [data-nav-doc]`, { hasText: "Main" }).first();
 			await card.click({ button: "right" });
@@ -313,7 +312,7 @@ describe("docs", () => {
 			expect(await dialog.locator("[data-file-dialog-fact='open-now']").innerText()).toContain("Doc “Main”");
 			await dialog.locator("[data-file-use='doc'] button").click();
 			await until("placed once more", () => placed("dropped-from-computer.md").count(), (n) => n === dropped + 1);
-			await dialog.locator("[data-file-dialog-close] button").click();
+			await dialog.locator("[data-window-close] button").click();
 			await dialog.waitFor({ state: "detached", ...T });
 		}),
 	);
@@ -386,19 +385,29 @@ describe("docs", () => {
 	test(
 		"the open doc is not ticked, and the next doc opened leaves it so; opening a file shows it in the file dialog over the doc, with the chats unchanged; ticking a doc picks it whole and puts it in the composer's context, also with another doc open; Clear unticks everything; Add this doc adds the open one",
 		journey("docs-preview-tick", () => [alex], async () => {
-			const docRow = navDoc;
+			// The docs pinned: their rows in the sidebar stay beside the open doc, with their tick.
+			const library = (await libraryOf(e2e)).docs;
+			const second = library.find((doc) => doc.title !== "Main")!;
+			const pinned = await pinnedSection(e2e, alex, library.filter((doc) => doc.title === "Main" || doc.id === second.id).map((doc) => ({ kind: "doc", id: doc.id, label: doc.title })));
+			const docRow = (title: string) => pinned.locator("[data-nav-doc]").filter({ hasText: title }).first();
 			const tickOf = (title: string) => docRow(title).getAttribute("data-tick");
 			const idOf = (title: string) => docRow(title).getAttribute("data-nav-doc");
+			// Opened from those rows, so the doc page (and what it has picked) stays.
+			const openNavDoc = async (title: string) => {
+				await docRow(title).locator("a").first().click();
+				await until(`${title} is open`, () => alex.locator("[data-doc-crumb]").innerText().catch(() => ""), (crumb) => crumb === title, 20_000);
+				await alex.waitForSelector(DOC_READY, T);
+			};
 			await openNavDoc("Main");
 			await until("Main is open", () => alex.locator("[data-doc-crumb]").innerText(), (title) => title === "Main");
 			// Opening a doc ticks nothing.
-			expect(await tickOf("Main")).toBe("off");
+			await until("Main is not ticked", () => tickOf("Main"), (tick) => tick === "off");
 			expect(await alex.locator("[data-picked-count]").count()).toBe(0);
 			expect(await alex.locator("[data-doc-whole]").count()).toBe(0);
-			const other = await alex.locator("[data-sidebar='left'] [data-nav-doc][data-nav-kind='doc']:not([data-current]):not([data-archived])").first().evaluate(titleOf);
+			const other = second.title;
 			await openNavDoc(other);
 			expect(await tickOf(other)).toBe("off");
-			expect(await tickOf("Main")).toBe("off");
+			await until("Main is not ticked", () => tickOf("Main"), (tick) => tick === "off");
 			await openNavDoc("Main");
 			// A file opens in the file dialog over the doc: the chats stay as they were, and nothing is ticked.
 			const tabs = () => alex.locator("[data-side-body]").getAttribute("data-side-body");
@@ -409,7 +418,7 @@ describe("docs", () => {
 			expect(await alex.locator("[data-doc-page]").count()).toBe(1);
 			// "Use it:" offers the open doc.
 			await dialog.locator("[data-file-use='doc']").waitFor(T);
-			await dialog.locator("[data-file-dialog-close] button").click();
+			await dialog.locator("[data-window-close] button").click();
 			await dialog.waitFor({ state: "detached", ...T });
 			expect(await alex.locator("[data-picked-count]").count()).toBe(0);
 			// The doc row's ⋯ menu ticks it by hand: the whole doc is picked, and it is in the composer's context.
@@ -418,16 +427,16 @@ describe("docs", () => {
 			await docRow("Main").locator("[data-doc-menu]").click();
 			await alex.locator("[data-doc-command='tick']").click();
 			await alex.locator("[data-doc-whole]").waitFor(T);
-			expect(await tickOf("Main")).toBe("on");
+			await until("Main is ticked", () => tickOf("Main"), (tick) => tick === "on");
 			expect(await alex.locator("[data-picked-count]").innerText()).toBe("1 picked");
 			// Something is ticked: opening another doc leaves it ticked.
 			await openNavDoc(other);
 			await until("the other doc is open", () => alex.locator("[data-doc-crumb]").innerText(), (title) => title === other);
-			expect(await tickOf("Main")).toBe("on");
+			await until("Main is ticked", () => tickOf("Main"), (tick) => tick === "on");
 			// Clear unticks everything.
 			await alex.locator("[data-picked-clear]").click();
 			await until("nothing is picked", () => alex.locator("[data-picked-count]").count(), (n) => n === 0);
-			expect(await tickOf("Main")).toBe("off");
+			await until("Main is not ticked", () => tickOf("Main"), (tick) => tick === "off");
 			await openNavDoc("Main");
 			await until("Main is open", () => alex.locator("[data-doc-crumb]").innerText(), (title) => title === "Main");
 		}),
@@ -446,29 +455,46 @@ describe("docs", () => {
 	);
 
 	test(
-		"a doc row's ⋯ menu archives a doc and deletes it; the last doc can go too, and the Docs page says there is none",
+		"a doc row's ⋯ menu on the Files list archives a doc and deletes it; the last doc can go too, and the list has none",
 		journey("docs-archive-delete", () => [alex], async () => {
+			const find = () => alex.locator(`${FILES_LIST} [data-files-find] input, ${FILES_LIST} input[data-files-find]`).first();
 			const menuOf = async (title: string) => {
+				if (!(await alex.locator(FILES_LIST).count())) await toDocsPage();
 				const row = navDoc(title);
 				await row.hover();
-				await row.locator("[data-doc-menu]").click();
+				await row.locator("[data-list-menu]").click();
 			};
 			const confirmDelete = async () => {
 				await alex.getByRole("menuitem", { name: "Delete…" }).click();
 				await alex.getByRole("button", { name: "Delete doc", exact: true }).click();
 			};
+			await toDocsPage();
+			// Archive opens the doc's board to archive it there: the list is read on the Files page again.
+			const listed = async () => {
+				if (!(await alex.locator(FILES_LIST).count())) await toDocsPage();
+				return docTitles();
+			};
 			const named = (await docTitles()).find((title) => title !== "Main")!;
-			// Archived: out of the docs, listed under Archived.
+			// Archived: out of the list, found again when searched for.
 			await menuOf(named);
 			await keepShot(alex, "docs-row-menu");
 			await alex.getByRole("menuitem", { name: "Archive" }).click();
-			await until("only Main is left with the docs", docTitles, (titles) => titles.length === 1 && titles[0] === "Main");
-			await alex.locator("[data-sidebar='left'] [data-nav-archived]").click();
-			await alex.locator("[data-sidebar='left'] [data-nav-doc][data-archived]", { hasText: named }).waitFor(T);
+			await until("only Main is left with the docs", listed, (titles) => titles.length === 1 && titles[0] === "Main");
+			await find().fill(named);
+			await navDoc(named).waitFor(T);
 			// Deleted from there, then Main, the last doc.
 			await menuOf(named);
 			await confirmDelete();
-			await until("no archived doc", () => alex.locator("[data-sidebar='left'] [data-nav-archived]").count(), (n) => n === 0);
+			// Deleting it (where its doc page is) may leave the Files page: searched for there again, it is not found.
+			await alex.getByRole("button", { name: "Delete doc", exact: true }).waitFor({ state: "detached", ...T });
+			const searched = async () => {
+				if (!(await alex.locator(FILES_LIST).count())) await toDocsPage();
+				if ((await find().inputValue()) !== named) await find().fill(named);
+				return navDoc(named).count();
+			};
+			await until("no archived doc", searched, (n) => n === 0);
+			await until("it is gone from the library", () => libraryOf(e2e).then((library) => library.docs.some((doc) => doc.title === named)), (there) => !there);
+			await find().fill("");
 			await openNavDoc("Main");
 			await alex.waitForSelector(DOC_READY, T);
 			await menuOf("Main");

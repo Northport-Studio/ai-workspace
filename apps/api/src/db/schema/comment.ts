@@ -2,6 +2,7 @@ import { index, jsonb, pgTable, text } from "drizzle-orm/pg-core";
 import type { CommentAnchor, CommentAttachmentDto } from "@yard/shared/contract";
 import { createdAt, id, ts } from "./_columns.ts";
 import { user } from "./auth.ts";
+import { workspaceAgent } from "./agent.ts";
 import { workspace } from "./workspace.ts";
 
 /**
@@ -20,6 +21,18 @@ export const commentThread = pgTable(
 		anchor: jsonb("anchor").$type<CommentAnchor>().notNull(),
 		resolvedAt: ts("resolved_at"),
 		resolvedBy: text("resolved_by").references(() => user.id, { onDelete: "set null" }),
+		/** Resolved by a project's agent (`yard comments resolve`) rather than a person: the agent, and its name as it was then. */
+		resolvedByAgentId: text("resolved_by_agent_id").references(() => workspaceAgent.id, { onDelete: "set null" }),
+		resolvedByAgentName: text("resolved_by_agent_name"),
+		/**
+		 * Last sent to the project's agent ("Send to <agent>"): when, by whom, the agent's name as the chat named it, and
+		 * the chat and queued message it went into (the message keeps that id once its turn starts).
+		 */
+		sentAt: ts("sent_at"),
+		sentBy: text("sent_by").references(() => user.id, { onDelete: "set null" }),
+		sentAgent: text("sent_agent"),
+		sentChatId: text("sent_chat_id"),
+		sentMessageId: text("sent_message_id"),
 		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
 		createdAt: createdAt(),
 	},
@@ -34,6 +47,9 @@ export const comment = pgTable(
 			.notNull()
 			.references(() => commentThread.id, { onDelete: "cascade" }),
 		userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+		/** Written by the workspace's reviewer ("Who reviews"), not a person: the agent, and its name as it was then. */
+		agentId: text("agent_id").references(() => workspaceAgent.id, { onDelete: "set null" }),
+		agentName: text("agent_name"),
 		body: text("body").notNull(),
 		/** Files, docs and blocks the comment attaches. */
 		attachments: jsonb("attachments").$type<CommentAttachmentDto[]>().notNull().default([]),

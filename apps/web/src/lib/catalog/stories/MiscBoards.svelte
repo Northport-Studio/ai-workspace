@@ -7,14 +7,12 @@
 		FiledCard,
 		FilingRulesDialog,
 		LinkedWorkBand,
-		UploadsTable,
 		type ComposerAttachment,
 		type ComposerChip,
 		type ComposerPrefs,
 		type GoalAlwaysAskItem,
 		type GoalAutonomyValue,
 		type DocEmbedData,
-		type UploadRow,
 		type WorkMode,
 	} from "@yard/shared/ui";
 
@@ -32,7 +30,7 @@
 		answerAge = "just now",
 		canChange = true,
 		tone = "info",
-		moved = false,
+		inline = false,
 	}: {
 		kind?: string;
 		open?: boolean;
@@ -47,7 +45,7 @@
 		answerAge?: string;
 		canChange?: boolean;
 		tone?: string;
-		moved?: boolean;
+		inline?: boolean;
 	} = $props();
 
 	let note = $state("");
@@ -65,10 +63,6 @@
 		{ id: "a", name: "interview-sam.m4a", progress: 0.64 },
 		{ id: "b", name: "competitor-board.png", thumb: SHOT },
 		{ id: "c", name: "walkthrough.mov", error: "Too large: 212 MB, 50 MB max" },
-	];
-	const TARGETS = [
-		{ id: "dev", label: "New project in Development" },
-		{ id: "mkt", label: "New project in Marketing" },
 	];
 	let text = $state("");
 	let pickedMode = $state<WorkMode>("work");
@@ -122,25 +116,11 @@
 		],
 	};
 
-	// UploadsTable
-	const ROWS: UploadRow[] = $derived([
-		{ id: "u1", name: "interview-sam.m4a", kind: "M4A", icon: "file", detail: "M4A · 18 MB · transcribed", cameFrom: "Composer, asking on Launch", usedIn: "Chat · Questions", moved: null },
-		{ id: "u2", name: "competitor-board.png", kind: "PNG", icon: "image", thumb: SHOT, detail: "PNG · 1.4 MB", cameFrom: "Composer, asking on Launch", usedIn: "Not used yet", moved: null },
-		{ id: "u3", name: "pricing-tiers.csv", kind: "CSV", icon: "file", detail: "CSV · 12 KB", cameFrom: "Dropped on the side", usedIn: "Doc · Pricing", moved: moved ? "In Files" : null },
-	]);
-	let selected = $state.raw<ReadonlySet<string>>(new Set(["u1"]));
-	const toggle = (id: string) => {
-		const next = new Set(selected);
-		if (!next.delete(id)) next.add(id);
-		selected = next;
-	};
-
 	// Overlays: opened from the controls' action, closed by their own dismiss
 	let shown = $state(false);
 	$effect(() => {
 		shown = open;
 	});
-	let anchor = $state<HTMLElement | null>(null);
 
 </script>
 
@@ -170,7 +150,6 @@
 			onmode={(m) => (pickedMode = m)}
 			specFirst={spec}
 			onspecfirst={(on) => (spec = on)}
-			target={{ value: "dev", options: TARGETS, onchange: (id) => (note = `target ${id}`) }}
 			{alwaysAsk}
 			onalwaysask={(items) => (alwaysAsk = items)}
 			{autonomy}
@@ -200,10 +179,6 @@
 	<div class="w-full max-w-[720px]">
 		<p class="m-0 border-l-[3px] border-accent-text pl-3.5 text-body text-fg">Files move into the doc as linked blocks.<DocAnswered age={answerAge} onchange={canChange ? say("change the pick") : undefined} /></p>
 	</div>
-{:else if kind === "UploadsTable"}
-	<div class="w-full max-w-[860px] bg-bg">
-		<UploadsTable days={[{ day: "Today", rows: ROWS }]} {selected} ontoggle={toggle} onmove={(id, el) => ((anchor = el), (note = `move ${id}`), (shown = true))} ondelete={(id) => (note = `delete ${id}`)} />
-	</div>
 {:else if kind === "FiledCard"}
 	<div class="w-[380px]">
 		<FiledCard rules={["Research: one folder per topic, the write-up named after it", "Pictures for a write-up go in its folder, under screenshots/", "Lowercase names with dashes, nothing loose at the top"]} items={[{ id: "md", title: "editors-compared.md", folder: "Research/editors-compared" }, { id: "s1", title: "notion.png", folder: "Research/editors-compared/screenshots" }]} doc="Launch" onrules={say("edit rules")} onopen={(id) => (note = `open ${id}`)} onlink={(ids) => (note = `link ${ids.join(", ")}`)} />
@@ -220,6 +195,7 @@
 				{ id: "c1", title: "Docs gather: sidebar groups", state: "Working", tone: "info", progress: 0.5, step: "step 3 of 6", onopen: say("open c1") },
 				{ id: "c2", title: "Files beside the sidebar", state: "Needs you", tone: tone === "info" ? "warn" : (tone as "warn"), progress: null, onopen: say("open c2") },
 			]}
+			{inline}
 		/>
 	</div>
 {/if}

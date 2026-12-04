@@ -5,6 +5,7 @@ import { openCriteria } from "#lib/state/containers.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import type { ChatController } from "#lib/chat/chat.svelte.ts";
 import { TerminalList, agentTerminalRequest, type TerminalTab } from "./list.svelte.ts";
+import { terminalSetup } from "./terminal-setup.ts";
 
 export interface TerminalPanelProps {
 	session: WorkspaceSession;
@@ -13,13 +14,10 @@ export interface TerminalPanelProps {
 	project: string | null;
 	/** A phone: a sheet over the page instead of a panel under it. */
 	phone: boolean;
-	/** Terminals may be opened here; viewers only get Git. */
-	canTerminal: boolean;
 	/** The panel was opened just now, not put back with the page: its terminal takes the keyboard. */
 	asked: boolean;
 	height: number;
 	minHeight: number;
-	onpanel: (panel: "terminal" | "git") => void;
 	onclose: () => void;
 	onresize: (height: number) => void;
 	onresizeend: () => void;
@@ -36,7 +34,9 @@ export function terminalPanel(props: () => TerminalPanelProps) {
 	const workspaceId = $derived(workspace.id);
 	const project = $derived(projectSlug ? (session.containerState?.bySlug(projectSlug) ?? null) : null);
 	const place = $derived(projectSlug);
-	const settingUp = $derived(project?.status === "creating");
+	/** The project is still set up, or its setup failed: no terminal yet, and the panel says which. */
+	const setup = $derived(terminalSetup(project));
+	const settingUp = $derived(!!setup);
 	const list = $derived(new TerminalList(workspaceId, place));
 	const current = $derived(list.current);
 
@@ -135,6 +135,10 @@ export function terminalPanel(props: () => TerminalPanelProps) {
 		get workspaceId() { return workspaceId; },
 		get place() { return place; },
 		get settingUp() { return settingUp; },
+		get setup() { return setup; },
+		/** Retry a failed setup (whoever may edit the project). */
+		get canRetrySetup() { return setup?.state === "failed" && !!project && session.canEdit; },
+		retrySetup: () => (project ? void session.containerState?.retry(project.id) : undefined),
 		get list() { return list; },
 		get current() { return current; },
 		get worktrees() { return worktrees; },

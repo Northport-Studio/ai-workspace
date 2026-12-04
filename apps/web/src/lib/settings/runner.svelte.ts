@@ -1,20 +1,20 @@
-import type { SelectOption } from "@yard/shared/ui";
+import { runnerKindLabel, type RunnerChoice } from "@yard/shared/ui";
 import { errorText } from "#lib/format/nav.ts";
+import { platformSpec, runnerChoice } from "#lib/format/runners.ts";
+import { WorkspaceRunnersState } from "#lib/runners/workspace-runners.svelte.ts";
 import { RunnersState, runnerSpec, type Runner } from "#lib/state/runners.svelte.ts";
 import type { WorkspaceDto, WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { relativeTime } from "#lib/workspace/time.ts";
 
-const KIND = { official: "Official", "official-pro": "Official Pro", org: "Organization", personal: "Personal" } as const;
-
-/** `northport-gpu-01 (Official, RTX 4090)`: a runner's name, then what else is worth knowing, in brackets. */
-const optionLabel = (name: string, details: (string | null | undefined | false)[]): string => {
-	const rest = details.filter(Boolean);
-	return rest.length ? `${name} (${rest.join(", ")})` : name;
-};
 
 /** The Runner tab: where the workspace runs, what that machine is, and moving it to another one. */
 export class RunnerSettings {
 	readonly runners: RunnersState;
+	/** Runners the workspace allows besides its home runner, for its agents' remote runs. */
+	readonly allowed: WorkspaceRunnersState;
+	/** The runner picked in "Allow a runner", waiting for Allow. */
+	allowPick = $state<string | null>(null);
+	allowOpen = $state(false);
 	/** Runner picked in the select, waiting for the move to be confirmed. */
 	moveTo = $state<string | null>(null);
 	moving = $state(false);
@@ -23,6 +23,21 @@ export class RunnerSettings {
 	constructor(private readonly session: WorkspaceSession) {
 		this.runners = new RunnersState(() => session.workspace?.orgId);
 		void this.runners.load();
+		this.allowed = new WorkspaceRunnersState(() => session.workspace?.id);
+		void this.allowed.load();
+	}
+
+	/** Runners the viewer could allow here, in the one runner picker. */
+	get allowChoices(): RunnerChoice[] {
+		return (this.allowed.data?.candidates ?? []).map((r) => ({ id: r.id, name: r.name, kind: r.kind, spec: platformSpec(r), online: r.online, disabled: r.outdated ? "Too old for remote runs: update it" : undefined }));
+	}
+
+	async allowPicked(): Promise<void> {
+		if (!this.allowPick) return;
+		if (await this.allowed.allow(this.allowPick)) {
+			this.allowPick = null;
+			this.allowOpen = false;
+		}
 	}
 
 	get #workspace(): WorkspaceDto {
@@ -37,7 +52,7 @@ export class RunnerSettings {
 
 	get kind(): string {
 		const runner = this.#workspace.runner;
-		return runner ? KIND[runner.kind] : "";
+		return runner ? runnerKindLabel(runner.kind) : "";
 	}
 
 	/** `Linux · 32 CPU · 128 GB · RTX 4090`: the machine, without the version (the card shows that on its own). */
@@ -55,15 +70,10 @@ export class RunnerSettings {
 		return this.runners.online.filter((runner) => runner.kind !== "personal" || runner.mine);
 	}
 
-	get options(): SelectOption[] {
-		const options = this.#movable.map((runner) => {
-			const gpu = runner.capabilities?.gpu[0]?.replace(/^NVIDIA\s+(GeForce\s+)?/i, "");
-			return { value: runner.id, label: optionLabel(runner.name, [KIND[runner.kind], gpu, runner.capabilities?.sandboxedDocker && "Docker"]) };
-		});
-		// The current runner stays in the list even when it is offline (or the list has not loaded).
-		const current = this.#workspace.runner;
-		if (current && !options.some((option) => option.value === current.id)) options.unshift({ value: current.id, label: optionLabel(current.name, [KIND[current.kind], !current.online && "offline"]) });
-		return options;
+	/** The runners it could move to, in the one runner picker; the current one is shown as "home". */
+	get choices(): RunnerChoice[] {
+		const id = this.#workspace.runner?.id;
+		return this.#movable.map((runner) => runnerChoice(runner, runner.id === id ? null : undefined, runner.id === id ? "home" : undefined));
 	}
 
 	/** Other runners the workspace could move to that can give its containers Docker (they have Sysbox). */

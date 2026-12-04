@@ -10,10 +10,7 @@ import type { DocChatsState } from "./doc-chats.svelte.ts";
 export interface LibraryScreen {
 	library: LibraryState;
 	chats: DocChatsState;
-	/** The library's Uploads page. */
-	uploadsHref: string;
-	onUploads: boolean;
-	/** On another page of the library than its doc page (Uploads, a prototype): opening a doc goes to the doc page. */
+	/** On another page of the library than its doc page (a prototype): opening a doc goes to the doc page. */
 	away?: boolean;
 	/** Where a prototype opens: its own page. */
 	prototypeHref?: (blockId: string) => string;
@@ -33,7 +30,7 @@ export interface LibraryDocsProps {
 /** The open library's docs for the tree: each a link to its doc page, the doc on screen current (none away from the doc page). */
 export function libraryDocsProps(screen: LibraryScreen): LibraryDocsProps {
 	const { library, chats } = screen;
-	const away = screen.onUploads || !!screen.away;
+	const away = !!screen.away;
 	return {
 		docs: library.docs.map((d) => ({
 			id: d.id,

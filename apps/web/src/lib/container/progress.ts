@@ -177,8 +177,10 @@ export function backgroundCaption(container: ContainerDto, now = Date.now()): st
 	return `In background: ${command}, ${ranFor(first.startedAt, now)}${running.length > 1 ? `, +${running.length - 1} more` : ""}`;
 }
 
-/** What the agent is doing, in the words the toolbar and the canvas block use. Null when it is idle. */
+/** What the agent is doing (or setup, while the project is set up), in the words the toolbar and the canvas block use. Null when it is idle. */
 export function agentLine(container: ContainerDto): string | null {
+	// Being set up, before any agent runs: the step setup is at ("Cloning acme/web (42%)").
+	if (container.status === "creating" && container.setup) return container.setup;
 	if (container.agentState === "background") return backgroundCaption(container);
 	if (container.agentState !== "running") return null;
 	// A test run going during the agent's own turn: how far it is says more than the command the agent is waiting on.

@@ -143,7 +143,7 @@ export function startDirectServer(ctx: DirectContext, options: DirectOptions): S
 				const raw = req.headers.get("authorization")?.match(/^Yard-Ticket\s+(\S+)$/)?.[1];
 				const ticket = raw ? await readTicket(raw, ctx, "file") : null;
 				const path = url.searchParams.get("path") ?? "";
-				// A file of the workspace root is named to the API: a restricted tab's files need that tab.
+				// A file of the workspace root is named to the API, which checks it as through its own file routes.
 				if (!ticket || !(await authorize(ticket, ticket.ctr ? undefined : path))) return new Response("ticket refused", { status: 403, headers: cors(origin) });
 				const root = ticket.ctr ? { workspaceId: ticket.ws, scope: "container" as const, container: ticket.ctr } : { workspaceId: ticket.ws, scope: "workspace" as const };
 				try {

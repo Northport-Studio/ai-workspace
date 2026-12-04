@@ -1,6 +1,6 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
-import { activeTurn, activitySummary, chatTurns, completedAgents, mergeLiveText, shapeStep, splitCommand } from "./feed.ts";
+import { activeTurn, activityLines, activitySummary, chatTurns, completedAgents, mergeLiveText, shapeStep, splitCommand } from "./feed.ts";
 
 describe("mergeLiveText", () => {
 	test("skips the pieces the fresh copy already has and appends the rest", () => {
@@ -21,11 +21,23 @@ describe("mergeLiveText", () => {
 describe("activitySummary", () => {
 	test("counts steps by kind in one line", () => {
 		const steps = (kinds: string) => kinds.split("").map((k) => ({ kind: ({ r: "read", e: "edit", x: "run", s: "search", o: "other" } as const)[k as "r"]! }));
-		expect(activitySummary(steps("rrreex"))).toBe("Read 3 files, edited 2, ran 1 command");
-		expect(activitySummary(steps("e"))).toBe("Edited 1 file");
-		expect(activitySummary(steps("xxs"))).toBe("Ran 2 commands, searched 1 time");
+		expect(activitySummary(steps("rrreex"))).toBe("3 read, 2 edited, 1 command");
+		expect(activitySummary(steps("e"))).toBe("1 edited");
+		expect(activitySummary(steps("xxs"))).toBe("2 commands, 1 search");
 		expect(activitySummary(steps("o"))).toBe("1 step");
 		expect(activitySummary([])).toBe("No steps");
+	});
+
+	test("says how the turn's tests came out", () => {
+		expect(activitySummary([{ kind: "read" }, { kind: "edit" }], { passed: 14, failed: 0, unit: "tests" })).toBe("1 read, 1 edited, 14 tests pass");
+		expect(activitySummary([{ kind: "run" }], { passed: 13, failed: 1, unit: "tests" })).toBe("1 command, 1 test fails");
+	});
+});
+
+describe("activityLines", () => {
+	test("counts the lines an edit added and removed, not the ones both sides share", () => {
+		expect(activityLines([{ changes: [{ file: "a", old: "a\nb\nc", new: "a\nB\nB2\nc" }] }, { changes: [{ file: "n", old: "", new: "1\n2" }] }])).toEqual({ added: 4, removed: 1 });
+		expect(activityLines([{}])).toBeNull();
 	});
 });
 
@@ -59,7 +71,28 @@ describe("shapeStep", () => {
 		const input = JSON.stringify({ file_path: "docs/rethinking.md", old_string: "## Open questions\n", new_string: `## Open questions\n\n${fence("q1")}\n\n${fence("q2")}\n` });
 		const asked = shapeStep({ kind: "edit" as const, label: "Edited rethinking.md", detail: "docs/rethinking.md", input, done: true });
 		expect(asked).toMatchObject({ label: "Asked in the doc", detail: "Open questions · 2", asked: 2 });
-		expect(activitySummary([{ kind: "read" }, { kind: "read" }, { kind: "edit" }, asked])).toBe("Read 2 files, edited 1, asked 2 questions");
+		expect(activitySummary([{ kind: "read" }, { kind: "read" }, { kind: "edit" }, asked])).toBe("2 read, 1 edited, 2 questions asked");
+	});
+
+	test("an edit shows what it replaced: an edit tool's strings, a write's content, a yard edit's blocks", () => {
+		const edit = (input: string) => shapeStep({ kind: "edit" as const, label: "Edited", detail: "a.ts", input, done: true }).changes;
+		expect(edit(JSON.stringify({ file_path: "a.ts", old_string: "x = 1", new_string: "x = 2" }))).toEqual([{ file: "a.ts", old: "x = 1", new: "x = 2" }]);
+		expect(edit(JSON.stringify({ file_path: "a.ts", edits: [{ old_string: "a", new_string: "b" }, { old_string: "c", new_string: "" }] }))).toEqual([
+			{ file: "a.ts", old: "a", new: "b" },
+			{ file: "a.ts", old: "c", new: "" },
+		]);
+		expect(edit(JSON.stringify({ file_path: "new.ts", content: "export {};\n" }))).toEqual([{ file: "new.ts", old: "", new: "export {};\n" }]);
+		const request = "yard edit <<'EOF'\n<<<<edit a.ts\none\ntwo\n====edit\n1\n>>>>edit\n<<<<edit --all src/**/*.ts\nold\n====edit\n>>>>edit\nEOF";
+		const blocks = [
+			{ file: "a.ts", old: "one\ntwo", new: "1" },
+			{ file: "src/**/*.ts", old: "old", new: "" },
+		];
+		// Claude's Bash input (JSON), and Codex's command line as it ran.
+		expect(edit(JSON.stringify({ command: request, description: "Rename" }))).toEqual(blocks);
+		expect(edit(`bash -lc '${request}'`)).toEqual(blocks);
+		// Anything else keeps its raw input.
+		expect(edit(JSON.stringify({ file_path: "a.ts" }))).toBeUndefined();
+		expect(edit("not json")).toBeUndefined();
 	});
 
 	test("a sent message names who it went to and shows what it says", () => {

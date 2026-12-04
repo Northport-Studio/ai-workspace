@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { AgentAccountRow, Avatar, Drawer, Sheet, FeedbackDialog, FilePeek, ImageLightbox, type LightboxImage, GithubPeek, type FeedbackKind, AgentAddPanel, AgentLoginPanel, type AgentLoginView, CommandPalette, type CommandPaletteSection, NavMenu, type NavMenuAction, type NavMenuGroup, type NavMenuItem, TopNav, ContextSwitcher, RunnerChip, type RunnerChipKind, PresenceStack, type PresencePerson, NotificationsPanel, type NotificationFilter, type NotificationRow, AccountPanel, type AccountTheme, AuthShell, AvatarStack, Button, ChatActivity, SubagentList, type SubagentRow, BackgroundWorkList, type BackgroundRow, type BackgroundTestRun, SubagentThread, ChatForkConfirm, ChatMessage, ChatList, ChatRail, type ChatTab, Composer, ComposerSuggest, DictationButton, type ComposerCommand, GitPanelRow, HealthCard, HistoryList, IconButton, Icon, MarketingNav, MemberRow, NotificationItem, OfflineBanner, PageHeader, Status, Tag, QuestionsCard, QuestionOption, RunnerDeviceChange, RunnerBusyList, RunnerVaultApproval, DnsRecordList, DomainStatus, RunnerRow, SavePanel, SidebarContainerRow, TextField, type UsageTotals, type UsageWindow, containerStatusInfo, type ContainerAgentState, type ActivityStep, type ComposerAttachment, type HealthTab, type ContainerStatus, type PickerAgent, type OptionPicture, type Question, type QuestionAnswer, type ViewTab, QueuedMessages, RunnerUpdateDialog } from "@yard/shared/ui";
+	import { AgentAccountRow, Avatar, Drawer, Sheet, FeedbackDialog, FilePeek, ImageLightbox, type LightboxImage, GithubPeek, type FeedbackKind, AgentAddPanel, AgentLoginPanel, type AgentLoginView, CommandPalette, type CommandPaletteSection, NavMenu, type NavMenuAction, type NavMenuGroup, type NavMenuItem, TopNav, ContextSwitcher, PresenceStack, RunnerPicker, SidePanel, type PresencePerson, NotificationsPanel, type NotificationFilter, type NotificationRow, AccountPanel, type AccountTheme, AuthShell, AvatarStack, Button, ChatActivity, SubagentList, type SubagentRow, BackgroundWorkList, type BackgroundRow, type BackgroundTestRun, SubagentThread, ChatForkConfirm, ChatMessage, ChatList, ChatRail, type ChatTab, Composer, ComposerSuggest, DictationButton, type ComposerCommand, GitPanelRow, HealthCard, HistoryList, IconButton, Icon, MarketingNav, MemberRow, NotificationItem, OfflineBanner, PageHeader, Status, Tag, QuestionsCard, QuestionOption, RunnerDeviceChange, RunnerBusyList, RunnerVaultApproval, DnsRecordList, DomainStatus, RunnerRow, SavePanel, SidebarContainerRow, TextField, type UsageTotals, type UsageWindow, containerStatusInfo, type ContainerAgentState, type ActivityStep, type ComposerAttachment, type HealthTab, type ContainerStatus, type PickerAgent, type OptionPicture, type Question, type QuestionAnswer, type ViewTab, QueuedMessages, RunnerUpdateDialog } from "@yard/shared/ui";
 	import "#lib/code/highlight.css";
 	import Demo from "../Demo.svelte";
 
@@ -102,7 +102,7 @@
 			],
 		},
 	];
-	// ContextSwitcher, RunnerChip, PresenceStack, NotificationsPanel, AccountPanel: the new top bar's parts.
+	// ContextSwitcher, PresenceStack, NotificationsPanel, AccountPanel: the new top bar's parts.
 	const CONTEXT_ORGS = [
 		{ id: "o1", name: "Northport Studio", href: "#ContextSwitcher", detail: "Admin · 6 workspaces", current: true },
 		{ id: "o2", name: "Harbor Labs", href: "#ContextSwitcher", detail: "Member" },
@@ -123,7 +123,6 @@
 	};
 	let contextPreview = $state<string | null>(null);
 	const contextWorkspaces = $derived((contextPreview ? (PREVIEW_WORKSPACES[contextPreview] ?? []) : WORKSPACE_GROUPS.flatMap((group) => group.items)).filter((item) => !topQueryOf("ctx").trim() || item.name.toLowerCase().includes(topQueryOf("ctx").trim().toLowerCase())));
-	let runnerOpen = $state<RunnerChipKind | null>(null);
 	let presenceOpen = $state(false);
 	const PRESENCE: PresencePerson[] = [
 		{ id: "u2", name: "Maja Lindqvist", role: "Editor", where: "On the board", href: "#PresenceStack" },
@@ -159,16 +158,23 @@
 		{
 			section: "Projects",
 			items: [
-				{ id: "p2", title: "Bulk select in the asset grid", hint: "Working" },
-				{ id: "p4", title: "Billing banner copy", hint: "Closed" },
+				{ id: "p2", title: "Bulk select for assets", hint: "Asks a question", icon: "layers" },
+				{ id: "p4", title: "Billing banner copy", hint: "Closed", icon: "layers" },
+			],
+		},
+		{
+			section: "Files",
+			items: [
+				{ id: "f1", title: "Bulk bar", hint: "Prototype, round 3", icon: "monitor" },
+				{ id: "f2", title: "Bulk actions spec", hint: "Doc", icon: "file" },
 			],
 		},
 		{
 			section: "Actions",
 			items: [
-				{ id: "spec", title: "Write spec", shortcut: "⌘⇧S" },
-				{ id: "note", title: "Add a note", hint: "Board", shortcut: "N" },
-				{ id: "theme", title: "Switch to dark theme" },
+				{ id: "spec", title: "Write spec", icon: "file-text", shortcut: "⌘⇧S" },
+				{ id: "note", title: "Add a note", hint: "Board", icon: "note", shortcut: "N" },
+				{ id: "start", title: "Start a project about bulk", icon: "plus", shortcut: "⌘↵" },
 			],
 		},
 	];
@@ -241,6 +247,25 @@
 		{ id: "s7", kind: "read", label: "Read", detail: "uploads/mood-board.png", input: '{\n  "file_path": "/home/ws/workspace/uploads/mood-board.png"\n}', output: "[image]", href: "#ChatActivity", image: "/og.png" },
 		{ id: "s8", kind: "other", label: "Updated the plan" },
 		{ id: "s8b", kind: "edit", label: "Asked in the doc", detail: "Open questions · 2", asked: 2, input: '{\n  "file_path": "docs/rethinking-the-board.md",\n  "new_string": "```question\\nid: q-research\\n…"\n}' },
+		{
+			id: "s8c",
+			kind: "edit",
+			label: "Edited",
+			detail: "apps/web/src/lib/chat/feed.ts",
+			input: '{\n  "file_path": "apps/web/src/lib/chat/feed.ts",\n  "old_string": "const limit = 20;",\n  "new_string": "const limit = 50;\\nconst step = 10;"\n}',
+			changes: [{ file: "apps/web/src/lib/chat/feed.ts", old: "const limit = 20;", new: "const limit = 50;\nconst step = 10;" }],
+		},
+		{
+			id: "s8d",
+			kind: "edit",
+			label: "Edited 2 files",
+			detail: "apps/api/src/v1/apps.ts",
+			input: "yard edit <<'EOF'\n<<<<edit apps/api/src/v1/apps.ts\nreturn c.json(app);\n====edit\nreturn c.json(app, 201);\n>>>>edit\n<<<<edit --all apps/web/src/**/*.ts\ncreateApp(\n====edit\naddApp(\n>>>>edit\nEOF",
+			changes: [
+				{ file: "apps/api/src/v1/apps.ts", old: "return c.json(app);", new: "return c.json(app, 201);" },
+				{ file: "apps/web/src/**/*.ts", old: "createApp(", new: "addApp(" },
+			],
+		},
 		{ id: "s9", kind: "run", label: "Ran", detail: "bun run typecheck", folder: { name: "ai-workspace", path: "~/workspace/okay-users-reported-the/ai-workspace" }, commands: ["bun run typecheck"], command: "cd ~/workspace/okay-users-reported-the/ai-workspace && bun run typecheck", output: "0 errors" },
 		{
 			id: "s10",
@@ -296,6 +321,7 @@
 		testEnded("test:3", "bun run e2e", "stopped", { passed: 42 }),
 		testEnded("test:4", "bun run e2e", "timed_out", { passed: 97 }),
 		testEnded("test:5", "bun run e2e", "oom", { passed: 61, exitCode: 137 }),
+		testEnded("test:6", "bun run e2e", "killed", { passed: 61, exitCode: 137, cause: "killed by a signal from inside the box (not memory, not Yard)" }),
 	];
 	let subagentOpened = $state("None");
 	let subagentStepsOpen = $state(true);
@@ -507,6 +533,7 @@
 		onmove={(delta) => (paletteSelected = Math.max(0, Math.min(paletteCount - 1, paletteSelected + delta)))}
 		onpick={(index) => ((paletteEvent = paletteSections.flatMap((section) => section.items)[index]?.title ?? "None"), (paletteOpen = false))}
 		onclose={() => (paletteOpen = false)}
+		onact={() => ((paletteEvent = `Start a project about ${paletteQuery.trim()}`), (paletteOpen = false))}
 	/>
 {/if}
 

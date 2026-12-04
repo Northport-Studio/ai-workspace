@@ -8,6 +8,7 @@ import { EnvVarName, FlowStep } from "./monitors.ts";
 import { SealedSecretCopy } from "./vault.ts";
 import { VerificationDepth } from "./workspace.ts";
 import { CONTEXT_LIMIT, ContextEntity, ContextManifestEntry, ContextPath } from "./context.ts";
+import { Need } from "../needs.ts";
 
 /** `VerificationDepth` where it may be null: a named schema would lose its null in the generated client. */
 const ProjectVerificationDepth = z.enum(VerificationDepth.options).nullable();
@@ -281,6 +282,14 @@ export const ChatAction = z.discriminatedUnion("kind", [
 		why: z.string().max(500).default(""),
 		suggest: z.enum(["work", "spec", "prototype"]),
 	}),
+	/**
+	 * What a project needs from a machine (`yard needs set`, docs/runner.md → Remote runs): posted by Yard as a system
+	 * line in the project's chat. The card lists the org's runners that could run its checks and lets a person pick one.
+	 */
+	z.object({
+		kind: z.literal("needs"),
+		need: Need,
+	}),
 ]);
 export type ChatAction = z.infer<typeof ChatAction>;
 
@@ -506,7 +515,16 @@ export const ChatFromChat = z
 	.meta({ id: "ChatFromChat" });
 export type ChatFromChat = z.infer<typeof ChatFromChat>;
 
-export const ChatProjectRef = z.object({ containerId: z.string(), slug: z.string(), title: z.string(), href: z.string() }).meta({ id: "ChatProjectRef" });
+export const ChatProjectRef = z
+	.object({
+		containerId: z.string(),
+		slug: z.string(),
+		title: z.string(),
+		href: z.string(),
+		/** What the sending project is to this one (a message from its family): its parent, a sibling, or one of its sub-projects. */
+		relation: z.enum(["parent", "sibling", "sub-project"]).optional(),
+	})
+	.meta({ id: "ChatProjectRef" });
 export type ChatProjectRef = z.infer<typeof ChatProjectRef>;
 
 /** What a turn filed into the workspace's library (`yard-canvas file`): each block with its title and the folder it went to, and the doc the chat is on. */
@@ -575,9 +593,11 @@ export const ChatMessage = z
 		/**
 		 * Set on a failed turn. `auth` means the sender's agent account needs signing in again. `interrupted`: the turn
 		 * was cut off by its runner going away and was not carried on by itself; Resume continues it. `accountId`: with
-		 * `auth`, the account that was refused, so the notice signs that one in again.
+		 * `auth`, the account that was refused, so the notice signs that one in again. `code`: the error code that stopped
+		 * the turn before it started (`vault_missing`, `runner_outdated`, `runner_offline`, …), so the notice can offer
+		 * the fix. `runnerId`: with `vault_missing` or `runner_outdated`, the runner that could not open the secrets.
 		 */
-		error: z.object({ message: z.string(), auth: z.boolean(), interrupted: z.boolean().optional(), accountId: z.string().optional() }).nullable(),
+		error: z.object({ message: z.string(), auth: z.boolean(), interrupted: z.boolean().optional(), accountId: z.string().optional(), code: z.string().optional(), runnerId: z.string().optional() }).nullable(),
 		cancelled: z.boolean(),
 		agent: z.object({ provider: AgentProvider, model: z.string().nullable() }).nullable(),
 		/** Agent messages: the workspace's agent that wrote it, the rule that picked it ("From the rule …"), and the effort it ran at. */
@@ -596,6 +616,10 @@ export const ChatMessage = z
 		secondOpinion: z.object({ chatId: z.string(), state: z.enum(["asked", "answered", "sent", "dismissed"]) }).optional(),
 		/** A system line about a child this chat started. */
 		childChat: z.object({ chatId: z.string(), title: z.string() }).optional(),
+		/** A system line: the agent proposed a change to an action (`yard action propose|create`). Its card has Apply and View diff. */
+		actionVersion: z.object({ actionId: z.string(), versionId: z.string(), title: z.string(), branch: z.string(), files: z.array(z.object({ path: z.string(), added: z.number().int(), removed: z.number().int() })), problems: z.array(z.string()) }).optional(),
+		/** A system line: the agent called an action as a tool (`yard action run`). Its card follows the run. */
+		actionRun: z.object({ actionId: z.string(), runId: z.string(), title: z.string(), toolName: z.string(), params: z.record(z.string(), z.string()) }).optional(),
 		/** A system line: an agent-to-agent exchange stopped at this limit. */
 		turnLimit: z.number().int().optional(),
 		/** A system line saying a rule fell through to the next agent or account, and why. */
@@ -847,7 +871,7 @@ const DocRefId = z.string().regex(/^doc_[0-9a-z]{6,40}$/);
 
 /**
  * `POST /v1/workspaces/{ws}/chats`: a new chat, stored with the doc it was started from (a doc's composer). `sheetId`:
- * the document that doc is kept in when it is not the workspace's own (a restricted one): the chat is as restricted.
+ * the document that doc is kept in when it is not the workspace's own (one kept apart): the chat goes with it.
  */
 export const CreateChatBody = z
 	.object({ docId: DocRefId.optional(), sheetId: z.string().max(40).optional(), title: z.string().trim().max(200).optional(), canvasId: z.string().max(40).optional() })
@@ -879,9 +903,12 @@ export const ChatPlace = z
 	.meta({ id: "ChatPlace" });
 export type ChatPlace = z.infer<typeof ChatPlace>;
 
+/** The most a chat message may hold, in characters. A composer attaches longer pasted text as a file. */
+export const CHAT_TEXT_MAX = 20_000;
+
 export const SendChatBody = z
 	.object({
-		text: z.string().trim().min(1).max(20_000),
+		text: z.string().trim().min(1).max(CHAT_TEXT_MAX),
 		/** Deprecated: give blocks as `context`. Canvas blocks to use as context; empty or absent means what the sender's default context says (`Preferences.context`). */
 		contextBlockIds: z.array(z.string()).max(50).optional(),
 		/** The sheet of the workspace canvas that is open: the blocks above are its. Null or absent: the first sheet. Ignored in a project. */
@@ -940,6 +967,11 @@ export const SendChatBody = z
 		 * last message. The turn names them as newly added, so the agent acts on them.
 		 */
 		added: ChatAdded.optional(),
+		/**
+		 * A project chat only: the diff comment threads this message sends to the agent ("Send to <agent>"). Each is
+		 * recorded as sent, with the chat and the queued message; threads not of this project are refused.
+		 */
+		commentThreads: z.array(z.string().max(40)).max(100).optional(),
 		...AgentChoice.shape,
 	})
 	.meta({ id: "SendChatBody" });
@@ -951,7 +983,7 @@ export const SendChatBody = z
 export const ContinueChatBody = z
 	.object({
 		/** The first message of the new chat, sent after the summary. */
-		text: z.string().trim().min(1).max(20_000).optional(),
+		text: z.string().trim().min(1).max(CHAT_TEXT_MAX).optional(),
 		...AgentChoice.shape,
 	})
 	.meta({ id: "ContinueChatBody" });
@@ -982,7 +1014,7 @@ export const ChatTerminal = z.object({ terminalId: z.string().nullable(), pendin
 export type ChatTerminal = z.infer<typeof ChatTerminal>;
 
 /** `PATCH /v1/chats/{id}/queue/{item}`: new words for a message that waits in the queue. It keeps its place. */
-export const EditQueuedBody = z.object({ text: z.string().trim().min(1).max(20_000) }).meta({ id: "EditQueuedBody" });
+export const EditQueuedBody = z.object({ text: z.string().trim().min(1).max(CHAT_TEXT_MAX) }).meta({ id: "EditQueuedBody" });
 
 /** What `chat.delta` carries. */
 export type ChatDelta =
@@ -1077,6 +1109,29 @@ export type ContainerRepo = z.infer<typeof ContainerRepo>;
 
 /** What the agent is doing right now, for the pages that show a project without its chat. Null while no agent runs. */
 export const ContainerActivity = z.object({ text: z.string(), steps: z.array(z.string()), writingSpec: z.boolean() }).meta({ id: "ContainerActivity" });
+
+/**
+ * What the failed step of a project's setup left behind, as the runner reported it (redacted there): for a git
+ * command, the command, where it ran, how it ended and git's own last lines. Shown under the setup error's Details.
+ */
+export const SetupFailureDetail = z
+	.object({
+		/** The runner's step ("worktree", "history repo", "dependencies") and the repository it was for. */
+		step: z.string().optional(),
+		repo: z.string().optional(),
+		args: z.array(z.string()).optional(),
+		cwd: z.string().optional(),
+		code: z.number().int().nullable().optional(),
+		timedOut: z.boolean().optional(),
+		durationMs: z.number().optional(),
+		output: z.string().optional(),
+		git: z.string().nullable().optional(),
+		gitLfs: z.string().optional(),
+		path: z.string().optional(),
+		home: z.string().optional(),
+	})
+	.meta({ id: "SetupFailureDetail" });
+export type SetupFailureDetail = z.infer<typeof SetupFailureDetail>;
 export type ContainerActivity = z.infer<typeof ContainerActivity>;
 
 /** The agent's progress file (`.yard/progress.md`) as the runner parsed it: steps grouped by phase, each with its state. */
@@ -1296,6 +1351,23 @@ export type AttachOriginBody = z.infer<typeof AttachOriginBody>;
 export const ContainerRepoOrderBody = z.object({ repos: z.array(z.string().max(120)).min(1).max(30) }).meta({ id: "ContainerRepoOrderBody" });
 /** Starts a follow-up of a worktree: a new branch on top of `link`'s. */
 export const CreateFollowUpBody = z.object({ linkId: z.string().max(64) }).meta({ id: "CreateFollowUpBody" });
+/** How many sub-projects one `POST /v1/containers/{id}/children` creates at most. */
+export const SUB_PROJECTS_PER_CALL = 50;
+/**
+ * Sub-projects of a project, made in one call: each set up but not started (no agent turn runs until someone opens
+ * it), with its instructions as its spec draft and the parent's repositories, linked blocks and agent choice.
+ * `base: "parent"` (the default) starts each worktree from the parent's branch where the parent has an unmerged one;
+ * `"main"` from the workspace's branch, as a top-level project does.
+ */
+export const CreateSubProjectsBody = z
+	.object({
+		items: z
+			.array(z.object({ title: z.string().trim().min(1).max(80), instructions: z.string().trim().max(20_000).default("") }))
+			.min(1)
+			.max(SUB_PROJECTS_PER_CALL),
+		base: z.enum(["parent", "main"]).default("parent"),
+	})
+	.meta({ id: "CreateSubProjectsBody" });
 export const UpdateFollowUpBody = z.object({ autoRebase: z.boolean() }).meta({ id: "UpdateFollowUpBody" });
 export const UpdateAttachmentBody = z.object({ keptAs: AttachmentKeptAs.optional(), pinnedRef: z.string().regex(/^[0-9a-f]{7,64}$/).nullable().optional() }).meta({ id: "UpdateAttachmentBody" });
 /** Copies the origin again. Local edits are kept (`local_edits`) unless `force`: that is what discards them. */
@@ -1328,6 +1400,28 @@ export const ProjectLink = z
 	.meta({ id: "ProjectLink" });
 export type ProjectLink = z.infer<typeof ProjectLink>;
 
+/**
+ * The workspace's reviewer ("Who reviews") reading a project's diff after a turn of its agent changed it: `reviewing`
+ * while its turn runs, `done` with the line comments it left, `failed` with why. It never holds the project up.
+ */
+export const ProjectReview = z
+	.object({
+		state: z.enum(["reviewing", "done", "failed"]),
+		/** The reviewer as the workspace names it ("Codex"). */
+		agent: z.string(),
+		agentId: z.string(),
+		/** Its chat, a child of the project's chat where its reply can be read. */
+		chatId: z.string().nullable(),
+		/** Line comments it left. */
+		comments: z.number().int(),
+		/** Its one-line summary, once done. */
+		summary: z.string().nullable(),
+		error: z.string().nullable(),
+		at: z.string(),
+	})
+	.meta({ id: "ProjectReview" });
+export type ProjectReview = z.infer<typeof ProjectReview>;
+
 export const Container = z
 	.object({
 		id: z.string(),
@@ -1341,7 +1435,11 @@ export const Container = z
 		error: z.string().nullable(),
 		/** `error` is the agent account's sign-in being refused: it needs signing in again under Account. */
 		errorAuth: z.boolean(),
+		/** A failed setup's detail (git's command and output) behind `error`; null otherwise. */
+		errorDetail: SetupFailureDetail.nullable().optional(),
 		activity: ContainerActivity.nullable(),
+		/** While the project is set up (`creating`, before its agent's first turn): the step it is at, as a sentence ("Cloning acme/web (42%)", "Creating the worktree for acme/web"). Null or absent otherwise. Live only, never stored. */
+		setup: z.string().nullable().optional(),
 		/** The agent's plan while working: the whole list, as last reported. */
 		plan: z.array(AgentTodo),
 		/** Background work still running that the project's chats follow, oldest first. */
@@ -1389,6 +1487,10 @@ export const Container = z
 		context: z.array(ContextManifestEntry).default([]),
 		/** Set while it is closed: off the canvas and the sidebar, its directory in the workspace's archive, reopenable. */
 		closedAt: z.string().nullable(),
+		/** The project this one is a sub-project of; null at the top level. Sub-projects are full projects, not crew children. */
+		parentId: z.string().nullable().default(null),
+		/** Its sub-projects: the open ones and all of them (closed included). */
+		childCount: z.object({ open: z.number().int(), total: z.number().int() }).default({ open: 0, total: 0 }),
 		/** Created without starting: no agent turn has run yet. The first chat message or spec.md edit starts it. */
 		unstarted: z.boolean(),
 		/** Made from an old chat: listed under Earlier, with no directory or box until its next message. */
@@ -1401,6 +1503,8 @@ export const Container = z
 		verificationDepth: ProjectVerificationDepth,
 		/** Its place in the workspace's merge queue, while it is in it (failed included); null otherwise. */
 		mergeQueue: z.object({ state: MergeQueueState, position: z.number().int(), error: z.string().nullable(), paused: z.boolean() }).nullable(),
+		/** The workspace's reviewer on its last diff; null: not reviewed. */
+		review: ProjectReview.nullable().default(null),
 		additions: z.number().int(),
 		deletions: z.number().int(),
 		/** Enabled apps of the project's own layer, not promoted to the workspace: other projects do not see them. */
@@ -1413,6 +1517,8 @@ export const Container = z
 	})
 	.meta({ id: "Container" });
 export type Container = z.infer<typeof Container>;
+/** Sub-projects just made, or a project's children. */
+export const SubProjects = z.object({ containers: z.array(Container) }).meta({ id: "SubProjects" });
 
 export const CreateContainerBody = z
 	.object({
@@ -1423,6 +1529,8 @@ export const CreateContainerBody = z
 		/** `direct` skips the spec: the agent starts working as soon as the project is set up. */
 		flow: ContainerFlow.default("spec"),
 		title: z.string().trim().min(1).max(80).optional(),
+		/** Make it a sub-project of this project of the same workspace (at most three levels deep). */
+		parentId: z.string().max(40).optional(),
 		blockIds: z.array(z.string()).max(100).default([]),
 		/** The sheet `blockIds` are on. Null or absent: the first sheet (the workspace canvas). */
 		sheetId: z.string().max(40).nullable().optional(),
@@ -1436,10 +1544,6 @@ export const CreateContainerBody = z
 		context: z.array(ContextEntity).max(CONTEXT_LIMIT).optional(),
 		/** Files given by their paths under the workspace home, read as the things they are. */
 		contextPaths: z.array(ContextPath).max(CONTEXT_LIMIT).optional(),
-		/** What the draft showed and the person unticked, by entity key: not brought along, nor what only it brings. */
-		omitContext: z.array(z.string().max(700)).max(500).optional(),
-		/** Repositories the person unticked in Set up: not checked out, even when the context names them. */
-		declinedRepos: z.array(z.string()).max(200).optional(),
 		repos: z
 			.array(
 				z.object({
@@ -1458,7 +1562,8 @@ export const CreateContainerBody = z
 					/**
 					 * Work directly on this existing branch of `origin` (one someone pushed): the worktree tracks it, so its
 					 * commits are there and pushes update it. Its pull request goes to `base` (else the workspace's branch).
-					 * Not with `pull`.
+					 * With `mode: "readonly"`: read this branch of `origin` instead of the workspace's, checked out detached,
+					 * with no branch of its own and no pull request. Not with `pull`.
 					 */
 					branch: z
 						.string()
@@ -1490,12 +1595,37 @@ export const CreateContainerBody = z
 
 /** Rename a project, or (owners) give its box limits of its own; its box restarts with them. */
 export const UpdateContainerBody = z
-	.object({ title: z.string().trim().min(1).max(80).optional(), limits: ContainerLimits.optional(), /** The project's own verification depth; null: the workspace's again. */ verificationDepth: ProjectVerificationDepth.optional() })
-	.refine((body) => body.title !== undefined || body.limits !== undefined || body.verificationDepth !== undefined, "Nothing to change.")
+	.object({
+		title: z.string().trim().min(1).max(80).optional(),
+		limits: ContainerLimits.optional(),
+		/** The project's own verification depth; null: the workspace's again. */
+		verificationDepth: ProjectVerificationDepth.optional(),
+		/** Move it under another project of the workspace (a sub-project), or back to the top level with null. */
+		parentId: z.string().max(40).nullable().optional(),
+	})
+	.refine((body) => body.title !== undefined || body.limits !== undefined || body.verificationDepth !== undefined || body.parentId !== undefined, "Nothing to change.")
 	.meta({ id: "UpdateContainerBody" });
 /** Repositories to check out in a project that exists: new ones, or read-only ones made writable (`worktree`). */
 export const AttachContainerReposBody = z
-	.object({ repos: z.array(z.object({ repoId: z.string(), mode: z.enum(["worktree", "readonly"]).default("worktree") })).min(1).max(20) })
+	.object({
+		repos: z
+			.array(
+				z.object({
+					repoId: z.string(),
+					mode: z.enum(["worktree", "readonly"]).default("worktree"),
+					/** A repository the project does not have yet starts from this branch of `origin` (its pull request going into it) instead of the workspace's. */
+					base: z
+						.string()
+						.trim()
+						.min(1)
+						.max(200)
+						.regex(/^(?!-)[A-Za-z0-9._/-]+$/, "Not a branch name.")
+						.optional(),
+				}),
+			)
+			.min(1)
+			.max(20),
+	})
 	.meta({ id: "AttachContainerReposBody" });
 export const ContainerBlocksBody = z
 	.object({
@@ -1576,9 +1706,13 @@ export interface ContainerStatusEvent {
 	agentState: AgentState;
 	error: string | null;
 	errorAuth: boolean;
+	/** `Container.errorDetail`. */
+	errorDetail?: SetupFailureDetail | null;
 	/** What the agent is doing right now; null when it is not running. */
 	activity?: ContainerActivity | null;
-	/** Only `activity` changed: nothing has to be read again. */
+	/** The step setup is at while the project is set up (`Container.setup`); null once it is done. */
+	setup?: string | null;
+	/** Only `activity` or `setup` changed: nothing has to be read again. */
 	tick?: boolean;
 	/** The background work still running, when it is known (absent: unchanged). */
 	background?: ChatBackgroundProcess[];
@@ -1605,15 +1739,29 @@ export const Notification = z
 	.meta({ id: "Notification" });
 export type Notification = z.infer<typeof Notification>;
 
-/** An edit an agent proposes to a doc: `before` replaced with `after` (`before` empty: added at the end), on Accept. */
+/**
+ * An agent's edit to a doc: `before` replaced with `after` (`before` empty: added at the end, after the batch's previous
+ * edit). `direct`: applied when it was made (state `applied`); `proposed`: applied on Accept. Undo puts either back.
+ */
 export const DocEdit = z
 	.object({
 		id: z.string(),
 		docId: z.string(),
 		chatId: z.string(),
+		/** The agent reply of the turn that made it, once saved: the card is drawn under it. */
+		chatMessageId: z.string().nullable(),
+		/** Edits of one turn to one doc; `position` is their order. */
+		batchId: z.string(),
+		position: z.number().int(),
+		mode: z.enum(["direct", "proposed"]),
+		/** The agent provider that made it. */
+		agent: z.string().nullable(),
+		/** Whose turn it was. */
+		userId: z.string().nullable(),
+		userName: z.string().nullable(),
 		before: z.string(),
 		after: z.string(),
-		state: z.enum(["proposed", "accepted", "undone"]),
+		state: z.enum(["proposed", "accepted", "applied", "undone"]),
 		createdAt: z.string(),
 	})
 	.meta({ id: "DocEdit" });

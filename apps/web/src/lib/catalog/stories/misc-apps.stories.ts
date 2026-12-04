@@ -1,4 +1,5 @@
 import { defineStory } from "../story.ts";
+import DeviceLinkStory from "./DeviceLinkStory.svelte";
 import MiscApps from "./MiscApps.svelte";
 
 const section = "apps";
@@ -22,9 +23,10 @@ export default [
 			internal: { control: "boolean" },
 			readOnly: { control: "boolean" },
 			withUrls: { control: "boolean", label: "Addresses" },
+			mobile: { control: "boolean", label: "Metro, link address" },
 			error: { control: "text" },
 		},
-		args: { kind: "AppRow", layout: "card", appKind: "service", appState: "running", source: "workspace", busy: "", envIssues: 0, internal: false, readOnly: false, withUrls: true, error: "" },
+		args: { kind: "AppRow", layout: "card", appKind: "service", appState: "running", source: "workspace", busy: "", envIssues: 0, internal: false, readOnly: false, withUrls: true, mobile: false, error: "" },
 		presets: {
 			Running: {},
 			Building: { appState: "building", envIssues: 2 },
@@ -34,7 +36,22 @@ export default [
 			Stopped: { appState: "stopped", appKind: "static", source: "project" },
 			"Viewer's row": { readOnly: true },
 			Line: { layout: "line" },
+			"Metro for a phone": { mobile: true },
 		},
+	}),
+	defineStory({
+		component: "DeviceLinkDialog",
+		title: "DeviceLinkDialog",
+		section,
+		note: "Open on a device: an app's device links as QR codes a phone scans, with the link to copy; until the apps run, it says the code starts with them",
+		render: DeviceLinkStory,
+		argTypes: {
+			open: { control: "action", target: "open", label: "Open" },
+			pending: { control: "boolean", label: "Apps not running yet" },
+			links: { control: "number", min: 1, max: 2, label: "Links" },
+		},
+		args: { open: false, pending: false, links: 1 },
+		presets: { "Development build": {}, "Two links": { links: 2 }, "Starts with the apps": { pending: true } },
 	}),
 	defineStory({
 		component: "DomainOptionRow",
@@ -46,6 +63,23 @@ export default [
 		argTypes: { domain: { control: "text" }, reach: { control: "select", options: ["tunnel", "direct"] }, selected: { control: "boolean" } },
 		args: { kind: "DomainOptionRow", domain: "yrd.sh", reach: "tunnel", selected: true },
 		presets: { "Edge, chosen": {}, "Direct": { domain: "apps.example.com", reach: "direct", selected: false } },
+	}),
+	defineStory({
+		component: "EnvironmentRow",
+		title: "EnvironmentRow",
+		section,
+		note: "an app environment of a workspace: a named set of its apps from a branch per repository, with no project; open, its apps under it; a branch gone from the remote; a viewer's row",
+		render: MiscApps,
+		surface: "paper",
+		argTypes: {
+			envState: { control: "select", options: ["running", "partly", "stopped", "new", "gone"], label: "State" },
+			branch: { control: "text" },
+			open: { control: "boolean" },
+			busy: { control: "select", options: ["", "start", "stop"] },
+			readOnly: { control: "boolean" },
+		},
+		args: { kind: "EnvironmentRow", envState: "running", branch: "feat/checkout", open: true, busy: "", readOnly: false },
+		presets: { "Open, running": {}, Closed: { open: false }, "On the base branch, not started": { branch: "main", envState: "new", open: false }, "Branch gone": { envState: "gone" }, Starting: { envState: "stopped", busy: "start", open: false }, "Viewer's row": { readOnly: true } },
 	}),
 	defineStory({
 		component: "AppProposalCard",

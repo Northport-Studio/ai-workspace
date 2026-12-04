@@ -42,18 +42,19 @@ describe("every feature has a place in the new frame", () => {
 			await panel.waitFor(T);
 			await panel.locator("[data-nav-action='new']").waitFor(T);
 			await panel.locator("[data-nav-action='quick-start']").waitFor(T);
-			// The runner and its health are in the bottom bar, not here.
+			// The runner's health is in the bottom bar and the runners in the tab strip's pill, not here.
 			expect(await panel.locator("[data-runner-card], [data-health-card]").count()).toBe(0);
 			await p.keyboard.press("Escape");
 			await p.locator("[data-footer-status]").click();
 			await p.getByRole("dialog", { name: "Workspace health" }).waitFor(T);
 			await p.keyboard.press("Escape");
-			await p.locator("[data-footer-runner]").click();
-			await p.locator("[data-footer-runner-card] [data-runner-card]").waitFor(T);
+			await p.locator("[data-tabs-runners] [data-runners-pill]").click();
+			await p.locator("[data-runners-panel] [data-runners-workspace] [data-runner='northport-gpu-01']").waitFor(T);
 			await p.keyboard.press("Escape");
+			await p.locator("[data-runners-panel]").waitFor({ state: "detached", ...T });
 
 			// Search and the palette.
-			await sidebar.locator("[data-sidebar-search] button, button[data-sidebar-search]").first().click();
+			await sidebar.locator("[data-sidebar-search], button[data-sidebar-search]").first().click();
 			await p.locator("[data-palette-item]").first().waitFor(T);
 			await p.keyboard.press("Escape");
 
@@ -66,20 +67,17 @@ describe("every feature has a place in the new frame", () => {
 			await account.getByRole("menuitem", { name: /sign out/i }).or(account.getByRole("button", { name: /sign out/i })).first().waitFor(T);
 			await p.keyboard.press("Escape");
 
-			// Projects' filter: All, Mine, All projects, Closed projects, Customize.
+			// The Projects place goes to the Projects page, which holds the closed ones too.
 			await sidebarView(p, "projects");
-			await sidebar.locator("[data-projects-filter] button").click();
-			for (const item of ["[data-projects-filter-item='all']", "[data-projects-filter-item='mine']", "[data-sidebar-customize]"]) await p.locator(item).waitFor(T);
-			await p.getByRole("menuitem", { name: "Closed projects" }).click();
-			await p.waitForURL(/\/projects\?closed=1/, T);
+			await sidebar.locator("[data-sidebar-places] [data-sidebar-nav='projects']").click();
+			await p.waitForURL(/\/projects$/, T);
 			await notLost(p);
 
-			// Resources: docs, uploads and workspace files, repositories, sheets; New doc and New sheet in its + menu.
-			const resources = await sidebarView(p, "resources");
-			for (const kind of ["docs", "uploads", "repos", "canvases"]) await resources.locator(`[data-nav-kind-section='${kind}']`).waitFor(T);
-			await resources.locator("[data-place-list-add] button").first().click();
-			await p.getByRole("menuitem", { name: "New doc" }).waitFor(T);
-			await p.getByRole("menuitem", { name: "New sheet" }).waitFor(T);
+			// Files holds every resource; New doc and New sheet are in More in workspace.
+			await (await sidebarView(p, "resources")).waitFor(T);
+			await sidebar.locator("[data-sidebar-more]").click();
+			await p.locator("[data-more-item='new-doc']").waitFor(T);
+			await p.locator("[data-more-item='new-canvas']").waitFor(T);
 			await p.keyboard.press("Escape");
 
 			// Every page under More opens, on a tab of its own.
@@ -105,11 +103,15 @@ describe("every feature has a place in the new frame", () => {
 			await p.locator("[data-dialog='workspace-settings']").waitFor(T);
 			await p.keyboard.press("Escape");
 
-			// The rest of the addresses a link can name.
+			// The rest of the addresses a link can name. Uploads is a folder of Files now: its old address opens it there.
 			for (const path of ["", "/projects", "/canvases/main", "/conflicts", "/uploads", "/files", "/prototypes"]) {
 				await p.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}${path}`, { waitUntil: "domcontentloaded" });
 				await sidebar.waitFor(T);
 				await notLost(p);
+				if (path === "/uploads") {
+					await p.waitForURL((url) => url.pathname.endsWith("/files") && url.searchParams.get("dir") === "uploads", T);
+					expect(await p.locator("[data-uploads-page]").count()).toBe(0);
+				}
 			}
 		}),
 		180_000,
@@ -133,17 +135,22 @@ describe("every feature has a place in the new frame", () => {
 			await p.getByRole("dialog", { name: "Notifications" }).waitFor(T);
 			await p.keyboard.press("Escape");
 
-			// Pins: what is pinned to the account is listed under Pinned, in the sidebar. (The over-seats banner is `billing`'s.)
+			// Pins: what is pinned to the account is listed under Pinned, in the sidebar and on the Pinned page.
 			const container = e2e.seeded.container!;
 			const ws = e2e.seeded.workspace!.id;
 			await e2e.api("alex", "/v1/auth/me/preferences", { method: "PATCH", json: { pins: { [ws]: [{ kind: "project", id: container.id, label: "Bulk select for assets" }] } } });
 			await go(base);
-			await sidebar.locator("[data-nav-kind-section='pinned']").first().waitFor(T);
+			// Pinned in the sidebar: its count, its rows once unfolded, and All pinned for the Pinned page.
+			const pinned = sidebar.locator("[data-nav-kind-section='pinned']");
+			if ((await pinned.locator("[data-nav-section-fold='pinned']").getAttribute("aria-expanded")) === "false") await pinned.locator("[data-nav-section-fold='pinned']").click();
+			await pinned.locator(`[data-nav-doc='${container.id}']`).waitFor(T);
+			await pinned.locator("[data-nav-section-more='pinned']").click();
+			await p.locator(`[data-overview-section='pinned'] [data-pinned-card*='${container.id}']`).waitFor(T);
 
-			// A project: faces in the header, each work tab, the chat switcher, plan changes and Attached.
+			// A project: faces in the header, each work tab, the chat switcher, plan changes and Context.
 			await go(`${base}/c/${container.slug}`);
 			await p.locator("[data-project-header]").waitFor(T);
-			for (const tab of ["changes", "attached", "plan", "files", "apps", "crew"]) {
+			for (const tab of ["changes", "context", "plan", "files", "apps", "crew"]) {
 				await go(`${base}/c/${container.slug}?tab=${tab}`);
 				await p.locator(`[data-project-work='${tab}']`).waitFor(T);
 			}
@@ -163,7 +170,10 @@ describe("every feature has a place in the new frame", () => {
 			await p.locator(`[data-goal-page='${goal.id}']`).waitFor(T);
 
 			// Library, canvases and the rest of the sidebar's places have their addresses in the test above; the pages outside the workspace stay.
-			for (const path of [e2e.path("/:org"), e2e.path("/:org/runners"), "/account", "/docs", "/admin"]) await go(path);
+			for (const path of [e2e.path("/:org"), e2e.path("/:org?runners"), "/account", "/docs", "/admin"]) await go(path);
+			// The old Runners page opens the panel.
+			await go(e2e.path("/:org/runners"));
+			await p.locator("[data-runners-panel]").waitFor(T);
 			await p.goto(`${e2e.baseUrl}/`, { waitUntil: "domcontentloaded" });
 			expect(await p.locator("[data-error-page]").count()).toBe(0);
 		}),

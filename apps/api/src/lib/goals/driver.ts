@@ -141,6 +141,8 @@ export class GoalDriver {
 		for (let i = 0; i < STEPS_PER_RUN && !this.stopped; i++) {
 			const [row] = await this.deps.db.select().from(goal).where(eq(goal.id, goalId));
 			if (!row) return;
+			// Its spend reached its budget (counted when any of its turns ends, which wakes it): it pauses and takes no step.
+			if (await this.goals.enforceBudget(row)) return;
 			const snapshot = await this.goals.snapshot(row);
 			const step = nextStep(snapshot);
 			if (!(await this.take(row, snapshot, step))) return;
@@ -229,7 +231,7 @@ export class GoalDriver {
 		const [ws] = await db.select().from(workspace).where(eq(workspace.id, row.workspaceId));
 		const actor = (await this.person(ctr.approvedBy)) ?? (await this.person(row.createdBy));
 		if (!ws || !actor) return false;
-		const refused = await mergeQueue.enqueue(ws, [ctr.id], actor, { method: "squash", closeAfter: false }).then(
+		const refused = await mergeQueue.enqueue(ws, [ctr.id], actor, { method: "squash", closeAfter: false, by: "autopilot" }).then(
 			({ skipped }) => skipped[0]?.reason ?? null,
 			(err) => (err instanceof RequestError || err instanceof Error ? err.message : String(err)),
 		);

@@ -113,6 +113,15 @@ function nodeAt(root: Node, path: string): Node | null {
 	return at;
 }
 
+/** Puts every scrolling part (`data-scroll`) under `root` that `kept` has no place for back at the top. */
+export function resetScroll(root: ParentNode & Node, kept: Record<string, number> = {}): void {
+	for (const element of root.querySelectorAll<HTMLElement>("[data-scroll]")) {
+		if (element.scrollTop === 0) continue;
+		const path = pathOf(element, root);
+		if (path === null || !(path in kept)) element.scrollTop = 0;
+	}
+}
+
 const COMPOSER = "[data-composer-text]";
 
 export class OpenTabs {
@@ -191,6 +200,17 @@ export class OpenTabs {
 		const tab = this.tabs.find((other) => other.key === key);
 		if (!tab) this.#keepOnOpen = key;
 		else if (tab.preview) this.#patch(key, { preview: undefined });
+	}
+
+	/**
+	 * Opens a tab for an address without going there (the next ones of "Review both"): it stays, after the tabs there
+	 * are, and is not the one on screen. A tab already open for it is left as it is.
+	 */
+	queue(href: string): void {
+		const found = tabOf(href);
+		if (!found || this.tabs.some((tab) => tab.key === found.key)) return;
+		this.tabs = [...this.tabs, { ...found, href }].slice(-MAX_TABS);
+		this.#save();
 	}
 
 	/** Something was just made from the page on screen, and opens next: both stay. */
@@ -302,6 +322,9 @@ export class OpenTabs {
 	 */
 	restore(root: HTMLElement, key: string): () => void {
 		const tab = this.tabs.find((other) => other.key === key);
+		// A scrolling part the page keeps across tabs (one project's Plan, then another's) would stay where the last tab
+		// left it: what this tab has no place for starts at the top.
+		resetScroll(root, tab?.scroll);
 		if (!tab || (!tab.scroll && !tab.draft && !tab.selection)) return () => {};
 		const scroll = new Map(Object.entries(tab.scroll ?? {}));
 		let draft = tab.draft;

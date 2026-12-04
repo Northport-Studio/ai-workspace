@@ -159,3 +159,25 @@ export function constraintTags(constraints: string): { text: string; kind: Const
 		.filter(Boolean)
 		.map((text) => ({ text, kind: /^(pk|primary key)$/i.test(text) ? "key" : /^(→|->|fk\b|references\b|ref\b)/i.test(text) ? "ref" : "plain" }));
 }
+
+/*
+ * How a schema is shown folded (in a doc and in a chat message alike): each table shows its first few fields and a
+ * "Show all" to open it. Folding is a view of the schema only, never saved: every schema starts folded.
+ */
+
+/** The fields a folded table shows. */
+export const SCHEMA_FOLDED_ROWS = 3;
+/** A schema of one table with at most this many fields is shown in full. */
+const SMALL_SCHEMA_FIELDS = 6;
+/** A table with at most this many fields is shown in full: folding it would hide one row or none. */
+const SMALL_TABLE_FIELDS = SCHEMA_FOLDED_ROWS + 1;
+
+/** Whether a schema folds at all: not when it is a single table of at most six fields. */
+export function schemaFolds(tables: readonly SchemaTable[]): boolean {
+	return !(tables.length <= 1 && (tables[0]?.fields.length ?? 0) <= SMALL_SCHEMA_FIELDS);
+}
+
+/** Whether a table of `tables` hides fields while it is folded. */
+export function tableFolds(tables: readonly SchemaTable[], table: SchemaTable): boolean {
+	return table.fields.length > SMALL_TABLE_FIELDS && schemaFolds(tables);
+}

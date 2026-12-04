@@ -10,11 +10,12 @@ import type { IconName } from "../../icons.ts";
 /** What sending starts: an answer in a chat, a project, a goal, a prototype, an investigation, or a prototype's next round. */
 export type WorkMode = "ask" | "work" | "goal" | "prototype" | "investigate" | "refine";
 
-export const WORK_MODES: { value: WorkMode; label: string; icon: IconName }[] = [
-	{ value: "ask", label: "Ask", icon: "chat" },
-	{ value: "work", label: "Project", icon: "layers" },
-	{ value: "goal", label: "Goal", icon: "target" },
-	{ value: "prototype", label: "Prototype", icon: "monitor" },
+/** Each mode, with `hint`: what it does in a word or two, at the end of its row in the mode menu. */
+export const WORK_MODES: { value: WorkMode; label: string; icon: IconName; hint?: string }[] = [
+	{ value: "ask", label: "Ask", icon: "chat", hint: "Answers only" },
+	{ value: "work", label: "Project", icon: "layers", hint: "Changes code" },
+	{ value: "prototype", label: "Prototype", icon: "monitor", hint: "Mocks screens" },
+	{ value: "goal", label: "Goal", icon: "target", hint: "Keeps going" },
 	{ value: "investigate", label: "Research project", icon: "search" },
 	{ value: "refine", label: "Refine", icon: "refresh" },
 ];
@@ -82,14 +83,14 @@ export const PREF_ALSO = [
  * an `EntityRef` (`entityOfFlat` / `flatOfEntity`) with the words it is shown with.
  */
 export interface WorkRef extends FlatRef {
-	kind: "doc" | "prototype" | "project" | "research" | "canvas" | "block" | "monitor" | "file" | "repo" | "chat" | "goal";
+	kind: "doc" | "prototype" | "project" | "research" | "canvas" | "block" | "monitor" | "file" | "repo" | "chat" | "goal" | "action";
 	label: string;
 	ref?: WorkRepoRef;
 }
 
 /** Which branch, pull request or commit of a repository. For a pull request `name` is its branch. */
 export interface WorkRepoRef {
-	type: "branch" | "pr" | "commit";
+	type: "branch" | "pr" | "commit" | "issue";
 	name: string;
 	number?: number;
 }
@@ -97,8 +98,8 @@ export interface WorkRepoRef {
 /** The one key of a ref among the chips: `doc:<id>`; a branch or pull request of a repository adds `@<ref>`. */
 export const refKey = (ref: Pick<WorkRef, "kind" | "id"> & { ref?: WorkRepoRef }): string => `${ref.kind}:${ref.id}${ref.ref ? `@${ref.ref.type}:${ref.ref.number ?? ref.ref.name}` : ""}`;
 
-const REPO_ITEMS: Record<string, WorkRepoRef["type"]> = { "repo-branch": "branch", "repo-pr": "pr", "repo-commit": "commit" };
-const REF_KINDS = new Set<string>(["doc", "prototype", "project", "research", "canvas", "block", "monitor", "file", "repo", "chat", "goal"]);
+const REPO_ITEMS: Record<string, WorkRepoRef["type"]> = { "repo-branch": "branch", "repo-pr": "pr", "repo-issue": "issue", "repo-commit": "commit" };
+const REF_KINDS = new Set<string>(["doc", "prototype", "project", "research", "canvas", "block", "monitor", "file", "repo", "chat", "goal", "action"]);
 
 /** A `WorkRef` as the one drag item (`setItemDrag(data, itemOfWorkRef(ref))`). */
 export const itemOfWorkRef = (ref: WorkRef): DragItem => ({
@@ -136,6 +137,32 @@ export function workRefOfItem(item: DragItem): WorkRef | null {
 	};
 }
 
+/** The context box dragged as one item: every ref it held when the drag started, in `data.refs`. */
+export const CONTEXT_ITEM = "context";
+
+/** The whole context box as one drag item (a snapshot of `refs`). */
+export const contextItem = (refs: readonly WorkRef[], workspaceId: string): DragItem => ({
+	type: CONTEXT_ITEM,
+	id: `context:${workspaceId}`,
+	label: `Context · ${refs.length} reference${refs.length === 1 ? "" : "s"}`,
+	source: {},
+	data: { refs: refs.map((ref) => ({ ...ref })) },
+});
+
+/** The refs a context item carries; none for any other item. */
+export function refsOfContext(item: DragItem): WorkRef[] {
+	if (baseType(item.type) !== CONTEXT_ITEM) return [];
+	const refs = (item.data as { refs?: unknown } | undefined)?.refs;
+	return Array.isArray(refs) ? refs.filter((ref): ref is WorkRef => !!ref && typeof ref === "object" && REF_KINDS.has((ref as WorkRef).kind) && typeof (ref as WorkRef).id === "string") : [];
+}
+
+/** What an item stands for as chips: the context box's refs, or the one ref of anything else. */
+export function refsOfItem(item: DragItem): WorkRef[] {
+	if (baseType(item.type) === CONTEXT_ITEM) return refsOfContext(item);
+	const ref = workRefOfItem(item);
+	return ref ? [ref] : [];
+}
+
 /** Puts `ref` on a drag (a row's `ondragstart`). */
 export const setRefDrag = (data: DataTransfer | null, ref: WorkRef): void => setItemDrag(data, itemOfWorkRef(ref));
 
@@ -146,6 +173,7 @@ export const setRefDrag = (data: DataTransfer | null, ref: WorkRef): void => set
 export const refsOfDrop = (data: DataTransfer | null | undefined): WorkRef[] =>
 	readDrop(data).flatMap((item) => {
 		if (item.file || item.type === "text" || item.type === "url") return [];
+		if (baseType(item.type) === CONTEXT_ITEM) return refsOfContext(item);
 		const chip = chipOf(item);
 		const ref = chip ? workRefOfItem(item) : null;
 		return ref ? [{ ...ref, label: chip!.label || ref.label }] : [];

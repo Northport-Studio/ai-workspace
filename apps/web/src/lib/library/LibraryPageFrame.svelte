@@ -8,6 +8,8 @@
 		chatCount: number;
 		/** A phone: the chats full screen. */
 		openChats: () => void;
+		/** A phone: the chats are open full screen. */
+		chatsOpen: boolean;
 		/** A question to the chats beside the page: the chat column, or full screen on a phone. */
 		ask: (text: string) => void;
 		/** The chat column is hidden (⌘.); `showChats` brings it back. */
@@ -18,7 +20,7 @@
 
 <script lang="ts">
 	/*
-	 * A page of the library: a doc (`DocShell`), a prototype (`PrototypePage`) or Uploads (`UploadsPage`). The frame is
+	 * A page of the library: a doc (`DocShell`), or a prototype (`PrototypePage`). The frame is
 	 * what they share:
 	 *
 	 * - a file of the library opened over the page in the file dialog (`BlockFileDialog`),
@@ -31,7 +33,7 @@
 	 * The page inside it is `children`, given the frame's state.
 	 */
 	import type { Snippet } from "svelte";
-	import { AvatarStack, Icon, IconButton, ResizeHandle } from "@yard/shared/ui";
+	import { AvatarStack, Icon, IconButton, ResizeHandle, Sheet } from "@yard/shared/ui";
 	import { formatKeys, hotkeys, KEYS } from "#lib/hotkeys.svelte.ts";
 	import { DOC_PANEL, docPanelWidth } from "#lib/format/layout.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
@@ -95,7 +97,7 @@
 		chatsOpen = phone;
 	}
 
-	const frame = $derived<LibraryFrame>({ saved, phone, chatCount, openChats: () => (chatsOpen = true), ask, chatHidden, showChats: () => layout.setDocChat(true) });
+	const frame = $derived<LibraryFrame>({ saved, phone, chatCount, openChats: () => (chatsOpen = true), chatsOpen, ask, chatHidden, showChats: () => layout.setDocChat(true) });
 
 	// The chats column's left edge is dragged to resize it; the layout keeps the width asked for and fits it to the page.
 	let rowWidth = $state(0);
@@ -148,8 +150,9 @@
 			/>
 		</div>
 	{:else if phone && chatsOpen}
-		<div class="fixed inset-0 z-50 flex flex-col bg-surface pt-[var(--safe-top)]" data-phone-chats-open>
+		<!-- A phone's chats: the whole screen, as every phone sheet (focus stays inside, Escape closes it). -->
+		<Sheet title="Chats" bare data={{ "data-phone-chats-open": "" }} onclose={() => (chatsOpen = false)}>
 			<ChatPanel {session} doc={{ library, chats, onask: ask }} onclose={() => (chatsOpen = false)} />
-		</div>
+		</Sheet>
 	{/if}
 </div>

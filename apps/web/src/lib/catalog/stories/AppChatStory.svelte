@@ -18,6 +18,13 @@
 		FilePeek,
 		GithubPeek,
 		Icon,
+		MentionChip,
+		MentionPeek,
+		MessageMentions,
+		mentionChipHtml,
+		mentionChipOf,
+		personChip,
+		type MentionChipGroup,
 		IconButton,
 		type ActivityStep,
 		type BackgroundRow,
@@ -68,6 +75,20 @@
 	let roomSide = $state<"workspace" | "place" | null>(null);
 
 	const now = Date.parse("2026-10-05T10:02:00Z");
+	// Mentions: a person's message with an @file and an @Person, what it was sent with, and an agent reply's references.
+	const fileChip = mentionChipOf({ kind: "file", id: "apps/web/src/AssetGrid.tsx", label: "AssetGrid.tsx" }, { href: "#MentionChip", file: true });
+	const hannah = personChip({ id: "usr_hannah", name: "Hannah Lee" });
+	const mentionParts = [{ text: "Use " }, { chip: fileChip }, { text: " for the grid and ask " }, { chip: hannah }, { text: " about shift-click." }];
+	const chipOf = (kind: "doc" | "block" | "repo" | "monitor" | "file", id: string, label: string, blockType?: string) => mentionChipOf({ kind, id, label, ...(blockType ? { blockType } : {}) }, kind === "file" ? { href: "#MentionChip", file: true } : {});
+	const mentionGroups: MentionChipGroup[] = [
+		{ id: "docs", label: "Docs", chips: [chipOf("doc", "doc_1", "Bulk select spec")] },
+		{ id: "blocks", label: "Blocks", chips: [chipOf("block", "blk_1", "Launch plan", "note"), chipOf("block", "blk_2", "Asset grid", "prototype"), chipOf("block", "blk_3", "AssetGrid.tsx:12–40", "code")] },
+		{ id: "repos", label: "Repositories", chips: [chipOf("repo", "repo_1", "atlas")] },
+		{ id: "monitors", label: "Monitors", chips: [chipOf("monitor", "flw_1", "Sign in", "flow")] },
+		{ id: "files", label: "Files", chips: [chipOf("file", "uploads/sketch.png", "sketch.png"), chipOf("file", "notes.txt", "notes.txt")] },
+	];
+	const mentionSamples = [fileChip, hannah, chipOf("doc", "doc_1", "Bulk select spec"), chipOf("block", "blk_1", "Launch plan", "note"), chipOf("repo", "repo_1", "atlas"), chipOf("monitor", "flw_1", "Sign in", "flow"), mentionChipOf({ kind: "block", id: "blk_9", label: "Old sketch" }, { missing: true })];
+	const references = `<p>I put the plan in ${mentionChipHtml(chipOf("block", "blk_1", "Launch plan", "note"))}, read ${mentionChipHtml(fileChip)} and the ${mentionChipHtml(mentionChipOf({ kind: "url", id: "https://example.com", label: "design notes" }, { href: "https://example.com", external: true }))}. The old ${mentionChipHtml(mentionChipOf({ kind: "block", id: "blk_9", label: "sketch" }, { missing: true }))} is gone.</p>`;
 	const markdown = `<p>I added bulk select to <a href="#ChatMessage" data-file-link><code>AssetGrid.tsx</code></a> and wired it to <code>BulkActionBar</code>. Two things to check:</p><ul><li><strong>Undo</strong> restores the previous selection.</li><li>Shift-click selects a range; see the <a href="#ChatMessage">spec</a>.</li></ul><pre><code>pnpm test --filter atlas\n✓ 42 passed</code></pre>`;
 	const table = `<p>Where each screen stands:</p><div class="md-table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th>Screen</th><th>Status</th><th>Owner</th><th>Last change</th><th>Notes</th><th>Branch</th></tr></thead><tbody><tr><td>Asset grid</td><td>Ready</td><td>Hannah Lee</td><td>2026-10-04</td><td>Bulk select and shift-click range</td><td><code>ctr/asset-grid-bulk-select</code></td></tr><tr><td>Billing banner</td><td>In review</td><td>Alex Kim</td><td>2026-10-05</td><td>Copy approved, waiting on the illustration</td><td><code>ctr/billing-banner</code></td></tr></tbody></table></div>`;
 	const media = `<p>The first mockups are on the canvas:</p><p><a href="#ChatMessage" data-file-link class="chat-media"><img src="/og.png" alt="Three weather moods" loading="lazy"></a></p><p>Each screen is also saved on its own in <a href="#ChatMessage" data-file-link><code>uploads/</code></a>.</p>`;
@@ -90,6 +111,25 @@
 		{ id: "s7", kind: "read", label: "Read", detail: "uploads/mood-board.png", input: '{\n  "file_path": "/home/ws/workspace/uploads/mood-board.png"\n}', output: "[image]", href: "#ChatActivity", image: "/og.png" },
 		{ id: "s8", kind: "other", label: "Updated the plan" },
 		{ id: "s8b", kind: "edit", label: "Asked in the doc", detail: "Open questions · 2", asked: 2, input: '{\n  "file_path": "docs/rethinking-the-board.md"\n}' },
+		{
+			id: "s8c",
+			kind: "edit",
+			label: "Edited",
+			detail: "apps/web/src/lib/chat/feed.ts",
+			input: '{\n  "file_path": "apps/web/src/lib/chat/feed.ts",\n  "old_string": "const limit = 20;",\n  "new_string": "const limit = 50;\\nconst step = 10;"\n}',
+			changes: [{ file: "apps/web/src/lib/chat/feed.ts", old: "const limit = 20;", new: "const limit = 50;\nconst step = 10;" }],
+		},
+		{
+			id: "s8d",
+			kind: "edit",
+			label: "Edited 2 files",
+			detail: "apps/api/src/v1/apps.ts",
+			input: "yard edit <<'EOF'\n<<<<edit apps/api/src/v1/apps.ts\nreturn c.json(app);\n====edit\nreturn c.json(app, 201);\n>>>>edit\n<<<<edit --all apps/web/src/**/*.ts\ncreateApp(\n====edit\naddApp(\n>>>>edit\nEOF",
+			changes: [
+				{ file: "apps/api/src/v1/apps.ts", old: "return c.json(app);", new: "return c.json(app, 201);" },
+				{ file: "apps/web/src/**/*.ts", old: "createApp(", new: "addApp(" },
+			],
+		},
 		{
 			id: "s10",
 			kind: "run",
@@ -173,6 +213,7 @@
 		testEnded("test:3", "stopped", { passed: 42 }),
 		testEnded("test:4", "timed_out", { passed: 97 }),
 		testEnded("test:5", "oom", { passed: 61, exitCode: 137 }),
+		testEnded("test:6", "killed", { passed: 61, exitCode: 137, cause: "killed by a signal from inside the box (not memory, not Yard)" }),
 	];
 	// Failed runs checked on the base branch (`yard tests base`): all there before, one new, still checking, no result, not checked.
 	// The last two offer "Check on main" (again, after no result).
@@ -229,6 +270,13 @@
 			<ChatMessage role="assistant" text="Workspace agent. I can edit workspace files, arrange the canvas, or research the repos. Each project has its own agent and chat." streaming={p.streaming} />
 		{:else if v === "user"}
 			<ChatMessage role="user" text="Add bulk select to the asset grid using the sketch and BulkActionBar. Keep Undo." />
+		{:else if v === "mentions"}
+			<div class="flex flex-col items-end gap-1">
+				<ChatMessage role="user" text="" parts={mentionParts} />
+				<MessageMentions groups={mentionGroups.slice(0, 2)} />
+			</div>
+		{:else if v === "references"}
+			<ChatMessage role="assistant" html={references} />
 		{:else if v === "other author"}
 			<ChatMessage role="user" author="Hannah Lee" authorId="usr_hannah" text="And make sure shift-click selects a range." />
 		{:else if v === "markdown"}
@@ -324,6 +372,26 @@
 			<FilePeek inline anchor={null} name={p.name ?? "AssetGrid.tsx"} location="~/atlas-bulk/atlas/apps/web/src/components/assets" status="loading" />
 		{/if}
 	</div>
+{:else if p.kind === "MentionChip"}
+	<p class="m-0 flex max-w-[420px] flex-wrap items-center gap-[6px] text-body text-fg">
+		{#each mentionSamples as chip (chip.key)}<MentionChip {chip} />{/each}
+	</p>
+{:else if p.kind === "MessageMentions"}
+	<div class="flex w-[340px] flex-col gap-[6px] rounded-panel bg-surface p-[14px]">
+		<MessageMentions groups={p.variant === "one group" ? mentionGroups.slice(4) : mentionGroups} max={p.variant === "many" ? 6 : 99} />
+	</div>
+{:else if p.kind === "MentionPeek"}
+	<div class="flex min-w-0 flex-wrap items-start gap-[14px] [&>*]:max-w-full">
+		{#if p.status === "loading"}
+			<MentionPeek inline anchor={null} kindLabel="Note" icon="note" heading="" state="loading" />
+		{:else if p.status === "missing"}
+			<MentionPeek inline anchor={null} kindLabel="Note" icon="note" heading="Launch plan" location="Workspace canvas" state="missing" />
+		{:else if p.variant === "monitor"}
+			<MentionPeek inline anchor={null} kindLabel="Flow" icon="activity" heading="Sign in" location="Monitors" status={{ tone: "danger", label: "Failing" }} details={["4 steps"]} state="ready" onopen={() => {}} />
+		{:else}
+			<MentionPeek inline anchor={null} kindLabel="Doc" icon="file-text" heading="Bulk select in the asset library" location="Docs" preview={"Select many assets at once with shift-click, then act on them from a bar above the grid. Undo stays."} details={["Created 3/11/2026"]} state="ready" onopen={() => {}} />
+		{/if}
+	</div>
 {:else if p.kind === "GithubPeek"}
 	{@const k = (p.variant ?? "pull") as "pull" | "file"}
 	<div class="flex min-w-0 flex-wrap items-start gap-[14px] [&>*]:max-w-full">
@@ -339,7 +407,10 @@
 	</div>
 {:else if p.kind === "ComposerSuggest"}
 	<div class="flex w-[340px] flex-col gap-[12px]">
-		{#if p.variant === "files"}
+		{#if p.variant === "resources"}
+			<div class="relative h-[1px]"><ComposerSuggest id="demo-resources" placement={(p.placement ?? "below") as "below"} items={[{ kind: "ref" as const, ref: { id: "doc:1", label: "Product roadmap", group: "Docs", icon: "file-text" as const } }, { kind: "ref" as const, ref: { id: "prototype:2", label: "Bulk bar in the asset library", group: "Prototypes", icon: "monitor" as const } }, { kind: "ref" as const, ref: { id: "canvas:3", label: "Launch board", group: "Sheets", icon: "grid" as const } }, { kind: "ref" as const, ref: { id: "repo:4", label: "atlas", group: "Repos", icon: "repo" as const } }, { kind: "ref" as const, ref: { id: "research:5", label: "Competitors' onboarding", group: "Research", icon: "search" as const } }, ...files.slice(0, 2).map((path) => ({ kind: "file" as const, path }))]} active={p.active ?? 0} onpick={() => {}} onhover={() => {}} /></div>
+			<div class="h-[250px]"></div>
+		{:else if p.variant === "files"}
 			<div class="relative h-[1px]"><ComposerSuggest id="demo-files" placement={(p.placement ?? "below") as "below"} items={files.map((path) => ({ kind: "file" as const, path }))} active={p.active ?? 0} onpick={() => {}} onhover={() => {}} /></div>
 			<div class="h-[170px]"></div>
 		{:else}

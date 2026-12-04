@@ -104,7 +104,7 @@ export class RunnersState {
 		try {
 			this.releases = await unwrap(api.GET("/v1/runner/releases"));
 		} catch {
-			this.releases = { latest: null, installScript: { sh: "", ps1: "" }, composeFile: "", composeVersion: 0 };
+			this.releases = { latest: null, installScript: { sh: "", ps1: "" }, composeFile: "", composeVersion: 0, desktop: null };
 		}
 	}
 
@@ -255,6 +255,7 @@ export class RunnersState {
 				return "confirm";
 			}
 			this.error = err instanceof ApiRequestError && err.code === "runner_update_unsupported" ? "This runner predates updates from the app. Run yard update on its machine once." : errorText(err);
+			// runner_update_manual's message carries the command to run on the machine; the dialog shows it with Copy too.
 			return null;
 		}
 	}
@@ -377,6 +378,7 @@ export class RunnersState {
 			return false;
 		}
 	}
+
 
 	/** The load gate's settings (when turns wait for the machine's load). They apply on the runner at once. */
 	async setLoad(id: string, load: RunnerLoadSettings): Promise<boolean> {

@@ -1,27 +1,60 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
-import { firstWorkTab, workTabCount, workTabIds } from "./work-tabs.ts";
+import { firstWorkTab, rowTabIds, workTabCount, workTabDiff, workTabIds } from "./work-tabs.ts";
 
-const none = { worktrees: 0, proof: false, attached: 0, plan: false, prototypes: 0, docs: 0, sheets: 0 };
+const none = { worktrees: 0, proof: false, context: 0, plan: false, prototypes: 0, sheets: 0 };
 
 describe("the work tabs", () => {
-	test("Plan counts what holds the merge, Apps what runs, and neither shows 0", () => {
-		expect(workTabCount("plan", { running: 2, holding: 9 })).toBe(9);
-		expect(workTabCount("plan", { running: 2, holding: 0 })).toBeNull();
-		expect(workTabCount("apps", { running: 2, holding: 9 })).toBe(2);
-		expect(workTabCount("changes", { running: 2, holding: 9 })).toBeNull();
+	test("Plan counts what holds the merge, Context what it holds, and neither shows 0", () => {
+		expect(workTabCount("plan", { holding: 9, context: 4 })).toBe(9);
+		expect(workTabCount("plan", { holding: 0, context: 4 })).toBeNull();
+		expect(workTabCount("context", { holding: 9, context: 4 })).toBe(4);
+		expect(workTabCount("context", { holding: 9, context: 0 })).toBeNull();
+		expect(workTabCount("apps", { holding: 9, context: 4 })).toBeNull();
+		expect(workTabCount("changes", { holding: 9, context: 4 })).toBeNull();
 	});
 
 	test("appear for what exists", () => {
 		expect(workTabIds(none)).toEqual(["files", "apps", "crew"]);
-		expect(workTabIds({ ...none, worktrees: 1, attached: 2, plan: true, prototypes: 1, docs: 1, sheets: 1 })).toEqual(["changes", "attached", "plan", "screens", "docs", "sheet", "files", "apps", "crew"]);
+		expect(workTabIds({ ...none, worktrees: 1, context: 2, plan: true, prototypes: 1, sheets: 1 })).toEqual(["overview", "changes", "context", "plan", "screens", "sheet", "files", "apps", "crew"]);
 		expect(workTabIds({ ...none })).toEqual(["files", "apps", "crew"]);
-		expect(workTabIds({ ...none, proof: true })[0]).toBe("changes");
 	});
 
-	test("a spec to review opens on Plan, anything else on the first tab", () => {
-		expect(firstWorkTab(["changes", "plan", "files"], true)).toBe("plan");
-		expect(firstWorkTab(["changes", "plan", "files"], false)).toBe("changes");
+	test("Overview leads whatever there is to sum up; Changes is only for a worktree", () => {
+		expect(workTabIds({ ...none, proof: true })).toEqual(["overview", "files", "apps", "crew"]);
+		expect(workTabIds({ ...none, plan: true }).slice(0, 2)).toEqual(["overview", "plan"]);
+		expect(workTabIds({ ...none, worktrees: 1 }).slice(0, 2)).toEqual(["overview", "changes"]);
+		expect(workTabIds({ ...none, context: 1 })).toEqual(["context", "files", "apps", "crew"]);
+	});
+
+	test("a spec to review opens on Plan, anything to sum up on Overview, else Changes, else the first tab of the row", () => {
+		expect(firstWorkTab(["overview", "changes", "plan", "files"], true)).toBe("plan");
+		expect(firstWorkTab(["overview", "changes", "plan", "files"], false)).toBe("overview");
+		expect(firstWorkTab(workTabIds({ ...none, worktrees: 1 }), false)).toBe("overview");
+		expect(firstWorkTab(["overview", "plan", "files"], false)).toBe("overview");
+		expect(firstWorkTab(["changes", "files", "apps", "crew"], false)).toBe("changes");
+		expect(firstWorkTab(["context", "files", "apps", "crew"], false)).toBe("files");
 		expect(firstWorkTab([], false)).toBe("files");
+	});
+
+	test("Overview leads the row; Context and Crew leave it, and come back on it while one is open", () => {
+		const ids = workTabIds({ ...none, worktrees: 1, context: 2, plan: true });
+		expect(rowTabIds(ids, "changes")).toEqual(["overview", "plan", "changes", "files", "apps"]);
+		expect(rowTabIds(ids, "crew")).toEqual(["overview", "plan", "changes", "files", "apps", "crew"]);
+		expect(rowTabIds(["files", "apps", "crew"], "screens")).toEqual(["files", "apps", "screens"]);
+		expect(rowTabIds(["files", "apps", "crew"], "files")).toEqual(["files", "apps"]);
+	});
+});
+
+describe("the Changes tab's count", () => {
+	test("is the files changed, once known, and none at 0", () => {
+		expect(workTabCount("changes", { holding: 9, context: 4, changed: 7 })).toBe(7);
+		expect(workTabCount("changes", { holding: 9, context: 4, changed: 0 })).toBeNull();
+		expect(workTabCount("changes", { holding: 9, context: 4, changed: null })).toBeNull();
+	});
+	test("until then, the worktrees' lines added and removed stand in", () => {
+		const repo = (mode: string, additions: number, deletions: number, worktreeRemoved?: boolean) => ({ mode, additions, deletions, worktreeRemoved });
+		expect(workTabDiff([repo("worktree", 12, 3), repo("worktree", 8, 0), repo("reference", 99, 99), repo("worktree", 50, 50, true)])).toEqual({ additions: 20, deletions: 3 });
+		expect(workTabDiff([repo("worktree", 0, 0)])).toBeNull();
 	});
 });

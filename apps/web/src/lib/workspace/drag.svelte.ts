@@ -2,29 +2,44 @@
  * One drag behaviour for the workspace, on the existing `application/x-yard-item` payload: while anything is dragged it
  * knows what, draws one ghost, finds the target under the pointer and says what a drop will do or why not (`DragLayer`
  * draws that with `DropZone`). Sidebar rows, composers, docs and sheets keep their own drop handling of references;
- * what only this system can do (tabs, the draft, question forms, and words dropped anywhere) it does itself.
+ * what only this system can do (tabs, the context box, question forms, and words dropped anywhere) it does itself.
  *
- * The same attach is the menu way: Alt+A or the context menu on anything that carries `data-resource-item`, and Attach
- * in `SelectionMenu`.
+ * The same attach is the menu way: Alt+A on anything that carries `data-resource-item`, and Attach in `SelectionMenu`.
+ * A right-click on a thing of the workspace (a doc, project, prototype… on Home or anywhere else) opens its rich menu
+ * instead, the one its sidebar row has (`NavItemMenu`): what it is, its details, Open in new tab, and "Attach to…"
+ * among the rest. A right-click on words (a message, a selection) keeps the plain attach menu.
  */
 import { dropRefusal, type AttachTarget } from "./nav-attach.ts";
-import { baseType, contextMenuAt, dragCarries, ITEM_DRAG_TYPE, workRefOfItem, type DragItem, type SelectionMenuTarget, type WorkRef } from "@yard/shared/ui";
+import { goalHref, NavItemActions, prototypeHref, type NavItemMenuModel } from "./nav-items.svelte.ts";
+import { baseType, blockTypeOf, CONTEXT_ITEM, contextMenuAt, dragCarries, entityOfItem, ITEM_DRAG_TYPE, refsOfItem, resourceView, workRefOfItem, type DragItem, type IconName, type NavDoc, type NavItemKind, type SelectionMenuTarget, type WorkRef } from "@yard/shared/ui";
 import type { EntityRef } from "@yard/shared/entity";
 import { flatOfEntity } from "@yard/shared/entity";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import type { SidebarState } from "./sidebar.svelte.ts";
 
 /** What takes a drop, by what is on the page: the first that holds the pointer wins. */
-const TARGETS = "[data-drop-target], [data-questions-note], [data-field='box'], [data-tab-strip] [data-tab], [data-nav-doc], [data-uploads-page], [data-doc-body], [data-canvas]";
+const TARGETS = "[data-drop-target], [data-questions-note], [data-field='box'], [data-tab-strip] [data-tab], [data-nav-doc], [data-doc-body], [data-canvas]";
 const ATTACHABLE: readonly string[] = ["doc", "project", "research", "prototype", "canvas"];
 /** What is its words, not a thing a composer can list as a chip: it goes into the text. */
 const WORDS: readonly string[] = ["text", "message", "file-lines", "url"];
 /** What a project does not hold as context: it is named in its chat with a link. */
 const LINKED: readonly string[] = ["chat", "monitor", "stat", "goal", "upload"];
-const FROM_OS = "Files from your computer go on a chat, a draft, a doc or Uploads";
+const FROM_OS = "Files from your computer go on a chat, your context, a doc or Files";
 const FOREIGN = "This belongs to another workspace, and nothing crosses workspaces.";
+/** Sidebar sections whose rows are put in order by dragging them within the section (`Sidebar`'s `onrowmove`, Pinned). */
+const ORDERED_SECTIONS: readonly string[] = ["active", "pinned"];
 /** Carried on every drag as a type of its own: a type can be read while dragging, the data only at the drop. */
 const WORKSPACE_TYPE = "application/x-yard-workspace+";
+/** What has a rich menu on a right-click: the kinds a sidebar row stands for. */
+const MENU_KINDS: Partial<Record<string, NavItemKind>> = { doc: "doc", prototype: "prototype", project: "project", research: "research", canvas: "canvas", block: "block", file: "file", repo: "repo", goal: "goal" };
+/** The icon its sidebar row has; other kinds take their resource's. */
+const ICONS: Partial<Record<NavItemKind, IconName>> = { doc: "file-text", prototype: "monitor", project: "layers", research: "search", canvas: "grid", goal: "target" };
+
+/** A right-click's rich menu: the row it stands for and what its menu shows and does. */
+export interface RichMenu {
+	nav: NavDoc;
+	model: NavItemMenuModel;
+}
 
 export interface DropVerdict {
 	/** Where on the page, for the layer. */
@@ -74,13 +89,19 @@ export class DragSystem {
 	#base: () => string;
 	#ghost: HTMLElement | null = null;
 	#fromStrip = false;
+	/** The sidebar section a dragged row is listed in; null for a drag from anywhere else. */
+	#fromSection: string | null = null;
 
 	/** What is being dragged; `files` when it comes from the computer. */
 	items = $state.raw<DragItem[] | null>(null);
 	files = $state(false);
 	verdict = $state.raw<DropVerdict | null>(null);
-	/** The menu way: what to attach and where the menu opens. */
-	attaching = $state.raw<{ items: DragItem[]; x: number; y: number } | null>(null);
+	/**
+	 * The menu way: what to attach and where the menu opens. `rich` on a right-click: the thing's own menu when it has
+	 * one (`richMenu`), with `href`, the address of the link it was right-clicked on, for Open in new tab.
+	 */
+	attaching = $state.raw<{ items: DragItem[]; x: number; y: number; rich?: boolean; href?: string } | null>(null);
+	#actions: NavItemActions | null = null;
 	selection = $state.raw<SelectionOffer | null>(null);
 
 	constructor(session: WorkspaceSession, sidebar: () => SidebarState | null, base: () => string, go: (href: string) => Promise<unknown>) {
@@ -94,10 +115,10 @@ export class DragSystem {
 		return !!this.items || this.files;
 	}
 
-	/** Where a menu can attach: a new draft and the open projects. */
+	/** Where a menu can attach: the context box and the open projects. */
 	get targets(): SelectionMenuTarget[] {
 		const session = this.#session;
-		return [...(session.canEdit && session.work ? [{ id: "draft", label: session.work.barOpen ? `Draft: ${session.work.name}` : "A new draft", icon: "plus" as const }] : []), ...session.containers.filter((c) => c.status !== "done").map((c) => ({ id: c.id, label: c.title || c.slug, icon: "layers" as const }))];
+		return [...(session.canEdit && session.work ? [{ id: "context", label: "Your context", icon: "paperclip" as const }] : []), ...session.containers.filter((c) => c.status !== "done").map((c) => ({ id: c.id, label: c.title || c.slug, icon: "layers" as const }))];
 	}
 
 	// ── The drop ────────────────────────────────────────────────────────
@@ -128,13 +149,13 @@ export class DragSystem {
 		if (window.location.pathname !== this.#base()) await this.#go(this.#base());
 	}
 
-	async #startDraft(items: readonly DragItem[], files: readonly File[]): Promise<void> {
+	/** Into the context box: nothing moves; what is in it shows above New project and in the overview's composer. */
+	async #toContext(items: readonly DragItem[], files: readonly File[]): Promise<void> {
 		const work = this.#session.work;
 		if (!work) return;
-		// The draft bar comes up over the page: nothing moves.
-		const refs = items.flatMap((item) => (isWords(item) ? [] : (workRefOfItem(item) ?? [])));
-		const quotes = items.filter((item) => isWords(item) || !workRefOfItem(item)).map((item) => ({ label: item.label, text: quoteOf(item) }));
-		work.collect(refs, quotes, [...files]);
+		const refs = items.flatMap((item) => (isWords(item) ? [] : refsOfItem(item)));
+		const quotes = items.filter((item) => isWords(item) || !refsOfItem(item).length).map((item) => ({ label: item.label, text: quoteOf(item) }));
+		work.gather(refs, quotes, [...files]);
 	}
 
 	/** Puts items on a project, a doc or anything else of the sidebar: no question asked, the workspace is the access scope. */
@@ -142,9 +163,15 @@ export class DragSystem {
 		const sidebar = this.#sidebar();
 		const quoted: string[] = [];
 		for (const item of items) {
-			const ref = workRefOfItem(item);
-			if (!ref || isWords(item) || LINKED.includes(baseType(item.type))) quoted.push(quoteOf(item));
-			else await sidebar?.drop({ id, title: "", href: "", kind: kind as AttachTarget, icon: "file" }, ref);
+			// The context box on a doc: one group of its references, as a drop into the doc makes.
+			if (kind === "doc" && baseType(item.type) === CONTEXT_ITEM && sidebar) {
+				await sidebar.items.attachGroup(sidebar.items.targetRef("doc", id), refsOfItem(item));
+				continue;
+			}
+			// The context box's grip carries every ref it held: each is attached as if dropped alone.
+			const refs = refsOfItem(item);
+			if (!refs.length || isWords(item) || LINKED.includes(baseType(item.type))) quoted.push(quoteOf(item));
+			else for (const ref of refs) await sidebar?.drop({ id, title: "", href: "", kind: kind as AttachTarget, icon: "file" }, ref);
 		}
 		const href = this.#hrefOf(kind, id);
 		if (quoted.length && href) await this.#quoteIn(href, quoted.join("\n\n"));
@@ -160,7 +187,7 @@ export class DragSystem {
 		const htmlEl = el as HTMLElement;
 		const files = this.files;
 
-		if (htmlEl.dataset.dropTarget === "draft") return { rect, label: this.#session.work?.barOpen ? "Drop to add to this draft" : "Drop to start a draft with this", refusal: null, mine: !files, run: () => void this.#startDraft(items, []) };
+		if (htmlEl.dataset.dropTarget === "context") return { rect, label: "Drop to add to your context", refusal: null, mine: !files, run: () => void this.#toContext(items, []) };
 		if (htmlEl.hasAttribute("data-questions-note")) {
 			if (files) return { rect, label: "Drop to add to your answer", refusal: null, mine: false };
 			return { rect, label: "Drop to add to your answer", refusal: null, mine: true, run: () => {
@@ -171,14 +198,13 @@ export class DragSystem {
 		if (htmlEl.dataset.field === "box") {
 			if (htmlEl.querySelector("textarea[disabled]")) return { rect, label: "", refusal: "This chat is not taking anything right now", mine: false };
 			if (files) return { rect, label: "Drop to attach to this chat", refusal: null, mine: false };
-			const words = items.filter((item) => isWords(item) || !workRefOfItem(item));
+			const words = items.filter((item) => isWords(item) || !refsOfItem(item).length);
 			if (words.length === items.length) return { rect, label: "Drop to quote in this chat", refusal: null, mine: true, run: () => {
 				const field = htmlEl.querySelector<HTMLTextAreaElement>("[data-composer-text]");
 				if (field) typeInto(field, words.map(quoteOf).join("\n\n"));
 			} };
 			return { rect, label: "Drop to attach to this chat", refusal: null, mine: false };
 		}
-		if (htmlEl.hasAttribute("data-uploads-page")) return files ? { rect, label: "Drop to upload", refusal: null, mine: false } : { rect, label: "", refusal: "Uploads takes files from your computer", mine: false };
 		if (htmlEl.hasAttribute("data-doc-body")) {
 			if (htmlEl.closest("[data-read-only]")) return { rect, label: "", refusal: "This doc cannot be edited", mine: false };
 			return { rect, label: files ? "Drop to add to this doc" : "Drop to reference in this doc", refusal: null, mine: false };
@@ -192,17 +218,23 @@ export class DragSystem {
 		// A row of a tree, a tab dragged along its strip: not a place to drop.
 		if (!isTab && (!kind || !ATTACHABLE.includes(kind))) return null;
 		if (isTab && this.#fromStrip) return null;
+		// A sidebar row over Pinned, or over its own Active or Pinned: the sidebar pins it or puts it in place there (or
+		// attaches it to a row that takes it) and draws that itself, so a row that does not take it is never refused.
+		const over = isTab ? null : htmlEl.closest("[data-sidebar-section]")?.getAttribute("data-sidebar-section");
+		if (this.#fromSection && over && (over === "pinned" || (over === this.#fromSection && ORDERED_SECTIONS.includes(over)))) return null;
 		const title = htmlEl.textContent?.trim() || "this";
 		if (!kind || !id || !ATTACHABLE.includes(kind)) return { rect, row: true, label: "", refusal: `${title} takes nothing dropped on it`, mine: isTab };
 		if (files) return { rect, row: true, label: "", refusal: FROM_OS, mine: isTab };
 		for (const item of items) {
 			if (isWords(item) || LINKED.includes(baseType(item.type))) continue;
-			const ref = workRefOfItem(item);
-			if (!ref) continue;
-			const refusal = dropRefusal({ kind: kind as WorkRef["kind"], id }, ref);
-			if (refusal) return { rect, row: true, label: "", refusal, mine: isTab };
+			for (const ref of refsOfItem(item)) {
+				const refusal = dropRefusal({ kind: kind as WorkRef["kind"], id }, ref);
+				if (refusal) return { rect, row: true, label: "", refusal, mine: isTab };
+			}
 		}
-		const quoting = items.every((item) => isWords(item) || !workRefOfItem(item) || LINKED.includes(baseType(item.type)));
+		const quoting = items.every((item) => isWords(item) || !refsOfItem(item).length || LINKED.includes(baseType(item.type)));
+		// The whole context on a row: the drag system attaches each of its refs.
+		if (items.some((item) => baseType(item.type) === CONTEXT_ITEM)) return { rect, row: true, label: `Drop to attach your context to ${title}`, refusal: null, mine: true, run: () => this.#attach(kind, id, items) };
 		const label = quoting ? `Drop to quote in ${title}` : `Drop to attach to ${title}`;
 		return { rect, row: true, label, refusal: null, mine: isTab || quoting, run: () => this.#attach(kind, id, items) };
 	}
@@ -210,8 +242,39 @@ export class DragSystem {
 	// ── The menu way ────────────────────────────────────────────────────
 	async attachTo(target: SelectionMenuTarget, items: readonly DragItem[]): Promise<void> {
 		this.attaching = null;
-		if (target.id === "draft") return this.#startDraft(items, []);
+		if (target.id === "context") return this.#toContext(items, []);
 		await this.#attach("project", target.id, items);
+	}
+
+	/**
+	 * The rich menu of what was right-clicked: one thing of the workspace that a sidebar row could stand for, with the
+	 * address it opens at. Null for words, several things, or a kind with no such menu: those keep the attach menu.
+	 */
+	richMenu(): RichMenu | null {
+		const at = this.attaching;
+		if (!at?.rich || at.items.length !== 1) return null;
+		const item = at.items[0]!;
+		const kind = blockTypeOf(item) === "prototype" ? "prototype" : MENU_KINDS[baseType(item.type)];
+		const found = kind ? workRefOfItem(item) : null;
+		if (!kind || !found || isWords(item)) return null;
+		// A project may be named by its slug (Home's rows): the menu acts on its id.
+		const project = kind === "project" ? this.#session.containers.find((c) => c.id === item.id || c.slug === item.id) : undefined;
+		const ref = project ? { ...found, id: project.id } : found;
+		const data = item.data?.href;
+		const own = kind === "prototype" ? prototypeHref(this.#base(), item.source.sheetId ?? null, item.id) : kind === "goal" ? goalHref(this.#base(), item.id) : this.#hrefOf(kind, item.id);
+		const href = at.href ?? (typeof data === "string" ? data : null) ?? own ?? undefined;
+		const entity = entityOfItem(item);
+		const nav: NavDoc = {
+			id: ref.id,
+			title: item.label,
+			href: href ?? "",
+			icon: ICONS[kind] ?? (entity ? resourceView(entity, item.label).icon : "file"),
+			kind,
+			// A prototype is a block of the document it is kept in: the menu names it by that document.
+			...(kind === "prototype" ? { sheetId: item.source.sheetId ?? null } : { ref }),
+		};
+		const actions = this.#sidebar()?.items ?? (this.#actions ??= new NavItemActions(this.#session, this.#base(), this.#go));
+		return { nav, model: actions.menu(nav) };
 	}
 
 	#itemsAt(el: Element | null): DragItem[] | null {
@@ -321,6 +384,7 @@ export class DragSystem {
 		const target = event.target as Element | null;
 		this.closeAttach();
 		this.#fromStrip = !!target?.closest?.("[data-tab-strip]");
+		this.#fromSection = (target?.closest?.("[data-nav-doc]") && target.closest("[data-sidebar-section]")?.getAttribute("data-sidebar-section")) || null;
 		let items: DragItem[] = [];
 		const offer = this.selection;
 		if (offer && target?.closest?.("[data-selection-menu]")) {
@@ -410,10 +474,10 @@ export class DragSystem {
 			event.stopPropagation();
 			if (verdict.refusal) this.#session.toast(verdict.refusal, "error");
 			else void verdict.run?.();
-		} else if (this.files && (event.target as Element | null)?.closest?.("[data-drop-target='draft']")) {
+		} else if (this.files && (event.target as Element | null)?.closest?.("[data-drop-target='context']")) {
 			event.preventDefault();
 			event.stopPropagation();
-			void this.#startDraft([], [...(event.dataTransfer?.files ?? [])]);
+			void this.#toContext([], [...(event.dataTransfer?.files ?? [])]);
 		}
 		this.#end();
 	};
@@ -430,6 +494,7 @@ export class DragSystem {
 		this.files = false;
 		this.verdict = null;
 		this.#fromStrip = false;
+		this.#fromSection = null;
 		this.#ghost?.remove();
 		this.#ghost = null;
 	};
@@ -456,7 +521,11 @@ export class DragSystem {
 		if (!items) return;
 		// Its own menu, Shift for the browser's, text selected under the pointer: left alone.
 		if (!contextMenuAt(event)) return;
-		this.attaching = { items, x: event.clientX, y: event.clientY };
+		// The address it opens at: the link right-clicked, or the one link of the row.
+		const host = (event.target as Element).closest("[data-resource-item]");
+		const link = (event.target as Element).closest("a[href]") ?? (host?.matches("a[href]") ? host : host?.querySelector("a[href]"));
+		const href = link?.getAttribute("href") ?? undefined;
+		this.attaching = { items, x: event.clientX, y: event.clientY, rich: true, ...(href ? { href } : {}) };
 	};
 
 	#up = (event: MouseEvent): void => {

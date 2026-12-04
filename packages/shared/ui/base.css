@@ -2,6 +2,30 @@
  * Global element defaults and document styles. Layered so Tailwind utilities
  * on a component always win over these.
  */
+
+/*
+ * Control states (docs/design/tokens.md, States). `hovered:` and `pressed:` are hover and press of an enabled
+ * control only, so a disabled one never takes a hover or pressed fill. `data-show-state` draws a state still, for
+ * the design system's state sheets (a primitive's `show` prop). `pressed:` comes after `hovered:`, so it wins.
+ */
+@custom-variant hovered {
+	&[data-show-state="hover"] {
+		@slot;
+	}
+	@media (hover: hover) {
+		&:hover:not(:disabled, [aria-disabled="true"]) {
+			@slot;
+		}
+	}
+}
+@custom-variant pressed {
+	&[data-show-state="pressed"] {
+		@slot;
+	}
+	&:active:not(:disabled, [aria-disabled="true"]) {
+		@slot;
+	}
+}
 @layer base {
 	html,
 	body {
@@ -63,9 +87,18 @@
 	 * Focus is always visible: a 2px ring in the accent, 2px away. Never removed. A container focused by script and
 	 * not in the tab order (`tabindex="-1"`: the board, a dialog's body) draws none of its own.
 	 */
-	:focus-visible:not([tabindex="-1"]) {
+	:focus-visible:not([tabindex="-1"]),
+	[data-show-state="focus"] {
 		outline: 2px solid var(--focus) !important;
 		outline-offset: 2px;
+	}
+
+	/* Disabled controls say so with the not-allowed pointer; a busy one (`aria-busy`) with progress. */
+	[aria-disabled="true"]:not([aria-busy="true"]) {
+		cursor: not-allowed;
+	}
+	button[aria-busy="true"] {
+		cursor: progress;
 	}
 
 	/*
@@ -177,6 +210,68 @@
 	.gh-pill[data-gh-state="draft"] > svg {
 		color: var(--text-muted);
 	}
+	/*
+	 * A mention in a chat message (a file, a doc, a block, a repository, a monitor, a person), drawn as a chip inside
+	 * the text: markup from `mention-chip.ts`, or the `MentionChip` component. Highlighted in the info tone; a person
+	 * in the hue of their avatar.
+	 */
+	.mention-chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		max-width: 100%;
+		padding: 0 6px;
+		border: 1px solid transparent;
+		border-radius: var(--radius-control);
+		background: var(--info-bg);
+		color: var(--text) !important;
+		font-family: var(--font-sans);
+		font-size: max(0.875rem, 0.875em);
+		font-weight: 500;
+		line-height: 1.55;
+		text-decoration: none !important;
+		vertical-align: baseline;
+		white-space: nowrap;
+		cursor: pointer;
+		transition:
+			border-color 100ms,
+			background 100ms;
+	}
+	.mention-chip:hover {
+		border-color: var(--info);
+	}
+	.mention-chip:focus-visible {
+		outline: 2px solid var(--focus);
+		outline-offset: 1px;
+	}
+	.mention-chip > svg {
+		flex: none;
+		color: var(--info-text);
+	}
+	.mention-chip > .mention-chip-text {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.mention-chip[data-mention-mono] > .mention-chip-text {
+		font-family: var(--font-mono);
+		font-weight: 400;
+	}
+	.mention-chip[data-mention-missing] {
+		border: 1px dashed var(--danger);
+		background: var(--danger-bg);
+		color: var(--danger-text) !important;
+	}
+	.mention-chip[data-mention-missing] > svg {
+		color: var(--danger-text);
+	}
+	.mention-chip[data-mention-hue="1"] { background: color-mix(in srgb, var(--avatar-1) 35%, var(--surface)); }
+	.mention-chip[data-mention-hue="2"] { background: color-mix(in srgb, var(--avatar-2) 35%, var(--surface)); }
+	.mention-chip[data-mention-hue="3"] { background: color-mix(in srgb, var(--avatar-3) 35%, var(--surface)); }
+	.mention-chip[data-mention-hue="4"] { background: color-mix(in srgb, var(--avatar-4) 35%, var(--surface)); }
+	.mention-chip[data-mention-hue="5"] { background: color-mix(in srgb, var(--avatar-5) 35%, var(--surface)); }
+	.mention-chip[data-mention-hue="6"] { background: color-mix(in srgb, var(--avatar-6) 35%, var(--surface)); }
+
 	/* In an editor the chip is a decoration around the link's text: the glyph comes from `--gh-icon`, the link inside keeps the chip's look. */
 	.gh-pill-editor::before {
 		content: "";
@@ -645,4 +740,12 @@
 		color: var(--text-muted);
 		text-decoration: line-through;
 	}
+}
+
+/*
+ * On a lichen fill (the current place in navigation) a status icon and word take the fill's dark text colour, so they
+ * stay readable; the word still says the status. Unlayered: it must beat the status's own text utility.
+ */
+.bg-accent [data-status]:not([data-status-keep]) {
+	color: var(--accent-contrast);
 }

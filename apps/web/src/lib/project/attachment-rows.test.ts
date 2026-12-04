@@ -24,3 +24,21 @@ test("a linked project says how it stands", () => {
 	const rows = attachmentRows({ context: [], files: [], since: null, links: [{ item: { kind: "project", id: "c1" }, title: "Spike", closed: "Closed" }] });
 	expect(rows[0]).toMatchObject({ keptAs: "Link", since: "Closed" });
 });
+
+test("linked docs are one Docs group after what was given, the project's own source doc first", () => {
+	const rows = attachmentRows({
+		context: [{ key: "file:uploads/a.png", kind: "File", title: "a.png", files: ["uploads/a.png"] }],
+		files: [file({})],
+		since: null,
+		links: [{ item: { kind: "project", id: "c1" }, title: "Spike", closed: "" }, { item: { kind: "doc", id: "d2" }, title: "Guidelines", closed: "" }],
+		sourceDoc: { id: "d1", title: "Feedback" },
+		docHref: (id) => `/docs/${id}`,
+	});
+	expect(rows.map((row) => [row.label, row.group ?? null])).toEqual([["a.png", null], ["Feedback", "Docs"], ["Guidelines", "Docs"], ["limits.md", null], ["Spike", null]]);
+	expect(rows[1]).toMatchObject({ key: "link:doc:d1", ref: { kind: "doc", id: "d1" }, keptAs: "Link", sub: "Started from it", href: "/docs/d1" });
+});
+
+test("a source doc that is linked too is listed once", () => {
+	const rows = attachmentRows({ context: [], files: [], since: null, links: [{ item: { kind: "doc", id: "d1" }, title: "Feedback", closed: "" }], sourceDoc: { id: "d1", title: "Feedback" } });
+	expect(rows.map((row) => row.key)).toEqual(["link:doc:d1"]);
+});

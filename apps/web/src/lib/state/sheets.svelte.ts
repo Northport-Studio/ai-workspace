@@ -1,19 +1,16 @@
 import type { components } from "@yard/shared/client";
 import { api, unwrap } from "#lib/api.ts";
 import { errorText } from "#lib/format/nav.ts";
+import { undoDeletes } from "./undo-delete.svelte.ts";
 export { FIRST_TAB_NAME, tabName, placeName } from "#lib/format/sheets.ts";
 
 export type SheetDto = components["schemas"]["Sheet"];
-/** Restrictions on sheets are gone: no list comes from the API. */
-export type SheetMembersDto = { access: "workspace" | "restricted"; members: { userId: string; name: string; email: string; role: "editor" | "viewer" }[] };
-const OPEN_TO_ALL: SheetMembersDto = { access: "workspace", members: [] };
 export type LibraryDto = components["schemas"]["Library"];
-export type SheetAccess = SheetDto["access"];
 
 /**
  * The documents of a workspace this person may open (the code's "sheets"): the workspace's own (id null), which keeps
- * its docs and library; its canvases; its investigations; and documents of docs kept apart from its own (kind `tab`: a
- * restricted one, or one from before boards went still to be merged). Who may open one is its own to say. Kept live: a
+ * its docs and library; its canvases; its investigations; and documents of docs kept apart from its own (kind `tab`,
+ * from before boards went, still to be merged). Everyone in the workspace may open every one of them. Kept live: a
  * change anyone makes arrives as `sheets.changed` on the workspace channel, and the list is read again (the server only
  * ever answers with what this person may see).
  */
@@ -41,7 +38,7 @@ export class SheetsState {
 		return this.items.find((sheet) => sheet.docId === docId);
 	}
 
-	/** The documents that keep docs, the workspace's own first: the others are restricted (or still to be merged into it). */
+	/** The documents that keep docs, the workspace's own first: the others are kept apart, still to be merged into it. */
 	get docHomes(): SheetDto[] {
 		return this.items.filter((sheet) => sheet.kind === "tab");
 	}
@@ -53,10 +50,10 @@ export class SheetsState {
 
 	/**
 	 * The canvases (sheets of kind `canvas`). An investigation from before investigations answered in docs posted to a
-	 * sheet of its own: that sheet is a canvas too.
+	 * sheet of its own: that sheet is a canvas too. One deleted a moment ago, still waiting for its Undo, is left out.
 	 */
 	get canvases(): SheetDto[] {
-		return this.items.filter((sheet) => sheet.kind === "canvas" || (sheet.kind === "investigation" && !sheet.investigation?.docId));
+		return this.items.filter((sheet) => (sheet.kind === "canvas" || (sheet.kind === "investigation" && !sheet.investigation?.docId)) && !undoDeletes.isHidden(`sheet:${sheet.id}`));
 	}
 
 	/** The document a doc is kept in (null: the workspace's own); undefined while the library does not know it. */
@@ -123,6 +120,12 @@ export class SheetsState {
 		this.library = { ...this.library, prototypes: this.library.prototypes.filter((proto) => proto.id !== id) };
 	}
 
+	/** A prototype just renamed shows its new name in the lists at once, before the server is read again. */
+	retitlePrototype(id: string, title: string): void {
+		if (!this.library.prototypes.some((proto) => proto.id === id)) return;
+		this.library = { ...this.library, prototypes: this.library.prototypes.map((proto) => (proto.id === id ? { ...proto, title } : proto)) };
+	}
+
 	/** Adds a canvas. Resolves to it, or rejects with a readable message. */
 	async create(name: string): Promise<SheetDto> {
 		const sheet = await unwrap(api.POST("/v1/workspaces/{ws}/sheets", { params: { path: { ws: this.workspaceId } }, body: { name } }));
@@ -152,37 +155,12 @@ export class SheetsState {
 		await unwrap(api.PATCH("/v1/sheets/{id}", { params: { path: { id } }, body: { position: this.items.filter((tab) => tab.id !== null).findIndex((tab) => tab.id === id) } })).finally(() => this.load());
 	}
 
-	async remove(id: string): Promise<void> {
-		await unwrap(api.DELETE("/v1/sheets/{id}", { params: { path: { id } } }));
+	/** `keepalive`: the request outlives the tab closing (a delete whose Undo was still offered). */
+	async remove(id: string, options: { keepalive?: boolean } = {}): Promise<void> {
+		await unwrap(api.DELETE("/v1/sheets/{id}", { params: { path: { id } }, ...(options.keepalive ? { keepalive: true } : {}) }));
 		await this.load();
-	}
-
-	async sheetMembers(_id: string): Promise<SheetMembersDto> {
-		return OPEN_TO_ALL;
-	}
-
-	async setSheetAccess(_id: string, _access: SheetAccess): Promise<SheetMembersDto> {
-		return OPEN_TO_ALL;
-	}
-
-	async setSheetMember(_id: string, _userId: string, _role: "editor" | "viewer"): Promise<SheetMembersDto> {
-		return OPEN_TO_ALL;
-	}
-
-	async removeSheetMember(_id: string, _userId: string): Promise<SheetMembersDto> {
-		return OPEN_TO_ALL;
 	}
 }
 
 type ShareDto = components["schemas"]["Share"];
 
-/** A person on a restricted canvas or document of docs' list, or one who could be put on it. */
-export interface SheetPerson {
-	userId: string;
-	name: string;
-	email: string;
-	/** Their role on it; null when they are not on its list. */
-	role: "editor" | "viewer" | null;
-	/** Workspace owners (and org admins): they always have it. */
-	owner: boolean;
-}

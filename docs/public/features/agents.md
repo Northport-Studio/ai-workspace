@@ -5,7 +5,7 @@ description: Connect Claude Code, Codex, Cursor, Grok or Gemini CLI with your ow
 section: How-to
 group: Run a project
 order: 7
-updated: 2026-11-02
+updated: 2026-11-11
 covers:
   - apps/web/src/routes/(app)/account/agents/**
   - apps/web/src/lib/org-settings/ModelsSection.svelte
@@ -22,9 +22,15 @@ covers:
   - apps/api/src/lib/chat/prompt.ts
   - docker/box/yard-oom.sh
   - apps/runner/src/box/oom.ts
+  - apps/runner/src/box/kills.ts
+  - apps/runner/src/box/exits.ts
   - apps/runner/src/box/headroom.ts
   - apps/runner/src/container/deps-cache.ts
   - apps/web/src/lib/settings/ResourcesTab.svelte
+  - apps/web/src/lib/settings/AgentsSettingsTab.svelte
+  - apps/web/src/lib/crew/reviewer.ts
+  - apps/api/src/lib/diff-reviewer.ts
+  - packages/shared/ui/container/ReviewerStatus.svelte
   - apps/runner/src/agent/background.ts
   - apps/runner/src/agent/adapters/**
   - packages/shared/ui/app/BackgroundWorkList.svelte
@@ -33,6 +39,11 @@ covers:
 Yard works with **Claude Code**, **Codex** and **Cursor**, and with **Grok**
 and **Gemini CLI** as Experimental, through the generic ACP bridge. They do the writing in [chats](chat.md) and the building in
 [projects](projects-and-specs.md).
+
+On a Windows runner in [direct mode](../install/runner.md#windows-direct)
+agents run on the PC itself, in Git Bash: the programs they start open their
+windows on your screen, and they look at them with `yard-shot screen
+--window "<title>"`.
 
 ## Your own account
 
@@ -105,7 +116,13 @@ workspace's setting decides whether it asks you or waits. **Agent picks** lets
 the lead agent choose, only from the list. An agent's and a rule's instructions
 reach every turn, also in a terminal. A project can change a rule for itself in
 its **Crew** tab, which then reads **Changed for this project**, with **Reset
-to the workspace**.
+to the workspace**. Each rule's `⋯` menu there has **Rename**, **Edit rule**
+(its name, what it is for, its agents in order, for **This project** or **The
+workspace**), **Duplicate** (a copy in the workspace) and **Delete rule…**,
+which asks whether to delete it **Only in this project** (Reset brings it
+back) or **In the whole workspace**. Work a deleted rule would get goes to the
+default rule, which cannot be deleted. Changing the workspace's own rules
+needs a workspace owner.
 
 Your account is never used for someone else's turn, and theirs never for yours.
 
@@ -116,6 +133,32 @@ the parent's turn. By default at most 5 children run at once per turn, one
 level deep; both are settings on the **Agents** tab. When the next turn runs on
 another agent or account, it is told what it has not seen, and the chat shows
 that as a line.
+
+### Who builds, who reviews, ask before {#review}
+
+The top of the **Agents** tab has four rows, and changes save as you make them:
+
+- **Who builds**: the model used when nobody picks an agent in the composer.
+- **Who reviews**: an agent of the workspace, or **Nobody** (the default).
+  When a turn of a project's agent ends having changed the project's diff, the
+  reviewer reads that diff before you do, in the project's container, on the
+  account of the person whose turn it was. It leaves its comments on the lines
+  they are about, as ordinary diff comments written in its name, which you
+  answer, send to the project's agent or resolve on the **Changes** tab, and
+  the project's chat gets one line saying how many it left. While it reads,
+  **Changes** says "Codex is reviewing…"; if it cannot (no account of yours
+  for that agent, an answer it could not read), it says why. One review runs
+  at a time per project, a turn that leaves the diff as it was is not reviewed
+  again, and nothing ever waits on a review.
+- **Accounts**: the accounts agents run on here.
+- **Ask before**: what agents stop and ask about on every project, in the
+  same words as a goal's **Always asks**. A new workspace starts with
+  **Deleting data**, **New secrets** and **Merging to main**; **+ Add** types
+  your own, and **×** removes one. Every project's agent is told the list with
+  every turn (a goal's own list adds to it). With **Merging to main** on it, a
+  finished project waits for a person's **Merge**: a goal on **Autopilot**
+  does not queue it for merge, and the API refuses a merge nobody pressed.
+  Editors change these two rows; the limits below stay the owners'.
 
 ## Models and effort
 
@@ -229,6 +272,36 @@ latest. It is raised only when the runner has the extra memory free, plus
 limit and says why. The command always runs, and `yard run` ends with its
 exit code.
 
+## When a command is killed for another reason
+
+Exit code 137 means a process was ended with SIGKILL, and memory is only one
+of the reasons. Whatever ended a command, its own output says which, so the
+agent does not guess:
+
+- **The container's task limit.** A container may run 8,192 processes and
+  threads at once. Past that nothing new can start, and test runners or
+  Chromium's tabs crash:
+  ``yard: `bun run check` failed: the box reached its limit of 8192 processes and threads, so some could not start. Run fewer test files at once.``
+- **Yard stopped it**, and why: an earlier session left it running when a
+  new turn started, someone stopped it from the chat, the agent's turn was
+  stopped, or the container was stopped (idle, paused under load, replaced
+  for new settings):
+  ``yard: `bun test ./e2e` was stopped by Yard: an earlier session left it running, and a new turn started in this box.``
+- **A signal from inside the container**, when none of the above explains an
+  exit 137: a tool's own time-out or a `kill -9`. It was not memory and not
+  Yard.
+
+When a container itself ends without Yard stopping it (the machine ran out
+of memory, Docker restarted), the chat of the turn running there says
+**The box stopped unexpectedly**, with what Docker reports.
+
+Checks started with `yard run` are not tied to the shell that started them:
+when the agent's shell is ended (at the end of its turn, or by its own
+time-out), the check goes on, Yard shows how it ends, and a new turn does
+not stop it. Ctrl-C, a stop from the chat or `--timeout` ends it. A run
+killed with SIGKILL reads **Out of memory** only when the container's memory
+was the cause; otherwise it reads **Killed**, with the cause.
+
 The **Resources** tab of the workspace settings shows each container's peak
 memory and how many
 processes were ended for memory in the last 24 hours, with the most recent
@@ -267,6 +340,14 @@ as a Markdown table.
 It is also told to judge test and typecheck failures with `yard tests
 compare`, and to fix only the new ones: what already fails on the base branch
 is not its to chase ([test baselines](test-baselines.md)).
+
+Every agent is told how to change files: its own edit tool for one or two
+edits, [`yard edit`](../reference/cli.md#inside-a-yard-box) for more in one
+call, its write tool for a new file, and never a throwaway script.
+`yard edit` checks every edit before it writes anything, so an edit that no
+longer matches fails loudly instead of being skipped. Claude Code is also
+stopped when it runs Python that rewrites files, and told to use `yard edit`
+or its edit tool instead; Codex and Cursor get the rule only.
 
 When you ask a project's agent for a follow-up round, for example after its
 pull request was merged, it creates the follow-up project itself with
@@ -363,8 +444,10 @@ each one under the agent's last reply, with a **Stop** button for each.
   chat line says why when Yard knows: **the runner stopped answering for
   35 s**, **the runner restarted** (**after it was killed for memory** when
   it was), or **the box ran out of memory**; otherwise **the runner lost its
-  connection**. The agent that carries on is told which of its commands
-  were stopped; checks started with `yard run` keep running.
+  connection**, or **the box stopped unexpectedly** when its container ended
+  without Yard stopping it. The agent that carries on is told which of its
+  commands were stopped; checks started with `yard run` keep running, and a
+  new session never stops them either.
 - Claude Code keeps its own background shells (`run_in_background`) open in
   the same turn; the project shows the same background state, and the agent
   continues in its own session when they finish (for up to 6 hours, after

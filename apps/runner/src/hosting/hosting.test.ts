@@ -165,7 +165,7 @@ describe("hosting with Docker", () => {
 	afterAll(() => hosting.stop());
 
 	test("it offers apps; the proxy is started on the listen address, with no Docker socket", async () => {
-		expect(await hosting.capabilities()).toEqual({ docker: true, maxApps: 20 });
+		expect(await hosting.capabilities()).toEqual({ docker: true, maxApps: 20, release: true });
 		expect(api.events.some((e) => e.name === "hosting.state" && e.payload.proxy === "up")).toBe(true);
 		const run = docker.calls.find((c) => c[0] === "run" && c.some((a) => a.startsWith("yard-proxy-")))!;
 		expect(run).toContain("127.0.0.1:0:8000");
@@ -419,7 +419,7 @@ describe("hosting without Docker", () => {
 		docker.handler = (args) => (args[0] === "version" ? { code: 1, stdout: "", stderr: "Cannot connect to the Docker daemon" } : null);
 		const { hosting, call } = hostingWith(docker, api);
 		try {
-			expect(await hosting.capabilities()).toEqual({ docker: false, maxApps: 0 });
+			expect(await hosting.capabilities()).toEqual({ docker: false, maxApps: 0, release: true });
 			const state = await call("hosting.configure", settings());
 			expect(state.result).toMatchObject({ enabled: true, docker: false });
 			expect(state.result.lastError).toContain("Docker");
@@ -455,7 +455,7 @@ describe("a start that finds no apps", () => {
 		docker.handler = (args) => (args[0] === "version" && down ? { code: 1, stdout: "", stderr: "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?" } : null);
 		const { hosting, call } = hostingWith(docker, api);
 		try {
-			expect(await hosting.capabilities()).toEqual({ docker: false, maxApps: 0 });
+			expect(await hosting.capabilities()).toEqual({ docker: false, maxApps: 0, release: true });
 			expect((await call("hosting.configure", settings())).result).toMatchObject({ docker: false, proxy: "off" });
 			expect((await call("app.start", request())).error?.code).toBe("no_docker");
 			// The daemon comes up. Nothing configures the runner again.
@@ -835,6 +835,87 @@ describe("a hoster's settings from before", () => {
 		expect(migrateOldHostingConfig(both)?.tookToken).toBe(false);
 		expect(loadPersistedConfig(both)).toMatchObject({ token: "yrn_runner", hosting: { listen: "0.0.0.0:443" } });
 		expect(readFileSync(join(both, "device.key"), "utf8")).toBe("the runner's own key");
+	});
+});
+
+describe("release steps and dependencies", () => {
+	let api: FakeApi;
+	let docker: FakeDocker;
+	let hosting: Hosting;
+	let call: ReturnType<typeof rpc>;
+	let dir: string;
+
+	beforeAll(async () => {
+		api = fakeApi();
+		docker = new FakeDocker();
+		({ hosting, call, dir } = hostingWith(docker, api));
+		await call("hosting.configure", settings());
+	});
+	afterAll(() => hosting.stop());
+
+	const stateOf = (id: string) => api.events.filter((e) => e.name === "app.status" && e.payload.instanceId === id).at(-1)?.payload;
+	const db = (id: string) => request({ instanceId: id, source: null, hosts: [], env: {}, secretNames: [], app: { kind: "database", name: "db", engine: "postgres", workdir: null, setup: null, start: null, ports: [] } });
+	const api1 = (id: string, after: HostedAppRequest["after"], release = "bun run db:migrate") =>
+		request({ instanceId: id, hosts: [{ port: "web", host: `${id.replace(/_/g, "-")}.preview.test`, visibility: "team", edge: false }], after, app: { name: "api", release, ports: [{ name: "web", port: 3000 }] } });
+	const index = (pred: (c: string[]) => boolean) => docker.calls.findIndex(pred);
+
+	test("the release step runs after the database runs and before the app starts, on the project network, and in the log", async () => {
+		expect((await call("app.start", db("hin_db1"))).ok).toBe(true);
+		expect((await call("app.start", api1("hin_api1", [{ instanceId: "hin_db1", name: "db" }]))).ok).toBe(true);
+		await until(() => stateOf("hin_api1")?.state === "running", 5000, "the api running");
+		const dbRun = index((c) => c[0] === "run" && c.includes("yard-app-hin-db1"));
+		const release = index((c) => c[0] === "run" && c.includes("yard-release-hin-api1"));
+		const appRun = index((c) => c[0] === "run" && c.includes("yard-app-hin-api1"));
+		expect(dbRun).toBeGreaterThanOrEqual(0);
+		expect(release).toBeGreaterThan(dbRun);
+		expect(appRun).toBeGreaterThan(release);
+		const args = docker.calls[release]!;
+		expect(args).toEqual(expect.arrayContaining(["--rm", "--network", "yard-net-ctr-1", "-w", "/app/apps/web"]));
+		expect(args.slice(-3)).toEqual(["sh", "-c", "bun run db:migrate"]);
+		// Its env comes by name, never in argv.
+		expect(args.join(" ")).not.toContain("sk_live_supersecret");
+		const lines = (await call("app.logs", { instanceId: "hin_api1" })).result.lines as { stream: string; text: string }[];
+		expect(lines.some((l) => l.stream === "system" && l.text === "release: bun run db:migrate")).toBe(true);
+		expect(lines.some((l) => l.stream === "build" && l.text.includes("bun run db:migrate"))).toBe(true);
+	});
+
+	test("a restart with the same source runs the release again", async () => {
+		const before = docker.count((c) => c[0] === "run" && c.includes("yard-release-hin-api1"));
+		const again = await call("app.restart", api1("hin_api1", [{ instanceId: "hin_db1", name: "db" }]));
+		expect(again.result).toMatchObject({ rebuilt: false });
+		await until(() => docker.count((c) => c[0] === "run" && c.includes("yard-release-hin-api1")) === before + 1, 5000, "the second release");
+	});
+
+	test("a release that fails leaves the app in error with its route never live, and what depends on it is not started", async () => {
+		docker.streamExit = (args) => (args.includes("yard-release-hin-api2") ? 3 : 0);
+		await call("app.start", api1("hin_api2", [{ instanceId: "hin_db1", name: "db" }]));
+		await until(() => stateOf("hin_api2")?.state === "error", 5000, "the api failing");
+		expect(stateOf("hin_api2")?.error).toBe("release failed (exit 3)");
+		expect(docker.count((c) => c[0] === "run" && c.includes("yard-app-hin-api2"))).toBe(0);
+		expect(existsSync(join(dir, "proxy", "dynamic", "app-hin-api2.yml"))).toBe(false);
+
+		const metro = request({ instanceId: "hin_metro2", hosts: [], after: [{ instanceId: "hin_api2", name: "backend/api" }], app: { name: "metro", ports: [{ name: "web", port: 8081 }] } });
+		await call("app.start", metro);
+		await until(() => stateOf("hin_metro2")?.state === "error", 5000, "metro refused");
+		expect(String(stateOf("hin_metro2")?.error)).toContain("backend/api is not running");
+		expect(docker.count((c) => c[0] === "run" && c.includes("yard-app-hin-metro2"))).toBe(0);
+		docker.streamExit = () => 0;
+	});
+
+	test("an app waits for a dependency that is still starting", async () => {
+		// The dependency's build hangs until released.
+		let release!: () => void;
+		const gate = new Promise<number>((resolve) => (release = () => resolve(0)));
+		const stream = docker.stream.bind(docker);
+		docker.stream = (args, onLine) => (args.includes("yard-release-hin-api3") ? { stop() {}, done: gate } : stream(args, onLine));
+		await call("app.start", api1("hin_api3", [{ instanceId: "hin_db1", name: "db" }]));
+		await call("app.start", request({ instanceId: "hin_metro3", hosts: [], after: [{ instanceId: "hin_api3", name: "api" }], app: { name: "metro", ports: [{ name: "web", port: 8081 }] } }));
+		await Bun.sleep(100);
+		expect(docker.count((c) => c[0] === "run" && c.includes("yard-app-hin-metro3"))).toBe(0);
+		release();
+		await until(() => stateOf("hin_metro3")?.state === "running", 5000, "metro running after the api");
+		expect(index((c) => c[0] === "run" && c.includes("yard-app-hin-metro3"))).toBeGreaterThan(index((c) => c[0] === "run" && c.includes("yard-app-hin-api3")));
+		docker.stream = stream;
 	});
 });
 
@@ -1229,5 +1310,152 @@ describe("app container isolation", () => {
 		const args = appIsolationArgs({ kind: "service", ports: [{ port: 80 } as never] }, { memory: "512m", cpus: "0.5", pids: 256 });
 		expect(args).toEqual(["--cap-drop", "ALL", "--cap-add", "NET_BIND_SERVICE", "--pids-limit", "256", "--memory", "512m", "--memory-swap", "512m", "--cpus", "0.5"]);
 		expect(appIsolationArgs({ kind: "static", ports: [{ port: 8080 } as never] })).not.toContain("--cap-add");
+	});
+});
+
+// ---------------------------------------------------------------- project networks and their addresses
+
+describe("project networks and the address pool", () => {
+	const db = (instanceId: string, project: string) =>
+		request({ instanceId, network: `yard-net-${project.replace(/_/g, "-")}`, source: null, hosts: [], env: {}, secretNames: [], volumes: [], db: { user: "app", password: "pw-123456", database: "app" }, app: { kind: "database", engine: "postgres", name: "db", workdir: null, ports: [], containerId: project } });
+	const stateOf = (api: FakeApi, id: string) => api.events.filter((e) => e.name === "app.status" && e.payload.instanceId === id).at(-1)?.payload;
+	const running = (api: FakeApi, id: string) => until(() => stateOf(api, id)?.state === "running", 5000, `${id} running`);
+	/** This runner's id, from the label on the proxy's network. */
+	const runnerOf = (docker: FakeDocker) => [...docker.nets.entries()].find(([n]) => n.startsWith("yard-proxy-"))![1].labels["yard.runner"]!;
+
+	async function setup(docker = new FakeDocker({ networks: true, defaultPools: 3 }), dir?: string) {
+		const api = fakeApi();
+		const h = hostingWith(docker, api, dir);
+		expect((await h.call("hosting.configure", settings())).result).toMatchObject({ proxy: "up" });
+		return { api, docker, ...h };
+	}
+
+	test("40 projects each start a database: every start succeeds, each network a /24 of the pool, none shared", async () => {
+		// Docker's own pools would have run out after 3 networks here.
+		const { api, docker, hosting, call } = await setup();
+		try {
+			for (let i = 0; i < 40; i++) expect((await call("app.start", db(`hin_db${i}`, `ctr_p${i}`))).ok).toBe(true);
+			for (let i = 0; i < 40; i++) await running(api, `hin_db${i}`);
+			const subnets = Array.from({ length: 40 }, (_, i) => docker.subnetOf(`yard-net-ctr-p${i}`));
+			for (const s of subnets) expect(s).toMatch(/^10\.213\.\d{1,3}\.0\/24$/);
+			expect(new Set(subnets).size).toBe(40);
+			// The proxy's network is one of the pool's too, so no create used Docker's default pools.
+			expect(docker.calls.filter((c) => c[0] === "network" && c[1] === "create").every((c) => c.includes("--subnet"))).toBe(true);
+		} finally {
+			hosting.stop();
+		}
+	});
+
+	test("networks that are already there (by hand, another runner) are not overlapped", async () => {
+		const docker = new FakeDocker({ networks: true });
+		docker.addNetwork("someone-elses", "10.213.0.0/20");
+		const { api, hosting, call } = await setup(docker);
+		try {
+			await call("app.start", db("hin_a", "ctr_a"));
+			await running(api, "hin_a");
+			expect(docker.subnetOf("yard-net-ctr-a")).toBe("10.213.17.0/24");
+			expect(docker.subnetOf(`yard-proxy-${runnerOf(docker)}`)).toBe("10.213.16.0/24");
+		} finally {
+			hosting.stop();
+		}
+	});
+
+	test("a network from before the update is used as it is, never recreated while an app runs on it", async () => {
+		const docker = new FakeDocker({ networks: true });
+		docker.addNetwork("yard-net-ctr-old", null, { "yard.hosting": "1" });
+		const before = docker.subnetOf("yard-net-ctr-old");
+		const { api, hosting, call } = await setup(docker);
+		try {
+			await call("app.start", db("hin_old", "ctr_old"));
+			await running(api, "hin_old");
+			expect(docker.count((c) => c[0] === "network" && (c[1] === "create" || c[1] === "rm") && c.includes("yard-net-ctr-old"))).toBe(0);
+			expect(docker.subnetOf("yard-net-ctr-old")).toBe(before);
+		} finally {
+			hosting.stop();
+		}
+	});
+
+	test("the last app of a project stopping removes its network; started again, the network and its routes come back", async () => {
+		const { api, docker, hosting, call, dir } = await setup();
+		try {
+			await call("app.start", request({ instanceId: "hin_w", network: "yard-net-ctr-w" }));
+			await call("app.start", db("hin_wdb", "ctr_w"));
+			await running(api, "hin_w");
+			await running(api, "hin_wdb");
+			// One of two stops: the network stays for the other.
+			await call("app.stop", { instanceId: "hin_wdb" });
+			expect(docker.subnetOf("yard-net-ctr-w")).not.toBeNull();
+			await call("app.stop", { instanceId: "hin_w" });
+			expect(docker.subnetOf("yard-net-ctr-w")).toBeNull();
+			// The proxy left it first, or Docker would have refused.
+			expect(docker.calls.some((c) => c[0] === "network" && c[1] === "disconnect" && c.includes("yard-net-ctr-w"))).toBe(true);
+
+			const joins = docker.count((c) => c[0] === "network" && c[1] === "connect" && c[2] === "yard-net-ctr-w");
+			await call("app.start", request({ instanceId: "hin_w", network: "yard-net-ctr-w" }));
+			await until(() => docker.count((c) => c[0] === "run" && c.includes("yard-app-hin-w")) === 2 && stateOf(api, "hin_w")?.state === "running", 5000, "running again");
+			expect(docker.subnetOf("yard-net-ctr-w")).toMatch(/^10\.213\./);
+			expect(docker.count((c) => c[0] === "network" && c[1] === "connect" && c[2] === "yard-net-ctr-w")).toBe(joins + 1);
+			expect(readFileSync(join(dir, "proxy", "dynamic", "app-hin-w.yml"), "utf8")).toContain("web-p1-atlas.preview.test");
+		} finally {
+			hosting.stop();
+		}
+	});
+
+	test("on start, this runner's networks with no app go; one with an app, another runner's or another org's stay", async () => {
+		const first = await setup(new FakeDocker({ networks: true }));
+		const { docker, dir } = first;
+		const runner = runnerOf(docker);
+		first.hosting.stop();
+		const mine = { "yard.hosting": "1", "yard.runner": runner };
+		docker.addNetwork("yard-net-ctr-orphan", null, mine);
+		docker.addNetwork("yard-net-ctr-live", null, mine);
+		docker.plant("yard-app-hin-live");
+		docker.networks.set("yard-app-hin-live", "yard-net-ctr-live");
+		docker.addNetwork("yard-net-ctr-theirs", null, { "yard.hosting": "1", "yard.runner": "someone-else" });
+		docker.addNetwork("yard-net-ctr-org2", null, { ...mine, "yard.org": "org_2" });
+		docker.addNetwork("yard-net-ctr-unlabelled", null);
+
+		const second = await setup(docker, dir);
+		try {
+			expect(docker.subnetOf("yard-net-ctr-orphan")).toBeNull();
+			for (const kept of ["yard-net-ctr-live", "yard-net-ctr-theirs", "yard-net-ctr-org2", "yard-net-ctr-unlabelled", `yard-proxy-${runner}`]) expect(docker.subnetOf(kept)).not.toBeNull();
+		} finally {
+			second.hosting.stop();
+		}
+	});
+
+	test("a create that finds no address sweeps once and tries again", async () => {
+		const { api, docker, hosting, call } = await setup();
+		try {
+			docker.addNetwork("yard-net-ctr-gone", "10.213.200.0/24", { "yard.hosting": "1", "yard.runner": runnerOf(docker) });
+			let refused = 0;
+			docker.handler = (args) => {
+				if (args[0] === "network" && args[1] === "create" && args.includes("yard-net-ctr-new") && docker.subnetOf("yard-net-ctr-gone")) {
+					refused++;
+					return { code: 1, stdout: "", stderr: "Error response from daemon: all predefined address pools have been fully subnetted" };
+				}
+				return null;
+			};
+			await call("app.start", db("hin_new", "ctr_new"));
+			await running(api, "hin_new");
+			expect(refused).toBe(1);
+			expect(docker.subnetOf("yard-net-ctr-gone")).toBeNull();
+		} finally {
+			hosting.stop();
+		}
+	});
+
+	test("no address left at all: the instance says so plainly, not in Docker's words", async () => {
+		const { api, docker, hosting, call } = await setup();
+		try {
+			docker.handler = (args) => (args[0] === "network" && args[1] === "create" ? { code: 1, stdout: "", stderr: "Error response from daemon: all predefined address pools have been fully subnetted" } : null);
+			expect((await call("app.start", db("hin_full", "ctr_full"))).ok).toBe(true);
+			await until(() => stateOf(api, "hin_full")?.state === "error", 5000, "the error");
+			const error = String(stateOf(api, "hin_full")!.error);
+			expect(error).toMatch(/^The runner has no network addresses left for this project \(\d+ networks in use\)\. Stop apps of finished projects, or widen RUNNER_NETWORK_POOL on the runner\.$/);
+			expect(error).not.toContain("predefined");
+		} finally {
+			hosting.stop();
+		}
 	});
 });

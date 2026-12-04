@@ -22,12 +22,12 @@ export function projectDetail(container: ContainerDto, now = Date.now()): string
 	return projectStatus(container).label;
 }
 
-/** Work's sections, in the order the prototype shows them; empty ones are left out, except Drafts which folds. */
+/** Work's sections, in the sidebar's order (Drafts right under Needs you); empty ones are left out. */
 const WORK: { id: NavKindSection["id"]; group: ProjectGroup; label: string; dot?: StatusTone }[] = [
 	{ id: "needs_you", group: "needs_you", label: "Needs you" },
+	{ id: "drafts", group: "drafts", label: "Drafts" },
 	{ id: "working", group: "running", label: "Working", dot: "info" },
 	{ id: "ready", group: "review", label: "Ready to merge" },
-	{ id: "drafts", group: "drafts", label: "Drafts" },
 ];
 
 /**
@@ -39,6 +39,21 @@ export function workSections(rows: readonly { row: NavDoc; container: ContainerD
 		const items = rows.filter((entry) => projectGroup(entry.container) === group).map(({ row, container }): NavDoc => ({ ...row, detail: projectDetail(container, now), note: undefined, ...(group === "review" ? { mark: { icon: "check-circle" as const, label: projectStatus(container).label } } : {}) }));
 		return { id, label, items, folded: folded(id), ...(dot && items.length ? { dot } : {}) };
 	}).filter((section) => section.items.length > 0);
+}
+
+/** Active lists this many open projects (and the one on screen); "Show N more" unfolds the rest in place, "Show less" folds them again. */
+export const ACTIVE_ROWS = 8;
+
+/**
+ * Active's rows: every one when `all`, else the first `rows` and those `keep` says must stay (the one holding the
+ * project on screen) wherever they are. `toggle` is the row under them: "Show N more" while some are left out,
+ * "Show less" while unfolded past `rows`, none when all fit.
+ */
+export function cutActive<T>(ordered: readonly T[], all: boolean, keep: (item: T) => boolean, rows = ACTIVE_ROWS): { shown: T[]; toggle: { label: string; expanded: boolean } | null } {
+	if (ordered.length <= rows) return { shown: [...ordered], toggle: null };
+	if (all) return { shown: [...ordered], toggle: { label: "Show less", expanded: true } };
+	const shown = ordered.filter((item, at) => at < rows || keep(item));
+	return { shown, toggle: { label: `Show ${ordered.length - shown.length} more`, expanded: false } };
 }
 
 /** How many rows of a Library kind show before its "All n" link. */

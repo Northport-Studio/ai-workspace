@@ -12,7 +12,9 @@ none of this: it opens privately through the API as a port preview
 Besides a project's preview, a workspace has **apps of its own**: the same
 configs, run from the workspace's own copy of each repository as it is on the
 base branch, under `<app>-<workspace>.<domain>`. They are on the workspace's
-**Apps** page ([Apps of the workspace](#apps-of-the-workspace)).
+**Apps** page ([Apps of the workspace](#apps-of-the-workspace)). The same
+apps can run again in **environments**, from a branch chosen per repository,
+with no project behind them ([Environments](#environments)).
 
 Hosting is a **feature of a runner**. It is turned on and configured in that
 runner's settings in Yard (Settings → Runners → the runner → **Hosting**),
@@ -28,8 +30,8 @@ The design draws on the "apps runtime" of Eye of Horus, the product Yard grew
 out of ([eye-of-horus.md](eye-of-horus.md)). Nothing depends on that
 codebase.
 
-What whoever runs a Yard instance needs beyond hosting (billing setup, the
-admin feedback inbox, instance admins, the API's `admin` scope, runners on
+What whoever runs a Yard instance needs beyond hosting (the admin feedback
+inbox, instance admins, the API's `admin` scope, runners on
 a self-hosted Yard) is under [Running a Yard instance](#running-a-yard-instance).
 
 ## Hosting as a runner feature
@@ -185,14 +187,39 @@ doctor's causes and the retries.
    for that workspace;
 2. else the workspace's own runner, if hosting is on there;
 3. else an org runner with hosting on (one whose proxy is up first, then
-   one that is online with Docker).
+   one that is online with Docker);
+4. else an official runner with hosting on that the org's plan includes
+   (**official hosting**, below), only one that can run apps right now.
 
-Official runners and the edge are **never** chosen. Personal runners serve
-only workspaces on them or workspaces their owner created. With none, a
-start is refused with "No runner of this organization runs apps. Turn on
-hosting on one of your runners (Settings → Runners → Hosting)." Yard does not
-host customer apps itself: `PUT …/hosting` with `enabled: true` on an
-official runner answers `409 official_runs_no_apps` unless it is the edge.
+The edge is **never** chosen. Personal runners serve only workspaces on them
+or workspaces their owner created. With none, a start is refused with "No
+runner of this organization runs apps. Turn on hosting on one of your
+runners (Settings → Runners → Hosting)."
+
+### Official hosting
+
+Instance admins can turn hosting on for an official runner that is not the
+edge (Admin → Runners → Hosting, `PUT /v1/admin/runners/{id}/hosting`). It
+then runs apps of every organization (`mayHost` in
+`apps/api/src/lib/apps/lifecycle.ts`; `standard` and `pro` are labels only):
+workspaces that run on it, workspaces that pick it under "Hosted on" (the picker shows it as
+official), and, as the last fallback above, workspaces of an org with no
+hosting runner of its own. Its domains belong to the instance (`ownerOf` →
+`official`): apps get `<app>-<workspace>.<domain>` as on any runner, and
+instance admins add, verify or vouch for them.
+
+An official runner is the edge **or** hosts apps, never both: turning
+**Public edge** on while it runs apps answers `409 edge_has_apps`.
+`maxApps` caps the machine; `maxAppsPerOrg` (official runners only) caps
+how many app instances one organization runs there, and a start beyond it
+answers `409 official_hosting_full`. The cap is checked by the API at start:
+the runner's own quota ledger is one per machine. Apps of different
+organizations share the machine as projects of one org already do: each on
+its project network (`yard-net-<project>`), team apps behind the per-host
+ticket check (security.md).
+An org or personal runner with hosting becomes an official hosting runner
+when an instance admin promotes it ([runner.md, Promoting a
+runner](runner.md#promoting-a-runner)).
 
 ### The trade-off, and hosting-only runners
 
@@ -302,7 +329,9 @@ verified domain or one still in its grace period:
 `<app>[-<port>]-<project>-<repo>.<domain>` for a project's preview, and
 `<app>[-<port>]-<workspace>.<domain>` for an app of the workspace itself
 (`<app>-<repo>-<workspace>` when two repositories of the workspace have an app
-of that name).
+of that name), and `<app>[-<port>]-<environment>-<workspace>.<domain>` for an
+app of one of its environments (`<app>-<repo>-<environment>-<workspace>` for
+twins).
 
 The domain should be a different registrable domain from Yard's own (or at
 least not a parent of the Yard cookie domain), so app code served from it can
@@ -495,17 +524,19 @@ several (a web front end, an API, a worker, a database). `AppSpec` in
 | `name`, `repo`, `workdir` | which app, where in the repository |
 | `kind` | `service` (a long-running process in a base image), `static` (build, then serve a directory), `dockerfile`, `database`; `compose` is not built |
 | `setup`, `build`, `start` | commands |
+| `release` | `service`/`dockerfile`: a command run before every start (migrations), in the app's image on the project network with its full env, after the apps it depends on run; a non-zero exit fails the start and the apps that depend on it. Needs a hosting runner with `capabilities.hosting.release` (`409 runner_too_old` otherwise) |
 | `baseImage` | for `service`/`static`; default a Bun + Node image |
 | `ports[]` | `{ name, port, protocol, public, visibility }`; the first public `http` port is the app's URL |
-| `env` | values, `{{secret:NAME}}` references, and references to other apps (`{{app.api.url}}`) |
-| `dependsOn`, `databases` | start order; a `database` app binds its connection URL into the apps that use it |
+| `env` | values, `{{secret:NAME}}` references, and references to other apps: `{{app.api.url}}` in the same repository, `{{app.<repo>/<name>.url}}` in another repository of the workspace, `\|urlencode` to encode the address (`{{app.metro.url\|urlencode}}`) |
+| `dependsOn`, `databases` | start order, also across repositories (`"backend/api"`): the runner waits until each dependency runs (`HostedAppRequest.after`) before the release step and the start; a `database` app of the same repository binds its connection URL into the apps that use it |
+| `deviceLinks` | up to 4 `{ label, url }` a phone opens (a development build's `exp+<scheme>://expo-development-client/?url={{app.metro.url\|urlencode}}`), filled in like `env` while the app and the apps they name run, and shown as QR codes (**Open on a device**, `yard app links --qr`). `javascript:`, `data:` and `file:` links and secrets are refused |
 | `healthcheck` | HTTP path or TCP probe; the route goes live only when healthy |
 | `restart`, `resources`, `volumes` | on-failure policy; CPU and memory caps; named volumes kept across restarts |
-| `visibility` | `team` (behind a Yard sign-in, the default), `public` per port |
+| `visibility` | `team` (behind a Yard sign-in, the default), `public`, or `link` per port. `link` is public at `<app>-<10 random characters>` (under the domain and on the edge), kept in `public_host` across restarts and a closed project, new after **New link** (`POST …/rotate-link`) or a reset without data. Runners are sent it as `public`. Under an `http01` domain the name is in Certificate Transparency logs, and the app's row and `yard app list` say so |
 
 **Web** (`http`) and **sockets** (`ws`) are routed by host name; `PORT`,
 `HOST=0.0.0.0` and `PUBLIC_URL` are set, upgrades pass through, and no
-timeouts cut them. Raw TCP/UDP ports and Expo dev servers are not built (see
+timeouts cut them, so Metro's hot reload works through an app's address. Raw TCP/UDP ports are not built (see
 [What is not built](#what-is-not-built)).
 
 ## Where settings live
@@ -716,6 +747,79 @@ network `yard-net-<workspace>`, the volumes, the database credentials
   a preview at its next start: a port's own `visibility` wins, then an app
   that says `public`, then this.
 
+## Environments
+
+Named sets of instances of the workspace's apps with no project behind them
+(roadmap (149), Hosting 7), for a staging copy or a branch pushed outside
+Yard. Made, changed and deleted on the Apps page or through
+`/v1/workspaces/{ws}/app-environments` (`apps/api/src/v1/app-environments.ts`,
+`apps/api/src/lib/apps/environments.ts`). The routes are not under
+`…/apps/environments`: the config routes `…/apps/{repo}/{name}` would match
+that too.
+
+```schema
+## app_environment | A named set of instances of a workspace's apps (apps/api/src/db/schema/apps.ts)
+id | text | pk | `apenv_…`
+org_id | text | not null, → org
+workspace_id | text | not null, → workspace | cascade
+name | text | not null | "Staging"
+slug | text | not null | `[a-z0-9-]{1,20}`, unique per workspace; goes in the addresses
+created_by | text | → user | set null
+created_at | timestamptz | not null, default now()
+updated_at | timestamptz | not null, default now()
+
+## app_environment_source | The branch an environment runs of one repository
+environment_id | text | pk, → app_environment | cascade
+repo_id | text | pk, → repo | cascade
+branch | text | | Never the base branch: no row means the base
+head_sha | text | | The commit its apps were last packed from
+gone_at | timestamptz | | Since when the branch is not on the remote
+```
+
+`hosted_instance`, `hosted_db_credential`, `public_host` and `app_env` have an
+`environment_id` (cascade). An environment's rows have it with `workspace_id`
+and no project; the workspace's own rows have neither, and their partial
+unique indexes say `environment_id is null`.
+
+- **Owner.** `AppsOwner` is a project, `{ workspace }` or
+  `{ workspace, environment }`. With an environment, `ProjectContext.key` (and
+  so the network `yard-net-<env>`, the volumes, the source's bucket key) is
+  the environment's id, `owned()` selects its rows, and the instance upsert
+  targets `hosted_instance_environment_app_uniq`.
+- **Config and env.** The workspace layer over the org defaults, as for the
+  workspace's own apps; it has no config layer of its own. Its env rows
+  (`app_env.scope` `environment`) are the layer over the workspace's, shown as
+  `layer: "environment"`.
+- **Source.** `container.sourceArchive` and `container.pathsExist` with
+  `slug: null` and a `branch` (runner 0.50.0, `ENVIRONMENTS_RUNNER_VERSION`)
+  use the tree of `refs/remotes/origin/<branch>` in the workspace's copy as it
+  was last fetched; the working copy is never staged or checked out. The name
+  is checked twice: by the contract (`GitBranchName`, `isGitBranchName`, a 400
+  before any runner call) and by the runner (`git check-ref-format
+  --branch`). No such branch: `branch_not_found`, which the API answers as
+  `409 branch_gone` and records in `gone_at`. An older runner blocks an
+  environment on another branch (`runner_update_required`); one on the base
+  branch runs as the workspace's own apps do.
+- **Follows its branch.** On the base branch it restarts with the
+  workspace's own apps (`Apps.followHead`, one environment at a time). On
+  another branch: after every successful fetch of the repository
+  (`Repos.synced`), `Apps.followBranches` asks the workspace's runner for the
+  heads as last fetched (`repo.branches` without auth) and restarts the
+  running apps of each environment whose branch moved from `head_sha`.
+  Stopped apps stay stopped, databases keep running. A branch that is gone
+  sets `gone_at` and restarts nothing. A start records `head_sha`.
+- **Changing a branch** (`PATCH …/{env}` with `sources`) restarts that
+  repository's running apps on the new branch.
+- **Delete** resets every instance without keeping data (containers,
+  volumes, database credentials, edge labels), removes the network, the
+  sealed secrets of its env rows and then the row, whose cascade takes the
+  rest. A runner that is offline refuses it while instances are left.
+- **Events.** `app.status` on the workspace's channel carries
+  `environmentId`; `app.environments` says the list changed. The sidebar's
+  running count includes environments.
+- **Limits.** 10 per workspace (`409 too_many_environments`); a slug in use
+  is `409 slug_taken`.
+
 ## Source and builds
 
 The API never builds anything. The **workspace's runner** makes the source:
@@ -858,25 +962,26 @@ be sent to sign-in, for a `public` one that it needs its own auth and CORS.
 | | `edge_usage` | org, month (`YYYY-MM`), bytes, requests |
 | | `org` | `public_readable_names`, `public_suspended_at`, `public_suspended_reason` |
 | | `app_config` | id `app_…`; scope org / workspace / container, the owner ids, repo, name, `spec` (an `AppSpec`), `disabled` |
-| | `app_env` | id `aen_…`; scope workspace / container, optional repo and app, name, value (null when secret), `secret` |
+| | `app_env` | id `aen_…`; scope workspace / container / environment, optional repo and app, name, value (null when secret), `secret` |
 | | `hosted_instance` | id `hin_…`; project (or `workspace_id` with no project: an app of the workspace itself), repo, app name, `runner_id`, subdomain, state, source sha, `urls` (one per public port), error, started by, last activity |
-| | `hosted_db_credential` | id `hdc_…`; per project (or workspace), repo and database app; sealed in `secret` (`app-db:<id>`) |
+| | `hosted_db_credential` | id `hdc_…`; per project (or workspace, or environment), repo and database app; sealed in `secret` (`app-db:<id>`) |
+| | `app_environment`, `app_environment_source` | id `apenv_…`; an environment of a workspace and the branch it runs per repository ([Environments](#environments)); `environment_id` on `hosted_instance`, `hosted_db_credential`, `public_host` and `app_env` |
 | | `workspace.apps_runner_id` | the runner a workspace's apps run on; null: chosen as above |
 | | `workspace.apps_domain`, `workspace.apps_preview_visibility` | the domain its apps are under (null: the runner's default), and who can open a preview started from now on |
 | Routes | `GET\|PUT /v1/orgs/{org}/runners/{id}/hosting`, `POST …/hosting/verify` | org admins; the same under `/v1/me/runners/{id}/…` (owner) and `/v1/admin/runners/{id}/…` (instance admins, official runners) |
 | | `PUT /v1/admin/runners/{id}/hosting/edge`, `POST /v1/admin/runners/{id}/hosting/domain/vouch` | instance admins |
 | | `GET /v1/admin/public-hosting`, `PUT …/limits`, `POST …/labels/{label}/suspend\|unsuspend`, `POST …/orgs/{org}/suspend\|unsuspend` | instance admins, audited (`apps/api/src/v1/public-hosting.ts`) |
 | | `POST …/hosting/domains`, `DELETE …/hosting/domains/{domain}` | another domain for a runner, and giving one up; under the same three prefixes |
-| | `/v1/containers/{id}/apps…`, `/v1/workspaces/{ws}/apps…` (incl. `settings`, `view`, `running` and the lifecycle of the workspace's own apps), `/v1/orgs/{org}/repos/{repo}/apps…`, `POST /v1/hosted/auth/ticket` | |
+| | `/v1/containers/{id}/apps…`, `/v1/workspaces/{ws}/apps…` (incl. `settings`, `view`, `running` and the lifecycle of the workspace's own apps), `/v1/workspaces/{ws}/app-environments…`, `/v1/orgs/{org}/repos/{repo}/apps…`, `POST /v1/hosted/auth/ticket` | |
 | Methods (API → runner) | `hosting.configure`, `edge.labels`, `app.start`, `app.restart`, `app.stop`, `app.reset`, `app.network.remove`, `app.status`, `app.logs`, `app.preflight`, `app.db.tables`, `app.db.rows`, `app.db.query` | `hostingMethods`, merged into the runner link's methods; also `container.sourceArchive`, `container.pathsExist` |
 | Methods (runner → API) | `auth.check`, `hosting.edgeTicket`, `tunnel.authorize` | `hostingApiMethods` |
 | Events (runner → API) | `app.status`, `app.log`, `hosting.state`, `edge.usage` | `hostingEvents` |
 | Link | `/ws/runner`, protocol 3 | `RunnerCapabilities.hosting = { docker, maxApps }`; an older runner has no hosting |
 | Tunnel | `wss://edge.<edge domain>/__yard/tunnel`, subprotocol `yard-tunnel.<ticket>` | frames in `protocol/tunnel.ts` |
-| Docker names | `yard-proxy-<id>` (container and network), `yard-app-<instance>`, `yard-net-<project>`, `yard-vol-<project>-<repo>-<app>` | `hostedNames` |
+| Docker names | `yard-proxy-<id>` (container and network), `yard-app-<instance>`, `yard-net-<project>`, `yard-vol-<project>-<repo>-<app>`; for boxes `yard-box-<workspace>` and, with Docker inside containers, `yard-ws-<workspace>` | `hostedNames`; every network gets a subnet of `RUNNER_NETWORK_POOL` (`apps/runner/src/net-pool.ts`, 10.213.0.0/16 in /24s by default). A project's network goes when its last app stops, on reset, and in the runner's sweep (start and health check) of its networks no app is on; a box network goes with the workspace's last box |
 | Files on the runner | `<data>/hosting/` (proxy config, sources, logs, `hosting.json`: the last settings minus the edge key, and state, for the CLI) | |
-| UI | runner settings → **Hosting** (with "More domains"); admin runner settings → **Public edge**; **Admin → Public hosting**; the project's **Apps** tab ("Runs on"); the workspace's **Apps** page (its own apps, "Hosted on", Domain, Project previews, Environment); `/open-app` | the Hosters pages are gone; their old URLs redirect to Runners. The Apps tab of workspace settings moved to the Apps page |
-| Id prefixes | `hdm`, `phn`, `app`, `aen`, `hin`, `hdc` | |
+| UI | runner settings → **Hosting** (with "More domains"); admin runner settings → **Public edge**; **Admin → Public hosting**; the project's **Apps** tab ("Runs on"); the workspace's **Apps** page (its own apps under "Base branch", "Hosted on", Environments, Domain, Project previews, Environment); `/open-app` | the Hosters pages are gone; their old URLs redirect to Runners. The Apps tab of workspace settings moved to the Apps page |
+| Id prefixes | `hdm`, `phn`, `app`, `aen`, `hin`, `hdc`, `apenv` | |
 
 ## Migration from hosters
 
@@ -924,34 +1029,6 @@ the first start after `yard update`:
 What whoever runs a Yard instance needs and the people using it do not. The
 product docs (`docs/public`) are written for people using Yard; setting up
 and administering an instance is here and in [deploy.md](deploy.md).
-
-### Billing setup
-
-Billing is on unless the API runs with `BILLING=0`: people without a
-license are read-only outside what they own, even before Stripe is set up.
-With `BILLING=0` nothing is limited, and viewers are still read-only, which
-is a role, not billing. To take payments, also set `STRIPE_SECRET_KEY` and
-`STRIPE_WEBHOOK_SECRET`, with Stripe Tax on, and point a Stripe webhook at
-`<api>/v1/webhooks/stripe` for `checkout.session.completed`,
-`customer.subscription.created`, `customer.subscription.updated`,
-`customer.subscription.deleted`, `subscription_schedule.released` and
-`invoice.payment_failed`.
-
-Instance admins manage the plans in **Admin → Plans**
-(`apps/web/src/routes/(app)/admin/plans`, `apps/api/src/v1/admin-plans.ts`):
-change prices, currency and the minimum number of seats, mark a plan as
-covering the whole organization (Enterprise), order, hide or archive it.
-
-Yard never creates Stripe products or prices. For each paid plan version,
-create a monthly and a yearly recurring per-unit price in Stripe's
-dashboard, in the version's currency and at its amounts per seat, and
-paste their ids into Admin → Plans. With a Stripe key set, Yard checks each
-id (it exists, is active, in the right currency, bills every month or year
-as pasted, at the right amount) and refuses one that does not match,
-saying what differs. A paid version without price ids saves and shows as
-"not buyable yet". Stripe prices cannot change, so a new price always means
-new Stripe prices in a new version. What users see of plans and licenses is in
-`docs/public/features/billing.md`.
 
 ### In-app feedback and the admin inbox
 
@@ -1054,11 +1131,13 @@ Open work is in the [roadmap](roadmap.md); out of scope for this design:
 - DNS providers other than Cloudflare for `dns01`.
 - Raw TCP/UDP through the edge (it carries HTTP and WebSocket only), and raw
   ports in general.
-- Hosting of customer apps by Yard itself (official runners running apps),
-  and billing beyond the configurable caps.
+- A per-org quota for official hosting enforced on the machine itself.
 - The rest of the old plan: sleeping and waking, `compose`, dev servers with
-  file sync, Expo, branch environments, AI-drafted settings for several
-  repositories with prompt templates.
+  file sync (Metro gets a project's changes at a restart, not live), building
+  Expo development builds (EAS), AI-drafted settings for several repositories
+  with prompt templates. Branch environments are built ([Environments](#environments));
+  their config layer of their own, pinning one to a commit or tag, promoting
+  a build from one to another and copying data between them are not.
 - Moving the runner's direct address behind the same Traefik. A direct
   address and hosting cannot share `:443`; `yard runner doctor` and
   `yard runner hosting doctor` report the clash.

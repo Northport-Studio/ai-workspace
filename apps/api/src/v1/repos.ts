@@ -1,18 +1,19 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { type GithubRef, githubUrlOf, parseGithubUrl, RequestError } from "@yard/shared";
-import { ConnectRepoBody, CreateRepoBody, GithubPeek, GithubRepo, MountRepoBody, Ok, ReleaseRepoResult, Repo, WorkspaceRepo, RepoBranches, RepoPulls, SetRepoBranchBody, SetRepoReadOnlyBody } from "@yard/shared/contract";
+import { ConnectRepoBody, CreateRepoBody, GithubPeek, GithubRepo, MountRepoBody, Ok, ReleaseRepoResult, Repo, WorkspaceRepo, RepoBranches, RepoIssues, RepoPulls, SetRepoBranchBody, SetRepoPullsToBody, SetRepoReadOnlyBody } from "@yard/shared/contract";
 import { and, eq, isNull } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { githubInstallation, repo, workspace, workspaceRepo } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
+import { listOpenIssues } from "../lib/github/issues.ts";
 import { listOpenPulls } from "../lib/github/pulls.ts";
 import { peekGithub } from "../lib/github/peek.ts";
-import { githubRest } from "../lib/github/rest.ts";
+import { GithubError, githubRest } from "../lib/github/rest.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { type GithubRepoInfo, repoState, toRepo } from "../lib/repos.ts";
 import { githubOwnerLogo } from "../lib/workspace-logo.ts";
-import { requireOrgAdmin, requireOrgMember } from "../lib/scope.ts";
-import { requireOrgEditor } from "../lib/billing.ts";
+import { requireOrgAdmin, requireOrgEditor, requireOrgMember } from "../lib/scope.ts";
+
 import { requireLive, requireWorkspace } from "../lib/workspace-scope.ts";
 
 const tags = ["repositories"];
@@ -25,12 +26,14 @@ const available = createRoute({ method: "get", path: "/orgs/{org}/github/repos",
 const list = createRoute({ method: "get", path: "/orgs/{org}/repos", tags, summary: "Repositories connected to the organization", request: { params: OrgParam }, responses: { 200: jsonRes(z.object({ repos: z.array(Repo) })), ...errorResponses } });
 const connect = createRoute({ method: "post", path: "/orgs/{org}/repos", tags, summary: "Connect a GitHub repository", request: { params: OrgParam, body: jsonBody(ConnectRepoBody) }, responses: { 200: jsonRes(Repo), ...errorResponses } });
 const createNew = createRoute({ method: "post", path: "/orgs/{org}/repos/new", tags, summary: "Create a repository on GitHub and connect it", request: { params: OrgParam, body: jsonBody(CreateRepoBody) }, responses: { 200: jsonRes(Repo), ...errorResponses } });
+const setPullsTo = createRoute({ method: "put", path: "/orgs/{org}/repos/{id}/pulls-to", tags, summary: "Open a fork's pull requests on the repository it was forked from (a contribution), or on the fork itself", request: { params: OrgParam.extend({ id: z.string() }), body: jsonBody(SetRepoPullsToBody) }, responses: { 200: jsonRes(Repo), ...errorResponses } });
 const disconnect = createRoute({ method: "delete", path: "/orgs/{org}/repos/{id}", tags, summary: "Disconnect a repository", request: { params: OrgParam.extend({ id: z.string() }) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const mounted = createRoute({ method: "get", path: "/workspaces/{ws}/repos", tags, summary: "Repositories mounted in a workspace", request: { params: WsParam }, responses: { 200: jsonRes(z.object({ repos: z.array(WorkspaceRepo) })), ...errorResponses } });
 const mount = createRoute({ method: "post", path: "/workspaces/{ws}/repos", tags, summary: "Mount a repository in a workspace", request: { params: WsParam, body: jsonBody(MountRepoBody) }, responses: { 200: jsonRes(WorkspaceRepo), ...errorResponses } });
 const fetchRepo = createRoute({ method: "post", path: "/workspaces/{ws}/repos/{id}/fetch", tags, summary: "Fetch the latest commits", request: { params: WsParam.extend({ id: z.string() }) }, responses: { 200: jsonRes(WorkspaceRepo), ...errorResponses } });
 const branches = createRoute({ method: "get", path: "/workspaces/{ws}/repos/{id}/branches", tags, summary: "Branches of a mounted repository, fetched from its remote first, each with its last commit (`details`, newest first)", request: { params: WsParam.extend({ id: z.string() }) }, responses: { 200: jsonRes(RepoBranches), ...errorResponses } });
 const pulls = createRoute({ method: "get", path: "/workspaces/{ws}/repos/{id}/pulls", tags, summary: "Open pull requests of a mounted repository", request: { params: WsParam.extend({ id: z.string() }) }, responses: { 200: jsonRes(RepoPulls), ...errorResponses } });
+const issues = createRoute({ method: "get", path: "/workspaces/{ws}/repos/{id}/issues", tags, summary: "Open issues of a mounted repository (pull requests left out), newest first; `unavailable` without a GitHub connection", request: { params: WsParam.extend({ id: z.string() }) }, responses: { 200: jsonRes(RepoIssues), ...errorResponses } });
 const setBranch = createRoute({ method: "put", path: "/workspaces/{ws}/repos/{id}/branch", tags, summary: "Read the repository at another branch, and start projects from it", request: { params: WsParam.extend({ id: z.string() }), body: jsonBody(SetRepoBranchBody) }, responses: { 200: jsonRes(WorkspaceRepo), ...errorResponses } });
 const peek = createRoute({ method: "get", path: "/workspaces/{ws}/github/peek", tags, summary: "What a GitHub address of a mounted repository is about (for link cards)", request: { params: WsParam, query: z.object({ url: z.string().max(2000) }) }, responses: { 200: jsonRes(GithubPeek), ...errorResponses } });
 const setReadOnly = createRoute({ method: "put", path: "/workspaces/{ws}/repos/{id}/read-only", tags, summary: "Mark a repository read-only in this workspace (a reference), or allow edits again", request: { params: WsParam.extend({ id: z.string() }), body: jsonBody(SetRepoReadOnlyBody) }, responses: { 200: jsonRes(WorkspaceRepo), ...errorResponses } });
@@ -50,11 +53,12 @@ export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 
 	const columns = { repo, status: workspaceRepo.status, error: workspaceRepo.error, head: workspaceRepo.head, branch: workspaceRepo.branch, readOnly: workspaceRepo.readOnly, syncingAt: workspaceRepo.syncingAt, checkedAt: workspaceRepo.checkedAt, errorAt: workspaceRepo.errorAt };
 	type Row = { repo: typeof repo.$inferSelect; status: "cloning" | "ready" | "error"; error: string | null; head: string | null; branch: string | null; readOnly: boolean; syncingAt: Date | null; checkedAt: Date | null; errorAt: Date | null };
-	const describe = (row: Row, runnerId: string | null) => ({
+	const describe = (row: Row, runnerId: string | null, workspaceId: string) => ({
 		repo: toRepo(row.repo),
 		status: row.status,
 		state: repoState(row, !!runnerId && links.isOnline(runnerId)),
 		error: row.error,
+		progress: row.syncingAt ? repos.progressOf(workspaceId, row.repo.slug) : null,
 		errorAt: row.errorAt?.toISOString() ?? null,
 		checkedAt: row.checkedAt?.toISOString() ?? null,
 		head: row.head,
@@ -132,6 +136,17 @@ export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 		return c.json(toRepo(await repos.connect(scope.org.id, scope.auth.user.id, info)), 200);
 	});
 
+	v1.openapi(setPullsTo, async (c) => {
+		const { org: orgRef, id } = c.req.valid("param");
+		const scope = await requireOrgEditor(c, orgRef);
+		const [found] = await db.select().from(repo).where(and(eq(repo.id, id), eq(repo.orgId, scope.org.id)));
+		if (!found) throw new RequestError(404, "repo_not_found");
+		const { parent } = c.req.valid("json");
+		if (parent && !found.parent) throw new RequestError(409, "repo_not_a_fork", `${found.fullName} is not a fork: its pull requests can only open on it.`);
+		const [row] = await db.update(repo).set({ pullsToParent: parent }).where(eq(repo.id, found.id)).returning();
+		return c.json(toRepo(row!), 200);
+	});
+
 	v1.openapi(disconnect, async (c) => {
 		const { org: orgRef, id } = c.req.valid("param");
 		const scope = await requireOrgAdmin(c, orgRef);
@@ -160,7 +175,7 @@ export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 			.innerJoin(repo, eq(repo.id, workspaceRepo.repoId))
 			.where(eq(workspaceRepo.workspaceId, scope.workspace.id))
 			.orderBy(workspaceRepo.createdAt);
-		return c.json({ repos: rows.map((row) => describe(row, scope.workspace.runnerId)) }, 200);
+		return c.json({ repos: rows.map((row) => describe(row, scope.workspace.runnerId, scope.workspace.id)) }, 200);
 	});
 
 	v1.openapi(mount, async (c) => {
@@ -180,7 +195,7 @@ export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 				})
 				.catch(() => {});
 		}
-		return c.json(describe((await mountedRow(scope.workspace.id, row.id))!, scope.workspace.runnerId), 200);
+		return c.json(describe((await mountedRow(scope.workspace.id, row.id))!, scope.workspace.runnerId, scope.workspace.id), 200);
 	});
 
 	v1.openapi(fetchRepo, async (c) => {
@@ -190,9 +205,9 @@ export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 		const current = await mountedRow(scope.workspace.id, id);
 		if (!current) throw new RequestError(404, "repo_not_found");
 		// A copy still cloning, or fetched a moment ago, is answered as it is.
-		if (current.status === "cloning" || repos.syncedWithin(scope.workspace.id, id, FRESH_MS)) return c.json(describe(current, scope.workspace.runnerId), 200);
+		if (current.status === "cloning" || repos.syncedWithin(scope.workspace.id, id, FRESH_MS)) return c.json(describe(current, scope.workspace.runnerId, scope.workspace.id), 200);
 		await repos.sync(scope.workspace, current.repo, scope.auth.user.id);
-		return c.json(describe((await mountedRow(scope.workspace.id, id))!, scope.workspace.runnerId), 200);
+		return c.json(describe((await mountedRow(scope.workspace.id, id))!, scope.workspace.runnerId, scope.workspace.id), 200);
 	});
 
 	v1.openapi(branches, async (c) => {
@@ -202,7 +217,7 @@ export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 		const current = await mountedRow(scope.workspace.id, id);
 		if (!current) throw new RequestError(404, "repo_not_found");
 		const token = await repos.readToken(scope.org.id, scope.auth.user.id, current.repo.fullName);
-		const found = await links.call(runnerId, "repo.branches", { workspaceId: scope.workspace.id, slug: current.repo.slug, auth: token ? { token } : undefined }, { timeoutMs: 6 * 60_000 });
+		const found = await links.call(runnerId, "repo.branches", { workspaceId: scope.workspace.id, slug: current.repo.slug, auth: token ? { token, url: current.repo.cloneUrl } : undefined }, { timeoutMs: 6 * 60_000 });
 		return c.json({ branches: found.branches, current: current.branch ?? current.repo.defaultBranch, details: found.details ?? [] }, 200);
 	});
 
@@ -217,6 +232,22 @@ export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 		return c.json({ pulls: await listOpenPulls(env, token, current.repo.fullName) }, 200);
 	});
 
+	v1.openapi(issues, async (c) => {
+		const { ws, id } = c.req.valid("param");
+		const scope = await requireWorkspace(c, ws);
+		const current = await mountedRow(scope.workspace.id, id);
+		if (!current) throw new RequestError(404, "repo_not_found");
+		const token = await repos.readToken(scope.org.id, scope.auth.user.id, current.repo.fullName);
+		// Without GitHub there are no issues to read: the page says so instead of failing.
+		if (!token) return c.json({ issues: [], unavailable: true }, 200);
+		// A repository with its issues turned off (or one GitHub no longer shows): nothing to list, said the same way.
+		const found = await listOpenIssues(env, token, current.repo.fullName).catch((err) => {
+			if (err instanceof GithubError && (err.githubStatus === 404 || err.githubStatus === 410)) return null;
+			throw err;
+		});
+		return c.json(found ? { issues: found } : { issues: [], unavailable: true }, 200);
+	});
+
 	v1.openapi(setBranch, async (c) => {
 		const { ws, id } = c.req.valid("param");
 		const scope = await requireWorkspace(c, ws, "edit");
@@ -226,10 +257,10 @@ export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 		const { branch } = c.req.valid("json");
 		const token = await repos.readToken(scope.org.id, scope.auth.user.id, current.repo.fullName);
 		// The runner refuses a name that is not a branch of the remote, so nothing is stored for one that does not exist.
-		const result = await links.call(runnerId, "repo.checkout", { workspaceId: scope.workspace.id, slug: current.repo.slug, branch, auth: token ? { token } : undefined }, { timeoutMs: 15 * 60_000 });
+		const result = await links.call(runnerId, "repo.checkout", { workspaceId: scope.workspace.id, slug: current.repo.slug, branch, auth: token ? { token, url: current.repo.cloneUrl } : undefined }, { timeoutMs: 15 * 60_000 });
 		await db.update(workspaceRepo).set({ branch: branch === current.repo.defaultBranch ? null : branch, head: result.head, status: "ready", error: null, errorAt: null, checkedAt: new Date() }).where(and(eq(workspaceRepo.workspaceId, scope.workspace.id), eq(workspaceRepo.repoId, id)));
 		deps.broker.publish(`ws:${scope.workspace.id}`, "git.changed", { workspaceId: scope.workspace.id, container: null, repo: current.repo.slug });
-		return c.json(describe((await mountedRow(scope.workspace.id, id))!, scope.workspace.runnerId), 200);
+		return c.json(describe((await mountedRow(scope.workspace.id, id))!, scope.workspace.runnerId, scope.workspace.id), 200);
 	});
 
 	v1.openapi(peek, async (c) => {
@@ -263,7 +294,7 @@ export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 		await db.update(workspaceRepo).set({ readOnly }).where(and(eq(workspaceRepo.workspaceId, scope.workspace.id), eq(workspaceRepo.repoId, id)));
 		// Everything that shows the repository (its block, the Create spec dialog, the agent's prompt) reads it again.
 		deps.broker.publish(`ws:${scope.workspace.id}`, "git.changed", { workspaceId: scope.workspace.id, container: null, repo: current.repo.slug });
-		return c.json(describe((await mountedRow(scope.workspace.id, id))!, scope.workspace.runnerId), 200);
+		return c.json(describe((await mountedRow(scope.workspace.id, id))!, scope.workspace.runnerId, scope.workspace.id), 200);
 	});
 
 	v1.openapi(release, async (c) => {

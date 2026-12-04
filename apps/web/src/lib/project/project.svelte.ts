@@ -4,14 +4,15 @@
  * they hold no state of their own beyond a popover being open.
  */
 import { PaneStack } from "#lib/workspace/pane.svelte.ts";
-import { chatDocks } from "#lib/state/layout.svelte.ts";
+
 import { CrewState } from "#lib/crew/crew.svelte.ts";
 import { tick, untrack } from "svelte";
 import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 import { page } from "$app/state";
 import type { Block } from "@yard/shared/canvas";
 import type { AttachmentKeptAs, AttachmentsSince, ReviewChange } from "@yard/shared/contract";
-import type { ProjectHeaderPerson, SelectOption, WorkRef } from "@yard/shared/ui";
+import type { ProjectContextChip, ProjectHeaderPerson, SelectOption, WorkRef } from "@yard/shared/ui";
+import { baseName } from "#lib/container/git-ladder.ts";
 import { api, unwrap } from "#lib/api.ts";
 import { AppsView } from "#lib/apps/apps.svelte.ts";
 import { askToSetUpApps } from "#lib/apps/setup.ts";
@@ -42,8 +43,11 @@ import type { WorkspaceShell } from "#lib/workspace/shell.ts";
 import { relativeTime } from "#lib/workspace/time.ts";
 import { criteriaNarrowed, projectCriteriaHref, projectRedirect, projectSectionOf, projectViewHref, projectViewOf, sectionTab, type ProjectViewId } from "#lib/workspace/views.svelte.ts";
 import { ChangesSystem } from "./changes.svelte.ts";
-import { firstWorkTab, workTab, workTabCount, workTabIds } from "./work-tabs.ts";
+import { DiffReview } from "./diff-review.svelte.ts";
+import { firstWorkTab, MORE_VIEW_LABEL, MORE_VIEWS, rowTabIds, workTab, workTabCount, workTabDiff, workTabIds } from "./work-tabs.ts";
+import { appsStatus } from "./apps-status.ts";
 import { attachmentRows, workRefOf } from "./attachment-rows.ts";
+import { SubProjects } from "./sub-projects.svelte.ts";
 
 export interface RootChoice extends SelectOption {
 	root: CodeRoot;
@@ -54,6 +58,20 @@ type AskChip = { id: string; label: string; change?: { repo: string; changeId: s
 export const LINKED_ICON = { doc: "file-text", prototype: "monitor", file: "file", project: "layers", research: "search" } as const;
 export const LINKED_KIND = { doc: "Doc", prototype: "Prototype", file: "File", project: "Project", research: "Research" } as const;
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/** Below this the chat is not a column beside the work but opens over it. */
+export const NARROW_BELOW = 900;
+const CHAT_WIDTH_KEY = "yard:project-chat-width";
+function storedWidth(): number | null {
+	try {
+		const value = Number(localStorage.getItem(CHAT_WIDTH_KEY));
+		return value > 0 ? value : null;
+	} catch {
+		return null;
+	}
+}
+const AGENT_NAMES: Record<string, string> = { claude: "Claude Code", codex: "Codex", cursor: "Cursor", fake: "Scripted agent" };
+/** The chat column: its narrowest, and its widest share of the row. */
+export const CHAT_COLUMN = { min: 320, share: 0.36, max: 0.6 } as const;
 
 export class ProjectPage {
 	session!: WorkspaceSession;
@@ -61,6 +79,7 @@ export class ProjectPage {
 
 	constructor(session: WorkspaceSession, shell: WorkspaceShell) {
 		this.session = session;
+		this.subProjects = new SubProjects(session, () => this.container?.id ?? null);
 		this.shell = shell;
 	}
 
@@ -73,14 +92,32 @@ export class ProjectPage {
 	readonly canEdit = $derived(this.session.canEdit);
 	readonly offline = $derived(!this.session.runnerOnline);
 	readonly phone = $derived(viewport.phone);
-	/** No room for the chat beside the work: the switch shows one or the other. */
-	readonly narrow = $derived(!chatDocks(viewport.width));
+	/** No room for the chat beside the work (below 900px): the header's Chat opens it over the work. */
+	readonly narrow = $derived(viewport.width < NARROW_BELOW);
 
 
 	// ── Finding the project ───────────────────────────────────────────
 	gone = $state<string | null>(null);
 	lookupError = $state<string | null>(null);
 	readonly missing = $derived(!this.container && !this.closed && this.gone === this.slug);
+
+	// ── Sub-projects ──────────────────────────────────────────────────
+	/** Its parents, top first, for the breadcrumb over the title (open ones only: a closed parent is not linked). */
+	readonly parents = $derived.by(() => {
+		const out: { title: string; href: string }[] = [];
+		const seen = new Set<string>();
+		let at = this.container?.parentId ? this.containers.byId(this.container.parentId) : null;
+		while (at && !seen.has(at.id) && out.length < 5) {
+			seen.add(at.id);
+			out.unshift({ title: at.title || at.slug, href: this.session.containerHref(at.slug) });
+			at = at.parentId ? this.containers.byId(at.parentId) : null;
+		}
+		return out;
+	});
+	/** The Sub-projects card of the Overview: its list, selection and bulk bar. One per project page. */
+	readonly subProjects: SubProjects;
+	/** "Move under…": the picker is open. */
+	moving = $state(false);
 
 	// ── The status and the head ───────────────────────────────────────
 	readonly status = $derived(this.container ? projectStatus(this.container) : null);
@@ -105,12 +142,41 @@ export class ProjectPage {
 	big = $state(false);
 	/** On a narrow window chat and work take turns. */
 	pane = $state<"chat" | "work">("work");
-	readonly chatFills = $derived(this.narrow ? this.pane === "chat" : this.big);
+
 	toggleBig = () => (this.big = !this.big);
 	showChat = () => {
 		if (this.narrow) this.pane = "chat";
 		else this.big = false;
 	};
+	/** The chat is on screen: always as a column, when opened below 900px. */
+	readonly chatShown = $derived(!this.narrow || this.pane === "chat");
+	/** The chat column's width, as dragged (kept in this browser); null: its share of the row. */
+	chatWidth = $state<number | null>(storedWidth());
+	setChatWidth = (width: number | null) => {
+		this.chatWidth = width === null ? null : Math.round(width);
+		try {
+			if (width === null) localStorage.removeItem(CHAT_WIDTH_KEY);
+			else localStorage.setItem(CHAT_WIDTH_KEY, String(this.chatWidth));
+		} catch {
+			// Storage off (a private window): the width lasts as long as the page.
+		}
+	};
+	columnWidth = (row: number) => Math.round(Math.min(Math.max(this.chatWidth ?? row * CHAT_COLUMN.share, CHAT_COLUMN.min), row * CHAT_COLUMN.max));
+	/** The agent's open question, in a line, for the banner shown while the chat is closed. */
+	readonly question = $derived(this.session.chat?.openQuestions?.questions[0]?.question ?? null);
+	/** Who the project's agent is, as the chat and the header name it. */
+	readonly agentLabel = $derived(AGENT_NAMES[this.container?.agent.provider ?? ""] ?? "The agent");
+
+	// ── Open app ──────────────────────────────────────────────────────
+	/** Where Open app goes: the first address of a running app, else a published port; null with why it cannot. */
+	readonly openApp = $derived.by((): { href: string | null; reason: string | null } => {
+		if (this.offline) return { href: null, reason: "The app is stopped while the runner is offline" };
+		const running = (this.apps?.apps ?? []).flatMap((app) => (app.instance && (app.instance.state === "running" || app.instance.state === "sleeping") ? app.instance.urls : []));
+		const href = running[0]?.url ?? this.previews?.published[0]?.url ?? null;
+		return href ? { href, reason: null } : { href: null, reason: this.appsBadge ? "The app is not running. Start it on App" : "No app runs on this branch yet" };
+	});
+	/** Overview, the full context and the crew: not tabs, opened from the project menu. */
+	readonly moreViews = $derived(MORE_VIEWS.filter((id) => this.tabIds.includes(id)).map((id) => ({ id, label: MORE_VIEW_LABEL[id] ?? id })));
 
 	// ── Repositories it can still get ─────────────────────────────────
 	readonly sources = $derived(this.container ? sourcesOf(this.container.workspaceId) : null);
@@ -188,10 +254,9 @@ export class ProjectPage {
 		return workTabIds({
 			worktrees: container.repos.filter((repo) => repo.mode === "worktree").length,
 			proof: !!container.reportAt || this.screenshots.length > 0,
-			attached: this.attachedCount + this.outputCount,
+			context: this.contextCount,
 			plan: container.flow === "spec" || !!this.specText || container.criteria.total > 0,
 			prototypes: this.prototypeCount,
-			docs: this.docItems.length,
 			sheets: this.sheetItems.length,
 		});
 	});
@@ -201,13 +266,22 @@ export class ProjectPage {
 		if (asked) return asked;
 		return firstWorkTab(this.tabIds, this.specPage);
 	});
+	/** The files changed on the Changes tab, once its git has been read (null before). */
+	get changedFiles(): number | null {
+		const git = this.changes.git;
+		return git?.loaded ? git.files.length : null;
+	}
+	/** The worktrees' lines added and removed: the Changes tab's badge until its git has been read. */
+	readonly diff = $derived(workTabDiff(this.container?.repos ?? []));
 	readonly tabItems = $derived.by(() => {
 		const tab = this.tab;
-		const ids = this.tabIds.includes(tab) ? this.tabIds : [...this.tabIds, tab];
-		return ids.map((id) => {
+		const changed = this.changedFiles;
+		return rowTabIds(this.tabIds, tab).map((id) => {
 			const { label, icon } = workTab(id);
-			const count = workTabCount(id, { running: id === "apps" ? (this.apps?.apps.filter((app) => app.instance?.state === "running").length ?? 0) + (this.previews?.published.length ?? 0) : 0, holding: this.container ? openCriteria(this.container) : 0 });
-			return { value: id as string, label: id === "apps" && this.container?.projectApps ? `${label} · Only here` : label, icon, href: this.hrefFor(id), ...(count ? { count } : {}) };
+			const count = workTabCount(id, { holding: this.container ? openCriteria(this.container) : 0, context: this.contextCount, changed });
+			const diff = id === "changes" && changed === null ? this.diff : null;
+			const status = id === "apps" ? this.appsBadge : null;
+			return { value: id as string, label: id === "apps" && this.container?.projectApps ? `${label} · Only here` : label, icon, href: this.hrefFor(id), ...(count ? { count } : {}), ...(diff ? { diff } : {}), ...(status ? { status } : {}) };
 		});
 	});
 	hrefFor = (next: ProjectViewId | null, root?: string) => projectViewHref(this.base, this.slug, next, root);
@@ -226,6 +300,19 @@ export class ProjectPage {
 		this.big = false;
 		this.#criteriaAsked++;
 		void goto(projectCriteriaHref(this.base, this.slug), { reset: false, noScroll: true } as never);
+	};
+	/** A prototype (and maybe one of its screens) the Screens tab is asked to show; it takes it and clears it. */
+	screensAsked = $state<{ blockId: string; screenId: string | null } | null>(null);
+	/** The Screens tab on a prototype block of this project, at a screen when one is named (a screen pressed in the spec). */
+	showScreens = (blockId: string, screenId?: string) => {
+		this.screensAsked = { blockId, screenId: screenId ?? null };
+		this.go("screens");
+	};
+	/** A prototype of the workspace that is not on this project's canvas, at its own page. */
+	openPrototype = (id: string) => {
+		const href = this.linkedHref({ kind: "prototype", id });
+		if (href) void goto(href);
+		else this.session.toast("That prototype cannot be found in this workspace.");
 	};
 	/** The Changes tab on a worktree, when one is meant. */
 	async showGit(repo?: string) {
@@ -284,13 +371,31 @@ export class ProjectPage {
 		else this.session.toast(this.containers.error ?? "The criterion could not be skipped.", "error");
 		return ok;
 	}
+	/** Open criteria that hold up the merge: 0 when none do, they were accepted, or the project is not done. */
+	readonly holding = $derived(this.container ? openCriteria(this.container) : 0);
+	/** "Continue working" on what holds the merge: the agent starts again with the open criteria as its focus. */
+	async continueOnCriteria(): Promise<boolean> {
+		if (!this.container) return false;
+		const ok = await this.containers.start(this.container.id, { focus: "open-criteria" });
+		if (ok) this.session.toast("The agent is working on the open criteria");
+		else this.session.toast(this.containers.error ?? "The agent could not be started.", "error");
+		return ok;
+	}
+	/** "Accept as is": merging no longer waits for the open criteria; nothing is ticked. */
+	async acceptCriteria(): Promise<boolean> {
+		if (!this.container) return false;
+		const ok = await this.containers.acceptCriteria(this.container.id);
+		if (ok) this.session.toast("Accepted as it is, merging is open");
+		else this.session.toast(this.containers.error ?? "The project could not be accepted.", "error");
+		return ok;
+	}
 	async restoreCriterion(text: string) {
 		if (!this.container) return;
 		if (await this.containers.restoreCriterion(this.container.id, text)) this.session.toast("Criterion restored");
 		else this.session.toast(this.containers.error ?? "The criterion could not be restored.", "error");
 	}
 
-	// ── Attached ──────────────────────────────────────────────────────
+	// ── Context ───────────────────────────────────────────────────────
 	readonly contextBlocks = $derived((this.view?.canvas.topLevel ?? []).filter((block) => block.type !== "setup" && block.type !== "container" && block.type !== "chatlog" && block.type !== "mirror" && !(isMade(block.type) && !block.origin)));
 	readonly linkedBlocks = $derived(this.contextBlocks.filter((block) => block.type !== "repo"));
 	readonly linkedIds = $derived(new Set(this.container?.links ?? []));
@@ -344,17 +449,46 @@ export class ProjectPage {
 		since: this.since,
 		blocks: this.linkedBlocks.map((block) => ({ id: block.id, type: block.type, title: this.titleOf(block), sub: this.rowSub(block), ...(block.localEdit ? { edited: true } : {}) })),
 		links: this.linkedItems.map((item) => ({ item, title: this.linkedTitle(item), closed: item.kind === "project" ? this.#projectWord(item.id) : "" })),
+		sourceDoc: this.sourceDocExtra ? { id: this.sourceDocExtra, title: this.linkedTitle({ kind: "doc", id: this.sourceDocExtra }) } : null,
+		docHref: (id) => this.linkedHref({ kind: "doc", id }),
 	}));
 	#projectWord = (id: string): string => {
 		const found = this.containers.items.find((other) => other.id === id);
 		if (found) return projectStatus(found).label;
 		return this.containers.closed.some((other) => other.id === id) ? "Closed" : "";
 	};
-	/** Add to a new draft: everything in the table, and the bar comes up. */
-	addAllToDraft() {
+	/**
+	 * The context row under the header: one chip per thing given (not what came along with it), with its kind (doc,
+	 * prototype, upload) and the repositories with their branch. Removable when it can be taken out here.
+	 */
+	readonly contextChips = $derived.by((): ProjectContextChip[] => {
+		const container = this.container;
+		if (!container) return [];
+		const chips: ProjectContextChip[] = this.attachmentRows.filter((row) => !row.depth).map((row) => {
+			const block = row.key.startsWith("block:") ? this.linkedBlocks.find((one) => row.key === `block:${one.id}`) : null;
+			const attachment = row.key.startsWith("attachment:") ? row.key.slice("attachment:".length) : null;
+			const kind = block ? this.blockKind(block).toLowerCase() : attachment ? "upload" : row.ref.kind === "file" ? "file" : row.ref.kind;
+			const removable = this.canEdit && (block ? this.linkedIds.has(block.id) : !!attachment);
+			return { id: row.key, ref: row.ref, label: row.label, kind, ...(row.href ? { href: row.href } : {}), removable };
+		});
+		for (const repo of this.repos) chips.push({ id: `repo:${repo.linkId}`, ref: { kind: "repo", id: repo.repoId, label: repo.slug }, label: repo.slug, kind: repo.mode === "readonly" ? "read-only" : baseName(repo.base), icon: "repo", removable: false });
+		return chips;
+	});
+	removeContext = (id: string) => {
+		const container = this.container;
+		if (!container) return;
+		if (id.startsWith("block:")) void this.unlinkBlock(id.slice("block:".length));
+		else if (id.startsWith("attachment:")) void this.attachments.remove(container.id, id.slice("attachment:".length));
+	};
+	/** The context row's "+ Add": blocks from a board, a repository, or files from the device. */
+	addAnchor = $state<HTMLElement | null>(null);
+	/** A phone's context row is folded behind "Context, N items". */
+	contextOpen = $state(false);
+
+	/** Add all to context: everything in the table goes in the context box, to start another project with. */
+	addAllToContext() {
 		const refs = this.attachmentRows.flatMap((row) => workRefOf(row.ref, row.label));
-		this.session.work?.collect(refs);
-		if (refs.length) this.session.toast(`Added ${plural(refs.length, "thing")} to the draft.`);
+		this.session.work?.gather(refs);
 	}
 
 	readonly attachments = new ProjectAttachments({ toast: (text, tone) => this.session.toast(text, tone), refresh: (id) => this.containers.refresh(id) });
@@ -390,6 +524,11 @@ export class ProjectPage {
 		const own = this.container?.sourceDocId;
 		return own && !items.some((item) => item.id === own) ? [{ kind: "doc" as const, id: own }, ...items] : items;
 	});
+	/** The doc the project was started from, when it is not among its links: Context lists it with the docs. */
+	readonly sourceDocExtra = $derived.by(() => {
+		const own = this.container?.sourceDocId;
+		return own && !this.linkedItems.some((item) => item.kind === "doc" && item.id === own) ? own : null;
+	});
 	readonly sheetItems = $derived.by(() => {
 		const id = this.container?.sourceSheetId;
 		const sheet = id ? this.session.sheets?.byId(id) : null;
@@ -424,7 +563,17 @@ export class ProjectPage {
 
 	// ── Apps ──────────────────────────────────────────────────────────
 	apps = $state.raw<AppsView | null>(null);
+	/**
+	 * What the apps state belongs to, as a string: the container object is replaced on every update (the agent at
+	 * work, progress, git), and an effect that read it would build a new, unloaded state each time, so the App tab's
+	 * badge and panel blinked.
+	 */
+	readonly #appsKey = $derived(this.container ? `${this.container.workspaceId}/${this.container.id}` : null);
 	readonly previews = $derived(this.container && this.started && this.container.repos.every((repo) => repo.checkedOut !== false) ? projectPreviews(this.container.id) : null);
+	/** What the Context tab holds. Linked docs are counted with the links; the project's own source doc is listed there too. */
+	readonly contextCount = $derived(this.attachedCount + this.outputCount + (this.sourceDocExtra ? 1 : 0));
+	/** The one badge on the Apps tab: Live, Partial, Offline or Failed; null when nothing can run on this branch. */
+	readonly appsBadge = $derived(this.apps?.loaded ? appsStatus(this.apps.apps, { previews: this.previews?.published.length ?? 0, blocked: this.apps.blocked, offline: this.offline }) : null);
 	readonly publishHrefs = $derived({
 		runners: `/${page.params.org}/runners${this.session.workspace?.runner ? `?runner=${this.session.workspace.runner.id}&runner-tab=hosting` : ""}`,
 		apps: this.hrefFor("apps"),
@@ -516,6 +665,27 @@ export class ProjectPage {
 
 	// ── Crew ──────────────────────────────────────────────────────────
 	/** The Crew tab: the rules as this project has them, and what runs. */
+	// ── Comments on the diff ──────────────────────────────────────────
+	#diffReview: DiffReview | null = null;
+	/** The Changes tab's comments on diff lines, for the project on screen. */
+	get diffReview(): DiffReview | null {
+		const container = this.container;
+		if (!container) return null;
+		if (this.#diffReview?.containerId !== container.id) {
+			const slug = container.slug;
+			this.#diffReview = new DiffReview({
+				workspaceId: container.workspaceId,
+				container: { id: container.id, slug },
+				agent: () => this.agentLabel,
+				ask: (text, threadIds) => this.session.askProject(slug, text, [], { commentThreads: threadIds }),
+				toast: (text, tone) => this.session.toast(text, tone),
+				members: () => this.view?.canvas.members ?? [],
+				me: () => this.session.user.id,
+			});
+		}
+		return this.#diffReview;
+	}
+
 	#crew: CrewState | null = null;
 	get crew(): CrewState {
 		return (this.#crew ??= new CrewState({ workspaceId: this.session.workspace!.id, containerId: () => this.container?.id ?? null, toast: (text, tone) => this.session.toast(text, tone) }));
@@ -600,9 +770,8 @@ export class ProjectPage {
 			void tick().then(() => document.getElementById(wanted)?.scrollIntoView({ block: "start" }));
 		});
 		// Apps: one state per project; it follows the project's and the workspace's realtime channels while the tab is not there to.
-		const appsKey = () => (this.container ? `${this.container.workspaceId}/${this.container.id}` : null);
 		$effect(() => {
-			void appsKey();
+			if (!this.#appsKey) return;
 			const target = untrack(() => this.container);
 			if (!target) return;
 			this.apps = untrack(() => new AppsView({ containerId: target.id, workspaceId: target.workspaceId, toast: (text, tone) => session.toast(text, tone), ask: () => askToSetUpApps(session, { project: { slug: target.slug, title: target.title } }) }));

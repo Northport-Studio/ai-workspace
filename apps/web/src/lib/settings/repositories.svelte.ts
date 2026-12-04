@@ -51,4 +51,56 @@ export class WorkspaceRepositories {
 			this.adding = null;
 		}
 	}
+
+	/** The repository whose branches are offered, its branches (null while listed) and the one chosen. */
+	branching = $state<{ entry: WorkspaceRepo; branches: string[] | null; picked: string; busy: boolean } | null>(null);
+	/** The repository whose removal is being confirmed, and then carried out (`busy`). */
+	removing = $state<{ entry: WorkspaceRepo; busy: boolean } | null>(null);
+
+	/** "Change branch…": lists the repository's branches, fetched from its remote first. */
+	async askBranch(entry: WorkspaceRepo): Promise<void> {
+		const current = entry.branch || entry.repo.defaultBranch;
+		this.branching = { entry, branches: null, picked: current, busy: false };
+		try {
+			const listed = await unwrap(api.GET("/v1/workspaces/{ws}/repos/{id}/branches", { params: { path: { ws: this.workspaceId, id: entry.repo.id } } }));
+			if (this.branching?.entry.repo.id === entry.repo.id) this.branching = { ...this.branching, branches: [...new Set([current, ...listed.branches])] };
+		} catch (err) {
+			this.error = errorText(err);
+			this.branching = null;
+		}
+	}
+
+	/** Reads the repository at the branch chosen: projects start from it from now on. */
+	async confirmBranch(): Promise<boolean> {
+		const asked = this.branching;
+		if (!asked || asked.busy) return false;
+		this.branching = { ...asked, busy: true };
+		try {
+			await unwrap(api.PUT("/v1/workspaces/{ws}/repos/{id}/branch", { params: { path: { ws: this.workspaceId, id: asked.entry.repo.id } }, body: { branch: asked.picked } }));
+			this.branching = null;
+			await this.load();
+			return true;
+		} catch (err) {
+			this.error = errorText(err);
+			this.branching = null;
+			return false;
+		}
+	}
+
+	/** Takes the repository out of the workspace. Refused while a project works in it; the reason is shown. */
+	async confirmRemove(): Promise<boolean> {
+		const asked = this.removing;
+		if (!asked || asked.busy) return false;
+		this.removing = { ...asked, busy: true };
+		try {
+			await unwrap(api.DELETE("/v1/workspaces/{ws}/repos/{id}", { params: { path: { ws: this.workspaceId, id: asked.entry.repo.id } } }));
+			await this.load();
+			return true;
+		} catch (err) {
+			this.error = errorText(err);
+			return false;
+		} finally {
+			this.removing = null;
+		}
+	}
 }

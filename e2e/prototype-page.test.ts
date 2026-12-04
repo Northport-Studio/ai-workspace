@@ -10,7 +10,7 @@ import { answerPrototypeQuestions, navSection, journey, keepShot, openDock, open
  * picture and a click adds a numbered pin at that spot that is still there after a reload, and a field under the
  * picture comments on the whole screen. The page has no composer of its own: "Start work" opens the work composer, whose
  * Refine mode (picked while a round is open) makes the next round from the kept screens' comments and leaves out the screens
- * that are not kept; placed in a doc, the prototype shows only its kept screens; Write spec opens the spec dialog.
+ * that are not kept; placed in a doc, the prototype shows only its kept screens; Write spec goes to Home's composer with it in the context and a spec first.
  */
 let e2e: E2E;
 let alex: Page;
@@ -19,6 +19,11 @@ let protoUrl = "";
 const T = { timeout: 20_000 };
 const DOC_READY = "[data-doc-page] [data-doc-body] .paper-doc";
 const PAGE = "[data-prototype-page]";
+/** A command of the head's "More prototype actions" menu (Insert into a doc, Write spec, …). */
+async function moreCommand(command: "insert" | "spec") {
+	await alex.locator(`${PAGE} [aria-label='More prototype actions']`).click();
+	return alex.locator(`[role='menuitem']:has([data-prototype-command='${command}'])`);
+}
 
 beforeAll(async () => {
 	e2e = await startE2E();
@@ -36,7 +41,7 @@ describe("prototype page", () => {
 			const composer = await openDock(alex);
 			await startFrom(composer, "prototype", "Bulk select in the asset library");
 			await alex.keyboard.press("Escape");
-			// Listed under the board's Prototypes in the sidebar; its row opens its page.
+			// Listed on the Files list's Prototypes; its row opens its page.
 			const tree = await navSection(alex, "prototypes");
 			const row = tree.locator("[data-nav-doc][data-nav-kind='prototype']").first();
 			await row.waitFor({ timeout: 60_000 });
@@ -48,16 +53,20 @@ describe("prototype page", () => {
 			await answerPrototypeQuestions(alex);
 			await alex.locator(`${PAGE} [data-screen-card]`).first().waitFor({ timeout: 90_000 });
 			protoUrl = alex.url();
-			// The sidebar shows where the page is: this prototype is the open row, and no doc is.
-			await until("the prototype is the open row", () => tree.locator(`[data-nav-doc='${id}']`).getAttribute("data-current"), (open) => open === "");
+			// The tabs show where the page is: this prototype's tab is the open one, and no doc is current in the sidebar.
+			await alex.locator(`[data-tab-strip] [data-tab='prototype:${id}'][data-tab-active]`).waitFor(T);
 			expect(await alex.locator("[data-sidebar='left'] [data-nav-doc][data-nav-kind='doc'][data-current]").count()).toBe(0);
-			// No composer docked on the page: "Implement" opens the draft's set-up; Refine is a button of its own.
+			// No composer docked on the page: "Implement" adds it to your context and goes to Home's composer; Refine is a button of its own.
 			expect(await alex.locator(`${PAGE} [data-composer='start']`).count()).toBe(0);
 			await alex.locator(`${PAGE} [data-start-work]`).waitFor(T);
 			expect(await alex.locator("[data-round-switcher]").innerText()).toMatch(/Round \d+\s+of \d+/);
 			// Where it stands, beside its name: nothing made from it yet (while the agent's turn ends, the round after is in the making).
 			expect(await alex.locator(`${PAGE} [data-prototype-stage]`).first().getAttribute("data-prototype-stage")).toMatch(/^(In review|Making round \d+)$/);
-			for (const name of ["Insert into", "Implement", "Write spec"]) expect(await alex.locator(`${PAGE} button:has-text('${name}')`).count()).toBeGreaterThan(0);
+			expect(await alex.locator(`${PAGE} button:has-text('Implement')`).count()).toBeGreaterThan(0);
+			// Insert into a doc and Write spec are under More.
+			expect(await (await moreCommand("insert")).innerText()).toContain("Insert into");
+			expect(await alex.locator("[role='menuitem']:has([data-prototype-command='spec'])").innerText()).toContain("Write spec");
+			await alex.keyboard.press("Escape");
 			expect(await alex.locator("[data-used-in]").count()).toBe(1);
 			const cards = alex.locator(`${PAGE} [data-screen-card]`);
 			expect(await cards.count()).toBeGreaterThanOrEqual(2);
@@ -203,9 +212,8 @@ describe("prototype page", () => {
 	test(
 		"placed in a doc it follows the latest round and shows only the kept screens",
 		journey("prototype-page-in-doc", () => [alex], async () => {
-			await alex.locator(`${PAGE} button:has-text('Insert into')`).click();
-			await alex.locator("[data-sidebar='left'] [data-nav-doc]").filter({ hasText: "Main" }).first().locator("a").click();
-			await alex.waitForSelector(DOC_READY, T);
+			await (await moreCommand("insert")).click();
+			await openDoc(alex, "Main");
 			const embed = alex.locator(`${DOC_READY} [data-doc-embed='prototype']`);
 			await embed.waitFor(T);
 			expect(await embed.innerText()).toMatch(/round 2 · \d+ screens?/);
@@ -213,14 +221,21 @@ describe("prototype page", () => {
 		}),
 	);
 	test(
-		"Write spec opens the new-project dialog and makes a project that writes the spec",
+		"Write spec goes to Home's composer with the prototype in the context and a spec first, and makes a project that writes the spec",
 		journey("prototype-page-write-spec", () => [alex], async () => {
 			await alex.goto(protoUrl.split("?")[0]!);
 			await alex.locator(`${PAGE} [data-screen-card]`).first().waitFor(T);
-			await alex.locator(`${PAGE} button:has-text('Write spec')`).click();
-			const create = alex.locator("[role='dialog'][aria-label='Write spec']");
+			const id = (await alex.locator(PAGE).first().getAttribute("data-prototype-page"))!;
+			await (await moreCommand("spec")).click();
+			// No dialog: Home (the overview), its composer focused, the prototype a chip there and in the context box, "Create a spec first" on.
+			const create = alex.locator("[data-view='home'] [data-overview-composer] [data-composer='start']").first();
 			await create.waitFor(T);
-			await create.locator("textarea").first().fill("Bulk select, from these screens.");
+			expect(await alex.locator("[role='dialog'][aria-label='Write spec'], [data-dialog='create-spec']").count()).toBe(0);
+			await create.locator(`[data-composer-chip='prototype:${id}']`).waitFor(T);
+			await create.locator("[data-composer-spec-first='on']").waitFor(T);
+			await until("the composer has the focus", () => alex.evaluate(() => !!document.activeElement?.closest("[data-overview-composer]")), (on) => on);
+			await alex.locator(`[data-sidebar='left'] [data-context-box] [data-context-chip='prototype:${id}']`).waitFor(T);
+			await create.locator("[data-composer-text]").fill("Bulk select, from these screens.");
 			await create.locator("[data-composer-submit]").click();
 			await alex.waitForURL(/\/c\/[^/?]+$/, { timeout: 30_000 });
 			const slug = new URL(alex.url()).pathname.split("/c/")[1]!;

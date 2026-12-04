@@ -9,7 +9,7 @@
  * in `409 runner_offline`: that still proves it got past the gate.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { crewRule, workspaceAgent, canvasSheet, chat, comment, commentThread, container, cronMonitor, feedbackEntry, feedbackForm, fileConflict, flow, flowRun, githubInstallation, goal, goalChange, insightBoard, insightCard, insightSource, incidentDraft, incidentEvidence, monitorAlertChannel, monitorEnvironment, monitorEnvVar, monitorSource, notification, repo, statusSubscriber, workspace, workspaceMember, workspaceRepo, docEdit } from "../db/schema/index.ts";
+import { action, actionFolder, actionRun, actionSecret, actionTool, actionVersion, appEnvironment, crewRule, workspaceAgent, canvasSheet, chat, comment, commentThread, container, cronMonitor, feedbackEntry, feedbackForm, fileConflict, flow, flowRun, githubInstallation, goal, goalChange, insightBoard, insightCard, insightSource, incidentDraft, incidentEvidence, monitorAlertChannel, monitorEnvironment, monitorEnvVar, monitorSource, notification, repo, statusSubscriber, workspace, workspaceMember, workspaceRepo, docEdit } from "../db/schema/index.ts";
 import { EMPTY_ALERT_STATE } from "../db/schema/monitors.ts";
 import { DEFAULT_ALERT_SETTINGS, FlowStep } from "@yard/shared/contract";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
@@ -71,6 +71,9 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/email/unsubscribe": { policy: "public", query: "u=usr_x&c=comments&t=nope", skipAllowed: true },
 	"GET /v1/runner/releases": { policy: "public" },
 	"GET /v1/runner/releases/{version}/{file}": { policy: "public" },
+	// Yard for desktop's installers (lib/desktop-releases.test.ts); 404 here, where no releases repository is set.
+	"GET /v1/desktop/latest/{file}": { policy: "public" },
+	"GET /v1/desktop/releases/{tag}/{file}": { policy: "public" },
 
 	"GET /v1/auth/me": { policy: "user" },
 	"PATCH /v1/auth/me": { policy: "user", body: { name: "Renamed" } },
@@ -109,6 +112,19 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/cli/login/{code}/deny": { policy: "user" },
 	// Revokes the calling API key; a session is told to sign out in the app instead (asserted in api-keys.test.ts).
 	"POST /v1/cli/logout": { policy: "user", skipAllowed: true },
+	// Connecting a runner (runner-connect.test.ts): the machine starts and polls; a signed-in person confirms in the browser.
+	"POST /v1/runners/connect/start": { policy: "public", body: { machine: { hostname: "laptop", os: "linux", mode: "docker" } } },
+	"POST /v1/runners/connect/poll": { policy: "public", body: { deviceToken: "nope-nope-nope" }, skipAllowed: true },
+	// No pending connection has this code: a signed-in caller gets past the gate and finds nothing.
+	"GET /v1/runners/connect/{code}": { policy: "user" },
+	"POST /v1/runners/connect/{code}/approve": { policy: "user", body: { personal: true } },
+	"POST /v1/runners/connect/{code}/deny": { policy: "user" },
+	// The same flow under its own name (`yard connect`, Yard for desktop): one code for the CLI key and, if chosen, a runner.
+	"POST /v1/connect/start": { policy: "public", body: { machine: { hostname: "laptop", os: "linux", mode: "docker" }, purpose: "connect" } },
+	"POST /v1/connect/poll": { policy: "public", body: { deviceToken: "nope-nope-nope" }, skipAllowed: true },
+	"GET /v1/connect/{code}": { policy: "user" },
+	"POST /v1/connect/{code}/approve": { policy: "user", body: { runner: false } },
+	"POST /v1/connect/{code}/deny": { policy: "user" },
 
 	"POST /v1/me/api-keys/{id}/rotate": { policy: "mine", body: { graceHours: 0 } },
 	"DELETE /v1/me/api-keys/{id}": { policy: "mine", skipAllowed: true },
@@ -152,21 +168,9 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/admin/claim": { policy: "user", body: { code: "0000-0000" }, skipAllowed: true },
 	"GET /v1/admin/overview": { policy: "instance.admin" },
 	"GET /v1/admin/orgs": { policy: "instance.admin" },
-	// Admin → Plans (admin-plans.test.ts).
-	"GET /v1/admin/plans": { policy: "instance.admin" },
-	"POST /v1/admin/plans": { policy: "instance.admin", body: { id: "team3", name: "Team 3", monthlyCents: 1499, yearlyCents: 14990, limits: { minSeats: 3, coversOrg: false } } },
-	"PATCH /v1/admin/plans/{id}": { policy: "instance.admin", body: { summary: "Up to 5 people." } },
-	"DELETE /v1/admin/plans/{id}": { policy: "instance.admin", skipAllowed: true },
-	"PUT /v1/admin/plans/order": { policy: "instance.admin", body: { ids: ["free"] } },
-	"POST /v1/admin/plans/{id}/versions/preview": { policy: "instance.admin", body: { monthlyCents: 1999, yearlyCents: 19990, limits: { minSeats: 6, coversOrg: false } } },
-	"POST /v1/admin/plans/{id}/versions": { policy: "instance.admin", body: { monthlyCents: 1999, yearlyCents: 19990, limits: { minSeats: 6, coversOrg: false } } },
-	"PATCH /v1/admin/plans/{id}/versions/{version}/stripe": { policy: "instance.admin", body: {}, skipAllowed: true },
-	"GET /v1/admin/plans/{id}/versions/{version}/stripe": { policy: "instance.admin" },
 	"GET /v1/admin/users": { policy: "instance.admin" },
 	"PATCH /v1/admin/users/{id}": { policy: "instance.admin", body: { isAdmin: false } },
 	"DELETE /v1/admin/users/{id}/sessions": { policy: "instance.admin" },
-	"PUT /v1/admin/users/{id}/license": { policy: "instance.admin", body: { expiresAt: null } },
-	"DELETE /v1/admin/users/{id}/license": { policy: "instance.admin", skipAllowed: true },
 	"GET /v1/admin/runners": { policy: "instance.admin" },
 	"GET /v1/admin/usage/ai": { policy: "instance.admin" },
 	"GET /v1/admin/insights/overview": { policy: "instance.admin" },
@@ -190,6 +194,13 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/admin/runners/{id}/retry-failed": { policy: "instance.admin", body: {} },
 	"POST /v1/admin/runners/{id}/device/approve": { policy: "instance.admin" },
 	"POST /v1/admin/runners/{id}/device/reject": { policy: "instance.admin" },
+	"GET /v1/admin/runner-promotions": { policy: "instance.admin" },
+	"POST /v1/admin/runner-promotions/{id}/confirm": { policy: "instance.admin", body: { tier: "standard", hosting: "keep", releaseDomains: [] } },
+	"POST /v1/admin/runner-promotions/{id}/decline": { policy: "instance.admin" },
+	"POST /v1/orgs/{org}/runners/{id}/promotion": { policy: "instance.admin", body: { tier: "standard", hosting: "keep" } },
+	"DELETE /v1/orgs/{org}/runners/{id}/promotion": { policy: "instance.admin" },
+	"POST /v1/me/runners/{id}/promotion": { policy: "instance.admin", body: { tier: "standard", hosting: "keep" } },
+	"DELETE /v1/me/runners/{id}/promotion": { policy: "instance.admin" },
 	"POST /v1/admin/runners/{id}/device/reset": { policy: "instance.admin" },
 
 	"GET /v1/orgs/{org}": { policy: "org.member" },
@@ -321,11 +332,13 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/orgs/{org}/repos": { policy: "org.member", body: { fullName: "northport/atlas" } },
 	"POST /v1/orgs/{org}/repos/new": { policy: "org.member", body: { name: "new-repo", private: true } },
 	"DELETE /v1/orgs/{org}/repos/{id}": { policy: "org.admin" },
+	"PUT /v1/orgs/{org}/repos/{id}/pulls-to": { policy: "org.member", body: { parent: false } },
 
 	"GET /v1/workspaces/{ws}": { policy: "ws.view" },
 	"PATCH /v1/workspaces/{ws}": { policy: "ws.own", body: { deleteWorktreesWhenDone: true } },
 	"DELETE /v1/workspaces/{ws}": { policy: "ws.own" },
 	"POST /v1/workspaces/{ws}/retry": { policy: "ws.own" },
+	"POST /v1/workspaces/{ws}/reset-files": { policy: "ws.own", skipAllowed: true },
 	"POST /v1/workspaces/{ws}/archive": { policy: "ws.own", skipAllowed: true },
 	"GET /v1/workspaces/{ws}/share": { policy: "ws.view" },
 	"PUT /v1/workspaces/{ws}/share/members/{userId}": { policy: "ws.own", body: { role: "editor" } },
@@ -361,6 +374,7 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/workspaces/{ws}/git/diff": { policy: "ws.view", query: `${fs}&target=uncommitted` },
 	"POST /v1/workspaces/{ws}/git/commit": { policy: "ws.edit", query: wt, body: { message: "Save" } },
 	"POST /v1/workspaces/{ws}/git/discard": { policy: "ws.edit", query: wt, body: { paths: ["a.txt"] } },
+	"POST /v1/workspaces/{ws}/git/revert-hunk": { policy: "ws.edit", query: wt, body: { path: "a.txt", hunk: "@@ -1 +1 @@\n-a\n+b\n" } },
 	"POST /v1/workspaces/{ws}/link-preview": { policy: "ws.edit", body: { url: "https://example.com/" } },
 	"POST /v1/workspaces/{ws}/fs/transfer": { policy: "ws.edit", body: { from: { scope: "workspace", path: "canvas/a.md" }, to: { scope: "workspace" } } },
 	"POST /v1/workspaces/{ws}/git/push": { policy: "ws.edit", query: wt, body: {} },
@@ -376,7 +390,7 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/workspaces/{ws}/doc-edits": { policy: "ws.view" },
 	"POST /v1/doc-edits/{id}/accept": { policy: "ws.edit" },
 	"POST /v1/doc-edits/{id}/undo": { policy: "ws.edit" },
-	"POST /v1/workspaces/{ws}/context/expand": { policy: "ws.view", body: { entities: [{ kind: "doc", id: "doc_nope" }] } },
+	"POST /v1/workspaces/{ws}/doc-edit-batches/{batch}/accept": { policy: "ws.edit" },
 	"GET /v1/workspaces/{ws}/chats": { policy: "ws.view" },
 	"GET /v1/workspaces/{ws}/chats/all": { policy: "ws.view" },
 	"GET /v1/workspaces/{ws}/containers": { policy: "ws.view" },
@@ -413,6 +427,9 @@ const ROUTES: Record<string, Route> = {
 
 	"GET /v1/containers/{id}": { policy: "ws.view" },
 	"PATCH /v1/containers/{id}": { policy: "ws.edit", body: { title: "Bulk select v2" } },
+	// Sub-projects (sub-projects.test.ts): made by editors, listed for anyone who can see the project.
+	"POST /v1/containers/{id}/children": { policy: "ws.edit", body: { items: [{ title: "Follow-up" }] }, skipAllowed: true },
+	"GET /v1/containers/{id}/children": { policy: "ws.view" },
 	"DELETE /v1/containers/{id}": { policy: "ws.edit", skipAllowed: true },
 	"POST /v1/containers/{id}/retry": { policy: "ws.edit" },
 	"POST /v1/containers/{id}/repos": { policy: "ws.edit", body: { repos: [{ repoId: "repo_none", mode: "worktree" }] } },
@@ -431,6 +448,7 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/workspaces/{ws}/processes/kill": { policy: "ws.edit", body: { pid: 4242 } },
 	"GET /v1/workspaces/{ws}/repos/{id}/branches": { policy: "ws.view" },
 	"GET /v1/workspaces/{ws}/repos/{id}/pulls": { policy: "ws.view" },
+	"GET /v1/workspaces/{ws}/repos/{id}/issues": { policy: "ws.view" },
 	// Monitors (docs/monitors.md): viewers read; editors write and run. Ids resolve through the row's workspace.
 	"GET /v1/workspaces/{ws}/monitors/environments": { policy: "ws.view" },
 	"POST /v1/workspaces/{ws}/monitors/environments": { policy: "ws.edit", body: { name: "staging" } },
@@ -439,6 +457,44 @@ const ROUTES: Record<string, Route> = {
 	"DELETE /v1/monitors/environments/{id}": { policy: "ws.edit", skipAllowed: true },
 	"PUT /v1/monitors/environments/{id}/vars/{name}": { policy: "ws.edit", body: { value: "https://api.northport.dev", secret: false } },
 	"DELETE /v1/monitors/environments/{id}/vars/{name}": { policy: "ws.edit", skipAllowed: true },
+	// Actions (docs/public/features/actions.md): viewers read; editors change and run; owners change the settings.
+	"GET /v1/workspaces/{ws}/actions": { policy: "ws.view" },
+	"POST /v1/workspaces/{ws}/actions": { policy: "ws.edit", body: { title: "Vectorize menu" } },
+	"GET /v1/actions/{id}": { policy: "ws.view" },
+	"PATCH /v1/actions/{id}": { policy: "ws.edit", body: { toolDescription: "Menus to vector PDFs" } },
+	"DELETE /v1/actions/{id}": { policy: "ws.edit", skipAllowed: true },
+	"POST /v1/actions/{id}/archive": { policy: "ws.edit", body: { archived: false } },
+	"POST /v1/actions/{id}/pause": { policy: "ws.edit", body: { paused: false } },
+	"POST /v1/actions/{id}/duplicate": { policy: "ws.edit" },
+	"GET /v1/actions/{id}/versions": { policy: "ws.view" },
+	"GET /v1/action-versions/{id}": { policy: "ws.view" },
+	"POST /v1/action-versions/{id}/apply": { policy: "ws.edit", skipAllowed: true },
+	"POST /v1/action-versions/{id}/discard": { policy: "ws.edit", skipAllowed: true },
+	"GET /v1/actions/{id}/files": { policy: "ws.view" },
+	"GET /v1/actions/{id}/file": { policy: "ws.view", query: "path=action.yaml" },
+	"POST /v1/actions/{id}/commit": { policy: "ws.edit", body: { branch: "edit/paper", files: [{ path: "run.py", content: "print(1)\n" }], message: "Letter paper" } },
+	"POST /v1/actions/{id}/runs": { policy: "ws.edit", body: { inputs: {} } },
+	"GET /v1/workspaces/{ws}/action-runs": { policy: "ws.view" },
+	"GET /v1/action-runs/{id}": { policy: "ws.view" },
+	"GET /v1/action-runs/{id}/log": { policy: "ws.view", query: "step=run" },
+	"POST /v1/action-runs/{id}/approve": { policy: "ws.edit" },
+	"POST /v1/action-runs/{id}/cancel": { policy: "ws.edit", skipAllowed: true },
+	"POST /v1/action-runs/{id}/diagnose": { policy: "ws.edit" },
+	"GET /v1/workspaces/{ws}/action-secrets": { policy: "ws.view" },
+	"POST /v1/workspaces/{ws}/action-secrets": { policy: "ws.edit", body: { name: "ITCH_API_KEY" } },
+	"PUT /v1/action-secrets/{id}": { policy: "ws.edit", body: { name: "STEAM_USER" } },
+	"DELETE /v1/action-secrets/{id}": { policy: "ws.edit", skipAllowed: true },
+	"GET /v1/workspaces/{ws}/action-toolbox": { policy: "ws.view" },
+	"POST /v1/workspaces/{ws}/action-toolbox/tools": { policy: "ws.edit", body: { name: "steamcmd", script: "echo install" } },
+	"DELETE /v1/workspaces/{ws}/action-toolbox/tools/{id}": { policy: "ws.edit", skipAllowed: true },
+	"POST /v1/workspaces/{ws}/action-toolbox/folders": { policy: "ws.edit", body: { path: "files/builds/" } },
+	"DELETE /v1/workspaces/{ws}/action-toolbox/folders/{id}": { policy: "ws.edit", skipAllowed: true },
+	"GET /v1/workspaces/{ws}/action-settings": { policy: "ws.view" },
+	"PUT /v1/workspaces/{ws}/action-settings": { policy: "ws.own", body: { maxParallel: 3 } },
+	"POST /v1/workspaces/{ws}/action-settings/pull": { policy: "ws.edit" },
+	"GET /v1/workspaces/{ws}/action-tools": { policy: "ws.view" },
+	"POST /v1/actions/{id}/chat": { policy: "ws.edit" },
+	"POST /v1/actions/{id}/chats": { policy: "ws.edit", body: { chatId: "cht_none" }, skipAllowed: true },
 	"GET /v1/workspaces/{ws}/monitors/flows": { policy: "ws.view" },
 	"POST /v1/workspaces/{ws}/monitors/flows": { policy: "ws.edit", body: { name: "Checkout" } },
 	"POST /v1/workspaces/{ws}/monitors/flows/import": { policy: "ws.edit", body: { format: "curl", source: "curl https://api.northport.dev/health" } },
@@ -628,6 +684,21 @@ const ROUTES: Record<string, Route> = {
 	"PUT /v1/containers/{id}/previews/{port}/publish": { policy: "ws.edit", body: { label: "web-5173", domain: "apps.test", visibility: "public", until: "process" } },
 	"DELETE /v1/containers/{id}/previews/{port}/publish": { policy: "ws.edit" },
 
+	// Remote runs (docs/runner.md → Remote runs): viewers read, editors pick a runner and start runs. With no runner
+	// picked a run is refused as `409 needs_runner`, past the gate.
+	"GET /v1/containers/{id}/needs": { policy: "ws.view" },
+	"PUT /v1/containers/{id}/remote-runner": { policy: "ws.edit", body: { runnerId: null } },
+	"DELETE /v1/containers/{id}/needs": { policy: "ws.edit" },
+	// Runners a workspace allows (Workspace settings → Runners): viewers read; editors allow and remove. No such runner
+	// is offered here, so a call past the gate ends in 404.
+	"GET /v1/workspaces/{ws}/runners": { policy: "ws.view" },
+	"PUT /v1/workspaces/{ws}/runners/{runner}": { policy: "ws.edit", body: { containerId: null } },
+	"DELETE /v1/workspaces/{ws}/runners/{runner}": { policy: "ws.edit" },
+	"POST /v1/containers/{id}/remote-runs": { policy: "ws.edit", body: { command: "bun test" } },
+	"GET /v1/containers/{id}/remote-runs": { policy: "ws.view" },
+	"GET /v1/containers/{id}/remote-runs/{run}": { policy: "ws.view" },
+	"POST /v1/containers/{id}/remote-runs/{run}/cancel": { policy: "ws.edit" },
+
 	// Apps (docs/hosting.md). No runner is connected: a call past the gate ends in 404 (no such app) or 409.
 	"GET /v1/containers/{id}/apps": { policy: "ws.view" },
 	// Review digest. No runner is connected and the project has no worktree: past the gate it is 404 repo_not_found.
@@ -638,6 +709,7 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/containers/{id}/apps/{repo}/{name}/start": { policy: "ws.edit", body: {} },
 	"POST /v1/containers/{id}/apps/{repo}/{name}/stop": { policy: "ws.edit", body: {} },
 	"POST /v1/containers/{id}/apps/{repo}/{name}/restart": { policy: "ws.edit", body: {} },
+	"POST /v1/containers/{id}/apps/{repo}/{name}/rotate-link": { policy: "ws.edit", body: {} },
 	"POST /v1/containers/{id}/apps/{repo}/{name}/terminal": { policy: "ws.edit" },
 	"POST /v1/containers/{id}/apps/{repo}/{name}/reset": { policy: "ws.edit", body: { keepData: true } },
 	"POST /v1/containers/{id}/apps/start": { policy: "ws.edit", body: {} },
@@ -683,24 +755,6 @@ const ROUTES: Record<string, Route> = {
 	"PUT /v1/workspaces/{ws}/uploads/{id}/content": { policy: "ws.edit" },
 	"GET /v1/workspaces/{ws}/conflicts/{id}/file": { policy: "ws.view", query: "side=ours" },
 
-	// Billing (docs/public/features/billing.md): any member reads who can edit; only owners pay for licenses or Enterprise (billing.test.ts).
-	"GET /v1/orgs/{org}/billing": { policy: "org.member" },
-	"POST /v1/orgs/{org}/billing/checkout": { policy: "org.owner", body: { interval: "month" } },
-	"POST /v1/orgs/{org}/billing/portal": { policy: "org.owner" },
-	"POST /v1/orgs/{org}/billing/licenses": { policy: "org.owner", body: { userId: "usr_nobody", interval: "month" } },
-	"POST /v1/orgs/{org}/billing/licenses/{id}/cancel": { policy: "org.owner" },
-	"POST /v1/orgs/{org}/billing/licenses/{id}/resume": { policy: "org.owner" },
-	"POST /v1/orgs/{org}/billing/cancel": { policy: "org.owner" },
-	"DELETE /v1/orgs/{org}/billing/pending": { policy: "org.owner" },
-	"POST /v1/orgs/{org}/billing/current-terms": { policy: "org.owner" },
-	// A person's own license (billing.test.ts).
-	"GET /v1/me/license": { policy: "user" },
-	"POST /v1/me/license/checkout": { policy: "user", body: { interval: "month" } },
-	"POST /v1/me/license/portal": { policy: "user" },
-	"POST /v1/me/licenses/{id}/cancel": { policy: "user" },
-	"POST /v1/me/licenses/{id}/resume": { policy: "user" },
-	// The plans people can choose: public, like the pricing page that shows them.
-	"GET /v1/plans": { policy: "public" },
 	// Status pages (docs/public/features/status-pages.md): viewers read, editors write; ids resolve through the page's workspace.
 	"GET /v1/workspaces/{ws}/status-pages": { policy: "ws.view" },
 	"POST /v1/workspaces/{ws}/status-pages": { policy: "ws.edit", body: { title: "Another status page" } },
@@ -750,12 +804,33 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/workspaces/{ws}/apps/{repo}/{name}/start": { policy: "ws.edit", body: {} },
 	"POST /v1/workspaces/{ws}/apps/{repo}/{name}/stop": { policy: "ws.edit", body: {} },
 	"POST /v1/workspaces/{ws}/apps/{repo}/{name}/restart": { policy: "ws.edit", body: {} },
+	"POST /v1/workspaces/{ws}/apps/{repo}/{name}/rotate-link": { policy: "ws.edit", body: {} },
 	"POST /v1/workspaces/{ws}/apps/{repo}/{name}/terminal": { policy: "ws.edit" },
 	"POST /v1/workspaces/{ws}/apps/{repo}/{name}/reset": { policy: "ws.edit", body: { keepData: true } },
 	"POST /v1/workspaces/{ws}/apps/start": { policy: "ws.edit", body: {} },
 	"POST /v1/workspaces/{ws}/apps/stop": { policy: "ws.edit", body: {} },
 	"POST /v1/workspaces/{ws}/apps/reset": { policy: "ws.edit", body: {} },
 	"GET /v1/workspaces/{ws}/apps/{repo}/{name}/logs": { policy: "ws.view" },
+	// App environments of a workspace (docs/hosting.md, Environments): viewers see them, editors make and run them.
+	"GET /v1/workspaces/{ws}/app-environments": { policy: "ws.view" },
+	"POST /v1/workspaces/{ws}/app-environments": { policy: "ws.edit", body: { name: "QA" } },
+	"PATCH /v1/workspaces/{ws}/app-environments/{env}": { policy: "ws.edit", body: { name: "Staging" } },
+	"DELETE /v1/workspaces/{ws}/app-environments/{env}": { policy: "ws.edit", skipAllowed: true },
+	"GET /v1/workspaces/{ws}/app-environments/{env}/view": { policy: "ws.view" },
+	"POST /v1/workspaces/{ws}/app-environments/{env}/apps/{repo}/{name}/start": { policy: "ws.edit", body: {} },
+	"POST /v1/workspaces/{ws}/app-environments/{env}/apps/{repo}/{name}/stop": { policy: "ws.edit", body: {} },
+	"POST /v1/workspaces/{ws}/app-environments/{env}/apps/{repo}/{name}/restart": { policy: "ws.edit", body: {} },
+	"POST /v1/workspaces/{ws}/app-environments/{env}/apps/{repo}/{name}/reset": { policy: "ws.edit", body: { keepData: true } },
+	"POST /v1/workspaces/{ws}/app-environments/{env}/apps/{repo}/{name}/terminal": { policy: "ws.edit" },
+	"POST /v1/workspaces/{ws}/app-environments/{env}/apps/start": { policy: "ws.edit", body: {} },
+	"POST /v1/workspaces/{ws}/app-environments/{env}/apps/stop": { policy: "ws.edit", body: {} },
+	"POST /v1/workspaces/{ws}/app-environments/{env}/apps/reset": { policy: "ws.edit", body: {} },
+	"GET /v1/workspaces/{ws}/app-environments/{env}/apps/{repo}/{name}/logs": { policy: "ws.view" },
+	"GET /v1/workspaces/{ws}/app-environments/{env}/env": { policy: "ws.view" },
+	"PUT /v1/workspaces/{ws}/app-environments/{env}/env": { policy: "ws.edit", body: { entries: [] } },
+	"GET /v1/workspaces/{ws}/app-environments/{env}/apps/{repo}/{name}/env": { policy: "ws.view" },
+	"PUT /v1/workspaces/{ws}/app-environments/{env}/apps/{repo}/{name}/env/{var}": { policy: "ws.edit", body: { value: "debug", secret: false } },
+	"DELETE /v1/workspaces/{ws}/app-environments/{env}/apps/{repo}/{name}/env/{var}": { policy: "ws.edit" },
 	// More than one hosting domain per runner.
 	"POST /v1/me/runners/{id}/hosting/domains": { policy: "mine", body: { domain: "more.my-pc.dev" } },
 	"DELETE /v1/me/runners/{id}/hosting/domains/{domain}": { policy: "mine" },
@@ -774,6 +849,7 @@ const ROUTES: Record<string, Route> = {
 	"PATCH /v1/goals/{id}": { policy: "ws.edit", body: { autonomy: "autopilot" } },
 	"POST /v1/goals/{id}/pause": { policy: "ws.edit" },
 	"POST /v1/goals/{id}/resume": { policy: "ws.edit" },
+	"PUT /v1/goals/{id}/budget": { policy: "ws.edit", body: { budgetCents: 5_000 } },
 	"POST /v1/goals/{id}/close": { policy: "ws.edit" },
 	"DELETE /v1/goals/{id}": { policy: "ws.edit", skipAllowed: true },
 	"POST /v1/goals/{id}/changes/{change}/undo": { policy: "ws.edit" },
@@ -799,11 +875,10 @@ const SELF_AUTHENTICATING = [
 	"GET /v1/github/oauth/callback", // single-use signed state
 	"POST /v1/github/webhook", // HMAC signature
 	"GET /v1/test/outbox", // only mounted with YARD_TEST_ENDPOINTS
-	"POST /v1/webhooks/stripe", // Stripe-Signature HMAC (billing.test.ts)
 ];
 
 /** 404s that mean "you may not know this exists", as opposed to "the thing you named is not there". */
-const HIDDEN = new Set(["flow_not_found", "run_not_found", "environment_not_found", "channel_not_found", "cron_not_found", "source_not_found", "board_not_found", "card_not_found", "status_page_not_found", "incident_not_found", "component_not_found", "maintenance_not_found", "draft_not_found", "feedback_not_found", "sheet_not_found", "org_not_found", "workspace_not_found", "chat_not_found", "container_not_found", "agent_account_not_found", "runner_not_found", "goal_not_found", "not_found"]);
+const HIDDEN = new Set(["action_not_found", "version_not_found", "secret_not_found", "flow_not_found", "run_not_found", "environment_not_found", "channel_not_found", "cron_not_found", "source_not_found", "board_not_found", "card_not_found", "status_page_not_found", "incident_not_found", "component_not_found", "maintenance_not_found", "draft_not_found", "feedback_not_found", "sheet_not_found", "org_not_found", "workspace_not_found", "chat_not_found", "container_not_found", "agent_account_not_found", "runner_not_found", "goal_not_found", "not_found"]);
 
 let t: TestApp;
 const people = {} as Record<Exclude<Actor, "anon">, TestUser>;
@@ -837,7 +912,7 @@ beforeAll(async () => {
 	const [crw] = await db.insert(crewRule).values({ workspaceId: ws!.id, name: "Default", agentIds: [wag!.id], isDefault: true, position: 0 }).returning();
 	const [ctr] = await db.insert(container).values({ workspaceId: ws!.id, slug: "bulk-select", title: "Bulk select", instructions: "Add bulk select.", status: "draft" }).returning();
 	const [ch] = await db.insert(chat).values({ workspaceId: ws!.id, containerId: ctr!.id }).returning();
-	const [edit] = await db.insert(docEdit).values({ workspaceId: ws!.id, docId: "doc_none", chatId: ch!.id, before: "a", after: "b" }).returning();
+	const [edit] = await db.insert(docEdit).values({ workspaceId: ws!.id, docId: "doc_none", chatId: ch!.id, batchId: "turn_authz:doc_none", before: "a", after: "b" }).returning();
 	const [ghi] = await db.insert(githubInstallation).values({ orgId: org.id, installationId: 7, accountLogin: "northport" }).returning();
 	await db.insert(fileConflict).values({ id: "cfl_0000000000000000000000000a", workspaceId: ws!.id, container: null, path: "canvas/plan.md", kind: "text", source: "save", ours: { kind: "disk", name: "A change on disk" }, theirs: { kind: "person", name: "Member" } });
 	const [ntf] = await db.insert(notification).values({ userId: people.member.id, workspaceId: ws!.id, kind: "done", title: "Done", body: "", href: "/" }).returning();
@@ -872,7 +947,23 @@ beforeAll(async () => {
 	const [iev] = await db.insert(incidentEvidence).values({ incidentId: inc.id, contentHash: "x", items: [] }).returning();
 	const [idrf] = await db.insert(incidentDraft).values({ incidentId: inc.id, evidenceId: iev!.id, kind: "postmortem", status: "ready", draft: { observations: [], hypotheses: [], summary: "API errors for ten minutes." } }).returning();
 
+	const [act] = await db.insert(action).values({ orgId: org.id, workspaceId: ws!.id, slug: "vectorize-menu", kind: "action", title: "Vectorize menu", toolName: "vectorize_menu", liveAt: new Date() }).returning();
+	const manifest = { kind: "action" as const, title: "Vectorize menu", description: "", inputs: [], steps: [{ id: "run", name: "Run", kind: "script" as const, run: "run.sh", tools: [], reads: [], writes: [], secrets: [], optional: false, approvers: [], timeoutMs: 60_000 }], outputs: [], triggers: [], repos: [] };
+	const [acv] = await db.insert(actionVersion).values({ workspaceId: ws!.id, actionId: act!.id, number: 1, status: "applied", branch: "main", commitSha: "abc1234", manifest }).returning();
+	const [prop] = await db.insert(actionVersion).values({ workspaceId: ws!.id, actionId: act!.id, status: "proposed", branch: "edit/x", commitSha: "def5678", manifest }).returning();
+	await db.update(action).set({ currentVersionId: acv!.id });
+	const [acr] = await db.insert(actionRun).values({ workspaceId: ws!.id, actionId: act!.id, versionId: acv!.id, number: 1, status: "failed", triggeredBy: "manual", inputs: {} }).returning();
+	const [acs] = await db.insert(actionSecret).values({ orgId: org.id, workspaceId: ws!.id, name: "STEAM_USER", scope: "workspace" }).returning();
+	const [acx] = await db.insert(actionTool).values({ workspaceId: ws!.id, name: "godot", installScript: "actions/.toolbox/godot.sh" }).returning();
+	const [acf] = await db.insert(actionFolder).values({ workspaceId: ws!.id, path: "files/menus/" }).returning();
+
 	Object.assign(ids, {
+		"id@actions": act!.id,
+		"id@action-versions": prop!.id,
+		"id@action-runs": acr!.id,
+		"id@action-secrets": acs!.id,
+		"id@action-toolbox-tools": acx!.id,
+		"id@action-toolbox-folders": acf!.id,
 		org: org.id,
 		ws: ws!.id,
 		userId: spare.id,
@@ -884,6 +975,7 @@ beforeAll(async () => {
 		subagentId: "toolu_none",
 		processId: "evc_none:4242",
 		runId: "run_none",
+		run: "rrn_none",
 		block: "blk_none",
 		attachmentId: "catt_none",
 		linkId: "crp_none",
@@ -894,6 +986,7 @@ beforeAll(async () => {
 		"id@conflicts": "cfl_0000000000000000000000000a",
 		"id@chats": ch!.id,
 		"id@doc-edits": edit!.id,
+		batch: "turn_authz:doc_none",
 		"id@workspace-agents": wag!.id,
 		"id@crew-rules": crw!.id,
 		"rule@crew": crw!.id,
@@ -901,8 +994,6 @@ beforeAll(async () => {
 		"id@agent-accounts": account.id,
 		"id@api-keys": key.key.id,
 		"id@users": spare.id,
-		"id@plans": "team5",
-		"id@licenses": "lic_none",
 		version: "1",
 		"id@buckets": "bkt_none",
 		label: "web-none0000",
@@ -937,6 +1028,7 @@ beforeAll(async () => {
 		"id@runners": runner.runner.id,
 		"runner@grants": runner.runner.id,
 		"id@me-runners": personal.runner.id,
+		"id@runner-promotions": "rpr_none",
 		"id@invites": invite.invite.id,
 		"id@installations": ghi!.id,
 		"id@repos": rp!.id,
@@ -951,8 +1043,11 @@ beforeAll(async () => {
 	});
 	const [gl] = await t.deps.db.insert(goal).values({ workspaceId: ids.ws!, slug: "build-my-own-discord", title: "Build my own Discord", statement: "Build my own Discord" }).returning();
 	ids["id@goals"] = gl!.id;
+	ids.env = (await t.deps.db.insert(appEnvironment).values({ orgId: ids.org!, workspaceId: ids.ws!, name: "Staging", slug: "staging" }).returning())[0]!.id;
 	ids.doc = "doc_shared01";
 	ids["stage@stages"] = "1";
+	// A runner id the workspace does not allow: a call past the gate finds nothing (404).
+	ids["runner@runners"] = "rnr_nope";
 	ids["project@projects"] = (await t.deps.db.insert(container).values({ workspaceId: ids.ws!, slug: "goal-card", title: "A card", instructions: "The plan", status: "draft", agentState: "idle", unstarted: true, goalId: gl!.id, goalPosition: 0 }).returning())[0]!.id;
 	ids["change@changes"] = (await t.deps.db.insert(goalChange).values({ goalId: gl!.id, kind: "plan", summary: "First plan", undo: { plan: { stages: [] } } }).returning())[0]!.id;
 	ids["id@investigations"] = (await t.deps.db.insert(canvasSheet).values({ workspaceId: ids.ws!, name: "Why are thumbnails regenerated", kind: "investigation", question: "Why are thumbnails regenerated on every deploy?", state: "finished" }).returning())[0]!.id;
@@ -996,7 +1091,7 @@ describe("authorization matrix", () => {
 		expect(unlisted).toEqual([]);
 		const stale = Object.keys(ROUTES).filter((key) => !documented.includes(key) && !key.endsWith("/file") && !key.endsWith("/content") && !key.endsWith("/{file}"));
 		expect(stale).toEqual([]);
-		expect(SELF_AUTHENTICATING).toHaveLength(5);
+		expect(SELF_AUTHENTICATING).toHaveLength(4);
 	});
 
 	test("people who must be refused are refused, with the status that gives nothing away", async () => {

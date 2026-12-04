@@ -1,16 +1,14 @@
 <script lang="ts">
 	/*
-	 * The dialogs any view of a workspace can ask for: Create spec, taking a project's files into the workspace,
+	 * The dialogs any view of a workspace can ask for: taking a project's files into the workspace,
 	 * and the confirms before a project is closed (archived, reopenable) or deleted for good.
 	 */
 	import { goto } from "$app/navigation";
-	import { Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, Modal, PlanBar } from "@yard/shared/ui";
-	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
+	import { Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, Modal, PlanBar, RadioCard } from "@yard/shared/ui";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { closeBody } from "./close-dialog.ts";
 	import { deleteSummary } from "./delete-dialog.ts";
-	import CreateSpecDialog from "./CreateSpecDialog.svelte";
 	import TakeFilesDialog from "./TakeFilesDialog.svelte";
 
 	interface Props {
@@ -26,6 +24,9 @@
 	let refusal = $state<string | null>(null);
 	/** Closing was refused because worktree changes are not on GitHub: the API's sentence, and the next press closes anyway. */
 	let closeRefusal = $state<string | null>(null);
+	/** A project with open sub-projects: whether they close with it, or stay open a level up. */
+	let closeChildren = $state<"keep" | "close">("keep");
+	const openChildren = $derived(closing && containers ? containers.childrenOf(closing.id).length : 0);
 
 	/** What the confirm says: two sentences, and a line about the agent or GitHub only when it applies. */
 	/** A project with monitors nobody merged is being closed or deleted: merge them, or let them go with it. */
@@ -36,31 +37,6 @@
 	const doomedSummary = $derived(doomed ? deleteSummary(containers?.byId(doomed.id) ?? containers?.closed.find((item) => item.id === doomed.id) ?? null) : null);
 
 	const workspaceHref = () => `/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}`;
-
-	function created(container: ContainerDto) {
-		// Proposed on a chat's spec card: that card (and only that one) says it was created.
-		const source = session.specRequest?.fromChat;
-		if (source) session.specCreated(source, container);
-		const fromBlock = !!session.specRequest?.specBlock;
-		session.specRequest = null;
-		if (fromBlock && container.flow === "direct") {
-			// "Start work" on a spec block: the board stays open, and the block shows the project's status and opens it.
-			session.toast(`Project "${container.title}" made: its agent starts working from the spec.`, "default", { label: "Open project", run: () => session.openContainer(container.id, container.slug) });
-			return;
-		}
-		if (fromBlock) {
-			// "Write spec" on a spec block: the spec opens on its own page, where the agent completes it and it is reviewed.
-			session.toast(`Project "${container.title}" made: its agent completes the spec, then waits for you.`);
-			session.openTabs?.made(`project:${container.slug}`);
-			session.openContainer(container.id, container.slug);
-			return;
-		}
-		const next = container.unstarted ? "the agent starts with your first message or spec.md edit" : container.flow === "direct" ? "the agent starts working once it is set up" : "the agent is writing spec.md";
-		session.toast(`Project "${container.title}" created: ${next}`);
-		// Every new project opens on its default view, Spec.
-		session.openTabs?.made(`project:${container.slug}`);
-		session.openContainer(container.id, container.slug);
-	}
 
 	function cancel() {
 		refusal = null;
@@ -88,6 +64,7 @@
 
 	function cancelClose() {
 		closeRefusal = null;
+		closeChildren = "keep";
 		session.closeRequest = null;
 	}
 
@@ -95,7 +72,7 @@
 		const target = closing;
 		if (!target || !containers) return;
 		const next = session.nextAfterClose(target.id);
-		const ok = await containers.close(target.id, closeRefusal !== null);
+		const ok = await containers.close(target.id, closeRefusal !== null, openChildren ? closeChildren : undefined);
 		if (ok) {
 			cancelClose();
 			// Whoever closed it is done with it: on to the next project, or back to the board. The project is under "Done" in the sidebar, readable and reopenable.
@@ -110,10 +87,6 @@
 		}
 	}
 </script>
-
-{#if session.specRequest && containers}
-	<CreateSpecDialog {session} blocks={session.specRequest.blocks} fromChat={session.specRequest.fromChat} from={session.specRequest.from} sheetId={session.specRequest.sheetId ?? null} linked={session.specRequest.linked} flow={session.specRequest.flow} initialInstructions={session.specRequest.instructions} initialRepos={session.specRequest.repos} initialAttachments={session.specRequest.attachments} unresolved={session.specRequest.unresolved} source={session.specRequest.source} specBlock={session.specRequest.specBlock} idle={session.specRequest.idle} oncreated={created} onclose={() => (session.specRequest = null)} />
-{/if}
 
 {#if session.takeFilesRequest && containers}
 	{#key session.takeFilesRequest.id}
@@ -130,7 +103,16 @@
 		busy={containers.isBusy(closing.id, "close")}
 		onconfirm={close}
 		oncancel={cancelClose}
-	/>
+		data-dialog="close-project"
+	>
+		{#if openChildren && !closeRefusal}
+			<fieldset class="m-0 flex flex-col gap-2 border-none p-0" data-close-children={closeChildren}>
+				<legend class="mb-2 p-0 text-small font-bold text-fg">Its {openChildren === 1 ? "sub-project" : `${openChildren} sub-projects`}</legend>
+				<RadioCard name="close-children" value="keep" label="Keep them open" description="They move up a level and go on as they are." checked={closeChildren === "keep"} onselect={() => (closeChildren = "keep")} />
+				<RadioCard name="close-children" value="close" label={openChildren === 1 ? "Close it too" : `Close all ${openChildren} too`} description="Each is closed as this one is: archived, and reopenable." checked={closeChildren === "close"} onselect={() => (closeChildren = "close")} />
+			</fieldset>
+		{/if}
+	</ConfirmDialog>
 {/if}
 
 {#if doomed && containers}

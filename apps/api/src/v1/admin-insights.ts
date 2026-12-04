@@ -4,10 +4,10 @@ import { AGENT_CATALOG, AdminInsightsOverview, AdminOrgsInsights, AdminPeopleIns
 import { and, count, desc, eq, gte, inArray, isNull, lt, or, sql, type SQL } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import type { App } from "../app.ts";
-import { agentUsage, emailEvent, feedback, org, orgMember, runner, runnerDeviceChange, user, workspace } from "../db/schema/index.ts";
+import { agentUsage, emailEvent, feedback, org, orgMember, runner, runnerDeviceChange, runnerPromotion, user, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { errorResponses, jsonRes } from "../lib/openapi.ts";
-import { plansOf } from "../lib/plans.ts";
+
 import { requireInstanceAdmin } from "../middleware/auth.ts";
 
 const tags = ["admin"];
@@ -185,6 +185,7 @@ export function registerAdminInsightRoutes(v1: App, deps: AppDeps): void {
 			.groupBy(emailEvent.error)
 			.orderBy(desc(count()));
 		const [pendingDevices] = await db.select({ n: count() }).from(runnerDeviceChange).where(isNull(runnerDeviceChange.decision));
+		const [pendingPromotions] = await db.select({ n: count() }).from(runnerPromotion).where(isNull(runnerPromotion.decision));
 
 		return c.json(
 			{
@@ -199,7 +200,7 @@ export function registerAdminInsightRoutes(v1: App, deps: AppDeps): void {
 				series,
 				changes: biggest.map(([id, m]) => ({ id, name: names.get(id) ?? id, ...m })).sort((a, b) => b.turns - a.turns),
 				needs: {
-					runners: { offline: offline.map((r) => ({ id: r.id, name: r.name, lastSeenAt: r.lastSeenAt?.toISOString() ?? null })), total: allRunners.length, pendingDevices: num(pendingDevices?.n) },
+					runners: { offline: offline.map((r) => ({ id: r.id, name: r.name, lastSeenAt: r.lastSeenAt?.toISOString() ?? null })), total: allRunners.length, pendingDevices: num(pendingDevices?.n), pendingPromotions: num(pendingPromotions?.n) },
 					waiting: { count: num(waiting?.n), oldestAt: waiting?.oldest ? new Date(waiting.oldest).toISOString() : null },
 					feedback: { open: num(openFeedback?.n), lastDay: num(openFeedback?.lastDay) },
 					failedEmails: { lastDay: failed.reduce((a, r) => a + num(r.n), 0), error: failed.find((r) => r.error)?.error?.slice(0, 200) ?? null },
@@ -356,7 +357,6 @@ export function registerAdminInsightRoutes(v1: App, deps: AppDeps): void {
 		const w = insightWindow(days, against);
 		const u = splitter(w, agentUsage.at);
 		const rows = await db.select().from(org).orderBy(desc(org.createdAt)).limit(500);
-		const cat = await plansOf(db);
 		const countBy = async (col: PgColumn, table: typeof orgMember | typeof workspace | typeof runner) => new Map((await db.select({ id: col, n: count() }).from(table).groupBy(col)).map((r) => [r.id as string, num(r.n)]));
 		const members = await countBy(orgMember.orgId, orgMember);
 		const workspaces = await countBy(workspace.orgId, workspace);
@@ -391,8 +391,6 @@ export function registerAdminInsightRoutes(v1: App, deps: AppDeps): void {
 				members: members.get(o.id) ?? 0,
 				workspaces: workspaces.get(o.id) ?? 0,
 				runners: runners.get(o.id) ?? 0,
-				plan: { id: o.plan, name: cat.byId.get(o.plan)?.name ?? o.plan, version: (o.planVersionId && cat.versions.get(o.planVersionId)?.version) || null },
-				grandfathered: !!o.planVersionId && cat.byId.get(o.plan)?.current.id !== o.planVersionId,
 				createdAt: o.createdAt.toISOString(),
 				activePeople: num(cur?.people),
 				turns: num(cur?.n),
@@ -402,20 +400,13 @@ export function registerAdminInsightRoutes(v1: App, deps: AppDeps): void {
 				lastActiveAt: lastAt.get(o.id) ?? null,
 			};
 		});
-		const plans = new Map<string, { id: string; name: string; orgs: number; newOrgs: number }>();
-		for (const o of result) {
-			const p = plans.get(o.plan.id) ?? { id: o.plan.id, name: o.plan.name, orgs: 0, newOrgs: 0 };
-			p.orgs++;
-			if (isNew(new Date(o.createdAt))) p.newOrgs++;
-			plans.set(o.plan.id, p);
-		}
+
 		return c.json(
 			{
 				range: rangeDto(w),
 				orgs: result,
 				newOrgs: { current: rows.filter((o) => isNew(o.createdAt)).length, previous: rows.filter((o) => wasNew(o.createdAt)).length },
 				activeOrgs: { current: result.filter((o) => o.turns > 0).length, previous: result.filter((o) => o.previousTurns > 0).length },
-				plans: [...plans.values()].sort((a, b) => b.orgs - a.orgs),
 			},
 			200,
 		);

@@ -1,17 +1,9 @@
 import { afterAll, beforeAll, describe, expect, mock, spyOn, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { loadDevice } from "../apps/runner/src/device.ts";
-import { hostExec } from "../apps/runner/src/exec.ts";
-import { RunnerVault } from "../apps/runner/src/vault/index.ts";
-import { signedEncryptionKey } from "../apps/runner/src/vault/keys.ts";
-import { RUNNER_VERSION } from "../apps/runner/src/version.ts";
-import { LINK_PROTOCOL_VERSION, LinkMessage } from "../packages/shared/src/protocol/index.ts";
 import { type FakeS3, startFakeS3 } from "../packages/shared/src/testing/index.ts";
 import { type E2E, startE2E, until } from "./harness.ts";
 import { journey, setRole, showProjects, toast } from "./helpers.ts";
+import { StandInRunner } from "./stand-in-runner.ts";
 
 /**
  * The workspace's Apps page (`<base>/apps`, docs/hosting.md): "Apps under the runner's domain".
@@ -40,83 +32,6 @@ mock.module("node:dns/promises", () => ({
 		return [[value]];
 	},
 }));
-
-/** A runner on the link that runs nothing: it records what it is asked and answers as a healthy one would. */
-class StandInRunner {
-	calls: { method: string; params: any }[] = [];
-	connected = false;
-	/** Its id, once the API has made the row. */
-	id: string | null = null;
-	/** Its real vault code: it holds a key only once an admin grants it one, and opens what it is sent with that. */
-	vault!: RunnerVault;
-	readonly #vaultMethods = new Map<string, (params: any) => Promise<unknown>>();
-	private ws!: WebSocket;
-
-	constructor(private readonly hostname: string) {}
-
-	async connect(apiUrl: string, token: string): Promise<void> {
-		const dir = mkdtempSync(join(tmpdir(), "yard-e2e-hosting-"));
-		const device = await loadDevice(dir, hostExec, { machineId: this.hostname, hostname: this.hostname });
-		this.vault = new RunnerVault(dir, () => this.id);
-		this.vault.register({ method: (name: string, run: (params: any) => Promise<unknown>) => this.#vaultMethods.set(name, run) } as never);
-		const key = await this.vault.encryptionKey();
-		const encryptionKey = await signedEncryptionKey(key, device.signMessage!);
-		this.ws = new WebSocket(`${apiUrl.replace(/^http/, "ws")}/ws/runner`, { headers: { authorization: `Bearer ${token}` } } as never);
-		const send = (message: unknown) => this.ws.send(JSON.stringify(message));
-		const capabilities = { os: "linux", arch: "x64", hostname: this.hostname, cpus: 2, memBytes: 2 ** 31, docker: "27.0", gpu: [], display: false, driver: "docker", posixMode: "off", hosting: { docker: true, maxApps: 10 }, vault: true };
-		this.ws.addEventListener("open", () => send({ type: "hello", protocol: LINK_PROTOCOL_VERSION, version: RUNNER_VERSION, capabilities, instance: `e2e-${this.hostname}`, device: device.info, encryptionKey }));
-		this.ws.addEventListener("message", async (event) => {
-			const message = LinkMessage.parse(JSON.parse(String(event.data)));
-			if (message.type === "challenge") send({ type: "proof", signature: await device.sign(message.nonce) });
-			else if (message.type === "welcome") this.connected = true;
-			else if (message.type === "ping") send({ type: "pong", t: message.t });
-			else if (message.type === "rpc.req") {
-				this.calls.push({ method: message.method, params: message.params });
-				try {
-					const own = this.#vaultMethods.get(message.method);
-					send({ type: "rpc.res", id: message.id, ok: true, result: own ? await own(message.params) : this.answer(message.method, message.params as any) });
-				} catch (err) {
-					send({ type: "rpc.res", id: message.id, ok: false, error: { code: "refused", message: String((err as Error).message) } });
-				}
-			}
-		});
-		await until(`${this.hostname} is connected`, () => this.connected, (on) => on, 10_000);
-	}
-
-	private answer(method: string, p: any): unknown {
-		const status = (state: string) => ({ instanceId: p.instanceId, state, error: null, sourceSha: p.source?.sha ?? null });
-		switch (method) {
-			case "hosting.configure":
-				return { enabled: p.enabled, docker: true, proxy: p.enabled ? "up" : "off", ports: ["0.0.0.0:443"], certificate: "none", originCertificate: null, fingerprint: null, tunnel: "off", tunnels: null, maxApps: 10, lastError: null };
-			case "app.start":
-			case "app.restart":
-				// The work goes on after the answer: "running" arrives as an event, as from a real runner.
-				setTimeout(() => this.ws.send(JSON.stringify({ type: "event", name: "app.status", payload: status("running") })), 300);
-				return method === "app.restart" ? { ...status("building"), rebuilt: true } : status("building");
-			case "app.stop":
-			case "app.reset":
-			case "app.network.remove":
-				return { ok: true };
-			case "app.status":
-				return { instances: p.instanceIds.map((id: string) => ({ instanceId: id, state: "running", error: null, sourceSha: null })) };
-			case "app.logs":
-				return { lines: [{ seq: 1, t: Date.now(), stream: "build", text: "installing" }, { seq: 2, t: Date.now(), stream: "run", text: "listening on 5173" }].filter((line) => line.seq > p.since) };
-		}
-		throw new Error(`unexpected ${method}`);
-	}
-
-	last(method: string): any {
-		return this.calls.filter((call) => call.method === method).at(-1)?.params;
-	}
-
-	count(method: string): number {
-		return this.calls.filter((call) => call.method === method).length;
-	}
-
-	close(): void {
-		this.ws?.close();
-	}
-}
 
 type Settings = { runnerId: string | null; hostedOn: { id: string; name: string } | null; domain: string | null; domains: { domain: string; runnerName: string; reach: string; proxiedBy: string | null }[]; previewVisibility: string };
 type Instance = { state: string; urls: { url: string; visibility: string; kind: string }[] } | null;
@@ -147,7 +62,13 @@ const inState = (p: Page, ref: string, state: string) => p.locator(`[data-app-ro
 const option = (p: Page, domain: string) => p.locator(`[data-apps-domains] [data-domain-option='${domain}']`);
 const text = async (target: ReturnType<Page["locator"]>) => (await target.innerText()).replace(/\s+/g, " ").trim();
 const startButton = (p: Page, ref: string) => row(p, ref).locator("[data-app-actions]").getByRole("button", { name: "Start", exact: true });
-const stopButton = (p: Page, ref: string) => row(p, ref).locator("[data-app-actions]").getByRole("button", { name: "Stop", exact: true });
+/** Stop is in the row's menu: the row's own button is Open while the app runs. */
+const stopButton = (p: Page, ref: string) => ({
+	click: async () => {
+		await row(p, ref).locator("[data-app-more] button").click();
+		await p.locator("[data-app-command='stop']").click();
+	},
+});
 
 async function openApps(p: Page): Promise<void> {
 	await p.goto(appsUrl(), { waitUntil: "domcontentloaded" });
@@ -187,7 +108,7 @@ describe("the Apps page", () => {
 		journey("apps-page", () => [alex], async () => {
 			// The header, as on the screen: the title, what the page is for, and the one primary button.
 			expect(await text(alex.locator("[data-view='apps'] h1"))).toBe("Apps");
-			expect(await text(alex.locator("[data-view='apps'] h1 + *"))).toBe("Run what a repository contains on your runner. Every app gets a name under the runner's domain, so there is no DNS to set up per app.");
+			expect(await text(alex.locator("[data-view='apps'] [data-apps-lead]"))).toBe("Run what a repository contains on your runner. Every app gets a name under the runner's domain, so there is no DNS to set up per app.");
 			expect(await text(alex.locator("[data-add-app]"))).toBe("Add app");
 			// Nothing yet: no apps, no runner that hosts, so no domain and no previews. Each part says so.
 			expect(await alex.locator("[data-view='apps']").getAttribute("data-apps-count")).toBe("0");
@@ -209,7 +130,7 @@ describe("the Apps page", () => {
 			const dialog = alex.locator("[data-dialog='app-config']");
 			await dialog.locator("[data-app-form][data-app-kind='service']").waitFor(T);
 			// The workspace has one repository, so there is none to choose: the dialog names it.
-			expect(await text(dialog)).toContain("New app atlas Workspace");
+			expect(await text(dialog)).toContain("New app From atlas, for this workspace");
 			await dialog.getByLabel("Name", { exact: true }).fill("web");
 			await dialog.getByLabel("Port", { exact: true }).fill("5173");
 			await dialog.getByLabel("Folder in the repository").fill("apps/web");
@@ -228,19 +149,20 @@ describe("the Apps page", () => {
 			await dialog.waitFor({ state: "detached", ...T });
 			await row(alex, "atlas/db").waitFor(T);
 
-			// Apps per repository: the repository by its full name, each app one line with what it is and where it runs from.
+			// One repository: the lead names it, and its apps are one list, each app one line with where it runs from.
 			const repo = alex.locator("[data-apps-repo='atlas']");
-			expect(await text(repo.locator("h2"))).toBe("northport/atlas");
+			expect(await text(alex.locator("[data-apps-lead]"))).toContain("Apps from atlas");
+			expect(await repo.locator("h2").count()).toBe(0);
 			expect(await repo.locator("[data-app-row][data-app-layout='line']").count()).toBe(2);
 			expect(await alex.locator("[data-view='apps']").getAttribute("data-apps-count")).toBe("2");
 			expect(await alex.locator("[data-apps-empty]").count()).toBe(0);
 			const web = await text(row(alex, "atlas/web"));
-			expect(web).toContain("Service, port 5173");
-			expect(web).toContain("apps/web: bun run dev");
+			expect(await row(alex, "atlas/web").locator("[title='Service, port 5173']").count()).toBe(1);
+			expect(web).toContain("apps/web, bun run dev");
 			expect(await row(alex, "atlas/web").getAttribute("data-app-state")).toBe("none");
-			expect(await text(row(alex, "atlas/db"))).toMatch(/Database, Postgres \d+/);
+			expect(await text(row(alex, "atlas/db"))).toMatch(/postgres \d+/);
 			// A database never has an address, running or not.
-			expect(await text(row(alex, "atlas/db").locator("[data-app-address]"))).toBe("Internal only, no address");
+			expect(await text(row(alex, "atlas/db").locator("[data-app-address]"))).toBe("Internal only");
 			// Without a runner that hosts, nothing can start.
 			expect(await startButton(alex, "atlas/web").isDisabled()).toBe(true);
 			// What the dialog saved, through the API: two apps of the workspace.
@@ -253,7 +175,7 @@ describe("the Apps page", () => {
 			// With apps there is the environment they start with.
 			await alex.locator("[data-apps-env]").waitFor(T);
 			// A repository's menu: add an app there, save as the org default, set up with the agent.
-			await repo.getByRole("button", { name: "More for atlas" }).click();
+			await alex.getByRole("button", { name: "More for atlas" }).click();
 			for (const command of ["add", "default", "agent"]) await alex.locator(`[data-repo-command='${command}']`).waitFor();
 			await alex.keyboard.press("Escape");
 
@@ -343,7 +265,7 @@ describe("the Apps page", () => {
 			// The database runs too, and still has no address: nothing of it is served.
 			await startButton(alex, "atlas/db").click();
 			await inState(alex, "atlas/db", "running");
-			expect(await text(row(alex, "atlas/db").locator("[data-app-address]"))).toBe("Internal only, no address");
+			expect(await text(row(alex, "atlas/db").locator("[data-app-address]"))).toBe("Internal only");
 			expect(await row(alex, "atlas/db").locator("[data-app-address] a").count()).toBe(0);
 			expect(hosting.last("app.start").app.name).toBe("db");
 			expect(hosting.last("app.start").hosts).toEqual([]);
@@ -540,9 +462,10 @@ describe("the Apps page", () => {
 			const web = (await appOf("web"))!;
 			await e2e.api("alex", `/v1/workspaces/${ws}/apps/atlas/web`, { method: "PUT", json: { spec: { ...web.spec, env: { PUBLIC_API_URL: "{{app.api.url}}/api/v1" } } } });
 			await openApps(alex);
-			const count = row(alex, "atlas/web").locator("button[data-app-env-issues]");
+			const count = row(alex, "atlas/web").locator("[data-app-env-issues] button");
 			await count.waitFor(T);
-			expect(await text(count)).toBe("1 needs a value");
+			expect(await text(count)).toBe("Set values");
+			expect(await text(row(alex, "atlas/web").locator("[data-app-status='warn']"))).toBe("1 variable needs a value");
 			expect(await row(alex, "atlas/db").locator("[data-app-env-issues]").count()).toBe(0);
 
 			// From the count, straight to the app's Environment: what needs attention first, each value with where it comes from.

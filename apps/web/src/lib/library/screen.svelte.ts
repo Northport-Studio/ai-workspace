@@ -36,7 +36,6 @@ export function openLibraryScreen(
 		base: string;
 		/** The page's own address with these params (the doc page keeps its place; other pages go to it). */
 		href?: (params: Record<string, string | null>) => string;
-		onUploads?: boolean;
 		/** Not the library's doc page: a doc opened from the side nav goes there. */
 		away?: boolean;
 		/** On a prototype's page: the prototype the side nav shows as open. */
@@ -81,11 +80,7 @@ export function openLibraryScreen(
 	const screen: LibraryScreen = {
 		library,
 		chats,
-		get uploadsHref() {
-			return home("/uploads");
-		},
-		onUploads: !!opts.onUploads,
-		away: !!opts.away || !!opts.onUploads,
+		away: !!opts.away,
 		prototypeId: opts.prototypeId,
 		prototypeHref: (blockId) => home(`/prototypes/${encodeURIComponent(blockId)}`),
 	};

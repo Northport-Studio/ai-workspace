@@ -1,10 +1,10 @@
 <script lang="ts">
 	/*
 	 * A runner's settings: a dialog over the page on screen with a tab per subject (General, Agents and load, Queue,
-	 * Hosting, Network, Machine and token), opened by `?runner=<id>` (the Runners menu, the Runners page, the chat's
+	 * Hosting, Network, Machine and token), opened by `?runner=<id>` (a row of the Runners panel, the Settings menu, the chat's
 	 * "Change limit" link) on the tab `?runner-tab=` names. Someone who does not manage the runner sees General and the
 	 * Queue read only (only General on someone else's personal runner). Until a machine has connected with its setup
-	 * token, it opens on the setup steps, token included, as the Register runner dialog showed them.
+	 * token, it opens on the setup steps, token included.
 	 */
 	import { Banner, Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, Modal, SettingsDialogShell, Status } from "@yard/shared/ui";
 	import RunnerSetupSteps from "./RunnerSetupSteps.svelte";
@@ -17,11 +17,14 @@
 	import NetworkTab from "./settings/NetworkTab.svelte";
 	import QueueTab from "./settings/QueueTab.svelte";
 	import SecurityTab from "./settings/SecurityTab.svelte";
+	import PromoteTab from "./settings/PromoteTab.svelte";
+	import { ADMIN_RUNNERS_HREF } from "@yard/shared";
+	import { relativeTime } from "#lib/workspace/time.ts";
 
 	let { runners, runner, canManage, tab, ontab, onclose }: RunnerSettingsProps = $props();
 
 	const dialog = runnerSettingsDialog(() => ({ runners, runner, canManage, tab, ontab, onclose }));
-	const { loadForm, queue, hosting, orgId } = dialog;
+	const { loadForm, queue, hosting, orgId, promotion } = dialog;
 	const KIND = { org: "Organization runner", personal: "Personal runner", official: "Official runner", "official-pro": "Official runner" } as const;
 </script>
 
@@ -118,6 +121,18 @@
 			/>
 		{:else if dialog.current === "network"}
 			<NetworkTab {runner} url={dialog.directUrl} busy={dialog.directBusy} oninput={(v) => (dialog.directUrl = v)} onsave={(value) => dialog.saveDirect(value)} />
+		{:else if dialog.current === "official" && promotion}
+			<PromoteTab
+				form={promotion}
+				runnerName={runner.name}
+				owner={dialog.promotionOwner}
+				hostingOn={runner.hosting.enabled}
+				domains={(hosting?.hosting?.domains ?? []).flatMap((d) => (d ? [d.domain] : []))}
+				open={runner.promotion ? { requestedBy: runner.promotion.requestedBy.name, since: relativeTime(runner.promotion.createdAt) } : null}
+				onsubmit={() => void dialog.submitPromotion()}
+				onwithdraw={() => void dialog.withdrawPromotion()}
+				adminHref={ADMIN_RUNNERS_HREF}
+			/>
 		{:else if dialog.current === "security"}
 			<SecurityTab {runner} rotated={dialog.rotated} {orgId} bind:mode={dialog.machine} onresetdevice={() => (dialog.confirmReset = true)} onrotate={() => (dialog.confirmRotate = true)} onsetup={() => (dialog.setupView = true)} oncopy={(text) => void dialog.copyRecord(text)} />
 		{:else}
@@ -127,11 +142,14 @@
 				{canManage}
 				updateNotice={dialog.updateNotice}
 				canUpdate={dialog.canUpdate}
+				manualUpdate={dialog.manualUpdate}
+				oncopy={(text) => void dialog.copyRecord(text)}
 				updateBusy={runners.updateBusy === runner.id && !runners.updateMode}
 				onupdate={() => void dialog.update()}
 				oncancelupdate={() => void dialog.cancelUpdate()}
 				accessBusy={dialog.accessBusy}
 				onotherscanedit={(v) => dialog.setOthersCanEdit(v)}
+
 				onremove={() => (dialog.confirmRemove = true)}
 				onqueue={queue ? () => ontab("queue") : undefined}
 			/>

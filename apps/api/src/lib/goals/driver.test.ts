@@ -104,6 +104,9 @@ beforeAll(async () => {
 		return result;
 	}) as never;
 	rooms.drop = () => {};
+	// Base branches on GitHub are base-branch.test.ts's: here there is no GitHub to make them on.
+	// biome-ignore lint/suspicious/noExplicitAny: a private step stubbed out
+	(t.deps.chats.goals as any).ensureBaseBranches = async () => {};
 	// A project as the containers make and start it: its row and its worktree; no box is started here.
 	let n = 0;
 	t.deps.containers.create = (async (_ws: unknown, creator: { id: string }, body: { title: string; instructions: string; repos: { base?: string }[] }) => {
@@ -298,7 +301,20 @@ describe("the goal driver", () => {
 		await alex.post(`/v1/goals/${made.id}/close`, {});
 	}, 30_000);
 
-	test("on Autopilot a finished project goes into the merge queue as who approved it", async () => {
+	test("on Autopilot a finished project goes into the merge queue as who approved it, unless the workspace asks before merging", async () => {
+		// A new workspace asks before merging (its "Ask before"): the project waits for a person's Merge.
+		const waiting = await ready({ autonomy: "autopilot" });
+		const held = await add(waiting, "Held");
+		await driver().advance(waiting.id);
+		await finish(held, { criteriaDone: 1, criteriaTotal: 1, approvedBy: alex.id });
+		await wake(waiting.id);
+		expect(await t.deps.db.select().from(mergeQueueItem).where(eq(mergeQueueItem.containerId, held))).toEqual([]);
+		await answer(waiting.chatId!, "Noted.");
+		await driver().advance(waiting.id);
+		expect(await t.deps.db.select().from(mergeQueueItem).where(eq(mergeQueueItem.containerId, held))).toEqual([]);
+		await alex.post(`/v1/goals/${waiting.id}/close`, {});
+
+		await t.deps.db.update(workspace).set({ askBefore: [{ kind: "secrets", label: "New secrets" }] }).where(eq(workspace.id, wsId));
 		const made = await ready({ autonomy: "autopilot" });
 		const id = await add(made, "A");
 		await driver().advance(made.id);
@@ -308,6 +324,7 @@ describe("the goal driver", () => {
 		expect(items.map((i) => [i.state, i.queuedBy])).toEqual([["queued", alex.id]]);
 		await answer(made.chatId!, "Noted.");
 		await alex.post(`/v1/goals/${made.id}/close`, {});
+		await t.deps.db.update(workspace).set({ askBefore: [] }).where(eq(workspace.id, wsId));
 	}, 30_000);
 
 	test("three iterations that change nothing stop it until Try again", async () => {
@@ -339,6 +356,49 @@ describe("the goal driver", () => {
 		await wake(made.id);
 		expect((await row(made.id)).state).not.toBe("paused");
 		await answer(made.chatId!, "Going on.");
+		await alex.post(`/v1/goals/${made.id}/close`, {});
+	}, 30_000);
+
+	test("reaching the budget pauses it by the budget; Resume is refused until the budget is raised, which resumes it", async () => {
+		const made = await ready();
+		const [ws] = await t.deps.db.select().from(workspace).where(eq(workspace.id, wsId));
+		const id = await add(made, "A");
+		await t.deps.db.update(container).set({ approvedBy: alex.id }).where(eq(container.id, id));
+		// A budget at or below what was spent is refused.
+		await t.deps.db.insert(agentUsage).values({ orgId: ws!.orgId, workspaceId: wsId, chatId: made.chatId!, provider: "fake", accountKind: "signin", durationMs: 60_000, costUsd: 18, ok: "ok" });
+		const low = await alex.put(`/v1/goals/${made.id}/budget`, { budgetCents: 1_800 });
+		expect(low.status).toBe(409);
+		expect(((await low.json()) as { code: string }).code).toBe("goal_budget_below_spend");
+		const set = await json<Goal>(await alex.put(`/v1/goals/${made.id}/budget`, { budgetCents: 5_000 }));
+		expect(set).toMatchObject({ budgetCents: 5_000, state: "running", pausedReason: null });
+
+		// The spend reaches it: the driver pauses the goal by the budget, starts no project and wakes no turn.
+		await t.deps.db.insert(agentUsage).values({ orgId: ws!.orgId, workspaceId: wsId, chatId: made.chatId!, provider: "fake", accountKind: "signin", durationMs: 60_000, costUsd: 32, ok: "ok" });
+		const before = turns.length;
+		await driver().advance(made.id);
+		expect(await get(made.id)).toMatchObject({ state: "paused", pausedReason: "budget", pausedBy: null, budgetCents: 5_000 });
+		expect(starts).toHaveLength(0);
+		expect(turns).toHaveLength(before);
+		const [said] = await t.deps.db.select().from(chatMessage).where(eq(chatMessage.chatId, made.chatId!)).orderBy(desc(chatMessage.seq)).limit(1);
+		expect(said?.text).toContain("Budget reached: $50 of $50.");
+		// Approving the plan while at the budget starts nothing either.
+		expect((await alex.post(`/v1/goals/${made.id}/projects/${id}/approve`, {})).status).toBe(200);
+		expect(starts).toHaveLength(0);
+
+		const refused = await alex.post(`/v1/goals/${made.id}/resume`, {});
+		expect(refused.status).toBe(409);
+		expect(((await refused.json()) as { code: string }).code).toBe("goal_budget_reached");
+
+		// Raised to $80: it resumes at once and starts the approved project.
+		const raised = await json<Goal>(await alex.put(`/v1/goals/${made.id}/budget`, { budgetCents: 8_000 }));
+		expect(raised).toMatchObject({ state: "running", pausedReason: null, budgetCents: 8_000 });
+		await driver().advance(made.id);
+		expect(starts.map((s) => s.project)).toEqual([id]);
+
+		// A person's pause stays a person's: clearing the budget does not resume it.
+		await alex.post(`/v1/goals/${made.id}/pause`, {});
+		const cleared = await json<Goal>(await alex.put(`/v1/goals/${made.id}/budget`, { budgetCents: null }));
+		expect(cleared).toMatchObject({ state: "paused", pausedReason: "person", budgetCents: null });
 		await alex.post(`/v1/goals/${made.id}/close`, {});
 	}, 30_000);
 

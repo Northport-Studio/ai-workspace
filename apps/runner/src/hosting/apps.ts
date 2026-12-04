@@ -29,6 +29,7 @@ import { join } from "node:path";
 import { log } from "../log.ts";
 import { writeFileAtomic } from "../persist.ts";
 import { RpcError } from "../rpc.ts";
+import { NetworkPoolExhausted } from "../net-pool.ts";
 import { type Docker, type DockerStream, ensureNetwork, envArgs, imageExists, inspectContainer, removeContainer } from "./docker.ts";
 import type { AppLogs } from "./logs.ts";
 import { extractTar, fetchSource, missingPaths, readTar, requiredPaths } from "./preflight.ts";
@@ -39,6 +40,10 @@ import { PUBLISHED_PREFIX } from "./published.ts";
 export const STATIC_IMAGE = "busybox:1.36";
 const RESTART_POLICY = "on-failure:5";
 const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/;
+/** How long a start waits for the apps it depends on (their builds included) before it gives up. */
+const DEPENDENCY_WAIT_MS = 30 * 60_000;
+/** The one-off container an instance's release step runs in. */
+const releaseContainer = (id: string) => `yard-release-${id.replace(/_/g, "-")}`;
 
 /** The name siblings use for an app on the project network. */
 export const appAlias = (app: string, repo: string) => `${app}-${repo}`.toLowerCase().replace(/[^a-z0-9-]/g, "-");
@@ -227,7 +232,7 @@ export class Apps {
 	}
 
 	/** Runs a docker command whose output goes to the app's log as `build` lines. */
-	private async streamed(id: string, gen: number, args: string[], env?: Record<string, string>): Promise<void> {
+	private async streamed(id: string, gen: number, args: string[], env?: Record<string, string>, what = "the build"): Promise<void> {
 		this.guard(id, gen);
 		const l = this.entry(id);
 		const s = this.o.docker.stream(args, (line) => this.o.logs.push(id, "build", line), { env });
@@ -235,7 +240,7 @@ export class Apps {
 		const code = await s.done;
 		l.streams.delete(s);
 		this.guard(id, gen);
-		if (code !== 0) throw new Error(`the build failed (exit ${code})`);
+		if (code !== 0) throw new Error(`${what} failed (exit ${code})`);
 	}
 
 	private buildKey(req: HostedAppRequest): string {
@@ -340,12 +345,20 @@ export class Apps {
 		}
 
 		this.set(id, "starting");
-		await ensureNetwork(this.o.docker, req.network, this.o.networkLabels);
+		try {
+			await ensureNetwork(this.o.docker, req.network, this.o.networkLabels, { onExhausted: async () => void (await this.sweepNetworks()) });
+		} catch (err) {
+			// Docker's own words ("all predefined address pools…") say nothing to the person starting an app.
+			if (err instanceof NetworkPoolExhausted) throw new RpcError("network_pool_exhausted", err.message);
+			throw err;
+		}
 		if (this.o.proxy && req.hosts.length) await this.o.proxy.join(req.network);
 		await this.o.runnerNetwork?.join(req.network);
 		this.guard(id, gen);
+		await this.dependencies(req, gen);
 		await removeContainer(this.o.docker, container);
 		const { args: envFlags, env } = envArgs(this.containerEnv(req));
+		if (req.app.release?.trim() && (app.kind === "service" || app.kind === "dockerfile")) await this.release(req, gen, image, envFlags, env);
 		// A mount point is a plain absolute path (no `:options`); a database's volume without one goes to its data directory.
 		const volumes = req.volumes.flatMap((v) => ["-v", `${v.volume}:${/^\/[A-Za-z0-9._@+/-]*$/.test(v.path) ? v.path : DB_ENGINES[app.engine ?? "postgres"].dataPath}`]);
 		const base = [
@@ -370,6 +383,62 @@ export class Apps {
 		this.o.proxy?.publish(id, appRoutes(req, container));
 		this.set(id, "running");
 		this.o.logs.push(id, "system", "running");
+	}
+
+	/**
+	 * Waits until every app this one depends on runs on this runner (`req.after`). One that fails, stops or is reset
+	 * fails this start too, so an app never starts against a database its migration did not reach.
+	 */
+	private async dependencies(req: HostedAppRequest, gen: number): Promise<void> {
+		if (!req.after.length) return;
+		const everyMs = Math.max(this.o.pollMs ?? 250, 250);
+		const deadline = Date.now() + DEPENDENCY_WAIT_MS;
+		let said = false;
+		for (;;) {
+			this.guard(req.instanceId, gen);
+			const waiting: string[] = [];
+			for (const dep of req.after) {
+				const l = this.live.get(dep.instanceId);
+				const state = l?.state ?? "stopped";
+				if (state === "running") continue;
+				// Not started by this process (a runner restart without a proxy to reconcile): Docker knows.
+				if ((!l || l.gen === 0) && state === "stopped" && SAFE_ID.test(dep.instanceId) && (await inspectContainer(this.o.docker, hostedNames.container(dep.instanceId)))?.running) continue;
+				if (state === "error" || state === "stopped") throw new Error(`${dep.name} is not running${l?.error ? ` (${l.error})` : ""}: not started`);
+				waiting.push(dep.name);
+			}
+			if (!waiting.length) return;
+			if (!said) this.o.logs.push(req.instanceId, "system", `waiting for ${waiting.join(", ")}`);
+			said = true;
+			if (Date.now() > deadline) throw new Error(`${waiting.join(", ")} did not start within ${Math.round(DEPENDENCY_WAIT_MS / 60_000)} min: not started`);
+			await Bun.sleep(everyMs);
+		}
+	}
+
+	/** Runs `release` once in a container of the app's image on the project network, with the app's env; its output is in the log as build lines. */
+	private async release(req: HostedAppRequest, gen: number, image: string, envFlags: string[], env: Record<string, string>): Promise<void> {
+		const id = req.instanceId;
+		const app = req.app;
+		const name = releaseContainer(id);
+		await removeContainer(this.o.docker, name);
+		this.o.logs.push(id, "system", `release: ${app.release}`);
+		const workdir = app.kind === "service" ? ["-w", this.appDir(app.workdir)] : [];
+		const args = [
+			"run", "--rm", "--name", name,
+			"--network", req.network,
+			"--label", "yard.hosting=1", "--label", `yard.instance=${id}`, ...(this.o.org ? ["--label", `yard.org=${this.o.org}`] : []),
+			"--security-opt", "no-new-privileges",
+			...appIsolationArgs(app, this.o.limits),
+			...envFlags,
+			...workdir,
+			image, "sh", "-c", app.release!,
+		];
+		try {
+			await this.streamed(id, gen, args, env, "release");
+		} finally {
+			// Stopped half way (a newer start, a stop): the container may outlive the client that ran it.
+			if (this.entry(id).gen !== gen) await removeContainer(this.o.docker, name);
+		}
+		this.o.logs.push(id, "system", "release done");
 	}
 
 	private appDir(workdir: string | null): string {
@@ -533,7 +602,80 @@ export class Apps {
 			this.o.logs.push(id, "system", "stopped");
 			this.o.quota?.release(`app:${id}`);
 			this.set(id, "stopped");
+			// The project's network goes with its last running app, so its subnet is free for another project.
+			const network = this.live.get(id)?.request?.network ?? this.persisted.instances[id]?.network;
+			if (network) await this.releaseNetwork(network);
 		});
+	}
+
+	/** Networks an instance of this process is starting or running on: never removed from under it. */
+	private busyNetworks(): Set<string> {
+		const busy = new Set<string>();
+		for (const l of this.live.values()) if (l.request && l.state !== "stopped") busy.add(l.request.network);
+		return busy;
+	}
+
+	/** Whether any app (or its build) is on a network, from `network inspect`'s containers. */
+	private static hasApps(containers: Record<string, { Name?: string }> | null | undefined): boolean {
+		return Object.values(containers ?? {}).some((c) => /^yard-(app|build)-/.test(c?.Name ?? ""));
+	}
+
+	/** Removes a project network that no app is on any more. Never fails the caller: the sweep tries again later. */
+	private async releaseNetwork(network: string): Promise<boolean> {
+		if (!network.startsWith("yard-net-") || this.busyNetworks().has(network)) return false;
+		const r = await this.o.docker.run(["network", "inspect", network]);
+		if (r.code !== 0) return false;
+		try {
+			const [n] = JSON.parse(r.stdout) as { Containers?: Record<string, { Name?: string }> }[];
+			if (Apps.hasApps(n?.Containers)) return false;
+			await this.removeNetwork(network);
+			log.info("hosting_network_removed", { network });
+			return true;
+		} catch (err) {
+			log.warn("hosting_network_remove_failed", { network, error: err instanceof Error ? err.message : String(err) });
+			return false;
+		}
+	}
+
+	private sweeping: Promise<string[]> | null = null;
+
+	/**
+	 * Removes this runner's project networks (`yard-net-*`, labelled `yard.hosting=1` and this runner's `yard.runner`,
+	 * and this org's `yard.org` when the process serves several) that no app is on: networks left by stopped apps, a
+	 * reset the runner missed while offline, a project removed. Run at start, on the health check, and when no address
+	 * is left. Without a runner label it does nothing: whose networks they are could not be told. Answers the removed.
+	 */
+	sweepNetworks(): Promise<string[]> {
+		this.sweeping ??= this.sweep().finally(() => (this.sweeping = null));
+		return this.sweeping;
+	}
+
+	private async sweep(): Promise<string[]> {
+		const runner = this.o.networkLabels?.["yard.runner"];
+		if (!runner) return [];
+		const ls = await this.o.docker.run(["network", "ls", "-q", "--filter", "label=yard.hosting=1", "--filter", `label=yard.runner=${runner}`]);
+		const ids = ls.code === 0 ? ls.stdout.split("\n").map((l) => l.trim()).filter(Boolean) : [];
+		if (!ids.length) return [];
+		const removed: string[] = [];
+		for (const id of ids) {
+			// One at a time: a network removed in between makes a joint inspect fail as a whole.
+			const r = await this.o.docker.run(["network", "inspect", id]);
+			if (r.code !== 0) continue;
+			let n: { Name?: string; Labels?: Record<string, string> | null; Containers?: Record<string, { Name?: string }> | null } | undefined;
+			try {
+				[n] = JSON.parse(r.stdout);
+			} catch {
+				continue;
+			}
+			const name = n?.Name ?? "";
+			const org = n?.Labels?.["yard.org"];
+			// The proxy's own network carries the same labels: only project networks go.
+			if (!name.startsWith("yard-net-") || (this.o.org ? org !== this.o.org : org !== undefined)) continue;
+			if (Apps.hasApps(n?.Containers)) continue;
+			if (await this.releaseNetwork(name)) removed.push(name);
+		}
+		if (removed.length) log.info("hosting_networks_swept", { removed });
+		return removed;
 	}
 
 	/** `app.reset`: container, image, log, state, and the volumes named unless the data is kept. */
@@ -543,6 +685,7 @@ export class Apps {
 			this.o.proxy?.unpublish(id);
 			await removeContainer(this.o.docker, hostedNames.container(id));
 			await removeContainer(this.o.docker, `yard-build-${id.replace(/_/g, "-")}`);
+			await removeContainer(this.o.docker, releaseContainer(id));
 			const image = this.persisted.instances[id]?.built?.image;
 			if (image) await this.o.docker.run(["image", "rm", "-f", image]);
 			if (!keepData) for (const v of volumes) if (/^[a-z0-9_.-]{1,128}$/.test(v)) await this.o.docker.run(["volume", "rm", "-f", v]);

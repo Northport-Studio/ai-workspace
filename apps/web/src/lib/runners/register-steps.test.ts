@@ -1,7 +1,7 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import type { CreatedRunner, Runner } from "#lib/state/runners.svelte.ts";
-import { MACHINE_MODES, registerSteps, setupAgain, STALE_AFTER_MS, stillNotOnline, waitPhase, waitText } from "./register-steps.ts";
+import { desktopDownloads, MACHINE_MODES, registerSteps, setupAgain, STALE_AFTER_MS, stillNotOnline, waitPhase, waitText } from "./register-steps.ts";
 
 const created = {
 	token: "yrn_t",
@@ -56,8 +56,8 @@ describe("the register dialog's steps", () => {
 			expect(JSON.stringify(steps)).not.toContain(created.installCommand);
 		}
 		const compose = registerSteps("multi", "compose", created, "org_42");
-		expect(compose[0]!.code!.text).toBe("docker compose -f runner-compose.yml run --rm runner add-org org_42 yrn_t");
-		expect(compose[2]!.code!.text).toBe("docker compose -f runner-compose.yml run --rm runner status");
+		expect(compose[0]!.code!.text).toBe("docker compose -f runner-compose.yml run --rm yard-runner add-org org_42 yrn_t");
+		expect(compose[2]!.code!.text).toBe("docker compose -f runner-compose.yml run --rm yard-runner status");
 		expect(registerSteps("multi", "unix", created)[0]!.code!.text).toBe("yard runner add-org <org-id> yrn_t");
 		expect(registerSteps("multi", "unix", created, "org_42")[1]!.body).toContain("replaces it");
 	});
@@ -79,7 +79,7 @@ describe("the register dialog's steps", () => {
 	test("an offline runner that never got going says how to set it up again", () => {
 		expect(setupAgain(runner({ online: true, setupPending: true }), "waiting")).toBeNull();
 		expect(setupAgain(runner({ lastSeenAt: "2026-10-05T10:00:00.000Z", setupPending: false }), "holder")).toBeNull();
-		expect(setupAgain(runner({ setupPending: true }))).toMatchObject({ tab: undefined, notice: expect.stringContaining("add-org") });
+		expect(setupAgain(runner({ setupPending: true }))).toMatchObject({ tab: undefined, notice: expect.stringContaining("yard connect") });
 		expect(setupAgain(runner({ lastSeenAt: "2026-10-05T10:00:00.000Z", setupPending: false }), "waiting")).toEqual({
 			notice: expect.stringContaining("Not connected"),
 			vaultLabel: "Vault · waiting for a key (runner offline)",
@@ -111,5 +111,16 @@ describe("the register dialog's steps", () => {
 		expect(stillNotOnline(checked, seen + STALE_AFTER_MS - 1000)).toBe(false);
 		expect(stillNotOnline(checked, seen + STALE_AFTER_MS + 1000)).toBe(true);
 		expect(stillNotOnline(runner({ online: true, lastSeenAt: "2026-10-05T10:00:00.000Z" }), seen + 3_600_000)).toBe(false);
+	});
+});
+
+describe("Yard for desktop's downloads", () => {
+	const desktop = { macArm: "m-arm", macIntel: "m-x64", windows: "win", linux: "lin" };
+	test("the visitor's system first, a Mac with both processors, and nothing when none is published", () => {
+		expect(desktopDownloads(desktop, "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")?.primary.map((d) => d.href)).toEqual(["win"]);
+		expect(desktopDownloads(desktop, "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5)")?.primary.map((d) => d.href)).toEqual(["m-arm", "m-x64"]);
+		expect(desktopDownloads(desktop, "Mozilla/5.0 (X11; Linux x86_64)")?.primary.map((d) => d.href)).toEqual(["lin"]);
+		expect(desktopDownloads(desktop, "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)")?.primary).toEqual([]);
+		expect(desktopDownloads(null, "Windows")).toBeNull();
 	});
 });

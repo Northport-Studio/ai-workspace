@@ -1,7 +1,7 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { isValidContainerSlug, mainWorktreeSlug, RequestError } from "@yard/shared";
 import { BlockPath } from "@yard/shared/canvas";
-import { CommitBody, GitFileAtRef, DiscardBody, FileContent, FileList, FsQuery, GitAbortResult, GitCommitDto, GitConflicts, GitDiff, GitFileChangeDto, GitPullResult, GitStatusDto, GitUpdateResult, GrepResult, MergePrBody, Ok, OpenPrBody, PullRequest, PullRequestState, RemovePathsBody, TransferBody, TransferResult, WriteFileBody, WriteFileResult } from "@yard/shared/contract";
+import { CommitBody, GitFileAtRef, DiscardBody, RevertHunkBody, FileContent, FileList, FsQuery, GitAbortResult, GitCommitDto, GitConflicts, GitDiff, GitFileChangeDto, GitPullResult, GitStatusDto, GitUpdateResult, GrepResult, MergePrBody, Ok, OpenPrBody, PullRequest, PullRequestState, RemovePathsBody, TransferBody, TransferResult, WriteFileBody, WriteFileResult } from "@yard/shared/contract";
 import type { RootRef } from "@yard/shared/protocol";
 import { and, eq } from "drizzle-orm";
 import type { App } from "../app.ts";
@@ -9,6 +9,7 @@ import { container, containerRepo, repo } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { findPull, mergePull, openPull, pullMergeability } from "../lib/github/pulls.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
+import { pullHead, pullsRepo } from "../lib/repos.ts";
 import { requireLive, requireSheetPath, requireWorkspace, type Need, withoutHiddenSheets } from "../lib/workspace-scope.ts";
 
 const tags = ["files and git"];
@@ -22,7 +23,7 @@ const transfer = createRoute({ method: "post", path: "/workspaces/{ws}/fs/transf
 const remove = createRoute({ method: "post", path: "/workspaces/{ws}/fs/remove", tags, summary: "Delete files and folders under a root", request: { params: WsParam, query: FsQuery, body: jsonBody(RemovePathsBody) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const grep = createRoute({ method: "get", path: "/workspaces/{ws}/fs/grep", tags, summary: "Search file contents", request: { params: WsParam, query: FsQuery.extend({ q: z.string().min(1).max(200) }) }, responses: { 200: jsonRes(GrepResult), ...errorResponses } });
 const status = createRoute({ method: "get", path: "/workspaces/{ws}/git/status", tags, summary: "Branch, head and uncommitted changes", request: { params: WsParam, query: FsQuery }, responses: { 200: jsonRes(GitStatusDto), ...errorResponses } });
-const commits = createRoute({ method: "get", path: "/workspaces/{ws}/git/commits", tags, summary: "Commits on this branch", request: { params: WsParam, query: FsQuery.extend({ base: z.string().max(200).optional() }) }, responses: { 200: jsonRes(z.object({ commits: z.array(GitCommitDto) })), ...errorResponses } });
+const commits = createRoute({ method: "get", path: "/workspaces/{ws}/git/commits", tags, summary: "Commits on this branch", request: { params: WsParam, query: FsQuery.extend({ base: z.string().max(200).optional(), ref: z.string().max(200).optional().describe("A branch of the remote to read instead of the checked-out one (`origin/<ref>`): a repository's pushes to its default branch") }) }, responses: { 200: jsonRes(z.object({ commits: z.array(GitCommitDto) })), ...errorResponses } });
 const DiffTarget = z.string().regex(/^(uncommitted|(?:base|committed):[A-Za-z0-9._/-]{1,200}|[0-9a-f]{7,64}|(range|between):[0-9a-f]{7,64}\.\.[0-9a-f]{7,64})$/);
 const diffFiles = createRoute({ method: "get", path: "/workspaces/{ws}/git/diff-files", tags, summary: "Changed files for a diff target", request: { params: WsParam, query: FsQuery.extend({ target: DiffTarget }) }, responses: { 200: jsonRes(z.object({ files: z.array(GitFileChangeDto) })), ...errorResponses } });
 const diff = createRoute({ method: "get", path: "/workspaces/{ws}/git/diff", tags, summary: "Unified diff", request: { params: WsParam, query: FsQuery.extend({ target: DiffTarget, path: z.string().max(1000).optional() }) }, responses: { 200: jsonRes(GitDiff), ...errorResponses } });
@@ -30,6 +31,7 @@ const showFile = createRoute({ method: "get", path: "/workspaces/{ws}/git/show",
 const revertCommit = createRoute({ method: "post", path: "/workspaces/{ws}/git/revert", tags, summary: "Revert a commit with a new commit, as the caller", request: { params: WsParam, query: FsQuery, body: jsonBody(z.object({ sha: z.string().regex(/^[0-9a-f]{7,64}$/) })) }, responses: { 200: jsonRes(z.object({ sha: z.string() })), ...errorResponses } });
 const commit = createRoute({ method: "post", path: "/workspaces/{ws}/git/commit", tags, summary: "Commit everything, as the caller", request: { params: WsParam, query: FsQuery, body: jsonBody(CommitBody) }, responses: { 200: jsonRes(z.object({ sha: z.string().nullable() })), ...errorResponses } });
 const discard = createRoute({ method: "post", path: "/workspaces/{ws}/git/discard", tags, summary: "Discard uncommitted changes", request: { params: WsParam, query: FsQuery, body: jsonBody(DiscardBody) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
+const revertHunk = createRoute({ method: "post", path: "/workspaces/{ws}/git/revert-hunk", tags, summary: "Take one hunk of a diff back out of the working tree, uncommitted (refused when the file no longer has it)", request: { params: WsParam, query: FsQuery, body: jsonBody(RevertHunkBody) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const push = createRoute({ method: "post", path: "/workspaces/{ws}/git/push", tags, summary: "Push the branch with the caller's GitHub token", request: { params: WsParam, query: FsQuery }, responses: { 200: jsonRes(z.object({ branch: z.string() })), ...errorResponses } });
 const fetchRoute = createRoute({ method: "post", path: "/workspaces/{ws}/git/fetch", tags, summary: "Fetch origin for a worktree: its counts against the base are current afterwards", request: { params: WsParam, query: FsQuery }, responses: { 200: jsonRes(GitStatusDto), ...errorResponses } });
 const pullRoute = createRoute({ method: "post", path: "/workspaces/{ws}/git/pull", tags, summary: "Fetch, then fast-forward the branch to its upstream (a diverged branch is refused, unchanged)", request: { params: WsParam, query: FsQuery }, responses: { 200: jsonRes(GitPullResult), ...errorResponses } });
@@ -63,7 +65,7 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 		return { scope, runnerId, root: rootOf(scope.workspace.id, query) };
 	}
 
-	/** A path of the workspace root inside a restricted tab's folder needs that tab (`requireSheetPath`). */
+	/** A path of the workspace root inside a tab's folder needs that tab to be this workspace's (`requireSheetPath`). */
 	const sheetPath = (scope: Awaited<ReturnType<typeof open>>["scope"], query: { scope: string }, path: string, need: "view" | "edit") =>
 		query.scope === "workspace" ? requireSheetPath(deps.db, scope.auth.user.id, scope.workspace.id, path, need, scope.auth.apiKey) : Promise.resolve();
 	/** A listing of the workspace root without the folders of tabs this person may not open. */
@@ -165,10 +167,14 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 	});
 
 	v1.openapi(commits, async (c) => {
-		const { base, ...query } = c.req.valid("query");
+		const { base, ref, ...query } = c.req.valid("query");
 		const { runnerId, root } = await open(c, c.req.valid("param").ws, query, "view");
-		if (base && !/^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(base)) throw new RequestError(400, "invalid_ref", "Invalid base.");
-		return c.json(await links.call(runnerId, "git.log", { root, limit: 100, range: base ? `${base}..HEAD` : undefined }), 200);
+		const name = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/;
+		if (base && !name.test(base)) throw new RequestError(400, "invalid_ref", "Invalid base.");
+		if (ref && (!name.test(ref) || ref.includes(".."))) throw new RequestError(400, "invalid_ref", "Invalid ref.");
+		// `ref`: the remote's branch, whatever the workspace has checked out (a repository's pushes to its default branch).
+		const tip = ref ? `origin/${ref}` : "HEAD";
+		return c.json(await links.call(runnerId, "git.log", { root, limit: 100, range: base ? `${base}..${tip}` : ref ? tip : undefined }), 200);
 	});
 
 	v1.openapi(diffFiles, async (c) => {
@@ -207,6 +213,24 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 		const query = c.req.valid("query");
 		const { runnerId, root } = await open(c, c.req.valid("param").ws, query, "edit");
 		await links.call(runnerId, "git.discard", { root, paths: c.req.valid("json").paths });
+		return c.json({ ok: true as const }, 200);
+	});
+
+	v1.openapi(revertHunk, async (c) => {
+		const query = c.req.valid("query");
+		if (query.scope !== "worktree") throw new RequestError(400, "invalid_request", "Changes are reverted in a project's worktree.");
+		const { runnerId, root } = await open(c, c.req.valid("param").ws, query, "edit");
+		const { path, hunk } = c.req.valid("json");
+		try {
+			await links.call(runnerId, "git.revertHunk", { root, path, hunk }, { timeoutMs: 60_000 });
+		} catch (err) {
+			const code = (err as { code?: string }).code;
+			// Runners before 0.52 have no such method: they say so, and the person is told what to do.
+			if (code === "unknown_method") throw new RequestError(409, "runner_outdated", "This project's runner is too old to revert one change: update it (yard update on its machine), or discard the whole file.");
+			if (code === "hunk_stale") throw new RequestError(409, "hunk_stale", err instanceof Error ? err.message : "The diff has moved on.");
+			if (code === "invalid_hunk" || code === "invalid_path") throw new RequestError(400, code, err instanceof Error ? err.message : "Invalid change.");
+			throw err;
+		}
 		return c.json({ ok: true as const }, 200);
 	});
 
@@ -249,9 +273,10 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 	 * A token to read the remote with: the caller's own GitHub connection, else the installation's. None at all is
 	 * not an error here: a public repository (and a test remote) is fetched without one.
 	 */
-	const readAuth = async (userId: string, orgId: string, fullName: string) => {
+	const readAuth = async (userId: string, orgId: string, fullName: string, url: string) => {
 		const token = (await githubUsers.token(userId).catch(() => null)) ?? (await repos.readToken(orgId, userId, fullName).catch(() => null));
-		return token ? { auth: { token } } : {};
+		// The fetch goes to the URL Yard stores, never to `origin`, which the box can point anywhere (`fetchArgs`).
+		return token ? { auth: { token, url } } : {};
 	};
 
 	/** The worktree with its base, for the actions that move it. */
@@ -259,7 +284,7 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 		const opened = await worktree(c, ws, query, need, readOnlyOk);
 		const base = await baseOf(opened.scope.workspace.id, query);
 		if (!base) throw new RequestError(404, "worktree_not_found", "This project has no such worktree.");
-		return { ...opened, base, auth: await readAuth(opened.scope.auth.user.id, opened.scope.workspace.orgId, opened.repoRow.fullName) };
+		return { ...opened, base, auth: await readAuth(opened.scope.auth.user.id, opened.scope.workspace.orgId, opened.repoRow.fullName, opened.repoRow.cloneUrl) };
 	}
 
 	v1.openapi(fetchRoute, async (c) => {
@@ -298,8 +323,8 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 		// Pushed means the branch has its own counterpart on the remote, not merely some upstream.
 		const pushed = !!st.branch && st.upstream === `origin/${st.branch}`;
 		if (!token || !st.branch) return c.json({ pr: null, pushed, mergeable: null }, 200);
-		const found = await findPull(env, token, repoRow.fullName, st.branch).catch(() => null);
-		const asked = found?.state === "open" ? await pullMergeability(env, token, repoRow.fullName, found.number, 0).catch(() => ({ mergeable: "unknown" as const, baseSha: null })) : null;
+		const found = await findPull(env, token, pullsRepo(repoRow), pullHead(repoRow, st.branch)).catch(() => null);
+		const asked = found?.state === "open" ? await pullMergeability(env, token, pullsRepo(repoRow), found.number, 0).catch(() => ({ mergeable: "unknown" as const, baseSha: null })) : null;
 		const mergeable = asked?.mergeable ?? null;
 		if (found && asked) await deps.containers.recordPr(scope.workspace.id, root.container!, repoRow.id, { ...found, ...asked }).catch(() => {});
 		return c.json({ pr: found, pushed, mergeable }, 200);
@@ -311,7 +336,7 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 		const st = await links.call(runnerId, "git.status", { root });
 		if (!st.branch) throw new RequestError(409, "detached_head", "This worktree is not on a branch.");
 		const body = c.req.valid("json");
-		const pr = await openPull(env, actor.token, { fullName: repoRow.fullName, branch: st.branch, base: await intoOf(scope.workspace.id, c.req.valid("query"), repoRow), title: body.title, body: body.body });
+		const pr = await openPull(env, actor.token, { fullName: pullsRepo(repoRow), branch: pullHead(repoRow, st.branch), base: await intoOf(scope.workspace.id, c.req.valid("query"), repoRow), title: body.title, body: body.body });
 		await deps.containers.recordPr(scope.workspace.id, root.container!, repoRow.id, pr, { name: scope.auth.user.name, onGitHub: false });
 		return c.json(pr, 200);
 	});
@@ -320,16 +345,16 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 		const { scope, runnerId, root, repoRow } = await worktree(c, c.req.valid("param").ws, c.req.valid("query"), "edit");
 		const actor = await githubUsers.actor(scope.auth.user);
 		const st = await links.call(runnerId, "git.status", { root });
-		const found = st.branch ? await findPull(env, actor.token, repoRow.fullName, st.branch) : null;
+		const found = st.branch ? await findPull(env, actor.token, pullsRepo(repoRow), pullHead(repoRow, st.branch)) : null;
 		if (!found || found.state !== "open") throw new RequestError(404, "pr_not_found", "There is no open pull request for this branch.");
 		// Asked before, so a conflict is said in Yard's words with the way out, not as GitHub's refusal.
-		const { mergeable, baseSha } = await pullMergeability(env, actor.token, repoRow.fullName, found.number);
+		const { mergeable, baseSha } = await pullMergeability(env, actor.token, pullsRepo(repoRow), found.number);
 		if (mergeable !== "mergeable") {
 			await deps.containers.recordPr(scope.workspace.id, root.container!, repoRow.id, { ...found, mergeable, baseSha }).catch(() => {});
 			if (mergeable === "conflicting") throw new RequestError(409, "pr_conflicts", `${repoRow.slug} #${found.number} conflicts with ${await intoOf(scope.workspace.id, c.req.valid("query"), repoRow)}. Nothing was merged. Resolve the conflicts and push, then merge.`);
 			throw new RequestError(409, "pr_checking", `GitHub is still checking whether ${repoRow.slug} #${found.number} can be merged. Try again in a moment.`);
 		}
-		await mergePull(env, actor.token, repoRow.fullName, found.number, c.req.valid("json").method);
+		await mergePull(env, actor.token, pullsRepo(repoRow), found.number, c.req.valid("json").method);
 		await deps.containers.recordPr(scope.workspace.id, root.container!, repoRow.id, { ...found, state: "merged" }, { name: scope.auth.user.name, onGitHub: false });
 		return c.json({ ...found, state: "merged" as const }, 200);
 	});

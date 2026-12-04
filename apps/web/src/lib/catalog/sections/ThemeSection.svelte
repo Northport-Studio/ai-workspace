@@ -31,7 +31,7 @@
 		type ComposerChip,
 		type DocEmbedData,
 		type NavKindSection,
-		type NavList,
+		type NavPlace,
 		type PresencePerson,
 		type WorkMode,
 	} from "@yard/shared/ui";
@@ -124,23 +124,17 @@
 	let query = $state("");
 
 	// ── Sidebar: the sections and rows SidebarHost builds ──
-	const kinds: NavKindSection[] = [
-		{
-			id: "docs",
-			label: "Docs",
-			addLabel: "New doc",
-			onadd: noop,
-			items: [
-				{ id: "d0", title: "Main", href: "#d0", icon: "file-text" },
-				{ id: "d1", title: "Bulk select", href: "#d1", icon: "file-text", current: true, chats: 2 },
-				{ id: "d2", title: "Launch plan", href: "#d2", icon: "file-text" },
-				{ id: "d3", title: "UI rules", href: "#d3", icon: "file-text" },
-			],
-		},
-		{ id: "prototypes", label: "Prototypes", addLabel: "New prototype", onadd: noop, items: [{ id: "p1", title: "Bulk bar", href: "#p1", icon: "monitor", kind: "prototype" }] },
-		{ id: "research", label: "Research", addLabel: "New research", onadd: noop, folded: true, items: [{ id: "r1", title: "How do teams undo?", href: "#r1", icon: "search", kind: "research" }] },
+	const places: NavPlace[] = [
+		{ id: "home", label: "Home", icon: "home", href: "#home" },
+		{ id: "projects", label: "Projects", icon: "layers", href: "#projects", count: 3 },
+		{ id: "files", label: "Files", icon: "folder", href: "#files", count: 4 },
+		{ id: "search", label: "Search", icon: "search", onselect: noop, keys: "Ctrl K" },
 	];
-	const list: NavList = { id: "library", title: "Library", sections: kinds };
+	const sections: NavKindSection[] = [
+		{ id: "active", label: "Active", items: [{ id: "c1", title: "Fix invite emails", href: "#c1", icon: "layers", kind: "project", status: { label: "Working", tone: "ok", spin: true }, note: { label: "working" } }], more: { label: "Show 2 more", expanded: false, onselect: noop } },
+		{ id: "pinned", label: "Pinned", items: [{ id: "d1", title: "Bulk select", href: "#d1", icon: "file-text", current: true }], total: 1, folded: false, pins: true },
+		{ id: "runs", label: "Runs", items: [{ id: "monitors", title: "Monitors", href: "#monitors", icon: "activity", kind: "monitor", note: { label: "1 failing", tone: "danger" } }] },
+	];
 
 	// ── Doc bar ──
 	const avatars = [
@@ -175,10 +169,9 @@
 			<div class={["theme-" + scheme, "relative flex h-[900px] w-[1440px] flex-none flex-col overflow-hidden bg-bg text-fg"]} data-theme={scheme} data-page="workspace" data-theme-sample={scheme}>
 
 				<div class="relative flex min-h-0 flex-1" data-workspace-row>
-					<Sidebar view="resources" onview={noop} onsearch={noop} searchKeys="Ctrl K" onnew={noop} newKeys="Ctrl J" {list} onkindfold={noop} onnavigate={noop}>
+					<Sidebar onnew={noop} newKeys="Ctrl J" {places} {sections} onkindfold={noop} onnavigate={noop}>
 						{#snippet switcher()}<span class="flex h-9 min-w-0 items-center gap-2 px-2 text-body font-semibold"><span class="size-2 flex-none rounded-full bg-ok" aria-hidden="true"></span><span class="truncate">Asset library</span></span>{/snippet}
-						{#snippet more()}<span class="flex h-9 items-center gap-2.5 px-2 text-small font-medium"><Icon name="dots" size={16} class="flex-none" />More</span>{/snippet}
-						{#snippet account()}<span class="flex h-9 items-center gap-2.5 px-2 text-small font-medium"><Icon name="user" size={16} class="flex-none" />Hannah Weber</span>{/snippet}
+						{#snippet foot()}<span class="mx-2 flex h-8 items-center gap-2 px-2 text-small font-medium"><Icon name="gear" size={16} class="flex-none" />Workspace settings</span><span class="mx-2 flex h-8 items-center gap-2 px-2 text-small font-medium"><Icon name="user" size={16} class="flex-none" />Hannah Weber</span>{/snippet}
 					</Sidebar>
 
 					<div class="relative flex min-w-0 flex-1 flex-col">

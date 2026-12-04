@@ -30,6 +30,7 @@ export class WorkspaceSources {
 	use(): () => void {
 		if (this.#users++ === 0) {
 			this.#off = hub.subscribe(`ws:${this.workspaceId}`, (event) => {
+				if (event.name === "repo.progress") return this.progress(event.payload as { repo: string; phase: NonNullable<MountedRepo["progress"]>["phase"]; percent: number });
 				if (event.name === "git.changed" || (event.name === "container.status" && !(event.payload as { tick?: boolean } | null)?.tick) || event.name === "runner.status") this.refresh();
 			});
 			void this.load();
@@ -44,6 +45,11 @@ export class WorkspaceSources {
 			if (this.#timer) clearTimeout(this.#timer);
 			this.#timer = null;
 		};
+	}
+
+	/** A clone said how far it is: its row shows it, with no request. */
+	progress(p: { repo: string; phase: NonNullable<MountedRepo["progress"]>["phase"]; percent: number }): void {
+		this.repos = this.repos.map((mounted) => (mounted.repo.slug === p.repo ? { ...mounted, progress: { phase: p.phase, percent: p.percent } } : mounted));
 	}
 
 	/** Loads again shortly; several events in a row make one request. */

@@ -168,8 +168,8 @@ describe("apps", () => {
 		"a runner's Hosting settings: on with a domain, they show its TXT and A records, and it stays pending until Verify sees the record",
 		journey("apps-hosting-settings", () => [alex], async () => {
 			await e2e.api("alex", "/v1/orgs/:org/runners", { json: { name: "hosting-box" } });
-			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/runners")}`, { waitUntil: "domcontentloaded" });
-			await alex.click("[data-runner='hosting-box'] >> text=Settings", T);
+			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org?runners")}`, { waitUntil: "domcontentloaded" });
+			await alex.click("[data-runners-panel] [data-runner='hosting-box'] a", T);
 			// It has never connected: the settings open on its setup steps, and "Settings" leads to the tabs.
 			await alex.click("[role='dialog']:has([data-runner-setup]) button:has-text('Settings')", T);
 			await alex.click("#runner-settings-tab-hosting", T);
@@ -188,7 +188,9 @@ describe("apps", () => {
 			await section.locator("[data-domain-error]").waitFor(T);
 			expect(await section.locator("[data-domain-status]").getAttribute("data-domain-status")).toBe("pending");
 			await alex.keyboard.press("Escape");
-			await alex.locator("[data-runner='hosting-box'] [data-runner-hosting]").waitFor(T);
+			await alex.locator("[data-dialog='runner-settings']").waitFor({ state: "detached", ...T });
+			const runners = await e2e.api<{ runners: { name: string; hosting: { enabled: boolean } }[] }>("alex", "/v1/orgs/:org/runners");
+			expect(runners.runners.find((r) => r.name === "hosting-box")?.hosting.enabled).toBe(true);
 		}),
 		60_000,
 	);
@@ -209,7 +211,8 @@ describe("apps", () => {
 			// The workspace settings have no Apps tab any more: the workspace's apps are a page of their own.
 			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/apps")}`, { waitUntil: "domcontentloaded" });
 			await alex.locator("[data-view='apps'][data-apps-loaded='true'] [data-apps-repo='atlas']").waitFor(T);
-			await alex.locator("[data-apps-repo='atlas']").getByRole("button", { name: "More for atlas" }).click();
+			// One repository: its menu is in the page header.
+			await alex.locator("[data-view='apps']").getByRole("button", { name: "More for atlas" }).click();
 			await alex.locator("[data-repo-command='agent']").click();
 			// A project of its own: the first setup's project keeps its card, and this one starts anew.
 			await alex.waitForURL((url) => /\/c\/set-up-apps-?\d/.test(url.pathname), T);

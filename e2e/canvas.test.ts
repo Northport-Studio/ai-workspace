@@ -305,7 +305,8 @@ describe("the workspace canvas, shared by two people", () => {
 
 			await byId(hannah, ids.brief).locator("h2").dblclick();
 			await pane(hannah).waitFor({ timeout: 5000 });
-			await caretToEnd(hannah, pane(hannah).locator("h2"));
+			// The note's own heading, in its editor: the window's title over it is a heading too.
+			await caretToEnd(hannah, pane(hannah).locator(".ProseMirror h2"));
 			await hannah.keyboard.type(" HANNAH-TOO");
 			await until("alex sees hannah's text", () => byId(alex, ids.brief).locator("h2").innerText(), (t) => t.includes("HANNAH-TOO"));
 			await until("alex sees hannah's caret", () => byId(alex, ids.brief).locator(".collab-caret-label").allInnerTexts(), (l) => l.includes("Hannah"));
@@ -934,9 +935,12 @@ describe("the workspace canvas, shared by two people", () => {
 				})?.getAttribute("data-bid");
 			});
 			if (!inView) throw new Error("no block in full view");
-			const from = await grip(byId(alex, inView));
+			// From the block's middle: its top edge can sit under an edge's "N more" button.
+			const box = (await byId(alex, inView).boundingBox())!;
+			const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 			await drag(alex, from, { x: from.x + 120, y: from.y + 80 });
-			await until("panned by the drag", () => viewOf(alex), (v) => v.x === start.x + 120 && v.y === start.y + 80 && v.zoom === 1);
+			// (To a hundredth: the transform is written to three decimals, and 100% can leave the view at a fraction.)
+			await until("panned by the drag", () => viewOf(alex), (v) => Math.abs(v.x - (start.x + 120)) < 0.01 && Math.abs(v.y - (start.y + 80)) < 0.01 && v.zoom === 1);
 			// Blocks far off screen are not mounted, and the pan moved what is in view: compare each block both
 			// layouts have. The block the drag started on is in all of them.
 			const brief = placed.find((entry) => entry.startsWith(`${inView}@`))!;
@@ -1141,6 +1145,26 @@ describe("the workspace canvas, shared by two people", () => {
 			expect(await hannah.locator("[data-canvas-status]").count()).toBe(0);
 		}),
 		90_000,
+	);
+
+	test(
+		"Remove on the selection bar asks nothing; the toast's Undo puts both blocks back, for everyone",
+		journey("canvas-remove-undo", both, async () => {
+			const count = await topCount(alex);
+			await byId(alex, ids.thread).click({ position: { x: 100, y: 12 } });
+			await byId(alex, ids.brief).click({ modifiers: ["Shift"], position: { x: 100, y: 12 } });
+			await until("both selected", () => selectionOf(alex), (sel) => sel.length === 2);
+			await alex.locator("[data-selection-remove]").first().click();
+			const said = alex.locator("[role='status']").filter({ hasText: /2 (blocks deleted|items removed from the sheet)/ }).first();
+			await said.waitFor({ timeout: 10_000 });
+			expect(await alex.getByRole("dialog").count()).toBe(0);
+			// Gone for Hannah too: the delete is real, and so is the restore.
+			await until("gone on Hannah's screen", () => byId(hannah, ids.thread).count(), (n) => n === 0);
+			await said.locator("[data-toast-action]").click();
+			await until("back on Hannah's screen", () => Promise.all([byId(hannah, ids.thread).count(), byId(hannah, ids.brief).count()]), ([a, b]) => a === 1 && b === 1);
+			expect(await topCount(alex)).toBe(count);
+		}),
+		60_000,
 	);
 });
 

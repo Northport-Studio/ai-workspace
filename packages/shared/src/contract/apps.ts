@@ -4,6 +4,7 @@
  */
 import { z } from "zod";
 import { AppLogLine, AppName, AppSecretProposal, AppSpec, DbRows, DbTable, HostedInstanceState } from "../protocol/hosting.ts";
+import { isGitBranchName } from "../git-ref.ts";
 import { SealedSecret } from "./vault.ts";
 
 export { AppName, AppSecretProposal, AppSpec, DbRows, DbTable };
@@ -30,8 +31,11 @@ export type AppConfig = z.infer<typeof AppConfig>;
 
 export const PutAppConfigBody = z.object({ spec: AppSpec }).meta({ id: "PutAppConfigBody" });
 
-/** `domain`: under the runner's own verified domain; `edge`: a free name on the public edge (yrd.sh). */
-export const AppUrl = z.object({ port: z.string(), url: z.string(), visibility: z.enum(["team", "public"]), kind: z.enum(["domain", "edge"]) }).meta({ id: "AppUrl" });
+/**
+ * `domain`: under the runner's own verified domain; `edge`: a free name on the public edge (yrd.sh). `link`: anyone
+ * with the link, at an unguessable address.
+ */
+export const AppUrl = z.object({ port: z.string(), url: z.string(), visibility: z.enum(["team", "public", "link"]), kind: z.enum(["domain", "edge"]) }).meta({ id: "AppUrl" });
 export type AppUrl = z.infer<typeof AppUrl>;
 
 /** A running (or stopped, or failed) app of one project or of the workspace itself, on a runner with hosting. */
@@ -68,6 +72,12 @@ export const ResolvedApp = z
 		instance: AppInstance.nullable(),
 		/** The app keeps an address that spells a domain (browsers flag it): the one it has and the one a rename gives. */
 		hostRename: z.object({ from: z.string(), to: z.string() }).nullish(),
+		/** A `link` address of this app is listed in public certificate logs (its domain's TLS is `http01`): why, or null. */
+		linkWarning: z.string().nullish(),
+		/** `spec.deviceLinks` filled in, while the app and every app they name run; empty otherwise. */
+		deviceLinks: z.array(z.object({ label: z.string(), url: z.string() })).optional(),
+		/** The app has device links that cannot be filled in yet (it, or an app they name, is not running). */
+		deviceLinksPending: z.boolean().optional(),
 	})
 	.meta({ id: "ResolvedApp" });
 export type ResolvedApp = z.infer<typeof ResolvedApp>;
@@ -77,7 +87,8 @@ export const HostingRunnerChoice = z
 	.object({
 		id: z.string(),
 		name: z.string(),
-		kind: z.enum(["org", "personal"]),
+		/** `official`: one of Yard's runners with hosting (official hosting), shared by every organization its tier allows. */
+		kind: z.enum(["org", "personal", "official"]),
 		online: z.boolean(),
 		/** The verified domain apps get URLs under; null: none (yet). */
 		domain: z.string().nullable(),
@@ -140,7 +151,7 @@ export const AppEnvVar = z
 			/** `database` and `link`: the app it points at. */
 			app: z.string().nullable(),
 			/** `row`: the layer it is in, and whether it is for every app, a repository or this app. */
-			layer: z.enum(["workspace", "project"]).nullable(),
+			layer: z.enum(["workspace", "project", "environment"]).nullable(),
 			scope: z.enum(["all", "repo", "app"]).nullable(),
 		}),
 		status: z.enum(["ok", "needs-value", "broken-link"]),
@@ -250,6 +261,69 @@ export const WorkspaceApps = ProjectApps.extend({ previews: z.array(ProjectPrevi
 export type WorkspaceApps = z.infer<typeof WorkspaceApps>;
 
 export const WorkspaceAppsRunning = z.object({ running: z.number().int() }).meta({ id: "WorkspaceAppsRunning" });
+
+/** At most this many environments per workspace (docs/hosting.md, Environments). */
+export const APP_ENVIRONMENTS_MAX = 10;
+/** An environment's slug: it goes in its apps' addresses, `<app>-<slug>-<workspace>.<domain>`. */
+export const APP_ENVIRONMENT_SLUG = /^[a-z0-9](?:[a-z0-9-]{0,18}[a-z0-9])?$/;
+
+/** A branch name git accepts (`git check-ref-format --branch`), never one that starts with `-`. */
+export const GitBranchName = z.string().refine(isGitBranchName, "Not a branch name.").meta({ id: "GitBranchName" });
+
+/** Which branch an environment runs of one repository of the workspace. */
+export const AppEnvironmentSource = z
+	.object({
+		repo: z.string(),
+		/** Null: the repository's base branch, which `baseBranch` names. */
+		branch: z.string().nullable(),
+		baseBranch: z.string().nullable(),
+		/** The branch is not on the remote any more: its apps keep running on the last source they got. */
+		gone: z.boolean(),
+	})
+	.meta({ id: "AppEnvironmentSource" });
+export type AppEnvironmentSource = z.infer<typeof AppEnvironmentSource>;
+
+/** A named set of instances of the workspace's apps with no project behind it, from a branch chosen per repository. */
+export const AppEnvironment = z
+	.object({
+		id: z.string(),
+		name: z.string(),
+		slug: z.string(),
+		/** One per repository of the workspace. */
+		sources: z.array(AppEnvironmentSource),
+		/** How many of its apps run, and how many it has been started with. */
+		running: z.number().int(),
+		total: z.number().int(),
+		createdAt: z.string(),
+	})
+	.meta({ id: "AppEnvironment" });
+export type AppEnvironment = z.infer<typeof AppEnvironment>;
+
+export const AppEnvironmentList = z.object({ environments: z.array(AppEnvironment), max: z.number().int() }).meta({ id: "AppEnvironmentList" });
+export type AppEnvironmentList = z.infer<typeof AppEnvironmentList>;
+
+const AppEnvironmentSourceInput = z.object({ repo: z.string().min(1).max(200), branch: GitBranchName.nullable() });
+
+/** A new environment. The slug comes from the name when it is left out; `start` starts its apps at once. */
+export const CreateAppEnvironmentBody = z
+	.object({
+		name: z.string().trim().min(1).max(60),
+		slug: z.string().regex(APP_ENVIRONMENT_SLUG, "1 to 20 lowercase letters, numbers and dashes, with a letter or number at each end.").optional(),
+		sources: z.array(AppEnvironmentSourceInput).max(50).optional(),
+		start: z.boolean().optional(),
+	})
+	.meta({ id: "CreateAppEnvironmentBody" });
+export type CreateAppEnvironmentBody = z.infer<typeof CreateAppEnvironmentBody>;
+
+/** Only the fields sent change; a repository left out of `sources` keeps its branch. A changed branch restarts that repository's running apps. */
+export const PatchAppEnvironmentBody = z
+	.object({ name: z.string().trim().min(1).max(60).optional(), sources: z.array(AppEnvironmentSourceInput).max(50).optional() })
+	.meta({ id: "PatchAppEnvironmentBody" });
+export type PatchAppEnvironmentBody = z.infer<typeof PatchAppEnvironmentBody>;
+
+/** An environment's apps with their instances, as the workspace's own are listed (no previews). */
+export const AppEnvironmentApps = ProjectApps.extend({ environment: AppEnvironment }).meta({ id: "AppEnvironmentApps" });
+export type AppEnvironmentApps = z.infer<typeof AppEnvironmentApps>;
 
 export const HostedTicketBody = z.object({ url: z.string().url().max(2000) }).meta({ id: "HostedTicketBody" });
 export const HostedTicket = z

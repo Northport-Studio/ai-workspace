@@ -10,6 +10,8 @@ import type { SealedSecretInput } from "@yard/shared/vault";
 import { sealForWorkspace, withSealed } from "#lib/vault.ts";
 
 export type AppAction = "start" | "stop" | "restart" | "reset";
+/** A project's and the workspace's own apps also take New link (`rotate-link`); an environment's do not. */
+export type AppRowAction = AppAction | "rotate-link";
 export type EnvEntryInput = PutAppEnvBody["entries"][number];
 
 const app = (id: string, repo: string, name: string) => ({ params: { path: { id, repo, name } } });
@@ -33,8 +35,9 @@ function withSealedVar<T>(ws: string, value: string | null, secret: boolean, sen
 export const appsApi = {
 	// ── A project's apps ───────────────────────────────────────────────
 	list: (id: string) => unwrap(api.GET("/v1/containers/{id}/apps", { params: { path: { id } } })),
-	action: (id: string, repo: string, name: string, kind: AppAction, keepData?: boolean, renameHost?: boolean) => {
+	action: (id: string, repo: string, name: string, kind: AppRowAction, keepData?: boolean, renameHost?: boolean) => {
 		const init = { ...app(id, repo, name), body: action(keepData, renameHost) };
+		if (kind === "rotate-link") return unwrap(api.POST("/v1/containers/{id}/apps/{repo}/{name}/rotate-link", init));
 		if (kind === "start") return unwrap(api.POST("/v1/containers/{id}/apps/{repo}/{name}/start", init));
 		if (kind === "stop") return unwrap(api.POST("/v1/containers/{id}/apps/{repo}/{name}/stop", init));
 		if (kind === "restart") return unwrap(api.POST("/v1/containers/{id}/apps/{repo}/{name}/restart", init));
@@ -77,8 +80,9 @@ export const appsApi = {
 	// ── A workspace's own apps (run from its copy of each repository) ──
 	workspaceView: (ws: string) => unwrap(api.GET("/v1/workspaces/{ws}/apps/view", { params: { path: { ws } } })),
 	workspaceRunning: (ws: string) => unwrap(api.GET("/v1/workspaces/{ws}/apps/running", { params: { path: { ws } } })),
-	workspaceAction: (ws: string, repo: string, name: string, kind: AppAction, keepData?: boolean, renameHost?: boolean) => {
+	workspaceAction: (ws: string, repo: string, name: string, kind: AppRowAction, keepData?: boolean, renameHost?: boolean) => {
 		const init = { params: { path: { ws, repo, name } }, body: action(keepData, renameHost) };
+		if (kind === "rotate-link") return unwrap(api.POST("/v1/workspaces/{ws}/apps/{repo}/{name}/rotate-link", init));
 		if (kind === "start") return unwrap(api.POST("/v1/workspaces/{ws}/apps/{repo}/{name}/start", init));
 		if (kind === "stop") return unwrap(api.POST("/v1/workspaces/{ws}/apps/{repo}/{name}/stop", init));
 		if (kind === "restart") return unwrap(api.POST("/v1/workspaces/{ws}/apps/{repo}/{name}/restart", init));
@@ -86,6 +90,32 @@ export const appsApi = {
 	},
 	workspaceTerminal: (ws: string, repo: string, name: string) => unwrap(api.POST("/v1/workspaces/{ws}/apps/{repo}/{name}/terminal", { params: { path: { ws, repo, name } } })),
 	workspaceLogs: (ws: string, repo: string, name: string, since = 0) => unwrap(api.GET("/v1/workspaces/{ws}/apps/{repo}/{name}/logs", { params: { path: { ws, repo, name }, query: { since } } })),
+
+	// ── A workspace's environments (its apps from a branch per repository, no project) ──
+	environments: (ws: string) => unwrap(api.GET("/v1/workspaces/{ws}/app-environments", { params: { path: { ws } } })),
+	createEnvironment: (ws: string, body: { name: string; sources?: { repo: string; branch: string | null }[]; start?: boolean }) => unwrap(api.POST("/v1/workspaces/{ws}/app-environments", { params: { path: { ws } }, body })),
+	patchEnvironment: (ws: string, env: string, body: { name?: string; sources?: { repo: string; branch: string | null }[] }) => unwrap(api.PATCH("/v1/workspaces/{ws}/app-environments/{env}", { params: { path: { ws, env } }, body })),
+	deleteEnvironment: (ws: string, env: string) => unwrap(api.DELETE("/v1/workspaces/{ws}/app-environments/{env}", { params: { path: { ws, env } } })),
+	environmentView: (ws: string, env: string) => unwrap(api.GET("/v1/workspaces/{ws}/app-environments/{env}/view", { params: { path: { ws, env } } })),
+	environmentAction: (ws: string, env: string, repo: string, name: string, kind: AppAction, keepData?: boolean, renameHost?: boolean) => {
+		const init = { params: { path: { ws, env, repo, name } }, body: action(keepData, renameHost) };
+		if (kind === "start") return unwrap(api.POST("/v1/workspaces/{ws}/app-environments/{env}/apps/{repo}/{name}/start", init));
+		if (kind === "stop") return unwrap(api.POST("/v1/workspaces/{ws}/app-environments/{env}/apps/{repo}/{name}/stop", init));
+		if (kind === "restart") return unwrap(api.POST("/v1/workspaces/{ws}/app-environments/{env}/apps/{repo}/{name}/restart", init));
+		return unwrap(api.POST("/v1/workspaces/{ws}/app-environments/{env}/apps/{repo}/{name}/reset", init));
+	},
+	environmentAll: (ws: string, env: string, kind: "start" | "stop") => {
+		const init = { params: { path: { ws, env } }, body: {} };
+		return kind === "start" ? unwrap(api.POST("/v1/workspaces/{ws}/app-environments/{env}/apps/start", init)) : unwrap(api.POST("/v1/workspaces/{ws}/app-environments/{env}/apps/stop", init));
+	},
+	environmentTerminal: (ws: string, env: string, repo: string, name: string) => unwrap(api.POST("/v1/workspaces/{ws}/app-environments/{env}/apps/{repo}/{name}/terminal", { params: { path: { ws, env, repo, name } } })),
+	environmentLogs: (ws: string, env: string, repo: string, name: string, since = 0) => unwrap(api.GET("/v1/workspaces/{ws}/app-environments/{env}/apps/{repo}/{name}/logs", { params: { path: { ws, env, repo, name }, query: { since } } })),
+	environmentAppEnv: (ws: string, env: string, repo: string, name: string) => unwrap(api.GET("/v1/workspaces/{ws}/app-environments/{env}/apps/{repo}/{name}/env", { params: { path: { ws, env, repo, name } } })),
+	setEnvironmentAppEnv: (ws: string, env: string, repo: string, name: string, variable: string, value: string | null, secret: boolean) =>
+		withSealedVar(ws, value, secret, (body) => unwrap(api.PUT("/v1/workspaces/{ws}/app-environments/{env}/apps/{repo}/{name}/env/{var}", { params: { path: { ws, env, repo, name, var: variable } }, body }))),
+	removeEnvironmentAppEnv: (ws: string, env: string, repo: string, name: string, variable: string) => unwrap(api.DELETE("/v1/workspaces/{ws}/app-environments/{env}/apps/{repo}/{name}/env/{var}", { params: { path: { ws, env, repo, name, var: variable } } })),
+	/** A repository's branches on its remote, newest first. */
+	repoBranches: (ws: string, repoId: string) => unwrap(api.GET("/v1/workspaces/{ws}/repos/{id}/branches", { params: { path: { ws, id: repoId } } })),
 
 	// ── Apps the agent proposed in a chat ─────────────────────────────
 	confirmProposal: (chatId: string, messageId: string, index: number, body: { layer: "workspace" | "project"; projectId?: string; name: string; spec: AppSpecInput; secrets?: AppSecretProposal[] }) =>

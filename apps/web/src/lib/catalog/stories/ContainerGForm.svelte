@@ -85,9 +85,9 @@
 		/>
 	</div>
 {:else if kind === "ProjectBranchChoice"}
-	<div class="self-start rounded-panel border border-line bg-surface shadow-overlay" style="width: {p.twoWay ? 380 : 360}px">
-		{#if p.twoWay}
-			<ProjectBranchChoice kinds={["new", "existing"]} defaultBranch={p.defaultBranch} kind={branchKind} branch={pickedBranch} branches={BRANCHES} details={BRANCH_DETAILS} tags={{ "feat/bulk-select": ["PR #412"] }} onkind={(k) => (branchKind = k)} onpick={(b) => (pickedBranch = b)} />
+	<div class="self-start rounded-panel border border-line bg-surface shadow-overlay" style="width: {p.cards && p.cards !== "none" ? 380 : 360}px">
+		{#if p.cards && p.cards !== "none"}
+			<ProjectBranchChoice kinds={p.cards === "goal" ? ["new", "existing"] : p.cards === "ask" ? ["readonly"] : ["new", "from", "existing", "readonly"]} defaultBranch={p.defaultBranch} kind={branchKind} branch={pickedBranch} branches={BRANCHES} details={BRANCH_DETAILS} tags={{ "feat/bulk-select": ["PR #412"] }} onkind={(k) => (branchKind = k)} onpick={(b) => (pickedBranch = b)} />
 		{:else}
 			<ProjectBranchChoice
 				defaultBranch={p.defaultBranch}

@@ -7,6 +7,34 @@ new, add it.
 
 ## Open work
 
+### Connecting machines through the browser (yard connect)
+
+- No browser journey covers `/connect` and the setup wizard's runner step yet (API and CLI are tested in
+  `apps/api/src/v1/runner-connect.test.ts` and `apps/runner/src/runner-connect.test.ts`): add one to `e2e/` that starts a
+  connection through the API, confirms it in the page and sees the runner online.
+- The Register runner dialog still leads with copying a setup token for servers; lead with `yard connect` there too.
+- One-time connect keys for headless machines: a machine where nobody can open the link (a CI host, a fleet of
+  servers) still needs a runner token from Register runner. Let a person make a short-lived key in Yard that
+  `yard connect --key …` (or `YARD_CONNECT_KEY`) exchanges for the same answer the browser gives, once.
+- Yard for desktop still runs `yard runner connect --json` (an alias of `yard connect` now): switch it to
+  `yard connect --json` and show the `cliKey` field of the `connected` event (docs/runner.md → JSON events).
+- `yard runner config show` labels the server "environment" only for `RUNNER_API_URL`; `YARD_SERVER` (which wins) is
+  not named there yet (`apps/runner/src/config-command.ts`).
+- Yard for desktop's organizations can be removed but not paused one by one; the runner has no per-org pause yet.
+- A runner connected before `connections.json` existed shows no list of who it runs for in the desktop app.
+
+### Self-hosting (yard server)
+
+- `yard server` runs in the foreground: give it a service (`yard server service install`, launchd/systemd like
+  the runner's `apps/runner/src/service.ts`) so a self-hosted instance survives a reboot without the desktop app.
+- The desktop app's "server on this computer" is started by the app (detached), not by a service: after a reboot it
+  comes back only when the app starts (it starts at login).
+- A runner already set up by the desktop app stays enrolled with its first server when the person switches server;
+  offer "connect this computer to the new server" in the desktop app instead of setting it up by hand.
+- Migration `0126` drops the billing tables (`plan`, `plan_version`, `license`) and the billing columns of `org` on
+  the hosted instance: export them first if the Stripe history is still needed.
+- Windows and macOS builds of `yard server` are untested (PGlite and the embedded web app were checked on linux-x64).
+
 ### Release notes for the rebuild
 
 **Before this deploys, tell workspace owners:** restrictions on individual sheets and docs are
@@ -40,13 +68,15 @@ Still open from the rebuild:
 - `SheetTabs` and `CanvasTabs`: a tab of the old canvas strip is renamed in place and has a menu; they go with `?canvas=1`, not worth a `Tabs` setting first.
 - `ComposerChips`: the composer's context row (group popover, "+", drop hint); each chip in it is a `ResourceChip`.
 - `githubPillHtml`: chat replies are HTML strings, which cannot mount `ResourceChip`.
+- `mentionChipHtml` and `MentionChip`: a mention inside a chat message, the same markup from a string (replies) and from a component (a person's message); `ResourceChip` is a block-level chip with drag and remove, too heavy inside a line of text.
 
 ### Built, with a manual check still open
 
 Each has its check, with the command to run, under "Needs a manual check"
 below (the number in brackets is how those checks refer to it).
 
-- **Resources, what Phase 2 leaves open.** Uploads in Resources links to its page rather than listing each upload. A repository file tab reads only; editing stays in a project's Files tab. Rows outside the sidebar drag through `resourceDrag` and `DragHandle` on their own markup, not yet through `ResourceRow`.
+- **Resources, what Phase 2 leaves open.** A repository file tab reads only; editing stays in a project's Files tab. Rows outside the sidebar drag through `resourceDrag` and `DragHandle` on their own markup, not yet through `ResourceRow`.
+- **One sidebar, what it leaves open.** Pinned cards reorder by a drop of the card, with no keyboard way to move one; "Open all" on a group of references opens each in turn, so only the last stays on screen; the e2e stack's stand-in GitHub has no pull requests or issues, so dragging those rows is covered only through branches and pushes. Resources' folders: "Show all" in a long folder lasts until the page reloads, the folders have no arrow-key tree navigation (Tab and Enter only), and a row cannot be dragged from one folder into another (there are no sub-folders yet).
 - **Box driver abstraction, Docker driver and the box image** (29)
 - **Object storage: presigning, org bucket config, uploads and runner sync** (33)
 - **Package the runner for servers and desktops** (34)
@@ -57,7 +87,7 @@ below (the number in brackets is how those checks refer to it).
 - **GPU passthrough and the desktop runner profile** (66)
 - **Compiled runner for macOS, Linux and Windows, served by the API with a one-line installer** (74)
 - **Install modes: Docker (default, one container per workspace, home at `/home/yws-…` inside it) or direct on the machine (confirmed, not containerized; one POSIX user per workspace as root on Linux)** (79)
-- **The runner as a compose file (`/runner-compose.yml`, `deploy/runner-compose.yml`) configured by `RUNNER_TOKEN` and `RUNNER_API_URL`** (80)
+- **The runner as a compose file (`/runner-compose.yml`, generated by `runnerCompose()`), connected with `docker compose run --rm yard-runner connect`** (80)
 - **Email delivery through SMTP or Resend (`EMAIL_TRANSPORT`), never failing the request that caused the mail** (94)
 - **Agent accounts by API key: a key instead of a CLI sign-in, sealed like one, handed to the CLI for the turn only** (95)
 - **Limits and usage: CPU and memory ceilings per workspace (`--cpus`, `--memory` with swap capped, applied at a container's next start), live usage from `docker stats`, disk per part of the home,…** (101)
@@ -85,6 +115,7 @@ below (the number in brackets is how those checks refer to it).
 ### Runner drops during heavy work, the rest
 
 - Turns were cut off ("the runner lost its connection") while agents ran `svelte-check`, `bun run build:web` and Playwright journeys in their box. Since 0.37.2 each drop says why (`runner_link_closed` on the API, `runner_previous_exit` and `event_loop_stalled` on the runner, a chat line that names the cause), pongs no longer wait on stats or on reading a check's log, a `yard run` is no longer declared dead on one unreadable heartbeat, and the runner is the kernel's last pick when the machine runs out of memory. Still open: confirm the cause on a production runner from those logs once it happens again, and fix what they name; boxes made before 0.37.2 get `--oom-score-adj 500` only when they are made again.
+- Long checks ended with exit 137 and no `yard:` line (feedback fbe_r1xvv3gfv6h): since 0.48.1 every kill says its cause (memory, the box's task limit, a stop by Yard with the reason from the kill ledger `/run/yard/kills`, or a signal from inside the box), a box container that ends by itself is reported (`box.exited`), `yard run` checks outlive the shell that started them and are never stopped as leftovers, and the idle sweeper and load pausing skip a box with a live check. Still open: read the new `yard:` lines and `box_exited` logs on production runners to learn which cause hit the reported project. 
 
 ### Handling blocks on the canvas
 
@@ -121,17 +152,39 @@ below (the number in brackets is how those checks refer to it).
 ### Hosting, the rest
 
 - **(144)** Hosting 2, the rest: the source of an app that runs on another runner than its workspace, when the org has no bucket (a streamed fallback over the two links); remove the `yard hoster` alias (`apps/runner/src/cli/hoster.ts`) one release after hosting shipped
-- **(145)** Hosting 3: dev servers with file sync, Expo, raw TCP/UDP ports. A dev server running in a project's box already opens privately, without hosting, as a port preview ([previews.md](previews.md)); Hosting 3 is for one that runs on a hosting runner and stays up
+- **(145)** Hosting 3: dev servers with file sync, raw TCP/UDP ports, and building Expo development builds (EAS) from Yard with their install link. Built: Metro as a `service` app with a `link` address, a migrate `release` step, links and dependencies across repositories, and device links shown as QR codes ([hosting.md](hosting.md#what-an-app-is)). A dev server running in a project's box already opens privately, without hosting, as a port preview ([previews.md](previews.md)); Hosting 3 is for one that runs on a hosting runner and stays up
 - **Published ports, the rest** ([previews.md](previews.md#publishing-a-port)): publishing on another hosting runner of the org than the one that holds the box (needs a relay between runners, or runner → API → runner); `yard preview publish` for the agent; a run through a live Traefik and edge tunnel in CI (the tests cover the routes, the relay and the API, not a real proxy)
 - **Port previews, the rest** ([previews.md](previews.md#limits-and-open-work)): forwarding a preview request to the API process that holds the runner's link (`CLUSTER=postgres` answers 503 from the others); previews of the workspace's own box; the e2e journey for the Ports view and the chat's Open button (the full-stack test `apps/runner/src/previews-stack.test.ts` covers the path)
 - **(146)** Hosting 4: sleeping and waking, org caps, disk care
 - **(147)** Hosting 5, the rest: `compose` apps, MongoDB and SQLite. Built: `database` apps (Postgres, MySQL, Redis) with a named volume, credentials sealed once (`hosted_db_credential`), bound by `databases`, reset with or without data, and a read-only data browser
 - **App env, the rest** ([hosting.md](hosting.md#where-settings-live)): links between apps of different repositories (`{{app.<repo>/<name>.url}}`; today a link reaches apps of the same repository); rotating or generating again a secret that exists; an editor for the org's `app:NAME` secrets; the Environment section for an org default's app (it has no instance to resolve against)
 - **(148)** Hosting 6: app settings drafted by an agent for several repositories at once, with prompt templates
-- **(149)** Hosting 7: branch environments
+- **(149)** Hosting 7, the rest ([hosting.md](hosting.md#environments)). Built: environments of a workspace, from a branch per repository, with addresses, network, data and env of their own, that follow their branch, on the Apps page. Open: a config layer of an environment's own; pinning one to a commit or tag and promoting a build between environments; copying data between them; environments from the `yard app` CLI and for agents; the data browser for an environment's database (as for the workspace's own); fetching a branch the workspace's copy has not seen yet when an environment starts (today it answers "branch gone" until the next fetch)
 - **The public edge, the rest:** more than one edge (or edges by region); custom domains on the edge (a customer's domain CNAME'd to `yrd.sh`); DNS providers other than Cloudflare for `dns01`; raw TCP/UDP through the edge; the runner's direct address behind the same Traefik, so a direct address and hosting can share `:443` (today the doctors only report the clash)
 - **Apps of the workspace, the rest** (the Apps page, [hosting.md](hosting.md#apps-of-the-workspace)): a domain of one customer runner used for apps hosted on another (only the edge proxies today, so the Apps page offers the hosting runner's domains and the edge's); a workspace app follows the base branch only when someone restarts it (no restart on merge); the data browser for a database of the workspace (the routes exist for projects only); live log lines for a workspace app (the page reads `…/logs?since=` every two seconds); a runner's "More domains" for an official runner; a domain a runner had before the list existed is served again until someone removes it there; the journey `e2e/apps-page.test.ts`.
 - **Operations for `yrd.sh`** (not code; [hosting.md](hosting.md#operations-tasks-not-code)): submit `yrd.sh` to the Public Suffix List; DNS for `yrd.sh`, `*.yrd.sh` and `edge.yrd.sh`; the edge runner's dns-01 wildcard certificate, then **Public edge** on
+
+### Remote runs, the rest
+
+Projects run checks on another runner of the org (docs/runner.md → Remote runs). Still open:
+
+- **Needs from the repository.** The agent declares a need (`yard needs set`); nothing reads it from the files yet (`*.xcodeproj`, a `.sln` with WinForms or WPF, Electron).
+- **A live view of the remote screen.** Runs give screenshots and logs only: no stream of the desktop, no mouse or keyboard.
+- **The probe's blank check.** A probe passes when a screenshot was taken; a black virtual display or a locked screen still counts.
+- **Secrets on a run.** No app variables or secrets go with a remote run, so checks that need a service's key cannot run there.
+- **The chat card on a phone** is checked in the design system only: the full stack with two runners is not in the browser journeys yet.
+
+### Actions, the rest
+
+Repeatable scripts, forms and workflows (`apps/api/src/lib/actions/`, `apps/runner/src/actions/`, `yard action`, docs/public/features/actions.md). Still open:
+
+- A run is walked step by step by the API process that started it. After an API restart, a run still `running` goes on from its step on the next scheduler tick (`resumeOrphans`), which starts that step again from the top; a step's script is not told it was interrupted.
+- Applying a proposal replaces the action's whole folder with the proposal's (what was reviewed lands): two proposals made from the same version, applied one after the other, keep only the second one's files. A three-way merge per folder, with a conflict shown on the Versions tab, would keep both.
+- Pushing to and pulling from a remote repository needs the GitHub App installed on that repository (`installationWriteToken`); there is no push with a person's own token yet, and pulling happens when someone asks (`POST …/action-settings/pull`), not on GitHub's push webhook.
+- Agent steps and the diagnosis of a failed run are turns in the action's own chat, run as the person who started the run; a run started by a schedule or a tag uses the action's creator. They need that person's agent account to work.
+- A `files` trigger lists its folder once a minute; a folder with more than 2000 files compares only the first 2000.
+- Toolbox programs are installed per runner when added; a workspace that moves to another runner installs them again only when someone adds them again (the install scripts stay in `actions/.toolbox/`).
+- Windows ContentBuilder paths (`..\content\windows`) in an imported script are not rewritten: the agent's diagnosis says so, and the fix is the script's.
 
 ### Monitors, the rest
 
@@ -169,16 +222,15 @@ Public status pages, incidents, maintenance, subscribers and AI drafts (`apps/ap
 - Subscriber emails are sent from the API in one leader process, up to 500 a tick; a page with many thousands of subscribers takes several ticks. A subscriber cannot choose components; every update goes to everyone confirmed.
 - Unsubscribing by GET (the link in the email) is immediate, so a mail scanner that opens links could unsubscribe someone; the `List-Unsubscribe-Post` one-click POST is the header's target.
 
-### Plans, billing and server sizes, the rest
+### Server sizes, the rest
 
-Plans and seats (`packages/shared/src/plans.ts`, `apps/api/src/lib/billing.ts`, docs/public/features/billing.md) and runner sizes (`packages/shared/src/sizing.ts`) are built. Still open:
+Runner sizes (`packages/shared/src/sizing.ts`) are built. Still open:
 
-- **Server setup:** connect a DigitalOcean, Hetzner or Vultr API key, create a server of the right size and install Yard on it. Its default size comes from `sizing.ts` and the org's plan (`SIZES`: Solo → `solo`, Team 5 → `team5`, Team 10 and Business → `team10`); `/pricing` and the register dialog only mention it as coming.
+- **Server setup:** connect a DigitalOcean, Hetzner or Vultr API key, create a server of the right size and install Yard on it. Its default size comes from `sizing.ts` (`SIZES`); the register dialog only mentions it as coming.
 - **Measure the sizes before release:** run 1, 2 and 4 agent turns on a test repository on 2/4/8-CPU machines, read peak usage from the runner's usage samples (`apps/runner/src/usage.ts`) and adjust `sizing.ts`, then `bun run scripts/sizing-docs.ts`. The Vultr and DigitalOcean examples for the larger sizes are the nearest the providers list, not exact matches.
-- **Next charge** in Settings → Billing is the list price of the plan; a subscription bought at an older price keeps it in Stripe, so read the upcoming invoice from Stripe instead once prices change.
-- Stripe products, prices (tax behaviour inclusive) and the webhook endpoint are set up by hand for each instance, and the price ids pasted into Admin → Plans. Billing is on unless `BILLING=0`, so the over-seats email goes out the first time an instance from before that runs the new API; deploy it in the morning, or set `BILLING=0` first.
+
 - The register dialog shows the minimum and recommended sizes as a step; the concept's "how many agents at once" slider with the size it needs is not built.
-- Two editor invites accepted at the same moment can both take the last seat (the check and the insert are not one transaction); the org is then over seats and says so.
+
 
 ### Test baselines, the rest
 
@@ -209,6 +261,28 @@ Plans and seats (`packages/shared/src/plans.ts`, `apps/api/src/lib/billing.ts`, 
 - Inside a changed symbol the diff is by lines; a node-level edit script (GumTree-style) would show moves inside a body.
 - The explanation request is a visible message in the project's chat, sent as the project's creator; a system turn of its own would keep the chat cleaner.
 - Ticks are personal; sharing them between reviewers, or showing who read what, is out of scope so far.
+
+### Diff review, the rest
+
+Comments on diff lines and "Revert this change" on a hunk are on a project's Changes tab ([repositories-and-git.md](public/features/repositories-and-git.md#comments-on-lines)). Still open:
+
+- A comment is on one line; a range (Shift-click a second line) is not built.
+- The project prompt tells every project's agent about `yard comments` (runner 0.53.0 and later); on an older runner the command is missing and the agent gets "unknown command". The prompt does not yet leave it out by runner version, as it does for `yard crew`.
+- `yard comments list` says a thread is outdated against the branch's whole diff (Changes → Branch); the Changes tab places threads against the scope on screen (Uncommitted, Last commit), so the two can differ while that scope is picked.
+- Threads on lines past the first 400 rows of a long diff show only once "Show the remaining" is pressed (the file's count includes them).
+- The workspace's Git panel, the commit overlay and the review digest's plain diff show no comments and no Revert.
+- A reverted uncommitted hunk cannot be undone from Yard; an Undo toast that re-applies the same hunk would make it safe without the confirm dialog.
+- A hunk that adds a whole executable file is reverted with a patch that says mode 100644 (git warns and deletes it anyway); a mode-only change has no hunk to revert.
+
+### Who reviews and Ask before, the rest
+
+The workspace's reviewer and its Ask before list are on the Agents tab ([agents.md](public/features/agents.md#review)). Still open:
+
+- The reviewer runs on the account of the person whose turn changed the diff; without an account of theirs for that agent the review fails (shown on Changes). A workspace or team account to fall back on is not built.
+- A change made while a review runs is reviewed only after the next turn that changes the diff; a newer diff does not stop or restart the running review.
+- The review reads the diff against the base (Branch), all repositories at once; it is not told the spec or the turn's summary, and the comments it left on earlier diffs are not given to it, so it may repeat itself.
+- "Merging to main" is enforced where Yard merges by itself (a goal's Autopilot, the merge queue asked by no person); an agent with its own GitHub credentials in a box is told not to merge, nothing more. Other Ask before items are told to agents, not enforced.
+- The reviewer's comments notify nobody; the project's chat line is the only signal outside the Changes tab.
 
 ### Merge conflicts, the rest
 
@@ -244,7 +318,7 @@ The sidebar of places, Home with the work composer, the context picker, investig
 - The work composer, "Build prototype": the prototype block is made by the browser on the open tab (the first tab of the first board from Home), so only context blocks of that tab are joined to it; blocks picked from other tabs, files attached to the request and the model chosen in the composer do not reach it. Making it through the API, as an investigation's "Build prototype" does (`POST /v1/investigations/{id}/continue`), would carry them.
 - The work composer asks for text: there is no "work from the context only" as the Write spec dialog has.
 - Item menus: a right-click opens the ⋯ menu of sidebar rows, overview cards, projects, apps, stats and feedback entries (`contextMenuAt` in `packages/shared/ui/controls/context-menu.ts`). Still open: a prototype and an investigation cannot be archived, only deleted or left as they are, while a doc can; the page-level ⋯ menus (a monitor's, a goal's, a project's) and the file tree still open beside their button or row, not at the pointer.
-- `CreateSpecDialog` is kept for a project from a pull request or branch, the agent's spec card in a chat, and "Write spec" on a spec block (its confirmation); it writes in the work composer now. Each could go straight to the spec page once the work composer can carry a pull request, a branch and a spec block.
+- `CreateSpecDialog` is gone: a project from a pull request or branch, the agent's spec card in a chat and "Write spec" on a spec block all fill the work composer, which carries the pull request, the branch and the spec block (`WorkDraft.origin`).
 - Comments on a canvas block or a spec live in the database, not in the block's metadata file, so an agent given the block does not read its threads or what they attach (a prototype's screen comments it does). Write the open threads, with their attachments, into the block's context as a file Yard generates, as it does for a stat.
 
 ### Prototypes, the rest
@@ -345,7 +419,7 @@ The sidebar of places, Home with the work composer, the context picker, investig
   fields today.
 - **Sending from a browser on another site.** `POST /v1/feedback-forms/<address>` is refused with an `Origin`
   that is not the web app's; an embeddable widget needs allowed origins per form.
-- **A form's own look**: logo and accent colour, a custom domain, and the "Powered by Yard" line off on paid plans.
+- **A form's own look**: logo and accent colour, a custom domain, and the "Powered by Yard" line off.
 - **Deleting in the workspace and the admin inbox.** Deleting a "Yard app" entry leaves the item in the admin
   inbox, and after a disconnect the two no longer follow each other.
 - **The admin inbox's kinds.** The workspace page, the Send feedback dialog and the hosted form call the `other` kind Feedback and open on it. Decide whether the admin inbox's own lists should too.
@@ -367,7 +441,43 @@ The sidebar of places, Home with the work composer, the context picker, investig
 - **Activity.** Built from the goal's changes, stages, health and pause; phase moves and approvals are not recorded
   as events of their own.
 - **Cost** is shown in US dollars, as `agent_usage` keeps it; turns whose CLI reports no cost count as zero.
+- **Budget.** Spend is counted when a turn ends, so a goal can pass its budget by the turns at work when it is
+  reached, and each project at work still finishes its step (at most 10 minutes) before it stops. A message a person
+  writes to a goal paused by its budget, or to one of its projects, still runs a turn. The scripted agent reports no
+  cost, so the budget-reached band is covered by the API test and the `goal-budget-reached` capture, not a journey.
+  A budget cannot be set in the composer when the goal is made, only on its page.
 - **The goal block** is not listed under a board's "On this tab".
+
+### Checked edits for agents, the rest
+
+Built: `yard edit` (`docker/box/yard-edit.ts`), the prompt rule, Claude Code's edit guard
+(`docker/box/yard-edit-guard.ts`), edits as removed and added lines in chat, and `node_modules` out of the history
+repos.
+
+- **Measure it.** Compare throwaway scripts, edit-tool calls and `yard edit` calls in session logs against the
+  ~2,300 scripts and 98 Edit calls counted before, to decide whether the guard stays, widens or goes.
+- **Other agents and languages.** Codex and Cursor get the prompt rule only; a Node script that rewrites files, or
+  Python run through `bash -c "…"` or written in an earlier call, passes the guard.
+- **Older runners.** The prompt names `yard edit` for every runner; one older than 0.51.0 has no such command in its
+  boxes until it updates (the agent then sees `yard`'s own error and edits another way).
+- **History already committed.** `node_modules` leaves the index of a history repo, not its past commits: a `.git`
+  that holds them does not shrink without a cleanup someone approves. Existing `node_modules` folders under
+  `.yard/sources/` stay on disk until someone removes them.
+- **Other dependency folders** (`.venv`, `__pycache__`) under `.yard/sources/` are still committed.
+- **Regular expressions** in `yard edit`, if a real need shows up.
+
+### Contributions from a fork
+
+A connected fork (`repo.parent`) opens its pull requests on its parent, from `<fork owner>:<branch>`
+(`pullsRepo` / `pullHead` in `apps/api/src/lib/repos.ts`). Still open:
+
+- **Follow-up chains in a fork.** A sub-project's pull request targets its parent's branch, which exists only in the
+  fork: GitHub refuses it on the parent (`pr_not_possible`). Open those on the fork until the parent's merges, then
+  move them (a per-link record of where each pull request is, instead of deciding from the repository alone).
+- **Forking for the person.** Connecting a repository the person cannot push to could offer to fork it on GitHub
+  (`POST /repos/{owner}/{repo}/forks`) and connect the fork, rather than leaving that to them.
+- **The parent's own pull requests.** The repository page and the project-from-a-pull-request picker list the fork's
+  pull requests, not the parent's; the contribution itself shows only on the project.
 
 ## From the product owner, 2026-10-04
 
@@ -414,9 +524,18 @@ and workspace logos and read-only repositories were done in that round.
 - **A homepage header that stays** — `MarketingNav` is `sticky`; find what
   stops it staying at the top of the homepage (a scrolling parent) and fix
   it.
-- **Context in sent messages** — instead of "context: a.png, owner/repo"
-  above the message: the media as a horizontal strip, and a context chip
-  with a hover card listing everything that was sent.
+- **Context in sent messages, the rest** — mentions are chips now (`@file`
+  and `@Name` in the text, `[[block:…]]` and the other references in
+  replies), what a message was sent with is a chip row grouped by kind, and
+  a chip shows a card on hover (`MentionChip`, `MessageMentions`,
+  `MentionPeek`, `apps/web/src/lib/chat/mention-peek.svelte.ts`). Still
+  open: pictures sent with a message as a horizontal strip of thumbnails;
+  the blocks of a project's own canvas are not held by the chat panel, so
+  their card has no preview and a deleted one is not marked missing (only
+  the workspace canvas's are); the chat composer does not offer `@Name`
+  (only the comment field does), so a person pill appears only when the
+  name is typed; replies in a subagent's thread draw references as their
+  label.
 - **One health status in the canvas footer** — replaces "API … ms ·
   runner … ms": one indicator whose card has tabs (runner, latencies,
   more). Same as "One health indicator…" (126).
@@ -667,8 +786,6 @@ board (engineering, design, leads) and not only as a place to start agents.
 - The CLI sign-in page showing where the request came from (address, time),
   against device-code phishing.
 - Estimated cost for agents that report none (Codex), and AI budgets.
-- A terminal opened on a runner's own address stays open after its person
-  loses access (checked when it opens, as through the relay).
 - Copying objects between buckets reads each one whole into memory (a
   presigned PUT needs its length); files deleted during a move are not
   deleted in the new bucket.
@@ -708,9 +825,14 @@ service; they are listed so they are picked up where those exist.
 - **Runner writes as the workspace user** — drop privileges for canvas file
   writes instead of checking paths as root (see security.md). Needs root on
   Linux.
-- **Per-member agent uid** — run each turn under its own POSIX uid inside
-  the box so one member's agent credentials are never readable by another
-  member with a terminal in the same project. Needs root and Docker.
+- **Prove per-member uids on a Docker runner** — run
+  `sudo bun run scripts/check-runner-isolation.ts` on a Linux runner with
+  Docker: as member B, member A's turn environment, credential directory and
+  `yard` requests must fail with EACCES, and two members must edit one shared
+  file. Written without root or Docker; never run yet.
+- **Member homes on a workspace move** — `<home>.members/` (each member's
+  `$HOME` and dotfiles) is not in the workspace export or archive, so a
+  workspace moved to another runner starts with empty member homes.
 - **Live view** — stream a project's display (noVNC) into the app. Needs the
   Docker box image with its virtual display.
 - **Hosting and the public edge** — proving it needs a host with a public
@@ -718,8 +840,7 @@ service; they are listed so they are picked up where those exist.
   check 140 below and [hosting.md](hosting.md)).
 - **Integrations** — Luma (image/video generation), Figma frames as context,
   Linear issues. Each needs an account with the service.
-- **Billing** — plans, metered official GPU runners. Needs a payment
-  provider account.
+
 - **Scale-out API** — first part built (`CLUSTER=postgres`: a process
   registry, runner calls forwarded to the process holding the runner, hub
   events on every process through `LISTEN/NOTIFY`, periodic jobs under
@@ -738,6 +859,15 @@ service; they are listed so they are picked up where those exist.
   Left for later on purpose: reordering the queue, letting the agent fix a
   failing build, and choosing which checks count.
 
+- **Git LFS project setup on a Windows direct runner** — a report from a
+  Windows direct-mode runner (0.51.0, Godot repository of 2.5 GB in LFS):
+  setup failed with "Git LFS is missing" while git-lfs worked in PowerShell.
+  0.55.0 checks worktrees out with the LFS filter off, then runs `git lfs
+  pull` with credentials, finds git-lfs from the registry `Path`, says which
+  LFS failure it was, and shows git's command and output under the setup
+  error's Details. Still to prove on that Windows machine: setup succeeds,
+  or the Details name the real cause.
+
 - **Merge queue and GitHub's API limit** — the queue waits for the reset
   instead of failing, reads each pull request once per step and wakes only
   for webhooks about the front item. Still open: conditional requests
@@ -754,6 +884,11 @@ terminal resize fix on macOS: all under "Needs a manual check" below,
 each with the command to run.
 
 ## Needs a manual check
+
+### Round of 2026-11-11 — Undo after a bulk delete
+
+- **Built:** no confirm for Delete on the Files list's bar (desktop and phone), the sidebar's selection (docs, prototypes, sheets) and a sheet's Remove from sheet; the toast offers Undo for 10 s (held while pointed at or focused), ⌘Z/Ctrl+Z while it shows (`apps/web/src/lib/state/undo-delete.svelte.ts`). Docs, prototypes and blocks are restored in their shared document; sheets and uploads are a delayed commit (no restore without a migration or runner work: a sheet's delete drops its row and archives its files, an upload's is `rm`), so other viewers still see them for the 10 s, and a tab killed without `pagehide` leaves them undeleted.
+- **Still open:** a real restore for sheets (soft delete with `deleted_at` + an unarchive on the runner) and uploads (a trash folder the runner empties); goals keep their confirm (their delete takes goal.md, a block and a chat); a project's Close keeps its confirm (it does not delete); a single file deleted from the Files tree's row menu still asks. By hand: ⌘Z on a Mac, a screen reader announcing the toast, and the sidebar Uploads tree hiding an upload while its delete waits (only the Files list hides it now).
 
 ### Round of 2026-10-21 — Work as a place, and the project strip on a prototype
 
@@ -805,7 +940,7 @@ each with the command to run.
 ### Round of 2026-10-11 — repository files on the workspace's Files page
 
 - **Repositories in the Files tree, read-only.** Not run here: `bun run capture --stack --target workspace-files,workspace-files-repo` at 1440×900 and 390×844 next to `prototypes/onboarding-and-changes/round-1/shots/repo-files.png`, and the journeys (`code` has the new one, `code-files-repositories`; `files`, `chat`, `workspace` and `prototypes` use the same tree). By hand: unfold a large repository (the list is one request for the whole repository, cut off by the runner at its cap, which the tree says), read a Markdown file with relative pictures, a picture, a binary file and a file over 2 MB; "Add to canvas" with the repository's block on a second board tab (the block must land beside it there and "Show on canvas" must open that tab), and with two people adding the same file at once.
-- **The Files page still has the workbench's "Files | Search" tabs and file tabs**, which the prototype does not draw: the workspace's own files are still edited there, with search across them (⌘/Ctrl+Shift+F) and open-by-name (⌘/Ctrl+P). Search across the files' text covers the workspace's own files only; searching a repository's text is in its explorer on the board.
+- **The Files page still has the workbench's "Files | Search" tabs and file tabs**, which the prototype does not draw: the workspace's own files are still edited there, with search across them (⌘/Ctrl+Shift+F) and open-by-name (⌘/Ctrl+P). Search across the files' text covers the workspace's own files only; searching a repository's text is in its explorer on the board and on its page (**Files** → **Search**, ⌘/Ctrl+Shift+F). A hit on the repository page marks its line in code files only: Markdown and plain text open at the top.
 - **"Find a file" matches names, not text**, and ranks each place on its own (the workspace's files, then each repository): there is no one list ranked across all of them.
 - **A repository file has no address of its own yet.** `?root=repo:<slug>&path=…` opens one (what `fileHref` already made for a reference clone), but picking a file in the tree does not put it in the address, so a reload goes back to the workspace's first file. The same is true of the workspace's own files.
 - **Lines of a repository file cannot be picked on the Files page**: "Add to canvas" takes the whole file. Picking lines is in the repository's explorer.
@@ -813,7 +948,7 @@ each with the command to run.
 
 ### Round of 2026-10-11 — organization settings as a dialog
 
-- **Organization settings dialog.** Not run here: `bun run capture --stack --target org-settings-general,org-settings-members,org-settings-billing,org-settings-storage,org-settings-usage,org-settings-api-keys,settings-models` at 1440×900 and 390×844 next to `prototypes/onboarding-and-changes/round-1/shots/org-settings.png`, and the journeys that open it (`org`, `connections`, `frame`, `workspace`, `chat`). By hand: open it over a workspace from the account menu and Search, connect GitHub from Repositories while it is open over a workspace (GitHub must come back to that workspace with the section open), pay for a plan (Stripe comes back to `/{org}/settings/billing?checkout=done`, which must open Billing with the "Payment received" note), and rename the organization's URL with the dialog open over a workspace (it lands on the organization's home under the new URL, not back in the workspace).
+- **Organization settings dialog.** Not run here: `bun run capture --stack --target org-settings-general,org-settings-members,org-settings-storage,org-settings-usage,org-settings-api-keys,settings-models` at 1440×900 and 390×844 next to `prototypes/onboarding-and-changes/round-1/shots/org-settings.png`, and the journeys that open it (`org`, `connections`, `frame`, `workspace`, `chat`). By hand: open it over a workspace from the account menu and Search, connect GitHub from Repositories while it is open over a workspace (GitHub must come back to that workspace with the section open), pay for a plan (Stripe comes back to `/{org}/settings/billing?checkout=done`, which must open Billing with the "Payment received" note), and rename the organization's URL with the dialog open over a workspace (it lands on the organization's home under the new URL, not back in the workspace).
 - **Usage in the dialog** shows its totals three to a row (five did not fit the dialog's width); check the tiles and the containers table at 390px.
 - **Capture targets** for organization settings still go to `/:org/settings/<section>` and so show the dialog over "All workspaces". A target that opens it over a workspace (as the prototype draws it) is missing.
 - **The foot of the dialog** says "Each section saves its own changes" where the prototype reads "Saved": sections save on their own (Storage has its own Save button), and nothing tells the dialog when one is mid-save. A real "Saving… / Saved" needs the sections' models to report it.
@@ -831,7 +966,7 @@ each with the command to run.
 - **The two steps and the Agent context tab.** Not run here: `bun test ./e2e/onboarding.test.ts --timeout 180000`, the journeys that sign up in the browser and now pass the steps with `skipOnboarding` (`auth`, `early-access`), and pictures of `/onboarding` (both steps) and Account settings → Agent context at 1440×900 and 390×844 next to `prototypes/onboarding-and-changes/round-1/shots/onboarding-appearance.png` and `onboarding-context.png`. `/onboarding` has no capture target yet: every seeded person has the steps behind them, so a target needs an account of its own.
 - **Existing accounts after the migration.** `0059` adds `user.onboarded_at` with the default `now()`, so every row there is gets a date and is never shown the steps. By hand on a copy of a real database: migrate, sign in with an old account (the app opens), then sign up a new one (the steps come up once).
 - **The whole workspace with a real agent.** The list is one line per block of every tab the sender may open, with no note inlined. Send a message with nothing selected on a workspace with a few hundred blocks and check that the agent opens the files it needs rather than stopping at the list, and how long the prompt gets.
-- **Not built.** The choice applies to chat messages a person sends. "Write spec" and "Start work without a spec" with nothing selected start from the instructions alone, and the work composer on Home shows the person's sidebar pins as its chips, whatever the account says. The other pages of a workspace (Files, Monitors, Projects, Apps) follow the board's setting, since their chat is the same workspace chat.
+- **Not built.** The choice applies to chat messages a person sends. "Write spec" and "Start work without a spec" with nothing selected start from the instructions alone, whatever the account says. (Sidebar pins are never context: the work composer adds none of them by itself.) The other pages of a workspace (Files, Monitors, Projects, Apps) follow the board's setting, since their chat is the same workspace chat.
 - **The context line of a project waiting for an answer.** A message in a project whose agent is waiting for an answer continues the work only when the question came from a work turn (`modeFor`); the page is not told which kind of turn asked, so with "Only the spec and what I select" chosen the line says "Whole project" for every waiting project. Exact would need the kind of turn a message will become on `Container` or the chat.
 - **The GitHub sign-up path.** `POST /v1/auth/github/signup` makes the account with the steps still to come, like the form does; only the form is walked in a browser journey.
 
@@ -879,7 +1014,7 @@ each with the command to run.
 
 ### Round of 2026-10-05 — the guided runner setup
 
-- **On a fresh Debian or Ubuntu server without Docker, as root:** `curl -fsSL <api>/install.sh | sh -s -- --token <token>`. Enter at the Docker question installs Docker Engine from get.docker.com, starts it, and the setup goes on to the box image, the service and `Setup complete.` once the runner is online. Then without a terminal: `… | sh -s -- --token <token> --install-docker < /dev/null` installs without asking, and without `--install-docker` it stops with the hint. Unit-tested (`docker-install.test.ts`); Docker's script itself has not run in CI.
+- **On a fresh Debian or Ubuntu server without Docker, as root:** `curl -fsSL <api>/install.sh | sh`, then `yard connect` and **Run workspaces on it**. Enter at the Docker question installs Docker Engine from get.docker.com, starts it, and the setup goes on to the box image, the service and `Setup complete.` once the runner is online. Then without a terminal: `… | sh -s -- --token <token> --install-docker < /dev/null` installs without asking, and without `--install-docker` it stops with the hint. Unit-tested (`docker-install.test.ts`); Docker's script itself has not run in CI.
 - **A second runner on the same server:** run the one-liner again with another organization's token, choose 1. Check `systemctl status yard-runner yard-runner-runner-2`, `yard runner list`, both online in Yard, and that `yard update` restarts both. Checked against a local API in the foreground (`--no-service`); the systemd units only by unit tests.
 - **The Online step on a real service:** a refused token (rotate it in Yard, then `yard runner service restart`) ends in "✗ the runner did not come online" with the cause and the journal lines; Ctrl-C while following leaves the service running. The same on macOS (launchd, the log file).
 
@@ -916,6 +1051,52 @@ each with the command to run.
   Logo with each source; the logo in the header, switcher and workspace
   list; a repository marked read-only shows its lock, is read-only in the
   Create spec dialog, and `yard worktree add` of it is refused in a box.
+
+### Windows direct mode — to check on a Windows 11 PC
+
+Built and unit-tested on Linux with Windows paths and a stand-in `winpty`
+(`apps/runner/src/windows/*.test.ts`, `yard-shot` over CDP with
+`YARD_SHOT_CDP=1`); nothing here has run on Windows yet. On a Windows 11 PC
+with Git for Windows, Python 3 (python.org), Claude Code and Godot 4,
+write each result under its step:
+
+1. Without Git: `yard runner up --mode direct` stops at Box image with an
+   ACTION NEEDED block naming Git for Windows, its page and `winget`. With
+   only the Store `python3`: it names Python 3.
+2. With everything installed: the Windows warning, `direct` typed, the
+   folder question (try `D:\yard`), "Box image done" with the Git Bash and
+   Python paths, `terminals: ConPTY (pywinpty)`, the runner online in Yard
+   as `Windows · … · direct · not containerized`. `yard runner config show`
+   lists `workspaces D:\yard (saved)`.
+3. `schtasks /Query /TN \Yard\yard-runner /V /FO LIST` shows the task; sign
+   out and in: the runner is online again, with no console window (it runs
+   under `conhost --headless`). `yard runner service stop` ends it: no
+   `yard.exe` and no `cmd.exe` of the launcher left in Task Manager.
+   `--no-service` skips the task.
+   Check `BUN_BE_BUN=1` makes `yard.exe` act as Bun (`yard-shot` runs).
+4. A project: its `ctr/…` worktree is created under `D:\yard`, a Claude Code
+   turn edits and commits, the commit shows in the Git panel and Yard
+   pushes it; a private repository fetches without a prompt (askpass.cmd).
+   Check that `GIT_CONFIG_GLOBAL=/dev/null` and `core.hooksPath=/dev/null`
+   work under Git for Windows; if not, use `NUL` there.
+5. In the agent's shell: `yard whoami`, `yard repo list`,
+   `yard worktree add <repo>`, `yard-canvas list`.
+6. Ask the agent to run the Godot project: its window opens on the desktop;
+   `yard-shot screen -o s.png` and `yard-shot screen --window "<title>" -o
+   w.png` show in Screenshots (check a Vulkan window is not black, and the
+   fallback warning when it was). Stop the turn: Godot closes too.
+7. `yard-shot url https://example.com -o u.png` with Edge.
+8. Ask the agent to start a dev server and `godot` in the background and
+   end its turn: the chat lists both as background work, the server's port
+   shows under the project's ports and opens, Stop ends each (Godot closes),
+   and a port another program of the PC listens on is not listed. An
+   intermediate process that exits at once (`cmd /c start …`) may lose its
+   child: write down if it does.
+9. A terminal in the project: Git Bash in the worktree, resizing, Ctrl-C to
+   a running `ping -t`. Delete `<dataDir>\pylib`: the terminal says how to
+   install pywinpty.
+10. Start the runner from an SSH session (no desktop): `yard-shot screen`
+   says to start it at logon.
 
 ### Round of 2026-10-04 — a machine with Docker and an NVIDIA GPU
 
@@ -965,6 +1146,7 @@ Work from the product owner's list of 2026-10-03 that could not be proven in the
 - **Hosting on a public host (140).** A VPS with a public IP and Docker, enrolled as a runner: turn on Hosting in its settings with a domain, create the records shown (`_yard-verify.<domain>` TXT, `<domain>` and `*.<domain>` → the machine), press **Verify** and see it go verified; `yard runner hosting doctor` is all ticks. Once with TLS `http01` (port 80 open) and once with `dns01` and a Cloudflare token file: `https://hello.<domain>` shows "It works" with a valid certificate in a browser. Turn hosting off and check `yard-proxy-<id>` and the app containers are gone and the volumes kept. Here only `127.0.0.1` with a `Host` header and a fake Docker were possible.
 - **Apps on a real hosting runner with Docker (144, 147).** On that runner: add a `service` app and a Postgres `database` to a repository, start it from the Apps tab (no bucket needed when the workspace is on the same runner), open its URL (sign-in through `/open-app`, then the app), watch the logs, browse the tables, change an env value and restart, reset the database with and without data.
 - **Hosting on a runner container behind Coolify.** A runner deployed from `docker-compose.runner.yml` with Coolify on a server where `coolify-proxy` holds 80 and 443. With the default listen address: the runner's Hosting section and a start say "port 443 is taken by coolify-proxy" and `yard runner hosting doctor` (run in the runner container) names it too. With `RUNNER_HOSTING_LISTEN=127.0.0.1:8443` and **Free subdomain** in tunnel mode: the state goes `proxy: up`, `docker network inspect yard-proxy-<id>` lists the runner container, an app starts, passes its health check and opens at its edge URL; `docker ps --format '{{.Names}}\t{{.Ports}}'` on that host reads as `parsePublishedPorts` in `apps/runner/src/hosting/docker.ts` expects (save its output as a fixture next to it). Then, with the listen address left empty and a domain of your own: the runner goes behind `coolify-proxy` by itself (`behindProxy` in the state, `127.0.0.1:8443`, TLS off, no :80); paste the generated Traefik file at `/data/coolify/proxy/dynamic/yard.yaml` (with the Docker bridge address when `coolify-proxy` cannot reach 127.0.0.1), give Coolify's proxy a DNS-01 wildcard, and **Test route** and `yard runner hosting doctor` end in ticks. Then a project named `useyard.app`: its apps' addresses carry no `-app` tail, and an app that ran before keeps its old address until **Rename**. [hosting.md](hosting.md#runner-behind-coolify-or-another-proxy). Here only the fake Docker was possible.
+- **A phone against a branch's stack (145).** On a real hosting runner with Docker: a backend (Postgres, an API with `release: "bun run db:migrate"` and a `link` port) and an Expo app with `expo-dev-client` (`metro` with a `link` port, `EXPO_PACKAGER_PROXY_URL={{app.metro.url}}`, `EXPO_PUBLIC_API_URL={{app.backend/api.url}}` and a device link). **Start all** migrates before the API starts; a failing migration leaves the API and Metro unstarted. An iPhone with the development build installed scans **Open on a device**, loads the bundle over HTTPS with no sign-in, calls the branch's API, and hot reload connects over `wss://` through Traefik (and the edge). **New link** makes the old address answer 404. Here the runner side ran with a stand-in Docker and the API with a stand-in hosting runner.
 - **The public edge (140).** An official runner on `yrd.sh` with **Public edge** on and a dns-01 wildcard: a customer runner behind NAT with **Free subdomain on yrd.sh** in tunnel mode serves `https://<app>-<id>.yrd.sh` (with a Yard sign-in for a `team` app); the same in proxy mode at its public address, and a request straight to that address for an edge name is refused. Suspend the label on Admin → Public hosting: 404 within seconds. Here the edge only ran in the full-stack test on localhost.
 - **A former hoster after `yard update` (140).** A machine that ran `yard hoster` with a service: after the update it reconnects as a hosting-only runner with its old token, `<data>/hoster/hoster.json` is now `hoster.json.migrated` and the settings are in `config.json` → `hosting`, and its apps keep their URLs.
 - **`yard` CLI on real machines (139).** On macOS: `yard login --api <real API>` opens the browser, the key lands in Keychain Access under "yard-cli" (not in `~/.config/yard/credentials.json`), `yard logout` removes it. On a Linux desktop the same with `secret-tool` (GNOME Keyring), and on a server without a desktop session the 0600 file. On Windows (the file store). `yard workspace shell <ws>` in a real terminal: colours, resizing the window, Ctrl-C to the shell, `exit` returns to the local prompt. None of these exist here (no keychain, no TTY).
@@ -1062,9 +1244,8 @@ root, no real bucket). Each lists what was verified instead.
   against a real bucket. Verified instead: the presigner against the AWS
   documentation's example signature, and uploads against an in-memory S3
   double, and browser uploads through the API relay.
-- **Runner installers (34).** `sudo ./deploy/install-runner.sh --api … --token …`
-  on a clean Ubuntu host, and `docker compose -f docker-compose.runner.yml up`.
-- **Compiled runner on Linux and Windows (74).** `curl -fsSL <api>/install.sh | sh -s -- --token …`
+- **Runner image from a checkout (34).** `docker compose -f docker-compose.runner.yml up` on a clean Ubuntu host.
+- **Compiled runner on Linux and Windows (74).** `curl -fsSL <api>/install.sh | sh`, then `yard connect`
   on an Ubuntu machine (as root: `host` mode and a system unit; as a user:
   `off` mode and a user unit), and `irm <api>/install.ps1 | iex` on Windows
   with Docker Desktop. Verified instead: the macOS build end to end against a
@@ -1089,12 +1270,16 @@ root, no real bucket). Each lists what was verified instead.
   another's home. Verified instead: the mode choice and confirmation, the
   `setpriv` arguments, and direct mode as an ordinary user (everything runs
   as that user).
-- **Compose install (80).** Deploy `deploy/runner-compose.yml` on a Linux
-  host (Coolify or `docker compose`) with `RUNNER_TOKEN` and
-  `RUNNER_API_URL`; the runner should come online and build the box image.
-  The file parses and its boot script is syntax-checked, but no Docker
-  daemon was available to run it. The pinned Docker CLI and buildx versions
-  in it are the first thing to look at if it fails.
+- **Compose install (80).** Deploy `<api>/runner-compose.yml` on a Linux
+  host: with plain compose `docker compose run --rm yard-runner connect` prints
+  the code, then `up -d`; on Coolify the first start prints it in the log.
+  After confirming, the runner should come online and build the box image.
+  A deployment of version 3 redeployed with the version 4 file must leave
+  one runner (same service name). The file parses and its boot
+  script's `connect` / `up` / other-words branches run against a stand-in
+  `yard` (`runner-dist.test.ts`), but no Docker daemon was available to run
+  it. The pinned Docker CLI and buildx versions in it are the first thing
+  to look at if it fails.
 - **Self-update on macOS and Windows, and through a service (81).** Verified
   on Linux end to end against a local API (0.1.0 → 0.2.0, checksum, swap);
   the launchd/systemd restart after it and the Windows rename were not run.

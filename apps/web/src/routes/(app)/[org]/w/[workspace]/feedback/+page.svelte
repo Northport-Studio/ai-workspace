@@ -5,12 +5,15 @@
 	 * left open when the project was closed, each naming that project. The page opens on what people sent; where feedback
 	 * comes from (the hosted form, the API) is under Settings.
 	 */
-	import { untrack } from "svelte";
+	import { tick, untrack } from "svelte";
 	import { replaceState } from "$app/navigation";
 	import { page } from "$app/state";
-	import { feedbackHeadline, feedbackRequestsText, feedbackRunnerLine } from "@yard/shared";
-	import { Banner, Button, Checkbox, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Icon, IconButton, Menu, MenuDivider, MenuItem, Modal, PageHeader, Segmented, Select, SelectionBar, Spinner, Status, Tag, TextArea, TextField, Toggle, contextMenuAt, type MenuPoint, type StatusTone } from "@yard/shared/ui";
+	import { feedbackHeadline, feedbackRunnerLine } from "@yard/shared";
+	import { Banner, Button, Checkbox, DialogBody, DialogFooter, DialogHeader, EmptyState, Icon, IconButton, Menu, MenuDivider, MenuItem, Modal, PageHeader, RemovedRow, Segmented, Select, SelectionBar, Spinner, Status, Tag, TextArea, TextField, Toggle, collapse, contextMenuAt, flip, type MenuPoint, type StatusTone } from "@yard/shared/ui";
+	import MakeFeedbackDialog from "#lib/feedback/MakeFeedbackDialog.svelte";
+	import { FeedbackMakeDialog } from "#lib/feedback/make-dialog.svelte.ts";
 	import { FeedbackInbox, type FeedbackEntry, type FeedbackSourceFilter, type FeedbackStateFilter } from "#lib/feedback/inbox.svelte.ts";
+	import { UNDO_MS, undoDeletes } from "#lib/state/undo-delete.svelte.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import { projectStatus } from "#lib/workspace/project-groups.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
@@ -20,7 +23,8 @@
 	$effect(() => untrack(() => session.setView("feedback")));
 
 	// svelte-ignore state_referenced_locally
-	const inbox = new FeedbackInbox({ workspaceId: workspace.id, workspaceName: workspace.name, canEdit: () => session.canEdit, toast: (text, tone, action) => session.toast(text, tone, action) });
+	const inbox = new FeedbackInbox({ workspaceId: workspace.id, workspaceName: workspace.name, canEdit: () => session.canEdit, toast: (text, tone, action) => session.toast(text, tone, action), scope: `/${page.params.org}/w/${page.params.workspace}` });
+	$effect(() => () => inbox.dispose());
 	$effect(() => {
 		void workspace.id;
 		untrack(() => void inbox.start());
@@ -126,19 +130,41 @@
 
 	// ── Making something from an entry, or from the selected entries together ──
 	const base = $derived(`/${page.params.org}/w/${page.params.workspace}`);
-	/** What the composer's text holds: a project's instructions, or a prototype's request. Several entries are shortened evenly to fit. */
-	const MAX = { work: 20_000, prototype: 2000 } as const;
-	/** The entries as requests take them: Yard's own feedback names its page by path, so this site's domain goes in front. */
-	const requests = (entries: FeedbackEntry[]) => entries.map((e) => ({ ...e, host: e.source === "yard" ? page.url.host : null }));
 	const picked = $derived(inbox.selected);
 	/**
-	 * "Prototype", "Write spec" and "Start work": the work composer, the same as everywhere else, with the entries as its
-	 * text and as a chip. Nothing is made until it is sent there; what it makes is listed on the entries, and the inbox stays open.
+	 * "Prototype", "Write spec" and "New project": the start box in a dialog over the inbox, with the entries as its text
+	 * and as a chip. Nothing is made until it is sent there; what it makes is said in a toast with a link to it, listed on
+	 * the entries, and the inbox stays open for the next one.
 	 */
-	function make(entries: FeedbackEntry[], mode: "work" | "prototype", specFirst = false) {
-		const label = entries.length === 1 ? feedbackHeadline(entries[0]!) : `${entries.length} entries`;
-		session.work?.start({ mode, specFirst, text: feedbackRequestsText(requests(entries), MAX[mode]), feedback: { ids: entries.map((e) => e.id), label } });
+	let making = $state.raw<FeedbackMakeDialog | null>(null);
+	/** What had the focus when the dialog opened (the Make button, the selection bar): it gets it back. */
+	let makeFrom: HTMLElement | null = null;
+	function make(entries: FeedbackEntry[], mode: "work" | "prototype", specFirst = false, from?: HTMLElement | null) {
+		making?.dispose();
+		makeFrom = from ?? (document.activeElement as HTMLElement | null);
+		making = new FeedbackMakeDialog({
+			session,
+			entries,
+			mode,
+			specFirst,
+			host: page.url.host,
+			base,
+			onmade: () => void inbox.load(),
+			ondone: () => {
+				inbox.clearSelection();
+				closeMake();
+			},
+		});
 	}
+	function closeMake() {
+		making?.dispose();
+		making = null;
+		const back = makeFrom;
+		makeFrom = null;
+		requestAnimationFrame(() => back?.isConnected && back.focus());
+	}
+	// Leaving the page lets the dialog's draft go.
+	$effect(() => () => untrack(() => making)?.dispose());
 	// A project made from entries here is listed on them: the inbox loads again to show it.
 	$effect(() => {
 		if (session.work?.feedbackLinked) untrack(() => void inbox.load());
@@ -169,7 +195,23 @@
 		}
 	});
 
-	let deleting = $state<FeedbackEntry | null>(null);
+	/** Rows animate only for a removal: a filter or a reload changes the list at once. */
+	const motion = $derived(inbox.moving ? undefined : { duration: 0 });
+	/**
+	 * A removed row leaves while the focus is in it (Undo was pressed, or its time ran out): the focus goes to the entry
+	 * back in its place, else to the next entry's More button (the one before at the end), else to the list's header.
+	 */
+	async function focusAfter(row: HTMLElement, key: string) {
+		const li = row.closest("li");
+		const near = (from: Element | null | undefined, step: "nextElementSibling" | "previousElementSibling") => {
+			for (let at = from; at; at = at[step]) if (at.matches("[data-feedback-entry-id]")) return at.getAttribute("data-feedback-entry-id");
+			return null;
+		};
+		const next = near(li?.nextElementSibling, "nextElementSibling") ?? near(li?.previousElementSibling, "previousElementSibling");
+		await tick();
+		const more = (id: string | null) => (id ? document.querySelector<HTMLElement>(`[data-feedback-entry-id="${CSS.escape(id)}"] [data-feedback-more] button`) : null);
+		(more(key) ?? more(next) ?? document.querySelector<HTMLElement>("[data-feedback-select-all] input, [data-feedback-entries]"))?.focus();
+	}
 	/** Feedback settings: where feedback comes from (the hosted form, the API). The form's and the API's dialogs open over it. */
 	let settingsOpen = $state(false);
 	let apiOpen = $state(false);
@@ -181,6 +223,10 @@
   -H "Content-Type: application/json" \\
   -d '{"kind":"feature","title":"Dark mode"}'` : "");
 	const ROW = "flex flex-wrap items-center gap-x-4 gap-y-2 py-[12px]";
+	/** Connect an app: what to tell an agent in a project on the app's repository, and the one variable the app needs. */
+	const CONNECT_ASK = "Connect Yard feedback with this app";
+	const connectVariable = $derived(form ? `YARD_FEEDBACK_URL=${form.submitUrl}` : "");
+	const CODE = "min-w-0 flex-1 rounded-control border border-line bg-bg px-2 py-1 font-mono text-small text-fg [overflow-wrap:anywhere]";
 </script>
 
 <svelte:head><title>Feedback · {workspace.name} · Yard</title></svelte:head>
@@ -225,7 +271,7 @@
 					</Banner>
 				{:else if !inbox.entries}
 					<div class="flex items-center gap-2 text-body text-fg-muted"><Spinner />Reading the feedback</div>
-				{:else if inbox.entries.length === 0}
+				{:else if inbox.entries.length === 0 && inbox.removed.length === 0}
 					{#if inbox.view === "archived"}
 						<EmptyState title="Nothing archived">Entries you archive from the inbox show up here.</EmptyState>
 					{:else}
@@ -233,7 +279,7 @@
 							{form?.published ? "Share the form's link, or send entries through the API. They show up here." : "Publish the form under Settings and share its link, or send entries through the API. They show up here."}
 						</EmptyState>
 					{/if}
-				{:else if shown.length === 0}
+				{:else if inbox.rows.length === 0}
 					<EmptyState title={hiddenTitle}>
 						{#if inbox.state === "all"}None of the {inbox.view === "archived" ? "archived entries" : "entries in the inbox"} is {inbox.source === "follow-ups" ? "a follow-up of a closed project" : "feedback people sent"}.{:else}None of the {inbox.view === "archived" ? "archived entries" : "entries in the inbox"} {inbox.source === "all" ? "" : inbox.source === "follow-ups" ? "that are follow-ups " : "that people sent "}is marked {STATUS[inbox.state].label.toLowerCase()}.{/if}
 						{#snippet action()}<Button variant="secondary" size="sm" onclick={() => { inbox.filterSource("all"); inbox.filter("all"); }}>Show all</Button>{/snippet}
@@ -244,9 +290,36 @@
 							{#if inbox.canEdit}<Checkbox checked={inbox.allSelected} label={inbox.allSelected ? "Select none" : "Select all"} onchange={(on) => inbox.selectAll(on)} />{/if}
 							<span aria-live="polite">{listed}</span>
 						</div>
-						<ul class="m-0 flex list-none flex-col divide-y divide-line p-0" data-feedback-entries={inbox.view}>
-							{#each shown as e (e.id)}
-								<li class={["flex items-start gap-[8px] py-[12px] pr-[14px] max-sm:flex-wrap", inbox.canEdit ? "pl-[8px]" : "pl-[14px]", landed === e.id && "bg-accent-subtle"]} data-feedback-entry={e.status} data-feedback-source={e.source} data-feedback-entry-id={e.id} data-feedback-landed={landed === e.id || undefined} data-feedback-selected={inbox.selection.has(e.id) || undefined} oncontextmenu={(event) => menuAt(e, event)}>
+						<ul class="m-0 flex list-none flex-col divide-y divide-line p-0 focus:outline-none" tabindex="-1" data-feedback-entries={inbox.view}>
+							<!-- An entry that leaves collapses in place and the rows below slide up; a deleted, archived or marked one leaves a removed row with Undo where it was. -->
+							{#each inbox.rows as row (row.key)}
+								{@const e = row.kind === "entry" ? row.entry : null}
+								{@const gone = row.kind === "removed" ? row.removed : null}
+								<li
+									animate:flip={motion}
+									out:collapse={motion}
+									class={gone ? "block" : ["flex items-start gap-[8px] py-[12px] pr-[14px] max-sm:flex-wrap", inbox.canEdit ? "pl-[8px]" : "pl-[14px]", e && landed === e.id && "bg-accent-subtle"]}
+									data-feedback-removed={gone?.key}
+									data-feedback-entry={e?.status}
+									data-feedback-source={e?.source}
+									data-feedback-entry-id={e?.id}
+									data-feedback-landed={(e && landed === e.id) || undefined}
+									data-feedback-selected={(e && inbox.selection.has(e.id)) || undefined}
+									oncontextmenu={(event) => e && menuAt(e, event)}
+								>
+								{#if gone}
+									<RemovedRow
+										text={gone.text}
+										icon={gone.icon}
+										ms={UNDO_MS}
+										keys={undoDeletes.undoKeys.keys}
+										ariaKeys={undoDeletes.undoKeys.ariaKeys}
+										focus={inbox.focusRemoved === gone.id}
+										onundo={() => inbox.undoRemoved(gone.id)}
+										onhold={(by, held) => inbox.holdRemoved(gone.id, by, held)}
+										onleave={(el) => void focusAfter(el, gone.key)}
+									/>
+								{:else if e}
 									{#if inbox.canEdit}<Checkbox checked={inbox.selection.has(e.id)} label={`Select "${feedbackHeadline(e)}"`} onchange={(on) => inbox.toggle(e.id, on)} />{/if}
 									<div class={["flex min-w-0 flex-1 flex-col gap-[4px]", inbox.canEdit && "pt-[5px]"]}>
 										<!-- The title first, with its state beside it: a dot while it is new, the state's chip after that. -->
@@ -293,6 +366,7 @@
 											<span class="flex" data-feedback-more><IconButton label="More" active={menu?.kind === "more" && menu.entry.id === e.id} onclick={(event) => openMenu("more", e, event)}><Icon name="dots" size={16} /></IconButton></span>
 										</div>
 									{/if}
+								{/if}
 								</li>
 							{/each}
 						</ul>
@@ -334,10 +408,11 @@
 
 {#if menu?.kind === "make"}
 	{@const entry = menu.entry}
+	{@const anchor = menu.anchor}
 	<Menu anchor={menu.anchor} placement="bottom-end" width={200} label={`Make from "${feedbackHeadline(entry)}"`} onclose={() => (menu = null)}>
-		<MenuItem onselect={() => make([entry], "prototype")}>{#snippet leading()}<Icon name="square-dashed" size={16} class="flex-none text-fg-muted" />{/snippet}Prototype</MenuItem>
-		<MenuItem onselect={() => make([entry], "work", true)}>{#snippet leading()}<Icon name="file" size={16} class="flex-none text-fg-muted" />{/snippet}Write spec</MenuItem>
-		<MenuItem onselect={() => make([entry], "work")}>{#snippet leading()}<Icon name="play" size={16} class="flex-none text-fg-muted" />{/snippet}New project</MenuItem>
+		<MenuItem onselect={() => make([entry], "prototype", false, anchor)}>{#snippet leading()}<Icon name="square-dashed" size={16} class="flex-none text-fg-muted" />{/snippet}Prototype</MenuItem>
+		<MenuItem onselect={() => make([entry], "work", true, anchor)}>{#snippet leading()}<Icon name="file" size={16} class="flex-none text-fg-muted" />{/snippet}Write spec</MenuItem>
+		<MenuItem onselect={() => make([entry], "work", false, anchor)}>{#snippet leading()}<Icon name="play" size={16} class="flex-none text-fg-muted" />{/snippet}New project</MenuItem>
 	</Menu>
 {:else if menu?.kind === "more"}
 	{@const entry = menu.entry}
@@ -346,8 +421,12 @@
 		{#if entry.status !== "new"}<MenuItem disabled={inbox.busy !== null} onselect={() => void inbox.setStatus(entry.id, "new")}>{#snippet leading()}<Icon name="circle" size={16} class="flex-none text-fg-muted" />{/snippet}Mark new</MenuItem>{/if}
 		<MenuItem disabled={inbox.busy !== null} onselect={() => void inbox.setArchived(entry.id, !entry.archivedAt)}>{#snippet leading()}<Icon name="archive" size={16} class="flex-none text-fg-muted" />{/snippet}{entry.archivedAt ? "Restore" : "Archive"}</MenuItem>
 		<MenuDivider />
-		<MenuItem tone="danger" onselect={() => (deleting = entry)}>{#snippet leading()}<Icon name="trash" size={16} class="flex-none" />{/snippet}Delete…</MenuItem>
+		<MenuItem tone="danger" onselect={() => inbox.remove(entry.id)}>{#snippet leading()}<Icon name="trash" size={16} class="flex-none" />{/snippet}Delete</MenuItem>
 	</Menu>
+{/if}
+
+{#if making}
+	<MakeFeedbackDialog dialog={making} onclose={closeMake} />
 {/if}
 
 {#if settingsOpen}
@@ -379,6 +458,25 @@
 							<span class="text-small text-fg-muted">Send entries from your own product or support tool, with an API key.</span>
 						</div>
 						<Button variant="secondary" size="sm" onclick={() => (apiOpen = true)}>Show request</Button>
+					</div>
+					<div class="flex flex-col gap-2 py-[12px]" data-feedback-source-row="app">
+						<div class="flex min-w-0 flex-col gap-0.5">
+							<span class="text-body font-medium text-fg">Connect an app</span>
+							<span class="text-small text-fg-muted">In a project on your app's repository, tell its agent this. It adds a feedback button and dialog in your app's own design that send here.</span>
+						</div>
+						<div class="flex items-center gap-2">
+							<code class={CODE} data-feedback-connect-ask>{CONNECT_ASK}</code>
+							<IconButton label="Copy what to tell the agent" onclick={() => void inbox.copy(CONNECT_ASK, "what to tell the agent")}><Icon name="copy" size={16} /></IconButton>
+						</div>
+						{#if form}
+							<span class="text-small text-fg-muted">Then set this variable for the app's server{form.published ? "" : ". The form is a draft: publish it, or the app's entries are refused"}.</span>
+							<div class="flex items-center gap-2">
+								<code class={CODE} data-feedback-connect-variable>{connectVariable}</code>
+								<IconButton label="Copy the variable" onclick={() => void inbox.copy(connectVariable, "the variable")}><Icon name="copy" size={16} /></IconButton>
+							</div>
+						{:else}
+							<span class="text-small text-fg-muted">The app sends to the hosted form's address: set up the form first, then set YARD_FEEDBACK_URL for the app's server.</span>
+						{/if}
 					</div>
 				</div>
 			{/if}
@@ -433,7 +531,3 @@
 	</Modal>
 {/if}
 
-{#if deleting}
-	{@const entry = deleting}
-	<ConfirmDialog title="Delete this entry?" body={`"${feedbackHeadline(entry)}" is removed for everyone in the workspace. This cannot be undone.`} confirmLabel="Delete entry" tone="danger" busy={inbox.busy === entry.id} onconfirm={() => void inbox.remove(entry.id).then(() => (deleting = null))} oncancel={() => (deleting = null)} />
-{/if}

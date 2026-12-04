@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { AppEnvList, AppProposalCard, AppRow, DbTableView, DomainOptionRow, EnvEditor, LogView, type AppEnvListDraft, type AppProposalLayer, type AppProposalSecret, type AppProposalSpec, type DbTableItem, type EnvRow } from "@yard/shared/ui";
+	import { AppEnvList, AppProposalCard, AppRow, DbTableView, DomainOptionRow, EnvEditor, EnvironmentRow, LogView, type AppEnvListDraft, type AppProposalLayer, type AppProposalSecret, type AppProposalSpec, type DbTableItem, type EnvRow } from "@yard/shared/ui";
 	import { DEMO_APP_ENV, DEMO_ENV, DEMO_LOGS, DEMO_ROWS, DEMO_TABLES } from "../apps-demo.ts";
 
 	let {
@@ -29,6 +29,10 @@
 		varCount = 6,
 		dirty = false,
 		invalid = false,
+		envState = "running",
+		branch = "feat/checkout",
+		open = false,
+		mobile = false,
 	}: {
 		kind?: string;
 		layout?: string;
@@ -56,6 +60,11 @@
 		varCount?: number;
 		dirty?: boolean;
 		invalid?: boolean;
+		envState?: string;
+		branch?: string;
+		open?: boolean;
+		/** Metro of a mobile app: a `link` address, device links, and the certificate-log warning. */
+		mobile?: boolean;
 	} = $props();
 
 	let event = $state("");
@@ -64,7 +73,13 @@
 
 	// AppRow
 	const rowState = $derived(appState === "none" ? null : (appState as "running"));
-	const urls = $derived(withUrls && appKind !== "database" ? [{ port: "web", url: "https://web-bulk-select-atlas.preview.northport.dev", visibility: "team" as const }, { port: "docs", url: "https://docs-bulk-select-atlas.preview.northport.dev", visibility: "public" as const }] : undefined);
+	const urls = $derived(
+		withUrls && appKind !== "database"
+			? mobile
+				? [{ port: "web", url: "https://metro-k3j9xq2mwp.preview.northport.dev", visibility: "link" as const }]
+				: [{ port: "web", url: "https://web-bulk-select-atlas.preview.northport.dev", visibility: "team" as const }, { port: "docs", url: "https://docs-bulk-select-atlas.preview.northport.dev", visibility: "public" as const }]
+			: undefined,
+	);
 	const detail = $derived(appKind === "database" ? "postgres 16, :5432" : appKind === "static" ? "publishes site/dist" : appKind === "dockerfile" ? "Dockerfile, :8080" : "apps/web/, bun run dev, :5173");
 
 	// AppProposalCard
@@ -149,11 +164,37 @@
 			onedit={say("edit web")}
 			onpromote={source === "project" ? say("promote web") : undefined}
 			onbrowse={appKind === "database" ? say("browse db") : undefined}
+			ondevice={mobile ? say("open on a device") : undefined}
+			onrotatelink={mobile ? say("new link") : undefined}
+			linkWarning={mobile ? "metro-k3j9xq2mwp.preview.northport.dev is listed publicly in certificate logs; use the yrd.sh name or a wildcard certificate." : null}
 		/>
 	</div>
 {:else if kind === "DomainOptionRow"}
 	<div role="radiogroup" aria-label="Domain for this workspace's apps" class="flex max-w-[1000px] flex-col divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
 		<DomainOptionRow {domain} runner="runner-1" reach={reach as "tunnel"} proxiedBy={reach === "tunnel" ? "runner-1" : undefined} {selected} onselect={say(`select ${domain}`)} />
+	</div>
+{:else if kind === "EnvironmentRow"}
+	<div class="flex max-w-[1000px] flex-col divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
+		<EnvironmentRow
+			name="Staging"
+			slug="staging"
+			sources={[{ repo: "atlas", branch: branch || "main", base: !branch || branch === "main", gone: envState === "gone" }, { repo: "atlas-api", branch: "main", base: true, gone: false }]}
+			running={envState === "running" ? 3 : envState === "partly" ? 1 : 0}
+			total={envState === "new" ? 0 : 3}
+			{open}
+			{readOnly}
+			busy={busy === "start" || busy === "stop" ? busy : null}
+			ontoggle={say("toggle staging")}
+			onstart={say("start staging")}
+			onstop={say("stop staging")}
+			onmenu={say("menu staging")}
+		>
+			<div class="flex flex-col divide-y divide-line">
+				<AppRow layout="line" name="web" repo="atlas" kind="service" summary="Service, port 5173" detail="apps/web: bun run dev" state={envState === "running" || envState === "partly" ? "running" : "stopped"} source="workspace" urls={[{ port: "web", url: "https://web-staging-useyard.apps.example.com", visibility: "team", href: "#" }]} {readOnly} />
+				<AppRow layout="line" name="db" repo="atlas" kind="database" summary="Database, Postgres 16" detail="postgres:16" state={envState === "running" ? "running" : "stopped"} source="workspace" internal {readOnly} />
+			</div>
+		</EnvironmentRow>
+		<EnvironmentRow name="QA" slug="qa" sources={[{ repo: "atlas", branch: "main", base: true, gone: false }]} running={0} total={0} {readOnly} ontoggle={say("toggle qa")} onstart={say("start qa")} onmenu={say("menu qa")} />
 	</div>
 {:else if kind === "AppProposalCard"}
 	<div class="max-w-[560px]">

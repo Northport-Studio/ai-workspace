@@ -31,6 +31,8 @@
 		thread?: string;
 		/** An edit that asked questions in a doc (```question fences): how many. It reads "Asked in the doc · <section> · N". */
 		asked?: number;
+		/** What an edit replaced, per file: shown as removed and added lines in place of the raw input. */
+		changes?: { file: string; old: string; new: string }[];
 	}
 </script>
 
@@ -49,9 +51,11 @@
 		ontoggle: () => void;
 		/** A step marked `opens` was pressed. */
 		onopen?: (id: string) => void;
+		/** The lines the steps added and removed (`+212 −40`), when known. */
+		lines?: { added: number; removed: number } | null;
 	}
 
-	let { steps, running, open, summary, ontoggle, onopen }: Props = $props();
+	let { steps, running, open, summary, ontoggle, onopen, lines = null }: Props = $props();
 
 	const ICONS: Record<ActivityKind, IconName> = { read: "file", edit: "note", run: "terminal", search: "search", other: "dots" };
 	/** A step's icon: its kind's, or a question mark for an edit that asked in a doc. */
@@ -73,16 +77,20 @@
 		type="button"
 		onclick={ontoggle}
 		aria-expanded={open}
-		class="flex min-h-8 w-full items-center gap-2 rounded-control border-none bg-transparent px-1.5 py-1 text-left text-small text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg"
+		title={count}
+		class="flex min-h-8 w-full min-w-0 items-center gap-2 rounded-control border border-line bg-bg-subtle px-3 py-1 text-left text-small text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg"
+		data-activity-steps={steps.length}
 	>
 		{#if running}
 			<Spinner size={14} />
 		{:else}
-			<Icon name="check-circle" size={16} class="flex-none text-ok-text" />
+			<Icon name="terminal" size={16} class="flex-none" />
 		{/if}
 		<span class="min-w-0 flex-1 truncate">{headline}</span>
-		<span class="flex-none text-small text-fg-muted">{count}</span>
-		<Icon name={open ? "chevron-down" : "chevron-right"} size={16} class="flex-none text-fg-muted" />
+		{#if lines && (lines.added || lines.removed)}
+			<span class="flex-none font-mono text-small" data-activity-lines><span class="text-ok-text">+{lines.added}</span> <span class="text-danger-text">−{lines.removed}</span></span>
+		{/if}
+		<Icon name={open ? "chevron-up" : "chevron-down"} size={16} class="flex-none text-fg-muted" />
 	</button>
 	{#if open}
 		<ul class="m-0 ml-2.5 flex list-none flex-col gap-1 border-l border-line py-0.5 pl-2.5">
@@ -141,6 +149,21 @@
 										<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 										<pre class={PRE} tabindex="0" data-step-command>{step.command}</pre>
 									{/if}
+								{:else if step.changes}
+									<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+									<div class={cx(PRE, "flex flex-col gap-1.5 whitespace-normal")} tabindex="0" data-step-changes>
+										{#each step.changes as change, c (c)}
+											<div class="flex min-w-0 flex-col">
+												{#if change.file && (c === 0 || step.changes[c - 1]!.file !== change.file)}<span class="text-fg-muted">{change.file}</span>{/if}
+												{#each change.old ? change.old.split("\n") : [] as line, l (l)}
+													<span class="whitespace-pre-wrap bg-danger-bg text-danger-text" data-diff="removed">- {line}</span>
+												{/each}
+												{#each change.new ? change.new.split("\n") : [] as line, l (l)}
+													<span class="whitespace-pre-wrap bg-ok-bg text-ok-text" data-diff="added">+ {line}</span>
+												{/each}
+											</div>
+										{/each}
+									</div>
 								{:else if step.input}
 									<span class="text-small text-fg-muted">Input</span>
 									<!-- svelte-ignore a11y_no_noninteractive_tabindex -->

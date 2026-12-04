@@ -5,13 +5,15 @@
  * the prototype is a block of the document that keeps the docs, so everything here is live for everyone there.
  */
 import { goto } from "$app/navigation";
-import { type Block, type BlockOf, type CommentAttachment, commentState, isKept, NO_CHANGES, type PrototypeChanges, type PrototypeComment, type PrototypeScreen, refinable, ROUND_COMMENTS, specLinks } from "@yard/shared/canvas";
-import { type CommentAttachmentChip, type CommentItem, type ComposerAttachFind, type PrototypeCard, type PrototypeProgressState, type PrototypeStage, type PrototypeUsedIn, type ScreenPin, type ScreenThumb, type WorkRef } from "@yard/shared/ui";
+import { type Block, type BlockOf, type CommentAttachment, commentState, isKept, NO_CHANGES, PROTOTYPE_COMMENT_MAX, type PrototypeChanges, type PrototypeComment, type PrototypeScreen, refinable, ROUND_COMMENTS, specLinks } from "@yard/shared/canvas";
+import { type CommentAttachmentChip, type CommentItem, type ComposerAttachFind, type PrototypeCard, type PrototypeProgressState, type PrototypeStage, type PrototypeUsedIn, type ProjectContextChip, type ScreenPin, type ScreenThumb, type WorkRef } from "@yard/shared/ui";
 import { attachmentChips, attachmentName, CommentAttachments, type DraftAttachment } from "#lib/comments/comment-attachments.svelte.ts";
 import { attachables } from "#lib/chat/attachables.ts";
+import { pasteTextRule } from "#lib/chat/paste-text.ts";
+import type { PasteTextRule } from "@yard/shared";
 import type { CanvasState } from "#lib/canvas/canvas.svelte.ts";
 import type { DocChatsState } from "#lib/library/doc-chats.svelte.ts";
-import type { LibraryState } from "#lib/library/library.svelte.ts";
+import { blockContextChip, type LibraryState } from "#lib/library/library.svelte.ts";
 import type { LibraryParts } from "#lib/library/screen.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { relativeTime } from "#lib/workspace/time.ts";
@@ -348,6 +350,49 @@ export class PrototypePageState {
 		return listed(parts);
 	}
 
+	/**
+	 * The Context row under the head, as on a doc: what its rounds were made from (the manifest's sources: blocks,
+	 * repository files, addresses) and the blocks linked to it. Read-only: the agent writes the sources with each round,
+	 * and a prototype keeps no context list a person edits (that needs a field for it).
+	 */
+	/** A phone: the chips are open under "Context, N items". */
+	contextOpen = $state(false);
+
+	get contextChips(): ProjectContextChip[] {
+		const block = this.block;
+		if (!block) return [];
+		const sheetId = this.#sheet.id;
+		const ids = [...new Set([...block.sources.filter((s) => s.startsWith("block:")).map((s) => s.slice(6)), ...specLinks(this.canvas.connectors, block.id)])];
+		const blocks = ids.flatMap((id) => this.canvas.byId.get(id) ?? []).filter((b) => b.id !== block.id && b.type !== "container");
+		const chips = blocks.map((b) => blockContextChip(b, this.canvas.titleOf(b), sheetId, false));
+		for (const source of block.sources) {
+			if (source.startsWith("block:")) continue;
+			if (/^https?:/i.test(source)) {
+				let label = source;
+				try {
+					const url = new URL(source);
+					label = `${url.host}${url.pathname === "/" ? "" : url.pathname}`;
+				} catch {
+					// Not an address after all: its text is its name.
+				}
+				chips.push({ id: source, label, kind: "page", icon: "link", href: source });
+				continue;
+			}
+			const repo = /^repos\/([^/]+)\//.exec(source)?.[1];
+			const image = /\.(png|jpe?g|webp|gif|svg)$/i.test(source);
+			chips.push({ id: source, label: source.split("/").pop() || source, kind: repo ?? (image ? "upload" : "file"), icon: repo ? "code" : image ? "image" : "file", href: repo ? undefined : this.canvas.host.fileUrl(source) });
+		}
+		return chips;
+	}
+
+	/** A chip of the Context row: a block opens as it does anywhere in the library (a file or a page opens by its link). */
+	openContext(id: string): void {
+		if (this.canvas.byId.has(id)) {
+			if (this.library) this.library.openFile(id);
+			else this.canvas.activate(id);
+		}
+	}
+
 	get subtitle(): string {
 		const block = this.block;
 		if (!block) return "Prototype";
@@ -545,6 +590,11 @@ export class PrototypePageState {
 		return to === "screen" ? this.#screenFiles : this.#pinFiles;
 	}
 
+	/** Long pasted text goes in as a file: at the person's threshold, or past what a comment may hold. */
+	get pasteText(): PasteTextRule {
+		return pasteTextRule(PROTOTYPE_COMMENT_MAX);
+	}
+
 	/** Files picked, pasted or dropped: uploaded into the workspace's attachments, then saved with the comment. */
 	attachFiles(files: File[], to: AttachTarget = "pin"): void {
 		if (this.canComment) this.#files(to).addFiles(files);
@@ -711,7 +761,43 @@ export class PrototypePageState {
 		// A comment written for one screen does not follow to the next.
 		this.screenDraft = "";
 		this.#screenFiles.clear();
+		// Back on the grid the comparison ends; from screen to screen it stays.
+		if (!screenId) this.comparing = false;
 		this.nav.show(screenId);
+	}
+
+	// ── Compare with today ────────────────────────────────────────────────
+
+	/** The screen shown large is shown with the capture of the page as it is today (beside it; on a phone, instead of it). */
+	comparing = $state(false);
+
+	/** The capture of the page as it is today in the round on show (the agent captures it before it mocks). */
+	get todayScreen(): PrototypeScreen | null {
+		return this.screensOf(this.pictureRound).find((s) => s.capture) ?? null;
+	}
+
+	/** Its picture, while a screen other than the capture is shown and compared. */
+	get todaySrc(): string | null {
+		const today = this.todayScreen;
+		return today ? this.canvas.host.fileUrl(today.image) : null;
+	}
+
+	/** "Compare with today": offered when the round has a capture and the screen on show (if one is) is not it. */
+	get canCompare(): boolean {
+		const today = this.todayScreen;
+		return !!today && this.screen?.id !== today.id && this.screensOf(this.pictureRound).some((s) => !s.capture);
+	}
+
+	/** On a screen: turns the comparison on or off. On the grid: opens the first screen that is not the capture, compared. */
+	toggleCompare(): void {
+		if (this.screen) {
+			this.comparing = !this.comparing;
+			return;
+		}
+		const first = this.screensOf(this.pictureRound).find((s) => !s.capture);
+		if (!first) return;
+		this.openScreen(first.id);
+		this.comparing = true;
 	}
 
 	/** The pin open, or the new one: where its popover goes. */

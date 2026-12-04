@@ -7,7 +7,8 @@
  * Realtime, on the workspace's channel (`ws:<id>`): `app.status` without a
  * project updates one of the workspace's apps in place, with one the previews
  * are read again; `app.config` means a config, the runner or a domain
- * changed, so everything is read again.
+ * changed, so everything is read again. An environment's (`environmentId`)
+ * and `app.environments` go to the Environments section.
  */
 import type { AppInstance, ProjectPreview, ResolvedApp, WorkspaceApps, WorkspaceAppsDomain, WorkspaceAppsSettings } from "@yard/shared/contract";
 import { type AppLogLine, channels, DB_ENGINES } from "@yard/shared/protocol";
@@ -18,10 +19,12 @@ import { hub } from "#lib/realtime/hub.ts";
 import { copyText, errorText } from "#lib/format/nav.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { type AppRef, appKey } from "./apps.svelte.ts";
-import { appsApi, type AppAction } from "./client.ts";
+import { appsApi, type AppAction, type AppRowAction } from "./client.ts";
+import { DeviceLinks } from "./device-links.svelte.ts";
 import { AppEnvState } from "./app-env.svelte.ts";
 import { ConfigEditor } from "./config-editor.svelte.ts";
 import { EnvLayer } from "./env.svelte.ts";
+import { EnvironmentsState } from "./environments.svelte.ts";
 import { askToSetUpApps } from "./setup.ts";
 
 const REFRESH_MS = 250;
@@ -56,12 +59,25 @@ export function appSummary(app: Pick<ResolvedApp, "spec">): string {
 	return [KIND[spec.kind] ?? spec.kind, ports.length ? `${ports.length === 1 ? "port" : "ports"} ${ports.join(", ")}` : null].filter(Boolean).join(", ");
 }
 
-/** "apps/web: bun run dev", "postgres:16": where an app runs from. */
+/** "apps/web, bun run dev", "postgres 16": where an app runs from. */
 export function appRunsFrom(app: Pick<ResolvedApp, "spec">): string {
 	const spec = app.spec;
-	if (spec.kind === "database") return spec.engine ? `${DB_ENGINES[spec.engine].image}:${spec.version ?? DB_ENGINES[spec.engine].version}` : "";
+	if (spec.kind === "database") return spec.engine ? `${DB_ENGINES[spec.engine].image} ${spec.version ?? DB_ENGINES[spec.engine].version}` : "";
 	const what = spec.kind === "static" ? (spec.publishDir ? `publishes ${spec.publishDir}` : spec.build) : spec.kind === "dockerfile" ? (spec.file ?? "Dockerfile") : spec.start;
-	return [spec.workdir?.replace(/\/+$/, "") || null, what].filter(Boolean).join(": ");
+	return [spec.workdir?.replace(/\/+$/, "") || null, what].filter(Boolean).join(", ");
+}
+
+/**
+ * The page's lead: "Apps from atlas, on main, hosted by northport-gpu-01. Each project gets its own copy on its branch."
+ * Several repositories on different base branches each name theirs; without a runner that hosts, it says so.
+ */
+export function appsLead(repos: { slug: string; base?: string | null }[], runner: string | null): string {
+	const list = (items: string[]) => (items.length < 2 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
+	const bases = new Set(repos.map((r) => r.base).filter(Boolean));
+	const from =
+		bases.size === 1 ? `${list(repos.map((r) => r.slug))}, on ${[...bases][0]}` : bases.size > 1 ? list(repos.map((r) => (r.base ? `${r.slug} on ${r.base}` : r.slug))) : list(repos.map((r) => r.slug));
+	const where = runner ? `hosted by ${runner}` : "with no runner hosting them yet";
+	return `Apps from ${from}, ${where}. Each project gets its own copy on its branch.`;
 }
 
 export class AppsPage {
@@ -96,10 +112,17 @@ export class AppsPage {
 	#logTimer: ReturnType<typeof setInterval> | null = null;
 
 	readonly env: EnvLayer;
+	/** The workspace's environments: its apps again, from a branch per repository, with no project. */
+	readonly environments: EnvironmentsState;
 	#timer: ReturnType<typeof setTimeout> | null = null;
 	#seq = 0;
 
+	/** "Open on a device": the dialog with an app's device links. */
+	readonly devices: DeviceLinks;
+
 	constructor(private readonly session: WorkspaceSession) {
+		this.devices = new DeviceLinks((text, tone) => session.toast(text, tone));
+		this.environments = new EnvironmentsState(session);
 		this.env = new EnvLayer({ load: () => appsApi.workspaceEnv(this.#ws), save: (entries) => appsApi.putWorkspaceEnv(this.#ws, entries) });
 	}
 
@@ -115,17 +138,22 @@ export class AppsPage {
 	start(): () => void {
 		const off = hub.subscribe(channels.workspace(this.#ws), (event) => {
 			if (event.name === "app.status") {
-				const payload = event.payload as { containerId: string | null; repo: string; name: string; instance: AppInstance | null };
-				if (payload.containerId) this.refresh();
+				const payload = event.payload as { containerId: string | null; environmentId?: string | null; repo: string; name: string; instance: AppInstance | null };
+				if (payload.environmentId) this.environments.onEvent(event.name, payload);
+				else if (payload.containerId) this.refresh();
 				else this.#status(payload);
+			} else if (event.name === "app.environments") {
+				this.environments.onEvent(event.name, {});
 			} else if (event.name === "app.config") {
 				this.refresh();
 				if (this.env.loaded && !this.env.dirty) void this.env.load();
 			}
 		});
 		void this.load();
+		void this.environments.load();
 		return () => {
 			off();
+			this.environments.stop();
 			if (this.#timer) clearTimeout(this.#timer);
 			this.#timer = null;
 			this.closeLogs();
@@ -258,7 +286,7 @@ export class AppsPage {
 	}
 
 	// ── Lifecycle ─────────────────────────────────────────────────────
-	async #act(ref: AppRef, kind: AppAction, keepData?: boolean, renameHost?: boolean): Promise<boolean> {
+	async #act(ref: AppRef, kind: AppRowAction, keepData?: boolean, renameHost?: boolean): Promise<boolean> {
 		const key = appKey(ref);
 		if (this.busy.get(key)) return false;
 		this.busy.set(key, kind);
@@ -279,6 +307,8 @@ export class AppsPage {
 	restartApp = (ref: AppRef) => this.#act(ref, "restart");
 	/** Restarts under the address the naming rules make (the one it kept spells a domain): the old address stops working. */
 	renameApp = (ref: AppRef) => this.#act(ref, "restart", undefined, true);
+	/** New random addresses for the app's `link` ports; the old ones stop answering. */
+	rotateLink = (ref: AppRef) => this.#act(ref, "rotate-link");
 
 	askReset(ref: AppRef): void {
 		this.keepData = true;

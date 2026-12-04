@@ -272,10 +272,13 @@ describe("GitHub and repositories", () => {
 		try {
 			await page.fill("input[name='organization']", "Roundtrip");
 			await page.click("form[data-setup-step='1'] button[type='submit']");
-			await page.waitForSelector("form[data-setup-step='2'] [data-setup-github]", T);
+			// Where the agents run: skipped here (the seeded runner belongs to Northport, not to this new org).
+			await page.waitForSelector("form[data-setup-step='2'] [data-setup-runner]", T);
+			await page.click("form[data-setup-step='2'] button[type='submit']");
+			await page.waitForSelector("form[data-setup-step='3'] [data-setup-github]", T);
 			await page.click("text=Install GitHub App");
 			await page.waitForURL((u) => u.pathname === "/setup" && !u.search, T);
-			await page.waitForSelector("form[data-setup-step='2'] [data-setup-github]", T);
+			await page.waitForSelector("form[data-setup-step='3'] [data-setup-github]", T);
 			// The stand-in GitHub hands back the installation Northport already owns, so this org is told it is taken.
 			await page.waitForSelector("text=/GitHub App installed|already linked to another organization/", T);
 			expect(await page.evaluate(() => sessionStorage.getItem("yard.setup.step"))).toBeNull();

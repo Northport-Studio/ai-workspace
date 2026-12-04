@@ -10,7 +10,7 @@ import { canvasSheet, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { docNamesPrompt, FIRST_SHEET_NAME, FIRST_TAB_TITLE, parseDocNames, requireDocsRunner, sheetRoom as roomFor } from "../lib/sheets.ts";
-import { mergeDocTabs } from "../lib/docs-merge.ts";
+import { mergeDocTabs, repairPins } from "../lib/docs-merge.ts";
 import { moveCanvasPins } from "../lib/pins-migration.ts";
 import { askOnce, OneShotError } from "../lib/one-shot.ts";
 import { sheetInvestigation } from "../lib/chat/investigations.ts";
@@ -80,7 +80,6 @@ export function registerSheetRoutes(v1: App, deps: AppDeps): void {
 		createdBy: row.createdBy ? (people.get(row.createdBy) ?? null) : null,
 		kind: row.kind,
 		investigation: sheetInvestigation(row),
-		access: "workspace",
 	});
 
 	/** What adding a sheet needs: a runner that keeps sheets, the `sheets` directory free, and room for one more. */
@@ -116,9 +115,11 @@ export function registerSheetRoutes(v1: App, deps: AppDeps): void {
 		await mergeDocTabs(deps, scope.workspace);
 		// Canvas context pins from before they went become each person's sidebar pins, once (`lib/pins-migration.ts`).
 		await moveCanvasPins(deps, scope.workspace);
+		// Pins that still name a board tab merged before pins followed it (`lib/docs-merge.ts`), once.
+		await repairPins(deps, scope.workspace);
 		const rows = await visibleSheets(db, scope.auth.user.id, { workspaceId: scope.workspace.id, role: scope.role });
 		const people = await names(rows.map((r) => r.sheet.createdBy));
-		const first: z.infer<typeof Sheet> = { id: null, name: FIRST_SHEET_NAME, docId: docIds.workspace(scope.workspace.id), role: scope.role, canManage: false, createdBy: null, kind: "tab", investigation: null, access: "workspace" };
+		const first: z.infer<typeof Sheet> = { id: null, name: FIRST_SHEET_NAME, docId: docIds.workspace(scope.workspace.id), role: scope.role, canManage: false, createdBy: null, kind: "tab", investigation: null };
 		return c.json({ sheets: [first, ...rows.map((r) => toDto(r.sheet, r, people))] }, 200);
 	});
 

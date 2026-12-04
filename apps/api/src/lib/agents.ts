@@ -12,6 +12,7 @@ import type { TerminalRecord } from "./terminals.ts";
 import type { AgentTurnParams, SealedBundle, SealedCopy } from "@yard/shared/protocol";
 import { forRunner, requireOpener as requireOpenerFor, type SealedRow } from "./vault.ts";
 import { workspaceAccess } from "./workspace-scope.ts";
+import { requestedBy } from "./requested-by.ts";
 
 export type AgentAccountRow = typeof agentAccount.$inferSelect;
 
@@ -725,7 +726,7 @@ export class Agents {
 		// The sign-in is sealed on the runner for each vault of the person's orgs (decision 22); a runner older than the
 		// vault hands it back in plain, as before.
 		const sealTo = this.deps.links.capabilities(session.runnerId)?.vault ? await this.deps.vaults.userTargets(session.userId) : [];
-		const stream = await this.deps.links.openStream(session.runnerId, "agent.login", { loginId: session.loginId, provider: session.provider, ...(resume ? { resume: true } : {}), ...(sealTo.length ? { sealTo } : {}) });
+		const stream = await this.deps.links.openStream(session.runnerId, "agent.login", { loginId: session.loginId, provider: session.provider, requestedBy: await requestedBy(this.deps.db, session.userId), ...(resume ? { resume: true } : {}), ...(sealTo.length ? { sealTo } : {}) });
 		if (this.logins.get(session.accountId) !== session || this.final(session)) {
 			stream.write({ type: "cancel" });
 			stream.close();

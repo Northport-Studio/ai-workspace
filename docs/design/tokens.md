@@ -53,10 +53,12 @@ below). Components use the semantic aliases:
 | `--surface-active` | `bg-surface-active` | Pressed, selected tile |
 | `--line` | `border-line` | Dividers and panel borders |
 | `--line-strong` | `border-line-strong` | Control borders |
+| `--line-overlay` | `border-line-overlay` | The edge of what floats (menus, popovers, toasts): the line in light, gray-9 in dark so an overlay keeps an edge (3:1) |
 | `--text` | `text-fg` | Text |
 | `--text-muted` | `text-fg-muted` | Secondary text, at least 4.5:1 on every surface |
 | `--accent` | `bg-accent` | Lichen: the primary button and the current place, always as a fill |
 | `--accent-hover` | `bg-accent-hover` | Its hover |
+| `--accent-pressed` | `bg-accent-pressed` | Its pressed fill, with a dark edge (`border-accent-contrast`); in dark a step under lichen, so it stays on the lichen palette and still changes visibly |
 | `--accent-contrast` | `text-accent-contrast` | Dark text on lichen |
 | `--accent-text` | `text-accent-text`, `border-accent-text` | Olive on light (lichen on stone): links, the selected tab's underline, selection outlines, toggles, checkboxes |
 | `--accent-subtle` | `bg-accent-subtle` | A lichen wash: a chosen option (the request mode, the connected runner), notes in the docs |
@@ -69,11 +71,11 @@ below). Components use the semantic aliases:
 
 Accent values:
 
-| Theme | `--accent` | `--accent-hover` | `--accent-contrast` | `--accent-text` / `--focus` | `--accent-subtle` |
-| --- | --- | --- | --- | --- | --- |
-| Light | `#C6DD5E` | `#B4CD45` | `#1B2110` (10.9:1 on lichen) | `#4F630C` (6.7:1 on white) | `#F0F6D6` |
-| Dark | `#C6DD5E` | `#D4E87A` | `#1B2110` | `#CFE36F` / `#C6DD5E` | `#262E17` |
-| On stone | `#C6DD5E` | | `#1B2110` | `#C6DD5E` (10.5:1 on granite) | `#2C3520` |
+| Theme | `--accent` | `--accent-hover` | `--accent-pressed` | `--accent-contrast` | `--accent-text` / `--focus` | `--accent-subtle` |
+| --- | --- | --- | --- | --- | --- | --- |
+| Light | `#C6DD5E` | `#B4CD45` | `#A8C03A` | `#1B2110` (10.9:1 on lichen) | `#4F630C` (6.7:1 on white) | `#F0F6D6` |
+| Dark | `#C6DD5E` | `#D4E87A` | `#B4CD45` | `#1B2110` | `#CFE36F` / `#C6DD5E` | `#262E17` |
+| On stone | `#C6DD5E` | | | `#1B2110` | `#C6DD5E` (10.5:1 on granite) | `#2C3520` |
 
 Lichen on white is 1.5:1, so lichen is never text or a line on a light
 surface: there the accent's text, lines and focus are olive. Status colours
@@ -138,6 +140,7 @@ pair here when a value changes.
 | light | muted on active | `#515953` on `#dfe3dc` | 5.6:1 | ≥ 4.5:1 |
 | light | text on lichen | `#1b2110` on `#c6dd5e` | 10.9:1 | ≥ 4.5:1 |
 | light | text on lichen hover | `#1b2110` on `#b4cd45` | 9.2:1 | ≥ 4.5:1 |
+| light | text on lichen pressed | `#1b2110` on `#a8c03a` | 8.1:1 | ≥ 4.5:1 |
 | light | olive on white | `#4f630c` on `#ffffff` | 6.7:1 | ≥ 4.5:1 |
 | light | olive on board ground | `#4f630c` on `#eef0ec` | 5.9:1 | ≥ 4.5:1 |
 | light | olive on lichen wash | `#4f630c` on `#f0f6d6` | 6.0:1 | ≥ 4.5:1 |
@@ -152,6 +155,8 @@ pair here when a value changes.
 | dark | muted on board ground | `#a5afa8` on `#181d1a` | 7.6:1 | ≥ 4.5:1 |
 | dark | text on lichen | `#1b2110` on `#c6dd5e` | 10.9:1 | ≥ 4.5:1 |
 | dark | text on lichen hover | `#1b2110` on `#d4e87a` | 12.3:1 | ≥ 4.5:1 |
+| dark | text on lichen pressed | `#1b2110` on `#b4cd45` | 9.2:1 | ≥ 4.5:1 |
+| dark | overlay edge gray-9 on bg | `#6f7b73` on `#151a17` | 4.0:1 | ≥ 3:1 |
 | dark | accent text on surface | `#cfe36f` on `#1e2420` | 11.2:1 | ≥ 4.5:1 |
 | dark | accent text on lichen wash | `#cfe36f` on `#262e17` | 10.0:1 | ≥ 4.5:1 |
 | dark | ok text on surface | `#79e0bf` on `#1e2420` | 10.0:1 | ≥ 4.5:1 |
@@ -184,6 +189,7 @@ pair here when a value changes.
 | --- | --- | --- |
 | `rounded-control` | 6px | Buttons, fields, tags, tiles |
 | `rounded-panel` | 12px | Panels, cards, dialogs, menus |
+| `rounded-check` | 4px | A checkbox's 16px box only: 6px reads as a circle there, and a checkbox never looks like a radio |
 | `rounded-full` | 9999px | Avatars and status dots only |
 | `shadow-overlay` | one soft shadow | Overlays only: menus, dialogs, the palette, the floating chat, the projects panel over the board, the selection bar |
 | `shadow-selected` | 2px `--focus` outline | A selected block (olive on light) |
@@ -208,9 +214,45 @@ flashes the other theme. Light and dark are the only themes: a stored value
 from a theme since removed shows the light or dark it was based on, and is
 rewritten.
 
+## Heights
+
+| Height | Used for |
+| --- | --- |
+| 24px | Inline in a row: remove, overflow, a checkbox's target (`Button size="xs"`, `IconButton size={24}`) |
+| 32px | Bars, lists, menus, filters, sidebar rows (`size="sm"`, menu items, `Select size="sm"`) |
+| 36px | The composer row and page actions (`Button`'s default `md`, the main button included) |
+| 40px | A list row, around its 32px controls; a menu item on a phone |
+| 44px | A phone's thumb bars only (`size="lg"`, and the public pages' calls to action) |
+
+## States
+
+Every control draws the same five states. Hover and press change colour only.
+
+| State | Looks like |
+| --- | --- |
+| Hover | One fill step: `bg-surface-hover`; the main button `bg-accent-hover`; danger `bg-danger-bg` |
+| Pressed | A further fill step with a stronger edge: `bg-surface-active` and `border-gray-9`; the main button `bg-accent-pressed` with a dark edge (`border-accent-contrast`), never an inner shadow, since shadows are for overlays. A ghost button stays borderless |
+| Focus | The 2px focus ring, 2px away (below). Pane tabs have rounded tops, and their ring is a rounded box |
+| Disabled | The control's own shape and colour at half strength (`opacity-50`), as `Checkbox` does: buttons, menu items, chips, segments, tabs, selects and search. A disabled main button also loses its colour: a flat neutral fill (`bg-surface-active`, muted text) in both themes, never a pale lichen. Never a hover or pressed fill. The reason always sits beside it |
+| Loading | The button keeps its colour, shows a still spinner and its label in the -ing form ("Starting"); `aria-busy` |
+
+The Tailwind variants `hovered:` and `pressed:` (in `base.css`) are hover and
+press of an enabled control only. A primitive's `show` prop
+(`show="pressed"`) draws a state still, for the state sheets on
+`/design-system`. A checkbox has a mixed state (`mixed`, a dash). A button
+that opens a menu says so: `haspopup` and `expanded` (`aria-haspopup`,
+`aria-expanded`). A filled current place (`bg-accent`) turns the status
+icons and words on it to its dark text colour.
+
 ## Focus and motion
 
 - `:focus-visible` draws a 2px `--focus` outline 2px away from every
   element: olive on light, lichen on stone and in dark. It is never removed.
-- Transitions are 120 to 160ms, on colour and opacity, on controls only.
-- `prefers-reduced-motion: reduce` turns off every transition and animation.
+- Hover, press and select change colour only, over 140ms ease-out
+  (`transition-colors`; the default duration and easing are tokens).
+- Menus, popovers, the bulk bar and toasts fade in and rise 4px over 120ms
+  (`animate-rise-in`) and leave at once. Drag answers at once: the ghost
+  follows the pointer and the drop target outlines with no fade. Pages and
+  tabs swap at once.
+- `prefers-reduced-motion: reduce` turns off every transition and animation,
+  pseudo-elements included.

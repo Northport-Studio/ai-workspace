@@ -121,7 +121,6 @@ test("overview, usage, compare, organizations and people count this period again
 	expect(n.daily).toHaveLength(14);
 	expect(n.daily.reduce((a: number, b: number) => a + b, 0)).toBe(4);
 	expect(orgs.activeOrgs).toEqual({ current: 2, previous: 2 });
-	expect(orgs.plans.reduce((s: number, p: any) => s + p.orgs, 0)).toBe(2);
 
 	// Sam joined 20 days ago and ran agents in the first week and the second.
 	await t.deps.db.update(user).set({ createdAt: new Date(now - 20 * DAY) }).where(eq(user.id, sam.id));

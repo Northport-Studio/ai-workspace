@@ -1,24 +1,18 @@
 /**
- * What Home lists under Pick up where you left off: what waits for this person first, then their open tabs with where
- * they were in them, then what they opened lately. Each thing once. Pure, and tested on its own.
+ * Home's Recent files, led by the open tabs that were left unfinished: a tab with text written and not sent, or with
+ * something selected, says so under its name; then what was opened lately. Each thing once. Pure, and tested on its own.
  */
 import type { EntityRef } from "@yard/shared/entity";
-import type { IconName } from "@yard/shared/ui";
+import type { HomeListRow } from "@yard/shared/ui";
 
-export interface PickUpRow {
+/** An open tab as Home reads it (`OpenTab`, its address already under the workspace). */
+export interface PickUpTab {
 	key: string;
-	ref: EntityRef;
-	icon?: IconName;
+	ref?: EntityRef;
 	label: string;
-	note: string;
 	href: string;
-}
-
-export interface PickUpInput {
-	/** Projects that wait for the person. */
-	waiting: { key: string; ref: EntityRef; label: string; note: string; href: string }[];
-	tabs: { key: string; ref?: EntityRef; label: string; href: string; selected?: string; draft?: string }[];
-	recent: { key: string; ref: EntityRef; label: string; note: string; href: string }[];
+	selected?: string;
+	draft?: string;
 }
 
 const clip = (text: string, length = 40) => (text.length > length ? `${text.slice(0, length - 1)}…` : text);
@@ -30,19 +24,37 @@ export function leftAs(tab: { selected?: string; draft?: string }): string {
 	return "Open in a tab";
 }
 
-export function pickUpRows(input: PickUpInput, limit = 8): PickUpRow[] {
+/** Whether a tab holds unfinished work: unsent text or a selection. */
+export const unfinished = (tab: { selected?: string; draft?: string }): boolean => !!tab.draft?.trim() || !!tab.selected?.trim();
+
+/** A Recent files row's kind, with "often opened" when it was opened often lately. */
+export const kindNote = (kind: string, often: boolean): string => (often ? `${kind} · opened often` : kind);
+
+/**
+ * Recent files: the open tabs left unfinished first (at most `tabs` of them), each saying how it was left, then the
+ * recent rows (`recent` of them), each thing once (a tab and a recent row of one ref are one row, the tab's).
+ */
+export function pickUpRows(openTabs: readonly PickUpTab[], recent: readonly HomeListRow[], row: (tab: PickUpTab & { ref: EntityRef }) => Omit<HomeListRow, "note">, limits = { tabs: 3, recent: 5 }): HomeListRow[] {
 	const seen = new Set<string>();
-	const rows: PickUpRow[] = [];
-	const add = (row: PickUpRow) => {
-		// A project is known by its slug on one list and its id on another, so both must be new: the page keys rows by `key`.
-		const id = `${row.ref.kind}:${row.ref.id}`;
-		if (seen.has(id) || seen.has(row.key) || rows.length >= limit) return;
+	const fresh = (key: string, ref?: EntityRef) => {
+		const id = ref ? `${ref.kind}:${ref.id}` : key;
+		if (seen.has(id) || seen.has(key)) return false;
 		seen.add(id);
-		seen.add(row.key);
-		rows.push(row);
+		seen.add(key);
+		return true;
 	};
-	for (const row of input.waiting) add(row);
-	for (const tab of input.tabs) if (tab.ref) add({ key: tab.key, ref: tab.ref, label: tab.label, note: leftAs(tab), href: tab.href });
-	for (const row of input.recent) add(row);
+	const rows: HomeListRow[] = [];
+	for (const tab of openTabs) {
+		if (rows.length >= limits.tabs) break;
+		if (!tab.ref || !unfinished(tab) || !fresh(tab.key, tab.ref)) continue;
+		rows.push({ ...row(tab as PickUpTab & { ref: EntityRef }), note: leftAs(tab) });
+	}
+	let added = 0;
+	for (const entry of recent) {
+		if (added >= limits.recent) break;
+		if (!fresh(entry.key, entry.ref)) continue;
+		rows.push(entry);
+		added++;
+	}
 	return rows;
 }

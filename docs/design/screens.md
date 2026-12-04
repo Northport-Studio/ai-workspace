@@ -67,7 +67,9 @@ One column, at most 1080px wide, 18px text, on the canvas's ground
 - Middle: the level's menus. Organisation pages: Runners, Settings.
   Workspace pages have none: the sidebar lists the places. The one you are in
   has a lichen underline (the bar is stone) and `aria-current`.
-- Right: Search (⌘K, the command palette), Notifications, the account menu
+- Right: the **Runners pill** (`RunnersPill`: "Runners · 5 online · 1 offline",
+  each count in words; it opens the Runners panel), then Search (⌘K, the
+  command palette), Notifications, the account menu
   (Account settings, Appearance, Sign out). Workspace pages add who is here,
   Feedback and "Invite" (the share dialog). Workspace settings are in the
   sidebar, not here.
@@ -91,7 +93,7 @@ One column up to 880px, no sidebar.
 - "All workspaces": a table of name (with its repositories), runner,
   projects written out, one `Status`, last edited.
 - Empty: two sentences on what a workspace is, and "Create workspace" (or
-  "Connect a runner" when none is online).
+  "Connect a machine" when none is online).
 - "Archived" in a disclosure; the runners online at the foot.
 
 ## Settings, account, admin, runners
@@ -107,41 +109,89 @@ was open, not pages. Workspace and organization settings share one shell
 under it and a close button, a tab rail at the left (184px; a scrolling strip
 on top and the whole window below 640px), the open tab scrolling at the
 right, and a foot. Organization settings ("Organization settings", the
-organization's name; General, Members, Billing, Repositories, Models,
+organization's name; General, Members, Repositories, Models,
 Integrations, Storage & git, and for admins Usage and API keys) save per
 section, so the foot reads "Each section saves its own changes" with a
 secondary "Done". The address carries the open section
 (`?org-settings=members`); `/{org}/settings/<section>` opens it over the
 organization's home.
 
+### Runners
+
+Runners are managed in one place, the **Runners panel** (`SidePanel`, 480px
+over the right side, the whole width on a phone), opened from the Runners pill
+in the same place on every page: the top bar's right on organisation pages,
+the end of the tab strip in a workspace. `?runners` opens it over the page that
+is open; `/{org}/runners` redirects there. Sections, each a list of
+`RunnerRow`s in their `item` form (the kind's icon, the name in mono, kind tags,
+the spec line, Online or Offline; the row opens the runner's settings):
+"This workspace" (inside one: its home runner and the ones it also allows,
+with "Manage"), "The organization's", "Yours", "Official" (the default one says
+so). Update and Restart sit at a row's end; vault approval and machine-change
+cards under their row. Foot: "Connect a machine" (primary).
+
+**Connect a machine** (`Modal`, 640px, `?connect` or `?connect=<workspace>`):
+two steps. 1 Install Yard: a `Segmented` of Desktop app, macOS and Linux,
+Windows, Docker; downloads or one command each, never with a token. 2 Connect:
+`yard connect` (with `--server` on a self-hosted Yard) and a field for the code
+it shows, which opens `/connect?code=`. That page (`AuthShell`) shows the
+machine and the server, then what it may do: use Yard from its terminal
+(always), and a toggle to run workspaces on it with who can use it and the
+workspaces that allow it. The setup wizard's second step embeds the same steps.
+
+Every runner choice is a `RunnerPicker` (new workspace, recover, move, allow):
+official runners first with the default tagged, then "Your machines".
+Workspace settings → **Runners**: the home runner with "Move…", then "Also
+allowed" (runners its agents' remote runs may use) with Remove and "Allow a
+runner".
+
 ## Workspace shell
 
 One `Sidebar`, a `Tabs` strip and a slim bottom bar are the only chrome.
 
-- **Sidebar** (`.frame-stone`, 272px): the workspace switcher with the runner's dot and search; New
-  project (`⌘J`); the Projects and Resources switch; the list; at the foot the Goals row with "N
-  running", More, and the account row with the bell. Projects groups by Needs you, Working and Ready,
-  then Drafts, Earlier and Closed projects. Only the open project unfolds, into worktrees, files,
-  report.md and output, with child threads. Rows are `ResourceRow`.
+- **Sidebar** (`.frame-stone`, 272px): the workspace switcher with the runner's dot and search; the
+  context box (`ContextTray`) when it holds something or while anything is dragged; New project
+  (`⌘J`); then three panes, VS Code style, each folding to its header (a folded header stays at the
+  top or bottom) and resized by the edge between two open ones: **Workspace** (one row, Overview,
+  with the pin count), **Projects** (one list: Needs you, then Working, then Ready, each by its
+  status icon; drafts and earlier projects behind one quiet line; Closed projects under it) and
+  **Resources** (chips Recent, Docs, Prototypes, Sheets, Repos, and Research when there is some,
+  filter one list; a repository shows its branch at the right and does not unfold). Pane headers are
+  in capitals, as the approved prototype draws them. At the foot the Goals row with "N running",
+  More in workspace, and the account row with the bell.
 - **Tabs** (`variant="strip"`, `tabs.svelte.ts`): the open tabs above the work, per person and browser,
   each with its place, selection and unsent text. Home has no tab of its own; "+" is New project. A tab
   opened by going somewhere is a preview, its label in italics: the next new place takes its spot. It
   stays once its row or tab is pressed while on screen, double clicked, written in or dragged, and a
   project just made stays.
-- `DraftBar` sits above whatever is being read. `OfflineBanner` and the over-seats banner are at the
-  top of the work. Below 1150px the sidebar is a drawer from ☰; tabs scroll; a project's chat and work
+- `OfflineBanner` is at the top of the work. Below 1150px the sidebar is a drawer from ☰; tabs scroll; a project's chat and work
   are a `Segmented` switch.
-- **Bottom bar**: the head commit, unsaved changes, Files, Git and Terminal on the left; Send feedback and
-  the runner's health on the right. Terminal and Git open as a panel under the work, which pushes it up.
-  On a phone the actions are behind **…**.
+- **Bottom bar**: the head commit, unsaved changes, Git and Terminal on the left; Send feedback and
+  the connection's health on the right (the runner itself is in the Runners pill at the end of the
+  tab strip). Terminal and Git open as a panel under the work, which pushes it up;
+  the bar's buttons switch between them. The panel's header names it ("Terminal" with the terminal tabs
+  and "+", or just "Git") and has its close button. On a phone the actions are behind **…**.
 - States: every page and panel has loading, empty, error and offline through `ViewState`.
 
-## Home
+## Home: the workspace overview
 
-One column up to 760px, 72px from the top. `What needs doing?`, the start box (`Composer`
-`variant="start"`, with what it starts as, the spec switch, Create empty and Start), then **Pick up where you left off**: rows of
-`ResourceRow` with a note, what waits first, then open tabs ("You selected …"), then what was opened
-lately. `/goal` brings the goal row and `GoalSteps`.
+A header (Workspace crumb, the workspace's name, N people and Settings), then one column up to 1080px:
+the start box (`Composer` `variant="start"`, placeholder "What needs doing?", with the context box's
+chips, what it starts as, the spec switch, Create empty and Start); `OverviewTiles` (need you,
+working, ready to review, goals); **Pinned** (`PinnedGrid`: a card per pin with its kind, a ⋯ to
+unpin, and a dashed last cell; anything dropped on it is pinned where it lands); **Resources**
+(`ResourceCards`: Docs, Prototypes, Sheets, Repositories, Files with `uploads/` first, and Research
+when there is some, each with its count, three rows and All); then **Pick up where you left off**:
+rows of `ResourceRow` with a note, what waits first, then open tabs ("You selected …"), then what was
+opened lately. `/goal` brings the goal row and `GoalSteps`.
+
+## A repository's page
+
+Its full name, the ref selector, Open on GitHub and the pin; tabs Overview, Files, Pull requests,
+Branches, Issues and Pushes to main. Overview: a hint that every row is a context item, four counts,
+then Pull requests and Issues beside Recent pushes to main and Branches, each card its first rows
+and All. Every row has a grip and is dragged as its ref; its buttons pin it, add it to the context
+and start a project from it.
 
 **First run** replaces this while something is missing and the guide is not hidden: `FirstRun` with
 three rows (A machine, An agent, Your repositories), a done row with what it is in green, only the next
@@ -183,10 +233,14 @@ the Write spec dialog) adds:
 - A row under the text: the modes (`Segmented` with `role="radio"`, a radio group: Ask, Work,
   Prototype, Investigate, and Refine only on an open prototype round, with
   the round as a chip over the text, "Round 24 · 6 comments"). Work starts
-  in the workspace; there is no target to choose.
+  in the workspace; there is no target to choose. In the start composer the
+  modes are the "What it starts" menu, and "Write a spec first" (`/spec`) is
+  a `menuitemcheckbox` indented right under Project: ticking it picks
+  Project, the menu stays open, and the closed picker reads "Project · with
+  spec". Neither "+" nor Start's arrow menu lists it.
 - In the toolbar: "Specify" (Prototype; opens `SpecifyPrefs` over the row:
   Kind, Directions, Look, Also show, "Reset", and "Left as it is, it would
-  make …") or "Create a spec first" (`SpecFirstToggle`, Work), and the one
+  make …"), and the one
   primary button, whose word follows the mode: "Ask", "Start work" or
   "Start with a spec", "Build prototype", "Investigate", "Refine", with
   "⌘↵". Enter is a new line; ⌘/Ctrl+Enter presses the button.
@@ -199,10 +253,14 @@ the Write spec dialog) adds:
   or an existing one from a searchable list, and "Either way, the pull
   request goes into main, the default branch.").
 
-### The draft bar (`DraftBar`)
+### The context box (`ContextTray`)
 
-Drop anything in. Collect shows what came along; Set up shows repositories, crew rules and the
-directory; Start and Create empty end it.
+Above New project. Anything dragged from anywhere drops into it (it shows, dashed, while a drag is on,
+even empty); what it holds is the start composer's context, shown as chips in both. Its header opens a
+menu: each item with ×, Start a project with it, Attach to a project or doc…, Pin all, Clear. Its grip
+drags all of it as one item: into a doc it becomes a group of references (`refgroup`, a snapshot:
+"Context · N references", Expand into N, Open all), onto a project or doc row each ref is attached,
+onto Pinned each is pinned.
 
 ## Context picker (`ContextPickerDialog`)
 
@@ -401,14 +459,20 @@ One column up to 820px.
 - Header: "Projects", "5 open, 2 need you. Each one is an agent in its own
   branch, with its spec and its chat.", and the primary "New project", which
   opens Home.
+- While anything is queued, "Merge queue" first, with its count and Pause
+  (or "Merge queue paused" and Resume), unfolded by default (the fold is
+  remembered per browser): an ordered list of the queued projects in merge
+  order, each with its place, its title (opens it) and its state, then the
+  failed ones ("Merge failed", Retry and Remove for editors), which the
+  count leaves out. It comes before the groups so a long list never hides
+  it. The sidebar's Projects pane links to it as "Merge queue N" over the
+  project rows (`/projects?queue` unfolds it and scrolls it into view).
 - "Find a project" once there are more than three.
 - Groups in this order, each a small muted heading over its rows: Needs you,
   Drafts, Ready for review, Running. A row carries the project's status
   word, its progress and +/−, and one button ("Start work" on a draft,
   "Resume" on a stopped one). ⌘/Ctrl-click and Shift-click select several;
   a bar under the list then offers "Queue for merge".
-- "Merge queue" with its count and Pause (or "Merge queue paused" and
-  Resume), unfolding to the queued projects.
 - "Done", folded, with its count.
 
 ## Monitors (`/monitors`)
@@ -529,7 +593,7 @@ A project with a spec or criteria has a Plan tab: the request, the spec in the e
 ## Project (`/c/{project}`)
 
 `ChatPanel` on the left under `ProjectHeader` (title, status, attachment count, agents); on the right
-work tabs for what exists (Changes, Attached, Plan, Screens, Docs, Canvas, Files, Apps, Crew) and
+work tabs for what exists (Changes, Context, Plan, Screens, Docs, Canvas, Files, Apps, Crew) and
 `NextStepBar` floating at the bottom of the work, the only primary button. Big chat with Show the work
 collapses the right side.
 
@@ -542,7 +606,7 @@ goal and monitor pages run in a frame of the app with no chrome.
 - **Changes**: `RepoCard`s with several repositories, `CommitPicker` (Uncommitted when any, All changes,
   each commit), files with Changed and All files, `ProofChecks`, `DiffFileCard`, and `CommitBox` on
   Uncommitted. The report and screenshots are at the top on done work.
-- **Attached**: `AttachmentTable` with Kept as and Since then.
+- **Context** (was Attached): `AttachmentTable` with Kept as and Since then.
 - **Crew**: `RuleCard`s.
 
 ## Goal (`/g/{goal}`)

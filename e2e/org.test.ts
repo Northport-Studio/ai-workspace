@@ -5,7 +5,7 @@ import { keepShot, toast } from "./helpers.ts";
 
 /**
  * Organization settings and pages around them: a workspace's own history remote, who may join (email domains),
- * retention, the Usage tab, archived workspaces viewed read-only and recovered, the runners page following a runner
+ * retention, the Usage tab, archived workspaces viewed read-only and recovered, the Runners panel following a runner
  * live, and the account pages in the settings layout. The runner tests go last: they take the runner away and give it a
  * new token.
  */
@@ -230,25 +230,29 @@ describe("organization", () => {
 		}
 	}, 150_000);
 
-	test("the home lists workspaces as table rows, and a project ready for review shows under Needs you with a verb", async () => {
+	test("the home lists workspaces as rows, and a project ready for review shows under Needs you with its icon and a verb", async () => {
 		const page = await open("alex", `/${org}`);
 		try {
-			const row = page.locator(`table [data-workspace='${e2e.seeded.workspace!.slug}']`);
+			const row = page.locator(`[data-workspace-grid] [data-workspace='${e2e.seeded.workspace!.slug}']`);
 			await row.waitFor(T);
-			expect(await row.locator("td").count()).toBeGreaterThanOrEqual(4);
-			// Nothing waits for anyone yet: no section at all.
-			expect(await page.locator("[data-needs-you]").count()).toBe(0);
+			expect(await row.locator("a > span").count()).toBeGreaterThanOrEqual(4);
+			// Each row says how many repositories the workspace has.
+			expect(await row.locator("[data-workspace-repos]").innerText()).toMatch(/^(No repositories|\d+ repositor(y|ies))$/);
+			// The seeded project is a draft whose spec waits for review: Needs you lists it, as the workspace's Home does.
+			const project = e2e.seeded.container!;
+			const draft = page.locator(`[data-needs-you-row='${project.slug}']`);
+			await draft.waitFor(T);
+			expect(await draft.innerText()).toContain("Spec waits for review");
 
 			// The project's work finishes: it is ready for review.
-			const project = e2e.seeded.container!;
 			await e2e.api("alex", `/v1/containers/${project.id}/start`, { json: {} });
 			await until("the work is done", () => e2e.api<{ status: string }>("alex", `/v1/containers/${project.id}`).then((c) => c.status), (s) => s === "done", 120_000);
 			await page.reload({ waitUntil: "domcontentloaded" });
 			const needs = page.locator(`[data-needs-you-row='${project.slug}']`);
 			await needs.waitFor(T);
 			const text = await needs.innerText();
-			expect(text).toMatch(/^Review /);
-			expect(text).toContain("Ready for review");
+			expect(text).toContain("Ready to review");
+			expect(await needs.locator("svg").count()).toBeGreaterThanOrEqual(2);
 			await needs.getByRole("link", { name: "Review", exact: true }).waitFor(T);
 		} catch (err) {
 			await snapshotFailure("org-home-needs-you", [page]);
@@ -273,22 +277,25 @@ describe("organization", () => {
 			await page.waitForURL(/account=github$/, T);
 			await page.waitForSelector("[data-account-section='github'] >> text=@alexkim", T);
 			// From the account menu of any page: the dialog opens over it.
-			await page.goto(`${e2e.baseUrl}/northport/runners`);
-			await page.locator("[data-account-menu]").click();
+			await page.goto(`${e2e.baseUrl}/northport`);
+			await page.locator("[data-page='workspaces']").waitFor(T);
+			await page.locator("[data-account-menu]").first().click();
 			await page.locator("[data-account-item='profile']").click();
-			await page.waitForURL(/\/northport\/runners\?account=profile$/, T);
+			await page.waitForURL(/\/northport\?account=profile$/, T);
 			await page.locator("[data-dialog='account-settings']").getByRole("button", { name: "Close account settings" }).click();
-			await page.waitForURL(/\/northport\/runners$/, T);
+			await page.waitForURL(/\/northport$/, T);
 		} catch (err) {
 			await snapshotFailure("org-account-layout", [page]);
 			throw err;
 		}
 	}, 60_000);
 
-	test("the runners page follows a runner going offline and coming back, without a reload", async () => {
+	test("the Runners panel follows a runner going offline and coming back, without a reload", async () => {
+		// The old Runners page opens the panel over the organization's home.
 		const page = await open("alex", "/:org/runners");
-		const row = page.locator("[data-runner='northport-gpu-01']");
-		const state = (online: boolean) => page.locator(`[data-runner='northport-gpu-01'][data-online='${online}']`);
+		await page.waitForURL(new RegExp(`/${org}\\?runners$`), T);
+		const row = page.locator("[data-runners-panel] [data-runner-list] [data-runner='northport-gpu-01']");
+		const state = (online: boolean) => page.locator(`[data-runners-panel] [data-runner-list] [data-runner='northport-gpu-01'][data-online='${online}']`);
 		try {
 			await state(true).waitFor(T);
 			await page.evaluate(() => ((window as unknown as { __kept: boolean }).__kept = true));
@@ -297,7 +304,7 @@ describe("organization", () => {
 			await state(false).waitFor(T);
 			// The event, not the five-second poll.
 			expect(Date.now() - started).toBeLessThan(4500);
-			await row.locator("[data-runner-seen]").waitFor(T);
+			await until("the row says when it was seen", () => row.innerText(), (text) => /Seen (just now|\d+m ago)/.test(text));
 			await e2e.stack.runner.start();
 			await state(true).waitFor({ timeout: 30_000 });
 			expect(await page.evaluate(() => (window as unknown as { __kept?: boolean }).__kept)).toBe(true);
@@ -309,7 +316,7 @@ describe("organization", () => {
 		}
 	}, 90_000);
 
-	test("updating a busy runner lists what runs, with links to its chats, and offers Update when idle (cancelled again) or Stop and update; an older runner says it cannot list it; the admin page opens the same dialog", async () => {
+	test("updating a busy runner from the Runners panel lists what runs, with links to its chats, and offers Update when idle (cancelled again) or Stop and update; an older runner says it cannot list it; the admin page opens the same dialog", async () => {
 		const runner = { id: e2e.seeded.runners.online.id, name: "northport-gpu-01" };
 		const ws = { id: "ws_busy", name: "Asset library", slug: "asset-library" };
 		const minutes = (n: number) => new Date(Date.now() - n * 60_000).toISOString();
@@ -322,7 +329,7 @@ describe("organization", () => {
 		let listed: { id: string }[] = [];
 		let old = false;
 		const bodies: Record<string, unknown>[] = [];
-		const page = await open("alex", "/:org/runners");
+		const page = await open("alex", "/:org?runners");
 		try {
 			// A newer build than the runner's, so it has an Update button; the list says whether it waits to update.
 			await page.route("**/v1/runner/releases", async (route) => {
@@ -347,7 +354,7 @@ describe("organization", () => {
 				await route.fulfill({ json: { ...listed.find((r) => r.id === runner.id), updatePending: false } });
 			});
 			await page.reload();
-			const row = page.locator(`[data-runner='${runner.name}']`);
+			const row = page.locator(`[data-runners-panel] [data-runner='${runner.name}']`);
 			await row.getByRole("button", { name: "Update", exact: true }).waitFor(T);
 
 			// What runs, each with what it is and for how long; the project's chat is a link.
@@ -378,7 +385,7 @@ describe("organization", () => {
 			old = true;
 			await row.getByRole("button", { name: "Update", exact: true }).click();
 			await dialog.waitFor(T);
-			expect(await dialog.locator("[data-runner-update-body]").innerText()).toContain("This runner (v0.26.0) can't say what is running");
+			expect(await dialog.locator("[data-confirm-body]").innerText()).toContain("This runner (v0.26.0) can't say what is running");
 			expect(await dialog.locator("[data-runner-busy-list]").count()).toBe(0);
 			expect(await dialog.locator("button:has-text('Update when idle')").count()).toBe(0);
 			await keepShot(page, "runner-update-dialog-old");
@@ -418,21 +425,18 @@ describe("organization", () => {
 		}
 	}, 90_000);
 
-	test("runner names become dashes as you type, and a runner's settings rotate its token: offline it shows the command, online the runner takes it", async () => {
-		const page = await open("alex", "/:org/runners");
+	test("a runner registered with a setup token opens on its setup steps until a machine connects, and its settings rotate its token: offline it shows the command, online the runner takes it", async () => {
+		// Registered with a setup token, as the API still allows (an official runner, an older client): no machine yet.
+		await e2e.api("alex", "/v1/orgs/:org/runners", { json: { name: "build-box-02" } });
+		const page = await open("alex", "/:org?runners");
+		const rowLink = (runner: string) => page.locator(`[data-runners-panel] [data-runner='${runner}'] a`).first();
 		try {
-			await page.waitForSelector("[data-runner-list]", T);
-			// No executables to download: runners are set up by command or compose file only.
-			await page.waitForSelector("[data-runner-update-hint]", T);
-			expect(await page.locator("[data-runner-downloads]").count()).toBe(0);
-			expect(await page.locator("text=Unpack, then").count()).toBe(0);
-			// A name with spaces is turned into one the API accepts, and the dialog says which.
-			await page.getByRole("button", { name: "Register runner" }).click();
-			await page.fill("[role='dialog'] input", "Build Box_02");
-			await page.waitForSelector("[role='dialog'] >> text=It will be registered as build-box-02", T);
-			await page.click("text=Create runner");
+			await page.waitForSelector("[data-runners-panel] [data-runner-list] [data-runner='build-box-02']", T);
+			// Until a machine has connected, its settings open on the setup steps, setup token included.
+			await rowLink("build-box-02").click();
+			await page.waitForURL(/[?&]runner=/, T);
+			await page.waitForSelector("[role='dialog']:has([data-runner-setup]) >> text=Set up build-box-02", T);
 			await page.waitForSelector("[data-runner-command]", T);
-			await page.waitForSelector("[role='dialog'] >> text=Start build-box-02", T);
 			// The steps of the platform, and the waiting step that has seen nothing from the machine yet.
 			const steps = () => page.locator("[data-runner-step]").evaluateAll((els) => els.map((el) => el.getAttribute("data-runner-step")));
 			// Single runner machine first: install a runner. Nothing about add-org there.
@@ -449,23 +453,24 @@ describe("organization", () => {
 			// Multi runner machine: the runner that is there serves this org too, with the org's real id.
 			await page.click('[data-runner-command] >> text="Multi runner machine"');
 			expect(await steps()).toEqual(["add-org", "add-org-again", "check", "wait"]);
-			expect(await page.locator("[data-runner-step='add-org'] code").innerText()).toMatch(/^docker compose -f runner-compose\.yml run --rm runner add-org org_\S+ yrs_\S+$/);
+			expect(await page.locator("[data-runner-step='add-org'] code").innerText()).toMatch(/^docker compose -f runner-compose\.yml run --rm yard-runner add-org org_\S+ yrs_\S+$/);
 			await page.click('[data-runner-command] >> text="CLI"');
 			expect(await page.locator("[data-runner-step='add-org'] code").innerText()).toMatch(/^yard runner add-org org_\S+ yrs_\S+$/);
 			expect(await page.locator('[data-runner-command] >> text="PowerShell"').count()).toBe(0);
 			await keepShot(page, "runner-register-multi");
 			await page.click('[data-runner-command] >> text="Single runner machine"');
+			// The installer asks for nothing; the setup token is in the command that starts the runner.
+			await page.click('[data-runner-command] >> text="Terminal"');
+			expect(await page.locator("[data-runner-setup] [data-runner-step='install'] code").first().innerText()).not.toContain("yrs_");
+			await page.click('[data-runner-command] >> text="CLI"');
+			expect(await page.locator("[data-runner-setup] [data-runner-step='command'] code").first().innerText()).toMatch(/^yard runner up --api \S+ --token yrs_\S+$/);
+			await page.click('[data-runner-command] >> text="Terminal"');
 			await page.click("[role='dialog'] button:has-text('Done')");
-			await page.waitForSelector("[data-runner='build-box-02']", T);
-
-			// Until a machine has connected, its settings open on the setup steps again, setup token included.
-			await page.click("[data-runner='build-box-02'] >> text=Settings");
-			await page.waitForSelector("[role='dialog']:has([data-runner-setup]) >> text=Set up build-box-02", T);
-			expect(await page.locator("[data-runner-setup] [data-runner-step='install'] code").first().innerText()).toMatch(/--token yrs_\S+/);
-			await page.click("[role='dialog'] button:has-text('Done')");
+			// Done closes the settings; the panel stays.
+			await page.waitForURL((url) => !url.searchParams.has("runner") && url.searchParams.has("runners"), T);
 
 			const rotate = async (runner: string, setUp = false) => {
-				await page.click(`[data-runner='${runner}'] >> text=Settings`);
+				await rowLink(runner).click();
 				if (setUp) await page.click("[role='dialog']:has([data-runner-setup]) button:has-text('Settings')");
 				await page.click("#runner-settings-tab-security");
 				await page.click("[data-runner-settings-tab='security'] button:has-text('Rotate token')");

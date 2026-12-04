@@ -8,11 +8,13 @@ import type { Composer, WorkMode } from "@yard/shared/ui";
 import { dragKinds, refsOfDrop } from "@yard/shared/ui";
 import { workCommands } from "#lib/chat/composer-commands.ts";
 import { chatFilesOf } from "#lib/chat/file-links.svelte.ts";
-import type { DraftSystem } from "./draft.svelte.ts";
 import type { WorkDraft } from "./work-draft.svelte.ts";
+import { startHint } from "./start-hint.ts";
+import { pasteTextRule } from "#lib/chat/paste-text.ts";
+import { WORK_TEXT_MAX } from "./work-draft.svelte.ts";
 
 export interface StartComposerOptions {
-	draft: WorkDraft & Partial<Pick<DraftSystem, "createEmpty">>;
+	draft: WorkDraft;
 	placeholder?: string;
 	autofocus?: boolean;
 	/** On the page itself (Home, a sheet's bar): ⌘J focuses it. */
@@ -30,6 +32,10 @@ export interface StartComposerOptions {
 	sending?: boolean;
 	/** Why sending is held, instead of the draft's reason. */
 	blocked?: string | null;
+	/** The primary button's word, instead of what the mode says ("Making 2 of 5…"). */
+	startLabel?: string;
+	/** It can be started with nothing typed (the Feedback dialog's "One per entry"). */
+	ready?: boolean;
 }
 
 export function startComposer(get: () => StartComposerOptions): { props: ComponentProps<typeof Composer> } {
@@ -45,9 +51,8 @@ export function startComposer(get: () => StartComposerOptions): { props: Compone
 	// A repository chip's popover goes with its chip.
 	$effect(() => {
 		const current = draft();
-		if (current.branchChoices.open && !current.barOpen && !current.chips.some((chip) => chip.branch?.open || chip.group?.some((member) => member.branch?.open))) current.branchChoices.open = null;
+		if (current.branchChoices.open && !current.chips.some((chip) => chip.branch?.open)) current.branchChoices.open = null;
 	});
-	$effect(() => draft().seedPinnedBranches());
 
 	/** Home's box while it starts a project. */
 	const plain = () => !!get().plain && draft().mode === "work";
@@ -76,36 +81,57 @@ export function startComposer(get: () => StartComposerOptions): { props: Compone
 		get attachments() {
 			return draft().attachments;
 		},
-		oninput: (value: string) => (draft().text = value),
+		oninput: (value: string) => draft().type(value),
 		onsend: () => {
 			const options = get();
 			if (options.onsubmit) options.onsubmit();
 			else void send();
 		},
 		onattach: (list: File[]) => draft().attach(list),
+		/** Long pasted text goes in as a file: at the person's threshold, or past what the request may hold. */
+		get pasteText() {
+			return pasteTextRule(WORK_TEXT_MAX);
+		},
 		onremoveattachment: (id: string) => draft().removeAttachment(id),
 		onretryattachment: (id: string) => draft().retryAttachment(id),
 		get attachFrom() {
 			const current = draft();
-			return [
-				{ id: "board", label: "From the workspace", icon: "board" as const, run: () => (current.picking = true) },
-				{ id: "repo", label: "A repository", icon: "branch" as const, run: () => (current.repoMenu = inBox("attach")) },
-				{ id: "screenshot", label: "A screenshot", icon: "image" as const, run: () => void current.screenshot() },
-			];
+			// "Add context" opens the workspace picker; the repository has its own picker in the bar.
+			return [{ id: "screenshot", label: "A screenshot", icon: "image" as const, run: () => void current.screenshot() }];
 		},
 		get modelLabel() {
-			return draft().agent.modelName ?? draft().agent.label;
+			const agent = draft().agent;
+			const provider = agent.provider;
+			return (provider && agent.agents.find((entry) => entry.id === provider)?.label) || agent.label;
 		},
 		get modelProvider() {
 			return draft().agent.provider;
 		},
+		get modelOpen() {
+			return !!draft().agent.anchor;
+		},
 		onpickmodel: (anchor: HTMLElement) => draft().agent.toggle(anchor),
+		get repository() {
+			const current = draft();
+			const repoId = current.contextRepoIds[0];
+			const name = repoId ? current.context.find((ref) => ref.kind === "repo" && (ref.repoId ?? ref.id) === repoId)?.label : undefined;
+			const more = current.contextRepoIds.length - 1;
+			return {
+				label: repoId ? `${name || "Repository"}${more > 0 ? ` and ${more} more` : ""}` : "Choose a repository",
+				detail: repoId && current.branchKinds(repoId).length ? current.branchLabel(repoId) : undefined,
+				open: !!current.repoMenu,
+				onpick: (anchor: HTMLElement) => (current.repoMenu = current.repoMenu ? null : anchor),
+			};
+		},
+		get hint() {
+			return startHint(draft());
+		},
 		get commands() {
 			const current = draft();
 			return workCommands({
 				modes: current.modes,
-				mode: (mode) => (current.mode = mode),
-				spec: () => ((current.mode = "work"), (current.specFirst = true)),
+				mode: (mode) => current.choose(mode),
+				spec: () => (current.choose("work"), (current.specFirst = true)),
 				model: () => (current.agent.anchor = inBox("model")),
 				attach: () => inBox("picker")?.click(),
 				discard: () => current.discard(),
@@ -144,13 +170,23 @@ export function startComposer(get: () => StartComposerOptions): { props: Compone
 		get modes() {
 			return draft().modes;
 		},
-		onmode: (mode: WorkMode) => (draft().mode = mode),
+		onmode: (mode: WorkMode) => draft().choose(mode),
 		get startLabel() {
-			return plain() && !draft().specFirst ? "Start" : undefined;
+			return get().startLabel ?? (plain() && !draft().specFirst ? "Start" : undefined);
+		},
+		get ready() {
+			// From a spec block the spec is the request: it can be started with nothing typed.
+			return get().ready ?? (draft().mode === "work" && !!draft().origin?.specBlockId);
 		},
 		get onempty() {
-			const empty = draft().createEmpty;
-			return plain() && empty ? () => void empty.call(draft()) : undefined;
+			return plain() ? () => void draft().createEmpty() : undefined;
+		},
+		get onstay() {
+			return plain() ? () => void draft().startHere() : undefined;
+		},
+		// Start later: made as a draft, which starts with its first message (no scheduling: the API has none).
+		get onlater() {
+			return plain() ? () => void draft().createEmpty() : undefined;
 		},
 		get note() {
 			return undefined;

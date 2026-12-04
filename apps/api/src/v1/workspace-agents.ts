@@ -3,7 +3,7 @@ import { RequestError } from "@yard/shared";
 import { BindAccountsBody, BoundAccountList, CreateWorkspaceAgentBody, Ok, OrderBody, UpdateWorkspaceAgentBody, WorkspaceAgent, WorkspaceAgentList } from "@yard/shared/contract";
 import { and, eq, sql } from "drizzle-orm";
 import type { App } from "../app.ts";
-import { crewRule, workspaceAgent } from "../db/schema/index.ts";
+import { crewRule, workspace, workspaceAgent } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { agentDto } from "../lib/crew.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
@@ -76,6 +76,8 @@ export function registerWorkspaceAgentRoutes(v1: App, deps: AppDeps): void {
 		await db.transaction(async (tx) => {
 			for (const r of rules) if (r.agentIds.includes(row.id)) await tx.update(crewRule).set({ agentIds: r.agentIds.filter((id) => id !== row.id) }).where(eq(crewRule.id, r.id));
 			await tx.delete(workspaceAgent).where(eq(workspaceAgent.id, row.id));
+			// The reviewer it was: nobody reviews until someone picks another.
+			await tx.update(workspace).set({ reviewerAgentId: null }).where(and(eq(workspace.id, row.workspaceId), eq(workspace.reviewerAgentId, row.id)));
 		});
 		return c.json({ ok: true as const }, 200);
 	});

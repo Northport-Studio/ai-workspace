@@ -4,9 +4,9 @@ import { type E2E, startE2E, until } from "./harness.ts";
 import { journey, setRole, sidebarView } from "./helpers.ts";
 
 /**
- * The one sidebar: the switcher and search, New project, Projects or Resources (the choice holds), More with every page
- * that moved there, the account row and its bell. ⌘B hides it and the choice holds; its right edge resizes it; a viewer
- * has no New project; a project pinned from its row is listed under Pinned in Projects.
+ * The one sidebar: the switcher, New, the places (Search among them), Active, Pinned and Runs (Monitors, Apps), More in
+ * workspace with every page that moved there, the account row and its bell. ⌘B hides it and the choice holds; its right
+ * edge resizes it; a viewer has no New; a project pinned from its row carries the pin and is on the overview's Pinned.
  */
 let e2e: E2E;
 let alex: Page;
@@ -27,38 +27,39 @@ const width = async (page: Page) => Math.round((await sidebar(page).locator("asi
 
 describe("the sidebar", () => {
 	test(
-		"it holds the switcher, search, New project, the switch, More and the account; no top bar or footer",
+		"it holds the switcher, New, the places with Search, Active, Pinned, Runs, Workspace settings, More and the account; no top bar",
 		journey("sidebar-parts", () => [alex], async () => {
-			for (const part of ["[data-context-switcher]", "[data-sidebar-search]", "[data-new-project]", "[data-sidebar-switch]", "[data-sidebar-more]", "[data-sidebar-account]", "[data-notifications]"]) await sidebar(alex).locator(part).first().waitFor(T);
-			for (const gone of ["[data-top-nav]", "[data-rail-place]", "[data-canvas-dock]", "[data-work-dock]"]) expect(await alex.locator(gone).count()).toBe(0);
-			expect(await width(alex)).toBe(272);
+			for (const part of ["[data-context-switcher]", "[data-new-project]", "[data-sidebar-nav='search']", "[data-nav-kind-section='active']", "[data-nav-kind-section='pinned']", "[data-nav-kind-section='runs']", "[data-sidebar-foot='settings']", "[data-sidebar-more]", "[data-sidebar-account]", "[data-notifications]"]) await sidebar(alex).locator(part).first().waitFor(T);
+			expect(await sidebar(alex).locator("[data-sidebar-more]").getAttribute("aria-label")).toBe("More in workspace");
+			for (const gone of ["[data-sidebar-switch]", "[data-sidebar-view]", "[data-top-nav]", "[data-rail-place]", "[data-canvas-dock]", "[data-work-dock]", "[data-sidebar-pane]"]) expect(await alex.locator(gone).count()).toBe(0);
+			expect(await width(alex)).toBe(264);
 			// Search opens the palette.
-			await sidebar(alex).locator("[data-sidebar-search] button").click();
-			await alex.getByRole("dialog", { name: "Command palette" }).waitFor(T);
+			await sidebar(alex).locator("[data-sidebar-nav='search']").click();
+			await alex.getByRole("dialog", { name: "Search and run" }).waitFor(T);
 			await alex.keyboard.press("Escape");
 		}),
 	);
 
 	test(
-		"the switch shows Projects or Resources, and the choice holds across a reload",
-		journey("sidebar-switch", () => [alex], async () => {
-			const resources = await sidebarView(alex, "resources");
-			for (const kind of ["docs", "uploads", "repos", "canvases"]) await resources.locator(`[data-nav-kind-section='${kind}']`).waitFor(T);
-			await alex.reload({ waitUntil: "domcontentloaded" });
-			await sidebar(alex).locator("[data-place-list='library']").waitFor(T);
-			await sidebarView(alex, "projects");
+		"Monitors and Apps are rows of Runs; each opens its page, and the page has a tab",
+		journey("sidebar-runs", () => [alex], async () => {
+			for (const [id, path] of [["monitors", "/monitors"], ["apps", "/apps"]] as const) {
+				await sidebar(alex).locator(`[data-nav-kind-section='runs'] [data-nav-doc='${id}'] a`).click();
+				await until(`${id} opens`, () => new URL(alex.url()).pathname, (now) => now.endsWith(path));
+				await sidebar(alex).locator(`[data-nav-kind-section='runs'] [data-nav-doc='${id}'][data-current]`).waitFor(T);
+				await alex.locator(`[data-tab-strip] [data-tab='page:${path.slice(1)}'][data-tab-active]`).waitFor(T);
+			}
 		}),
 	);
 
 	test(
-		"every row of More opens its page, and the page has a tab",
+		"every page row of More in workspace opens its page, and the page has a tab",
 		journey("sidebar-more", () => [alex], async () => {
 			const pages: [string, string][] = [
 				["repositories", "/repos"],
-				["monitors", "/monitors"],
 				["insights", "/insights"],
-				["apps", "/apps"],
 				["feedback", "/feedback"],
+				["history", "/history"],
 			];
 			for (const [id, path] of pages) {
 				await sidebar(alex).locator("[data-sidebar-more]").click();
@@ -75,6 +76,7 @@ describe("the sidebar", () => {
 			await more("settings").click();
 			await until("settings opens", () => new URL(alex.url()).searchParams.get("settings"), (now) => !!now);
 			await alex.keyboard.press("Escape");
+			await alex.locator("[aria-modal='true']").first().waitFor({ state: "detached", ...T });
 		}),
 	);
 
@@ -104,7 +106,7 @@ describe("the sidebar", () => {
 	);
 
 	test(
-		"a project is one row, open or pinned; what needs you comes first, then Pinned; a working project's icon turns",
+		"a project is one row, pinned or not; what needs you comes first, then what works; a working project's icon turns",
 		journey("sidebar-projects", () => [alex], async () => {
 			const one = await e2e.api<{ id: string; slug: string }>("alex", `/v1/workspaces/${ws()}/containers`, { json: { title: "Alpha project", instructions: "Say hello", blocks: [] } });
 			const two = await e2e.api<{ id: string; slug: string }>("alex", `/v1/workspaces/${ws()}/containers`, { json: { title: "Beta project", instructions: "Say hello", blocks: [] } });
@@ -120,41 +122,48 @@ describe("the sidebar", () => {
 			await alex.waitForURL(new RegExp(one.slug));
 			expect(await alex.locator(`[data-nav-children='${one.id}']`).count()).toBe(0);
 
-			// Row menu: pin.
-			await list.locator(`[data-nav-kind-section]:not([data-nav-kind-section='pinned']) [data-nav-doc='${two.id}']`).hover();
+			// Row menu: pin. The row stays where it is and carries the pin; the overview lists it under Pinned.
+			await list.locator(`[data-nav-doc='${two.id}']`).hover();
 			await alex.locator(`[data-doc-menu='${two.id}']`).first().click();
 			await alex.getByRole("menuitem", { name: /pin/i }).first().click();
-			await list.locator(`[data-nav-kind-section='pinned'] [data-nav-doc='${two.id}']`).waitFor(T);
-			expect(await list.locator(`[data-nav-kind-section='pinned'] [data-nav-doc='${two.id}'] [data-nav-unfolds]`).count()).toBe(0);
+			// Pinned now lists it too, under its own folded heading.
+			await sidebar(alex).locator(`[data-nav-kind-section='pinned'] [data-nav-count]`).waitFor(T);
+			expect(await list.locator(`[data-nav-doc='${two.id}']`).count()).toBe(1);
+			expect(await list.locator(`[data-nav-doc='${two.id}'] [data-nav-unfolds]`).count()).toBe(0);
+			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/pinned")}`);
+			await alex.locator(`[data-overview-section='pinned'] [data-pinned-card*='${two.id}']`).waitFor(T);
 
 			// What waits for the person comes above what they pinned; a working project's icon turns, and only that one's.
 			const asking = await e2e.api<{ id: string }>("alex", `/v1/workspaces/${ws()}/containers`, { json: { title: "Asking project", instructions: "Pick.\n@@ask Which table?|assets|files", blocks: [] } });
 			const working = await e2e.api<{ id: string }>("alex", `/v1/workspaces/${ws()}/containers`, { json: { title: "Working project", instructions: "Wait.\n@@sleep 30000", blocks: [] } });
-			await list.locator(`[data-nav-kind-section='needs_you'] [data-nav-doc='${asking.id}']`).waitFor({ timeout: 60_000 });
-			await list.locator(`[data-nav-kind-section='working'] [data-nav-doc='${working.id}'] [data-nav-status] .animate-spin`).waitFor({ timeout: 60_000 });
+			const rows = list;
+			await until("the asking project waits for an answer", () => rows.locator(`[data-nav-doc='${asking.id}'] [data-nav-status='warn']`).count(), (n) => n === 1, 60_000);
+			await rows.locator(`[data-nav-doc='${working.id}'] [data-nav-status] .animate-spin`).waitFor({ timeout: 60_000 });
 			expect(await list.locator(`[data-nav-doc='${asking.id}'] .animate-spin`).count()).toBe(0);
-			const order = await list.locator("[data-nav-kind-section]").evaluateAll((els) => els.map((el) => el.getAttribute("data-nav-kind-section")));
-			expect(order.slice(0, 2)).toEqual(["needs_you", "pinned"]);
-			expect(order.indexOf("working")).toBeGreaterThan(1);
+			const order = await rows.locator("[data-nav-doc]").evaluateAll((els) => els.map((el) => el.getAttribute("data-nav-doc")));
+			expect(order.indexOf(asking.id)).toBeGreaterThanOrEqual(0);
+			expect(order.indexOf(asking.id)).toBeLessThan(order.indexOf(working.id));
+			expect(await sidebar(alex).locator("[data-nav-kind-section]:is([data-nav-kind-section='needs_you'], [data-nav-kind-section='working'])").count()).toBe(0);
+			// Drafts come right under what needs you, above what is working and ready.
+			const { containers } = await e2e.api<{ containers: { id: string; status: string }[] }>("alex", `/v1/workspaces/${ws()}/containers`);
+			for (const draft of containers.filter((c) => c.status === "draft" && order.includes(c.id))) expect(order.indexOf(draft.id)).toBeLessThan(order.indexOf(working.id));
 
-			// The filter menu: Mine, Closed projects, Customize.
-			await list.locator("[data-projects-filter] button").click();
-			await alex.locator("[data-projects-filter-item='mine']").waitFor(T);
-			await alex.keyboard.press("Escape");
-			await list.locator("[data-place-list-link='closed']").waitFor(T);
+			// The Projects place leads to the Projects page, which holds the closed ones too.
+			await sidebar(alex).locator("[data-sidebar-places] [data-sidebar-nav='projects']").click();
+			await alex.locator("[data-view='projects']").waitFor(T);
 		}),
 		120_000,
 	);
 
 	test(
-		"New project goes to Home's start box; a viewer has no New project",
+		"New goes to Home's start box; a viewer has no New",
 		journey("sidebar-new-project", () => [alex], async () => {
 			await sidebar(alex).locator("[data-new-project]").click();
 			await alex.locator("[data-view='home'] [data-composer='start'] [data-composer-text]").waitFor(T);
 			await until("it has the focus", () => alex.evaluate(() => document.activeElement?.hasAttribute("data-composer-text")), (on) => on === true);
 			await setRole(e2e, "hannah", "viewer");
 			const viewer = await e2e.open("hannah", "/:org/w/:workspace", WIDE, { docs: true });
-			await viewer.locator("[data-sidebar-search]").first().waitFor(T);
+			await viewer.locator("[data-sidebar-nav='search']").first().waitFor(T);
 			expect(await viewer.locator("[data-new-project]").count()).toBe(0);
 			await viewer.close();
 			await setRole(e2e, "hannah", "editor");

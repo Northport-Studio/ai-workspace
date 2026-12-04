@@ -47,7 +47,8 @@ export function dockerProblem(res: { code: number; stdout: string; stderr: strin
 	if (/^ENOENT|Executable not found|command not found|not found in \$PATH/i.test(err)) return "cli-missing";
 	// The program itself could not be run: a spawn error (hostExec keeps its code), never a daemon that is down.
 	if (/EACCES|EPERM|ENOEXEC|posix_spawn|exec format error/i.test(err)) return "cannot-exec";
-	if (/Cannot connect to the Docker daemon|Is the docker daemon running|docker daemon is not running/i.test(err)) return "daemon-down";
+	// Docker 29 says "failed to connect to the docker API at unix:///var/run/docker.sock; check if … the daemon is running".
+	if (/Cannot connect to the Docker daemon|Is the docker daemon running|docker daemon is not running|failed to connect to the docker API|the daemon is running/i.test(err)) return "daemon-down";
 	// Docker Desktop on Windows that is not running: its CLI finds no named pipe (`//./pipe/dockerDesktopLinuxEngine`,
 	// `//./pipe/docker_engine`): "The system cannot find the file specified."
 	if (/[/\\]pipe[/\\](dockerDesktopLinuxEngine|docker_engine|dockerDesktopWindowsEngine)|%2F%2F\.%2Fpipe%2Fdocker/i.test(err)) return "daemon-down";

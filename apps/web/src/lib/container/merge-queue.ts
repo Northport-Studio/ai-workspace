@@ -34,7 +34,7 @@ export function conflictedRepos(container: ContainerDto): string[] {
 }
 
 /** The few words on the project's sidebar row, and their tone. Null when the project is not in the queue. */
-export function queueCaption(container: ContainerDto): { label: string; tone: MergeQueueTone } | null {
+export function queueCaption(container: Pick<ContainerDto, "mergeQueue">): { label: string; tone: MergeQueueTone } | null {
 	const place = container.mergeQueue;
 	if (!place) return null;
 	if (place.paused && place.state !== "failed" && place.state !== "merged" && place.state !== "removed") return { label: "Queue paused", tone: "amber" };
@@ -96,4 +96,54 @@ const blockedByBase = (item: { reason?: string | null; blocked?: unknown }) => !
 export function queueHolding(container: Pick<ContainerDto, "criteria">, holding: number): number {
 	const blocked = container.criteria.open.filter((item) => (item.priority ?? "must") === "must" && blockedByBase(item)).length;
 	return Math.max(0, holding - blocked);
+}
+
+/** One project on the merge queue's list: its place (null for a failed one), its caption, and the queue's pause. */
+export interface QueueEntry<C extends Pick<ContainerDto, "id" | "slug" | "title" | "mergeQueue">> {
+	container: C;
+	/** 1 for the project being worked on or next; null once its merge failed. */
+	position: number | null;
+	failed: boolean;
+	caption: { label: string; tone: MergeQueueTone } | null;
+	paused: boolean;
+}
+
+/**
+ * The projects in the merge queue as the queue will take them: the active ones by their place (1 is the one being
+ * worked on or next), then the failed ones by title. Finished and removed ones are left out.
+ */
+export function queueEntries<C extends Pick<ContainerDto, "id" | "slug" | "title" | "mergeQueue">>(containers: C[]): QueueEntry<C>[] {
+	const entries = containers
+		.filter((container) => container.mergeQueue && container.mergeQueue.state !== "merged" && container.mergeQueue.state !== "removed")
+		.map((container) => {
+			const place = container.mergeQueue!;
+			const failed = place.state === "failed";
+			return { container, position: failed ? null : place.position, failed, caption: queueCaption(container), paused: place.paused };
+		});
+	return entries.sort((a, b) => {
+		if (a.failed !== b.failed) return a.failed ? 1 : -1;
+		if (!a.failed) return (a.position ?? 0) - (b.position ?? 0) || a.container.id.localeCompare(b.container.id);
+		return a.container.title.localeCompare(b.container.title) || a.container.id.localeCompare(b.container.id);
+	});
+}
+
+const FOLD_KEY = "yard:merge-queue-folded";
+
+/** Whether this viewer folded the merge queue on the Projects page; unfolded unless they did. Storage may be off. */
+export function queueFolded(): boolean {
+	try {
+		return globalThis.localStorage?.getItem(FOLD_KEY) === "1";
+	} catch {
+		return false;
+	}
+}
+
+/** Remembers this viewer's fold of the merge queue, when the browser lets the page store it. */
+export function rememberQueueFold(folded: boolean): void {
+	try {
+		if (folded) globalThis.localStorage?.setItem(FOLD_KEY, "1");
+		else globalThis.localStorage?.removeItem(FOLD_KEY);
+	} catch {
+		// Storage is off (a private window, blocked site data): the fold lasts this page only.
+	}
 }

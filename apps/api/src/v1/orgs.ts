@@ -1,5 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { isOrgAdmin, RequestError, slugify, takesSeat } from "@yard/shared";
+import { isOrgAdmin, RequestError, slugify } from "@yard/shared";
 import { CreateOrgBody, Member, Ok, Org, UpdateMemberBody, UpdateOrgBody } from "@yard/shared/contract";
 import { and, count, eq, inArray, ne } from "drizzle-orm";
 import type { App } from "../app.ts";
@@ -12,7 +12,7 @@ import { toMember, toOrg } from "../lib/dto.ts";
 import { revokeOrgShares } from "./doc-shares.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireOrgAdmin, requireOrgMember, requireOrgOwner } from "../lib/scope.ts";
-import { defaultTerms, plansOf } from "../lib/plans.ts";
+
 import { requireAuth } from "../middleware/auth.ts";
 
 const tags = ["orgs"];
@@ -76,7 +76,7 @@ export function registerOrgRoutes(v1: App, deps: AppDeps): void {
 		} else {
 			slug = await freeSlug(db, body.name);
 		}
-		const [row] = await db.insert(org).values({ name: body.name, slug, createdBy: auth.user.id, ...defaultTerms(await plansOf(db)) }).returning();
+		const [row] = await db.insert(org).values({ name: body.name, slug, createdBy: auth.user.id }).returning();
 		await db.insert(orgMember).values({ orgId: row!.id, userId: auth.user.id, role: "owner" });
 		return c.json(toOrg(row!, "owner", 1), 200);
 	});
@@ -105,7 +105,11 @@ export function registerOrgRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(remove, async (c) => {
 		const scope = await requireOrgOwner(c, c.req.valid("param").org);
+		const gone = await db.select({ id: workspace.id }).from(workspace).where(eq(workspace.orgId, scope.org.id));
 		await db.delete(org).where(eq(org.id, scope.org.id));
+		// What was open in its workspaces (shells, live channels) ends: nobody has access to them any more.
+		accessChanged(deps.broker, { orgId: scope.org.id });
+		for (const ws of gone) accessChanged(deps.broker, { workspaceId: ws.id });
 		return c.json({ ok: true as const }, 200);
 	});
 
@@ -132,8 +136,7 @@ export function registerOrgRoutes(v1: App, deps: AppDeps): void {
 			throw new RequestError(409, "last_owner", "An organization needs at least one owner.");
 		}
 		await db.update(orgMember).set({ role }).where(and(eq(orgMember.orgId, scope.org.id), eq(orgMember.userId, userId)));
-		// Enterprise bills the members who can edit.
-		if (takesSeat(role) !== takesSeat(target.role)) deps.billing.seatsChanged(scope.org.id);
+
 		accessChanged(deps.broker, { userId, orgId: scope.org.id });
 		const [row] = await db
 			.select({ userId: user.id, name: user.name, email: user.email, role: orgMember.role, createdAt: orgMember.createdAt })
@@ -156,7 +159,7 @@ export function registerOrgRoutes(v1: App, deps: AppDeps): void {
 		}
 		if (!leaving && target.role === "admin" && scope.role !== "owner") throw new RequestError(403, "forbidden", "Only an owner can remove an admin.");
 		await db.delete(orgMember).where(and(eq(orgMember.orgId, scope.org.id), eq(orgMember.userId, userId)));
-		deps.billing.seatsChanged(scope.org.id);
+
 		accessChanged(deps.broker, { userId, orgId: scope.org.id });
 		// What the person hosts on their personal runners stays out of reach of everyone else (they are capped to viewing), so
 		// it is archived: that uploads a final copy, and an admin can put it back on another runner.

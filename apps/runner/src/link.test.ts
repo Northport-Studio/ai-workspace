@@ -170,7 +170,9 @@ describe("runner link", () => {
 		await until(() => !links.isOnline(runnerId), 5000, "offline");
 		const offline = await alex.json<{ token: string; delivered: boolean; command: string; installCommand: string; compose: { env: string } }>(`/v1/orgs/${orgId}/runners/${runnerId}/rotate-token`, { method: "POST" });
 		expect(offline.delivered).toBe(false);
-		expect(offline.installCommand).toContain(offline.token);
+		// Installing carries no token; the enrolment command after it does.
+		expect(offline.installCommand).not.toContain(offline.token);
+		expect(offline.command).toContain(offline.token);
 		expect(offline.compose.env).toContain(`RUNNER_TOKEN=${offline.token}`);
 		let refused = "";
 		const restarted = r.runner.connect(stack.url, rotated.token, { backoffMinMs: 40, onFatal: (reason) => (refused = reason) });

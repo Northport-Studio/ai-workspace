@@ -2,13 +2,16 @@
  * A runner's settings dialog: its fields per tab, what each save does and says, the setup steps until a machine has
  * connected, and the tabs this caller may open. What `RunnerSettingsDialog` draws; one per opened runner.
  */
-import { agentsAtOnceNote } from "@yard/shared";
+import { agentsAtOnceNote, manualRunnerUpdate } from "@yard/shared";
+import { API_URL } from "#lib/env.ts";
 import { copyText } from "#lib/format/nav.ts";
 import { DEFAULT_AGENT_CONCURRENCY, parseAgentConcurrency, runnerUpdateNotice } from "#lib/format/runners.ts";
 import { findOrgState } from "#lib/state/orgs.svelte.ts";
 import { RunnerHostingState } from "#lib/state/runner-hosting.svelte.ts";
 import type { CreatedRunner, RotatedRunnerToken, Runner, RunnersState } from "#lib/state/runners.svelte.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
+import { auth } from "#lib/state/auth.svelte.ts";
+import { PromotionForm } from "./promotion.svelte.ts";
 import { LoadForm, RunnerQueueState, type RunnerLoadSettings as LoadSettings } from "./load.svelte.ts";
 import { loadMachineMode, type MachineMode, type Platform } from "./register-steps.ts";
 import { RUNNER_TABS, type RunnerTab } from "./settings-param.ts";
@@ -45,6 +48,23 @@ export function runnerSettingsDialog(props: () => RunnerSettingsProps) {
 	const hostingScope = opened.canManage && scope && scope.kind !== "workspace" ? scope : null;
 	const hosting = hostingScope ? new RunnerHostingState(() => hostingScope) : null;
 	$effect(() => hosting?.watch());
+	/** "Make official": an instance admin who manages this org or personal runner submits it (docs/runner.md). */
+	const promotionScope = opened.canManage && auth.user?.isAdmin && (scope?.kind === "org" || scope?.kind === "me") && (opened.runner.kind === "org" || opened.runner.kind === "personal") ? scope : null;
+	const promotion = promotionScope ? new PromotionForm(() => promotionScope) : null;
+
+	async function submitPromotion() {
+		if (!promotion) return;
+		if (!(await promotion.submit())) return;
+		await runners.load();
+		toasts.show(`${runner.name} waits for confirmation in Admin → Runners`);
+	}
+
+	async function withdrawPromotion() {
+		if (!promotion) return;
+		if (!(await promotion.withdraw())) return toasts.show(promotion.error ?? "Could not withdraw the request", "error");
+		await runners.load();
+		toasts.show(`Withdrew the request for ${runner.name}`);
+	}
 
 	let loadBusy = $state(false);
 	let limitText = $state(opened.runner.agentConcurrency === null ? "" : String(opened.runner.agentConcurrency));
@@ -68,6 +88,8 @@ export function runnerSettingsDialog(props: () => RunnerSettingsProps) {
 	let platform = $state<Platform>(typeof navigator !== "undefined" && /Windows/i.test(navigator.userAgent) ? "windows" : "unix");
 	let machine = $state<MachineMode>(loadMachineMode());
 	const orgId = findOrgState()?.org?.id;
+	/** Who gets a domain back when this runner is made official: its org, or the owner of a personal runner. */
+	const promotionOwner = opened.runner.kind === "personal" ? "you" : (findOrgState()?.org?.name ?? "the organization");
 	$effect(() => {
 		if (!setupView || setup) return;
 		void runners.setup(runner.id).then((result) => {
@@ -94,6 +116,7 @@ export function runnerSettingsDialog(props: () => RunnerSettingsProps) {
 			if (!canManage) return t.id === "general" || (t.id === "queue" && !!queue);
 			if (t.id === "queue") return !!queue;
 			if (t.id === "hosting") return !!hosting;
+			if (t.id === "official") return !!promotion;
 			return true;
 		}).map((t) => ({ value: t.id, label: t.label, count: t.id === "queue" ? queueTotal(queue?.queue ?? null) : undefined })),
 	);
@@ -115,7 +138,9 @@ export function runnerSettingsDialog(props: () => RunnerSettingsProps) {
 	});
 	const latest = $derived(runners.releases?.latest?.version ?? null);
 	const updateNotice = $derived(runnerUpdateNotice(runner, latest, runners.updating[runner.id]?.to));
-	const canUpdate = $derived(runner.online && !runners.updating[runner.id] && !!runnerUpdateNotice(runner, latest));
+	/** A runner that cannot update itself (a Windows build before 0.50.2, a checkout): the command that updates it by hand. */
+	const manualUpdate = $derived(runnerUpdateNotice(runner, latest) ? manualRunnerUpdate(runner, API_URL) : null);
+	const canUpdate = $derived(runner.online && !manualUpdate && !runners.updating[runner.id] && !!runnerUpdateNotice(runner, latest));
 	const rotateBody = $derived(
 		runner.online
 			? `${runner.name} is online. It gets the new token over its connection, saves it and stays connected: there is nothing to do on the machine.\n\nThe old token stops working right away.`
@@ -181,6 +206,7 @@ export function runnerSettingsDialog(props: () => RunnerSettingsProps) {
 		toasts.show(value ? `Others can now edit workspaces on ${runner.name}` : `Others can only view workspaces on ${runner.name}`);
 	}
 
+
 	async function rotate() {
 		rotating = true;
 		const result = await runners.rotateToken(runner.id);
@@ -225,6 +251,10 @@ export function runnerSettingsDialog(props: () => RunnerSettingsProps) {
 		queue,
 		hosting,
 		orgId,
+		promotion,
+		promotionOwner,
+		submitPromotion,
+		withdrawPromotion,
 		get loadBusy() { return loadBusy; },
 		get limitText() { return limitText; },
 		set limitText(value) { limitText = value; },
@@ -259,6 +289,7 @@ export function runnerSettingsDialog(props: () => RunnerSettingsProps) {
 		get currentLabel() { return currentLabel; },
 		get updateNotice() { return updateNotice; },
 		get canUpdate() { return canUpdate; },
+		get manualUpdate() { return manualUpdate; },
 		get rotateBody() { return rotateBody; },
 		saveLoad,
 		saveLimit,
@@ -268,6 +299,7 @@ export function runnerSettingsDialog(props: () => RunnerSettingsProps) {
 		copyRecord,
 		saveDirect,
 		setOthersCanEdit,
+
 		update: () => updateRunner(runners, runner),
 		cancelUpdate: () => cancelRunnerUpdate(runners, runner),
 		rotate,

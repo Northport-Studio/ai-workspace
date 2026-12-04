@@ -1,7 +1,7 @@
 import { newId, RequestError } from "@yard/shared";
 import { addBlock, addDoc, DEFAULT_WIDTH, deleteBlocks, deleteDoc, docIds, docSlugs, getDoc, heightOf, pageFragment, placeNew, readBlocks, readDocs, readSettings, type Block } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown, keepLimits, type LimitRow } from "@yard/shared/doc";
-import { CreateContainerBody, type CreateGoalBody, type Goal, type GoalBoard, type GoalBoardCard, type GoalChange, type GoalIteration, type GoalProjectCard, type GoalWaiting, type GoalWaitingFor, type UpdateGoalBody } from "@yard/shared/contract";
+import { CreateContainerBody, joinAsks, type GoalAlwaysAsk, type CreateGoalBody, type Goal, type GoalBoard, type GoalBoardCard, type GoalChange, type GoalIteration, type GoalProjectCard, type GoalWaiting, type GoalWaitingFor, type UpdateGoalBody } from "@yard/shared/contract";
 import { and, desc, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { agentUsage, chat, chatMessage, container, containerCheck, containerRepo, docEdit, goal, goalChange, goalIteration, mergeQueueItem, repo, user, workspace, workspaceRepo } from "../../db/schema/index.ts";
@@ -216,6 +216,8 @@ export class Goals {
 			state: row.state,
 			pausedAt: row.pausedAt?.toISOString() ?? null,
 			pausedBy: row.pausedBy ? (people.get(row.pausedBy) ?? null) : null,
+			pausedReason: row.state === "paused" ? (row.pausedReason ?? "person") : null,
+			budgetCents: row.budgetCents,
 			chatId: row.chatId,
 			docId: row.docId,
 			repos: row.repos.map((r) => ({ repoId: r.repoId, slug: repoRows.find((x) => x.id === r.repoId)?.slug ?? r.repoId, branch: r.branch })),
@@ -372,7 +374,8 @@ export class Goals {
 			autonomy: row.autonomy,
 			state: row.state,
 			closed: !!row.closedAt,
-			alwaysAsk: row.alwaysAsk.map((a) => a.kind),
+			// The workspace's "Ask before" holds for its goals too: with `merge` there, autopilot merges nothing.
+			alwaysAsk: joinAsks(await this.askBefore(row.workspaceId), row.alwaysAsk).map((a) => a.kind),
 			openDecisions: decisions ? decisions.open : null,
 			questions: known.questions ?? (row.chatId ? (await this.chats.openQuestions(row.chatId)).length : 0),
 			appChanges: known.appChanges ?? (await this.pendingApps(row)).length,
@@ -438,6 +441,8 @@ export class Goals {
 		await this.deps.db.update(container).set({ approvedBy: actor.id, goalDeferredAt: null, goalBlocked: null, unstarted: true, ...(ctr.agentState === "error" ? { agentState: "idle" as const, error: null } : {}) }).where(eq(container.id, ctr.id));
 		this.changed(row.workspaceId, row.id);
 		const snap = await this.snapshot(row);
+		// Spend at its budget: the goal pauses instead, and the card waits in Next up.
+		if (await this.enforceBudget(row)) return;
 		const room = row.state !== "paused" && ctr.status === "draft" && snap.openDecisions !== null && reviewCount(snap) < row.reviewCap && runningProjects(snap).length < row.concurrency;
 		if (room) await this.startProject(row, await this.project(row, ctr.id));
 		this.driver.kick(row.id);
@@ -487,7 +492,8 @@ export class Goals {
 		const [ws] = await db.select().from(workspace).where(eq(workspace.id, row.workspaceId));
 		const actor = (await this.person(actorId)) ?? (await this.person(row.createdBy));
 		if (!ws || !actor) throw new RequestError(404, "goal_not_found");
-		await this.ensureBaseBranches(row, ws, actor);
+		// Asked from a box (`yard goal project add`): a branch is made with the installation's token, never as the person.
+		await this.ensureBaseBranches(row, ws, actor, { fromBox: true });
 		const doc = await this.docPlace(row);
 		const body = CreateContainerBody.parse({
 			title: input.title,
@@ -497,7 +503,7 @@ export class Goals {
 			repos: row.repos.map((r) => ({ repoId: r.repoId, mode: "worktree", ...(r.branch ? { base: r.branch } : {}) })),
 			...(doc ? { linkedItems: [{ kind: "doc", id: doc.docId, label: doc.title }] } : {}),
 		});
-		const made = await containers.create(ws, actor, body, { instructionsAsSpec: true });
+		const made = await containers.create(ws, actor, body, { instructionsAsSpec: true, basesMade: true, fromBox: true });
 		const [{ last } = { last: -1 }] = await db.select({ last: sql<number>`coalesce(max(${container.goalPosition}), -1)::int` }).from(container).where(eq(container.goalId, row.id));
 		const [placed] = await db.update(container).set({ goalId: row.id, goalPosition: last + 1 }).where(eq(container.id, made.id)).returning();
 		this.changed(row.workspaceId, row.id);
@@ -505,16 +511,24 @@ export class Goals {
 		return placed!;
 	}
 
-	/** Each repository's base branch of the goal, made on GitHub from the branch the workspace reads when it is missing. */
-	private async ensureBaseBranches(row: GoalRow, ws: WorkspaceRow, actor: UserRef): Promise<void> {
-		const { db, env, githubUsers } = this.deps;
+	/**
+	 * Each repository's base branch of the goal, made on GitHub from the branch the workspace reads when it is missing.
+	 * As the person when they act in Yard (approving a project starts it); from a box with an installation token that may
+	 * write that one repository, or not at all (`github_needs_person`): an agent never acts on GitHub as the person.
+	 */
+	private async ensureBaseBranches(row: GoalRow, ws: WorkspaceRow, actor: UserRef, opts: { fromBox?: boolean } = {}): Promise<void> {
+		const { db, env, githubUsers, repos } = this.deps;
 		const wanted = row.repos.filter((r) => r.branch);
 		if (!wanted.length) return;
-		const token = await githubUsers.token(actor.id).catch(() => null);
-		if (!token) return;
+		const own = opts.fromBox ? null : await githubUsers.token(actor.id).catch(() => null);
+		if (!opts.fromBox && !own) return;
 		for (const r of wanted) {
 			const [found] = await db.select({ fullName: repo.fullName, defaultBranch: repo.defaultBranch, branch: workspaceRepo.branch }).from(workspaceRepo).innerJoin(repo, eq(repo.id, workspaceRepo.repoId)).where(and(eq(workspaceRepo.workspaceId, ws.id), eq(repo.id, r.repoId)));
-			if (found) await ensureBranch(env, token, found.fullName, r.branch!, found.branch ?? found.defaultBranch);
+			// The branch the workspace reads is there already: nothing to make.
+			if (!found || r.branch === (found.branch ?? found.defaultBranch)) continue;
+			const token = own ?? (await repos.installationWriteToken(ws.orgId, found.fullName));
+			if (!token) throw new RequestError(412, "github_needs_person", `Yard's GitHub App does not cover ${found.fullName}, so ${r.branch} cannot be made from here. Create the branch on GitHub, or approve the project in Yard, which makes it with your own GitHub.`);
+			await ensureBranch(env, token, found.fullName, r.branch!, found.branch ?? found.defaultBranch);
 		}
 	}
 
@@ -776,24 +790,73 @@ export class Goals {
 	 * Pauses a goal: its chat takes no new turn (what is written waits in its queue), and each project at work stops
 	 * after the step it is on (the driver). Its apps keep running.
 	 */
-	async pause(row: GoalRow, actor: UserRef): Promise<Goal> {
+	async pause(row: GoalRow, actor: UserRef | null, reason: "person" | "budget" = "person"): Promise<Goal> {
 		if (row.state === "paused") return this.get(row.id);
-		await this.deps.db.update(goal).set({ state: "paused", pausedAt: new Date(), pausedBy: actor.id }).where(eq(goal.id, row.id));
+		await this.deps.db.update(goal).set({ state: "paused", pausedAt: new Date(), pausedBy: actor?.id ?? null, pausedReason: reason }).where(eq(goal.id, row.id));
 		for (const hook of this.paused) await hook(row, actor).catch((err) => console.error(JSON.stringify({ tag: "goal_pause_hook_failed", goalId: row.id, error: String(err) })));
 		this.changed(row.workspaceId, row.id);
 		return this.get(row.id);
 	}
 
+	/** Resumes a paused goal. One whose spend is at its budget stays paused: the budget is raised first (`setBudget`). */
 	async resume(row: GoalRow, actor: UserRef): Promise<Goal> {
 		if (row.state !== "paused") return this.get(row.id);
-		await this.deps.db.update(goal).set({ state: "running", pausedAt: null, pausedBy: null }).where(eq(goal.id, row.id));
+		const reached = await this.budgetReached(row);
+		if (reached) throw new RequestError(409, "goal_budget_reached", `The goal spent ${dollars(reached.spentCents)} of its ${dollars(reached.budgetCents)} budget. Raise the budget to go on, or stop here.`);
+		await this.deps.db.update(goal).set({ state: "running", pausedAt: null, pausedBy: null, pausedReason: null }).where(eq(goal.id, row.id));
 		for (const hook of this.resumed) await hook(row, actor).catch((err) => console.error(JSON.stringify({ tag: "goal_resume_hook_failed", goalId: row.id, error: String(err) })));
 		this.changed(row.workspaceId, row.id);
 		return this.get(row.id);
 	}
 
-	/** Called after a goal is paused or resumed: its projects follow (the driver). */
-	readonly paused: ((row: GoalRow, actor: UserRef) => Promise<void>)[] = [];
+	// ---- its budget --------------------------------------------------------------------------------
+
+	/** What it spent and its budget, in US cents, when the spend (the cost `usage` sums) reached it; null otherwise or with no budget. */
+	async budgetReached(row: GoalRow): Promise<{ spentCents: number; budgetCents: number } | null> {
+		if (row.budgetCents === null) return null;
+		const spentCents = Math.round((await this.usage(row)).costUsd * 100);
+		return spentCents >= row.budgetCents ? { spentCents, budgetCents: row.budgetCents } : null;
+	}
+
+	/**
+	 * Holds an open goal to its budget: once its spend reached it, the goal pauses (reason `budget`): the driver starts no
+	 * project and wakes no turn, and each project at work stops after the step it is on, as on Pause. Its chat says what is
+	 * done and how to go on. True when the goal is (now) paused by its budget.
+	 */
+	async enforceBudget(row: GoalRow): Promise<boolean> {
+		if (row.closedAt || row.state === "done") return false;
+		if (row.state === "paused") return row.pausedReason === "budget";
+		const reached = await this.budgetReached(row);
+		if (!reached) return false;
+		await this.pause(row, null, "budget");
+		if (row.chatId) {
+			const [chatRow] = await this.deps.db.select().from(chat).where(eq(chat.id, row.chatId));
+			const projects = await this.projectSnapshots(row.id);
+			const done = projects.filter((p) => projectColumn(p, row.autonomy).column === "done").length;
+			const text = `Budget reached: ${dollars(reached.spentCents)} of ${dollars(reached.budgetCents)}. ${done} of ${projects.length} projects done. Nothing more is started; projects at work stop after the step they are on. Raise the budget to go on, or stop here.`;
+			if (chatRow) await this.chats.post(chatRow, { role: "system", text }).catch(() => {});
+		}
+		return true;
+	}
+
+	/**
+	 * Sets, raises or clears the budget. A budget at or below what the goal spent is refused (pause it instead). A goal
+	 * paused by its budget goes on at once; a goal a person paused stays paused.
+	 */
+	async setBudget(row: GoalRow, budgetCents: number | null, actor: UserRef): Promise<Goal> {
+		if (budgetCents !== null) {
+			const spentCents = Math.round((await this.usage(row)).costUsd * 100);
+			if (budgetCents <= spentCents) throw new RequestError(409, "goal_budget_below_spend", `The goal spent ${dollars(spentCents)} already: set a budget above that, or pause the goal.`);
+		}
+		const [fresh] = await this.deps.db.update(goal).set({ budgetCents }).where(eq(goal.id, row.id)).returning();
+		this.changed(row.workspaceId, row.id);
+		if (fresh && fresh.state === "paused" && fresh.pausedReason === "budget" && !fresh.closedAt) return this.resume(fresh, actor);
+		this.driver.kick(row.id);
+		return this.get(row.id);
+	}
+
+	/** Called after a goal is paused or resumed: its projects follow (the driver). `actor` is null for a pause by the budget. */
+	readonly paused: ((row: GoalRow, actor: UserRef | null) => Promise<void>)[] = [];
 	readonly resumed: ((row: GoalRow, actor: UserRef) => Promise<void>)[] = [];
 
 	/** Try again: the stalls are counted afresh, an error is behind it, and the driver carries the goal on. */
@@ -848,6 +911,12 @@ export class Goals {
 
 	// ---- turns ------------------------------------------------------------------------------------
 
+	/** The workspace's "Ask before", which a goal's own "Always asks" adds to. */
+	private async askBefore(workspaceId: string): Promise<GoalAlwaysAsk[]> {
+		const [ws] = await this.deps.db.select({ askBefore: workspace.askBefore }).from(workspace).where(eq(workspace.id, workspaceId));
+		return ws?.askBefore ?? [];
+	}
+
 	/** What a turn of a goal's chat is told about its goal. */
 	async promptFor(chatRow: ChatRow): Promise<PromptGoal | undefined> {
 		const row = await this.ofChat(chatRow);
@@ -863,7 +932,7 @@ export class Goals {
 			title: row.title,
 			statement: row.statement,
 			autonomy: row.autonomy,
-			alwaysAsk: row.alwaysAsk.map((a) => a.label),
+			alwaysAsk: joinAsks(await this.askBefore(row.workspaceId), row.alwaysAsk).map((a) => a.label),
 			paused: row.state === "paused",
 			doc: doc ? { file: doc.file, title: doc.title } : null,
 			repos: row.repos.flatMap((r) => {
@@ -963,6 +1032,9 @@ export class Goals {
 const BOARD_WORDS: Record<keyof GoalBoard["columns"], string> = { forYou: "for the person to review", nextUp: "next up", working: "working", done: "done" };
 
 /** What keeps a goal from its next iteration, as its page, block and sidebar name it. */
+/** "$50", "$18.40": US cents as the budget's messages say them. */
+const dollars = (cents: number): string => (cents % 100 ? `$${(cents / 100).toFixed(2)}` : `$${cents / 100}`);
+
 function waitingFor(row: GoalRow, step: NextStep): GoalWaitingFor | null {
 	if (row.state === "done") return "met";
 	return step.kind === "wait" ? step.for : null;

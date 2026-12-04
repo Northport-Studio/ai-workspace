@@ -4,23 +4,24 @@ import { PROJECT_VIEW_ICON, PROJECT_VIEW_LABEL, PROJECT_VIEWS, type ProjectViewI
 export interface WorkFacts {
 	/** Writable worktrees. */
 	worktrees: number;
-	/** A report or screenshots: they lead Changes. */
+	/** A report or screenshots: they are on Overview. */
 	proof: boolean;
-	attached: number;
+	/** What the Context tab holds: linked blocks, files, docs, what the project made. */
+	context: number;
 	/** A spec or criteria: D1, a direct project has no Plan tab. */
 	plan: boolean;
 	prototypes: number;
-	docs: number;
 	sheets: number;
 }
 
 export function workTabIds(facts: WorkFacts): ProjectViewId[] {
 	const has: Record<ProjectViewId, boolean> = {
-		changes: facts.worktrees > 0 || facts.proof,
-		attached: facts.attached > 0,
+		// Overview sums up what there is: a report, screenshots, a worktree's changes or a plan.
+		overview: facts.proof || facts.worktrees > 0 || facts.plan,
+		changes: facts.worktrees > 0,
+		context: facts.context > 0,
 		plan: facts.plan,
 		screens: facts.prototypes > 0,
-		docs: facts.docs > 0,
 		sheet: facts.sheets > 0,
 		files: true,
 		apps: true,
@@ -29,16 +30,55 @@ export function workTabIds(facts: WorkFacts): ProjectViewId[] {
 	return PROJECT_VIEWS.filter((id) => has[id]);
 }
 
-/** The tab a project opens on: its spec while that waits for a review, else the first it has. */
-export function firstWorkTab(ids: ProjectViewId[], specPage: boolean): ProjectViewId {
-	if (specPage && ids.includes("plan")) return "plan";
-	return ids[0] ?? "files";
+/**
+ * The views that are not tabs of their own: the full context list and the crew. The context row and the header say
+ * what they hold; the project menu opens them, and the open one shows as a tab while it is.
+ */
+export const MORE_VIEWS: ProjectViewId[] = ["context", "crew"];
+/** Their names in the project menu: "Context" there is the full list behind the context row. */
+export const MORE_VIEW_LABEL: Record<string, string> = { context: "All context", crew: "Crew" };
+/** The row's order: the summary, what was asked for, what changed, what was made, then the files and the app. */
+const ROW_ORDER: ProjectViewId[] = ["overview", "plan", "changes", "screens", "sheet", "files", "apps"];
+
+/** The tabs on the row: Overview and the project's own work (Plan, Changes, Screens, Sheet, Files, App), and the view open from the menu. */
+export function rowTabIds(ids: ProjectViewId[], current: ProjectViewId): ProjectViewId[] {
+	const main = ROW_ORDER.filter((id) => ids.includes(id));
+	return main.includes(current) ? main : [...main, current];
 }
 
-/** The number on a tab: what runs on Apps, what holds the merge on Plan. None at 0. */
-export function workTabCount(id: ProjectViewId, facts: { running: number; holding: number }): number | null {
-	const count = id === "apps" ? facts.running : id === "plan" ? facts.holding : 0;
+/** The tab a project opens on: its spec while that waits for a review, else its summary, else its changes, else the first on the row. */
+export function firstWorkTab(ids: ProjectViewId[], specPage: boolean): ProjectViewId {
+	if (specPage && ids.includes("plan")) return "plan";
+	if (ids.includes("overview")) return "overview";
+	if (ids.includes("changes")) return "changes";
+	return ids.find((id) => !MORE_VIEWS.includes(id)) ?? "files";
+}
+
+/**
+ * The number on a tab: what holds the merge on Plan, the files changed on Changes ("Changes 7", once its git has been
+ * read; the lines added and removed are on the tab's own "7 files changed +212 −40"), what Context holds. None at 0
+ * (Apps has its badge instead).
+ */
+export function workTabCount(id: ProjectViewId, facts: { holding: number; context: number; changed?: number | null }): number | null {
+	const count = id === "plan" ? facts.holding : id === "context" ? facts.context : id === "changes" ? (facts.changed ?? 0) : 0;
 	return count > 0 ? count : null;
 }
 
-export const workTab = (id: ProjectViewId) => ({ id, label: PROJECT_VIEW_LABEL[id], icon: PROJECT_VIEW_ICON[id] });
+/**
+ * The lines added and removed over the project's worktrees, as the repos report them: the Changes tab's badge until its
+ * own git has been read (a project that opens on Plan still says what changed). Null when none.
+ */
+export function workTabDiff(repos: { mode: string; worktreeRemoved?: boolean; additions: number; deletions: number }[]): { additions: number; deletions: number } | null {
+	let additions = 0;
+	let deletions = 0;
+	for (const repo of repos) {
+		if (repo.mode !== "worktree" || repo.worktreeRemoved) continue;
+		additions += repo.additions;
+		deletions += repo.deletions;
+	}
+	return additions || deletions ? { additions, deletions } : null;
+}
+
+/** The pane's names where they differ from the view's: a project runs one app at a time, so it is App. */
+const ROW_LABEL: Partial<Record<ProjectViewId, string>> = { apps: "App" };
+export const workTab = (id: ProjectViewId) => ({ id, label: ROW_LABEL[id] ?? PROJECT_VIEW_LABEL[id], icon: PROJECT_VIEW_ICON[id] });

@@ -6,7 +6,7 @@
  */
 import { hostSafeSegment, RequestError, withoutDomainTail } from "@yard/shared";
 import type { AppConfigLayer } from "@yard/shared/contract";
-import { AppSpec, DB_ENGINES, type DbCredentials, isSealedToken } from "@yard/shared/protocol";
+import { AppSpec, DB_ENGINES, type DbCredentials, deviceLinkProblem, isSealedToken, parseAppRef } from "@yard/shared/protocol";
 import { and, eq, inArray, isNull, or } from "drizzle-orm";
 import type { Db } from "../../db/client.ts";
 import { appConfig, appEnv } from "../../db/schema/index.ts";
@@ -77,25 +77,37 @@ export function checkSpec(spec: AppSpec): void {
 	if (spec.kind === "database" && !spec.engine) bad("A database app names its engine: postgres, mysql or redis.");
 	if (spec.kind === "service" && !spec.start) bad("A service app needs a start command.");
 	if (spec.kind === "static" && !spec.publishDir) bad("A static app needs the directory to publish (publishDir).");
+	if (spec.release?.trim() && (spec.kind === "static" || spec.kind === "database")) bad(`release runs before a service or dockerfile app starts; a ${spec.kind} app has no release step.`);
 	if ((spec.kind === "service" || spec.kind === "static" || spec.kind === "dockerfile") && !spec.ports.some((p) => p.protocol !== "tcp") && !spec.disabled) bad("Give the app at least one http port.");
 	const names = spec.ports.map((p) => p.name);
 	if (new Set(names).size !== names.length) bad("Each port needs its own name.");
 }
 
+/**
+ * The apps one app depends on, among `apps`: its `dependsOn` (`<name>` in its own repository, `<repo>/<name>` in
+ * another, found through `repoIdOf`) and the databases it binds. A reference to an app that is not there is left out.
+ */
+export function dependenciesOf<T extends { repoId: string; name: string; spec: AppSpec }>(app: T, apps: T[], repoIdOf: (slug: string) => string | undefined = () => undefined): T[] {
+	const out: T[] = [];
+	for (const ref of [...app.spec.dependsOn, ...app.spec.databases.map((d) => d.app)]) {
+		const { repo, name } = parseAppRef(ref);
+		const repoId = repo === null ? app.repoId : repoIdOf(repo);
+		const found = repoId ? apps.find((a) => a.repoId === repoId && a.name === name) : undefined;
+		if (found && found !== app && !out.includes(found)) out.push(found);
+	}
+	return out;
+}
+
 /** Orders apps so that each comes after the apps it depends on (and the databases it binds); a cycle keeps the given order. */
-export function startOrder<T extends { repoId: string; name: string; spec: AppSpec }>(apps: T[]): T[] {
+export function startOrder<T extends { repoId: string; name: string; spec: AppSpec }>(apps: T[], repoIdOf: (slug: string) => string | undefined = () => undefined): T[] {
 	const key = (a: { repoId: string; name: string }) => `${a.repoId}\u0000${a.name}`;
-	const byKey = new Map(apps.map((a) => [key(a), a]));
 	const out: T[] = [];
 	const state = new Map<string, "visiting" | "done">();
 	const visit = (app: T) => {
 		const k = key(app);
 		if (state.get(k)) return;
 		state.set(k, "visiting");
-		for (const dep of [...app.spec.dependsOn, ...app.spec.databases.map((d) => d.app)]) {
-			const found = byKey.get(key({ repoId: app.repoId, name: dep }));
-			if (found && state.get(key(found)) !== "visiting") visit(found);
-		}
+		for (const found of dependenciesOf(app, apps, repoIdOf)) if (state.get(key(found)) !== "visiting") visit(found);
 		state.set(k, "done");
 		out.push(app);
 	};
@@ -148,13 +160,23 @@ export interface PlannedHost {
 	portNumber: number;
 	host: string;
 	url: string;
-	visibility: "team" | "public";
+	visibility: HostVisibility;
 	/** Under the runner's own verified domain, or a free name on the public edge. */
 	kind: "domain" | "edge";
 }
 
+/** Who may open a host: `link` is `public` at an address of random characters. */
+export type HostVisibility = "team" | "public" | "link";
+
 /** The public http/ws ports of an app: the ones that get URLs. */
 export const publicPorts = (spec: AppSpec) => (spec.kind === "database" ? [] : spec.ports.filter((p) => p.public && p.protocol !== "tcp"));
+
+/** Who may open a port: what the port says, else what the app says, else (an app that says `team`) the default given. */
+export const portVisibility = (spec: AppSpec, port: { visibility?: HostVisibility }, defaultVisibility: "team" | "public" = "team"): HostVisibility =>
+	port.visibility ?? (spec.visibility === "team" ? defaultVisibility : spec.visibility);
+
+/** What a runner is told: a `link` host is public to its proxy and the edge, its address is what keeps it to itself. */
+export const runnerVisibility = (v: HostVisibility): "team" | "public" => (v === "team" ? "team" : "public");
 
 /**
  * The hosted URLs of an app: per public http/ws port, one under the runner's verified domain (a single public port has
@@ -175,9 +197,13 @@ export function plannedHosts(
 		project: string | null;
 		repo: string | null;
 		workspace?: string;
+		/** An environment's slug: `<app>-<environment>-<workspace>` (the repository before it for twins). */
+		environment?: string | null;
 		domain: string | null;
 		https: boolean;
 		edge?: { domain: string; https: boolean; label: (port: string) => string | null } | null;
+		/** A `link` port's stored label (`<app>-<random>`), used under the domain too; without one the port has no URL yet. */
+		label?: (port: string) => string | null;
 		defaultVisibility?: "team" | "public";
 		/** The labels as they were before names were kept from looking like domains (an app that already runs under one). */
 		legacy?: boolean;
@@ -185,12 +211,19 @@ export function plannedHosts(
 ): PlannedHost[] {
 	const ports = publicPorts(spec);
 	const out: PlannedHost[] = [];
-	const visibilityOf = (p: (typeof ports)[number]) => p.visibility ?? (spec.visibility === "public" ? "public" : (names.defaultVisibility ?? "team"));
+	const visibilityOf = (p: (typeof ports)[number]) => portVisibility(spec, p, names.defaultVisibility ?? "team");
 	const label = names.legacy ? hostLabelLegacy : hostLabel;
-	const labelOf = (port: string | null) => (names.project === null ? label(names.app, port, [names.repo, names.workspace ?? "workspace"].filter(Boolean).join("-"), null) : label(names.app, port, names.project, names.repo));
+	const labelOf = (port: string | null) =>
+		names.project !== null
+			? label(names.app, port, names.project, names.repo)
+			: names.environment
+				? label(names.app, port, [names.repo, names.environment].filter(Boolean).join("-"), names.workspace ?? "workspace")
+				: label(names.app, port, [names.repo, names.workspace ?? "workspace"].filter(Boolean).join("-"), null);
 	if (names.domain) {
 		for (const p of ports) {
-			const host = `${labelOf(ports.length > 1 ? p.name : null)}.${names.domain}`;
+			const random = visibilityOf(p) === "link" ? (names.label?.(p.name) ?? null) : null;
+			if (visibilityOf(p) === "link" && !random) continue;
+			const host = `${random ?? labelOf(ports.length > 1 ? p.name : null)}.${names.domain}`;
 			out.push({ port: p.name, portNumber: p.port, host, url: `${names.https ? "https" : "http"}://${host}`, visibility: visibilityOf(p), kind: "domain" });
 		}
 	}
@@ -208,7 +241,9 @@ export function plannedHosts(
 
 export interface EnvLayers {
 	workspace: AppEnvRow[];
+	/** The layer over the workspace's: a project's, or an environment's (`lower` says which; a project by default). */
 	project: AppEnvRow[];
+	lower?: "project" | "environment";
 	/** Sealed values of the secret rows above, by row id. */
 	secretValues: Map<string, string>;
 }
@@ -224,11 +259,16 @@ export interface SiblingInfo {
 	alias: string;
 	url: string | null;
 	/** Visibility of its first port; absent when unknown. */
-	visibility?: "team" | "public";
+	visibility?: HostVisibility;
 	kind: AppSpec["kind"];
 	engine: AppSpec["engine"];
 	port: number | null;
 	db: DbCredentials | null;
+	/**
+	 * Named `<repo>/<name>`, for links from another repository (`{{app.backend/api.url}}`): it is never injected as
+	 * `YARD_APP_…` and never bound as a database.
+	 */
+	qualified?: boolean;
 }
 
 export function databaseUrl(sibling: Pick<SiblingInfo, "alias" | "engine" | "port" | "db">): string | null {
@@ -251,7 +291,7 @@ export type EnvSource =
 	/** The app's own default that points at a sibling app (`{{app.<name>.url}}`). */
 	| { kind: "link"; app: string }
 	| { kind: "spec" }
-	| { kind: "row"; rowId: string; layer: "workspace" | "project"; scope: "all" | "repo" | "app" };
+	| { kind: "row"; rowId: string; layer: "workspace" | "project" | "environment"; scope: "all" | "repo" | "app" };
 
 /**
  * One variable an app gets, as its Environment section and `yard app env` show it. `needs-value`: a secret nobody
@@ -272,8 +312,36 @@ export interface EnvVar {
 
 /** Names a front end bundles into browser code. */
 const BROWSER_VAR = /^(PUBLIC_|VITE_|NEXT_PUBLIC_|NUXT_PUBLIC_|REACT_APP_|EXPO_PUBLIC_)/;
-const PLACEHOLDER = /\{\{\s*(secret:([A-Za-z0-9_.-]+)|app\.([a-z0-9-]+)\.(url|host))\s*\}\}/g;
+/** `{{secret:NAME}}`, and `{{app.<ref>.url|host}}` (`<ref>`: `<name>` or `<repo>/<name>`), optionally `|urlencode`. */
+const PLACEHOLDER = /\{\{\s*(secret:([A-Za-z0-9_.-]+)|app\.((?:[A-Za-z0-9][A-Za-z0-9._-]{0,99}\/)?[a-z0-9-]+)\.(url|host)(?:\s*\|\s*(urlencode))?)\s*\}\}/g;
+const LINK_TO_URL = /\{\{\s*app\.(?:[A-Za-z0-9][A-Za-z0-9._-]{0,99}\/)?[a-z0-9-]+\.url(?:\s*\|\s*urlencode)?\s*\}\}/;
 const rowScope = (r: AppEnvRow) => (r.repoId ? (r.appName ? "app" : "repo") : "all");
+
+/**
+ * An app's device links filled in: every `{{app.<ref>.url|host}}` (optionally `|urlencode`) with that app's address.
+ * Only while the app itself and every app a link names run (`running`, by the ref as written; the app's own name for
+ * itself), so a code never points at an address nobody answers; otherwise none, and `pending`.
+ */
+export function renderDeviceLinks(spec: AppSpec, app: string, siblings: SiblingInfo[], running: (ref: string) => boolean): { links: { label: string; url: string }[]; pending: boolean } {
+	if (!spec.deviceLinks.length) return { links: [], pending: false };
+	if (!running(app)) return { links: [], pending: true };
+	const links: { label: string; url: string }[] = [];
+	for (const link of spec.deviceLinks) {
+		let ready = true;
+		const url = link.url.replace(PLACEHOLDER, (_all, _ref, secretName?: string, ref?: string, field?: string, filter?: string) => {
+			const sibling = ref ? siblings.find((s) => s.name === ref) : undefined;
+			const value = secretName || !sibling ? null : field === "url" ? sibling.url : sibling.alias;
+			if (!value || (ref !== app && !running(ref!))) {
+				ready = false;
+				return "";
+			}
+			return filter === "urlencode" ? encodeURIComponent(value) : value;
+		});
+		if (!ready || deviceLinkProblem(url)) return { links: [], pending: true };
+		links.push({ label: link.label, url });
+	}
+	return { links, pending: false };
+}
 
 /** The line a start writes to the app's log when values are missing, or null. */
 export function missingLine(vars: EnvVar[]): string | null {
@@ -289,13 +357,13 @@ export function missingLine(vars: EnvVar[]): string | null {
 export function browserLinkNotes(vars: EnvVar[], siblings: SiblingInfo[]): string[] {
 	const notes: string[] = [];
 	for (const v of vars) {
-		if (!BROWSER_VAR.test(v.name) || v.source.kind !== "link" || !v.raw || !/\{\{\s*app\.[a-z0-9-]+\.url\s*\}\}/.test(v.raw)) continue;
+		if (!BROWSER_VAR.test(v.name) || v.source.kind !== "link" || !v.raw || !LINK_TO_URL.test(v.raw)) continue;
 		const target = siblings.find((s) => s.name === (v.source as { app: string }).app);
 		if (!target || target.kind === "database" || !target.visibility) continue;
 		notes.push(
 			target.visibility === "team"
 				? `note: ${v.name} points the browser at the team app ${target.name}; the browser has no cookie for that host and is sent to sign-in. Use a same-origin path instead: set "forward": [{ "path": "/api", "app": "${target.name}" }] on this app's port and point ${v.name} at /api (or proxy it in this app's own server to http://{{app.${target.name}.host}}:${target.port ?? "<port>"}), or make ${target.name}'s port public with its own auth and CORS. See docs/hosting.md, "Web calls api".`
-				: `note: ${v.name} points the browser at the public app ${target.name}: anyone can reach it, so it needs its own auth and CORS.`,
+				: `note: ${v.name} points the browser at the ${target.visibility === "link" ? "link-only" : "public"} app ${target.name}: anyone ${target.visibility === "link" ? "with the link " : ""}can reach it, so it needs its own auth and CORS.`,
 		);
 	}
 	return notes;
@@ -354,12 +422,12 @@ export function renderEnv(input: {
 	}
 	for (const h of input.hosts) if (env[`PUBLIC_URL_${envKey(h.port)}`] === undefined) put(`PUBLIC_URL_${envKey(h.port)}`, h.url, { kind: "injected" });
 	for (const s of input.siblings) {
-		if (s.name === input.app) continue;
+		if (s.name === input.app || s.qualified) continue;
 		if (s.url) put(`YARD_APP_${envKey(s.name)}_URL`, s.url, { kind: "injected" });
 		put(`YARD_APP_${envKey(s.name)}_HOST`, s.alias, { kind: "injected" });
 	}
 	for (const binding of spec.databases) {
-		const target = input.siblings.find((s) => s.name === binding.app && s.kind === "database");
+		const target = input.siblings.find((s) => s.name === binding.app && s.kind === "database" && !s.qualified);
 		const url = target ? databaseUrl(target) : null;
 		const source: EnvSource = { kind: "database", app: binding.app };
 		if (url) {
@@ -371,7 +439,7 @@ export function renderEnv(input: {
 	for (const [name, value] of Object.entries(spec.env)) {
 		put(name, value, { kind: "spec" });
 	}
-	for (const [layer, rows] of [["workspace", layers.workspace], ["project", layers.project]] as const) {
+	for (const [layer, rows] of [["workspace", layers.workspace], [layers.lower ?? "project", layers.project]] as const) {
 		for (const row of applicable(rows, input.repoId, input.app)) {
 			const source: EnvSource = { kind: "row", rowId: row.id, layer, scope: rowScope(row) };
 			const value = row.secret ? layers.secretValues.get(row.id) : row.value;
@@ -401,7 +469,7 @@ export function renderEnv(input: {
 		const flag = (next: EnvVar["status"], why: string) => {
 			if (status === "ok") [status, detail] = [next, why];
 		};
-		env[name] = raw.replace(PLACEHOLDER, (all, _ref, secretName?: string, app?: string, field?: string) => {
+		env[name] = raw.replace(PLACEHOLDER, (all, _ref, secretName?: string, app?: string, field?: string, filter?: string) => {
 			if (secretName) {
 				usesSecret = true;
 				const value = named.get(secretName) ?? input.orgSecret(secretName);
@@ -421,7 +489,8 @@ export function renderEnv(input: {
 			if (field === "url" && !sibling.url) flag("broken-link", `${all}: the app ${app} has no URL (no domain yet, or no public port)`);
 			// A variable that browser code reads (the bundler exposes PUBLIC_*, VITE_*, NEXT_PUBLIC_*) cannot reach an internal alias.
 			if (field === "host" && BROWSER_VAR.test(name) && status === "ok") detail = `${all} is the internal host, which a browser cannot reach; use {{app.${app}.url}} for ${name}`;
-			return (field === "url" ? sibling.url : sibling.alias) ?? "";
+			const value = (field === "url" ? sibling.url : sibling.alias) ?? "";
+			return filter === "urlencode" ? encodeURIComponent(value) : value;
 		});
 		if (usesSecret) secret.add(name);
 		const source = from.get(name)!;
@@ -431,10 +500,14 @@ export function renderEnv(input: {
 	return { env, secretNames: [...secret], missing, vars };
 }
 
-/** Env rows of one layer owner. */
-export async function envRows(db: Db, where: { workspaceId: string; containerId: string | null }): Promise<AppEnvRow[]> {
-	return db
-		.select()
-		.from(appEnv)
-		.where(where.containerId ? and(eq(appEnv.scope, "container"), eq(appEnv.containerId, where.containerId)) : and(eq(appEnv.scope, "workspace"), eq(appEnv.workspaceId, where.workspaceId), isNull(appEnv.containerId)));
+/** Env rows of one layer owner: a project's, an environment's (`environmentId`), or the workspace's own. */
+export async function envRows(db: Db, where: { workspaceId: string; containerId: string | null; environmentId?: string | null }): Promise<AppEnvRow[]> {
+	return db.select().from(appEnv).where(envOwnerWhere(where));
+}
+
+/** The `app_env` rows of exactly one layer owner. */
+export function envOwnerWhere(where: { workspaceId: string; containerId: string | null; environmentId?: string | null }) {
+	if (where.containerId) return and(eq(appEnv.scope, "container"), eq(appEnv.containerId, where.containerId));
+	if (where.environmentId) return and(eq(appEnv.scope, "environment"), eq(appEnv.workspaceId, where.workspaceId), eq(appEnv.environmentId, where.environmentId));
+	return and(eq(appEnv.scope, "workspace"), eq(appEnv.workspaceId, where.workspaceId), isNull(appEnv.containerId));
 }

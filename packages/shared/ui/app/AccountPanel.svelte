@@ -20,20 +20,19 @@
 </script>
 
 <script lang="ts">
-	import { portal } from "../anchor.ts";
 	import Avatar from "../Avatar.svelte";
-	import { floating } from "../controls/floating.ts";
+	import Popover from "../controls/Popover.svelte";
 	import { cx } from "../cx.ts";
 	import Icon from "../Icon.svelte";
 	import Sheet from "./Sheet.svelte";
 
 	interface Props {
 		user: { id: string; name: string; email: string };
-		/** The organisation you are in: its name, your role and plan, its seats. */
-		org?: { id: string; name: string; detail: string; seats?: { used: number; included: number | null } } | null;
+		/** The organisation you are in: its name and your role. */
+		org?: { id: string; name: string; detail: string } | null;
 		/** Where "Switch" goes, or what it opens. */
 		onswitch?: () => void;
-		/** The organisation card's links: Members, Runners, Billing, Settings. */
+		/** The organisation card's links: Members, Runners, Settings. */
 		orgLinks?: AccountPanelLink[];
 		/** The rows under "You", then the rest (Docs, shortcuts, feedback). */
 		links: AccountPanelLink[];
@@ -57,7 +56,6 @@
 		{ id: "dark", label: "Dark" },
 		{ id: "system", label: "System" },
 	];
-	const seatShare = $derived(org?.seats?.included ? Math.min(100, Math.round((org.seats.used / org.seats.included) * 100)) : null);
 	const split = $derived(links.findIndex((link) => link.divider));
 	const youLinks = $derived(split === -1 ? links : links.slice(0, split));
 	const moreLinks = $derived(split === -1 ? [] : links.slice(split));
@@ -115,12 +113,6 @@
 				</div>
 				{#if onswitch}<button type="button" class={cx("flex-none rounded-control border-none bg-transparent px-1 text-small font-medium text-accent-text hover:underline", phone && "min-h-11")} onclick={() => (close(false), onswitch())}>Switch</button>{/if}
 			</div>
-			{#if org.seats && seatShare !== null}
-				<div class="flex flex-col gap-1">
-					<div class="flex justify-between text-small"><span class="text-fg-muted">Seats</span><span class="text-fg">{org.seats.used} of {org.seats.included}</span></div>
-					<div class="h-1.5 overflow-hidden rounded-full bg-gray-4" role="meter" aria-label="Seats used" aria-valuemin={0} aria-valuemax={org.seats.included ?? 0} aria-valuenow={org.seats.used}><div class="h-full rounded-full bg-accent-text" style="width:{seatShare}%"></div></div>
-				</div>
-			{/if}
 			{#if orgLinks.length}
 				<div class="grid grid-cols-2 gap-1">
 					{#each orgLinks as link (link.id)}
@@ -186,17 +178,10 @@
 		<div bind:this={panel} class="flex min-h-0 flex-1 flex-col overflow-y-auto" role="presentation" onkeydown={keydown}>{@render content()}</div>
 	</Sheet>
 {:else if open}
-	<div
-		bind:this={panel}
-		use:portal
-		use:floating={{ anchor: trigger, placement: asRow ? "top-start" : "bottom-end", gap: 8, onoutside: () => close(false), onescape: () => close() }}
-		role="dialog"
-		aria-label="Account"
-		tabindex="-1"
-		class="z-[70] flex max-h-[calc(100dvh-72px)] w-[360px] max-w-[calc(100vw-16px)] flex-col overflow-y-auto rounded-panel border border-line bg-surface text-fg shadow-overlay"
-		data-account-panel
-		onkeydown={keydown}
-	>
+	<Popover anchor={trigger} placement={asRow ? "top-start" : "bottom-end"} gap={8} width={360} padding={0} label="Account" onclose={() => close(false)}>
+		<!-- svelte-ignore a11y_no_static_element_interactions -->
+		<div bind:this={panel} class="flex max-h-[calc(100dvh-72px)] flex-col overflow-y-auto" data-account-panel onkeydown={keydown}>
 		{@render content()}
-	</div>
+		</div>
+	</Popover>
 {/if}

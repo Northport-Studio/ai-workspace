@@ -1,9 +1,9 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createTestApp, type TestApp } from "../testing/harness.ts";
-import { installSh, RUNNER_COMPOSE_VERSION, runnerCompose } from "./install-scripts.ts";
+import { installCommands, installPs1, installSh, REPO_COMPOSE_API, RUNNER_COMPOSE_VERSION, runnerCompose } from "./install-scripts.ts";
 
 const sha = "a".repeat(64);
 let t: TestApp;
@@ -62,20 +62,32 @@ describe("runner downloads", () => {
 	test("the install scripts come from the API origin and point back at it", async () => {
 		const sh = await t.request("/install.sh");
 		expect(sh.status).toBe(200);
-		expect(await sh.text()).toContain('API="${YARD_API:-https://api.example.com}"');
+		expect(await sh.text()).toContain('API="${YARD_SERVER:-${YARD_API:-https://api.example.com}}"');
 		const ps1 = await (await t.request("/install.ps1")).text();
 		expect(ps1).toContain('"https://api.example.com"');
 		expect(ps1).toContain("yard-windows-$Arch.zip");
 	});
 
-	test("the compose file runs the same installer in a container, configured by two variables", async () => {
+	test("the install one-liners carry no token; only the compose variables of a Runners page's registration do", () => {
+		const bare = installCommands("https://api.example.com/");
+		expect(bare.sh).toBe("curl -fsSL https://api.example.com/install.sh | sh");
+		expect(bare.ps1).toBe("irm https://api.example.com/install.ps1 | iex");
+		expect(bare.composeEnv).toBe("RUNNER_API_URL=https://api.example.com");
+		const registered = installCommands("https://api.example.com", "yrn_secret");
+		expect(`${registered.sh}\n${registered.ps1}`).not.toContain("yrn_");
+		expect(registered.composeEnv).toContain("RUNNER_TOKEN=yrn_secret");
+	});
+
+	test("the compose file runs the same installer in a container, needs no token, and passes `connect` and runner commands on", async () => {
 		const res = await t.request("/runner-compose.yml");
 		expect(res.status).toBe(200);
 		const text = await res.text();
-		const compose = Bun.YAML.parse(text) as { services: Record<string, { environment: Record<string, string>; volumes: string[]; command: string[] }> };
+		const compose = Bun.YAML.parse(text) as { services: Record<string, { environment: Record<string, string>; volumes: string[]; entrypoint: string[]; command: string[] }> };
+		// `yard-runner`, as in every compose file before: a redeploy replaces the container instead of adding a second one.
 		const service = compose.services["yard-runner"]!;
 		expect(service.environment.RUNNER_API_URL).toBe("${RUNNER_API_URL:-https://api.example.com}");
-		expect(service.environment.RUNNER_TOKEN).toStartWith("${RUNNER_TOKEN:?");
+		expect(service.environment.RUNNER_TOKEN).toBe("${RUNNER_TOKEN:-}");
+		expect(text).toContain("docker compose -f runner-compose.yml run --rm yard-runner connect");
 		// Workspace containers mount the data directory by host path, so it is the same on both sides.
 		expect(service.volumes).toContain("/var/lib/yard:/var/lib/yard");
 		// Coolify refuses a variable in a volume's target, so the mount is fixed; a second runner on the server (another
@@ -89,22 +101,77 @@ describe("runner downloads", () => {
 		// The header says what a further runner on the same server needs.
 		expect(text).toContain("docker compose -p yard-runner-2 -f runner-compose.yml up -d");
 		expect(text).toContain("never a sibling such as /var/lib/yard-2");
-		expect(service.command[0]).toContain('curl -fsSL "$$RUNNER_API_URL/install.sh"');
-		expect(service.command[0]).toContain("exec yard runner up");
+		const script = service.entrypoint[2]!;
+		expect(service.entrypoint.slice(0, 2)).toEqual(["/bin/sh", "-c"]);
+		expect(service.command).toEqual(["up"]);
+		expect(script).toContain('curl -fsSL "$$RUNNER_API_URL/install.sh"');
+		expect(script).toContain('CONNECT="yard connect --runner-only --no-start --no-browser"');
+		expect(script).toContain("exec yard runner up");
+		expect(script).toContain('*) exec yard runner "$$@"');
 		// The runner reports the file's version, so the Runners page can say when a newer file is out.
 		expect(service.environment.RUNNER_COMPOSE_VERSION).toBe(String(RUNNER_COMPOSE_VERSION));
 		// No token is ever written into the file.
 		expect(text).not.toMatch(/yrn_/);
-		// The copy in the repository (what docs/runner.md points at) is this file, for the example API.
-		expect(await Bun.file(join(import.meta.dir, "..", "..", "..", "..", "deploy", "runner-compose.yml")).text()).toBe(text);
+	});
+
+	test("the compose script connects, then starts the runner, and hands other words to yard runner", async () => {
+		// The script as the container's shell sees it: compose turns `$$` into `$`.
+		const compose = Bun.YAML.parse(runnerCompose("https://api.example.com")) as { services: { "yard-runner": { entrypoint: string[] } } };
+		const body = compose.services["yard-runner"]!.entrypoint[2]!.replaceAll("$$", "$");
+		const from = body.indexOf('CONNECT="');
+		const work = mkdtempSync(join(tmpdir(), "yard-compose-"));
+		// A yard that records its calls; `runner status` says whether a runner is enrolled.
+		writeFileSync(join(work, "yard"), `#!/bin/sh\necho "$*" >> "${work}/calls"\nif [ "$1 $2" = "runner status" ]; then echo "{ \\"enrolled\\": $ENROLLED }"; fi\n`, { mode: 0o755 });
+		const run = async (args: string[], env: Record<string, string>) => {
+			Bun.spawnSync(["rm", "-f", join(work, "calls")]);
+			const proc = Bun.spawnSync(["sh", "-c", body.slice(from), "runner", ...args], { env: { PATH: `${work}:/usr/bin:/bin`, ...env } });
+			expect(proc.exitCode).toBe(0);
+			return (await Bun.file(join(work, "calls")).text()).trim().split("\n");
+		};
+		expect(await run(["connect"], { ENROLLED: "false" })).toEqual(["connect --runner-only --no-start --no-browser"]);
+		expect(await run(["up"], { ENROLLED: "false" })).toEqual(["runner status", "connect --runner-only --no-start --no-browser", "runner up"]);
+		expect(await run(["up"], { ENROLLED: "true" })).toEqual(["runner status", "runner up"]);
+		expect(await run(["up"], { ENROLLED: "false", RUNNER_TOKEN: "yrn_x" })).toEqual(["runner up"]);
+		expect(await run(["add-org", "org_1", "yrs_x"], { ENROLLED: "true" })).toEqual(["runner add-org org_1 yrs_x"]);
 	});
 
 	test("a changed compose file comes with a new RUNNER_COMPOSE_VERSION", () => {
 		// The file as it was at each version. Changed it? Bump RUNNER_COMPOSE_VERSION when running deployments should
 		// redeploy it (the Runners page then tells them to), and record the new file's hash under that version here.
-		const HASHES: Record<number, string> = { 2: "498033b55ff31384b4273591cbfa20c94897359549e8bbdd6f528876a577b5d3", 3: "bc81d4385225e7507062b94c0cf20e7d1e178975a1f77fe0bfa6a5014f12229c" };
+		const HASHES: Record<number, string> = {
+			2: "498033b55ff31384b4273591cbfa20c94897359549e8bbdd6f528876a577b5d3",
+			3: "bc81d4385225e7507062b94c0cf20e7d1e178975a1f77fe0bfa6a5014f12229c",
+			4: "385ef96226cc2dd601dd955d07434ff24e47f4398de27f5694ba761ab3c317d7",
+		};
 		const hash = new Bun.CryptoHasher("sha256").update(runnerCompose("https://api.example.com")).digest("hex");
 		expect(HASHES[RUNNER_COMPOSE_VERSION]).toBe(hash);
+	});
+});
+
+describe("install.ps1", () => {
+	const script = installPs1("https://api.example.com");
+	test("moves a running yard.exe aside before copying the new one over it", () => {
+		const rename = script.indexOf("Rename-Item -Path $Target");
+		const copy = script.indexOf('Copy-Item (Join-Path $Tmp "yard.exe") $Target');
+		expect(rename).toBeGreaterThan(0);
+		expect(copy).toBeGreaterThan(rename);
+		expect(script).not.toContain('Copy-Item (Join-Path $Tmp "yard.exe") (Join-Path $Dir "yard.exe")');
+	});
+	test("without a token it restarts the runners' scheduled tasks on the new build", () => {
+		const restart = script.slice(script.indexOf("if (-not $Token)"));
+		expect(restart).toContain('Get-ScheduledTask -TaskPath "\\Yard\\"');
+		expect(restart.indexOf("Stop-ScheduledTask")).toBeLessThan(restart.indexOf("Stop-Process"));
+		expect(restart.indexOf("Stop-Process")).toBeLessThan(restart.indexOf("Start-ScheduledTask"));
+	});
+	test("passes YARD_DATA_DIR on to the guided setup", () => {
+		expect(script).toContain("$DataDir = $env:YARD_DATA_DIR");
+		expect(script).toContain("runner up --api $Api --token $Token @DataDirArgs");
+	});
+	test("asks for no token, reads YARD_SERVER, and ends a new install with Next: yard connect", () => {
+		expect(script).toContain("irm https://api.example.com/install.ps1 | iex");
+		expect(script).not.toContain("$env:YARD_TOKEN = ");
+		expect(script).toContain("$env:YARD_SERVER");
+		expect(script).toContain('Write-Host "Next: yard connect$ServerArgs$DataDirText');
 	});
 });
 
@@ -157,11 +224,20 @@ describe("install.sh", () => {
 	test("YARD_DATA_DIR, --no-service and --no-install-docker are passed on too; without a token it only installs", async () => {
 		const run = await install(["--token", "yrn_test", "--no-service", "--no-install-docker", "--replace"], { YARD_DATA_DIR: "/srv/yard-b" });
 		expect(run.args).toEqual(["runner", "up", "--api", expect.any(String), "--token", "yrn_test", "--data-dir", "/srv/yard-b", "--no-service", "--no-install-docker", "--replace"]);
+		expect((await install(["--wait", "soon"])).code).toBe(1);
+	});
+
+	test("without a token it only installs and ends with Next: yard connect, naming a server other than the official one", async () => {
 		const bare = await install([]);
 		expect(bare.code).toBe(0);
 		expect(bare.args).toBeNull();
-		expect(bare.stdout).toContain("Next:");
-		expect((await install(["--wait", "soon"])).code).toBe(1);
+		expect(bare.stdout.trim().split("\n").at(-1)).toMatch(/^Next: yard connect --server http:\/\/127\.0\.0\.1:\d+ {3}\(shows a code/);
+		const dir = await install([], { YARD_DATA_DIR: "/srv/yard" });
+		expect(dir.stdout).toContain(" --data-dir /srv/yard   (shows a code");
+		// The official server needs no --server (another server would be downloaded from, so this reads the script).
+		const script = installSh("https://api.example.com");
+		expect(script).toContain('if [ "$API" != "https://api.useyard.app" ]; then SERVER_FLAG=" --server $API"; fi');
+		expect(script).toContain('*) API="https://$API" ;;');
 	});
 
 	test("two lines before the hand-over, the PATH notice at most once, and the setup told not to repeat it", async () => {
@@ -189,6 +265,33 @@ describe("install.sh", () => {
 		expect(run.stdout.split("Another yard (0.12.1) at /usr/local/bin/yard comes first on PATH. Remove it: rm /usr/local/bin/yard")).toHaveLength(2);
 	});
 
+	test("in Git Bash (MINGW64) it hands over to PowerShell's installer with the token, and never says unsupported", async () => {
+		const work = mkdtempSync(join(tmpdir(), "yard-mingw-"));
+		const fake = join(work, "fakebin");
+		mkdirSync(fake);
+		writeFileSync(join(fake, "uname"), `#!/bin/sh\nif [ "$1" = -s ]; then echo MINGW64_NT-10.0-26200; else echo x86_64; fi\n`, { mode: 0o755 });
+		writeFileSync(join(fake, "powershell.exe"), `#!/bin/sh\necho "$YARD_TOKEN|$YARD_API|$YARD_DATA_DIR" > "${work}/ps-env"\nfor a in "$@"; do printf '%s\\n' "$a"; done > "${work}/ps-args"\nexit 4\n`, { mode: 0o755 });
+		const run = await install(["--token", "yrn_test", "--data-dir", "C:/yard-data"], { PATH: `${fake}:${process.env.PATH}` }, work);
+		expect(run.code).toBe(4);
+		expect(run.stderr).not.toContain("unsupported operating system");
+		expect((await Bun.file(join(work, "ps-env")).text()).trim()).toMatch(/^yrn_test\|http:\/\/127\.0\.0\.1:\d+\|C:\/yard-data$/);
+		const args = (await Bun.file(join(work, "ps-args")).text()).trim().split("\n");
+		expect(args.slice(0, 4)).toEqual(["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command"]);
+		expect(args[4]).toMatch(/^irm http:\/\/127\.0\.0\.1:\d+\/install\.ps1 \| iex$/);
+	});
+
+	test("in Git Bash without powershell.exe it prints the PowerShell command and exits 1", async () => {
+		const work = mkdtempSync(join(tmpdir(), "yard-mingw-"));
+		const fake = join(work, "fakebin");
+		mkdirSync(fake);
+		writeFileSync(join(fake, "uname"), `#!/bin/sh\nif [ "$1" = -s ]; then echo MINGW64_NT-10.0-26200; else echo x86_64; fi\n`, { mode: 0o755 });
+		// A PATH with the fake uname and the tools sh needs, but no powershell.exe.
+		const run = await install([], { PATH: `${fake}:/usr/bin:/bin` }, work);
+		expect(run.code).toBe(1);
+		expect(run.stderr).not.toContain("unsupported operating system");
+		expect(run.stderr).toMatch(/irm http:\/\/127\.0\.0\.1:\d+\/install\.ps1 \| iex/);
+	});
+
 	test("no variable runs into a non-ASCII character: macOS's bash 3.2 would read its bytes as part of the name", () => {
 		// `$ARCH…` failed there with "ARCH?: unbound variable" (set -u).
 		expect(installSh("https://api.example.com").match(/\$[A-Za-z_][A-Za-z0-9_]*[^\x00-\x7F]/g)).toBeNull();
@@ -198,4 +301,17 @@ describe("install.sh", () => {
 		// `${PROFILE:-your shell's config}` failed there with "unexpected EOF while looking for matching `''".
 		expect(installSh("https://api.example.com").match(/\$\{[^}\n]*'[^}\n]*\}/g)).toBeNull();
 	});
+});
+
+// Coolify and Portainer deployments point at deploy/runner-compose.yml in the repository: it must stay the served file,
+// with the service name every older file had, so a redeploy replaces the runner's container instead of adding one.
+test("deploy/runner-compose.yml is runnerCompose()'s output and keeps the service name yard-runner", () => {
+	const file = readFileSync(join(import.meta.dir, "../../../../deploy/runner-compose.yml"), "utf8");
+	// To bring it up to date: bun -e 'import { runnerCompose, REPO_COMPOSE_API } from "./apps/api/src/lib/install-scripts.ts"; await Bun.write("deploy/runner-compose.yml", runnerCompose(REPO_COMPOSE_API))'
+	expect(file).toBe(runnerCompose(REPO_COMPOSE_API));
+	const compose = Bun.YAML.parse(file) as { services: Record<string, { environment: Record<string, string> }> };
+	expect(Object.keys(compose.services)).toEqual(["yard-runner"]);
+	// A deployment made with a token keeps working: the token and the API still come from the environment.
+	expect(compose.services["yard-runner"]!.environment.RUNNER_TOKEN).toBe("${RUNNER_TOKEN:-}");
+	expect(compose.services["yard-runner"]!.environment.RUNNER_API_URL).toBe("${RUNNER_API_URL:-https://api.useyard.app}");
 });

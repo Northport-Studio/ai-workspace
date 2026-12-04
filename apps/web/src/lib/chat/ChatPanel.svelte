@@ -11,8 +11,9 @@
 	import { onMount, untrack } from "svelte";
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
+	import { openAccount } from "#lib/account/tabs.ts";
 	import { openSettings, projectResourcesUrl, settingsUrl } from "#lib/settings/tabs.ts";
-	import { Banner, ChatForkConfirm, ChatList, ChatOwnerNote, ChatRail, ChatHead, EditProposalCard, ChatTerminalBanner, Composer, ConfirmDialog, FiledCard, FilingRulesDialog, Icon, IconButton, Menu, MenuItem, PlanChangeCard, Popover, Spinner, Status, type ComposerChip, type ComposerCommand } from "@yard/shared/ui";
+	import { Banner, Button, ChatForkConfirm, ChatList, ChatOwnerNote, ChatRail, ChatHead, EditProposalCard, ChatTerminalBanner, Composer, ConfirmDialog, FiledCard, FilingRulesDialog, Icon, IconButton, Menu, MenuItem, PlanChangeCard, Popover, Spinner, Status, type ComposerChip, type ComposerCommand } from "@yard/shared/ui";
 	import { agentName, workspaceAgent } from "#lib/chat/agent-choice.svelte.ts";
 	import AgentPickerPopover from "#lib/chat/AgentPickerPopover.svelte";
 	import { chatCommands } from "#lib/chat/composer-commands.ts";
@@ -29,6 +30,8 @@
 	import AgentConnectDialogs from "#lib/chat/AgentConnectDialogs.svelte";
 	import { ChatActionsState } from "#lib/chat/chat-actions.svelte.ts";
 	import ChatFeed from "#lib/chat/ChatFeed.svelte";
+	import { type FixPlace, updateHrefFor, type VaultFix, vaultFixFor } from "#lib/runners/settings-param.ts";
+	import { copyText } from "#lib/format/nav.ts";
 	import { offersTerminal, showChatTerminal } from "#lib/chat/chat-terminal.ts";
 	import { projectPreviews } from "#lib/container/previews.svelte.ts";
 	import { projectViewHref } from "#lib/workspace/view-tabs.ts";
@@ -38,6 +41,7 @@
 	import MessageActions from "#lib/chat/MessageActions.svelte";
 	import { chatFilesOf, fileHref } from "#lib/chat/file-links.svelte.ts";
 	import { FilePeek } from "#lib/chat/file-peek.svelte.ts";
+	import { MentionPeeks, mentionHost } from "#lib/chat/mention-peek.svelte.ts";
 	import { chatRelativePath } from "#lib/chat/file-refs.ts";
 	import { githubLinksOf } from "#lib/github/links.svelte.ts";
 	import { usePeekLayer } from "#lib/github/peek-layer.ts";
@@ -48,13 +52,17 @@
 	import { isWorkspacePath } from "@yard/shared/doc";
 	import type { WorkRef } from "@yard/shared/ui";
 	import { attachables } from "#lib/chat/attachables.ts";
+	import { resourceMentions, type ResourceMention } from "#lib/chat/mentionables.ts";
+	import { useSidebar } from "#lib/workspace/sidebar.svelte.ts";
 	import { DROPPED_ICONS } from "#lib/chat/chat-room.ts";
 	import { chatComposerModel } from "#lib/chat/chat-composer.svelte.ts";
-	import { DocEdits, type DocEdit as DocEditDto } from "#lib/chat/doc-edits.svelte.ts";
+	import { DocEdits, placeBatches, type DocEdit as DocEditDto, type DocEditBatch } from "#lib/chat/doc-edits.svelte.ts";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import ContextDialog from "#lib/workspace/ContextDialog.svelte";
 	import { blockRefs } from "#lib/workspace/context-ref.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
+	import { ActionCallCard, ActionChangeCard } from "@yard/shared/ui";
+	import { ActionChatCards } from "#lib/actions/chat-cards.svelte.ts";
 
 	interface Props {
 		session: WorkspaceSession;
@@ -246,6 +254,10 @@
 				openApps: (project) => (project ? session.openContainer(project.id, project.slug, "apps") : void goto(`/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}/apps`)),
 				monitorsBase: () => `/${session.orgSlug}/w/${session.workspace?.slug ?? ""}/monitors`,
 				navigate: (href) => void goto(href),
+				projectFileUrl: (path) => {
+					const found = session.chatScope ? session.containerState?.byId(session.chatScope.containerId) : null;
+					return found ? session.fileUrl(path, found.slug) : null;
+				},
 			}),
 	);
 	// A project made from a spec card in this tab: the card says so before the chat hears it from the API.
@@ -260,6 +272,8 @@
 	const org = getOrgState();
 	/** Whose room the panel shows: the band, the room switch and the composer's words. */
 	const docTitle = $derived(doc ? (doc.library.current ? doc.library.current.title || "Untitled" : "this library") : "");
+	/** The tab shown is not on the open doc: the notice over the reply box says where it is. */
+	const detached = $derived(doc?.chats.detached ?? null);
 	const room = $derived(doc ? roomOf({ workspace: { name: session.workspace?.name ?? "Workspace", org: org.org?.name ?? null }, doc: doc.library.current && doc.library.docId ? { id: doc.library.docId, title: docTitle } : null }) : session.chatRoomOf(org.org?.name ?? null));
 	// A turn that waits in the runner's queue. An organization's or a person's own runner is theirs to load; an
 	// official one is shared, so only an instance admin starts a turn ahead of its queue or changes its limit.
@@ -281,7 +295,16 @@
 						`/${session.orgSlug}/runners?runner=${workspace.runner.id}&runner-tab=agents`,
 	);
 	// A runner without vault access cannot open the agent's sign-in: org admins approve it on the Runners page.
-	const vaultHref = $derived(workspace.runner && hostKind !== "official" && hostKind !== "official-pro" && org.isAdmin ? `/${session.orgSlug}/runners?runner=${workspace.runner.id}` : null);
+	// Official runners are granted on the spot (they are Yard's): no one approves them, so no link is offered.
+	const fixPlace = (): FixPlace => ({ org: session.orgSlug ?? null, runner: workspace.runner ? { id: workspace.runner.id, kind: workspace.runner.kind } : null, admin: org.isAdmin, origin: page.url.origin });
+	const vaultFix = (runnerId?: string | null): VaultFix | null => vaultFixFor(fixPlace(), runnerId);
+	const vaultHref = $derived(org.isAdmin ? (vaultFix()?.href ?? null) : null);
+	async function copyApproveLink(link: string) {
+		if (await copyText(link)) session.toast("Link copied. Send it to an org admin: it opens the runner's vault approval.");
+		else session.toast("Could not copy the link", "error");
+	}
+	// A runner too old to open sealed secrets is updated from its settings (admins of an org runner, the owner of a personal one).
+	const updateHref = (runnerId?: string | null): string | null => updateHrefFor(fixPlace(), runnerId);
 	// A command killed for memory, or a box said to be small: the limits are on Settings → Resources, which owners
 	// change; in a project's chat, at that project's own limits.
 	const memoryHref = $derived.by(() => {
@@ -350,6 +373,10 @@
 	const scopeReady = $derived(!scopeContainer || scopeContainer.status !== "creating" || scopeContainer.agentState === "running" || scopeContainer.agentState === "awaiting_input");
 	/** The project is still being set up (no agent at work yet): what is sent waits for its worktrees, and the composer says so. */
 	const settingUp = $derived(!!scopeContainer && !scopeReady && !scopeContainer.error);
+	/** Its setup failed: the chat says why under its header, with Retry. */
+	const setupFailed = $derived(!!scopeContainer && scopeContainer.status === "creating" && scopeContainer.agentState === "error");
+	const retryingSetup = $derived(!!scopeContainer && !!session.containerState?.isBusy(scopeContainer.id, "retry"));
+	const retrySetup = () => (scopeContainer ? session.containerState?.retry(scopeContainer.id) : undefined);
 	const files = $derived(scope && (!scopeContainer || !scopeReady) ? null : chatFilesOf(workspace.id, scopeContainer?.slug ?? null));
 	const worktrees = $derived((scopeContainer?.repos ?? []).filter((repo) => repo.mode === "worktree" && !repo.worktreeRemoved).map((repo) => repo.slug).join("\n"));
 	$effect(() => {
@@ -390,6 +417,14 @@
 		const current = peek;
 		return () => current?.dispose();
 	});
+	// Mentions in messages (docs, blocks, repositories, monitors, people) show a card on hover; a file's shows the file card.
+	const mentions = $derived(new MentionPeeks(mentionHost({ session, workspaceId: workspace.id, base: filesBase, project: () => scopeContainer?.slug ?? null })));
+	$effect(() => {
+		const current = mentions;
+		return () => current.hide();
+	});
+	/** Who `@Name` may name in this chat besides those who wrote in it: the people here now. */
+	const mentionPeople = $derived(session.people.map((person) => ({ id: person.userId, name: person.name })));
 	// Links to the workspace's repositories on GitHub show as chips with a card on hover.
 	const github = $derived(githubLinksOf(workspace.id));
 	$effect(() => {
@@ -569,6 +604,8 @@
 
 	/** The room as the composer says it; the workspace's reads what the account's defaults say (`place`), but not on a project's page, whose words are the project's. */
 	const shownRoom = $derived(room.kind === "project" && place && place !== "this project" ? { ...room, reads: { what: "this project", after: `: ${place}.` } } : room);
+	/** A project's page draws its context row over this chat (its chips, Add, drop): the composer does not say it again. */
+	const contextRow = $derived(!!pin?.project && !!pin.inline && shownRoom.kind === "project");
 
 	/** What the project of this room holds: its own blocks and repositories, which are not attached as links. */
 	const roomHas = $derived(scopeContainer ? { blocks: new Set(scopeContainer.links), repos: new Set(scopeContainer.repos.map((repo) => repo.repoId)) } : {});
@@ -586,11 +623,26 @@
 	);
 
 
+	/** What `@` offers besides files: the room's own things first, then Resources as the sidebar lists them. */
+	const sidebar = useSidebar();
+	const atResources = $derived.by((): ResourceMention[] => {
+		const first = attach.items.flatMap((item): ResourceMention[] => {
+			const ref = item.inPlace ? attach.refOf(item.id) : null;
+			return ref ? [{ id: item.id, label: item.label, group: item.badge, icon: item.icon, ref }] : [];
+		});
+		const side = sidebar();
+		return resourceMentions(side ? { kinds: side.kinds, folders: side.folders } : null, { first, skip: shownRoom.id ? [`${shownRoom.kind}:${shownRoom.id}`] : [] });
+	});
+
 	function removeChip(id: string) {
 		if (pin?.chips?.some((chip) => chip.id === id)) return pin.onremovechip?.(id);
 		chat?.removeContext(id);
 		session.deselect(id);
 	}
+
+	/** The cards of actions an agent called or changed in this chat. */
+	const actionModel = new ActionChatCards(() => session.workspace!.id);
+	$effect(() => untrack(() => actionModel.use()));
 
 	// ── Composer extras: /commands, @files, dictation ───────────────────
 	const dictation = new Dictation(() => session.workspace?.orgId ?? null);
@@ -610,6 +662,7 @@
 		dictate: (append) => {
 			setDraft(append(draft));
 		},
+		mentions: () => atResources,
 		extraChips: () => (pin?.chips ?? []).map((chip) => ({ id: chip.id, label: chip.label })),
 		toast: (text) => session.toast(text),
 	});
@@ -640,10 +693,13 @@
 		const id = chat?.id;
 		if (id) return untrack(() => docEdits.follow(id));
 	});
-	/** Add to draft: the doc, and the words proposed, go along with whatever comes of the draft. */
-	function addEditToDraft(edit: DocEditDto) {
+	/** Each request's edits under the reply that made them; only what still waits (or the running turn's) at the end. */
+	const editPlaces = $derived(placeBatches(docEdits.batches, chat?.messages ?? [], !!chat?.running));
+	const editDoc = (batch: DocEditBatch) => (doc?.library.docId === batch.docId ? "this doc" : (session.sheets?.library.docs.find((one) => one.id === batch.docId)?.title ?? "a doc"));
+	/** Add to context: the doc, and the words proposed, go in the context box, to start a project with. */
+	function addEditToContext(edit: DocEditDto) {
 		const title = session.sheets?.library.docs.find((one) => one.id === edit.docId)?.title ?? "Doc";
-		session.work?.collect([{ kind: "doc", id: edit.docId, label: title }], [{ label: `Edit to ${title}`, text: `An edit proposed to ${title}:\n\n${edit.after}` }]);
+		session.work?.gather([{ kind: "doc", id: edit.docId, label: title }], [{ label: `Edit to ${title}`, text: `An edit proposed to ${title}:\n\n${edit.after}` }]);
 	}
 
 	// ── Agents working together ──
@@ -756,6 +812,20 @@
 			{/if}
 {/snippet}
 
+{#snippet editCard(batch: DocEditBatch)}
+	<EditProposalCard
+		doc={editDoc(batch)}
+		edits={batch.edits}
+		busy={docEdits.busy && (docEdits.busy === "all" || batch.edits.some((edit) => edit.id === docEdits.busy)) ? docEdits.busy : null}
+		canEdit={session.canEdit}
+		onaccept={(id) => void docEdits.accept(id)}
+		onacceptall={() => void docEdits.acceptAll(batch.id)}
+		onundo={(id) => void docEdits.undo(id)}
+		onundoall={(ids) => void docEdits.undoMany(ids)}
+		ondraft={session.work ? (id) => { const edit = batch.edits.find((one) => one.id === id); if (edit) addEditToContext(edit); } : undefined}
+	/>
+{/snippet}
+
 {#snippet filed(message: import("#lib/chat/chat.svelte.ts").ChatMessageDto)}
 	{@const library = doc!.library}
 	<FiledCard
@@ -779,13 +849,13 @@
 	<!-- The band says whose room this is and holds the panel's buttons. It does not move the panel. -->
 	<div class="flex-none" bind:clientHeight={headHeight}>
 	{#if doc}
-		<ChatHead kind={room.kind} tag={room.tag} name={room.name} path={room.path} placeId={room.id} subtitle={session.work?.barOpen ? "Separate from your draft" : room.subtitle} live={!!chat?.running}>
+		<ChatHead kind={room.kind} tag={room.tag} name={room.name} path={room.path} placeId={room.id} subtitle={room.subtitle} live={!!chat?.running}>
 			{#snippet actions()}
 				{@render chatActions()}
 				{#if onclose}<IconButton label="Close chats" onclick={onclose}><Icon name="close" size={20} /></IconButton>{/if}
 			{/snippet}
 		</ChatHead>
-		<DocChatsHead chats={doc.chats} library={doc.library} {session} {oncollapse} {collapseShortcut} top={headHeight} {docTitle} />
+		<DocChatsHead chats={doc.chats} library={doc.library} {session} {oncollapse} {collapseShortcut} top={headHeight} />
 	{:else if pin?.head}{@render pin.head()}{:else}
 	<ChatHead kind={room.kind} tag={room.tag} name={room.name} path={room.path} placeId={room.id} subtitle={room.id === null ? (pin?.title ?? room.subtitle) : room.subtitle} live={!!chat?.running} {sheet} onback={room.back ? () => session.closeBlockLog() : undefined}>
 		{#snippet extra()}
@@ -796,6 +866,18 @@
 	</ChatHead>
 	{/if}
 	</div>
+
+	{#if setupFailed && scopeContainer}
+		<!-- The header's "Setup failed" says that it failed; this says why, and offers to try again. -->
+		<div class="flex-none border-b border-line px-[12px] py-[8px]" data-chat-setup-failed>
+			<Banner tone="red">
+				<span class="break-words">Setup failed: {scopeContainer.error ?? "the project could not be set up."}</span>
+				{#snippet action()}
+					{#if canAct}<Button variant="secondary" size="sm" loading={retryingSetup} onclick={() => void retrySetup()}>Retry setup</Button>{/if}
+				{/snippet}
+			</Banner>
+		</div>
+	{/if}
 
 	{#if !doc && !log && !pin?.single && (tabList.length > 1 || (canAct && tabList.length > 0))}
 		<div class={pin?.head ? "flex flex-none items-center border-b border-line [&>*:first-child]:min-w-0 [&>*:first-child]:flex-1" : "flex-none"} bind:clientHeight={tabsHeight}>
@@ -833,9 +915,43 @@
 	<div class="flex min-h-0 flex-1 flex-col" inert={!!chat?.openSubagent || chat?.completedOpen}>
 	{#key chat}
 		{#if chat}
-		<ChatFeed together={togetherProps} {chat} {me} intro={shownRoom.intro} docs={!!doc} filed={doc ? filed : undefined} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek} {github} {githubPlace} {canStartNow} {limitHref} {memoryHref} canStopSubagents={blocked === null} runnerOnline={session.runnerOnline} testRuns={scopeContainer?.testRuns ?? []} {checkBase} {previews} {publishHrefs} images={imageActions} onsignin={(provider, accountId) => provider && actionsState.signIn(provider as AgentProvider, accountId ?? undefined)} {signedIn}>
-			{#snippet actions(message)}{#if doc}<NextStepCards {message} canAct={session.canEdit} />{:else}<MessageActions {message} state={actionsState} {canAct} />{/if}{/snippet}
+		<ChatFeed together={togetherProps} {chat} {me} intro={shownRoom.intro} docs={!!doc} filed={doc ? filed : undefined} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek} {github} {mentions} people={mentionPeople} {githubPlace} {canStartNow} {limitHref} {memoryHref} canStopSubagents={blocked === null} runnerOnline={session.runnerOnline} testRuns={scopeContainer?.testRuns ?? []} {checkBase} {previews} {publishHrefs} images={imageActions} {vaultFix} oncopyvault={(link) => void copyApproveLink(link)} {updateHref} onsignin={(provider, accountId) => (provider ? actionsState.signIn(provider as AgentProvider, accountId ?? undefined) : void openAccount("agents"))} {signedIn}>
+			{#snippet actionCards(message)}
+				{@const actionsBase = `/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}/actions`}
+				{#if message.actionVersion}
+					{@const change = message.actionVersion}
+					<ActionChangeCard
+						title={`${change.title} · branch ${change.branch}`}
+						files={change.files}
+						problems={change.problems}
+						applied={actionModel.applied.get(change.versionId) ?? null}
+						busy={actionModel.busy === change.versionId}
+						error={actionModel.errors.get(change.versionId) ?? null}
+						canApply={session.canEdit}
+						onapply={() => void actionModel.apply(change.versionId)}
+						ondiff={() => void goto(`${actionsBase}/${encodeURIComponent(change.actionId)}?tab=versions`)}
+					/>
+				{/if}
+				{#if message.actionRun}
+					{@const call = message.actionRun}
+					{@const number = actionModel.runNumber(call.runId)}
+					<ActionCallCard
+						toolName={call.toolName}
+						params={call.params}
+						state={actionModel.stateOf(call.runId)}
+						runHref={`${actionsBase}/${encodeURIComponent(call.actionId)}/runs/${encodeURIComponent(call.runId)}`}
+						runLabel={number ? `Run ${number}` : "Run"}
+						busy={actionModel.busy === call.runId}
+						error={actionModel.errors.get(call.runId) ?? null}
+						onapprove={() => void actionModel.approve(call.runId)}
+					/>
+				{/if}
+			{/snippet}
+			{#snippet actions(message)}{#if doc}<NextStepCards {message} canAct={session.canEdit} />{#if message.actions.some((action) => action.kind !== "next")}<MessageActions {message} state={actionsState} {canAct} skip={["next"]} />{/if}{:else}<MessageActions {message} state={actionsState} {canAct} />{/if}{/snippet}
 			{#snippet after(message)}
+				{#each editPlaces.under.get(message.id) ?? [] as batch (batch.id)}
+					<div class="mt-2" data-doc-edit-batch={batch.id}>{@render editCard(batch)}</div>
+				{/each}
 				<!-- A goal's agent changed the plan in this turn: the change, with Undo. -->
 				{#each goalChanges.filter((c) => c.chatMessageId === message.id) as change (change.id)}
 					<div class="mt-2" data-goal-plan-change={change.id}>
@@ -844,8 +960,8 @@
 				{/each}
 			{/snippet}
 			{#snippet notice()}
-				{#each docEdits.edits as edit (edit.id)}
-					<EditProposalCard title={doc?.library.docId === edit.docId ? "Edit to this doc" : `Edit to ${session.sheets?.library.docs.find((one) => one.id === edit.docId)?.title ?? "a doc"}`} before={edit.before} after={edit.after} state={edit.state} busy={docEdits.busy === edit.id} canEdit={session.canEdit} onaccept={() => void docEdits.accept(edit.id)} onundo={() => void docEdits.undo(edit.id)} ondraft={session.work ? () => addEditToDraft(edit) : undefined} />
+				{#each editPlaces.end as batch (batch.id)}
+					<div data-doc-edit-batch={batch.id}>{@render editCard(batch)}</div>
 				{/each}
 				{#if chat?.problem?.code === "agent_not_connected"}
 					<ConnectAgentCard state={actionsState} ready={agentReady} agentName={readyName} draft={chat.draft} sending={actionsState.sendingNow} error={actionsState.sendNowError} onsend={() => void actionsState.sendNow(chat, agent.choice)} ondismiss={() => actionsState.dismissNow(chat)} />
@@ -892,7 +1008,15 @@
 			{#if blocked}
 				<p class="m-0 text-small text-fg-muted" role="note" data-chat-blocked>{blocked}</p>
 			{/if}
-			{#if !othersChat && pin?.oneditcontext && !blocked}
+			<!-- The tab shown is not on the open doc: said where the reply is written, with the way back to the doc's chats. -->
+			{#if detached && doc}
+				<div role="status" class="flex flex-none items-center gap-2 rounded-control bg-warn-bg px-3 py-2 text-small text-warn-text" data-chat-elsewhere>
+					<Icon name="file-text" size={14} class="flex-none" />
+					<span class="min-w-0 flex-1"><strong>Not attached to {docTitle}.</strong> {detached.title ? `This chat is on ${detached.title}.` : "This chat is not on any doc."}</span>
+					<button type="button" class="inline-flex h-7 flex-none items-center gap-1 rounded-control border border-line bg-bg px-2 text-small text-fg hover:bg-surface-hover max-sm:h-11" data-open-doc-chats onclick={() => doc.chats.showDocChats()}><Icon name="chat" size={12} />{docTitle}'s chats</button>
+				</div>
+			{/if}
+			{#if !othersChat && pin?.oneditcontext && !blocked && !contextRow}
 				<button type="button" class="flex min-h-8 flex-none items-center gap-1.5 self-start rounded-control border-none bg-transparent px-2 text-small font-medium text-fg hover:bg-surface-hover max-sm:min-h-11" data-chat-edit-context onclick={pin.oneditcontext}><Icon name="sliders" size={16} class="text-fg-muted" />Edit context</button>
 			{/if}
 		</div>
@@ -902,6 +1026,7 @@
 		{:else}
 		<Composer
 			room={shownRoom}
+			roomShown={contextRow}
 			{...composer.props}
 			onremovechip={removeChip}
 			{attach}
@@ -911,10 +1036,10 @@
 			value={draft}
 			sendLabel={pin?.sendLabel}
 			rows={doc ? 1 : undefined}
-			placeholder={blocked ? "Chat is read-only" : docProject ? `Message the ${docProject.title} project…` : chat && !chat.mine ? `Continue ${chat.owner?.name ?? "their"}'s chat…` : shownRoom.id === null && pin?.placeholder ? pin.placeholder : undefined}
+			placeholder={blocked ? "Chat is read-only" : detached ? (detached.title ? `Reply in the chat on ${detached.title}…` : `Reply in this chat (not on ${docTitle})…`) : docProject ? `Message the ${docProject.title} project…` : chat && !chat.mine ? `Continue ${chat.owner?.name ?? "their"}'s chat…` : shownRoom.id === null && pin?.placeholder ? pin.placeholder : undefined}
 			working={!!chat?.working && blocked === null}
 			disabled={blocked !== null}
-			busy={chat?.live?.queuedReason === "load" ? "Runner busy" : settingUp ? "Setting up the project…" : null}
+			busy={chat?.live?.queuedReason === "load" ? "Runner busy" : settingUp ? (scopeContainer?.setup ? `${scopeContainer.setup}…` : "Setting up the project…") : null}
 			busyText={settingUp && chat?.live?.queuedReason !== "load" ? "Messages wait until its worktrees are ready, then go to the agent in order." : undefined}
 			modelLabel={agent.modelName ?? agent.label}
 			modelProvider={agent.provider}

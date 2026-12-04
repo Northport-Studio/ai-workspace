@@ -31,6 +31,15 @@ export interface ReferenceShown {
 	src?: string;
 	/** What it points at is not there. */
 	missing?: boolean;
+	/** A prototype's screens as it shows them on a line of its own: the kept ones, each with its picture. */
+	screens?: ReferenceScreen[];
+}
+
+/** A screen of a prototype as a reference shows it. */
+export interface ReferenceScreen {
+	id: string;
+	name: string;
+	src: string;
 }
 
 /** Something the picker offers. `id` is unique among the options given together. */
@@ -56,6 +65,8 @@ export interface EditorReferences {
 	show(ref: Reference): ReferenceShown;
 	/** A reference was pressed. */
 	open(ref: Reference): void;
+	/** One screen of a prototype reference was pressed. Without it, the reference opens as a whole. */
+	openScreen?(ref: Reference, screenId: string): void;
 	/** What can be referenced, in the order to offer it. Read reactively while the picker is open. */
 	options(scope: ReferenceScope): ReferenceOption[];
 	/** What matches the search in a scope the host searches itself (a repository's files, a line range); null for the others, which the picker filters by their words. */
@@ -74,7 +85,7 @@ export interface EditorReferences {
 	uploaded?(path: string, size: number): void;
 }
 
-const KIND_LABEL: Record<Reference["kind"], string> = { image: "Image", file: "File", link: "Link", block: "Block", repo: "Repository", code: "Code", doc: "Doc", project: "Project", prototype: "Prototype", canvas: "Canvas", research: "Research project", branch: "Branch", pr: "Pull request" };
+const KIND_LABEL: Record<Reference["kind"], string> = { image: "Image", file: "File", link: "Link", block: "Block", repo: "Repository", code: "Code", doc: "Doc", project: "Project", prototype: "Prototype", canvas: "Canvas", research: "Research project", branch: "Branch", pr: "Pull request", issue: "Issue" };
 const shortUrl = (url: string): string => url.replace(/^https?:\/\//i, "").replace(/\/$/, "");
 
 /** What a reference shows where nothing can look its target up (a note on the canvas): its own words. */
@@ -99,7 +110,7 @@ export function plainReference(ref: Reference, files: EditorFiles | null): Refer
 	}
 }
 
-type CardProps = ReferenceShown & { inline: boolean; compact: boolean; onopen?: () => void };
+type CardProps = ReferenceShown & { inline: boolean; compact: boolean; onopen?: () => void; onscreen?: (screenId: string) => void };
 
 export class ReferenceNodeView implements NodeView {
 	readonly dom: HTMLElement;
@@ -151,9 +162,14 @@ export class ReferenceNodeView implements NodeView {
 			this.#props.meta = next.meta;
 			this.#props.src = next.src;
 			this.#props.missing = next.missing ?? false;
+			this.#props.screens = next.screens;
 			// Something that can be opened: anything the host knows, a link, or a file where files can be shown.
 			this.#props.onopen = ref && (host() || ref.kind === "link" || ((ref.kind === "image" || ref.kind === "file") && files()) || (ref.kind === "code" && !!files()?.codeHref)) ? open : undefined;
+			const refs = host();
+			this.#props.onscreen = ref && next.screens?.length ? (screenId) => (refs?.openScreen ? refs.openScreen(ref, screenId) : open()) : undefined;
 			this.dom.dataset.reference = ref?.kind ?? "invalid";
+			// What it shows as (an image, a prototype): a spec sets pictures side by side by it.
+			this.dom.dataset.shown = next.missing ? "missing" : next.kind;
 			this.dom.dataset.target = ref?.target ?? "";
 			if (next.missing) this.dom.dataset.missing = "";
 			else delete this.dom.dataset.missing;

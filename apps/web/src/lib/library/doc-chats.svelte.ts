@@ -18,10 +18,13 @@ import type { LibraryState } from "./library.svelte.ts";
 export type SideTab =
 	/** A chat of the workspace agent, on a doc of this library (or on the library, no doc). */
 	| { kind: "chat"; id: string }
-	/** A project started from the composer (Work): its own chat, with its progress. */
-	| { kind: "project"; id: string }
-	/** A prototype's own chat (Prototype, Refine). */
-	| { kind: "block"; id: string; chatId: string | null };
+	/** A project started from the composer (Work): its own chat, with its progress. `docId`: the doc open when its tab was opened. */
+	| { kind: "project"; id: string; docId?: string | null }
+	/** A prototype's own chat (Prototype, Refine). `docId`: the doc open when its tab was opened. */
+	| { kind: "block"; id: string; chatId: string | null; docId?: string | null };
+
+/** A tab saved before tabs kept their doc: which doc it belongs to is not known. */
+export const UNKNOWN_DOC = "unknown";
 
 export const tabKey = (tab: SideTab): string => `${tab.kind}:${tab.id}`;
 
@@ -87,6 +90,8 @@ export class DocChatsState {
 	projectChats = $state.raw<Record<string, string>>({});
 	/** The storage key the tabs were read from: they are saved under it. */
 	#restored: string | null = null;
+	/** The doc the chats were last shown for: undefined until the first. */
+	#lastDoc: string | null | undefined = undefined;
 
 	constructor(
 		readonly session: WorkspaceSession,
@@ -226,19 +231,26 @@ export class DocChatsState {
 	label(tab: SideTab): { text: string; icon: "chat" | "loader" | "file" | "grid" | "layers"; spin: boolean; badge?: string; dot: boolean } {
 		if (tab.kind === "project") {
 			const project = this.projectOf(tab.id);
-			return { text: project?.title ?? "Project", icon: project?.working ? "loader" : "layers", spin: !!project?.working, dot: false };
+			return { text: project?.title ?? "Project", icon: project?.working ? "loader" : "layers", spin: !!project?.working, badge: this.#badge(tab), dot: false };
 		}
 		if (tab.kind === "block") {
 			const block = this.library.canvas.byId.get(tab.id);
 			const chatId = tab.chatId ?? this.blockChatIds[tab.id];
 			const working = (block?.type === "prototype" && !!this.library.canvas.prototypes.working(block)) || !!(chatId && this.session.chats.peek(chatId)?.running);
-			return { text: block ? this.library.titleOf(block) : "Prototype", icon: working ? "loader" : block?.type === "spec" ? "file" : "grid", spin: working, dot: false };
+			return { text: block ? this.library.titleOf(block) : "Prototype", icon: working ? "loader" : block?.type === "spec" ? "file" : "grid", spin: working, badge: this.#badge(tab), dot: false };
 		}
 		const chat = this.session.chatTabs.chats.find((c) => c.id === tab.id);
 		if (!chat) return { text: "Chat", icon: "chat", spin: false, dot: false };
 		const entry = this.entry(chat);
-		const docId = entry.docId;
-		return { text: entry.label, icon: entry.working ? "loader" : "chat", spin: entry.working, badge: docId && docId !== this.library.docId ? this.library.docs.find((d) => d.id === docId)?.title || "Untitled" : undefined, dot: entry.fresh && this.active !== tabKey(tab) };
+		return { text: entry.label, icon: entry.working ? "loader" : "chat", spin: entry.working, badge: this.#badge(tab), dot: entry.fresh && this.active !== tabKey(tab) };
+	}
+
+	/** The doc a tab's badge names when it is not on the open doc; "No doc" for a chat on none while a doc is open. */
+	#badge(tab: SideTab): string | undefined {
+		const docId = this.docOfTab(tab);
+		if (docId === this.library.docId || docId === UNKNOWN_DOC) return undefined;
+		if (docId) return this.library.docs.find((d) => d.id === docId)?.title || "Untitled";
+		return tab.kind === "chat" && this.library.docId ? "No doc" : undefined;
 	}
 
 	dispose(): void {
@@ -249,7 +261,7 @@ export class DocChatsState {
 	// ── Which chats are this library's ─────────────────────────────────────
 
 	/**
-	 * The document of docs a chat belongs with: the workspace's own (null), or the restricted one that keeps its doc
+	 * The document of docs a chat belongs with: the workspace's own (null), or the one kept apart that keeps its doc
 	 * (`sheetId` of a doc's chat). An investigation's goes with its doc. Undefined for a chat of no docs (a canvas's).
 	 */
 	homeOf(chat: ChatSummaryDto): string | null | undefined {
@@ -309,22 +321,49 @@ export class DocChatsState {
 		return this.tabs.find((tab) => tabKey(tab) === this.active) ?? null;
 	}
 
-	/** The open tab's chat when it is on another doc than the one open: the banner names it. */
-	get elsewhere(): { docId: string; title: string } | null {
+	/**
+	 * The doc a tab belongs to: a chat's own doc (null when it is on none, or on a doc not in this library), the doc a
+	 * project or prototype tab was opened on, or `UNKNOWN_DOC` for one saved before tabs kept it. Undefined for a chat
+	 * not in the list (yet).
+	 */
+	docOfTab(tab: SideTab): string | null | undefined {
+		if (tab.kind === "chat") {
+			const chat = this.session.chatTabs.chats.find((c) => c.id === tab.id);
+			return chat ? this.docOf(chat) : undefined;
+		}
+		if (tab.docId === undefined) return UNKNOWN_DOC;
+		return tab.docId && this.library.docs.some((d) => d.id === tab.docId) ? tab.docId : null;
+	}
+
+	/**
+	 * The tab shown when it is not on the open doc: a chat, project or prototype of another doc (`title` is that doc's),
+	 * or of no doc (`title` is null). The notice over the reply box says so. Null with no doc open, or while the open
+	 * doc or the chat list is still loading.
+	 */
+	get detached(): { title: string | null } | null {
+		const open = this.library.docId;
 		const tab = this.activeTab;
-		if (tab?.kind !== "chat") return null;
-		const chat = this.session.chatTabs.chats.find((c) => c.id === tab.id);
-		const docId = chat ? this.docOf(chat) : null;
-		if (!docId || docId === this.library.docId) return null;
-		return { docId, title: this.library.docs.find((d) => d.id === docId)?.title || "Untitled" };
+		if (!open || !tab || !this.library.docs.some((d) => d.id === open)) return null;
+		const docId = this.docOfTab(tab);
+		if (docId === undefined || docId === open) return null;
+		if (!docId || docId === UNKNOWN_DOC) return { title: null };
+		return { title: this.library.docs.find((d) => d.id === docId)?.title || "Untitled" };
 	}
 
 	#onDoc(docId: string | null): void {
-		if (!this.session.chatTabs.loaded) return;
-		const mine = this.chatsOn(docId);
+		const changed = this.#lastDoc !== undefined && this.#lastDoc !== docId;
+		if (!this.session.chatTabs.loaded) {
+			// Another doc opened before the chats are known: no chat of the doc left is shown meanwhile.
+			if (changed) {
+				this.#lastDoc = docId;
+				this.active = NEW_CHAT;
+			}
+			return;
+		}
+		this.#lastDoc = docId;
 		const tab = this.activeTab;
-		// Already showing one of this doc's chats, a file or work started here: it stays.
-		if (tab && (tab.kind !== "chat" || mine.some((chat) => chat.id === tab.id))) return;
+		// Already showing a tab of this doc: it stays. With no doc open, work shown (a prototype's page) stays too.
+		if (tab && (this.docOfTab(tab) === docId || (docId === null && tab.kind !== "chat"))) return;
 		const newest = this.#newestOn(docId);
 		if (newest) this.show({ kind: "chat", id: newest.id });
 		else this.active = NEW_CHAT;
@@ -343,11 +382,21 @@ export class DocChatsState {
 		this.dismissed = next;
 	}
 
-	/** Shows a tab. A chat shown again (from the history, or by sending in it) is no longer put away. */
+	/**
+	 * Shows a tab. A chat shown again (from the history, or by sending in it) is no longer put away. A project or
+	 * prototype tab opened now belongs to the doc open; one opened before keeps its doc (one saved without it takes the open doc).
+	 */
 	show(tab: SideTab): void {
 		if (tab.kind === "chat") this.#dismiss(tab.id, false);
-		if (!this.tabs.some((t) => tabKey(t) === tabKey(tab))) this.tabs = [...this.tabs, tab];
-		this.active = tabKey(tab);
+		const key = tabKey(tab);
+		const at = this.tabs.findIndex((t) => tabKey(t) === key);
+		const docId = this.library.docId;
+		if (at < 0) this.tabs = [...this.tabs, tab.kind === "chat" || tab.docId !== undefined ? tab : { ...tab, docId }];
+		else {
+			const open = this.tabs[at]!;
+			if (open.kind !== "chat" && open.docId === undefined) this.tabs = this.tabs.map((t, i) => (i === at ? { ...open, docId } : t));
+		}
+		this.active = key;
 		this.historyOpen = false;
 	}
 
@@ -399,15 +448,16 @@ export class DocChatsState {
 	}
 
 	/**
-	 * The chat a question goes to: the chat shown when it is on the open doc, else a new one. With `fresh` (Ask in the
-	 * work composer, a conversation of its own) the chat shown is taken only while nothing is in it.
+	 * The chat a question goes to: the chat shown when it is on the open doc, else a new one on it (never a chat of
+	 * another doc or of none). With `fresh` (Ask in the work composer, a conversation of its own) the chat shown is
+	 * taken only while nothing is in it.
 	 */
 	async chatForAsk(fresh = false): Promise<string | null> {
 		const tab = this.activeTab;
 		if (tab?.kind === "chat") {
 			const chat = this.session.chatTabs.chats.find((c) => c.id === tab.id);
 			const empty = !!chat && chat.messages === 0 && chat.status !== "running" && !this.session.chats.peek(chat.id)?.queue.length;
-			if (chat && (this.docOf(chat) === this.library.docId || !this.elsewhere) && (!fresh || empty)) return tab.id;
+			if (chat && this.docOf(chat) === this.library.docId && (!fresh || empty)) return tab.id;
 		}
 		return this.create();
 	}

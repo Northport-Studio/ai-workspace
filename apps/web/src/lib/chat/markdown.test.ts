@@ -60,6 +60,31 @@ describe("renderMarkdown", () => {
 		expect(renderMarkdown("```schema\nmodel User {}\n```")).toContain("<pre");
 	});
 
+	test("a schema of several tables folds each table of more than four fields to its first three, with a toggle", () => {
+		const fields = (count: number) => Array.from({ length: count }, (_, i) => `f${i} | text`).join("\n");
+		const html = renderMarkdown(`\`\`\`schema\n## big\n${fields(7)}\n## mid\n${fields(4)}\n\`\`\``);
+		// Only the big table folds: its rows past the third are hidden until the toggle is checked.
+		expect(html.match(/data-schema-fold/g)?.length).toBe(1);
+		expect(html.match(/data-schema-more/g)?.length).toBe(4);
+		expect(html).toContain('<tr class="align-top hidden group-has-checked/schema:table-row" data-schema-more><td class="font-mono">f3</td>');
+		expect(html).toContain('<tr class="align-top"><td class="font-mono">f2</td>');
+		expect(html).toContain('data-schema-toggle><input type="checkbox" class="sr-only">');
+		expect(html).toContain("Show all 7 fields <span");
+		expect(html).toContain("+4 more");
+		expect(html).toContain("Show fewer");
+		// Every field is still in the page, for print and search.
+		expect(html.match(/<tr class="align-top/g)?.length).toBe(11);
+	});
+
+	test("a small schema, one table of at most six fields, is shown in full with no toggle", () => {
+		const html = renderMarkdown("```schema\n## users\n" + Array.from({ length: 6 }, (_, i) => `f${i} | text`).join("\n") + "\n```");
+		expect(html).not.toContain("data-schema-fold");
+		expect(html).not.toContain("data-schema-more");
+		expect(html).not.toContain("data-schema-toggle");
+		// One more field and it folds.
+		expect(renderMarkdown("```schema\n## users\n" + Array.from({ length: 7 }, (_, i) => `f${i} | text`).join("\n") + "\n```")).toContain("data-schema-toggle");
+	});
+
 	test("a fence is highlighted once its grammar has loaded", async () => {
 		const text = "```ts\nconst answer: number = 42;\n```";
 		expect(await highlightFences(text)).toBe(true);
@@ -216,5 +241,41 @@ describe("files to download", () => {
 	test("in a Markdown file, a relative link to a document gets one", () => {
 		const html = renderMarkdown("[the menu](../uploads/menu.pdf)", { workspaceUrl: (path) => (path === "../uploads/menu.pdf" ? "https://api.test/file?path=uploads%2Fmenu.pdf" : null) });
 		expect(html).toContain('data-workspace-file="" target="_blank" rel="noopener noreferrer">the menu</a><a href="https://api.test/file?path=uploads%2Fmenu.pdf&amp;download=1"');
+	});
+});
+
+describe("reference chips", () => {
+	const chip = (ref: { kind: string; target: string; title: string }) => ({ key: `${ref.kind}:${ref.target}`, kind: ref.kind === "link" ? "url" : ref.kind, kindLabel: "Note", icon: "note" as const, label: ref.title || ref.target, href: ref.kind === "link" ? ref.target : null, external: ref.kind === "link" });
+
+	test("block, file, image and link references become [data-mention] chips with the option", () => {
+		const html = renderMarkdown("See [[block:blk_1]](Launch plan), [[file:a.ts]](a.ts), [[image:x.png]](shot) and [[link:https://example.com]](Example).", { referenceChip: chip });
+		expect((html.match(/data-mention /g) ?? []).length).toBe(4);
+		expect(html).toContain('data-mention-key="block:blk_1"');
+		expect(html).toContain('aria-label="Note: Launch plan"');
+		expect(html).toContain('href="https://example.com"');
+		expect(html).toContain('<span class="mention-chip-text">Launch plan</span>');
+	});
+
+	test("without the option a reference reads as its label", () => {
+		const html = renderMarkdown("See [[block:blk_1]](Launch plan).");
+		expect(html).not.toContain("data-mention");
+		expect(html).toContain("See Launch plan.");
+	});
+
+	test("code and repository references are left to the GitHub chip", () => {
+		const html = renderMarkdown("[[repo:ai-workspace]](ai-workspace)", { referenceChip: chip });
+		expect(html).not.toContain("data-mention");
+		expect(html).toContain("ai-workspace");
+	});
+
+	test("a reference the caller has no chip for stays its label", () => {
+		const html = renderMarkdown("[[block:blk_2]](Gone)", { referenceChip: () => null });
+		expect(html).not.toContain("data-mention");
+		expect(html).toContain("Gone");
+	});
+
+	test("labels are escaped", () => {
+		const html = renderMarkdown('[[block:blk_3]](<img src=x onerror="1">)', { referenceChip: chip });
+		expect(html).not.toContain("<img src=x");
 	});
 });

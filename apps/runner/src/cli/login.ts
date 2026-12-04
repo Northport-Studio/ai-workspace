@@ -1,13 +1,12 @@
-/** `yard login`, `yard logout`, `yard whoami`: signing the CLI in to a Yard instance with an API key. */
+/**
+ * `yard login --with-key`, `yard logout`, `yard whoami`: the CLI's API key. `yard login` without a key is
+ * `yard connect` (connect.ts), which brings the key along with the confirmed code.
+ */
 import { createApiClient } from "@yard/shared/client";
-import { hostname } from "node:os";
 import { hostExec } from "../exec.ts";
 import { apiUrl, explain, session, unwrap } from "./api.ts";
-import { forget, saveLogin } from "./credentials.ts";
-import { arg, fail, has, say } from "./util.ts";
-
-const SCOPES = ["read", "write", "runners", "admin"] as const;
-type Scope = (typeof SCOPES)[number];
+import { forget, type Profile, saveLogin } from "./credentials.ts";
+import { fail, has, say } from "./util.ts";
 
 async function readStdin(): Promise<string> {
 	if (process.stdin.isTTY) return "";
@@ -15,70 +14,43 @@ async function readStdin(): Promise<string> {
 }
 
 /** Opens the address in the person's browser, when there is one to open. */
-async function openBrowser(url: string): Promise<boolean> {
+export async function openBrowser(url: string): Promise<boolean> {
 	const argv = process.platform === "darwin" ? ["open", url] : process.platform === "win32" ? ["cmd", "/c", "start", "", url] : ["xdg-open", url];
 	return (await hostExec(argv, { timeoutMs: 5_000 }).catch(() => ({ code: 1 }))).code === 0;
 }
 
-/** Checks a key against the API and keeps it. */
-async function keep(url: string, key: string, keyId: string | null): Promise<number> {
+export interface SavedKey {
+	store: Profile["store"];
+	name: string;
+	email: string;
+}
+
+/** Checks a key against the API and keeps it for that server (keychain or a 0600 file), as the current one. Throws when the API refuses it. */
+export async function saveCliKey(url: string, key: string, keyId: string | null): Promise<SavedKey> {
 	const client = createApiClient({ baseUrl: url, headers: { authorization: `Bearer ${key}` } });
+	const me = await unwrap(client.GET("/v1/auth/me"));
+	const store = await saveLogin(hostExec, url, key, { keyId, email: me.user.email, name: me.user.name });
+	return { store, name: me.user.name, email: me.user.email };
+}
+
+export const storeText = (store: Profile["store"]) => (store === "keychain" ? "the keychain" : "a file only you can read");
+
+/** `yard login --with-key`: a key made in Account → API keys, for CI and machines without a browser. */
+export async function loginCommand(): Promise<number> {
+	const url = apiUrl();
+	const key = process.env.YARD_API_KEY ?? (await readStdin());
+	if (!key) {
+		fail("pass the key on stdin or in YARD_API_KEY: echo $KEY | yard login --with-key");
+		return 1;
+	}
 	try {
-		const me = await unwrap(client.GET("/v1/auth/me"));
-		const store = await saveLogin(hostExec, url, key, { keyId, email: me.user.email, name: me.user.name });
-		say(`signed in to ${url} as ${me.user.name} <${me.user.email}> (key kept in ${store === "keychain" ? "the system keychain" : "a file only you can read"}).`);
+		const saved = await saveCliKey(url, key, null);
+		say(`signed in to ${url} as ${saved.name} <${saved.email}> (key kept in ${storeText(saved.store)}).`);
 		return 0;
 	} catch (err) {
 		fail(explain(err));
 		return 1;
 	}
-}
-
-export async function loginCommand(): Promise<number> {
-	const url = apiUrl();
-	if (has("with-key")) {
-		const key = process.env.YARD_API_KEY ?? (await readStdin());
-		if (!key) {
-			fail("pass the key on stdin or in YARD_API_KEY: echo $KEY | yard login --with-key");
-			return 1;
-		}
-		return keep(url, key, null);
-	}
-
-	const scopes = (arg("scopes") ?? "read,write").split(",").map((s) => s.trim()) as Scope[];
-	if (scopes.some((s) => !SCOPES.includes(s))) {
-		fail(`scopes are ${SCOPES.join(", ")}`);
-		return 1;
-	}
-	const client = createApiClient({ baseUrl: url });
-	let started: { code: string; deviceToken: string; verifyUrl: string; interval: number; expiresAt: string };
-	try {
-		started = await unwrap(client.POST("/v1/cli/login/start", { body: { hostname: hostname().slice(0, 120) || "this computer", scopes } }));
-	} catch (err) {
-		fail(`could not reach ${url}: ${explain(err)}`);
-		return 1;
-	}
-	say(`Confirm this code in your browser: ${started.code}`);
-	say(`  ${started.verifyUrl}`);
-	if (!has("no-browser") && (await openBrowser(started.verifyUrl))) say("(opened in your browser)");
-	const until = Date.parse(started.expiresAt);
-	while (Date.now() < until) {
-		await Bun.sleep(Math.max(1, started.interval) * 1000);
-		let answer: { status: string; key?: string; keyId?: string };
-		try {
-			answer = await unwrap(client.POST("/v1/cli/login/poll", { body: { deviceToken: started.deviceToken } }));
-		} catch {
-			continue;
-		}
-		if (answer.status === "approved" && answer.key) return keep(url, answer.key, answer.keyId ?? null);
-		if (answer.status === "denied") {
-			fail("refused in the browser. Nothing was signed in.");
-			return 1;
-		}
-		if (answer.status === "expired") break;
-	}
-	fail("the code expired. Run yard login again.");
-	return 1;
 }
 
 export async function logoutCommand(): Promise<number> {

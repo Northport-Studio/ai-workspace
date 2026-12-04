@@ -42,12 +42,12 @@
 		</div>
 	{/if}
 	{#if project.started}
-		<PlanTab {container} criteria={project.criteria} outline={project.outline.criteria} columns={width >= 720} phone={project.phone} narrowAsk={project.criteriaNarrow} canEdit={project.canEdit && !project.offline} busy={project.containers.isBusy(container.id, "skip") || project.containers.isBusy(container.id, "restore")} {onanswer} onskip={(text, reason) => project.skipCriterion(text, reason)} onrestore={(text) => void project.restoreCriterion(text)} />
+		<PlanTab {container} criteria={project.criteria} outline={project.outline.criteria} columns={width >= 720} phone={project.phone} narrowAsk={project.criteriaNarrow} canEdit={project.canEdit && !project.offline} busy={project.containers.isBusy(container.id, "skip") || project.containers.isBusy(container.id, "restore")} {onanswer} onskip={(text, reason) => project.skipCriterion(text, reason)} onrestore={(text) => void project.restoreCriterion(text)} holding={project.holding} continuing={project.containers.isBusy(container.id, "start")} accepting={project.containers.isBusy(container.id, "accept")} acting={project.containers.isBusy(container.id)} oncontinue={() => void project.continueOnCriteria()} onaccept={() => void project.acceptCriteria()} />
 	{/if}
 	<ViewState viewState="ready" size="sm">
 		{#snippet children()}
 			<div id="spec" class="mx-auto w-full min-w-0 max-w-[72ch] text-reading" data-project-section="spec">
-				<SpecPane session={project.session} view={project.view} {container} onfile={(path, repo) => project.peekFile(path, repo)} />
+				<SpecPane session={project.session} view={project.view} {container} onfile={(path, repo) => project.peekFile(path, repo)} onscreens={project.showScreens} onprototype={project.openPrototype} />
 			</div>
 		{/snippet}
 	</ViewState>

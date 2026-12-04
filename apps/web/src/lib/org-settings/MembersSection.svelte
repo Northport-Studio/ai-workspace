@@ -1,6 +1,6 @@
 <script lang="ts">
 	/* Organization settings, Members: who is in, their roles, invitations and the email domains that may join. */
-	import { takesSeat, type OrgRole } from "@yard/shared";
+	import type { OrgRole } from "@yard/shared";
 	import { Banner, Button, ChipListField, ConfirmDialog, Select, SettingRow, SettingsHeading, SettingsPanel, Tag, TextField, Toggle, type SelectOption } from "@yard/shared/ui";
 	import { ROLE_LABEL } from "#lib/format/nav.ts";
 	import type { InviteRole, OrgState } from "#lib/state/orgs.svelte.ts";
@@ -15,7 +15,7 @@
 
 	const org = $derived(orgState.org);
 	const view = new MembersSectionView(() => orgState);
-	const { roleOptions, seatLabel, setPublicLinks, isLastOwner, canChangeRole, canRemove, addDomain, removeDomain, setRole, invite, createLink, revoke, confirmRemove } = view;
+	const { roleOptions, setPublicLinks, isLastOwner, canChangeRole, canRemove, addDomain, removeDomain, setRole, invite, createLink, revoke, confirmRemove } = view;
 
 	const INVITE_ROLES: SelectOption[] = [
 		{ value: "member", label: "Member" },
@@ -27,13 +27,13 @@
 
 {#if org}
 	<div class="flex w-full max-w-[640px] flex-col gap-3" data-page="settings-members">
-		<SettingsHeading first title="Members" description="Admins manage runners, repos, members and storage. Members edit with a license (their own, one this organization pays for, or Enterprise); without one they read everything. Owners always edit." />
+		<SettingsHeading first title="Members" description="Owners and admins manage runners, repos, members and storage. Members edit. Viewers read everything and change nothing." />
 
 		<!-- One row per person, as in the design: name, address, role. -->
 		<div class="contents" data-member-list>
 			{#each orgState.members as member (member.userId)}
 				<SettingRow label={member.name} description={member.email} value={orgState.isAdmin ? undefined : ROLE_LABEL[member.role]}>
-					<span class="text-small text-fg-muted" data-member-seat={takesSeat(member.role) ? "editor" : "viewer"}>{seatLabel(member)}</span>
+
 					{#if orgState.isAdmin || member.userId === view.me}
 						<div class="flex items-center gap-[8px]">
 							{#if canChangeRole(member)}
@@ -77,7 +77,7 @@
 				</form>
 				<div class="flex flex-wrap items-center gap-[10px]">
 					<Button variant="secondary" size="sm" loading={view.inviting === "link"} disabled={view.inviting !== null} onclick={createLink}>Copy invite link</Button>
-					<span class="text-small text-fg-muted">Creates a link that lets anyone join as {view.inviteRole === "admin" ? "an Admin" : view.inviteRole === "viewer" ? "a Viewer, who reads everything" : "a Member"}.{view.licensing && view.inviteRole !== "viewer" ? " Joining is free; editing here needs a license, theirs or one you pay for in Billing." : ""}</span>
+					<span class="text-small text-fg-muted">Creates a link that lets anyone join as {view.inviteRole === "admin" ? "an Admin" : view.inviteRole === "viewer" ? "a Viewer, who reads everything" : "a Member"}.</span>
 				</div>
 				{#if view.createdUrl}
 					<OneTimeLink url={view.createdUrl} ondismiss={() => (view.createdUrl = null)} />

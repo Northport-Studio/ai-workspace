@@ -1,5 +1,5 @@
 <script lang="ts">
-	/* The right of a project's page: the work tabs, the tab that shows, and the next step floating at the bottom. */
+	/* The right of a project's page, beside its chat: the work tabs (Plan, Changes, Files, App…) and the tab that shows. */
 	import { Banner, Button, Select, Tabs } from "@yard/shared/ui";
 	import { goto } from "$app/navigation";
 	import PaneHost from "#lib/workspace/PaneHost.svelte";
@@ -11,11 +11,12 @@
 	import PortsPanel from "#lib/container/PortsPanel.svelte";
 	import { projectPreviews } from "#lib/container/previews.svelte.ts";
 	import ProjectOutputs from "#lib/monitors/ProjectOutputs.svelte";
-	import ProjectAttached from "./ProjectAttached.svelte";
+	import ProjectContext from "./ProjectContext.svelte";
 	import ProjectChanges from "./ProjectChanges.svelte";
 	import ProjectCrew from "./ProjectCrew.svelte";
 	import { openSettings } from "#lib/settings/tabs.ts";
-	import ProjectNextStep from "./ProjectNextStep.svelte";
+
+	import ProjectOverview from "./ProjectOverview.svelte";
 	import ProjectPlan from "./ProjectPlan.svelte";
 	import ProjectResources from "./ProjectResources.svelte";
 	import type { ProjectPage } from "./project.svelte.ts";
@@ -33,21 +34,20 @@
 
 <PaneHost pane={project.workPane}>
 <div class="relative flex min-h-0 min-w-0 flex-1 flex-col bg-bg" data-project-work={tab}>
-	<div class="flex min-h-[64px] flex-none items-center gap-2 overflow-x-auto border-b border-line px-5 py-2 max-sm:px-4" data-project-tabs>
-		<Tabs variant="pill" label="Project" value={tab} items={project.tabItems} class="min-w-0" />
+	<div class="flex flex-none items-end overflow-x-auto border-b border-line px-6 max-sm:px-4" data-project-tabs>
+		<Tabs variant="underline" label="Work" value={tab} items={project.tabItems} class="min-w-0 border-b-0" />
 	</div>
-	<!-- Room at the bottom for the next step, floating over it, whatever its state: nothing is hidden and nothing moves. -->
-	<div class={["min-h-0 min-w-0 flex-1 pb-[76px] max-sm:pb-[68px]", fills ? "flex flex-col overflow-hidden" : "overflow-y-auto overflow-x-hidden"]} data-scroll data-project-panel={tab} data-project-page>
-		{#if tab === "changes"}
+	<div class={["min-h-0 min-w-0 flex-1", fills ? "flex flex-col overflow-hidden" : "overflow-y-auto overflow-x-hidden"]} data-scroll data-project-panel={tab} data-project-page>
+		{#if tab === "overview"}
+			<ProjectOverview {project} />
+		{:else if tab === "changes"}
 			<ProjectChanges {project} />
-		{:else if tab === "attached"}
-			<ProjectAttached {project} />
+		{:else if tab === "context"}
+			<ProjectContext {project} />
 		{:else if tab === "plan"}
 			<ProjectPlan {project} />
 		{:else if tab === "screens"}
 			<div data-project-screens>{#if project.view}<ProjectScreens {project} canvas={project.view.canvas} />{/if}</div>
-		{:else if tab === "docs"}
-			<ProjectResources kind="doc" items={project.docItems.map((item) => ({ id: item.id, title: project.linkedTitle(item), href: project.linkedHref(item) }))} />
 		{:else if tab === "sheet"}
 			<ProjectResources kind="canvas" items={project.sheetItems} />
 		{:else if tab === "files"}
@@ -82,11 +82,11 @@
 				{/key}
 			</div>
 		{:else if tab === "crew"}
-			<ProjectCrew crew={project.crew} canEdit={project.session.canEdit} onedit={() => void openSettings("agents")} onsteer={(id) => project.showThread(id)} onretry={() => void project.crew.load()} />
+			<ProjectCrew crew={project.crew} canEdit={project.session.canEdit} canOwn={project.session.isOwner} onedit={() => void openSettings("agents")} onsteer={(id) => project.showThread(id)} onretry={() => void project.crew.load()} />
 		{/if}
 	</div>
-	{#if !(tab === "screens" && project.canImplement)}<ProjectNextStep {project} />{/if}
-	<!-- Mounted whichever tab shows: they say whether there is anything for the Screens tab and Attached's count. -->
+
+	<!-- Mounted whichever tab shows: they say whether there is anything for the Screens tab and Context's count. -->
 	{#if project.openable && tab !== "screens"}
 		<div class="hidden" data-made={project.madeCount}>
 			<ProjectOutputs session={project.session} containerId={container.id} oncount={(n) => (project.outputCount = n)} />

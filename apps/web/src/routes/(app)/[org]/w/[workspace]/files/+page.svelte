@@ -4,9 +4,14 @@
 	 * and under it the repositories that are on its boards, which are read here. A repository file is changed in a
 	 * project, on its branch; an old link to a project's files goes there.
 	 *
-	 * A page of its own, like a project's Files tab: the tree on the left, the viewer and editor on the right. A link
-	 * to a file (`?path=`, `?dir=`, `?root=`) and the file dialog's "Open beside" open it on that file.
+	 * The bare address is the list of every resource (`FilesList`: docs, prototypes, sheets, repositories, uploads).
+	 * "Browse folders" (`?editor`), a link to a file (`?path=`, `?dir=`, `?root=`) and the file dialog's "Open beside"
+	 * open the tree on the left and the viewer and editor on the right, like a project's Files tab.
 	 */
+	import DiscardChangesDialog from "#lib/files/DiscardChangesDialog.svelte";
+	import FilesList from "#lib/files/FilesList.svelte";
+	import { FilesList as FilesListState } from "#lib/files/files-list.svelte.ts";
+	import { useSidebar } from "#lib/workspace/sidebar.svelte.ts";
 	import { untrack } from "svelte";
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
@@ -31,6 +36,15 @@
 	const root: CodeRoot = { scope: "workspace" };
 
 	const files = useFiles();
+	/** The tree and the editor, instead of the list: asked for, or a file or folder the address names. */
+	const browsing = $derived(["editor", "path", "dir", "root", "line"].some((key) => page.url.searchParams.has(key)));
+	const sidebar = useSidebar();
+	const list = untrack(() => new FilesListState(session, sidebar, files));
+	$effect(() => list.use());
+	$effect(() => {
+		void list.found;
+		untrack(() => list.sync());
+	});
 	const repoFiles = untrack(() => new RepoFilesState(workspaceId, files));
 	$effect(() => untrack(() => repoFiles.start()));
 	// The fenced code of a repository's Markdown is highlighted once it is read.
@@ -201,9 +215,19 @@
 	{/if}
 {/snippet}
 
-	<div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="files">
+{#if !browsing}
+	<div class="relative flex min-h-0 min-w-0 flex-1 flex-col" data-view="files" data-files-view="list">
+		<div class="min-h-0 flex-1 overflow-y-auto" data-scroll>
+			<div class="w-full max-w-[1064px] px-6 pt-8 pb-28 max-sm:px-4 max-sm:pt-4">
+				<FilesList {list} browseHref={`${base}/files?editor`} />
+			</div>
+		</div>
+	</div>
+{:else}
+	<div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="files" data-files-view="browse">
 		<PageHeader variant="bar" bold title="Files" description="The workspace's own files, and the repositories connected to it." titleData={{ "data-view-bar": "" }}>
 			{#snippet action()}
+				<a href={`${base}/files`} class="inline-flex h-9 flex-none items-center gap-2 rounded-control px-2 text-small font-medium text-fg-muted no-underline hover:bg-surface-hover hover:text-fg" data-files-all>All files</a>
 				<FileFinder class="w-[260px] flex-none max-sm:order-last max-sm:w-full" query={repoFiles.query} groups={repoFiles.hits} loading={repoFiles.finding} onquery={(value) => repoFiles.find(value)} onfocus={() => repoFiles.prepare()} onpick={found} />
 				{#if files && shell.canEdit}
 					<Button variant="secondary" class="flex-none" loading={files.uploading} onclick={() => picker?.click()}>{#if !files.uploading}<Icon name="upload" size={16} class="flex-none text-fg-muted" />{/if}Upload</Button>
@@ -230,6 +254,7 @@
 			onconflict={(id) => shell.openConflict(id)}
 		/>
 	</div>
+{/if}
 
 {#if repoMenu && repoMenuUrl}
 	{@const node = repoMenu.node}
@@ -262,5 +287,5 @@
 {/if}
 
 {#if pending}
-	<ConfirmDialog title="Discard unsaved changes?" body="The open file has changes that are not saved. Leaving drops them." confirmLabel="Discard changes" tone="danger" onconfirm={leave} oncancel={() => (pending = null)} />
+	<DiscardChangesDialog onconfirm={leave} oncancel={() => (pending = null)} />
 {/if}

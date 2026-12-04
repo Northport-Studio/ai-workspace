@@ -7,10 +7,11 @@
 		shown = open;
 	});
 	const base: SidebarCustomizeItem[] = [
-		{ id: "monitors", label: "Monitors", icon: "activity", hidden: false, group: "places" },
-		{ id: "apps", label: "Apps", icon: "layers", hidden: false, group: "places" },
-		{ id: "docs", label: "Docs", icon: "file", hidden: false, group: "content" },
-		{ id: "projects", label: "Projects", icon: "folder", hidden: false, group: "content" },
+		{ id: "docs", label: "Docs", icon: "file-text", hidden: false },
+		{ id: "prototypes", label: "Prototypes", icon: "square-dashed", hidden: false },
+		{ id: "canvases", label: "Sheets", icon: "grid", hidden: false },
+		{ id: "repos", label: "Repos", icon: "repo", hidden: false },
+		{ id: "research", label: "Research", icon: "search", hidden: false },
 	];
 	let hidden = $state<Record<string, boolean>>({});
 	const items = $derived(base.map((i, n) => ({ ...i, hidden: hidden[i.id] ?? (hideFirst && n === 0) })));

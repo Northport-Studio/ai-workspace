@@ -24,7 +24,15 @@ describe("yard runner config show", () => {
 		expect(lines[2]).toMatch(/^token +yrn_…9f2c, confirmed 2026-10-05 +\(saved\)$/);
 		expect(lines[3]).toBe("runner          rnr_a");
 		expect(lines[4]).toMatch(/^mode +docker +\(saved\)$/);
-		expect(lines[5]).toBe("service         yard-runner (running, enabled at boot)");
+		expect(lines[5]).toMatch(/^workspaces +\/var\/lib\/yard\/home +\(default\)$/);
+		expect(lines[6]).toMatch(/^debug +off +\(default\)$/);
+		expect(lines[7]).toBe("service         yard-runner (running, enabled at boot)");
+	});
+
+	test("the folder for workspaces: the environment, else the saved choice, else the data directory's home", () => {
+		expect(configView(input({ persisted: { homeRoot: "D:\\yard" } })).homeRoot).toEqual({ value: "D:\\yard", source: "saved" });
+		expect(configView(input({ env: { RUNNER_HOME_ROOT: "/srv/homes" }, persisted: { homeRoot: "/x" } })).homeRoot).toEqual({ value: "/srv/homes", source: "environment" });
+		expect(envOverride("home-root", { RUNNER_HOME_ROOT: "/srv/homes" })).toBe("RUNNER_HOME_ROOT");
 	});
 
 	test("a token saved while the API could not be reached reads as not confirmed; nothing saved reads as not enrolled", () => {

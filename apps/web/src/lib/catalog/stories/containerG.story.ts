@@ -5,6 +5,7 @@ import ContainerGForm from "./ContainerGForm.svelte";
 import ContainerGConflict from "./ContainerGConflict.svelte";
 import ContainerGBoard from "./ContainerGBoard.svelte";
 import ProjectDialogsStory from "./ProjectDialogsStory.svelte";
+import NeedsCardStory from "./NeedsCardStory.svelte";
 import { DONE_KINDS } from "./ContainerGData.ts";
 
 const container = "container";
@@ -116,6 +117,16 @@ export default [
 		},
 	}),
 	defineStory({
+		component: "NeedsCard",
+		title: "NeedsCard",
+		section: container,
+		note: "remote runs: what a project needs from a machine, the organization's runners for it (confirmed, reported, not accepting runs, doesn't match), probes and the project's runs",
+		render: NeedsCardStory,
+		argTypes: { view: { control: "select", options: ["pick", "picked", "here", "none", "loading", "viewer"] } },
+		args: { view: "pick" },
+		presets: presetsOf("view", ["pick", "picked", "here", "none", "loading", "viewer"]),
+	}),
+	defineStory({
 		component: "ProjectSpecSummary",
 		title: "ProjectSpecSummary",
 		section: container,
@@ -184,11 +195,11 @@ export default [
 		component: "GitActionBar",
 		title: "GitActionBar",
 		section: container,
-		note: "per worktree: ahead / behind the base, changed files, the PR and whether it merges; Fetch always, Pull when the upstream is ahead, Update when behind the base",
+		note: "per worktree: ahead / behind the base, changed files, the PR and whether it merges; Fetch always, Pull when the upstream is ahead, Update when behind the base, Push N commits for this worktree alone when it has commits not on GitHub",
 		render: ContainerGGit,
 		surface: "paper",
 		argTypes: {
-			bar: { control: "select", options: ["merge", "commit", "conflicting", "checking", "resolving", "operation", "fetching", "readonly"], label: "State" },
+			bar: { control: "select", options: ["merge", "commit", "conflicting", "checking", "resolving", "operation", "fetching", "push", "readonly"], label: "State" },
 			base: { control: "text" },
 			ahead: { control: "number", min: 0 },
 			behind: { control: "number", min: 0 },
@@ -203,6 +214,7 @@ export default [
 			Resolving: { bar: "resolving", behind: 2 },
 			"Merge half done": { bar: "operation", behind: 2, changed: 2 },
 			Fetching: { bar: "fetching", ahead: 1 },
+			"Push this repository": { bar: "push", ahead: 16 },
 			"Read-only": { bar: "readonly", behind: 4, changed: 2 },
 		},
 	}),
@@ -229,6 +241,16 @@ export default [
 		argTypes: { numbers: { control: "boolean", label: "Line numbers and hunks" }, maxHeight: { control: "number", min: 0, label: "Max height (0 = none)" } },
 		args: { kind: "DiffLines", numbers: false, maxHeight: 0 },
 		presets: { Plain: {}, Numbered: { numbers: true, maxHeight: 150 } },
+	}),
+	defineStory({
+		component: "DiffThread",
+		title: "DiffThread",
+		section: container,
+		note: "a comment thread under a diff line (+ on hover to start one), Send to the agent, Resolve; Revert this change on each hunk",
+		render: ContainerGGit,
+		argTypes: { state: { control: "select", options: ["open", "new", "answering", "resolved", "outdated"], label: "Thread" }, canWrite: { control: "boolean", label: "Can write" } },
+		args: { kind: "DiffThread", state: "open", canWrite: true },
+		presets: { Open: {}, "New comment": { state: "new" }, Answering: { state: "answering" }, Resolved: { state: "resolved" }, Outdated: { state: "outdated" }, Viewer: { canWrite: false } },
 	}),
 	defineStory({
 		component: "RepoCards",
@@ -278,12 +300,12 @@ export default [
 		component: "ProjectHeader",
 		title: "ProjectHeader",
 		section: container,
-		note: "title, status, attached, agents, faces; big chat has Show the work",
+		note: "title, Project and its status, faces, then Open app, the next step and the menu; below 900px a Chat button",
 		render: ContainerGGit,
 		surface: "canvas",
 		argTypes: {},
-		args: { kind: "ProjectHeader", big: false },
-		presets: { Beside: {}, "Big chat": { big: true } },
+		args: { kind: "ProjectHeader", big: false, working: false },
+		presets: { Wide: {}, "With Chat": { big: true }, "Agent working": { working: true } },
 	}),
 	defineStory({
 		component: "CommitPicker",
@@ -358,15 +380,15 @@ export default [
 		component: "ProjectBranchChoice",
 		title: "ProjectBranchChoice",
 		section: container,
-		note: "which branch a new project works on in one repository: a new branch from the workspace's, or an existing branch (its commits, its pushes) with the remote's branches; also the composer's two-way choice as cards, with tags",
+		note: "which branch a new project works on in one repository: a new branch from the workspace's, a new branch from another one, an existing branch (its commits, its pushes), or a read-only reference (no branch, no pull request) with the remote's branches; also the composer's choice as cards, with tags, a goal's two cards, and Ask's branch to read",
 		render: ContainerGForm,
 		argTypes: {
-			branchKind: { control: "select", options: ["new", "existing"], label: "Kind" },
+			branchKind: { control: "select", options: ["new", "from", "existing", "readonly"], label: "Kind" },
 			defaultBranch: { control: "text" },
-			twoWay: { control: "boolean", label: "Two-way cards with tags" },
+			cards: { control: "select", options: ["none", "four", "goal", "ask"], label: "Cards with tags" },
 		},
-		args: { kind: "ProjectBranchChoice", branchKind: "existing", defaultBranch: "main", twoWay: false },
-		presets: { Existing: {}, "New branch": { branchKind: "new" }, "Two-way": { twoWay: true } },
+		args: { kind: "ProjectBranchChoice", branchKind: "existing", defaultBranch: "main", cards: "none" },
+		presets: { Existing: {}, "New branch": { branchKind: "new" }, "From another": { branchKind: "from" }, Cards: { cards: "four", branchKind: "from" }, "Read-only reference": { cards: "four", branchKind: "readonly" }, "Goal cards": { cards: "goal" }, "Ask: branch to read": { cards: "ask", branchKind: "readonly" } },
 	}),
 	defineStory({
 		component: "WorktreeChecklist",
@@ -531,5 +553,16 @@ export default [
 		},
 		args: { kind: "CloseProjectsDialog", open: false, count: 3, busy: false },
 		presets: { Several: {}, One: { count: 1 }, Busy: { busy: true } },
+	}),
+	defineStory({
+		component: "ProjectContextBar",
+		title: "ProjectContextBar",
+		section: container,
+		note: "the context row under a project's header: a chip per thing the agent reads with its kind, Add, and a drop hint; folded on a phone",
+		render: ContainerGGit,
+		surface: "canvas",
+		argTypes: { dropping: { control: "boolean" }, open: { control: "boolean", label: "Phone: open" } },
+		args: { kind: "ProjectContextBar", dropping: false, open: false },
+		presets: { Default: {}, Dropping: { dropping: true } },
 	}),
 ];

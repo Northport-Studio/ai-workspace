@@ -12,8 +12,12 @@
 	import GithubAccount from "#lib/repos/GithubAccount.svelte";
 	import AgentLoginTerminal from "#lib/chat/AgentLoginTerminal.svelte";
 	import OneTimeLink from "../OneTimeLink.svelte";
+	import ConnectMachineSteps from "#lib/runners/ConnectMachineSteps.svelte";
+	import { ConnectMachineState } from "#lib/runners/connect-machine.svelte.ts";
 
 	const wizard = new SetupWizard();
+	/** Step 2: install Yard on a machine, then connect it (the same steps as Connect a machine everywhere). */
+	const machine = new ConnectMachineState(() => wizard.runners.releases);
 	const github = wizard.github;
 	const repos = wizard.repos;
 	const agents = wizard.agents;
@@ -100,6 +104,27 @@
 			<TextField label="URL" name="slug" autocomplete="off" prefix="useyard.app/" mono disabled={!!wizard.org} value={wizard.slug} oninput={(v) => wizard.setSlug(v)} />
 			{#if wizard.org}<p class="m-0 text-body text-fg-muted">The organization is created. Change its name or URL later in Settings.</p>{/if}
 		{:else if wizard.step === 1}
+			{@render heading("Where should your agents run?", "A runner is the machine that holds your workspaces and runs the agents; your code and files stay on it. Add more machines later under Runners.")}
+			<div class="flex flex-col gap-4 rounded-panel border border-line bg-surface px-[14px] py-[12px]" data-setup-runner>
+				<ConnectMachineSteps state={machine} />
+				<div class="flex gap-2">
+					{#if machine.step === 1}
+						<Button variant="secondary" size="sm" onclick={() => (machine.step = 2)}>Next: connect it</Button>
+					{:else}
+						<Button variant="ghost" size="sm" onclick={() => (machine.step = 1)}>Back</Button>
+					{/if}
+				</div>
+			</div>
+			<div class="flex flex-wrap items-center gap-[10px] rounded-panel border border-line bg-bg px-[14px] py-[10px]" data-setup-runner-status>
+				{#if wizard.runnerReady}
+					<Status tone="ok" label="Runner connected" />
+					<span class="text-small text-fg-muted">{wizard.runners.online.filter((r) => r.kind === "org" || r.kind === "personal").map((r) => r.name).join(", ")} is online. Continue.</span>
+				{:else}
+					<Status tone="info" label="Waiting for a runner" spin />
+					<span class="text-small text-fg-muted">This step moves on as soon as a machine connects. Skip it to use Yard's official runners, or connect one later from the Runners pill.</span>
+				{/if}
+			</div>
+		{:else if wizard.step === 2}
 			{@render heading("Connect GitHub", "Pick the repositories to connect. You add them to docs and canvases, which read them; writable worktrees are only created inside a project.")}
 			{#if github.error && !github.status}
 				<Banner tone="red">
@@ -152,7 +177,7 @@
 					</div>
 				{/if}
 			{/if}
-		{:else if wizard.step === 2}
+		{:else if wizard.step === 3}
 			{@render heading("Storage", "Workspaces are files under git. Choose where backups stream and how long deleted work is kept. Each workspace can push its history to a git remote of its own, in its settings.")}
 			<div role="radiogroup" aria-label="Storage provider" class="grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-[10px]">
 				{#each STORAGE_OPTIONS as option (option.id)}
@@ -163,7 +188,7 @@
 			<Field label="Keep deleted projects and archived workspaces for">
 				<Select full value={wizard.retention} options={RETENTION_OPTIONS} onchange={(v) => (wizard.retention = v)} />
 			</Field>
-		{:else if wizard.step === 3}
+		{:else if wizard.step === 4}
 			{@render heading("Connect an agent", "Agents run with each person's own account, inside containers. Sign in to the one you use; teammates connect theirs from their account page.")}
 			{#if agents.error && !agents.loaded}
 				<Banner tone="red">

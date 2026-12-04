@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { openCanvasDoc } from "../apps/web/scripts/canvas-doc.ts";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, keepShot, navSection, showProjects } from "./helpers.ts";
+import { journey, keepShot, navSection, pinnedSection, showProjects } from "./helpers.ts";
 
 /**
  * The project a prototype is in, and Work as a place. A prototype in no project has the quiet strip over its head: Link
@@ -80,8 +80,9 @@ describe("the project a prototype is in", () => {
 			expect(await crumbs.innerText()).toContain("Prototypes");
 			expect(await crumbs.locator("[data-crumb-project]").count()).toBe(0);
 			expect(await page().locator("[data-prototype-stage]").count()).toBe(1);
-			// The prototype's row has no project mark yet.
-			const protoRow = (await navSection(alex, "prototypes")).locator(`[data-nav-doc='${prototypeId}'][data-nav-kind='prototype']`);
+			// The prototype's row (pinned in the sidebar) has no project mark yet.
+			const protoRow = (await pinnedSection(e2e, alex, [{ kind: "prototype", id: prototypeId, label: "Prototype" }])).locator(`[data-nav-doc='${prototypeId}'][data-nav-kind='prototype']`);
+			await strip.waitFor(T);
 			await protoRow.waitFor(T);
 			expect(await protoRow.locator("[data-nav-mark]").count()).toBe(0);
 			await keepShot(alex, "prototype-no-project");
@@ -135,11 +136,15 @@ describe("the project a prototype is in", () => {
 			const strip = alex.locator(`[data-prototype-page='${quietId}'] [data-project-strip='none']`);
 			await strip.waitFor(T);
 			await strip.getByRole("button", { name: "New project" }).click();
-			// The draft's set-up opens with the prototype attached.
-			const setup = alex.locator("[data-draft-setup]");
-			await setup.waitFor(T);
-			expect(await alex.locator("[data-draft-attached]").getAttribute("data-draft-attached")).not.toBe("0");
-			await alex.locator("[data-draft-discard] button").click();
+			// Home's composer, with the prototype as a chip there and in your context.
+			const composer = alex.locator("[data-view='home'] [data-overview-composer] [data-composer='start']").first();
+			await composer.waitFor(T);
+			await composer.locator(`[data-composer-chip='prototype:${quietId}']`).waitFor(T);
+			const context = alex.locator("[data-sidebar='left'] [data-context-box]");
+			await context.locator(`[data-context-chip='prototype:${quietId}']`).waitFor(T);
+			await context.locator("[data-context-head]").click();
+			await alex.locator("[data-context-action='clear']").click();
+			await context.waitFor({ state: "detached", ...T });
 		}),
 		60_000,
 	);
@@ -160,6 +165,15 @@ describe("the project a prototype is in", () => {
 			await alex.locator(`[data-nav-card='${project.id}']`).waitFor(T);
 			await alex.mouse.move(800, 600);
 
+			// The Projects page shows the same card under a project's name, and leaving the name closes it.
+			const name = alex.locator(`[data-view='projects'] [data-container-row='${project.slug}'] [data-project-open]`);
+			await name.hover();
+			const card = alex.locator(`[data-project-card='${project.slug}']`);
+			await card.locator("[data-project-state-title]").waitFor(T);
+			await keepShot(alex, "projects-hover-card");
+			await alex.mouse.move(800, 20);
+			await card.waitFor({ state: "detached", ...T });
+
 			// ⋯ menu: Pin to the sidebar marks the row pinned.
 			await row.hover();
 			await row.locator(`[data-doc-menu='${project.id}']`).click();
@@ -169,7 +183,7 @@ describe("the project a prototype is in", () => {
 			// Ctrl-click selects both, and the selection bar is under them.
 			await row.locator("a").click({ modifiers: ["Control"] });
 			await projectRow(second.id).locator("a").click({ modifiers: ["Control"] });
-			await sidebar().locator("[data-place-list='work'] [data-selection-bar='2']").waitFor(T);
+			await sidebar().locator("[data-selection-bar='2']").waitFor(T);
 			expect(await row.getAttribute("data-selected")).toBe("");
 			expect(alex.url()).not.toContain("/c/");
 			await keepShot(alex, "work-rows-selected");

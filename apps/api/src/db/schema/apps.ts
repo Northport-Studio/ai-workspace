@@ -1,6 +1,6 @@
 import type { AppSpec } from "@yard/shared/protocol";
 import { sql } from "drizzle-orm";
-import { boolean, index, jsonb, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
+import { type AnyPgColumn, boolean, index, jsonb, pgTable, primaryKey, text, uniqueIndex } from "drizzle-orm/pg-core";
 import { createdAt, id, ts, updatedAt } from "./_columns.ts";
 import { container } from "./agent.ts";
 import { user } from "./auth.ts";
@@ -51,7 +51,7 @@ export const appEnv = pgTable(
 	"app_env",
 	{
 		id: id("aen"),
-		scope: text("scope", { enum: ["workspace", "container"] }).notNull(),
+		scope: text("scope", { enum: ["workspace", "container", "environment"] }).notNull(),
 		orgId: text("org_id")
 			.notNull()
 			.references(() => org.id, { onDelete: "cascade" }),
@@ -59,6 +59,8 @@ export const appEnv = pgTable(
 			.notNull()
 			.references(() => workspace.id, { onDelete: "cascade" }),
 		containerId: text("container_id").references(() => container.id, { onDelete: "cascade" }),
+		/** Set on a row of an environment's own layer (`scope` "environment"). */
+		environmentId: text("environment_id").references((): AnyPgColumn => appEnvironment.id, { onDelete: "cascade" }),
 		repoId: text("repo_id").references(() => repo.id, { onDelete: "cascade" }),
 		appName: text("app_name"),
 		name: text("name").notNull(),
@@ -67,11 +69,11 @@ export const appEnv = pgTable(
 		updatedBy: text("updated_by").references(() => user.id, { onDelete: "set null" }),
 		updatedAt: updatedAt(),
 	},
-	(t) => [index("app_env_workspace_idx").on(t.workspaceId), index("app_env_container_idx").on(t.containerId)],
+	(t) => [index("app_env_workspace_idx").on(t.workspaceId), index("app_env_container_idx").on(t.containerId), index("app_env_environment_idx").on(t.environmentId)],
 );
 
 /** `kind`: under the runner's own domain, or a free name on the public edge (rows from before have none: `domain`). */
-export type HostedUrl = { port: string; host: string; url: string; visibility: "team" | "public"; kind?: "domain" | "edge" };
+export type HostedUrl = { port: string; host: string; url: string; visibility: "team" | "public" | "link"; kind?: "domain" | "edge" };
 
 /**
  * One app on a runner with hosting on: a project's (its preview, from its worktree), or the workspace's own
@@ -84,6 +86,8 @@ export const hostedInstance = pgTable(
 		containerId: text("container_id").references(() => container.id, { onDelete: "cascade" }),
 		/** Set on a workspace's own instance only; a project's is reached through its container. */
 		workspaceId: text("workspace_id").references(() => workspace.id, { onDelete: "cascade" }),
+		/** Set on an instance of one of the workspace's environments (with `workspaceId`, no project). */
+		environmentId: text("environment_id").references((): AnyPgColumn => appEnvironment.id, { onDelete: "cascade" }),
 		repoId: text("repo_id")
 			.notNull()
 			.references(() => repo.id, { onDelete: "cascade" }),
@@ -103,7 +107,8 @@ export const hostedInstance = pgTable(
 	},
 	(t) => [
 		uniqueIndex("hosted_instance_app_uniq").on(t.containerId, t.repoId, t.appName),
-		uniqueIndex("hosted_instance_workspace_app_uniq").on(t.workspaceId, t.repoId, t.appName).where(sql`${t.containerId} is null`),
+		uniqueIndex("hosted_instance_workspace_app_uniq").on(t.workspaceId, t.repoId, t.appName).where(sql`${t.containerId} is null and ${t.environmentId} is null`),
+		uniqueIndex("hosted_instance_environment_app_uniq").on(t.environmentId, t.repoId, t.appName).where(sql`${t.environmentId} is not null`),
 		index("hosted_instance_runner_idx").on(t.runnerId),
 	],
 );
@@ -119,6 +124,8 @@ export const hostedDbCredential = pgTable(
 		containerId: text("container_id").references(() => container.id, { onDelete: "cascade" }),
 		/** Set for a workspace's own instance only. */
 		workspaceId: text("workspace_id").references(() => workspace.id, { onDelete: "cascade" }),
+		/** Set for an environment's instance (with `workspaceId`). */
+		environmentId: text("environment_id").references((): AnyPgColumn => appEnvironment.id, { onDelete: "cascade" }),
 		repoId: text("repo_id")
 			.notNull()
 			.references(() => repo.id, { onDelete: "cascade" }),
@@ -127,6 +134,50 @@ export const hostedDbCredential = pgTable(
 	},
 	(t) => [
 		uniqueIndex("hosted_db_credential_uniq").on(t.containerId, t.repoId, t.appName),
-		uniqueIndex("hosted_db_credential_workspace_uniq").on(t.workspaceId, t.repoId, t.appName).where(sql`${t.containerId} is null`),
+		uniqueIndex("hosted_db_credential_workspace_uniq").on(t.workspaceId, t.repoId, t.appName).where(sql`${t.containerId} is null and ${t.environmentId} is null`),
+		uniqueIndex("hosted_db_credential_environment_uniq").on(t.environmentId, t.repoId, t.appName).where(sql`${t.environmentId} is not null`),
 	],
+);
+
+/**
+ * A named set of instances of a workspace's apps with no project behind it (docs/hosting.md, Environments): the same
+ * apps as the workspace's own, from a branch chosen per repository, with addresses, network, data and env of its own.
+ */
+export const appEnvironment = pgTable(
+	"app_environment",
+	{
+		id: id("apenv"),
+		orgId: text("org_id")
+			.notNull()
+			.references(() => org.id, { onDelete: "cascade" }),
+		workspaceId: text("workspace_id")
+			.notNull()
+			.references(() => workspace.id, { onDelete: "cascade" }),
+		name: text("name").notNull(),
+		/** `[a-z0-9-]{1,20}`, unique in the workspace: it goes in the addresses, `<app>-<slug>-<workspace>`. */
+		slug: text("slug").notNull(),
+		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+		createdAt: createdAt(),
+		updatedAt: updatedAt(),
+	},
+	(t) => [uniqueIndex("app_environment_slug_uniq").on(t.workspaceId, t.slug)],
+);
+
+/** Which branch an environment runs of one repository; no row (or a null branch) is the repository's base branch. */
+export const appEnvironmentSource = pgTable(
+	"app_environment_source",
+	{
+		environmentId: text("environment_id")
+			.notNull()
+			.references(() => appEnvironment.id, { onDelete: "cascade" }),
+		repoId: text("repo_id")
+			.notNull()
+			.references(() => repo.id, { onDelete: "cascade" }),
+		branch: text("branch"),
+		/** The commit its apps were last packed from, to see the branch move; null before the first start. */
+		headSha: text("head_sha"),
+		/** When the branch was last found missing on the remote; null while it is there. */
+		goneAt: ts("gone_at"),
+	},
+	(t) => [primaryKey({ columns: [t.environmentId, t.repoId] })],
 );

@@ -1,7 +1,7 @@
 import { newId, RequestError } from "@yard/shared";
 import { buildConflictPrompt } from "@yard/shared/chat";
 import type { MergeQueue as MergeQueueDto, MergeQueueItem as MergeQueueItemDto, MergeQueueState } from "@yard/shared/contract";
-import { and, asc, desc, eq, inArray, isNull, ne, notInArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, ne, notInArray, or, sql } from "drizzle-orm";
 import { chatMessage, container, containerRepo, mergeQueueItem, repo, user, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import type { TurnEnd } from "./chat/engine.ts";
@@ -10,6 +10,7 @@ import { criteriaHolding, criteriaRanked, holdingWords } from "@yard/shared/ui/a
 import { type Mergeable, pullChecks, pullState, type PullState } from "./github/pulls.ts";
 import { budgetOf, GithubRateLimitError } from "./github/rate-limit.ts";
 import { notify } from "./notify.ts";
+import { pullsRepo } from "./repos.ts";
 import type { WorkspaceRow } from "./workspace-scope.ts";
 
 type ItemRow = typeof mergeQueueItem.$inferSelect;
@@ -17,7 +18,13 @@ type UserRef = { id: string; name: string; email: string };
 type Method = ItemRow["method"];
 
 /** Items the queue still works on, in `position` order. Only the first is worked on at a time. */
-export const ACTIVE: MergeQueueState[] = ["queued", "preparing", "resolving", "waiting", "checks", "merging"];
+/** The workspace's "Ask before" has Merging to main: only a person's Merge queues a project, never an agent or autopilot. */
+export async function mergeNeedsPerson(db: AppDeps["db"], workspaceId: string): Promise<boolean> {
+	const [ws] = await db.select({ askBefore: workspace.askBefore }).from(workspace).where(eq(workspace.id, workspaceId));
+	return !!ws?.askBefore.some((a) => a.kind === "merge");
+}
+
+export const ACTIVE: MergeQueueState[] =["queued", "preparing", "resolving", "waiting", "checks", "merging"];
 /** Items that still hold their project: it cannot be queued a second time (a failed one is retried instead). */
 const HELD: MergeQueueState[] = [...ACTIVE, "failed"];
 /** Turns the agent gets to resolve one project's conflicts. */
@@ -165,10 +172,12 @@ export class MergeQueue {
 	 * of nothing) are 404; projects that cannot be merged (not done, closed, nothing to merge, already queued) are
 	 * skipped with the reason. A failed one is retried: it moves to the end. A Done project whose spec still has open
 	 * criteria (other than those blocked by the base branch, and unless someone accepted it as it is) is refused, as the
-	 * Done bar holds it back, unless `force`.
+	 * Done bar holds it back, unless `force`. `autopilot`: nobody pressed Merge (a goal's autopilot); refused with 409
+	 * `merge_needs_person` while the workspace asks before merging ("Ask before": Merging to main).
 	 */
-	async enqueue(ws: WorkspaceRow, containerIds: string[], actor: UserRef, options: { method: Method; closeAfter: boolean; force?: boolean }): Promise<{ skipped: { containerId: string; reason: string }[] }> {
+	async enqueue(ws: WorkspaceRow, containerIds: string[], actor: UserRef, options: { method: Method; closeAfter: boolean; force?: boolean; by?: "person" | "autopilot" }): Promise<{ skipped: { containerId: string; reason: string }[] }> {
 		const { db, containers } = this.deps;
+		if (options.by === "autopilot" && (await mergeNeedsPerson(db, ws.id))) throw new RequestError(409, "merge_needs_person", "This workspace asks before merging: a person presses Merge.");
 		const ids = [...new Set(containerIds)];
 		const rows = await db.select().from(container).where(and(eq(container.workspaceId, ws.id), inArray(container.id, ids), isNull(container.deletedAt)));
 		if (rows.length !== ids.length) throw new RequestError(404, "container_not_found");
@@ -562,8 +571,8 @@ export class MergeQueue {
 		this.spare(token);
 		const locked = await containers.readOnlyRepos(ws.id);
 		const pulls = new Map<string, PullState>();
-		const read = async (r: { id: string; fullName: string }, number: number) => {
-			const pr = await pullState(env, token, r.fullName, number);
+		const read = async (r: { id: string; fullName: string; parent: string | null; pullsToParent: boolean }, number: number) => {
+			const pr = await pullState(env, token, pullsRepo(r), number);
 			pulls.set(`${r.id}:${number}`, pr);
 			const heads = this.heads.get(item.id) ?? new Set();
 			heads.add(pr.headSha);
@@ -632,7 +641,7 @@ export class MergeQueue {
 			let merged = false;
 			for (const s of conflicting) {
 				const root = { workspaceId: ws.id, scope: "worktree" as const, container: row.slug, repo: s.repo.slug };
-				const result = await links.call(ws.runnerId, "git.updateFromBase", { root, base: s.link.base, author, auth: { token } }, { timeoutMs: 15 * 60_000 });
+				const result = await links.call(ws.runnerId, "git.updateFromBase", { root, base: s.link.base, author, auth: { token, url: s.repo.cloneUrl } }, { timeoutMs: 15 * 60_000 });
 				if (result.result === "conflict") stuck.push({ slug: s.repo.slug, branch: s.link.branch, base: s.link.base, files: result.files });
 				else merged ||= result.result === "merged";
 				if (result.renumbered?.length) await this.say(row, `Merge queue: ${renumberedLine(s.repo.slug, result.renumbered)}`);
@@ -657,7 +666,7 @@ export class MergeQueue {
 			const failing: string[] = [];
 			let pending = false;
 			for (const s of open) {
-				const checks = await pullChecks(env, token, s.repo.fullName, pulls.get(`${s.repo.id}:${s.link.prNumber}`)!.headSha);
+				const checks = await pullChecks(env, token, pullsRepo(s.repo), pulls.get(`${s.repo.id}:${s.link.prNumber}`)!.headSha);
 				if (checks.state === "failed") failing.push(`${s.repo.slug}: ${checks.failing.join(", ")}`);
 				pending ||= checks.state === "pending";
 			}
@@ -866,7 +875,7 @@ export class MergeQueue {
 				.from(mergeQueueItem)
 				.innerJoin(containerRepo, eq(containerRepo.containerId, mergeQueueItem.containerId))
 				.innerJoin(repo, eq(repo.id, containerRepo.repoId))
-				.where(and(eq(repo.fullName, about.fullName), inArray(mergeQueueItem.state, ACTIVE)));
+				.where(and(onRepo(about.fullName), inArray(mergeQueueItem.state, ACTIVE)));
 			for (const r of rows) {
 				const [front] = await this.active(r.id);
 				if (!front) continue;
@@ -874,7 +883,7 @@ export class MergeQueue {
 					.select({ branch: containerRepo.branch, prNumber: containerRepo.prNumber })
 					.from(containerRepo)
 					.innerJoin(repo, eq(repo.id, containerRepo.repoId))
-					.where(and(eq(containerRepo.containerId, front.containerId), eq(repo.fullName, about.fullName)));
+					.where(and(eq(containerRepo.containerId, front.containerId), onRepo(about.fullName)));
 				const heads = this.heads.get(front.id);
 				const ours = links.some((l) => (l.prNumber !== null && about.numbers.includes(l.prNumber)) || about.branches.includes(l.branch)) || about.shas.some((sha) => heads?.has(sha));
 				if (!ours) continue;
@@ -927,6 +936,9 @@ interface PullRef {
  * branches and commits it names, and whether it says something finished (a check completed, a status that is not
  * pending). Null for events the queue does not follow.
  */
+/** A webhook's repository is a connected one, or the parent a connected fork opens its pull requests on. */
+const onRepo = (fullName: string) => or(eq(repo.fullName, fullName), and(eq(repo.parent, fullName), eq(repo.pullsToParent, true)));
+
 export function aboutOf(event: string, payload: unknown): { fullName: string; numbers: number[]; branches: string[]; shas: string[]; finished: boolean } | null {
 	const p = payload as {
 		action?: string;

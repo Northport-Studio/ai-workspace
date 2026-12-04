@@ -42,6 +42,8 @@ export { default as EnvironmentBlock } from "./canvas/EnvironmentBlock.svelte";
 export { default as BoardList, type ListGroup } from "./canvas/BoardList.svelte";
 export { default as ListRow, type ListItem } from "./canvas/ListRow.svelte";
 export { default as ListSection } from "./canvas/ListSection.svelte";
+export { default as ListTable, type ListColumn } from "./canvas/ListTable.svelte";
+export { default as ListTableGroup } from "./canvas/ListTableGroup.svelte";
 export { default as SpecBlock } from "./canvas/SpecBlock.svelte";
 export { default as SpecPanel, type SpecLink } from "./canvas/SpecPanel.svelte";
 export { default as AddMenu, type AddTile } from "./canvas/AddMenu.svelte";
@@ -50,7 +52,6 @@ export { default as StatBlock, type StatAnswer, type StatProposal } from "./canv
 export { default as PrototypeBlock, type PrototypeTile } from "./canvas/PrototypeBlock.svelte";
 export { default as PrototypeRoundRail, type RailRound } from "./canvas/PrototypeRoundRail.svelte";
 export type { ScreenChangeKind } from "./canvas/screen-change.ts";
-export { default as PrototypeForm } from "./canvas/PrototypeForm.svelte";
 export { default as StatForm, STAT_SHOW_AS, type StatShowAs } from "./canvas/StatForm.svelte";
 export { default as PrototypeChangeLog } from "./canvas/PrototypeChangeLog.svelte";
 export { default as PrototypeHeader, type PrototypeStage, type PrototypeUsedIn } from "./canvas/PrototypeHeader.svelte";

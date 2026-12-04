@@ -216,6 +216,42 @@ describe("the prompt, the routes and new workspaces", () => {
 		expect(await reset.json()).toMatchObject({ agentIds: [claudeAgent, codexAgent], mode: "in_order", changed: false });
 	});
 
+	test("a project renames a rule and keeps its other changes; the workspace keeps its name", async () => {
+		await hannah.put(`/v1/containers/${ctrId}/crew/${ruleId}`, { agentIds: [codexAgent] });
+		const renamed = await hannah.put(`/v1/containers/${ctrId}/crew/${ruleId}`, { name: "Code here", instructions: "Only small diffs." });
+		expect(await renamed.json()).toMatchObject({ name: "Code here", instructions: "Only small diffs.", agentIds: [codexAgent], changed: true });
+		expect((await t.deps.crew.rule(wsId, "Code here", ctrId))?.id).toBe(ruleId);
+		const workspaceList = (await (await hannah.get(`/v1/workspaces/${wsId}/crew`)).json()) as { rules: { id: string; name: string }[] };
+		expect(workspaceList.rules.find((r) => r.id === ruleId)?.name).toBe("Writing code");
+		await hannah.delete(`/v1/containers/${ctrId}/crew/${ruleId}`);
+		expect((await t.deps.crew.rule(wsId, ruleId, ctrId))?.name).toBe("Writing code");
+	});
+
+	test("a rule deleted in one project sends its work to the default rule there, other projects keep it, and Reset brings it back", async () => {
+		const [tests] = await t.deps.db.insert(crewRule).values({ workspaceId: wsId, name: "Tests", agentIds: [codexAgent], position: 1 }).returning();
+		const [other] = await t.deps.db.insert(container).values({ workspaceId: wsId, slug: "other", title: "Other", instructions: "x", status: "draft" }).returning();
+		const removed = await hannah.put(`/v1/containers/${ctrId}/crew/${tests!.id}`, { removed: true });
+		expect(await removed.json()).toMatchObject({ id: tests!.id, removed: true, changed: true });
+		expect((await t.deps.crew.rules(wsId, ctrId)).map((r) => r.id)).toEqual([ruleId]);
+		expect((await t.deps.crew.rule(wsId, "Tests", ctrId))?.id).toBe(ruleId);
+		const listed = (await (await hannah.get(`/v1/containers/${ctrId}/crew`)).json()) as { rules: { id: string; removed?: boolean }[] };
+		expect(listed.rules.find((r) => r.id === tests!.id)).toMatchObject({ removed: true });
+		expect((await t.deps.crew.rule(wsId, "Tests", other!.id))?.id).toBe(tests!.id);
+		const reset = await hannah.delete(`/v1/containers/${ctrId}/crew/${tests!.id}`);
+		expect(await reset.json()).toMatchObject({ id: tests!.id, changed: false });
+		expect((await t.deps.crew.rule(wsId, "Tests", ctrId))?.id).toBe(tests!.id);
+		await t.deps.db.delete(container).where(eq(container.id, other!.id));
+	});
+
+	test("the default rule cannot be deleted, in a project or the workspace; deleting needs edit rights", async () => {
+		expect((await hannah.put(`/v1/containers/${ctrId}/crew/${ruleId}`, { removed: true })).status).toBe(409);
+		expect((await alex.delete(`/v1/crew-rules/${ruleId}`)).status).toBe(409);
+		const [tests] = await t.deps.db.insert(crewRule).values({ workspaceId: wsId, name: "Tests", agentIds: [codexAgent], position: 1 }).returning();
+		expect((await hannah.delete(`/v1/crew-rules/${tests!.id}`)).status).toBe(403);
+		expect((await alex.delete(`/v1/crew-rules/${tests!.id}`)).status).toBe(200);
+		expect((await t.deps.crew.rules(wsId, ctrId)).map((r) => r.id)).toEqual([ruleId]);
+	});
+
 	test("a new workspace is seeded with one agent per provider and a default rule, the organization's default first", async () => {
 		await t.deps.db.execute(`UPDATE "org" SET default_agent = 'codex', default_model = 'gpt-5.5', default_effort = 'high' WHERE id = '${orgId}'`);
 		const [fresh] = await t.deps.db.insert(workspace).values({ orgId, slug: "fresh", name: "Fresh", status: "ready", createdBy: alex.id }).returning();

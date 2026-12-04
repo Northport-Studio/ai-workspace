@@ -5,9 +5,10 @@ import { GithubState } from "./github.svelte.ts";
 import { copyText } from "#lib/format/nav.ts";
 import { OrgState, type Invite, type InviteRole } from "./orgs.svelte.ts";
 import { type GithubRepo, ReposState } from "./repos.svelte.ts";
+import { RunnersState } from "./runners.svelte.ts";
 import { retentionDays as toRetention } from "#lib/format/retention.ts";
 
-export const SETUP_STEPS = ["Organization", "GitHub", "Storage", "Models", "Invite team"];
+export const SETUP_STEPS = ["Organization", "Runner", "GitHub", "Storage", "Models", "Invite team"];
 
 export const STORAGE_OPTIONS = [
 	{ id: "r2", title: "Cloudflare R2", description: "Continuous backup, no egress fees" },
@@ -18,8 +19,10 @@ export type StorageChoice = (typeof STORAGE_OPTIONS)[number]["id"];
 
 export { RETENTION_OPTIONS } from "#lib/format/retention.ts";
 
-const GITHUB_STEP = 1;
-const MODELS_STEP = 3;
+const RUNNER_STEP = 1;
+const GITHUB_STEP = 2;
+const STORAGE_STEP = 3;
+const MODELS_STEP = 4;
 
 /** Where the wizard was when the browser left for GitHub, so the way back lands on the same step. */
 const STEP_KEY = "yard.setup.step";
@@ -36,29 +39,32 @@ export function pendingSetup(): { step: number; org: string } | null {
 const SLUG = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
 const SLUG_MAX = 40;
 
-/** The five-step "Set up your org" flow. One instance per visit to `/setup`. */
+/** The six-step "Set up your org" flow. One instance per visit to `/setup`. */
 export class SetupWizard {
 	step = $state(0);
 	busy = $state(false);
 	error = $state<string | null>(null);
 
-	// Step 1
+	// Organization step
 	name = $state("");
 	slug = $state("");
 	#slugEdited = false;
 
-	// Step 3
+	// Storage step
 	storage = $state<StorageChoice>("managed");
 	retention = $state("90");
 
-	// Step 5
+	// Invite step
 	inviteEmail = $state("");
 	inviteRole = $state<InviteRole>("member");
 	/** Invites added during this visit, newest last. */
 	added = $state<Invite[]>([]);
 
 	readonly orgState = new OrgState();
-	// Steps 2 and 4 work on the org that step 1 created.
+	// The steps after the first work on the org it created.
+	/** Step 2: where the agents run; the list is watched so a runner that connects shows at once. */
+	readonly runners = new RunnersState(() => this.org?.id);
+	#stopRunners: (() => void) | null = null;
 	readonly github = new GithubState(() => this.org?.id);
 	readonly repos = new ReposState(() => this.org?.id);
 	readonly agents = new AgentAccountsState();
@@ -70,19 +76,24 @@ export class SetupWizard {
 		return this.orgState.org;
 	}
 
-	/** Step 2 has something to show for itself: the App is installed, or the person is connected. */
+	/** Step 2: a runner of this organization or of the person is online (shared official runners do not count). */
+	get runnerReady(): boolean {
+		return this.runners.online.some((r) => r.kind === "org" || r.kind === "personal");
+	}
+
+	/** The GitHub step has something to show for itself: the App is installed, or the person is connected. */
 	get githubReady(): boolean {
 		return this.github.installations.length > 0 || !!this.github.me?.connected;
 	}
 
-	/** Step 4: at least one agent is signed in. */
+	/** The Models step: at least one agent is signed in. */
 	get agentReady(): boolean {
 		return this.agents.accounts.some((a) => a.status === "active");
 	}
 
 	/** Continue on the optional steps reads "Skip for now" until something is connected. */
 	get skippable(): boolean {
-		return (this.step === GITHUB_STEP && !this.githubReady) || (this.step === MODELS_STEP && !this.agentReady);
+		return (this.step === RUNNER_STEP && !this.runnerReady) || (this.step === GITHUB_STEP && !this.githubReady) || (this.step === MODELS_STEP && !this.agentReady);
 	}
 
 	get isLast(): boolean {
@@ -116,7 +127,7 @@ export class SetupWizard {
 		if (this.busy || this.isLast) return;
 		this.busy = true;
 		this.error = null;
-		const ok = this.step === 0 ? await this.#createOrg() : this.step === 2 ? await this.#saveStorage() : true;
+		const ok = this.step === 0 ? await this.#createOrg() : this.step === STORAGE_STEP ? await this.#saveStorage() : true;
 		this.busy = false;
 		if (ok) this.#enter(this.step + 1);
 	}
@@ -125,8 +136,12 @@ export class SetupWizard {
 	#enter(index: number): void {
 		// A sign-in left half-way does not survive leaving the Models step.
 		if (this.step === MODELS_STEP && index !== MODELS_STEP) void this.agents.cancel();
+		if (index !== RUNNER_STEP) this.#unwatchRunners();
 		this.step = index;
-		if (index === GITHUB_STEP) {
+		if (index === RUNNER_STEP) {
+			void this.runners.loadReleases();
+			if (!this.#stopRunners) this.#stopRunners = this.runners.watch(3000);
+		} else if (index === GITHUB_STEP) {
 			void this.github.load();
 			void this.repos.load();
 		} else if (index === MODELS_STEP) {
@@ -201,7 +216,13 @@ export class SetupWizard {
 	}
 
 	/** Stops timers and subscriptions when the page goes away. */
+	#unwatchRunners(): void {
+		this.#stopRunners?.();
+		this.#stopRunners = null;
+	}
+
 	dispose(): void {
+		this.#unwatchRunners();
 		this.agents.dispose();
 		this.repos.dispose();
 	}

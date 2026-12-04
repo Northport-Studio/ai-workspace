@@ -4,7 +4,7 @@ import { applyMarkdownToFragment, markdownToNode, schemaOf } from "@yard/shared/
 import * as Y from "yjs";
 import { givenOfSheet } from "./context.ts";
 import { contextOf, one, told } from "./context-testing.ts";
-import { buildPrompt, draftMonitorsInstructions, draftMonitorsMessage, projectMessage, repoScope } from "./prompt.ts";
+import { BUILD_TO_VISUALS, buildPrompt, SPEC_VISUALS, draftMonitorsInstructions, draftMonitorsMessage, projectMessage, repoScope } from "./prompt.ts";
 
 function canvas() {
 	const doc = new Y.Doc();
@@ -210,6 +210,10 @@ describe("prompts", () => {
 		// Options can carry a picture of themselves.
 		expect(prompt).toContain('"image": "uploads/bold.png"');
 		expect(prompt).toContain("Co-Authored-By");
+		// Checked edits instead of throwaway scripts, and no dependencies kept with a picture's source.
+		expect(prompt).toContain("with `yard edit` for more, in one call");
+		expect(prompt).toContain("Do not write throwaway scripts in any language to edit source files.");
+		expect(prompt).toContain("Dependencies are not kept there: `node_modules` is left out of the workspace's history");
 		// Work for a project is offered as a button, not as click-by-click instructions.
 		expect(prompt).toContain('"kind": "spec"');
 	});
@@ -421,6 +425,33 @@ describe("prompts", () => {
 		expect(project).not.toContain("run `yard app config set <repo> <file.json>`: it is saved for this project only");
 	});
 
+	test("a spec of a change people see shows it: before-shots and a prototype, only while drafting", () => {
+		const container = { slug: "bulk-select", title: "Bulk select", status: "creating" as const, instructions: "Add bulk select.", spec: "" };
+		const draft = buildPrompt({ ...base, container, mode: "spec-draft", context: none, history: [], message: "Add bulk select." });
+		expect(draft).toContain(SPEC_VISUALS);
+		expect(draft).toContain("## Visuals          (only for a change people see");
+		// Before: a real capture, referenced from where it was saved; never a fake when nothing can be reached.
+		expect(draft).toContain("-o .yard/screenshots/before-<screen>.png --viewport 1440x900");
+		expect(draft).toContain("`[[image:.yard/screenshots/before-<screen>.png]](Today: <what it shows>)`");
+		expect(draft).toContain("When no address can be reached, write one line saying so");
+		// After: a linked prototype is reused; else one small one, unless it does not make sense, said in one line.
+		expect(draft).toContain("reference its block as `[[block:<id>]](Proposed: <title>)` and do not make another one");
+		expect(draft).toContain("one round, only the screens the change needs (at most 3)");
+		expect(draft).toContain('"No prototype: the change is one renamed button"');
+		expect(draft).toContain("Leave it out for work nobody sees");
+		// Every container turn knows a prototype reference shows as its screens.
+		expect(draft).toContain("A prototype is referenced as `[[block:<id>]](…)` of its prototype block");
+
+		const spec = "# Bulk select\n\n## Visuals\n\n[[image:.yard/screenshots/before-library.png]](Today: the library)\n[[block:blk_proto1]](Proposed: Bulk bar)\n\n- [ ] Works";
+		const work = buildPrompt({ ...base, container: { ...container, status: "ready", spec }, mode: "implement", context: none, history: [], message: "" });
+		expect(work).not.toContain(SPEC_VISUALS);
+		expect(work).toContain(BUILD_TO_VISUALS);
+		// A spec without pictures is not told about them.
+		const plain = buildPrompt({ ...base, container: { ...container, status: "ready", spec: "# Bulk select\n\n- [ ] Works" }, mode: "implement", context: none, history: [], message: "" });
+		expect(plain).not.toContain(BUILD_TO_VISUALS);
+		expect(buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "Hi" })).not.toContain("# Pictures in the spec");
+	});
+
 	test("spec drafting and implementing address the container's worktrees", () => {
 		const container = { slug: "bulk-select", title: "Bulk select", status: "creating" as const, instructions: "Add bulk select.", spec: "" };
 		const repos = [
@@ -430,7 +461,7 @@ describe("prompts", () => {
 		const draft = buildPrompt({ ...base, repos, container, mode: "spec-draft", context: none, history: [], message: "Add bulk select." });
 		expect(draft).toContain("<instructions>\nAdd bulk select.\n</instructions>");
 		expect(draft).toContain("atlas/ — a worktree of northport/atlas on branch `ctr/bulk-select`");
-		expect(draft).toContain("design-system/ — northport/design-system, checked out for reading only");
+		expect(draft).toContain("design-system/ — northport/design-system, checked out for reading only at branch `main`. Do not change it.");
 		expect(draft).not.toContain("<message>");
 
 		const work = buildPrompt({ ...base, repos, container: { ...container, status: "ready", spec: "# Bulk select\n\n- [ ] Works" }, mode: "implement", context: none, history: [], message: "" });
@@ -471,6 +502,7 @@ describe("prompts", () => {
 		const pushes = buildPrompt({ ...base, repos, container: { ...container, status: "ready", autoPush: true, autoOpenPr: true }, mode: "implement", context: none, history: [], message: "" });
 		expect(pushes).toContain("Yard pushes your commits itself when you finish and opens the pull requests. Always commit what you change");
 		expect(pushes).not.toContain("once they have reviewed the work");
+		for (const prompt of [draft, work]) expect(prompt).toContain("Do not write throwaway scripts in any language to edit source files.");
 	});
 
 	test("the implementing agent is told that ending its turn ends the work", () => {
@@ -541,6 +573,17 @@ describe("prompts", () => {
 		expect(workspace).toContain("- Save pictures worth showing under `uploads/`: they appear on the canvas.");
 	});
 
+	test("a project's agent keeps throwaway files in .yard/scratch/, which the Files tab shows; the workspace's agent is not told of it", () => {
+		const container = { slug: "bulk-select", title: "Bulk select", status: "ready" as const, instructions: "Add bulk select.", spec: "" };
+		const project = buildPrompt({ ...base, container, mode: "chat", context: none, history: [], message: "x" });
+		expect(project).toContain("- Throwaway files (intermediate output, a script for a one-off check, a download, notes to yourself) go in `.yard/scratch/`, not in `/tmp`");
+		expect(project).toContain("- .yard/sources/ and .yard/scratch/ — what you make pictures and files from (kept), and your throwaway files (not kept). The Files tab shows both.");
+		expect(project).toContain("under `.yard/sources/<name>/`");
+		const workspace = buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x" });
+		expect(workspace).not.toContain(".yard/scratch/");
+		expect(workspace).toContain("under `.yard/sources/<name>/`");
+	});
+
 	test("the implementing agent ends with a report in .yard/report.md, and a follow-up that changes code keeps it up to date", () => {
 		const container = { slug: "bulk-select", title: "Bulk select", status: "ready" as const, instructions: "Add bulk select.", spec: "# Bulk select\n\n- [ ] Works" };
 		const repos = [{ slug: "atlas", fullName: "northport/atlas", branch: "ctr/bulk-select", mode: "worktree" as const }];
@@ -551,14 +594,23 @@ describe("prompts", () => {
 		expect(work).toContain("![The bulk bar with three assets selected](.yard/screenshots/report-bulk-bar.png)");
 		expect(work).toContain("never embed a picture you did not look at");
 		// Work left for later goes in its own section, which the project page turns into buttons.
-		expect(work).toContain("## Follow-ups\n- **<a few words naming it>**");
+		expect(work).toContain("## Follow-ups\n- **<a few words naming it>**: what an agent should do next, where (paths, names)");
 		expect(work).toContain("under `## Follow-ups` only, never just mentioned in another section");
+		// Follow-ups are work an agent can pick up, never checks by hand or steps for a person.
+		expect(work).toContain("- Follow-ups: work an agent could do in this box, with the tools it has, that you left out of this project on purpose");
+		expect(work).toContain("written as an instruction to an agent");
+		expect(work).toContain("- Never a follow-up: a check by hand, as the person, or on a real or other device; tests or tools this box cannot run; anything for a person to do (review, merge, deploy, set a secret or a setting, connect a service, ask someone)");
+		expect(work).toContain("A check you could not run goes under `## Checks`");
+		expect(work).toContain("what a person has to decide or do goes under `## For the reviewer`");
+		expect(work).toContain("Leave `## Follow-ups` out when no work like that is left: never fill it to have something.");
+		expect(work).toContain("- What a person has to decide or do: a choice only they can make, a check by hand or on a device");
 		expect(work).toContain("When everything is done, write the report (`.yard/report.md`, above), then finish with a short summary");
 		// Without a spec too: the report is about the work, not the spec.
 		expect(buildPrompt({ ...base, repos, container: { ...container, spec: "" }, mode: "implement", context: none, history: [], message: "" })).toContain("# Report");
 		const followUp = buildPrompt({ ...base, repos, container: { ...container, status: "done" }, mode: "chat", context: none, history: [], message: "Also add Undo." });
 		expect(followUp).toContain("bring `.yard/report.md` up to date before you finish (write it when there is none)");
 		expect(followUp).toContain("# Report");
+		expect(followUp).toContain("- Never a follow-up: a check by hand, as the person, or on a real or other device");
 		// A draft has nothing to report, and neither has the workspace's own chat.
 		expect(buildPrompt({ ...base, repos, container: { ...container, status: "draft" }, mode: "chat", context: none, history: [], message: "x" })).not.toContain(".yard/report.md");
 		expect(buildPrompt({ ...base, repos, mode: "chat", context: none, history: [], message: "x" })).not.toContain(".yard/report.md");
@@ -620,6 +672,36 @@ describe("prompts", () => {
 		// An older runner that does not report KVM, or direct mode: nothing is claimed either way.
 		expect(prompt({})).not.toContain("Android emulator");
 		expect(prompt({ driver: "process", kvmOnRunner: false })).not.toContain("Android emulator");
+	});
+
+	test("remote runs: how to declare a need in a project, and where its checks run once a runner is picked", () => {
+		const env = { runnerKind: "org" as const, driver: "docker" as const, gpu: false, gpuOnRunner: false, canManageWorkspace: true, project: true };
+		const prompt = (extra: object): string => buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x", environment: { ...env, ...extra } });
+		const undeclared = prompt({});
+		expect(undeclared).toContain("`yard needs set desktop --os <windows|macos|linux>");
+		expect(undeclared).toContain("A Linux desktop is not such a need");
+		const waiting = prompt({ need: { label: "Windows desktop", metHere: false, chosen: null } });
+		expect(waiting).toContain("This project needs a Windows desktop, and no runner is picked for it yet");
+		expect(waiting).toContain("end your turn instead of waiting");
+		const chosen = prompt({ need: { label: "Windows desktop", metHere: false, chosen: "win-desktop" } });
+		expect(chosen).toContain("its remote runs go to win-desktop");
+		expect(chosen).not.toContain("no runner is picked");
+		expect(prompt({ need: { label: "Linux desktop with a GPU", metHere: true, chosen: null } })).toContain("this box's runner has it: run its checks here");
+		// Outside a project there is no `yard remote`.
+		expect(prompt({ project: false })).not.toContain("yard needs set");
+	});
+
+	test("a Windows PC in direct mode: Git Bash, windows on the real screen, yard-shot of the desktop or one window, Godot", () => {
+		const env = { runnerKind: "personal" as const, driver: "process" as const, gpu: false, gpuOnRunner: false, canManageWorkspace: true };
+		const windows = buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x", environment: { ...env, os: "win32" } });
+		expect(windows).toContain("This runner is a Windows PC in direct mode");
+		expect(windows).toContain("Your shell is Git Bash");
+		expect(windows).toContain('yard-shot screen --window "<part of its title>"');
+		expect(windows).toContain("godot --path <project folder>");
+		expect(windows).not.toContain("Debian (bookworm)");
+		const linux = buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x", environment: { ...env, os: "linux" } });
+		expect(linux).not.toContain("Windows PC");
+		expect(linux).toContain("runs agents directly on its machine");
 	});
 
 	test("the box's CPUs, memory and /dev/shm are stated, with heavy checks one at a time under 8 GB", () => {
@@ -767,5 +849,35 @@ describe("projects made from spec cards", () => {
 		expect(prompt).toContain("ctr_abc · multi-runner");
 		expect(prompt).toContain("yard chat message project:<slug>");
 		expect(prompt).toContain("List every canvas note the instructions mention");
+	});
+});
+
+describe("workspace actions in the prompt", () => {
+	const tool = { actionId: "act_1", name: "vectorize_menu", title: "Vectorize menu", description: "Menu pictures to vector PDFs", params: [{ name: "pages", type: "files" as const, required: true, description: "" }, { name: "paper", type: "choice" as const, required: false, description: "", options: ["A4", "Letter"] }], returns: ["files/menus/out/{{inputs.name}}/*.pdf"], scriptOnly: false, approvals: 1 };
+	test("an agent sees the actions it may call with their parameters; only the workspace's chats learn to make them", async () => {
+		const { actionToolsSection } = await import("./prompt.ts");
+		const project = actionToolsSection({ tools: [tool], workspaceBox: false, mayEdit: true });
+		expect(project).toContain("`vectorize_menu(pages: files, paper?: choice [A4|Letter])` → files/menus/out/{{inputs.name}}/*.pdf: Menu pictures to vector PDFs (waits for 1 approval)");
+		expect(project).not.toContain("save it as an action");
+		const workspace = actionToolsSection({ tools: [], workspaceBox: true, mayEdit: true });
+		expect(workspace).toContain("offer to save it as an action");
+		expect(actionToolsSection({ tools: [], workspaceBox: true, mayEdit: false })).not.toContain("yard action create");
+	});
+});
+
+describe("connecting an app to the workspace's feedback", () => {
+	const base = { mode: "implement" as const, workspaceName: "Asset library", repos: [], attachments: [], history: [], sender: "Alex", message: "connect Yard feedback with this app", context: { refs: [], lines: [], repos: [], empty: true } };
+
+	test("a project's agent is told to read the form, build in the app's stack and post from its server", () => {
+		const prompt = buildPrompt({ ...base, container: { slug: "shop", title: "Shop", status: "ready", instructions: "", spec: "" } });
+		expect(prompt).toContain("# Connecting an app to this workspace's feedback");
+		expect(prompt).toContain("Run `yard feedback connect`");
+		expect(prompt).toContain("Post from the app's server, never from the browser");
+		expect(prompt).toContain("`YARD_FEEDBACK_URL`");
+		expect(prompt).toContain("as an `app` action");
+	});
+
+	test("the workspace's chat does not get it: the app is wired in a project", () => {
+		expect(buildPrompt({ ...base, mode: "chat" })).not.toContain("# Connecting an app to this workspace's feedback");
 	});
 });

@@ -27,13 +27,16 @@ function alive(pid: number): boolean {
  */
 function startTime(pid: number): string | null {
 	try {
-		const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+		const stat = readFileSync(`${proc.root}/${pid}/stat`, "utf8");
 		// Fields after the command name, which is in parentheses and may hold spaces; starttime is field 22.
 		return stat.slice(stat.lastIndexOf(")") + 2).split(" ")[19] ?? null;
 	} catch {
 		return null;
 	}
 }
+
+/** Where start times are read; tests point it elsewhere to act as a system without /proc. */
+export const proc = { root: "/proc" };
 
 /** A lock from another host or container counts as held while it was refreshed this recently (see `heartbeatInstanceLock`). */
 export const LOCK_FRESH_MS = 30_000;
@@ -61,6 +64,15 @@ interface Holder {
 	runner: string | null;
 }
 
+/** The lock was refreshed in the last `LOCK_FRESH_MS`. */
+function fresh(file: string): boolean {
+	try {
+		return Date.now() - statSync(file).mtimeMs < LOCK_FRESH_MS;
+	} catch {
+		return false;
+	}
+}
+
 /** The runner a lock names while it is alive, or null when the lock is empty, garbled, or left by a runner that is gone. */
 function lockHolder(file: string): Holder | null {
 	const [pidText, started, host, fingerprint] = readLock(file).split(/\s+/);
@@ -69,18 +81,16 @@ function lockHolder(file: string): Holder | null {
 	const runner = fingerprint && fingerprint !== "-" ? fingerprint : null;
 	if (host && host !== hostname()) {
 		// Every container is pid 1 in a namespace of its own, so only the heartbeat tells whether that runner still lives.
-		try {
-			return Date.now() - statSync(file).mtimeMs < LOCK_FRESH_MS ? { pid, foreign: true, runner } : null;
-		} catch {
-			return null;
-		}
+		return fresh(file) ? { pid, foreign: true, runner } : null;
 	}
 	if (!alive(pid)) return null;
+	const now = startTime(pid);
 	// Same pid, different process (a restarted container's pid 1): the runner that wrote this is gone.
-	if (started && started !== "-") {
-		const now = startTime(pid);
-		if (now !== null && now !== started) return null;
-	}
+	if (started && started !== "-" && now !== null && now !== started) return null;
+	// No /proc (Windows, macOS): a live pid proves nothing, since pids come back soon after a runner was killed (an
+	// update, a reboot, `taskkill /F`), and a runner waiting on such a lock would wait forever. A live runner beats
+	// every 10 seconds (`heartbeatInstanceLock`), so a lock that has not been refreshed is left behind.
+	if (now === null && !fresh(file)) return null;
 	return { pid, foreign: false, runner };
 }
 
@@ -164,7 +174,7 @@ export interface RuntimeStatus {
 	startedAt: string;
 	version: string;
 	/** `launchd` / `systemd` when the background service started it; null in a terminal. */
-	service: "launchd" | "systemd" | null;
+	service: "launchd" | "systemd" | "schtasks" | null;
 	apiUrl: string | null;
 	connected: boolean;
 	runnerId: string | null;

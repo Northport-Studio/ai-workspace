@@ -57,6 +57,12 @@ takes props and gives callbacks. `scripts/check-stateless.ts` keeps the existing
     canvas/  .yard/                 (its notes, block metadata, Yjs state)
   .yard/archive/sheets/<sheet-id>/  a deleted sheet, kept in the history
   goals/<slug>/                     a goal agent's own files
+  actions/                          the workspace's actions, a git repo: one folder per action
+    <slug>/action.yaml              (its manifest) and its scripts; .toolbox/ holds install scripts
+  files/                            folders actions, projects and agents share (files/builds/, …)
+  .yard/toolbox/                    programs the toolbox installed (bin/ on every step's PATH)
+  .yard/action-runs/<run>/          a run: action/ (its version's files), inputs/, home/
+  .yard/action-state/<slug>/<step>/ folders a step keeps between runs (a sign-in)
   repos/<repo>/                     primary clones (reference only)
   <container-slug>/                 one per project, its own git repo
     spec.md
@@ -113,23 +119,21 @@ and `ctr:<workspaceId>:<slug>` for a project's canvas (`docIds` and
 its docs and library. Every other sheet is a `canvas_sheet` row and a
 document of its own, kept by the runner under `~/sheets/<id>/`: a canvas
 (`kind = canvas`), a document of docs kept apart from the workspace's
-(`kind = tab`: a restricted one, or a board's from before boards went, still
-to be merged by `lib/docs-merge.ts`) or an investigation from before
-investigations answered in a doc. A document is synced to its subscribers
-whole, and each sheet is a separate document. Who may open is set per
-sheet: a sheet restricted to some people (`canvas_sheet.access =
-restricted`, the list in `canvas_sheet_member`; never the workspace's own
-document) is opened only by those the hub lets in through `sheetAccess`
-(`apps/api/src/lib/workspace-scope.ts`: workspace owners always; everyone
-else needs a member row, and gets the lower of their workspace role and their
-role on the list), `DocRooms.recheck` drops or downgrades whoever has it open
-when that changes, and `GET /v1/workspaces/{ws}/sheets` lists only what the
-caller may see. A chat message beside a doc or sheet is told the page, item and canvas it
+(`kind = tab`: a board's from before boards went, or one that was restricted
+before restrictions went in #435, still to be merged by `lib/docs-merge.ts`)
+or an investigation from before investigations answered in a doc. A document
+is synced to its subscribers whole, and each sheet is a separate document.
+Every sheet is open to everyone with access to the workspace, with their
+workspace role (`sheetAccess` in `apps/api/src/lib/workspace-scope.ts`;
+there is no per-sheet list since migration `0109`), and
+`GET /v1/workspaces/{ws}/sheets` lists them all. A chat message beside a doc or sheet is told the page, item and canvas it
 was sent from (`ChatPlace`, `whereSection` in `lib/chat/prompt.ts`); with nothing selected it reads only
 the message, or, when the sender's account chose the whole workspace, every
 document that person may open (`otherTabs` in `lib/sheets.ts`). Canvas
 context pins are gone: a workspace's old ones were moved once into its
-people's sidebar pins (`lib/pins-migration.ts`). A block shown on another sheet is a `mirror` block there: its own place
+people's sidebar pins (`lib/pins-migration.ts`). Sidebar pins are each person's
+bookmarks and never context: no composer adds them by itself, and the agent
+reads a pinned item only when someone adds it to a message (`@` offers pins first). A block shown on another sheet is a `mirror` block there: its own place
 and size, its content read live from `source` (the source block in its own
 document). Restriction stops at the API and the UI: the agent and anyone with
 a terminal in the workspace box can read `~/sheets/<id>/` on disk. The API keeps an in-memory replica
@@ -317,7 +321,9 @@ chat whose block id is the goal's id (`isGoalChat`), with mode `goal` (`goalSect
 (`lib/goals/box-ops.ts`), and adds draft projects with their plan as spec through `yard goal project
 add`. `lib/goals/driver.ts` wakes it when the goal is set, answered or resumed, or a project finishes
 or gets stuck, starts approved projects up to `concurrency`, stops at `reviewCap`, and keeps the stall
-limit and spend check. `lib/goals/model.ts` says which board column a project is in. A project runs on
+limit and spend check. A goal's `budget_cents` is held by `Goals.enforceBudget` before every driver step and every
+approval: at the budget (the cost `Goals.usage` sums) the goal pauses with `paused_reason = 'budget'`, Resume answers 409
+until `PUT /v1/goals/{id}/budget` raises it, and raising it resumes the goal. `lib/goals/model.ts` says which board column a project is in. A project runs on
 the account of whoever approved it, else the goal's creator; with neither it becomes a review card.
 Its pull requests go into the goal's branch for that repository, created if missing. The web's board
 is `apps/web/src/lib/goals` (`GoalBoardSystem`) with stateless `BoardColumn`, `BoardCard`, `ReportPanel`.
@@ -331,8 +337,7 @@ note, upload or link added to it is made in the workspace's own document (the
 library, so uploads are in Uploads) and the canvas holds a `mirror` of it
 (`host.gathersInto`, `#gather` in `apps/web/src/lib/canvas/canvas.svelte.ts`);
 "From the workspace" mirrors library items that exist. Removing a mirror or
-deleting the canvas leaves the item. A restricted canvas keeps its blocks
-itself. It reaches a chat whole as a `canvas` thing (`contextCanvases: [{ sheetId }]`
+deleting the canvas leaves the item. It reaches a chat whole as a `canvas` thing (`contextCanvases: [{ sheetId }]`
 in older requests): the resolver follows each of its top-level blocks, mirrors
 as their sources as far as the sender may open them, archived blocks left out
 (see Kinds and context); `contextBlocks` into a canvas is refused.

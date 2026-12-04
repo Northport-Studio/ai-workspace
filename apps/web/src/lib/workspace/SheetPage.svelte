@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { BoardList, Segmented, BOARD_VIEW_ITEMS, type BoardView, EmptyState, Icon, IconButton, InvestigationBar } from "@yard/shared/ui";
+	import { BoardList, Segmented, BOARD_VIEW_ITEMS, type BoardView, EmptyState, Icon, IconButton, InvestigationBar, ProjectContextBar } from "@yard/shared/ui";
 	import CanvasTabs from "#lib/canvas/CanvasTabs.svelte";
 	import CanvasHead from "#lib/canvas/CanvasHead.svelte";
 	import PageWithChat from "#lib/workspace/PageWithChat.svelte";
@@ -31,19 +31,23 @@
 	<DocShell {session} {phone} library={libraryScreen.library} page={libraryScreen.page} chats={libraryScreen.chats} />
 {:else}
 <div class="relative flex min-h-0 min-w-0 flex-1 flex-col" bind:clientWidth={page.barWidth} data-view="canvas" data-investigation={investigation?.state} data-board-view={view} data-sheet={session.sheetId ?? "first"}>
-	{#if phone && standalone}
-		<!-- A phone's tool row has no room for the canvas's name: it is a row of its own over it. -->
-		<div class="flex h-11 flex-none items-stretch border-b border-line bg-bg px-2" data-canvas-head-row><CanvasHead {session} {base} compact /></div>
+	{#if standalone || !phone}
+		<!-- A sheet's page head, a row of its own over the canvas: its name, "Sheet", how many items, its menu. -->
+		<div class={["flex flex-none items-stretch border-b border-line bg-bg", phone ? "h-11 px-2" : "min-h-14 px-6 py-2"]} data-canvas-head-row><CanvasHead {session} {base} compact={phone} /></div>
 	{:else if phone}
 		<!-- A phone's tool row has no room for the tabs: they are a row of their own over it, and scroll sideways. -->
 		<div class="flex h-11 flex-none items-stretch overflow-x-auto border-b border-line bg-bg px-2" data-board-tabs-row><h1 class="sr-only">{page.tabTitle}</h1><CanvasTabs {session} onCanvas {base} /></div>
+	{/if}
+	{#if canvas && !investigation}
+		<!-- The Context row, as on a doc: what work given this sheet reads. A sheet keeps no list of its own, so it is its blocks. One line, as on a doc: the chips say it, and only an empty row says where they come from. -->
+		<ProjectContextBar chips={page.contextChips} data={{ "data-sheet-context": page.contextChips.length }} onopen={page.openContext} open={page.contextOpen} ontoggle={page.toggleContext} scroll hint={page.contextChips.length ? undefined : "Nothing yet: the sheet's blocks are its context."} />
 	{/if}
 	<div class="relative min-h-0 min-w-0 flex-1">
 		<!-- Keyed: the canvas component binds its gestures to the state it was created with. -->
 		{#key canvas}
 			{#if canvas}
 				{@const state = canvas}
-				<WorkspaceCanvas {canvas} {phone} narrow={page.narrow} notice={drafts} list={view === "list" ? list : undefined} tabs={heading} toolsRight={!phone} end={phone ? undefined : viewSwitch} request={session.workspace?.role === "viewer" ? undefined : requestField} requestOpen={page.requesting} onrequestopen={() => (page.requesting = true)} />
+				<WorkspaceCanvas {canvas} {phone} narrow={page.narrow} notice={drafts} list={view === "list" ? list : undefined} tabs={heading} toolsRight={!phone} end={phone ? undefined : viewSwitch} request={session.workspace?.role === "viewer" ? undefined : requestField} requestOpen={page.requesting} onrequestopen={() => (page.requesting = true)} onrequestmode={session.work && session.workspace?.role !== "viewer" ? page.requestAs : undefined} />
 				{#snippet requestField()}
 					{#if session.work}
 						{@const closable = state.contextualSelection.length === 0 || phone}
@@ -74,10 +78,9 @@
 					{#if phone}
 						<Segmented role="radio" variant="raised" label="How the tab is shown" data-board-view-switch items={BOARD_VIEW_ITEMS} value={view} compact onchange={(next) => page.setView(next as BoardView)} />
 					{:else if standalone}
-						<CanvasHead {session} {base} />
+						<!-- The head is the row over the canvas. -->
 					{:else}
-						<!-- The tabs are on the strip along the bottom: the row keeps the tools, the view switch and zoom. -->
-						<h1 class="sr-only" data-board-heading>{page.tabTitle}</h1>
+						<!-- The tabs are on the strip along the bottom and the name is the head over the canvas: the row keeps the tools, the view switch and zoom. -->
 					{/if}
 				{/snippet}
 				<StatDialogs canvas={state} {phone} />
@@ -98,11 +101,9 @@
 		{/key}
 	</div>
 	{#if !phone && !standalone}
-		<!-- The board's tabs on a strip of their own along the bottom (40px), as sheets; they scroll sideways when they do not fit. A docked chat column is beside the page; a floating panel's width is kept free at the right. -->
+		<!-- The board's tabs on a strip of their own along the bottom (40px), as sheets; they scroll sideways when they do not fit. A canvas tab's chat floats over the page at the bottom right, above this strip. -->
 		<div class="relative flex h-10 flex-none items-stretch border-t border-line bg-bg" data-board-dock>
 			<div class="flex min-w-0 flex-1 items-stretch overflow-x-auto" data-dock-boards><CanvasTabs {session} onCanvas {base} dock /></div>
-			<!-- An open chat panel stands here (`--chat-cover`): the tabs stop short of it. -->
-			<div class="flex-none" style="width:var(--chat-cover, 0px)" aria-hidden="true" data-dock-cover></div>
 		</div>
 	{/if}
 </div>

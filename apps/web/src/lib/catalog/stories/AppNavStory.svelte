@@ -12,9 +12,7 @@
 		type NavMenuItem,
 		PresenceStack,
 		type PresencePerson,
-		RunnerChip,
-		type RunnerChipKind,
-		type RunnerChipOther,
+		RunnersPill,
 		SettingsMenu,
 		type SettingsScope,
 		TopNav,
@@ -145,37 +143,6 @@
 		{ id: "git", label: "Git", icon: "branch", count: "#214" },
 		{ id: "apps", label: "Apps", icon: "server" },
 	];
-	const chip: Record<string, { name: string; detail: string; since: string; explanation: string; facts: { label: string; value: string }[] }> = {
-		offline: {
-			name: "debian-runner-hel-1",
-			detail: "4 min",
-			since: "Offline since 10:42, 4m ago",
-			explanation: "This workspace is read-only until it is back: agents, apps and saving wait for it. Your changes are kept.",
-			facts: [
-				{ label: "Last seen", value: "10:42" },
-				{ label: "Storage", value: "Synced 6m ago" },
-			],
-		},
-		lagging: {
-			name: "debian-runner-hel-1",
-			detail: "no reply for 18 s",
-			since: "No reply from the server",
-			explanation: "The server has not answered for a while, so what you see may be out of date. The workspace is read-only until it recovers, so nothing typed is lost on the way. It usually clears by itself within seconds.",
-			facts: [{ label: "Last reply", value: "18 s ago" }],
-		},
-		busy: { name: "debian-runner-hel-1", detail: "CPU", since: "Under load", explanation: "CPU is over 90%. Everything keeps working, but agents and apps may be slow.", facts: [] },
-		elsewhere: { name: "gpu-box-2", detail: "not the default", since: "", explanation: "", facts: [] },
-		ok: { name: "hel-1", detail: "", since: "Connected · replies in 12 ms", explanation: "", facts: [{ label: "Hosting", value: "On · 2 apps running" }, { label: "Workspaces on it", value: "4" }] },
-	};
-	const RUNNER_METERS = [
-		{ label: "CPU", value: "34%", percent: 34 },
-		{ label: "Memory", value: "41 of 251 GB", percent: 16 },
-		{ label: "Disk", value: "320 of 1,000 GB", percent: 32 },
-	];
-	const OTHER_RUNNERS: RunnerChipOther[] = [
-		{ id: "r2", name: "hel-2", online: true, detail: "Idle", href: "#RunnerChip" },
-		{ id: "r3", name: "fra-gpu", online: true, detail: "GPU · 1 workspace", href: "#RunnerChip" },
-	];
 	const entry = (id: string, label: string, detail: string, icon: SettingsScope["entries"][number]["icon"]) => ({ id, label, detail, icon, href: "#SettingsMenu" });
 	const SETTINGS_SCOPES: SettingsScope[] = [
 		{ id: "workspace", label: "This workspace", detail: "useyard.app", mono: true, icon: "grid", entries: [entry("general", "General", "Name, description, archive", "gear"), entry("repositories", "Repositories", "Connected repositories", "repo"), entry("runner", "Runner", "hel-1, move to another", "server"), entry("resources", "Resources", "CPU, memory, /dev/shm", "sliders")] },
@@ -184,7 +151,6 @@
 		{ id: "account", label: "Your account", detail: "Hannah Lee", avatar: { name: "Hannah Lee", seed: "u1", round: true }, entries: [entry("profile", "Profile", "Name, email, password", "user"), entry("appearance", "Appearance", "Theme and text size", "sun")] },
 		{ id: "admin", label: "Instance admin", detail: "Only for instance admins", icon: "lock", divider: true, entries: [entry("overview", "Overview", "Counts across the instance", "grid")] },
 	];
-	const c = $derived(chip[runnerKind] ?? chip.offline!);
 	const tabs = $derived(views === "workspace" ? WORKSPACE_VIEWS : PROJECT_VIEWS);
 	const tabValue = $derived(tabs.some((t) => t.id === tab) ? tab : tabs[0]!.id);
 </script>
@@ -209,9 +175,7 @@
 				{#snippet switchers()}
 					<ContextSwitcher org={{ id: "o1", name: "Northport Studio" }} workspace="Asset library" open={shown} ontoggle={(v) => ((preview = null), (shown = v))} orgs={CONTEXT_ORGS} workspaces={contextWorkspaces} {preview} onpreview={(o) => (preview = o.current ? null : o.id)} allHref="#TopNav" actions={CONTEXT_ACTIONS} {query} onquery={(q) => (query = q)} onaction={(a) => (event = a.label)} class="max-w-[440px]" />
 				{/snippet}
-				{#snippet status()}
-					<RunnerChip kind="ok" name="hel-1" open={false} ontoggle={() => (event = "Runner")} />
-				{/snippet}
+
 				{#snippet search()}
 					<button type="button" class="inline-flex h-10 w-[300px] min-w-10 shrink items-center gap-2 rounded-control border border-line-strong bg-surface px-3 text-body text-fg-muted" onclick={() => (event = "Search")}><Icon name="search" size={16} /><span class="min-w-0 flex-1 truncate text-left">Search</span></button>
 				{/snippet}
@@ -219,6 +183,7 @@
 					<PresenceStack people={PRESENCE} open={false} ontoggle={() => (event = "Here now")} />
 					<Button variant="secondary" size="md"><Icon name="users" size={16} />Invite</Button>
 					<span class="mx-1 h-6 w-px flex-none bg-line" aria-hidden="true"></span>
+					<RunnersPill online={4} offline={1} onclick={() => (event = "Runners")} />
 					<SettingsMenu scopes={SETTINGS_SCOPES} scope="workspace" open={false} ontoggle={() => (event = "Settings")} query="" onquery={() => {}} />
 					<IconButton label="Notifications" size={40}><Icon name="bell" size={20} /></IconButton>
 					<span class="grid size-10 place-items-center"><Avatar name="Hannah Lee" seed="u1" size={28} /></span>
@@ -248,12 +213,9 @@
 	<div class="flex justify-end">
 		<SettingsMenu scopes={SETTINGS_SCOPES} scope={menu === "organisation" ? "org" : "workspace"} open={shown} ontoggle={(v) => ((query = ""), (shown = v))} {query} onquery={(q) => (query = q)} />
 	</div>
-{:else if kind === "RunnerChip"}
-	{#if phone}
-		<div class="w-[390px] max-w-full overflow-hidden rounded-panel border border-line">
-			<RunnerChip kind={runnerKind as RunnerChipKind} name={c.name} detail={c.detail} phone open={false} ontoggle={() => {}} />
-		</div>
-	{:else}
-		<RunnerChip kind={runnerKind as RunnerChipKind} name={c.name} detail={c.detail} since={c.since} explanation={c.explanation} meters={runnerKind === "ok" ? RUNNER_METERS : []} facts={c.facts} onretry={runnerKind === "ok" ? undefined : () => {}} onmove={runnerKind === "offline" || runnerKind === "ok" ? () => {} : undefined} settingsHref="#RunnerChip" others={OTHER_RUNNERS} allHref="#RunnerChip" open={shown} ontoggle={(v) => (shown = v)} />
-	{/if}
+{:else if kind === "RunnersPill"}
+	<RunnersPill online={4} offline={runnerKind === "offline" ? 1 : 0} open={shown} compact={phone} onclick={() => (shown = !shown)} />
+{:else if kind === "MarketingNav"}
+	<!-- On a narrow preview (phone) the links and both calls to action fold into "Menu". -->
+	<MarketingNav links={[{ label: "Docs", href: "#MarketingNav" }, { label: "Security", href: "#MarketingNav" }]} signInHref="#MarketingNav" startHref="#MarketingNav" startLabel="Join early access" {signedIn} {scrolled} menuOpen={shown} onmenu={(v) => (shown = v)} />
 {/if}

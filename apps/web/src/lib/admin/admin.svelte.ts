@@ -197,22 +197,6 @@ export class AdminState {
 		});
 	}
 
-	/** Gives someone a license for free, or changes until when it holds (`expiresAt` null: until it is taken back). */
-	async grantLicense(id: string, expiresAt: string | null): Promise<boolean> {
-		return this.#run(`license:${id}`, async () => {
-			const updated = await unwrap(api.PUT("/v1/admin/users/{id}/license", { params: { path: { id } }, body: { expiresAt } }));
-			this.users = this.users?.map((u) => (u.id === id ? updated : u)) ?? null;
-		});
-	}
-
-	/** Takes back the license an admin gave; one the person pays for stays. */
-	async takeBackLicense(id: string): Promise<boolean> {
-		return this.#run(`license:${id}`, async () => {
-			const updated = await unwrap(api.DELETE("/v1/admin/users/{id}/license", { params: { path: { id } } }));
-			this.users = this.users?.map((u) => (u.id === id ? updated : u)) ?? null;
-		});
-	}
-
 	async signOut(id: string): Promise<boolean> {
 		return this.#run(`signout:${id}`, async () => {
 			await unwrap(api.DELETE("/v1/admin/users/{id}/sessions", { params: { path: { id } } }));

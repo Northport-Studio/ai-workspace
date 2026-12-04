@@ -24,10 +24,12 @@ export interface NextStepAction {
 
 export interface NextStepView {
 	/** For tests and styles: which state this is. */
-	state: "watching" | "draft" | "working" | "needs-input" | "finished" | "signed-out" | "signed-in-again" | "stopped" | "done" | "creating";
+	state: "watching" | "draft" | "working" | "needs-input" | "finished" | "signed-out" | "signed-in-again" | "stopped" | "done" | "creating" | "setup-failed";
 	where?: string;
 	head?: string;
 	text?: string;
+	/** What the header says in a few plain words ("Push, then open pull requests"); `head` and `text` are its tooltip. */
+	note?: string;
 	working?: boolean;
 	failing?: boolean;
 	tone?: "default" | "danger" | "warn" | "ok";
@@ -47,9 +49,10 @@ export interface NextStepFacts {
 	signedOut: boolean;
 	signedInAgain: boolean;
 	/** "Sign in again" opens a dialog here; without it, a link to Account. */
-	canSignInHere: boolean;
 	starting: boolean;
 	done: DoneBar;
+	/** A repository the project's setup waits on, still cloning (`northport/game`), or null. */
+	waitingOn?: string | null;
 }
 
 /** `project/x into main`: the first branch, and where it goes. */
@@ -59,14 +62,19 @@ export function whereLine(repos: Pick<Container["repos"][number], "mode" | "bran
 }
 
 export function nextStep(facts: NextStepFacts): NextStepView {
-	const { container, canEdit, working, barText, failing, finished, signedOut, signedInAgain, canSignInHere, starting, done } = facts;
+	const { container, canEdit, working, barText, failing, finished, signedOut, signedInAgain, starting, done } = facts;
 	const where = whereLine(container.repos);
+	// Setup failed: why, for everyone, and the way on for whoever may act. Never "writing the spec".
+	if (container.status === "creating" && container.agentState === "error") {
+		return { state: "setup-failed", where, head: "Setup failed", text: container.error ?? "The project could not be set up.", tone: "danger", actions: canEdit ? [{ id: "close", label: "Close" }, { id: "retry-setup", label: "Retry setup", primary: true }] : [] };
+	}
 	if (!canEdit) return working ? { state: "watching", where, head: "Agent working", text: barText, working: true, failing, actions: [] } : { state: "watching", where, actions: [] };
-	if (container.status === "creating") return { state: "creating", where, text: "The agent is writing the spec.", working: true, actions: [] };
+	if (container.status === "creating") return { state: "creating", where, text: facts.waitingOn ? `Waiting for ${facts.waitingOn} to finish cloning.` : "The agent is writing the spec.", working: true, actions: [] };
 	if (working) return { state: "working", where, head: "Agent working", text: barText, working: true, failing, actions: [{ id: "stop", label: "Stop", danger: true }] };
 	if (container.status === "draft") return { state: "draft", text: startSentence(container.repos), actions: [{ id: "discard", label: "Discard" }, { id: "start", label: "Start work", primary: true, loading: starting }] };
 	if (container.agentState === "awaiting_input" && (container.status === "ready" || container.status === "done")) {
-		return { state: "needs-input", where, head: "Needs your input", text: "Answer the agent's questions in the chat.", tone: "warn", actions: [{ id: "stop", label: "Stop", danger: true }, { id: "answer", label: "Answer the agent", primary: true }] };
+		// Merge stays the step, locked with the reason beside it; answering is in the chat (or Answer the agent behind the chevron).
+		return { state: "needs-input", where, head: "Needs your input", text: "Answer the agent's questions in the chat.", tone: "warn", actions: [{ id: "merge", label: "Merge", primary: true, reason: "Answer the question to merge" }, { id: "answer", label: "Answer the agent" }, { id: "stop", label: "Stop", danger: true }] };
 	}
 	if (container.status === "ready") {
 		if (finished) return { state: "finished", where, head: "Every step is done", text: "but the project was not marked done", actions: [{ id: "back", label: "Back to draft" }, { id: "start", label: "Resume", loading: starting }, { id: "mark-done", label: "Mark done", primary: true }] };
@@ -78,7 +86,7 @@ export function nextStep(facts: NextStepFacts): NextStepView {
 				head: "The agent account needs signing in again",
 				text: container.error ?? "before every step was finished",
 				tone: "danger",
-				actions: [{ id: "back", label: "Back to draft" }, { id: "mark-done", label: "Mark done" }, { id: "start", label: "Resume", loading: starting }, { id: "sign-in", label: "Sign in again", primary: true, href: canSignInHere ? undefined : "/account#agents" }],
+				actions: [{ id: "back", label: "Back to draft" }, { id: "mark-done", label: "Mark done" }, { id: "start", label: "Resume", loading: starting }, { id: "sign-in", label: "Sign in again", primary: true }],
 			};
 		}
 		return {
@@ -90,5 +98,50 @@ export function nextStep(facts: NextStepFacts): NextStepView {
 			actions: [{ id: "back", label: "Back to draft" }, { id: "mark-done", label: "Mark done" }, { id: "start", label: container.agentState === "error" ? "Retry" : "Resume", primary: true, loading: starting }],
 		};
 	}
-	return { state: "done", where, head: done.head, text: done.text, tone: "ok", actions: done.actions.map((action) => ({ id: action.id, label: action.label, primary: action.primary, reason: action.reason, pending: action.pending, more: action.more })) };
+	return { state: "done", where, head: done.head, text: done.text, note: doneNote(done), tone: "ok", actions: done.actions.map((action) => ({ id: action.id, label: action.label, primary: action.primary, reason: action.reason, pending: action.pending, more: action.more })) };
+}
+
+/** A done project's step in a few words, for the header: the sentence of `done.text` is its tooltip. */
+export function doneNote(done: Pick<DoneBar, "kind" | "head">): string {
+	const NOTES: Record<DoneBar["kind"], string> = {
+		"no-repo": "Nothing to push",
+		"no-commits": "Nothing to push",
+		operation: "Finish the merge or rebase first",
+		uncommitted: "Commit the changes to push them",
+		push: done.head === "Done" ? "Push, then open pull requests" : "Push the new commits",
+		conflict: "Resolve the conflicts to merge",
+		checking: "GitHub is checking the pull requests",
+		"open-prs": "Open pull requests for review",
+		review: "Merge when it is approved",
+		"criteria-open": "Criteria are still open",
+		merged: "Merged",
+		queued: done.head,
+		"queue-failed": done.head,
+	};
+	return NOTES[done.kind];
+}
+
+/** Where "Sign in again" goes: the agent's sign-in dialog on this page, or Account → Agents over this page. Never another page. */
+export type SignInTarget = { kind: "dialog"; provider: string; accountId: string | null } | { kind: "account" };
+
+/**
+ * The order "Sign in again" goes down: the account the bar saw refused; else, with the page's sign-in there, an
+ * account that is signed out now (the project's agent first), else that agent's own sign-in; else the Account dialog.
+ */
+export function signInTarget(facts: {
+	/** The page's sign-in dialog is there (the chat sidebar registered it). */
+	canSignInHere: boolean;
+	refused: { id: string; provider: string }[] | null;
+	accounts: { id: string; provider: string; status: string; auth: string }[];
+	/** The agent the project runs with. */
+	provider: string | null;
+}): SignInTarget {
+	if (!facts.canSignInHere) return { kind: "account" };
+	const refused = facts.refused?.[0];
+	if (refused) return { kind: "dialog", provider: refused.provider, accountId: refused.id };
+	const expired = facts.accounts.filter((a) => a.status === "expired" && a.auth === "login");
+	const account = expired.find((a) => a.provider === facts.provider) ?? expired[0];
+	if (account) return { kind: "dialog", provider: account.provider, accountId: account.id };
+	if (facts.provider) return { kind: "dialog", provider: facts.provider, accountId: null };
+	return { kind: "account" };
 }

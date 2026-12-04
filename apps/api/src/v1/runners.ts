@@ -1,5 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { compareVersions, isOrgAdmin, RequestError, sha256Hex } from "@yard/shared";
+import { accessChanged } from "../lib/access-changed.ts";
+import { compareVersions, isOrgAdmin, manualRunnerUpdate, RequestError, sha256Hex } from "@yard/shared";
 import { CreatedRunner, CreateRunnerBody, Ok, RetryFailedBody, RetryFailedResult, RotatedRunnerToken, Runner, RunnerEdgeBody, RunnerHosting, RunnerHostingBody, RunnerHostingDomainBody, RunnerProxyConfig, RunnerRouteCheck, RunnerHostingDoctor, RunnerHostingDoctorApply, RunnerHostingDoctorApplyBody, RunnerBusy, RunnerQueue, type RunnerBusyItem, type RunnerLoadSettings, RunnerUpdateResult, RestartRunnerBody, RunnerRestartResult, UpdateRunnerNowBody, SetRunnerDirectBody, UpdatePersonalRunnerBody, UpdateRunnerBody } from "@yard/shared/contract";
 import { BehindConfigError, behindConfig, diagnoseRoute, directProofMessage, isPrivateHost, PROXY_FLAVORS, sampleHost } from "@yard/shared/protocol";
 import { and, count, desc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
@@ -12,6 +13,7 @@ import { LIVE_STATES, MULTI_DOMAIN_RUNNER_VERSION } from "../lib/hosting.ts";
 import { domainStatus, validateDomain } from "../lib/hosting-domains.ts";
 import { installCommands, runnerCompose } from "../lib/install-scripts.ts";
 import { forgetSetupToken, issueSetupToken, newRunnerToken, readSetupToken } from "../lib/runner-setup.ts";
+import { RunnerPromotions } from "../lib/runner-promotion.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { loadPolicyOf } from "../lib/chat/engine.ts";
 import { requireOrgAdmin, requireOrgMember } from "../lib/scope.ts";
@@ -297,6 +299,7 @@ function directOrigin(raw: string, env: AppDeps["env"]): string {
 
 export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 	const { db, links, env } = deps;
+	const promotions = new RunnerPromotions(deps);
 
 	const deviceOf = async (row: RunnerRow): Promise<z.infer<typeof Runner>["device"]> => {
 		const change = await deps.devices.pendingChange(row.id);
@@ -339,6 +342,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 			edge: row.hostingEdge,
 			acceptsWorkspaces: row.acceptsWorkspaces,
 		},
+		promotion: withDevice ? await promotions.summary(row.id) : null,
 		token: withDevice && row.tokenRotatedAt ? { rotatedAt: row.tokenRotatedAt.toISOString(), rotatedBy: row.tokenRotatedBy ? { id: row.tokenRotatedBy, name: (await db.select({ name: user.name }).from(user).where(eq(user.id, row.tokenRotatedBy)))[0]?.name ?? "" } : null } : null,
 	});
 
@@ -449,6 +453,10 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		const force = options.force === true;
 		const whenIdle = !force && options.whenIdle === true;
 		if (!links.isOnline(row.id)) throw new RequestError(409, "runner_offline", "This runner is offline. It can be updated once it reconnects.");
+		// One that cannot update itself (a Windows build before 0.50.2, a checkout) is told how to, instead of failing on the runner.
+		// A Windows build before 0.50.2 is not asked at all: it would refuse as a checkout. A checkout says so itself (below).
+		const manual = manualRunnerUpdate({ version: versionOf(row), capabilities: links.capabilities(row.id) ?? row.capabilities }, env.PUBLIC_API_URL);
+		if (manual?.kind === "windows-reinstall") throw new RequestError(409, "runner_update_manual", `${manual.text} ${manual.command}`, { command: manual.command });
 		if (whenIdle && !canWaitForIdle(row)) throw new RequestError(409, "runner_update_when_idle_unsupported", `This runner (${versionOf(row) ?? "an older build"}) cannot wait until it is idle. Stop and update it, or update it once nothing runs on it.`);
 		if (force) deps.chats.markForResume(row.id);
 		try {
@@ -463,6 +471,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 			if (code === "unknown_method") throw new RequestError(409, "runner_update_unsupported", `This runner (${row.version ?? "an older build"}) predates updates from the app. Run yard update on its machine once; after that it can be updated from here.`);
 			if (whenIdle && code === "invalid_params") throw new RequestError(409, "runner_update_when_idle_unsupported", `This runner (${versionOf(row) ?? "an older build"}) cannot wait until it is idle. Stop and update it, or update it once nothing runs on it.`);
 			if (code === "runner_busy") throw new RequestError(409, code, (err as Error).message, await busyWork(row, viewerId));
+			if (code === "update_unavailable" && manual) throw new RequestError(409, "runner_update_manual", `${manual.text} ${manual.command}`, { command: manual.command });
 			if (code && ["up_to_date", "update_unavailable", "update_in_progress"].includes(code)) throw new RequestError(409, code, (err as Error).message);
 			throw err;
 		}
@@ -494,6 +503,13 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 	// one that still has one says so again as it connects.
 	links.on("runner.updatePending", async (runnerId, p) => {
 		await db.update(runner).set({ updatePending: p.pending }).where(eq(runner.id, runnerId));
+	});
+	// The owner changed this runner's local control on its machine: kept with its capabilities, so the Runners page and
+	// a refused call can say "Paused by its owner". The API only hears about it; it has no way to change it.
+	links.on("runner.control", async (runnerId, state) => {
+		links.setControl(runnerId, state);
+		const [row] = await db.select({ capabilities: runner.capabilities }).from(runner).where(eq(runner.id, runnerId));
+		if (row?.capabilities) await db.update(runner).set({ capabilities: { ...row.capabilities, control: state } }).where(eq(runner.id, runnerId));
 	});
 	links.onStatus(async (runnerId, online) => {
 		if (online) return;
@@ -793,7 +809,11 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		if (othersCanEdit !== undefined) await db.update(runner).set({ othersCanEdit }).where(eq(runner.id, row.id));
 		// Open editors follow: everyone's role on what this runner hosts just changed.
 		if (othersCanEdit !== undefined && othersCanEdit !== row.othersCanEdit) {
-			for (const ws of await db.select({ id: workspace.id }).from(workspace).where(eq(workspace.runnerId, row.id))) deps.broker.publish(`ws:${ws.id}`, "workspace.status", { workspaceId: ws.id, access: true });
+			for (const ws of await db.select({ id: workspace.id }).from(workspace).where(eq(workspace.runnerId, row.id))) {
+				deps.broker.publish(`ws:${ws.id}`, "workspace.status", { workspaceId: ws.id, access: true });
+				// Shells of people who may no longer edit there end (`ws/terminal.ts`).
+				accessChanged(deps.broker, { workspaceId: ws.id });
+			}
 		}
 		return c.json(await fresh(row.id, me), 200);
 	});
@@ -1034,6 +1054,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 			domains: [...(d ? [d] : []), ...all.filter((x) => x.id !== d?.id)].map((x) => domainStatus(x)),
 			tls: row!.hostingTls,
 			maxApps: row!.hostingMaxApps,
+			maxAppsPerOrg: row!.hostingMaxAppsPerOrg,
 			listen: row!.hostingListen,
 			publicSubdomains: row!.hostingPublicSubdomains,
 			publicMode: row!.hostingPublicMode,
@@ -1110,7 +1131,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 
 	/** Saves a runner's hosting settings, claims its domain, checks a proxy address, and tells the runner. */
 	const applyHosting = async (row: RunnerRow, body: z.infer<typeof RunnerHostingBody>) => {
-		if (row.scope === "official" && body.enabled && !row.hostingEdge) throw new RequestError(409, "official_runs_no_apps", "Official runners never run customer apps. An official runner hosts only as the public edge (Public edge below).");
+		if (body.maxAppsPerOrg !== undefined && body.maxAppsPerOrg !== null && row.scope !== "official") throw new RequestError(400, "invalid_request", "A cap per organization is for official runners only.");
 		if (body.enabled && links.isOnline(row.id) && deps.hosting.supported(row) === false) throw new RequestError(409, "runner_update_required", `This runner (${row.version ?? "an older build"}) cannot host apps yet. Update it (yard update) first.`);
 		if (body.publicSubdomains && row.hostingEdge) throw new RequestError(409, "invalid_request", "The edge gives out free subdomains; it does not take one.");
 		let domain = row.hostingDomain;
@@ -1129,6 +1150,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 				hostingDomain: domain,
 				hostingTls: body.tls,
 				...(body.maxApps !== undefined ? { hostingMaxApps: body.maxApps } : {}),
+				...(body.maxAppsPerOrg !== undefined ? { hostingMaxAppsPerOrg: body.maxAppsPerOrg } : {}),
 				...(body.listen !== undefined ? { hostingListen: body.listen || null } : {}),
 				hostingPublicSubdomains: body.publicSubdomains,
 				hostingPublicMode: body.publicMode,
@@ -1290,6 +1312,11 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		if (!row) throw new RequestError(404, "runner_not_found");
 		return row;
 	};
+	/** The edge runs no apps: an official runner that hosts some stops them first. */
+	const assertNoApps = async (row: RunnerRow) => {
+		const [live] = await db.select({ n: count() }).from(hostedInstance).where(and(eq(hostedInstance.runnerId, row.id), inArray(hostedInstance.state, [...LIVE_STATES, "sleeping"])));
+		if ((live?.n ?? 0) > 0) throw new RequestError(409, "edge_has_apps", `${row.name} runs ${live!.n} app${live!.n === 1 ? "" : "s"}. The edge runs none: stop them (or turn hosting off) first.`);
+	};
 	v1.openapi(adminHosting.get, async (c) => {
 		requireInstanceAdmin(c);
 		return c.json(await hostingOf((await officialRunner((c.req.valid("param") as { id: string }).id)).id), 200);
@@ -1340,8 +1367,9 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		if (edge) {
 			const other = await deps.hosting.edgeRow();
 			if (other && other.id !== row.id) throw new RequestError(409, "edge_exists", `${other.name} is the public edge already. One edge per instance.`);
+			await assertNoApps(row);
 		}
-		// The edge forwards only: hosting on, no workspaces, no free subdomain of its own. Off again, an official runner hosts nothing.
+		// The edge forwards only: hosting on, no workspaces, no free subdomain of its own. Off again, hosting is off until an admin turns it on (official hosting).
 		await db.update(runner).set({ hostingEdge: edge, hostingEnabled: edge, acceptsWorkspaces: edge ? false : row.acceptsWorkspaces, hostingPublicSubdomains: false }).where(eq(runner.id, row.id));
 		await audit(deps, c, { actorId: auth.user.id, action: edge ? "hosting.edge_on" : "hosting.edge_off", targetKind: "runner", targetId: row.id });
 		await deps.hosting.configure(row.id).catch(() => null);

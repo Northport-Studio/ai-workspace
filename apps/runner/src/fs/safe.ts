@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
-import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readlinkSync, readSync, realpathSync, renameSync, rmdirSync, rmSync, type Stats, writeSync } from "node:fs";
-import { dirname, join, sep } from "node:path";
+import { closeSync, constants, copyFileSync, existsSync, fstatSync, ftruncateSync, lstatSync, mkdirSync, openSync, readdirSync, readlinkSync, readSync, realpathSync, renameSync, rmdirSync, rmSync, type Stats, writeSync } from "node:fs";
+import { basename, dirname, join, sep } from "node:path";
 import { log } from "../log.ts";
 import { RpcError } from "../rpc.ts";
 import { assertChildOfRoot, assertEntryUnderRoot, assertUnderRoot } from "./jail.ts";
@@ -30,6 +30,19 @@ const MAX_READ = 16 * 1024 * 1024;
 const PROC_FD = existsSync("/proc/self/fd") ? "/proc/self/fd" : null;
 
 const escape = (why: string) => new RpcError("invalid_path", why);
+
+/**
+ * Windows (direct mode) cannot open a directory as a file descriptor and has no `O_NOFOLLOW`: a directory there is
+ * checked by the jail and `lstat`, and reached by its path. The runner and the workspace's programs run as the same
+ * account on Windows anyway (there is no workspace user to defend against), so this loses no separation it had.
+ */
+const WINDOWS = process.platform === "win32";
+
+function openedDirByPath(abs: string): Opened {
+	const stat = lstatSync(abs);
+	if (stat.isSymbolicLink() || !stat.isDirectory()) throw Object.assign(new Error(`ENOTDIR: not a directory, open '${abs}'`), { code: "ENOTDIR" });
+	return { fd: -1, stat, path: abs, close: () => {} };
+}
 
 function insideRoot(root: string, path: string): boolean {
 	const real = realpathSync(root);
@@ -85,6 +98,7 @@ export function openUnder(root: string, relPath: string): Opened {
 /** Opens a directory under `root` (the root itself for "") the same way. Throws as `openUnder`, ENOTDIR for a file. */
 export function openDirUnder(root: string, relPath: string): Opened {
 	const abs = assertUnderRoot(root, relPath);
+	if (WINDOWS) return openedDirByPath(abs);
 	const fd = openSync(abs, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
 	try {
 		const stat = fstatSync(fd);
@@ -102,6 +116,13 @@ export function openDirUnder(root: string, relPath: string): Opened {
  */
 export function openChildDir(parent: Opened, name: string): Opened | null {
 	const abs = join(parent.path, name);
+	if (WINDOWS) {
+		try {
+			return openedDirByPath(abs);
+		} catch {
+			return null;
+		}
+	}
 	let fd: number;
 	try {
 		fd = openSync(abs, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
@@ -128,7 +149,7 @@ export function openChildDir(parent: Opened, name: string): Opened | null {
  */
 export function withEntryUnder<T>(root: string, relPath: string, fn: (parent: Opened, name: string) => T): T {
 	const abs = assertEntryUnderRoot(root, relPath);
-	const name = abs.slice(abs.lastIndexOf("/") + 1);
+	const name = basename(abs);
 	const real = realpathSync(root);
 	const parentRel = dirname(abs) === real ? "" : dirname(abs).slice(real.length + 1);
 	const parent = openDirUnder(root, parentRel);
@@ -179,8 +200,71 @@ export function safeMkdir(root: string, relPath: string): string {
 	return assertUnderRoot(root, relPath);
 }
 
+/** How `replaceWith` moves and copies files; tests replace them to act out Windows. */
+export interface ReplaceIo {
+	platform: NodeJS.Platform;
+	rename: (from: string, to: string) => void;
+	copy: (from: string, to: string) => void;
+	remove: (path: string) => void;
+	sleep: (ms: number) => void;
+}
+
+const defaultReplaceIo = (): ReplaceIo => ({
+	platform: process.platform,
+	rename: renameSync,
+	copy: copyFileSync,
+	remove: (path) => rmSync(path, { force: true }),
+	sleep: (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms),
+});
+
+/** Windows codes for a file another process has open (git, an editor, an antivirus scan): worth a short retry. */
+const BUSY = new Set(["EPERM", "EBUSY", "EACCES"]);
+const RETRY_MS = [50, 100, 200, 400, 800];
+
+/**
+ * Puts the finished temporary file `tmp` in place of `target` (both in the same, already verified directory) and never
+ * leaves `tmp` behind.
+ *
+ * POSIX: one `rename`, atomic, through the opened parent directory.
+ *
+ * Windows: `rename` first. Windows refuses to rename over a file another program has open (git, an editor, a virus
+ * scan: EPERM, EBUSY or EACCES), so when it fails the file is copied over the target instead, retried for about 1.5 s
+ * while the target is busy, and then fails with a message that names the target. A copy is not atomic, which costs
+ * nothing there: the runner and the workspace's programs run as the same account on Windows (see the top of this file).
+ *
+ * (The `ENOENT … rename '…\info\.yard-tmp-…' -> '…\info\C:\…\info\exclude'` of runners before 0.50.2 was not this:
+ * `withEntryUnder` took the name after the last `/`, which a Windows path does not have. It uses `basename` since.)
+ */
+export function replaceWith(tmp: string, target: string, io: ReplaceIo = defaultReplaceIo()): void {
+	try {
+		io.rename(tmp, target);
+		return;
+	} catch (err) {
+		if (io.platform !== "win32") {
+			io.remove(tmp);
+			throw err;
+		}
+	}
+	try {
+		for (let attempt = 0; ; attempt++) {
+			try {
+				io.copy(tmp, target);
+				return;
+			} catch (err) {
+				const code = (err as { code?: string }).code ?? "";
+				if (!BUSY.has(code) || attempt >= RETRY_MS.length) {
+					throw Object.assign(new Error(`${code ? `${code}: ` : ""}could not replace ${target}${BUSY.has(code) ? " (another program has it open; close it and try again)" : `: ${(err as Error).message}`}`), { code });
+				}
+				io.sleep(RETRY_MS[attempt]!);
+			}
+		}
+	} finally {
+		io.remove(tmp);
+	}
+}
+
 /** Writes a file under `root`, replacing whatever has that name. Returns its path. */
-export function safeWrite(root: string, relPath: string, data: string | Uint8Array, mode = 0o644): string {
+export function safeWrite(root: string, relPath: string, data: string | Uint8Array, mode = 0o664): string {
 	const abs = assertEntryUnderRoot(root, relPath);
 	mkdirSync(dirname(abs), { recursive: true });
 	// The temporary file and the rename go through the opened parent directory, so a parent swapped for a symlink
@@ -198,13 +282,37 @@ export function safeWrite(root: string, relPath: string, data: string | Uint8Arr
 			throw err;
 		}
 		closeSync(fd);
+		replaceWith(tmp, join(parent.path, name));
+	});
+	return abs;
+}
+
+/**
+ * Rewrites a regular file under `root` in place (same inode), or creates it with `safeWrite` when it is missing. For a
+ * file a running container has bind-mounted (`/etc/passwd` of a box): a rename would leave the box on the old inode.
+ * A link in its place is never written through (`O_NOFOLLOW`); it is replaced like `safeWrite` replaces one.
+ */
+export function safeOverwrite(root: string, relPath: string, data: string, mode = 0o644): string {
+	const abs = assertEntryUnderRoot(root, relPath);
+	const done = withEntryUnder(root, relPath, (parent, name) => {
+		let fd: number;
 		try {
-			renameSync(tmp, join(parent.path, name));
-		} catch (err) {
-			rmSync(tmp, { force: true });
-			throw err;
+			fd = openSync(join(parent.path, name), constants.O_WRONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+		} catch {
+			return false;
+		}
+		try {
+			if (!fstatSync(fd).isFile()) return false;
+			ftruncateSync(fd, 0);
+			const bytes = Buffer.from(data, "utf8");
+			let written = 0;
+			while (written < bytes.length) written += writeSync(fd, bytes, written, bytes.length - written, written);
+			return true;
+		} finally {
+			closeSync(fd);
 		}
 	});
+	if (!done) safeWrite(root, relPath, data, mode);
 	return abs;
 }
 
@@ -212,10 +320,10 @@ export function safeWrite(root: string, relPath: string, data: string | Uint8Arr
  * `safeWrite` for a body that arrives in chunks (a download): written to a fresh file in the opened parent directory
  * and renamed over the target. Returns the number of bytes written.
  */
-export async function safeWriteStream(root: string, relPath: string, chunks: AsyncIterable<Uint8Array>, mode = 0o644): Promise<number> {
+export async function safeWriteStream(root: string, relPath: string, chunks: AsyncIterable<Uint8Array>, mode = 0o664): Promise<number> {
 	const abs = assertEntryUnderRoot(root, relPath);
 	mkdirSync(dirname(abs), { recursive: true });
-	const name = abs.slice(abs.lastIndexOf("/") + 1);
+	const name = basename(abs);
 	const real = realpathSync(root);
 	const parent = openDirUnder(root, dirname(abs) === real ? "" : dirname(abs).slice(real.length + 1));
 	const tmp = join(parent.path, `.yard-tmp-${randomBytes(8).toString("hex")}`);
@@ -231,7 +339,7 @@ export async function safeWriteStream(root: string, relPath: string, chunks: Asy
 		} finally {
 			closeSync(fd);
 		}
-		renameSync(tmp, join(parent.path, name));
+		replaceWith(tmp, join(parent.path, name));
 	} catch (err) {
 		rmSync(tmp, { force: true });
 		throw err;

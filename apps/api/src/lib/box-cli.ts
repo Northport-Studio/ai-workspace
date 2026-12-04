@@ -6,7 +6,7 @@ import type { BoxCliOp } from "@yard/shared/protocol";
 import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import type { BoxSessionClaims } from "./box-session.ts";
 import { appConfig, canvasSheet, chat, container, containerRepo, org, repo, user, workspaceRepo } from "../db/schema/index.ts";
-import { madeFromFeedback } from "./feedback-inbox.ts";
+import { formDto, formOf, madeFromFeedback } from "./feedback-inbox.ts";
 import type { AppDeps } from "../deps.ts";
 import { storeFeedback } from "./feedback.ts";
 import { LIMITS } from "./rate-limit.ts";
@@ -18,10 +18,14 @@ import { workspaceAccess } from "./workspace-scope.ts";
 import { agentSlug } from "./crew.ts";
 import { canvasPlace } from "./sheets.ts";
 import { createCanvas, placeCanvas } from "./canvases.ts";
-import { proposeDocEdit } from "./doc-edits.ts";
+import { makeDocEdit } from "./doc-edits.ts";
 import { chatScopeOf, type ChatRow, isSheetChat } from "./chat/engine.ts";
 import { isMonitorOp, monitorBoxOp } from "./monitors/box-ops.ts";
+import { actionBoxOp, isActionOp } from "./actions/box-ops.ts";
 import { goalBoxOp, isGoalOp } from "./goals/box-ops.ts";
+import { qrText } from "./apps/qr-text.ts";
+import { familyOf, relationOf } from "./sub-projects.ts";
+import { commentsBoxOp, isCommentsOp } from "./comments-box.ts";
 
 /** Runners from this version raise a box's memory for a check run (`box.memory`). */
 export const MIN_BOX_MEMORY_VERSION = "0.16.0";
@@ -29,8 +33,33 @@ export const MIN_BOX_MEMORY_VERSION = "0.16.0";
 /** How many feedback items one agent turn (or terminal) may send with `yard feedback`. */
 export const FEEDBACK_PER_TURN = 5;
 
+/**
+ * The runner that sweeps each box's own folder of a member's `yard` requests (`run/cli/<box id>`, #540). An older one
+ * swept one folder per member for every box they were in, and could hand a request to the API as from the wrong box.
+ */
+export const MEMBER_CLI_RUNNER_VERSION = "0.56.0";
+
+/** The one variable an app connected to a workspace's Feedback inbox runs with: the form's `submitUrl`. */
+export const FEEDBACK_URL_VARIABLE = "YARD_FEEDBACK_URL";
+
+/** The fields `POST <submitUrl>` takes, as `yard feedback connect` lists them (`SubmitFeedbackBody`). */
+export const FEEDBACK_SUBMIT_FIELDS = [
+	{ name: "kind", type: "feature | bug | other", required: false, note: "What it is about: an idea, a problem, or anything else" },
+	{ name: "title", type: "string, up to 140", required: false, note: "A title or a body (or both) is needed" },
+	{ name: "body", type: "string, up to 5000", required: false, note: "The details" },
+	{ name: "name", type: "string, up to 120", required: false, note: "Who sent it, if they give it" },
+	{ name: "email", type: "email", required: false, note: "Required when the form asks for it (form.email is required); dropped when it is off" },
+	{ name: "page", type: "string, up to 300", required: false, note: "The page of the app it was sent from" },
+] as const;
+
 /** How many projects one agent turn (or terminal) may create with `yard project create`. */
 export const PROJECTS_PER_TURN = 3;
+
+/**
+ * How many sub-projects one agent turn (or terminal) may create (`yard project create` under a parent, and
+ * `--batch`): they are unstarted, so no agent runs for them until someone opens one.
+ */
+export const SUBPROJECTS_PER_TURN = 100;
 
 /** How many messages one agent turn (or terminal) may send to other projects with `yard project message`. */
 export const MESSAGES_PER_TURN = 10;
@@ -96,15 +125,31 @@ export class BoxCli {
 		return claims;
 	}
 
-	private async run(runnerId: string, params: { workspaceId: string; container: string | null; session: string; request: BoxCliOp }): Promise<unknown> {
-		const { db, boxSessions, containers } = this.deps;
+	private async run(runnerId: string, params: { workspaceId: string; container: string | null; session?: string; proof?: { claims: string; nonce: string; mac: string; digest: string }; request: BoxCliOp }): Promise<unknown> {
+		const { db, boxSessions, containers, terminals } = this.deps;
 		const notHere = () => new RequestError(404, "not_found", "Yard does not know this box's session. Run the command in a Yard terminal or agent turn.");
-		const claims = boxSessions.verify(params.session) ?? (await this.stillRunning(params.session, params.workspaceId));
+		// A `yard` of now writes a proof, never the session itself (`BoxCliProof`); an older one the session.
+		const session = params.proof ? boxSessions.fromProof(params.proof) : (params.session ?? null);
+		if (!session) throw notHere();
+		const claims = boxSessions.verify(session) ?? (await this.stillRunning(session, params.workspaceId));
 		if (!claims || claims.workspaceId !== params.workspaceId) throw notHere();
-		// A session from a project's box works only there; one from the workspace's box only in the workspace's box.
-		if ((claims.container ?? null) !== (params.container ?? null)) throw notHere();
+		// A terminal's session lives as long as its terminal: once that ends, a copy read off the box is no use.
+		if (claims.kind === "terminal") {
+			const open = terminals.get(claims.ref);
+			if (!open || open.userId !== claims.userId || open.workspaceId !== claims.workspaceId) throw new RequestError(401, "session_expired", "This terminal has ended, and its Yard session with it. Open a new terminal.");
+		}
 		const access = await workspaceAccess(db, claims.userId, params.workspaceId);
 		if (!access || access.workspace.runnerId !== runnerId) throw notHere();
+		// A session from a project's box works only there; one from the workspace's box only in the workspace's box.
+		// A good session of this workspace from another box was picked up by the wrong box's relay: still refused, but
+		// said for what it is (an outdated runner shares one request folder between a member's boxes).
+		if ((claims.container ?? null) !== (params.container ?? null)) {
+			const version = this.deps.links.version(runnerId);
+			if (version && compareVersions(version, MEMBER_CLI_RUNNER_VERSION) < 0) {
+				throw new RequestError(409, "runner_outdated", `This workspace's runner (${version}) hands a member's yard requests to the wrong box. Update the runner to ${MEMBER_CLI_RUNNER_VERSION} or newer (yard update on its machine), then run the command again.`);
+			}
+			throw new RequestError(409, "wrong_box", "This request reached Yard from another box of yours. Run it again.");
+		}
 		const ws = access.workspace;
 		const request = params.request;
 
@@ -130,6 +175,32 @@ export class BoxCli {
 			if (!row || row.closedAt || row.deletedAt) throw new RequestError(404, "project_not_found", `There is no open project ${slug} in this workspace (yard project list shows them).`);
 			const source = await projectOf(undefined);
 			return { row, source };
+		};
+		/**
+		 * Who `yard project message|note` reaches: the project it names, or (`--parent`, `--siblings`, `--children`) this
+		 * project's family, as `familyOf` reads it. Family messages keep to the workspace's crew setting that lets agents
+		 * message each other. `relation` says what each one is to the sender, as the receiving chat shows it.
+		 */
+		const recipients = async (asked: { to?: string; family?: "parent" | "siblings" | "children" }, verb: string) => {
+			if (!asked.family) {
+				if (!asked.to) throw new RequestError(400, "project_required", "Name the project, or --parent, --siblings or --children (yard project family shows them).");
+				const { row, source } = await targetOf(asked.to, verb);
+				return { targets: [row], source, relation: (target: typeof row) => relationOf(source, target) };
+			}
+			if (!params.container) throw new RequestError(400, "project_box_only", `Only a project's agent can ${verb} its family; run it in a project's box.`);
+			if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", `You can only read this workspace, so you cannot ${verb} another project.`);
+			if (!ws.agentsMayMessage) throw new RequestError(409, "agents_may_not_message", "Agents may not message each other in this workspace.");
+			const source = await projectOf(undefined);
+			const family = await familyOf(db, source);
+			const targets = asked.family === "parent" ? (family.parent && !family.parent.closedAt ? [family.parent] : []) : asked.family === "siblings" ? family.siblings : family.children;
+			if (!targets.length) throw new RequestError(404, "no_family", asked.family === "parent" ? `${source.title} is not a sub-project of an open project.` : `${source.title} has no open ${asked.family === "siblings" ? "sibling projects" : "sub-projects"}.`);
+			return { targets, source, relation: (target: typeof source) => relationOf(source, target) };
+		};
+		/** Any open project of this workspace, by name (`--parent`). */
+		const openProject = async (slug: string) => {
+			const row = await containers.bySlug(ws.id, slug);
+			if (!row || row.closedAt) throw new RequestError(404, "project_not_found", `There is no open project ${slug} in this workspace (yard project list shows them).`);
+			return row;
 		};
 		const sourceRef = async (row: Awaited<ReturnType<typeof projectOf>>) => ({ containerId: row.id, slug: row.slug, title: row.title, href: await containers.href(row) });
 		const webUrl = (href: string) => `${this.deps.env.PUBLIC_WEB_URL.replace(/\/+$/, "")}${href}`;
@@ -163,7 +234,40 @@ export class BoxCli {
 
 		if (isMonitorOp(request)) return monitorBoxOp(this.deps, { workspaceId: ws.id, orgId: ws.orgId, role: access.role, userId: claims.userId, kind: claims.kind, container: params.container, ref: claims.ref }, request);
 
+		if (isActionOp(request)) return actionBoxOp(this.deps, { workspaceId: ws.id, orgId: ws.orgId, role: access.role, userId: claims.userId, kind: claims.kind, container: params.container, ref: claims.ref }, request);
+
+		if (isCommentsOp(request)) return commentsBoxOp(this.deps, { workspace: ws, role: access.role, userId: claims.userId, kind: claims.kind, ref: claims.ref, container: params.container }, request);
+
 		if (isGoalOp(request)) return goalBoxOp(this.deps, { workspaceId: ws.id, role: access.role, userId: claims.userId, kind: claims.kind, ref: claims.ref, container: params.container }, request);
+
+		// Remote runs (docs/runner.md → Remote runs): always about the box's own project, as the person it acts for.
+		if (request.op === "needs.set" || request.op === "needs.show" || request.op.startsWith("remote.")) {
+			if (!params.container) throw new RequestError(400, "project_box_only", "Needs and remote runs belong to a project: run this in a project's box.");
+			const row = await projectOf(undefined);
+			const actor = { userId: claims.userId, role: access.role };
+			const remote = this.deps.remoteRuns;
+			switch (request.op) {
+				case "needs.set":
+					return remote.setNeed(ws, row, request.need, actor);
+				case "needs.show":
+				case "remote.runners":
+					return remote.needsOf(ws, row, actor);
+				case "remote.run": {
+					// Packing a large worktree can outlast a box call: past that the box follows the project's latest run.
+					const work = remote.start(ws, row, { command: request.command, timeoutMinutes: request.timeoutMinutes }, actor).then((run) => ({ run }));
+					let timer: ReturnType<typeof setTimeout> | undefined;
+					const late = new Promise<{ pending: true }>((resolve) => {
+						timer = setTimeout(() => resolve({ pending: true }), ANSWER_WITHIN_MS);
+					});
+					work.catch(() => {});
+					return Promise.race([work, late]).finally(() => clearTimeout(timer));
+				}
+				case "remote.status":
+					return remote.log(row, request.run, request.since ?? 0);
+				case "remote.cancel":
+					return { run: await remote.cancel(row, request.run, actor) };
+			}
+		}
 
 		switch (request.op) {
 			case "whoami": {
@@ -183,19 +287,96 @@ export class BoxCli {
 			}
 			case "projects.list": {
 				const rows = await db.select().from(container).where(and(eq(container.workspaceId, ws.id), isNull(container.deletedAt), isNull(container.closedAt))).orderBy(container.createdAt);
-				return { projects: rows.map((r) => ({ project: r.slug, title: r.title, status: r.status })) };
+				// As a tree: each project followed by its sub-projects, `depth` deep. A child whose parent is not listed (closed) is at the top.
+				const open = new Set(rows.map((r) => r.id));
+				const slugOf = new Map(rows.map((r) => [r.id, r.slug]));
+				const out: { project: string; title: string; status: string; parent: string | null; depth: number }[] = [];
+				const walk = (parentId: string | null, depth: number) => {
+					for (const r of rows.filter((one) => (parentId ? one.parentId === parentId : !one.parentId || !open.has(one.parentId)))) {
+						out.push({ project: r.slug, title: r.title, status: r.status, parent: r.parentId ? (slugOf.get(r.parentId) ?? null) : null, depth });
+						if (depth < 5) walk(r.id, depth + 1);
+					}
+				};
+				walk(null, 0);
+				return { projects: out };
+			}
+			case "projects.family": {
+				const row = await projectOf(request.project);
+				const family = await familyOf(db, row);
+				const entry = async (r: typeof row) => {
+					const repos = await db.select({ branch: containerRepo.branch, mode: containerRepo.mode }).from(containerRepo).where(eq(containerRepo.containerId, r.id));
+					const about = r.instructions.split("\n").map((l) => l.replace(/^#+\s*/, "").trim()).find(Boolean) ?? "";
+					return { project: r.slug, title: r.title, status: r.status, agent: r.agentState, branch: repos.find((one) => one.mode === "worktree")?.branch ?? null, about: about.slice(0, 160), url: webUrl(await containers.href(r)) };
+				};
+				return {
+					project: row.slug,
+					parent: family.parent ? await entry(family.parent) : null,
+					siblings: await Promise.all(family.siblings.map(entry)),
+					children: await Promise.all(family.children.map(entry)),
+				};
+			}
+			case "projects.createBatch": {
+				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot create a project.");
+				const parent = request.parent ? await openProject(request.parent) : params.container ? await projectOf(undefined) : null;
+				if (!parent) throw new RequestError(400, "project_required", "Name the parent project: --parent <name> (yard project list shows them).");
+				const [me] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, claims.userId));
+				if (!me) throw notHere();
+				const capKey = `box-subproject:${claims.ref}`;
+				const used = await this.deps.limiter.count(capKey, 24 * 3600_000);
+				if (used + request.items.length > SUBPROJECTS_PER_TURN) throw new RequestError(429, "subproject_limit", `This ${claims.kind} may create ${SUBPROJECTS_PER_TURN} sub-projects; it has created ${used}, and ${request.items.length} more would pass that. Group related items into one sub-project.`);
+				await this.deps.limiter.hit(`container-bulk:${claims.userId}`, LIMITS.containerBulkCreate);
+				const byRepos = new Map<string, typeof request.items>();
+				for (const item of request.items) byRepos.set(JSON.stringify(item.repos ?? null), [...(byRepos.get(JSON.stringify(item.repos ?? null)) ?? []), item]);
+				const made = [];
+				for (const [key, items] of byRepos) {
+					const slugs = JSON.parse(key) as string[] | null;
+					const repoIds = slugs ? await Promise.all(slugs.map(async (slug) => (await this.mounted(ws.id, slug)).id)) : undefined;
+					made.push(...(await containers.createChildren(parent, me, items, { base: request.base ?? "parent", fromBox: true, ...(repoIds ? { repos: repoIds } : {}) })));
+				}
+				for (let i = 0; i < made.length; i++) await this.deps.limiter.record(capKey);
+				const href = await containers.href(parent);
+				const { chats } = this.deps;
+				const turnChat = claims.kind === "turn" ? chats.chatOfTurn(claims.ref) : null;
+				const chatRow = turnChat ? await chats.byId(turnChat) : await chats.primary(ws.id, parent.id, parent.createdBy);
+				// One line for the whole batch, linking to the parent's Sub-projects card: not one per project.
+				if (chatRow && !chatRow.closedAt)
+					await chats
+						.post(chatRow, { role: "system", text: `${made.length} sub-project${made.length === 1 ? "" : "s"} of ${parent.title} created.`, meta: { followUp: { containerId: parent.id, slug: parent.slug, title: `${parent.title}: ${made.length} sub-projects`, href: `${href}#sub-projects` } } })
+						.catch((err) => console.error(JSON.stringify({ tag: "follow_up_post_failed", containerId: parent.id, error: String(err) })));
+				console.log(JSON.stringify({ tag: "box_subprojects_created", parent: parent.id, count: made.length, by: claims.kind }));
+				return { parent: parent.slug, created: await Promise.all(made.map(async (r) => ({ project: r.slug, title: r.title, url: webUrl(await containers.href(r)) }))) };
 			}
 			case "projects.create": {
 				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot create a project.");
 				// The project it follows up: always the box's own in a project's box; named, or none, in the workspace's.
 				const caller = params.container || request.followUpOf ? await projectOf(request.followUpOf) : null;
+				// A sub-project of the caller by default, of `--parent` when named, of nothing with `--top-level`.
+				const parent = request.topLevel ? null : request.parent ? await openProject(request.parent) : caller;
 				const [me] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, claims.userId));
 				if (!me) throw notHere();
-				const capKey = `box-project:${claims.ref}`;
-				await this.deps.limiter.check(capKey, { max: PROJECTS_PER_TURN, windowMs: 24 * 3600_000 }).catch(() => {
-					throw new RequestError(429, "project_limit", `This ${claims.kind} has created ${PROJECTS_PER_TURN} projects already; offer a spec card for anything else.`);
+				// Sub-projects have a limit of their own; the 3-per-turn one is for top-level projects.
+				const capKey = parent ? `box-subproject:${claims.ref}` : `box-project:${claims.ref}`;
+				const max = parent ? SUBPROJECTS_PER_TURN : PROJECTS_PER_TURN;
+				await this.deps.limiter.check(capKey, { max, windowMs: 24 * 3600_000 }).catch(() => {
+					throw new RequestError(429, parent ? "subproject_limit" : "project_limit", parent ? `This ${claims.kind} has created ${SUBPROJECTS_PER_TURN} sub-projects already. Group related items into one sub-project.` : `This ${claims.kind} has created ${PROJECTS_PER_TURN} projects already; offer a spec card for anything else.`);
 				});
 				await this.deps.limiter.hit(`container:${claims.userId}`, LIMITS.containerCreate);
+				// A plain sub-project (no repositories, branches or bases named): made as the bulk ones are, on the parent's branch.
+				if (parent && !request.repos && !request.onBranch && !request.base) {
+					const [made] = await containers.createChildren(parent, me, [{ title: request.title, instructions: request.instructions }], { fromBox: true, attachments: request.attachments ?? [], ...(request.blockIds ? { blockIds: request.blockIds } : {}) });
+					await this.deps.limiter.record(capKey);
+					const dto = await containers.toDto(made!);
+					const href = await containers.href(made!);
+					const { chats } = this.deps;
+					const turnChat = claims.kind === "turn" ? chats.chatOfTurn(claims.ref) : null;
+					const chatRow = turnChat ? await chats.byId(turnChat) : caller ? await chats.primary(ws.id, caller.id, caller.createdBy) : null;
+					if (chatRow && !chatRow.closedAt)
+						await chats
+							.post(chatRow, { role: "system", text: `Sub-project created: ${made!.title}.`, meta: { followUp: { containerId: made!.id, slug: made!.slug, title: made!.title, href } } })
+							.catch((err) => console.error(JSON.stringify({ tag: "follow_up_post_failed", containerId: made!.id, error: String(err) })));
+					console.log(JSON.stringify({ tag: "box_project_created", containerId: made!.id, followUpOf: caller?.id ?? null, parent: parent.id, by: claims.kind }));
+					return { project: made!.slug, title: made!.title, url: webUrl(href), followUpOf: caller?.slug ?? null, parent: parent.slug, worktrees: dto.repos.map((r) => ({ repo: r.slug, mode: r.mode, branch: r.branch, base: r.base })) };
+				}
 				const callerRepos = caller ? (await containers.toDto(caller)).repos.filter((r) => !r.worktreeRemoved) : [];
 				const slugs = [...new Set([...(request.repos ?? callerRepos.map((r) => r.slug)), ...Object.keys(request.onBranch ?? {})])];
 				const repos = [];
@@ -210,9 +391,9 @@ export class BoxCli {
 					else repos.push({ repoId: found.id, mode: callerRepos.find((r) => r.slug === slug)?.mode ?? ("worktree" as const), base: request.base ?? main });
 				}
 				const choice = caller ? { ...(caller.provider ? { provider: caller.provider } : {}), ...(caller.model ? { model: caller.model } : {}), ...(caller.effort ? { effort: caller.effort } : {}) } : {};
-				const body = CreateContainerBody.parse({ title: request.title, instructions: request.instructions, start: false, flow: "spec", repos, blockIds: request.blockIds ?? caller?.links ?? [], attachments: request.attachments ?? [], ...choice });
+				const body = CreateContainerBody.parse({ title: request.title, instructions: request.instructions, start: false, flow: "spec", repos, blockIds: request.blockIds ?? caller?.links ?? [], attachments: request.attachments ?? [], ...(parent ? { parentId: parent.id } : {}), ...choice });
 				// Its instructions are its spec draft from the start: people see them on its spec page before anyone starts it.
-				const made = await containers.create(ws, me, body, { instructionsAsSpec: true });
+				const made = await containers.create(ws, me, body, { instructionsAsSpec: true, fromBox: true });
 				await this.deps.limiter.record(capKey);
 				const dto = await containers.toDto(made);
 				const href = await containers.href(made);
@@ -223,23 +404,26 @@ export class BoxCli {
 				const chatRow = turnChat ? await chats.byId(turnChat) : caller ? await chats.primary(ws.id, caller.id, caller.createdBy) : null;
 				if (chatRow && !chatRow.closedAt)
 					await chats
-						.post(chatRow, { role: "system", text: `Follow-up project created: ${made.title}.`, meta: { followUp: { containerId: made.id, slug: made.slug, title: made.title, href } } })
+						.post(chatRow, { role: "system", text: `${parent ? "Sub-project" : "Follow-up project"} created: ${made.title}.`, meta: { followUp: { containerId: made.id, slug: made.slug, title: made.title, href } } })
 						.catch((err) => console.error(JSON.stringify({ tag: "follow_up_post_failed", containerId: made.id, error: String(err) })));
 				console.log(JSON.stringify({ tag: "box_project_created", containerId: made.id, followUpOf: caller?.id ?? null, by: claims.kind }));
-				return { project: made.slug, title: made.title, url, followUpOf: caller?.slug ?? null, worktrees: dto.repos.map((r) => ({ repo: r.slug, mode: r.mode, branch: r.branch, base: r.base })) };
+				return { project: made.slug, title: made.title, url, followUpOf: caller?.slug ?? null, parent: parent?.slug ?? null, worktrees: dto.repos.map((r) => ({ repo: r.slug, mode: r.mode, branch: r.branch, base: r.base })) };
 			}
 			case "projects.message": {
-				const { row: target, source } = await targetOf(request.to, "message");
+				const { targets, source, relation } = await recipients(request, "message");
 				const [me] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, claims.userId));
 				if (!me) throw notHere();
 				const capKey = `box-message:${claims.ref}`;
 				await this.deps.limiter.check(capKey, { max: MESSAGES_PER_TURN, windowMs: 24 * 3600_000 }).catch(() => {
 					throw new RequestError(429, "message_limit", `This ${claims.kind} has sent ${MESSAGES_PER_TURN} messages to other projects already; put the rest in one message, or in a note.`);
 				});
+				// To the family (`--parent`, `--siblings`, `--children`): one message, delivered to each of them.
+				const sent: Record<string, unknown>[] = [];
+				for (const target of targets) sent.push(await (async () => {
 				const { chats } = this.deps;
 				const first = await chats.primary(ws.id, target.id, target.createdBy);
 				const chatRow = first.closedAt ? await chats.ensure(ws.id, target.id, target.createdBy) : first;
-				const from = await sourceRef(source);
+				const from = { ...(await sourceRef(source)), ...(relation(target) ? { relation: relation(target)! } : {}) };
 				// A turn that a project message started may answer, but never wakes the other agent: two agents cannot keep
 				// each other running. Nor does a turn of a project made from feedback: what a public form said could
 				// otherwise set other projects' agents to work.
@@ -266,7 +450,6 @@ export class BoxCli {
 					await chats.send(chatRow, me, { text: request.text, fromContainerId: source.id }, "chat");
 					delivered = busy ? "queued" : "started";
 				}
-				await this.deps.limiter.record(capKey);
 				const to = await sourceRef(target);
 				// A line in the chat it was sent from (the turn's own, else the project's first) that links to the other project.
 				const turnChat = claims.kind === "turn" ? chats.chatOfTurn(claims.ref) : null;
@@ -285,6 +468,9 @@ export class BoxCli {
 					...(noted ? { file: noted } : {}),
 					...(echo && !waiting && request.wake !== false ? { note: "Delivered; it was not woken, because this turn was started by a message from another project, or works from feedback sent in a form." } : {}),
 				};
+				})());
+				await this.deps.limiter.record(capKey);
+				return request.family ? { family: request.family, sent } : sent[0]!;
 			}
 			case "chat.list": {
 				const { db: database } = this.deps;
@@ -385,7 +571,24 @@ export class BoxCli {
 				return { chat: target.id, title: (await chats.describe(target)).title, delivered, ...(echo && request.wake !== false ? { note: "Delivered; it was not woken, because this turn was itself started by a message from another chat." } : {}) };
 			}
 			case "projects.note": {
-				const { row: target, source } = await targetOf(request.to, "add a note to");
+				const { targets, source } = await recipients(request, "add a note to");
+				if (request.family) {
+					const [me] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, claims.userId));
+					if (!me) throw notHere();
+					const capKey = `box-note:${claims.ref}`;
+					await this.deps.limiter.check(capKey, { max: NOTES_PER_TURN, windowMs: 24 * 3600_000 }).catch(() => {
+						throw new RequestError(429, "note_limit", `This ${claims.kind} has added ${NOTES_PER_TURN} notes to other projects already; put the rest in one note.`);
+					});
+					const from = await sourceRef(source);
+					const noted = [];
+					for (const target of targets) {
+						const block = await noteOn(target, from, me, request.title, request.markdown);
+						noted.push({ project: target.slug, title: target.title, blockId: block.id, file: noteFilePath(block), url: webUrl(await containers.href(target)) });
+					}
+					await this.deps.limiter.record(capKey);
+					return { family: request.family, noted };
+				}
+				const target = targets[0]!;
 				const [me] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, claims.userId));
 				if (!me) throw notHere();
 				const capKey = `box-note:${claims.ref}`;
@@ -415,16 +618,17 @@ export class BoxCli {
 			}
 			case "worktrees.list": {
 				const dto = await containers.toDto(await projectOf(request.project));
-				return { project: dto.slug, worktrees: dto.repos.map((r) => ({ repo: r.slug, fullName: r.fullName, mode: r.worktreeRemoved ? "removed" : r.mode, branch: r.branch, dirty: r.dirty, commits: r.commits })) };
+				return { project: dto.slug, worktrees: dto.repos.map((r) => ({ repo: r.slug, fullName: r.fullName, mode: r.worktreeRemoved ? "removed" : r.mode, branch: r.branch, base: r.base, dirty: r.dirty, commits: r.commits })) };
 			}
 			case "docs.edit": {
-				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot propose an edit.");
+				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot edit a doc.");
 				const turnChat = claims.kind === "turn" ? this.deps.chats.chatOfTurn(claims.ref) : null;
 				const chatRow = turnChat ? await this.deps.chats.byId(turnChat) : null;
-				if (!chatRow) throw new RequestError(409, "not_in_a_turn", "An edit is proposed from a chat's turn.");
+				if (!chatRow) throw new RequestError(409, "not_in_a_turn", "A doc is edited from a chat's turn.");
 				if (!ws.runnerId) throw new RequestError(409, "runner_offline", "The workspace has no runner.");
-				const edit = await proposeDocEdit(this.deps, { workspaceId: ws.id, runnerId: ws.runnerId, doc: request.doc, chat: chatRow, before: request.before, after: request.after });
-				return { edit: edit.id, doc: edit.docId, state: edit.state };
+				const turn = this.deps.chats.turnOf(claims.ref);
+				const edit = await makeDocEdit(this.deps, { workspaceId: ws.id, runnerId: ws.runnerId, doc: request.doc, chat: chatRow, turnId: claims.ref, agent: turn?.agent?.provider ?? null, userId: turn?.userId ?? claims.userId, before: request.before, after: request.after });
+				return { edit: edit.id, doc: edit.docId, state: edit.state, mode: edit.mode };
 			}
 			case "worktrees.order": {
 				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot change the order.");
@@ -440,7 +644,7 @@ export class BoxCli {
 				// Said straight away, not after the answer timeout: a read-only repository gets no worktree.
 				if (!request.readonly) await this.deps.repos.refuseReadOnly(ws.id, { repoId: mounted.id });
 				const [me] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, claims.userId));
-				const work = containers.attachRepos(row, me!, [{ repoId: mounted.id, mode: request.readonly ? "readonly" : "worktree" }]).then(async (next) => {
+				const work = containers.attachRepos(row, me!, [{ repoId: mounted.id, mode: request.readonly ? "readonly" : "worktree", ...(request.base ? { base: request.base } : {}) }], { fromBox: true }).then(async (next) => {
 					const dto = await containers.toDto(next);
 					const got = dto.repos.find((r) => r.repoId === mounted.id);
 					return { project: dto.slug, repo: request.repo, mode: got?.worktreeRemoved ? "removed" : (got?.mode ?? null), branch: got?.branch ?? null, path: `~/workspace/${dto.slug}/${request.repo}` };
@@ -478,6 +682,18 @@ export class BoxCli {
 			case "apps.list": {
 				const row = await projectOf(request.project);
 				return this.deps.apps.view(row);
+			}
+			case "apps.links": {
+				const view = params.container || request.project ? await this.deps.apps.view(await projectOf(request.project)) : await this.deps.apps.workspaceView(ws);
+				const app = view.apps.find((a) => a.repo === request.app.repo && a.name === request.app.name);
+				if (!app) throw new RequestError(404, "app_not_found", `There is no app ${request.app.repo}/${request.app.name} (yard app list shows them).`);
+				return {
+					app: `${app.repo}/${app.name}`,
+					configured: app.spec.deviceLinks.length,
+					pending: !!app.deviceLinksPending,
+					links: (app.deviceLinks ?? []).map((link) => ({ ...link, ...(request.qr ? { qr: qrText(link.url) } : {}) })),
+					linkWarning: app.linkWarning ?? null,
+				};
 			}
 			case "apps.start":
 			case "apps.restart":
@@ -589,6 +805,12 @@ export class BoxCli {
 			case "spec.setStatus": {
 				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot change its spec.");
 				const row = await projectOf(request.project);
+				if (request.status === "draft") {
+					// A person moves a project back with Back to draft in Yard; from a box, only the turn that wrote the plan does.
+					if (claims.kind !== "turn") throw new RequestError(409, "draft_from_turn", "Only an agent's turn can put the project back to draft (after writing its plan). In Yard, use Back to draft.");
+					if (!this.deps.chats.turnMode(claims.ref)) throw new RequestError(409, "turn_ended", "This agent turn has ended, so it cannot put the project back to draft.");
+					return containers.requestDraft(row, { turnId: claims.ref });
+				}
 				if (claims.kind !== "turn") return containers.requestDone(row, null);
 				// The agent's own turn is still running: the request waits for it to end. A spec is not done while it is written.
 				const mode = this.deps.chats.turnMode(claims.ref);
@@ -677,6 +899,32 @@ export class BoxCli {
 				await this.deps.limiter.record(`box-feedback:${claims.ref}`);
 				return { id: row.id };
 			}
+			case "feedback.connect": {
+				const [owner] = await db.select({ slug: org.slug }).from(org).where(eq(org.id, ws.orgId));
+				const row = await formOf(this.deps, ws.id);
+				const form = row ? formDto(this.deps, row) : null;
+				return {
+					workspace: ws.slug,
+					workspaceName: ws.name,
+					/** Where a person sets up or publishes the form: the Feedback page, whose Settings hold it. */
+					settingsUrl: webUrl(`/${owner?.slug ?? ""}/w/${ws.slug}/feedback`),
+					canEdit: canEditWorkspace(access.role),
+					variable: FEEDBACK_URL_VARIABLE,
+					form: form && { published: form.published, title: form.title, slug: form.slug, email: form.email, publicUrl: form.publicUrl, submitUrl: form.submitUrl },
+					/** What a POST to `submitUrl` takes, as JSON (`SubmitFeedbackBody`). */
+					fields: FEEDBACK_SUBMIT_FIELDS,
+				};
+			}
+			case "git.push": {
+				// A person pushes, after looking at the change; a turn's session is the agent's (decision 24).
+				if (claims.kind !== "terminal") throw new RequestError(403, "push_needs_person", "An agent's turn cannot push: a person pushes from Yard, or with yard git push in their own terminal, after reviewing the change.");
+				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot push.");
+				const row = await projectOf(request.project);
+				const [me] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, claims.userId));
+				if (!me) throw notHere();
+				const pushed = await containers.toDto(await containers.push(row, me));
+				return { project: pushed.slug, repos: pushed.repos.filter((r) => r.mode === "worktree" && !r.worktreeRemoved).map((r) => ({ repo: r.slug, branch: r.branch })) };
+			}
 			case "worktrees.fetch": {
 				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot fetch into a worktree.");
 				const row = await projectOf(request.project);
@@ -684,11 +932,14 @@ export class BoxCli {
 				const wanted = dto.repos.filter((r) => !r.worktreeRemoved && (!request.repo || r.slug === request.repo));
 				if (wanted.length === 0) throw new RequestError(404, "worktree_not_found", request.repo ? `The project ${dto.slug} has no checkout of ${request.repo} (yard worktree list shows them).` : `The project ${dto.slug} has no checkouts to fetch.`);
 				const fetched = [];
+				const cloneUrls = new Map((await containers.reposOf(row.id)).map(({ repo: r }) => [r.slug, r.cloneUrl]));
 				for (const r of wanted) {
 					const root = { workspaceId: ws.id, scope: "worktree" as const, container: dto.slug, repo: r.slug };
-					// The person's own GitHub, else the installation's: the token is used for this one fetch on the runner.
-					const token = await this.deps.repos.readToken(ws.orgId, claims.userId, r.fullName).catch(() => null);
-					await this.deps.links.call(runnerId, "git.fetch", { root, ...(token ? { auth: { token } } : {}) }, { timeoutMs: ANSWER_WITHIN_MS });
+					// The installation's read-only token, never the person's own: the fetch runs in the box (`boxReadToken`),
+					// and it goes to the URL Yard stores, not to `origin`.
+					const token = await this.deps.repos.boxReadToken(ws.orgId, r.fullName).catch(() => null);
+					const url = cloneUrls.get(r.slug);
+					await this.deps.links.call(runnerId, "git.fetch", { root, ...(token && url ? { auth: { token, url } } : {}) }, { timeoutMs: ANSWER_WITHIN_MS });
 					const status = await this.deps.links.call(runnerId, "git.status", { root, base: r.base });
 					fetched.push({ repo: r.slug, base: r.base, ahead: status.aheadBase, behind: status.behindBase });
 				}

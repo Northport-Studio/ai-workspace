@@ -10,23 +10,88 @@ port, no public IP and no TLS certificate.
 
 ## The `yard` CLI
 
-The runner is part of one command-line tool, `yard`. Everything about this
-machine hosting workspaces is under `yard runner …`; `yard update` updates
-the tool itself. Runners installed as `yard-runner`
-keep working: the installer leaves a `yard-runner` link to `yard`, and the
-old commands (`yard-runner start`, …) mean the same as `yard runner start`.
+Yard reaches a machine in three steps: **install** `yard` (it asks for
+nothing), **connect** the machine with one code confirmed in the browser,
+and **choose** there what it may do. The same tool is the terminal client
+(`yard workspace …`), the runner (`yard runner …`) and a whole instance
+(`yard server`); `yard update` updates it. Runners installed as
+`yard-runner` keep working: the installer leaves a `yard-runner` link to
+`yard`, and the old commands (`yard-runner start`, …) mean the same as
+`yard runner start`.
 
-Every command talks to the hosted Yard, `https://api.useyard.app`, unless
-told otherwise: `--api <url>` (or `YARD_API_URL`) is only needed for a
-self-hosted instance. A token is only ever needed to enrol a machine
-(`yard runner up|enroll`); people sign in with
-`yard login`. A runner enrolled with a self-hosted API stays there, but
-`yard runner up --token …` without `--api` enrols it with the hosted Yard.
+```sh
+curl -fsSL https://api.useyard.app/install.sh | sh     # or on Windows: irm https://api.useyard.app/install.ps1 | iex
+yard connect                                           # shows a code and a link; confirm it in the browser
+yard status                                            # which Yard, who you are, the runner's state
+```
+
+`yard connect` prints the server, the code and the link, opens the browser
+(not with `--no-browser`) and waits:
+
+```
+Server   useyard.app (official · another: yard connect --server yard.example.com)
+Code     K7QM-4P2X
+Open     https://useyard.app/connect?code=K7QM-4P2X  (opened in your browser)
+✓ Confirmed
+✓ Terminal   yard commands act as you, Alex Kim <alex@northport.dev> (key in the keychain)
+✓ Runner     your own runner
+  1. Data directory ✓ ~/.yard
+  …
+```
+
+The connect page, where you are signed in, shows the machine (its name,
+system, CPUs and memory, and the server it connects to) and asks what it may
+do:
+
+- **Use Yard from the terminal**, always: `yard` commands act as you, with a
+  personal API key (scopes read, write, runners) named after the machine.
+  Account → API keys lists and revokes it.
+- **Run workspaces on it**, if you want: **only me** (a personal runner, for
+  your own workspaces in any organization) and/or **an organization you
+  administer** (that organization's runner), and **allow it in workspaces**
+  you can edit, so they send it remote runs.
+
+The CLI key is kept in the macOS Keychain or libsecret where there is one,
+else in `~/.config/yard/credentials.json` (0600); `YARD_CREDENTIAL_STORE=file`
+forces the file, `YARD_CONFIG_DIR` moves it. One profile per server. When
+you chose to run workspaces, `yard connect` goes on with the runner's
+guided setup (`yard runner up`, [Install](#install)); on a machine that
+runs already it adds the new runners as organizations of the one there.
+`--json` prints one event per line for Yard for desktop
+([JSON events](#json-events)). `yard login` and `yard runner connect` are
+the same command; `yard login --with-key` reads an existing key from stdin
+or `YARD_API_KEY` instead (CI). The code expires after 15 minutes.
+
+**Which server.** `--server <url>` picks a self-hosted Yard; a bare host
+is fine (`--server yard.example.com` means `https://yard.example.com`,
+`useyard.app` the official one). Without it: `YARD_SERVER`, then the
+server this machine last connected to, then the official
+`https://api.useyard.app`. Every command reads it the same way: the flag,
+`YARD_SERVER` (the older `YARD_API_URL`, `RUNNER_API_URL` and `YARD_API`
+still work), what was saved, then the official one. `--api` is an older
+name for `--server`.
+
+A token is only needed by scripts that enrol a runner without a browser
+(`yard runner up --token …`, from Yard → Runners → Register runner); one-time
+connect keys for headless machines are on the [roadmap](roadmap.md).
+
+### JSON events
+
+`yard connect --json` writes one JSON object per line on stdout (people's
+text goes to stderr):
+
+| Event | Fields |
+| --- | --- |
+| `connect` | `code`, `verifyUrl`, `expiresAt`: show them, open the link |
+| `connected` | `runners` (`name`, `scope`, `orgName` each; empty when the machine only got the terminal), `cliKey` (`"keychain"`, `"file"`, or null when no key was kept), `server` |
+| `next` | `text`, `error`: why it stopped |
+| `step`, `detail`, `progress` | the runner's setup steps, as `yard runner up --json` |
+| `done` | `ok`, `exitCode`, always last |
 
 ### Working with workspaces from a terminal
 
 ```sh
-yard login                                  # shows a code; confirm it in the browser (--api <url> for a self-hosted Yard)
+yard connect                                # once (--server <url> for a self-hosted Yard)
 yard whoami
 yard org list && yard org use northport
 yard workspace list
@@ -36,17 +101,8 @@ yard workspace push asset-library ./brief.md
 yard logout                                 # also revokes the key
 ```
 
-`yard login` asks the API for a code, opens the browser on
-`/cli/login?code=…` and waits; once the person confirms, the API gives the
-CLI a personal API key named "yard CLI on <hostname>" (Account → API keys
-lists and revokes it). `--scopes read,write,runners` chooses what the key may
-do; `--with-key` reads an existing key from stdin or `YARD_API_KEY` instead
-(CI). The key is kept in the macOS Keychain or libsecret where there is one,
-else in `~/.config/yard/credentials.json` (0600); `YARD_CREDENTIAL_STORE=file`
-forces the file, `YARD_CONFIG_DIR` moves it. `--api` or `YARD_API_URL` picks
-another instance than the hosted one; after that the CLI keeps using the
-one it last signed in to. Pushing sends text files and merges with changes made in
-the workspace meanwhile; binary files are uploaded on the canvas for now.
+Pushing sends text files and merges with changes made in the workspace
+meanwhile; binary files are uploaded on the canvas for now.
 
 ## What a runner does
 
@@ -98,44 +154,52 @@ while it differs.
 
 ## Install
 
-The runner is one executable per platform with everything it needs inside,
+`yard` is one executable per platform with everything it needs inside,
 including the box image's build context. Nothing from this repository has
 to be on the machine.
 
-1. In Yard, open **Runners → Register runner**, name it, and copy the
-   command shown. It carries the token, which is shown only once.
-2. Run it on the machine:
+1. **Install.** The script asks for nothing: no token, no account.
 
    ```sh
    # macOS and Linux
-   curl -fsSL https://api.example.com/install.sh | sh -s -- --token <token>
+   curl -fsSL https://api.useyard.app/install.sh | sh
 
-   # Windows (PowerShell, Docker Desktop running)
-   $env:YARD_TOKEN = "<token>"; irm https://api.example.com/install.ps1 | iex
+   # Windows (PowerShell; Docker Desktop for Docker mode)
+   irm https://api.useyard.app/install.ps1 | iex
    ```
 
-   The script downloads the newest build from the API, checks its SHA-256,
-   puts `yard` in `~/.yard/bin` (`/usr/local/bin` as root) and runs
-   `yard runner up`. Before that it says two lines, and two more only when
-   they apply:
+   A self-hosted Yard serves the same scripts with its own address baked in
+   (`https://yard.example.com/install.sh`). The script downloads the newest
+   build from the server, checks its SHA-256, puts `yard` in `~/.yard/bin`
+   (`/usr/local/bin` as root; `--dir` picks another) and ends with the next
+   command:
 
    ```
    Downloading yard 0.12.2 for linux-x64…
    Installed ~/.yard/bin/yard
    Add ~/.yard/bin to PATH in ~/.bashrc? (Enter for yes, n for no):
    ! Another yard (0.12.1) at /usr/local/bin/yard comes first on PATH. Remove it: rm /usr/local/bin/yard
+   Next: yard connect   (shows a code: confirm it in the browser where you use Yard)
    ```
 
    The PATH question appears only when the folder is not on `PATH` and
    there is a terminal; Enter adds the line once (never twice), `--yes`
    adds it without asking, and without either the script prints the line
    to add instead. The warning names another `yard` that the shell would
-   find first (`yard version --json`), say an older root install. The
-   setup it hands over to (with `YARD_INSTALLER=1`) does not repeat either.
+   find first (`yard version --json`), say an older root install. From a
+   self-hosted server, or with `--server` / `YARD_SERVER`, the last line
+   says `yard connect --server <url>`; `--data-dir` (or `YARD_DATA_DIR`) is
+   passed on to it too. Running the script again updates `yard` (on
+   Windows it also restarts the runner's scheduled task).
 
-   `yard runner up` prints one header line, then numbered steps (data
-   directory, token, mode, Docker, box image, service, online), each marked
-   done or failed:
+2. **Connect.** `yard connect` (see [The `yard` CLI](#the-yard-cli)) shows a
+   code; confirm it in the browser and choose what the machine may do. With
+   **run workspaces on it**, it carries on with the guided setup,
+   `yard runner up`.
+
+3. **The runner sets itself up.** `yard runner up` prints one header line,
+   then numbered steps (data directory, token, mode, Docker, box image,
+   service, online), each marked done or failed:
 
    ```
    Setting up a Yard runner · yard 0.12.2 (~/.yard/bin/yard) · runner-nps@debian-server-hel-1
@@ -148,17 +212,18 @@ to be on the machine.
      5. Box image      ✓ yard-box:latest present
      6. Service        ✓ yard-runner installed, enabled at boot, started
      7. Online         … waiting for the runner to connect
-     7. Online         ✓ connected to https://api.example.com as rnr_…
+     7. Online         ✓ connected to https://api.useyard.app as rnr_…
    Setup complete. This runner shows as online under Yard → Runners.
    ```
 
-   Every question says what Enter does. The data directory is taken
-   without asking (`--data-dir` picks another) unless the default cannot be
-   used. The token is checked with a handshake and saved first, before
-   anything that can fail, so a refused token fails in seconds and a failed
-   install is carried on with a plain `yard runner up`.
+   Every question says what Enter does (`--service`, `--mode`, `--yes`
+   answer them ahead). The data directory is taken without asking
+   (`--data-dir` picks another) unless the default cannot be used. The
+   runner's setup token from the connect page is checked with a handshake
+   and saved first, before anything that can fail, so a failed install is
+   carried on with a plain `yard runner up`.
 
-   Before the token is asked for, a short pre-flight warns about what would
+   Before that, a short pre-flight warns about what would
    fail later: a working directory the account cannot enter (a plain `su
    <user>` from `/root`: the setup moves to the home directory), an account
    that is in the `docker` group in `/etc/group` while this shell started
@@ -186,27 +251,24 @@ to be on the machine.
    runner's log lines are shown only when it does not come online (or with
    `--verbose`), without systemd's own unit messages. A failed run names the
    cause (exit 78: token refused or not enrolled) and ends with exactly one
-   `Next: <what to do>` line, and exits non-zero. `install.sh` exits with
-   that code.
+   `Next: <what to do>` line, and exits non-zero.
 
-3. The runner turns **online** in Yard.
+4. The runner turns **online** in Yard, and `yard status` says so.
 
 By hand: download the archive for the platform from the Runners page (or
-from `https://api.example.com/v1/runner/releases`), unpack it and run
+from `https://api.useyard.app/v1/runner/releases`), unpack it and run
+`./yard connect`.
 
-```sh
-./yard runner up --token <token> --service                                 # the hosted Yard
-./yard runner up --api https://api.example.com --token <token> --service   # a self-hosted one
-```
-
-Everything the installer does is a subcommand, so each step can be repeated
+Everything the setup does is a subcommand, so each step can be repeated
 on its own:
 
 ```sh
-yard runner up [--token <token>] [--api <url>] [--mode docker|direct] [--service|--no-service]
-               [--install-docker|--no-install-docker] [--wait <s>] [--replace] [--yes]   # the guided setup
+yard connect [--server <url>] [--mode docker|direct] [--service] [--no-browser] [--json]
+yard connect --add                 # runners only: more organizations for the runner here
+yard connect --no-start            # save what was confirmed; the service or container starts the runner
+yard runner up [--mode docker|direct] [--service|--no-service]
+               [--install-docker|--no-install-docker] [--wait <s>] [--replace] [--yes]   # the guided setup, carried on
 yard runner setup [--rebuild]      # check Docker (offers to install it on Linux), build or pull the box image
-yard runner enroll --token <token> [--api <url>]
 yard runner start                  # run in the foreground
 yard runner service install        # launchd (macOS) or systemd (Linux), then wait until online; `service uninstall` removes it
 yard runner service status [--json]  # installed? running (pid, since)? link up? last log lines
@@ -216,10 +278,15 @@ yard runner list [--json]          # every runner service on this machine: data 
 yard runner config show [--json]   # token (masked), API, mode, data directory, service, and where each comes from
 yard runner config set token|mode|api|data-dir <value> [--no-restart]
 yard runner doctor                 # what this machine offers: docker, GPU, posix mode, box image
-yard runner status                 # where it is enrolled, what runs, and whether a newer build exists
+yard runner status                 # where it is enrolled, what runs, and whether a newer build exists (JSON)
+yard status [--json]               # the server, who you are, and the runner's state, in three lines
 yard update [--check]       # install the newest build and restart every runner service (no enrolment needed)
 ```
 
+Scripts that enrol with a token from Yard → Runners → Register runner still
+can: `yard runner up --token <token> [--server <url>]`,
+`yard runner enroll --token <token>`, and the install scripts' `--token`
+(`YARD_TOKEN` in PowerShell), which hand over to `yard runner up`.
 Every runner command takes `--data-dir <path>` (the same as
 `RUNNER_DATA_DIR`) to pick the runner. It must be absolute after resolving,
 and either new, empty, or a Yard data directory already (`config.json` or
@@ -295,16 +362,15 @@ the assertion off. If you download
 the archive with a browser instead of the script, macOS quarantines it:
 `xattr -d com.apple.quarantine yard-runner` before running it.
 
-**Windows notes.** Boxes are Linux containers under Docker Desktop (WSL 2).
-The build exists and `yard runner up` runs, but workspaces have not been
-exercised on Windows yet; running Windows programs for screenshots needs
-Windows containers, which is future work.
+**Windows notes.** In Docker mode boxes are Linux containers under Docker
+Desktop (WSL 2). To run Windows programs (a game, a desktop app) and take
+screenshots of them, use [direct mode on Windows](#direct-mode-on-windows)
+instead: no Docker, agents run on the PC itself.
 
 **Linux servers.** As root, `yard runner up` creates one POSIX user per
 workspace (`host` mode) and installs a system-wide systemd unit. As an
-ordinary user it behaves like the desktop install. The older checkout-based
-installer (`deploy/install-runner.sh`) and the container install below still
-work.
+ordinary user it behaves like the desktop install. The container install
+below works too.
 
 ### Running as a dedicated account
 
@@ -349,14 +415,32 @@ Next: run "loginctl enable-linger runner-nps" as root, then "yard runner up"
 
 ### Install with Docker Compose (Coolify, Portainer, a server)
 
-The runner itself can be a container. Copy this compose file into Coolify
-(or save it and run `docker compose -f runner-compose.yml up -d`) and set
-two variables: `RUNNER_TOKEN` (from **Runners → Register runner**, which
-also shows this file under **Docker Compose**) and `RUNNER_API_URL`. Leave
-`RUNNER_DATA_DIR` unset for the first runner on a server. Your
-API serves the same file with its own URL filled in at
-`https://api.example.com/runner-compose.yml`; the copy in this repository
-is [`deploy/runner-compose.yml`](../deploy/runner-compose.yml).
+The runner itself can be a container. Every Yard serves the compose file
+with its own address filled in, at `<server>/runner-compose.yml`
+(`https://api.useyard.app/runner-compose.yml`; generated by `runnerCompose()`
+in `apps/api/src/lib/install-scripts.ts`, its only source). Connect it once,
+then start it:
+
+```sh
+curl -fsSLO https://api.useyard.app/runner-compose.yml
+docker compose -f runner-compose.yml run --rm yard-runner connect   # prints the code and the link; confirm it in the browser
+docker compose -f runner-compose.yml up -d
+```
+
+`connect` asks for the runner only (no terminal key: nothing in the
+container would use one), saves its token in `/var/lib/yard` and exits; `up`
+starts the runner with it. On a host without a terminal (Coolify,
+Portainer) just deploy the file: a first start with nothing saved runs
+`connect` itself and prints the code in the deployment's log. Other runner
+commands run the same way (`docker compose -f runner-compose.yml run --rm
+runner status`, `… run --rm yard-runner add-org <org-id> <token>`). The settings
+are optional: `RUNNER_API_URL` (default: the server the file came from),
+`RUNNER_DATA_DIR` (unset for the first runner on a server), and
+`RUNNER_TOKEN`, for deployments made with a token from **Runners → Register
+runner**. The service keeps its name, `yard-runner`, so a deployment from an
+older file is simply redeployed with the new one; Coolify and Portainer can
+keep pointing at [deploy/runner-compose.yml](../deploy/runner-compose.yml) in
+this repository, the same file.
 
 ```yaml
 services:
@@ -364,8 +448,8 @@ services:
     image: buildpack-deps:bookworm-curl
     restart: unless-stopped
     environment:
-      RUNNER_API_URL: ${RUNNER_API_URL:-https://api.example.com}
-      RUNNER_TOKEN: ${RUNNER_TOKEN:?set RUNNER_TOKEN to the token from Yard -> Runners -> Register runner}
+      RUNNER_API_URL: ${RUNNER_API_URL:-https://api.useyard.app}
+      RUNNER_TOKEN: ${RUNNER_TOKEN:-}
       RUNNER_DATA_DIR: ${RUNNER_DATA_DIR:-/var/lib/yard}
       RUNNER_MODE: docker
       RUNNER_POSIX_MODE: numeric
@@ -373,12 +457,14 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - /var/lib/yard:/var/lib/yard
-    entrypoint: ["/bin/sh", "-c"]
-    command:
+    entrypoint:
+      - /bin/sh
+      - -c
       - |
-        set -e
-        # …fetches the Docker CLI and the newest runner build from your API, then:
-        exec yard runner up
+        # …fetches the Docker CLI and the newest yard from your server, then
+        # connect, up (connects first when nothing is saved), or yard runner <words>
+      - runner
+    command: ["up"]
 ```
 
 What to know about it:
@@ -405,10 +491,10 @@ What to know about it:
   exists only inside the runner's container and every box fails to start.
   See [When the data directory is wrong](#when-the-data-directory-is-wrong)
   and [Several runners on one server](#several-runners-on-one-server).
-- The token is only ever in the environment: nothing is written to the
-  compose file. After a token rotation the runner keeps the new token in
-  `/var/lib/yard/config.json` and uses it even though `RUNNER_TOKEN` still
-  holds the old one; set the new value in the environment when convenient.
+- No token is ever written to the compose file. A connected runner keeps its
+  token in `/var/lib/yard/config.json`. With `RUNNER_TOKEN` set, after a
+  token rotation the runner keeps the new token there and uses it even
+  though `RUNNER_TOKEN` still holds the old one.
 
 Building the runner image from a checkout instead (`docker-compose.runner.yml`
 and `apps/runner/Dockerfile` in this repository) still works the same way.
@@ -447,8 +533,9 @@ folder or remove it, and redeploy.
 
 Each further compose runner on the same server needs:
 
-- **its own token**: register it in Yard (one runner per organization, or
-  another runner for the same one);
+- **its own connection**: `docker compose -p yard-runner-2 -f
+  runner-compose.yml run --rm yard-runner connect` with its `RUNNER_DATA_DIR`
+  (one runner per organization, or another runner for the same one);
 - **its own deployment**: a separate Coolify / Portainer resource, or with
   plain compose its own project name (`docker compose -p yard-runner-2 -f
   runner-compose.yml up -d`); otherwise `docker compose up` in the same
@@ -498,6 +585,92 @@ the question in scripts).
 
 The choice is saved in `config.json`; `yard runner up --mode docker`
 switches back.
+
+In direct mode the setup writes launchers for `yard`, `yard-canvas`,
+`yard-shot`, `yard-acp` and `yard-display` into `<dataDir>/tools/bin`, which
+the process driver puts first on every command's `PATH` (as `/opt/yard/bin`
+is in a box). A compiled runner is Bun itself: the launchers, and the
+runner's own `bun <tool>.ts` calls when Bun is not installed, run the
+runner's executable with `BUN_BE_BUN=1`.
+
+### Direct mode on Windows
+
+`yard runner up --mode direct` on Windows 10 or 11 (no Docker, no WSL) runs
+workspaces as Windows programs as the person's own account. The code is in
+`apps/runner/src/windows/`.
+
+- **Prerequisites.** Git for Windows (its `bash`, `sh` and `usr\bin` Unix
+  tools run the runner's scripts), a real Python 3 and an agent CLI.
+  `findWindowsTools` looks for Git under `%ProgramFiles%\Git`,
+  `%LOCALAPPDATA%\Programs\Git` and above `where git`, and for Python with
+  `py -3`, `python`, `python3`, skipping the Microsoft Store stub under
+  `WindowsApps`. What it finds is saved in `config.json` as `windowsTools`.
+  What is missing is printed as an **ACTION NEEDED** block with a download
+  page and a `winget` command. It installs `pywinpty` into `<dataDir>\pylib`
+  for terminals.
+- **Warning.** The Windows text says agents run as the person's account
+  with their files, network, devices, screen and keyboard in reach, reuse
+  sign-ins, and have no per-workspace limits; the person types `direct`.
+- **Workspace folder.** `--home-root <folder>` (or the question on the first
+  direct `up`, default `%USERPROFILE%\yard`) is saved as `homeRoot` in
+  `config.json`; `RUNNER_HOME_ROOT` wins over it and is carried into the
+  service. `yard runner config set home-root <folder>` changes it for new
+  workspaces (existing ones are not moved).
+- **Logon task, not a service.** `yard runner up` registers `\Yard\<unit>`
+  in Task Scheduler: at logon of this user, `InteractiveToken`, no admin
+  rights, no time limit. It runs `%LOCALAPPDATA%\Yard\tasks\<unit>.cmd`,
+  which sets the runner's environment, appends its output to
+  `<dataDir>\logs\runner.log` and starts it again after a crash (not after
+  exit 0 or 78). On Windows 10 1809 and later the task starts it under
+  `conhost --headless`, so there is no console window. A Windows service
+  would run in session 0, which has no desktop. `yard runner service
+  status|start|stop|logs` use `schtasks` and PowerShell's `Get-Content`;
+  `stop` also ends the launcher's process tree by its command line, since
+  `schtasks /End` ends only the task's own process.
+- **Commands** (`windows/exec.ts`). Every box command gets a Windows
+  environment: `SystemRoot`, `PATHEXT` and the other variables programs need,
+  `USERPROFILE`/`HOME`/`APPDATA`/`LOCALAPPDATA`/`TEMP` inside the workspace
+  home (each workspace keeps its own agent sign-in), and `PATH` with the
+  launchers, Git Bash, its Unix tools and Python first. `sh`, `bash` and
+  `python3` are the programs setup found; an npm `.cmd` shim runs as
+  `node <script>`, any other batch file through `cmd.exe /d /s /c` with every
+  argument escaped. Arguments to Git Bash and its tools that are drive paths
+  become `/c/…`. There is no umask wrapper and no `setpriv`. Stopping a
+  command runs `taskkill /T /F`, so what it started (a game) ends with it.
+- **Files and links.** `safe.ts` reaches directories by path on Windows (no
+  directory file descriptors, no `O_NOFOLLOW`); the jail still resolves every
+  component. The member `~/workspace` link and an agent's session links are
+  directory junctions, which need neither admin rights nor Developer Mode.
+- **Git.** `GIT_ASKPASS` is `tools\bin\askpass.cmd`, which runs
+  `askpass.sh` with Git's `sh`; `yard-git-auth.py` waits for git instead of
+  `exec`ing it; the runner's git calls set `core.longpaths=true`; worktree
+  paths git prints as `C:/…` are matched case-insensitively. Reference
+  clones are not made read-only.
+- **Screens.** `yard-shot screen` captures the desktop (`--monitor <n>` one
+  monitor, `--window "<title>"` one window, with `PrintWindow` and the screen
+  under it as a fallback for GPU windows) through PowerShell
+  (`yard-shot-windows.ps1`). Without a desktop session it says to start the
+  runner at logon. `yard-shot url|file|dir` start Chrome or Edge with a
+  debugging port and connect over CDP (`YARD_SHOT_CDP=1` takes that path on
+  any machine). `yard-display` only prints a note. The runner reports
+  `display` when it has a `SESSIONNAME`, and the agent prompt has a Windows
+  block (Git Bash, windows on the real screen, `yard-shot --window`, Godot).
+- **Terminals.** `yard-pty.py` hands over to `yard-conpty.py`, which runs
+  the shell (Git's `bash -l`) on a ConPTY through `pywinpty`; sizes arrive
+  in a plain file instead of a FIFO. Without `pywinpty` the terminal says how
+  to install it.
+- **Processes and ports** (`windows/procs.ts`). Windows cannot read another
+  process's environment, so `YARD_TURN`/`YARD_BOX` tags are kept by the
+  runner: every process the driver starts is registered with its box and
+  turn, and one PowerShell listing (`Win32_Process`, `Get-NetTCPConnection
+  -State Listen`, cached 1.5 s) attributes every descendant by parent pid.
+  A process keeps its tags while it lives (by pid and start time), so work
+  that outlives its shell stays the turn's; a reused pid does not inherit
+  them. Background work, its Stop (`taskkill /PID`, then `/T /F`) and a
+  workspace's ports use it. Limit: a process orphaned before any listing saw
+  it cannot be tied to a workspace.
+- **Not available:** hosted apps (Docker), per-workspace limits and usage,
+  and isolation between workspaces.
 
 ### Updating
 
@@ -595,9 +768,10 @@ Runners page asks the person to redeploy a runner whose file is older.
 ## Personal runners
 
 A **personal runner** is a runner that belongs to one person, for the PC under
-their desk. Anyone signed in registers one (Runners → Register runner →
-Personal, or `POST /v1/me/runners`) and starts it with the same command as
-any other runner. It belongs to the account, not to an organization: it shows
+their desk. Anyone signed in makes one: `yard connect` on the machine and
+**run workspaces on it → only me** on the connect page (or Runners →
+Register runner → Personal, or `POST /v1/me/runners`). It belongs to the
+account, not to an organization: it shows
 up on the Runners page of every organization the person is in, and nowhere
 for anyone else.
 
@@ -713,6 +887,20 @@ cat <dataDir>/state/posix.json                    # which workspace ids this run
 - **A copy was archived** (`<dataDir>/archive/yws-<id>-<ms>`): Unarchive
   (or the recovery a missing home triggers) takes the newest archived copy
   of that workspace back.
+
+- **The account is mapped but its home is gone** (`workspace_home_missing`
+  at start; when the home root changed it names the old and new folder as
+  `oldHomeRoot` / `homeRoot`): a ready workspace, or one still being set
+  up, is brought back from the archive, else from storage, else started
+  empty. A workspace that stays in setup for 10 minutes on an online runner
+  is failed with the reason (`workspace_setup_timed_out`).
+- **Its files are broken or gone for good**: after two minutes in setup, or
+  once setup failed, the workspace's owner gets **Reset workspace files**
+  on its page (`POST /v1/workspaces/{ws}/reset-files`). The runner moves
+  what is left of the home to `<dataDir>/trash/yws-<id>-reset-<ms>` and
+  provisions an empty one (`workspace.resetFiles`, logged as
+  `workspace_files_reset`); repositories are cloned again and projects set
+  up again. The database keeps repositories, projects, canvas and settings.
 
 Nothing in the archive or trash is deleted by hand-off or by a failed move:
 `workspace.remove` moves the home into the archive too. The hourly sweep
@@ -961,8 +1149,7 @@ boxes start with `--gpus all`. Changing the setting restarts the workspace's
 boxes.
 
 Boxes need the GPU image so programs can render with it while drawing to
-the virtual display. `install-runner.sh` builds and selects it on its own
-when it finds a GPU; by hand:
+the virtual display. Build and select it by hand:
 
 ```sh
 docker build -t yard-box:latest docker/box
@@ -992,6 +1179,96 @@ without root. Put system packages in your own image built `FROM yard-box`.
 windows on the real monitor instead of the virtual display. This lets code
 in a box read and control everything on that screen, so only use it on a
 machine where you are the only person with workspaces.
+
+A project that needs a machine like this only to check its work (a Windows
+or macOS window, a GPU) does not have to move its whole workspace: see
+[Remote runs](#remote-runs).
+
+## Remote runs
+
+A project can run commands on another runner of its organization, for checks
+its own box cannot do: a Windows or macOS app, a window on a real signed-in
+screen, a GPU or KVM the workspace's runner lacks. The workspace, its files,
+the agent and its chat stay where they are; only the command runs elsewhere.
+
+**Needs.** The agent says what the project needs from a machine:
+
+```sh
+yard needs set desktop --os windows --why "the WinForms settings window"
+yard needs set desktop --os macos --real-screen --why "screenshots of the menu bar app"
+yard needs set machine --gpu --why "the CUDA tests"
+```
+
+`desktop` wants a screen (a Docker box's virtual display counts unless
+`--real-screen`); `machine` does not. The need is saved on the project
+(`container.needs`) and said once in its chat as a **Needs card**. A Linux
+desktop is not a need: every Docker box has one (`yard-display`).
+
+**Which runners take runs.** A runner takes remote runs from the workspaces
+that allow it: in **Workspace settings → Runners**, or with **Connect** on
+the Needs card in the chat (which connects a new machine and allows it in
+one go; so does **allow it in workspaces** on the connect page). Any editor
+of the workspace may allow an organization's runner or an official runner;
+only its owner may allow a personal one. Official runners are offered too.
+Never offered: edge runners, another organization's runners, someone
+else's personal runners or the workspace's own runner; naming one of those
+answers 404. Each runner is listed with where it stands, from what it
+reports now (`runnerMeets` in `packages/shared/src/needs.ts`):
+
+| State | Means |
+| --- | --- |
+| Confirmed | A probe or a run with this need passed there, and it still matches. |
+| Reported | Its capabilities match the need (OS, a display or signed-in session, GPU, KVM). |
+| Not accepting runs | It matches, but this workspace does not allow it yet. |
+| Doesn't match | It lacks something, named on its row. |
+
+A Docker-mode runner runs commands in Linux boxes, whatever its machine is; a
+direct-mode runner runs them on its own OS, and has a real screen when it runs
+in a signed-in session (`display`).
+
+**Picking and running.** A workspace editor picks a runner on the card (or
+on the project's Overview), or first presses **Run probe**: it reports the OS
+and takes a screenshot of the runner's screen into the card. Then:
+
+```sh
+yard remote runners                 # the runners and where each stands
+yard remote run -- dotnet test      # streams the log; its exit code is yard's
+yard remote run --timeout 60 -- 'npm ci && npx playwright test --project=webkit'
+yard remote status [<run>]          # state, exit code, the log Yard keeps
+yard remote cancel <run>
+```
+
+The API packs every worktree of the project on the workspace's runner
+(`container.sourceArchive`: its current state, uncommitted changes included)
+into the organization's bucket and hands the target runner signed URLs
+(`remote.run`). There each repository is unpacked under its slug in a fresh
+directory, and the command runs there with `bash -lc` and `$YARD_OUT`. What it
+writes to `$YARD_OUT` is packed and uploaded, and the workspace's runner
+unpacks it into the project (`container.remoteArtifacts`): under
+`.yard/remote/<run>/`, PNGs also under `.yard/screenshots/`, so they show on
+the project's page. A run that passed confirms its runner for the need.
+
+**Trust.** A runner takes runs only from workspaces that allow it, and
+allowing a personal runner is its owner's alone. On a Docker-mode runner each run goes in a box
+of an account that belongs to no workspace (`ws_remoteruns`): every
+capability dropped, `no-new-privileges`, no Docker socket, no workspace's
+home, and a GPU or `/dev/kvm` only when the need asks. A direct-mode runner
+runs the command as its machine's account, with that machine's files, screen
+and network in reach; the setting says so. The source is unpacked, the
+command run, the output packed and the run's directory removed inside the
+box, as its own user: the runner host never follows a path the command could
+have planted. On the way back only regular files are written into the
+project, through the path jail; links and `..` are dropped. No secrets or app
+variables go with a run.
+
+**Limits.** At most 2 runs at once per project and 4 per runner; 30 minutes
+by default, 120 at most (`--timeout`); 512 MB per packed repository and
+200 MB of packed output. Past its time limit or on Cancel the command is
+killed; output written until then still comes back. A run whose runner stops
+answering is ended by the API after its time limit and five minutes more.
+Remote runs need the organization's storage bucket (`409 storage_required`
+without one) and runner 0.53.0 or later on both sides
+(`409 runner_update_required`).
 
 ## KVM and the Android emulator
 
@@ -1227,6 +1504,48 @@ What runs where:
   from (see "The runner's machine" below), so a leaked token alone does not
   let another machine receive workspace files or agent turns.
 
+### Local control
+
+Whoever controls the API can ask a runner to do anything its methods allow.
+**Local control** lets the owner of the machine limit that from the machine
+itself (`apps/runner/src/control/`, `packages/shared/src/protocol/control.ts`):
+
+| Level | Waits for the owner on this machine | Refused |
+| --- | --- | --- |
+| `org` (the CLI's default) | nothing | nothing: everything runs, as before local control |
+| `approved` (the desktop app's default) | putting a workspace here that is not on the allowlist (`workspace.provision`, `restore`, `unarchive`, `recover`); a terminal (`pty.open`) of anyone but the owner; every agent sign-in (`agent.login`) | anything for a workspace the owner removed |
+| `ask` | the above, plus agent turns and test runs of anyone but the owner (or of Yard itself, such as a baseline run) | the same |
+
+- **Set on the machine only.** `yard runner config set control <ask|approved|org>`
+  or the desktop app. It is saved in `config.json` under `control`; no RPC
+  method or API route changes it (a runner test checks the method list). The
+  runner tells the API its level and whether it is paused (`runner.control`),
+  only so the web app can explain a refused call.
+- **Approvals** wait up to 5 minutes, then the call fails with
+  `needs_owner_approval`. A yes to a workspace puts it on the allowlist; a
+  yes to a terminal or an `ask` turn holds for that person in that workspace
+  until the runner restarts; a sign-in is asked every time. Leaving `org`
+  approves the workspaces already on the machine.
+- **Pause** refuses everything that starts work (`agent.turn`,
+  `agent.terminal`, `pty.open`, `tests.run`, `monitor.run`, `box.ensure`,
+  `container.create`, `preview.open`, `insight.query`) with `runner_paused`,
+  at every level. Files, git and documents stay readable.
+- **Activity log**: `<dataDir>/logs/activity.jsonl` (0600), one line per call:
+  time, method, workspace, who asked (`requestedBy`) and outcome (`ok`,
+  `approved`, `denied`, `refused`, `error`). Never params or file contents,
+  and never sent to the API. Moved to `activity.1.jsonl` at 10 MB.
+- **The control socket** is how the app talks to the runner:
+  `<dataDir>/control.sock` (0600; a named pipe on Windows). Every request
+  carries the key in `<dataDir>/control.key` (0600, new at every start), so
+  only the account that can read the data directory is answered. Requests
+  are one JSON line each: `status`, `control`, `activity`, `approvals`,
+  `answer`, `level`, `pause`, `resume`, `allow`, `block`, `owner`.
+- **Who asked** comes from the API (`requestedBy` on `agent.turn`,
+  `pty.open`, `agent.login`, `tests.run`, `workspace.provision`). It is the
+  API's word, not proof: an API that lies about it gets past "anyone but the
+  owner". Who the owner is is saved on the machine (`control.owner`) by the
+  desktop app when it signs in, not taken from the API.
+
 Direct mode (the `process` driver) has no containers, so the points about
 boxes do not apply to it: a workspace is separated from the machine only by
 its POSIX user where there is one (root on Linux), and by nothing at all
@@ -1252,6 +1571,46 @@ token and revokes the old one (org admins; `POST
   shows the commands to reconnect the machine: `yard runner up --api …
   --token … --service` on a machine that has the CLI, the installer one-liner,
   or the compose variables. The new token is shown only once.
+
+## Promoting a runner
+
+An instance admin can turn a runner that already works, an organization's
+(one they are an admin of) or their own personal runner, into an official
+runner without setting a machine up again. A runner's **Settings** → **Make
+official** (shown to instance admins only) submits it with a tier, what its
+hosting becomes, the domains to give back and a note (`POST
+/v1/orgs/{org}/runners/{id}/promotion`, `POST
+/v1/me/runners/{id}/promotion`; `DELETE` on the same path withdraws it).
+The request waits in **Admin → Runners** → *Requests to become official*,
+where any instance admin, the submitter included, reviews what changes and
+confirms or declines it (`GET /v1/admin/runner-promotions`, `POST
+…/{id}/confirm`, `POST …/{id}/decline`). Every step is in the audit log; a
+confirm records `selfConfirmed` when the submitter confirmed their own.
+
+Refused: an official runner (`already_official`), a runner with an open
+request (`promotion_open`) or a pending device change
+(`device_change_pending`), on confirm a name an official runner has
+(`name_taken`, rename it in the dialog), and the public edge while another
+runner is the edge (`edge_taken`) or while apps run on it (`edge_has_apps`).
+
+Confirming (`RunnerPromotions.confirm` in
+`apps/api/src/lib/runner-promotion.ts`) changes the same row: scope
+`official`, no org and no owner, the tier and name chosen. The token, device
+pin, encryption key, direct address and load settings stay, and so do the
+workspaces on it; other organizations can then place workspaces on it as
+its tier allows. Its hosting becomes one of:
+
+| Choice | What happens |
+| --- | --- |
+| **Keep** (default) | Official hosting ([hosting.md](hosting.md#official-hosting)): apps keep running with their addresses, published ports and edge names stay. Kept domains become the instance's; domains given back are removed, so the former org (or owner) can add them to another runner. |
+| **Off** | Its apps stop with their data kept and start on another runner next time; "Hosted on" choices pointing at it are cleared; its domains and published ports are removed. |
+| **Public edge** | It forwards free subdomains and runs no apps; it takes no workspaces. |
+
+Then the API drops the runner's link with a close code it reconnects on
+(`links.drop`, not `disconnect`, whose 4003 tells the runner its token is
+rejected): the runner reconnects with the same token and its `welcome` says
+`scope: official`. The submitter and the former org's admins (or the owner)
+get a notification of what happened to its apps and domains.
 
 ## The runner's machine
 
@@ -1343,6 +1702,25 @@ own. On a machine where another proxy holds 80 and 443 (Coolify's
 `RUNNER_HOSTING_LISTEN`) to a free address and use the edge or that proxy in
 front:
 [hosting.md](hosting.md#runner-behind-coolify-or-another-proxy).
+
+**Network addresses.** Every Docker network the runner makes (a project's
+`yard-net-<project>`, the proxy's, a workspace's `yard-box-<workspace>` and
+`yard-ws-<workspace>`) gets a subnet of its own range, not one of Docker's
+default pools (about 31 per daemon, after which `docker network create`
+fails with "all predefined address pools have been fully subnetted").
+`RUNNER_NETWORK_POOL` is the range (default `10.213.0.0/16`) and
+`RUNNER_NETWORK_PREFIX` the size of each subnet (default `24`, 20 to 28);
+`RUNNER_NETWORK_POOL=docker` passes no `--subnet`, as before. A subnet used by
+another Docker network or on one of the host's routes (`/proc/net/route`) is
+skipped. Change the range when the machine's LAN or a VPN it does not route
+uses it; a wrong value stops the runner at start-up. A project's network is
+removed when its last app stops, and the runner sweeps its own project
+networks that no app is on (labels `yard.hosting=1`, `yard.runner=<id>` and,
+with several orgs, `yard.org`) at start and on the health check, and once more
+before giving up when no address is left. The error then says so plainly
+("The runner has no network addresses left for this project…"), and the
+hosting doctor's `network-pool` check shows how full the range is. Code:
+`apps/runner/src/net-pool.ts`.
 
 **Several runners on one server.** Paste the token, start the runner, nothing
 else. Each runner has its own proxy, `yard-proxy-<id>`, and network of the

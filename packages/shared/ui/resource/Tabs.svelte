@@ -1,6 +1,7 @@
 <script lang="ts" module>
 	import type { EntityRef } from "../../src/entity/index.ts";
 	import type { IconName } from "../icons.ts";
+	import type { StatusTone } from "../Status.svelte";
 
 	export interface TabsItem {
 		value: string;
@@ -12,6 +13,10 @@
 		ref?: EntityRef;
 		/** A count after the label: 3, "4 of 9". */
 		count?: number | string;
+		/** Line changes after the label, `+120 −34` in green and red (read as "120 lines added, 34 removed"). */
+		diff?: { additions: number; deletions: number };
+		/** A status chip after the label: "Live", "Failed"; `title` is its tooltip. */
+		status?: { label: string; tone: StatusTone; title?: string };
 		/** The tooltip. */
 		title?: string;
 		/** Icon only, the label in the tooltip (a phone's toolbar). */
@@ -31,6 +36,8 @@
 		disabled?: boolean;
 		/** Only passed through, and the next one takes its spot: the label leans. */
 		preview?: boolean;
+		/** The design system's state sheets: draw hover, pressed or focus without the pointer. */
+		show?: "hover" | "pressed" | "focus";
 	}
 	/** `strip` the open tabs above the work, `pill` a page's views, `underline` a dialog's or panel's sections, `rail` a vertical list of them, `chat` a panel's conversations, `file` open files above an editor. */
 	export type TabsVariant = "strip" | "pill" | "underline" | "rail" | "chat" | "file";
@@ -45,6 +52,8 @@
 	import Icon from "../Icon.svelte";
 	import IconButton from "../IconButton.svelte";
 	import DragIcon from "./DragIcon.svelte";
+	import Status from "../Status.svelte";
+	import { shortCount } from "./short-count.ts";
 	import { activateOnKey, resourceView, startResourceDrag, resourceItem } from "./view.ts";
 
 	interface Props {
@@ -63,6 +72,8 @@
 		layout?: "auto" | "rail" | "strip";
 		/** Each tab's id is `<idPrefix>-tab-<value>`, for its panel's `aria-labelledby`. */
 		idPrefix?: string;
+		/** `underline`: which side of the tabs the content is on. `bottom` puts the line and the marker on the tabs' top edge, for tabs under their content (a popover that opens upwards). */
+		edge?: "top" | "bottom";
 		/** Before a tab's label, instead of its icon: an avatar. */
 		lead?: Snippet<[TabsItem]>;
 		/** After a tab's label: a badge, a status. */
@@ -76,7 +87,7 @@
 		[attr: `data-${string}`]: unknown;
 	}
 
-	let { items, value, variant = "pill", label, onchange, onclose, onadd, onmove, layout, idPrefix, lead, end, card, before, after, class: klass = "", ...rest }: Props = $props();
+	let { items, value, variant = "pill", label, onchange, onclose, onadd, onmove, layout, idPrefix, edge = "top", lead, end, card, before, after, class: klass = "", ...rest }: Props = $props();
 
 	/** The tab the pointer rests on, and where its card hangs from. */
 	let resting = $state.raw<{ item: TabsItem; anchor: HTMLElement } | null>(null);
@@ -140,7 +151,7 @@
 	const LIST: Record<TabsVariant, string> = {
 		strip: "h-10 items-stretch overflow-x-auto border-b border-line bg-bg-subtle pl-1 max-sm:h-11",
 		pill: "flex-wrap items-center gap-1",
-		underline: "items-stretch gap-4 overflow-x-auto border-b border-line",
+		underline: "items-stretch gap-1 overflow-x-auto border-b border-line",
 		rail: "flex-col gap-0.5",
 		chat: "items-center gap-[4px] overflow-x-auto [scrollbar-width:none]",
 		file: "overflow-x-auto border-b border-line bg-surface [scrollbar-width:thin]",
@@ -148,7 +159,8 @@
 	const TAB: Record<TabsVariant, string> = {
 		strip: "w-[176px] border-r border-line pl-2.5 pr-1 max-sm:w-[148px]",
 		pill: "h-8 rounded-control px-2.5",
-		underline: "-mb-px h-9 border-b-2",
+		/* A pane's tabs: rounded tops, a hover fill, the padding on the tab itself so its focus ring is a rounded box. */
+		underline: "-mb-px h-9 rounded-t-control border-b-2",
 		rail: "h-8 w-full rounded-control px-2.5",
 		chat: "max-w-[180px] min-h-7 rounded-control border pl-1 pr-0.5",
 		file: "border-r border-line py-[6px] pl-3 pr-1 font-mono font-normal",
@@ -173,6 +185,9 @@
 		auto: { base: "max-sm:-mb-px max-sm:h-10 max-sm:flex-none max-sm:border-b-2 max-sm:px-2.5 sm:min-h-9 sm:w-full sm:rounded-control sm:px-2.5 sm:py-1.5", on: "font-semibold max-sm:border-accent-text max-sm:text-fg sm:bg-accent sm:text-accent-contrast", off: "text-fg-muted hover:text-fg max-sm:border-transparent sm:hover:bg-surface-hover" },
 	};
 	const COUNT_ON = { rail: "text-accent-contrast", strip: "text-fg-muted", auto: "text-fg-muted sm:text-accent-contrast" };
+	/** Underline tabs under their content: the line and the marker on the top edge. */
+	const UNDER_BOTTOM = { list: "items-stretch gap-4 overflow-x-auto border-t border-line", tab: "-mt-px h-9 border-t-2" };
+	const under = $derived(!layout && variant === "underline" && edge === "bottom");
 	/** `aria-controls` only names the panel once it is on the page. */
 	let hasPanel = $state(false);
 	$effect(() => {
@@ -182,18 +197,18 @@
 </script>
 
 {#snippet bar()}
-<div {...rest} bind:this={list} role="tablist" aria-label={label} aria-orientation={layout === "auto" ? undefined : variant === "rail" && layout !== "strip" ? "vertical" : "horizontal"} class={cx("flex min-w-0", layout ? LAYOUT_LIST[layout] : LIST[variant], klass)} data-tabs={variant}>
+<div {...rest} bind:this={list} role="tablist" aria-label={label} aria-orientation={layout === "auto" ? undefined : variant === "rail" && layout !== "strip" ? "vertical" : "horizontal"} class={cx("flex min-w-0", layout ? LAYOUT_LIST[layout] : under ? UNDER_BOTTOM.list : LIST[variant], klass)} data-tabs={variant}>
 	{#each shown as item, i (item.value)}
 		{@const on = item.value === value}
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
 		<div
 			class={cx(
-				"group flex min-w-0 flex-none items-center gap-1 whitespace-nowrap text-small font-medium transition-colors duration-150",
-				layout ? LAYOUT_TAB[layout].base : TAB[variant],
-				layout ? (on ? LAYOUT_TAB[layout].on : LAYOUT_TAB[layout].off) : on ? ON[variant] : "text-fg-muted hover:text-fg",
+				"group flex min-w-0 flex-none items-center gap-1 whitespace-nowrap text-small font-medium transition-colors",
+				layout ? LAYOUT_TAB[layout].base : under ? UNDER_BOTTOM.tab : TAB[variant],
+				layout ? (on ? LAYOUT_TAB[layout].on : LAYOUT_TAB[layout].off) : on ? ON[variant] : cx("text-fg-muted", !item.disabled && "hovered:text-fg pressed:text-fg"),
 				!layout && !on && (variant === "underline" || variant === "chat") && "border-transparent",
-				!layout && !on && variant !== "underline" && "hover:bg-surface-hover",
-				item.disabled && "opacity-50",
+				!layout && !on && !item.disabled && (variant !== "underline" || !under) && "hovered:bg-surface-hover pressed:bg-surface-active",
+				item.disabled && "cursor-not-allowed opacity-50",
 				item.draggable && "cursor-grab active:cursor-grabbing",
 			)}
 			draggable={item.draggable || !!item.ondrag || (!!onmove && !!item.closable)}
@@ -224,6 +239,7 @@
 				}
 			}}
 			data-tab={item.value}
+			data-show-state={item.show === "focus" ? undefined : item.show}
 			data-tab-active={on ? "" : undefined}
 			data-tab-preview={item.preview ? "" : undefined}
 			data-resource={item.view?.key}
@@ -242,16 +258,28 @@
 				aria-keyshortcuts={item.closable && onclose ? "Delete" : undefined}
 				href={item.href}
 				role="tab"
+				data-show-state={item.show === "focus" ? "focus" : undefined}
 				aria-selected={on}
 				aria-disabled={item.disabled || undefined}
 				tabindex={on ? 0 : -1}
-				class={cx("flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-control text-inherit no-underline", item.view?.mono && "font-mono font-normal")}
+				class={cx(
+					"flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-control text-inherit no-underline",
+					// The first pane tab starts at the content edge, its text and its underline together.
+					// Its ring sits just inside the tab: the strip scrolls sideways, and would cut a ring drawn outside.
+					!layout && !under && variant === "underline" && cx("h-full px-3 focus-visible:-outline-offset-2 data-[show-state=focus]:-outline-offset-2", i === 0 && "pl-0"),
+					item.disabled && "cursor-not-allowed",
+					item.view?.mono && "font-mono font-normal",
+				)}
 				onclick={() => pick(item)}
 				onkeydown={(event: KeyboardEvent) => keydown(event, i)}
 			>
 				{#if lead}{@render lead(item)}{:else if item.icon}<DragIcon icon={item.icon} draggable={item.draggable} />{/if}
 				{#if !item.iconOnly}<span class={cx("min-w-0 truncate", item.preview && "italic")}>{item.label}</span>{/if}
 				{#if item.count !== undefined && item.count !== ""}<span class={cx("flex-none font-normal", on && layout ? COUNT_ON[layout] : "text-fg-muted")}>{item.count}</span>{/if}
+				{#if item.diff && (item.diff.additions || item.diff.deletions)}
+					<span class="flex flex-none items-center gap-1 font-mono font-normal tabular-nums" data-tab-diff><span class="text-ok-text" aria-hidden="true">+{shortCount(item.diff.additions)}</span><span class="text-danger-text" aria-hidden="true">−{shortCount(item.diff.deletions)}</span><span class="sr-only">, {item.diff.additions} {item.diff.additions === 1 ? "line" : "lines"} added, {item.diff.deletions} removed</span></span>
+				{/if}
+				{#if item.status}<span class="flex flex-none" data-tab-status={item.status.label.toLowerCase()}><span class="sr-only">, </span><Status label={item.status.label} tone={item.status.tone} title={item.status.title} /></span>{/if}
 				{@render end?.(item)}
 			</svelte:element>
 			{#if item.closable}

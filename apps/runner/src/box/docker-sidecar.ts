@@ -1,7 +1,9 @@
+import { createHash } from "node:crypto";
 import { chownSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import type { HostExec } from "../exec.ts";
 import { log } from "../log.ts";
+import { createNetwork } from "../net-pool.ts";
 import { RpcError } from "../rpc.ts";
 
 /**
@@ -23,6 +25,13 @@ export const DOCKER_HOST = `unix://${DOCKER_SOCKET_DIR}/docker.sock`;
 export const sidecarName = (workspaceId: string) => `yard-docker-${workspaceId}`;
 /** The network a workspace's boxes and its sidecar share; the sidecar is `docker` on it. */
 export const workspaceNetwork = (workspaceId: string) => `yard-ws-${workspaceId}`;
+/**
+ * The host bridge of that network: named `yardb…` like a box network's (`BOX_BRIDGE_PREFIX` in `docker.ts`), so the
+ * `DOCKER-USER` rule that drops what boxes send to the cloud metadata address (`metadata-block.ts`, `-i yardb+`)
+ * covers boxes with Docker inside too. Derived apart from `boxBridge`, so the two never clash; 15 characters, the most
+ * an interface name may have.
+ */
+export const workspaceBridge = (workspaceId: string) => `yardb${createHash("sha256").update(`docker:${workspaceId}`).digest("hex").slice(0, 10)}`;
 
 /** Where a workspace's sidecar keeps things on the host: the socket directory it shares with the boxes, and `/var/lib/docker`. */
 export function sidecarPaths(dataDir: string, workspaceId: string): { socketDir: string; libDir: string } {
@@ -120,8 +129,22 @@ export class DockerSidecars {
 		const { workspaceId } = input;
 		const spec: SidecarSpec = { ...input, ...this.paths(workspaceId) };
 		const network = workspaceNetwork(workspaceId);
+		// Made before its bridge had a `yardb…` name, the metadata rule misses it: made again while nothing is on it.
+		const bridge = await this.exec(["docker", "network", "inspect", "-f", '{{index .Options "com.docker.network.bridge.name"}}|{{len .Containers}}', network]);
+		if (bridge.code === 0) {
+			const [name, attached] = bridge.stdout.trim().split("|");
+			if (name !== workspaceBridge(workspaceId)) {
+				if (attached === "0") await this.exec(["docker", "network", "rm", network]);
+				else log.warn("metadata_block_network_uncovered", { workspaceId, network, note: "made before its bridge was named yardb…; the metadata rule covers it once it is made again (stop the workspace's boxes)" });
+			}
+		}
 		if ((await this.exec(["docker", "network", "inspect", network])).code !== 0) {
-			const made = await this.exec(["docker", "network", "create", "--label", `yard.workspace=${workspaceId}`, ...(this.owner ? ["--label", `yard.runner=${this.owner}`] : []), network]);
+			let made: { code: number; stderr: string };
+			try {
+				made = await createNetwork((args) => this.exec(["docker", ...args]), network, ["--driver", "bridge", "-o", `com.docker.network.bridge.name=${workspaceBridge(workspaceId)}`, "--label", `yard.workspace=${workspaceId}`, ...(this.owner ? ["--label", `yard.runner=${this.owner}`] : [])]);
+			} catch (err) {
+				throw new RpcError("docker_network_failed", `could not create the workspace's network: ${err instanceof Error ? err.message : String(err)}`);
+			}
 			if (made.code !== 0 && !/already exists/i.test(made.stderr)) throw new RpcError("docker_network_failed", `could not create the workspace's network: ${made.stderr.trim()}`);
 		}
 		const name = sidecarName(workspaceId);

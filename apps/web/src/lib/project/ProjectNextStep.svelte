@@ -1,10 +1,12 @@
 <script lang="ts">
 	import ConflictNotice from "./ConflictNotice.svelte";
 	import OpenCriteria from "./OpenCriteria.svelte";
+	import SetupFailureDetails from "./SetupFailureDetails.svelte";
 
 	/*
-	 * The next-step bar of a project, the only primary button it has, and what goes with it: a failure, conflict and
-	 * open-criteria cards above it, the dialogs its steps confirm with, and the links after a done project's step.
+	 * The next step of a project, in its header: why it waits in plain words, the only primary button it has, and what
+	 * goes with it behind its chevron (conflict and open-criteria cards, the links after a done project's step), a
+	 * failure under the header, and the dialogs its steps confirm with.
 	 */
 	import { Banner, ConfirmDialog, GitOperationDialog, NextStepBar, QueueMergeDialog, Button, Icon } from "@yard/shared/ui";
 	import { NextStepSystem } from "./next-step.svelte.ts";
@@ -20,11 +22,22 @@
 	const container = $derived(project.container!);
 	const bar = $derived(step.bar);
 	const changes = $derived(project.changes);
-	const hasDetails = $derived((bar.state === "done" && (project.canEdit || step.conflicting.length > 0 || step.openCount > 0)) || (project.canEdit && changes.canFollowUp && project.tab === "changes"));
+	const setupDetail = $derived(bar.state === "setup-failed" ? (container.errorDetail ?? null) : null);
+	const hasDetails = $derived(!!setupDetail || (bar.state === "done" && (project.canEdit || step.conflicting.length > 0 || step.openCount > 0)) || (project.canEdit && changes.canFollowUp && project.tab === "changes"));
+	/** Offline, nothing moves it on: the step says it waits ("Merge waits for the runner"). */
+	const blocked = $derived.by(() => {
+		const main = bar.actions.find((action) => action.primary) ?? bar.actions[0];
+		return project.offline && main ? `${main.label} waits for the runner` : undefined;
+	});
+	/** The open-criteria card behind the chevron has Continue working and Accept as is: the main step does not repeat them as variants. */
+	const actions = $derived(bar.state === "done" && step.openCount > 0 ? bar.actions.map((action) => (action.id === "criteria" ? { ...action, more: undefined } : action)) : bar.actions);
 	const LINK = "min-h-6 border-none bg-transparent p-0 text-small text-fg-muted underline decoration-line-strong underline-offset-2 hover:text-fg disabled:opacity-55 max-sm:min-h-11";
 </script>
 
 {#snippet details()}
+	{#if setupDetail}
+		<SetupFailureDetails detail={setupDetail} expanded={step.setupDetailOpen} ontoggle={(open) => (step.setupDetailOpen = open)} copied={step.setupDetailCopied} oncopy={() => void step.copySetupDetail()} />
+	{/if}
 	{#if bar.state === "done" && (step.conflicting.length > 0 || step.openCount > 0)}
 		<div class="flex flex-col gap-2">
 			{#each step.conflicting as repo (repo.slug)}
@@ -52,8 +65,8 @@
 					expanded={step.cardExpanded("criteria")}
 					ontoggle={step.cardToggle("criteria")}
 					onreview={() => project.showCriteria()}
-					oncontinue={() => void step.continueWork()}
-					onaccept={() => void step.act(() => project.containers.acceptCriteria(container.id), "Accepted as it is, merging is open")}
+					oncontinue={() => void project.continueOnCriteria()}
+					onaccept={() => void project.acceptCriteria()}
 				/>
 			{/if}
 		</div>
@@ -76,7 +89,7 @@
 {#if bar.actions.length || bar.text || bar.head || step.failure || (bar.where && project.canEdit)}
 	<div class="contents" data-spec-actions data-spec-footer={container.status} data-next-state={bar.state}>
 		{#if step.failure}
-			<div class="absolute inset-x-3 bottom-[76px] z-20 max-sm:inset-x-2 max-sm:bottom-[68px]" data-next-failure>
+			<div class="order-last basis-full" data-next-failure>
 				<Banner tone="red">
 					{step.failure.text}
 					{#if step.failure.code === "github_not_connected"}<a href="/account#github" class="underline hover:text-fg">Connect GitHub under Account</a>{/if}
@@ -88,15 +101,18 @@
 			where={bar.where}
 			head={bar.head}
 			text={bar.text}
+			note={bar.note}
 			working={bar.working}
 			failing={bar.failing}
 			tone={bar.tone}
-			actions={bar.actions}
+			{actions}
 			busy={step.busy || project.offline}
+			header
+			{blocked}
 			onaction={(id) => step.action(id)}
 			details={hasDetails ? details : undefined}
-			attention={bar.state === "done" && (step.conflicting.length > 0 || step.openCount > 0)}
-			data={{ "data-working-bar": bar.state === "working" ? container.status : undefined, "data-working-agent": bar.state === "working" ? container.agentState : undefined, "data-working-line": bar.state === "watching" && bar.working ? container.agentState : undefined, "data-done-bar": bar.state === "done" ? step.done.kind : undefined, "data-spec-foot": bar.state === "draft" ? "" : undefined, "data-spec-stopped": bar.state === "stopped" || bar.state === "finished" || bar.state === "signed-out" || bar.state === "signed-in-again" ? bar.state : undefined }}
+			attention={!!setupDetail || (bar.state === "done" && (step.conflicting.length > 0 || step.openCount > 0))}
+			data={{ "data-working-bar": bar.state === "working" ? container.status : undefined, "data-working-agent": bar.state === "working" ? container.agentState : undefined, "data-working-line": bar.state === "watching" && bar.working ? container.agentState : undefined, "data-done-bar": bar.state === "done" ? step.done.kind : undefined, "data-spec-foot": bar.state === "draft" ? "" : undefined, "data-spec-stopped": bar.state === "stopped" || bar.state === "finished" || bar.state === "signed-out" || bar.state === "signed-in-again" ? bar.state : undefined, "data-setup-failed": bar.state === "setup-failed" ? "" : undefined }}
 		/>
 	</div>
 {/if}

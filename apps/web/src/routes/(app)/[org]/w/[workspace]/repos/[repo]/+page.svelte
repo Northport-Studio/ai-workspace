@@ -1,15 +1,20 @@
 <script lang="ts">
 	/*
-	 * A repository's explorer: its files, branches, pull requests and commits, read only. A ref switcher at the top
-	 * (`?ref=`) says which branch the references made here name. Every row is a drag source with a reference that
-	 * names the repository and the ref (and the path), so what is dropped on a doc or a project stays live.
+	 * A repository's page: an overview of it in git (open pull requests, pushes to its default branch, open issues,
+	 * branches), and a tab for each of those and its files, read only. A ref switcher at the top (`?ref=`) says which
+	 * branch the references made here name. Every pull request, branch, issue, push and file is a drag source with a
+	 * reference that names the repository and the ref (and the path): it goes into the context box, onto a project, a
+	 * doc or the composer, or onto Pinned, and stays live. On the Files tab, ⌘/Ctrl+Shift+F (from any tab) searches the
+	 * text of every file; a hit opens its file at that line.
 	 */
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { FilePreview, FileTree, Icon, IconButton, RepoFileHead, setItemDrag, type WorkRef } from "@yard/shared/ui";
+	import { Button, FilePreview, FileTree, Icon, IconButton, OverviewTiles, RepoFileHead, setItemDrag, type WorkRef } from "@yard/shared/ui";
 	import MarkdownPictures from "#lib/chat/MarkdownPictures.svelte";
 	import "#lib/code/highlight.css";
+	import { FileSearch } from "#lib/code/file-search.svelte.ts";
+	import SearchPanel from "#lib/code/SearchPanel.svelte";
 	import { useFiles } from "#lib/files/context.ts";
 	import { RepoFilesState } from "#lib/files/repo-files.svelte.ts";
 	import { repoKey, repoName, splitRepoKey } from "#lib/files/repo-nodes.ts";
@@ -25,22 +30,69 @@
 	const slug = $derived((page.params as Record<string, string | undefined>).repo ?? "");
 	$effect(() => untrack(() => shell.setView("repos")));
 
-	const state = untrack(() => new RepoFilesState(shell.workspace.id, useFiles()));
-	$effect(() => untrack(() => state.start()));
+	const tree = untrack(() => new RepoFilesState(shell.workspace.id, useFiles()));
+	$effect(() => untrack(() => tree.start()));
 	const data = untrack(() => new RepoData(() => shell.workspace.id));
 
-	const mount = $derived(state.repos.find((entry) => entry.repo.slug === slug));
+	const mount = $derived(tree.repos.find((entry) => entry.repo.slug === slug));
+
+	// The Files tab's side bar: the tree, or a search across the text of every file (⌘/Ctrl+Shift+F).
+	let sidebar = $state<"files" | "search">("files");
+	/** Bumped to put the caret in the search box again. */
+	let searchFocus = $state(0);
+	/** The line of the open file a search hit asked for; 0 when the file was opened from the tree. */
+	let hitLine = $state(0);
+	const finder = $derived(new FileSearch(shell.workspace.id, { scope: "repo", repo: slug }, () => tree.listed(slug)));
+	$effect(() => {
+		const current = finder;
+		return () => current.dispose();
+	});
+
+	function openSearch(): void {
+		sidebar = "search";
+		searchFocus += 1;
+		if (tab !== "files") go({ tab: "files" });
+	}
+
+	function openHit(path: string, line: number): void {
+		tree.select(repoKey(slug, path));
+		hitLine = line;
+	}
+
+	function pickFile(key: string): void {
+		hitLine = 0;
+		tree.select(key);
+	}
+
+	/** ⌘/Ctrl+Shift+F anywhere on the page, unless something on it took the key first. */
+	function keydown(event: KeyboardEvent): void {
+		if (!(event.metaKey || event.ctrlKey) || !event.shiftKey || event.altKey || event.defaultPrevented || event.key.toLowerCase() !== "f" || !mount) return;
+		event.preventDefault();
+		openSearch();
+	}
 	const name = $derived(mount ? repoName(mount.repo.fullName) : slug);
 	const TABS = [
-		{ id: "files", label: "Files" },
-		{ id: "branches", label: "Branches" },
-		{ id: "pulls", label: "Pull requests" },
-		{ id: "commits", label: "Commits" },
+		{ id: "overview", label: "Overview", icon: "home" },
+		{ id: "files", label: "Files", icon: "folder" },
+		{ id: "pulls", label: "Pull requests", icon: "pull-request" },
+		{ id: "branches", label: "Branches", icon: "branch" },
+		{ id: "issues", label: "Issues", icon: "issue" },
+		{ id: "pushes", label: "Pushes to main", icon: "commit" },
 	] as const;
-	const tab = $derived(TABS.find((entry) => entry.id === page.url.searchParams.get("tab"))?.id ?? "files");
+	type TabId = (typeof TABS)[number]["id"];
+	/** The tab of the address; the old `commits` tab is Pushes to main now. */
+	const tab = $derived.by<TabId>(() => {
+		const asked = page.url.searchParams.get("tab");
+		if (asked === "commits") return "pushes";
+		return TABS.find((entry) => entry.id === asked)?.id ?? "overview";
+	});
+	/** The Files tab is a split of its own, its tree and its file each scrolling, so the page around it does not scroll. */
+	const filesTab = $derived(tab === "files" && tree.loaded && !!mount);
 	/** The ref the references made here name: the address's, else the branch the workspace reads. */
 	const ref = $derived(page.url.searchParams.get("ref") || mount?.branch || mount?.repo.defaultBranch || "");
 	const readAt = $derived(mount?.branch || mount?.repo.defaultBranch || "");
+	/** The default branch: what Pushes to main lists. */
+	const main = $derived(mount?.repo.defaultBranch || "main");
 
 	function go(patch: Record<string, string | null>): void {
 		const url = new URL(page.url.href);
@@ -59,25 +111,42 @@
 		untrack(() => {
 			void data.loadBranches(current.repo.id);
 			void data.loadPulls(current.repo.id);
+			void data.loadIssues(current.repo.id);
+			void data.loadPushes(slug, main);
 			if (shown === "files") {
-				if (!state.open.has(slug)) state.toggle(slug);
+				if (!tree.open.has(slug)) tree.toggle(slug);
 			}
-			if (shown === "commits") void data.loadCommits(slug);
 		});
 	});
 	$effect(() => {
-		void state.markdown;
-		untrack(() => void state.highlight());
+		void tree.markdown;
+		untrack(() => void tree.highlight());
 	});
 
-	const here = $derived(state.nodes.filter((node) => node.path === slug || node.path.startsWith(`${slug}/`)));
+	const here = $derived(tree.nodes.filter((node) => node.path === slug || node.path.startsWith(`${slug}/`)));
 	const branches = $derived(data.branchesOf(mount?.repo.id ?? ""));
 	const pulls = $derived(data.pullsOf(mount?.repo.id ?? ""));
-	const commits = $derived(data.commitsOf(slug));
+	const pushes = $derived(data.pushesOf(slug, main));
+	const issues = $derived(data.issuesOf(mount?.repo.id ?? ""));
+	/** The shown label of a tab: Pushes to `main` names the default branch. */
+	const tabLabel = (id: TabId, label: string) => (id === "pushes" ? `Pushes to ${main}` : label);
+	const tabCount = (id: TabId): number | null => (id === "pulls" ? (pulls.loaded ? pulls.items.length : null) : id === "branches" ? (branches.loaded ? branches.items.length : null) : id === "issues" ? (issues.loaded && !issues.unavailable ? issues.items.length : null) : null);
+	const today = $derived(pushes.items.filter((commit) => Date.now() - Date.parse(commit.date) < 24 * 60 * 60 * 1000).length);
+	const tiles = $derived([
+		{ id: "pulls", count: pulls.items.length, label: pulls.items.length === 1 ? "open pull request" : "open pull requests", href: `?tab=pulls` },
+		{ id: "branches", count: branches.items.length, label: branches.items.length === 1 ? "branch" : "branches", href: `?tab=branches` },
+		{ id: "issues", count: issues.items.length, label: issues.unavailable ? "issues (no GitHub access)" : issues.items.length === 1 ? "open issue" : "open issues", href: `?tab=issues` },
+		{ id: "pushes", count: today, label: `pushes to ${main} today`, href: `?tab=pushes` },
+	]);
+	/** The pull request that pushed a commit to the default branch, read from its subject ("… (#444)"). */
+	const pullOfCommit = (message: string): string | null => message.match(/\(#(\d+)\)\s*$/)?.[1] ?? message.match(/^Merge pull request #(\d+)/)?.[1] ?? null;
 
 	const ofRepo = $derived<WorkRef>(repoRef(mount?.repo.id ?? slug, name));
 	const branchRef = (branch: string): WorkRef => repoRef(mount!.repo.id, name, { type: "branch", name: branch });
-	const pullRef = (pull: { number: number; branch: string }): WorkRef => repoRef(mount!.repo.id, name, { type: "pr", name: pull.branch, number: pull.number });
+	const pullRef = (pull: { number: number; branch: string; title?: string }): WorkRef => ({ ...repoRef(mount!.repo.id, name, { type: "pr", name: pull.branch, number: pull.number }), ...(pull.title ? { label: `#${pull.number} ${pull.title}` } : {}) });
+	const issueRef = (issue: { number: number; title: string }): WorkRef => ({ ...repoRef(mount!.repo.id, name, { type: "issue", name: String(issue.number), number: issue.number }), label: `#${issue.number} ${issue.title}` });
+	const commitRef = (commit: { sha: string; short: string }): WorkRef => ({ ...repoRef(mount!.repo.id, name, { type: "commit", name: commit.sha }), label: `${name}@${commit.short}` });
+	const toContext = (item: WorkRef) => session.work?.gather([item]);
 
 	/** A file row as a drag: that file of this repository at the ref picked here. */
 	function dragFile(path: string, event: DragEvent): void {
@@ -90,10 +159,25 @@
 </script>
 
 <svelte:head><title>{name} · Repositories · {shell.workspace.name} · Yard</title></svelte:head>
+<svelte:window onkeydown={keydown} />
+
+{#snippet sideTab(which: "files" | "search", icon: "folder" | "search", label: string, keys: string)}
+	<button
+		type="button"
+		role="tab"
+		aria-selected={sidebar === which}
+		title={keys ? `${label} (${keys})` : label}
+		class={["flex h-8 items-center gap-1.5 rounded-control border-none px-2 font-sans text-small font-medium", sidebar === which ? "bg-surface-active text-fg" : "bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg"]}
+		onclick={() => (which === "search" ? openSearch() : (sidebar = "files"))}
+		data-repo-side={which}
+	>
+		<Icon name={icon} size={16} />{label}
+	</button>
+{/snippet}
 
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="repo" data-repo={slug}>
 	<div class="flex flex-none flex-wrap items-center gap-3 border-b border-line bg-bg px-6 py-3 max-sm:px-4">
-		<a href={`${base}/repos`} class="inline-flex items-center gap-1 text-small text-fg-muted no-underline hover:text-fg" data-repo-back><Icon name="chevron-left" size={14} />Repositories</a>
+		<a href={`${base}/repos`} class="inline-flex items-center gap-1 text-small text-fg-muted no-underline hover:text-fg" data-repo-back><Icon name="repo" size={14} />Repositories</a>
 		<h1 class="m-0 min-w-0 flex-1 truncate text-h2 font-bold" data-view-bar draggable="true" ondragstart={drag(ofRepo)}>{mount?.repo.fullName ?? slug}</h1>
 		{#if mount}
 			<label class="inline-flex items-center gap-1.5 text-small text-fg-muted">
@@ -104,113 +188,201 @@
 					{/each}
 				</select>
 			</label>
+			<Button variant="secondary" size="sm" href={`https://github.com/${mount.repo.fullName}`} external><Icon name="github" size={14} />Open on GitHub</Button>
 			<IconButton label={session.pins.isPinned(ofRepo) ? `Unpin ${name}` : `Pin ${name}`} onclick={() => session.pins.toggle(ofRepo)}>
 				<Icon name="pin" size={16} class={session.pins.isPinned(ofRepo) ? "text-accent-text" : "text-fg-muted"} />
 			</IconButton>
 		{/if}
 	</div>
-	<div class="flex flex-none gap-1 border-b border-line bg-bg px-6 max-sm:px-4" role="tablist" aria-label="Repository">
+	<div class="flex flex-none gap-1 overflow-x-auto border-b border-line bg-bg px-6 max-sm:px-4" role="tablist" aria-label="Repository">
 		{#each TABS as entry (entry.id)}
-			<button type="button" role="tab" aria-selected={tab === entry.id} class={["h-9 border-0 border-b-2 bg-transparent px-2 text-small font-medium", tab === entry.id ? "border-accent-text text-fg" : "border-transparent text-fg-muted hover:text-fg"]} onclick={() => go({ tab: entry.id === "files" ? null : entry.id })} data-repo-tab={entry.id}>{entry.label}</button>
+			{@const count = tabCount(entry.id)}
+			<button type="button" role="tab" aria-selected={tab === entry.id} class={["flex h-10 flex-none items-center gap-1.5 border-0 border-b-2 bg-transparent px-2 text-small font-medium max-sm:h-11", tab === entry.id ? "border-accent-text text-fg" : "border-transparent text-fg-muted hover:text-fg"]} onclick={() => go({ tab: entry.id === "overview" ? null : entry.id })} data-repo-tab={entry.id}>
+				<Icon name={entry.icon} size={14} class="flex-none" />{tabLabel(entry.id, entry.label)}{#if count !== null}<span class="font-normal text-fg-muted">{count}</span>{/if}
+			</button>
 		{/each}
 	</div>
 
-	<div class="min-h-0 flex-1 overflow-y-auto" data-scroll>
-		{#if !state.loaded}
+	<!-- The Files tab fills this area and scrolls its tree and its file each on its own; the other tabs scroll here. -->
+	<div class={["min-h-0 flex-1", filesTab ? "flex flex-col overflow-hidden" : "overflow-y-auto"]} data-scroll={filesTab ? undefined : ""}>
+		{#if !tree.loaded}
 			<p class="m-0 px-6 py-4 text-small text-fg-muted">Loading…</p>
 		{:else if !mount}
 			<p class="m-0 px-6 py-4 text-small text-fg-muted" data-repo-gone>This repository is not connected to the workspace (any more). <a href={`${base}/repos`}>Back to the list</a>.</p>
 		{:else if tab === "files"}
 			{#if ref !== readAt}
-				<p class="m-0 border-b border-line bg-surface px-6 py-2 text-small text-fg-muted" data-repo-ref-note>The files are read from the workspace's copy at <span class="font-mono">{readAt}</span>. References made here name <span class="font-mono">{ref}</span> and are read at that ref when they are used.</p>
+				<p class="m-0 flex-none border-b border-line bg-surface px-6 py-2 text-small text-fg-muted" data-repo-ref-note>The files are read from the workspace's copy at <span class="font-mono">{readAt}</span>. References made here name <span class="font-mono">{ref}</span> and are read at that ref when they are used.</p>
 			{/if}
-			<div class="flex min-h-0 gap-0 max-md:flex-col">
-				<div class="min-w-0 flex-none border-r border-line p-2 md:w-[320px] max-md:border-b max-md:border-r-0" data-repo-files>
-					<FileTree
-						icons
-						label={`${name} files`}
-						nodes={here}
-						busy={state.busyKey}
-						selected={state.current ? state.selectedKey : ""}
-						onselect={(key) => state.select(key)}
-						ontoggle={(key) => state.toggle(key)}
-						ondragrow={(node, event) => dragFile(splitRepoKey(node.path).path, event)}
-					/>
+			<div class="flex min-h-0 flex-1 gap-0 max-md:flex-col">
+				<div class="flex min-h-0 min-w-0 flex-none flex-col border-r border-line md:w-[320px] max-md:max-h-[40%] max-md:border-b max-md:border-r-0">
+					<div class="flex flex-none items-center gap-0.5 border-b border-line px-1.5 py-1" role="tablist" aria-label="Side bar">
+						{@render sideTab("files", "folder", "Files", "")}
+						{@render sideTab("search", "search", "Search", "⌘/Ctrl+Shift+F")}
+					</div>
+					{#if sidebar === "search"}
+						<SearchPanel
+							query={finder.query}
+							searchedFor={finder.searchedFor}
+							results={finder.results}
+							searching={finder.searching}
+							error={finder.error}
+							truncated={finder.truncated}
+							focus={searchFocus}
+							oninput={(value) => finder.type(value)}
+							onsubmit={() => void finder.run()}
+							onopen={openHit}
+						/>
+					{:else}
+						<div class="min-h-0 flex-1 overflow-y-auto p-2" data-scroll data-repo-files>
+							<FileTree
+								icons
+								label={`${name} files`}
+								nodes={here}
+								busy={tree.busyKey}
+								selected={tree.current ? tree.selectedKey : ""}
+								onselect={pickFile}
+								ontoggle={(key) => tree.toggle(key)}
+								ondragrow={(node, event) => dragFile(splitRepoKey(node.path).path, event)}
+							/>
+						</div>
+					{/if}
 				</div>
-				<div class="min-w-0 flex-1">
-					{#if state.current && state.preview}
-						{@const open = state.current}
-						{@const preview = state.preview}
-						<section class="flex min-h-0 min-w-0 flex-col" aria-label={open.path} data-repo-file={repoKey(slug, open.path)}>
-							<RepoFileHead crumbs={open.crumbs} branch={open.branch} href={open.githubUrl} adding={false} onexport={preview.kind === "markdown" && preview.text?.status === "ready" ? (as) => state.exportMarkdown(as) : undefined} />
+				<div class="flex min-h-0 min-w-0 flex-1 flex-col">
+					{#if tree.current && tree.preview}
+						{@const open = tree.current}
+						{@const preview = tree.preview}
+						<section class="flex min-h-0 min-w-0 flex-1 flex-col" aria-label={open.path} data-repo-file={repoKey(slug, open.path)}>
+							<RepoFileHead crumbs={open.crumbs} branch={open.branch} href={open.githubUrl} adding={false} onexport={preview.kind === "markdown" && preview.text?.status === "ready" ? (as) => tree.exportMarkdown(as) : undefined} />
 							{#if preview.kind === "other"}
 								<p class="m-0 px-4 py-3 text-small text-fg-muted">There is no preview for this kind of file. It can be opened on GitHub.</p>
 							{:else}
-								<MarkdownPictures><FilePreview kind={preview.kind} name={open.path} mode="full" src={preview.src} text={preview.text} offline={!shell.runnerOnline} /></MarkdownPictures>
+								<MarkdownPictures><FilePreview kind={preview.kind} name={open.path} mode="full" src={preview.src} text={preview.text} offline={!shell.runnerOnline} line={hitLine} /></MarkdownPictures>
 							{/if}
 						</section>
 					{:else}
-						<p class="m-0 px-4 py-4 text-small text-fg-muted">Pick a file to read it. Drag a file onto a doc, a project or the composer to reference it.</p>
+						<p class="m-0 px-4 py-4 text-small text-fg-muted">Pick a file to read it, or search the text of every file (⌘/Ctrl+Shift+F). Drag a file onto a doc, a project or the composer to reference it.</p>
 					{/if}
 				</div>
 			</div>
+		{:else if tab === "overview"}
+			<div class="flex flex-col gap-4 px-6 py-4 max-sm:px-4" data-repo-overview>
+				<p class="m-0 flex items-center gap-2 rounded-panel bg-accent-subtle px-3 py-2 text-small text-fg" data-repo-hint><Icon name="grip" size={14} class="flex-none text-fg-muted" />Every pull request, branch, issue and push here is a context item: drag it onto a project, a doc or the composer, or pin it.</p>
+				<OverviewTiles {tiles} onnavigate={(href) => go({ tab: new URLSearchParams(href.slice(1)).get("tab") })} />
+				<div class="grid grid-cols-2 gap-4 max-lg:grid-cols-1">
+					<div class="flex min-w-0 flex-col gap-4">
+						{@render card("pulls", "Pull requests", "pull-request", pulls.loaded ? `${pulls.items.length} open` : "", pulls.items.slice(0, 5), pullRow, pulls.loading ? "Listing pull requests…" : pulls.error ?? "No open pull requests.")}
+						{@render card("issues", "Issues", "issue", issues.loaded && !issues.unavailable ? `${issues.items.length} open` : "", issues.items.slice(0, 5), issueRow, issues.loading ? "Listing issues…" : issues.unavailable ? "Connect GitHub to list its issues." : issues.error ?? "No open issues.")}
+					</div>
+					<div class="flex min-w-0 flex-col gap-4">
+						{@render card("pushes", `Recent pushes to ${main}`, "commit", "", pushes.items.slice(0, 5), pushRow, pushes.loading ? "Reading the pushes…" : pushes.error ?? `No pushes to ${main} yet.`)}
+						{@render card("branches", "Branches", "branch", branches.loaded ? String(branches.items.length) : "", branches.items.slice(0, 5), branchRow, branches.loading ? "Listing branches…" : branches.error ?? "No branches.")}
+					</div>
+				</div>
+			</div>
 		{:else if tab === "branches"}
-			{#if branches.error}<p class="m-0 px-6 py-4 text-small text-danger-text">{branches.error}</p>{/if}
-			<ul class="m-0 flex list-none flex-col p-0" data-repo-branches>
-				{#each branches.items as branch (branch.name)}
-					{@const item = branchRef(branch.name)}
-					{@const pull = pulls.items.find((entry) => entry.branch === branch.name)}
-					<li class="flex min-w-0 items-center gap-3 border-b border-line px-6 py-2 max-sm:px-4" draggable="true" ondragstart={drag(item)} data-repo-branch={branch.name}>
-						<Icon name="branch" size={16} class="flex-none text-fg-muted" />
-						<span class="flex min-w-0 flex-1 flex-col">
-							<span class="truncate font-mono text-small font-semibold">{branch.name}</span>
-							{#if branch.subject}<span class="truncate text-small text-fg-muted">{branch.subject}{branch.date ? ` · ${relativeTime(branch.date)}` : ""}</span>{/if}
-						</span>
-						{#if branch.name === readAt}<span class="flex-none rounded-full border border-line px-2 text-small text-fg-muted">workspace</span>{/if}
-						{#if pull}<span class="flex-none rounded-full border border-line px-2 text-small text-fg-muted">PR #{pull.number}</span>{/if}
-						{#each session.containers.filter((c) => c.status !== "done" && c.repos.some((r) => r.repoId === mount.repo.id && r.branch === branch.name)) as project (project.id)}
-							<a class="flex-none rounded-full border border-line px-2 text-small text-fg no-underline" href={session.containerHref(project.slug)}>{project.title || project.slug}</a>
-						{/each}
-						<IconButton label={session.pins.isPinned(item) ? `Unpin ${branch.name}` : `Pin ${branch.name}`} onclick={() => session.pins.toggle(item)}><Icon name="pin" size={14} class={session.pins.isPinned(item) ? "text-accent-text" : "text-fg-muted"} /></IconButton>
-						{#if session.work}<IconButton label={`New project from ${branch.name}`} onclick={() => startWork(item)}><Icon name="layers" size={14} class="text-fg-muted" /></IconButton>{/if}
-					</li>
-				{:else}
-					<li class="px-6 py-4 text-small text-fg-muted">{branches.loading ? "Listing branches…" : "No branches."}</li>
-				{/each}
-			</ul>
+			{@render list("branches", branches.items, branchRow, branches.loading ? "Listing branches…" : branches.error ?? "No branches.")}
 		{:else if tab === "pulls"}
-			{#if pulls.error}<p class="m-0 px-6 py-4 text-small text-danger-text">{pulls.error}</p>{/if}
-			<ul class="m-0 flex list-none flex-col p-0" data-repo-pulls>
-				{#each pulls.items as pull (pull.number)}
-					{@const item = pullRef(pull)}
-					<li class="flex min-w-0 items-center gap-3 border-b border-line px-6 py-2 max-sm:px-4" draggable="true" ondragstart={drag(item)} data-repo-pull={pull.number}>
-						<Icon name="pull-request" size={16} class="flex-none text-fg-muted" />
-						<span class="flex min-w-0 flex-1 flex-col">
-							<a class="truncate text-body font-semibold text-fg no-underline hover:underline" href={pull.url} target="_blank" rel="noreferrer">#{pull.number} {pull.title}</a>
-							<span class="truncate text-small text-fg-muted">{pull.branch} → {pull.base}{pull.author ? ` · ${pull.author}` : ""}{pull.draft ? " · draft" : ""} · {relativeTime(pull.updatedAt)}</span>
-						</span>
-						<IconButton label={session.pins.isPinned(item) ? `Unpin #${pull.number}` : `Pin #${pull.number}`} onclick={() => session.pins.toggle(item)}><Icon name="pin" size={14} class={session.pins.isPinned(item) ? "text-accent-text" : "text-fg-muted"} /></IconButton>
-						{#if session.work}<IconButton label={`New project from #${pull.number}`} onclick={() => startWork(item)}><Icon name="layers" size={14} class="text-fg-muted" /></IconButton>{/if}
-					</li>
-				{:else}
-					<li class="px-6 py-4 text-small text-fg-muted">{pulls.loading ? "Listing pull requests…" : "No open pull requests."}</li>
-				{/each}
-			</ul>
+			{@render list("pulls", pulls.items, pullRow, pulls.loading ? "Listing pull requests…" : pulls.error ?? "No open pull requests.")}
+		{:else if tab === "issues"}
+			{@render list("issues", issues.items, issueRow, issues.loading ? "Listing issues…" : issues.unavailable ? "Yard cannot read this repository on GitHub: connect GitHub under Account to list its issues." : issues.error ?? "No open issues.")}
 		{:else}
-			{#if commits.error}<p class="m-0 px-6 py-4 text-small text-danger-text">{commits.error}</p>{/if}
-			<ul class="m-0 flex list-none flex-col p-0" data-repo-commits>
-				{#each commits.items as commit (commit.sha)}
-					{@const item = repoRef(mount.repo.id, name, { type: "commit", name: commit.sha })}
-					<li class="flex min-w-0 items-center gap-3 border-b border-line px-6 py-2 max-sm:px-4" draggable="true" ondragstart={drag({ ...item, label: `${name}@${commit.short}` })} data-repo-commit={commit.short}>
-						<Icon name="commit" size={16} class="flex-none text-fg-muted" />
-						<span class="min-w-0 flex-1 truncate text-small">{commit.message}</span>
-						<span class="flex-none font-mono text-small text-fg-muted">{commit.short}</span>
-						<span class="flex-none text-small text-fg-muted">{commit.author} · {relativeTime(commit.date)}</span>
-					</li>
-				{:else}
-					<li class="px-6 py-4 text-small text-fg-muted">{commits.loading ? "Reading commits…" : "No commits since the base branch."}</li>
-				{/each}
-			</ul>
+			{@render list("pushes", pushes.items, pushRow, pushes.loading ? "Reading the pushes…" : pushes.error ?? `No pushes to ${main} yet.`)}
 		{/if}
 	</div>
 </div>
+
+<!-- A list of one kind, full width (a tab), or the first rows of it in a card (the overview). -->
+{#snippet list<T>(id: string, items: T[], row: import("svelte").Snippet<[T]>, empty: string)}
+	<ul class="m-0 flex list-none flex-col p-0" data-repo-list={id}>
+		{#each items as item, at (at)}{@render row(item)}{:else}<li class="px-6 py-4 text-small text-fg-muted max-sm:px-4">{empty}</li>{/each}
+	</ul>
+{/snippet}
+
+{#snippet card<T>(id: string, title: string, icon: "pull-request" | "issue" | "commit" | "branch", aside: string, items: T[], row: import("svelte").Snippet<[T]>, empty: string)}
+	<section class="flex min-w-0 flex-col overflow-hidden rounded-panel border border-line bg-surface" aria-label={title} data-repo-card={id}>
+		<header class="flex h-11 flex-none items-center gap-2 border-b border-line px-3">
+			<Icon name={icon} size={14} class="flex-none text-fg-muted" />
+			<h2 class="m-0 min-w-0 truncate text-body font-semibold">{title}</h2>
+			{#if aside}<span class="flex-none text-small text-fg-muted">{aside}</span>{/if}
+			<span class="flex-1"></span>
+			<button type="button" class="flex-none border-none bg-transparent p-0 text-small text-accent-text hover:underline" data-repo-card-all={id} onclick={() => go({ tab: id })}>All</button>
+		</header>
+		<ul class="m-0 flex list-none flex-col p-0 [&>li]:px-3 [&>li:last-child]:border-b-0">
+			{#each items as item, at (at)}{@render row(item)}{:else}<li class="py-3 text-small text-fg-muted">{empty}</li>{/each}
+		</ul>
+	</section>
+{/snippet}
+
+<!-- What every row ends with: pin it, add it to the context box, start a project from it. -->
+{#snippet rowActions(item: WorkRef, what: string, start: boolean)}
+	<IconButton label={session.pins.isPinned(item) ? `Unpin ${what}` : `Pin ${what}`} size={28} onclick={() => session.pins.toggle(item)}><Icon name="pin" size={14} class={session.pins.isPinned(item) ? "text-accent-text" : "text-fg-muted"} /></IconButton>
+	{#if session.work && session.canEdit}<span class="flex" data-repo-to-context><IconButton label={`Add ${what} to your context`} size={28} onclick={() => toContext(item)}><Icon name="paperclip" size={14} class="text-fg-muted" /></IconButton></span>{/if}
+	{#if start && session.work}<IconButton label={`New project from ${what}`} size={28} onclick={() => startWork(item)}><Icon name="layers" size={14} class="text-fg-muted" /></IconButton>{/if}
+{/snippet}
+
+{#snippet grip()}<span class="flex flex-none cursor-grab text-fg-muted" aria-hidden="true"><Icon name="grip" size={12} /></span>{/snippet}
+
+{#snippet pullRow(pull: (typeof pulls.items)[number])}
+	{@const item = pullRef(pull)}
+	<li class="flex min-w-0 items-center gap-3 border-b border-line px-6 py-2 max-sm:px-4" draggable="true" ondragstart={drag(item)} data-repo-pull={pull.number}>
+		{@render grip()}
+		<Icon name="pull-request" size={16} class="flex-none text-ok-text" />
+		<span class="flex min-w-0 flex-1 flex-col">
+			<a class="truncate text-body font-semibold text-fg no-underline hover:underline" href={pull.url} target="_blank" rel="noreferrer">#{pull.number} {pull.title}</a>
+			<span class="truncate font-mono text-small text-fg-muted">{pull.branch} → {pull.base}{pull.author ? ` · ${pull.author}` : ""} · {relativeTime(pull.updatedAt)}</span>
+		</span>
+		{#if pull.draft}<span class="flex-none rounded-full border border-line px-2 text-small text-fg-muted" data-repo-badge="draft">Draft</span>
+		{:else if pull.checks === "failure"}<span class="flex-none rounded-full bg-danger-bg px-2 text-small text-danger-text" data-repo-badge="failing">Checks failing</span>
+		{:else if pull.checks === "success"}<span class="flex-none rounded-full bg-ok-bg px-2 text-small text-ok-text" data-repo-badge="passed">Checks passed</span>
+		{:else if pull.checks === "pending"}<span class="flex-none rounded-full bg-warn-bg px-2 text-small text-warn-text" data-repo-badge="pending">Checks running</span>{/if}
+		{@render rowActions(item, `#${pull.number}`, true)}
+	</li>
+{/snippet}
+
+{#snippet issueRow(issue: (typeof issues.items)[number])}
+	{@const item = issueRef(issue)}
+	<li class="flex min-w-0 items-center gap-3 border-b border-line px-6 py-2 max-sm:px-4" draggable="true" ondragstart={drag(item)} data-repo-issue={issue.number}>
+		{@render grip()}
+		<Icon name="issue" size={16} class="flex-none text-ok-text" />
+		<span class="flex min-w-0 flex-1 flex-col">
+			<a class="truncate text-body text-fg no-underline hover:underline" href={issue.url} target="_blank" rel="noreferrer"><span class="font-semibold">#{issue.number}</span> {issue.title}</a>
+			<span class="truncate text-small text-fg-muted">{issue.author ?? "someone"} · {relativeTime(issue.updatedAt)}</span>
+		</span>
+		{#if issue.labels[0]}<span class="max-w-[140px] flex-none truncate rounded-full border border-line px-2 text-small text-fg-muted" data-repo-badge="label">{issue.labels[0].name}</span>{/if}
+		{@render rowActions(item, `#${issue.number}`, false)}
+	</li>
+{/snippet}
+
+{#snippet pushRow(commit: (typeof pushes.items)[number])}
+	{@const item = commitRef(commit)}
+	{@const pull = pullOfCommit(commit.message)}
+	<li class="flex min-w-0 items-center gap-3 border-b border-line px-6 py-2 max-sm:px-4" draggable="true" ondragstart={drag(item)} data-repo-commit={commit.short}>
+		{@render grip()}
+		<span class="flex-none font-mono text-small text-fg-muted">{commit.short}</span>
+		<span class="flex min-w-0 flex-1 flex-col">
+			<span class="truncate text-body">{commit.message.replace(/\s*\(#\d+\)\s*$/, "")}</span>
+			<span class="truncate text-small text-fg-muted">{commit.author} · {relativeTime(commit.date)}{pull ? ` · #${pull}` : ""}</span>
+		</span>
+		{@render rowActions(item, commit.short, false)}
+	</li>
+{/snippet}
+
+{#snippet branchRow(branch: (typeof branches.items)[number])}
+	{@const item = branchRef(branch.name)}
+	{@const pull = pulls.items.find((entry) => entry.branch === branch.name)}
+	<li class="flex min-w-0 items-center gap-3 border-b border-line px-6 py-2 max-sm:px-4" draggable="true" ondragstart={drag(item)} data-repo-branch={branch.name}>
+		{@render grip()}
+		<Icon name="branch" size={16} class="flex-none text-fg-muted" />
+		<span class="flex min-w-0 flex-1 flex-col">
+			<span class="truncate font-mono text-small font-semibold">{branch.name}</span>
+			{#if branch.subject || branch.commit}<span class="truncate text-small text-fg-muted">{branch.commit ? branch.commit.slice(0, 7) : ""}{branch.subject ? ` ${branch.subject}` : ""}{branch.date ? ` · ${relativeTime(branch.date)}` : ""}</span>{/if}
+		</span>
+		{#if branch.name === main}<span class="flex-none rounded-full border border-line px-2 text-small text-fg-muted">default</span>{/if}
+		{#if branch.name === readAt && readAt !== main}<span class="flex-none rounded-full border border-line px-2 text-small text-fg-muted">workspace</span>{/if}
+		{#if pull}<span class="flex-none rounded-full border border-line px-2 text-small text-fg-muted">PR #{pull.number}</span>{/if}
+		{#each session.containers.filter((c) => c.status !== "done" && c.repos.some((r) => r.repoId === mount?.repo.id && r.branch === branch.name)) as project (project.id)}
+			<a class="flex-none rounded-full border border-line px-2 text-small text-fg no-underline" href={session.containerHref(project.slug)}>{project.title || project.slug}</a>
+		{/each}
+		{@render rowActions(item, branch.name, true)}
+	</li>
+{/snippet}

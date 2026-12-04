@@ -4,6 +4,24 @@
  * driver runs commands directly on the host with no isolation and exists
  * only so tests can run where Docker is unavailable.
  */
+/**
+ * A person's own uid in one workspace. Their terminals and agent turns run as it, with the workspace's group as
+ * their primary group: shared files stay writable to them, while their own processes, credentials and box session
+ * are not readable by another member (`docs/security.md` → Members inside a box).
+ */
+export interface BoxMember {
+	/** Yard user id. */
+	id: string;
+	/** `ym-<workspace>-<person>`. */
+	user: string;
+	uid: number;
+	/**
+	 * `<members dir>/<user>` on the host: owned by the member, mode 0700. It holds `home/` (their `$HOME`: dotfiles,
+	 * shell history, agent CLI state) and `run/` (this person's turn credentials and `yard` requests).
+	 */
+	dir: string;
+}
+
 export interface BoxSpec {
 	/** `ws-<workspaceId>` or `ctr-<workspaceId>-<slug>`. */
 	id: string;
@@ -19,8 +37,14 @@ export interface BoxSpec {
 	home: string;
 	/** Default working directory. */
 	workdir: string;
-	/** Host directory mounted at /run/yard (FIFOs, per-turn credentials). */
+	/** Host directory mounted at /run/yard (FIFOs, `yard run` output). Shared by everyone in the box: nothing secret goes here. */
 	runDir: string;
+	/** The workspace's member directories on the host (`membersDirOf`), mounted at `/home/members`. Unset: none (older specs, tests). */
+	membersDir?: string;
+	/** Who commands run as: this member's uid, with `gid` as its group. Unset: the workspace user. */
+	member?: BoxMember;
+	/** Every member uid of the workspace known here: a look at the box's processes (`background.ts`) looks as each of them too. */
+	peers?: BoxMember[];
 	gpu: boolean;
 	/** The machine's `/dev/kvm` is handed to the box (an Android emulator); `gid` owns it on the host. Unset: no device. */
 	kvm?: { gid: number };
@@ -46,6 +70,12 @@ export interface ExecOptions {
 	stdin?: string;
 	/** Keep stdin open for interactive use. */
 	interactive?: boolean;
+	/**
+	 * Run in a container of its own (a git job), not in the box: the box's user, files and network, but its own process
+	 * namespace and no run directory, so nothing in the box can read the command's environment (a token) from `/proc`.
+	 * The process driver has no namespaces and runs it in place.
+	 */
+	isolated?: boolean;
 }
 
 export interface ExecHandle {
@@ -73,6 +103,10 @@ export interface BoxDriver {
 	readonly toolsDir: string;
 	/** Path, as seen inside the box, of the directory mounted from `spec.runDir`. */
 	runPath(spec: BoxSpec): string;
+	/** Direct mode: the PATH and HOME a command gets and the git it runs, for a failed command's detail. Docker boxes: absent. */
+	describeEnv?(spec: BoxSpec): { path: string; home: string; git: string | null };
+	/** A member's directory (`BoxMember.dir`) as the box sees it: `home/` and `run/` are under it. */
+	memberDir(spec: BoxSpec, member: BoxMember): string;
 	/** A host path under the workspace home as it should be shown inside the box: the working directory of terminals and agents. */
 	boxPath(spec: BoxSpec, hostPath: string): string;
 	ensure(spec: BoxSpec): Promise<void>;
@@ -94,6 +128,8 @@ export interface RunResult {
 	stderr: string;
 	/** Output was cut at the cap. */
 	truncated: boolean;
+	/** Stopped by `runInBox`'s `timeoutMs`, not ended by itself. */
+	timedOut?: boolean;
 }
 
 async function drain(stream: ReadableStream<Uint8Array>, cap: number): Promise<{ text: string; truncated: boolean }> {
@@ -116,12 +152,77 @@ async function drain(stream: ReadableStream<Uint8Array>, cap: number): Promise<{
 	return { text: Buffer.concat(chunks).toString("utf8"), truncated };
 }
 
+/** The same box, its commands run as `member` (or as the workspace user, for null). */
+export const asMember = (spec: BoxSpec, member: BoxMember | null | undefined): BoxSpec => {
+	const { member: _drop, ...rest } = spec;
+	return member ? { ...rest, member } : rest;
+};
+
+/**
+ * The environment every command run as a member gets on top of its own: git treats a repository another member (or
+ * the workspace user) owns as safe, and makes what it creates group-writable whatever the umask.
+ */
+export const memberGitEnv = (): Record<string, string> => ({
+	GIT_CONFIG_COUNT: "2",
+	GIT_CONFIG_KEY_0: "safe.directory",
+	GIT_CONFIG_VALUE_0: "*",
+	GIT_CONFIG_KEY_1: "core.sharedRepository",
+	GIT_CONFIG_VALUE_1: "group",
+});
+
+/**
+ * Where a member's `yard` requests from one box go (they carry the box session): their own run directory, never the
+ * shared one, in a folder of that box's own. A member's directory is the workspace's and is mounted in every box, so
+ * one folder for all of them would be swept by the relay of each box they work in, and the first to look would send
+ * the request as from its own box: refused there ("Yard does not know this box's session").
+ */
+export const memberCliDir = (spec: Pick<BoxSpec, "id">): string => `run/cli/${spec.id}`;
+
+/**
+ * What the `yard` command in a process needs besides its box session: the shared run directory (`yard run` output)
+ * and, for a member, their private request directory.
+ */
+export const boxCliEnv = (driver: Pick<BoxDriver, "runPath" | "memberDir">, spec: BoxSpec): Record<string, string> => ({
+	YARD_RUN_DIR: driver.runPath(spec),
+	...(spec.member ? { YARD_CLI_DIR: `${driver.memberDir(spec, spec.member)}/${memberCliDir(spec)}` } : {}),
+});
+
+/** Every command in a box starts with umask 002: files and directories anyone makes stay writable to the workspace group. */
+export const withSharedUmask = (argv: string[]): string[] => ["sh", "-c", 'umask 002; exec "$@"', "sh", ...argv];
+
 /** Runs a command to completion and collects its output (capped). */
-export async function runInBox(driver: BoxDriver, spec: BoxSpec, argv: string[], options: ExecOptions & { maxBytes?: number; timeoutMs?: number } = {}): Promise<RunResult> {
+export async function runInBox(driver: BoxDriver, spec: BoxSpec, argv: string[], options: ExecOptions & { maxBytes?: number; timeoutMs?: number; onStderr?: (text: string) => void } = {}): Promise<RunResult> {
 	const cap = options.maxBytes ?? 8 * 1024 * 1024;
 	const handle = driver.exec(spec, argv, options);
-	const timer = options.timeoutMs ? setTimeout(() => handle.kill(), options.timeoutMs) : null;
-	const [out, err, code] = await Promise.all([drain(handle.stdout, cap), drain(handle.stderr, cap), handle.exited]);
+	let timedOut = false;
+	const timer = options.timeoutMs
+		? setTimeout(() => {
+				timedOut = true;
+				handle.kill();
+			}, options.timeoutMs)
+		: null;
+	// `onStderr` sees stderr as it comes (git's progress lines), while it is collected as usual.
+	let stderr = handle.stderr;
+	let watching: Promise<void> = Promise.resolve();
+	if (options.onStderr) {
+		const [kept, watched] = handle.stderr.tee();
+		stderr = kept;
+		const listener = options.onStderr;
+		watching = (async () => {
+			const decoder = new TextDecoder();
+			const reader = watched.getReader();
+			for (;;) {
+				const { done, value } = await reader.read();
+				if (done) break;
+				try {
+					listener(decoder.decode(value, { stream: true }));
+				} catch {
+					// A listener's failure never fails the command.
+				}
+			}
+		})().catch(() => {});
+	}
+	const [out, err, code] = await Promise.all([drain(handle.stdout, cap), drain(stderr, cap), handle.exited, watching]);
 	if (timer) clearTimeout(timer);
-	return { code, stdout: out.text, stderr: err.text, truncated: out.truncated || err.truncated };
+	return { code, stdout: out.text, stderr: err.text, truncated: out.truncated || err.truncated, ...(timedOut ? { timedOut } : {}) };
 }

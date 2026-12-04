@@ -15,6 +15,8 @@ const Manifest = z.object({
 			arch: z.enum(["x64", "arm64"]),
 			size: z.number().int().nonnegative(),
 			sha256: z.string().regex(/^[0-9a-f]{64}$/),
+			/** Ed25519 over `releaseSigningMessage(name, sha256)` (packages/shared/src/release-signing.ts), when the build was signed. */
+			signature: z.string().max(200).optional(),
 		}),
 	),
 });

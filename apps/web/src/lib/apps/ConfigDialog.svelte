@@ -3,7 +3,7 @@
 	 * Edits one app's config: a form for the fields most apps set, over the JSON it writes into. Either can be edited;
 	 * the editor checks the JSON against AppSpec before it is sent.
 	 */
-	import { AppEnvList, Banner, Button, Modal, Select, Spinner, Tag, TextField } from "@yard/shared/ui";
+	import { AppEnvList, Banner, Button, DialogBody, DialogFooter, DialogHeader, Modal, Select, Spinner, TextField } from "@yard/shared/ui";
 	import type { ConfigEditor } from "./config-editor.svelte.ts";
 
 	interface Props {
@@ -12,7 +12,8 @@
 	}
 
 	let { editor, onclose }: Props = $props();
-	const LAYER = { org: "Org default", workspace: "Workspace", project: "Project" } as const;
+	/** Where the config lives, after the repository: "From atlas, for this workspace". */
+	const LAYER = { org: "as the org default", workspace: "for this workspace", project: "for this project only" } as const;
 	const KINDS = [
 		{ value: "service", label: "Service", hint: "A process that keeps running: a web app, an API, a worker" },
 		{ value: "static", label: "Static site", hint: "Built once, then a folder is served" },
@@ -36,15 +37,9 @@
 
 <Modal width={680} sheet label={editor.isNew ? "New app" : `Edit ${editor.name}`} onclose={() => !editor.saving && onclose()}>
 	<div class="flex min-h-0 flex-1 flex-col" data-dialog="app-config" data-layer={editor.layer}>
-		<div class="flex flex-col gap-[4px] px-[20px] pt-[18px] pb-[10px]">
-			<div class="flex flex-wrap items-center gap-[8px]">
-				<h2 class="m-0 text-body font-semibold">{editor.isNew ? "New app" : `Edit ${editor.name}`}</h2>
-				<span class="font-mono text-small text-fg-muted">{editor.repo}</span>
-				<Tag>{LAYER[editor.layer]}</Tag>
-			</div>
+		<DialogHeader title={editor.isNew ? "New app" : `Edit ${editor.name}`} description="From {editor.repo}, {LAYER[editor.layer]}" />
+		<DialogBody class="flex-1 gap-[10px] pt-1.5 pb-[14px]">
 			{#if editor.note}<p class="m-0 text-small text-fg-muted">{editor.note}</p>{/if}
-		</div>
-		<div class="flex min-h-0 flex-1 flex-col gap-[10px] overflow-auto px-[20px] pb-[14px]">
 			{#if editor.isNew}
 				<div class="flex flex-wrap gap-[10px]">
 					{#if editor.repos.length > 1}
@@ -68,6 +63,9 @@
 							<TextField label="Folder to publish" mono size="sm" placeholder="dist" value={fields.publishDir} oninput={(value) => editor.setField("publishDir", value.trim())} class="col-span-2 max-[480px]:col-span-1" />
 						{:else}
 							<TextField label="Dockerfile" mono size="sm" placeholder="Dockerfile" value={fields.file} oninput={(value) => editor.setField("file", value.trim())} class="col-span-2 max-[480px]:col-span-1" />
+						{/if}
+						{#if fields.kind === "service" || fields.kind === "dockerfile"}
+							<TextField label="Release (runs before start)" mono size="sm" placeholder="bun run db:migrate" value={fields.release} oninput={(value) => editor.setField("release", value)} class="col-span-2 max-[480px]:col-span-1" />
 						{/if}
 					{/if}
 				</div>
@@ -121,10 +119,10 @@
 					{/if}
 				</section>
 			{/if}
-		</div>
-		<div class="flex flex-none justify-end gap-[8px] border-t border-line px-[20px] py-[12px]">
-			<Button variant="ghost" size="sm" disabled={editor.saving} onclick={onclose}>Cancel</Button>
-			<Button variant="primary" size="sm" class="!px-[14px]" loading={editor.saving} onclick={() => void editor.save()}>Save</Button>
-		</div>
+		</DialogBody>
+		<DialogFooter>
+			<Button variant="secondary" size="md" disabled={editor.saving} onclick={onclose}>Cancel</Button>
+			<Button variant="primary" size="md" loading={editor.saving} onclick={() => void editor.save()}>Save</Button>
+		</DialogFooter>
 	</div>
 </Modal>

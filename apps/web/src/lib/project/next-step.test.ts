@@ -1,12 +1,13 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
-import { nextStep, type NextStepFacts } from "./next-step.ts";
+import { doneBar } from "#lib/container/done-bar.ts";
+import { doneNote, nextStep, signInTarget, type NextStepFacts } from "./next-step.ts";
 
 const done = { kind: "review", head: "Ready", text: "Merge it", actions: [{ id: "merge", label: "Merge", primary: true }, { id: "close", label: "Close" }] } as unknown as NextStepFacts["done"];
 const repo = { mode: "worktree", branch: "project/a", base: "origin/main", worktreeRemoved: false, slug: "atlas" };
 const facts = (over: Partial<NextStepFacts> & { status?: string; agentState?: string; error?: string | null } = {}): NextStepFacts => {
 	const { status = "ready", agentState = "idle", error = null, ...rest } = over;
-	return { container: { status, agentState, error, repos: [repo] } as never, canEdit: true, working: false, barText: "Step 1", failing: false, finished: false, signedOut: false, signedInAgain: false, canSignInHere: true, starting: false, done, ...rest };
+	return { container: { status, agentState, error, repos: [repo] } as never, canEdit: true, working: false, barText: "Step 1", failing: false, finished: false, signedOut: false, signedInAgain: false, starting: false, done, ...rest };
 };
 const primaries = (view: ReturnType<typeof nextStep>) => view.actions.filter((action) => action.primary).map((action) => action.label);
 const ids = (view: ReturnType<typeof nextStep>) => view.actions.map((action) => action.id);
@@ -16,7 +17,7 @@ describe("the next step", () => {
 		const cases: [Parameters<typeof facts>[0], string, string[]][] = [
 			[{ status: "draft" }, "draft", ["Start work"]],
 			[{ working: true }, "working", []],
-			[{ agentState: "awaiting_input" }, "needs-input", ["Answer the agent"]],
+			[{ agentState: "awaiting_input" }, "needs-input", ["Merge"]],
 			[{ finished: true }, "finished", ["Mark done"]],
 			[{ agentState: "error", error: "boom" }, "stopped", ["Retry"]],
 			[{ agentState: "idle" }, "stopped", ["Resume"]],
@@ -36,12 +37,76 @@ describe("the next step", () => {
 		expect(ids(nextStep(facts({ working: true })))).toEqual(["stop"]);
 		expect(ids(nextStep(facts({})))).toEqual(["back", "mark-done", "start"]);
 		expect(ids(nextStep(facts({ signedOut: true })))).toEqual(["back", "mark-done", "start", "sign-in"]);
-		expect(nextStep(facts({ signedOut: true, canSignInHere: false })).actions.at(-1)!.href).toBe("/account#agents");
+		// "Sign in again" never leaves the page: no link, the bar's controller opens a dialog over it.
+		expect(nextStep(facts({ signedOut: true })).actions.at(-1)!.href).toBeUndefined();
 	});
 
 	test("a viewer only watches; the branch line says where it merges", () => {
 		expect(nextStep(facts({ canEdit: false, working: true })).actions).toEqual([]);
 		expect(nextStep(facts({ canEdit: false })).actions).toEqual([]);
 		expect(nextStep(facts({ working: true })).where).toBe("project/a into main");
+	});
+
+	test("a done project with criteria open and nothing to ship: Review criteria is the one button, Close project is not offered", () => {
+		const container = { status: "done", agentState: "idle", error: null, repos: [], mergeQueue: null } as never;
+		const view = nextStep(facts({ status: "done", container, done: doneBar(container, { done: 7, total: 10 }) }));
+		expect(view.state).toBe("done");
+		expect(view.head).toBe("7 of 10 met, 3 open");
+		expect(primaries(view)).toEqual(["Review criteria"]);
+		expect(ids(view)).not.toContain("close");
+		expect(view.actions.find((action) => action.id === "criteria")!.more!.map((item) => item.label)).toEqual(["Continue working", "Accept as is"]);
+		// Accepted: closing is the next step again.
+		expect(primaries(nextStep(facts({ status: "done", container, done: doneBar(container, { done: 7, total: 10, accepted: true }) })))).toEqual(["Close project"]);
+	});
+});
+
+describe("a project whose setup failed or waits", () => {
+	test("setup failed: Setup failed, its reason and Retry setup; never writing the spec", () => {
+		const view = nextStep(facts({ status: "creating", agentState: "error", error: "Cloning northport/game: git-lfs is not installed on the runner's machine." }));
+		expect(view).toMatchObject({ state: "setup-failed", head: "Setup failed", text: "Cloning northport/game: git-lfs is not installed on the runner's machine.", tone: "danger" });
+		expect(primaries(view)).toEqual(["Retry setup"]);
+		expect(ids(view)).toEqual(["close", "retry-setup"]);
+		expect(view.text).not.toContain("writing the spec");
+	});
+	test("a viewer sees why setup failed, without the buttons", () => {
+		const view = nextStep(facts({ status: "creating", agentState: "error", error: "boom", canEdit: false }));
+		expect(view).toMatchObject({ state: "setup-failed", text: "boom", actions: [] });
+	});
+	test("setup waits on a clone: it says which repository", () => {
+		expect(nextStep(facts({ status: "creating", agentState: "idle", waitingOn: "northport/game" })).text).toBe("Waiting for northport/game to finish cloning.");
+		expect(nextStep(facts({ status: "creating", agentState: "idle" })).text).toBe("The agent is writing the spec.");
+	});
+});
+
+describe("where Sign in again goes", () => {
+	const expired = (id: string, provider: string) => ({ id, provider, status: "expired", auth: "login" });
+	const base = { canSignInHere: true, refused: null, accounts: [], provider: "claude" };
+
+	test("the account the bar saw refused first", () => {
+		expect(signInTarget({ ...base, refused: [{ id: "a1", provider: "codex" }], accounts: [expired("a2", "claude")] })).toEqual({ kind: "dialog", provider: "codex", accountId: "a1" });
+	});
+
+	test("else an account signed out now, the project's agent first", () => {
+		expect(signInTarget({ ...base, refused: [], accounts: [expired("a1", "codex"), expired("a2", "claude")] })).toEqual({ kind: "dialog", provider: "claude", accountId: "a2" });
+		expect(signInTarget({ ...base, accounts: [expired("a1", "codex")] })).toEqual({ kind: "dialog", provider: "codex", accountId: "a1" });
+		expect(signInTarget({ ...base, accounts: [{ id: "k", provider: "claude", status: "expired", auth: "api_key" }] })).toEqual({ kind: "dialog", provider: "claude", accountId: null });
+	});
+
+	test("else the project's agent's own sign-in", () => {
+		expect(signInTarget(base)).toEqual({ kind: "dialog", provider: "claude", accountId: null });
+	});
+
+	test("else Account → Agents over this page", () => {
+		expect(signInTarget({ ...base, provider: null })).toEqual({ kind: "account" });
+		expect(signInTarget({ ...base, canSignInHere: false, refused: [{ id: "a1", provider: "codex" }] })).toEqual({ kind: "account" });
+	});
+});
+
+describe("the header's few words for a done project", () => {
+	test("say the step, not the sentence, which the done state keeps for its tooltip", () => {
+		expect(doneNote({ kind: "push", head: "Done" })).toBe("Push, then open pull requests");
+		expect(doneNote({ kind: "push", head: "Commits to push" })).toBe("Push the new commits");
+		expect(nextStep(facts({ status: "done" })).note).toBe("Merge when it is approved");
+		expect(nextStep(facts({ status: "done" })).text).toBe("Merge it");
 	});
 });

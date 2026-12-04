@@ -15,8 +15,10 @@
 import MarkdownIt, { type StateCore, type StateInline } from "markdown-it";
 import { stripChatActions, stripChatQuestions, stripChatSteps } from "@yard/shared/chat";
 import { stripReviewExplanations } from "@yard/shared/review";
-import { constraintTags, DECISION_STATE_LABEL, readDecisions, readReference, readSchema, type ConstraintKind, type DecisionRow, type DecisionState, type SchemaTable } from "@yard/shared/doc";
+import { constraintTags, DECISION_STATE_LABEL, readDecisions, readReference, readSchema, SCHEMA_FOLDED_ROWS, tableFolds, type ConstraintKind, type DecisionRow, type DecisionState, type SchemaTable } from "@yard/shared/doc";
 import { githubPillHtml, type GithubPillProps } from "@yard/shared/ui/github-pill.ts";
+import { mentionChipHtml, type MentionChipProps } from "@yard/shared/ui/mention-chip.ts";
+import type { Reference } from "@yard/shared/doc";
 import { ICONS } from "@yard/shared/ui/icons.ts";
 import { escapeHtml, highlightLines, languageFor } from "#lib/code/highlight.ts";
 import { downloadUrl } from "#lib/files/download.ts";
@@ -66,21 +68,31 @@ const TAG_CLASS: Record<ConstraintKind, string> = {
 	plain: "border-line bg-surface text-fg-muted",
 };
 
-/** A `schema` fence that reads (`schema-block.ts`), as one read-only table per table of the schema, under its name. */
+/**
+ * A `schema` fence that reads (`schema-block.ts`), as one read-only table per table of the schema, under its name.
+ * Folded as in a doc (`SchemaBlock.svelte`): a table of more than four fields shows its first three and a "Show all N
+ * fields" toggle. The toggle is a checkbox in a label, so it works in `{@html}` with no script; the rows past the
+ * first three hide while it is off. A printed page has no app styles, so it shows every row and no toggle.
+ */
 function schemaHtml(tables: SchemaTable[]): string {
 	return tables
 		.map((table) => {
 			const head = `<p class="font-mono font-bold" data-schema-table>${escapeHtml(table.name)}${table.note ? ` <span class="font-sans font-normal text-fg-muted">· ${escapeHtml(table.note)}</span>` : ""}</p>`;
+			const folds = tableFolds(tables, table);
 			const rows = table.fields
-				.map((field) => {
+				.map((field, f) => {
 					const tags = constraintTags(field.constraints)
 						.map((tag) => `<span class="inline-flex items-center whitespace-nowrap rounded-control border px-1.5 text-small ${TAG_CLASS[tag.kind]}" data-schema-tag="${tag.kind}">${escapeHtml(tag.text)}</span>`)
 						.join(" ");
-					return `<tr class="align-top"><td class="font-mono">${escapeHtml(field.name)}</td><td class="font-mono text-fg-muted">${escapeHtml(field.type)}</td><td>${tags}</td><td class="text-fg-muted">${escapeHtml(field.note)}</td></tr>`;
+					const more = folds && f >= SCHEMA_FOLDED_ROWS ? ` hidden group-has-checked/schema:table-row" data-schema-more` : `"`;
+					return `<tr class="align-top${more}><td class="font-mono">${escapeHtml(field.name)}</td><td class="font-mono text-fg-muted">${escapeHtml(field.type)}</td><td>${tags}</td><td class="text-fg-muted">${escapeHtml(field.note)}</td></tr>`;
 				})
 				.join("");
+			const toggle = folds
+				? `<label class="inline-flex cursor-pointer items-center gap-1.5 rounded-control text-small font-semibold text-fg hover:underline has-focus-visible:ring-1 has-focus-visible:ring-focus" data-schema-toggle><input type="checkbox" class="sr-only"><span class="group-has-checked/schema:hidden">Show all ${table.fields.length} fields <span class="font-normal text-fg-muted">+${table.fields.length - SCHEMA_FOLDED_ROWS} more</span></span><span class="hidden group-has-checked/schema:inline">Show fewer</span></label>`
+				: "";
 			const body = table.fields.length ? `<div class="md-table" role="region" aria-label="${escapeHtml(table.name || "Table")}" tabindex="0"><table><thead><tr><th>Field</th><th>Type</th><th>Constraints</th><th>Note</th></tr></thead><tbody>${rows}</tbody></table></div>` : "";
-			return head + body;
+			return folds ? `<div class="group/schema" data-schema-fold>${head}${body}${toggle}</div>` : head + body;
 		})
 		.join("\n");
 }
@@ -141,6 +153,11 @@ export interface RenderOptions {
 	githubPill?: (url: string, text: string | null) => GithubPillProps | null;
 	/** The chip for a `[[code:…]]` or `[[repo:…]]` reference at the start of `source`, or its label when there is no chip. */
 	referencePill?: (source: string) => { pill: GithubPillProps | null; text: string; length: number } | null;
+	/**
+	 * The chip for a `[[block:…]]`, `[[file:…]]`, `[[image:…]]`, `[[link:…]]`, `[[doc:…]]` or `[[prototype:…]]`
+	 * reference, or null to draw it as its label. Code and repository references stay GitHub chips (`referencePill`).
+	 */
+	referenceChip?: (ref: Reference) => MentionChipProps | null;
 	/**
 	 * Pictures the turn made that the text does not show (paths it only names, files its commands wrote): drawn after
 	 * the text as one gallery, those that exist only. Needs `workspaceUrl` and `fileHref`.
@@ -361,6 +378,7 @@ function moreImagesHtml(paths: string[], env: Env): string {
 }
 
 md.renderer.rules.gh_pill = (tokens, idx) => githubPillHtml(tokens[idx]!.meta as GithubPillProps);
+md.renderer.rules.mention_chip = (tokens, idx) => mentionChipHtml(tokens[idx]!.meta as MentionChipProps);
 
 /** Links to the workspace's repositories on GitHub become chips: the whole link, its text included, is one token. */
 function githubLinks(state: StateCore): void {
@@ -389,9 +407,22 @@ function githubLinks(state: StateCore): void {
  * `[[code:…]]` and `[[repo:…]]`, written before repository files were linked on GitHub: a chip when the caller can
  * tell which repository it is, else its label. The other kinds read as their label too: never as a broken link.
  */
+/** The references drawn as mention chips; `code` and `repo` are GitHub chips. */
+const CHIP_KINDS = new Set<Reference["kind"]>(["block", "file", "image", "link", "doc", "prototype"]);
+
 function references(state: StateInline, silent: boolean): boolean {
 	if (state.src.charCodeAt(state.pos) !== 0x5b || state.src.charCodeAt(state.pos + 1) !== 0x5b) return false;
 	const source = state.src.slice(state.pos, state.posMax);
+	const chipFor = (state.env as RenderOptions | undefined)?.referenceChip;
+	if (chipFor) {
+		const read = readReference(source);
+		const chip = read && CHIP_KINDS.has(read.ref.kind) ? chipFor(read.ref) : null;
+		if (read && chip) {
+			if (!silent) state.push("mention_chip", "", 0).meta = chip;
+			state.pos += read.length;
+			return true;
+		}
+	}
 	const resolved = (state.env as RenderOptions | undefined)?.referencePill?.(source) ?? null;
 	const found = resolved ?? (() => {
 		const read = readReference(source);

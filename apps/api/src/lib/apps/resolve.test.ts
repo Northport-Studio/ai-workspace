@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { AppSpec } from "@yard/shared/protocol";
-import { type AppEnvRow, browserLinkNotes, hostLabel, hostLabelLegacy, missingLine, plannedHosts, renderEnv, type SiblingInfo } from "./resolve.ts";
+import { type AppEnvRow, browserLinkNotes, hostLabel, hostLabelLegacy, missingLine, plannedHosts, renderDeviceLinks, renderEnv, type SiblingInfo } from "./resolve.ts";
 
 const web = AppSpec.parse({ kind: "service", start: "bun run dev", ports: [{ name: "web", port: 5173 }] });
 const two = AppSpec.parse({ kind: "service", start: "bun run dev", ports: [{ name: "site", port: 3000 }, { name: "admin", port: 3001, visibility: "public" }] });
@@ -22,6 +22,14 @@ describe("plannedHosts", () => {
 
 	test("two repositories with an app of one name: the repository goes between app and workspace", () => {
 		expect(plannedHosts(web, { ...base, project: null, repo: "atlas", workspace: "useyard" })[0]!.host).toBe("web-atlas-useyard.apps.example.com");
+	});
+
+	test("an environment's app is <app>-<environment>-<workspace>, the repository before the environment for twins", () => {
+		expect(plannedHosts(web, { ...base, project: null, repo: null, workspace: "useyard", environment: "staging" })[0]!.host).toBe("web-staging-useyard.apps.example.com");
+		expect(plannedHosts(web, { ...base, project: null, repo: "atlas", workspace: "useyard", environment: "staging" })[0]!.host).toBe("web-atlas-staging-useyard.apps.example.com");
+		expect(plannedHosts(two, { ...base, project: null, repo: null, workspace: "useyard", environment: "qa" }).map((h) => h.host)).toEqual(["web-site-qa-useyard.apps.example.com", "web-admin-qa-useyard.apps.example.com"]);
+		// The workspace's own app keeps its address.
+		expect(plannedHosts(web, { ...base, project: null, repo: null, workspace: "useyard", environment: null })[0]!.host).toBe("web-useyard.apps.example.com");
 	});
 
 	test("a database has no address, and neither has an app without a domain or an edge name", () => {
@@ -93,9 +101,32 @@ describe("renderEnv", () => {
 		{ name: "db", alias: "db-internalize", url: null, kind: "database", engine: "postgres", port: null, db: { user: "app", password: "pw", database: "db" } },
 		{ name: "redis", alias: "redis-internalize", url: null, kind: "database", engine: "redis", port: null, db: null },
 	];
-	const row = (over: Partial<AppEnvRow>): AppEnvRow => ({ id: "aen_x", scope: "workspace", orgId: "org_1", workspaceId: "ws_1", containerId: null, repoId: null, appName: null, name: "X", value: null, secret: false, updatedBy: null, updatedAt: new Date(), ...over });
+	const row = (over: Partial<AppEnvRow>): AppEnvRow => ({ id: "aen_x", scope: "workspace", orgId: "org_1", workspaceId: "ws_1", containerId: null, environmentId: null, repoId: null, appName: null, name: "X", value: null, secret: false, updatedBy: null, updatedAt: new Date(), ...over });
 	const hosts = (app: string) => [{ port: app, portNumber: 1, host: `${app}-internalize.apps.example.com`, url: `https://${app}-internalize.apps.example.com`, visibility: "team" as const, kind: "domain" as const }];
 	const byName = <T extends { name: string }>(vars: T[]) => Object.fromEntries(vars.map((v) => [v.name, v]));
+
+	test("an app links to an app of another repository as <repo>/<name>, URL-encoded on request; an unknown one is broken and nothing is injected for it", () => {
+		const metro = AppSpec.parse({
+			kind: "service",
+			start: "npx expo start --dev-client --port $PORT",
+			ports: [{ name: "web", port: 8081 }],
+			env: { EXPO_PUBLIC_API_URL: "{{app.backend/api.url}}", ENCODED: "{{app.backend/api.url|urlencode}}", GONE: "{{app.nowhere/api.url}}" },
+		});
+		const across: SiblingInfo[] = [
+			{ name: "metro", alias: "metro-mobile", url: "https://metro-p1-mobile.apps.example.com", kind: "service", engine: null, port: 8081, db: null },
+			{ name: "backend/api", alias: "api-backend", url: "https://api-p1-backend.apps.example.com", kind: "service", engine: null, port: 3000, db: null, qualified: true },
+			{ name: "backend/db", alias: "db-backend", url: null, kind: "database", engine: "postgres", port: null, db: null, qualified: true },
+		];
+		const out = renderEnv({ spec: { ...metro, databases: [{ app: "backend/db", env: "DATABASE_URL" }] }, repoId: "rep_mobile", app: "metro", hosts: hosts("metro"), siblings: across, layers: { workspace: [], project: [], secretValues: new Map() }, orgSecret: () => null });
+		const vars = byName(out.vars);
+		expect(out.env.EXPO_PUBLIC_API_URL).toBe("https://api-p1-backend.apps.example.com");
+		expect(vars.EXPO_PUBLIC_API_URL).toMatchObject({ source: { kind: "link", app: "backend/api" }, status: "ok" });
+		expect(out.env.ENCODED).toBe("https%3A%2F%2Fapi-p1-backend.apps.example.com");
+		expect(vars.GONE).toMatchObject({ status: "broken-link", detail: "{{app.nowhere/api.url}}: no app named nowhere/api" });
+		// Nothing of another repository is injected, and its database is never bound.
+		expect(Object.keys(out.env).filter((k) => k.startsWith("YARD_APP_"))).toEqual([]);
+		expect(vars.DATABASE_URL).toMatchObject({ status: "broken-link" });
+	});
 
 	test("a browser-style variable that links to a sibling's host is warned about, and one that links to its url is not", () => {
 		const spec = { ...webApp, env: { PUBLIC_API_URL: "http://{{app.api.host}}:3000", VITE_API_URL: "{{app.api.url}}", API_INTERNAL: "http://{{app.api.host}}:3000" } };
@@ -182,6 +213,40 @@ describe("renderEnv", () => {
 		expect(vars.INTERNAL_WEB).toMatchObject({ value: "http://web-internalize:5173", status: "ok" });
 		expect(vars.DATABASE_URL).toMatchObject({ value: "", secret: true, source: { kind: "database", app: "db" }, status: "ok" });
 		expect(vars.WEBHOOK_SECRET).toMatchObject({ value: "whsec_abc", secret: true, status: "ok" });
+	});
+});
+
+describe("device links", () => {
+	const metro = AppSpec.parse({
+		kind: "service",
+		start: "npx expo start --dev-client --port $PORT",
+		ports: [{ name: "web", port: 8081, visibility: "link" }],
+		deviceLinks: [{ label: "Development build", url: "exp+atlas://expo-development-client/?url={{app.metro.url|urlencode}}" }],
+	});
+	const siblings: SiblingInfo[] = [
+		{ name: "metro", alias: "metro-mobile", url: "https://metro-k3j9xq2mwp.apps.example.com", kind: "service", engine: null, port: 8081, db: null },
+		{ name: "backend/api", alias: "api-backend", url: "https://api-p7r2kd8nfz.apps.example.com", kind: "service", engine: null, port: 3000, db: null, qualified: true },
+	];
+
+	test("filled in with the URL-encoded Metro address once the app runs; none, and pending, before", () => {
+		expect(renderDeviceLinks(metro, "metro", siblings, () => true)).toEqual({ links: [{ label: "Development build", url: "exp+atlas://expo-development-client/?url=https%3A%2F%2Fmetro-k3j9xq2mwp.apps.example.com" }], pending: false });
+		expect(renderDeviceLinks(metro, "metro", siblings, () => false)).toEqual({ links: [], pending: true });
+	});
+
+	test("a link that names another app waits for it too; an app without links is never pending", () => {
+		const spec = { ...metro, deviceLinks: [{ label: "API", url: "{{app.backend/api.url}}/health" }] };
+		expect(renderDeviceLinks(spec, "metro", siblings, (ref) => ref === "metro")).toEqual({ links: [], pending: true });
+		expect(renderDeviceLinks(spec, "metro", siblings, () => true).links).toEqual([{ label: "API", url: "https://api-p7r2kd8nfz.apps.example.com/health" }]);
+		expect(renderDeviceLinks(AppSpec.parse({ kind: "service", start: "x", ports: [{ port: 1 }] }), "web", siblings, () => false)).toEqual({ links: [], pending: false });
+	});
+
+	test("javascript:, data: and file: links and secrets are refused when the config is saved", () => {
+		for (const url of ["javascript:alert(1)", "JavaScript:alert(1)", "data:text/html,hi", "file:///etc/passwd", "exp+atlas://x?token={{secret:API_TOKEN}}", "no-scheme-here"]) {
+			expect(AppSpec.safeParse({ ...metro, deviceLinks: [{ label: "x", url }] }).success).toBe(false);
+		}
+		for (const url of ["exp+atlas://expo-development-client/?url={{app.metro.url|urlencode}}", "exps://u.expo.dev/abc", "https://expo.dev/@me/app", "{{app.metro.url}}/status", "myapp://open"]) {
+			expect(AppSpec.safeParse({ ...metro, deviceLinks: [{ label: "x", url }] }).success).toBe(true);
+		}
 	});
 });
 

@@ -4,7 +4,9 @@
  */
 import { goto } from "$app/navigation";
 import { page } from "$app/state";
-import type { AccountPanelLink, ContextOrg, IconName, NavMenuAction, SidebarCustomizeItem } from "@yard/shared/ui";
+import { untrack } from "svelte";
+import type { AccountPanelLink, ContextOrg, IconName, NavMenuAction, NavPlace, SidebarCustomizeItem } from "@yard/shared/ui";
+import { FOLDER_ICON, FOLDER_LABEL, HIDEABLE } from "./nav-tree.svelte.ts";
 import { accountUrl, openAccount } from "#lib/account/tabs.ts";
 import { formatKeys, KEYS } from "#lib/hotkeys.svelte.ts";
 import { orgSettingsUrl } from "#lib/org-settings/tabs.ts";
@@ -13,13 +15,15 @@ import { openSettings } from "#lib/settings/tabs.ts";
 import { appearance } from "#lib/state/appearance.svelte.ts";
 import { auth } from "#lib/state/auth.svelte.ts";
 import { ROLE_LABEL } from "#lib/format/nav.ts";
-import { findOrgState } from "#lib/state/orgs.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { viewport } from "#lib/state/viewport.svelte.ts";
 import type { WorkspaceNav } from "./nav.svelte.ts";
-import { HIDEABLE } from "./nav-tree.svelte.ts";
+
 import type { WorkspacePlace } from "./places.ts";
 import type { SidebarState } from "./sidebar.svelte.ts";
+import { ContextTrayState } from "./context-tray.svelte.ts";
+import { RepoData } from "#lib/repos/repo-data.svelte.ts";
+import { relativeTime } from "./time.ts";
 
 export interface SidebarHostProps {
 	session: WorkspaceSession;
@@ -42,6 +46,8 @@ export interface SidebarHostProps {
 	onquickstart?: () => void;
 	onclose?: () => void;
 	onnavigate: (href: string) => void;
+	/** Something is being dragged in the workspace: the context box takes drops. */
+	dragging?: boolean;
 }
 
 /** Call while the component starts: the effects run for as long as it is there. */
@@ -60,6 +66,23 @@ export function sidebarHost(props: () => SidebarHostProps) {
 	const onpeople = () => props().onpeople();
 	const onclose = () => props().onclose?.();
 	const onnavigate = (href: string) => props().onnavigate(href);
+	// The hover card of a repository row: its open pull requests and its last push to the default branch, read once each.
+	const repoData = new RepoData(() => props().session.workspace!.id);
+	$effect(() => {
+		const current = props().sidebar;
+		current.repoFacts = (repoId: string) => {
+			const mount = current.mountedRepos.find((repo) => repo.id === repoId);
+			const pulls = repoData.pullsOf(repoId);
+			const pushed = mount ? repoData.pushesOf(mount.slug, mount.main).items[0]?.date : undefined;
+			return [...(pulls.loaded && !pulls.error ? [{ label: "Open pull requests", value: String(pulls.items.length) }] : []), ...(pushed && mount ? [{ label: `Last push to ${mount.main}`, value: relativeTime(pushed) }] : [])];
+		};
+		for (const mount of current.mountedRepos)
+			untrack(() => {
+				void repoData.loadPulls(mount.id);
+				void repoData.loadPushes(mount.slug, mount.main);
+			});
+	});
+	const context = new ContextTrayState(() => props().session, () => props().sidebar, () => props().base, onnavigate);
 
 	const workspace = $derived(session.workspace!);
 	const phone = $derived(viewport.phone);
@@ -91,14 +114,11 @@ export function sidebarHost(props: () => SidebarHostProps) {
 
 	// ── The account ─────────────────────────────────────────────────────
 	let accountOpen = $state(false);
-	const orgState = findOrgState();
-	const billing = $derived(orgState?.billing.billing ?? null);
-	const standing = $derived(!billing?.enabled ? null : billing.enterprise ? "Enterprise" : billing.caller.licensed ? "Licensed" : billing.caller.free ? "Owner" : "Read-only");
-	const accountOrg = $derived(org ? { id: org.id, name: orgName, detail: [roleLabel(org.role), standing].filter(Boolean).join(" · ") } : null);
+	const accountOrg = $derived(org ? { id: org.id, name: orgName, detail: roleLabel(org.role) } : null);
 	const orgLinks = $derived<AccountPanelLink[]>([
 		{ id: "members", label: "Members", icon: "users", href: orgSettingsUrl(page.url.href, "members") },
 		{ id: "runners", label: nav.runners.loaded ? `Runners · ${nav.runners.runners.length}` : "Runners", icon: "server", href: `/${orgSlug}/runners` },
-		...(admin ? [{ id: "billing", label: "Billing", icon: "key" as const, href: orgSettingsUrl(page.url.href, "billing") }, { id: "org-settings", label: "Settings", icon: "gear" as const, href: orgSettingsUrl(page.url.href, "general") }] : []),
+		...(admin ? [{ id: "org-settings", label: "Settings", icon: "gear" as const, href: orgSettingsUrl(page.url.href, "general") }] : []),
 	]);
 	const accountLinks = $derived<AccountPanelLink[]>([
 		{ id: "profile", label: "Profile and account", icon: "user", href: accountUrl(page.url.href, "profile") },
@@ -116,22 +136,28 @@ export function sidebarHost(props: () => SidebarHostProps) {
 		if (await auth.signOut()) await goto("/signin");
 	}
 
-	// ── More ────────────────────────────────────────────────────────────
+	// ── More in workspace ───────────────────────────────────────────────
+	// Every place the old Workspace, Projects and Resources tree and its More menu reached: repositories, monitors,
+	// insights, apps (Monitors and Apps are rows of Runs too), feedback, history, people, settings, and making a doc or a sheet.
 	let moreAnchor = $state<HTMLElement | null>(null);
 	type MoreRow = { id: string; label: string; icon: IconName; href?: string; run?: () => void; aside?: string; current?: boolean };
-	const moreRows = $derived.by<MoreRow[][]>(() => [
+	const moreRows = $derived.by<MoreRow[][]>(() => (<MoreRow[][]>[
 		[
 			{ id: "repositories", label: "Manage repositories", icon: "repo", href: `${base}/repos`, aside: workspace.repoCount ? String(workspace.repoCount) : undefined, current: place === "repos" },
 			{ id: "monitors", label: "Monitors", icon: "activity", href: `${base}/monitors`, aside: session.monitorsNav?.note?.label, current: place === "monitors" },
 			{ id: "insights", label: "Insights", icon: "table", href: `${base}/insights`, current: place === "insights" },
-			{ id: "apps", label: "Apps", icon: "globe", href: `${base}/apps`, aside: appsRunning ? String(appsRunning) : undefined, current: place === "apps" },
+			{ id: "apps", label: "Apps", icon: "grid", href: `${base}/apps`, aside: appsRunning ? String(appsRunning) : undefined, current: place === "apps" },
 			{ id: "feedback", label: "Feedback", icon: "feedback", href: `${base}/feedback`, aside: session.feedbackNew ? String(session.feedbackNew) : undefined, current: place === "feedback" },
+			{ id: "history", label: "History", icon: "history", href: `${base}/history`, current: place === "history" },
+			...(session.conflicts?.count ? [{ id: "conflicts", label: "Conflicts", icon: "alert" as const, href: session.conflictsHref(), aside: String(session.conflicts.count), current: place === "conflicts" }] : []),
 		],
+		sidebar.newResource.map((entry) => ({ id: `new-${entry.id}`, label: entry.label, icon: entry.icon, run: entry.onselect })),
 		[
+			{ id: "customize", label: "Customize sidebar", icon: "sliders", run: () => (customizing = true) },
 			{ id: "people", label: "People", icon: "users", run: onpeople, aside: peopleCount ? String(peopleCount) : undefined },
 			{ id: "settings", label: "Settings", icon: "gear", run: () => void openSettings("general") },
 		],
-	]);
+	]).filter((group) => group.length > 0));
 	function moreRow(row: MoreRow) {
 		moreAnchor = null;
 		onclose();
@@ -139,28 +165,38 @@ export function sidebarHost(props: () => SidebarHostProps) {
 		else if (row.href) void goto(row.href);
 	}
 
-	// ── Projects' filter menu ───────────────────────────────────────────
-	let filterAnchor = $state<HTMLElement | null>(null);
+	// ── Customize sidebar ───────────────────────────────────────────────
+	// Which folders Resources shows, and in which order: More in workspace opens it, so hidden folders can always come back.
 	let customizing = $state(false);
 	const customizable = $derived<SidebarCustomizeItem[]>(
 		sidebar.tree
-			.sorted(HIDEABLE.map((id) => ({ id, label: { pinned: "Pinned", docs: "Docs", uploads: "Uploads", repos: "Repositories", prototypes: "Prototypes", research: "Research", canvases: "Sheets" }[id], icon: { pinned: "pin", docs: "file-text", uploads: "upload", repos: "repo", prototypes: "square-dashed", research: "search", canvases: "grid" }[id] as IconName })))
-			.map((entry) => ({ ...entry, group: "content" as const, hidden: sidebar.tree.isHidden(entry.id) })),
+			.sorted(HIDEABLE.map((id) => ({ id, label: FOLDER_LABEL[id], icon: FOLDER_ICON[id] })))
+			.map((entry) => ({ ...entry, hidden: sidebar.tree.isHidden(entry.id) })),
 	);
 
 	// ── Goals ───────────────────────────────────────────────────────────
 	let goalsAnchor = $state<HTMLElement | null>(null);
-	function goalsRow(event: MouseEvent) {
+	/** One goal opens; several (or none, to set one) are a menu. */
+	function goalsRow(anchor: HTMLElement) {
 		const goals = sidebar.goalRows;
-		if (goals.length === 1) {
-			onnavigate(goals[0]!.href);
-			return;
-		}
-		goalsAnchor = goalsAnchor ? null : (event.currentTarget as HTMLElement);
+		if (goals.length === 1) return onnavigate(goals[0]!.href);
+		goalsAnchor = goalsAnchor ? null : anchor;
 	}
 	const goalsWaiting = $derived((session.goals?.items ?? []).filter((goal) => goal.needsYou).length);
 	const goalsRunning = $derived((session.goals?.items ?? []).filter((goal) => goal.state === "running" || goal.state === "waiting").length);
 	const onGoal = $derived(sidebar.goalRows.some((row) => row.current));
+
+	// ── The places ──────────────────────────────────────────────────────
+	const places = $derived<NavPlace[]>([
+		{ id: "home", label: "Home", icon: "home", href: base, current: place === "home" },
+		{ id: "projects", label: "Projects", icon: "layers", href: `${base}/projects`, count: session.containers.length, current: place === "projects" },
+		{ id: "goals", label: "Goals", icon: "target", onselect: goalsRow, count: goalsRunning ? `${goalsRunning} running` : sidebar.goalRows.length, data: { "data-goals-row": "", "data-goals-running": String(goalsRunning) }, current: onGoal, ...(goalsWaiting ? { dot: { tone: "warn" as const, label: `${goalsWaiting} need you` } } : {}), ...(sidebar.goalRows.length === 1 ? {} : { menu: { open: !!goalsAnchor } }) },
+		{ id: "files", label: "Files", icon: "folder", href: `${base}/files`, count: sidebar.fileCount, current: place === "files" },
+		{ id: "search", label: "Search", icon: "search", onselect: () => props().onsearch(), keys: formatKeys(KEYS.palette), data: { "data-sidebar-search": "", "data-top-search": "" } },
+	]);
+	$effect(() => {
+		sidebar.appsRunning = appsRunning;
+	});
 
 	$effect(() => sidebar.use());
 	$effect(() => sidebar.sync());
@@ -170,9 +206,10 @@ export function sidebarHost(props: () => SidebarHostProps) {
 	});
 
 	return {
-		searchKeys: formatKeys(KEYS.palette),
+		newKeys: formatKeys(KEYS.compose),
 		appearance,
 		auth,
+		get places() { return places; },
 		get user() { return auth.user; },
 		get phone() { return phone; },
 		get canEdit() { return canEdit; },
@@ -191,20 +228,18 @@ export function sidebarHost(props: () => SidebarHostProps) {
 		get moreAnchor() { return moreAnchor; },
 		set moreAnchor(value) { moreAnchor = value; },
 		get moreRows() { return moreRows; },
-		get filterAnchor() { return filterAnchor; },
-		set filterAnchor(value) { filterAnchor = value; },
 		get customizing() { return customizing; },
 		set customizing(value) { customizing = value; },
 		get customizable() { return customizable; },
 		get goalsAnchor() { return goalsAnchor; },
 		set goalsAnchor(value) { goalsAnchor = value; },
 		get goalsWaiting() { return goalsWaiting; },
-		get goalsRunning() { return goalsRunning; },
 		get onGoal() { return onGoal; },
 		orgActions: () => nav.orgActions(admin, orgSettingsUrl(page.url.href, "general")),
 		previewOrg: (id: string) => void nav.previewOrg(auth.orgs.find((a) => a.id === id) ?? null),
 		openSettings: (tab: Parameters<typeof openSettings>[0]) => void openSettings(tab),
 		openProfile: () => void openAccount("profile"),
+		context,
 		moreRow, goalsRow, signOut,
 	};
 }

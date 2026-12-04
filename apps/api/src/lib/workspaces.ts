@@ -1,16 +1,22 @@
 import { type LoadLevel, RequestError, slugify, type WorkspaceRole } from "@yard/shared";
 import { docIds, parseDocId } from "@yard/shared/canvas";
 import type { Workspace } from "@yard/shared/contract";
-import { and, count, desc, eq, gte, inArray, isNotNull, isNull, ne, or } from "drizzle-orm";
-import { boxOomKill, container, docPending, githubInstallation, org, orgMember, runner, user, workspace } from "../db/schema/index.ts";
+import { and, count, desc, eq, gte, inArray, isNotNull, isNull, lt, ne, or } from "drizzle-orm";
+import { boxOomKill, container, docPending, githubInstallation, orgMember, runner, user, workspace, workspaceRepo } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { readQuickStart } from "./quick-start.ts";
+
 import { keys, RUNNER_URL_SECONDS } from "./storage.ts";
 import { runnerKind, type WorkspaceRow } from "./workspace-scope.ts";
 import { liveSharesOf, revokeShares } from "./doc-share/shares.ts";
+import { requestedBy } from "./requested-by.ts";
 
 /** How the error of a workspace its runner does not know starts; such a workspace turns ready again once the runner has it back. */
 const MISSING_ON_RUNNER = "This workspace's files are not on runner";
+/** How long a workspace may stay in setup on an online runner before it is failed with a reason. */
+export const SETUP_TIMEOUT_MS = 10 * 60_000;
+/** After this long in setup, owners are offered Retry and Reset files (the page says it takes longer than usual). */
+export const SETUP_STUCK_MS = 2 * 60_000;
 
 type RunnerRow = typeof runner.$inferSelect;
 
@@ -66,7 +72,8 @@ export async function projectLimits(db: AppDeps["db"], workspaceId: string): Pro
 
 /** `provisionParams` with the projects' own limits, read from the database. */
 export async function provisionInput(db: AppDeps["db"], row: WorkspaceRow) {
-	return { ...provisionParams(row), projects: await projectLimits(db, row.id) };
+	// Who made the workspace: a runner whose owner approves new workspaces on the machine shows the name.
+	return { ...provisionParams(row), projects: await projectLimits(db, row.id), ...(row.createdBy ? { requestedBy: await requestedBy(db, row.createdBy) } : {}) };
 }
 
 /** Everything about workspaces that is not an HTTP handler: DTOs, provisioning, and what runner events mean. */
@@ -155,7 +162,7 @@ export class Workspaces {
 		};
 	}
 
-	/** A runner this org may place workspaces on: its own, an official one its plan includes, or the caller's own personal runner; never a hosting-only one. */
+	/** A runner this org may place workspaces on: its own, an official one, or the caller's own personal runner; never a hosting-only one. */
 	async usableRunner(orgId: string, runnerId: string, userId: string): Promise<RunnerRow> {
 		const { db } = this.deps;
 		const [row] = await db
@@ -165,10 +172,7 @@ export class Workspaces {
 		if (!row) throw new RequestError(404, "runner_not_found", "That runner is not available to this organization.");
 		// A hosting-only runner (set so, or carried over from before hosting was part of runners) and the public edge take no workspaces.
 		if (!row.acceptsWorkspaces || row.hostingEdge) throw new RequestError(409, "runner_hosting_only", `${row.name} only hosts apps: it takes no workspaces. Choose another runner.`);
-		if (row.scope === "official" && row.tier === "pro") {
-			const [o] = await db.select({ plan: org.plan }).from(org).where(eq(org.id, orgId));
-			if (!o || o.plan === "free") throw new RequestError(403, "plan_required", "This runner is part of a paid plan.");
-		}
+
 		return row;
 	}
 
@@ -249,7 +253,7 @@ export class Workspaces {
 	/** Workspaces being archived right now: their home leaving the runner is intended, not something to recover from. */
 	private readonly archiving = new Set<string>();
 
-	private announce(row: WorkspaceRow): void {
+	announce(row: WorkspaceRow): void {
 		const payload = { workspaceId: row.id, status: row.status, error: row.error, runnerId: row.runnerId };
 		this.deps.broker.publish(`org:${row.orgId}`, "workspace.status", payload);
 		this.deps.broker.publish(`ws:${row.id}`, "workspace.status", payload);
@@ -262,6 +266,7 @@ export class Workspaces {
 	async provision(row: WorkspaceRow, options: { restore?: boolean; restoredBy?: string } = {}): Promise<void> {
 		const { links } = this.deps;
 		if (!row.runnerId) return;
+		this.provisioning.add(row.id);
 		try {
 			const account = await links.call(row.runnerId, "workspace.provision", await provisionInput(this.deps.db, row), { timeoutMs: 180_000 });
 			if (options.restore) {
@@ -279,6 +284,75 @@ export class Workspaces {
 			const updated = await this.set(row.id, { status: "error", error: message.slice(0, 300) });
 			if (updated) this.announce(updated);
 			console.error(JSON.stringify({ tag: "workspace_provision_failed", workspaceId: row.id, error: message }));
+		} finally {
+			this.provisioning.delete(row.id);
+		}
+	}
+
+	/** Workspaces whose `workspace.provision` call is under way: the setup sweep leaves them alone. */
+	private readonly provisioning = new Set<string>();
+
+	/**
+	 * Workspaces stuck in setup: in `provisioning` for longer than `SETUP_TIMEOUT_MS` on an online runner, with nothing
+	 * under way for them (no provision call, no recovery). Each is set to `error` with why, so the page shows the
+	 * reason and Retry instead of a spinner that never ends. Returns how many it failed.
+	 */
+	async sweepStuckSetup(now = new Date()): Promise<number> {
+		const { db, links } = this.deps;
+		const rows = await db.select().from(workspace).where(and(eq(workspace.status, "provisioning"), lt(workspace.updatedAt, new Date(now.getTime() - SETUP_TIMEOUT_MS))));
+		let failed = 0;
+		for (const row of rows) {
+			if (!row.runnerId || !links.isOnline(row.runnerId) || this.provisioning.has(row.id) || this.recovering.has(row.id) || this.archiving.has(row.id)) continue;
+			const [r] = await db.select({ name: runner.name }).from(runner).where(eq(runner.id, row.runnerId));
+			const status = await links.call(row.runnerId, "workspace.status", { workspaceId: row.id }).catch(() => null);
+			const why = status?.homeMissing ? " Its files are missing on the runner: reset the workspace's files to start them again, or check the runner's archive and trash folders." : "";
+			const updated = await this.set(row.id, { status: "error", error: `Setup did not finish on ${r?.name ?? "its runner"} within ${SETUP_TIMEOUT_MS / 60_000} minutes.${why}`.slice(0, 300) });
+			if (updated) this.announce(updated);
+			console.error(JSON.stringify({ tag: "workspace_setup_timed_out", workspaceId: row.id, runnerId: row.runnerId, homeMissing: !!status?.homeMissing }));
+			failed++;
+		}
+		return failed;
+	}
+
+	/** Checks for workspaces stuck in setup every minute (on one API instance). */
+	startSetupSweep(leader: (name: string, job: () => Promise<void>) => Promise<void> = (_name, job) => job()): void {
+		const run = () => void leader("workspace-setup-sweep", async () => void (await this.sweepStuckSetup())).catch((err) => console.error(JSON.stringify({ tag: "workspace_setup_sweep_failed", error: String(err) })));
+		setInterval(run, 60_000).unref?.();
+	}
+
+	/**
+	 * Starts a workspace's files again on its runner, keeping everything the database holds (repositories, projects,
+	 * canvas, settings): the runner moves what is left of the home to its trash and provisions an empty one, then the
+	 * repositories are cloned again and the projects' boxes made again, as after a restore. For a workspace whose files
+	 * are gone or broken, stuck in setup or failed.
+	 */
+	async resetFiles(row: WorkspaceRow, actorId: string): Promise<WorkspaceRow> {
+		const { db, links } = this.deps;
+		const runnerId = row.runnerId;
+		if (!runnerId || !links.isOnline(runnerId)) throw new RequestError(409, "runner_offline", "The runner is offline.");
+		const started = await this.set(row.id, { status: "provisioning", error: null });
+		if (started) this.announce(started);
+		this.provisioning.add(row.id);
+		try {
+			const { trashed } = await links.call(runnerId, "workspace.resetFiles", { workspaceId: row.id, orgId: row.orgId }, { timeoutMs: 10 * 60_000 });
+			// Every repository is cloned again, and says so while it does.
+			await db.update(workspaceRepo).set({ status: "cloning", error: null, head: null }).where(eq(workspaceRepo.workspaceId, row.id));
+			await this.deps.rooms.resync(runnerId);
+			const notice = `Its files were started again${trashed ? " (the old ones are in the runner's trash for a day)" : ""}. Repositories are being cloned again.`;
+			const updated = await this.set(row.id, { status: "ready", error: notice.slice(0, 300), archivedAt: null });
+			if (updated) this.announce(updated);
+			console.error(JSON.stringify({ tag: "workspace_files_reset", workspaceId: row.id, runnerId, trashed }));
+			// Not awaited: clones can take a long time; each repository shows its own state.
+			const [fresh] = await db.select().from(workspace).where(eq(workspace.id, row.id));
+			if (fresh) void this.deps.containers.rehydrate(fresh, actorId).catch((err) => console.error(JSON.stringify({ tag: "workspace_reset_rehydrate_failed", workspaceId: row.id, error: String(err) })));
+			return updated ?? row;
+		} catch (err) {
+			const message = (err as { code?: string }).code === "unknown_method" ? "The runner is too old to reset a workspace's files; update it." : err instanceof Error ? err.message : String(err);
+			const updated = await this.set(row.id, { status: "error", error: `Resetting its files failed: ${message}`.slice(0, 300) });
+			if (updated) this.announce(updated);
+			throw new RequestError(409, "reset_failed", `Resetting its files failed: ${message}`);
+		} finally {
+			this.provisioning.delete(row.id);
 		}
 	}
 
@@ -297,25 +371,31 @@ export class Workspaces {
 		const { db, links, storage, rooms } = this.deps;
 		const runnerId = row.runnerId;
 		if (!runnerId || !links.isOnline(runnerId)) return;
-		// The row may have moved on since it was read: only a workspace still ready on this runner is brought back.
+		// The row may have moved on since it was read: only a workspace still ready (or still being set up) on this runner
+		// is brought back. One in setup whose files went missing would otherwise wait in `provisioning` forever.
 		const [fresh] = await db.select({ status: workspace.status, runnerId: workspace.runnerId }).from(workspace).where(eq(workspace.id, row.id));
-		if (!fresh || fresh.status !== "ready" || fresh.runnerId !== runnerId || this.archiving.has(row.id)) return;
+		if (!fresh || (fresh.status !== "ready" && fresh.status !== "provisioning") || fresh.runnerId !== runnerId || this.archiving.has(row.id)) return;
+		const settingUp = fresh.status === "provisioning";
 		try {
 			const backupExpected = !!(await storage.resolve({ orgId: row.orgId, workspaceId: row.id })) && !!row.lastSyncedAt;
 			const { source } = await links.call(runnerId, "workspace.recover", { workspaceId: row.id, orgId: row.orgId, backupExpected }, { timeoutMs: 10 * 60_000 });
-			if (source === "present") return;
+			if (source === "present" && !settingUp) return;
 			let notice: string;
 			if (source === "archive") {
 				notice = "Its files went missing on the runner and were brought back from the runner's archive.";
 			} else if (backupExpected) {
 				await links.call(runnerId, "workspace.restore", { workspaceId: row.id }, { timeoutMs: 15 * 60_000 });
 				notice = `Its files went missing on the runner and were restored from storage (last synced ${row.lastSyncedAt!.toISOString()}). Repositories need to be synced again.`;
+			} else if (source === "present") {
+				notice = "";
 			} else {
 				notice = "Its files went missing on the runner and no copy was found, so it was started again empty. The canvas was kept.";
 			}
+			// In setup: the provisioning the missing files cut short is finished now (the home is there again).
+			if (settingUp) await links.call(runnerId, "workspace.provision", await provisionInput(db, row), { timeoutMs: 180_000 });
 			// The runner's canvas is rebuilt from files; the live replica replaces it where it came back empty.
 			await rooms.resync(runnerId);
-			const updated = await this.set(row.id, { status: "ready", error: notice.slice(0, 300) });
+			const updated = await this.set(row.id, { status: "ready", error: notice ? notice.slice(0, 300) : null });
 			if (updated) this.announce(updated);
 		} catch (err) {
 			// An older runner has no `workspace.recover`: the workspace stays as it was, with the reason.
@@ -691,7 +771,7 @@ export class Workspaces {
 		links.on("workspace.homeMissing", async (runnerId, p) => {
 			if (this.archiving.has(p.workspaceId) || !(await this.hostedBy(runnerId, p.workspaceId))) return;
 			const [row] = await db.select().from(workspace).where(eq(workspace.id, p.workspaceId));
-			if (row && row.status === "ready") void this.recoverHome(row);
+			if (row && (row.status === "ready" || row.status === "provisioning")) void this.recoverHome(row);
 		});
 		links.on("sync.done", async (runnerId, p) => {
 			if (!(await this.hostedBy(runnerId, p.workspaceId))) return;

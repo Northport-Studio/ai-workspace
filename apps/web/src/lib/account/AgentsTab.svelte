@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { AgentAccountRow, AgentAddPanel, AgentLoginPanel, Banner, Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, TextField, Icon, Menu, MenuItem, Modal, SettingsHeading, Skeleton } from "@yard/shared/ui";
-	import AgentLoginTerminal from "#lib/chat/AgentLoginTerminal.svelte";
+	import { AgentAccountRow, Banner, Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, TextField, Icon, Menu, MenuItem, Modal, SettingsHeading, Skeleton } from "@yard/shared/ui";
+	import AgentDialogs from "#lib/chat/AgentDialogs.svelte";
 	import { AgentsTabView } from "./agents-tab.svelte.ts";
 
 	const view = new AgentsTabView();
@@ -67,55 +67,7 @@
 	{/if}
 </div>
 
-{#if agents.login}
-	<Modal label="Sign in to {agents.loginAgentName}" width={agents.terminalOpen ? 720 : 480} onclose={() => agents.cancel()}>
-		<DialogHeader title="Sign in to {agents.loginAgentName}" description="The agent's own sign-in runs on one of your runners. Nothing is typed into Yard except the code." />
-		<DialogBody>
-			<div class="pb-[8px] pt-[6px]">
-				<AgentLoginPanel
-					agentName={agents.loginAgentName}
-					state={agents.login}
-					code={agents.code}
-					stale={agents.stale}
-					busy={agents.busy}
-					runnersHref={agents.needsRunner ? view.runnersHref : undefined}
-					oncodechange={(v) => agents.setCode(v)}
-					onsubmit={() => agents.submitCode()}
-					onrestart={(runnerId) => agents.login && agents.signIn(agents.login.accountId, runnerId)}
-					oncancel={() => agents.cancel()}
-					ondone={signedIn}
-					oncopy={copyUserCode}
-				/>
-				<AgentLoginTerminal {agents} />
-			</div>
-		</DialogBody>
-	</Modal>
-{/if}
-
-{#if agents.adding}
-	{@const adding = agents.adding}
-	{@const agentName = agents.agentName(adding.provider)}
-	{@const title = adding.replace ? `Replace the key of ${adding.replace.label}` : `Add ${agentName}`}
-	<Modal label={title} width={adding.replace ? 440 : 580} onclose={() => agents.cancelAdd()}>
-		<DialogHeader {title} description={adding.replace ? "The new key takes the old one's place. The old key is deleted from Yard." : agents.canSignIn(adding.provider) ? "Sign in with your account, or let it run on an API key." : "It runs on an API key."} />
-		<DialogBody>
-			<div class="pb-[8px] pt-[6px]">
-				<AgentAddPanel
-					{agentName}
-					keyHint={agents.keyHint(adding.provider)}
-					apiKey={agents.apiKey}
-					error={agents.keyError}
-					busy={agents.busy}
-					oninput={(v) => agents.setApiKey(v)}
-					onsubmit={submitKey}
-					replace={!!adding.replace}
-					onsignin={adding.replace || !agents.canSignIn(adding.provider) ? undefined : () => agents.signInInstead()}
-					oncancel={() => agents.cancelAdd()}
-				/>
-			</div>
-		</DialogBody>
-	</Modal>
-{/if}
+<AgentDialogs {agents} runnersHref={view.runnersHref} onsignedin={signedIn} onsubmitkey={submitKey} oncopy={copyUserCode} />
 
 {#if view.renaming}
 	<Modal label="Rename {view.renaming.label}" width={400} onclose={() => (view.renaming = null)}>

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { boxOf, drag, grip, navSection, dock, journey, keepShot, openCanvas, openDoc, openDock, sidebarView, TOP, newDocFromSidebar, viaPalette } from "./helpers.ts";
+import { boxOf, drag, grip, navSection, dock, journey, keepShot, libraryOf, openCanvas, openDoc, openDock, pinnedSection, TOP, newDocFromSidebar, viaPalette } from "./helpers.ts";
 
 /**
  * The doc page and what hangs off it: the header (the repository selector, whose choices stay on the doc, "Add
@@ -46,7 +46,7 @@ describe("the doc page", () => {
 		journey("doc-page-header", () => [alex], async () => {
 			const page = alex.locator("[data-doc-page]");
 			await page.locator("[data-doc-add-repo]").waitFor(T);
-			await page.locator("[data-doc-add-reference]").waitFor(T);
+			await page.locator("[data-doc-context] [data-context-add]").waitFor(T);
 			await alex.locator("[data-doc-chats]").waitFor(T);
 			expect(await page.locator("[data-doc-show-chat]").count()).toBe(0);
 
@@ -86,6 +86,13 @@ describe("the doc page", () => {
 			await until("the mention is stored", async () => file(await mainFile()).then((f) => f.content).catch(() => ""), (text) => text.includes("[[repo:"), 20_000);
 			await reloadDoc();
 			await alex.locator("[data-doc-page] p [data-reference='repo']").filter({ hasText: name }).first().waitFor(T);
+
+			// The repository is in the Context row; its × takes every mention of it out of the doc.
+			const chip = alex.locator("[data-doc-context] [data-project-context-chip]").filter({ hasText: name }).first();
+			await chip.waitFor(T);
+			await chip.getByRole("button", { name: /Remove .* from the context/ }).click();
+			await chip.waitFor({ state: "detached", ...T });
+			expect(await alex.locator("[data-doc-page] p [data-reference='repo']").filter({ hasText: name }).count()).toBe(0);
 		}),
 	);
 
@@ -141,7 +148,7 @@ describe("the doc page", () => {
 	test(
 		"the file dialog offers Attach to chat, Attach to composer and Add to this doc only while each is open, and each one works",
 		journey("doc-page-file-uses", () => [alex], async () => {
-			// A file of the workspace opens in the file dialog from where it is placed (a doc) or from Uploads. Dropped on
+			// A file of the workspace opens in the file dialog from where it is placed (a doc). Dropped on
 			// the doc, before its second heading, it is an upload placed there, clear of the Start work dock.
 			await alex.evaluate(() => {
 				const dt = new DataTransfer();
@@ -159,7 +166,7 @@ describe("the doc page", () => {
 				await dialog.locator("[data-file-dialog-foot]").waitFor(T);
 			};
 			const closeFile = async () => {
-				await dialog.locator("[data-file-dialog-close] button").click();
+				await dialog.locator("[data-window-close] button").click();
 				await dialog.waitFor({ state: "detached", ...T });
 			};
 
@@ -174,13 +181,11 @@ describe("the doc page", () => {
 			await until("placed in the doc again", () => placed.count(), (n) => n === 2);
 			if (await dialog.count()) await closeFile();
 
-			// Away from the doc (its row on the Uploads page) nothing offers Add to this doc.
+			// The upload is a file of the uploads folder (the Uploads page, where its row opened the dialog away from a
+			// doc, went: its address opens that folder on the Files page).
 			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/uploads")}`);
-			const row = alex.locator("[data-upload-row]", { hasText: "use-me.md" }).first();
-			await openFile(row.getByRole("button", { name: /^use-me\.md/ }));
-			expect(await uses()).not.toContain("doc");
-			expect(await uses()).not.toContain("composer");
-			await closeFile();
+			await alex.waitForURL((url) => url.pathname.endsWith("/files") && url.searchParams.get("dir") === "uploads", T);
+			await alex.locator("[data-view='files'] [data-workbench-tree] [data-file-row^='uploads/'][data-file-row$='use-me.md']").first().waitFor(T);
 			await alex.goBack();
 			await alex.waitForSelector(DOC_READY, T);
 		}),
@@ -189,14 +194,15 @@ describe("the doc page", () => {
 	test(
 		"a doc row's ⋯ menu offers Start work, New chat, Open beside, Mention in this chat, Reference in…, Copy link, Rename and Archive, and no Move to board; with the dock open, Add to the open composer too, which adds it",
 		journey("doc-page-row-menu", () => [alex], async () => {
-			const docs = await navSection(alex, "docs");
 			// A second doc, for "Reference in…" to offer: Main is not offered for itself.
-			if ((await docs.locator("[data-nav-doc][data-nav-kind='doc']").count()) < 2) {
+			if ((await libraryOf(e2e)).docs.filter((doc) => !(doc as { archived?: boolean }).archived).length < 2) {
 				await newDocFromSidebar(alex);
 				await until("an untitled doc opens", () => alex.locator("[data-doc-crumb]").innerText(), (title) => title === "Untitled");
 			}
-			const row = docs.locator("[data-nav-doc][data-nav-kind='doc']", { hasText: "Main" }).first();
-			const docId = (await row.getAttribute("data-nav-doc"))!;
+			// Main pinned: its row in the sidebar, beside every page.
+			const main = (await libraryOf(e2e)).docs.find((doc) => doc.title === "Main")!;
+			const row = (await pinnedSection(e2e, alex, [{ kind: "doc", id: main.id, label: main.title }])).locator(`[data-nav-doc='${main.id}']`);
+			const docId = main.id;
 			const open = async () => {
 				await row.hover();
 				await row.locator("[data-doc-menu]").click();
@@ -237,7 +243,7 @@ describe("the doc page", () => {
 	);
 
 	test(
-		"on Home a doc row's ⋯ menu still renames, duplicates, archives and deletes: Archive opens the board and archives the doc there",
+		"on the Files list a doc row's ⋯ menu still renames, duplicates, archives and deletes: Archive opens the board and archives the doc there",
 		journey("doc-page-home-menu", () => [alex], async () => {
 			const was = alex.url();
 			await newDocFromSidebar(alex);
@@ -246,17 +252,17 @@ describe("the doc page", () => {
 			await viaPalette(alex, "Go to Home");
 			await alex.locator("[data-view='home']").waitFor(T);
 			const docs = await navSection(alex, "docs");
-			const row = docs.locator(`[data-nav-doc='${made}']:not([data-archived])`).first();
+			const row = docs.locator(`[data-nav-doc='${made}']`).first();
 			const docId = (await row.getAttribute("data-nav-doc"))!;
 			await row.hover();
-			await row.locator("[data-doc-menu]").click();
+			await row.locator("[data-list-menu]").click();
 			const menu = alex.locator("[data-nav-item-menu='doc']");
 			await menu.waitFor(T);
 			const has = await menu.locator("[data-doc-command]").evaluateAll((els) => els.map((el) => el.getAttribute("data-doc-command")!));
 			for (const c of ["rename", "duplicate", "tick", "archive", "delete"]) expect(has).toContain(c);
 			await menu.locator("[data-doc-command='archive']").click();
-			// Out of the docs (it is listed under Archived, folded).
-			await until("the doc is archived", () => alex.locator(`[data-sidebar='left'] [data-nav-doc='${docId}']:not([data-archived])`).filter({ visible: true }).count(), (n) => n === 0, 20_000);
+			// Out of the docs (the Files list shows it again only when searched for).
+			await until("the doc is archived", async () => !!((await libraryOf(e2e)).docs.find((doc) => doc.id === docId) as { archived?: boolean } | undefined)?.archived, (archived) => archived, 20_000);
 			await openDoc(alex, "Main");
 		}),
 	);
@@ -273,25 +279,27 @@ describe("the doc page", () => {
 	);
 
 	test(
-		"a doc row and a file row dragged onto the start box each become a context chip",
+		"a doc row and a repository row dragged onto the start box each become a context chip",
 		journey("doc-page-drag", () => [alex], async () => {
+			// Main and the atlas repository pinned: their rows in the sidebar, beside the open start box.
+			const main = (await libraryOf(e2e)).docs.find((doc) => doc.title === "Main")!;
+			const atlas = e2e.seeded.repos!.atlas!;
+			const pinned = await pinnedSection(e2e, alex, [{ kind: "doc", id: main.id, label: main.title }, { kind: "repo", id: atlas.id, label: "atlas" }]);
 			await openDock(alex);
 			const zone = dock(alex);
-			const docs = await navSection(alex, "docs");
-			const row = docs.locator("[data-nav-doc][data-nav-kind='doc']", { hasText: "Main" }).first();
-			const docId = (await row.getAttribute("data-nav-doc"))!;
+			const row = pinned.locator(`[data-nav-doc='${main.id}']`);
+			const docId = main.id;
 			await row.locator("a").first().dragTo(zone);
 			await until("the dragged doc is a chip", chipIds, (ids) => ids.includes(`doc:${docId}`));
 
-			// A file row of a repository in Resources, dragged the same way.
-			const list = await sidebarView(alex, "resources");
-			const repos = list.locator("[data-nav-kind-section='repos']");
-			await repos.locator("[data-nav-kind='repo']").filter({ hasText: "atlas" }).first().locator("a").first().click();
-			const fileRow = repos.locator("[data-nav-kind='file']").first();
-			await fileRow.waitFor(T);
+			// A repository's row (a repository does not unfold into its files), dragged the same way.
+			const repoRow = pinned.locator("[data-nav-kind='repo']").filter({ hasText: "atlas" }).first();
+			await repoRow.waitFor(T);
+			expect(await repoRow.locator("[data-nav-unfolds]").count()).toBe(0);
 			const before = (await chipIds()).length;
-			await fileRow.locator("a").first().dragTo(zone);
-			await until("the dragged file is a chip", chipIds, (now) => now.length === before + 1);
+			await repoRow.locator("a").first().dragTo(zone);
+			// The repository is a chip, once (it may already be one: the composer's repository).
+			await until("the dragged repository is a chip", chipIds, (now) => now.includes(`repo:${atlas.id}`) && now.length >= before);
 			await keepShot(alex, "doc-page-drag");
 			await closeDock();
 		}),

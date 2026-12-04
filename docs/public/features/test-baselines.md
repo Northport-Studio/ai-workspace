@@ -5,7 +5,7 @@ description: What already fails on the base branch, so agents fix only the failu
 section: How-to
 group: Run a project
 order: 19
-updated: 2026-11-02
+updated: 2026-11-11
 covers:
   - apps/api/src/lib/test-baselines.ts
   - apps/api/src/lib/test-runs.ts
@@ -129,7 +129,7 @@ before the change; the others are new.
   refuses rather than read a checkout without dependencies as "everything
   is new".
 - **No result.** A run on the base that could not be read (the setup
-  failed, it was killed for memory or timed out, no test tool was
+  failed, it was killed (for memory or otherwise) or timed out, no test tool was
   recognised, or more failures than Yard names one by one) gives no result,
   never "nothing fails there".
 - **Kept with the run.** The result stays with the run in the project's

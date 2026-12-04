@@ -23,11 +23,12 @@ export function workingLine(texts: string[]): string | null {
 
 /**
  * The working step while the agent runs: the progress file's steps in progress (else its first one not done), else
- * the plan's task, "writing spec.md" / "setting up" while the project is created, else the live line without the
+ * the plan's task, the setup step (else "writing spec.md" / "setting up") while the project is created (the setup step even before an agent runs), else the live line without the
  * `cd <dir> &&` of a command. A live line that is only a `cd` gives way to the newest finished step that says more,
- * else "working". Null while the agent does not run.
+ * else "working". Null while the agent does not run and nothing is set up.
  */
 export function workingCaption(container: ContainerDto): string | null {
+	if (container.status === "creating" && container.setup) return container.setup;
 	if (container.agentState !== "running") return null;
 	const started = container.status === "ready" || container.status === "done";
 	const plan = container.plan ?? [];

@@ -5,7 +5,7 @@ description: Start from one sentence, choose how much the agent decides on its o
 section: How-to
 group: Run a project
 order: 12
-updated: 2026-11-02
+updated: 2026-11-11
 covers:
   - packages/shared/src/contract/goal.ts
   - apps/api/src/v1/goals.ts
@@ -38,7 +38,10 @@ steer, pause or stop each one at any time.
 On Home, type `/goal` in the start box and write the sentence. Add the repository it
 should build in and any docs or sheets that say what it needs. Choose **Ask me before
 deciding** (every open decision waits for you) or **Autopilot** (it decides and writes
-each assumption down), and what it **always asks** about, on autopilot too.
+each assumption down), and what it **always asks** about, on autopilot too. The
+workspace's own **Ask before** list ([Agents settings](agents.md#review)) holds for every
+goal as well, and a goal's list adds to it: while it has **Merging to main**, as a new
+workspace does, Autopilot leaves a finished project for you to merge.
 
 ## The board
 
@@ -87,7 +90,10 @@ with **Keep this edit** and **Undo**, and as a card on the board.
 
 - **Context**: drag anything here; each thing says how it is kept.
 - **Repositories and base branches**: each project gets a worktree from these branches and
-  opens its pull requests into them. Yard creates a branch that does not exist yet.
+  opens its pull requests into them. Yard creates a branch that does not exist yet: when the goal's
+  agent adds a project, with your organization's GitHub App (it never acts on GitHub as you; without
+  the App on that repository, create the branch yourself or approve the project, which makes it with
+  your own GitHub).
 - **How it runs**: the review cap, projects at the same time, crew rules, how much it
   decides, what it always asks.
 - **How it is going**: its state, health, agent time and cost, and its latest iterations.
@@ -100,3 +106,18 @@ three iterations that change nothing, it stops and says so, with **Try again**. 
 stops its projects after the step they are on; its apps keep running. Its menu closes or
 deletes the goal; its projects stay either way. A closed goal's goal.md stays on its goal's page
 and, like an open goal's, is not listed under Docs.
+
+## Budget
+
+**Budget** in the goal's header (in its ⋯ menu on a phone) sets what its agents may spend in
+all, in US dollars: the agent cost of the goal's own chat and its projects' chats, the number
+the header shows as "Spent $18 of $50". **No limit** clears it. A budget at or under what the
+goal spent already cannot be set; pause the goal instead.
+
+When the spend reaches the budget the goal pauses: no project starts and its agent is not woken,
+and each project at work stops after the step it is on, as with Pause, so a step already under
+way can still add a little. The page says "Budget reached: $50 of $50", what is done and what
+waits, with **Raise to $80** (about 60% more) and **Stop here**, which closes the goal. Resume
+stays off until the budget is raised; raising it lets the goal go on at once. A goal you paused
+yourself stays paused when you change its budget. A goal that is met says what it cost: "9
+projects merged in 2 days for $41".

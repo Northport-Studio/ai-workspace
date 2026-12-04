@@ -221,6 +221,22 @@ describe("apps in projects", () => {
 		await until(async () => (await app(projectA, "web"))?.instance?.state === "running", 5000, "running");
 		expect((await app(projectA, "web"))!.instance!.urls).toEqual([{ port: "web", url: `https://web-${projectA.slug}-atlas.${DOMAIN}`, visibility: "team", kind: "domain" }]);
 		expect(events.some((e) => e.channel === `ctr:${projectA.id}` && e.name === "app.status" && e.payload.instance?.state === "running")).toBe(true);
+		// The runner is told to wait for the database before it starts the web app.
+		expect(db.after).toEqual([]);
+		expect(w.after).toEqual([{ instanceId: (await app(projectA, "db"))!.instance!.id, name: "db" }]);
+	});
+
+	test("a release step is refused on static and database apps, and on a hosting runner that cannot run one", async () => {
+		const bad = await alex.request(`/v1/workspaces/${wsId}/apps/atlas/site`, { method: "PUT", json: { spec: { kind: "static", build: "bun run build", publishDir: "dist", release: "bun run migrate", ports: [{ port: 8080 }] } } });
+		expect(bad.status).toBe(400);
+		expect(((await bad.json()) as { error: string }).error).toContain("release");
+		await alex.json(`/v1/workspaces/${wsId}/apps/atlas/web`, { method: "PUT", json: { spec: { ...web, release: "bun run db:migrate" } } });
+		const refused = await post(projectA, "atlas/web/restart");
+		expect(refused.status).toBe(409);
+		const body = (await refused.json()) as { code: string; error: string };
+		expect(body.code).toBe("runner_too_old");
+		expect(body.error).toContain("preview-01");
+		await alex.json(`/v1/workspaces/${wsId}/apps/atlas/web`, { method: "PUT", json: { spec: { ...web, databases: [{ app: "db", env: "DATABASE_URL" }], dependsOn: ["db"] } } });
 	});
 
 	test("restart without changes sends the same source sha; a second public port gets its own host", async () => {
@@ -362,6 +378,8 @@ describe("apps in projects", () => {
 		const spec: BoxSpec = runner.test.runner.boxes.spec(runner.test.runner.account(wsId), projectA.slug);
 		releases.push(runner.test.runner.boxCli.hold(spec));
 		mkdirSync(join(spec.runDir, "cli"), { recursive: true });
+		// A terminal's session holds only while the terminal it names is open.
+		stack.api.deps.terminals.add({ id: "trm_test", workspaceId: wsId, container: projectA.slug, runnerId: "", title: "test", userId: alex.id, shared: false });
 		const session = sessions.issue({ userId: alex.id, workspaceId: wsId, container: projectA.slug, kind: "terminal", ref: "trm_test", ttlMs: 60_000 });
 		let n = 0;
 		const ask = async (request: unknown) => {
@@ -379,6 +397,18 @@ describe("apps in projects", () => {
 		expect(await ask({ op: "apps.db.rows", app: { repo: "atlas", name: "db" }, table: "users" })).toMatchObject({ ok: true });
 		expect(await ask({ op: "apps.db.query", app: { repo: "atlas", name: "db" }, sql: "select 1" })).toMatchObject({ ok: true });
 		expect(await ask({ op: "apps.ticket", url: `https://web-${projectA.slug}-atlas.${DOMAIN}/` })).toMatchObject({ ok: true, data: { ticket: expect.any(String) } });
+		// Device links: none yet, then the running app's link, with a terminal QR code on request.
+		expect(await ask({ op: "apps.links", app: ref })).toMatchObject({ ok: true, data: { app: "atlas/web", configured: 0, links: [] } });
+		const kept = (await alex.json<{ spec: Record<string, unknown> }>(`/v1/workspaces/${wsId}/apps/atlas/web`)).spec;
+		await alex.json(`/v1/workspaces/${wsId}/apps/atlas/web`, { method: "PUT", json: { spec: { ...kept, deviceLinks: [{ label: "Development build", url: "exp+atlas://expo-development-client/?url={{app.web.url|urlencode}}" }] } } });
+		const deep = `exp+atlas://expo-development-client/?url=${encodeURIComponent(`https://web-${projectA.slug}-atlas.${DOMAIN}`)}`;
+		const links = await ask({ op: "apps.links", app: ref, qr: true });
+		expect(links).toMatchObject({ ok: true, data: { configured: 1, pending: false, links: [{ label: "Development build", url: deep }] } });
+		const qr = links.data.links[0].qr as string[];
+		expect(qr.length).toBeGreaterThan(10);
+		expect(new Set(qr.join(""))).toEqual(new Set(["█", "▀", "▄", " "]));
+		expect(await ask({ op: "apps.list" })).toMatchObject({ ok: true, data: { apps: expect.arrayContaining([expect.objectContaining({ name: "web", deviceLinks: [{ label: "Development build", url: deep }] })]) } });
+		await alex.json(`/v1/workspaces/${wsId}/apps/atlas/web`, { method: "PUT", json: { spec: kept } });
 		// Another project: neither named, nor through one of its URLs.
 		expect(await ask({ op: "apps.start", project: projectB.slug, app: ref })).toMatchObject({ ok: false, code: "forbidden" });
 		expect(await ask({ op: "apps.config.set", repo: "atlas", name: "worker", spec: { kind: "service", start: "bun worker.ts", ports: [{ port: 4000 }] } })).toMatchObject({ ok: true, data: { layer: "project" } });
@@ -405,6 +435,69 @@ describe("apps in projects", () => {
 		expect(await app(p2, "web")).toMatchObject({ source: "workspace", overrides: "org", spec: { start: "bun run serve" } });
 		expect((await alex.json<{ configs: { name: string; spec: { start: string | null } }[] }>(`/v1/orgs/${orgId}/repos/atlas/apps`)).configs.find((c) => c.name === "web")!.spec.start).toBe("bun server.ts");
 		expect((await alex.json<{ spec: { start: string } }>(`/v1/workspaces/${wsId}/apps/atlas/web`)).spec.start).toBe("bun server.ts");
+	}, 90_000);
+
+	test("a link port gets <app>-<10 random> with no sign-in, kept across restarts and a closed project, new on New link and on reset", async () => {
+		const LINK = new RegExp(`^web-[a-z2-9]{10}\\.${DOMAIN.replace(/\./g, "\\.")}$`);
+		const kept = (await alex.json<{ spec: unknown }>(`/v1/workspaces/${wsId}/apps/atlas/web`)).spec;
+		await alex.json(`/v1/workspaces/${wsId}/apps/atlas/web`, { method: "PUT", json: { spec: { ...web, ports: [{ port: 3000, visibility: "link" }] } } });
+		const started = await post(projectA, "atlas/web/start");
+		expect([started.status, started.status === 200 ? "" : await started.text()]).toEqual([200, ""]);
+		const first = (hosting.last("app.start") as HostedAppRequest).hosts;
+		expect(first).toHaveLength(1);
+		expect(first[0]!.host).toMatch(LINK);
+		// The runner serves it as public: no forward-auth.
+		expect(first[0]!.visibility).toBe("public");
+		await until(async () => (await app(projectA, "web"))?.instance?.state === "running", 5000, "running");
+		expect((await app(projectA, "web"))!.instance!.urls).toEqual([{ port: "web", url: `https://${first[0]!.host}`, visibility: "link", kind: "domain" }]);
+		// The env's own address is the link too.
+		expect((hosting.last("app.start") as HostedAppRequest).env.PUBLIC_URL).toBe(`https://${first[0]!.host}`);
+		// No certificate warning: this runner's TLS is not http01.
+		expect((await app(projectA, "web"))!.linkWarning ?? null).toBeNull();
+
+		const host = first[0]!.host;
+		await post(projectA, "atlas/web/restart");
+		expect((hosting.last("app.restart") as HostedAppRequest).hosts[0]!.host).toBe(host);
+		await post(projectA, "atlas/web/stop");
+		await post(projectA, "atlas/web/start");
+		expect((hosting.last("app.start") as HostedAppRequest).hosts[0]!.host).toBe(host);
+		await alex.json(`/v1/containers/${projectA.id}/close?force=true`, { method: "POST", json: {} });
+		await alex.json(`/v1/containers/${projectA.id}/reopen`, { method: "POST", json: {} });
+		await until(async () => !(await alex.json<Container>(`/v1/containers/${projectA.id}`)).closedAt, 30_000, "reopened");
+		// The fixture's folder was never committed: closing let it go, so it is written again.
+		const home = runner.test.runner.account(wsId).home;
+		await until(() => existsSync(join(home, projectA.slug, "atlas")), 30_000, "the worktree back");
+		mkdirSync(join(home, projectA.slug, "atlas", "web"), { recursive: true });
+		writeFileSync(join(home, projectA.slug, "atlas", "web", "server.ts"), "Bun.serve({ port: 3000 }) // uncommitted\n");
+		const reopened = await post(projectA, "atlas/web/start");
+		expect([reopened.status, reopened.status === 200 ? "" : await reopened.text()]).toEqual([200, ""]);
+		expect((hosting.last("app.start") as HostedAppRequest).hosts[0]!.host).toBe(host);
+
+		// New link: another address, and the old one is no longer known to Yard.
+		expect((await post(projectA, "atlas/web/rotate-link")).status).toBe(200);
+		const rotated = (hosting.last("app.restart") as HostedAppRequest).hosts[0]!.host;
+		expect(rotated).toMatch(LINK);
+		expect(rotated).not.toBe(host);
+		const labels = await stack.api.deps.db.query.publicHost.findMany();
+		expect(labels.map((l) => l.label)).not.toContain(host.split(".")[0]!);
+		expect(labels.map((l) => l.label)).toContain(rotated.split(".")[0]!);
+		// An app with no link port has nothing to rotate.
+		expect((await post(projectA, "atlas/db/rotate-link")).status).toBe(409);
+
+		// Reset without keeping data drops it too.
+		await post(projectA, "atlas/web/reset", { keepData: false });
+		await post(projectA, "atlas/web/start");
+		const afterReset = (hosting.last("app.start") as HostedAppRequest).hosts[0]!.host;
+		expect(afterReset).toMatch(LINK);
+		expect(afterReset).not.toBe(rotated);
+
+		// Under a domain whose certificates are per host (http01), the name is in public logs: the row says so.
+		const hostingSettings = (tls: "http01" | "off") => alex.json(`/v1/orgs/${orgId}/runners/${hostingRunnerId}/hosting`, { method: "PUT", json: { enabled: true, domain: DOMAIN, acceptsWorkspaces: false, tls } });
+		await hostingSettings("http01");
+		expect((await app(projectA, "web"))!.linkWarning).toContain("certificate logs");
+		await hostingSettings("off");
+		expect((await app(projectA, "web"))!.linkWarning ?? null).toBeNull();
+		await alex.json(`/v1/workspaces/${wsId}/apps/atlas/web`, { method: "PUT", json: { spec: kept } });
 	}, 90_000);
 
 	test("reset keeps or drops a database's data; closing a project stops its apps, deleting it removes them", async () => {
@@ -560,4 +653,61 @@ describe("apps of the workspace itself", () => {
 		await post(projectB, "atlas/web/stop");
 		expect((await view()).previews.some((p) => p.containerId === projectB.id)).toBe(false);
 	}, 60_000);
+
+	test("apps of two repositories: a link and a dependency across them, in start order, and a link to nothing is broken", async () => {
+		// A backend with its database and API, and a mobile app whose Metro calls that API.
+		await gh.addRepo("northport/backend", { files: { "package.json": "{}" } });
+		await gh.addRepo("northport/mobile", { files: { "app.json": '{ "expo": { "scheme": "atlas" } }' } });
+		gh.addUser("alexkim-personal-token", { name: "Alex Kim", email: "alex@users.example", repos: ["northport/atlas", "northport/backend", "northport/mobile"] });
+		for (const fullName of ["northport/backend", "northport/mobile"]) {
+			const repoId = (await alex.json<{ id: string }>(`/v1/orgs/${orgId}/repos`, { json: { fullName } })).id;
+			await alex.json(`/v1/workspaces/${wsId}/repos`, { json: { repoId } });
+		}
+		await until(async () => (await alex.json<{ repos: { status: string }[] }>(`/v1/workspaces/${wsId}/repos`)).repos.every((r) => r.status === "ready"), 20_000, "the clones");
+		await alex.json(`/v1/workspaces/${wsId}/apps/backend/pg`, { method: "PUT", json: { spec: { kind: "database", engine: "postgres" } } });
+		await alex.json(`/v1/workspaces/${wsId}/apps/backend/api`, { method: "PUT", json: { spec: { kind: "service", start: "bun src/index.ts", ports: [{ port: 3000 }], dependsOn: ["pg"], databases: [{ app: "pg", env: "DATABASE_URL" }] } } });
+		const metro = { kind: "service", start: "npx expo start --dev-client --port $PORT", ports: [{ port: 8081 }], dependsOn: ["backend/api"], env: { EXPO_PUBLIC_API_URL: "{{app.backend/api.url}}", LEGACY: "{{app.backend/gone.url}}" } };
+		await alex.json(`/v1/workspaces/${wsId}/apps/mobile/metro`, { method: "PUT", json: { spec: metro } });
+
+		// The env says what is broken before anything starts.
+		const env = await alex.json<{ vars: { name: string; status: string; detail: string | null }[]; issues: number }>(`/v1/workspaces/${wsId}/apps/mobile/metro/env`);
+		expect(env.vars.find((v) => v.name === "EXPO_PUBLIC_API_URL")).toMatchObject({ status: "ok" });
+		expect(env.vars.find((v) => v.name === "LEGACY")).toMatchObject({ status: "broken-link", detail: "{{app.backend/gone.url}}: no app named backend/gone" });
+		expect((await wsApp("metro"))!.envIssues).toBe(1);
+		// A device link that runs code is refused; the development build's deep link is kept.
+		const unsafe = await alex.request(`/v1/workspaces/${wsId}/apps/mobile/metro`, { method: "PUT", json: { spec: { ...metro, deviceLinks: [{ label: "x", url: "javascript:alert(1)" }] } } });
+		expect(unsafe.status).toBe(400);
+		expect(await unsafe.text()).toContain("javascript: links are not allowed");
+		const deepLink = { label: "Development build", url: "exp+atlas://expo-development-client/?url={{app.metro.url|urlencode}}" };
+		await alex.json(`/v1/workspaces/${wsId}/apps/mobile/metro`, { method: "PUT", json: { spec: { ...metro, env: { EXPO_PUBLIC_API_URL: "{{app.backend/api.url}}" }, deviceLinks: [deepLink] } } });
+		expect(await wsApp("metro")).toMatchObject({ deviceLinks: [], deviceLinksPending: true });
+
+		// Starting Metro alone brings the API and its database along, in order.
+		const before = hosting.calls.length;
+		expect((await act("mobile/metro/start")).status).toBe(200);
+		const starts = hosting.calls.slice(before).filter((c) => c.method === "app.start").map((c) => c.params as HostedAppRequest);
+		expect(starts.map((s) => `${s.app.repo}/${s.app.name}`)).toEqual(["backend/pg", "backend/api", "mobile/metro"]);
+		const [pg, api, m] = starts as [HostedAppRequest, HostedAppRequest, HostedAppRequest];
+		expect(api.after).toEqual([{ instanceId: pg.instanceId, name: "pg" }]);
+		expect(m.after).toEqual([{ instanceId: api.instanceId, name: "backend/api" }]);
+		const wsSlug = (await alex.json<{ slug: string }>(`/v1/workspaces/${wsId}`)).slug;
+		expect(m.env.EXPO_PUBLIC_API_URL).toBe(`https://api-${wsSlug}.${DOMAIN}`);
+		// Nothing of the other repository is injected into Metro's env.
+		expect(Object.keys(m.env).filter((k) => k.startsWith("YARD_APP_"))).toEqual([]);
+		await until(async () => (await view()).apps.filter((a) => ["pg", "api", "metro"].includes(a.name)).every((a) => a.instance?.state === "running"), 5000, "the three running");
+		// Running, the deep link points the development build at Metro's address.
+		expect(await wsApp("metro")).toMatchObject({ deviceLinks: [{ label: "Development build", url: `exp+atlas://expo-development-client/?url=${encodeURIComponent(`https://metro-${wsSlug}.${DOMAIN}`)}` }], deviceLinksPending: false });
+
+		// Start all orders them the same way across repositories.
+		for (const name of ["mobile/metro", "backend/api", "backend/pg"]) await act(`${name}/stop`);
+		const again = hosting.calls.length;
+		expect((await act("start")).status).toBe(200);
+		const order = hosting.calls
+			.slice(again)
+			.filter((c) => c.method === "app.start")
+			.map((c) => `${(c.params as HostedAppRequest).app.repo}/${(c.params as HostedAppRequest).app.name}`)
+			.filter((n) => !n.startsWith("atlas/"));
+		expect(order).toEqual(["backend/pg", "backend/api", "mobile/metro"]);
+		await act("stop");
+	}, 90_000);
 });

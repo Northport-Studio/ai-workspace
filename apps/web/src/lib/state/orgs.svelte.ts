@@ -2,7 +2,7 @@ import { getContext, setContext } from "svelte";
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import { isOrgAdmin, type OrgRole } from "@yard/shared";
 import type { components } from "@yard/shared/client";
-import { BillingState } from "./billing.svelte.ts";
+
 import { errorText } from "#lib/format/nav.ts";
 export { emailDomain, MAX_EMAIL_DOMAINS } from "#lib/format/orgs.ts";
 
@@ -26,10 +26,8 @@ export class OrgState {
 	error = $state<string | null>(null);
 	/** The slug does not exist, or the caller is not a member (the API answers 404 for both). */
 	notFound = $state(false);
-	/** The code of the last failed action (`plan_required`: an invite or a role that needs a bigger plan). */
+	/** The code of the last failed action. */
 	errorCode = $state<string | null>(null);
-	/** The plan and seats: Settings → Billing and the over-seats strip read it. */
-	readonly billing = new BillingState();
 
 	#loadSeq = 0;
 
@@ -57,7 +55,6 @@ export class OrgState {
 			this.org = org;
 			this.members = members.members;
 			this.invites = invites.invites;
-			void this.billing.load(org.id);
 		} catch (err) {
 			if (seq !== this.#loadSeq) return;
 			this.org = null;
@@ -128,8 +125,6 @@ export class OrgState {
 		return this.#run(async (org) => {
 			const member = await unwrap(api.PATCH("/v1/orgs/{org}/members/{userId}", { params: { path: { org, userId } }, body: { role } }));
 			this.members = this.members.map((m) => (m.userId === userId ? member : m));
-			// A viewer took a seat, or an editor freed one: the strip and Billing follow at once.
-			void this.billing.load(org);
 		});
 	}
 
@@ -138,7 +133,6 @@ export class OrgState {
 		return this.#run(async (org) => {
 			await unwrap(api.DELETE("/v1/orgs/{org}/members/{userId}", { params: { path: { org, userId } } }));
 			this.members = this.members.filter((m) => m.userId !== userId);
-			void this.billing.load(org);
 		});
 	}
 

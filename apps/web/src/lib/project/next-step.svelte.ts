@@ -11,11 +11,15 @@ import { baseName, operationName } from "#lib/container/git-ladder.ts";
 import { planCurrent, planLine, projectPlan } from "#lib/container/progress.ts";
 import { abortOperation, conflictingFiles, fetchBase, type Worktree } from "#lib/container/worktree-git.ts";
 import { filesToResolve } from "#lib/code/resolve-files.ts";
+import { sourcesOf } from "#lib/code/sources.svelte.ts";
 import { openSettings } from "#lib/settings/tabs.ts";
 import { activityLine, agentAtWork, backgroundCaption, doneBar, openCriteria, projectTestRuns, prStage, statusCriteria, testCaption, testsFailing, type ContainerDto, type DoneAction } from "#lib/state/containers.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import type { ContainerView } from "#lib/container/view.svelte.ts";
-import { nextStep, type NextStepView } from "./next-step.ts";
+import { openAccount } from "#lib/account/tabs.ts";
+import { nextStep, signInTarget, type NextStepView } from "./next-step.ts";
+import { detailText } from "./setup-failure.ts";
+import { copyText } from "#lib/format/nav.ts";
 
 type WorktreeRepo = ContainerDto["repos"][number];
 
@@ -37,6 +41,9 @@ export class NextStepSystem {
 	confirmQueue = $state(false);
 	conflictFiles = $state.raw<Record<string, string[] | null>>({});
 	openedCards = $state<Record<string, boolean>>({});
+	/** The failed setup's Details are open, and Copy just worked. */
+	setupDetailOpen = $state(true);
+	setupDetailCopied = $state(false);
 	finishing = $state<string | null>(null);
 	gitBusy = $state<"resolve" | "abort" | null>(null);
 	now = $state(Date.now());
@@ -89,7 +96,8 @@ export class NextStepSystem {
 		return this.session.canEdit;
 	}
 	get busy(): boolean {
-		return !!this.containers.isBusy(this.container.id);
+		// A merge from the bar counts until it is over, the close after "Merge and finish" included.
+		return !!this.containers.isBusy(this.container.id) || !!this.containers.mergingOf(this.container.id);
 	}
 
 	async act(run: () => Promise<boolean>, done?: string): Promise<boolean> {
@@ -141,6 +149,17 @@ export class NextStepSystem {
 	readonly resolvingRepo = $derived(this.containers.resolving[this.container.id] ?? null);
 	/** More than one card above the bar: they start collapsed. A lone card is always open. */
 	readonly stacked = $derived(this.conflicting.length + (this.openCount > 0 ? 1 : 0) > 1);
+	/** Copies a failed setup's detail; "Copied" shows for two seconds. */
+	async copySetupDetail(): Promise<void> {
+		const detail = this.container.errorDetail;
+		if (!detail) return;
+		if (!(await copyText(detailText(detail)))) {
+			this.failure = { text: "The browser did not allow copying. Open Details and select the text instead.", code: null };
+			return;
+		}
+		this.setupDetailCopied = true;
+		setTimeout(() => (this.setupDetailCopied = false), 2000);
+	}
 	cardExpanded = (key: string) => !this.stacked || !!this.openedCards[key];
 	cardToggle = (key: string) => (this.stacked ? (expanded: boolean) => (this.openedCards = { ...this.openedCards, [key]: expanded }) : undefined);
 	readonly finishingRepo = $derived(this.finishing ? (this.pr.worktrees.find((repo) => repo.slug === this.finishing && repo.operation) ?? null) : null);
@@ -210,6 +229,7 @@ export class NextStepSystem {
 		const repo = target ? this.pr.worktrees.find((item) => item.slug === target) : undefined;
 		if (action === "continue") void this.continueWork();
 		else if (action === "criteria") this.deps.oncriteria();
+		else if (action === "accept") void this.act(() => containers.acceptCriteria(container.id), "Accepted as it is, merging is open");
 		else if (action === "finish") this.finishing = target ?? null;
 		else if (action === "resolve" && repo) void this.resolve(repo);
 		else if (action === "git") this.deps.ongit(target);
@@ -239,13 +259,14 @@ export class NextStepSystem {
 				return session.deleteContainer(container.id, container.slug);
 			case "answer":
 				return this.deps.onanswer();
+			case "retry-setup":
+				return void this.act(() => containers.retry(container.id), "Setting it up again");
 			case "back":
 				return void this.act(() => containers.stop(container.id), "Back to draft");
 			case "mark-done":
 				return void this.act(() => containers.markDone(container.id));
 			case "sign-in":
-				if (this.signIn && this.refused?.[0]) this.signIn.signIn(this.refused[0].provider, this.refused[0].id);
-				return;
+				return this.signInAgain();
 			default:
 				return this.#doneAction(id as DoneAction["id"]);
 		}
@@ -265,11 +286,11 @@ export class NextStepSystem {
 		this.confirmMerge = null;
 		const { containers, session } = this;
 		const container = this.container;
-		void this.act(() => containers.merge(container.id), andClose ? undefined : "Merged").then(async (merged) => {
-			if (!merged || !andClose) return;
-			const { slug, title } = container;
-			const next = session.nextAfterClose(container.id);
-			if (await this.act(() => containers.close(container.id))) session.containerClosed(slug, `Merged and finished "${title}". It is under Done on the Projects page, to read or reopen.`, next);
+		const { slug, title } = container;
+		// Read before the close: once closed, the project is no longer in the list it is the next one after.
+		let next: string | null = null;
+		void this.act(() => containers.mergeAndFinish(container.id, { close: andClose, beforeClose: () => (next = session.nextAfterClose(container.id)) }), andClose ? undefined : "Merged").then((done) => {
+			if (done && andClose) session.containerClosed(slug, `Merged and finished "${title}". It is under Done on the Projects page, to read or reopen.`, next);
 		});
 	}
 
@@ -278,19 +299,36 @@ export class NextStepSystem {
 		void openSettings("general");
 	}
 
-	/** "Start a new project…": the Create spec dialog, from this project, with the blocks it linked from the workspace. */
+	/** "Start a new project…": Home's composer, with the blocks this project linked from the workspace. */
 	newProject(): void {
 		const canvas = this.deps.view()?.canvas ?? null;
 		const linked = canvas ? canvas.topLevel.filter((block) => contextual(block) && !!block.origin) : [];
 		this.session.createSpec(linked, this.container.slug);
-		if (this.session.specRequest) this.session.specRequest = { ...this.session.specRequest, linked: true };
 	}
 
 	// ── Signing in ──────────────────────────────────────────────────────
 	readonly signedOut = $derived(this.container.agentState === "error" && this.container.errorAuth);
 	readonly signIn = $derived(this.session.agentSignIn);
 	readonly signedInAgain = $derived(this.signedOut && !!this.refused?.length && !!this.signIn?.accounts.accounts.some((a) => a.status === "active" && this.refused!.some((r) => r.id === a.id)));
+	/** "Sign in again": the sign-in dialog on this page when there is one, else Account → Agents over this page. Never another page. */
+	signInAgain(): void {
+		const signIn = this.signIn;
+		const target = signInTarget({ canSignInHere: !!signIn, refused: this.refused, accounts: signIn?.accounts.accounts ?? [], provider: this.container.agent?.provider ?? null });
+		if (target.kind === "dialog" && signIn) signIn.signIn(target.provider, target.accountId);
+		else void openAccount("agents");
+	}
 	readonly finished = $derived(this.container.status === "ready" && !this.container.error && progressFinished(this.container.progress));
+
+	/** While the project is set up: a repository of it whose clone still runs, which setup waits on. */
+	readonly #waitingOn = $derived.by(() => {
+		const container = this.container;
+		if (container.status !== "creating" || container.agentState === "error") return null;
+		const workspaceId = this.session.workspace?.id;
+		if (!workspaceId) return null;
+		const mounted = sourcesOf(workspaceId).repos;
+		const cloning = container.repos.map((r) => mounted.find((m) => m.repo.id === r.repoId)).find((m) => m && m.status === "cloning");
+		return cloning?.repo.fullName ?? null;
+	});
 
 	// ── What the bar says ───────────────────────────────────────────────
 	readonly bar = $derived.by((): NextStepView => {
@@ -304,9 +342,9 @@ export class NextStepSystem {
 			finished: this.finished,
 			signedOut: this.signedOut,
 			signedInAgain: this.signedInAgain,
-			canSignInHere: !!this.signIn && !!this.refused?.[0],
 			starting: !!this.containers.isBusy(container.id, "start"),
 			done: this.done,
+			waitingOn: this.#waitingOn,
 		});
 	});
 	readonly showFooter = $derived(this.bar.state === "done");
