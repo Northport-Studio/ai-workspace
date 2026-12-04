@@ -58606,6 +58606,8 @@ export interface paths {
             parameters: {
                 query?: {
                     container?: string;
+                    /** @description Only the threads on this entity key (`task:tsk_…`, `doc:doc_…`) */
+                    ref?: string;
                 };
                 header?: never;
                 path: {
@@ -59220,6 +59222,272 @@ export interface paths {
                 };
             };
         };
+        trace?: never;
+    };
+    "/v1/workspaces/{ws}/links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What a thing links to, what links to it, and what is attached to it */
+        get: {
+            parameters: {
+                query: {
+                    ref: string;
+                };
+                header?: never;
+                path: {
+                    ws: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Links"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Attach a thing to another */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    ws: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AttachLinkBody"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EntityLink"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/links/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Detach an attached thing */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Ok"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/v1/notifications": {
@@ -66118,7 +66386,7 @@ export interface components {
         };
         ContextEntity: {
             /** @enum {string} */
-            kind: "doc" | "prototype" | "project" | "research" | "canvas" | "block" | "file" | "repo" | "repo-branch" | "repo-pr" | "repo-issue" | "repo-commit" | "chat" | "monitor" | "stat" | "action" | "goal" | "url" | "file-lines" | "upload" | "branch" | "commit" | "message";
+            kind: "doc" | "prototype" | "project" | "research" | "canvas" | "block" | "file" | "repo" | "repo-branch" | "repo-pr" | "repo-issue" | "repo-commit" | "chat" | "monitor" | "stat" | "action" | "goal" | "url" | "file-lines" | "upload" | "branch" | "commit" | "message" | "task" | "cycle" | "calendar-entry" | "conversation" | "conversation-message" | "person" | "date";
             id: string;
             label?: string;
             blockType?: string;
@@ -71073,8 +71341,9 @@ export interface components {
                 /** @enum {string} */
                 kind: "text";
                 /** @enum {string} */
-                doc: "spec" | "note";
+                doc: "spec" | "note" | "doc";
                 blockId?: string;
+                docId?: string;
                 from?: string;
                 to?: string;
                 quote: string;
@@ -71087,6 +71356,11 @@ export interface components {
                 /** @enum {string} */
                 side: "old" | "new";
                 quote: string;
+            } | {
+                /** @enum {string} */
+                kind: "entity";
+                ref: string;
+                label?: string;
             };
             resolved: boolean;
             resolvedBy: {
@@ -71153,8 +71427,9 @@ export interface components {
                 /** @enum {string} */
                 kind: "text";
                 /** @enum {string} */
-                doc: "spec" | "note";
+                doc: "spec" | "note" | "doc";
                 blockId?: string;
+                docId?: string;
                 from?: string;
                 to?: string;
                 quote: string;
@@ -71167,6 +71442,11 @@ export interface components {
                 /** @enum {string} */
                 side: "old" | "new";
                 quote: string;
+            } | {
+                /** @enum {string} */
+                kind: "entity";
+                ref: string;
+                label?: string;
             };
             /** @default  */
             body: string;
@@ -71181,6 +71461,37 @@ export interface components {
         };
         EditCommentBody: {
             body: string;
+        };
+        Links: {
+            key: string;
+            outgoing: components["schemas"]["EntityLink"][];
+            incoming: components["schemas"]["EntityLink"][];
+            attached: components["schemas"]["EntityLink"][];
+        };
+        EntityLink: {
+            id: string;
+            from: {
+                key: string;
+                kind: string;
+            };
+            to: {
+                key: string;
+                kind: string;
+            };
+            relation: components["schemas"]["LinkRelation"];
+            origin: string;
+            quote: string | null;
+            createdBy: {
+                id: string;
+                name: string;
+            } | null;
+            createdAt: string;
+        };
+        /** @enum {string} */
+        LinkRelation: "mentions" | "references" | "attached" | "started_from";
+        AttachLinkBody: {
+            to: string;
+            thing: string;
         };
         Notification: {
             id: string;

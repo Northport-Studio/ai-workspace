@@ -85,7 +85,7 @@ export interface EditorReferences {
 	uploaded?(path: string, size: number): void;
 }
 
-const KIND_LABEL: Record<Reference["kind"], string> = { image: "Image", file: "File", link: "Link", block: "Block", repo: "Repository", code: "Code", doc: "Doc", project: "Project", prototype: "Prototype", canvas: "Canvas", research: "Research project", branch: "Branch", pr: "Pull request", issue: "Issue" };
+const KIND_LABEL: Record<Reference["kind"], string> = { image: "Image", file: "File", link: "Link", block: "Block", repo: "Repository", code: "Code", doc: "Doc", project: "Project", prototype: "Prototype", canvas: "Canvas", research: "Research project", branch: "Branch", pr: "Pull request", issue: "Issue", task: "Task", cycle: "Cycle", "calendar-entry": "Calendar entry", conversation: "Conversation", "conversation-message": "Message", person: "Person", date: "Date" };
 const shortUrl = (url: string): string => url.replace(/^https?:\/\//i, "").replace(/\/$/, "");
 
 /** What a reference shows where nothing can look its target up (a note on the canvas): its own words. */

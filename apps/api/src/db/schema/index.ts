@@ -12,6 +12,7 @@ export * from "./api-key.ts";
 export * from "./admin.ts";
 export * from "./hosting.ts";
 export * from "./comment.ts";
+export * from "./link.ts";
 export * from "./cluster.ts";
 export * from "./preference.ts";
 export * from "./apps.ts";

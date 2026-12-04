@@ -7724,7 +7724,14 @@
 							"upload",
 							"branch",
 							"commit",
-							"message"
+							"message",
+							"task",
+							"cycle",
+							"calendar-entry",
+							"conversation",
+							"conversation-message",
+							"person",
+							"date"
 						]
 					},
 					"id": {
@@ -29937,12 +29944,17 @@
 										"type": "string",
 										"enum": [
 											"spec",
-											"note"
+											"note",
+											"doc"
 										]
 									},
 									"blockId": {
 										"type": "string",
 										"pattern": "^[A-Za-z0-9_-]{1,64}$"
+									},
+									"docId": {
+										"type": "string",
+										"pattern": "^doc_[0-9a-z]{6,40}$"
 									},
 									"from": {
 										"type": "string",
@@ -30005,6 +30017,31 @@
 									"line",
 									"side",
 									"quote"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"enum": [
+											"entity"
+										]
+									},
+									"ref": {
+										"type": "string",
+										"minLength": 3,
+										"maxLength": 600,
+										"pattern": "^[a-z][a-z0-9-]*:.+$"
+									},
+									"label": {
+										"type": "string",
+										"maxLength": 200
+									}
+								},
+								"required": [
+									"kind",
+									"ref"
 								]
 							}
 						]
@@ -30295,12 +30332,17 @@
 										"type": "string",
 										"enum": [
 											"spec",
-											"note"
+											"note",
+											"doc"
 										]
 									},
 									"blockId": {
 										"type": "string",
 										"pattern": "^[A-Za-z0-9_-]{1,64}$"
+									},
+									"docId": {
+										"type": "string",
+										"pattern": "^doc_[0-9a-z]{6,40}$"
 									},
 									"from": {
 										"type": "string",
@@ -30364,6 +30406,31 @@
 									"side",
 									"quote"
 								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"kind": {
+										"type": "string",
+										"enum": [
+											"entity"
+										]
+									},
+									"ref": {
+										"type": "string",
+										"minLength": 3,
+										"maxLength": 600,
+										"pattern": "^[a-z][a-z0-9-]*:.+$"
+									},
+									"label": {
+										"type": "string",
+										"maxLength": 200
+									}
+								},
+								"required": [
+									"kind",
+									"ref"
+								]
 							}
 						]
 					},
@@ -30414,6 +30481,149 @@
 				},
 				"required": [
 					"body"
+				]
+			},
+			"Links": {
+				"type": "object",
+				"properties": {
+					"key": {
+						"type": "string"
+					},
+					"outgoing": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/EntityLink"
+						}
+					},
+					"incoming": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/EntityLink"
+						}
+					},
+					"attached": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/EntityLink"
+						}
+					}
+				},
+				"required": [
+					"key",
+					"outgoing",
+					"incoming",
+					"attached"
+				]
+			},
+			"EntityLink": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"from": {
+						"type": "object",
+						"properties": {
+							"key": {
+								"type": "string"
+							},
+							"kind": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"key",
+							"kind"
+						]
+					},
+					"to": {
+						"type": "object",
+						"properties": {
+							"key": {
+								"type": "string"
+							},
+							"kind": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"key",
+							"kind"
+						]
+					},
+					"relation": {
+						"$ref": "#/components/schemas/LinkRelation"
+					},
+					"origin": {
+						"type": "string"
+					},
+					"quote": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"createdBy": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"id",
+							"name"
+						]
+					},
+					"createdAt": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"id",
+					"from",
+					"to",
+					"relation",
+					"origin",
+					"quote",
+					"createdBy",
+					"createdAt"
+				]
+			},
+			"LinkRelation": {
+				"type": "string",
+				"enum": [
+					"mentions",
+					"references",
+					"attached",
+					"started_from"
+				]
+			},
+			"AttachLinkBody": {
+				"type": "object",
+				"properties": {
+					"to": {
+						"type": "string",
+						"minLength": 3,
+						"maxLength": 600,
+						"pattern": "^[a-z][a-z0-9-]*:.+$"
+					},
+					"thing": {
+						"type": "string",
+						"minLength": 3,
+						"maxLength": 600,
+						"pattern": "^[a-z][a-z0-9-]*:.+$"
+					}
+				},
+				"required": [
+					"to",
+					"thing"
 				]
 			},
 			"Notification": {
@@ -97237,6 +97447,17 @@
 						"required": false,
 						"name": "container",
 						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"maxLength": 600,
+							"description": "Only the threads on this entity key (`task:tsk_…`, `doc:doc_…`)"
+						},
+						"required": false,
+						"description": "Only the threads on this entity key (`task:tsk_…`, `doc:doc_…`)",
+						"name": "ref",
+						"in": "query"
 					}
 				],
 				"responses": {
@@ -97806,6 +98027,295 @@
 					"comments"
 				],
 				"summary": "Delete your comment (workspace owners: any comment)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Ok"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/links": {
+			"get": {
+				"tags": [
+					"links"
+				],
+				"summary": "What a thing links to, what links to it, and what is attached to it",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 3,
+							"maxLength": 600,
+							"pattern": "^[a-z][a-z0-9-]*:.+$"
+						},
+						"required": true,
+						"name": "ref",
+						"in": "query"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Links"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"tags": [
+					"links"
+				],
+				"summary": "Attach a thing to another",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/AttachLinkBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/EntityLink"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/links/{id}": {
+			"delete": {
+				"tags": [
+					"links"
+				],
+				"summary": "Detach an attached thing",
 				"parameters": [
 					{
 						"schema": {

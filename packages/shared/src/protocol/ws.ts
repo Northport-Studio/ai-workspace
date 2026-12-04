@@ -68,6 +68,8 @@ export const ServerEventName = z.enum([
 	"conflict.resolved",
 	/** A comment thread was started, answered, edited, resolved or reopened: the `CommentThread` as it is now. */
 	"comment.thread",
+	/** On a workspace's channel: links of these things changed (`entity_link`), `{ keys }`; the Linked panels showing them read again. */
+	"link.changed",
 	/**
 	 * A sheet of the workspace canvas was added, renamed, moved, deleted or had its access changed: `{ workspaceId }`.
 	 * Nothing about the sheet itself: each tab reads the list again (`GET …/sheets`), which holds only what that person may see.

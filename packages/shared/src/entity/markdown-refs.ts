@@ -27,6 +27,13 @@ export function entityOfReference(ref: Reference, scope: ReferenceScope = {}): E
 		case "project":
 		case "canvas":
 		case "research":
+		case "task":
+		case "cycle":
+		case "calendar-entry":
+		case "conversation":
+		case "conversation-message":
+		case "person":
+		case "date":
 			return withLabel({ kind: ref.kind, id: ref.target });
 		case "prototype":
 		case "block":

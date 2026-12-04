@@ -14,6 +14,7 @@ import { registerRemoteRunRoutes } from "./remote-runs.ts";
 import { registerAgentAccountRoutes } from "./agent-accounts.ts";
 import { registerBucketRoutes } from "./buckets.ts";
 import { registerCommentRoutes } from "./comments.ts";
+import { registerLinkRoutes } from "./links.ts";
 import { registerApiKeyRoutes } from "./api-keys.ts";
 import { registerCliLoginRoutes } from "./cli-login.ts";
 import { registerDirectRoutes } from "./direct.ts";
@@ -123,6 +124,7 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerConflictRoutes(v1, deps);
 	registerDocEditRoutes(v1, deps);
 	registerCommentRoutes(v1, deps);
+	registerLinkRoutes(v1, deps);
 	registerNotificationRoutes(v1, deps);
 	registerFeedbackRoutes(v1, deps);
 	registerFeedbackInboxRoutes(v1, deps);

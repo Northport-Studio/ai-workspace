@@ -21,9 +21,12 @@ export const CommentAnchor = z.discriminatedUnion("kind", [
 	z.object({ kind: z.literal("block"), blockId: BlockId }),
 	z.object({
 		kind: z.literal("text"),
-		doc: z.enum(["spec", "note"]),
+		/** A project's spec, a note block, or a doc of the workspace (`docId`). */
+		doc: z.enum(["spec", "note", "doc"]),
 		/** The note block, for `doc: "note"`. */
 		blockId: BlockId.optional(),
+		/** The workspace doc, for `doc: "doc"`. */
+		docId: DocId.optional(),
 		from: z.string().max(200).optional(),
 		to: z.string().max(200).optional(),
 		quote: z.string().max(300),
@@ -40,6 +43,15 @@ export const CommentAnchor = z.discriminatedUnion("kind", [
 		line: z.number().int().min(1).max(10_000_000),
 		side: z.enum(["old", "new"]),
 		quote: z.string().max(300),
+	}),
+	/**
+	 * Anything of the workspace (a task, a cycle, a file, a project, a calendar entry, a message): `ref` is its entity
+	 * key (`entityKey`), `label` what it was called when the thread started.
+	 */
+	z.object({
+		kind: z.literal("entity"),
+		ref: z.string().min(3).max(600).regex(/^[a-z][a-z0-9-]*:.+$/),
+		label: z.string().max(200).optional(),
 	}),
 ]);
 export type CommentAnchor = z.infer<typeof CommentAnchor>;

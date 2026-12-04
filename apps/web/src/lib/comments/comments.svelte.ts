@@ -86,6 +86,14 @@ export class CommentsState {
 	/** Threads on passages of the spec (`doc: "spec"`), open ones first. */
 	readonly specThreads = $derived(this.threads.filter((t) => t.anchor.kind === "text" && t.anchor.doc === "spec").sort((a, b) => Number(a.resolved) - Number(b.resolved) || a.createdAt.localeCompare(b.createdAt)));
 
+	/** The threads on one thing (`doc:<id>`, `task:<id>`): on the thing itself, and on passages of a doc. */
+	threadsOn(key: string): CommentThread[] {
+		const docId = key.startsWith("doc:") ? key.slice(4) : null;
+		return this.threads
+			.filter((t) => (t.anchor.kind === "entity" && t.anchor.ref === key) || (docId !== null && t.anchor.kind === "text" && t.anchor.doc === "doc" && t.anchor.docId === docId))
+			.sort((a, b) => Number(a.resolved) - Number(b.resolved) || a.createdAt.localeCompare(b.createdAt));
+	}
+
 	/** The passage a new spec comment is about: the text selected in the spec when "Comment" was pressed. */
 	specQuote = $state<string | null>(null);
 

@@ -47,9 +47,11 @@
 		band?: Snippet;
 		/** "Changes by agents…" in the doc's menu. */
 		onagentchanges?: () => void;
+		/** Below the page: the doc's Linked panel. */
+		footer?: Snippet;
 	}
 
-	let { library, docState, people, saved, start, onstartwork, picked, phone = false, chats, chatHidden = null, linked = [], onshare, oninvite, shared = false, band, onagentchanges }: Props = $props();
+	let { library, docState, people, saved, start, onstartwork, picked, phone = false, chats, chatHidden = null, linked = [], onshare, oninvite, shared = false, band, onagentchanges, footer }: Props = $props();
 
 	const meta = $derived(library.current);
 	const canvas = $derived(library.canvas);
@@ -297,6 +299,7 @@
 					}}
 					ondrop={(event) => void pageEditor?.dropAtEnd(event)}
 				></div>
+				{#if footer}<div class={phone ? "" : "pl-[50px]"} data-doc-footer>{@render footer()}</div>{/if}
 			</div>
 		{/if}
 	</div>

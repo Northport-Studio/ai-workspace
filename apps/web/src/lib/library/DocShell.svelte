@@ -26,7 +26,9 @@
 	import { copyText } from "#lib/format/nav.ts";
 	import LibraryPageFrame, { type LibraryFrame } from "./LibraryPageFrame.svelte";
 	import { activityText } from "@yard/shared/chat";
-	import { InvestigationBar } from "@yard/shared/ui";
+	import { Button, CommentThread, InvestigationBar, LinkedPanel } from "@yard/shared/ui";
+	import { canvasAttachmentHref, newThreadProps, threadProps } from "#lib/comments/thread-items.ts";
+	import { LinkedState } from "#lib/links/links.svelte.ts";
 	import { investigationOfDoc } from "#lib/workspace/investigations.ts";
 	import { CONTINUE, investigationUi, type ContinueAs } from "#lib/workspace/investigation.svelte.ts";
 
@@ -50,6 +52,30 @@
 
 	// ── An investigation's doc: a bar under the header says how it stands, and offers what comes next ──
 	const investigation = $derived(investigationOfDoc(library.docId, session.sheets ?? null));
+
+	/** A comment being started on the doc: the passage selected when Comment was pressed, "" for the whole doc. */
+	let docQuote = $state<string | null>(null);
+	const quoteIn = (selector: string): string => {
+		const selection = window.getSelection();
+		const root = document.querySelector(selector);
+		return selection && !selection.isCollapsed && root && selection.anchorNode && root.contains(selection.anchorNode) ? selection.toString().trim().slice(0, 300) : "";
+	};
+
+	// The doc's Linked panel: what it mentions, what mentions it, what is attached to it.
+	let linkedState = $state<LinkedState | null>(null);
+	$effect(() => {
+		const id = library.docId;
+		const wsId = session.workspace?.id;
+		if (!id || !wsId) return;
+		const docTitle = (key: string) => (key.startsWith("doc:") ? library.docs.find((d) => d.id === key.slice(4))?.title : undefined);
+		const state = new LinkedState(wsId, `doc:${id}`, docTitle);
+		linkedState = state;
+		const stop = state.start();
+		return () => {
+			stop();
+			if (linkedState === state) linkedState = null;
+		};
+	});
 	const investigationKey = $derived(investigation?.sheetId ?? null);
 	$effect(() => {
 		const sheetId = investigationKey;
@@ -165,6 +191,7 @@
 				shared={shared.has(library.docId)}
 				band={investigation ? investigationBand : undefined}
 				onagentchanges={() => (changesOf = library.docId)}
+				footer={linkedPanel}
 			/>
 			{#if changesOf}
 				<DocAgentChangesDialog
@@ -181,6 +208,39 @@
 		{/if}
 	{/snippet}
 </LibraryPageFrame>
+
+{#snippet linkedPanel()}
+	{#if linkedState}
+		<LinkedPanel
+			outgoing={linkedState.outgoing}
+			incoming={linkedState.incoming}
+			attached={linkedState.attached}
+			loading={linkedState.loading}
+			canEdit={session.canEdit && !library.readOnly}
+			dropping={linkedState.dropping}
+			ondetach={(row) => void linkedState?.detach(row)}
+			{...linkedState.drop}
+		>
+			{#snippet comments()}
+				{@const state = library.canvas.comments}
+				{@const docId = library.docId!}
+				{@const opts = { members: library.canvas.members ?? [], me: library.canvas.host.user.id, href: canvasAttachmentHref(library.canvas.host) }}
+				{#each state.threadsOn(`doc:${docId}`) as thread (thread.id)}
+					<CommentThread quote={thread.anchor.kind === "text" ? thread.anchor.quote : undefined} {...threadProps(state, thread, { ...opts, canWrite: !library.readOnly })} />
+				{/each}
+				{#if !library.readOnly}
+					{#if docQuote === null}
+						<div class="flex gap-2">
+							<Button variant="ghost" size="sm" onclick={() => (docQuote = quoteIn("[data-doc-body]"))} data-doc-comment>Comment</Button>
+						</div>
+					{:else}
+						<CommentThread {...newThreadProps(state, `new:doc:${docId}`, () => (docQuote ? { kind: "text", doc: "doc", docId, quote: docQuote } : { kind: "entity", ref: `doc:${docId}`, label: library.current?.title || "Untitled" }), { ...opts, quote: docQuote || undefined, onstarted: () => (docQuote = null) })} />
+					{/if}
+				{/if}
+			{/snippet}
+		</LinkedPanel>
+	{/if}
+{/snippet}
 
 {#snippet cover()}
 	{#if openSpec}
