@@ -41,6 +41,16 @@ describe("the next step", () => {
 		expect(nextStep(facts({ signedOut: true })).actions.at(-1)!.href).toBeUndefined();
 	});
 
+	test("Resolve conflicts spins while the base is fetched and the agent is asked, and stays pressed until its turn shows", () => {
+		const conflict = { kind: "conflict", head: "PR conflicts", text: "atlas #1 conflicts with main", actions: [{ id: "resolve", label: "Resolve conflicts", primary: true, repo: "atlas", more: [{ id: "queue", label: "Queue for merge" }] }, { id: "merge", label: "Merge PRs", reason: "Merge PRs: conflicts." }] } as unknown as NextStepFacts["done"];
+		const idle = nextStep(facts({ status: "done", done: conflict }));
+		expect(idle.actions[0]).toMatchObject({ label: "Resolve conflicts", primary: true });
+		expect(idle.actions[0]!.pending).toBeFalsy();
+		const view = nextStep(facts({ status: "done", done: conflict, resolving: true }));
+		expect(view.actions[0]).toEqual({ id: "resolve", label: "Resolving…", primary: true, pending: true });
+		expect(view.actions[1]).toMatchObject({ id: "merge", reason: "Merge PRs: conflicts." });
+	});
+
 	test("a viewer only watches; the branch line says where it merges", () => {
 		expect(nextStep(facts({ canEdit: false, working: true })).actions).toEqual([]);
 		expect(nextStep(facts({ canEdit: false })).actions).toEqual([]);
