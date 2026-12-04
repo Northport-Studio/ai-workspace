@@ -13,6 +13,8 @@ import type { WorkMode } from "@yard/shared/ui";
 import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { makeLibraryPrototype } from "#lib/library/make-prototype.svelte.ts";
+import { sourcesOf } from "#lib/code/sources.svelte.ts";
+import { defaultRepoIds, needsRepoHint } from "./default-repos.ts";
 import { WorkDraft, type WorkFeedback, type WorkSendItem } from "#lib/workspace/work-draft.svelte.ts";
 import type { FeedbackEntry } from "./inbox.svelte.ts";
 
@@ -94,9 +96,43 @@ export class FeedbackMakeDialog {
 			},
 		});
 		if (options.entries.length > 1 && options.entries.length <= EACH_MAX && storedSplit() === "each") this.choose("each");
+		if (options.mode === "work") void this.#attachDefaultRepos();
+	}
+
+	#disposed = false;
+
+	/**
+	 * The repositories the project likely needs, as chips the person can remove (`defaultRepoIds`): the agent should not
+	 * have to check one out before it can start. Waits for the workspace's repositories once; a chip the person already
+	 * added or removed in the meantime is left as it is.
+	 */
+	async #attachDefaultRepos(): Promise<void> {
+		const workspaceId = this.#options.session.workspace?.id;
+		if (!workspaceId) return;
+		const sources = sourcesOf(workspaceId);
+		const before = this.draft.refs;
+		if (!sources.loaded) await sources.load();
+		if (this.#disposed || this.draft.refs !== before) return;
+		const projects = this.#options.session.containerState;
+		const projectRepos = (id: string) => (projects?.byId(id) ?? projects?.closed.find((project) => project.id === id) ?? sources.containers.find((project) => project.id === id))?.repos.filter((repo) => !repo.worktreeRemoved).map((repo) => repo.repoId) ?? null;
+		const ids = defaultRepoIds(this.entries, sources.repos, projectRepos).filter((id) => !this.draft.contextRepoIds.includes(id));
+		const refs = ids.flatMap((id) => {
+			const mounted = sources.repos.find((entry) => entry.repo.id === id);
+			return mounted ? [{ kind: "repo" as const, id, repoId: id, label: mounted.repo.fullName.split("/").pop() ?? mounted.repo.fullName }] : [];
+		});
+		if (refs.length > 0) this.draft.setRefs([...this.draft.refs, ...refs]);
+	}
+
+	/** A project would start with no repository while the workspace has several: the dialog says so above Send. */
+	get repoHint(): boolean {
+		const workspaceId = this.#options.session.workspace?.id;
+		if (this.draft.mode !== "work" || !workspaceId) return false;
+		const sources = sourcesOf(workspaceId);
+		return sources.loaded && needsRepoHint(this.draft.contextRepoIds, sources.repos);
 	}
 
 	dispose(): void {
+		this.#disposed = true;
 		this.#release();
 		this.draft.dispose();
 	}
