@@ -92,6 +92,11 @@ describe("Yard for desktop's downloads", () => {
 			await page.keyboard.press("Escape");
 			await panel.waitFor({ state: "detached", ...T });
 			expect(await page.evaluate(() => document.activeElement?.closest("[data-footer-desktop]") !== null)).toBe(true);
+			// A click outside closes it too.
+			await button.click();
+			await panel.waitFor(T);
+			await page.mouse.click(700, 300);
+			await panel.waitFor({ state: "detached", ...T });
 
 			// Connect a machine opens the existing dialog over the workspace.
 			await button.click();
@@ -139,6 +144,7 @@ describe("Yard for desktop's downloads", () => {
 			const home = await openPublic("/", DESKTOP, MAC_UA);
 			// The hero keeps its two buttons, with a quiet line to the downloads under it; the footer links there too.
 			await home.locator("[data-hero-desktop] a").waitFor(T);
+			expect(await home.locator("section[aria-labelledby='hero'] a.rounded-control").count()).toBe(2);
 			expect(await home.locator("footer a[href='/docs/install/desktop#download']").count()).toBe(1);
 			await home.locator("[data-hero-desktop] a").click();
 			await home.waitForURL(/\/docs\/install\/desktop#download$/, T);
@@ -150,9 +156,24 @@ describe("Yard for desktop's downloads", () => {
 				{ kind: "other", text: "Windows", href: DESKTOP.windows },
 				{ kind: "other", text: "Linux (AppImage)", href: DESKTOP.linux },
 			]);
-			// Step 1 points at the section, and nothing sent the visitor to sign in.
+			// Step 1 points at the section, the docs' footer links there too, and nothing sent the visitor to sign in.
 			expect(await home.locator("a[href='#download']").count()).toBeGreaterThan(0);
+			expect(await home.locator("footer a[href='/docs/install/desktop#download']").count()).toBe(1);
 			expect(home.url()).not.toContain("/signin");
+		}),
+		60_000,
+	);
+
+	test(
+		"without scripts the docs' Download section says where the downloads appear, never an empty box",
+		journey("desktop-docs-noscript", () => pages, async () => {
+			const context = await e2e.browser.newContext({ javaScriptEnabled: false });
+			const page = await context.newPage();
+			pages.push(page);
+			await page.goto(`${e2e.baseUrl}/docs/install/desktop`, { waitUntil: "domcontentloaded" });
+			const live = page.locator("[data-desktop-downloads-live='loading']");
+			expect(await live.innerText()).toContain("The downloads for your system appear here.");
+			await context.close();
 		}),
 		60_000,
 	);
