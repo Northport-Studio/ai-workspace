@@ -511,6 +511,7 @@
 				const found = (current?.goals?.items ?? []).find((goal) => goal.id === id || goal.slug === id);
 				return found ? { state: found.state } : null;
 			},
+			feedbackNew: () => current?.feedbackNew,
 		});
 	}
 	const tabValue = $derived(place === "home" ? "home" : (tabs?.active ?? ""));
