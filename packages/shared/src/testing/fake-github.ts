@@ -163,12 +163,15 @@ export function startFakeGithub(): FakeGithub {
 		if (parent) {
 			mkdirSync(join(dir, ".."), { recursive: true });
 			await run(join(dir, ".."), "clone", "-q", "--bare", parent.dir, dir);
+			await run(dir, "config", "receive.denyNonFastForwards", "false");
 			const fork: FakeRepo = { fullName, private: options.private ?? parent.private, description: options.description ?? parent.description, defaultBranch: parent.defaultBranch, dir, parent: parent.fullName };
 			repos.set(fullName, fork);
 			return fork;
 		}
 		mkdirSync(dir, { recursive: true });
 		await run(dir, "init", "--bare", "-q", "-b", "main");
+		// As on GitHub, a branch takes a force push. `git init` turns that off when the host's git has core.sharedRepository set.
+		await run(dir, "config", "receive.denyNonFastForwards", "false");
 		const seed = mkdtempSync(join(tmpdir(), "yard-seed-"));
 		await run(seed, "init", "-q", "-b", "main");
 		for (const [path, content] of Object.entries(options.files ?? { "README.md": `# ${fullName.split("/")[1]}\n` })) {
