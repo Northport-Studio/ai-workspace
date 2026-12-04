@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createTestRunner, git, type TestRunner } from "../testing/harness.ts";
@@ -43,11 +43,14 @@ describe("node_modules between sessions", () => {
 		// What an install leaves: the top-level node_modules and a workspace package's.
 		put(installed("one"), "module.exports = 1;\n");
 		put(join(home, "one", "atlas", "packages", "ui", "node_modules", "react", "index.js"));
+		// Bun makes them 0755 whatever the umask; the copy must be writable to the other members of the workspace.
+		chmodSync(join(home, "one", "atlas", "packages", "ui", "node_modules"), 0o755);
 
 		await t.call("container.create", { workspaceId: WS, slug: "two", repos: [repo("two")], blockIds: [], attachments: [] });
 		expect(existsSync(installed("two"))).toBe(true);
 		expect(existsSync(join(home, "two", "atlas", "packages", "ui", "node_modules", "react", "index.js"))).toBe(true);
 		expect(statSync(installed("two")).ino).toBe(statSync(installed("one")).ino);
+		expect(statSync(join(home, "two", "atlas", "packages", "ui", "node_modules")).mode & 0o020).toBe(0o020);
 	});
 
 	test("a worktree dropped and checked out again has its node_modules back; the cache keeps the newest two", async () => {
