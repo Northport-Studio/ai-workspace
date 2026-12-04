@@ -4,12 +4,13 @@
 	 * `sidebar-host.svelte.ts`; this draws the switcher, the places, the foot (Workspace settings, More in workspace, the
 	 * account and its bell), and the bars and dialogs of what is selected.
 	 */
-	import { AccountPanel, ContextTray, ContextSwitcher, Icon, Menu, MenuDivider, MenuItem, NavItemMenu, SelectionBar, BulkMenu, Sidebar, SidebarCustomizeDialog, type NavItemMenuArgs } from "@yard/shared/ui";
+	import { ActionSheet, AccountPanel, ContextTray, ContextSwitcher, Icon, Menu, MenuDivider, MenuItem, NavItemMenu, SelectionBar, BulkMenu, Sidebar, SidebarCustomizeDialog, type NavItemMenuArgs } from "@yard/shared/ui";
 	import type { NavItemId } from "./nav-tree.svelte.ts";
 	import NotificationsMenu from "./NotificationsMenu.svelte";
 	import ProjectBulkDialogs from "./ProjectBulkDialogs.svelte";
 	import { bulkActions } from "./project-bulk.svelte.ts";
 	import { sidebarHost, type SidebarHostProps } from "./sidebar-host.svelte.ts";
+	import { HoldSheet } from "./hold-sheet.svelte.ts";
 
 	let props: SidebarHostProps = $props();
 	const host = sidebarHost(() => props);
@@ -19,6 +20,13 @@
 	const store = $derived(host.store);
 	const workspace = $derived(host.workspace);
 	const moreAnchor = $derived(host.moreAnchor);
+	const SELECTABLE = ["project", "pinned", "docs", "prototypes", "repos", "canvases"] as const;
+	const selectableHere = (kind: string | undefined, section: string | null) => (SELECTABLE as readonly string[]).includes(kind ?? "doc") || (!!section && (SELECTABLE as readonly string[]).includes(section));
+	/** A row held on a touch screen: its action sheet. */
+	const hold = new HoldSheet(() => props.sidebar.items, {
+		navigate: (href) => props.onnavigate(href),
+		select: (item, section) => (selectableHere(item.kind, section) ? () => props.sidebar.select(item, "pick", section as never) : null),
+	});
 	const FOOT_ROW = "mx-2 flex items-center gap-2 rounded-control border-none bg-transparent px-2 text-left text-small font-medium text-fg hover:bg-surface-hover";
 </script>
 
@@ -122,7 +130,10 @@
 	selection={selectionBar}
 	onkindfold={(kind) => sidebar.fold(kind)}
 	{itemMenu}
-	selectable={["project", "pinned", "docs", "prototypes", "repos", "canvases"]}
+	selectable={[...SELECTABLE]}
+	onitemcopy={(item, event, section) => sidebar.items.copyInto(sidebar.dragSet(item, section), event)}
+	onitemhold={(item, section) => hold.open(item, section)}
+	held={hold.held?.item.id ?? null}
 	onitemselect={(item, how, section) => sidebar.select(item, how, section)}
 	selecting={sidebar.selecting}
 	onitemrename={(item, title) => sidebar.items.rename(item, title)}
@@ -143,6 +154,11 @@
 	{resize}
 />
 
+
+{#if hold.held}
+	{@const sheet = hold.view(sidebar.items.menu(hold.held.item))}
+	{#if sheet}<ActionSheet title={sheet.title} icon={hold.held.item.icon} items={sheet.items} onback={sheet.back} empty={sheet.empty} onclose={hold.close} />{/if}
+{/if}
 
 {#if host.customizing}
 	<SidebarCustomizeDialog items={host.customizable} ontoggle={(id, hidden) => sidebar.tree.setHidden(id as NavItemId, hidden)} onmove={(ids, id, by) => sidebar.tree.move(ids, id, by)} onreset={() => (sidebar.tree.showAll(), sidebar.tree.resetOrder())} onclose={() => (host.customizing = false)} />

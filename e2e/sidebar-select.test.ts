@@ -162,12 +162,15 @@ describe("selecting several rows of the sidebar", () => {
 			const row = (id: string) => section.locator(`[data-nav-doc='${id}']`).first();
 			await row(two.id).waitFor(T);
 			const url = phone.url();
-			// A finger held on the row: it is selected, nothing opens, and the drawer stays.
+			// A finger held on the row opens its action sheet (Copy first); its Select selects it, nothing opens, and the drawer stays.
 			await row(two.id).scrollIntoViewIfNeeded();
 			const box = (await row(one.id).locator("a").boundingBox())!;
 			await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: box.x + 40, y: box.y + box.height / 2 }] });
-			await section.locator(`[data-nav-doc='${one.id}'][data-selected]`).waitFor(T);
+			const sheet = phone.locator("[data-action-sheet]");
+			await sheet.waitFor(T);
 			await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+			await sheet.locator("[data-sheet-action='select']").tap();
+			await section.locator(`[data-nav-doc='${one.id}'][data-selected]`).waitFor(T);
 			// The lift's click is not a press on the bar that now lies under the finger: still one row, no composer.
 			const bar = section.page().locator("[data-selection-rows] [data-selection-bar='1']");
 			await bar.waitFor(T);

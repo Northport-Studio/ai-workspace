@@ -9,6 +9,7 @@ export const covers = [
 	"AuthShell",
 		"Drawer",
 	"Sheet",
+	"ActionSheet",
 	"ChatActivity",
 	"SubagentList",
 	"BackgroundWorkList",

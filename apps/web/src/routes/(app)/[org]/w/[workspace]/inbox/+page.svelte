@@ -9,7 +9,7 @@
 	import { page } from "$app/state";
 	import type { ConversationMessageDto, InboxItem } from "@yard/shared/contract";
 	import { AGENT_HANDLES, agentSignature, proposalAs, readLine } from "@yard/shared";
-	import { Avatar, Button, Icon, IconButton, MentionPeek, ProposalCard, dragCarries, itemOfWorkRef, readDrop, setItemDrag, MessageActions, MessageReactions, PageHeader, ReferenceCard, TextArea, TextField, UseInMenu, cx, type LinkedRow } from "@yard/shared/ui";
+	import { Avatar, Button, carriesItems, Icon, IconButton, MentionPeek, ProposalCard, dragCarries, itemOfWorkRef, readDrop, setItemDrag, MessageActions, MessageReactions, PageHeader, ReferenceCard, TextArea, TextField, UseInMenu, cx, type LinkedRow } from "@yard/shared/ui";
 	import { NavItemActions, projectRow } from "#lib/workspace/nav-items.svelte.ts";
 	import type { Reference } from "@yard/shared/doc";
 	import type { EntityRef } from "@yard/shared/entity";
@@ -270,6 +270,15 @@
 	};
 
 	function onpaste(event: ClipboardEvent) {
+		// A thing copied in the app joins the draft as dropping it on the composer does.
+		if (view && carriesItems(event.clipboardData)) {
+			const dropped = messageOfDrop(readDrop(event.clipboardData));
+			if (!isEmptyDrop(dropped)) {
+				event.preventDefault();
+				intoDraft(view, dropped);
+				return;
+			}
+		}
 		const files = [...(event.clipboardData?.files ?? [])];
 		if (!files.length || !view) return;
 		event.preventDefault();
@@ -300,15 +309,16 @@
 		if (!on || isEmptyDrop(dropped)) return;
 		event.preventDefault();
 		event.stopPropagation();
-		if (where === "composer") {
-			if (dropped.text) on.draft = on.draft.trim() ? `${on.draft.replace(/\s+$/, "")}\n${dropped.text}` : dropped.text;
-			if (dropped.files.length) void on.attach(dropped.files);
-			for (const one of dropped.paths) void attachFile(on, one.path, one.name);
-			return;
-		}
+		if (where === "composer") return intoDraft(on, dropped);
 		const copies = (await Promise.all(dropped.paths.map((one) => fileAt(one.path, one.name)))).filter((file): file is File => !!file);
 		await on.post(dropped.text, [...dropped.files, ...copies]);
 	};
+	/** What a drop on the composer (or a paste of a copied thing) adds to the draft. */
+	function intoDraft(on: ConversationView, dropped: ReturnType<typeof messageOfDrop>) {
+		if (dropped.text) on.draft = on.draft.trim() ? `${on.draft.replace(/\s+$/, "")}\n${dropped.text}` : dropped.text;
+		if (dropped.files.length) void on.attach(dropped.files);
+		for (const one of dropped.paths) void attachFile(on, one.path, one.name);
+	}
 	const sendOnEnter = (on: ConversationView | null) => (event: KeyboardEvent) => {
 		if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
 			event.preventDefault();

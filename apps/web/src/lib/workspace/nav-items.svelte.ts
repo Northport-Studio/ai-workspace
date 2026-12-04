@@ -15,7 +15,7 @@ import { tick } from "svelte";
 import * as Y from "yjs";
 import { addDoc, docsMap, pageFragment, updateBlock, type Block, type DocMeta } from "@yard/shared/canvas";
 import type { Reference } from "@yard/shared/doc";
-import { docNodeOf, itemOfWorkRef, setItemDrag, type NavDoc, type NavItemFact, type NavItemKind, type NavItemTarget, type StatusTone, type WorkRef } from "@yard/shared/ui";
+import { copyItems, docNodeOf, itemOfWorkRef, setItemCopy, setItemDrag, type DragItem, type NavDoc, type NavItemFact, type NavItemKind, type NavItemTarget, type StatusTone, type WorkRef } from "@yard/shared/ui";
 import { api } from "#lib/api.ts";
 import { queueCaption } from "#lib/container/merge-queue.ts";
 import { planStep, projectPlan } from "#lib/container/progress.ts";
@@ -123,6 +123,8 @@ export interface NavItemMenuModel {
 	onmention?: () => void;
 	onreference?: (target: NavItemTarget) => void;
 	oncopylink: () => void;
+	/** Copies the thing itself: pasted in a chat, a doc or a task it is what dropping it there makes. */
+	oncopy?: () => void;
 	onrename?: () => void;
 	onduplicate?: () => void;
 	ontick?: () => void;
@@ -604,15 +606,30 @@ export class NavItemActions {
 		void this.#open(home, this.#libraryHref(home)).then(apply);
 	}
 
+	/** What rows stand for, with their addresses: what a drag and a copy of them carry. */
+	things(items: readonly NavDoc[]): DragItem[] {
+		return items.map((item) => {
+			const dragged = itemOfWorkRef(this.ref(item));
+			return { ...dragged, data: { ...dragged.data, href: new URL(item.href, window.location.origin).href } };
+		});
+	}
+
 	/** Puts what rows stand for on a drag, with their addresses: a composer takes each as a chip, a canvas as the block its kind becomes. */
 	drag(items: readonly NavDoc[], event: DragEvent): void {
-		setItemDrag(
-			event.dataTransfer,
-			items.map((item) => {
-				const dragged = itemOfWorkRef(this.ref(item));
-				return { ...dragged, data: { ...dragged.data, href: new URL(item.href, window.location.origin).href } };
-			}),
-		);
+		setItemDrag(event.dataTransfer, this.things(items));
+	}
+
+	/** Ctrl/Cmd+C on a row: the rows go on the clipboard as the things themselves (and as links for other apps). */
+	copyInto(items: readonly NavDoc[], event: ClipboardEvent): void {
+		if (setItemCopy(event.clipboardData, this.things(items))) {
+			event.preventDefault();
+			this.session.toast(items.length === 1 ? "Copied" : `Copied ${items.length}`);
+		}
+	}
+
+	/** "Copy" in a row's menu or sheet. */
+	copy(items: readonly NavDoc[]): void {
+		void copyItems(this.things(items)).then((ok) => this.session.toast(ok ? "Copied" : "Could not copy", ok ? "default" : "error"));
 	}
 
 	/** The menu of one row, with `rename` from the sidebar (it types the name in the row). */
@@ -694,6 +711,7 @@ export class NavItemActions {
 			onaddtocomposer: work?.showing ? () => session.work?.add(ref) : undefined,
 			onmention: mention ? () => mention.add(ref) : undefined,
 			onreference: targets.length ? (target) => (session.library ? this.#reference(home, item, target.id) : void this.#referenceThere(home, item, target.id)) : undefined,
+			oncopy: () => this.copy([item]),
 			oncopylink: () => void copyText(new URL(item.href, window.location.origin).href).then((ok) => session.toast(ok ? "Link copied" : "Could not copy the link", ok ? "default" : "error")),
 			onrename: kind === "block" || kind === "file" || kind === "repo" ? undefined : (kind === "project" || kind === "research" || kind === "canvas" ? !session.canEdit : !canEdit && !away) ? undefined : rename,
 			onduplicate: kind === "doc" && canEdit && doc ? () => this.#duplicate(loaded!, item.id) : kind === "doc" && away ? docThere((screen) => this.#duplicate(screen, item.id)) : undefined,

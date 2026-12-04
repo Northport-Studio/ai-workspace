@@ -256,6 +256,12 @@
 		onrowmove?: (section: NavKindSection["id"], dragged: NavDoc, target: NavDoc, after: boolean) => void;
 		/** A row was clicked with ⌘/Ctrl or Shift, or held on a touch screen: the host selects it in the section it is listed in. The click then goes nowhere. */
 		onitemselect?: (item: NavDoc, how: NavSelectHow, section: NavKindSection["id"] | null) => void;
+		/** Ctrl/Cmd+C with a row focused (and no text selected): the host puts what it stands for on the clipboard (`event.clipboardData`) and cancels the event. */
+		onitemcopy?: (item: NavDoc, event: ClipboardEvent, section: NavKindSection["id"] | null) => void;
+		/** A row with a menu held on a touch screen (outside a selection by touch): the host opens its action sheet. Without it, holding selects. */
+		onitemhold?: (item: NavDoc, section: NavKindSection["id"] | null) => void;
+		/** The row held now (its sheet is open): drawn lifted. */
+		held?: string | null;
 		/** The section whose rows are being picked by touch: a plain tap on one of its rows selects it or takes it out instead of opening it. */
 		selecting?: NavKindSection["id"] | null;
 		/** The kinds of rows, or the sections, whose rows can be selected several at once. */
@@ -294,6 +300,9 @@
 		onrowmove,
 		onnavigate,
 		onitemselect,
+		onitemcopy,
+		onitemhold,
+		held = null,
 		selectable = [],
 		selecting = null,
 		onclose,
@@ -384,12 +393,15 @@
 	function pressDown(event: PointerEvent, doc: NavDoc, section: NavKindSection["id"] | null) {
 		pressed = null;
 		pressEnd();
-		if (event.pointerType !== "touch" || !canSelect(doc, section)) return;
+		// Held: its action sheet, unless rows of its section are being picked (then it joins them).
+		const sheet = !!onitemhold && !!doc.menu && !(section && selecting === section && canSelect(doc, section));
+		if (event.pointerType !== "touch" || (!sheet && !canSelect(doc, section))) return;
 		const timer = setTimeout(() => {
 			press = null;
 			pressed = doc.id;
 			navigator.vibrate?.(10);
-			onitemselect?.(doc, "pick", section);
+			if (sheet) onitemhold?.(doc, section);
+			else onitemselect?.(doc, "pick", section);
 		}, PRESS_MS);
 		press = { id: doc.id, x: event.clientX, y: event.clientY, timer };
 	}
@@ -673,7 +685,9 @@
 			pinnedIndex !== null && pinAt === pinnedIndex && "shadow-[0_-2px_0_0_var(--color-focus)]",
 			pinnedIndex !== null && pinAt === pinnedIndex + 1 && pinAt === pinnedCount && "shadow-[0_2px_0_0_var(--color-focus)]",
 			moveAt?.id === doc.id && (moveAt.after ? "shadow-[0_2px_0_0_var(--color-focus)]" : "shadow-[0_-2px_0_0_var(--color-focus)]"),
+			held === doc.id && "relative z-10 scale-[1.02] bg-surface shadow-overlay transition-transform duration-150",
 		]}
+		oncopy={onitemcopy && ((event) => renamingDoc !== doc.id && document.getSelection()?.isCollapsed !== false && onitemcopy(doc, event, section))}
 		ondragover={(event) => overRow(event, doc, pinnedIndex, event.currentTarget, section)}
 		ondragleave={(event) => leaveRow(event, doc)}
 		ondrop={(event) => dropOnRow(event, doc, pinnedIndex, section)}
@@ -685,6 +699,7 @@
 		data-drop={over ? "attach" : moveAt?.id === doc.id ? (moveAt.after ? "move-after" : "move-before") : undefined}
 		data-nav-doc={doc.id} data-nav-kind={kind} data-current={doc.current ? "" : undefined} data-archived={doc.archived ? "" : undefined} data-untitled={doc.untitled ? "" : undefined} data-tick={kind === "doc" && doc.menu ? (doc.ticked ? "on" : "off") : undefined}
 		data-selected={doc.selected ? "" : undefined}
+		data-held={held === doc.id ? "" : undefined}
 		data-pinned={doc.pinned ? "" : undefined}
 		data-related={doc.related ? "" : undefined}
 	>
@@ -720,7 +735,7 @@
 			{/if}
 			<a
 				href={doc.href}
-				class={["flex min-w-0 flex-1 items-center gap-2 self-stretch rounded-control pr-2 text-small no-underline", over || !doc.current ? "text-fg" : "text-accent-contrast", canSelect(doc, section) && "select-none [-webkit-touch-callout:none]"]}
+				class={["flex min-w-0 flex-1 items-center gap-2 self-stretch rounded-control pr-2 text-small no-underline", over || !doc.current ? "text-fg" : "text-accent-contrast", (canSelect(doc, section) || (onitemhold && doc.menu)) && "select-none [-webkit-touch-callout:none]"]}
 				style:padding-left="{doc.onfold ? 2 : indent}px"
 				aria-current={doc.current ? "page" : undefined}
 				draggable={onitemdrag ? "true" : undefined}

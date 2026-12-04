@@ -285,7 +285,7 @@
 	import { referenceViews, type EditorReferences, type ReferenceOption, type ReferenceScope } from "./references.svelte.ts";
 	import { dayLabel, readDay } from "#lib/calendar/days.ts";
 	import { cardsAround, cardsPosOf, pageNodes, pageViews, placedKeys, type EditorPage, type PageNodeInfo } from "./page-views.svelte.ts";
-	import { baseType, CONTEXT_ITEM, docNodeOf, dragKinds, itemOfWorkRef, readDrop, refsOfContext, type DocNodeDraft, type DragItem } from "@yard/shared/ui";
+	import { baseType, carriesItems, CONTEXT_ITEM, docNodeOf, dragKinds, itemOfWorkRef, readDrop, refsOfContext, type DocNodeDraft, type DragItem } from "@yard/shared/ui";
 
 	interface Props {
 		/** The collaborative text this editor shows and edits. */
@@ -689,6 +689,17 @@
 					props: {
 						handlePaste: (view, event) => {
 							const data = event.clipboardData;
+							// A thing copied in the app (a row, a tab, a block) lands after the caret's block as its drop would.
+							if (data && page && canWrite && carriesItems(data)) {
+								const block = blockAround(view.state.doc, view.state.selection.from);
+								const gap = block ? gapAfter(view.state.doc, block.pos) : view.state.doc.content.size;
+								const ids = blockIdsOf(data);
+								if (ids.length) page.place?.(ids, indexAt(gap));
+								if (takeReferences(data, gap) || ids.length) {
+									event.preventDefault();
+									return true;
+								}
+							}
 							const list = [...(data?.files ?? [])];
 							// Text copied from an office document comes with a picture of itself; the text is what was meant.
 							if (!data || list.length === 0 || !(canAttach || page?.files) || data.getData("text/plain") || data.getData("text/html")) return false;

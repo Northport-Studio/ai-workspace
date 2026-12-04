@@ -35,6 +35,7 @@ export { default as ImageLightbox, type LightboxImage } from "./app/ImageLightbo
 export { default as GithubPeek } from "./app/GithubPeek.svelte";
 export { default as Drawer } from "./app/Drawer.svelte";
 export { default as Sheet } from "./app/Sheet.svelte";
+export { default as ActionSheet, type ActionSheetItem } from "./app/ActionSheet.svelte";
 export { default as GitPanelRow } from "./app/GitPanelRow.svelte";
 export { default as HealthCard, roundTripText, roundTripTone, usedOfText, type HealthHost, type HealthTab, type HealthTone } from "./app/HealthCard.svelte";
 export { default as HistoryList, type HistoryCommit } from "./app/HistoryList.svelte";

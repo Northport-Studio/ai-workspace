@@ -3,7 +3,7 @@
  * `canvasGestures` is a Svelte action for the canvas root; the element
  * marked `data-canvas-surface` inside it is the pannable area.
  */
-import { dragKinds, readDrop, type ResizeGrip, type WorkRef } from "@yard/shared/ui";
+import { carriesItems as pasteCarriesItems, dragKinds, ITEM_DRAG_TYPE, itemOfWorkRef, readDrop, type ResizeGrip, type WorkRef } from "@yard/shared/ui";
 import { normalizeUrl, type CanvasState } from "./canvas.svelte.ts";
 import { framesAround } from "./frames.ts";
 import { formatKeys, hotkeys, isTyping, KEYS, type Hotkey } from "#lib/hotkeys.svelte.ts";
@@ -712,6 +712,11 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 		event.preventDefault();
 		event.clipboardData.setData(BLOCKS_TYPE, payload.json);
 		event.clipboardData.setData("text/plain", payload.text);
+		// The blocks as things too: pasted into a chat, a doc or a task they are what dragging them there makes.
+		const things = canvas.selectedBlocks
+			.filter((block) => !block.parent)
+			.map((block) => itemOfWorkRef({ kind: "block", id: block.id, label: canvas.titleOf(block) || block.type, sheetId: canvas.blockChats.sheetId ?? null, blockType: block.type }));
+		if (things.length) event.clipboardData.setData(ITEM_DRAG_TYPE, JSON.stringify(things));
 		if (cut) {
 			if (canvas.readOnly) return canvas.refused();
 			canvas.deleteSelection();
@@ -726,6 +731,12 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 		if (!data) return;
 		const blocks = data.getData(BLOCKS_TYPE);
 		if (blocks && canvas.pasteBlocks(blocks)) return event.preventDefault();
+		// A thing copied elsewhere in the app (a sidebar row, a tab): what dropping it in the middle makes.
+		if (pasteCarriesItems(data)) {
+			const items = readDrop(data).filter((item) => !item.file);
+			const rect = surface.getBoundingClientRect();
+			if (items.length && canvas.addDropped(items, canvas.toCanvas({ x: rect.width / 2, y: rect.height / 2 }))) return event.preventDefault();
+		}
 		const files = [...data.files];
 		const text = data.getData("text/plain");
 		if (files.length === 0 && !text.trim()) return;

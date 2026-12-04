@@ -88,6 +88,7 @@
 	import UsagePopover from "../resource/UsagePopover.svelte";
 	import { canvasDrop } from "../dnd/canvas-drop.ts";
 	import { dragKinds } from "../dnd/item.ts";
+	import { carriesItems } from "../dnd/clipboard.ts";
 	import { CHAT_SCOPE_ICONS } from "./ChatHead.svelte";
 	import { refsOfDrop, WORK_MODES } from "./composer/work.ts";
 	import CommentField from "./composer/CommentField.svelte";
@@ -625,6 +626,13 @@
 	const pastedText = new PastedText();
 
 	function paste(event: ClipboardEvent) {
+		// A thing copied in the app (a row, a tab, a block) does what dropping it here does.
+		const data = event.clipboardData;
+		if (!disabled && carriesItems(data) && ondropdata && accepts?.([...data!.types])) {
+			event.preventDefault();
+			ondropdata(data!);
+			return;
+		}
 		const pasted = [...(event.clipboardData?.files ?? [])];
 		if (pasted.length > 0) {
 			event.preventDefault();

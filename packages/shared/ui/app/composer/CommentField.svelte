@@ -24,6 +24,7 @@
 	import ComposerAttachMenu, { type ComposerAttachFind } from "./ComposerAttachMenu.svelte";
 	import { suggestionsFor, currentMention, type ComposerSuggestion } from "../composer-assist.ts";
 	import { dragKinds } from "../../dnd/item.ts";
+	import { carriesItems } from "../../dnd/clipboard.ts";
 	import { cx } from "../../cx.ts";
 	import CommentAttachments from "../../comments/CommentAttachments.svelte";
 	import PastedTextNotice from "./PastedTextNotice.svelte";
@@ -230,6 +231,13 @@
 	const pastedText = new PastedText();
 
 	function paste(event: ClipboardEvent) {
+		// A thing copied in the app does what dropping it here does.
+		const data = event.clipboardData;
+		if (!disabled && carriesItems(data) && ondropdata && (accepts ? accepts([...data!.types]) : true)) {
+			event.preventDefault();
+			ondropdata(data!);
+			return;
+		}
 		if (!onfiles) return;
 		const pasted = [...(event.clipboardData?.files ?? [])];
 		// Long text goes in as a file.
