@@ -388,6 +388,7 @@
 						<li class="flex min-h-9 min-w-0 items-center gap-2 px-2 text-small max-sm:min-h-11" data-merge-queue-item={container.slug} data-merge-queue-position={entry.position ?? undefined} data-merge-queue-failed={entry.failed || undefined}>
 							<span class="w-5 flex-none text-right tabular-nums text-fg-muted" aria-hidden={entry.failed || undefined}>{entry.position ?? "–"}</span>
 							<button type="button" class="min-w-0 flex-1 truncate border-none bg-transparent p-0 text-left text-fg hover:underline" title={container.title} onclick={() => session.openContainer(container.id, container.slug)}>{container.title}</button>
+							{#if container.mergeQueue?.into}<span class="min-w-0 max-w-40 flex-none truncate font-mono text-small text-fg-muted max-sm:hidden" title={`Merges into ${container.mergeQueue.into}`} data-merge-queue-into={container.mergeQueue.into}>→ {container.mergeQueue.into}</span>{/if}
 							{#if entry.caption}<Status variant="plain" tone={QUEUE_TONE[entry.caption.tone]} label={entry.caption.label} class="min-w-0 flex-none" />{/if}
 							{#if entry.failed && canEdit}
 								<button type="button" class="min-h-8 flex-none rounded-control border-none bg-transparent px-2 text-small text-fg hover:bg-surface-hover disabled:opacity-50 max-sm:min-h-11" disabled={!!store?.isBusy(container.id)} data-merge-queue-retry onclick={() => void retryMerge(container)}>Retry</button>

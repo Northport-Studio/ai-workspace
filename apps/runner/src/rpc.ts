@@ -38,6 +38,8 @@ export interface StreamContext {
 	onData(listener: (chunk: unknown) => void): void;
 	/** The API closed the stream (`dropped` false), or the link under it went away (`dropped` true). */
 	onEnd(listener: (info: { dropped: boolean }) => void): void;
+	/** Bytes queued on the link and not yet sent; bulk streams wait while it is high. Absent outside the link (0). */
+	buffered?(): number;
 }
 
 export type StreamHandler<S extends RunnerStream> = (params: z.output<(typeof runnerStreams)[S]>, stream: StreamContext) => Promise<void> | void;

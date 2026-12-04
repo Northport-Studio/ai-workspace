@@ -146,7 +146,7 @@ export const container = pgTable(
 		workspaceId: text("workspace_id")
 			.notNull()
 			.references(() => workspace.id, { onDelete: "cascade" }),
-		/** Directory under the workspace home, and the `ctr/<slug>` branch name. Unique among live containers. */
+		/** Directory under the workspace home, and the `<slug>` branch name (`ctr/<slug>` for projects made before). Unique among live containers. */
 		slug: text("slug").notNull(),
 		title: text("title").notNull(),
 		instructions: text("instructions").notNull(),
@@ -451,6 +451,11 @@ export const mergeQueueItem = pgTable(
 		method: text("method", { enum: ["merge", "squash", "rebase"] }).notNull().default("squash"),
 		/** Close the project once its pull requests are merged. */
 		closeAfter: boolean("close_after").notNull().default(true),
+		/**
+		 * The branch to merge into instead of each pull request's own base (a staging branch): made on GitHub from that
+		 * base when it is missing, and every pull request is retargeted to it before it is merged. Null: the base.
+		 */
+		into: text("into"),
 		/** The queue acts as this person: their GitHub token, their agent account. */
 		queuedBy: text("queued_by")
 			.notNull()

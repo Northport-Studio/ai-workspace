@@ -12,7 +12,7 @@
 		title: string;
 		/** Where it happened: a project's or monitor's name, set in mono. */
 		where?: string;
-		/** One line of what happened, at full contrast. */
+		/** What happened, up to three lines (line breaks kept), at full contrast. */
 		text?: string;
 		/** Relative time, e.g. `4m ago`. */
 		when: string;
@@ -47,7 +47,7 @@
 			<span class="flex-none text-small text-fg-muted">{when}</span>
 		</span>
 		{#if where}<span class="truncate font-mono text-small text-fg-muted">{where}</span>{/if}
-		{#if text}<span class="break-words text-small text-fg">{text}</span>{/if}
+		{#if text}<span class="line-clamp-3 whitespace-pre-line break-words text-small text-fg" data-notification-preview>{text}</span>{/if}
 		<span class="sr-only">{LABELS[kind]}{unread ? ", unread" : ""}{handled ? ", handled" : ""}</span>
 	</span>
 </button>

@@ -1,6 +1,24 @@
 <script lang="ts" module>
 	/** How the queue merges each pull request. */
 	export type QueueMergeMethod = "merge" | "squash" | "rebase";
+	/**
+	 * What the confirm sends: `into` is a branch to merge into instead of each pull request's base; `newProject` asks
+	 * for a new project to merge into, whose agent summarizes the combined changes.
+	 */
+	export interface QueueMergeOptions {
+		method: QueueMergeMethod;
+		closeAfter: boolean;
+		into?: string;
+		newProject?: { title?: string };
+	}
+	/** Why a branch name cannot be merged into, or null: the same rules as the API's `MergeTargetBranch`. */
+	export function branchProblem(name: string): string | null {
+		const b = name.trim();
+		if (!b) return "Name the branch.";
+		if (b.length > 200 || !/^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(b)) return "Use letters, digits, '.', '_', '-' and '/'.";
+		if (b.includes("..") || b.includes("//") || b.endsWith("/") || b.endsWith(".") || b.endsWith(".lock") || b.split("/").some((part) => part.startsWith("."))) return "That is not a valid branch name.";
+		return null;
+	}
 	/** A selected project its open criteria keep out of the queue. */
 	export interface QueueHeld {
 		title: string;
@@ -14,11 +32,14 @@
 <script lang="ts">
 	/*
 	 * "Queue for merge": the confirm Merge PRs uses, with the projects in the order they will be merged, the merge
-	 * method and whether each project is closed once merged. It says whether the queue waits for CI.
+	 * method, where they merge (each pull request's base, or one branch such as `staging` that several projects are
+	 * gathered on before it goes to main), and whether each project is closed once merged. It says whether the queue
+	 * waits for CI.
 	 */
 	import Checkbox from "../Checkbox.svelte";
 	import ConfirmDialog from "../controls/ConfirmDialog.svelte";
 	import Segmented from "../controls/Segmented.svelte";
+	import TextField from "../TextField.svelte";
 
 	type Method = QueueMergeMethod;
 
@@ -34,7 +55,7 @@
 		/** The workspace's "wait for CI checks" setting. */
 		waitForChecks: boolean;
 		busy?: boolean;
-		onconfirm: (options: { method: Method; closeAfter: boolean }) => void;
+		onconfirm: (options: QueueMergeOptions) => void;
 		oncancel: () => void;
 		/** Opens the workspace settings where the CI switch is. */
 		onsettings: () => void;
@@ -45,6 +66,22 @@
 	// What the person picks in the dialog; it goes with the confirm.
 	let method = $state<Method>("squash");
 	let closeAfter = $state(true);
+	let target = $state<"base" | "branch" | "project">("base");
+	let branch = $state("staging");
+	let projectTitle = $state("");
+	const problem = $derived(target === "branch" ? branchProblem(branch) : target === "project" && projectTitle.trim().length > 80 ? "At most 80 characters." : null);
+
+	const TARGETS = [
+		{ value: "base", label: "Their base" },
+		{ value: "branch", label: "Another branch" },
+		{ value: "project", label: "A new project" },
+	];
+
+	function confirm() {
+		if (target === "branch") onconfirm({ method, closeAfter, into: branch.trim() });
+		else if (target === "project") onconfirm({ method, closeAfter, newProject: projectTitle.trim() ? { title: projectTitle.trim() } : {} });
+		else onconfirm({ method, closeAfter });
+	}
 
 	const METHODS = [
 		{ value: "squash", label: "Squash" },
@@ -62,7 +99,8 @@
 	confirmLabel="Queue for merge"
 	{busy}
 	informOnly={none}
-	onconfirm={() => onconfirm({ method, closeAfter })}
+	confirmDisabled={!!problem}
+	onconfirm={confirm}
 	{oncancel}
 >
 	<div class="mt-[6px] flex flex-col gap-[12px]" data-queue-dialog>
@@ -78,6 +116,17 @@
 			<div class="flex flex-wrap items-center gap-[10px]">
 				<span class="text-small text-fg-muted">Merge method</span>
 				<Segmented items={METHODS} value={method} label="Merge method" onchange={(value) => (method = value as Method)} />
+			</div>
+			<div class="flex flex-col gap-[8px]" data-queue-target={target}>
+				<div class="flex flex-wrap items-center gap-[10px]">
+					<span class="text-small text-fg-muted">Merge into</span>
+					<Segmented items={TARGETS} value={target} label="Merge into" onchange={(value) => (target = value as "base" | "branch" | "project")} />
+				</div>
+				{#if target === "branch"}
+					<TextField label="Branch" ariaLabel="Branch to merge into" name="queue-into" mono size="sm" value={branch} error={problem} hint="Made from each pull request's base when it is missing. Each pull request is retargeted to it and merged there; open one pull request from it to main when they are ready together." oninput={(value) => (branch = value)} />
+				{:else if target === "project"}
+					<TextField label="Project title" ariaLabel="Title of the project to merge into" name="queue-into-project" size="sm" value={projectTitle} placeholder={`Merge ${titles.length} ${one ? "project" : "projects"}`} error={problem} hint="A new project on its own branch from the base. Each pull request is merged into it; its spec lists them with their summaries, and its agent checks they work together and summarizes all the changes. Its pull request takes them to main together." oninput={(value) => (projectTitle = value)} />
+				{/if}
 			</div>
 			<label class="flex cursor-pointer items-center gap-[9px] text-small text-fg">
 				<Checkbox checked={closeAfter} label="Close projects after merging" onchange={(checked) => (closeAfter = checked)} />

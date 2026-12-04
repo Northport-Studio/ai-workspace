@@ -49,6 +49,23 @@ RUN curl -fsSL https://bun.sh/install | bash \
     && ln -s /opt/bun/bin/bunx /usr/local/bin/bunx \
     && chmod -R a+rX /opt/bun
 
+# Desktop apps: what Tauri 2 (and other GTK/WebKitGTK apps) need to build and open a window on the virtual display
+# (https://v2.tauri.app/start/prerequisites/#linux). libwebkit2gtk-4.1-dev brings libgtk-3-dev and libsoup-3.0-dev.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      file wget libssl-dev libxdo-dev \
+      libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev librsvg2-dev libayatana-appindicator3-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# Rust (stable, minimal profile) through rustup, installed where every uid can run it. The toolchains in
+# RUSTUP_HOME are read-only to the box's user; CARGO_HOME (the registry, git checkouts and `cargo install`) is set
+# to the persistent $HOME/.cargo by the runner when it starts a box (`cacheEnv` in apps/runner/src/box/manager.ts).
+ENV RUSTUP_HOME=/opt/rust/rustup \
+    CARGO_HOME=/opt/rust/cargo
+RUN curl -fsSL https://sh.rustup.rs | sh -s -- -y --no-modify-path --profile minimal --default-toolchain stable \
+      --component clippy,rustfmt \
+    && chmod -R a+rX /opt/rust \
+    && for tool in cargo rustc rustup rustfmt cargo-clippy clippy-driver rustdoc; do ln -s "/opt/rust/cargo/bin/$tool" "/usr/local/bin/$tool"; done
+
 # Agent CLIs. Versions are pinned so a new release cannot silently change the
 # output the runner parses; bump them together with the parser fixtures.
 ARG CLAUDE_CODE_VERSION=latest
@@ -84,20 +101,20 @@ RUN npm install -g playwright-core
 # system default, which drops /opt/yard/bin. /usr/local/bin is on that
 # default, so the tools are linked there too.
 # `free` reports the box's own memory limit (its cgroup), not the machine's; it is found before /usr/bin/free.
-COPY yard-pty.py askpass.sh yard-git-auth.py yard-display.sh yard-oom.sh yard-procs.sh yard-shot.ts yard-canvas.ts yard.ts yard-acp.ts yard-edit.ts yard-edit-guard.ts yard-check.js free bun-wrapper.sh /opt/yard/
+# `bun` (yard-bun.sh, before /usr/local/bin/bun) makes what an install creates writable to the other members.
+COPY yard-pty.py askpass.sh yard-git-auth.py yard-display.sh yard-oom.sh yard-procs.sh yard-shot.ts yard-canvas.ts yard.ts yard-acp.ts yard-edit.ts yard-edit-guard.ts yard-check.js yard-bun.sh free /opt/yard/
 # yard-acp resolves the ACP SDK from /opt/yard/node_modules: keep the version with apps/runner/package.json.
 ARG ACP_SDK_VERSION=2.2.0
 RUN npm install --prefix /opt/yard --no-save --no-package-lock @agentclientprotocol/sdk@${ACP_SDK_VERSION} \
     && chmod -R a+rX /opt/yard/node_modules
-# `bun` is a wrapper (bun-wrapper.sh) that opens the node_modules directories an install made 0755 to the workspace
-# group. It runs /opt/bun/bin/bun by its full path, so /usr/local/bin/bun (for login shells) can point at it: no loop.
-RUN chmod 755 /opt/yard/yard-pty.py /opt/yard/askpass.sh /opt/yard/yard-git-auth.py /opt/yard/yard-display.sh /opt/yard/yard-procs.sh /opt/yard/free /opt/yard/bun-wrapper.sh \
+# yard-bun.sh runs /opt/bun/bin/bun by its full path, so /usr/local/bin/bun (for login shells) can point at it: no loop.
+RUN chmod 755 /opt/yard/yard-bun.sh /opt/yard/yard-pty.py /opt/yard/askpass.sh /opt/yard/yard-git-auth.py /opt/yard/yard-display.sh /opt/yard/yard-procs.sh /opt/yard/free \
     && chmod 644 /opt/yard/yard-oom.sh \
     && ln -s /opt/yard/yard-oom.sh /etc/profile.d/yard-oom.sh \
     && mkdir -p /opt/yard/bin \
     && ln -s /opt/yard/yard-display.sh /opt/yard/bin/yard-display \
     && ln -s /opt/yard/free /opt/yard/bin/free \
-    && ln -s /opt/yard/bun-wrapper.sh /opt/yard/bin/bun \
+    && ln -s /opt/yard/yard-bun.sh /opt/yard/bin/bun \
     && ln -sf /opt/yard/bin/bun /usr/local/bin/bun \
     && printf '#!/bin/sh\nexec bun /opt/yard/yard-shot.ts "$@"\n' > /opt/yard/bin/yard-shot \
     && printf '#!/bin/sh\nexec bun /opt/yard/yard-canvas.ts "$@"\n' > /opt/yard/bin/yard-canvas \

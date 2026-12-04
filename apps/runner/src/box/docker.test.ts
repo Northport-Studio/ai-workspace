@@ -548,11 +548,11 @@ describe("the box image", () => {
 	});
 
 	test("bun is the wrapper that opens node_modules to the group, in a login shell too, and it runs the real bun", () => {
-		expect(dockerfile).toContain("ln -s /opt/yard/bun-wrapper.sh /opt/yard/bin/bun");
+		expect(dockerfile).toContain("ln -s /opt/yard/yard-bun.sh /opt/yard/bin/bun");
 		expect(dockerfile).toContain("ln -sf /opt/yard/bin/bun /usr/local/bin/bun");
-		const wrapper = readFileSync(join(import.meta.dir, "..", "..", "..", "..", "docker", "box", "bun-wrapper.sh"), "utf8");
+		const wrapper = readFileSync(join(import.meta.dir, "..", "..", "..", "..", "docker", "box", "yard-bun.sh"), "utf8");
 		// By its full path: never itself again through PATH or /usr/local/bin.
-		expect(wrapper).toContain("BUN=/opt/bun/bin/bun");
+		expect(wrapper).toContain("real=/opt/bun/bin/bun");
 		expect(wrapper).not.toMatch(/^\s*(exec )?bun /m);
 	});
 
@@ -761,26 +761,28 @@ describe("box networks", () => {
 	});
 });
 
-describe("the bun wrapper (bun-wrapper.sh)", () => {
-	const source = readFileSync(join(import.meta.dir, "..", "..", "..", "..", "docker", "box", "bun-wrapper.sh"), "utf8");
+describe("the bun wrapper (yard-bun.sh)", () => {
+	const source = readFileSync(join(import.meta.dir, "..", "..", "..", "..", "docker", "box", "yard-bun.sh"), "utf8");
 	let dir: string;
 	let wrapper: string;
 	const mode = (path: string) => statSync(path).mode & 0o777;
 
 	beforeAll(() => {
-		dir = mkdtempSync(join(tmpdir(), "bun-wrapper-"));
+		dir = mkdtempSync(join(tmpdir(), "yard-bun-"));
 		// A stand-in for /opt/bun/bin/bun: an install makes its directories 0755, as bun does; its output and exit
 		// code come from the arguments.
 		const fake = join(dir, "fake-bun");
 		writeFileSync(fake, '#!/bin/sh\necho "out $*"\necho "err $*" >&2\ncase "$1" in install|add) cd "${FAKE_ROOT:-.}"; mkdir -p node_modules/.bun/x/node_modules node_modules/.bin pkgs/a/node_modules/y; chmod 755 node_modules node_modules/.bun node_modules/.bun/x node_modules/.bun/x/node_modules node_modules/.bin pkgs/a/node_modules pkgs/a/node_modules/y ;; esac\nexit "${FAKE_CODE:-0}"\n', { mode: 0o755 });
 		wrapper = join(dir, "bun");
-		writeFileSync(wrapper, source.replace("BUN=/opt/bun/bin/bun", `BUN=${fake}`), { mode: 0o755 });
+		writeFileSync(wrapper, source.replace("real=/opt/bun/bin/bun", `real=${fake}`), { mode: 0o755 });
 	});
 	afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 	const project = () => {
 		const root = mkdtempSync(join(dir, "p-"));
 		writeFileSync(join(root, "bun.lock"), "{}\n");
+		// The checkout: the wrapper looks no further up for node_modules.
+		writeFileSync(join(root, ".git"), "");
 		mkdirSync(join(root, "pkgs", "a"), { recursive: true });
 		return root;
 	};
@@ -796,9 +798,14 @@ describe("the bun wrapper (bun-wrapper.sh)", () => {
 
 	test("only an install-type command opens the directories it made to the group", () => {
 		const root = project();
-		// From a workspace package: the project is where the lockfile is.
+		// From a workspace package: the project is the outermost directory with node_modules in the checkout.
 		expect(run(join(root, "pkgs", "a"), ["install"], { FAKE_ROOT: root }).exitCode).toBe(0);
 		for (const d of ["node_modules", "node_modules/.bun", "node_modules/.bun/x/node_modules", "node_modules/.bin", "pkgs/a/node_modules", "pkgs/a/node_modules/y"]) expect([d, mode(join(root, d)) & 0o020]).toEqual([d, 0o020]);
+
+		// `--cwd` after the subcommand names the project too.
+		const elsewhere = project();
+		expect(run(dir, ["install", "--cwd", elsewhere], { FAKE_ROOT: elsewhere }).exitCode).toBe(0);
+		expect(mode(join(elsewhere, "pkgs", "a", "node_modules")) & 0o020).toBe(0o020);
 
 		const other = project();
 		mkdirSync(join(other, "node_modules", "z"), { recursive: true });

@@ -1899,6 +1899,17 @@
 							"display": {
 								"type": "boolean"
 							},
+							"declared": {
+								"type": "array",
+								"items": {
+									"type": "string",
+									"enum": [
+										"gpu",
+										"display"
+									]
+								},
+								"maxItems": 2
+							},
 							"driver": {
 								"type": "string",
 								"enum": [
@@ -8226,6 +8237,12 @@
 							},
 							"paused": {
 								"type": "boolean"
+							},
+							"into": {
+								"type": [
+									"string",
+									"null"
+								]
 							}
 						},
 						"required": [
@@ -19842,6 +19859,12 @@
 					"closeAfter": {
 						"type": "boolean"
 					},
+					"into": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
 					"attempts": {
 						"type": "integer"
 					},
@@ -19891,6 +19914,7 @@
 					"position",
 					"method",
 					"closeAfter",
+					"into",
 					"attempts",
 					"error",
 					"queuedBy",
@@ -19922,6 +19946,29 @@
 								"reason"
 							]
 						}
+					},
+					"project": {
+						"type": "object",
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"slug": {
+								"type": "string"
+							},
+							"title": {
+								"type": "string"
+							},
+							"branch": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"id",
+							"slug",
+							"title",
+							"branch"
+						]
 					}
 				},
 				"required": [
@@ -19949,11 +19996,30 @@
 					},
 					"force": {
 						"type": "boolean"
+					},
+					"into": {
+						"$ref": "#/components/schemas/MergeTargetBranch"
+					},
+					"newProject": {
+						"type": "object",
+						"properties": {
+							"title": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 80
+							}
+						}
 					}
 				},
 				"required": [
 					"containerIds"
 				]
+			},
+			"MergeTargetBranch": {
+				"type": "string",
+				"minLength": 1,
+				"maxLength": 200,
+				"pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]*$"
 			},
 			"AppResolvedEnv": {
 				"type": "object",
@@ -23391,6 +23457,12 @@
 						"items": {
 							"type": "string"
 						}
+					},
+					"fix": {
+						"type": [
+							"string",
+							"null"
+						]
 					},
 					"confirmedAt": {
 						"type": [
@@ -33899,6 +33971,17 @@
 							},
 							"display": {
 								"type": "boolean"
+							},
+							"declared": {
+								"type": "array",
+								"items": {
+									"type": "string",
+									"enum": [
+										"gpu",
+										"display"
+									]
+								},
+								"maxItems": 2
 							},
 							"driver": {
 								"type": "string",
@@ -101934,6 +102017,122 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/Ok"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/notifications/seen": {
+			"post": {
+				"tags": [
+					"notifications"
+				],
+				"summary": "The caller opened a page: their unread notifications that point at it become read",
+				"description": "Matches on the path alone: a notification for `/o/w/ws/c/proj?tab=changes` is read once `/o/w/ws/c/proj` is opened. Answers the ids it marked; the caller's other tabs hear `notification.read`.",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"path": {
+										"type": "string",
+										"minLength": 1,
+										"maxLength": 2000
+									}
+								},
+								"required": [
+									"path"
+								]
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"ids": {
+											"type": "array",
+											"items": {
+												"type": "string"
+											}
+										},
+										"readAt": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"ids",
+										"readAt"
+									]
 								}
 							}
 						}

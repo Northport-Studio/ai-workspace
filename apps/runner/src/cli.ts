@@ -12,6 +12,7 @@ import { writeToolLaunchers } from "./windows/launchers.ts";
 import { DOCKER_SIDECAR_IMAGE } from "./box/docker-sidecar.ts";
 import { ensureBoxImage, ensureDockerSidecarImage, looksRemote } from "./box/image.ts";
 import { detectCapabilities, detectTools } from "./capabilities.ts";
+import { DECLARED_AUTO, parseGpu } from "./declared.ts";
 import { missingToolsAction, toolChecks, toolLines } from "./setup-tools.ts";
 import { defaultDataDir, directToolsDir, isRoot, isYardDataDir, loadConfig, normalizeServer, orgRoot, type RunnerConfig, serverFromEnv, validateDataDir } from "./config.ts";
 import { configView, envWinsNotice, formatConfigView, isConfigKey, CONFIG_KEYS, setToken, type TokenCheck } from "./config-command.ts";
@@ -113,8 +114,10 @@ Usage:
   yard runner service logs [-f] [-n <lines>]      Show (or follow) the runner's log (the service's, or a terminal runner's file)
   yard runner list [--json]                       Every runner service on this machine, with its data directory and state
   yard runner config show [--json]                This runner's settings and where each comes from
-  yard runner config set token|mode|api|data-dir|home-root|debug <value> [--no-restart]
-                                                  Change one setting; the service is restarted and followed until online
+  yard runner config set token|mode|api|data-dir|home-root|debug|gpu|display <value> [--no-restart]
+                                                  Change one setting; the service is restarted and followed until online.
+                                                  gpu auto|off|"<name>" and display auto|on|off report the GPU and desktop
+                                                  session by hand when detection misses them (direct mode)
   yard runner direct set --listen <host:port> [--cert <file> --key <file>]
                                                   Serve browsers on this runner's own address (an org admin sets the URL on the Runners page)
   yard runner direct off                          Stop serving browsers directly
@@ -2553,6 +2556,25 @@ async function configCommand(): Promise<number> {
 		}
 		save({ debug: wanted === "off" ? undefined : wanted });
 		say(wanted === "off" ? "debug output off." : "debug output on for git: every git command is logged with its timing, and git's own trace.");
+		return apply();
+	}
+
+	// What remote runs are matched against (`runnerMeets`): the owner confirms hardware detection missed, or hides it.
+	if (key === "gpu" || key === "display") {
+		const wanted = key === "gpu" ? (value ? parseGpu(value) : null) : value && ["auto", "on", "off"].includes(value.toLowerCase()) ? value.toLowerCase() : null;
+		if (!wanted) {
+			fail(`usage: yard runner config set ${key === "gpu" ? 'gpu auto|off|"<GPU name>"' : "display auto|on|off"}${d}`);
+			return 1;
+		}
+		if (key === "gpu" && wanted !== "auto" && wanted !== "off" && config.driver !== "process") {
+			fail(`a GPU named by hand counts only in direct mode: Docker boxes reach a GPU through Docker's nvidia runtime (docs/runner.md, GPU and desktop machines).`);
+			return 1;
+		}
+		save(key === "gpu" ? { gpu: wanted === "auto" ? undefined : wanted } : { display: wanted === "auto" ? undefined : (wanted as "on" | "off") });
+		const found = await detectCapabilities({ ...config, declared: DECLARED_AUTO });
+		const detected = key === "gpu" ? (found.gpu.length ? found.gpu.join(", ") : "none") : found.display ? "a desktop session" : "no desktop session";
+		say(wanted === "auto" ? `${key}: detected again (now: ${detected}).` : `${key}: ${wanted}, set by hand (detected: ${detected}). Yard shows it as set by hand; remote runs that need it are offered this runner.`);
+		if (key === "display" && wanted === "on" && config.mode === "direct" && process.platform === "win32") say("Windows: programs open their windows only while the runner runs in your signed-in session (its logon task), not as a service.");
 		return apply();
 	}
 

@@ -23,6 +23,16 @@ export function notificationsMenu() {
 		if (userId) return notifications.start(userId);
 	});
 
+	// What the person has open is seen: notifications about it are read, and new ones about it arrive read.
+	const here = $derived(page.url.pathname);
+	$effect(() => {
+		const path = here;
+		const look = () => notifications.viewing(document.visibilityState === "visible" ? path : null);
+		look();
+		document.addEventListener("visibilitychange", look);
+		return () => document.removeEventListener("visibilitychange", look);
+	});
+
 	return {
 		get open() { return open; },
 		set open(value) { open = value; },

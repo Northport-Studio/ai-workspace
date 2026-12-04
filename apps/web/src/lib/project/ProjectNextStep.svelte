@@ -106,7 +106,7 @@
 			failing={bar.failing}
 			tone={bar.tone}
 			{actions}
-			busy={step.busy || project.offline}
+			busy={step.busy || !!step.gitBusy || project.offline}
 			header
 			{blocked}
 			onaction={(id) => step.action(id)}

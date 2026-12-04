@@ -884,6 +884,10 @@ each with the command to run.
 
 ## Needs a manual check
 
+### Round of 2026-12-04 — Tauri desktop apps in the box
+
+- **A Tauri app in the rebuilt box image.** No Docker where this was built, so the image was not rebuilt. Rebuild it (`docker build -t yard-box:latest docker/box`) and, in a project box: `cargo --version` and `rustc --version` work as the workspace user; `pkg-config --modversion webkit2gtk-4.1 gtk+-3.0 libsoup-3.0 librsvg-2.0` prints four versions; `echo $CARGO_HOME` is `$HOME/.cargo`. Then in `apps/desktop`: `DISPLAY=$(yard-display) bunx @tauri-apps/cli@2 dev` opens the window and `yard-shot screen` shows it (try `WEBKIT_DISABLE_DMABUF_RENDERER=1` if it is blank). Note the image's new size in `apps/runner/src/deps/check.ts` (estimated there as about 5 GB).
+
 ### Round of 2026-11-11 — Undo after a bulk delete
 
 - **Built:** no confirm for Delete on the Files list's bar (desktop and phone), the sidebar's selection (docs, prototypes, sheets) and a sheet's Remove from sheet; the toast offers Undo for 10 s (held while pointed at or focused), ⌘Z/Ctrl+Z while it shows (`apps/web/src/lib/state/undo-delete.svelte.ts`). Docs, prototypes and blocks are restored in their shared document; sheets and uploads are a delayed commit (no restore without a migration or runner work: a sheet's delete drops its row and archives its files, an upload's is `rm`), so other viewers still see them for the 10 s, and a tab killed without `pagehide` leaves them undeleted.
@@ -997,6 +1001,7 @@ each with the command to run.
 - **The agent CLI itself killed for memory.** In a 1 GB box, start a long Claude Code turn and run something large in another terminal of the same project until the kernel picks the CLI: the turn's error reads "The agent was killed: the box hit its 1 GB memory limit (peak …)". `docker kill --signal KILL` on the CLI's process instead says "stopped or killed (exit 137), not for lack of memory".
 - **`yard run --memory` with `docker update`.** With a 2 GB limit and "Check runs may use up to" 8 GB: `yard run --memory -- cat /sys/fs/cgroup/memory.max` prints 8589934592, and afterwards the file says 2147483648 again; `docker inspect -f '{{.HostConfig.Memory}}'` agrees. Kill `yard run` with `kill -9` and check the limit is back within the hour, and at once when the box stops. On a machine with less than the extra plus 1 GB free it runs at 2 GB and says why. Covered with the process driver's stand-in cgroup and unit tests only.
 - **node_modules across sessions on Docker.** In a project, `bun install`, then Done (worktrees dropped) and Reopen: `node_modules` is back without an install and `bun run check` starts at once. A second project on the same repository gets a hard-linked copy (`stat -c %i` matches). Move the workspace to another runner: `~/.cache/{bun,npm,pnpm,yard}` arrive, worktrees' `node_modules` do not. Covered by `deps-cache.test.ts` and `transfer.test.ts` with the process driver.
+- **Members installing over each other's node_modules on Docker.** Rebuild the box image. As the workspace user (an app build or a turn without a person), `bun install` in a worktree of a monorepo; then, as a member in a project box on that worktree, `bun install` again: it succeeds, and `stat -c %A apps/*/node_modules` shows `drwxrwsr-x`. Bun makes these directories 0755 whatever the umask; `docker/box/yard-bun.sh` (the box's `bun`) gives them group write after an install, and the deps cache does the same for what it restores or links. Directories an older image left 0755 are fixed by their owner's next install.
 
 ### Round of 2026-10-05 — Resume after the runner went offline, and AI usage in the chat
 

@@ -6,7 +6,25 @@ export interface TabCardFacts {
 	project?: (slug: string) => { status: { label: string; tone: StatusTone }; repos: { name: string; branch?: string | null }[] } | null;
 	doc?: (id: string) => { path?: string | null; created?: string } | null;
 	goal?: (id: string) => { state: string } | null;
+	/** Entries in the Feedback inbox nobody has looked at yet. */
+	feedbackNew?: () => number | undefined;
 }
+
+/** What each page tab holds: its name alone ("Feedback") says little, and "Page" says less. */
+const PAGE_SUMMARY: Record<string, string> = {
+	repos: "The repositories this workspace mounts, and their checkouts.",
+	monitors: "Flows, cron monitors and environments that check your services.",
+	insights: "Charts and tables from the workspace's connected data.",
+	apps: "The apps this workspace runs, with their state and addresses.",
+	feedback: "Ideas, problems and questions people sent through the feedback form.",
+	history: "What was saved in this workspace, with a revert to any entry.",
+	conflicts: "Files two writers changed in ways that could not be merged by themselves.",
+	projects: "Every project of this workspace, open and closed.",
+	uploads: "Files people attached to this workspace.",
+	prototypes: "Mock-ups of pages to review screen by screen.",
+	canvases: "The workspace's canvases, with their notes and blocks.",
+	files: "The files of this workspace.",
+};
 
 const KIND: Record<string, { label: string; icon: IconName }> = {
 	project: { label: "Project", icon: "layers" },
@@ -45,6 +63,12 @@ export function tabCard(tab: OpenTab, facts: TabCardFacts = {}): TabCardView {
 		];
 	} else if (kind === "file") {
 		card.facts = [{ label: "Path", value: id, mono: true }];
+	} else if (kind === "page") {
+		card.summary = PAGE_SUMMARY[id];
+		if (id === "feedback") {
+			const fresh = facts.feedbackNew?.();
+			if (fresh !== undefined) card.facts = [{ label: "New", value: String(fresh) }];
+		}
 	} else if (kind === "goal") {
 		const goal = facts.goal?.(id);
 		if (goal) card.status = { label: goal.state };

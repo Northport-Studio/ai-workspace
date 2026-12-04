@@ -56,7 +56,7 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	z.object({ op: z.literal("projects.list") }),
 	/**
 	 * `yard project create`: a follow-up project, set up but not started, with its spec draft seeded from
-	 * `instructions` (none: an empty project). Each repository gets a fresh `ctr/<slug>` branch from `base` (default:
+	 * `instructions` (none: an empty project). Each repository gets a fresh `<slug>` branch from `base` (default:
 	 * the workspace's main branch of the repository, fetched first), except one named in `onBranch` (`--repo <repo>@<branch>`), whose
 	 * existing branch the project works on as it is. `repos` and `blockIds` default to those of `followUpOf`, the calling
 	 * project (always the box's own in a project's box). `attachments` are files under the workspace home it should get.

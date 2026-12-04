@@ -30,7 +30,10 @@ for f in ${LOCKFILES.join(" ")}; do if [ -f "$wt/$f" ]; then lock=$f; break; fi;
 [ -n "$lock" ] || exit 0
 hash=$(sha256sum "$wt/$lock" | cut -c1-64)
 # The node_modules directories of a checkout: the top one and its workspace packages', not those inside them.
-modules() { (cd "$1" && find . -mindepth 1 -maxdepth 4 -name .git -prune -o -type d -name node_modules -prune -print); }`;
+modules() { (cd "$1" && find . -mindepth 1 -maxdepth 4 -name .git -prune -o -type d -name node_modules -prune -print); }
+# Bun makes node_modules directories 0755 whatever the umask: what lands in a checkout is made writable to the
+# workspace group (the directories this user owns), or another member's install over it fails with EACCES.
+share() { find "$1" -xdev -type d -user "$(id -u)" ! -perm -g=w -exec chmod g+w {} + 2>/dev/null; true; }`;
 
 /** `$1` worktree, `$2` the repository's cache directory, `$3` how many to keep. */
 export const PARK_SCRIPT = `set -u
@@ -57,7 +60,7 @@ ${LOCK}
 src="$cache/$hash"
 if [ -d "$src" ]; then
 	modules "$src" | while IFS= read -r d; do
-		mkdir -p "$wt/$(dirname "$d")" && { [ -e "$wt/$d" ] || mv "$src/$d" "$wt/$d"; }
+		mkdir -p "$wt/$(dirname "$d")" && { [ -e "$wt/$d" ] || mv "$src/$d" "$wt/$d"; } && share "$wt/$d"
 	done
 	rm -rf "$src"
 	echo "moved $hash"
@@ -67,7 +70,7 @@ for sib in "$@"; do
 	[ "$sib" != "$wt" ] && [ -d "$sib/node_modules" ] && [ -f "$sib/$lock" ] || continue
 	[ "$(sha256sum "$sib/$lock" | cut -c1-64)" = "$hash" ] || continue
 	modules "$sib" | while IFS= read -r d; do
-		mkdir -p "$wt/$(dirname "$d")" && { [ -e "$wt/$d" ] || cp -al "$sib/$d" "$wt/$d"; }
+		mkdir -p "$wt/$(dirname "$d")" && { [ -e "$wt/$d" ] || cp -al "$sib/$d" "$wt/$d"; } && share "$wt/$d"
 	done
 	echo "linked $hash"
 	exit 0

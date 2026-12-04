@@ -78,6 +78,20 @@ export function runnerMeets(caps: NeedCapabilities, need: Need): { ok: boolean; 
 	return { ok: missing.length === 0, missing };
 }
 
+/**
+ * How a direct-mode runner's owner fixes what `runnerMeets` found missing, when detection may have missed it: a runner
+ * from before 0.57.0 never reported a GPU in direct mode, nor a desktop session when started by its Windows logon task.
+ * Null when there is nothing the owner can set (Docker mode, the wrong OS, KVM).
+ */
+export function runnerMissingFix(caps: Pick<NeedCapabilities, "driver">, missing: string[]): string | null {
+	if (caps.driver !== "process") return null;
+	const display = missing.includes("no display") || missing.includes("no signed-in screen");
+	const gpu = missing.includes("no GPU");
+	if (!display && !gpu) return null;
+	const set = [display ? "`yard runner config set display on`" : null, gpu ? '`yard runner config set gpu "<GPU name>"`' : null].filter(Boolean).join(" and ");
+	return `If the machine has it, its owner updates the runner (yard update) so it detects it, or runs ${set} on it${display ? "; the runner must run in their signed-in session (yard runner up), not as a service" : ""}`;
+}
+
 /** Where a runner stands for a need, as the picker shows it. */
 export const RunnerNeedState = z.enum(["confirmed", "reported", "not-allowed", "missing"]);
 export type RunnerNeedState = z.infer<typeof RunnerNeedState>;

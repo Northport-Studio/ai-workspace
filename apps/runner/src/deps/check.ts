@@ -128,7 +128,7 @@ export async function runChecks(probe: Probe, options: CheckOptions): Promise<Ch
 
 	if (!code) {
 		const image = await probe.run(["docker", "image", "inspect", "--format", "{{.Id}}", options.boxImage], 15_000);
-		out.push(image.code === 0 ? result("image", "Workspace image", "ready", `${options.boxImage} present`) : result("image", "Workspace image", "missing", `${options.boxImage} is made by yard runner setup (about 4 GB)`));
+		out.push(image.code === 0 ? result("image", "Workspace image", "ready", `${options.boxImage} present`) : result("image", "Workspace image", "missing", `${options.boxImage} is made by yard runner setup (about 5 GB)`));
 	} else out.push(result("image", "Workspace image", "skipped", "made once the container engine runs"));
 	return out;
 }

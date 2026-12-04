@@ -147,8 +147,8 @@ describe("the merge queue", () => {
 		await until(async () => (await state(b.id)) === "merged", 90_000, "both merged");
 		expect(await state(a.id)).toBe("merged");
 		const [first, then] = gh.merges.slice(merges);
-		expect(first).toBe(gh.pulls.find((p) => p.head === `ctr/${a.slug}`)!.number);
-		expect(then).toBe(gh.pulls.find((p) => p.head === `ctr/${b.slug}`)!.number);
+		expect(first).toBe(gh.pulls.find((p) => p.head === `${a.slug}`)!.number);
+		expect(then).toBe(gh.pulls.find((p) => p.head === `${b.slug}`)!.number);
 		expect((await itemOf(b.id))!.attempts).toBe(1);
 
 		// The footer project conflicted with what the header project merged: its agent kept both.
@@ -381,8 +381,8 @@ describe("the merge queue", () => {
 		await enqueue([p.id], { closeAfter: false });
 		await until(async () => (await state(p.id)) === "checks", 60_000, "waiting for CI");
 		await Bun.sleep(500);
-		const pr = gh.pulls.find((x) => x.head === `ctr/${p.slug}`)!;
-		const sha = await gh.git("northport/atlas", "rev-parse", `ctr/${p.slug}`);
+		const pr = gh.pulls.find((x) => x.head === `${p.slug}`)!;
+		const sha = await gh.git("northport/atlas", "rev-parse", `${p.slug}`);
 		const main = await gh.git("northport/atlas", "rev-parse", "main");
 		const from = gh.requests.length;
 
@@ -426,7 +426,7 @@ describe("the merge queue", () => {
 		await stack.restartApi();
 		(globalThis as { reshorten?: () => void }).reshorten?.();
 		await until(async () => (await state(j.id)) === "merged", 90_000, "merged after the restart");
-		expect(gh.pulls.find((p) => p.head === `ctr/${j.slug}`)?.mergedAt).toBeTruthy();
+		expect(gh.pulls.find((p) => p.head === `${j.slug}`)?.mergedAt).toBeTruthy();
 	}, 180_000);
 
 	test("Pause stops the queue, also across an API restart; Resume carries on; only editors do either", async () => {

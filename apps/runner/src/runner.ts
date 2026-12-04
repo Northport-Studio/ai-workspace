@@ -37,6 +37,7 @@ import { hostExec, type HostExec } from "./exec.ts";
 import { assertChildOfRoot, assertEntryUnderRoot, assertUnderRoot } from "./fs/jail.ts";
 import { safeMkdir, safeRead, safeReadText, safeWrite, safeWriteStream } from "./fs/safe.ts";
 import { ARCHIVED_DIR, archivedSheetPath, isValidRepoSlug, repoDir, resolveRoot, sheetPath, USER_HOME_DIR, WORKSPACE_EXCLUDE } from "./fs/layout.ts";
+import { readFileStream, writeFileStream } from "./fs/stream.ts";
 import { ensureDir, listDir, listFiles, movePath, transferPath, type Owner, readFile, removePath, statPath, writeFile } from "./fs/ops.ts";
 import { isRepoPath } from "./git/blobs.ts";
 import { assertBranch, type CloneProgress, GitOps, YARD_AUTHOR } from "./git/ops.ts";
@@ -93,6 +94,7 @@ const WHILE_FROZEN = new Set([
 	"fs.list",
 	"fs.stat",
 	"fs.read",
+	"fs.readStream",
 	"fs.grep",
 	"git.status",
 	"git.log",
@@ -1687,6 +1689,18 @@ export class Runner {
 			});
 			// Not a cancel: the link dropped. The CLI keeps waiting for its code until the API attaches again.
 			stream.onEnd(() => this.logins.detach(p.loginId, sink));
+		});
+
+		// Files too large for one frame: downloads and relayed uploads.
+		r.stream("fs.readStream", (p, stream) => readFileStream(this.located(p.root).root, p.path, p.maxBytes, stream));
+		r.stream("fs.writeStream", (p, stream) => {
+			const { account, root } = this.located(p.root);
+			const target = assertChildOfRoot(root, p.path);
+			ensureDir(root, dirnameRel(root, target), this.owner(account));
+			writeFileStream(root, p.path, p.size, stream, () => {
+				this.accounts.chownTree(target, account);
+				this.changed(account, p.root, [p.path]);
+			});
 		});
 
 		r.stream("workspace.export", async (p, stream) => {

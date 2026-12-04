@@ -4,7 +4,7 @@ slug: getting-started
 description: Sign up, set up an organization, invite your team and open your first workspace in Yard.
 section: Start
 order: 1
-updated: 2026-11-07
+updated: 2026-12-04
 covers:
   - apps/web/src/routes/(auth)/**
   - apps/web/src/routes/(app)/setup/**
@@ -119,7 +119,11 @@ it, or write in it.
 - At the foot, **Workspace settings** and **More in workspace** (`⋯`), which holds Manage
   repositories, Monitors, Insights, Apps, Feedback, History, making a doc or a sheet,
   **Customize sidebar**, People and Settings.
-- The **account row** has your menu, theme and notifications.
+- The **account row** has your menu, theme and notifications. The bell counts only what you have
+  not seen: opening the page a notification points at (a project, a run, a monitor) marks it read,
+  in every tab, and one that arrives for the page you are looking at comes in read, without a toast.
+  Each notification shows its workspace, project and the tab it opens, with the first lines of
+  what happened.
 
 Tabs reopen where you left them, with the selection and unsent text, per person and browser.
 Drag a row, tab or chip onto a chat, tab, the context box or a sidebar project to attach it; a target

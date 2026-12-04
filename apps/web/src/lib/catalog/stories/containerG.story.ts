@@ -6,6 +6,7 @@ import ContainerGConflict from "./ContainerGConflict.svelte";
 import ContainerGBoard from "./ContainerGBoard.svelte";
 import ProjectDialogsStory from "./ProjectDialogsStory.svelte";
 import NeedsCardStory from "./NeedsCardStory.svelte";
+import ScreenshotsCardStory from "./ScreenshotsCardStory.svelte";
 import { DONE_KINDS } from "./ContainerGData.ts";
 
 const container = "container";
@@ -125,6 +126,16 @@ export default [
 		argTypes: { view: { control: "select", options: ["pick", "picked", "here", "none", "loading", "viewer"] } },
 		args: { view: "pick" },
 		presets: presetsOf("view", ["pick", "picked", "here", "none", "loading", "viewer"]),
+	}),
+	defineStory({
+		component: "ScreenshotsCard",
+		title: "ScreenshotsCard",
+		section: container,
+		note: "a project's Screenshots sorted into sets by name: before-and-after pairs, versions of one screen, single pictures, attached ones; Compare opens two pictures of a set side by side or with a slider, with its history",
+		render: ScreenshotsCardStory,
+		argTypes: { view: { control: "select", options: ["mixed", "versions", "flat"] }, compare: { control: "action", target: "compare", label: "Compare" } },
+		args: { view: "mixed", compare: false },
+		presets: presetsOf("view", ["mixed", "versions", "flat"]),
 	}),
 	defineStory({
 		component: "ProjectSpecSummary",
@@ -527,7 +538,7 @@ export default [
 		component: "QueueMergeDialog",
 		title: "QueueMergeDialog",
 		section: container,
-		note: "Merge PRs on selected projects: the queue in merge order, the merge method, close once merged, and whether it waits for CI (with the way to the setting); projects that are not done are left out",
+		note: "Merge PRs on selected projects: the queue in merge order, the merge method, where they merge (their base or another branch such as staging), close once merged, and whether it waits for CI (with the way to the setting); projects that are not done are left out",
 		render: ProjectDialogsStory,
 		argTypes: {
 			open: { control: "action", target: "open", label: "Open" },

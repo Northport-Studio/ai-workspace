@@ -6,6 +6,7 @@
 	 */
 	import { Banner, Button, Icon, Segmented, TextField } from "@yard/shared/ui";
 	import { type ConnectMachineState, INSTALL_WAYS } from "./connect-machine.svelte.ts";
+	import DesktopDownloadButtons from "./DesktopDownloadButtons.svelte";
 
 	interface Props {
 		state: ConnectMachineState;
@@ -39,10 +40,7 @@
 		<div class="flex flex-col gap-3" data-connect-way="desktop">
 			<p class="m-0 text-small">For this computer or any PC with a screen. The app keeps it connected, shows what runs on it and asks before anything uses its screen.</p>
 			{#if downloads}
-				<div class="flex flex-wrap gap-2">
-					{#each downloads.primary as d (d.href)}<Button variant="secondary" size="md" href={d.href}><Icon name="download" size={16} />{d.label}</Button>{/each}
-					{#each downloads.others as d (d.href)}<Button variant="ghost" size="md" href={d.href}><Icon name="download" size={16} />{d.label.replace("Download for ", "")}</Button>{/each}
-				</div>
+				<DesktopDownloadButtons {downloads} />
 			{:else}
 				<p class="m-0 text-small text-fg-muted">This Yard publishes no desktop app. Use a command instead.</p>
 			{/if}
