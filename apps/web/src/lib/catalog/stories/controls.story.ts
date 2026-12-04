@@ -3,6 +3,7 @@ import { defineStory } from "../story.ts";
 import BannerStory from "./BannerStory.svelte";
 import ConfirmStory from "./ConfirmStory.svelte";
 import ExportMenuStory from "./ExportMenuStory.svelte";
+import UseInMenuStory from "./UseInMenuStory.svelte";
 import KbdStory from "./KbdStory.svelte";
 import MenuStory from "./MenuStory.svelte";
 import PopoverStory from "./PopoverStory.svelte";
@@ -85,6 +86,16 @@ export default [
 		argTypes: { variant: { control: "select", options: ["ghost", "secondary"] }, compact: { control: "boolean", label: "Icon only" } },
 		args: { variant: "ghost", compact: false },
 		presets: { Toolbar: {}, Bordered: { variant: "secondary" }, Compact: { compact: true } },
+	}),
+	defineStory({
+		component: "UseInMenu",
+		title: "UseInMenu",
+		section,
+		note: "on a picture or file in a message: the reader's open projects; choosing one attaches the file there",
+		render: UseInMenuStory,
+		argTypes: { count: { control: "range", min: 0, max: 5, step: 1, label: "Projects" }, compact: { control: "boolean", label: "Icon only" }, busy: { control: "boolean", label: "Attaching" } },
+		args: { count: 3, compact: false, busy: false },
+		presets: { Plain: {}, "Over a picture": { compact: true }, "No projects": { count: 0 } },
 	}),
 	defineStory({
 		component: "Popover",

@@ -180,3 +180,39 @@ describe("what a project is given at Start", () => {
 		]);
 	});
 });
+
+describe("a file from a message, used in a project", () => {
+	test("a picture sent in a conversation is copied into the project's .yard/attachments/ and told to its agent", async () => {
+		const links = t.deps.links;
+		const before = { call: links.call, version: links.version };
+		const origin = "uploads/messages/conv_launch/a1b2c3d4-mock.png";
+		const synced: { slug: string; items: { id: string; path: string; origin: string; version?: null; apply: string }[] }[] = [];
+		links.version = () => "0.50.0";
+		links.call = (async (_runner: string, method: string, params: { root?: { scope: string }; path?: string; slug: string; items: { id: string; path: string; origin: string; apply: string }[] }) => {
+			if (method === "fs.stat") return params.root?.scope === "workspace" && params.path === origin ? { exists: true, entry: { path: origin, name: "a1b2c3d4-mock.png", dir: false, size: 4_096, mtimeMs: 0 } } : { exists: false, entry: null };
+			if (method === "container.syncAttachments") {
+				synced.push({ slug: params.slug, items: params.items });
+				return { items: params.items.map((item) => ({ id: item.id, originVersion: "sha-mock", changed: false, localEdits: false, originMissing: false, copied: true })) };
+			}
+			return {};
+		}) as never;
+		try {
+			const res = await alex.post(`/v1/containers/${otherProjectId}/attachments/from-origin`, { origin, name: "mock.png", keptAs: "copy", addedBecause: "From a message" });
+			expect(res.status).toBe(200);
+			const added = ((await res.json()) as { attachments: ContainerAttachment[] }).attachments.find((a) => a.originPath === origin)!;
+			expect(added).toMatchObject({ name: "mock.png", size: 4_096, keptAs: "copy", originPath: origin, originVersion: "sha-mock", addedBecause: "From a message", attachedBy: { id: alex.id, name: "Alex Kim" } });
+			expect(added.path).toMatch(/^\.yard\/attachments\/[0-9a-f]{8}-mock\.png$/);
+			// The runner was asked to copy the message's file into the project's directory, at that path.
+			expect(synced).toEqual([{ slug: "cart", items: [{ id: "new", path: added.path, origin, version: null, apply: "force" }] }]);
+			expect(await attachmentPaths(t.deps.db, otherProjectId)).toContain(added.path);
+
+			// A message file that is not there, or a path out of the workspace, attaches nothing; a viewer may not.
+			expect((await alex.post(`/v1/containers/${otherProjectId}/attachments/from-origin`, { origin: "uploads/messages/conv_launch/gone.png" })).status).toBe(404);
+			expect((await alex.post(`/v1/containers/${otherProjectId}/attachments/from-origin`, { origin: "uploads/messages/../../../etc/passwd" })).status).toBe(400);
+			expect((await viewer.post(`/v1/containers/${otherProjectId}/attachments/from-origin`, { origin })).status).toBe(403);
+			expect((await vic.post(`/v1/containers/${otherProjectId}/attachments/from-origin`, { origin })).status).toBe(404);
+		} finally {
+			Object.assign(links, before);
+		}
+	});
+});

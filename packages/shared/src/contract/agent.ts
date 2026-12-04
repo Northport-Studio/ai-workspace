@@ -1661,6 +1661,8 @@ export const ContainerPrsBody = z
 	})
 	.meta({ id: "ContainerPrsBody" });
 export const ContainerMergeBody = z.object({ method: MergeMethod.default("squash") }).meta({ id: "ContainerMergeBody" });
+/** Push to main: `confirm` is the person's yes when the workspace asks before merging to main. */
+export const PushDirectBody = z.object({ confirm: z.boolean().default(false) }).meta({ id: "PushDirectBody" });
 
 export const MergeQueueItem = z
 	.object({

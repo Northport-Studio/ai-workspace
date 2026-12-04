@@ -621,6 +621,7 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/containers/{id}/reopen": { policy: "ws.edit" },
 	"POST /v1/containers/{id}/chat-log-block": { policy: "ws.edit" },
 	"POST /v1/containers/{id}/push": { policy: "ws.edit" },
+	"POST /v1/containers/{id}/repos/{repo}/push-direct": { policy: "ws.edit", body: { confirm: true } },
 	"POST /v1/containers/{id}/prs": { policy: "ws.edit", body: {} },
 	"POST /v1/containers/{id}/merge": { policy: "ws.edit", body: {} },
 	"GET /v1/workspaces/{ws}/merge-queue": { policy: "ws.view" },

@@ -8,10 +8,11 @@
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import type { ConversationMessageDto, InboxItem } from "@yard/shared/contract";
-	import { Avatar, Button, Icon, IconButton, PageHeader, TextArea, TextField, cx } from "@yard/shared/ui";
+	import { Avatar, Button, Icon, IconButton, PageHeader, TextArea, TextField, UseInMenu, cx } from "@yard/shared/ui";
 	import { api, unwrap } from "#lib/api.ts";
 	import { rawFileUrl } from "#lib/code/roots.ts";
-	import { ConversationView, INBOX_FILTERS, InboxList, conversationLabel, messagesFor, type InboxFilter } from "#lib/messages/messages.svelte.ts";
+	import { ConversationView, INBOX_FILTERS, InboxList, MessageFileUse, conversationLabel, messagesFor, useInProjects, type InboxFilter } from "#lib/messages/messages.svelte.ts";
+	import { resultHref } from "#lib/search/search.svelte.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 
@@ -39,7 +40,8 @@
 	const go = (id: string | null) => goto(id ? `${base}/inbox?c=${id}` : `${base}/inbox`);
 	const openItem = (item: InboxItem) => {
 		if (item.place.key.startsWith("conversation:")) return go(item.place.key.slice("conversation:".length));
-		return goto(`${base}/search?q=${encodeURIComponent(item.text.slice(0, 60))}`);
+		// A mention or comment elsewhere opens the thing it was written in (a doc, a task, a calendar entry, …).
+		return goto(resultHref({ ref: item.place.key }, base, (id) => session.containers.find((container) => container.id === id)?.slug));
 	};
 
 	// ── New message ─────────────────────────────────────────────────────
@@ -66,6 +68,16 @@
 	const isPicture = (path: string) => /\.(png|jpe?g|gif|webp|avif|svg)$/i.test(path);
 	const fileName = (path: string) => path.split("/").pop()?.replace(/^[a-z0-9]{8}-/, "") ?? path;
 	const fileUrl = (path: string) => rawFileUrl(workspaceId, { scope: "workspace" }, path);
+	// "Use in…": a message's file goes to one of my open projects, into its `.yard/attachments/`.
+	const projects = $derived(useInProjects(session.containers, me));
+	const fileUse = new MessageFileUse(
+		(text, tone) => session.toast(text, tone),
+		(id) => void session.containerState?.refresh(id),
+	);
+	const useIn = (path: string, id: string) => {
+		const project = projects.find((p) => p.id === id);
+		if (project) void fileUse.use(path, project);
+	};
 	/** `[[kind:id]](label)` shows as its label. */
 	const plain = (body: string) => body.replace(/\[\[[a-z-]+:[^\]]+\]\]\(([^)]*)\)/g, "$1");
 
@@ -175,9 +187,17 @@
 							{/if}
 							{#each message.attachments as path (path)}
 								{#if isPicture(path)}
-									<img class="mt-2 max-h-72 max-w-full rounded border border-line" src={fileUrl(path)} alt={fileName(path)} />
+									<div class="group/file relative mt-2 w-fit max-w-full" data-message-file={path}>
+										<img class="max-h-72 max-w-full rounded border border-line" src={fileUrl(path)} alt={fileName(path)} />
+										<span class="absolute right-1.5 top-1.5 rounded-control bg-surface opacity-0 shadow-overlay transition-opacity group-focus-within/file:opacity-100 group-hover/file:opacity-100 max-sm:opacity-100">
+											<UseInMenu compact {projects} name={fileName(path)} busy={fileUse.busy === path} onpick={(id) => useIn(path, id)} />
+										</span>
+									</div>
 								{:else}
-									<a class="mt-1 flex items-center gap-1 text-body underline" href={`${base}/files?path=${encodeURIComponent(path)}`}><Icon name="paperclip" size={13} />{fileName(path)}</a>
+									<div class="mt-1 flex items-center gap-2" data-message-file={path}>
+										<a class="flex min-w-0 items-center gap-1 text-body underline" href={`${base}/files?path=${encodeURIComponent(path)}`}><Icon name="paperclip" size={13} /><span class="truncate">{fileName(path)}</span></a>
+										<UseInMenu {projects} name={fileName(path)} busy={fileUse.busy === path} onpick={(id) => useIn(path, id)} />
+									</div>
 								{/if}
 							{/each}
 							{#if message.replies > 0}<p class="mt-1 text-small text-fg-muted">{message.replies} {message.replies === 1 ? "reply" : "replies"}</p>{/if}

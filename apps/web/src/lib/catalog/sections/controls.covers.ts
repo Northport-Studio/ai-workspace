@@ -23,6 +23,7 @@ export const covers = [
 		"Toaster",
 	"Tooltip",
 	"ExportMenu",
+	"UseInMenu",
 	"BulkMenu",
 	"WindowHeader",
 	"RemovedRow",

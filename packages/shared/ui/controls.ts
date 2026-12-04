@@ -7,6 +7,7 @@ export { default as DialogHeader } from "./controls/DialogHeader.svelte";
 export { default as Divider } from "./controls/Divider.svelte";
 export { default as EmptyState } from "./controls/EmptyState.svelte";
 export { default as ExportMenu } from "./controls/ExportMenu.svelte";
+export { default as UseInMenu } from "./controls/UseInMenu.svelte";
 export { default as Field } from "./controls/Field.svelte";
 export { default as Kbd } from "./controls/Kbd.svelte";
 export { default as Menu } from "./controls/Menu.svelte";

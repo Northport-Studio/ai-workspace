@@ -273,6 +273,16 @@ export function setupErrorText(step: string, err: unknown): string {
 	return quoting(`${step}: ${message}`);
 }
 
+/** A direct checkout on the workspace branch itself (`main`): only a person's Push to main pushes it. */
+export function onWorkspaceBranch(link: { mode: string; directBranch: string | null }): boolean {
+	return link.mode === "direct" && link.directBranch !== "new";
+}
+
+/** A push the remote refused (branch protection, newer commits there), as git words it, rather than a broken one. */
+export function pushRefused(message: string): boolean {
+	return /\[(remote )?rejected\]|protected branch|GH0\d\d|declined|pre-receive hook/i.test(message);
+}
+
 /** The line of git's output that says what went wrong: the last `fatal:` or `error:` line, else the last line. */
 export function gitLine(output: string | undefined): string | null {
 	const lines = (output ?? "")
@@ -2250,8 +2260,8 @@ export class Containers {
 		const fresh = await this.refresh(row);
 		const locked = await this.readOnlyRepos(ws.id);
 		for (const { link, repo: r } of await this.repoRows(row.id)) {
-			// A direct checkout is pushed only from here, by a person (Push to main): Yard never pushes it by itself.
-			if ((link.mode !== "worktree" && link.mode !== "direct") || !link.stats || link.stats.commits === 0 || (link.stats.pushed && link.stats.unpushed === 0)) continue;
+			// A direct checkout on the workspace branch is pushed only by Push to main (`pushDirect`), never with the rest.
+			if ((link.mode !== "worktree" && link.mode !== "direct") || onWorkspaceBranch(link) || !link.stats || link.stats.commits === 0 || (link.stats.pushed && link.stats.unpushed === 0)) continue;
 			// Read-only in this workspace: its commits stay where they are.
 			if (locked.has(r.id)) continue;
 			this.notePush(row.id, r.id, actor.name);
@@ -2261,6 +2271,32 @@ export class Containers {
 		}
 		await this.syncPrs(fresh, actor.id, { retryMs: 1500 }).catch(() => {});
 		return this.refresh(fresh);
+	}
+
+	/**
+	 * Push to main: a direct checkout's workspace branch, pushed to origin by a person. Yard never pushes it by itself.
+	 * With "Merging to main" in the workspace's Ask before it needs `confirm` (409 `ask_before` without); a push the
+	 * remote refuses (branch protection, newer commits there) is 409 `push_refused`.
+	 */
+	async pushDirect(row: ContainerRow, actor: UserRef, repoSlug: string, confirm: boolean): Promise<ContainerRow> {
+		const { links, githubUsers } = this.deps;
+		const ws = await this.workspaceOf(row);
+		const runnerId = this.runnerOf(ws);
+		const found = (await this.repoRows(row.id)).find(({ link, repo: r }) => r.slug === repoSlug && link.dir === "");
+		if (!found) throw new RequestError(404, "repo_not_found", "This project has no checkout of that repository.");
+		const { link, repo: r } = found;
+		if (!onWorkspaceBranch(link)) throw new RequestError(409, "not_direct", `${r.slug} is not checked out directly on the workspace branch: push it with the project's other branches.`);
+		if ((await this.readOnlyRepos(ws.id)).has(r.id)) throw readOnlyError(r.fullName);
+		if (!confirm && ws.askBefore.some((a) => a.kind === "merge")) throw new RequestError(409, "ask_before", `This workspace asks before merging to main. Confirm to push ${link.branch} of ${r.fullName}.`);
+		const { token } = await githubUsers.actor(actor);
+		this.notePush(row.id, r.id, actor.name);
+		try {
+			await links.call(runnerId, "git.push", { root: { workspaceId: ws.id, scope: "worktree", container: row.slug, repo: r.slug }, auth: { token }, url: r.cloneUrl, branch: link.branch }, { timeoutMs: 10 * 60_000 });
+		} catch (err) {
+			if (err instanceof RequestError && err.code === "git_failed" && pushRefused(err.message)) throw new RequestError(409, "push_refused", `${r.fullName} refused the push to ${link.branch}. Move these commits to a branch and open a pull request.`, { detail: err.message.slice(0, 500) });
+			throw err;
+		}
+		return this.refresh(row);
 	}
 
 	/** Opens a pull request, as the caller, for every pushed branch that has none. */

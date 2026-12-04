@@ -9,6 +9,7 @@ import { container, containerRepo, repo } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { findPull, mergePull, openPull, pullMergeability } from "../lib/github/pulls.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
+import { onWorkspaceBranch } from "../lib/containers.ts";
 import { pullHead, pullsRepo } from "../lib/repos.ts";
 import { requireLive, requireSheetPath, requireWorkspace, type Need, withoutHiddenSheets } from "../lib/workspace-scope.ts";
 
@@ -246,6 +247,18 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 		return row?.base ?? null;
 	}
 
+	/** Whether the checkout is a project's direct one on the workspace branch (not a `ctr/<slug>` branch made in it). */
+	async function directOnWorkspace(workspaceId: string, query: z.infer<typeof FsQuery>): Promise<boolean> {
+		if (!query.container || !query.repo) return false;
+		const [row] = await deps.db
+			.select({ mode: containerRepo.mode, directBranch: containerRepo.directBranch })
+			.from(containerRepo)
+			.innerJoin(repo, eq(repo.id, containerRepo.repoId))
+			.innerJoin(container, eq(container.id, containerRepo.containerId))
+			.where(and(eq(container.workspaceId, workspaceId), eq(container.slug, query.container), eq(repo.slug, mainWorktreeSlug(query.repo)), eq(containerRepo.dir, mainWorktreeSlug(query.repo) === query.repo ? "" : query.repo)));
+		return !!row && onWorkspaceBranch(row);
+	}
+
 	/** Where a worktree's pull request goes: the branch it was made from (the workspace's main branch then), else GitHub's default. */
 	async function intoOf(workspaceId: string, query: z.infer<typeof FsQuery>, repoRow: { defaultBranch: string }): Promise<string> {
 		return (await baseOf(workspaceId, query))?.replace(/^origin\//, "") || repoRow.defaultBranch;
@@ -262,6 +275,8 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(push, async (c) => {
 		const { scope, runnerId, root, repoRow } = await worktree(c, c.req.valid("param").ws, c.req.valid("query"), "edit");
+		// The workspace branch checked out directly goes up only by Push to main, which follows Ask before.
+		if (await directOnWorkspace(scope.workspace.id, c.req.valid("query"))) throw new RequestError(409, "use_push_to_main", "This checkout is the workspace branch itself: push it with Push to main in the project's Changes tab.");
 		const actor = await githubUsers.actor(scope.auth.user);
 		const pushed = await links.call(runnerId, "git.push", { root, auth: { token: actor.token }, url: repoRow.cloneUrl }, { timeoutMs: 10 * 60_000 });
 		// The project's chats say who pushed.

@@ -3,7 +3,7 @@
  * are computed; an entry's mentions link both ways and the backlink shows only to people who may see the entry.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import type { CalendarDto, CalendarEntryDto, LinksDto, SearchResults, TaskDto } from "@yard/shared/contract";
+import type { CalendarDto, CalendarEntryDto, InboxDto, LinksDto, SearchResults, TaskDto } from "@yard/shared/contract";
 import { runner, workspace } from "../db/schema/index.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 
@@ -84,5 +84,16 @@ describe("calendar", () => {
 		expect((await back(mia)).incoming).toEqual([]);
 		await alex.patch(`/v1/calendar-entries/${entry.id}`, { visibility: "workspace" });
 		expect((await back(mia)).incoming.map((l) => l.from.key)).toEqual([`calendar-entry:${entry.id}`]);
+	});
+
+	test("a mention of a person in a task or a calendar entry is in their Inbox, once they may see where it was made", async () => {
+		const task = await json<TaskDto>(alex.post(`/v1/workspaces/${wsId}/tasks`, { title: "Pair on export", body: `With [[person:${mia.id}]](Mia)` }));
+		const entry = await json<CalendarEntryDto>(alex.post(`/v1/workspaces/${wsId}/calendar/entries`, { title: "1:1", notes: `Talk to [[person:${mia.id}]](Mia)`, startsAt: "2026-12-18T09:00:00Z", endsAt: "2026-12-18T10:00:00Z" }));
+		const mentions = async () => (await json<InboxDto>(mia.get(`/v1/workspaces/${wsId}/inbox?filter=mentions`))).items.map((i) => i.place.key);
+
+		expect(await mentions()).toEqual([`task:${task.id}`]);
+		await alex.patch(`/v1/calendar-entries/${entry.id}`, { visibility: "workspace" });
+		expect((await mentions()).sort()).toEqual([`calendar-entry:${entry.id}`, `task:${task.id}`].sort());
+		expect((await json<InboxDto>(alex.get(`/v1/workspaces/${wsId}/inbox?filter=mentions`))).items).toEqual([]);
 	});
 });

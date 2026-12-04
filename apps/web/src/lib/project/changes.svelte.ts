@@ -11,6 +11,7 @@ import { baseName } from "#lib/container/git-ladder.ts";
 import { worktreeLine } from "#lib/container/project-page.ts";
 import { WorktreeGit, type GitFileChange } from "#lib/code/git.svelte.ts";
 import { projectTestRuns, type ContainerDto, type ContainerRepoDto, type ContainersState } from "#lib/state/containers.svelte.ts";
+import { PushToMain } from "./push-to-main.svelte.ts";
 
 export type FilesMode = "changed" | "all";
 
@@ -47,8 +48,12 @@ export class ChangesSystem {
 	/** Order while it is being saved. */
 	#order = $state.raw<string[] | null>(null);
 	#gits = new Map<string, WorktreeGit>();
+	/** The direct checkouts on the workspace branch, and the person's Push to main. */
+	readonly pushToMain: PushToMain;
 
-	constructor(private readonly deps: ChangesDeps) {}
+	constructor(private readonly deps: ChangesDeps) {
+		this.pushToMain = new PushToMain(deps);
+	}
 
 	get #container(): ContainerDto | null {
 		return this.deps.container();
@@ -111,6 +116,7 @@ export class ChangesSystem {
 
 	/** Reads git while the tab shows. */
 	follow(): void {
+		this.pushToMain.follow();
 		$effect(() => {
 			const git = this.git;
 			if (git) return untrack(() => git.start());

@@ -17068,6 +17068,15 @@
 					"text"
 				]
 			},
+			"PushDirectBody": {
+				"type": "object",
+				"properties": {
+					"confirm": {
+						"type": "boolean",
+						"default": false
+					}
+				}
+			},
 			"ContainerPrsBody": {
 				"type": "object",
 				"properties": {
@@ -70886,6 +70895,115 @@
 						"in": "path"
 					}
 				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Container"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/containers/{id}/repos/{repo}/push-direct": {
+			"post": {
+				"tags": [
+					"containers"
+				],
+				"summary": "Push to main: push a direct checkout's workspace branch to origin, as the signed-in person (never with an API key). Yard never pushes it by itself. 409 `ask_before` when the workspace asks before merging to main and `confirm` is not true; 409 `push_refused` when the remote refuses it (branch protection): move the commits to a branch and open a pull request; 409 `not_direct` for any other checkout.",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"maxLength": 64
+						},
+						"required": true,
+						"name": "repo",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PushDirectBody"
+							}
+						}
+					}
+				},
 				"responses": {
 					"200": {
 						"description": "OK",

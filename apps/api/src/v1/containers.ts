@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { RequestError } from "@yard/shared";
-import { ContainerRepoOrderBody, CreateFollowUpBody, CreateSubProjectsBody, SubProjects, UpdateFollowUpBody, AttachContainerFileBody, AttachmentsSince, AttachOriginBody, RefreshAttachmentBody, UpdateAttachmentBody, AttachContainerReposBody, Container, ContainerAttachments, ContainerArchive, ContainerFollowUpEntries, ContainerReport, ContainerBlocksBody, ContainerMergeBody, ContainerOutputs, ContainerPrsBody, CreateContainerBody, RestoreCriterionBody, SkipCriterionBody, FileConflict, MergeOutputsBody, MergeOutputsResult, Ok, StartContainerBody, TestRun, UpdateContainerBody } from "@yard/shared/contract";
+import { ContainerRepoOrderBody, CreateFollowUpBody, CreateSubProjectsBody, SubProjects, UpdateFollowUpBody, AttachContainerFileBody, AttachmentsSince, AttachOriginBody, RefreshAttachmentBody, UpdateAttachmentBody, AttachContainerReposBody, Container, ContainerAttachments, ContainerArchive, ContainerFollowUpEntries, ContainerReport, ContainerBlocksBody, ContainerMergeBody, ContainerOutputs, PushDirectBody, ContainerPrsBody, CreateContainerBody, RestoreCriterionBody, SkipCriterionBody, FileConflict, MergeOutputsBody, MergeOutputsResult, Ok, StartContainerBody, TestRun, UpdateContainerBody } from "@yard/shared/contract";
 import type { Context } from "hono";
 import type { App, AppEnv } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
@@ -35,6 +35,15 @@ const acceptCriteria = one("post", "/containers/{id}/accept-criteria", "Accept a
 const skipCriterion = withBody("post", "/containers/{id}/criteria/skip", "Skip one acceptance criterion: it counts as skipped, not met, and no longer holds up merging", SkipCriterionBody);
 const restoreCriterion = withBody("post", "/containers/{id}/criteria/restore", "Take back the skip of an acceptance criterion: it is open again", RestoreCriterionBody);
 const push = one("post", "/containers/{id}/push", "Push every worktree branch with the caller's GitHub token");
+const pushDirect = createRoute({
+	method: "post",
+	path: "/containers/{id}/repos/{repo}/push-direct",
+	tags,
+	summary:
+		"Push to main: push a direct checkout's workspace branch to origin, as the signed-in person (never with an API key). Yard never pushes it by itself. 409 `ask_before` when the workspace asks before merging to main and `confirm` is not true; 409 `push_refused` when the remote refuses it (branch protection): move the commits to a branch and open a pull request; 409 `not_direct` for any other checkout.",
+	request: { params: IdParam.extend({ repo: z.string().max(64) }), body: jsonBody(PushDirectBody) },
+	responses: { 200: jsonRes(Container), ...errorResponses },
+});
 const prs = withBody("post", "/containers/{id}/prs", "Open pull requests as the caller", ContainerPrsBody);
 const merge = withBody("post", "/containers/{id}/merge", "Merge the open pull requests as the caller", ContainerMergeBody);
 const link = createRoute({ method: "post", path: "/containers/{id}/links", tags, summary: "Link workspace blocks into the container", request: { params: IdParam, body: jsonBody(ContainerBlocksBody) }, responses: { 200: jsonRes(z.object({ copied: z.number().int() })), ...errorResponses } });
@@ -267,6 +276,14 @@ export function registerContainerRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(push, async (c) => {
 		const { row, scope } = await open(c, c.req.valid("param").id, "edit");
 		return c.json(await containers.toDto(await containers.push(row, scope.auth.user)), 200);
+	});
+
+	v1.openapi(pushDirect, async (c) => {
+		const { id, repo } = c.req.valid("param");
+		const { row, scope } = await open(c, id, "edit");
+		// A person's button: an API key (the CLI, an agent with one) cannot push the workspace branch.
+		if (scope.auth.apiKey || !scope.auth.sessionId) throw new RequestError(403, "people_only", "Only a person signed in to Yard pushes to main, from the project's Changes tab.");
+		return c.json(await containers.toDto(await containers.pushDirect(row, scope.auth.user, repo, c.req.valid("json").confirm)), 200);
 	});
 
 	v1.openapi(prs, async (c) => {

@@ -4,9 +4,10 @@ import { AddMembersBody, ConversationDto, ConversationMessageDto, ConversationMe
 import { and, desc, eq, gt, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import type { Context } from "hono";
 import type { App, AppEnv } from "../app.ts";
-import { comment, commentThread, conversation, conversationMember, conversationMessage, conversationReaction, entityLink, user } from "../db/schema/index.ts";
+import { comment, commentThread, conversation, conversationMember, conversationMessage, conversationReaction, entityLink, searchDocument, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { conversationDtos, messageDtos, messageWritten, nextSeq, projectConversation, publishToMembers, readableConversation, registerConversationGuards, reindexVisibility, type ConversationRow, type MessageRow } from "../lib/conversations.ts";
+import { visibleKeys } from "../lib/links.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireWorkspace, workspaceAccess } from "../lib/workspace-scope.ts";
 
@@ -290,11 +291,11 @@ export function registerConversationRoutes(v1: App, deps: AppDeps): void {
 			return { id, name: people.get(id)!, image: null };
 		};
 
-		// Mentions of me: links to `person:<me>` from messages and comments I may read.
+		// Mentions of me: links to `person:<me>` from messages, docs, comments, tasks and calendar entries I may read.
 		const mentioned = new Set<string>();
 		if (filter === "all" || filter === "mentions") {
 			const links = await db
-				.select({ origin: entityLink.originKey, at: entityLink.createdAt, by: entityLink.createdBy })
+				.select({ origin: entityLink.originKey, from: entityLink.fromKey, quote: entityLink.quote, at: entityLink.createdAt, by: entityLink.createdBy })
 				.from(entityLink)
 				.where(and(eq(entityLink.workspaceId, scope.workspace.id), eq(entityLink.toKey, `person:${me}`)))
 				.orderBy(desc(entityLink.createdAt))
@@ -307,6 +308,18 @@ export function registerConversationRoutes(v1: App, deps: AppDeps): void {
 				if (!conv) continue;
 				mentioned.add(msg.id);
 				items.push({ kind: "mention", ref: `conversation-message:${msg.id}`, place: { key: `conversation:${conv.id}`, title: conv.name }, by: await person(msg.userId), text: msg.body.slice(0, 280), unread: msg.seq > conv.lastReadSeq, at: msg.createdAt.toISOString() });
+			}
+			// Elsewhere (a doc, a comment, a task, a calendar entry): the place is the thing it was written in, shown
+			// only when I may open both it and the origin (a private entry of someone else never shows).
+			const others = links.filter((l) => !l.origin.startsWith("conversation-message:") && l.by !== me);
+			if (others.length) {
+				const visible = await visibleKeys(db, scope.workspace.id, me, others.flatMap((l) => [l.origin, l.from]));
+				const shown = others.filter((l) => visible.has(l.origin) && visible.has(l.from));
+				const keys = [...new Set(shown.map((l) => l.from))];
+				const titles = new Map(keys.length ? (await db.select({ key: searchDocument.entityKey, title: searchDocument.title }).from(searchDocument).where(and(eq(searchDocument.workspaceId, scope.workspace.id), inArray(searchDocument.entityKey, keys)))).map((r) => [r.key, r.title]) : []);
+				for (const l of shown) {
+					items.push({ kind: "mention", ref: l.origin, place: { key: l.from, title: titles.get(l.from) ?? l.from.slice(0, l.from.indexOf(":")) }, by: await person(l.by), text: l.quote ?? "mentioned you", unread: false, at: l.at.toISOString() });
+				}
 			}
 		}
 

@@ -1,4 +1,4 @@
-import type { ConversationDto, ConversationMessageDto, InboxItem, MessageFile } from "@yard/shared/contract";
+import type { Container, ConversationDto, ConversationMessageDto, InboxItem, MessageFile } from "@yard/shared/contract";
 import { api, unwrap } from "#lib/api.ts";
 import { errorText } from "#lib/format/nav.ts";
 import { hub } from "#lib/realtime/hub.ts";
@@ -275,3 +275,51 @@ export class MessageFilesList {
 
 /** A message file's name without the upload's id prefix. */
 export const messageFileName = (path: string): string => path.split("/").pop()?.replace(/^[a-z0-9]{8}-/, "") ?? path;
+
+/** A project as "Use in…" needs it. */
+type UsableProject = Pick<Container, "id" | "title" | "status" | "closedAt" | "createdBy">;
+
+/** The projects "Use in…" offers a reader: their own that are open (not closed, not still being made), newest first. */
+export function useInProjects(containers: readonly UsableProject[], me: string): { id: string; title: string }[] {
+	return containers
+		.filter((c) => c.createdBy?.id === me && !c.closedAt && c.status !== "creating")
+		.map((c) => ({ id: c.id, title: c.title }))
+		.reverse();
+}
+
+/** Attaches a workspace file to a project as a copy; answers whether it was. */
+export type AttachToProject = (projectId: string, origin: string, name: string) => Promise<boolean>;
+
+const attachByApi: AttachToProject = async (projectId, origin, name) => {
+	const res = await api.POST("/v1/containers/{id}/attachments/from-origin", { params: { path: { id: projectId } }, body: { origin, name, keptAs: "copy", addedBecause: "From a message" } });
+	return !!res.data;
+};
+
+/**
+ * "Use in…" on a message's picture or file: copies it into the project's `.yard/attachments/` (an attachment of the
+ * project, which its agent is told about with each turn) and says so.
+ */
+export class MessageFileUse {
+	/** The file being attached, while it is. */
+	busy = $state<string | null>(null);
+
+	constructor(
+		readonly notify: (text: string, tone?: "default" | "error") => void,
+		/** Called after a file was attached, so the project's Context lists it. */
+		readonly attached: (projectId: string) => void = () => {},
+		readonly attach: AttachToProject = attachByApi,
+	) {}
+
+	async use(path: string, project: { id: string; title: string }): Promise<boolean> {
+		const name = messageFileName(path);
+		this.busy = path;
+		try {
+			const ok = await this.attach(project.id, path, name).catch(() => false);
+			if (ok) this.attached(project.id);
+			this.notify(ok ? `Added ${name} to ${project.title}` : `${name} could not be added to ${project.title}`, ok ? "default" : "error");
+			return ok;
+		} finally {
+			this.busy = null;
+		}
+	}
+}

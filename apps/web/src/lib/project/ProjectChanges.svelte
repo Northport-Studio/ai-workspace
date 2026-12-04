@@ -1,6 +1,7 @@
 <script lang="ts">
 	import DiffFile, { type DiffFileStatus } from "#lib/code/DiffFile.svelte";
 	import ConflictNotice from "./ConflictNotice.svelte";
+	import PushToMain from "./PushToMain.svelte";
 
 	/*
 	 * Changes, only git (the report and pictures are on Overview): the numbered repositories, the branches of a stack, then
@@ -196,8 +197,13 @@
 		</ul>
 	{/if}
 
+	{#if changes.pushToMain.repos.length && !project.offline}
+		{@const push = changes.pushToMain}
+		<PushToMain repos={push.repos} commits={push.commits} errors={push.errors} refused={push.refused} pushing={push.pushing} readonly={readOnly} onpush={(one) => void push.push(one)} />
+	{/if}
+
 	<!-- Offline it is "ready": the card below says why nothing loads, so there is no second banner. -->
-	<ViewState viewState={project.offline ? "ready" : !repo && !changes.removed.length ? "empty" : "ready"} size="sm" emptyTitle="No worktree" emptyText="Nothing here changes code: this project has no repository of its own." offlineText="The runner is offline. This is the project as it was last known; worktrees can be read again when it is back." runnerName={project.session.workspace?.runner?.name}>
+	<ViewState viewState={project.offline ? "ready" : !repo && !changes.removed.length && !changes.pushToMain.repos.length ? "empty" : "ready"} size="sm" emptyTitle="No worktree" emptyText="Nothing here changes code: this project has no repository of its own." offlineText="The runner is offline. This is the project as it was last known; worktrees can be read again when it is back." runnerName={project.session.workspace?.runner?.name}>
 		{#snippet children()}
 			{#if project.offline}
 				{@const saved = container.repos.filter((one) => one.mode === "worktree")}
@@ -454,6 +460,10 @@
 	<ConfirmDialog title="Revert this change?" body={uncommitted ? `Takes ${confirming.lines} of ${confirming.path} back to how they were. The change was not committed, so this cannot be undone.` : `Takes ${confirming.lines} of ${confirming.path} back to how they were before this change, in the worktree. Nothing is committed: commit it, or discard it to bring the change back.`} confirmLabel="Revert this change" tone="danger" onconfirm={confirm} oncancel={() => (confirming = null)} />
 {:else if confirming?.kind === "discard"}
 	<ConfirmDialog title="Discard this change?" body={`${confirming.path} goes back to the last commit. This cannot be undone.`} confirmLabel="Discard" tone="danger" onconfirm={confirm} oncancel={() => (confirming = null)} />
+{/if}
+{#if changes.pushToMain.asking}
+	{@const asked = changes.pushToMain.asking}
+	<ConfirmDialog title={`Push to ${asked.branch}?`} body={`This workspace asks before merging to main. The commits listed go to ${asked.branch} on GitHub, as you, without a pull request.`} confirmLabel={`Push to ${asked.branch}`} onconfirm={changes.pushToMain.confirm} oncancel={changes.pushToMain.cancel} />
 {/if}
 {#if changes.reverting}
 	<ConfirmDialog title={`Revert ${changes.reverting.short}?`} body={`Adds a commit that undoes “${changes.reverting.message}”. Nothing is rewritten.`} confirmLabel="Revert commit" onconfirm={() => void changes.confirmRevert()} oncancel={() => (changes.reverting = null)} />

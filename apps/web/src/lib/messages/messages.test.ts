@@ -1,7 +1,11 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
-import type { ConversationDto, ConversationMessageDto } from "@yard/shared/contract";
-import { conversationLabel, placeMessage, sortConversations } from "./messages.svelte.ts";
+import type { Container, ConversationDto, ConversationMessageDto } from "@yard/shared/contract";
+import { MessageFileUse, conversationLabel, placeMessage, sortConversations, useInProjects } from "./messages.svelte.ts";
+
+// The class fields are runes, which only the Svelte compiler turns into signals; here plain values do.
+const plain = <T>(value: T) => value;
+Object.assign(globalThis, { $state: Object.assign(plain, { raw: plain }) });
 
 const conv = (id: string, lastMessageAt: string | null, createdAt = "2026-12-01T00:00:00Z") => ({ id, kind: "dm", name: id, lastMessageAt, createdAt }) as ConversationDto;
 const msg = (id: string, seq: number, body = id) => ({ id, seq, body }) as ConversationMessageDto;
@@ -24,5 +28,47 @@ describe("messages", () => {
 		list = placeMessage(list, msg("b", 2, "edited"));
 		expect(list.map((m) => m.body)).toEqual(["a", "edited", "c"]);
 		expect(placeMessage(list, msg("d", 4)).map((m) => m.id)).toEqual(["a", "b", "c", "d"]);
+	});
+});
+
+describe("Use in… on a message's file", () => {
+	const project = (id: string, extra: Partial<Container> = {}) => ({ id, title: id.toUpperCase(), status: "ready", closedAt: null, createdBy: { id: "me", name: "Me" }, ...extra }) as Container;
+
+	test("offers only my own projects that are open, newest first", () => {
+		const list = useInProjects(
+			[project("old"), project("theirs", { createdBy: { id: "mia", name: "Mia" } }), project("closed", { closedAt: "2026-12-01T00:00:00Z" }), project("making", { status: "creating" }), project("gone", { createdBy: null }), project("done", { status: "done" }), project("new")],
+			"me",
+		);
+		expect(list).toEqual([
+			{ id: "new", title: "NEW" },
+			{ id: "done", title: "DONE" },
+			{ id: "old", title: "OLD" },
+		]);
+	});
+
+	test("attaches the message file by its workspace path and name, then says so; a failure says it was not added", async () => {
+		const calls: unknown[][] = [];
+		const toasts: [string, string | undefined][] = [];
+		const refreshed: string[] = [];
+		let ok = true;
+		const use = new MessageFileUse(
+			(text, tone) => toasts.push([text, tone]),
+			(id) => refreshed.push(id),
+			async (...args) => (calls.push(args), ok),
+		);
+		const path = "uploads/messages/conv_1/a1b2c3d4-mock.png";
+		const pending = use.use(path, { id: "ctr_1", title: "Checkout" });
+		expect(use.busy).toBe(path);
+		expect(await pending).toBe(true);
+		expect(use.busy).toBeNull();
+		expect(calls).toEqual([["ctr_1", path, "mock.png"]]);
+		expect(refreshed).toEqual(["ctr_1"]);
+		ok = false;
+		expect(await use.use(path, { id: "ctr_1", title: "Checkout" })).toBe(false);
+		expect(toasts).toEqual([
+			["Added mock.png to Checkout", "default"],
+			["mock.png could not be added to Checkout", "error"],
+		]);
+		expect(refreshed).toEqual(["ctr_1"]);
 	});
 });
