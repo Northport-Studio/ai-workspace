@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { embedTitles, labelEmbeds, addBlock, keepsDocs, fileBlocks, folderCounts, placeInDoc, titleOfBlock, docsMap, pageFragment, readDocs, renameDoc, hasNoteText, manifestView, parseManifest, PROTOTYPE_MANIFEST, PrototypeScreen, roundArrived, specSummary, arrange, arrangeTree, Block, type BlockOf, keepFolds, type Outline, parseOutline, treeHeightFor, treeSize, boxOf, CanvasSettings, type CanvasSnapshot, blocksMap, clampSize, codeHeightFor, connectBlocks, DEFAULT_WIDTH, Edge, edgesMap, getBlock, groupBlocks, groupSize, heightOf, isGroupable, isMonitorBlock, monitorBlockTypeOf, monitorIdOf, moveBlocks, moveIntoContext, moveOutOfContext, docIds, type MeasureBlock, nearestFreeSpot, NOTE_MAX_HEIGHT, NoteFile, noteFilePath, noteFragmentName, noteHeightFor, noteSizeFor, overlapsAny, placeNew, readBlocks, readEdges, readSettings, setLayout, settingsMap, SPEC_FRAGMENT, spotBeside, updateBlock } from "@yard/shared/canvas";
+import { embedTitles, labelEmbeds, addBlock, keepsDocs, fileBlocks, folderCounts, placeInDoc, titleOfBlock, docsMap, pageFragment, readDocs, renameDoc, hasNoteText, manifestView, parseManifest, PROTOTYPE_MANIFEST, PROTOTYPE_MANIFEST_MAX_BYTES, PrototypeScreen, roundArrived, specSummary, arrange, arrangeTree, Block, type BlockOf, keepFolds, type Outline, parseOutline, treeHeightFor, treeSize, boxOf, CanvasSettings, type CanvasSnapshot, blocksMap, clampSize, codeHeightFor, connectBlocks, DEFAULT_WIDTH, Edge, edgesMap, getBlock, groupBlocks, groupSize, heightOf, isGroupable, isMonitorBlock, monitorBlockTypeOf, monitorIdOf, moveBlocks, moveIntoContext, moveOutOfContext, docIds, type MeasureBlock, nearestFreeSpot, NOTE_MAX_HEIGHT, NoteFile, noteFilePath, noteFragmentName, noteHeightFor, noteSizeFor, overlapsAny, placeNew, readBlocks, readEdges, readSettings, setLayout, settingsMap, SPEC_FRAGMENT, spotBeside, updateBlock } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown, isRepoSlug, titleFromMarkdown, writeReference } from "@yard/shared/doc";
 import { mimeFor, newId, PROGRESS_FILE, parseProgressFile, type ProjectProgress, readReport, REPORT_FILE } from "@yard/shared";
 import { merge3, resolveHunks } from "@yard/shared/merge";
@@ -25,6 +25,10 @@ const MIN_GAP = 20;
 const placed = (block: Block, measure: MeasureBlock, relocated = false) => ({ ...boxOf(block, measure), ...(relocated ? { relocated: true as const } : {}) });
 
 const hash = (text: string) => createHash("sha1").update(text).digest("hex");
+/** The largest file `yard-canvas spec` copies into a block, in characters. Separate from the prototype manifest's limit. */
+const SPEC_MAX_CHARS = 400_000;
+/** A size in bytes as people read it: `4.3 MB`, `512 KB`. */
+const sizeLabel = (bytes: number) => (bytes >= 1024 * 1024 ? `${Number((bytes / 1024 / 1024).toFixed(1))} MB` : `${Math.ceil(bytes / 1024)} KB`);
 const b64 = (u: Uint8Array) => Buffer.from(u).toString("base64");
 
 export interface DocStoreDeps {
@@ -938,7 +942,10 @@ export class DocStore {
 		const files = this.filesDir(entry);
 		const text = safeReadText(files, `${req.dir}/${PROTOTYPE_MANIFEST}`);
 		if (text === null) return { ok: false, error: `${req.dir}/${PROTOTYPE_MANIFEST} is not a file here: write the manifest first` };
-		if (text.length > 400_000) return { ok: false, error: `${req.dir}/${PROTOTYPE_MANIFEST} is too large (400 KB at most)` };
+		// Measured before it is parsed: a manifest too large for the block is refused whatever it holds.
+		const bytes = Buffer.byteLength(text, "utf8");
+		if (bytes > PROTOTYPE_MANIFEST_MAX_BYTES)
+			return { ok: false, error: `${req.dir}/${PROTOTYPE_MANIFEST} is ${sizeLabel(bytes)}, over the ${sizeLabel(PROTOTYPE_MANIFEST_MAX_BYTES)} limit: shorten the change logs of earlier rounds (why, note, areas) or drop rounds nobody looks at any more` };
 		const parsed = parseManifest(text);
 		if (!parsed.ok) return { ok: false, error: parsed.error };
 		const view = manifestView(parsed.manifest, req.dir);
@@ -996,11 +1003,17 @@ export class DocStore {
 		for (const block of readBlocks(entry.doc)) {
 			if (block.type !== "prototype" || !block.dir) continue;
 			const text = safeReadText(files, `${block.dir}/${PROTOTYPE_MANIFEST}`);
-			if (text === null || text.length > 400_000) continue;
+			if (text === null) continue;
 			const key = `manifest:${block.id}`;
 			const digest = hash(text);
 			if (entry.files.get(key) === digest) continue;
 			entry.files.set(key, digest);
+			// Too large for the block: it stays on its round, and the runner log says why (once per content of the file).
+			const bytes = Buffer.byteLength(text, "utf8");
+			if (bytes > PROTOTYPE_MANIFEST_MAX_BYTES) {
+				log.warn("prototype_manifest_too_large", { doc: entry.id, block: block.id, dir: block.dir, bytes, limit: PROTOTYPE_MANIFEST_MAX_BYTES });
+				continue;
+			}
 			const parsed = parseManifest(text);
 			if (!parsed.ok || manifestView(parsed.manifest, block.dir).round <= block.round) continue;
 			const result = this.prototype(entry, { op: "prototype", dir: block.dir, block: block.id, links: [] });
@@ -1044,7 +1057,7 @@ export class DocStore {
 		const { doc, dir } = entry;
 		const text = safeReadText(dir, req.source);
 		if (text === null) return { ok: false, error: `${req.source} is not a file here` };
-		if (text.length > 400_000) return { ok: false, error: `${req.source} is too large for a spec (400 KB at most)` };
+		if (text.length > SPEC_MAX_CHARS) return { ok: false, error: `${req.source} is too large for a spec (400 KB at most)` };
 		const blocks = readBlocks(doc);
 		const targets = req.links.map((link) => ({ link, block: this.target(blocks, link) }));
 		const missing = targets.filter((t) => !t.block).map((t) => t.link);
