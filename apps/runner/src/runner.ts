@@ -25,7 +25,7 @@ import { BoxPortProxy, listBoxPorts } from "./box/port-proxy.ts";
 import { type TurnBox, TurnRunner } from "./agent/turn.ts";
 import type { AgentSessionParams } from "./agent/setup.ts";
 import { AgentTerminal } from "./agent/terminal.ts";
-import { applyPlan, attachRepos, closeContainer, containerStatus, copyBlocks, createContainer, dropWorktrees, ensureAgentTmp, ensureScratch, reopenContainer, removeContainer, renameWorktreeBranch, restoreWorktrees, scanWorktrees, syncAttachments, type ContainerDeps } from "./container/lifecycle.ts";
+import { applyPlan, attachRepos, closeContainer, containerStatus, copyBlocks, createContainer, dropWorktrees, ensureAgentTmp, ensureScratch, ensureSharedDependencies, reopenContainer, removeContainer, renameWorktreeBranch, restoreWorktrees, scanWorktrees, syncAttachments, type ContainerDeps } from "./container/lifecycle.ts";
 import { forgetOrigin, originOf, recordOrigin, updateOriginBase } from "./conflicts/bases.ts";
 import { decide, digest } from "./conflicts/reconcile.ts";
 import { ConflictStore } from "./conflicts/store.ts";
@@ -1799,6 +1799,7 @@ export class Runner {
 			// A new shell runs as the person who opened it (their member uid): nobody else's process in the box can read
 			// its environment (the box session, a GitHub token) or what it keeps in its run directory.
 			const spec = await this.boxes.ensure(fresh ? await this.asPerson(this.boxes.spec(account, p.container ?? null), p.member) : this.boxes.spec(account, p.container ?? null));
+			if (fresh && p.container) await ensureSharedDependencies(account, p.container, this.owner(account));
 			const release = this.boxes.hold(spec.id, { kind: "cli", workspaceId: p.workspaceId, container: p.container ?? null });
 			// A new shell with a box session: the `yard` command in it is answered for as long as the shell lives.
 			const releaseCli = fresh && p.boxSession ? this.boxWatch.hold(spec) : undefined;
@@ -1909,6 +1910,8 @@ export class Runner {
 			if (container !== null) ensureScratch(account, container, this.owner(account));
 			// Its CLI's own temp folder there must be the member's, or the CLI refuses to start (`ensureAgentTmp`).
 			if (container !== null && spec.member) ensureAgentTmp(account, container, { ...this.owner(account), uid: spec.member.uid }, paths(this.config).trash);
+			// Dependency directories another member installed (bun makes them 0755) are opened to the group first.
+			if (container !== null) await ensureSharedDependencies(account, container, this.owner(account));
 			this.runOwners.set(spec.runDir, account);
 			release = this.boxes.hold(spec.id, { kind: "turn", workspaceId: p.workspaceId, container, turnId: p.turnId });
 			const stopped = await this.stopLeftovers(spec, p.turnId, p.keepBackground ?? [], emit, p.supersedes);

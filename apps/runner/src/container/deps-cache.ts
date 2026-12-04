@@ -1,8 +1,12 @@
+import { type Dirent, existsSync, fchmodSync, fchownSync, lstatSync, readdirSync, type Stats } from "node:fs";
 import { join } from "node:path";
 import type { WorkspaceAccount } from "@yard/shared/protocol";
 import type { BoxDriver, BoxSpec } from "../box/driver.ts";
 import { runInBox } from "../box/driver.ts";
+import { assertEntryUnderRoot } from "../fs/jail.ts";
 import { isValidRepoSlug, USER_HOME_DIR } from "../fs/layout.ts";
+import type { Owner } from "../fs/ops.ts";
+import { type Opened, openChildDir, openDirUnder, safeList, safeReadText } from "../fs/safe.ts";
 import { log } from "../log.ts";
 
 /**
@@ -100,4 +104,157 @@ export async function restoreNodeModules(deps: DepsCacheDeps, spec: BoxSpec, acc
 		return how;
 	}
 	return null;
+}
+
+/**
+ * Bun creates `node_modules`, `.bun`, `.bin` and every package directory with an explicit `0755`, whatever the box's
+ * umask (`withSharedUmask`). Moved in from the cache or hard-linked from a sibling, they then belong to whoever
+ * installed them, and no other member (nor the workspace user) can add or replace an entry: `bun install` fails with
+ * EACCES. `shareDependencyDirs` gives every directory under a worktree's `node_modules` roots the workspace group and
+ * `g+rwx` (and setgid, like the workspace's other shared directories). It runs on the host, as the runner: owners and
+ * files are left alone (files are hard-linked with siblings and bun's cache), and nothing is reached through a link:
+ * each directory is opened by name inside its verified parent (`openChildDir`) and changed through that descriptor.
+ */
+export const SHARED_DIR_BITS = 0o2070;
+
+export interface ShareOps {
+	chown(fd: number, uid: number, gid: number): void;
+	chmod(fd: number, mode: number): void;
+}
+
+const hostOps: ShareOps = { chown: fchownSync, chmod: fchmodSync };
+/** How deep `node_modules` roots are looked for, as the `modules()` shell helper does (`find -maxdepth 4`). */
+const ROOT_DEPTH = 4;
+/** Directories changed before the walk yields to the event loop. */
+const YIELD_EVERY = 500;
+
+const isShared = (stat: Stats, gid: number) => stat.gid === gid && (stat.mode & 0o070) === 0o070;
+
+function children(dir: Opened): Dirent[] {
+	try {
+		return readdirSync(dir.path, { withFileTypes: true }).filter((e) => e.isDirectory());
+	} catch {
+		return [];
+	}
+}
+
+/** The `node_modules` roots of an open worktree: the top one and those of workspace packages, never inside another one or `.git`. */
+function findRoots(dir: Opened, depth: number, rel: string, out: { rel: string; dir: Opened }[]): void {
+	for (const entry of children(dir)) {
+		if (entry.name === ".git") continue;
+		const child = openChildDir(dir, entry.name);
+		if (!child) continue;
+		const childRel = rel ? `${rel}/${entry.name}` : entry.name;
+		if (entry.name === "node_modules") {
+			out.push({ rel: childRel, dir: child });
+			continue;
+		}
+		try {
+			if (depth < ROOT_DEPTH) findRoots(child, depth + 1, childRel, out);
+		} finally {
+			child.close();
+		}
+	}
+}
+
+/**
+ * Makes every directory under the worktree's `node_modules` roots group `gid` and group-writable. Answers how many it
+ * changed. Never follows a link and never leaves the worktree; files are not touched.
+ */
+export async function shareDependencyDirs(worktree: string, gid: number, chown: ShareOps["chown"] = hostOps.chown, chmod: ShareOps["chmod"] = hostOps.chmod): Promise<number> {
+	let changed = 0;
+	let seen = 0;
+	const share = ({ stat, fd }: Opened) => {
+		const mode = stat.mode & 0o7777;
+		const wanted = mode | SHARED_DIR_BITS;
+		if (stat.gid === gid && wanted === mode) return;
+		// The owner stays: the group is changed first, so the mode set next keeps its setgid bit.
+		if (stat.gid !== gid) chown(fd, stat.uid, gid);
+		if (wanted !== mode) chmod(fd, wanted);
+		changed++;
+	};
+	const walk = async (dir: Opened): Promise<void> => {
+		share(dir);
+		if (++seen % YIELD_EVERY === 0) await new Promise((r) => setImmediate(r));
+		for (const entry of children(dir)) {
+			const child = openChildDir(dir, entry.name);
+			if (!child) continue;
+			try {
+				await walk(child);
+			} finally {
+				child.close();
+			}
+		}
+	};
+	const top = openDirUnder(worktree, "");
+	const roots: { rel: string; dir: Opened }[] = [];
+	try {
+		findRoots(top, 1, "", roots);
+	} finally {
+		top.close();
+	}
+	try {
+		for (const root of roots) await walk(root.dir);
+	} finally {
+		for (const root of roots) root.dir.close();
+	}
+	return changed;
+}
+
+/** The workspace package directories a root `package.json` names: literal paths and `dir/*` globs only. */
+function workspacePackages(worktree: string): string[] {
+	let globs: unknown;
+	try {
+		const pkg = JSON.parse(safeReadText(worktree, "package.json") ?? "{}");
+		globs = Array.isArray(pkg.workspaces) ? pkg.workspaces : pkg.workspaces?.packages;
+	} catch {
+		return [];
+	}
+	if (!Array.isArray(globs)) return [];
+	const out: string[] = [];
+	for (const glob of globs) {
+		if (typeof glob !== "string" || glob.startsWith("!")) continue;
+		const clean = glob.replace(/^\.\//, "").replace(/\/+$/, "");
+		if (!clean || clean.split("/").includes("..")) continue;
+		if (clean.endsWith("/*") && !clean.slice(0, -2).includes("*")) {
+			const parent = clean.slice(0, -2);
+			for (const name of safeList(worktree, parent)) out.push(`${parent}/${name}`);
+		} else if (!clean.includes("*")) out.push(clean);
+	}
+	return out;
+}
+
+/**
+ * Whether `shareDependencyDirs` has work to do, from a few `lstat`s: the top `node_modules` and those of the workspace
+ * packages `package.json` names, each with its `.bun` and `.bin`, must be in group `gid` and group-writable. A tree
+ * that passes is not walked.
+ */
+export function needsSharing(worktree: string, gid: number): boolean {
+	// Missing, a link or a file: nothing of ours to share there.
+	const closed = (rel: string) => {
+		let stat: Stats;
+		try {
+			stat = lstatSync(assertEntryUnderRoot(worktree, rel));
+		} catch {
+			return false;
+		}
+		return stat.isDirectory() && !isShared(stat, gid);
+	};
+	for (const pkg of ["", ...workspacePackages(worktree)]) {
+		const root = pkg ? `${pkg}/node_modules` : "node_modules";
+		if ([root, `${root}/.bun`, `${root}/.bin`].some(closed)) return true;
+	}
+	return false;
+}
+
+/** Shares a worktree's dependency directories with the workspace group when they need it. Never throws. */
+export async function shareNodeModules(repo: string, worktree: string, owner: Owner, force = false): Promise<void> {
+	if (!owner.chown || process.platform === "win32") return;
+	try {
+		if (!existsSync(join(worktree, "node_modules")) || (!force && !needsSharing(worktree, owner.gid))) return;
+		const dirs = await shareDependencyDirs(worktree, owner.gid);
+		if (dirs > 0) log.info("node_modules_shared", { repo, dirs });
+	} catch (err) {
+		log.warn("node_modules_share_failed", { repo, error: String(err) });
+	}
 }
