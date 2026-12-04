@@ -206,8 +206,13 @@ copies. Both are always rich:
 - The text field (grows up to ten lines, then scrolls; paste and drop
   attach), the context chips (`ComposerChips`: icon, title, the remove
   button; an accent chip for the page itself, "This doc";
-  a trailing "+"), then attached files as chips with their upload
-  percentage, a failed one in the danger colour with "Retry".
+  a trailing "+"), then attached files (`ComposerAttachmentList`):
+  pictures and a video's first frame as 64 px tiles (`AttachmentTile`,
+  "Preview <name>" opens the image lightbox, a play badge on video) on a
+  line of their own, then the rest as chips with a kind icon and
+  `EXT · size`, a text file's first 20 lines in a `FilePeek` on hover or
+  focus. Both carry the upload percentage; a failed one is in the danger
+  colour with "Retry".
 - The toolbar: "Attach" with its menu (`ComposerAttachMenu`: This device, A
   workspace file "@", then where they apply From the workspace, A
   repository, A screenshot; "Up to 50 MB each. Paste or drop files on the box too."), "@",

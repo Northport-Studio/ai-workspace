@@ -304,6 +304,14 @@ Files already in the workspace or a project are attached by typing `@` and
 part of the name (see below); nothing is uploaded, the agent is told where
 they are.
 
+Before you send, each file shows what it is. A picture shows as a small
+thumbnail you can click to see it large; a video shows its first frame
+with a play badge. A text or code file is a chip with its type and size
+(`CSV · 12 KB`); hover or focus its name to read its first lines. Any
+other file, and a picture the browser cannot draw (HEIC, for instance),
+is a chip with an icon for its kind, its type and its size. Comments
+show attached pictures the same way.
+
 Long pasted text is attached as a `.txt` file instead of filling the box:
 from 10,000 characters (you set the number, or turn it off, in [account
 settings → Composer](account-preferences.md#pasted-text)), and always when
