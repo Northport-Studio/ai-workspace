@@ -46,8 +46,9 @@
 
 <ul class="m-0 flex list-none flex-wrap gap-1.5 px-2.5 pb-0.5 pt-1" aria-label="Attached files" data-composer-attachments>
 	{#each tiles as file (file.id)}
-		<li class="flex" data-attachment={file.name}>
+		<li class="flex">
 			<AttachmentTile
+				data-attachment={file.name}
 				name={file.name}
 				thumb={file.thumb!}
 				video={file.kind === "video"}
