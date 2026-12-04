@@ -97,6 +97,21 @@ describe("messages between people", () => {
 		expect((await json<SearchResults>(sam.get(`/v1/workspaces/${wsId}/search?q=welcome`))).results.map((r) => r.ref)).toEqual([`conversation-message:${later.id}`]);
 	});
 
+	test("a message quoting a doc passage links to the doc with that passage; one message is read by its members only", async () => {
+		const doc = "doc:doc_quoted0123456789abcdefgh";
+		const channel = await json<ConversationDto>(alex.post(`/v1/workspaces/${wsId}/conversations`, { kind: "channel", name: "#quotes", members: [mia.id] }));
+		const sent = await json<ConversationMessageDto>(alex.post(`/v1/conversations/${channel.id}/messages`, { body: `> Ship the export queue\n> before the freeze\n\n[[${doc}]](Launch plan)\n\nCan we?` }));
+		const quoteOf = async () => (await json<LinksDto>(alex.get(`/v1/workspaces/${wsId}/links?ref=${doc}`))).incoming.map((l) => [l.from.key, l.quote]);
+		expect(await quoteOf()).toEqual([[`conversation-message:${sent.id}`, "Ship the export queue before the freeze"]]);
+		// Edited to quote another passage: the link keeps the new one.
+		await alex.patch(`/v1/conversation-messages/${sent.id}`, { body: `> Only the freeze\n\n[[${doc}]](Launch plan)` });
+		expect(await quoteOf()).toEqual([[`conversation-message:${sent.id}`, "Only the freeze"]]);
+
+		const one = await json<ConversationMessageDto>(mia.get(`/v1/conversation-messages/${sent.id}`));
+		expect([one.id, one.conversationId]).toEqual([sent.id, channel.id]);
+		expect((await sam.get(`/v1/conversation-messages/${sent.id}`)).status).toBe(404);
+	});
+
 	test("threads and reactions", async () => {
 		const channel = await json<ConversationDto>(alex.post(`/v1/workspaces/${wsId}/conversations`, { kind: "channel", name: "frontend", members: [mia.id] }));
 		const root = await json<ConversationMessageDto>(alex.post(`/v1/conversations/${channel.id}/messages`, { body: "Which font?" }));

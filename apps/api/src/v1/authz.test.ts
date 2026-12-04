@@ -624,6 +624,7 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/containers/{id}/chat-log-block": { policy: "ws.edit" },
 	"POST /v1/containers/{id}/push": { policy: "ws.edit" },
 	"POST /v1/containers/{id}/repos/{repo}/push-direct": { policy: "ws.edit", body: { confirm: true } },
+	"POST /v1/containers/{id}/repos/{repo}/switch-to-worktree": { policy: "ws.edit" },
 	"POST /v1/containers/{id}/prs": { policy: "ws.edit", body: {} },
 	"POST /v1/containers/{id}/merge": { policy: "ws.edit", body: {} },
 	"GET /v1/workspaces/{ws}/merge-queue": { policy: "ws.view" },
@@ -696,6 +697,7 @@ const ROUTES: Record<string, Route> = {
 			return { members: [people.viewer.id] };
 		},
 	},
+	"GET /v1/conversation-messages/{id}": { policy: "mine" },
 	"PATCH /v1/conversation-messages/{id}": { policy: "mine", body: { pinned: true } },
 	"POST /v1/conversation-messages/{id}/reactions": { policy: "mine", body: { emoji: "👍" } },
 	"DELETE /v1/conversation-messages/{id}": { policy: "mine" },

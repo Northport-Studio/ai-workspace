@@ -26,12 +26,18 @@ export async function syncLinks(db: Db, input: { workspaceId: string; originKey:
 		wanted.set(`${target.relation ?? "mentions"}|${target.key}`, target);
 	}
 	const existing = await db
-		.select({ id: entityLink.id, toKey: entityLink.toKey, relation: entityLink.relation, fromKey: entityLink.fromKey })
+		.select({ id: entityLink.id, toKey: entityLink.toKey, relation: entityLink.relation, fromKey: entityLink.fromKey, quote: entityLink.quote })
 		.from(entityLink)
 		.where(and(eq(entityLink.workspaceId, input.workspaceId), eq(entityLink.originKey, input.originKey), notInArray(entityLink.relation, ["attached"])));
 	const stale = existing.filter((row) => row.fromKey !== input.fromKey || !wanted.has(`${row.relation}|${row.toKey}`));
 	if (stale.length) await db.delete(entityLink).where(inArray(entityLink.id, stale.map((row) => row.id)));
-	const have = new Set(existing.filter((row) => row.fromKey === input.fromKey).map((row) => `${row.relation}|${row.toKey}`));
+	const kept = existing.filter((row) => row.fromKey === input.fromKey);
+	const have = new Set(kept.map((row) => `${row.relation}|${row.toKey}`));
+	// A link that stays but now quotes another passage (an edited message, a doc's comment) keeps the new one.
+	for (const row of kept) {
+		const target = wanted.get(`${row.relation}|${row.toKey}`);
+		if (target && target.quote !== undefined && (target.quote ?? null) !== row.quote) await db.update(entityLink).set({ quote: target.quote ?? null }).where(eq(entityLink.id, row.id));
+	}
 	const fresh = [...wanted.entries()].filter(([k]) => !have.has(k)).map(([, target]) => target);
 	if (fresh.length) {
 		await db

@@ -31,6 +31,7 @@ const messages = createRoute({
 	responses: { 200: jsonRes(ConversationMessages), ...errorResponses },
 });
 const post = createRoute({ method: "post", path: "/conversations/{id}/messages", tags, summary: "Post a message (Markdown with references; files under uploads/messages/<id>/)", request: { params: IdParam, body: jsonBody(PostMessageBody) }, responses: { 200: jsonRes(ConversationMessageDto), ...errorResponses } });
+const getMessage = createRoute({ method: "get", path: "/conversation-messages/{id}", tags, summary: "One message (members of its conversation only), with the conversation it is in", request: { params: IdParam }, responses: { 200: jsonRes(ConversationMessageDto), ...errorResponses } });
 const edit = createRoute({ method: "patch", path: "/conversation-messages/{id}", tags, summary: "Edit a message (its author) or pin it (any member)", request: { params: IdParam, body: jsonBody(EditMessageBody) }, responses: { 200: jsonRes(ConversationMessageDto), ...errorResponses } });
 const remove = createRoute({ method: "delete", path: "/conversation-messages/{id}", tags, summary: "Delete a message (its author): it keeps its place, not its text", request: { params: IdParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const react = createRoute({ method: "post", path: "/conversation-messages/{id}/reactions", tags, summary: "Add my reaction, or take it back", request: { params: IdParam, body: jsonBody(ReactBody) }, responses: { 200: jsonRes(ConversationMessageDto), ...errorResponses } });
@@ -196,6 +197,11 @@ export function registerConversationRoutes(v1: App, deps: AppDeps): void {
 		// `@claude`: the writer's own agent answers here (it never holds up the post).
 		void deps.conversationAgents.onMessage(conv, row, scope.auth.user);
 		return c.json(await messageDto(row, me), 200);
+	});
+
+	v1.openapi(getMessage, async (c) => {
+		const { row, scope } = await openMessage(c, c.req.valid("param").id);
+		return c.json(await messageDto(row, scope.auth.user.id), 200);
 	});
 
 	v1.openapi(edit, async (c) => {

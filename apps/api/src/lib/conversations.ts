@@ -5,7 +5,7 @@
  */
 import { agentSignature, notFound } from "@yard/shared";
 import type { ConversationDto, ConversationMessageDto } from "@yard/shared/contract";
-import { entityKey, referencesOfMarkdown } from "@yard/shared/entity";
+import { entityKey, quotedPassagesOf, referencesOfMarkdown } from "@yard/shared/entity";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
 import { container, conversation, conversationMember, conversationMessage, conversationReaction, searchDocument, user } from "../db/schema/index.ts";
@@ -158,7 +158,9 @@ export async function messageWritten(db: Db, conv: ConversationRow, row: Message
 		await unindex(db, conv.workspaceId, key);
 		return;
 	}
-	const targets = [...referencesOfMarkdown(row.body).map((ref) => ({ key: entityKey(ref) })), ...row.attachments.map((path) => ({ key: `file:${path}`, relation: "attached" as const }))];
+	// A doc passage quoted just above the doc's reference is what the message discusses: its link keeps the passage.
+	const quotes = quotedPassagesOf(row.body);
+	const targets = [...referencesOfMarkdown(row.body).map((ref) => ({ key: entityKey(ref), quote: quotes.get(entityKey(ref)) ?? null })), ...row.attachments.map((path) => ({ key: `file:${path}`, relation: "attached" as const }))];
 	await syncLinks(db, { workspaceId: conv.workspaceId, originKey: key, fromKey: key, targets, userId: row.userId });
 	const [author] = await db.select({ name: user.name }).from(user).where(eq(user.id, row.userId));
 	await indexEntry(db, { workspaceId: conv.workspaceId, key, kind: "conversation-message", title: convName, body: row.body, by: author?.name ?? null, visibleTo: await memberIds(db, conv), updatedAt: row.editedAt ?? row.createdAt });
