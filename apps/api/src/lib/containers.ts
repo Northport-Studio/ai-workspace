@@ -1,3 +1,4 @@
+import { indexEntry, unindex } from "./search.ts";
 import type { ContextEntity, SetupFailureDetail } from "@yard/shared/contract";
 import { compareVersions, containerBranch, followUpDir, mainWorktreeSlug, criteriaAreas, criterionKey, isValidContainerSlug, progressFinished, projectHref, RequestError, slugify, titleFromInstructions } from "@yard/shared";
 import type { ProjectPlan } from "@yard/shared/protocol";
@@ -456,6 +457,8 @@ export class Containers {
 		const background = this.backgrounds.get(row.id);
 		const payload: ContainerStatusEvent = { workspaceId: row.workspaceId, containerId: row.id, slug: row.slug, status: row.status, agentState: row.agentState, error: row.error, errorAuth: row.errorAuth, errorDetail: row.errorDetail ?? null, activity: this.activityOf(row), setup: this.setupOf(row), ...(background ? { background } : {}), ...(tick ? { tick: true } : {}), ...(deleted ? { deleted: true } : {}), ...(row.closedAt ? { closed: true } : {}) };
 		this.deps.broker.publish(`ws:${row.workspaceId}`, "container.status", payload);
+		// Search finds a project by its title; a tick changes nothing it reads.
+		if (!tick) void (deleted ? unindex(this.deps.db, row.workspaceId, `project:${row.id}`) : indexEntry(this.deps.db, { workspaceId: row.workspaceId, key: `project:${row.id}`, kind: "project", title: row.title, body: row.slug, updatedAt: row.updatedAt })).catch(() => {});
 	}
 
 	/** The step setup is at, while the project is set up: a clone it waits for says how far it is ("Cloning acme/web (42%)"). */

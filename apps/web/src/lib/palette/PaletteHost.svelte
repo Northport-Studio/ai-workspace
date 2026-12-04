@@ -39,6 +39,7 @@
 		onclose={() => palette.close()}
 		onact={palette.canAct ? () => palette.act() : undefined}
 		actShortcut={formatKeys(ACT_KEYS)}
+		actLabel="search everything"
 		onshortcut={(event) => {
 			if (!matches(KEYS.palette, event)) return false;
 			palette.close();

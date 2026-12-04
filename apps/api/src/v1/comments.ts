@@ -6,7 +6,8 @@ import type { App } from "../app.ts";
 import { comment, commentThread, container, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { addComment, announceThread, setThreadResolved, tellAboutComment, threadDto, type ThreadRow } from "../lib/comments.ts";
-import { dropLinksOf, subjectOfAnchor, syncCommentLinks, visibleKeys } from "../lib/links.ts";
+import { visibleKeys } from "../lib/links.ts";
+import { commentRemoved, commentWritten } from "../lib/search-index.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireWorkspace, type WorkspaceScope } from "../lib/workspace-scope.ts";
 import { requireAuth } from "../middleware/auth.ts";
@@ -106,7 +107,7 @@ export function registerCommentRoutes(v1: App, deps: AppDeps): void {
 		}
 		const [row] = await db.insert(commentThread).values({ workspaceId: scope.workspace.id, containerId, anchor: body.anchor, createdBy: scope.auth.user.id }).returning();
 		const [first] = await db.insert(comment).values({ threadId: row!.id, userId: scope.auth.user.id, body: body.body, attachments: body.attachments }).returning({ id: comment.id });
-		await syncCommentLinks(db, { workspaceId: scope.workspace.id, commentId: first!.id, subjectKey: subjectOfAnchor(row!.anchor, containerId), body: body.body, userId: scope.auth.user.id });
+		await commentWritten(db, { thread: row!, commentId: first!.id, body: body.body, userId: scope.auth.user.id });
 		await tell(scope, row!, scope.auth.user.id, body.body, false);
 		return c.json(await announce(row!), 200);
 	});
@@ -140,7 +141,7 @@ export function registerCommentRoutes(v1: App, deps: AppDeps): void {
 		const { found, scope, mine } = await ownComment(c, c.req.valid("param").id);
 		if (!mine || !canEditWorkspace(scope.role)) throw new RequestError(403, "forbidden", "Only its author can change a comment.");
 		await db.update(comment).set({ body: c.req.valid("json").body, editedAt: new Date() }).where(eq(comment.id, found.c.id));
-		await syncCommentLinks(db, { workspaceId: found.t.workspaceId, commentId: found.c.id, subjectKey: subjectOfAnchor(found.t.anchor, found.t.containerId), body: c.req.valid("json").body, userId: scope.auth.user.id });
+		await commentWritten(db, { thread: found.t, commentId: found.c.id, body: c.req.valid("json").body, userId: scope.auth.user.id });
 		return c.json(await announce(found.t), 200);
 	});
 
@@ -148,7 +149,7 @@ export function registerCommentRoutes(v1: App, deps: AppDeps): void {
 		const { found, scope, mine } = await ownComment(c, c.req.valid("param").id);
 		if (!(mine && canEditWorkspace(scope.role)) && scope.role !== "owner") throw new RequestError(403, "forbidden", "Only its author or a workspace owner can delete a comment.");
 		await db.update(comment).set({ deletedAt: new Date() }).where(eq(comment.id, found.c.id));
-		await dropLinksOf(db, found.t.workspaceId, `comment:${found.c.id}`);
+		await commentRemoved(db, found.t.workspaceId, found.c.id);
 		// A thread with nothing left in it goes.
 		const left = await db.select({ id: comment.id }).from(comment).where(and(eq(comment.threadId, found.t.id), isNull(comment.deletedAt)));
 		if (left.length === 0) {

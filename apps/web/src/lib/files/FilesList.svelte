@@ -10,6 +10,12 @@
 	import { openSettings } from "#lib/settings/tabs.ts";
 	import { actsOnSelection } from "#lib/workspace/selection-menu.ts";
 	import { FILTERS, FIRST_ROWS, KIND_WORD, type FileRow, type FilesList } from "./files-list.svelte.ts";
+	import { untrack } from "svelte";
+	import type { SearchResult } from "@yard/shared/contract";
+	import { LinkedPanel } from "@yard/shared/ui";
+	import { LinkedState } from "#lib/links/links.svelte.ts";
+	import { FILES_KINDS, ServerSearch } from "#lib/search/search.svelte.ts";
+	import SearchList from "#lib/search/SearchList.svelte";
 
 	interface Props {
 		list: FilesList;
@@ -30,6 +36,21 @@
 	const menuRow = $derived(list.menu ? list.found.find((row) => row.key === list.menu!.key) : undefined);
 	const selected = $derived(list.selection.set);
 	const byKey = $derived(new Map(list.found.map((row) => [row.key, row])));
+
+	// What is typed is also looked for inside the files (Search with the "Files" kinds): the same rows as Search.
+	const content = new ServerSearch(() => list.workspaceId);
+	$effect(() => {
+		const q = list.query;
+		untrack(() => content.set(q, ["doc", ...FILES_KINDS]));
+	});
+	$effect(() => () => content.stop());
+	let linked = $state.raw<LinkedState | null>(null);
+	function openLinked(result: SearchResult) {
+		const ws = list.workspaceId;
+		if (!ws) return;
+		linked = linked?.key === result.ref ? null : new LinkedState(ws, result.ref, (key) => content.results.find((other) => other.ref === key)?.title);
+	}
+	$effect(() => linked?.start());
 
 	function rowClick(row: FileRow, event: MouseEvent) {
 		if (event.metaKey || event.ctrlKey || event.shiftKey) {
@@ -129,6 +150,17 @@
 		</div>
 	{:else}
 		<p class="m-0 rounded-panel border border-line bg-surface px-6 py-8 text-body text-fg-muted" data-files-empty>No files yet. Upload one, or make a doc, a sheet or a prototype.</p>
+	{/if}
+	{#if list.query.trim()}
+		<section class="flex flex-col gap-2" data-files-content>
+			<h2 class="m-0 text-body font-semibold text-fg">Found inside files</h2>
+			<SearchList results={content.results} base={list.base} linked={linked?.key ?? null} onlinked={openLinked} searching={content.searching} more={!!content.cursor} onmore={() => void content.run(true)} empty={`No file says “${list.query.trim()}”.`} />
+			{#if linked}
+				<div class="rounded-panel border border-line bg-surface" data-files-linked-panel>
+					<LinkedPanel outgoing={linked.outgoing} incoming={linked.incoming} attached={linked.attached} loading={linked.loading} canEdit={list.canEdit} dropping={linked.dropping} ondetach={(row) => void linked?.detach(row)} {...linked.drop} />
+				</div>
+			{/if}
+		</section>
 	{/if}
 </div>
 

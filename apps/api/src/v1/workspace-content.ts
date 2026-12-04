@@ -1,3 +1,4 @@
+import { textOfUpload, uploadIndexed } from "../lib/search-index.ts";
 import { createRoute, z } from "@hono/zod-openapi";
 import { isValidContainerSlug, newId, RequestError, slugify } from "@yard/shared";
 import { BlockPath, blockTitle, noteFragmentName, readBlocks } from "@yard/shared/canvas";
@@ -180,6 +181,7 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 		if (bytes.length > UPLOAD_RELAY_MAX_BYTES) throw new RequestError(413, "too_large", "Files relayed through the API can be at most 50 MB.");
 		const written = await links.call(runnerId, "fs.write", { root: upload.root, path: upload.path, content: bytes.toString("base64"), encoding: "base64" }, { timeoutMs: 120_000 });
 		uploads.delete(c.req.param("id"));
+		if (upload.root.scope === "workspace") await uploadIndexed(deps.db, { workspaceId: upload.workspaceId, path: upload.path, by: scope.auth.user.name, text: textOfUpload(upload.path, bytes) }).catch(() => {});
 		return c.json({ path: upload.path, size: written.size });
 	});
 
@@ -193,6 +195,7 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 		if (!url) throw new RequestError(409, "storage_required", "Storage is not configured.");
 		const pulled = await links.call(runnerId, "storage.pull", { root: upload.root, path: upload.path, url }, { timeoutMs: 10 * 60_000 });
 		uploads.delete(id);
+		if (upload.root.scope === "workspace") await uploadIndexed(deps.db, { workspaceId: upload.workspaceId, path: upload.path, by: scope.auth.user.name }).catch(() => {});
 		return c.json({ path: upload.path, size: pulled.size }, 200);
 	});
 

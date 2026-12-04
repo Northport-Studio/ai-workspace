@@ -9,7 +9,7 @@ import { type CommentAttachmentDto, type CommentThread, mentionsIn } from "@yard
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { comment, commentThread, container, org, orgMember, user, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
-import { subjectOfAnchor, syncCommentLinks } from "./links.ts";
+import { commentWritten } from "./search-index.ts";
 import { notify, settle, subjects } from "./notify.ts";
 import { workspaceAccess } from "./workspace-scope.ts";
 
@@ -86,7 +86,7 @@ export async function tellAboutComment(deps: AppDeps, at: { orgId: string; works
 export async function addComment(deps: Pick<AppDeps, "db">, row: ThreadRow, by: CommentActor, body: string, attachments: CommentAttachmentDto[] = []): Promise<ThreadRow> {
 	const { db } = deps;
 	const [added] = await db.insert(comment).values({ threadId: row.id, body, attachments, ...("userId" in by ? { userId: by.userId } : { userId: null, agentId: by.agent.id, agentName: by.agent.name }) }).returning({ id: comment.id });
-	await syncCommentLinks(db, { workspaceId: row.workspaceId, commentId: added!.id, subjectKey: subjectOfAnchor(row.anchor, row.containerId), body, userId: "userId" in by ? by.userId : null });
+	await commentWritten(db, { thread: row, commentId: added!.id, body, userId: "userId" in by ? by.userId : null });
 	if (!row.resolvedAt) return row;
 	const [next] = await db.update(commentThread).set({ resolvedAt: null, resolvedBy: null, resolvedByAgentId: null, resolvedByAgentName: null }).where(eq(commentThread.id, row.id)).returning();
 	return next!;

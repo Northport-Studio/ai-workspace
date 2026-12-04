@@ -7,7 +7,7 @@ import { dropLinksOf, syncLinks } from "./links.ts";
 export const DOC_LINKS_MS = 2_000;
 
 /** A doc's page text, as it was last saved: the search index (`search.ts`) reads it from here. */
-export type DocTextListener = (input: { workspaceId: string; docId: string; title: string; text: string; runnerId: string }) => Promise<void> | void;
+export type DocTextListener = (db: AppDeps["db"], input: { workspaceId: string; docId: string; title: string; text: string; runnerId: string }) => Promise<void> | void;
 
 /** Who else reads a doc's text once its writing pauses (the search index). */
 export const docTextListeners: DocTextListener[] = [];
@@ -31,7 +31,7 @@ export function registerDocLinkWriter(deps: Pick<AppDeps, "db" | "rooms">, liste
 			const key = `doc:${page.id}`;
 			const targets = referencesOfMarkdown(page.text).map((r) => ({ key: entityKey(r) }));
 			await syncLinks(deps.db, { workspaceId: ref.workspaceId, originKey: key, fromKey: key, targets });
-			for (const listener of listeners) await listener({ workspaceId: ref.workspaceId, docId: page.id, title: page.title, text: page.text, runnerId });
+			for (const listener of listeners) await listener(deps.db, { workspaceId: ref.workspaceId, docId: page.id, title: page.title, text: page.text, runnerId });
 		}
 	};
 

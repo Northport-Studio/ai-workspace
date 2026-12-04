@@ -174,7 +174,7 @@
 			items: [
 				{ id: "spec", title: "Write spec", icon: "file-text", shortcut: "⌘⇧S" },
 				{ id: "note", title: "Add a note", hint: "Board", icon: "note", shortcut: "N" },
-				{ id: "start", title: "Start a project about bulk", icon: "plus", shortcut: "⌘↵" },
+				{ id: "search-everything", title: "Search everything for bulk", icon: "search", shortcut: "⌘↵" }, { id: "start", title: "Start a project about bulk", icon: "plus" },
 			],
 		},
 	];
@@ -533,7 +533,7 @@
 		onmove={(delta) => (paletteSelected = Math.max(0, Math.min(paletteCount - 1, paletteSelected + delta)))}
 		onpick={(index) => ((paletteEvent = paletteSections.flatMap((section) => section.items)[index]?.title ?? "None"), (paletteOpen = false))}
 		onclose={() => (paletteOpen = false)}
-		onact={() => ((paletteEvent = `Start a project about ${paletteQuery.trim()}`), (paletteOpen = false))}
+		onact={() => ((paletteEvent = `Search everything for ${paletteQuery.trim()}`), (paletteOpen = false))}
 	/>
 {/if}
 

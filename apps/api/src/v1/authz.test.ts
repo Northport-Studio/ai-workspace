@@ -652,6 +652,7 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/containers/{id}/discard-edits": { policy: "ws.edit", body: { blockIds: ["blk_1"] } },
 	"GET /v1/workspaces/{ws}/comments": { policy: "ws.view" },
 	"GET /v1/workspaces/{ws}/links": { policy: "ws.view", query: "ref=doc:doc_none" },
+	"GET /v1/workspaces/{ws}/search": { policy: "ws.view", query: "q=brief" },
 	"POST /v1/workspaces/{ws}/links": { policy: "ws.edit", body: { to: "doc:doc_a", thing: "file:uploads/b.pdf" } },
 	"DELETE /v1/links/{id}": { policy: "ws.edit" },
 	"POST /v1/workspaces/{ws}/comments": { policy: "ws.edit", body: { anchor: { kind: "block", blockId: "blk_none" }, body: "Looks good" } },

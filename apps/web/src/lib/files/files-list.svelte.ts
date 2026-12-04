@@ -117,6 +117,10 @@ export class FilesList {
 		return this.#session.canEdit;
 	}
 
+	get workspaceId(): string | undefined {
+		return this.#session.workspace?.id;
+	}
+
 	get base(): string {
 		return `/${this.#session.orgSlug}/w/${this.#session.workspace?.slug ?? this.#session.slug}`;
 	}

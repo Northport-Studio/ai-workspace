@@ -1,0 +1,91 @@
+<script lang="ts">
+	/*
+	 * Search: everything in the workspace, filtered by kind like Files (Files is this list with the "Files" kinds). The
+	 * palette's ⌘↵ / Ctrl+↵ opens it with what was typed. Code in repositories is the "Code" filter, which runs the grep
+	 * the code views use, only when asked. A row's Linked count opens its Linked panel beside the list.
+	 */
+	import { untrack } from "svelte";
+	import { replaceState } from "$app/navigation";
+	import { page } from "$app/state";
+	import type { SearchResult } from "@yard/shared/contract";
+	import { Button, LinkedPanel, PageHeader, TextField, cx } from "@yard/shared/ui";
+	import { LinkedState } from "#lib/links/links.svelte.ts";
+	import { CodeSearch, SEARCH_TABS, ServerSearch } from "#lib/search/search.svelte.ts";
+	import SearchList from "#lib/search/SearchList.svelte";
+	import { useSession } from "#lib/state/workspace.svelte.ts";
+
+	const session = useSession();
+	$effect(() => untrack(() => session.setView("search")));
+	const base = $derived(`/${page.params.org}/w/${page.params.workspace}`);
+	const workspaceId = () => session.workspace?.id;
+	const search = new ServerSearch(workspaceId);
+	const code = new CodeSearch(workspaceId);
+	let tab = $state(page.url.searchParams.get("kinds") ?? "all");
+	let query = $state(page.url.searchParams.get("q") ?? "");
+	const kinds = $derived(SEARCH_TABS.find((filter) => filter.id === tab)?.kinds ?? []);
+	const projectSlug = (id: string) => session.containers.find((container) => container.id === id)?.slug;
+
+	$effect(() => {
+		const q = query;
+		const k = kinds;
+		if (tab === "code") return;
+		untrack(() => search.set(q, k));
+	});
+	$effect(() => () => search.stop());
+
+	/** The address keeps what is searched, so the page can be linked to and comes back. */
+	function remember() {
+		const params = new URLSearchParams();
+		if (query.trim()) params.set("q", query.trim());
+		if (tab !== "all") params.set("kinds", tab);
+		replaceState(`${base}/search${params.size ? `?${params}` : ""}`, page.state);
+	}
+
+	let linked = $state.raw<LinkedState | null>(null);
+	function openLinked(result: SearchResult) {
+		const ws = session.workspace?.id;
+		if (!ws) return;
+		if (linked?.key === result.ref) return void (linked = null);
+		linked = new LinkedState(ws, result.ref, (key) => search.results.find((other) => other.ref === key)?.title);
+	}
+	$effect(() => linked?.start());
+</script>
+
+<div class="flex min-h-0 min-w-0 flex-1" data-view="search">
+	<div class="min-h-0 flex-1 overflow-y-auto" data-scroll>
+		<div class="mx-auto flex w-full max-w-[820px] flex-col gap-4 px-10 pb-16 pt-8 max-sm:px-4 max-sm:pt-5">
+			<PageHeader bold title="Search" description="Docs, plans, messages, projects, files and calendar entries" />
+			<TextField type="search" size="sm" ariaLabel="Search everything" placeholder="Search everything" value={query} oninput={(value) => ((query = value), remember())} data={{ "data-search-input": "" }} />
+			<div class="flex flex-wrap items-center gap-2" role="group" aria-label="Kind">
+				{#each [...SEARCH_TABS, { id: "code", label: "Code", kinds: [] }] as chip (chip.id)}
+					<Button variant="secondary" size="sm" class={cx("flex-none", tab !== chip.id && "border-gray-9 text-fg-muted")} pressed={tab === chip.id} onclick={() => ((tab = chip.id), remember())} data-search-filter={chip.id}>{chip.label}</Button>
+				{/each}
+			</div>
+			{#if tab === "code"}
+				<div class="flex items-center gap-2">
+					<Button variant="primary" size="sm" disabled={!query.trim() || code.searching} onclick={() => void code.run(query)} data-search-code>Search code in repositories</Button>
+					{#if code.error}<span class="text-small text-danger">{code.error}</span>{/if}
+				</div>
+				{#if code.searchedFor}
+					<ul class="flex flex-col divide-y divide-line rounded-panel border border-line bg-surface font-mono text-small" data-search-code-results>
+						{#each code.matches as match (`${match.path}:${match.line}`)}
+							<li><a class="flex gap-3 px-4 py-2" href={`${base}/files?path=${encodeURIComponent(match.path)}&line=${match.line}`}><span class="flex-none text-fg-muted">{match.path}:{match.line}</span><span class="truncate text-fg">{match.text}</span></a></li>
+						{:else}
+							<li class="px-4 py-3 font-sans text-fg-muted">No code matches “{code.searchedFor}”.</li>
+						{/each}
+					</ul>
+				{/if}
+			{:else if query.trim()}
+				{#if search.error}<p class="text-small text-danger">{search.error}</p>{/if}
+				<SearchList results={search.results} {base} {projectSlug} linked={linked?.key ?? null} onlinked={openLinked} searching={search.searching} more={!!search.cursor} onmore={() => void search.run(true)} empty={`Nothing matches “${query.trim()}”.`} />
+			{:else}
+				<p class="text-body text-fg-muted">Type to search the whole workspace.</p>
+			{/if}
+		</div>
+	</div>
+	{#if linked}
+		<aside class="w-[320px] flex-none overflow-y-auto border-l border-line max-md:hidden" data-search-linked-panel>
+			<LinkedPanel outgoing={linked.outgoing} incoming={linked.incoming} attached={linked.attached} loading={linked.loading} canEdit={session.canEdit} dropping={linked.dropping} ondetach={(row) => void linked?.detach(row)} {...linked.drop} />
+		</aside>
+	{/if}
+</div>

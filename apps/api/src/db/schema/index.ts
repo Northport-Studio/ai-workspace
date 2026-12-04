@@ -26,3 +26,4 @@ export * from "./review.ts";
 export * from "./goal.ts";
 export * from "./doc-share.ts";
 export * from "./remote.ts";
+export * from "./search.ts";

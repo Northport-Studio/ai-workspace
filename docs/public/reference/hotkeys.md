@@ -4,7 +4,7 @@ slug: reference/hotkeys
 description: Every keyboard shortcut in Yard, in a workspace, on a canvas, in notes and specs, in chat, in files and in terminals.
 section: Reference
 order: 3
-updated: 2026-11-04
+updated: 2026-12-04
 covers:
   - apps/web/src/lib/hotkeys.svelte.ts
   - apps/web/src/lib/hotkey-match.ts
@@ -33,7 +33,8 @@ and on the Files view. Inside a terminal or the code editor,
 | Keys | What they do |
 | --- | --- |
 | `⌘K` (Mac) or `Ctrl+K` | Search (the command palette): open it, or close it again. Type part of a project's title, a canvas's name, a block's title, a settings page or an action (Go to projects, Go to files, Go to monitors, Go to the canvas, New note, Connect repository, Write spec, Create workspace, Share workspace, Open terminal, Sign out). |
-| `↑` `↓`, then `Enter` | In the command palette: choose, and run what is chosen. `Esc` closes it. |
+| `↑` `↓`, then `Enter` | In the command palette: choose, and run what is chosen. `Esc` closes it. Matches from the whole workspace (the text of docs, comments, uploads) arrive under **Everywhere** a moment after the palette's own. |
+| `⌘↵` (Mac) or `Ctrl+Enter` | In the command palette: search everything for what is typed, on the **Search** page, with the same kind filters as Files and a **Code** filter for the repositories. |
 | `⌘J` (Mac) or `Ctrl+J` | **New project**: start a draft above the page. |
 | `⇧⌘J` (Mac) or `Ctrl+Shift+J` | Minimise the chat to its button in the bottom bar, or open it again (on a canvas tab, a box floating at the bottom right; elsewhere a column beside the page on a window 1150px and wider, a panel over it below that). |
 | `G`, then `S` | Open the **Settings** menu in the top bar: press the keys one after the other. Not on a phone. |

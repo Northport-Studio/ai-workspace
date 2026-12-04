@@ -37,10 +37,12 @@
 		onpick: (index: number) => void;
 		/** Escape, a press outside the panel, or Cancel on a phone. */
 		onclose: () => void;
-		/** ⌘↵ / Ctrl+↵: act on what is typed (start a project about it). Absent: the key and its hint are not offered. */
+		/** ⌘↵ / Ctrl+↵: act on what is typed (search everything for it). Absent: the key and its hint are not offered. */
 		onact?: () => void;
 		/** How ⌘↵ is written on this machine, for the foot: `⌘↵`, `Ctrl ↵`. */
 		actShortcut?: string;
+		/** What ⌘↵ does, for the foot. */
+		actLabel?: string;
 		/** Any other key pressed in the palette; answer true when it was taken (the palette's own shortcut closes it). */
 		onshortcut?: (event: KeyboardEvent) => boolean;
 		/** The palette's own shortcut as this machine writes it, shown in its foot. */
@@ -62,6 +64,7 @@
 		onclose,
 		onact,
 		actShortcut = "⌘↵",
+		actLabel = "act",
 		onshortcut,
 		shortcut,
 		placeholder = "Search projects, files and actions",
@@ -165,7 +168,7 @@
 		<div class="flex flex-none items-center gap-4 border-t border-line px-4 py-2 text-small text-fg-muted max-sm:hidden" data-palette-keys>
 			<span><kbd class="font-sans">↑↓</kbd> move</span>
 			<span><kbd class="font-sans">↵</kbd> open</span>
-			{#if onact}<span><kbd class="font-sans">{actShortcut}</kbd> act</span>{/if}
+			{#if onact}<span><kbd class="font-sans">{actShortcut}</kbd> {actLabel}</span>{/if}
 			<span><kbd class="font-sans">Esc</kbd> close</span>
 			{#if shortcut}<span class="ml-auto"><kbd class="font-sans">{shortcut}</kbd> toggle</span>{/if}
 		</div>

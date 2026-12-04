@@ -10,6 +10,7 @@ import { runnerLinkRoute } from "./ws/runner-link.ts";
 import { terminalRoute } from "./ws/terminal.ts";
 import { websocketHandlers, type WsData } from "./ws/router.ts";
 import { forwardedClient } from "./lib/client-ip.ts";
+import { startSearchBackfill } from "./lib/search-index.ts";
 
 
 export interface BootOptions {
@@ -56,6 +57,8 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 	if (env.NODE_ENV !== "test") deps.monitors.start();
 	if (env.NODE_ENV !== "test") deps.actions.start();
 	if (env.NODE_ENV !== "test") deps.status.start();
+	// What was there before search: docs, uploads, projects and comments are indexed once.
+	if (env.NODE_ENV !== "test") startSearchBackfill(deps, (name, job) => deps.cluster.leader(name, job));
 
 	deps.links.handle("api.time", () => ({ time: new Date().toISOString() }));
 	deps.wsRoutes.push(runnerLinkRoute(deps), terminalRoute(deps), hubRoute(deps));

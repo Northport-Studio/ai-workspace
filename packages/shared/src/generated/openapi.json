@@ -30626,6 +30626,68 @@
 					"thing"
 				]
 			},
+			"SearchResults": {
+				"type": "object",
+				"properties": {
+					"results": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/SearchResult"
+						}
+					},
+					"cursor": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"results",
+					"cursor"
+				]
+			},
+			"SearchResult": {
+				"type": "object",
+				"properties": {
+					"ref": {
+						"type": "string"
+					},
+					"kind": {
+						"type": "string"
+					},
+					"title": {
+						"type": "string"
+					},
+					"snippet": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"updatedAt": {
+						"type": "string"
+					},
+					"by": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"links": {
+						"type": "integer"
+					}
+				},
+				"required": [
+					"ref",
+					"kind",
+					"title",
+					"snippet",
+					"updatedAt",
+					"by",
+					"links"
+				]
+			},
 			"Notification": {
 				"type": "object",
 				"properties": {
@@ -98333,6 +98395,136 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/Ok"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/search": {
+			"get": {
+				"tags": [
+					"search"
+				],
+				"summary": "Find docs, tasks, cycles, messages, comments, projects, files and calendar entries by their words; only what the caller may open",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"maxLength": 200,
+							"default": ""
+						},
+						"required": false,
+						"name": "q",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"maxLength": 400,
+							"description": "Comma-separated kinds (`doc,task,file`)"
+						},
+						"required": false,
+						"description": "Comma-separated kinds (`doc,task,file`)",
+						"name": "kinds",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"maxLength": 20
+						},
+						"required": false,
+						"name": "cursor",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "integer",
+							"minimum": 1,
+							"maximum": 100
+						},
+						"required": false,
+						"name": "limit",
+						"in": "query"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/SearchResults"
 								}
 							}
 						}
