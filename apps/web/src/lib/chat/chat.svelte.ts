@@ -170,6 +170,8 @@ export interface ChatHost {
 	reviewChanges?(): { repo: string; changeId: string }[];
 	/** A chat of this person's own was started from another one: it is shown, with the message on its way. */
 	forked?(chat: ChatDto): void;
+	/** Where a workspace file attached by its path (`@`, Files) loads from: its thumbnail in the composer. */
+	fileUrl?(path: string): string | null;
 }
 
 interface Buffered {
@@ -275,7 +277,10 @@ export class ChatController {
 	/** A project chat: what was linked to the project from the chat since its last message (`ChatAddedItem`). */
 	added = $state.raw<ChatAddedItem[]>([]);
 	/** The files of the next message. */
-	readonly files = new ComposerAttachments(() => this.host.workspaceId());
+	readonly files = new ComposerAttachments(
+		() => this.host.workspaceId(),
+		(path) => this.host.fileUrl?.(path) ?? null,
+	);
 	get attachments(): ChatAttachment[] {
 		return this.files.items;
 	}
@@ -732,7 +737,7 @@ export class ChatController {
 			if (!this.added.length) this.added = added;
 			if (!this.dropped.length) this.dropped = dropped;
 			this.attachments = [...files, ...this.attachments];
-		}
+		} else this.files.release(files);
 		return item;
 	}
 
@@ -1188,7 +1193,7 @@ export class ChatController {
 			const chat = await this.#fork(text, ask.choice, files.flatMap((file) => (file.path ? [file.path] : [])));
 			this.forkAsk = null;
 			this.draft = "";
-			this.attachments = [];
+			this.files.clear();
 			this.host.forked?.(chat);
 			return true;
 		} catch (err) {

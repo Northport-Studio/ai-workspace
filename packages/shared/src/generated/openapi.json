@@ -8226,6 +8226,12 @@
 							},
 							"paused": {
 								"type": "boolean"
+							},
+							"into": {
+								"type": [
+									"string",
+									"null"
+								]
 							}
 						},
 						"required": [
@@ -19842,6 +19848,12 @@
 					"closeAfter": {
 						"type": "boolean"
 					},
+					"into": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
 					"attempts": {
 						"type": "integer"
 					},
@@ -19891,6 +19903,7 @@
 					"position",
 					"method",
 					"closeAfter",
+					"into",
 					"attempts",
 					"error",
 					"queuedBy",
@@ -19922,6 +19935,29 @@
 								"reason"
 							]
 						}
+					},
+					"project": {
+						"type": "object",
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"slug": {
+								"type": "string"
+							},
+							"title": {
+								"type": "string"
+							},
+							"branch": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"id",
+							"slug",
+							"title",
+							"branch"
+						]
 					}
 				},
 				"required": [
@@ -19949,11 +19985,30 @@
 					},
 					"force": {
 						"type": "boolean"
+					},
+					"into": {
+						"$ref": "#/components/schemas/MergeTargetBranch"
+					},
+					"newProject": {
+						"type": "object",
+						"properties": {
+							"title": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 80
+							}
+						}
 					}
 				},
 				"required": [
 					"containerIds"
 				]
+			},
+			"MergeTargetBranch": {
+				"type": "string",
+				"minLength": 1,
+				"maxLength": 200,
+				"pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]*$"
 			},
 			"AppResolvedEnv": {
 				"type": "object",

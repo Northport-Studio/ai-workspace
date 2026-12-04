@@ -1078,7 +1078,7 @@ export const ContainerRepo = z
 		slug: z.string(),
 		fullName: z.string(),
 		mode: z.enum(["worktree", "readonly"]),
-		/** `ctr/<slug>` for worktrees. */
+		/** `<slug>` for worktrees (`ctr/<slug>` for projects made before). */
 		branch: z.string(),
 		base: z.string(),
 		additions: z.number().int(),
@@ -1500,7 +1500,8 @@ export const Container = z
 		/** How far its agent goes to verify its work, when the project has its own; null: the workspace's. */
 		verificationDepth: ProjectVerificationDepth,
 		/** Its place in the workspace's merge queue, while it is in it (failed included); null otherwise. */
-		mergeQueue: z.object({ state: MergeQueueState, position: z.number().int(), error: z.string().nullable(), paused: z.boolean() }).nullable(),
+		/** `into`: the branch the queue merges it into instead of its pull requests' base (a staging branch). */
+		mergeQueue: z.object({ state: MergeQueueState, position: z.number().int(), error: z.string().nullable(), paused: z.boolean(), into: z.string().nullable().optional() }).nullable(),
 		/** The workspace's reviewer on its last diff; null: not reviewed. */
 		review: ProjectReview.nullable().default(null),
 		additions: z.number().int(),
@@ -1649,6 +1650,15 @@ export const ContainerPrsBody = z
 		allowOpenCriteria: z.boolean().optional(),
 	})
 	.meta({ id: "ContainerPrsBody" });
+/** A branch name the merge queue may merge into: what `git check-ref-format --branch` takes, kept simple. */
+export const MergeTargetBranch = z
+	.string()
+	.trim()
+	.min(1)
+	.max(200)
+	.regex(/^[A-Za-z0-9][A-Za-z0-9._/-]*$/, "Use letters, digits, '.', '_', '-' and '/'.")
+	.refine((name) => !name.includes("..") && !name.includes("//") && !name.endsWith("/") && !name.endsWith(".") && !name.endsWith(".lock") && !name.split("/").some((part) => part.startsWith(".")), "That is not a valid branch name.")
+	.meta({ id: "MergeTargetBranch" });
 export const ContainerMergeBody = z.object({ method: MergeMethod.default("squash") }).meta({ id: "ContainerMergeBody" });
 
 export const MergeQueueItem = z
@@ -1662,6 +1672,8 @@ export const MergeQueueItem = z
 		position: z.number().int().nullable(),
 		method: MergeMethod,
 		closeAfter: z.boolean(),
+		/** The branch it merges into instead of each pull request's base; null: the base. */
+		into: z.string().nullable(),
 		attempts: z.number().int(),
 		error: z.string().nullable(),
 		queuedBy: z.object({ id: z.string(), name: z.string() }).nullable(),
@@ -1690,10 +1702,26 @@ export const EnqueueMergeBody = z
 		closeAfter: z.boolean().default(true),
 		/** Queue projects whose spec still has open criteria (not blocked by the base branch) all the same: "Merge anyway". */
 		force: z.boolean().optional(),
+		/**
+		 * Merge into this branch instead of each pull request's base, e.g. `staging`: it is made from the base on GitHub
+		 * when it is missing, and each pull request is retargeted to it. Several projects merged there can then go to
+		 * main together in one pull request.
+		 */
+		into: MergeTargetBranch.optional(),
+		/**
+		 * Merge into a new project instead: a project is made on a new branch from the base (`merge/<slug>`), its spec
+		 * draft lists the queued projects with their pull requests and report summaries, and each pull request is merged
+		 * into its branch. Its agent then summarizes the combined changes, and its pull request takes them all to the base
+		 * together. Not with `into`.
+		 */
+		newProject: z.object({ title: z.string().trim().min(1).max(80).optional() }).optional(),
 	})
+	.refine((b) => !(b.into && b.newProject), { message: "Merge into a branch or a new project, not both.", path: ["newProject"] })
 	.meta({ id: "EnqueueMergeBody" });
-/** What was queued, and why the others were not. */
-export const EnqueueMergeResult = z.object({ queue: MergeQueue, skipped: z.array(z.object({ containerId: z.string(), reason: z.string() })) }).meta({ id: "EnqueueMergeResult" });
+/** What was queued, and why the others were not; the project made to merge into, when one was asked for. */
+export const EnqueueMergeResult = z
+	.object({ queue: MergeQueue, skipped: z.array(z.object({ containerId: z.string(), reason: z.string() })), project: z.object({ id: z.string(), slug: z.string(), title: z.string(), branch: z.string() }).optional() })
+	.meta({ id: "EnqueueMergeResult" });
 
 /** What `container.status` carries. */
 export interface ContainerStatusEvent {

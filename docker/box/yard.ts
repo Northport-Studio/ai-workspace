@@ -64,7 +64,7 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard project create --title "<title>" [--instructions <file>|-] [--repo <repo>[@<branch>]]… [--base <branch>] [--attach <path>]… [--parent <project>|--top-level]
                                                  a sub-project of this project (or of --parent; --top-level: of
                                                  nothing), set up but not started: its spec draft is the instructions
-                                                 (a file, or - for stdin). Each repository gets a new ctr/… branch from
+                                                 (a file, or - for stdin). Each repository gets a new branch of its own from
                                                  the parent's branch (pushed first) while that is not merged, else from
                                                  <base> (default: its main branch here, fetched first). --repo defaults
                                                  to this project's repositories; its linked blocks go with it. Prints the

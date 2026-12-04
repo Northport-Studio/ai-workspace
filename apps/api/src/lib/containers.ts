@@ -673,7 +673,7 @@ export class Containers {
 					containerId: row!.id,
 					repoId: r.row.id,
 					mode: r.mode,
-					// A pull request's own branch, or an existing one asked for, so pushing updates it; else the project's `ctr/<slug>`
+					// A pull request's own branch, or an existing one asked for, so pushing updates it; else the project's `<slug>`
 					// (renamed once it has an AI name). The runner checks an existing branch out tracking `origin`, with its commits.
 					branch: r.mode === "worktree" ? (r.pull?.branch ?? r.branch ?? containerBranch(slug)) : r.from,
 					base: `origin/${r.from}`,
@@ -920,7 +920,7 @@ export class Containers {
 
 	/**
 	 * Gives a new project an AI title and branch, once (`namedAt`), before its agent's first turn. Only the project's
-	 * own `ctr/<slug>` branches are renamed, and only while not pushed (the runner checks); a pull request's branch
+	 * own `<slug>` branches are renamed, and only while not pushed (the runner checks); a pull request's branch
 	 * keeps its name. When anything fails the plain name from `slug.ts` stays. The directory slug never changes.
 	 */
 	private async autoName(row: ContainerRow, ws: WorkspaceRow, creator: UserRef, input: { context: NameInput["context"]; keepTitle: boolean; choice: AgentChoice }): Promise<void> {
@@ -1557,7 +1557,7 @@ export class Containers {
 
 	/**
 	 * Checks repositories out in a project that exists: a repository it does not have yet (a worktree on
-	 * `ctr/<slug>` or a read-only checkout), a read-only one made writable, or one removed after its pull request
+	 * `<slug>` or a read-only checkout), a read-only one made writable, or one removed after its pull request
 	 * merged (checked out again on its branch). The rows change only when the runner managed it, so the git surfaces
 	 * never list a checkout that is not there. `base`: a new checkout starts from that branch of `origin` (its pull
 	 * request going into it) instead of the workspace's; refused for a repository the project already has.

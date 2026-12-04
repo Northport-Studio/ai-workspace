@@ -994,6 +994,28 @@ page, content wider than the viewport, console errors). Pictures saved under
 `yard-display` starts Xvfb (`:99`, 1920×1080) on first use and prints the
 display name.
 
+### Desktop apps (Tauri)
+
+The box image has Rust (stable, minimal profile, with clippy and rustfmt,
+through rustup in `/opt/rust`) and the libraries Tauri 2 builds against on
+Linux: `libwebkit2gtk-4.1-dev` (with `libgtk-3-dev` and `libsoup-3.0-dev`),
+`librsvg2-dev`, `libayatana-appindicator3-dev`, `libxdo-dev` and
+`libssl-dev`. A Tauri app builds and opens its window on the virtual display:
+
+```sh
+pnpm install
+DISPLAY=$(yard-display) pnpm tauri dev &    # first build compiles the crates: minutes
+yard-shot screen -o .yard/screenshots/app.png
+```
+
+The toolchain is read-only to the box's user; `CARGO_HOME` is `$HOME/.cargo`
+(set by the runner, like the other package caches), so the crate registry
+and `cargo install` persist with the workspace. A repository whose
+`rust-toolchain.toml` pins another toolchain needs it installed under the
+user's own `RUSTUP_HOME` (`RUSTUP_HOME=$HOME/.rustup rustup toolchain install
+<version>`). If WebKitGTK draws a blank window under Xvfb, start the app
+with `WEBKIT_DISABLE_DMABUF_RENDERER=1`.
+
 ## A database in the box
 
 The box image has PostgreSQL (Debian's `postgresql` and `postgresql-client`).

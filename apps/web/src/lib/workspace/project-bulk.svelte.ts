@@ -13,7 +13,7 @@ import type { Selection } from "./selection.svelte.ts";
 import { bulkRun, bulkSummary, countedLabel, type BulkResult } from "./bulk-run.ts";
 
 const projects = (n: number) => (n === 1 ? "1 project" : `${n} projects`);
-import type { SelectionAction } from "@yard/shared/ui";
+import type { QueueMergeOptions, SelectionAction } from "@yard/shared/ui";
 
 export type BulkActionId = "review" | "queue" | "push" | "prs" | "start" | "stop" | "close";
 
@@ -114,7 +114,7 @@ export class ProjectBulk {
 		this.starting = null;
 	}
 
-	async queue(options: { method: "merge" | "squash" | "rebase"; closeAfter: boolean }): Promise<void> {
+	async queue(options: QueueMergeOptions): Promise<void> {
 		const store = this.#session.containerState;
 		if (!store || !this.queueing) return;
 		const list = this.queueing.items;
