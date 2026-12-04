@@ -1,11 +1,11 @@
 import { randomToken, sha256Hex } from "@yard/shared";
-import { LINK_PROTOCOL_MIN, LINK_PROTOCOL_VERSION, LinkCloseCode, type LinkHello, LinkMessage } from "@yard/shared/protocol";
+import { LINK_MAX_FRAME_BYTES, LINK_PROTOCOL_MIN, LINK_PROTOCOL_VERSION, LinkCloseCode, type LinkHello, LinkMessage } from "@yard/shared/protocol";
 import type { z } from "zod";
 import type { ServerWebSocket } from "bun";
 import { eq, or } from "drizzle-orm";
 import { org, runner } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
-import type { RunnerSocket } from "../lib/link-registry.ts";
+import { linkFrame, type RunnerSocket } from "../lib/link-registry.ts";
 import { verifyDeviceProof } from "../lib/runner-devices.ts";
 import { completeSetup } from "../lib/runner-setup.ts";
 import { pathMatcher, type WsData, type WsRoute } from "./router.ts";
@@ -101,7 +101,8 @@ export function runnerLinkRoute(deps: AppDeps): WsRoute<LinkData> {
 		open(ws, data) {
 			if (!data.runnerId) return ws.close(LinkCloseCode.tokenRejected, "token rejected");
 			data.socket = {
-				send: (message) => void ws.send(JSON.stringify(message)),
+				// Throws `too_large` rather than send what the runner's end would refuse.
+				send: (message) => void ws.send(linkFrame(message)),
 				close: (code, reason) => ws.close(code, reason),
 			};
 			data.helloTimer = setTimeout(() => {
@@ -184,7 +185,8 @@ export function runnerLinkRoute(deps: AppDeps): WsRoute<LinkData> {
 			if (data.heldFor) deps.devices.release(data.runnerId, data.heldFor);
 			if (data.socket && data.greeted) {
 				// Why it went: the close code says who ended it (4005 silent, 4006 not answering, 1006 the connection broke).
-				console.warn(JSON.stringify({ tag: "runner_link_closed", runnerId: data.runnerId, code, reason: reason || null, silentForMs: Date.now() - data.lastFrameAt, loopLagMs: data.loopLagMs }));
+				// 1009: a message over the frame limit (`LINK_MAX_FRAME_BYTES`) reached this server; both ends check for that, so it is a bug.
+				console.warn(JSON.stringify({ tag: "runner_link_closed", runnerId: data.runnerId, code, reason: reason || null, silentForMs: Date.now() - data.lastFrameAt, loopLagMs: data.loopLagMs, ...(code === 1009 ? { tooLarge: true, limitBytes: LINK_MAX_FRAME_BYTES } : {}) }));
 				deps.links.detach(data.runnerId, data.socket, code);
 				await deps.db.update(runner).set({ lastSeenAt: new Date() }).where(eq(runner.id, data.runnerId)).catch(() => {});
 			}
