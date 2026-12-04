@@ -8,6 +8,7 @@ import { progressFinished } from "@yard/shared";
 import { contextual } from "@yard/shared/canvas";
 import { criteriaRanked, criteriaSentence, type QueueMergeOptions } from "@yard/shared/ui";
 import { baseName, operationName } from "#lib/container/git-ladder.ts";
+import { compareUrl } from "#lib/container/done-bar.ts";
 import { planCurrent, planLine, projectPlan } from "#lib/container/progress.ts";
 import { abortOperation, conflictingFiles, fetchBase, type Worktree } from "#lib/container/worktree-git.ts";
 import { filesToResolve } from "#lib/code/resolve-files.ts";
@@ -227,7 +228,10 @@ export class NextStepSystem {
 		const { container, containers, session, done } = this;
 		const target = done.actions.find((item) => item.id === action)?.repo;
 		const repo = target ? this.pr.worktrees.find((item) => item.slug === target) : undefined;
-		if (action === "continue") void this.continueWork();
+		if (action.startsWith("compare:")) {
+			const from = this.pr.worktrees.find((item) => item.slug === action.slice("compare:".length));
+			if (from) window.open(compareUrl(from), "_blank", "noopener,noreferrer");
+		} else if (action === "continue") void this.continueWork();
 		else if (action === "criteria") this.deps.oncriteria();
 		else if (action === "accept") void this.act(() => containers.acceptCriteria(container.id), "Accepted as it is, merging is open");
 		else if (action === "finish") this.finishing = target ?? null;

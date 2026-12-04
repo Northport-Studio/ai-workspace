@@ -13,7 +13,7 @@ type ContainerRepoDto = components["schemas"]["ContainerRepo"];
 
 /** One thing the bar under a finished project's spec offers. */
 export interface DoneAction {
-	id: "continue" | "finish" | "git" | "push" | "resolve" | "prs" | "merge" | "merge-close" | "view-prs" | "take-files" | "close" | "queue" | "queued" | "dequeue" | "queue-retry" | "queue-pause" | "queue-resume" | "criteria" | "accept";
+	id: "continue" | "finish" | "git" | "push" | "resolve" | "prs" | "merge" | "merge-close" | "view-prs" | "take-files" | "close" | "queue" | "queued" | "dequeue" | "queue-retry" | "queue-pause" | "queue-resume" | "criteria" | "accept" | `compare:${string}`;
 	label: string;
 	/** The step that comes next: drawn as the bar's main button. */
 	primary?: boolean;
@@ -178,6 +178,23 @@ function finishFirst(bar: DoneBar, unfinished: number): DoneBar {
 /** "Queue for merge": offered beside the step that comes next, whenever the queue could take the project from there. */
 const QUEUE = { id: "queue" as const, label: "Queue for merge" };
 
+/** Whether a pull request could be opened from this worktree's branch: pushed, with commits, and none open or merged yet. */
+const canOpenFrom = (repo: ContainerRepoDto) => repo.mode === "worktree" && repo.pushed && repo.commits > 0 && repo.pr?.state !== "open" && repo.pr?.state !== "merged";
+
+/** GitHub's page for creating a pull request from a worktree's branch into its base, to fill in by hand. */
+export function compareUrl(repo: Pick<ContainerRepoDto, "fullName" | "branch" | "base">): string {
+	return `https://github.com/${repo.fullName}/compare/${encodeURI(baseName(repo.base))}...${encodeURI(repo.branch)}?expand=1`;
+}
+
+/**
+ * "Create PR on GitHub": beside "Open PRs", one per worktree a pull request could be opened from (`compare:<slug>`),
+ * for opening it on GitHub by hand (title, reviewers, a draft) instead of letting Yard open it.
+ */
+function compareOptions(worktrees: ContainerRepoDto[]): { id: `compare:${string}`; label: string }[] {
+	const ready = worktrees.filter(canOpenFrom);
+	return ready.map((repo) => ({ id: `compare:${repo.slug}` as const, label: ready.length === 1 ? "Create PR on GitHub" : `Create PR on GitHub: ${repo.slug}` }));
+}
+
 function ladder(container: ContainerDto, openCriteria: number, criteria: ContainerStatusCriteria | null = null): DoneBar {
 	const pr = prStage(container);
 	const worktrees = pr.worktrees;
@@ -236,7 +253,7 @@ function ladder(container: ContainerDto, openCriteria: number, criteria: Contain
 			text: `${text} Push them, then open pull requests.`,
 			actions: [
 				{ id: "push", label: "Push branch", primary: !pr.canOpen, ...(pr.canOpen ? {} : { more: [QUEUE] }) },
-				pr.canOpen ? { id: "prs", label: "Open PRs", primary: true, more: [QUEUE] } : { id: "prs", label: "Open PRs", reason: "Open PRs: push first, a pull request is opened from the branch on GitHub." },
+				pr.canOpen ? { id: "prs", label: "Open PRs", primary: true, more: [...compareOptions(worktrees), QUEUE] } : { id: "prs", label: "Open PRs", reason: "Open PRs: push first, a pull request is opened from the branch on GitHub." },
 			],
 		};
 	}
@@ -263,7 +280,7 @@ function ladder(container: ContainerDto, openCriteria: number, criteria: Contain
 			kind: "open-prs",
 			head: "Done",
 			text: "The branches are on GitHub. Open pull requests to get them reviewed.",
-			actions: [{ id: "push", label: "Push branch", reason: ON_GITHUB }, { id: "prs", label: "Open PRs", primary: true, more: [QUEUE] }],
+			actions: [{ id: "push", label: "Push branch", reason: ON_GITHUB }, { id: "prs", label: "Open PRs", primary: true, more: [...compareOptions(worktrees), QUEUE] }],
 		};
 	}
 	if (step === "merge" && openCriteria > 0) {
@@ -302,7 +319,7 @@ export function prStage(container: ContainerDto): { stage: "none" | "open" | "me
 	const open = worktrees.filter((repo) => repo.pr?.state === "open");
 	const merged = worktrees.filter((repo) => repo.pr?.state === "merged");
 	const canPush = worktrees.some(hasUnpushed);
-	const canOpen = worktrees.some((repo) => repo.pushed && repo.commits > 0 && repo.pr?.state !== "open" && repo.pr?.state !== "merged");
+	const canOpen = worktrees.some(canOpenFrom);
 	const stage = withWork.length > 0 && merged.length === withWork.length ? "merged" : open.length > 0 && !canOpen ? "open" : "none";
 	return { stage, worktrees, canPush, canOpen, canMerge: open.length > 0 && worktrees.every((repo) => gitStep(repo) === "merge" || gitStep(repo) === "merged" || gitStep(repo) === "none") };
 }
