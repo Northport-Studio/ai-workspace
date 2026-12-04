@@ -13,6 +13,10 @@
  * `buildRunArgs` for a workspace with two members (`posix/accounts.ts`), and removes them all at the end.
  * Pulls `busybox`, `debian:bookworm-slim` and `postgres:16-alpine` when missing. Prints one line per check and exits
  * 1 when one fails.
+ *
+ * With `YARD_TEST_BOX_IMAGE` set to a built box image (`docker/box`), the members' box runs it instead of Debian, and
+ * dependencies are checked too: one member's `bun install` leaves `node_modules` the other can install into, directly
+ * (the `bun` wrapper) and after the deps cache parks and restores it (the runner's repair, `deps-cache.ts`).
  */
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -21,6 +25,7 @@ import { TurnCredentials } from "../apps/runner/src/agent/creds.ts";
 import { boxBridge, boxNetwork, boxPasswd, buildExecArgs, buildRunArgs, containerName, DockerDriver } from "../apps/runner/src/box/docker.ts";
 import { workspaceBridge, workspaceNetwork } from "../apps/runner/src/box/docker-sidecar.ts";
 import { asMember, boxCliEnv, type BoxMember, type BoxSpec } from "../apps/runner/src/box/driver.ts";
+import { parkNodeModules, restoreNodeModules, shareNodeModules } from "../apps/runner/src/container/deps-cache.ts";
 import { safeMkdir, safeWrite } from "../apps/runner/src/fs/safe.ts";
 import { membersDirOf, PosixAccounts } from "../apps/runner/src/posix/accounts.ts";
 import { initialPosixState, PosixAllocator } from "../apps/runner/src/posix/alloc.ts";
@@ -112,7 +117,8 @@ async function checkMembers(): Promise<void> {
 	safeWrite(spec.runDir, "etc/group", `root:x:0:\n${spec.group}:x:${spec.gid}:\n`, 0o644);
 	docker("network", "create", "--driver", "bridge", "-o", `com.docker.network.bridge.name=${boxBridge(ws)}`, boxNetwork(ws));
 	networks.push(boxNetwork(ws));
-	docker(...buildRunArgs(spec, "debian:bookworm-slim"));
+	const boxImage = process.env.YARD_TEST_BOX_IMAGE;
+	docker(...buildRunArgs(spec, boxImage ?? "debian:bookworm-slim"));
 	containers.push(containerName(spec.id));
 
 	const as = (member: BoxMember, script: string, ...args: string[]) => sh(["docker", ...buildExecArgs(asMember(spec, member), ["sh", "-c", script, "sh", ...args])]);
@@ -161,10 +167,51 @@ async function checkMembers(): Promise<void> {
 		report(edit.code === 0 && edit.out === "ab", "members: another member edits a shared file and writes in a shared directory", edit.err || edit.out);
 		const home = as(b, 'printf x > "$1/home/.bashrc"', `/home/members/${a.user}`);
 		report(home.code !== 0 && /Permission denied/.test(home.err), "members: member B cannot write member A's home", home.err);
+
+		if (boxImage) await checkDependencies(spec, account, driver, a, b, as);
+		else console.log("skip members: node_modules between members (set YARD_TEST_BOX_IMAGE to a built box image)");
 	} finally {
 		turn.kill();
 		creds.dispose();
 	}
+}
+
+/**
+ * `node_modules` between members: bun makes its directories 0755, so without the box's `bun` wrapper and the runner's
+ * repair, member B cannot install where member A did (EACCES). Local `file:` packages only: no network needed.
+ */
+async function checkDependencies(spec: BoxSpec, account: { home: string; uid: number; gid: number }, driver: DockerDriver, a: BoxMember, b: BoxMember, as: (member: BoxMember, script: string, ...args: string[]) => { code: number; out: string; err: string }): Promise<void> {
+	const box = `/home/${spec.user}/workspace`;
+	// A project with a workspace package that depends on a local package; `add` makes the lockfile change.
+	const project = `mkdir -p "$1/vendor/left-pad" "$1/vendor/right-pad" "$1/pkgs/a" && cd "$1" &&
+		echo '{"name":"root","private":true,"workspaces":["pkgs/*"]}' > package.json &&
+		echo '{"name":"left-pad","version":"1.0.0"}' > vendor/left-pad/package.json &&
+		echo '{"name":"right-pad","version":"1.0.0"}' > vendor/right-pad/package.json &&
+		echo '{"name":"a","dependencies":{"left-pad":"file:../../vendor/left-pad"}}' > pkgs/a/package.json`;
+	const add = 'cd "$1/pkgs/a" && bun add right-pad@file:../../vendor/right-pad 2>&1';
+	const modes = 'cd "$1" && stat -c %A node_modules node_modules/.bun pkgs/a/node_modules 2>&1 | tr "\\n" " "';
+
+	const made = as(a, `${project} && bun install 2>&1`, `${box}/deps1`);
+	report(made.code === 0, "deps: member A runs bun install", made.out.slice(-200));
+	const shared = as(a, modes, `${box}/deps1`);
+	report(/^(drwxrwx\S* ){3}$/.test(shared.out), "deps: after bun install, node_modules, .bun and a package's node_modules are group-writable", shared.out);
+	const second = as(b, add, `${box}/deps1`);
+	report(second.code === 0 && !/EACCES/.test(second.out), "deps: member B installs after a lockfile change where member A installed", second.out.slice(-200));
+
+	// Bun itself (not the wrapper) leaves them 0755; the deps cache then moves them to another checkout.
+	const raw = as(a, `${project} && /opt/bun/bin/bun install 2>&1 && stat -c %A node_modules`, `${box}/deps2`);
+	report(raw.code === 0 && raw.out.trim().endsWith("drwxr-xr-x"), "deps: bun without the wrapper leaves node_modules 0755 (control)", raw.out.slice(-120));
+	const workspaceSpec = { ...spec };
+	await parkNodeModules({ driver }, workspaceSpec, account, "deps", `${account.home}/workspace/deps2`);
+	as(a, project, `${box}/deps3`);
+	as(a, 'cp "$1/bun.lock" "$2/bun.lock"', `${box}/deps2`, `${box}/deps3`);
+	const how = await restoreNodeModules({ driver }, workspaceSpec, account, "deps", `${account.home}/workspace/deps3`, []);
+	report(how === "moved", "deps: the parked node_modules are restored into another checkout", String(how));
+	const closed = as(b, add, `${box}/deps3`);
+	report(closed.code !== 0 && /EACCES|Permission denied/.test(closed.out), "deps: before the runner's repair, member B cannot install there (control)", closed.out.slice(-160));
+	await shareNodeModules("deps", `${account.home}/workspace/deps3`, { uid: account.uid, gid: account.gid, chown: true });
+	const repaired = as(b, add, `${box}/deps3`);
+	report(repaired.code === 0 && !/EACCES/.test(repaired.out), "deps: after the runner's repair, member B installs after a lockfile change", repaired.out.slice(-200));
 }
 
 try {
