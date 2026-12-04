@@ -10,6 +10,7 @@ import { journey, userId } from "./helpers.ts";
  */
 let e2e: E2E;
 let hannah: Page;
+let alex: Page;
 let ws: string;
 const T = { timeout: 20_000 };
 const WIDE = { width: 1440, height: 900 };
@@ -23,6 +24,7 @@ beforeAll(async () => {
 	e2e = await startE2E();
 	ws = e2e.seeded.workspace!.id;
 	hannah = await e2e.open("hannah", "/:org/w/:workspace", WIDE, { docs: true });
+	alex = await e2e.open("alex", "/:org/w/:workspace", WIDE, { docs: true });
 	await hannah.locator("[data-view='home']").waitFor(T);
 }, 120_000);
 afterAll(() => e2e?.stop());
@@ -95,6 +97,38 @@ describe("unread", () => {
 			await hannah.locator("[data-linked-subscribe]").click();
 			await until("Unsubscribed", () => header.getAttribute("data-linked-subscription"), (v) => v === "off", 20_000);
 			expect(await item("hannah", key)).toBeUndefined();
+		}),
+	);
+
+	test(
+		"Alex's own project and cycle: Hannah's message in the project's chat and her change to the cycle make them bold with a dot for him; read, the project's row is muted",
+		journey("unread-project-cycle", () => [alex], async () => {
+			const project = e2e.seeded.container!;
+			const cycle = await e2e.api<{ id: string }>("alex", `/v1/workspaces/${ws}/cycles`, { json: { name: "Cycle 21", startsOn: "2026-12-01", endsOn: "2026-12-14" } });
+			expect((await item("alex", `cycle:${cycle.id}`))?.unread).toBe(false);
+			const chat = await e2e.api<{ id: string }>("hannah", `/v1/containers/${project.id}/conversation`);
+			await e2e.api("hannah", `/v1/conversations/${chat.id}/messages`, { json: { body: "I had a look at the plan." } });
+			await e2e.api("hannah", `/v1/cycles/${cycle.id}`, { method: "PATCH", json: { name: "Cycle 21 (checkout)" } });
+
+			const projectRow = sidebar(alex).locator(`[data-nav-kind-section='active'] [data-unread]:has(a[href$='/c/${project.slug}'])`).first();
+			await until("the project is unread for Alex", () => projectRow.getAttribute("data-unread").catch(() => null), (v) => v === "true", 20_000);
+			await projectRow.locator("[data-nav-unread]").waitFor(T);
+			expect(await projectRow.evaluate((el) => !!el.querySelector(".font-semibold"))).toBe(true);
+			const cycleRow = sidebar(alex).locator(`[data-nav-kind-section='unread'] [data-nav-doc='cycle:${cycle.id}']`);
+			await cycleRow.waitFor(T);
+			await cycleRow.locator("[data-nav-unread]").waitFor(T);
+			expect(await cycleRow.innerText()).toContain("Cycle 21 (checkout)");
+			if (SHOTS) await alex.screenshot({ path: `${SHOTS}/unread-project-cycle.png` });
+
+			// Read: the project opened and left, its row muted, no dot; the cycle opened leaves Unread.
+			await projectRow.locator(`a[href$='/c/${project.slug}']`).first().click();
+			await until("Alex's project is read", () => item("alex", `project:${project.id}`), (found) => !!found && !found.unread, 20_000);
+			await sidebar(alex).locator("[data-sidebar-places] [data-sidebar-nav='home']").click();
+			await until("the project's row is read", () => projectRow.getAttribute("data-unread"), (v) => v === "false", 20_000);
+			expect(await projectRow.locator("[data-nav-unread]").count()).toBe(0);
+			expect(await projectRow.evaluate((el) => !!el.querySelector(".text-fg-muted.truncate, .truncate.text-fg-muted"))).toBe(true);
+			await cycleRow.click();
+			await cycleRow.waitFor({ state: "detached", timeout: 20_000 });
 		}),
 	);
 });
