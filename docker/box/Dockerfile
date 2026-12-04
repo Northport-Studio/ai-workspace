@@ -49,6 +49,23 @@ RUN curl -fsSL https://bun.sh/install | bash \
     && ln -s /opt/bun/bin/bunx /usr/local/bin/bunx \
     && chmod -R a+rX /opt/bun
 
+# Desktop apps: what Tauri 2 (and other GTK/WebKitGTK apps) need to build and open a window on the virtual display
+# (https://v2.tauri.app/start/prerequisites/#linux). libwebkit2gtk-4.1-dev brings libgtk-3-dev and libsoup-3.0-dev.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      file wget libssl-dev libxdo-dev \
+      libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev librsvg2-dev libayatana-appindicator3-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# Rust (stable, minimal profile) through rustup, installed where every uid can run it. The toolchains in
+# RUSTUP_HOME are read-only to the box's user; CARGO_HOME (the registry, git checkouts and `cargo install`) is set
+# to the persistent $HOME/.cargo by the runner when it starts a box (`cacheEnv` in apps/runner/src/box/manager.ts).
+ENV RUSTUP_HOME=/opt/rust/rustup \
+    CARGO_HOME=/opt/rust/cargo
+RUN curl -fsSL https://sh.rustup.rs | sh -s -- -y --no-modify-path --profile minimal --default-toolchain stable \
+      --component clippy,rustfmt \
+    && chmod -R a+rX /opt/rust \
+    && for tool in cargo rustc rustup rustfmt cargo-clippy clippy-driver rustdoc; do ln -s "/opt/rust/cargo/bin/$tool" "/usr/local/bin/$tool"; done
+
 # Agent CLIs. Versions are pinned so a new release cannot silently change the
 # output the runner parses; bump them together with the parser fixtures.
 ARG CLAUDE_CODE_VERSION=latest

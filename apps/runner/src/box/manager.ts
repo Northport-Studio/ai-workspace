@@ -62,10 +62,12 @@ export const lxcfsAvailable = (dir = LXCFS_DIR) => existsSync(join(dir, "proc"))
 /**
  * Package managers keep their caches in the persistent `$HOME` (`.yard/userhome`, shared by every box of the
  * workspace and taken along when it moves), under `.cache`, where the box sees them. pnpm 10+ reads
- * `pnpm_config_store_dir`; older ones the npm-style name.
+ * `pnpm_config_store_dir`; older ones the npm-style name. Cargo's registry and `cargo install` go to `$HOME/.cargo`:
+ * the image's own CARGO_HOME (`/opt/rust/cargo`) is read-only to the box's user, and its rustup proxies are on PATH
+ * through `/usr/local/bin`, so they need nothing from CARGO_HOME.
  */
 export function cacheEnv(home: string): Record<string, string> {
-	return { BUN_INSTALL_CACHE_DIR: `${home}/.cache/bun`, npm_config_cache: `${home}/.cache/npm`, pnpm_config_store_dir: `${home}/.cache/pnpm`, npm_config_store_dir: `${home}/.cache/pnpm`, PNPM_STORE_DIR: `${home}/.cache/pnpm` };
+	return { BUN_INSTALL_CACHE_DIR: `${home}/.cache/bun`, npm_config_cache: `${home}/.cache/npm`, pnpm_config_store_dir: `${home}/.cache/pnpm`, npm_config_store_dir: `${home}/.cache/pnpm`, PNPM_STORE_DIR: `${home}/.cache/pnpm`, CARGO_HOME: `${home}/.cargo` };
 }
 
 export const workspaceBoxId = (workspaceId: string) => `ws-${workspaceId}`;

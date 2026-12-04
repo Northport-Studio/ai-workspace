@@ -884,6 +884,10 @@ each with the command to run.
 
 ## Needs a manual check
 
+### Round of 2026-12-04 — Tauri desktop apps in the box
+
+- **A Tauri app in the rebuilt box image.** No Docker where this was built, so the image was not rebuilt. Rebuild it (`docker build -t yard-box:latest docker/box`) and, in a project box: `cargo --version` and `rustc --version` work as the workspace user; `pkg-config --modversion webkit2gtk-4.1 gtk+-3.0 libsoup-3.0 librsvg-2.0` prints four versions; `echo $CARGO_HOME` is `$HOME/.cargo`. Then in `apps/desktop`: `DISPLAY=$(yard-display) bunx @tauri-apps/cli@2 dev` opens the window and `yard-shot screen` shows it (try `WEBKIT_DISABLE_DMABUF_RENDERER=1` if it is blank). Note the image's new size in `apps/runner/src/deps/check.ts` (estimated there as about 5 GB).
+
 ### Round of 2026-11-11 — Undo after a bulk delete
 
 - **Built:** no confirm for Delete on the Files list's bar (desktop and phone), the sidebar's selection (docs, prototypes, sheets) and a sheet's Remove from sheet; the toast offers Undo for 10 s (held while pointed at or focused), ⌘Z/Ctrl+Z while it shows (`apps/web/src/lib/state/undo-delete.svelte.ts`). Docs, prototypes and blocks are restored in their shared document; sheets and uploads are a delayed commit (no restore without a migration or runner work: a sheet's delete drops its row and archives its files, an upload's is `rm`), so other viewers still see them for the 10 s, and a tab killed without `pagehide` leaves them undeleted.
