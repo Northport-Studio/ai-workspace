@@ -23,6 +23,7 @@
 	import { rawFileUrl } from "#lib/code/roots.ts";
 	import EntityLinkedPanel from "#lib/links/EntityLinkedPanel.svelte";
 	import { EntityLinked } from "#lib/links/entity-linked.svelte.ts";
+	import { CONVERSATION_FILE_FILTERS, CONVERSATION_TABS, asConversationTab, conversationFiles, filterCounts, filterFiles, sendFilesBody, type ConversationFile, type ConversationFileFilter } from "#lib/messages/conversation-files.ts";
 	import { ConversationView, INBOX_FILTERS, InboxList, MessageFileUse, conversationLabel, messageReference, messagesFor, plainMessage, taskFromMessage, useInProjects, type InboxFilter } from "#lib/messages/messages.svelte.ts";
 	import { SvelteMap } from "svelte/reactivity";
 	import { resultHref } from "#lib/search/search.svelte.ts";
@@ -52,15 +53,18 @@
 
 	const go = (id: string | null) => goto(id ? `${base}/inbox?c=${id}` : `${base}/inbox`);
 
-	// ── The side panel: one thing at a time, a thread (`t`) or one message's links and comments (`m`) ──
+	// ── The side panel: one thing at a time, a thread (`t`), one message's links and comments (`m`), or one of the
+	// header's sub-tabs (`p`: the conversation's Files, Linked or Pinned). It has a title and Close, never tabs of its own.
 	const threadId = $derived(openId ? page.url.searchParams.get("t") : null);
 	const aboutId = $derived(openId && !threadId ? page.url.searchParams.get("m") : null);
+	const tab = $derived(openId && !threadId && !aboutId ? asConversationTab(page.url.searchParams.get("p")) : null);
 	const thread = $derived(threadId && openId && messages ? new ConversationView(messages, openId, threadId) : null);
 	$effect(() => thread?.start());
-	const side = (param: "t" | "m", id: string | null) => {
+	const side = (param: "t" | "m" | "p", id: string | null) => {
 		const url = new URL(page.url.href);
 		url.searchParams.delete("t");
 		url.searchParams.delete("m");
+		url.searchParams.delete("p");
 		if (id) url.searchParams.set(param, id);
 		return goto(`${url.pathname}${url.search}`, { replaceState: true });
 	};
@@ -78,6 +82,71 @@
 			if (about === made) about = null;
 		};
 	});
+	// What links to the conversation itself (its Linked sub-tab).
+	let linked = $state<EntityLinked | null>(null);
+	$effect(() => {
+		const id = openId;
+		if (!id || !workspaceId) return;
+		const made = new EntityLinked(workspaceId, `conversation:${id}`, { label: () => where, titles: (key) => madeTasks.get(key), toast: (text) => session.toast(text, "error") });
+		linked = made;
+		const stop = untrack(() => made.start());
+		return () => {
+			stop();
+			if (linked === made) linked = null;
+		};
+	});
+	const pinned = $derived(view ? view.messages.filter((m) => m.pinnedAt && !m.deletedAt) : []);
+	const linkedCount = $derived.by(() => {
+		const links = linked?.linked.links;
+		return links ? links.incoming.length + links.outgoing.length + links.attached.length : 0;
+	});
+
+	// ── Files sub-tab: kind filters, grid or list, bulk Use in / Attach / Send, and where a file is used ──
+	const files = $derived(view ? conversationFiles(view.messages) : []);
+	const fileCounts = $derived(filterCounts(files, me));
+	let fileFilter = $state<ConversationFileFilter>("all");
+	let fileLayout = $state<"grid" | "list">("grid");
+	let picked_files = $state.raw<string[]>([]);
+	let previewPath = $state<string | null>(null);
+	const shownFiles = $derived(filterFiles(files, fileFilter, me));
+	const pickedFiles = $derived(files.filter((f) => picked_files.includes(f.path)));
+	const preview = $derived(previewPath ? files.find((f) => f.path === previewPath) : undefined);
+	const togglePick = (path: string) => (picked_files = picked_files.includes(path) ? picked_files.filter((p) => p !== path) : [...picked_files, path]);
+	$effect(() => {
+		void openId;
+		picked_files = [];
+		previewPath = null;
+	});
+	let previewLinks = $state<EntityLinked | null>(null);
+	$effect(() => {
+		const file = preview;
+		if (!file || file.kind === "link" || !workspaceId) return;
+		const made = new EntityLinked(workspaceId, `file:${file.path}`, { label: () => file.name, titles: (key) => madeTasks.get(key), toast: (text) => session.toast(text, "error") });
+		previewLinks = made;
+		const stop = untrack(() => made.start());
+		return () => {
+			stop();
+			if (previewLinks === made) previewLinks = null;
+		};
+	});
+	const sendTargets = $derived((messages?.conversations ?? []).filter((c) => c.id !== openId));
+	const useInPicked = (projectId: string) => {
+		for (const file of pickedFiles) if (file.kind !== "link") useIn(file.path, projectId);
+	};
+	const attachPicked = () => {
+		if (!view) return;
+		const add = pickedFiles.filter((f) => f.kind !== "link" && !view.attachments.includes(f.path)).map((f) => f.path);
+		view.attachments = [...view.attachments, ...add];
+		session.toast(`${add.length} ${add.length === 1 ? "file" : "files"} added to your message`);
+	};
+	async function sendPicked(conversationId: string) {
+		const to = messages?.byId(conversationId);
+		if (!to || !pickedFiles.length) return;
+		const res = await api.POST("/v1/conversations/{id}/messages", { params: { path: { id: to.id } }, body: { body: sendFilesBody(pickedFiles), attachments: [], alsoInChannel: false } });
+		session.toast(res.data ? `Sent ${pickedFiles.length} to ${conversationLabel(to)}` : `Could not send to ${conversationLabel(to)}`, res.data ? "default" : "error");
+	}
+	const filesFolder = $derived(openId ? `uploads/messages/${openId}` : "uploads/messages");
+	const sidePanelLabel = $derived(tab ? (CONVERSATION_TABS.find((t) => t.id === tab)?.label ?? "") : "");
 	const openLinked = (row: LinkedRow) => goto(resultHref({ ref: row.key }, base, (id) => session.containers.find((container) => container.id === id)?.slug));
 	const openItem = (item: InboxItem) => {
 		if (item.place.key.startsWith("conversation:")) return go(item.place.key.slice("conversation:".length));
@@ -334,6 +403,82 @@
 	</article>
 {/snippet}
 
+{#snippet fileThumb(file: ConversationFile)}
+	{#if file.kind === "image"}
+		<img class="h-full w-full object-cover" src={fileUrl(file.path)} alt="" loading="lazy" />
+	{:else}
+		<Icon name={file.kind === "link" ? "link" : file.kind === "video" ? "play" : "paperclip"} size={18} />
+	{/if}
+{/snippet}
+
+{#snippet filesPanel()}
+	<div class="flex flex-col gap-2 border-b border-line px-4 py-2">
+		<div class="flex flex-wrap items-center gap-1" role="group" aria-label="Show" data-file-filters>
+			{#each CONVERSATION_FILE_FILTERS as chip (chip.id)}
+				<Button size="xs" variant={fileFilter === chip.id ? "secondary" : "ghost"} pressed={fileFilter === chip.id} onclick={() => (fileFilter = chip.id)} data-file-filter={chip.id}>{chip.label}{#if fileCounts[chip.id]}<span class="ml-1 text-fg-muted">{fileCounts[chip.id]}</span>{/if}</Button>
+			{/each}
+			<span class="ml-auto flex gap-0.5" role="group" aria-label="Layout">
+				<IconButton label="Grid" size={24} toggle active={fileLayout === "grid"} onclick={() => (fileLayout = "grid")} data-file-layout="grid"><Icon name="grid" size={13} /></IconButton>
+				<IconButton label="List" size={24} toggle active={fileLayout === "list"} onclick={() => (fileLayout = "list")} data-file-layout="list"><Icon name="list" size={13} /></IconButton>
+			</span>
+		</div>
+		{#if pickedFiles.length}
+			<div class="flex flex-wrap items-center gap-1.5 text-small" data-file-bulk>
+				<span class="font-medium">{pickedFiles.length} picked</span>
+				<UseInMenu {projects} name={`${pickedFiles.length} ${pickedFiles.length === 1 ? "file" : "files"}`} busy={!!fileUse.busy} onpick={useInPicked} />
+				<Button size="xs" variant="ghost" onclick={attachPicked} data-file-attach>Attach to message</Button>
+				<select class="rounded-control border border-line bg-surface px-1.5 py-0.5 text-small" aria-label="Send to" onchange={(event) => { const id = event.currentTarget.value; event.currentTarget.value = ""; if (id) void sendPicked(id); }} data-file-send>
+					<option value="">Send to…</option>
+					{#each sendTargets as target (target.id)}<option value={target.id}>{conversationLabel(target)}</option>{/each}
+				</select>
+				<a class="text-small text-accent-text hover:underline" href={`${base}/files?path=${encodeURIComponent(filesFolder)}`} data-file-open-files>Open in Files</a>
+				<Button size="xs" variant="ghost" onclick={() => (picked_files = [])}>Clear</Button>
+			</div>
+		{/if}
+	</div>
+	<div class="min-h-0 flex-1 overflow-y-auto px-4 py-3" data-scroll data-conversation-files={fileLayout}>
+		{#if !shownFiles.length}
+			<p class="text-body text-fg-muted">{files.length ? "No files of this kind." : "No files shared here yet. Drop one on the conversation to send it."}</p>
+		{:else if fileLayout === "grid"}
+			<div class="grid grid-cols-3 gap-2">
+				{#each shownFiles as file (file.path)}
+					<div class={cx("group/f relative flex flex-col overflow-hidden rounded border", previewPath === file.path ? "border-accent" : "border-line")} data-conversation-file={file.kind}>
+						<button type="button" class="flex aspect-square items-center justify-center bg-surface-hover text-fg-muted" onclick={() => (previewPath = previewPath === file.path ? null : file.path)} aria-label={`Preview ${file.name}`}>{@render fileThumb(file)}</button>
+						<span class="truncate px-1.5 py-1 text-small">{file.name}</span>
+						<input type="checkbox" class={cx("absolute left-1.5 top-1.5", !picked_files.includes(file.path) && "opacity-0 group-hover/f:opacity-100 max-sm:opacity-100")} checked={picked_files.includes(file.path)} onchange={() => togglePick(file.path)} aria-label={`Pick ${file.name}`} data-file-pick />
+					</div>
+				{/each}
+			</div>
+		{:else}
+			<ul class="flex flex-col">
+				{#each shownFiles as file (file.path)}
+					<li class={cx("flex items-center gap-2 rounded px-1 py-1.5", previewPath === file.path && "bg-surface-active")} data-conversation-file={file.kind}>
+						<input type="checkbox" checked={picked_files.includes(file.path)} onchange={() => togglePick(file.path)} aria-label={`Pick ${file.name}`} data-file-pick />
+						<span class="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded bg-surface-hover text-fg-muted">{@render fileThumb(file)}</span>
+						<button type="button" class="min-w-0 flex-1 text-left" onclick={() => (previewPath = previewPath === file.path ? null : file.path)}>
+							<span class="block truncate text-body">{file.name}</span>
+							<span class="block truncate text-small text-fg-muted">{file.by.name} · {relativeTime(file.at)}</span>
+						</button>
+					</li>
+				{/each}
+			</ul>
+		{/if}
+		{#if preview}
+			<section class="mt-3 rounded border border-line" data-file-preview>
+				<header class="flex items-center gap-2 border-b border-line px-3 py-2">
+					<span class="min-w-0 flex-1 truncate text-body font-medium">{preview.name}</span>
+					{#if preview.kind === "link"}<a class="text-small text-accent-text hover:underline" href={preview.path} target="_blank" rel="noopener">Open</a>{:else}<a class="text-small text-accent-text hover:underline" href={`${base}/files?path=${encodeURIComponent(preview.path)}`}>Open in Files</a>{/if}
+				</header>
+				{#if preview.kind === "image"}<img class="max-h-56 w-full object-contain" src={fileUrl(preview.path)} alt={preview.name} />{/if}
+				<p class="px-3 pt-2 text-small text-fg-muted" data-file-shared>Shared by {preview.by.name} in {where} · {relativeTime(preview.at)} · <button type="button" class="text-accent-text hover:underline" onclick={() => side("m", preview.messageId)}>Show message</button></p>
+				{#if preview.kind !== "link" && previewLinks}
+					<div data-file-used><EntityLinkedPanel state={previewLinks} title={preview.name} canEdit={session.canEdit} me={me} onopen={openLinked} /></div>
+				{/if}
+			</section>
+		{/if}
+	</div>
+{/snippet}
+
 <div class="flex min-h-0 min-w-0 flex-1" data-view="inbox">
 	<aside class="flex w-64 shrink-0 flex-col gap-1 overflow-y-auto border-r border-line p-3 max-sm:hidden" aria-label="Conversations">
 		<button type="button" class={cx("flex items-center gap-2 rounded px-2 py-1.5 text-left text-body", !openId && "bg-surface-active font-medium")} onclick={() => go(null)}>
@@ -386,7 +531,14 @@
 		{:else if view}
 			<header class="flex items-center gap-2 border-b border-line px-6 py-3">
 				<h1 class="text-base font-semibold">{open ? conversationLabel(open) : ""}</h1>
-				{#if open}<span class="text-small text-fg-muted">{open.members.length} {open.members.length === 1 ? "person" : "people"}</span>{/if}
+				{#if open}<span class="whitespace-nowrap text-small text-fg-muted">{open.members.length} {open.members.length === 1 ? "person" : "people"}</span>{/if}
+				<nav class="ml-auto flex items-center gap-1" aria-label="Conversation" data-conversation-tabs>
+					<Button size="xs" variant={!tab ? "secondary" : "ghost"} pressed={!tab} onclick={() => side("p", null)} data-conversation-tab="messages">Messages</Button>
+					{#each CONVERSATION_TABS as item (item.id)}
+						{@const count = item.id === "files" ? files.length : item.id === "linked" ? linkedCount : pinned.length}
+						<Button size="xs" variant={tab === item.id ? "secondary" : "ghost"} pressed={tab === item.id} onclick={() => side("p", tab === item.id ? null : item.id)} data-conversation-tab={item.id}>{item.label}{#if count}<span class="ml-1 text-fg-muted">{count}</span>{/if}</Button>
+					{/each}
+				</nav>
 			</header>
 			<!-- svelte-ignore a11y_no_static_element_interactions -->
 			<div class={cx("min-h-0 flex-1 overflow-y-auto px-6 py-4", dropOver === "pane" && "bg-surface-hover")} data-scroll data-drop-pane ondragover={dragover("pane")} ondragleave={dragleave} ondrop={drop("pane")} onpointerover={chipOver} onpointerout={chipOut} onfocusin={chipFocus} onfocusout={() => mentions.hide()}>
@@ -435,14 +587,30 @@
 		{/if}
 	</div>
 
-	{#if view && !composing && (thread || about)}
-		<!-- The side panel shows one thing, with its title and a close button: a thread, or one message's links and comments. -->
-		<aside class="flex min-h-0 w-[380px] shrink-0 flex-col border-l border-line bg-surface max-md:absolute max-md:inset-0 max-md:z-20 max-md:w-auto" aria-label={thread ? "Thread" : "Message"} data-side-panel={thread ? "thread" : "message"}>
+	{#if view && !composing && (thread || about || tab)}
+		<!-- The side panel shows one thing, with its title and a close button: a thread, one message's links and comments, or
+		     the header's Files, Linked or Pinned. The header's sub-tabs choose it; the panel has no tabs of its own. -->
+		{@const title = thread ? "Thread" : about ? "Message" : sidePanelLabel}
+		<aside class={cx("flex min-h-0 shrink-0 flex-col border-l border-line bg-surface max-md:absolute max-md:inset-0 max-md:z-20 max-md:w-auto", tab === "files" ? "w-[460px]" : "w-[380px]")} aria-label={title} data-side-panel={thread ? "thread" : about ? "message" : tab}>
 			<header class="flex items-center gap-2 border-b border-line px-4 py-3">
-				<h2 class="min-w-0 flex-1 truncate text-base font-semibold">{thread ? "Thread" : "Message"} <span class="font-normal text-fg-muted">· {where}</span></h2>
+				<h2 class="min-w-0 flex-1 truncate text-base font-semibold">{title} <span class="font-normal text-fg-muted">· {where}</span></h2>
 				<IconButton label="Close" size={24} onclick={() => side("t", null)}><Icon name="close" size={14} /></IconButton>
 			</header>
-			{#if thread}
+			{#if tab === "files"}
+				{@render filesPanel()}
+			{:else if tab === "linked" && linked}
+				<div class="min-h-0 flex-1 overflow-y-auto" data-scroll>
+					<EntityLinkedPanel state={linked} title={where} canEdit={session.canEdit} me={me} onopen={openLinked} />
+				</div>
+			{:else if tab === "pinned"}
+				<div class="min-h-0 flex-1 overflow-y-auto px-4 py-3" data-scroll data-pinned-list>
+					{#each pinned as message (message.id)}
+						{@render messageRow(view, message, true)}
+					{:else}
+						<p class="text-body text-fg-muted">Nothing pinned. Pin a message from its menu to keep it here.</p>
+					{/each}
+				</div>
+			{:else if thread}
 				<div class="min-h-0 flex-1 overflow-y-auto px-4 py-3">
 					{#each thread.messages as message (message.id)}
 						{@render messageRow(thread, message, true)}
