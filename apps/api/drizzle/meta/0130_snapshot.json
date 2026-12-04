@@ -1,5 +1,5 @@
 {
-  "id": "9630c1b7-959e-4d21-b1fc-84e37d983d79",
+  "id": "a3a20a40-cdab-4075-a8af-4b6c621bc5c7",
   "prevId": "60fd8282-f340-4507-9e00-b66c3b6d4efe",
   "version": "7",
   "dialect": "postgresql",
@@ -2533,13 +2533,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "checkout_mode": {
-          "name": "checkout_mode",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'worktree'"
-        },
         "use_gpu": {
           "name": "use_gpu",
           "type": "boolean",
@@ -3315,12 +3308,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
-        },
-        "direct_container_id": {
-          "name": "direct_container_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
         },
         "created_at": {
           "name": "created_at",
@@ -4784,12 +4771,6 @@
           "notNull": true,
           "default": "'spec'"
         },
-        "checkout_mode": {
-          "name": "checkout_mode",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "status": {
           "name": "status",
           "type": "text",
@@ -5657,12 +5638,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "direct_branch": {
-          "name": "direct_branch",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "branch": {
           "name": "branch",
           "type": "text",
@@ -6425,6 +6400,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": true
+        },
+        "into": {
+          "name": "into",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "queued_by": {
           "name": "queued_by",

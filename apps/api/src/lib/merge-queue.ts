@@ -1,13 +1,13 @@
-import { newId, RequestError } from "@yard/shared";
+import { newId, RequestError, slugify } from "@yard/shared";
 import { buildConflictPrompt } from "@yard/shared/chat";
-import type { MergeQueue as MergeQueueDto, MergeQueueItem as MergeQueueItemDto, MergeQueueState } from "@yard/shared/contract";
+import { CreateContainerBody, type MergeQueue as MergeQueueDto, type MergeQueueItem as MergeQueueItemDto, type MergeQueueState } from "@yard/shared/contract";
 import { and, asc, desc, eq, inArray, isNull, ne, notInArray, or, sql } from "drizzle-orm";
 import { chatMessage, container, containerRepo, mergeQueueItem, repo, user, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import type { TurnEnd } from "./chat/engine.ts";
 import { type ContainerRow, isBlockedCriterion } from "./containers.ts";
 import { criteriaHolding, criteriaRanked, holdingWords } from "@yard/shared/ui/app/container-status.ts";
-import { type Mergeable, pullChecks, pullState, type PullState } from "./github/pulls.ts";
+import { ensureBranch, type Mergeable, pullChecks, pullState, type PullState, updatePull } from "./github/pulls.ts";
 import { budgetOf, GithubRateLimitError } from "./github/rate-limit.ts";
 import { notify } from "./notify.ts";
 import { pullsRepo } from "./repos.ts";
@@ -108,16 +108,16 @@ export class MergeQueue {
 	}
 
 	/** Where a project is in its queue, for its `Container`: null when it is not in it (or no longer). */
-	async placeOf(row: ContainerRow): Promise<{ state: MergeQueueState; position: number; error: string | null; paused: boolean } | null> {
+	async placeOf(row: ContainerRow): Promise<{ state: MergeQueueState; position: number; error: string | null; paused: boolean; into: string | null } | null> {
 		const item = await this.item(row.workspaceId, row.id);
 		if (!item) return null;
 		const paused = !!(await this.pausedAt(row.workspaceId));
-		if (item.state === "failed") return { state: "failed", position: 0, error: item.error, paused };
+		if (item.state === "failed") return { state: "failed", position: 0, error: item.error, paused, into: item.into };
 		const ahead = await this.deps.db
 			.select({ n: sql<number>`count(*)::int` })
 			.from(mergeQueueItem)
 			.where(and(eq(mergeQueueItem.workspaceId, row.workspaceId), inArray(mergeQueueItem.state, ACTIVE), sql`${mergeQueueItem.position} < ${item.position}`));
-		return { state: item.state, position: (ahead[0]?.n ?? 0) + 1, error: item.error, paused };
+		return { state: item.state, position: (ahead[0]?.n ?? 0) + 1, error: item.error, paused, into: item.into };
 	}
 
 	private async pausedAt(workspaceId: string): Promise<Date | null> {
@@ -152,6 +152,7 @@ export class MergeQueue {
 			position: ACTIVE.includes(r.item.state) ? ++place : null,
 			method: r.item.method,
 			closeAfter: r.item.closeAfter,
+			into: r.item.into,
 			attempts: r.item.attempts,
 			error: r.item.error,
 			queuedBy: r.by?.id ? { id: r.by.id, name: r.by.name } : null,
@@ -175,7 +176,12 @@ export class MergeQueue {
 	 * Done bar holds it back, unless `force`. `autopilot`: nobody pressed Merge (a goal's autopilot); refused with 409
 	 * `merge_needs_person` while the workspace asks before merging ("Ask before": Merging to main).
 	 */
-	async enqueue(ws: WorkspaceRow, containerIds: string[], actor: UserRef, options: { method: Method; closeAfter: boolean; force?: boolean; by?: "person" | "autopilot" }): Promise<{ skipped: { containerId: string; reason: string }[] }> {
+	async enqueue(
+		ws: WorkspaceRow,
+		containerIds: string[],
+		actor: UserRef,
+		options: { method: Method; closeAfter: boolean; force?: boolean; by?: "person" | "autopilot"; into?: string | null; newProject?: { title?: string } },
+	): Promise<{ skipped: { containerId: string; reason: string }[]; project?: { id: string; slug: string; title: string; branch: string } }> {
 		const { db, containers } = this.deps;
 		if (options.by === "autopilot" && (await mergeNeedsPerson(db, ws.id))) throw new RequestError(409, "merge_needs_person", "This workspace asks before merging: a person presses Merge.");
 		const ids = [...new Set(containerIds)];
@@ -188,6 +194,10 @@ export class MergeQueue {
 				throw new RequestError(409, "criteria_open", `${named} still ${unfinished.length === 1 ? "has" : "have"} open acceptance criteria that hold up the merge. See ${unfinished.length === 1 ? "its Plan tab" : "their Plan tabs"} to continue working, or accept ${unfinished.length === 1 ? "it" : "them"} as ${unfinished.length === 1 ? "it is" : "they are"}.`);
 			}
 		}
+		if (options.into && options.newProject) throw new RequestError(400, "merge_target_both", "Merge into a branch or a new project, not both.");
+		const ready = ids.map((id) => rows.find((r) => r.id === id)!).filter((row) => !row.closedAt && row.status === "done");
+		const project = options.newProject && ready.length ? await this.projectToMergeInto(ws, ready, actor, options.newProject.title) : undefined;
+		const into = project?.branch ?? (options.into?.trim() || null);
 		const skipped: { containerId: string; reason: string }[] = [];
 		for (const id of ids) {
 			const row = rows.find((r) => r.id === id)!;
@@ -208,11 +218,11 @@ export class MergeQueue {
 				continue;
 			}
 			const position = await this.nextPosition(ws.id);
-			if (held) await this.update(held, { state: "queued", position, error: null, attempts: 0, chatId: null, turnId: null, checksSince: null, method: options.method, closeAfter: options.closeAfter, queuedBy: actor.id, finishedAt: null });
+			if (held) await this.update(held, { state: "queued", position, error: null, attempts: 0, chatId: null, turnId: null, checksSince: null, method: options.method, closeAfter: options.closeAfter, into, queuedBy: actor.id, finishedAt: null });
 			else {
 				const inserted = await db
 					.insert(mergeQueueItem)
-					.values({ workspaceId: ws.id, containerId: id, position, method: options.method, closeAfter: options.closeAfter, queuedBy: actor.id })
+					.values({ workspaceId: ws.id, containerId: id, position, method: options.method, closeAfter: options.closeAfter, into, queuedBy: actor.id })
 					.onConflictDoNothing()
 					.returning();
 				if (!inserted.length) {
@@ -220,11 +230,61 @@ export class MergeQueue {
 					continue;
 				}
 			}
-			await this.say(row, `${actor.name} queued this project for merge.`);
+			await this.say(row, `${actor.name} queued this project for merge${project ? ` into the project “${project.title}” (${into})` : into ? ` into ${into}` : ""}.`);
 		}
 		await this.announceAll(ws.id);
 		this.kick(ws.id);
-		return { skipped };
+		return { skipped, ...(project ? { project } : {}) };
+	}
+
+	/**
+	 * A project to merge queued projects into: a new branch `merge/<slug>` is made on GitHub from each repository's base,
+	 * and a project (not started) works on it. Its spec draft lists the projects with their pull requests and the summary
+	 * of each report, and asks its agent to check they work together and summarize the combined changes. Its pull
+	 * request then takes them all to the base together; a person merges it.
+	 */
+	private async projectToMergeInto(ws: WorkspaceRow, rows: ContainerRow[], actor: UserRef, title?: string): Promise<{ id: string; slug: string; title: string; branch: string }> {
+		const { containers, githubUsers, env } = this.deps;
+		const name = title?.trim() || `Merge ${rows.length} ${rows.length === 1 ? "project" : "projects"} (${new Date().toISOString().slice(0, 10)})`;
+		const branch = `merge/${slugify(name, 40) || "projects"}-${Math.random().toString(36).slice(2, 6)}`;
+		const listed: { row: ContainerRow; pulls: string[] }[] = [];
+		const repos = new Map<string, { repo: Awaited<ReturnType<typeof containers.reposOf>>[number]["repo"]; from: string }>();
+		for (const row of rows) {
+			const trees = (await containers.reposOf(row.id)).filter(({ link }) => link.mode === "worktree");
+			listed.push({ row, pulls: trees.flatMap(({ link }) => (link.prUrl ? [link.prUrl] : [])) });
+			for (const { repo: r, link } of trees) if (!repos.has(r.id)) repos.set(r.id, { repo: r, from: link.base.replace(/^origin\//, "") || r.defaultBranch });
+		}
+		if (!repos.size) throw new RequestError(409, "merge_project_no_repos", "None of these projects has a repository to merge.");
+		const { token } = await githubUsers.actor(actor);
+		for (const { repo: r, from } of repos.values()) {
+			if (!(await ensureBranch(env, token, pullsRepo(r), branch, from))) throw new RequestError(409, "merge_branch_exists", `${pullsRepo(r)} already has a branch called ${branch}. Try again.`);
+		}
+		const bases = [...new Set([...repos.values()].map((r) => r.from))].join(", ");
+		const instructions = [
+			`# ${name}`,
+			"",
+			`These projects are queued to merge into \`${branch}\` instead of ${bases}, so they reach ${bases} together through this project's pull request.`,
+			"",
+			...listed.flatMap(({ row, pulls }, at) => {
+				const summary = reportSummary(row.report);
+				return [`${at + 1}. **${row.title}**${pulls.length ? ` — ${pulls.join(", ")}` : ""}`, ...(summary ? [summary.replace(/^/gm, "   ")] : []), ""];
+			}),
+			"## What to do",
+			`The merge queue merges each pull request above into \`${branch}\` one by one (the Merge queue on the Projects page shows how far it is). Once they have all merged:`,
+			"- Pull the branch in each worktree so it has them all.",
+			"- Check that they work together: the repository's type checks, and the tests of the areas they touch. Fix what breaks between them on this branch.",
+			"- Write `.yard/report.md` summarizing all the changes together: what each project changed for the people who use it, then what changed between them.",
+			`- This project's pull request takes them all to ${bases}; a person merges it.`,
+		].join("\n");
+		const body = CreateContainerBody.parse({
+			title: name,
+			instructions: instructions.slice(0, 20_000),
+			start: false,
+			repos: [...repos.values()].map(({ repo: r, from }) => ({ repoId: r.id, mode: "worktree", branch, base: from })),
+			linkedItems: rows.slice(0, 100).map((row) => ({ kind: "project", id: row.id, label: row.title.slice(0, 200) })),
+		});
+		const made = await containers.create(ws, actor, body, { instructionsAsSpec: true });
+		return { id: made.id, slug: made.slug, title: made.title, branch };
 	}
 
 	private async nextPosition(workspaceId: string): Promise<number> {
@@ -620,6 +680,30 @@ export class MergeQueue {
 			return "next";
 		}
 
+		// 2b. Target: queued to merge into another branch (a staging branch) than its base. The branch is made from the
+		// base on GitHub when it is missing, and each pull request is retargeted to it; from then on it is the worktree's
+		// base too, so conflicts are merged in from it. GitHub works out again whether they merge.
+		if (item.into) {
+			const into = item.into;
+			const moving = open.filter((r) => r.link.base.replace(/^origin\//, "") !== into);
+			if (moving.length) {
+				item = await this.move(item, row, "preparing");
+				const made: string[] = [];
+				for (const r of moving) {
+					const fullName = pullsRepo(r.repo);
+					const from = r.link.base.replace(/^origin\//, "") || r.repo.defaultBranch;
+					if (await ensureBranch(env, token, fullName, into, from)) made.push(`${into} was made from ${from} on ${fullName}`);
+					await updatePull(env, token, fullName, r.link.prNumber!, { base: into });
+					await db.update(containerRepo).set({ base: `origin/${into}` }).where(eq(containerRepo.id, r.link.id));
+				}
+				const slugs = moving.map((r) => r.repo.slug).join(", ");
+				await this.say(row, `Merge queue: ${slugs} ${moving.length === 1 ? "now merges" : "now merge"} into ${into} instead of ${moving[0]!.link.base.replace(/^origin\//, "")}${made.length ? ` (${made.join("; ")})` : ""}.`);
+				this.deps.broker.publish(`ws:${ws.id}`, "git.changed", { workspaceId: ws.id, container: row.slug, repo: moving[0]!.repo.slug });
+				await this.move(item, row, "waiting");
+				return this.wait(item);
+			}
+		}
+
 		// 3. Check: can GitHub merge every one of them? A pull request opened just now is read here, for the first time.
 		const states: ((typeof open)[number] & { mergeable: Mergeable })[] = [];
 		for (const r of open) {
@@ -972,4 +1056,12 @@ export function aboutOf(event: string, payload: unknown): { fullName: string; nu
 export function renumberedLine(slug: string, moved: { from: string; to: string }[]): string {
 	const name = (path: string) => path.slice(path.lastIndexOf("/") + 1).replace(/\.sql$/, "");
 	return `renumbered ${moved.length === 1 ? "a migration" : "migrations"} in ${slug} after merging the base: ${moved.map((m) => `${name(m.from)} → ${name(m.to)}`).join(", ")}.`;
+}
+
+/** The "## Summary" section of a project's report, at most about 1200 characters; null without one. */
+export function reportSummary(report: string | null | undefined): string | null {
+	const match = report?.match(/^##\s+Summary\s*\n([\s\S]*?)(?=^##?\s|(?![\s\S]))/m);
+	const text = match?.[1]?.trim();
+	if (!text) return null;
+	return text.length > 1200 ? `${text.slice(0, 1200).replace(/\s+\S*$/, "")} …` : text;
 }

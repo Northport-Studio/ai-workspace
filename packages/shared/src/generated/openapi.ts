@@ -70681,6 +70681,7 @@ export interface components {
                 position: number;
                 error: string | null;
                 paused: boolean;
+                into?: string | null;
             } | null;
             review?: components["schemas"]["ProjectReview"];
             additions: number;
@@ -72754,6 +72755,7 @@ export interface components {
             position: number | null;
             method: components["schemas"]["MergeMethod"];
             closeAfter: boolean;
+            into: string | null;
             attempts: number;
             error: string | null;
             queuedBy: {
@@ -72770,6 +72772,12 @@ export interface components {
                 containerId: string;
                 reason: string;
             }[];
+            project?: {
+                id: string;
+                slug: string;
+                title: string;
+                branch: string;
+            };
         };
         EnqueueMergeBody: {
             containerIds: string[];
@@ -72777,7 +72785,12 @@ export interface components {
             /** @default true */
             closeAfter: boolean;
             force?: boolean;
+            into?: components["schemas"]["MergeTargetBranch"];
+            newProject?: {
+                title?: string;
+            };
         };
+        MergeTargetBranch: string;
         AppResolvedEnv: {
             repo: string;
             app: string;

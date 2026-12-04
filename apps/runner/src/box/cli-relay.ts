@@ -13,6 +13,8 @@ interface Held {
 	count: number;
 	timer: ReturnType<typeof setInterval>;
 	inFlight: Set<string>;
+	/** Requests left in place because they carry another box's session (`sessionContainer`): never read again. */
+	foreign: Set<string>;
 }
 
 const POLL_MS = 250;
@@ -51,7 +53,7 @@ export class BoxCliRelay {
 		const key = spec.member ? `${spec.id}:${spec.member.user}` : spec.id;
 		let entry = this.held.get(key);
 		if (!entry) {
-			const created: Held = { spec, root: spec.member ? spec.member.dir : spec.runDir, dir: spec.member ? memberCliDir(spec) : BOX_CLI_DIR, count: 0, inFlight: new Set<string>(), timer: setInterval(() => this.sweep(created), POLL_MS) };
+			const created: Held = { spec, root: spec.member ? spec.member.dir : spec.runDir, dir: spec.member ? memberCliDir(spec) : BOX_CLI_DIR, count: 0, inFlight: new Set<string>(), foreign: new Set<string>(), timer: setInterval(() => this.sweep(created), POLL_MS) };
 			created.timer.unref?.();
 			this.held.set(key, created);
 			entry = created;
@@ -75,13 +77,26 @@ export class BoxCliRelay {
 
 	private sweep(entry: Held): void {
 		const { spec, root, dir } = entry;
-		for (const name of safeList(root, dir)) {
+		const names = safeList(root, dir);
+		// Forget what the box it was meant for has taken (or its `yard` gave up on).
+		for (const name of entry.foreign) if (!names.includes(name)) entry.foreign.delete(name);
+		for (const name of names) {
 			if (entry.inFlight.size >= MAX_IN_FLIGHT) return;
-			if (!BoxCliRequestName.test(name) || name.endsWith(".result.json") || entry.inFlight.has(name)) continue;
+			if (!BoxCliRequestName.test(name) || name.endsWith(".result.json") || entry.inFlight.has(name) || entry.foreign.has(name)) continue;
 			const rel = `${dir}/${name}`;
 			const raw = safeRead(root, rel, MAX_REQUEST + 1);
+			if (!raw) {
+				safeRemove(root, rel);
+				continue;
+			}
+			// A folder shared with another box (a member's, before 0.56.0, or any copy of it): a request with another box's
+			// session is that box's to answer. Left in place, never sent as from this one; the API checks the claim anyway.
+			const claimed = sessionContainer(raw);
+			if (claimed !== undefined && claimed !== (spec.container ?? null)) {
+				entry.foreign.add(name);
+				continue;
+			}
 			safeRemove(root, rel);
-			if (!raw) continue;
 			entry.inFlight.add(name);
 			void this.answer(spec, raw)
 				.then((result) => {
@@ -117,6 +132,24 @@ export class BoxCliRelay {
 			if (code === "invalid_params") return { ok: false, code: "api_too_old", error: `Yard's server does not know this command yet (this runner, ${RUNNER_VERSION}, is newer). It works once the server is updated.` };
 			return { ok: false, code, error: code === "link_closed" ? "The runner is not connected to Yard right now; try again in a moment." : (err as Error).message || "The request failed." };
 		}
+	}
+}
+
+/**
+ * The project a request's box session names (null: the workspace's box), read from the session's public half: its
+ * proof's `claims`, or an older `yard`'s whole session. Unsigned here, so it only decides which box answers; the API
+ * verifies it. Undefined when the request does not say (not JSON, no session, claims unreadable).
+ */
+export function sessionContainer(raw: Buffer): string | null | undefined {
+	try {
+		const json = JSON.parse(raw.toString("utf8")) as { proof?: { claims?: unknown }; session?: unknown };
+		const body = typeof json.proof?.claims === "string" ? json.proof.claims : typeof json.session === "string" ? json.session.split(".")[0] : undefined;
+		if (!body) return undefined;
+		const claims = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as { container?: unknown };
+		if (!claims || typeof claims !== "object") return undefined;
+		return typeof claims.container === "string" ? claims.container : null;
+	} catch {
+		return undefined;
 	}
 }
 

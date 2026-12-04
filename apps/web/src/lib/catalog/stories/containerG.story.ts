@@ -527,7 +527,7 @@ export default [
 		component: "QueueMergeDialog",
 		title: "QueueMergeDialog",
 		section: container,
-		note: "Merge PRs on selected projects: the queue in merge order, the merge method, close once merged, and whether it waits for CI (with the way to the setting); projects that are not done are left out",
+		note: "Merge PRs on selected projects: the queue in merge order, the merge method, where they merge (their base or another branch such as staging), close once merged, and whether it waits for CI (with the way to the setting); projects that are not done are left out",
 		render: ProjectDialogsStory,
 		argTypes: {
 			open: { control: "action", target: "open", label: "Open" },

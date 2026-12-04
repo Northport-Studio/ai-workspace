@@ -34,6 +34,12 @@ export const MIN_BOX_MEMORY_VERSION = "0.16.0";
 /** How many feedback items one agent turn (or terminal) may send with `yard feedback`. */
 export const FEEDBACK_PER_TURN = 5;
 
+/**
+ * The runner that sweeps each box's own folder of a member's `yard` requests (`run/cli/<box id>`, #540). An older one
+ * swept one folder per member for every box they were in, and could hand a request to the API as from the wrong box.
+ */
+export const MEMBER_CLI_RUNNER_VERSION = "0.56.0";
+
 /** The one variable an app connected to a workspace's Feedback inbox runs with: the form's `submitUrl`. */
 export const FEEDBACK_URL_VARIABLE = "YARD_FEEDBACK_URL";
 
@@ -133,10 +139,18 @@ export class BoxCli {
 			const open = terminals.get(claims.ref);
 			if (!open || open.userId !== claims.userId || open.workspaceId !== claims.workspaceId) throw new RequestError(401, "session_expired", "This terminal has ended, and its Yard session with it. Open a new terminal.");
 		}
-		// A session from a project's box works only there; one from the workspace's box only in the workspace's box.
-		if ((claims.container ?? null) !== (params.container ?? null)) throw notHere();
 		const access = await workspaceAccess(db, claims.userId, params.workspaceId);
 		if (!access || access.workspace.runnerId !== runnerId) throw notHere();
+		// A session from a project's box works only there; one from the workspace's box only in the workspace's box.
+		// A good session of this workspace from another box was picked up by the wrong box's relay: still refused, but
+		// said for what it is (an outdated runner shares one request folder between a member's boxes).
+		if ((claims.container ?? null) !== (params.container ?? null)) {
+			const version = this.deps.links.version(runnerId);
+			if (version && compareVersions(version, MEMBER_CLI_RUNNER_VERSION) < 0) {
+				throw new RequestError(409, "runner_outdated", `This workspace's runner (${version}) hands a member's yard requests to the wrong box. Update the runner to ${MEMBER_CLI_RUNNER_VERSION} or newer (yard update on its machine), then run the command again.`);
+			}
+			throw new RequestError(409, "wrong_box", "This request reached Yard from another box of yours. Run it again.");
+		}
 		const ws = access.workspace;
 		const request = params.request;
 

@@ -1,4 +1,5 @@
 import type { ContextEntity } from "@yard/shared/contract";
+import type { QueueMergeOptions } from "@yard/shared/ui";
 import type { components } from "@yard/shared/client";
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import type { ContainerInfo } from "#lib/canvas/host.ts";
@@ -497,7 +498,7 @@ export class ContainersState {
 	 * Queues Done projects for merge, in this order, at the end of the workspace's queue. Resolves to the projects the
 	 * API skipped (with why), or null with `error` set. The rows show their place at once, from the API's answer.
 	 */
-	async enqueueMerge(ids: string[], options: { method: "merge" | "squash" | "rebase"; closeAfter: boolean }): Promise<{ containerId: string; reason: string }[] | null> {
+	async enqueueMerge(ids: string[], options: QueueMergeOptions): Promise<{ containerId: string; reason: string }[] | null> {
 		let skipped: { containerId: string; reason: string }[] | null = null;
 		await this.#run(
 			`queue:${ids[0] ?? ""}`,
