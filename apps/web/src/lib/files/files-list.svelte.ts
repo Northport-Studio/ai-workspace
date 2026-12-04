@@ -128,6 +128,8 @@ export class FilesList {
 
 	/** Says what went wrong, as the rest of the page does. */
 	readonly toast = (text: string): void => this.#session.toast(text, "error");
+	/** A note that something worked ("Link copied"). */
+	readonly notify = (text: string): void => this.#session.toast(text);
 
 	get base(): string {
 		return `/${this.#session.orgSlug}/w/${this.#session.workspace?.slug ?? this.#session.slug}`;
@@ -425,7 +427,11 @@ export class FilesList {
 
 	/** An upload's own commands. */
 	download(row: FileRow): void {
-		if (row.path) this.#files?.download(WORKSPACE, row.path);
+		if (row.path) this.downloadPath(row.path);
+	}
+	/** A file of the workspace by its path: an upload row, or a file search found. */
+	downloadPath(path: string): void {
+		this.#files?.download(WORKSPACE, path);
 	}
 	copyPath(row: FileRow): void {
 		if (row.path) void this.#files?.copyPath(WORKSPACE, row.path);

@@ -17,6 +17,8 @@
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { FILES_KINDS, ServerSearch } from "#lib/search/search.svelte.ts";
 	import SearchList from "#lib/search/SearchList.svelte";
+	import { filePathOf, referenceOf, resultActions, type ResultActionId } from "#lib/search/result-actions.ts";
+	import { copyText } from "#lib/format/nav.ts";
 
 	interface Props {
 		list: FilesList;
@@ -61,6 +63,14 @@
 	/** An upload as search keys it, for its Linked panel. */
 	const fileResult = (path: string, title: string) => ({ ref: `file:${path}`, title });
 	const titleOf = (key: string) => content.results.find((other) => other.ref === key)?.title;
+	/** A row action of `resultActions`, the same as Search's, on a found row or an upload row. */
+	async function act(id: ResultActionId, result: Pick<SearchResult, "ref" | "title">, href?: string) {
+		const path = filePathOf(result);
+		if (id === "open") void goto(href ?? `${list.base}/files?path=${encodeURIComponent(path ?? "")}`);
+		else if (id === "linked") linked = result;
+		else if (id === "download" && path) list.downloadPath(path);
+		else if (id === "copy-link") list.notify((await copyText(referenceOf(result))) ? "Link copied" : "Could not copy the link");
+	}
 
 	function rowClick(row: FileRow, event: MouseEvent) {
 		if (event.metaKey || event.ctrlKey || event.shiftKey) {
@@ -180,7 +190,7 @@
 	{#if list.query.trim()}
 		<section class="flex flex-col gap-2" data-files-content>
 			<h2 class="m-0 text-body font-semibold text-fg">Found inside files</h2>
-			<SearchList results={content.results} base={list.base} linked={linked?.ref ?? null} onlinked={openLinked} searching={content.searching} more={!!content.cursor} onmore={() => void content.run(true)} empty={`No file says “${list.query.trim()}”.`} />
+			<SearchList results={content.results} base={list.base} linked={linked?.ref ?? null} onlinked={openLinked} onaction={(id, result) => void act(id, result)} onopen={(href) => void goto(href)} searching={content.searching} more={!!content.cursor} onmore={() => void content.run(true)} empty={`No file says “${list.query.trim()}”.`} />
 		</section>
 	{/if}
 	{#if linked && list.workspaceId}
@@ -246,9 +256,14 @@
 		{/if}
 	{:else}
 		<Menu anchor={list.menu.anchor} point={list.menu.point} placement="bottom-end" width={228} label={`Actions for ${row.title}`} onclose={close}>
-			<MenuItem onselect={() => void goto(row.href)}>Open</MenuItem>
-			{#if row.path}<MenuItem onselect={() => (linked = fileResult(row.path!, row.title))}>Linked and comments</MenuItem>{/if}
-			<MenuItem onselect={() => list.download(row)}>Download</MenuItem>
+			{#if row.path}
+				{@const result = fileResult(row.path, row.title)}
+				{#each resultActions(result) as action (action.id)}
+					<MenuItem onselect={() => (close(), void act(action.id, result, row.href))}><span data-result-action={action.id}>{action.label}</span></MenuItem>
+				{/each}
+			{:else}
+				<MenuItem onselect={() => void goto(row.href)}>Open</MenuItem>
+			{/if}
 			<MenuItem onselect={() => list.copyPath(row)}>Copy path</MenuItem>
 			<MenuItem onselect={() => list.togglePin(row)}>{list.isPinned(row) ? "Unpin" : "Pin"}</MenuItem>
 			<MenuItem onselect={() => list.pick(row, false)}>{selected.has(row.key) ? "Deselect" : "Select"}</MenuItem>

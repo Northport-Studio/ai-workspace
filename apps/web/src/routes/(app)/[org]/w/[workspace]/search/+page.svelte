@@ -5,13 +5,15 @@
 	 * the code views use, only when asked. A row's Linked count opens its Linked panel beside the list.
 	 */
 	import { untrack } from "svelte";
-	import { replaceState } from "$app/navigation";
+	import { goto, replaceState } from "$app/navigation";
 	import { page } from "$app/state";
 	import type { SearchResult } from "@yard/shared/contract";
 	import { Button, PageHeader, TextField, cx } from "@yard/shared/ui";
 	import ResultLinked from "#lib/search/ResultLinked.svelte";
 	import { CodeSearch, SEARCH_TABS, ServerSearch } from "#lib/search/search.svelte.ts";
 	import SearchList from "#lib/search/SearchList.svelte";
+	import { filePathOf, referenceOf, type ResultActionId } from "#lib/search/result-actions.ts";
+	import { copyText } from "#lib/format/nav.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 
 	const session = useSession();
@@ -46,6 +48,12 @@
 		linked = linked?.ref === result.ref ? null : result;
 	}
 	const titleOf = (key: string) => search.results.find((other) => other.ref === key)?.title;
+	/** The row actions Files rows have too: Copy link, and Download for a file. */
+	async function act(id: Exclude<ResultActionId, "open" | "linked">, result: SearchResult) {
+		const path = filePathOf(result);
+		if (id === "download" && path) session.files.download({ scope: "workspace" }, path);
+		else if (id === "copy-link") session.toast((await copyText(referenceOf(result))) ? "Link copied" : "Could not copy the link");
+	}
 </script>
 
 <div class="flex min-h-0 min-w-0 flex-1" data-view="search">
@@ -74,7 +82,7 @@
 				{/if}
 			{:else if query.trim()}
 				{#if search.error}<p class="text-small text-danger">{search.error}</p>{/if}
-				<SearchList results={search.results} {base} {projectSlug} linked={linked?.ref ?? null} onlinked={openLinked} searching={search.searching} more={!!search.cursor} onmore={() => void search.run(true)} empty={`Nothing matches “${query.trim()}”.`} />
+				<SearchList results={search.results} {base} {projectSlug} linked={linked?.ref ?? null} onlinked={openLinked} onaction={(id, result) => void act(id, result)} onopen={(href) => void goto(href)} searching={search.searching} more={!!search.cursor} onmore={() => void search.run(true)} empty={`Nothing matches “${query.trim()}”.`} />
 			{:else}
 				<p class="text-body text-fg-muted">Type to search the whole workspace.</p>
 			{/if}
