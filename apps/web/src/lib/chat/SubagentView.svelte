@@ -63,9 +63,9 @@
 	>
 		{#snippet reply()}
 			{#if subagent.text}
-				<AgentReply text={subagent.text} {fileHref} {fileSrc} {githubPill} {referencePill} />
+				<AgentReply text={subagent.text} {fileHref} {fileSrc} {githubPill} {referencePill} version={subagent.id} />
 			{:else if subagent.summary}
-				<AgentReply text={subagent.summary} {fileHref} {fileSrc} {githubPill} {referencePill} />
+				<AgentReply text={subagent.summary} {fileHref} {fileSrc} {githubPill} {referencePill} version={subagent.id} />
 			{:else if running}
 				<span class="text-small text-fg-muted">Working…</span>
 			{:else}
