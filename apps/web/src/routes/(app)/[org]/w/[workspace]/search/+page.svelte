@@ -15,8 +15,16 @@
 	import { filePathOf, referenceOf, type ResultActionId } from "#lib/search/result-actions.ts";
 	import { copyText } from "#lib/format/nav.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
+	import FilesList from "#lib/files/FilesList.svelte";
+	import { FilesList as FilesListState } from "#lib/files/files-list.svelte.ts";
+	import { useFiles } from "#lib/files/context.ts";
+	import { useSidebar } from "#lib/workspace/sidebar.svelte.ts";
 
 	const session = useSession();
+	// The "Files" filter is the Files page's own list (its kind chips, rows and row actions), searched with what is typed here.
+	const files = useFiles();
+	const sidebar = useSidebar();
+	const fileList = untrack(() => new FilesListState(session, sidebar, files));
 	$effect(() => untrack(() => session.setView("search")));
 	const base = $derived(`/${page.params.org}/w/${page.params.workspace}`);
 	const workspaceId = () => session.workspace?.id;
@@ -34,6 +42,18 @@
 		untrack(() => search.set(q, k));
 	});
 	$effect(() => () => search.stop());
+	$effect(() => {
+		if (tab !== "files") return;
+		return untrack(() => fileList.use());
+	});
+	$effect(() => {
+		void fileList.found;
+		untrack(() => fileList.sync());
+	});
+	$effect(() => {
+		const q = query;
+		untrack(() => ((fileList.query = q), (fileList.showAll = false)));
+	});
 
 	/** The address keeps what is searched, so the page can be linked to and comes back. */
 	function remember() {
@@ -80,6 +100,8 @@
 						{/each}
 					</ul>
 				{/if}
+			{:else if tab === "files"}
+				<FilesList list={fileList} browseHref={`${base}/files?editor`} embedded />
 			{:else if query.trim()}
 				{#if search.error}<p class="text-small text-danger">{search.error}</p>{/if}
 				<SearchList results={search.results} {base} {projectSlug} linked={linked?.ref ?? null} onlinked={openLinked} onaction={(id, result) => void act(id, result)} onopen={(href) => void goto(href)} searching={search.searching} more={!!search.cursor} onmore={() => void search.run(true)} empty={`Nothing matches “${query.trim()}”.`} />

@@ -18,7 +18,8 @@ import { undoDeletes, type DeletePart } from "#lib/state/undo-delete.svelte.ts";
 import type { WorkspaceFiles } from "./files.svelte.ts";
 
 export type FileKind = "doc" | "prototype" | "sheet" | "repo" | "research" | "upload";
-export type FileFilter = "all" | "doc" | "prototype" | "sheet" | "repo" | "upload";
+/** `message`: files sent in my conversations, which the page lists under Messages (not rows of this list). */
+export type FileFilter = "all" | "doc" | "prototype" | "sheet" | "repo" | "upload" | "message";
 
 /** One row of the list. */
 export interface FileRow {
@@ -49,6 +50,7 @@ export const FILTERS: { id: FileFilter; label: string }[] = [
 	{ id: "sheet", label: "Sheets" },
 	{ id: "repo", label: "Repositories" },
 	{ id: "upload", label: "Uploads" },
+	{ id: "message", label: "Messages" },
 ];
 /** The list shows this many rows before "Show all". */
 export const FIRST_ROWS = 25;
@@ -164,7 +166,7 @@ export class FilesList {
 
 	/** How many of each kind: the filter chips say it. */
 	readonly counts = $derived.by(() => {
-		const counts: Record<FileFilter, number> = { all: 0, doc: 0, prototype: 0, sheet: 0, repo: 0, upload: 0 };
+		const counts: Record<FileFilter, number> = { all: 0, doc: 0, prototype: 0, sheet: 0, repo: 0, upload: 0, message: 0 };
 		for (const row of this.rows) {
 			if (row.nav?.archived) continue;
 			counts.all++;

@@ -26,9 +26,11 @@
 		browseHref: string;
 		/** An upload arrived: the page may open it. */
 		onuploaded?: (path: string) => void;
+		/** Inside Search's "Files" filter: Search's own title and field stand in for the page's. */
+		embedded?: boolean;
 	}
 
-	let { list, browseHref, onuploaded }: Props = $props();
+	let { list, browseHref, onuploaded, embedded = false }: Props = $props();
 
 	// "Edited by" shows only when a listed file knows who: a column with nothing in it says nothing.
 	const withBy = $derived(list.found.some((row) => !!row.by));
@@ -51,7 +53,7 @@
 	const messageFiles = new MessageFilesList(() => list.workspaceId);
 	$effect(() => void messageFiles.load());
 	const fromMessages = $derived.by(() => {
-		if (list.filter !== "all" && list.filter !== "upload") return [];
+		if (list.filter !== "all" && list.filter !== "upload" && list.filter !== "message") return [];
 		const needle = list.query.trim().toLowerCase();
 		return messageFiles.files.filter((file) => !needle || messageFileName(file.path).toLowerCase().includes(needle));
 	});
@@ -107,8 +109,8 @@
 	<input class="h-8 min-w-0 rounded-control border border-gray-9 bg-surface px-2 text-body text-fg" aria-label={`New name for ${row.title}`} value={row.title} autofocus onclick={(event) => event.stopPropagation()} onkeydown={(event) => (event.stopPropagation(), event.key === "Enter" ? list.rename(row, event.currentTarget.value) : event.key === "Escape" && (list.renaming = null))} onblur={(event) => list.rename(row, event.currentTarget.value)} />
 {/snippet}
 
-<div class="flex flex-col gap-4" data-files-list>
-	<div class="flex flex-wrap items-center gap-2">
+<div class="flex flex-col gap-4" data-files-list={embedded ? "search" : ""}>
+	<div class={cx("flex flex-wrap items-center gap-2", embedded && "hidden")}>
 		<h1 class="m-0 min-w-0 flex-1 text-h1 font-bold max-sm:text-h2" data-view-bar>Files</h1>
 		{#if list.canEdit}
 			<Button variant="secondary" loading={list.uploading} onclick={() => picker?.click()} data-files-upload-button>{#if !list.uploading}<Icon name="upload" size={16} class="flex-none" />{/if}Upload</Button>
@@ -120,18 +122,20 @@
 	</div>
 
 	<div class="flex flex-wrap items-center gap-2">
-		<TextField type="search" size="sm" class="w-[240px] max-sm:w-auto max-sm:flex-1" ariaLabel="Find a file" placeholder="Find a file" value={list.query} oninput={(value) => ((list.query = value), (list.showAll = false))} data={{ "data-files-find": "" }} />
+		<TextField type="search" size="sm" class={cx("w-[240px] max-sm:w-auto max-sm:flex-1", embedded && "hidden")} ariaLabel="Find a file" placeholder="Find a file" value={list.query} oninput={(value) => ((list.query = value), (list.showAll = false))} data={{ "data-files-find": "" }} />
 		<Button variant="secondary" size="sm" class="sm:hidden" onclick={() => list.selectAll()}>{list.allState === true ? "Select none" : "Select all"}</Button>
 		<!-- On a phone the chips scroll in their own row, cut hard at its edge (no fade: the contract forbids them). -->
 		<div class="flex flex-wrap items-center gap-2 max-sm:basis-full max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:[scrollbar-width:thin]" role="group" aria-label="Kind">
 			{#each FILTERS as chip (chip.id)}
-				<Button variant="secondary" size="sm" class={cx("flex-none", list.filter !== chip.id && "border-gray-9 text-fg-muted")} pressed={list.filter === chip.id} onclick={() => ((list.filter = chip.id), (list.showAll = false))} data-files-filter={chip.id}>{chip.label} <span class="font-normal">{list.counts[chip.id]}</span></Button>
+				<Button variant="secondary" size="sm" class={cx("flex-none", list.filter !== chip.id && "border-gray-9 text-fg-muted")} pressed={list.filter === chip.id} onclick={() => ((list.filter = chip.id), (list.showAll = false))} data-files-filter={chip.id}>{chip.label} <span class="font-normal">{chip.id === "message" ? messageFiles.files.length : list.counts[chip.id]}</span></Button>
 			{/each}
 		</div>
 		<a href={browseHref} class="ml-auto inline-flex h-8 items-center gap-2 rounded-control px-2 text-small font-medium text-fg-muted no-underline hover:bg-surface-hover hover:text-fg max-sm:order-last max-sm:ml-0 max-sm:h-11" data-files-browse><Icon name="folder" size={16} />Browse folders</a>
 	</div>
 
-	{#if list.found.length}
+	{#if list.filter === "message"}
+		{#if !fromMessages.length}<p class="m-0 rounded-panel border border-line bg-surface px-6 py-8 text-body text-fg-muted" data-files-empty="messages">{list.query.trim() ? `No file sent in your conversations matches "${list.query.trim()}"` : "No files were sent in your conversations yet."}</p>{/if}
+	{:else if list.found.length}
 		<ListTable label="Files" columns={COLUMNS} heads={[{ label: "Name" }, { label: "Kind" }, ...(withBy ? [{ label: "Edited by" }] : []), { label: "Edited", end: true, sort: list.sort }]} checked={list.allState} onselectall={() => list.selectAll()} onsort={() => (list.sort = list.sort === "desc" ? "asc" : "desc")}>
 			{#each list.shown as row, at (row.key)}
 				<ListRow
