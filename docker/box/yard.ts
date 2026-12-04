@@ -2477,6 +2477,7 @@ if (group === "remote") {
 			if (!d.runners.length) return console.log("The organization has no other runners you can use.");
 			table([["RUNNER", "STATE", "ONLINE", "PLATFORM", "NOTE"], ...d.runners.map((r: any) => [`${r.name}${d.chosen?.id === r.id ? " *" : ""}`, STATE_LABEL[r.state] ?? r.state, r.online ? "yes" : "no", r.platform, r.outdated ? "needs an update" : r.missing.join(", ")])]);
 			if (d.chosen) console.log("* picked for this project's remote runs");
+			for (const r of d.runners) if (r.fix && !r.outdated) console.log(`${r.name}: ${r.fix}.`);
 		});
 	}
 	if (command === "cancel") {

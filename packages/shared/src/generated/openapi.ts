@@ -66863,6 +66863,7 @@ export interface components {
                 docker: string | null;
                 gpu: string[];
                 display: boolean;
+                declared?: ("gpu" | "display")[];
                 /** @enum {string} */
                 driver: "docker" | "process";
                 /** @enum {string} */
@@ -71676,6 +71677,7 @@ export interface components {
             /** @enum {string} */
             state: "confirmed" | "reported" | "not-allowed" | "missing";
             missing: string[];
+            fix?: string | null;
             confirmedAt: string | null;
             platform: string;
             outdated: boolean;
@@ -74024,6 +74026,7 @@ export interface components {
                 docker: string | null;
                 gpu: string[];
                 display: boolean;
+                declared?: ("gpu" | "display")[];
                 /** @enum {string} */
                 driver: "docker" | "process";
                 /** @enum {string} */
