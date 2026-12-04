@@ -4,8 +4,8 @@
  * Comments go in the task's one comment thread (an `entity` anchor), as the turn's agent, or the person in a terminal.
  */
 import { AGENT_CATALOG } from "@yard/shared/contract";
-import { canEditWorkspace, RequestError, type WorkspaceRole } from "@yard/shared";
-import type { BoxCliOp, BoxTask, BoxTaskList } from "@yard/shared/protocol";
+import { canEditWorkspace, planHref, RequestError, type WorkspaceRole } from "@yard/shared";
+import { taskNumber, type BoxCliOp, type BoxTask, type BoxTaskList } from "@yard/shared/protocol";
 import { and, asc, eq, inArray, ne, or, sql } from "drizzle-orm";
 import { commentThread, cycle, entityLink, org, task, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
@@ -32,7 +32,7 @@ export async function taskBoxOp(deps: AppDeps, caller: Caller, request: TaskOp):
 	if (caller.container && (!ctr || ctr.closedAt || ctr.deletedAt)) throw new RequestError(404, "project_not_found", `There is no open project ${caller.container} in this workspace.`);
 	const [orgRow] = await db.select({ slug: org.slug }).from(org).where(eq(org.id, caller.workspace.orgId));
 	const base = deps.env.PUBLIC_WEB_URL.replace(/\/+$/, "");
-	const urlOf = (row: TaskRow) => `${base}/${orgRow?.slug ?? ""}/w/${caller.workspace.slug}/plan?task=${row.id}`;
+	const urlOf = (row: TaskRow) => `${base}${planHref(orgRow?.slug ?? "", caller.workspace.slug, { task: row.id })}`;
 
 	/** The project's tasks: started from it, or linked to it either way. */
 	const inScope = async () => {
@@ -47,7 +47,8 @@ export async function taskBoxOp(deps: AppDeps, caller: Caller, request: TaskOp):
 	};
 	const scopeName = ctr ? `project ${ctr.slug}` : "the workspace";
 
-	const one = async (number: number): Promise<TaskRow> => {
+	const one = async (ref: string): Promise<TaskRow> => {
+		const number = taskNumber(ref);
 		const [row] = await db.select().from(task).where(and(await inScope(), eq(task.number, number)));
 		if (!row) throw new RequestError(404, "task_not_found", `${taskRef(number)} is not one of ${scopeName}'s tasks (yard task list shows them).`);
 		return row;

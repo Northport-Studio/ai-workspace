@@ -1,4 +1,4 @@
-import { canEditWorkspace, canvasHref, compareVersions, memorySize, RequestError } from "@yard/shared";
+import { canEditWorkspace, canvasHref, compareVersions, feedbackHref, memorySize, RequestError } from "@yard/shared";
 import { ContextPath, CreateContainerBody, PublishPortBody } from "@yard/shared/contract";
 import { addBlock, docIds, nearestFreeSpot, noteFilePath, noteFragmentName, noteHeightFor, noteSizeFor, readBlocks, SPEC_FRAGMENT } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
@@ -896,7 +896,7 @@ export class BoxCli {
 					workspace: ws.slug,
 					workspaceName: ws.name,
 					/** Where a person sets up or publishes the form: the Feedback page, whose Settings hold it. */
-					settingsUrl: webUrl(`/${owner?.slug ?? ""}/w/${ws.slug}/feedback`),
+					settingsUrl: webUrl(feedbackHref(owner?.slug ?? "", ws.slug)),
 					canEdit: canEditWorkspace(access.role),
 					variable: FEEDBACK_URL_VARIABLE,
 					form: form && { published: form.published, title: form.title, slug: form.slug, email: form.email, publicUrl: form.publicUrl, submitUrl: form.submitUrl },

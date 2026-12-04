@@ -24,12 +24,17 @@ const RepoSlug = z
 	.regex(/^[A-Za-z0-9._-]{1,100}$/)
 	.refine((r) => r !== "." && r !== "..", "not a repository");
 
-/** A task's number as people write it: `T-42`, `t-42` or `42`. */
+/** A task's number as people write it: `T-42`, `t-42` or `42`. Kept as written (no transform), so the box's request
+ * and the API's parsed request have the same type; `taskNumber` reads the number. */
 const TaskRef = z
 	.string()
 	.trim()
-	.regex(/^(?:[Tt]-)?\d{1,9}$/, "not a task number (T-42; yard task list shows them)")
-	.transform((value) => Number(value.replace(/^[Tt]-/, "")));
+	.regex(/^(?:[Tt]-)?\d{1,9}$/, "not a task number (T-42; yard task list shows them)");
+
+/** The number in a task ref (`T-42` → 42). */
+export function taskNumber(ref: string): number {
+	return Number(ref.trim().replace(/^[Tt]-/, ""));
+}
 /** A comment thread's id (`cth_…`), as `yard comments list` prints it. */
 const CommentThreadId = z.string().regex(/^cth_[A-Za-z0-9_-]{1,60}$/, "not a comment thread id (yard comments list shows them)");
 

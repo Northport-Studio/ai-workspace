@@ -33,7 +33,10 @@ const under = (org: string, ws: string, path: string, query?: Query) => withQuer
 export const docHref = (org: string, ws: string, docId: string, query?: { sheet?: string | null; comment?: string | null }): string => under(org, ws, `docs/${part(docId)}`, query);
 export const canvasHref = (org: string, ws: string, sheetId: string): string => under(org, ws, `canvases/${part(sheetId)}`);
 export const projectHref = (org: string, ws: string, slug: string, query?: Query): string => under(org, ws, `c/${part(slug)}`, query);
-export const goalHref = (org: string, ws: string, goalId: string, query?: { tab?: string | null }): string => under(org, ws, `g/${part(goalId)}`, query);
+/** The Plan page, with a task opened when `task` is given. */
+export const planHref = (org: string, ws: string, query?: { task?: string | null; cycle?: string | null }): string => under(org, ws, "plan", query);
+/** The Feedback page, whose Settings hold the hosted form. */
+export const feedbackHref = (org: string, ws: string): string => under(org, ws, "feedback");
 /** The workspace's conflicts, with one opened. */
 export const conflictHref = (org: string, ws: string, conflictId?: string): string => under(org, ws, "conflicts", { id: conflictId });
 export const flowHref = (org: string, ws: string, flowId: string): string => under(org, ws, `monitors/flows/${part(flowId)}`);
