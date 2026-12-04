@@ -76,6 +76,8 @@ export const ServerEventName = z.enum([
 	"conversation.message",
 	/** On the reader's own channel: they read up to `{ conversationId, seq }` (their other tabs clear the unread count). */
 	"conversation.read",
+	/** On the workspace channel: a cycle, goal or task changed, `{ cycleId?, taskId? }`; plan views reload. */
+	"plan.changed",
 	/**
 	 * A sheet of the workspace canvas was added, renamed, moved, deleted or had its access changed: `{ workspaceId }`.
 	 * Nothing about the sheet itself: each tab reads the list again (`GET …/sheets`), which holds only what that person may see.

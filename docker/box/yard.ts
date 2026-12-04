@@ -84,6 +84,12 @@ const USAGE = `yard — this Yard workspace, from inside its box
                                                  resolve a thread once you addressed it; --note answers in it first, as
                                                  you. People see it resolved by you in the Changes tab
   yard comments reply <cth_…> "<text>"           answer in a thread without resolving it (a question, or why not)
+  yard task list [--all]                         the tasks this project works on (started from it or linked to it;
+                                                 every task in the workspace's box): open ones, --all: done too
+  yard task show <T-42>                          one task: its notes, cycle, week, due date and comments
+  yard task update <T-42> [--status todo|doing|review|done|dropped] [--note "<text>"]
+                                                 move a task on; --note comments on it as you
+  yard task comment <T-42> "<text>"              comment on a task (people see it on the Plan page)
   yard doc edit <doc> --after <file|-> [--before <file>]
                                                  edit a doc: --before's text becomes --after's (it may be copied
                                                  from the doc's file, title line included). Applied at once when the
@@ -1486,6 +1492,36 @@ if (group === "comments" || group === "comment") {
 			console.log(`Answered in ${d.id} (${d.path}:${d.line})`);
 			console.log(d.url);
 		});
+	}
+	fail(usage);
+}
+
+if (group === "task" || group === "tasks") {
+	const usage = 'usage: yard task list [--all] | show <T-42> | update <T-42> [--status todo|doing|review|done|dropped] [--note "<text>"] | comment <T-42> "<text>"';
+	const line = (t: any) => [t.ref, t.status, t.assignee ?? "—", [t.cycle, t.plannedOn && `week of ${t.plannedOn}`, t.dueOn && `due ${t.dueOn}`].filter(Boolean).join(" · ") || "backlog", t.title];
+	const print = (t: any) => {
+		console.log(`${t.ref}  ${t.title}`);
+		console.log(`  ${t.status} · ${t.assignee ?? "no one"} · ${[t.cycle ?? "backlog", t.plannedOn && `week of ${t.plannedOn}`, t.dueOn && `due ${t.dueOn}`].filter(Boolean).join(" · ")}`);
+		if (t.body) console.log(`\n${t.body}`);
+		if (t.comments?.length) console.log("");
+		for (const c of t.comments ?? []) console.log(`  ${c.author}${c.agent ? " (agent)" : ""}, ${ago(c.at)}: ${c.text.replace(/\n/g, "\n    ")}`);
+		console.log(t.url);
+	};
+	if ((command ?? "list") === "list") {
+		done(await ask({ op: "task.list", ...(own.includes("--all") ? { all: true } : {}) }), (d) => (d.tasks.length ? table([["TASK", "STATUS", "ASSIGNEE", "WHEN", "TITLE"], ...d.tasks.map(line)]) : console.log(`No ${own.includes("--all") ? "" : "open "}tasks for ${d.scope}.`)));
+	}
+	if (!target) fail(usage);
+	if (command === "show") done(await ask({ op: "task.show", task: target }), print);
+	if (command === "update") {
+		const status = flag("--status");
+		const note = flag("--note");
+		if ((!status && !note?.trim()) || (own.includes("--note") && !note?.trim())) fail(usage);
+		done(await ask({ op: "task.update", task: target, ...(status ? { status } : {}), ...(note?.trim() ? { note } : {}) }), print);
+	}
+	if (command === "comment") {
+		const text = positional[3];
+		if (!text?.trim() || positional.length > 4) fail(usage);
+		done(await ask({ op: "task.comment", task: target, text }), print);
 	}
 	fail(usage);
 }

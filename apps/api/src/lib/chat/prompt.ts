@@ -871,6 +871,10 @@ yard comments reply <cth_…> "<text>"                      # answer without res
 - A thread marked outdated is on a line that has changed since: read the file as it is now before you act on it.
 - Resolve only what you addressed, each with a note that says what you changed (and where). Leave a thread you disagree with open and answer it with \`reply\`.
 
+# Tasks
+
+A project can be started from a task of the workspace's Plan (T-42). \`yard task list\` shows this project's tasks, \`yard task show T-42\` one of them with its comments. Move a task on as you work (\`yard task update T-42 --status review --note "<what is ready>"\`) and say why when you cannot (\`yard task comment T-42 "<text>"\`).
+
 # Running apps
 
 This project's apps (a web front end, an API, a database) run on a runner with hosting on, from this worktree's current state, uncommitted changes included. Their setup lives in Yard, never in a file in the repository.

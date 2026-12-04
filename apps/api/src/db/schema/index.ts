@@ -28,3 +28,4 @@ export * from "./doc-share.ts";
 export * from "./remote.ts";
 export * from "./search.ts";
 export * from "./conversation.ts";
+export * from "./plan.ts";

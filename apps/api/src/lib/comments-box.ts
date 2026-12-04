@@ -136,6 +136,6 @@ export async function commentsBoxOp(deps: AppDeps, caller: Caller, request: Comm
 }
 
 /** Comments by an agent carry its id (a workspace agent's `wag_…`) or `agent`; a person's is a user id. */
-function isAgentComment(id: string | undefined): boolean {
+export function isAgentComment(id: string | undefined): boolean {
 	return !!id && (id === "agent" || id.startsWith("wag_"));
 }

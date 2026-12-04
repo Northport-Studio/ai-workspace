@@ -26,6 +26,7 @@ import { actionBoxOp, isActionOp } from "./actions/box-ops.ts";
 import { qrText } from "./apps/qr-text.ts";
 import { familyOf, relationOf } from "./sub-projects.ts";
 import { commentsBoxOp, isCommentsOp } from "./comments-box.ts";
+import { isTaskOp, taskBoxOp } from "./tasks-box.ts";
 
 /** Runners from this version raise a box's memory for a check run (`box.memory`). */
 export const MIN_BOX_MEMORY_VERSION = "0.16.0";
@@ -223,6 +224,8 @@ export class BoxCli {
 		if (isActionOp(request)) return actionBoxOp(this.deps, { workspaceId: ws.id, orgId: ws.orgId, role: access.role, userId: claims.userId, kind: claims.kind, container: params.container, ref: claims.ref }, request);
 
 		if (isCommentsOp(request)) return commentsBoxOp(this.deps, { workspace: ws, role: access.role, userId: claims.userId, kind: claims.kind, ref: claims.ref, container: params.container }, request);
+
+		if (isTaskOp(request)) return taskBoxOp(this.deps, { workspace: ws, role: access.role, userId: claims.userId, kind: claims.kind, ref: claims.ref, container: params.container }, request);
 
 		if (request.op.startsWith("goal.")) throw new RequestError(410, "goals_removed", "Goals were removed from Yard.");
 

@@ -939,6 +939,13 @@
       "when": 1796354285563,
       "tag": "0133_opposite_bishop",
       "breakpoints": true
+    },
+    {
+      "idx": 134,
+      "version": "7",
+      "when": 1796355811640,
+      "tag": "0134_superb_micromax",
+      "breakpoints": true
     }
   ]
 }

@@ -24,6 +24,12 @@ const RepoSlug = z
 	.regex(/^[A-Za-z0-9._-]{1,100}$/)
 	.refine((r) => r !== "." && r !== "..", "not a repository");
 
+/** A task's number as people write it: `T-42`, `t-42` or `42`. */
+const TaskRef = z
+	.string()
+	.trim()
+	.regex(/^(?:[Tt]-)?\d{1,9}$/, "not a task number (T-42; yard task list shows them)")
+	.transform((value) => Number(value.replace(/^[Tt]-/, "")));
 /** A comment thread's id (`cth_…`), as `yard comments list` prints it. */
 const CommentThreadId = z.string().regex(/^cth_[A-Za-z0-9_-]{1,60}$/, "not a comment thread id (yard comments list shows them)");
 
@@ -128,6 +134,17 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	z.object({ op: z.literal("comments.resolve"), thread: CommentThreadId, note: z.string().trim().min(1).max(8000).optional() }),
 	/** `yard comments reply <thread> "<text>"`: answers in one of the project's diff threads, as `comments.resolve` writes; an answer opens a resolved thread again. */
 	z.object({ op: z.literal("comments.reply"), thread: CommentThreadId, text: z.string().trim().min(1).max(8000) }),
+	/**
+	 * `yard task list [--all]`: the tasks of the box's project (started from it, or linked to it) — every task of the
+	 * workspace in the workspace's box — open ones unless `all`. Answered as `BoxTaskList`.
+	 */
+	z.object({ op: z.literal("task.list"), all: z.boolean().optional() }),
+	/** `yard task show <T-42>`: one of those tasks, with its notes and comments. Answered as `BoxTask`. */
+	z.object({ op: z.literal("task.show"), task: TaskRef }),
+	/** `yard task update <T-42> [--status <status>] [--note "<text>"]`: changes its status; `note` is added as a comment. Not for a viewer. */
+	z.object({ op: z.literal("task.update"), task: TaskRef, status: z.enum(["todo", "doing", "review", "done", "dropped"]).optional(), note: z.string().trim().min(1).max(8000).optional() }),
+	/** `yard task comment <T-42> "<text>"`: a comment on the task, as the turn's agent (the person, in a terminal). Not for a viewer. */
+	z.object({ op: z.literal("task.comment"), task: TaskRef, text: z.string().trim().min(1).max(8000) }),
 	/** `yard chat list`: the chats of the workspace this person may write to (their own, and block and investigation chats), with what each is about. */
 	z.object({ op: z.literal("chat.list") }),
 	/**
@@ -370,6 +387,24 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	z.object({ op: z.literal("remote.cancel"), run: z.string().max(64) }),
 ]);
 export type BoxCliOp = z.infer<typeof BoxCliOp>;
+
+/** A task as `yard task` prints it. */
+export const BoxTask = z.object({
+	ref: z.string(),
+	title: z.string(),
+	status: z.string(),
+	assignee: z.string().nullable(),
+	cycle: z.string().nullable(),
+	plannedOn: z.string().nullable(),
+	dueOn: z.string().nullable(),
+	body: z.string().nullable(),
+	comments: z.array(z.object({ author: z.string(), agent: z.boolean(), text: z.string(), at: z.string() })),
+	/** The task on the Plan page. */
+	url: z.string(),
+});
+export type BoxTask = z.infer<typeof BoxTask>;
+export const BoxTaskList = z.object({ scope: z.string(), tasks: z.array(BoxTask.omit({ body: true, comments: true })) });
+export type BoxTaskList = z.infer<typeof BoxTaskList>;
 
 /** One diff comment thread as `yard comments` prints it. */
 export const BoxCommentThread = z.object({
