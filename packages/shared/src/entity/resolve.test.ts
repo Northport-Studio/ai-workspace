@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { Block } from "../canvas/model.ts";
 import { entityOfPath, filesOf, type PathLookup } from "./paths.ts";
 import type { KindHost } from "./plan.ts";
-import type { EntityRef } from "./ref.ts";
+import { entityKey, refOfEntityKey, type EntityRef } from "./ref.ts";
 import { resolveContext } from "./resolve.ts";
 
 const SHEET = "sht_aaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -133,6 +133,43 @@ describe("resolveContext", () => {
 		const chain = await resolveContext([{ kind: "canvas", id: "s0" }], host([], { sheetBlocks: (ref) => [{ kind: "canvas", id: `s${Number(ref.id.slice(1)) + 1}` }] }));
 		expect(chain.items.at(-1)).toMatchObject({ depth: 10, ref: { id: "s10" } });
 		expect(chain.leftOut).toEqual([{ ref: { kind: "canvas", id: "s11" }, reason: "depth", via: { kind: "canvas", id: "s10" } }]);
+	});
+
+	test("a task is what is attached to it: an upload, a code excerpt, a repository file; never what it mentions", async () => {
+		const excerpt = { ...base, id: "x1", type: "code", repoBlockId: "r1", repoId: "rep_atlas", path: "src/a.ts", from: 3, to: 9 } as unknown as Block;
+		// What the API's host answers from `entity_link`: only the `attached` rows (a cycle and another task are dropped by the kind).
+		const links: Record<string, { attached: EntityRef[]; mentions: EntityRef[] }> = {
+			t1: {
+				attached: [{ kind: "file", id: "uploads/sketch.png" }, { kind: "block", id: "x1", scope: { sheetId: null } }, refOfEntityKey("file:rep_atlas:src/b.ts@rep_atlas")!, { kind: "cycle", id: "cyc1" }, { kind: "task", id: "t2" }],
+				mentions: [{ kind: "doc", id: "doc_brief1" }],
+			},
+			t2: { attached: [], mentions: [{ kind: "doc", id: "doc_brief1" }] },
+		};
+		const taskHost = host([excerpt], {
+			attached: (ref) => links[ref.id]?.attached ?? [],
+			doc: (ref) => ({ title: ref.id, path: `docs/${ref.id}.md`, references: [] }),
+		});
+		const plan = await resolveContext([{ kind: "task", id: "t1" }], taskHost);
+		expect(plan.items.map((i) => i.ref.id)).toEqual(["t1", "uploads/sketch.png", "x1", "rep_atlas:src/b.ts"]);
+		expect(plan.files.find((f) => f.path === "uploads/sketch.png")).toMatchObject({ root: "home", via: { kind: "task", id: "t1" } });
+		expect(plan.files.find((f) => f.entity.id === "x1" && f.root === "repo")).toMatchObject({ repo: "atlas", path: "src/a.ts", lines: { from: 3, to: 9 } });
+		expect(plan.files.find((f) => f.entity.id === "rep_atlas:src/b.ts")).toMatchObject({ root: "repo", repo: "atlas", path: "src/b.ts" });
+		expect(plan.files.some((f) => f.path.includes("doc_brief1"))).toBe(false);
+
+		const bare = await resolveContext([{ kind: "task", id: "t2" }], taskHost);
+		expect(bare.items.map((i) => i.ref.id)).toEqual(["t2"]);
+		expect(bare.files).toEqual([]);
+	});
+
+	test("an entity key reads back as the ref it was made from", () => {
+		const refs: EntityRef[] = [
+			{ kind: "file", id: "uploads/sketch.png" },
+			{ kind: "file", id: "rep_atlas:src/a.ts", repo: { repoId: "rep_atlas", path: "src/a.ts" } },
+			{ kind: "repo-pr", id: "rep_atlas#12", repo: { repoId: "rep_atlas", ref: { type: "pr", name: "12", number: 12 } } },
+			{ kind: "block", id: "x1" },
+		];
+		for (const ref of refs) expect(refOfEntityKey(entityKey(ref))).toEqual(ref);
+		expect(refOfEntityKey("nothing:at-all")).toBeNull();
 	});
 
 	test("depth and file budgets leave the rest out, named", async () => {

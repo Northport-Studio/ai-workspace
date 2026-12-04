@@ -4,10 +4,15 @@
  * is the agent's, in the task's one comment thread.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { addBlock } from "@yard/shared/canvas";
+import { resolveContext } from "@yard/shared/entity";
 import { BoxCliOp } from "@yard/shared/protocol";
-import { container, runner, task, workspace } from "../db/schema/index.ts";
+import { eq } from "drizzle-orm";
+import * as Y from "yjs";
+import { container, entityLink, repo, runner, task, workspace, workspaceRepo } from "../db/schema/index.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 import { BoxCli } from "./box-cli.ts";
+import { workspaceHost } from "./chat/context-host.ts";
 
 let t: TestApp;
 let alex: TestUser;
@@ -86,5 +91,46 @@ describe("yard task in a box", () => {
 		expect(viewer.ok ? null : viewer.code).toBe("forbidden");
 		expect((await call({ op: "task.show", task: "T-1" }, { who: hannah })).ok).toBe(true);
 		expect(() => BoxCliOp.parse({ op: "task.show", task: "cth_1" })).toThrow();
+	});
+});
+
+describe("a task given to an agent", () => {
+	test("is its text plus what is attached to it: an upload, a code excerpt, a repository file; not what it mentions", async () => {
+		const { db, rooms } = t.deps;
+		const [ws] = await db.select().from(workspace).where(eq(workspace.id, wsId));
+		const [rp] = await db.insert(repo).values({ orgId: ws!.orgId, slug: "atlas", fullName: "northport/atlas", cloneUrl: "https://github.com/northport/atlas.git" }).returning();
+		await db.insert(workspaceRepo).values({ workspaceId: wsId, repoId: rp!.id, status: "ready" });
+		// The workspace's canvas, as the runner's room would answer it: one code excerpt.
+		const doc = new Y.Doc();
+		const excerpt = addBlock(doc, { type: "code", x: 0, y: 0, repoBlockId: "r1", repoId: rp!.id, repo: "atlas", path: "src/menu.ts", from: 3, to: 9 } as never);
+		rooms.read = (async (_docId: string, _runner: string, read: (d: Y.Doc) => unknown) => read(doc)) as never;
+
+		const menuTask = `task:${ids["Menu page"]}`;
+		for (const thing of ["file:uploads/sketch.png", `block:${excerpt.id}`, `file:${rp!.id}:src/prices.ts@${rp!.id}`]) expect((await alex.post(`/v1/workspaces/${wsId}/links`, { to: menuTask, thing })).status).toBe(200);
+		// A doc the task only mentions, and one that mentions the task: neither is context.
+		await db.insert(entityLink).values([
+			{ workspaceId: wsId, fromKey: menuTask, fromKind: "task", toKey: "doc:doc_brief01", toKind: "doc", relation: "mentions", originKey: menuTask },
+			{ workspaceId: wsId, fromKey: "doc:doc_other1", fromKind: "doc", toKey: menuTask, toKind: "task", relation: "mentions", originKey: "doc:doc_other1" },
+		]);
+
+		const shown = await call({ op: "task.show", task: "T-1" });
+		expect(shown.ok && shown.data.attached).toEqual([
+			{ kind: "File", title: "uploads/sketch.png", files: [{ path: "uploads/sketch.png" }] },
+			{ kind: "Code excerpt", title: expect.any(String), files: [{ path: "src/menu.ts", repo: "atlas", lines: { from: 3, to: 9 } }, { path: `.yard/canvas/${excerpt.id}.json` }] },
+			{ kind: "File", title: `${rp!.id}:src/prices.ts`, files: [{ path: "src/prices.ts", repo: "atlas" }] },
+		]);
+
+		// The same through the resolver a turn and a project use: the task's text is a file of its own.
+		const host = workspaceHost(t.deps, { runnerId, userId: alex.id, workspaceId: wsId }, { home: null, docSheets: [null], repos: [{ repoId: rp!.id, slug: "atlas" }] });
+		const plan = await resolveContext([{ kind: "task", id: ids["Menu page"]! }], host);
+		expect(plan.generated).toEqual([{ path: ".yard/run/context/task/T-1.md", text: "# T-1 Menu page\n\nStatus: review\n" }]);
+		expect(plan.files.some((f) => f.path.includes("doc_"))).toBe(false);
+		expect(plan.items.map((i) => i.ref.kind)).toEqual(["task", "file", "block", "file"]);
+
+		// A task with nothing attached is its text alone.
+		const bare = await call({ op: "task.show", task: "T-2" });
+		expect(bare.ok && bare.data.attached).toEqual([]);
+		const barePlan = await resolveContext([{ kind: "task", id: ids.Prices! }], host);
+		expect(barePlan.files.map((f) => f.path)).toEqual([".yard/run/context/task/T-2.md"]);
 	});
 });

@@ -413,11 +413,24 @@ export const BoxTask = z.object({
 	dueOn: z.string().nullable(),
 	body: z.string().nullable(),
 	comments: z.array(z.object({ author: z.string(), agent: z.boolean(), text: z.string(), at: z.string() })),
+	/**
+	 * What is attached to it (and only that): each thing with the files the agent reads for it, from the task
+	 * directory, or in a repository (`repo`) with the lines that matter. What it mentions is not here.
+	 */
+	attached: z
+		.array(
+			z.object({
+				kind: z.string(),
+				title: z.string(),
+				files: z.array(z.object({ path: z.string(), repo: z.string().optional(), lines: z.object({ from: z.number().int(), to: z.number().int().optional() }).optional() })),
+			}),
+		)
+		.optional(),
 	/** The task on the Plan page. */
 	url: z.string(),
 });
 export type BoxTask = z.infer<typeof BoxTask>;
-export const BoxTaskList = z.object({ scope: z.string(), tasks: z.array(BoxTask.omit({ body: true, comments: true })) });
+export const BoxTaskList = z.object({ scope: z.string(), tasks: z.array(BoxTask.omit({ body: true, comments: true, attached: true })) });
 export type BoxTaskList = z.infer<typeof BoxTaskList>;
 
 /** One diff comment thread as `yard comments` prints it. */

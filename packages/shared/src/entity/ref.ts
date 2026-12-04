@@ -66,3 +66,29 @@ export function repoRefLabel(repoName: string, ref: EntityRepo["ref"]): string {
 	if (!ref) return repoName;
 	return ref.type === "pr" || ref.type === "issue" ? `${repoName}#${ref.number ?? ref.name}` : `${repoName}@${ref.name}`;
 }
+
+/** The repository part `entityKey` appends: `@<repoId>` and, when read at one, `:<type>:<name or number>`. */
+const KEY_REPO = /@([a-z]{2,8}_[A-Za-z0-9]+)(?::(branch|pr|commit|issue):(.+))?$/;
+
+/**
+ * The ref an entity key names, as far as the key says (`entityKey` keeps the kind, the id and the repository; not
+ * a block's sheet or a file's lines). Null for a key of no known kind.
+ */
+export function refOfEntityKey(key: string): EntityRef | null {
+	const colon = key.indexOf(":");
+	if (colon <= 0) return null;
+	const kind = key.slice(0, colon) as EntityKind;
+	if (!(ENTITY_KINDS as readonly string[]).includes(kind)) return null;
+	let id = key.slice(colon + 1);
+	const at = KEY_REPO.exec(id);
+	let repo: EntityRepo | undefined;
+	if (at) {
+		id = id.slice(0, at.index);
+		const [, repoId, type, name] = at;
+		repo = { repoId: repoId! };
+		if (type && name) repo.ref = { type: type as NonNullable<EntityRepo["ref"]>["type"], name, ...((type === "pr" || type === "issue") && /^\d+$/.test(name) ? { number: Number(name) } : {}) };
+		// A file in a repository keeps its path after `<repoId>:` in its id.
+		if ((kind === "file" || kind === "file-lines") && id.startsWith(`${repoId}:`)) repo.path = id.slice(repoId!.length + 1);
+	}
+	return id ? { kind, id, ...(repo ? { repo } : {}) } : null;
+}

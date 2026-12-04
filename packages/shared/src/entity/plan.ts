@@ -88,6 +88,8 @@ export interface KindHost {
 	canOpen?(sheetId: string | null): boolean | Promise<boolean>;
 	/** The things a note's text references or attaches (`![…](uploads/…)`, `[[block:…]]`), in order. */
 	noteReferences?(ref: EntityRef): EntityRef[] | Promise<EntityRef[]>;
+	/** What is attached to a thing (a task's Attach: links of relation `attached`), as the person may open it. Never what it mentions. */
+	attached?(ref: EntityRef): EntityRef[] | Promise<EntityRef[]>;
 	/** The blocks inside a group, and the blocks a spec's connectors lead to. */
 	members?(ref: EntityRef): EntityRef[] | Promise<EntityRef[]>;
 	specLinks?(ref: EntityRef): EntityRef[] | Promise<EntityRef[]>;

@@ -7,8 +7,10 @@ import { AGENT_CATALOG } from "@yard/shared/contract";
 import { canEditWorkspace, planHref, RequestError, type WorkspaceRole } from "@yard/shared";
 import { taskNumber, type BoxCliOp, type BoxTask, type BoxTaskList } from "@yard/shared/protocol";
 import { and, asc, eq, inArray, ne, or, sql } from "drizzle-orm";
-import { commentThread, cycle, entityLink, org, task, user } from "../db/schema/index.ts";
+import { resolveContext } from "@yard/shared/entity";
+import { commentThread, cycle, entityLink, org, repo, task, user, workspace, workspaceRepo } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
+import { workspaceHost } from "./chat/context-host.ts";
 import { isAgentComment } from "./comments-box.ts";
 import { addComment, announceThread, threadDto, type CommentActor } from "./comments.ts";
 import { taskRef, taskWritten, type TaskRow } from "./plan.ts";
@@ -72,11 +74,26 @@ export async function taskBoxOp(deps: AppDeps, caller: Caller, request: TaskOp):
 		return found ?? null;
 	};
 
+	/** What is attached to the task, resolved the way a turn given the task resolves it: each thing with its files. */
+	const attachedOf = async (row: TaskRow): Promise<NonNullable<BoxTask["attached"]>> => {
+		const [ws] = await db.select({ runnerId: workspace.runnerId }).from(workspace).where(eq(workspace.id, caller.workspace.id));
+		const repos = await db.select({ repoId: repo.id, slug: repo.slug }).from(workspaceRepo).innerJoin(repo, eq(repo.id, workspaceRepo.repoId)).where(eq(workspaceRepo.workspaceId, caller.workspace.id));
+		const host = workspaceHost(deps, { runnerId: ws?.runnerId ?? "", userId: caller.userId, workspaceId: caller.workspace.id }, { home: null, docSheets: [null], repos });
+		const plan = await resolveContext([{ kind: "task", id: row.id }], host);
+		return plan.items
+			.filter((item) => item.depth > 0)
+			.map((item) => ({
+				kind: item.kind,
+				title: item.title,
+				files: item.files.filter((f) => !f.generated).map((f) => ({ path: f.path, ...(f.root === "repo" && f.repo ? { repo: f.repo } : {}), ...(f.lines ? { lines: f.lines } : {}) })),
+			}));
+	};
+
 	const show = async (row: TaskRow): Promise<BoxTask> => {
 		const thread = await threadOf(row);
 		const dto = thread ? await threadDto(deps, thread) : null;
 		const comments = (dto?.comments ?? []).filter((c) => !c.deleted).map((c) => ({ author: c.author?.name ?? "Someone who left", agent: isAgentComment(c.author?.id), text: c.body, at: c.createdAt }));
-		return { ...(await names([row]))(row), body: row.body, comments };
+		return { ...(await names([row]))(row), body: row.body, comments, attached: await attachedOf(row) };
 	};
 
 	const actor = (): CommentActor => {

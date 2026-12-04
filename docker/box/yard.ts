@@ -86,7 +86,7 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard comments reply <cth_…> "<text>"           answer in a thread without resolving it (a question, or why not)
   yard task list [--all]                         the tasks this project works on (started from it or linked to it;
                                                  every task in the workspace's box): open ones, --all: done too
-  yard task show <T-42>                          one task: its notes, cycle, week, due date and comments
+  yard task show <T-42>                          one task: its notes, cycle, week, due date, comments and what is attached
   yard task update <T-42> [--status todo|doing|review|done|dropped] [--note "<text>"]
                                                  move a task on; --note comments on it as you
   yard task comment <T-42> "<text>"              comment on a task (people see it on the Plan page)
@@ -1522,6 +1522,18 @@ if (group === "task" || group === "tasks") {
 		if (t.body) console.log(`\n${t.body}`);
 		if (t.comments?.length) console.log("");
 		for (const c of t.comments ?? []) console.log(`  ${c.author}${c.agent ? " (agent)" : ""}, ${ago(c.at)}: ${c.text.replace(/\n/g, "\n    ")}`);
+		if (t.attached?.length) {
+			console.log("\nAttached");
+			for (const thing of t.attached) {
+				console.log(`  ${thing.kind}: ${thing.title}`);
+				for (const f of thing.files) {
+					const lines = f.lines ? `#L${f.lines.from}${f.lines.to ? `-${f.lines.to}` : ""}` : "";
+					console.log(`    ${f.repo ? `${f.repo}/` : ""}${f.path}${lines}`);
+					const excerpt = f.repo && f.lines ? excerptOf(join(taskDir(), f.repo, f.path), f.lines) : null;
+					if (excerpt) console.log(excerpt.replace(/^/gm, "      "));
+				}
+			}
+		}
 		console.log(t.url);
 	};
 	if ((command ?? "list") === "list") {
@@ -1766,6 +1778,21 @@ if (group === "app" || group === "apps") {
 		done(await ask({ op: "apps.ticket", ...scoped, url: target }), (d) => console.log(`x-yard-ticket: ${d.ticket}`));
 	}
 	fail("usage: yard app list | start | stop | restart | reset | logs | links | db | config | ticket");
+}
+
+/** Some lines of a file in a checkout of the task directory, numbered; null when it is not there. At most 80 lines. */
+function excerptOf(path: string, lines: { from: number; to?: number }): string | null {
+	try {
+		const all = readFileSync(path, "utf8").split("\n");
+		const to = Math.min(lines.to ?? lines.from, lines.from + 79, all.length);
+		if (lines.from < 1 || lines.from > all.length) return null;
+		return all
+			.slice(lines.from - 1, to)
+			.map((line, i) => `${String(lines.from + i).padStart(5)}  ${line}`)
+			.join("\n");
+	} catch {
+		return null;
+	}
 }
 
 /** The task directory: the project's own directory this command runs in (or under), else where it runs. */
