@@ -5,7 +5,7 @@ description: Start work or a spec from the work composer, review the spec on its
 section: How-to
 group: Run a project
 order: 6
-updated: 2026-11-25
+updated: 2026-12-04
 covers:
   - apps/web/src/lib/container/**
   - apps/web/src/lib/workspace/ProjectsList.svelte
@@ -673,11 +673,25 @@ pull request, and it starts only when someone opens it. It is not a
 
 The pictures a project's agent takes go to `.yard/screenshots/` in the
 project, and so do those of **Take a screenshot…** in the project's menu.
-The **Screenshots** card on the Overview shows them as thumbnails, newest
-first, followed by the pictures in the project's `uploads/` (where they went
-before). A picture opens in a viewer that steps through all of them, with a
-way to its file in Files; Files lists `.yard/screenshots/` too. The card is
-hidden while there are none. A picture the agent's `yard-shot` saves outside
+The **Screenshots** card on the Overview sorts them into sets by what they
+show, read from their names:
+
+| Name | What it is |
+| --- | --- |
+| `bulk-bar-before.png`, `bulk-bar-after.png` | A before and an after of one screen (`today` counts as before) |
+| `bulk-bar-v2.png`, `bulk-bar-round-3.png`, `round-3/bulk-bar.png`, `bulk-bar-20261018-101500.png` | Later versions of `bulk-bar.png` |
+| `billing/invoices-after.png` | A set under its folder's name: Billing / Invoices |
+| `screenshot-20261018-101500.png` | A picture of its own: a generic name and a time never join a set |
+
+Before-and-after pairs show first, side by side; then the other screens, a
+set with several versions showing its latest and how many there are; then
+the pictures in the project's `uploads/` (where they went before), under
+**Attached**. A pair or a set with versions opens in **Compare**: two of its
+pictures side by side, or one over the other with a divider to drag, any two
+picked from the set, and its history (newest first) under them. A single
+picture opens in a viewer that steps through the latest picture of every
+set, with a way to its file in Files; Files lists `.yard/screenshots/` too.
+The card is hidden while there are none. A picture the agent's `yard-shot` saves outside
 the project (in `/tmp`, say) is copied to `.yard/screenshots/` as well, so it
 shows here all the same.
 
