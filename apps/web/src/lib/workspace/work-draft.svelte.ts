@@ -32,7 +32,7 @@ import { AgentChoiceState, workspaceAgent } from "#lib/chat/agent-choice.svelte.
 import type { AgentChoice } from "#lib/chat/chat.svelte.ts";
 import { contextFields, sendContext, type SendContext } from "#lib/chat/send-context.ts";
 import { appendDictated, Dictation } from "#lib/chat/dictation.svelte.ts";
-import { ComposerAttachments, type ComposerFile } from "#lib/chat/composer-attachments.svelte.ts";
+import { ComposerAttachments, workspaceFileUrl, type ComposerFile } from "#lib/chat/composer-attachments.svelte.ts";
 import { sourcesOf } from "#lib/code/sources.svelte.ts";
 import { resourceMentions, type ResourceMention } from "#lib/chat/mentionables.ts";
 import { ALL_BRANCH_KINDS, BranchChoices } from "#lib/container/branch-choice.svelte.ts";
@@ -196,7 +196,10 @@ export class WorkDraft {
 	/** The context, in the order it was added. */
 	refs = $state.raw<WorkRef[]>([]);
 	/** The files of the request (`ComposerAttachments`). */
-	readonly files = new ComposerAttachments(() => this.session.workspace!.id);
+	readonly files = new ComposerAttachments(
+		() => this.session.workspace!.id,
+		workspaceFileUrl((path) => this.session.fileUrl(path)),
+	);
 	get attachments(): ComposerFile[] {
 		return this.files.items;
 	}
@@ -734,7 +737,7 @@ export class WorkDraft {
 		this.origin = null;
 		this.refs = [];
 		this.feedback = null;
-		this.attachments = [];
+		this.files.clear();
 		this.specifyOpen = false;
 		this.prefs = { also: [] };
 		this.alwaysAsk = DEFAULT_ALWAYS_ASK.map((item) => ({ ...item }));

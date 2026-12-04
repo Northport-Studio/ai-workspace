@@ -7,6 +7,8 @@ import { homePath, type CodeRoot } from "#lib/code/roots.ts";
 import { errorText } from "#lib/format/nav.ts";
 import { uploadFile } from "#lib/uploads.ts";
 import { captureScreen } from "./screen-capture.ts";
+import { attachmentKind, type AttachmentKind } from "@yard/shared/ui/app/composer/attachment-kind.ts";
+import { previewOf, releaseThumb } from "./attachment-preview.ts";
 
 /** One attachment of a prompt box, as `Composer` draws it: `path` once it is in the workspace. */
 export interface ComposerFile {
@@ -18,6 +20,28 @@ export interface ComposerFile {
 	error?: string;
 	/** Where it is in the workspace, from the home (`uploads/…`, `~/workspace/…`). */
 	path?: string;
+	/** What it is, from its MIME type and then its name: how the composer previews it. */
+	kind?: AttachmentKind;
+	/** A picture to show: an object URL of the local file, a workspace file's address, or a video's first frame. */
+	thumb?: string;
+	/** Bytes, when known (a local file). */
+	size?: number;
+	/** A text file's first lines (`attachment-preview.ts`). */
+	excerpt?: string;
+}
+
+/** Turns a path of `ComposerFile.path` (from the home) into an address the browser loads, or null when it cannot. */
+export type AttachmentFileUrl = (path: string) => string | null;
+
+/**
+ * An `AttachmentFileUrl` over the workspace's file address (`session.fileUrl`): a path under `~/workspace/` or one
+ * relative to the workspace loads from there; anything else in the home has no address.
+ */
+export function workspaceFileUrl(fileUrl: (path: string) => string): AttachmentFileUrl {
+	return (path) => {
+		if (path.startsWith("~/workspace/")) return fileUrl(path.slice("~/workspace/".length));
+		return path.startsWith("~") || path.startsWith("/") ? null : fileUrl(path);
+	};
 }
 
 /** What an upload tells while it runs: its progress, then its path or why it stopped. */
@@ -46,9 +70,12 @@ export class ComposerAttachments {
 	/** The files of uploads that stopped, kept for Retry. */
 	readonly #files = new Map<string, File>();
 	readonly #workspaceId: () => string;
+	readonly #fileUrl: AttachmentFileUrl | undefined;
 
-	constructor(workspaceId: () => string) {
+	/** `fileUrl` loads a workspace file attached by its path (`@`, Files): pictures then show their thumbnail. */
+	constructor(workspaceId: () => string, fileUrl?: AttachmentFileUrl) {
 		this.#workspaceId = workspaceId;
+		this.#fileUrl = fileUrl;
 	}
 
 	/** Something is still on its way up. */
@@ -65,7 +92,10 @@ export class ComposerAttachments {
 	attach(files: Iterable<File>): void {
 		for (const file of files) {
 			const id = `att-${++seq}`;
-			this.items = [...this.items, { id, name: file.name || "pasted file", progress: 0 }];
+			// The preview is there with the chip, before the upload starts; a text's lines and a video's frame follow.
+			const { now, later } = previewOf(file);
+			this.items = [...this.items, { id, name: file.name || "pasted file", progress: 0, ...now }];
+			void later?.then((patch) => this.#patch(id, patch));
 			this.#upload(id, file);
 		}
 	}
@@ -80,7 +110,13 @@ export class ComposerAttachments {
 	addPaths(entries: { name: string; path: string }[]): void {
 		const have = new Set(this.paths);
 		const fresh = entries.filter((entry) => !have.has(entry.path) && have.add(entry.path));
-		this.items = [...this.items, ...fresh.map((entry) => ({ id: `path-${++seq}`, name: entry.name, path: entry.path }))];
+		this.items = [...this.items, ...fresh.map((entry) => this.#ofPath(entry))];
+	}
+
+	#ofPath(entry: { name: string; path: string }): ComposerFile {
+		const kind = attachmentKind(entry.name || entry.path);
+		const thumb = kind === "image" ? (this.#fileUrl?.(entry.path) ?? undefined) : undefined;
+		return { id: `path-${++seq}`, name: entry.name, path: entry.path, kind, ...(thumb ? { thumb } : {}) };
 	}
 
 	/** An `@file`: a file of `root` (the workspace's own when left out) named by its path there. */
@@ -97,21 +133,29 @@ export class ComposerAttachments {
 
 	remove(id: string): void {
 		this.#files.delete(id);
+		releaseThumb(this.items.find((item) => item.id === id)?.thumb);
 		this.items = this.items.filter((item) => item.id !== id);
 	}
 
 	clear(): void {
 		this.#files.clear();
+		this.release(this.items);
 		this.items = [];
+	}
+
+	/** Frees the local pictures of files that are gone: sent with a message, or taken off. */
+	release(items: readonly ComposerFile[]): void {
+		for (const item of items) releaseThumb(item.thumb);
+	}
+
+	#patch(id: string, patch: Partial<ComposerFile>): void {
+		// Taken off meanwhile: nothing to report.
+		if (!this.items.some((item) => item.id === id)) return;
+		this.items = this.items.map((item) => (item.id === id ? { ...item, ...patch } : item));
 	}
 
 	#upload(id: string, file: File): void {
 		this.#files.set(id, file);
-		const set = (patch: UploadPatch) => {
-			// Taken off while it was going up: nothing to report.
-			if (!this.items.some((item) => item.id === id)) return;
-			this.items = this.items.map((item) => (item.id === id ? { ...item, ...patch } : item));
-		};
-		void uploadAttachment(this.#workspaceId(), file, set).then((path) => path && this.#files.delete(id));
+		void uploadAttachment(this.#workspaceId(), file, (patch) => this.#patch(id, patch)).then((path) => path && this.#files.delete(id));
 	}
 }

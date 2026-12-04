@@ -7,6 +7,7 @@ import { MAX_COMMENT_ATTACHMENTS, type CommentAttachment } from "@yard/shared/ca
 import type { CommentAttachmentChip, IconName, WorkRef } from "@yard/shared/ui";
 import { refsOfDrop } from "@yard/shared/ui/app/composer/work.ts";
 import { uploadAttachment } from "#lib/chat/composer-attachments.svelte.ts";
+import { previewOf, releaseThumb } from "#lib/chat/attachment-preview.ts";
 
 /** A file, doc or block in a comment field, before the comment is saved: `value` once a file's upload is in. */
 export interface DraftAttachment extends CommentAttachmentChip {
@@ -65,8 +66,12 @@ export class CommentAttachments {
 		for (const file of files) {
 			const id = `att${++seq}`;
 			const name = (file.name || "file").slice(0, 200);
-			this.items = [...this.items, { id, label: name, icon: "paperclip", progress: 0 }];
+			// A picture shows as its thumbnail while it goes up (a video's first frame follows when it can be drawn).
+			const { now, later } = previewOf(file);
+			const icon: IconName = now.kind === "image" ? "image" : now.kind === "text" ? "file-text" : "paperclip";
+			this.items = [...this.items, { id, label: name, icon, progress: 0, ...(now.thumb ? { thumb: now.thumb } : {}) }];
 			const set = (patch: Partial<DraftAttachment>) => (this.items = this.items.map((item) => (item.id === id ? { ...item, ...patch } : item)));
+			if (now.kind === "video") void later?.then((patch) => patch.thumb && set({ thumb: patch.thumb }));
 			void uploadAttachment(ws, file, ({ progress, error, path }) => set({ progress, error, ...(path ? { value: { kind: "file", path, name } } : {}) }));
 		}
 	}
@@ -89,10 +94,12 @@ export class CommentAttachments {
 	}
 
 	remove(id: string): void {
+		releaseThumb(this.items.find((item) => item.id === id)?.thumb);
 		this.items = this.items.filter((item) => item.id !== id);
 	}
 
 	clear(): void {
+		for (const item of this.items) releaseThumb(item.thumb);
 		this.items = [];
 	}
 
