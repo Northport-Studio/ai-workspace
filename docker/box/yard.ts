@@ -1165,8 +1165,19 @@ function proofOf(session: string, request: Record<string, unknown>): { claims: s
 	return { claims, nonce, mac: createHmac("sha256", signature).update(`${nonce}\n${digest}`).digest("hex") };
 }
 
-/** Leaves a request for the runner and waits for Yard's answer. */
-async function ask(request: Record<string, unknown>, waitMs = 60_000, soft = false): Promise<{ ok: boolean; data?: any; code?: string; error?: string }> {
+type Answer = { ok: boolean; data?: any; code?: string; error?: string };
+
+/**
+ * Leaves a request for the runner and waits for Yard's answer. A request another box's relay picked up (`wrong_box`)
+ * was refused before it did anything, so it is asked once more, under a new id.
+ */
+async function ask(request: Record<string, unknown>, waitMs = 60_000, soft = false): Promise<Answer> {
+	const first = await askOnce(request, waitMs, soft);
+	return first.ok || first.code !== "wrong_box" ? first : askOnce(request, waitMs, soft);
+}
+
+/** One request, one answer. */
+async function askOnce(request: Record<string, unknown>, waitMs: number, soft: boolean): Promise<Answer> {
 	// A member's requests (they carry the box session) go to their own run directory, which no one else can read.
 	const dir = process.env.YARD_CLI_DIR || join(runDir, "cli");
 	mkdirSync(dir, { recursive: true, mode: 0o700 });
