@@ -17,6 +17,22 @@ export const LINK_PROTOCOL_VERSION = 3;
 /** The oldest protocol the API still accepts. */
 export const LINK_PROTOCOL_MIN = 1;
 
+/**
+ * The largest message the runner link carries, in bytes: the API's WebSocket server refuses anything larger
+ * (`maxPayloadLength`) by closing the whole socket, which fails every call and stream of the runner. Both ends check
+ * a frame against it before sending and fail that one call (`too_large`) instead. Bulk data (file reads and writes)
+ * goes as a stream of small chunks (`fs.readStream`, `fs.writeStream`), never as one frame.
+ */
+export const LINK_MAX_FRAME_BYTES = 16 * 1024 * 1024;
+
+/** Whether a serialized frame fits `LINK_MAX_FRAME_BYTES`. Cheap for small frames: a UTF-8 byte is at most 3 per UTF-16 unit. */
+export function fitsLinkFrame(text: string): boolean {
+	if (text.length * 3 <= LINK_MAX_FRAME_BYTES) return true;
+	if (text.length > LINK_MAX_FRAME_BYTES) return false;
+	const bytes = typeof Buffer !== "undefined" ? Buffer.byteLength(text) : new TextEncoder().encode(text).length;
+	return bytes <= LINK_MAX_FRAME_BYTES;
+}
+
 export const LinkCloseCode = {
 	helloTimeout: 4000,
 	helloInvalid: 4001,

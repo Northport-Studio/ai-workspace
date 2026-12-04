@@ -8,6 +8,7 @@ import type { Context } from "hono";
 import type { App, AppEnv } from "../app.ts";
 import { docShare, org, user, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
+import { canStreamFiles, readRunnerFile, SINGLE_FRAME_FILE_BYTES } from "../lib/file-stream.ts";
 import { audit } from "../lib/admin.ts";
 import { renderBody, renderShareMessage, renderSharedDocPage, type SharedDoc, shareCsp } from "../lib/doc-share/page.ts";
 import { type DocShareRow, hashShareToken, liveShare, liveSharesOf, mintShare, revokeShares, SHARE_TOKEN, shareToken, shareUrl } from "../lib/doc-share/shares.ts";
@@ -253,11 +254,16 @@ export function registerDocShareHtmlRoutes(app: App, deps: AppDeps): void {
 			}
 			const { ws, runnerId, doc } = await open(token);
 			if (!renderBody(doc, token).images.has(path)) throw new Gone();
-			const file = await links.call(runnerId, "fs.read", { root: { workspaceId: ws.id, scope: "workspace" }, path, encoding: "base64", maxBytes: 25 * 1024 * 1024 }, { timeoutMs: 60_000 }).catch((err) => {
+			const root = { workspaceId: ws.id, scope: "workspace" as const };
+			const refused = (err: unknown) => {
 				throw (err as { code?: string }).code === "not_found" ? new Gone() : new Unavailable();
-			});
+			};
+			// Streamed when the runner can: one link frame carries 16 MB. Else one read, never a cut-off image.
+			const body = canStreamFiles(links, runnerId)
+				? await readRunnerFile(links, runnerId, root, path).then((file) => file.body, refused)
+				: await links.call(runnerId, "fs.read", { root, path, encoding: "base64", maxBytes: SINGLE_FRAME_FILE_BYTES }, { timeoutMs: 60_000 }).then((file) => (file.truncated ? refused(file) : Buffer.from(file.content, "base64")), refused);
 			const type = mimeFor(path);
-			return c.body(Buffer.from(file.content, "base64"), 200, {
+			return c.body(body, 200, {
 				...PAGE_HEADERS,
 				"Content-Type": type,
 				"Content-Disposition": "inline",
