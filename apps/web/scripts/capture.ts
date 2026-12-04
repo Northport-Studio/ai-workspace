@@ -201,6 +201,20 @@ for (const target of targets) {
 				}
 				if (step.press) await page.keyboard.press(step.press);
 				if (step.hover) await page.hover(step.hover);
+				// A drag from one element (its own dragstart fills the payload) held over another, not dropped: what the target
+				// says before the drop. Headless Chromium starts no HTML drag from mouse moves, so the events are dispatched.
+				if (step.dragHold) {
+					const [from, to] = step.dragHold;
+					await page.waitForSelector(to);
+					await page.locator(from).first().evaluate((node, to) => {
+						const data = new DataTransfer();
+						node.dispatchEvent(new DragEvent("dragstart", { bubbles: true, cancelable: true, dataTransfer: data }));
+						const target = document.querySelector(to)!;
+						const box = target.getBoundingClientRect();
+						const at = { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 };
+						for (const kind of ["dragenter", "dragover"]) target.dispatchEvent(new DragEvent(kind, { bubbles: true, cancelable: true, dataTransfer: data, ...at }));
+					}, to);
+				}
 				// The app's own drag payload (`application/x-yard-item`), dragged over a target (`dragOver`) or dropped on it (`drop`).
 				for (const [selector, items, kinds] of [step.dragOver && [step.dragOver[0], step.dragOver[1], ["dragstart", "dragenter", "dragover"]], step.drop && [step.drop[0], step.drop[1], ["dragstart", "dragenter", "dragover", "drop", "dragend"]]].filter(Boolean) as [string, unknown[], string[]][]) {
 					await page.locator(selector).first().evaluate((node, [items, kinds]) => {

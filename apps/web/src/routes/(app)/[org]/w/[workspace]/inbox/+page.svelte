@@ -8,7 +8,7 @@
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import type { ConversationMessageDto, InboxItem } from "@yard/shared/contract";
-	import { Avatar, Button, Icon, IconButton, MentionPeek, dragCarries, readDrop, MessageActions, MessageReactions, PageHeader, ReferenceCard, TextArea, TextField, UseInMenu, cx, type LinkedRow } from "@yard/shared/ui";
+	import { Avatar, Button, Icon, IconButton, MentionPeek, dragCarries, itemOfWorkRef, readDrop, setItemDrag, MessageActions, MessageReactions, PageHeader, ReferenceCard, TextArea, TextField, UseInMenu, cx, type LinkedRow } from "@yard/shared/ui";
 	import type { Reference } from "@yard/shared/doc";
 	import type { EntityRef } from "@yard/shared/entity";
 	import { api, unwrap } from "#lib/api.ts";
@@ -190,6 +190,11 @@
 		event.preventDefault();
 		void view.attach(files);
 	}
+	/** A message's file dragged out: a workspace file, which a project's row or tab takes (it says so before the drop). */
+	function dragFile(event: DragEvent, path: string) {
+		setItemDrag(event.dataTransfer, itemOfWorkRef({ kind: "file", id: path, label: fileName(path), path }));
+		if (event.dataTransfer) event.dataTransfer.effectAllowed = "copy";
+	}
 	// ── Drops: on the conversation the dropped things are sent at once, on the composer they join the draft ──
 	/** Where a drag in flight would land, so the target says what the drop does before it happens. */
 	let dropOver = $state<"pane" | "composer" | null>(null);
@@ -289,14 +294,14 @@
 			{/if}
 			{#each message.attachments as path (path)}
 				{#if isPicture(path)}
-					<div class="group/file relative mt-2 w-fit max-w-full" data-message-file={path}>
+					<div class="group/file relative mt-2 w-fit max-w-full" data-message-file={path} draggable="true" ondragstart={(event) => dragFile(event, path)} role="group" aria-label={fileName(path)}>
 						<img class="max-h-72 max-w-full rounded border border-line" src={fileUrl(path)} alt={fileName(path)} />
 						<span class="absolute right-1.5 top-1.5 rounded-control bg-surface opacity-0 shadow-overlay transition-opacity group-focus-within/file:opacity-100 group-hover/file:opacity-100 max-sm:opacity-100">
 							<UseInMenu compact {projects} name={fileName(path)} busy={fileUse.busy === path} onpick={(id) => useIn(path, id)} />
 						</span>
 					</div>
 				{:else}
-					<div class="mt-1 flex items-center gap-2" data-message-file={path}>
+					<div class="mt-1 flex items-center gap-2" data-message-file={path} draggable="true" ondragstart={(event) => dragFile(event, path)} role="group" aria-label={fileName(path)}>
 						<a class="flex min-w-0 items-center gap-1 text-body underline" href={`${base}/files?path=${encodeURIComponent(path)}`}><Icon name="paperclip" size={13} /><span class="truncate">{fileName(path)}</span></a>
 						<UseInMenu {projects} name={fileName(path)} busy={fileUse.busy === path} onpick={(id) => useIn(path, id)} />
 					</div>

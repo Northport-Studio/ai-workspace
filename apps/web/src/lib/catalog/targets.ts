@@ -15,7 +15,7 @@ import { DEMO_FEEDBACK_MOCKS, demoAdminFeedbackMocks } from "./feedback-demo.ts"
 import { DEMO_APP_ENV, DEMO_ENV, DEMO_LOGS, DEMO_ORG_CONFIGS, DEMO_PROJECT_APPS, DEMO_PROJECT_APPS_EMPTY, DEMO_ROWS, DEMO_TABLES, DEMO_WORKSPACE_APPS, DEMO_WORKSPACE_APPS_EMPTY, DEMO_WORKSPACE_APPS_EMPTY_SETTINGS, DEMO_WORKSPACE_APPS_SETTINGS, DEMO_WORKSPACE_CONFIGS, DEMO_WORKSPACE_ENV } from "./apps-demo.ts";
 
 /** One step of a shot. `unless`: these steps, only when nothing matches the selector (made by an earlier shot already). `long`: a `waitFor` for the scripted agent, which takes a while. */
-export type Step = { store?: [key: string, value: string]; click?: string; clickIfPresent?: string; clickIfVisible?: string; clickThrough?: string; shiftClick?: string; ctrlClick?: string; rightClick?: string; rightClickAt?: [selector: string, x: number, y: number]; clickOr?: [selector: string, opener: string, item: string]; press?: string; hover?: string; dragOver?: [selector: string, items: unknown[]]; drop?: [selector: string, items: unknown[]]; fill?: [selector: string, value: string]; waitFor?: string; gone?: string ; unless?: [selector: string, steps: Step[]]; long?: boolean };
+export type Step = { store?: [key: string, value: string]; click?: string; clickIfPresent?: string; clickIfVisible?: string; clickThrough?: string; shiftClick?: string; ctrlClick?: string; rightClick?: string; rightClickAt?: [selector: string, x: number, y: number]; clickOr?: [selector: string, opener: string, item: string]; press?: string; hover?: string; dragOver?: [selector: string, items: unknown[]]; dragHold?: [from: string, to: string]; drop?: [selector: string, items: unknown[]]; fill?: [selector: string, value: string]; waitFor?: string; gone?: string ; unless?: [selector: string, steps: Step[]]; long?: boolean };
 
 export interface CaptureTarget {
 	id: string;
@@ -2150,6 +2150,26 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 			{ waitFor: "[data-message-file$='export-report.csv']" },
 			{ drop: ["[data-drop-composer]", [{ type: "project", id: "ctr_demo", label: "Export to CSV", source: {} }]] },
 			{ dragOver: ["[data-drop-pane]", [{ type: "doc", id: "doc_abc123", label: "Launch plan", source: { sheetId: null } }]] },
+		],
+	},
+	// A message's file dragged onto a project's row in the sidebar: the row says what the drop does before it happens.
+	{
+		id: "message-file-to-project",
+		path: "/:org/w/:workspace/inbox",
+		waitFor: "span[role='status']:has-text('Drop to attach to')",
+		needsStack: true,
+		as: "alex",
+		only: "desktop",
+		theme: "light",
+		mocks: MESSAGE_AT_MOCKS,
+		steps: [
+			{ click: "[aria-label='New channel']" },
+			{ fill: ["input[aria-label='Channel name']", "exports"] },
+			{ click: "[data-new-conversation-start]" },
+			{ waitFor: "[data-message-composer]" },
+			{ drop: ["[data-drop-pane]", [{ type: "file", id: "uploads/export-report.csv", label: "export-report.csv", source: { path: "uploads/export-report.csv" } }]] },
+			{ waitFor: "[data-message-file$='export-report.csv']" },
+			{ dragHold: ["[data-message-file$='export-report.csv'] a", "[data-sidebar-section='active'] [data-nav-kind='project']"] },
 		],
 	},
 	{ id: "files-empty-search", path:"/:org/w/:workspace/files", waitFor: "[data-files-clear-search]", needsStack: true, as: "alex", mocks: LISTS_FILES_MOCKS(), steps: [{ waitFor: "[data-files-list] [data-file-list-row='doc:doc_l2']" }, { fill: ["[data-files-find] input, input[data-files-find]", "invoices"] }] },
