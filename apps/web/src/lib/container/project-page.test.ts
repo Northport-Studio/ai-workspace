@@ -139,6 +139,23 @@ describe("the project page's lines", () => {
 		expect(startSentence([repo({ mode: "readonly" })])).toContain("works in the project's own files.");
 	});
 
+	test("the spec's foot says what is already on the branch, and that starting carries on from it", () => {
+		const slug = "hairprofessional-tool";
+		expect(startSentence([repo({ slug })])).toBe(`Nothing is built until you start. The agent then works in its own branch of ${slug}.`);
+		expect(startSentence([repo({ slug, commits: 2 })])).toBe(`2 commits are already on the branch of ${slug}. Starting carries on from them.`);
+		expect(startSentence([repo({ slug, commits: 1 })])).toBe(`1 commit is already on the branch of ${slug}. Starting carries on from it.`);
+		expect(startSentence([repo({ slug, dirty: 3 })])).toBe(`3 changed files are already in the branch of ${slug}, not committed yet. Starting carries on from them.`);
+		expect(startSentence([repo({ slug, commits: 1, dirty: 3 })])).toBe(`1 commit and 3 changed files are already on the branch of ${slug}. Starting carries on from them.`);
+		// Only the repositories with work are named; "branches" when there are several.
+		expect(startSentence([repo({ commits: 2 }), repo({ slug: "api", commits: 1 }), repo({ slug: "web" }), repo({ slug: "docs", mode: "readonly", commits: 4 })])).toBe("3 commits are already on the branches of atlas and api. Starting carries on from them.");
+		// A removed checkout's changed files are gone; its commits are not.
+		expect(startSentence([repo({ dirty: 3, worktreeRemoved: true })])).toBe("Nothing is built until you start. The agent then works in its own branch of atlas.");
+		expect(startSentence([repo({ commits: 1, dirty: 3, worktreeRemoved: true })])).toBe("1 commit is already on the branch of atlas. Starting carries on from it.");
+		// Read-only repositories never count.
+		expect(startSentence([repo({ mode: "readonly", commits: 2, dirty: 1 })])).toBe("Nothing is built until you start. The agent then works in the project's own files.");
+		for (const over of [{ commits: 2 }, { dirty: 3 }, { commits: 1, dirty: 3 }]) expect(startSentence([repo(over)])).not.toContain("Nothing is built");
+	});
+
 	test("the plan's steps come from the progress file, else the to-do list, and fold around the step being worked on", () => {
 		const plan = Array.from({ length: 9 }, (_, i) => ({ text: `Step ${i + 1}`, status: i < 4 ? "completed" : i === 4 ? "in_progress" : "pending" })) as Parameters<typeof planRows>[0]["plan"];
 		const rows = planRows({ progress: null, plan });
