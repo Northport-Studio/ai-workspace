@@ -2364,3 +2364,59 @@ function APPS_MOCKS(apps: unknown): Mocks {
 		{ path: "^/v1/orgs/[^/]+/repos/[^/]+/apps$", body: { configs: DEMO_ORG_CONFIGS } },
 ];
 }
+
+/** A conversation's latest messages, for the range picker over a chat composer it is dropped on. */
+const CONVERSATION_RANGE_MOCKS: Mocks = [
+	{
+		path: "^/v1/conversations/cnv_onboarding/messages$",
+		method: "GET",
+		body: {
+			more: false,
+			messages: [
+				["Mia Chen", "Kicking off the onboarding redesign: the brief is in Docs", 2, "2026-12-02T10:04:00Z"],
+				["Alex Kim", "First pass at the welcome screen, three options", 5, "2026-12-03T09:30:00Z"],
+				["Sam Ruiz", "Option B reads best on a phone", 0, "2026-12-03T16:12:00Z"],
+				["Mia Chen", "Going with B. The copy still needs a pass", 3, "2026-12-04T09:02:00Z"],
+				["Alex Kim", "Copy pass done, see the doc", 0, "2026-12-04T11:40:00Z"],
+				["Sam Ruiz", "Shipping behind the flag on Monday", 1, "2026-12-04T14:18:00Z"],
+			].map(([name, body, replies, createdAt], at) => ({ id: `msg_onb${at}`, conversationId: "cnv_onboarding", seq: at * 3 + 1, author: { id: `usr_${at}`, name }, body, attachments: [], threadRootId: null, alsoInChannel: false, replies, reactions: [], byAgent: false, agent: null, proposal: null, pinnedAt: null, editedAt: null, deletedAt: null, createdAt })),
+		},
+	},
+];
+
+/** A conversation dropped on a project's chat composer: which of its messages go in, chosen above the box. */
+const CONVERSATION_DROP: Step[] = [
+	{ waitFor: "[data-sidebar-section='active'] [data-nav-kind='project']" },
+	{ click: "[data-sidebar-section='active'] [data-nav-kind='project']" },
+	{ waitFor: "[data-chat-composer-area] [data-field='box']" },
+	{ drop: ["[data-chat-composer-area] [data-field='box']", [{ type: "conversation", id: "cnv_onboarding", label: "#onboarding", source: {} }]] },
+	{ waitFor: "[data-conversation-range] [data-range-size]:not([data-range-size='0'])" },
+];
+CAPTURE_TARGETS.push(
+	// Dropped: the picker is open with its six choices, on the last 50 (here, all six messages and their replies).
+	{ id: "conversation-range", path: "/:org/w/:workspace", waitFor: "[data-conversation-range='recent']", needsStack: true, as: "alex", only: "desktop", theme: "light", mocks: CONVERSATION_RANGE_MOCKS, steps: CONVERSATION_DROP },
+	// One thread chosen and added: the chip says the conversation and its size; clicking it opens the picker again.
+	{
+		id: "conversation-chip",
+		path: "/:org/w/:workspace",
+		waitFor: "[data-composer-chip='cnv_onboarding'][data-composer-chip-choose]",
+		needsStack: true,
+		as: "alex",
+		only: "desktop",
+		theme: "light",
+		mocks: CONVERSATION_RANGE_MOCKS,
+		steps: [...CONVERSATION_DROP, { click: "[data-range-choice='thread']" }, { click: "[data-range-add]" }, { gone: "[data-conversation-range]" }],
+	},
+	// The chip clicked: the picker opens again on what was chosen, its button now Update.
+	{
+		id: "conversation-chip-reopen",
+		path: "/:org/w/:workspace",
+		waitFor: "[data-conversation-range='thread'] [data-range-add]:text-is('Update')",
+		needsStack: true,
+		as: "alex",
+		only: "desktop",
+		theme: "light",
+		mocks: CONVERSATION_RANGE_MOCKS,
+		steps: [...CONVERSATION_DROP, { click: "[data-range-choice='thread']" }, { click: "[data-range-add]" }, { gone: "[data-conversation-range]" }, { click: "[data-composer-chip='cnv_onboarding'] [tabindex='0']" }],
+	},
+);

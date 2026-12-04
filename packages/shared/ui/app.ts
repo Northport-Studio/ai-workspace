@@ -25,6 +25,7 @@ export { default as ComposerSuggest } from "./app/ComposerSuggest.svelte";
 export { default as ModelPill } from "./app/ModelPill.svelte";
 export { default as AgentMenu } from "./app/composer/AgentMenu.svelte";
 export { default as ComposerPicker } from "./app/composer/ComposerPicker.svelte";
+export { default as ConversationRange, type RangeOption } from "./app/composer/ConversationRange.svelte";
 export { default as QueuedMessages } from "./app/QueuedMessages.svelte";
 export { applySuggestion, currentCommand, currentMention, filterFiles, filterRefs, suggestionsFor, type ComposerCommand, type ComposerRef, type ComposerSuggestion } from "./app/composer-assist.ts";
 export { default as DictationButton } from "./app/DictationButton.svelte";

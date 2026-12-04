@@ -101,6 +101,7 @@
 	import { applySuggestion, suggestionsFor, type ComposerCommand, type ComposerRef, type ComposerSuggestion } from "./composer-assist.ts";
 	import ComposerAttachMenu, { type ComposerAttachFind, type ComposerAttachSource } from "./composer/ComposerAttachMenu.svelte";
 	import ComposerChips, { type ComposerChip } from "./composer/ComposerChips.svelte";
+	import ConversationRange from "./composer/ConversationRange.svelte";
 	import PastedTextNotice from "./composer/PastedTextNotice.svelte";
 	import { PastedText, pastedAttachment, type PasteTextRule } from "./composer/pasted-text.svelte.ts";
 	import SpecFirstToggle from "./composer/SpecFirstToggle.svelte";
@@ -201,6 +202,10 @@
 		/** The context: a chip per thing the message reads. */
 		chips?: ComposerChip[];
 		onremovechip?: (id: string) => void;
+		/** A chip that has a choice (a conversation's range) was clicked: reopen it. */
+		onopenchip?: (id: string) => void;
+		/** A conversation dropped on the box: which of its messages go in, chosen above the box. */
+		range?: import("svelte").ComponentProps<typeof ConversationRange> | null;
 		/** "+" after the chips. */
 		onaddchip?: (anchor: HTMLElement) => void;
 		/** "+"'s words while there are no chips (the work variant): "Drag in docs, files, …". */
@@ -319,6 +324,8 @@
 		onmentionref,
 		chips: chipsProp = [],
 		onremovechip,
+		onopenchip,
+		range = null,
 		onaddchip,
 		addChipLabel,
 		chipsNote,
@@ -834,6 +841,7 @@
 	>
 		{#if head}{@render head()}{/if}
 		{#if banner}<div class="px-2.5 pt-2">{@render banner()}</div>{/if}
+		{#if range}<div class="px-2.5 pt-2.5"><ConversationRange {...range} /></div>{/if}
 		{#if offline}
 			<p class="m-2.5 mb-0 flex items-center gap-2 rounded-control bg-warn-bg px-2.5 py-1.5 text-small text-warn-text" role="status" data-composer-offline><Icon name="info" size={14} />Offline: kept as a draft, sent when you're back</p>
 		{:else if resending}
@@ -842,7 +850,7 @@
 		{#if showChips || roundChip}
 			<div class="flex flex-wrap items-center gap-2 px-3 pt-3">
 				{#if roundChip}<span class="inline-flex h-8 flex-none items-center gap-2 rounded-control border border-gray-9 bg-bg-subtle px-2 text-small text-fg" data-composer-round><Icon name="grid" size={16} />{roundChip}</span>{/if}
-				{#if showChips}<ComposerChips {chips} onremove={onremovechip} onadd={work ? undefined : onaddchip} addLabel={addChipLabel} {onbranch} note={chipsNote} dropping={!work && dragging && (dragRef || dropHint)} {dropLabel} {disabled} />{/if}
+				{#if showChips}<ComposerChips {chips} onremove={onremovechip} onopen={onopenchip} onadd={work ? undefined : onaddchip} addLabel={addChipLabel} {onbranch} note={chipsNote} dropping={!work && dragging && (dragRef || dropHint)} {dropLabel} {disabled} />{/if}
 			</div>
 		{/if}
 		{#if items.length > 0}

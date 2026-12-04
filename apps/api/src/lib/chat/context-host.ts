@@ -57,7 +57,7 @@ export interface DocsHostOptions {
 }
 
 /** The kinds that have no file of their own: the host writes one for each, from the database (`DocsHostOptions.generate`). */
-const GENERATED_KINDS: KindKey[] = ["monitor", "stat", "block:flow", "block:cron", "block:insight", "block:environment", "block:stat"];
+const GENERATED_KINDS: KindKey[] = ["conversation", "monitor", "stat","block:flow", "block:cron", "block:insight", "block:environment", "block:stat"];
 for (const kind of GENERATED_KINDS) setKindParts(kind, { generate: (ref, host) => (host instanceof DocsHost ? host.generate(ref) : null) });
 
 /**

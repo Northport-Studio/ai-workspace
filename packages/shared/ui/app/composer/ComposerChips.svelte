@@ -21,6 +21,8 @@
 		linked?: { from: string };
 		/** Stays on every message (the chat's own place): no remove button. */
 		fixed?: boolean;
+		/** It has a choice to make again (a conversation's range): clicking its name reopens it (`onopen`). */
+		choose?: boolean;
 	}
 </script>
 
@@ -34,6 +36,8 @@
 	interface Props {
 		chips: ComposerChip[];
 		onremove?: (id: string) => void;
+		/** A chip with a choice (`choose`) was clicked. */
+		onopen?: (id: string) => void;
 		/** "+" at the end of the row: what else to add, hung from the button. */
 		onadd?: (anchor: HTMLElement) => void;
 		/** The label of "+" when the row is empty: "Drag in docs, files, prototypes, projects, research". */
@@ -49,7 +53,7 @@
 		disabled?: boolean;
 	}
 
-	let { chips, onremove, onadd, addLabel, onbranch, note, dropping = false, dropLabel = "Drop to add as context", disabled = false }: Props = $props();
+	let { chips, onremove, onopen, onadd, addLabel, onbranch, note, dropping = false, dropLabel = "Drop to add as context", disabled = false }: Props = $props();
 
 	/** A chip's id is its reference's key (`doc:<id>`), so it drags as that; one that is not (a page's own) stays put. */
 	function chipRef(chip: ComposerChip): EntityRef | undefined {
@@ -63,7 +67,8 @@
 	/** What the chip says after its name: its own word, else its kind ("doc", "upload"); a repository says its branch instead. */
 	function chipKind(chip: ComposerChip, ref: EntityRef | undefined): { word?: string; icon?: IconName } {
 		if (chip.linked) return { word: `from ${chip.linked.from}` };
-		if (chip.branch || chip.fixed || chip.accent) return {};
+		// A chip with a choice says it in its label ("#design · last 50"): no kind word to crowd it.
+		if (chip.branch || chip.fixed || chip.accent || chip.choose) return {};
 		if (chip.kind) return { word: chip.kind };
 		return ref ? kindWord(ref, chip.label) : {};
 	}
@@ -83,7 +88,9 @@
 			title={chip.linked ? `${chip.label}: attached as a link from ${chip.linked.from}; it stays where it is` : chip.label}
 			removable={!!onremove && !disabled && !chip.fixed}
 			onremove={() => onremove?.(chip.id)}
+			onopen={chip.choose && onopen && !disabled ? () => onopen(chip.id) : undefined}
 			class="min-w-0 flex-none"
+			data-composer-chip-choose={chip.choose ? "" : undefined}
 			data-composer-chip={chip.id}
 			data-composer-linked={chip.linked ? chip.linked.from : undefined}
 		>

@@ -13,6 +13,7 @@ import { appendDictated, type Dictation } from "./dictation.svelte.ts";
 import { dropIntoChat, refusedText, type RoomHas } from "./drop-context.ts";
 import type { ResourceMention } from "./mentionables.ts";
 import { canCaptureScreen } from "./screen-capture.ts";
+import { conversationChipLabel, ConversationPick } from "./conversation-pick.svelte.ts";
 import { CHAT_TEXT_MAX } from "@yard/shared/contract";
 import { pasteTextRule } from "./paste-text.ts";
 
@@ -48,6 +49,8 @@ export function chatComposerModel(options: ChatComposerOptions) {
 	const ensure = options.ensure ?? (async () => options.chat());
 	const blocked = () => options.blocked?.() ?? false;
 	const mine = (author: string) => author === options.me() || options.isOwner();
+	/** A conversation dropped on the box: which of its messages go in, chosen above the box. */
+	const pick = new ConversationPick();
 	const props = {
 		/** The messages waiting for the agent, as the box lists them: who may take back, steer or edit each. */
 		get queued(): QueuedMessage[] {
@@ -73,7 +76,11 @@ export function chatComposerModel(options: ChatComposerOptions) {
 				...(options.extraChips?.() ?? []),
 				...chat.monitors.map((m) => ({ id: m.id, label: m.label, icon: "activity" as const })),
 				...chat.context.map((b) => ({ id: b.id, label: b.label, icon: "square-dashed" as const, ...(b.from ? { linked: { from: b.from } } : {}) })),
-				...chat.dropped.map((d) => ({ id: d.id, ref: { kind: d.kind, id: d.id, label: d.label } as EntityRef, label: d.label, icon: DROPPED_ICONS[d.kind], ...(d.from ? { linked: { from: d.from } } : {}) })),
+				...chat.dropped.map((d): ComposerChip =>
+					d.kind === "conversation"
+						? { id: d.id, ref: { kind: d.kind, id: d.id, label: d.label, ...(d.range ? { range: d.range } : {}) }, label: conversationChipLabel(d), icon: "chat", choose: true }
+						: { id: d.id, ref: { kind: d.kind, id: d.id, label: d.label } as EntityRef, label: d.label, icon: DROPPED_ICONS[d.kind], ...(d.from ? { linked: { from: d.from } } : {}) },
+				),
 				...chat.added.map((a) => ({ id: a.id, label: a.label, icon: a.kind === "repository" ? ("repo" as const) : ("square-dashed" as const), kind: "Added" })),
 			];
 		},
@@ -90,6 +97,18 @@ export function chatComposerModel(options: ChatComposerOptions) {
 			if (!chat) return;
 			const refused = dropIntoChat(chat, refs, options.room(), options.roomHas?.() ?? {}, (repoId) => sourcesOf(options.workspaceId()).repos.find((mounted) => mounted.repo.id === repoId)?.repo.slug);
 			if (refused.length) options.toast(refusedText(refused));
+			// A conversation without a range chosen yet: choose which of its messages, above the box.
+			const conversation = refs.find((ref) => ref.kind === "conversation" && !ref.range);
+			if (conversation) pick.open(chat, conversation.id, false);
+		},
+		/** The picker over a dropped conversation, while it is open. */
+		get range() {
+			return blocked() ? null : pick.props;
+		},
+		/** A conversation's chip was clicked: choose its messages again. */
+		onopenchip(id: string): void {
+			const chat = options.chat();
+			if (chat && !blocked()) pick.open(chat, id, true);
 		},
 		/** "A screenshot", where the screen can be captured: a picture of it, as a file of the next message. */
 		get onscreenshot() {

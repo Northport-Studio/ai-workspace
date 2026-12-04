@@ -4,6 +4,7 @@
  */
 import type { Reference } from "../doc/schema.ts";
 import { registeredEntityKinds } from "./kinds.ts";
+import type { ConversationRange } from "./conversation-range.ts";
 import { canonicalKind, ENTITY_KINDS, type EntityKind, type EntityRef } from "./ref.ts";
 
 const KINDS = new Set<string>(ENTITY_KINDS);
@@ -29,6 +30,8 @@ export interface FlatRef {
 	path?: string;
 	/** A branch, pull request or commit of `repoId`: a moving reference, resolved when it is read. */
 	ref?: { type: "branch" | "pr" | "commit" | "issue"; name: string; number?: number };
+	/** A conversation's messages that are meant. */
+	range?: ConversationRange;
 }
 
 export function entityOfFlat(flat: FlatRef): EntityRef | null {
@@ -43,6 +46,7 @@ export function entityOfFlat(flat: FlatRef): EntityRef | null {
 	if (flat.label !== undefined) out.label = flat.label;
 	if (flat.sheetId !== undefined) out.scope = { sheetId: flat.sheetId };
 	if (flat.blockType) out.blockType = flat.blockType;
+	if (flat.range && kind === "conversation") out.range = flat.range;
 	if (repoId && (flat.ref || flat.path || kind === "repo" || kind.startsWith("repo-") || isFile)) {
 		out.repo = { repoId, ...(flat.ref ? { ref: flat.ref } : {}), ...(flat.path && isFile ? { path: flat.path } : {}) };
 		// A workspace file has no repository: only a file that came with one is a repo file.
@@ -58,6 +62,7 @@ export function flatOfEntity(ref: EntityRef): FlatRef {
 	if (ref.label !== undefined) flat.label = ref.label;
 	if (ref.scope?.sheetId !== undefined) flat.sheetId = ref.scope.sheetId;
 	if (ref.blockType) flat.blockType = ref.blockType;
+	if (ref.range) flat.range = ref.range;
 	if (ref.repo) {
 		flat.repoId = ref.repo.repoId;
 		if (ref.repo.ref) flat.ref = ref.repo.ref;

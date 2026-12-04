@@ -22,6 +22,8 @@ export interface EntityScope {
 	repoId?: string;
 }
 
+import type { ConversationRange } from "./conversation-range.ts";
+
 /** A repository, and what in it: a ref (branch, pull request, commit), a path and lines. */
 export interface EntityRepo {
 	repoId: string;
@@ -45,6 +47,8 @@ export interface EntityRef {
 	href?: string;
 	/** What of it is meant, when not all of it: a doc's section headings, a prototype's screen ids. */
 	parts?: string[];
+	/** A conversation's messages that are meant (`conversation-range.ts`); left out, its recent ones. */
+	range?: ConversationRange;
 }
 
 /** One key per thing: two refs with the same key are the same reference. */

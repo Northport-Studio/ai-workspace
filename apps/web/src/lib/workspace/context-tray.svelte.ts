@@ -9,6 +9,7 @@ import type { SidebarState } from "./sidebar.svelte.ts";
 
 const ICON: Record<WorkRef["kind"], IconName> = {
 	action: "zap",
+	conversation: "chat",
 	goal: "target",
 	doc: "file-text",
 	prototype: "square-dashed",

@@ -134,6 +134,7 @@ a quote and ` ``` ` for code.
 | `Enter` | Send the message. While the agent is working it waits in the queue and goes next. |
 | `⌘/Ctrl+Enter` | While the agent is working: steer the message into the running turn instead of queueing it (Claude Code). |
 | `Shift+Enter` | A new line in the message. |
+| `Enter` / `Esc` | In the picker over a conversation dropped on the box: add the messages chosen, or take the conversation back out. See [a conversation as context](../features/chat.md#conversation-context). |
 | `←` `→` `↑` `↓` | On a resize handle of the chat window (its top edge, left edge or top-left corner): resize it by 20 pixels. |
 | `⌘/Ctrl+Enter` | In a work composer (**Start work**, Home, a canvas): start the work. `Enter` is a new line there. |
 | `⌘/Ctrl+Enter` | In the work composer (Home's, or a board's): start what it is set to, such as a project. `Enter` is a new line there. |

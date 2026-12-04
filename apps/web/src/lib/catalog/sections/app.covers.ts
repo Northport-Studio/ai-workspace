@@ -26,6 +26,7 @@ export const covers = [
 	"ModelPill",
 	"AgentMenu",
 	"ComposerPicker",
+	"ConversationRange",
 	"HomeList",
 	"QueuedMessages",
 	"DictationButton",

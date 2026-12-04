@@ -3,6 +3,7 @@ export { NOTE_ATTACHMENTS };
 import type { components } from "@yard/shared/client";
 import type { ChatDelta, ChatLimitsEvent } from "@yard/shared/contract";
 import type { ChatPlace, ContextEntity, PrototypePrefs } from "@yard/shared/contract";
+import type { ConversationRange } from "@yard/shared/entity";
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { errorText } from "#lib/format/nav.ts";
@@ -127,12 +128,15 @@ export interface ChatContextBlock {
  * whole where the chat can), or a project, goal, repository or chat (told to the agent as a link).
  */
 export interface ChatDroppedDoc {
-	kind: "doc" | "canvas" | "project" | "goal" | "repo" | "chat" | "research" | "file" | "action";
-	/** The doc's id, the canvas tab's sheet id, the project's, goal's, repository's or chat's id. */
+	kind: "doc" | "canvas" | "project" | "goal" | "repo" | "chat" | "research" | "file" | "action" | "conversation";
+	/** The doc's id, the canvas tab's sheet id, the project's, goal's, repository's, chat's or conversation's id. */
 	id: string;
 	label: string;
 	/** Attached from outside the chat's place: the section it came from ("Docs", "Projects"). Told to the agent as a link. */
 	from?: string;
+	/** A conversation: which of its messages go in (the last 50 until one is chosen), and how many that is, once known. */
+	range?: ConversationRange;
+	size?: number;
 }
 
 /** A block or repository linked to the project from its chat: a chip until the next message, which names it as newly added. */
@@ -721,7 +725,7 @@ export class ChatController {
 		this.dropped = [];
 		// Blocks picked here, blocks of other tabs, and what was dropped on the composer: things, read with what they depend on.
 		const given = sendContext(
-			[...this.context.map((block) => ({ kind: "block", id: block.id, label: block.label, ...(block.sheetId !== undefined ? { sheetId: block.sheetId } : {}) })), ...monitors.map((monitor) => ({ kind: "monitor", id: monitor.id })), ...dropped.map((d) => ({ kind: d.kind, id: d.id, label: d.label, ...(d.kind === "repo" ? { repoId: d.id } : {}) }))],
+			[...this.context.map((block) => ({ kind: "block", id: block.id, label: block.label, ...(block.sheetId !== undefined ? { sheetId: block.sheetId } : {}) })), ...monitors.map((monitor) => ({ kind: "monitor", id: monitor.id })), ...dropped.map((d) => ({ kind: d.kind, id: d.id, label: d.label, ...(d.kind === "repo" ? { repoId: d.id } : {}), ...(d.range ? { range: d.range } : {}) }))],
 			files.flatMap((file) => (file.path ? [file.path] : [])),
 		);
 		const newly = added.length ? { blockIds: added.flatMap((a) => (a.kind === "block" ? [a.id] : [])), repos: added.flatMap((a) => (a.kind === "repository" ? [a.name ?? a.label] : [])) } : undefined;
@@ -1121,6 +1125,11 @@ export class ChatController {
 	/** Docs and canvas tabs dropped on the composer: context of the next message only, once each. */
 	addDropped(items: ChatDroppedDoc[]): void {
 		this.dropped = [...this.dropped, ...items.filter((item, at) => !this.dropped.some((have) => have.id === item.id) && items.findIndex((other) => other.id === item.id) === at)];
+	}
+
+	/** A dropped conversation's messages were chosen: its range, and how many messages that is. */
+	setDroppedRange(id: string, range: ConversationRange, size: number): void {
+		this.dropped = this.dropped.map((item) => (item.id === id ? { ...item, range, size } : item));
 	}
 
 	/** Something was linked to the project from this chat: a chip until the next message, which names it as newly added. */

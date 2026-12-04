@@ -1,10 +1,26 @@
 import { z } from "zod";
 import { BlockId, BlockPath, SheetId } from "../canvas/model.ts";
+import { RANGE_MAX } from "../entity/conversation-range.ts";
 import { ENTITY_KINDS, type EntityRef } from "../entity/ref.ts";
 
 /** A path under the workspace home given as context ("this file"): a note, a doc, an upload, a prototype's page, a repository file under `repos/`. */
 export const ContextPath = BlockPath.refine((p) => p !== "", "a path is required").meta({ id: "ContextPath" });
 export type ContextPath = z.infer<typeof ContextPath>;
+
+const IsoTime = z.string().max(40).refine((v) => !Number.isNaN(Date.parse(v)), "not a time");
+const Seq = z.number().int().min(0);
+
+/** Which messages of a conversation go in as context (`ConversationRange` in `entity/conversation-range.ts`). */
+export const ConversationRangeSchema = z
+	.discriminatedUnion("kind", [
+		z.object({ kind: z.literal("recent"), count: z.number().int().min(1).max(RANGE_MAX) }),
+		z.object({ kind: z.literal("today"), since: IsoTime.optional() }),
+		z.object({ kind: z.literal("from"), seq: Seq }),
+		z.object({ kind: z.literal("selected"), seqs: z.array(Seq).min(1).max(RANGE_MAX) }),
+		z.object({ kind: z.literal("thread"), seq: Seq }),
+		z.object({ kind: z.literal("dates"), from: IsoTime, to: IsoTime }),
+	])
+	.meta({ id: "ConversationRange" });
 
 /**
  * A thing given as context (`EntityRef`): a doc, a block of a sheet, a canvas, a file, a repository and a ref in it,
@@ -28,6 +44,8 @@ export const ContextEntity = z
 			.optional(),
 		/** A doc's section headings, a prototype's screen ids: what of it is meant. */
 		parts: z.array(z.string().trim().min(1).max(200)).max(50).optional(),
+		/** A conversation's messages that are meant; left out, its recent ones. */
+		range: ConversationRangeSchema.optional(),
 	})
 	.superRefine((value, ctx) => {
 		// A block is named by its id; a workspace file by a path inside the workspace.
@@ -61,6 +79,7 @@ export function contextEntityOf(ref: EntityRef): ContextEntity {
 		...(ref.scope ? { scope: ref.scope } : {}),
 		...(ref.repo ? { repo: ref.repo } : {}),
 		...(ref.parts?.length ? { parts: ref.parts } : {}),
+		...(ref.range && ref.kind === "conversation" ? { range: ref.range } : {}),
 	};
 }
 

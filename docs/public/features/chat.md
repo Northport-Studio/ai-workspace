@@ -5,7 +5,7 @@ description: Talk to the workspace agent and project agents, each chat in the ro
 section: How-to
 group: Run a project
 order: 8
-updated: 2026-11-13
+updated: 2026-12-04
 covers:
   - apps/web/src/lib/chat/**
   - apps/web/src/lib/chat/ChatPanel.svelte
@@ -247,6 +247,32 @@ after the first show what the agent will also look at:
 For repositories, the lines you highlighted are marked as worth particular
 attention.
 
+### A conversation as context {#conversation-context}
+
+Drag a conversation (a channel or a direct message, from the sidebar's
+**Messages** or a tab) onto a chat's composer to give the agent what was
+said there. A picker opens above the box to choose which messages:
+
+| Choice | Goes in |
+| --- | --- |
+| **Recent** | The last 50 messages (change the number) |
+| **Today** | Everything since midnight, your time |
+| **From** | One message you pick and everything after it |
+| **Selected** | The messages you tick |
+| **Thread** | One message and its replies |
+| **Dates** | Everything between two days |
+
+Each message you choose brings its thread's replies. The picker says how many
+messages that is; `Enter` or **Add** adds it, `Esc` or **Cancel** takes the
+conversation back out. The chip then names the conversation and its size
+("#design · last 50", "#design · today · 23 messages", "#design · 4
+selected"); click it to choose again.
+
+The agent gets one file per conversation with exactly those messages: each
+with its author, time (UTC) and text, thread replies indented under their
+message. It is read as you: a conversation you are not in gives nothing, and
+the agent is not told it exists.
+
 ### Context is files
 
 Whatever you give a chat (a block, a doc, a canvas, a prototype, a file, a
@@ -263,6 +289,7 @@ depends on. What each thing is as files:
 | An image or file | The file |
 | A code excerpt or repository | The repository's checkout, with the excerpt's lines named |
 | A monitor or stat | A file Yard writes for the turn (a stat's values of "Only people" columns are left out of it) |
+| A conversation | A file Yard writes for the turn with the messages you chose ([above](#conversation-context)) |
 
 The same thing gives the same files wherever you give it: in the workspace
 chat, a doc's chat, a prototype's own chat, an investigation or a new
