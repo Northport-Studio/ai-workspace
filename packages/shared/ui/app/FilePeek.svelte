@@ -49,9 +49,11 @@
 		/** The pointer came onto the card: it stays open. */
 		onenter?: () => void;
 		onleave?: () => void;
+		/** The line at the foot of the card; null for none. Left out: "Click to open". */
+		footer?: string | null;
 	}
 
-	let { anchor, name, location, meta, edited, refs = [], placement = "top-start", status, lines = [], mark, image, error, inline = false, onenter, onleave }: Props = $props();
+	let { anchor, name, location, meta, edited, refs = [], placement = "top-start", status, lines = [], mark, image, error, inline = false, onenter, onleave, footer }: Props = $props();
 	const facts = $derived([meta, edited].filter(Boolean).join(" · "));
 
 	const CARD = "w-[360px] max-w-[calc(100vw-16px)] overflow-hidden rounded-panel border border-line-strong bg-surface text-fg shadow-overlay";
@@ -95,7 +97,7 @@
 			{/each}
 		</div>
 	{/if}
-	<div class="border-t border-line px-[10px] py-[5px] text-small text-fg-muted">Click to open{mark ? ` at line ${mark}` : ""}</div>
+	{#if footer !== null}<div class="border-t border-line px-[10px] py-[5px] text-small text-fg-muted">{footer ?? `Click to open${mark ? ` at line ${mark}` : ""}`}</div>{/if}
 {/snippet}
 
 {#if inline}

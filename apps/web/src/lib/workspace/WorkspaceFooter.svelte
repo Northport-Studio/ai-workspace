@@ -4,6 +4,7 @@
 	 * What it does is `workspace-footer.svelte.ts`.
 	 */
 	import { ConfirmDialog, FooterBar, FooterButton, HealthCard, HistoryList, Icon, IconButton, Menu, MenuDivider, MenuItem, Popover, SavePanel } from "@yard/shared/ui";
+	import DesktopDownloadButtons from "#lib/runners/DesktopDownloadButtons.svelte";
 	import CommitDiffOverlay from "./CommitDiffOverlay.svelte";
 	import { workspaceFooter, type WorkspaceFooterProps } from "./workspace-footer.svelte.ts";
 
@@ -38,6 +39,9 @@
 		{/if}
 	{/snippet}
 	{#snippet right()}
+		{#if !bar.phone && bar.downloads}
+			<FooterButton data={{ "data-footer-desktop": "" }} icon="download" label="Desktop app" active={open?.what === "desktop"} onclick={bar.fromEvent("desktop")} />
+		{/if}
 		{#if !bar.phone}
 			<FooterButton data={{ "data-feedback-button": "", "data-footer-feedback": "" }} label="Send feedback" onclick={onfeedback} />
 		{/if}
@@ -54,6 +58,7 @@
 		<MenuItem onselect={() => (bar.close(), bar.layout.openPanel("git"))}><span data-footer-item="git">Git</span></MenuItem>
 		{#if canTerminal}<MenuItem onselect={() => (bar.close(), bar.layout.openPanel("terminal"))}><span data-footer-item="terminal">Terminal</span></MenuItem>{/if}
 		<MenuItem onselect={() => (bar.close(), bar.goRunners())}><span data-footer-item="runner">Runners</span></MenuItem>
+		{#if bar.downloads}<MenuItem onselect={() => bar.fromMore("desktop")}><span data-footer-item="desktop">Desktop app</span></MenuItem>{/if}
 		<MenuItem onselect={() => (bar.close(), onfeedback())}><span data-footer-item="feedback">Send feedback</span></MenuItem>
 		{#if bar.conflictCount > 0}
 			<MenuDivider />
@@ -62,6 +67,19 @@
 	</Menu>
 {/if}
 
+
+{#if open?.what === "desktop" && bar.downloads}
+	<Popover anchor={open.anchor} placement="top-end" gap={8} width={300} padding={12} label="Download Yard for desktop" onclose={bar.close}>
+		<div class="flex flex-col gap-3" data-footer-desktop-panel>
+			<p class="m-0 text-small">Runs workspaces on this computer and keeps it connected.</p>
+			<DesktopDownloadButtons downloads={bar.downloads} stacked />
+			<div class="flex items-center justify-between gap-2 text-small">
+				<a class="text-accent-text underline-offset-2 hover:underline" href={bar.DESKTOP_DOCS} data-footer-desktop-docs>Install guide</a>
+				<a class="text-accent-text underline-offset-2 hover:underline" href={bar.connectHref} onclick={bar.close} data-footer-desktop-connect>Connect a machine</a>
+			</div>
+		</div>
+	</Popover>
+{/if}
 
 {#if open?.what === "history"}
 	<Popover anchor={open.anchor} placement="top-start" gap={8} width={380} padding={8} maxHeight={320} label="Workspace history" onclose={bar.close}>

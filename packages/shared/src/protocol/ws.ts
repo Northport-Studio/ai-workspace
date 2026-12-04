@@ -55,6 +55,8 @@ export const ServerEventName = z.enum([
 	"notification",
 	/** On a person's own channel: notifications of theirs no longer need them (what they asked for was done), `{ ids, settledAt }`. */
 	"notification.settled",
+	/** On a person's own channel: notifications of theirs were read because they opened the page they point at, `{ ids, readAt }`. */
+	"notification.read",
 	"agent.login",
 	/** On a person's own channel: one of their agent accounts was signed out or signed in again, `{ accountId, status }`. */
 	"agent.account",

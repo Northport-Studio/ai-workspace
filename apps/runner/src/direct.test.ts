@@ -5,6 +5,9 @@
  * another runner, a person removed after the ticket was issued, a page from
  * another origin.
  */
+import { randomBytes } from "node:crypto";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createTestRunner, type TestRunner } from "./testing/harness.ts";
 import { bootStack, ORIGIN, type Person, type TestStack, until } from "./testing/stack.ts";
@@ -125,6 +128,15 @@ describe("direct runner domains", () => {
 		expect(ok.headers.get("content-security-policy")).toContain("sandbox");
 		expect(await ok.text()).toBe("the report");
 		expect((await fetch(`${base}/files?path=uploads/report.txt`)).status).toBe(403);
+
+		// Larger than any one read: streamed from the opened file, whole (it was cut at 25 MB).
+		const big = randomBytes(30 * 1024 * 1024);
+		writeFileSync(join(direct.runner.account(wsId).home, "uploads", "capture.bin"), big);
+		const whole = await fetch(`${base}/files?path=uploads/capture.bin`, { headers: { authorization: `Yard-Ticket ${await issue(alex)}`, origin: ORIGIN } });
+		expect(whole.status).toBe(200);
+		expect(Buffer.from(await whole.arrayBuffer()).equals(big)).toBe(true);
+		const missing = await fetch(`${base}/files?path=uploads/nope.bin`, { headers: { authorization: `Yard-Ticket ${await issue(alex)}`, origin: ORIGIN } });
+		expect(missing.status).toBe(404);
 
 		const hannahs = await issue(hannah);
 		expect((await alex.request(`/v1/orgs/${orgId}/members/${hannah.id}`, { method: "DELETE" })).status).toBe(200);

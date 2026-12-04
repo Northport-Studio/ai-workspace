@@ -20,7 +20,7 @@ import { ownTree } from "../posix/accounts.ts";
 import { assertBranch, EMPTY_TREE, type GitOps } from "../git/ops.ts";
 import type { Git, GitOptions } from "../git/run.ts";
 import { log } from "../log.ts";
-import { parkNodeModules, restoreNodeModules } from "./deps-cache.ts";
+import { parkNodeModules, restoreNodeModules, shareNodeModules } from "./deps-cache.ts";
 import { RpcError } from "../rpc.ts";
 
 /** What a container's own history repo tracks: its spec and canvas, never its worktrees. */
@@ -70,6 +70,28 @@ export function ensureAgentTmp(account: WorkspaceAccount, slug: string, member: 
 		}
 	}
 	log.info("agent_tmp_repaired", { workspaceId: account.workspaceId, container: slug, uid: member.uid, was: stat.isDirectory() ? `owned by ${stat.uid}` : "not a directory" });
+}
+
+/**
+ * Before a person's turn or terminal: the dependency directories of the project's worktrees must be open to the
+ * workspace group, or `bun install` as another member fails with EACCES (`shareNodeModules` in `deps-cache.ts`). A few
+ * `lstat`s per worktree when they are; otherwise the directories are repaired, nothing deleted. Runs on the host.
+ */
+export async function ensureSharedDependencies(account: WorkspaceAccount, slug: string, owner: Owner): Promise<void> {
+	assertSlug(slug);
+	if (!owner.chown || process.platform === "win32") return;
+	const dir = containerDir(account, slug);
+	for (const repo of safeList(dir, "")) {
+		if (!isValidRepoSlug(repo)) continue;
+		let target: string;
+		try {
+			target = assertEntryUnderRoot(dir, repo);
+			if (!lstatSync(target).isDirectory() || !existsSync(join(target, ".git"))) continue;
+		} catch {
+			continue;
+		}
+		await shareNodeModules(repo, target, owner);
+	}
 }
 
 export interface ContainerDeps {
@@ -575,11 +597,13 @@ const isLink = (path: string): boolean => {
 	}
 };
 
-async function withDependencies(deps: Pick<ContainerDeps, "boxes" | "gitOps">, spec: BoxSpec, account: WorkspaceAccount, primary: string, repo: string, target: string): Promise<void> {
+async function withDependencies(deps: Pick<ContainerDeps, "boxes" | "gitOps" | "owner">, spec: BoxSpec, account: WorkspaceAccount, primary: string, repo: string, target: string): Promise<void> {
 	// The repository's own checkout (direct mode) has what it has: nothing is restored into it.
 	if (isLink(target)) return;
 	const siblings = (await deps.gitOps.listWorktrees(spec, primary).catch(() => [])).map((w) => w.path);
-	await restoreNodeModules({ driver: deps.boxes.driver }, spec, account, repo, target, siblings);
+	const how = await restoreNodeModules({ driver: deps.boxes.driver }, spec, account, repo, target, siblings);
+	// Moved in, they are still the installing member's; hard-linked, the workspace user's. Either way bun made them 0755.
+	if (how) await shareNodeModules(repo, target, deps.owner(account), true);
 }
 
 /** Drops a checkout, its dependencies moved aside first so the next checkout of the same lockfile has them. */

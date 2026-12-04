@@ -13,6 +13,8 @@ export const RemoteRunner = z
 		state: RunnerNeedState,
 		/** What it lacks for the need (`missing`), in words. */
 		missing: z.array(z.string()),
+		/** How its owner fixes `missing` when detection may have missed it (a direct-mode runner's GPU or desktop session), in words. */
+		fix: z.string().nullable().optional(),
 		/** When a probe or run last proved it, while that still counts. */
 		confirmedAt: z.string().nullable(),
 		/** "macOS · direct", "Linux · docker": what it runs commands on. */

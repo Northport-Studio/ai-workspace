@@ -58,9 +58,11 @@
 		{ id: "file:screens", label: "screens.md", icon: "paperclip" },
 	];
 	const ATTACHED: ComposerAttachment[] = [
-		{ id: "a", name: "interview-sam.m4a", progress: 0.64 },
-		{ id: "b", name: "competitor-board.png", thumb: SHOT },
-		{ id: "c", name: "walkthrough.mov", error: "Too large: 212 MB, 50 MB max" },
+		{ id: "a", name: "interview-sam.m4a", kind: "other", size: 18_300_000, progress: 0.64 },
+		{ id: "b", name: "competitor-board.png", kind: "image", size: 412_000, thumb: SHOT },
+		{ id: "c", name: "walkthrough.mov", kind: "video", error: "Too large: 212 MB, 50 MB max" },
+		{ id: "d", name: "survey.csv", kind: "text", size: 12_400, excerpt: "id,answer,plan\n1,Too many clicks,team\n2,Love the canvas,pro" },
+		{ id: "e", name: "whiteboard.heic", kind: "image", size: 2_800_000, thumb: "/missing.heic" },
 	];
 	let text = $state("");
 	let pickedMode = $state<WorkMode>("work");

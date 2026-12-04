@@ -889,7 +889,45 @@ export const AgentTerminalParams = AgentTurnParams.omit({ prompt: true, tools: t
 });
 export type AgentTerminalParams = z.infer<typeof AgentTerminalParams>;
 
+/**
+ * A file read or written as a stream (`fs.readStream`, `fs.writeStream`): `FILE_CHUNK_BYTES` raw bytes per `data`
+ * chunk (base64), never one frame for the whole file, which the link cannot carry (`LINK_MAX_FRAME_BYTES`). The
+ * sender keeps at most `FILE_STREAM_WINDOW` data chunks unacknowledged, so neither end buffers the file and pings
+ * still get through.
+ */
+export const FILE_CHUNK_BYTES = 1024 * 1024;
+export const FILE_STREAM_WINDOW = 8;
+/** The largest file either stream moves: what the direct file route has always allowed. */
+export const FILE_STREAM_MAX_BYTES = 512 * 1024 * 1024;
+/** The first runner version with `fs.readStream` and `fs.writeStream`. */
+export const FILE_STREAM_RUNNER_VERSION = "0.57.0";
+
+/** Chunks a file stream's sender writes. `head` comes first from `fs.readStream`; `end` follows the last `data`. */
+export const FileStreamOut = z.discriminatedUnion("type", [
+	z.object({ type: z.literal("head"), size: z.number().int().min(0), mtime: z.string() }),
+	z.object({ type: z.literal("data"), data: z.string() }),
+	z.object({ type: z.literal("end"), bytes: z.number().int().min(0) }),
+	z.object({ type: z.literal("error"), code: z.string(), message: z.string() }),
+]);
+export type FileStreamOut = z.infer<typeof FileStreamOut>;
+/** What a file stream's receiver answers: how many data chunks it has taken. */
+export const FileStreamAck = z.object({ type: z.literal("ack"), n: z.number().int().min(0) });
+
 export const runnerStreams = {
+	/**
+	 * Reads a file in chunks, for files too large for one `fs.read` frame (downloads). Opening fails with `not_found`,
+	 * `not_a_file`, `invalid_path`, or `too_large` above `maxBytes`. Chunks out (`FileStreamOut`): `head`, then `data`
+	 * up to `head.size` bytes, then `end`, or `error` when the file could not be read to the end (it shrank). Chunks in
+	 * are `ack`s; the runner stops reading when the API ends the stream. Since 0.57.0.
+	 */
+	"fs.readStream": z.object({ root: RootRef, path: z.string(), maxBytes: z.number().int().positive().max(FILE_STREAM_MAX_BYTES).default(FILE_STREAM_MAX_BYTES) }),
+	/**
+	 * Writes a file sent in chunks (relayed uploads), atomically: nothing is at `path` until every byte arrived. Chunks
+	 * in (`FileStreamOut`): `data`, then `end` with the byte count. Chunks out: an `ack` per data chunk written, then
+	 * `end` once the file is in place (`bytes`: its size), or `error` (`too_large` past `size`, `incomplete` when `end`
+	 * counts other bytes). Ended by the API before `end`, nothing is written. Since 0.57.0.
+	 */
+	"fs.writeStream": z.object({ root: RootRef, path: z.string(), size: z.number().int().min(0).max(FILE_STREAM_MAX_BYTES) }),
 	/**
 	 * Runs one agent turn inside the workspace's or container's box. Chunks out are `AgentEvent`s. The turn outlives a
 	 * dropped link for a while: `reattach` attaches a new stream to it (what it emitted meanwhile is repeated).

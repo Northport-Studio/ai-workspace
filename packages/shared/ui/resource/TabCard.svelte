@@ -9,6 +9,8 @@
 		/** "Project", "Doc", "File". */
 		kind?: string;
 		status?: { label: string; tone?: StatusTone };
+		/** What the page holds, in a sentence: for a page tab (Feedback, Monitors), whose name says little on its own. */
+		summary?: string;
 		/** Repositories, a path, a branch. */
 		facts?: { label: string; value: string; mono?: boolean }[];
 	}
@@ -18,7 +20,7 @@
 	import Icon from "../Icon.svelte";
 	import Status from "../Status.svelte";
 
-	let { title, icon, kind, status, facts = [] }: TabCardView = $props();
+	let { title, icon, kind, status, summary, facts = [] }: TabCardView = $props();
 </script>
 
 <div class="flex w-[300px] max-w-[calc(100vw-16px)] flex-col gap-2 p-3 text-small text-fg" data-tab-card>
@@ -32,6 +34,7 @@
 			{#if status}<span class="ml-auto min-w-0"><Status label={status.label} tone={status.tone ?? "neutral"} /></span>{/if}
 		</div>
 	{/if}
+	{#if summary}<p class="m-0 text-fg-muted" data-tab-card-summary>{summary}</p>{/if}
 	{#if facts.length}
 		<dl class="m-0 flex flex-col gap-1 border-t border-line pt-2">
 			{#each facts as fact (fact.label)}

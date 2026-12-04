@@ -185,10 +185,24 @@ export function repoNames(names: string[]): string {
 	return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
 
-/** The sentence at the foot of a spec that waits for its review. */
-export function startSentence(repos: Pick<ContainerRepoDto, "mode" | "slug">[]): string {
-	const writable = repos.filter((repo) => repo.mode === "worktree").map((repo) => repo.slug);
-	return `Nothing is built until you start. The agent then works in ${writable.length ? `its own branch of ${repoNames(writable)}` : "the project's own files"}.`;
+/**
+ * The sentence at the foot of a spec that waits for its review. When the branches already hold work (commits, or
+ * changed files in a checkout that is still there), it says what is there and that starting carries on from it.
+ */
+export function startSentence(repos: Pick<ContainerRepoDto, "mode" | "slug" | "commits" | "dirty" | "worktreeRemoved">[]): string {
+	const worktrees = repos.filter((repo) => repo.mode === "worktree");
+	const dirtyOf = (repo: (typeof worktrees)[number]) => (repo.worktreeRemoved ? 0 : repo.dirty);
+	const withWork = worktrees.filter((repo) => repo.commits > 0 || dirtyOf(repo) > 0);
+	if (!withWork.length) {
+		const writable = worktrees.map((repo) => repo.slug);
+		return `Nothing is built until you start. The agent then works in ${writable.length ? `its own branch of ${repoNames(writable)}` : "the project's own files"}.`;
+	}
+	const commits = withWork.reduce((sum, repo) => sum + repo.commits, 0);
+	const dirty = withWork.reduce((sum, repo) => sum + dirtyOf(repo), 0);
+	const branch = `${withWork.length === 1 ? "branch" : "branches"} of ${repoNames(withWork.map((repo) => repo.slug))}`;
+	if (!commits) return `${count(dirty, "changed file")} ${dirty === 1 ? "is" : "are"} already in the ${branch}, not committed yet. Starting carries on from ${dirty === 1 ? "it" : "them"}.`;
+	const what = dirty ? `${count(commits, "commit")} and ${count(dirty, "changed file")}` : count(commits, "commit");
+	return `${what} ${commits + dirty === 1 ? "is" : "are"} already on the ${branch}. Starting carries on from ${commits + dirty === 1 ? "it" : "them"}.`;
 }
 
 export interface GitLadderStep {

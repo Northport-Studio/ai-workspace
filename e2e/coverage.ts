@@ -40,6 +40,7 @@ const AGENT = ["chat", "chat-rooms", "chat-people", "spec-flow", "frame", "group
 export const RULES: readonly Rule[] = [
 	// --- documentation the web app renders: before the documentation rule, so it is not skipped ------------------
 	{ why: "the legal pages' text (rendered from docs/legal at build time)", paths: ["docs/legal/*.md"], run: ["smoke"] },
+	{ why: "the desktop install page, whose Download section the desktop-download journey reads", paths: ["docs/public/install/desktop.md"], run: ["smoke", "desktop-download"] },
 	{ why: "the docs pages' text (rendered from docs/public at build time)", paths: ["docs/public/**"], run: ["smoke"] },
 	// --- no browser journey depends on these -------------------------------------------------------------------
 	{
@@ -216,7 +217,7 @@ export const RULES: readonly Rule[] = [
 	},
 
 	// --- the marketing site and signing in ---------------------------------------------------------------------
-	{ why: "the public pages", paths: ["apps/web/src/routes/+page.*", "apps/web/src/routes/pricing/**", "packages/shared/ui/sizing/**", "apps/web/src/routes/(legal)/**", "apps/web/src/routes/(docs)/**", "apps/web/src/lib/docs/**", "apps/web/src/lib/marketing/**", "apps/web/static/**", "packages/shared/ui/app/MarketingNav.svelte", "packages/shared/ui/app/FeatureCard.svelte"], run: ["smoke"] },
+	{ why: "the public pages", paths: ["apps/web/src/routes/+page.*", "apps/web/src/routes/pricing/**", "packages/shared/ui/sizing/**", "apps/web/src/routes/(legal)/**", "apps/web/src/routes/(docs)/**", "apps/web/src/lib/docs/**", "apps/web/src/lib/marketing/**", "apps/web/static/**", "packages/shared/ui/app/MarketingNav.svelte", "packages/shared/ui/app/FeatureCard.svelte"], run: ["smoke", "desktop-download"] },
 	{ why: "app redirect", paths: ["apps/web/src/routes/app/**"], run: ["smoke", "auth"] },
 	{
 		why: "two-step sign-in",
@@ -367,6 +368,11 @@ export const RULES: readonly Rule[] = [
 	},
 	{ why: "account pages", paths: ["apps/web/src/routes/(app)/account/*", "apps/web/src/routes/(app)/OneTimeLink.svelte"], run: ["org", "security", "connections"] },
 	{ why: "a runner's vault approval card: the Runners panel outlines it for the chat's Approve vault access link", paths: ["packages/shared/ui/app/RunnerVaultApproval.svelte"], run: ["vault-approval", "org"] },
+	{
+		why: "Yard for desktop's downloads: the workspace footer's Desktop app button and popover, the buttons the Connect dialog shares, the docs' live Download section",
+		paths: ["apps/web/src/lib/runners/{DesktopDownloadButtons,DesktopDownloadsLive}.svelte", "apps/web/src/lib/workspace/{WorkspaceFooter.svelte,workspace-footer.svelte.ts}"],
+		run: ["desktop-download", "runners", ...WORKSPACE],
+	},
 	{
 		why: "the Runners pill and panel over every page, Connect a machine and its /connect confirmation, a workspace's allowed runners (its Runners settings, the runner pickers) and a project's Needs card with the remote runs behind it",
 		paths: [

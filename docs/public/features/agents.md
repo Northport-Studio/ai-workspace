@@ -5,7 +5,7 @@ description: Connect Claude Code, Codex, Cursor or Grok with your own account, s
 section: How-to
 group: Run a project
 order: 7
-updated: 2026-11-11
+updated: 2026-12-04
 covers:
   - apps/web/src/routes/(app)/account/agents/**
   - apps/web/src/lib/org-settings/ModelsSection.svelte
@@ -307,7 +307,9 @@ Dependencies an agent installed in a worktree are kept: when a project's
 worktree is removed (the project is done or closed) its `node_modules` are
 put aside and come back when it is checked out again with the same
 lockfile, and a new project on the same repository and lockfile starts with
-a linked copy of another project's. Package caches (bun, npm, pnpm) live in
+a linked copy of another project's. Whoever installed them, they stay
+writable for every member of the workspace, so anyone's `bun install` works
+in any project. Package caches (bun, npm, pnpm) live in
 the workspace's home and move with the workspace. Agents are told to
 install only when the lockfile changed or a module is missing.
 

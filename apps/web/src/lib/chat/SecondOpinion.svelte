@@ -42,7 +42,7 @@
 </script>
 
 <SecondOpinionCard agent={{ provider, name: provider ? agentName(provider) : "another agent" }} {first} state={shown} {busy} onsend={() => parent.id && child.id && void together.send(parent.id, child.id)} onfollowup={() => (following = !following)} ondismiss={() => parent.id && child.id && void together.dismiss(parent.id, child.id)}>
-	{#if answer}<AgentReply text={answer.text} {fileHref} {fileSrc} />{/if}
+	{#if answer}<AgentReply text={answer.text} {fileHref} {fileSrc} version={answer.id} />{/if}
 	{#if following}
 		<Composer variant="question" value={text} rows={2} placeholder="Ask a follow-up" canSend={!!text.trim() && !busy} oninput={(value) => (text = value)} onsend={() => void sendFollowUp()} ariaLabel="Ask a follow-up" sendLabel="Send" />
 	{/if}

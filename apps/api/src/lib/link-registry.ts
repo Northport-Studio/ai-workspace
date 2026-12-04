@@ -3,7 +3,9 @@ import {
 	apiMethods,
 	type ApiMethod,
 	type BoxStats,
+	fitsLinkFrame,
 	type HostStats,
+	LINK_MAX_FRAME_BYTES,
 	LinkCloseCode,
 	type LinkMessage,
 	type LinkPreviousExit,
@@ -149,7 +151,9 @@ export class RunnerCallError extends RequestError {
 					? 504
 					: code === "not_found"
 						? 404
-						: code === "invalid_path" || code === "invalid_params" || HOSTING_BAD_REQUESTS.has(code)
+						: code === "too_large"
+						? 413
+						: code === "invalid_path" || code === "invalid_params" || code === "not_a_file" || HOSTING_BAD_REQUESTS.has(code)
 							? 400
 							: GIT_REFUSALS.has(code) || HOSTING_REFUSALS.has(code)
 								? 409
@@ -162,6 +166,18 @@ export class RunnerCallError extends RequestError {
 			control && control !== message ? `${control} ${message}` : message,
 		);
 	}
+}
+
+/**
+ * A link message as the text frame that goes on the wire. Throws `too_large` for one the runner link cannot carry
+ * (`LINK_MAX_FRAME_BYTES`): sent, it would close the runner's whole link, not fail one call.
+ */
+export function linkFrame(message: LinkMessage): string {
+	const text = JSON.stringify(message);
+	if (fitsLinkFrame(text)) return text;
+	const what = message.type === "rpc.req" ? message.method : message.type === "event" ? message.name : null;
+	console.warn(JSON.stringify({ tag: "runner_frame_too_large", type: message.type, chars: text.length, limitBytes: LINK_MAX_FRAME_BYTES, ...(what ? { what } : {}) }));
+	throw new RunnerCallError("too_large", `This ${what ?? message.type} message is larger than the runner link carries (${LINK_MAX_FRAME_BYTES / 1024 / 1024} MB).`);
 }
 
 /**
@@ -407,7 +423,14 @@ export class LinkRegistry {
 				reject(new RunnerCallError("timeout", `The runner did not answer ${method} in time.`));
 			}, timeoutMs);
 			this.pending.set(id, { runnerId, resolve: (result) => resolve({ id, result }), reject, timer });
-			conn.socket.send({ type: "rpc.req", id, method, params });
+			try {
+				conn.socket.send({ type: "rpc.req", id, method, params });
+			} catch (err) {
+				// Too large for the link (`linkFrame`): this call fails, the runner's link stays up.
+				clearTimeout(timer);
+				this.pending.delete(id);
+				reject(err instanceof RunnerCallError ? err : new RunnerCallError("runner_error", String(err)));
+			}
 		});
 	}
 

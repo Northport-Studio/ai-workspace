@@ -6,6 +6,7 @@ import ContainerGConflict from "./ContainerGConflict.svelte";
 import ContainerGBoard from "./ContainerGBoard.svelte";
 import ProjectDialogsStory from "./ProjectDialogsStory.svelte";
 import NeedsCardStory from "./NeedsCardStory.svelte";
+import ScreenshotsCardStory from "./ScreenshotsCardStory.svelte";
 import { DONE_KINDS } from "./ContainerGData.ts";
 
 const container = "container";
@@ -125,6 +126,16 @@ export default [
 		argTypes: { view: { control: "select", options: ["pick", "picked", "here", "none", "loading", "viewer"] } },
 		args: { view: "pick" },
 		presets: presetsOf("view", ["pick", "picked", "here", "none", "loading", "viewer"]),
+	}),
+	defineStory({
+		component: "ScreenshotsCard",
+		title: "ScreenshotsCard",
+		section: container,
+		note: "a project's Screenshots sorted into sets by name: before-and-after pairs, versions of one screen, single pictures, attached ones; Compare opens two pictures of a set side by side or with a slider, with its history",
+		render: ScreenshotsCardStory,
+		argTypes: { view: { control: "select", options: ["mixed", "versions", "flat"] }, compare: { control: "action", target: "compare", label: "Compare" } },
+		args: { view: "mixed", compare: false },
+		presets: presetsOf("view", ["mixed", "versions", "flat"]),
 	}),
 	defineStory({
 		component: "ProjectSpecSummary",

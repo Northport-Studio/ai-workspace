@@ -42,9 +42,17 @@
 		{ name: "spec", args: "<what it should do>", summary: "Start a project from this", run: () => (sent = "spec") },
 		{ name: "clear", summary: "Empty the message", run: () => (draft = "") },
 	];
+	const csv = "id,name,plan,seats\n1,Northwind,team,12\n2,Contoso,pro,4\n3,Fabrikam,team,30";
+	// Pictures of the app itself stand in for what a person attaches; `missing.heic` cannot be drawn and falls back to a chip.
 	const allAttachments: ComposerAttachment[] = [
-		{ id: "a1", name: "bulk-select-sketch.png" },
-		{ id: "a2", name: "support-thread-export-2026-03.csv", progress: 0.45 },
+		{ id: "a1", name: "bulk-select-sketch.png", kind: "image", size: 48_210, thumb: "/og.png" },
+		{ id: "a2", name: "support-thread-export-2026-03.csv", kind: "text", size: 12_400, progress: 0.45, excerpt: csv },
+		{ id: "a3", name: "uploading.png", kind: "image", size: 312_000, thumb: "/icon-192.png", progress: 0.3 },
+		{ id: "a4", name: "too-large.jpg", kind: "image", size: 212_000_000, thumb: "/icon-512.png", error: "Too large: 212 MB, 50 MB max" },
+		{ id: "a5", name: "walkthrough.mp4", kind: "video", size: 8_400_000, thumb: "/apple-touch-icon.png" },
+		{ id: "a6", name: "notes.md", kind: "text", size: 2_100, excerpt: "# Bulk select\n\n- Shift-click selects a range\n- The bar shows the count" },
+		{ id: "a7", name: "contract.pdf", kind: "pdf", size: 1_250_000 },
+		{ id: "a8", name: "missing.heic", kind: "image", size: 2_800_000, thumb: "/missing.heic" },
 	];
 	const allQueued = [
 		{ id: "s1", text: "Also keep Undo working after a bulk delete", steering: true },

@@ -1079,9 +1079,9 @@ export const ContainerRepo = z
 		fullName: z.string(),
 		/** `direct`: the repository's own checkout in `repos/<repo>` (no worktree), held by this project while it is open. */
 		mode: z.enum(["worktree", "readonly", "direct"]),
-		/** Direct only: `workspace` works on the workspace branch (nothing is pushed by itself), `new` on `ctr/<slug>` made in the same checkout. */
+		/** Direct only: `workspace` works on the workspace branch (nothing is pushed by itself), `new` on the project's branch made in the same checkout. */
 		directBranch: z.enum(["new", "workspace"]).nullable().optional(),
-		/** `ctr/<slug>` for worktrees. */
+		/** `<slug>` for worktrees (`ctr/<slug>` for projects made before). */
 		branch: z.string(),
 		base: z.string(),
 		additions: z.number().int(),

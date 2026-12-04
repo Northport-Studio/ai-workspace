@@ -26,7 +26,16 @@ describe("yard runner config show", () => {
 		expect(lines[4]).toMatch(/^mode +docker +\(saved\)$/);
 		expect(lines[5]).toMatch(/^workspaces +\/var\/lib\/yard\/home +\(default\)$/);
 		expect(lines[6]).toMatch(/^debug +off +\(default\)$/);
-		expect(lines[7]).toBe("service         yard-runner (running, enabled at boot)");
+		expect(lines[7]).toMatch(/^gpu +auto \(detected\) +\(default\)$/);
+		expect(lines[8]).toMatch(/^display +auto \(detected\) +\(default\)$/);
+		expect(lines[9]).toBe("service         yard-runner (running, enabled at boot)");
+	});
+
+	test("gpu and display: the environment, else what the owner saved, else detected", () => {
+		expect(configView(input({ persisted: { gpu: "NVIDIA GeForce RTX 3080", display: "on" } })).gpu).toEqual({ value: "NVIDIA GeForce RTX 3080", source: "saved" });
+		expect(configView(input({ persisted: { display: "on" } })).display).toEqual({ value: "on", source: "saved" });
+		expect(configView(input({ env: { RUNNER_GPU: "OFF", RUNNER_DISPLAY: "1" }, persisted: { gpu: "x" } }))).toMatchObject({ gpu: { value: "off", source: "environment" }, display: { value: "on", source: "environment" } });
+		expect(envWinsNotice("gpu", { RUNNER_GPU: "off" }, null)).toContain("RUNNER_GPU is set");
 	});
 
 	test("the folder for workspaces: the environment, else the saved choice, else the data directory's home", () => {

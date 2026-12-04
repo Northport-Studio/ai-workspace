@@ -64,7 +64,7 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard project create --title "<title>" [--instructions <file>|-] [--repo <repo>[@<branch>]]… [--base <branch>] [--attach <path>]… [--parent <project>|--top-level]
                                                  a sub-project of this project (or of --parent; --top-level: of
                                                  nothing), set up but not started: its spec draft is the instructions
-                                                 (a file, or - for stdin). Each repository gets a new ctr/… branch from
+                                                 (a file, or - for stdin). Each repository gets a new branch of its own from
                                                  the parent's branch (pushed first) while that is not merged, else from
                                                  <base> (default: its main branch here, fetched first). --repo defaults
                                                  to this project's repositories; its linked blocks go with it. Prints the
@@ -2549,6 +2549,7 @@ if (group === "remote") {
 			if (!d.runners.length) return console.log("The organization has no other runners you can use.");
 			table([["RUNNER", "STATE", "ONLINE", "PLATFORM", "NOTE"], ...d.runners.map((r: any) => [`${r.name}${d.chosen?.id === r.id ? " *" : ""}`, STATE_LABEL[r.state] ?? r.state, r.online ? "yes" : "no", r.platform, r.outdated ? "needs an update" : r.missing.join(", ")])]);
 			if (d.chosen) console.log("* picked for this project's remote runs");
+			for (const r of d.runners) if (r.fix && !r.outdated) console.log(`${r.name}: ${r.fix}.`);
 		});
 	}
 	if (command === "cancel") {

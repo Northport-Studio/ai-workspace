@@ -276,7 +276,7 @@ yard runner service start | stop | restart [--no-wait]
 yard runner service logs [-f] [-n <lines>]
 yard runner list [--json]          # every runner service on this machine: data directory, service, state
 yard runner config show [--json]   # token (masked), API, mode, data directory, service, and where each comes from
-yard runner config set token|mode|api|data-dir <value> [--no-restart]
+yard runner config set token|mode|api|data-dir|home-root|debug|gpu|display <value> [--no-restart]
 yard runner doctor                 # what this machine offers: docker, GPU, posix mode, box image
 yard runner status                 # where it is enrolled, what runs, and whether a newer build exists (JSON)
 yard status [--json]               # the server, who you are, and the runner's state, in three lines
@@ -653,7 +653,9 @@ workspaces as Windows programs as the person's own account. The code is in
   runner at logon. `yard-shot url|file|dir` start Chrome or Edge with a
   debugging port and connect over CDP (`YARD_SHOT_CDP=1` takes that path on
   any machine). `yard-display` only prints a note. The runner reports
-  `display` when it has a `SESSIONNAME`, and the agent prompt has a Windows
+  `display` when its process is in a signed-in session (not session 0, read
+  with `tasklist`; `SESSIONNAME`, which the logon task does not pass on, only
+  when that fails), and the agent prompt has a Windows
   block (Git Bash, windows on the real screen, `yard-shot --window`, Godot).
 - **Terminals.** `yard-pty.py` hands over to `yard-conpty.py`, which runs
   the shell (Git's `bash -l`) on a ConPTY through `pywinpty`; sizes arrive
@@ -994,6 +996,28 @@ page, content wider than the viewport, console errors). Pictures saved under
 `yard-display` starts Xvfb (`:99`, 1920×1080) on first use and prints the
 display name.
 
+### Desktop apps (Tauri)
+
+The box image has Rust (stable, minimal profile, with clippy and rustfmt,
+through rustup in `/opt/rust`) and the libraries Tauri 2 builds against on
+Linux: `libwebkit2gtk-4.1-dev` (with `libgtk-3-dev` and `libsoup-3.0-dev`),
+`librsvg2-dev`, `libayatana-appindicator3-dev`, `libxdo-dev` and
+`libssl-dev`. A Tauri app builds and opens its window on the virtual display:
+
+```sh
+pnpm install
+DISPLAY=$(yard-display) pnpm tauri dev &    # first build compiles the crates: minutes
+yard-shot screen -o .yard/screenshots/app.png
+```
+
+The toolchain is read-only to the box's user; `CARGO_HOME` is `$HOME/.cargo`
+(set by the runner, like the other package caches), so the crate registry
+and `cargo install` persist with the workspace. A repository whose
+`rust-toolchain.toml` pins another toolchain needs it installed under the
+user's own `RUSTUP_HOME` (`RUSTUP_HOME=$HOME/.rustup rustup toolchain install
+<version>`). If WebKitGTK draws a blank window under Xvfb, start the app
+with `WEBKIT_DISABLE_DMABUF_RENDERER=1`.
+
 ## A database in the box
 
 The box image has PostgreSQL (Debian's `postgresql` and `postgresql-client`).
@@ -1179,6 +1203,32 @@ without root. Put system packages in your own image built `FROM yard-box`.
 windows on the real monitor instead of the virtual display. This lets code
 in a box read and control everything on that screen, so only use it on a
 machine where you are the only person with workspaces.
+
+**Direct mode.** Commands run on the machine itself, so its own GPU counts
+without Docker: the runner reports what `nvidia-smi` lists, else (Windows)
+the video controllers `Win32_VideoController` lists, leaving out the basic,
+remote and virtual display adapters, else (macOS) the chipsets
+`system_profiler SPDisplaysDataType` lists. It reports `display` when it
+runs in a signed-in desktop session: on Windows, when its process is in a
+session other than 0 (`tasklist`), which the logon task always is.
+
+**Setting them by hand.** When detection misses hardware that is there (or
+should not offer it), the machine's owner says so on the machine:
+
+```sh
+yard runner config set gpu "NVIDIA GeForce RTX 3080"   # direct mode only
+yard runner config set gpu off                         # report no GPU (any mode)
+yard runner config set display on|off
+yard runner config set gpu auto                        # detect again (also: display auto)
+```
+
+`RUNNER_GPU` and `RUNNER_DISPLAY` in the runner's environment win over what is
+saved. The runner then reports the value with `declared: ["gpu", "display"]`,
+and remote runs that need it are offered this runner (`runnerMeets`). A GPU
+named by hand is refused in Docker mode: boxes reach a GPU only through
+Docker's `nvidia` runtime. When a remote run is refused with "no display" or
+"no GPU" on a direct-mode runner, the refusal and `yard remote runners` say
+these commands (`runnerMissingFix`).
 
 A project that needs a machine like this only to check its work (a Windows
 or macOS window, a GPU) does not have to move its whole workspace: see

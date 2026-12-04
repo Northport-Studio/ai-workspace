@@ -156,6 +156,52 @@ describe("composer", () => {
 	);
 
 	test(
+		"an attached picture shows as a tile that opens large; a text file shows its kind, size and first lines; the message still carries paths",
+		journey("composer-attach-previews", () => [alex], async () => {
+			await addThisDoc();
+			await workMode(composer(), "ask");
+			await openComposer();
+			// A 1×1 PNG the browser can draw, and a CSV.
+			const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+			await composer()
+				.locator("input[data-composer-picker]")
+				.setInputFiles([
+					{ name: "mockup.png", mimeType: "image/png", buffer: png },
+					{ name: "survey.csv", mimeType: "text/csv", buffer: Buffer.from("respondent,score\nana,4\nben,5\n") },
+				]);
+			const tile = composer().locator("[data-attachment-tile][data-attachment='mockup.png']");
+			await composer().locator("[data-attachment='mockup.png'][data-attachment-state='ready']").waitFor(T);
+			expect(await tile.locator("img").getAttribute("src")).toMatch(/^blob:/);
+			// The tile opens the picture large; Escape closes it.
+			await tile.getByRole("button", { name: "Preview mockup.png" }).click();
+			await alex.locator("[data-image-lightbox]").waitFor(T);
+			await alex.keyboard.press("Escape");
+			await alex.locator("[data-image-lightbox]").waitFor({ state: "detached", ...T });
+			// The CSV is a chip: its kind and size, and its first lines on hover.
+			const chip = composer().locator("[data-attachment='survey.csv'][data-attachment-state='ready']");
+			await chip.waitFor(T);
+			expect(await chip.getAttribute("data-attachment-kind")).toBe("text");
+			expect(await chip.locator("[data-attachment-note]").innerText()).toBe("CSV · 29 B");
+			await chip.locator("[data-attachment-peek]").hover();
+			await until("the first lines show", () => alex.locator("[data-file-peek]").innerText().catch(() => ""), (body) => body.includes("respondent,score") && body.includes("ben,5"), 10_000);
+			// Removing the picture drops its tile; the CSV goes with the message by its path.
+			await tile.getByRole("button", { name: "Remove mockup.png" }).click();
+			await tile.waitFor({ state: "detached", ...T });
+			await text().fill("@@say Thanks for the survey.");
+			await send().click();
+			await until("the answer is in", () => alex.locator("[data-sidebar='right'] :text('Thanks for the survey.')").count(), (n) => n > 0, 30_000);
+			const sent = await until(
+				"the message has the file",
+				async () => (await e2e.api<{ messages: Msg[] }>("alex", `/v1/chats/${await shownChat()}`)).messages.find((m) => m.role === "user" && m.text.includes("Thanks for the survey.")),
+				(message) => !!message,
+				15_000,
+			);
+			expect(sent!.attachments?.length).toBe(1);
+			expect(sent!.attachments![0]).toMatch(/survey\.csv$/);
+		}),
+	);
+
+	test(
 		"long pasted text is attached as a file at the account's threshold; shorter text pastes inline",
 		journey("composer-paste-as-file", () => [alex], async () => {
 			// A paste as the browser fires it; true when the composer left it to the browser (inline text).

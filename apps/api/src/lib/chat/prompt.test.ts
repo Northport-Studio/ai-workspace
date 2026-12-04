@@ -566,7 +566,8 @@ describe("prompts", () => {
 	test("a project's agent saves its pictures under .yard/screenshots/, the workspace's under uploads/", () => {
 		const container = { slug: "bulk-select", title: "Bulk select", status: "ready" as const, instructions: "Add bulk select.", spec: "" };
 		const project = buildPrompt({ ...base, container, mode: "chat", context: none, history: [], message: "x" });
-		expect(project).toContain("- Save pictures worth showing under `.yard/screenshots/`: they show on the project's page, under Screenshots.");
+		expect(project).toContain("- Save pictures worth showing under `.yard/screenshots/`: they show on the project's page, under Screenshots, sorted into sets by their names.");
+		expect(project).toContain("`<screen>-before.png` and `<screen>-after.png` for a before and an after");
 		expect(project).toContain("- .yard/screenshots/ — the pictures you take; the project's page shows them.");
 		expect(project).not.toContain("Save pictures worth showing under `uploads/`");
 		const workspace = buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x" });

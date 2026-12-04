@@ -146,7 +146,7 @@ export const container = pgTable(
 		workspaceId: text("workspace_id")
 			.notNull()
 			.references(() => workspace.id, { onDelete: "cascade" }),
-		/** Directory under the workspace home, and the `ctr/<slug>` branch name. Unique among live containers. */
+		/** Directory under the workspace home, and the `<slug>` branch name (`ctr/<slug>` for projects made before). Unique among live containers. */
 		slug: text("slug").notNull(),
 		title: text("title").notNull(),
 		instructions: text("instructions").notNull(),

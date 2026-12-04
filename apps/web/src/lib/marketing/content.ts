@@ -30,6 +30,13 @@ export const HERO = {
 	shot: { name: "board", alt: "A Yard workspace on Home: one composer, and the projects that need you" },
 };
 
+/** Under the hero: a quiet line to Yard for desktop's downloads (in the docs; no account needed to download). */
+export const DESKTOP = {
+	lead: "Run it on your own computer:",
+	link: { label: "Yard for desktop", href: "/docs/install/desktop#download" },
+	tail: "for Mac, Windows and Linux.",
+};
+
 /** The walkthrough video slot. Not rendered until there is a video (`url` empty). */
 export const DEMO_VIDEO = {
 	url: "",
@@ -152,6 +159,7 @@ export const CLOSING = {
 export const FOOTER_LINKS: NavLink[] = [
 	{ label: "Docs", href: "/docs" },
 	{ label: "Pricing", href: "/pricing" },
+	{ label: "Download", href: "/docs/install/desktop#download" },
 	{ label: "Privacy", href: "/privacy" },
 	{ label: "Terms", href: "/terms" },
 	{ label: "Sign in", href: "/signin" },

@@ -325,11 +325,22 @@ spec it was made from, or its report) links them into that project, as
 dropping them on its row in the sidebar does; hold `⌥` (Alt) to attach them
 to the next message in that project's chat instead. They upload into the workspace and the agent can open them. A file
 can be at most 50 MB, or 200 MB when the organization has a storage bucket.
+Attached files open and download at any of those sizes. A runner older than
+0.57.0 hands out at most 10 MB of a file and says so instead; update the
+runner for larger ones.
 In a [doc](canvas.md#docs)'s chats, what you attach also lands in the
 workspace's [Uploads](canvas.md#uploads).
 Files already in the workspace or a project are attached by typing `@` and
 part of the name (see below); nothing is uploaded, the agent is told where
 they are.
+
+Before you send, each file shows what it is. A picture shows as a small
+thumbnail you can click to see it large; a video shows its first frame
+with a play badge. A text or code file is a chip with its type and size
+(`CSV · 12 KB`); hover or focus its name to read its first lines. Any
+other file, and a picture the browser cannot draw (HEIC, for instance),
+is a chip with an icon for its kind, its type and its size. Comments
+show attached pictures the same way.
 
 Long pasted text is attached as a `.txt` file instead of filling the box:
 from 10,000 characters (you set the number, or turn it off, in [account

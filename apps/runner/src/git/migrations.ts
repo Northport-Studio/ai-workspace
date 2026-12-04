@@ -152,4 +152,4 @@ export class MigrationRenumber {
 const tagOf = (file: string) => file.slice(file.lastIndexOf("/") + 1).replace(/\.sql$/, "");
 
 /** The commit message of a renumbering made after a clean merge. */
-export const renumberMessage = (moved: Renumbered[]) => `chore: renumber migrations after merging the base\n\n${moved.map((m) => `${m.from} → ${m.to}`).join("\n")}`;
+export const renumberMessage = (moved: Renumbered[]) => `Renumber migrations after merging the base\n\n${moved.map((m) => `${m.from} → ${m.to}`).join("\n")}`;

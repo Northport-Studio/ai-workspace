@@ -101,6 +101,8 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/notifications/read-all": { policy: "user" },
 	// Scoped to the caller in the query itself: someone else's id changes nothing (asserted separately below).
 	"POST /v1/notifications/{id}/read": { policy: "user" },
+	// Marks only the caller's own notifications for that page.
+	"POST /v1/notifications/seen": { policy: "user", body: { path: "/" } },
 
 	"POST /v1/cli/login/start": { policy: "public" },
 	"POST /v1/cli/login/poll": { policy: "public" },

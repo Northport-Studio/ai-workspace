@@ -53,6 +53,8 @@ export interface NextStepFacts {
 	done: DoneBar;
 	/** A repository the project's setup waits on, still cloning (`northport/game`), or null. */
 	waitingOn?: string | null;
+	/** "Resolve conflicts" was pressed: the base is fetched and the agent asked, or the agent was asked and has not started yet. */
+	resolving?: boolean;
 }
 
 /** `project/x into main`: the first branch, and where it goes. */
@@ -98,7 +100,12 @@ export function nextStep(facts: NextStepFacts): NextStepView {
 			actions: [{ id: "back", label: "Back to draft" }, { id: "mark-done", label: "Mark done" }, { id: "start", label: container.agentState === "error" ? "Retry" : "Resume", primary: true, loading: starting }],
 		};
 	}
-	return { state: "done", where, head: done.head, text: done.text, note: doneNote(done), tone: "ok", actions: done.actions.map((action) => ({ id: action.id, label: action.label, primary: action.primary, reason: action.reason, pending: action.pending, more: action.more })) };
+	const actions = done.actions.map((action): NextStepAction => {
+		// Fetching the base and asking the agent takes a while: the button says so until the agent's turn shows.
+		if (action.id === "resolve" && facts.resolving) return { id: action.id, label: "Resolving…", primary: action.primary, pending: true };
+		return { id: action.id, label: action.label, primary: action.primary, reason: action.reason, pending: action.pending, more: action.more };
+	});
+	return { state: "done", where, head: done.head, text: done.text, note: doneNote(done), tone: "ok", actions };
 }
 
 /** A done project's step in a few words, for the header: the sentence of `done.text` is its tooltip. */

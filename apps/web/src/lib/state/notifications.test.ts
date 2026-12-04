@@ -35,3 +35,36 @@ describe("NotificationsState.settled", () => {
 		expect(state.items[0]!.settledAt).toBe("2026-10-13T10:00:00.000Z");
 	});
 });
+
+describe("NotificationsState.viewing", () => {
+	const at = (id: string, href: string, readAt: string | null = null): NotificationDto => ({ ...item(id, readAt), href });
+
+	test("opening a page reads the unread notifications that point at it, whatever their query or fragment", () => {
+		const state = new NotificationsState();
+		state.items = [at("a", "/n/w/ai/c/board?tab=changes"), at("b", "/n/w/ai/c/board#chat"), at("c", "/n/w/ai/c/other"), at("d", "/n/w/ai")];
+		state.unread = 4;
+		state.viewing("/n/w/ai/c/board/");
+		expect(state.items.map((n) => [n.id, !!n.readAt])).toEqual([["a", true], ["b", true], ["c", false], ["d", false]]);
+		expect(state.unread).toBe(2);
+	});
+
+	test("a hidden tab (null) reads nothing", () => {
+		const state = new NotificationsState();
+		state.items = [at("a", "/n/w/ai/c/board")];
+		state.unread = 1;
+		state.viewing(null);
+		expect(state.unread).toBe(1);
+	});
+});
+
+describe("NotificationsState.read", () => {
+	test("reads the matching unread items once and keeps an earlier read time", () => {
+		const state = new NotificationsState();
+		state.items = [item("a"), item("b", "2026-10-13T09:30:00.000Z"), item("c")];
+		state.unread = 2;
+		state.read(["a", "b", "zzz"], "2026-10-13T10:00:00.000Z");
+		state.read(["a"], "2026-10-13T11:00:00.000Z");
+		expect(state.items.map((n) => n.readAt)).toEqual(["2026-10-13T10:00:00.000Z", "2026-10-13T09:30:00.000Z", null]);
+		expect(state.unread).toBe(1);
+	});
+});

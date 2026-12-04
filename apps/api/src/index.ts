@@ -1,5 +1,6 @@
 import "./polyfills.ts";
 import { LONG_REQUEST } from "@yard/shared/client";
+import { LINK_MAX_FRAME_BYTES } from "@yard/shared/protocol";
 import { createApp } from "./app.ts";
 import { convertOldChats } from "./lib/chat/chat-conversion.ts";
 import { createDb, resolveDatabaseUrl, type DbHandle } from "./db/client.ts";
@@ -92,7 +93,8 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 		},
 		// Bun's default is 10 seconds, shorter than many requests that wait on a runner; 255 is its maximum.
 		idleTimeout: 255,
-		websocket: { ...websocketHandlers, idleTimeout: 120, maxPayloadLength: 16 * 1024 * 1024 },
+		// The runner link's limit: both ends refuse a larger frame themselves (`fitsLinkFrame`), so this never closes a link.
+		websocket: { ...websocketHandlers, idleTimeout: 120, maxPayloadLength: LINK_MAX_FRAME_BYTES },
 	});
 
 	const port = server.port ?? env.PORT;

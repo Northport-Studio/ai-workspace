@@ -3,16 +3,10 @@
 	import type { WorkRef } from "./composer/work.ts";
 	import type { UsageLine, UsageTotalsLine } from "../resource/UsagePopover.svelte";
 
-	export interface ComposerAttachment {
-		id: string;
-		name: string;
-		/** Upload progress 0–1; omit once the file is uploaded. */
-		progress?: number;
-		/** Why it did not go up: "Too large: 212 MB, 50 MB max", "Upload stopped". It stays out of the message. */
-		error?: string;
-		/** A picture's thumbnail. */
-		thumb?: string;
-	}
+	import type { AttachmentItem } from "./composer/attachment-kind.ts";
+
+	/** One attachment of the draft: a picture tile when it has a `thumb`, else a chip with its kind and size. */
+	export type ComposerAttachment = AttachmentItem;
 
 	export interface QueuedMessage {
 		id: string;
@@ -103,6 +97,7 @@
 	import ComposerChips, { type ComposerChip } from "./composer/ComposerChips.svelte";
 	import ConversationRange from "./composer/ConversationRange.svelte";
 	import PastedTextNotice from "./composer/PastedTextNotice.svelte";
+	import ComposerAttachmentList from "./composer/ComposerAttachmentList.svelte";
 	import { PastedText, pastedAttachment, type PasteTextRule } from "./composer/pasted-text.svelte.ts";
 	import SpecFirstToggle from "./composer/SpecFirstToggle.svelte";
 	import SpecifyPrefs from "./composer/SpecifyPrefs.svelte";
@@ -889,35 +884,7 @@
 		></textarea>
 
 		{#if attachments.length > 0}
-			<ul class="m-0 flex list-none flex-wrap gap-1.5 px-2.5 pb-0.5 pt-1" aria-label="Attached files" data-composer-attachments>
-				{#each attachments as file (file.id)}
-					{@const pending = file.progress !== undefined && file.progress < 1 && !file.error}
-					<li
-						class={cx("relative flex h-7 max-w-full items-center gap-1 overflow-hidden rounded-control border pl-2 pr-0.5 text-small", file.error ? "border-danger bg-danger-bg text-danger-text" : "border-line bg-surface text-fg")}
-						data-attachment={file.name}
-						data-attachment-state={file.error ? "failed" : pending ? "uploading" : "ready"}
-						title={file.error ?? file.name}
-					>
-						{#if file.thumb}<img src={file.thumb} alt="" class="size-5 flex-none rounded-control object-cover" />{:else}<Icon name="paperclip" size={14} class="flex-none opacity-70" />{/if}
-						<span class="min-w-0 truncate">{file.name}</span>
-						{#if file.error}<span class="min-w-0 truncate opacity-80">· {file.error}</span>{/if}
-						{#if pending}<span class="flex-none tabular-nums text-fg-muted">{Math.round((file.progress ?? 0) * 100)}%</span>{/if}
-						{#if file.error && onretryattachment}<button type="button" class="flex-none rounded-control border-none bg-transparent px-1 text-small font-medium text-current hover:bg-surface-hover" data-attachment-retry onclick={() => onretryattachment(file.id)}>Retry</button>{/if}
-						<button type="button" aria-label="Remove {file.name}" onclick={() => onremoveattachment(file.id)} class="grid size-6 flex-none place-items-center rounded-control border-none bg-transparent text-current opacity-70 transition-colors duration-150 hover:bg-surface-hover hover:opacity-100"><Icon name="close" size={14} /></button>
-						{#if pending}
-							<span
-								class="absolute bottom-0 left-0 h-[2px] bg-info"
-								style="width:{Math.round((file.progress ?? 0) * 100)}%"
-								role="progressbar"
-								aria-label="Uploading {file.name}"
-								aria-valuemin={0}
-								aria-valuemax={100}
-								aria-valuenow={Math.round((file.progress ?? 0) * 100)}
-							></span>
-						{/if}
-					</li>
-				{/each}
-			</ul>
+			<ComposerAttachmentList {attachments} onremove={onremoveattachment} onretry={onretryattachment} />
 			{#if failed > 0}<p class="m-0 px-2.5 text-small text-fg-muted" data-composer-uploads-note>The message can still be sent; failed files stay out.</p>{/if}
 		{/if}
 		<PastedTextNotice notice={pastedText.notice} oninsert={() => void insertPasted()} class="px-3 pb-0.5 pt-1" />

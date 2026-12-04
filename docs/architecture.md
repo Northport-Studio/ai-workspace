@@ -67,7 +67,7 @@ takes props and gives callbacks. `scripts/check-stateless.ts` keeps the existing
   <container-slug>/                 one per project, its own git repo
     spec.md
     canvas/  .yard/
-    <repo>/                         git worktree on branch ctr/<container-slug>
+    <repo>/                         git worktree on branch <container-slug>
   .archived/<container-slug>/       a closed project, until it is reopened
 <dataDir>/run/<boxId>/              per-box runtime dir, mounted at /run/yard
 <dataDir>/state/                    uid/gid allocations, runner state
@@ -381,7 +381,7 @@ were given one at boot: a project's to its creator, the workspace's to the
 workspace's creator.
 
 A project is one task: a directory in the workspace home with its own box
-and one worktree per repository on `ctr/<slug>`; its status moves
+and one worktree per repository on `<slug>`; its status moves
 `creating → draft → ready → done`. The UI calls it a project; code, routes
 and the API keep the name `container`. Details: [agents.md](agents.md).
 

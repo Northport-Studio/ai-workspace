@@ -170,7 +170,7 @@ export default [
 			busy: { control: "text", label: "Busy reason" },
 			editing: { control: "boolean", label: "Editing a queued message" },
 			queuedCount: { control: "range", min: 0, max: 3, step: 1, label: "Queued" },
-			attachmentCount: { control: "range", min: 0, max: 2, step: 1, label: "Attachments" },
+			attachmentCount: { control: "range", min: 0, max: 8, step: 1, label: "Attachments" },
 			usage: { control: "boolean", label: "Usage ring" },
 			dictation: { control: "boolean", label: "Mic" },
 			modelLabel: { control: "text", label: "Model" },
@@ -179,6 +179,7 @@ export default [
 		presets: {
 			Idle: {},
 			Attachments: { attachmentCount: 2, value: "Use these as the context" },
+			"Attachment previews": { attachmentCount: 8, value: "Every preview: uploading, ready, failed, video, text, PDF, a picture that cannot be drawn" },
 			Working: { working: true, queuedCount: 1, value: "Also keep Undo working" },
 			"Editing queued": { working: true, queuedCount: 3, editing: true, value: "Add a test for selecting across pages and tabs" },
 			"Runner busy": { working: true, busy: "Runner busy", queuedCount: 1 },

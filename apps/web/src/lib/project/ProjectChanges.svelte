@@ -332,7 +332,7 @@
 								{#if (git.pr ?? repo.pr)}{@const pr = git.pr ?? repo.pr!}<a href={pr.url} target="_blank" rel="noopener noreferrer" class="text-small text-accent-text underline underline-offset-2" data-git-pr={pr.state}>PR #{pr.number} {pr.state === "merged" ? "Merged" : pr.state === "closed" ? "Closed" : "Open"}</a>{/if}
 								<!-- A done project's header carries its next step (Push branch, Open PRs, Merge): it is not offered twice. -->
 								{#if !readOnly && !resolving && (git.action === "finish" || git.action === "resolve" || ((git.action === "push" || git.action === "pr" || git.action === "merge") && container.status !== "done"))}
-									<span class="flex" data-git-action={git.action}><Button size="sm" variant="secondary" loading={git.busy === git.action} disabled={git.busy !== null} onclick={() => void act()}>{git.actionLabel}</Button></span>
+									<span class="flex" data-git-action={git.action}><Button size="sm" variant="secondary" loading={git.busy === git.action || (git.action === "resolve" && sending)} disabled={git.busy !== null || sending} onclick={() => void act()}>{git.action === "resolve" && sending ? "Resolving…" : git.actionLabel}</Button></span>
 								{/if}
 								{#if !project.digestShown && project.reviewing}<a href={project.reviewHref(project.reviewTab)} class="text-small text-accent-text underline underline-offset-2" data-changes-digest>Review digest</a>{/if}
 								<span class="flex-1"></span>
