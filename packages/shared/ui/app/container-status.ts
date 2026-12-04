@@ -21,7 +21,9 @@ export type ContainerShip = "needs_push" | "needs_pr" | "conflicts" | "checking"
 
 /** What `shipState` reads of a project's repository (the `ContainerRepo` of the contract). */
 export interface ContainerShipRepo {
-	mode: "worktree" | "readonly";
+	mode: "worktree" | "readonly" | "direct";
+	/** Direct mode: `workspace` works on the workspace branch itself, where a push is the merge. */
+	directBranch?: "new" | "workspace" | null;
 	commits: number;
 	dirty: number;
 	unpushed: number;
@@ -31,9 +33,11 @@ export interface ContainerShipRepo {
 
 /** The ship state of a project's worktrees; null when none of them has work (nothing to push or merge). */
 export function shipState(repos: readonly ContainerShipRepo[]): ContainerShip | null {
-	const work = repos.filter((r) => r.mode === "worktree" && (r.commits > 0 || r.dirty > 0 || r.pr));
+	const work = repos.filter((r) => (r.mode === "worktree" || r.mode === "direct") && (r.commits > 0 || r.dirty > 0 || r.pr));
 	if (work.length === 0) return null;
-	const left = work.filter((r) => r.pr?.state !== "merged");
+	// The workspace branch checked out directly: once everything is pushed, it is in.
+	const inBase = (r: ContainerShipRepo) => r.mode === "direct" && r.directBranch !== "new" && r.dirty === 0 && r.unpushed === 0;
+	const left = work.filter((r) => r.pr?.state !== "merged" && !inBase(r));
 	if (left.length === 0) return "merged";
 	if (left.some((r) => r.dirty > 0 || r.unpushed > 0 || !r.pushed)) return "needs_push";
 	if (left.some((r) => r.pr?.state !== "open")) return "needs_pr";

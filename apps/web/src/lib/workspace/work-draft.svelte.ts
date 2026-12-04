@@ -191,6 +191,12 @@ export class WorkDraft {
 	modeAuto = $state(false);
 	/** Work mode: the project writes its spec before any code. */
 	specFirst = $state(false);
+	/** Work mode: work in the repository's own checkout instead of a worktree; null follows the workspace's setting. */
+	direct = $state<boolean | null>(null);
+	/** Whether this project works in the repository's own checkout: the pick on the draft, else the workspace's setting. */
+	get directOn(): boolean {
+		return this.direct ?? this.session.workspace?.checkoutMode === "direct";
+	}
 	/** The context, in the order it was added. */
 	refs = $state.raw<WorkRef[]>([]);
 	/** The files of the request (`ComposerAttachments`). */
@@ -342,6 +348,7 @@ export class WorkDraft {
 		this.modeChosen = true;
 		this.modeAuto = false;
 		if (opts.specFirst !== undefined) this.specFirst = opts.specFirst;
+		this.direct = null;
 		if (opts.text) this.text = opts.text;
 		if (opts.feedback) this.feedback = opts.feedback;
 		this.open(opts.refs);
@@ -879,6 +886,7 @@ export class WorkDraft {
 			...contextFields(message.given),
 			start: !this.empty,
 			flow: this.specFirst ? "spec" : "direct",
+			...(this.mode === "ask" ? {} : { checkoutMode: this.directOn ? ("direct" as const) : ("worktree" as const) }),
 			blockIds: [],
 			...(sheetId ? { sheetId } : {}),
 			...(sourceDoc ? { docId: sourceDoc.id } : {}),

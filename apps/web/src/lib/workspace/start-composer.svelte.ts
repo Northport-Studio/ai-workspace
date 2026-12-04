@@ -195,6 +195,10 @@ export function startComposer(get: () => StartComposerOptions): { props: Compone
 			return draft().specFirst;
 		},
 		onspecfirst: (on: boolean) => (draft().specFirst = on),
+		get direct() {
+			return draft().directOn;
+		},
+		ondirect: (on: boolean) => (draft().direct = on),
 		get roundChip() {
 			const current = draft();
 			return current.mode === "refine" ? current.place?.refine?.chip() : undefined;

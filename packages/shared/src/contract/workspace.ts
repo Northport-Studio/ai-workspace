@@ -12,6 +12,10 @@ import { RunnerKind } from "./runner.ts";
 export const VerificationDepth = z.enum(["quick", "standard", "thorough"]).meta({ id: "VerificationDepth" });
 export type VerificationDepth = z.infer<typeof VerificationDepth>;
 
+/** How a project checks a repository out: a worktree of its own (`worktree`), or the repository's own checkout in `repos/<repo>` (`direct`). */
+export const CheckoutMode = z.enum(["worktree", "direct"]).meta({ id: "CheckoutMode" });
+export type CheckoutMode = z.infer<typeof CheckoutMode>;
+
 /** How many days a closed project is kept before it is deleted for good: 1 to 30. */
 export const CLOSED_PROJECT_RETENTION_MAX_DAYS = 30;
 export const ClosedProjectRetentionDays = z.number().int().min(1).max(CLOSED_PROJECT_RETENTION_MAX_DAYS).meta({ id: "ClosedProjectRetentionDays" });
@@ -113,6 +117,8 @@ export const Workspace = z
 		/** "Android emulator (KVM)": the boxes get the runner's `/dev/kvm`. Needs a runner whose machine has it (`kvm`). */
 		useKvm: z.boolean(),
 		deleteWorktreesWhenDone: z.boolean(),
+		/** "Checkout": what a new project gets for each repository. `direct`: the repository's own checkout in `repos/<repo>`, no worktree. */
+		checkoutMode: CheckoutMode,
 		/** Closed projects are deleted for good this many days after they were closed. Null: kept until someone deletes them. */
 		closedProjectRetentionDays: ClosedProjectRetentionDays.nullable(),
 		/** A project's finished spec is worked on at once, without anyone pressing Work. */
@@ -192,6 +198,8 @@ export const UpdateWorkspaceBody = z
 		/** "Android emulator (KVM)": the boxes get the runner's `/dev/kvm`. Needs a runner whose machine has it (`kvm`). */
 		useKvm: z.boolean(),
 		deleteWorktreesWhenDone: z.boolean(),
+		/** "Checkout": what a new project gets for each repository. `direct`: the repository's own checkout in `repos/<repo>`, no worktree. */
+		checkoutMode: CheckoutMode,
 		/** Days after closing that a closed project is deleted for good, at most 30; null keeps closed projects. */
 		closedProjectRetentionDays: ClosedProjectRetentionDays.nullable(),
 		autoApproveSpec: z.boolean(),

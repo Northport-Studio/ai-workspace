@@ -152,6 +152,8 @@ export const container = pgTable(
 		instructions: text("instructions").notNull(),
 		/** `spec`: the agent writes spec.md and waits for Work. `direct`: it starts working as soon as the project is set up. */
 		flow: text("flow", { enum: ["spec", "direct"] }).notNull().default("spec"),
+		/** The checkout chosen when it was made. Null: follow the workspace's `checkout_mode`. */
+		checkoutMode: text("checkout_mode", { enum: ["worktree", "direct"] }),
 		status: text("status", { enum: ["creating", "draft", "ready", "done"] }).notNull().default("creating"),
 		agentState: text("agent_state", { enum: ["idle", "running", "awaiting_input", "error", "background"] }).notNull().default("idle"),
 		error: text("error"),
@@ -295,7 +297,10 @@ export const containerRepo = pgTable(
 		repoId: text("repo_id")
 			.notNull()
 			.references(() => repo.id, { onDelete: "cascade" }),
-		mode: text("mode", { enum: ["worktree", "readonly"] }).notNull(),
+		/** `direct`: the project works in `repos/<repo>` itself, no worktree (`workspace_repo.direct_container_id` holds it). */
+		mode: text("mode", { enum: ["worktree", "readonly", "direct"] }).notNull(),
+		/** Direct only: `workspace` works on the workspace branch; `new` made `ctr/<slug>` in the same checkout. */
+		directBranch: text("direct_branch", { enum: ["new", "workspace"] }),
 		branch: text("branch").notNull(),
 		/** What the branch started from, e.g. `origin/main`. */
 		base: text("base").notNull(),

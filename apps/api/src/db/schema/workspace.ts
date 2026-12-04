@@ -44,6 +44,8 @@ export const workspace = pgTable(
 			.default(sql`'[{"kind":"delete-data","label":"Deleting data"},{"kind":"secrets","label":"New secrets"},{"kind":"merge","label":"Merging to main"}]'::jsonb`),
 		/** "Who reviews": a `workspace_agent` of this workspace that reads each changed diff (no foreign key: that table refers to this one). Null: nobody. */
 		reviewerAgentId: text("reviewer_agent_id"),
+		/** "Checkout": what a new project gets for each repository. `direct`: the repository's own checkout in `repos/<repo>`, no worktree. */
+		checkoutMode: text("checkout_mode", { enum: ["worktree", "direct"] }).notNull().default("worktree"),
 		useGpu: boolean("use_gpu").notNull().default(false),
 		/** "Docker inside containers": the boxes reach a Docker sidecar of this workspace's own (Sysbox, on runners that have it). */
 		useDocker: boolean("use_docker").notNull().default(false),

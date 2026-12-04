@@ -1,3 +1,4 @@
+import { lstatSync } from "node:fs";
 import { join } from "node:path";
 import { isValidContainerSlug } from "@yard/shared";
 import type { RootRef, WorkspaceAccount } from "@yard/shared/protocol";
@@ -65,6 +66,20 @@ export const ARCHIVED_DIR = ".archived";
 export const archivedDir = (account: Pick<WorkspaceAccount, "home">, slug: string) => join(account.home, ARCHIVED_DIR, slug);
 export const worktreeDir = (account: Pick<WorkspaceAccount, "home">, slug: string, repo: string) => join(account.home, slug, repo);
 
+/**
+ * The directory a project's checkout of `repo` is in: its worktree, or for a direct checkout (`<slug>/<repo>` is a
+ * link) the repository's own clone in `repos/<repo>`, named by its real path so git and the file jail see it as it is.
+ */
+export function checkoutDir(account: Pick<WorkspaceAccount, "home">, slug: string, repo: string): string {
+	const dir = worktreeDir(account, slug, repo);
+	try {
+		if (lstatSync(dir).isSymbolicLink()) return repoDir(account, repo);
+	} catch {
+		// Not there (yet): the worktree's place.
+	}
+	return dir;
+}
+
 /** Absolute directory a `RootRef` points at. Slugs are validated so they cannot smuggle path segments. */
 export function resolveRoot(account: Pick<WorkspaceAccount, "home">, ref: RootRef): string {
 	if (ref.scope === "workspace") return account.home;
@@ -75,5 +90,5 @@ export function resolveRoot(account: Pick<WorkspaceAccount, "home">, ref: RootRe
 	if (!ref.container || !isValidContainerSlug(ref.container)) throw new RpcError("invalid_container", "invalid container");
 	if (ref.scope === "container") return containerDir(account, ref.container);
 	if (!ref.repo || !isValidRepoSlug(ref.repo)) throw new RpcError("invalid_repo", "invalid repo");
-	return worktreeDir(account, ref.container, ref.repo);
+	return checkoutDir(account, ref.container, ref.repo);
 }

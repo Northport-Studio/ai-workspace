@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, rmdirSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync, rmdirSync } from "node:fs";
 import { safeMkdir, safeReadText, safeWrite } from "../fs/safe.ts";
 import { dirname, join, parse } from "node:path";
 import type { GitAuthor, GitCommit, GitFileChange, GitOperation, GitStatus } from "@yard/shared/protocol";
@@ -106,6 +106,8 @@ export function throttleProgress(report: (p: CloneProgress) => void, everyMs = 2
  * through their filter, which for a repository of large assets on Windows takes minutes, not the 2 of other commands.
  */
 export const CHECKOUT_TIMEOUT_MS = 30 * 60_000;
+/** In a primary clone's `.git`: the slug of the project that holds the clone as its own checkout (direct mode). */
+export const DIRECT_MARK = "yard-direct";
 
 /**
  * A worktree's checkout leaves Git LFS files as pointers and does not run git-lfs at all: the LFS filter is off for
@@ -681,6 +683,8 @@ export class GitOps {
 	checkoutPrimary(spec: BoxSpec, dir: string, branch: string, options: Pick<GitOptions, "auth">): Promise<{ head: string | null }> {
 		return withLock(dir, async () => {
 			assertBranch(branch);
+			const holder = this.directHolder(dir);
+			if (holder) throw new RpcError("repo_held", `This repository is checked out directly by ${holder}: its branch changes once that project is closed.`);
 			await this.git.run(spec, dir, fetchArgs(options), { ...options, timeoutMs: 15 * 60_000 });
 			const known = await this.git.run(spec, dir, ["rev-parse", "--verify", "-q", `refs/remotes/origin/${branch}`], { allowFail: true });
 			if (known.code !== 0) throw new RpcError("unknown_branch", `The repository has no branch called ${branch}.`);
@@ -697,6 +701,45 @@ export class GitOps {
 	/** Makes a primary clone writable again so the runner can remove it. */
 	unlockPrimary(spec: BoxSpec, dir: string): Promise<void> {
 		return this.lockPrimary(spec, dir, false);
+	}
+
+	/** The project (slug) holding a primary clone directly (`checkout_mode = direct`), or null. */
+	directHolder(dir: string): string | null {
+		return safeReadText(join(dir, ".git"), DIRECT_MARK)?.trim() || null;
+	}
+
+	/**
+	 * A project takes a primary clone as its own checkout: no worktree. The clone is unlocked for it and marked held
+	 * (`.git/yard-direct`), so a fetch (`ensurePrimary`) no longer moves its checkout. With `branch` not the one it is
+	 * on, that branch is made (or switched to) in the same checkout, keeping what is uncommitted. Taking it again for
+	 * the same project changes nothing; another project's hold is refused.
+	 */
+	holdPrimary(spec: BoxSpec, dir: string, slug: string, branch: string): Promise<void> {
+		return withLock(dir, async () => {
+			assertBranch(branch);
+			const holder = this.directHolder(dir);
+			if (holder && holder !== slug) throw new RpcError("repo_held", `This repository is checked out directly by ${holder}.`);
+			await this.lockPrimary(spec, dir, false);
+			safeWrite(join(dir, ".git"), DIRECT_MARK, `${slug}\n`);
+			const current = (await this.status(spec, dir)).branch;
+			if (current === branch) return;
+			const exists = await this.git.run(spec, dir, ["rev-parse", "--verify", "-q", `refs/heads/${branch}`], { allowFail: true });
+			await this.git.run(spec, dir, exists.code === 0 ? ["switch", "-q", branch] : ["switch", "-q", "--no-track", "-c", branch], { timeoutMs: CHECKOUT_TIMEOUT_MS });
+		});
+	}
+
+	/**
+	 * The holding project lets the clone go: the mark is removed and the files are locked again. What it left in the
+	 * checkout (commits, uncommitted files, a branch of its own) stays: the next fetch puts the checkout back on the
+	 * workspace branch only when nothing is uncommitted.
+	 */
+	releasePrimary(spec: BoxSpec, dir: string, slug: string): Promise<void> {
+		return withLock(dir, async () => {
+			if (this.directHolder(dir) !== slug) return;
+			const mark = join(dir, ".git", DIRECT_MARK);
+			if (existsSync(mark)) rmSync(mark, { force: true });
+			await this.lockPrimary(spec, dir, true);
+		});
 	}
 
 	/**
@@ -747,6 +790,8 @@ export class GitOps {
 			}
 			const symbolic = await this.git.run(spec, dir, ["symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"], { allowFail: true });
 			const defaultBranch = symbolic.code === 0 ? symbolic.stdout.trim().replace(/^origin\//, "") : ((await this.status(spec, dir)).branch ?? "main");
+			// A project works in this checkout (direct mode): the fetch is all; a `checkout -f` would throw its work away.
+			if (this.directHolder(dir)) return { defaultBranch, head: await this.head(spec, dir), warning: null };
 			// Keep the reference checkout at the remote's tip, on the branch this workspace reads it at; nobody edits it.
 			const wanted = options.branch && (await this.git.run(spec, dir, ["rev-parse", "--verify", "-q", `refs/remotes/origin/${assertBranch(options.branch)}`], { allowFail: true })).code === 0 ? options.branch : defaultBranch;
 			await this.git.run(spec, dir, ["checkout", "-q", "-f", "-B", wanted, `origin/${wanted}`], { allowFail: true });

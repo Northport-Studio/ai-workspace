@@ -249,6 +249,9 @@
 		onmode?: (mode: WorkMode) => void;
 		specFirst?: boolean;
 		onspecfirst?: (on: boolean) => void;
+		/** Work mode: the project works in the repository's own checkout (no worktree). */
+		direct?: boolean;
+		ondirect?: (on: boolean) => void;
 		/** Refine on a prototype's page: "Round 24 · 6 comments". */
 		roundChip?: string;
 		/** Prototype mode's "Specify": the run's preferences. */
@@ -342,6 +345,8 @@
 		onmode,
 		specFirst = false,
 		onspecfirst,
+		direct = false,
+		ondirect,
 		roundChip,
 		specify = null,
 		startLabel,
@@ -475,6 +480,15 @@
 		const on = !specOn;
 		if (on && mode !== "work") onmode?.("work");
 		onspecfirst?.(on);
+	}
+	const directItem = $derived(work && !!ondirect && modeItems.some((item) => item.value === "work"));
+	const directOn = $derived(mode === "work" && direct);
+	/** Ticks or unticks "Use the repository's own checkout"; ticking it picks Project. */
+	function toggleDirect(event: MouseEvent) {
+		event.stopPropagation();
+		const on = !directOn;
+		if (on && mode !== "work") onmode?.("work");
+		ondirect?.(on);
 	}
 	/** The arrow menu as drawn: other ways to start the same text (open it, stay here, later). */
 	const startWays = $derived(work && (!!onstay || !!onlater));
@@ -770,6 +784,15 @@
 	</button>
 {/snippet}
 
+{#snippet directRow()}
+	<!-- Project's checkout: the repository's own checkout instead of a worktree. Defaults to the workspace's setting. -->
+	<button type="button" role="menuitemcheckbox" aria-checked={directOn} class={menuRow} data-composer-direct-item data-tip="Work in the repository's own checkout, with no worktree. One project at a time holds it." onclick={toggleDirect}>
+		<span class="w-4 flex-none" aria-hidden="true"></span>
+		<span class={cx("box-border grid size-4 flex-none place-items-center rounded-check border-[1.5px]", directOn ? "border-accent-text bg-accent-text text-bg" : "border-fg-muted bg-surface")} aria-hidden="true">{#if directOn}<Icon name="check" size={12} />{/if}</span>
+		<span class="min-w-0 flex-1 truncate">Use the repository's own checkout</span>
+	</button>
+{/snippet}
+
 {#snippet emptyRow()}
 	<button type="button" role="menuitem" class={menuRow} disabled={disabled || !!blocked || sending} data-tip="The project and its worktrees, with no agent turn until your first message" data-composer-empty onclick={() => onempty?.()}>
 		<Icon name="layers" size={16} class="flex-none" /><span class="min-w-0 flex-1">Create an empty project</span><span class="flex-none text-fg-muted">⌘⇧↵</span>
@@ -1022,6 +1045,7 @@
 				<span class="grid w-4 flex-none place-items-center text-accent-text" aria-hidden="true">{#if item.value === mode}<Icon name="check" size={16} />{/if}</span>
 			</button>
 			{#if item.value === "work" && specItem}{@render specRow()}{/if}
+			{#if item.value === "work" && directItem}{@render directRow()}{/if}
 		{/each}
 	</Menu>
 {/if}

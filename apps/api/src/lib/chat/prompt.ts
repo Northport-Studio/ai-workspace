@@ -11,8 +11,8 @@ export interface PromptRepo {
 	slug: string;
 	fullName: string;
 	branch: string;
-	/** In a container: a writable worktree, or a read-only checkout. */
-	mode?: "worktree" | "readonly";
+	/** In a container: a writable worktree, a read-only checkout, or the repository's own checkout (`direct`, in `~/workspace/repos/<repo>`). */
+	mode?: "worktree" | "readonly" | "direct";
 	/** The branch its files are linked at on GitHub when it is not `branch` (a project links at its base). */
 	linkBranch?: string;
 	/** Marked read-only in the workspace: a reference that is never changed, checked out as a worktree or pushed. */
@@ -1206,8 +1206,10 @@ function containerLayout(input: PromptInput): string {
 	const c = input.container!;
 	const worktrees = input.repos.filter((r) => r.mode === "worktree");
 	const readonly = input.repos.filter((r) => r.mode === "readonly");
+	const direct = input.repos.filter((r) => r.mode === "direct");
 	const lines = [
 		...worktrees.map((r) => `- ${r.slug}/ — a worktree of ${r.fullName} on branch \`${r.branch}\`. Your code changes go here.${linkAt(r)}`),
+		...direct.map((r) => `- ${r.slug}/ — a link to \`~/workspace/repos/${r.slug}\`, the repository's own checkout of ${r.fullName} (no worktree), on branch \`${r.branch}\`. Your code changes go here; this project holds that checkout until it closes. ${r.branch.startsWith("ctr/") ? "Push and open pull requests as for a worktree." : "Commit, but never push: a person pushes this branch from the Changes tab."}${linkAt(r)}`),
 		...readonly.map((r) => `- ${r.slug}/ — ${r.fullName}, checked out for reading only${r.branch ? ` at branch \`${r.branch}\`` : ""}. Do not change it.${r.readOnly ? READ_ONLY : ""}${linkAt(r)}`),
 	];
 	return `# Where you are
@@ -1225,7 +1227,7 @@ ${lines.length ? lines.join("\n") : "- (no repositories are attached to this tas
 
 # Rules
 
-- Stay inside \`~/workspace/${c.slug}\`. Never touch \`~/workspace/repos\` or other task directories.
+- Stay inside \`~/workspace/${c.slug}\`. Never touch \`~/workspace/repos\`${direct.length ? ` (except ${direct.map((r) => `\`repos/${r.slug}\``).join(", ")}, this project's own checkout)` : ""} or other task directories.
 ${rules(c.autoPush ? { pr: !!c.autoOpenPr } : undefined)}`;
 }
 
@@ -1550,7 +1552,7 @@ ${QUESTIONS}`);
 		parts.push(REPORT);
 		parts.push(`# What to do now
 
-${input.repos.some((r) => r.mode === "worktree") ? "" : "There is no writable worktree yet: run `yard worktree add <repo>` for each repository the task changes before you edit code.\n\n"}${specless ? "Do the task in the instructions below in the worktrees. There is no spec: plan as you go." : "Implement `spec.md` in the worktrees."}
+${input.repos.some((r) => r.mode === "worktree" || r.mode === "direct") ? "" : "There is no writable worktree yet: run `yard worktree add <repo>` for each repository the task changes before you edit code.\n\n"}${specless ? "Do the task in the instructions below in the worktrees. There is no spec: plan as you go." : "Implement `spec.md` in the worktrees."}
 
 - Keep \`.yard/progress.md\` as described above, step by step: it is shown to the team as your progress.${criteria} Do not write progress into spec.md.${visuals}
 - Commit once per phase as described above. Leave nothing uncommitted when you finish.

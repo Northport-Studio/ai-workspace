@@ -6,7 +6,7 @@
 	import { statusCriteria, statusShip } from "#lib/container/progress.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { bytes } from "./format.ts";
-	import { RETENTION_CHOICES, type ProjectsSettings } from "./projects.svelte.ts";
+	import { CHECKOUT_CHOICES, RETENTION_CHOICES, type ProjectsSettings } from "./projects.svelte.ts";
 	import type { ResourcesState } from "./resources.svelte.ts";
 
 	interface Props {
@@ -29,6 +29,18 @@
 	const PHRASE = "delete closed projects";
 	let typed = $state("");
 </script>
+
+<SettingsSection title="Checkout" description="How a new project gets each repository it changes. Each project keeps the choice it was made with.">
+	<div class="flex flex-col gap-[6px]" data-checkout-mode={projects.checkoutMode}>
+		<span class="text-body text-fg">Checkout</span>
+		<span class="text-small text-fg-muted">
+			{projects.checkoutMode === "direct"
+				? "The project works in repos/<repo> itself, on the workspace branch: no files are copied. One project holds a repository at a time, and a person pushes its commits."
+				: "Each project gets a worktree of its own on ctr/<slug>, from the repository's clone. Best when several projects change the same repository."}
+		</span>
+		<Select label="Checkout" hideLabel full value={projects.checkoutMode} options={CHECKOUT_CHOICES} disabled={!session.isOwner || projects.savingCheckout} onchange={(value) => void projects.setCheckout(value)} />
+	</div>
+</SettingsSection>
 
 <SettingsSection title={`Open projects (${projects.open.length})`} description="Each project has its own container. Stopping the agent leaves the project as it is; closing archives it and removes its container.">
 	<div class="flex min-w-0 flex-col gap-[6px]" data-open-projects>

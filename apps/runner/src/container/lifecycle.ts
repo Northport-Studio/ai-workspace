@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { existsSync, lchownSync, lstatSync, mkdirSync, renameSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, lchownSync, lstatSync, mkdirSync, renameSync, rmSync, symlinkSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
 import { isValidContainerSlug, mainWorktreeSlug, PROGRESS_FILE, parseProgressFile, readReport, REPORT_FILE, SCRATCH_DIR } from "@yard/shared";
 import { Block, type BlockOf, linkable, BlockPath, blocksMap, emptySpot, hasNoteText, type MeasureBlock, NOTE_MAX_HEIGHT, nearestFreeSpot, noteFilePath, noteFragmentName, noteHeightFor, parseDocId, PROTOTYPE_MANIFEST, PrototypeDir, readBlocks, roundDir, specImages } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
@@ -13,7 +13,7 @@ import { decide, kindOf } from "../conflicts/reconcile.ts";
 import type { ConflictStore } from "../conflicts/store.ts";
 import type { DocStore } from "../doc/store.ts";
 import { safeCopy, safeList, safeRead, safeReadText, safeWrite } from "../fs/safe.ts";
-import { ARCHIVED_DIR, archivedDir, containerDir, isValidRepoSlug, repoDir, worktreeDir } from "../fs/layout.ts";
+import { ARCHIVED_DIR, archivedDir, checkoutDir, containerDir, isValidRepoSlug, repoDir, worktreeDir } from "../fs/layout.ts";
 import { ensureDir, type Owner } from "../fs/ops.ts";
 import { assertEntryUnderRoot } from "../fs/jail.ts";
 import { ownTree } from "../posix/accounts.ts";
@@ -86,7 +86,8 @@ export interface ContainerDeps {
 
 export interface ContainerRepo {
 	slug: string;
-	mode: "worktree" | "readonly";
+	/** `direct`: the primary clone itself, on `branch` (no worktree); `<slug>/<repo>` is a link to `repos/<repo>`. */
+	mode: "worktree" | "readonly" | "direct";
 	branch: string;
 	base: string;
 	/** The repository's GitHub credentials, for its Git LFS files (`checkoutLfs`). Since 0.55.0. */
@@ -518,9 +519,7 @@ export async function createContainer(
 		if (!existsSync(join(primary, ".git"))) throw new RpcError("repo_not_cloned", `${repo.slug} is not cloned in this workspace yet.`);
 		const target = worktreeDir(account, input.slug, repo.slug);
 		const options = { auth: repo.auth };
-		const warning = await setupStep(input.slug, repo.slug, "worktree", () =>
-			repo.mode === "worktree" ? deps.gitOps.addWorktree(spec, primary, target, assertBranch(repo.branch), repo.base, options) : deps.gitOps.addDetachedWorktree(spec, primary, target, repo.base, options),
-		);
+		const warning = await setupStep(input.slug, repo.slug, "worktree", () => checkout(deps, spec, account, input.slug, primary, target, repo, options));
 		if (warning) {
 			log.warn("container_setup_lfs", { slug: input.slug, repo: repo.slug, warning });
 			warnings.push({ repo: repo.slug, text: warning });
@@ -550,7 +549,35 @@ async function setupStep<T>(slug: string, repo: string | null, step: string, run
 	}
 }
 
+/**
+ * Checks one repository out for a project: a worktree on its branch, a detached read-only one, or (direct mode) the
+ * primary clone itself, held for the project (`GitOps.holdPrimary`) and linked at `<slug>/<repo>` so every path
+ * that names the project's checkout reaches `repos/<repo>`. No files are copied for a direct checkout.
+ */
+async function checkout(deps: Pick<ContainerDeps, "gitOps" | "owner">, spec: BoxSpec, account: WorkspaceAccount, slug: string, primary: string, target: string, repo: ContainerRepo, options: Pick<GitOptions, "auth"> = {}): Promise<string | null> {
+	if (repo.mode === "worktree") return deps.gitOps.addWorktree(spec, primary, target, assertBranch(repo.branch), repo.base, options);
+	if (repo.mode === "readonly") return deps.gitOps.addDetachedWorktree(spec, primary, target, repo.base, options);
+	await deps.gitOps.holdPrimary(spec, primary, slug, assertBranch(repo.branch));
+	if (!isLink(target)) {
+		if (existsSync(target)) throw new RpcError("checkout_in_the_way", `${repo.slug} in this project is a folder already: it cannot be the repository's own checkout.`);
+		symlinkSync(relative(dirname(target), primary), target, process.platform === "win32" ? "junction" : undefined);
+		const owner = deps.owner(account);
+		if (owner.chown) lchownSync(target, owner.uid, owner.gid);
+	}
+	return null;
+}
+
+const isLink = (path: string): boolean => {
+	try {
+		return lstatSync(path).isSymbolicLink();
+	} catch {
+		return false;
+	}
+};
+
 async function withDependencies(deps: Pick<ContainerDeps, "boxes" | "gitOps">, spec: BoxSpec, account: WorkspaceAccount, primary: string, repo: string, target: string): Promise<void> {
+	// The repository's own checkout (direct mode) has what it has: nothing is restored into it.
+	if (isLink(target)) return;
 	const siblings = (await deps.gitOps.listWorktrees(spec, primary).catch(() => [])).map((w) => w.path);
 	await restoreNodeModules({ driver: deps.boxes.driver }, spec, account, repo, target, siblings);
 }
@@ -558,6 +585,13 @@ async function withDependencies(deps: Pick<ContainerDeps, "boxes" | "gitOps">, s
 /** Drops a checkout, its dependencies moved aside first so the next checkout of the same lockfile has them. */
 async function dropCheckout(deps: Pick<ContainerDeps, "boxes" | "gitOps">, workspaceSpec: BoxSpec, account: WorkspaceAccount, slug: string, repo: { slug: string; branch: string; deleteBranch: boolean }): Promise<void> {
 	const target = worktreeDir(account, slug, repo.slug);
+	// The repository's own checkout (direct mode): the link goes and the clone is let go and locked again. Its files,
+	// commits and branch stay where they are.
+	if (isLink(target)) {
+		rmSync(target, { force: true });
+		await deps.gitOps.releasePrimary(workspaceSpec, repoDir(account, cloneOf(repo.slug)), slug).catch((err) => log.warn("direct_release_failed", { repo: repo.slug, error: String(err) }));
+		return;
+	}
 	if (existsSync(join(target, "node_modules"))) await parkNodeModules({ driver: deps.boxes.driver }, workspaceSpec, account, repo.slug, target);
 	await deps.gitOps
 		.removeWorktree(workspaceSpec, repoDir(account, cloneOf(repo.slug)), target, { deleteBranch: repo.deleteBranch ? repo.branch : undefined })
@@ -571,7 +605,7 @@ export async function containerStatus(deps: Pick<ContainerDeps, "boxes" | "git" 
 	const out = [];
 	for (const repo of repos) {
 		if (!isValidRepoSlug(repo.slug)) continue;
-		const dir = worktreeDir(account, slug, repo.slug);
+		const dir = checkoutDir(account, slug, repo.slug);
 		if (!existsSync(join(dir, ".git"))) continue;
 		const status = await deps.gitOps.status(spec, dir, repo.base);
 		// A base that does not resolve is a repository that had no commit when the branch started: all of it is new.
@@ -612,7 +646,7 @@ export async function dropWorktrees(deps: Pick<ContainerDeps, "boxes" | "gitOps"
 }
 
 /** Checks worktrees out again (the container is being worked on once more). Ones that are still there are left alone. */
-export async function restoreWorktrees(deps: Pick<ContainerDeps, "boxes" | "gitOps">, account: WorkspaceAccount, input: { slug: string; repos: ContainerRepo[] }): Promise<void> {
+export async function restoreWorktrees(deps: Pick<ContainerDeps, "boxes" | "gitOps" | "owner">, account: WorkspaceAccount, input: { slug: string; repos: ContainerRepo[] }): Promise<void> {
 	assertSlug(input.slug);
 	const spec = await deps.boxes.ensure(deps.boxes.spec(account, input.slug));
 	for (const repo of input.repos) {
@@ -620,8 +654,7 @@ export async function restoreWorktrees(deps: Pick<ContainerDeps, "boxes" | "gitO
 		const primary = repoDir(account, cloneOf(repo.slug));
 		if (!existsSync(join(primary, ".git"))) continue;
 		const target = worktreeDir(account, input.slug, repo.slug);
-		if (repo.mode === "worktree") await deps.gitOps.addWorktree(spec, primary, target, assertBranch(repo.branch), repo.base);
-		else await deps.gitOps.addDetachedWorktree(spec, primary, target, repo.base);
+		await checkout(deps, spec, account, input.slug, primary, target, repo);
 		await withDependencies(deps, spec, account, primary, repo.slug, target);
 	}
 }
@@ -630,7 +663,7 @@ export async function restoreWorktrees(deps: Pick<ContainerDeps, "boxes" | "gitO
  * Checks repositories out in a container that exists. A read-only checkout asked for as a worktree is put on its
  * branch in place, keeping whatever is in it. Answers the branch each checkout is on (null when detached).
  */
-export async function attachRepos(deps: Pick<ContainerDeps, "boxes" | "gitOps" | "chown">, account: WorkspaceAccount, input: { slug: string; repos: ContainerRepo[] }): Promise<{ slug: string; branch: string | null }[]> {
+export async function attachRepos(deps: Pick<ContainerDeps, "boxes" | "gitOps" | "chown" | "owner">, account: WorkspaceAccount, input: { slug: string; repos: ContainerRepo[] }): Promise<{ slug: string; branch: string | null }[]> {
 	assertSlug(input.slug);
 	const spec = await deps.boxes.ensure(deps.boxes.spec(account, input.slug));
 	const out = [];
@@ -639,10 +672,9 @@ export async function attachRepos(deps: Pick<ContainerDeps, "boxes" | "gitOps" |
 		const primary = repoDir(account, cloneOf(repo.slug));
 		if (!existsSync(join(primary, ".git"))) throw new RpcError("repo_not_cloned", `${repo.slug} is not cloned in this workspace yet.`);
 		const target = worktreeDir(account, input.slug, repo.slug);
-		if (existsSync(join(target, ".git"))) {
+		if (existsSync(join(target, ".git")) && !isLink(target)) {
 			if (repo.mode === "worktree") await deps.gitOps.promoteWorktree(spec, primary, target, assertBranch(repo.branch));
-		} else if (repo.mode === "worktree") await deps.gitOps.addWorktree(spec, primary, target, assertBranch(repo.branch), repo.base);
-		else await deps.gitOps.addDetachedWorktree(spec, primary, target, repo.base);
+		} else await checkout(deps, spec, account, input.slug, primary, target, repo);
 		await withDependencies(deps, spec, account, primary, repo.slug, target);
 		out.push({ slug: repo.slug, branch: (await deps.gitOps.status(spec, target)).branch });
 	}

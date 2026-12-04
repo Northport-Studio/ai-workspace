@@ -618,7 +618,7 @@ export const runnerMethods = {
 			 * Repositories to check out: a writable worktree on `branch`, or a read-only checkout of the default branch.
 			 * `auth` (0.55.0+): the repository's credentials, for its Git LFS files, which are downloaded after the checkout.
 			 */
-			repos: z.array(z.object({ slug: z.string(), mode: z.enum(["worktree", "readonly"]), branch: z.string(), base: z.string(), auth: GitAuth.optional() })),
+			repos: z.array(z.object({ slug: z.string(), mode: z.enum(["worktree", "readonly", "direct"]), branch: z.string(), base: z.string(), auth: GitAuth.optional() })),
 			/** Ids of workspace blocks to copy into the container's canvas. */
 			blockIds: z.array(z.string()),
 			/** Paths (relative to the workspace home) of attachment files to copy into the container. */
@@ -656,7 +656,7 @@ export const runnerMethods = {
 		OkResult,
 	),
 	"container.reopen": defineMethod(
-		z.object({ workspaceId: z.string(), slug: z.string(), repos: z.array(z.object({ slug: z.string(), mode: z.enum(["worktree", "readonly"]), branch: z.string(), base: z.string() })) }),
+		z.object({ workspaceId: z.string(), slug: z.string(), repos: z.array(z.object({ slug: z.string(), mode: z.enum(["worktree", "readonly", "direct"]), branch: z.string(), base: z.string() })) }),
 		OkResult,
 	),
 	/** Copies (or moves) a file or directory between two roots of one workspace. `toPath` is where it lands; an existing name gets a suffix. */
@@ -669,12 +669,12 @@ export const runnerMethods = {
 		OkResult,
 	),
 	"container.restoreWorktrees": defineMethod(
-		z.object({ workspaceId: z.string(), slug: z.string(), repos: z.array(z.object({ slug: z.string(), mode: z.enum(["worktree", "readonly"]), branch: z.string(), base: z.string() })) }),
+		z.object({ workspaceId: z.string(), slug: z.string(), repos: z.array(z.object({ slug: z.string(), mode: z.enum(["worktree", "readonly", "direct"]), branch: z.string(), base: z.string() })) }),
 		OkResult,
 	),
 	/** Checks repositories out in a container that exists: new worktrees or read-only checkouts, or a read-only one put on its branch. */
 	"container.attachRepos": defineMethod(
-		z.object({ workspaceId: z.string(), slug: z.string(), repos: z.array(z.object({ slug: z.string(), mode: z.enum(["worktree", "readonly"]), branch: z.string(), base: z.string() })) }),
+		z.object({ workspaceId: z.string(), slug: z.string(), repos: z.array(z.object({ slug: z.string(), mode: z.enum(["worktree", "readonly", "direct"]), branch: z.string(), base: z.string() })) }),
 		z.object({ repos: z.array(z.object({ slug: z.string(), branch: z.string().nullable() })) }),
 	),
 	/**

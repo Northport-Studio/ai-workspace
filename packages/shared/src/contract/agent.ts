@@ -6,7 +6,7 @@ import { AppName, AppSecretProposal, AppSpec } from "../protocol/hosting.ts";
 import { TestFailure } from "./tests.ts";
 import { EnvVarName, FlowStep } from "./monitors.ts";
 import { SealedSecretCopy } from "./vault.ts";
-import { VerificationDepth } from "./workspace.ts";
+import { CheckoutMode, VerificationDepth } from "./workspace.ts";
 import { CONTEXT_LIMIT, ContextEntity, ContextManifestEntry, ContextPath } from "./context.ts";
 import { Need } from "../needs.ts";
 
@@ -1077,7 +1077,10 @@ export const ContainerRepo = z
 		repoId: z.string(),
 		slug: z.string(),
 		fullName: z.string(),
-		mode: z.enum(["worktree", "readonly"]),
+		/** `direct`: the repository's own checkout in `repos/<repo>` (no worktree), held by this project while it is open. */
+		mode: z.enum(["worktree", "readonly", "direct"]),
+		/** Direct only: `workspace` works on the workspace branch (nothing is pushed by itself), `new` on `ctr/<slug>` made in the same checkout. */
+		directBranch: z.enum(["new", "workspace"]).nullable().optional(),
 		/** `ctr/<slug>` for worktrees. */
 		branch: z.string(),
 		base: z.string(),
@@ -1428,6 +1431,8 @@ export const Container = z
 		title: z.string(),
 		instructions: z.string(),
 		flow: ContainerFlow,
+		/** The checkout chosen when it was made; null follows the workspace's. */
+		checkoutMode: CheckoutMode.nullable().optional(),
 		status: ContainerStatus,
 		agentState: AgentState,
 		error: z.string().nullable(),
@@ -1526,6 +1531,10 @@ export const CreateContainerBody = z
 		start: z.boolean().default(true),
 		/** `direct` skips the spec: the agent starts working as soon as the project is set up. */
 		flow: ContainerFlow.default("spec"),
+		/** How its repositories are checked out; the workspace's `checkoutMode` when not given, and kept on the project. */
+		checkoutMode: CheckoutMode.optional(),
+		/** Direct mode: work on the workspace branch (the default) or on a new `ctr/<slug>` made in the same checkout. */
+		directBranch: z.enum(["new", "workspace"]).optional(),
 		title: z.string().trim().min(1).max(80).optional(),
 		/** Make it a sub-project of this project of the same workspace (at most three levels deep). */
 		parentId: z.string().max(40).optional(),
