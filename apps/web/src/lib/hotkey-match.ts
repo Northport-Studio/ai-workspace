@@ -15,6 +15,8 @@ export const KEYS = {
 	compose: "Mod+J",
 	/** A doc's chat column, hidden or shown. */
 	docChat: "Mod+.",
+	/** The tab on screen, pinned or unpinned. */
+	pinTab: "Mod+Shift+P",
 	addMenu: "Shift+A",
 	addNote: "N",
 	connectRepo: "Shift+R",

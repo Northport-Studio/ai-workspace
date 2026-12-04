@@ -1,6 +1,6 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
-import { OpenTabs, readTabs, resetScroll, tabOf } from "./tabs.svelte.ts";
+import { OpenTabs, pinnedFirst, readTabs, resetScroll, tabOf } from "./tabs.svelte.ts";
 
 // The class's fields are runes, which only the Svelte compiler turns into signals; here plain values do.
 const plain = <T>(value: T) => value;
@@ -94,5 +94,56 @@ describe("tabs", () => {
 			resetScroll(root as unknown as HTMLElement);
 			expect(side.scrollTop).toBe(0);
 		});
+	});
+});
+
+describe("pinned tabs", () => {
+	const keys = (list: OpenTabs) => list.tabs.map((tab) => `${tab.key}${tab.pinned ? " (pinned)" : ""}`);
+	const three = () => {
+		const list = new OpenTabs("u", "w-pins");
+		for (const slug of ["a", "b", "c"]) {
+			list.visit(`/c/${slug}`);
+			list.keep(`project:${slug}`);
+		}
+		return list;
+	};
+
+	test("a pinned tab moves left of the others and cannot be closed until unpinned", () => {
+		const list = three();
+		list.pin("project:c", true);
+		expect(keys(list)).toEqual(["project:c (pinned)", "project:a", "project:b"]);
+		expect(list.close("project:c")).toEqual({ go: false, href: null });
+		expect(keys(list)).toContain("project:c (pinned)");
+		list.pin("project:c", false);
+		list.close("project:c");
+		expect(keys(list)).toEqual(["project:a", "project:b"]);
+	});
+
+	test("Close others and a preview leave pinned tabs alone", () => {
+		const list = three();
+		list.pin("project:a", true);
+		list.closeOthers("project:b");
+		expect(keys(list)).toEqual(["project:a (pinned)", "project:b"]);
+		// Passing through opens a preview, which takes the spot of a preview only.
+		list.visit("/c/d");
+		list.visit("/c/e");
+		expect(keys(list)).toEqual(["project:a (pinned)", "project:b", "project:e"]);
+	});
+
+	test("moving keeps pinned tabs first, and pins survive a reload", () => {
+		const stored = new Map<string, string>();
+		const had = (globalThis as { localStorage?: unknown }).localStorage;
+		Object.assign(globalThis, { localStorage: { getItem: (k: string) => stored.get(k) ?? null, setItem: (k: string, v: string) => void stored.set(k, v) } });
+		const list = three();
+		list.pin("project:b", true);
+		list.move("project:c", "project:b");
+		expect(keys(list)[0]).toBe("project:b (pinned)");
+		list.flush();
+		expect(keys(new OpenTabs("u", "w-pins"))).toEqual(keys(list));
+		Object.assign(globalThis, { localStorage: had });
+	});
+
+	test("pinnedFirst keeps each group's order", () => {
+		expect(pinnedFirst([{ key: "x", label: "", href: "/" }, { key: "y", label: "", href: "/", pinned: true }, { key: "z", label: "", href: "/" }]).map((tab) => tab.key)).toEqual(["y", "x", "z"]);
 	});
 });

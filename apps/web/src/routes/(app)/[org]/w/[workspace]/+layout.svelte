@@ -5,7 +5,7 @@
 	import { isOrgAdmin } from "@yard/shared";
 	import { slugify } from "@yard/shared/canvas";
 	import type { ChatPlace } from "@yard/shared/contract";
-	import { Button, ConfirmDialog, Drawer, Icon, OfflineBanner, PresenceStack, RunnersPill, Spinner, Tabs, TabCard, type PresencePerson, type TabsItem, type WorkRef } from "@yard/shared/ui";
+	import { Button, ConfirmDialog, Drawer, Icon, Menu, MenuItem, OfflineBanner, PresenceStack, RunnersPill, Spinner, Tabs, TabCard, contextMenuAt, type MenuPoint, type PresencePerson, type TabsItem, type WorkRef } from "@yard/shared/ui";
 	import { RUNNERS_PARAM, runnersPanelUrl } from "#lib/runners/settings-param.ts";
 	import { runnersPillOf } from "#lib/workspace/top-bar.ts";
 	import { api } from "#lib/api.ts";
@@ -327,6 +327,7 @@
 		hotkeys.register([
 			{ keys: ["Mod+\\", "Mod+B"], label: "Show or hide the sidebar", group: "Workspace", run: () => void (layout && viewport.narrow ? (layout.drawer = !layout.drawer) : layout?.toggleSidebar()) },
 			{ keys: KEYS.compose, label: "New project", group: "Workspace", whileTyping: true, when: () => !!session?.work, run: () => newProject(session!.work!.dock === "closed" ? seed() : []) },
+			{ keys: KEYS.pinTab, label: "Pin or unpin the tab", group: "Workspace", when: () => !!tabs?.active, run: () => tabs?.pin(tabs.active, !tabs.tabs.find((tab) => tab.key === tabs?.active)?.pinned) },
 		]),
 	);
 	// Anything that starts work anywhere (a row's menu, the palette, a page's button) lands in Home's start box: the draft comes along.
@@ -486,8 +487,20 @@
 	const tabItems = $derived<TabsItem[]>([
 		// Home is always the first tab: its icon, never closed.
 		{ value: "home", label: "Home", icon: "home" as const, href: viewBase },
-		...(tabs?.tabs ?? []).map((tab) => ({ value: tab.key, label: tab.label, icon: tab.icon, ref: tab.ref, closable: true, preview: tab.preview, href: `${viewBase}${tab.href}` })),
+		...(tabs?.tabs ?? []).map((tab) => ({ value: tab.key, label: tab.label, icon: tab.icon, ref: tab.ref, closable: !tab.pinned, pinned: tab.pinned, preview: tab.preview, href: `${viewBase}${tab.href}` })),
 	]);
+	/** A tab's menu (a right-click): Pin or Unpin, Close, Close others. */
+	let tabMenu = $state.raw<{ key: string; anchor: HTMLElement; point?: MenuPoint } | null>(null);
+	function openTabMenu(key: string, event: MouseEvent) {
+		if (key === "home") return;
+		const at = contextMenuAt(event);
+		if (!at) return;
+		tabMenu = { key, anchor: event.currentTarget as HTMLElement, point: at.point };
+	}
+	function closeOtherTabs(key: string) {
+		const next = tabs?.closeOthers(key);
+		if (next?.go) void goto(next.href ? `${viewBase}${next.href}` : viewBase);
+	}
 	/** The card of the tab the pointer rests on: the whole name, and what is useful for its kind. */
 	function cardOf(key: string) {
 		const tab = tabs?.tabs.find((other) => other.key === key);
@@ -610,7 +623,17 @@
 									{#if sidebar?.needsYou}<span class="absolute right-1.5 top-1.5 size-2 rounded-full bg-warn" aria-hidden="true"></span>{/if}
 								</button>
 							{/if}
-							<Tabs items={tabItems} value={tabValue} variant="strip" label="Open tabs" class="min-w-0 flex-1 border-b-0" onclose={closeTab} onmove={(from, to) => tabs?.move(from, to)} card={tabCardOf} onadd={session.canEdit ? () => newProject() : undefined} />
+							<Tabs items={tabItems} value={tabValue} variant="strip" label="Open tabs" class="min-w-0 flex-1 border-b-0" onclose={closeTab} onmove={(from, to) => tabs?.move(from, to)} onpin={(key, on) => tabs?.pin(key, on)} onmenu={openTabMenu} card={tabCardOf} onadd={session.canEdit ? () => newProject() : undefined} />
+							{#if tabMenu}
+								{@const open = tabs?.tabs.find((tab) => tab.key === tabMenu?.key)}
+								{#if open}
+									<Menu anchor={tabMenu.anchor} point={tabMenu.point} placement="bottom-start" width={220} label={`Tab ${open.label}`} data={{ "data-tab-menu": open.key }} onclose={() => (tabMenu = null)}>
+										<MenuItem onselect={() => tabs?.pin(open.key, !open.pinned)}>{#snippet leading()}<Icon name="pin" size={16} class="flex-none text-fg-muted" />{/snippet}{open.pinned ? "Unpin tab" : "Pin tab"}</MenuItem>
+										{#if !open.pinned}<MenuItem onselect={() => closeTab(open.key)}>{#snippet leading()}<Icon name="close" size={16} class="flex-none text-fg-muted" />{/snippet}Close</MenuItem>{/if}
+										<MenuItem onselect={() => closeOtherTabs(open.key)}>Close others</MenuItem>
+									</Menu>
+								{/if}
+							{/if}
 							{#if here.length > 1 && !viewport.phone}
 								<span class="flex flex-none items-center px-2" data-presence><PresenceStack people={here} oninvite={() => (shareOpen = true)} open={presenceOpen} ontoggle={(open) => (presenceOpen = open)} /></span>
 							{/if}

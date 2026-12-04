@@ -31,6 +31,8 @@
 		ondrag?: (event: DragEvent) => void;
 		/** Shows a close button; `onclose` is what it calls. */
 		closable?: boolean;
+		/** Pinned: a pin in place of the close button (pressing it unpins, through `onpin`). Leave `closable` off. */
+		pinned?: boolean;
 		/** Makes the tab a link (a page's own tabs). */
 		href?: string;
 		disabled?: boolean;
@@ -68,6 +70,10 @@
 		onadd?: () => void;
 		/** Dragging one tab onto another (`strip`) puts it there. */
 		onmove?: (from: string, to: string) => void;
+		/** A pinned tab's pin was pressed: unpin it. */
+		onpin?: (value: string, pinned: boolean) => void;
+		/** A tab was right-clicked: its menu (Pin, Close, Close others). */
+		onmenu?: (value: string, event: MouseEvent) => void;
 		/** `rail`: a column beside a wide dialog, a row above a narrow one; `auto` is a row below 640px and a column above. Unset, the plain list. */
 		layout?: "auto" | "rail" | "strip";
 		/** Each tab's id is `<idPrefix>-tab-<value>`, for its panel's `aria-labelledby`. */
@@ -87,7 +93,7 @@
 		[attr: `data-${string}`]: unknown;
 	}
 
-	let { items, value, variant = "pill", label, onchange, onclose, onadd, onmove, layout, idPrefix, edge = "top", lead, end, card, before, after, class: klass = "", ...rest }: Props = $props();
+	let { items, value, variant = "pill", label, onchange, onclose, onadd, onmove, onpin, onmenu, layout, idPrefix, edge = "top", lead, end, card, before, after, class: klass = "", ...rest }: Props = $props();
 
 	/** The tab the pointer rests on, and where its card hangs from. */
 	let resting = $state.raw<{ item: TabsItem; anchor: HTMLElement } | null>(null);
@@ -232,6 +238,7 @@
 				onmove?.(moving, item.value);
 				moving = null;
 			}}
+			oncontextmenu={onmenu ? (event) => onmenu(item.value, event) : undefined}
 			onauxclick={(event) => {
 				if (event.button === 1 && item.closable) {
 					event.preventDefault();
@@ -242,6 +249,7 @@
 			data-show-state={item.show === "focus" ? undefined : item.show}
 			data-tab-active={on ? "" : undefined}
 			data-tab-preview={item.preview ? "" : undefined}
+			data-tab-pinned={item.pinned ? "" : undefined}
 			data-resource={item.view?.key}
 			data-resource-item={item.ref && item.draggable ? JSON.stringify(resourceItem(item.ref, item.label)) : undefined}
 			data-tab-kind={item.ref?.kind}
@@ -282,7 +290,11 @@
 				{#if item.status}<span class="flex flex-none" data-tab-status={item.status.label.toLowerCase()}><span class="sr-only">, </span><Status label={item.status.label} tone={item.status.tone} title={item.status.title} /></span>{/if}
 				{@render end?.(item)}
 			</svelte:element>
-			{#if item.closable}
+			{#if item.pinned}
+				<button type="button" aria-label="Unpin {item.label}" data-tip="Pinned. Unpin" data-tab-unpin disabled={!onpin} class="inline-grid h-6 w-6 flex-none cursor-pointer place-items-center rounded-control border-none bg-transparent p-0 text-fg-muted hover:bg-surface-active hover:text-fg" onclick={() => onpin?.(item.value, false)}>
+					<Icon name="pin" size={13} />
+				</button>
+			{:else if item.closable}
 				<button type="button" {...item.closeData} aria-hidden={item.closeData ? "true" : undefined} tabindex={item.closeData ? -1 : undefined} aria-label="Close {item.label}" data-tip={item.dirty ? "Unsaved changes. Close" : "Close"} draggable="false" class={cx("inline-grid h-6 w-6 flex-none cursor-pointer place-items-center rounded-control text-fg-muted transition-opacity duration-150 hover:bg-surface-active hover:text-fg", !on && "opacity-0 group-hover:opacity-100 focus-visible:opacity-100")} onclick={(event) => (event.preventDefault(), onclose?.(item.value))}>
 					{#if item.dirty}
 						<span class="h-[7px] w-[7px] rounded-full bg-warn group-hover:hidden"></span>

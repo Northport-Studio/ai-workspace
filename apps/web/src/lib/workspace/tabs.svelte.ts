@@ -35,6 +35,20 @@ export interface OpenTab {
 	draft?: string;
 	/** Only passed through: the next new place takes its spot. */
 	preview?: boolean;
+	/** Kept left of the others, with a pin for a close button: nothing closes it until it is unpinned. */
+	pinned?: boolean;
+}
+
+/** Pinned tabs first, each group in its own order. */
+export function pinnedFirst(tabs: OpenTab[]): OpenTab[] {
+	return [...tabs.filter((tab) => tab.pinned), ...tabs.filter((tab) => !tab.pinned)];
+}
+
+/** At most `MAX_TABS`: the oldest unpinned ones go first, pinned ones never. */
+function capped(tabs: OpenTab[]): OpenTab[] {
+	let over = tabs.length - MAX_TABS;
+	if (over <= 0) return tabs;
+	return tabs.filter((tab) => tab.pinned || over-- <= 0);
 }
 
 const MAX_TABS = 40;
@@ -149,7 +163,7 @@ export class OpenTabs {
 			// Storage is blocked: tabs last as long as the page.
 		}
 		const stored = readTabs(raw);
-		this.tabs = stored.tabs;
+		this.tabs = pinnedFirst(stored.tabs.map((tab) => (tab.pinned === true ? { ...tab, preview: undefined } : { ...tab, pinned: undefined })));
 	}
 
 	#save(): void {
@@ -192,7 +206,7 @@ export class OpenTabs {
 		} else {
 			const opened: OpenTab = { ...found, href, ...(keep ? {} : { preview: true }) };
 			const preview = this.tabs.findIndex((tab) => tab.preview);
-			this.tabs = keep || preview < 0 ? [...this.tabs, opened].slice(-MAX_TABS) : this.tabs.map((tab, at) => (at === preview ? opened : tab));
+			this.tabs = keep || preview < 0 ? capped([...this.tabs, opened]) : this.tabs.map((tab, at) => (at === preview ? opened : tab));
 		}
 		this.#save();
 	}
@@ -212,7 +226,7 @@ export class OpenTabs {
 	queue(href: string): void {
 		const found = tabOf(href);
 		if (!found || this.tabs.some((tab) => tab.key === found.key)) return;
-		this.tabs = [...this.tabs, { ...found, href }].slice(-MAX_TABS);
+		this.tabs = capped([...this.tabs, { ...found, href }]);
 		this.#save();
 	}
 
@@ -235,10 +249,28 @@ export class OpenTabs {
 		if (tab && (tab.label !== label || (ref && tab.ref?.id !== ref.id))) this.#patch(key, { label, ...(ref ? { ref } : {}) });
 	}
 
-	/** Closes a tab; on screen, the address to go to next (its neighbour, else Home: null). */
+	/** Pins a tab (it stays, left of the others) or unpins it (it can be closed again). */
+	pin(key: string | null, on: boolean): void {
+		const tab = key ? this.tabs.find((other) => other.key === key) : undefined;
+		if (!tab || !!tab.pinned === on) return;
+		this.tabs = pinnedFirst(this.tabs.map((other) => (other.key === key ? { ...other, pinned: on || undefined, preview: undefined } : other)));
+		this.#save();
+	}
+
+	/** Closes every tab but `key` and the pinned ones; on screen, where to go next as `close` says. */
+	closeOthers(key: string): { go: boolean; href: string | null } {
+		const kept = this.tabs.find((tab) => tab.key === key);
+		const go = !!this.active && this.active !== key && !this.tabs.find((tab) => tab.key === this.active)?.pinned;
+		this.tabs = this.tabs.filter((tab) => tab.key === key || tab.pinned);
+		if (go) this.active = kept?.key ?? null;
+		this.#save();
+		return { go, href: kept?.href ?? null };
+	}
+
+	/** Closes a tab; on screen, the address to go to next (its neighbour, else Home: null). A pinned tab stays. */
 	close(key: string): { go: boolean; href: string | null } {
 		const at = this.tabs.findIndex((tab) => tab.key === key);
-		if (at < 0) return { go: false, href: null };
+		if (at < 0 || this.tabs[at]!.pinned) return { go: false, href: null };
 		const next = this.tabs[at + 1] ?? this.tabs[at - 1] ?? null;
 		this.tabs = this.tabs.filter((tab) => tab.key !== key);
 		const go = this.active === key;
@@ -254,7 +286,7 @@ export class OpenTabs {
 		if (start < 0 || end < 0 || start === end) return;
 		const next = [...this.tabs];
 		next.splice(end, 0, ...next.splice(start, 1));
-		this.tabs = next;
+		this.tabs = pinnedFirst(next);
 		this.keep(from);
 		this.#save();
 	}
