@@ -100,7 +100,7 @@
 	export interface NavKindSection {
 		/** No heading: its rows only. */
 		headless?: boolean;
-		id: "workspace" | "active" | "runs" | "quiet" | "uploads" | "earlier" | "docs" | "prototypes" | "projects" | "research" | "canvases" | "pinned" | "repos" | "goals" | "needs_you" | "recent" | "working" | "ready" | "drafts" | "monitors" | "apps" | "insights" | "outline" | "unread" | "files" | "sources" | "states" | "chats" | "library";
+		id: "workspace" | "active" | "runs" | "quiet" | "uploads" | "earlier" | "docs" | "prototypes" | "projects" | "research" | "canvases" | "pinned" | "repos" | "goals" | "needs_you" | "recent" | "working" | "ready" | "drafts" | "monitors" | "apps" | "insights" | "outline" | "unread" | "files" | "sources" | "states" | "chats" | "library" | "messages";
 		label: string;
 		/** Its rows. */
 		items: NavDoc[];

@@ -117,7 +117,7 @@
 	onnew={canEdit && session.work ? onnew : undefined}
 	newKeys={host.newKeys}
 	places={host.places}
-	sections={sidebar.list}
+	sections={host.messagesList ? [host.messagesList, ...sidebar.list] : sidebar.list}
 	{foot}
 	selection={selectionBar}
 	onkindfold={(kind) => sidebar.fold(kind)}

@@ -84,6 +84,7 @@ const NOUN: Record<BulkSection, [string, string]> = {
 	outline: ["block", "blocks"],
 	unread: ["chat", "chats"],
 	chats: ["chat", "chats"],
+	messages: ["conversation", "conversations"],
 	files: ["file", "files"],
 	sources: ["view", "views"],
 	states: ["view", "views"],

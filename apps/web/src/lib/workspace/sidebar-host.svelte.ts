@@ -23,6 +23,8 @@ import type { WorkspacePlace } from "./places.ts";
 import type { SidebarState } from "./sidebar.svelte.ts";
 import { ContextTrayState } from "./context-tray.svelte.ts";
 import { messagesFor } from "#lib/messages/messages.svelte.ts";
+import { messagesSection } from "./messages-section.ts";
+import { PlacesNotes } from "./places-notes.svelte.ts";
 import { RepoData } from "#lib/repos/repo-data.svelte.ts";
 import { relativeTime } from "./time.ts";
 
@@ -179,11 +181,15 @@ export function sidebarHost(props: () => SidebarHostProps) {
 	// Inbox counts unread messages live, from the person's own channel.
 	const messages = $derived(workspace && auth.user ? messagesFor(workspace.id, auth.user.id) : null);
 	$effect(() => messages?.start());
+	// Calendar's "2 today" and Plan's current cycle, read once per workspace.
+	const notes = $derived(workspace ? new PlacesNotes(workspace.id) : null);
+	$effect(() => void notes?.load());
+	const messagesList = $derived(messages?.loaded ? messagesSection(messages.conversations, `${base}/inbox`, place === "inbox" ? page.url.searchParams.get("c") : null) : null);
 	const places = $derived<NavPlace[]>([
 		{ id: "home", label: "Home", icon: "home", href: base, current: place === "home" },
 		{ id: "inbox", label: "Inbox", icon: "bell", href: `${base}/inbox`, count: messages?.unread || undefined, current: place === "inbox", data: { "data-sidebar-inbox": "" } },
-		{ id: "calendar", label: "Calendar", icon: "clock", href: `${base}/calendar`, current: place === "calendar", data: { "data-sidebar-calendar": "" } },
-		{ id: "plan", label: "Plan", icon: "board", href: `${base}/plan`, current: place === "plan", data: { "data-sidebar-plan": "" } },
+		{ id: "calendar", label: "Calendar", icon: "clock", href: `${base}/calendar`, count: notes?.todayCount ? `${notes.todayCount} today` : undefined, current: place === "calendar", data: { "data-sidebar-calendar": "" } },
+		{ id: "plan", label: "Plan", icon: "board", href: `${base}/plan`, count: notes?.cycleName ?? undefined, current: place === "plan", data: { "data-sidebar-plan": "" } },
 		{ id: "projects", label: "Projects", icon: "layers", href: `${base}/projects`, count: session.containers.length, current: place === "projects" },
 		{ id: "files", label: "Files", icon: "folder", href: `${base}/files`, count: sidebar.fileCount, current: place === "files" },
 		{ id: "search", label: "Search", icon: "search", onselect: () => props().onsearch(), keys: formatKeys(KEYS.palette), data: { "data-sidebar-search": "", "data-top-search": "" } },
@@ -204,6 +210,8 @@ export function sidebarHost(props: () => SidebarHostProps) {
 		appearance,
 		auth,
 		get places() { return places; },
+		/** The Messages section, above the sidebar's own sections, once conversations are loaded. */
+		get messagesList() { return messagesList; },
 		get user() { return auth.user; },
 		get phone() { return phone; },
 		get canEdit() { return canEdit; },
