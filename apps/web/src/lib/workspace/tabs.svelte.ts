@@ -65,9 +65,9 @@ const PAGES: Record<string, { label: string; icon: IconName }> = {
 	prototypes: { label: "Prototypes", icon: "square-dashed" },
 	canvases: { label: "Canvases", icon: "grid" },
 	files: { label: "Files", icon: "folder" },
-	inbox: { label: "Inbox", icon: "bell" },
-	plan: { label: "Plan", icon: "board" },
-	calendar: { label: "Calendar", icon: "clock" },
+	inbox: { label: "Inbox", icon: "inbox" },
+	plan: { label: "Plan", icon: "sliders" },
+	calendar: { label: "Calendar", icon: "calendar" },
 };
 
 /** Tabs from before the terminal became a panel under the work. */
@@ -91,6 +91,11 @@ export function tabOf(href: string): Omit<OpenTab, "href"> | null {
 	if (first === "files") {
 		const path = url.searchParams.get("path");
 		if (path) return { key: `file:${path}`, ref: { kind: "file", id: path, label: path.split("/").pop() ?? path }, label: path.split("/").pop() ?? path };
+	}
+	// A conversation (a channel or a direct message) is a tab of its own, apart from the Inbox.
+	if (first === "inbox" && url.searchParams.get("c")) {
+		const id = url.searchParams.get("c")!;
+		return { key: `conversation:${id}`, ref: { kind: "conversation", id, label: "Conversation" }, icon: "chat", label: "Conversation" };
 	}
 	const page = PAGES[first];
 	return page ? { key: `page:${first}`, icon: page.icon, label: page.label } : null;

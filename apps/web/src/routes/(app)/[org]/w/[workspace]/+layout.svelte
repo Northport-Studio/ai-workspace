@@ -65,6 +65,7 @@
 	import RecoverDialog from "#lib/workspace/RecoverDialog.svelte";
 	import { RecoverFlow } from "#lib/workspace/recover.svelte.ts";
 	import { placeTabs, projectTabs, viewSwitch } from "#lib/workspace/views.svelte.ts";
+	import { conversationLabel, messagesFor } from "#lib/messages/messages.svelte.ts";
 
 	let { children } = $props();
 
@@ -403,6 +404,14 @@
 	const embedded = isPaneFrame();
 	$effect(() => (embedded ? followPaneFrame(() => viewBase) : undefined));
 	const tabs = $derived(workspaceId && !embedded ? untrack(() => new OpenTabs(auth.user!.id, workspaceId!)) : null);
+	// The person's conversations: a conversation's tab takes its name, and a dot while it has unread messages.
+	const conversationList = $derived(workspaceId && auth.user ? messagesFor(workspaceId, auth.user.id) : null);
+	$effect(() => conversationList?.start());
+	const tabUnread = (key: string) => {
+		if (!key.startsWith("conversation:")) return undefined;
+		const found = conversationList?.byId(key.slice("conversation:".length));
+		return found && !found.muted && found.unread > 0 ? true : undefined;
+	};
 	$effect(() => {
 		if (session) session.openTabs = tabs;
 	});
@@ -447,6 +456,7 @@
 		const closed = current.containerState?.closed ?? [];
 
 		const prototypes = current.sheets?.library.prototypes;
+		const conversations = conversationList?.conversations;
 		const sources = workspaceId ? sourcesOf(workspaceId) : null;
 		void sources?.repos.length;
 		const seen = list.tabs.map((tab) => tab.key).join();
@@ -468,6 +478,9 @@
 				} else if (kind === "prototype") {
 					const title = prototypes?.find((p) => p.id === id)?.title;
 					if (title) list.rename(tab.key, title, { kind: "prototype", id, label: title });
+				} else if (kind === "conversation") {
+					const found = conversations?.find((c) => c.id === id);
+					if (found) list.rename(tab.key, conversationLabel(found), { kind: "conversation", id, label: conversationLabel(found) });
 				} else if (kind === "repo-file") {
 					const [slug, ...parts] = id.split(":");
 					const path = parts.join(":");
@@ -487,7 +500,7 @@
 	const tabItems = $derived<TabsItem[]>([
 		// Home is always the first tab: its icon, never closed.
 		{ value: "home", label: "Home", icon: "home" as const, href: viewBase },
-		...(tabs?.tabs ?? []).map((tab) => ({ value: tab.key, label: tab.label, icon: tab.icon, ref: tab.ref, closable: !tab.pinned, pinned: tab.pinned, preview: tab.preview, href: `${viewBase}${tab.href}` })),
+		...(tabs?.tabs ?? []).map((tab) => ({ value: tab.key, label: tab.label, icon: tab.icon, ref: tab.ref, closable: !tab.pinned, pinned: tab.pinned, preview: tab.preview, unread: tabUnread(tab.key), href: `${viewBase}${tab.href}` })),
 	]);
 	/** A tab's menu (a right-click): Pin or Unpin, Close, Close others. */
 	let tabMenu = $state.raw<{ key: string; anchor: HTMLElement; point?: MenuPoint } | null>(null);

@@ -1951,6 +1951,54 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 			{ gone: "[data-start-project-dialog]", long: true },
 		],
 	},
+	// A channel is a tab of its own: what was written and not sent is still there when the person comes back to its tab.
+	{
+		id: "conversation-tab-draft",
+		path: "/:org/w/:workspace/inbox",
+		waitFor: "[data-tab-kind='conversation'][data-tab-active]",
+		needsStack: true,
+		as: "alex",
+		only: "desktop",
+		theme: "light",
+		steps: [
+			{ click: "[aria-label='New channel']" },
+			{ fill: ["input[aria-label='Channel name']", "launch"] },
+			{ click: "[data-new-conversation-start]" },
+			{ waitFor: "[data-message-composer]" },
+			{ fill: ["[data-message-composer]", "Draft: the launch checklist for Friday"] },
+			{ click: "[data-sidebar-plan]" },
+			{ gone: "[data-message-composer]" },
+			{ click: "[data-tab-kind='conversation']" },
+			{ waitFor: "[data-message-composer]" },
+		],
+	},
+	// A conversation's tab, not on screen, with messages the person has not read: a dot after its name.
+	{
+		id: "conversation-tab-unread",
+		path: "/:org/w/:workspace/inbox?c=cnv_capture2",
+		waitFor: "[data-tab-kind='conversation'] [data-tab-unread]",
+		needsStack: true,
+		as: "alex",
+		only: "desktop",
+		mocks: [
+			{ path: "^/v1/workspaces/[^/]+/conversations$", method: "GET", body: [
+				{ id: "cnv_capture1", workspaceId: "ws", kind: "channel", name: "frontend", containerId: null, members: [], lastSeq: 4, lastReadSeq: 4, unread: 0, muted: false, lastMessageAt: null, createdAt: "2026-12-01T09:00:00Z" },
+				{ id: "cnv_capture2", workspaceId: "ws", kind: "channel", name: "backend", containerId: null, members: [], lastSeq: 7, lastReadSeq: 4, unread: 3, muted: false, lastMessageAt: null, createdAt: "2026-12-01T09:00:00Z" },
+			] },
+			{ path: "^/v1/conversations/cnv_capture2$", method: "GET", body: { id: "cnv_capture2", workspaceId: "ws", kind: "channel", name: "backend", containerId: null, members: [], lastSeq: 7, lastReadSeq: 4, unread: 3, muted: false, lastMessageAt: null, createdAt: "2026-12-01T09:00:00Z" } },
+			{ path: "^/v1/conversations/cnv_capture2/messages$", method: "GET", body: { messages: [], more: false } },
+			{ path: "^/v1/conversations/cnv_capture2/read$", method: "POST", body: { ok: true } },
+		],
+		steps: [
+			{ waitFor: "[data-tab-kind='conversation']" },
+			// Pressed again while on screen: it stays, rather than being a preview the next place takes.
+			{ click: "[data-tab-kind='conversation']" },
+			{ click: "[data-sidebar-plan]" },
+			{ gone: "[data-message-composer]" },
+			// Loaded again: the list comes back with the 3 unread messages.
+			{ store: ["yard:capture", "1"] },
+		],
+	},
 	{ id: "files-empty-search", path: "/:org/w/:workspace/files", waitFor: "[data-files-clear-search]", needsStack: true, as: "alex", mocks: LISTS_FILES_MOCKS(), steps: [{ waitFor: "[data-files-list] [data-file-list-row='doc:doc_l2']" }, { fill: ["[data-files-find] input, input[data-files-find]", "invoices"] }] },
 	// Work fixes (round 38 audit): the project page once the scripted agent has finished its turn (no turn going on), so
 	// the chat opens on its last whole message under "Show N earlier messages", with the tool row and the Changes tab's count;

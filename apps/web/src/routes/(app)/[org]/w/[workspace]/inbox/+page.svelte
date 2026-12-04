@@ -152,7 +152,7 @@
 					{/each}
 				</div>
 				<div class="flex gap-2">
-					<Button variant="primary" size="sm" disabled={composing === "dm" ? !picked.length : !channelName.trim()} onclick={create}>Start</Button>
+					<Button variant="primary" size="sm" disabled={composing === "dm" ? !picked.length : !channelName.trim()} onclick={create} data-new-conversation-start>Start</Button>
 					<Button variant="ghost" size="sm" onclick={() => (composing = null)}>Cancel</Button>
 				</div>
 			</div>
@@ -215,7 +215,7 @@
 						{#if view.uploading}<span class="text-fg-muted">Uploading…</span>{/if}
 					</div>
 				{/if}
-				<TextArea value={view.draft} rows={1} autosize maxRows={8} ariaLabel="Message" placeholder={open ? `Message ${conversationLabel(open)}` : "Message"} oninput={(value) => (view.draft = value)} {onkeydown} {onpaste} data={{ "data-message-composer": "" }} />
+				<TextArea value={view.draft} rows={1} autosize maxRows={8} ariaLabel="Message" placeholder={open ? `Message ${conversationLabel(open)}` : "Message"} oninput={(value) => (view.draft = value)} {onkeydown} {onpaste} data={{ "data-message-composer": "", "data-composer-text": "" }} />
 			</footer>
 		{:else}
 			<div class="mx-auto flex w-full max-w-[820px] flex-col gap-4 overflow-y-auto px-10 pb-16 pt-8 max-sm:px-4" data-scroll>

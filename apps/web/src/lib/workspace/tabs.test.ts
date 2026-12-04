@@ -16,6 +16,12 @@ describe("tabs", () => {
 		expect(tabOf("/monitors/flows/1")?.key).toBe("page:monitors");
 	});
 
+	test("a conversation is a tab of its own, apart from the Inbox", () => {
+		expect(tabOf("/inbox")?.key).toBe("page:inbox");
+		expect(tabOf("/inbox?c=cnv_1")).toMatchObject({ key: "conversation:cnv_1", ref: { kind: "conversation", id: "cnv_1" } });
+		expect(tabOf("/inbox?c=cnv_2")?.key).not.toBe(tabOf("/inbox?c=cnv_1")?.key);
+	});
+
 	test("what is stored is read safely", () => {
 		for (const raw of [null, "nonsense", "1", "{}", '{"tabs":3}']) expect(readTabs(raw).tabs).toEqual([]);
 		const { tabs } = readTabs(JSON.stringify({ tabs: [{ key: "a", label: "A", href: "/c/a" }, { key: "b", label: "B", href: "//evil.example" }, { key: 3 }] }));

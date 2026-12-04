@@ -23,6 +23,8 @@
 		iconOnly?: boolean;
 		/** Shows a dot on its close button until the pointer is on it: unsaved changes. */
 		dirty?: boolean;
+		/** Something new in it the person has not seen (a conversation's messages): a dot after the label. */
+		unread?: boolean;
 		/** On the tab's button. */
 		data?: Record<string, string | boolean | undefined>;
 		/** On its close button; the close button is then left out of the tab order (the keyboard closes with Delete). */
@@ -282,7 +284,8 @@
 				onkeydown={(event: KeyboardEvent) => keydown(event, i)}
 			>
 				{#if lead}{@render lead(item)}{:else if item.icon}<DragIcon icon={item.icon} draggable={item.draggable} />{/if}
-				{#if !item.iconOnly}<span class={cx("min-w-0 truncate", item.preview && "italic")}>{item.label}</span>{/if}
+				{#if !item.iconOnly}<span class={cx("min-w-0 truncate", item.preview && "italic", item.unread && "font-semibold text-fg")}>{item.label}</span>{/if}
+				{#if item.unread}<span class="size-2 flex-none rounded-full bg-info" data-tab-unread><span class="sr-only">, unread</span></span>{/if}
 				{#if item.count !== undefined && item.count !== ""}<span class={cx("flex-none font-normal", on && layout ? COUNT_ON[layout] : "text-fg-muted")}>{item.count}</span>{/if}
 				{#if item.diff && (item.diff.additions || item.diff.deletions)}
 					<span class="flex flex-none items-center gap-1 font-mono font-normal tabular-nums" data-tab-diff><span class="text-ok-text" aria-hidden="true">+{shortCount(item.diff.additions)}</span><span class="text-danger-text" aria-hidden="true">−{shortCount(item.diff.deletions)}</span><span class="sr-only">, {item.diff.additions} {item.diff.additions === 1 ? "line" : "lines"} added, {item.diff.deletions} removed</span></span>
