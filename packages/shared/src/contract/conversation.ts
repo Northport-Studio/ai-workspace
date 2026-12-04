@@ -60,6 +60,10 @@ export const ConversationMessageDto = z
 		reactions: z.array(ConversationReactionDto),
 		/** Posted by the author's agent. */
 		byAgent: z.boolean(),
+		/** An agent's message: which agent ("Claude · Alex's agent") and what it read for this answer. */
+		agent: z.object({ label: z.string(), provider: z.string(), read: z.array(z.string()) }).nullable(),
+		/** The proposal card this message carries, when an agent posted one. */
+		proposal: z.lazy(() => AgentProposalDto).nullable(),
 		pinnedAt: z.string().nullable(),
 		editedAt: z.string().nullable(),
 		deletedAt: z.string().nullable(),
@@ -121,3 +125,97 @@ export const MessageFile = z
 export type MessageFile = z.infer<typeof MessageFile>;
 export const MessageFiles = z.object({ files: z.array(MessageFile) }).meta({ id: "MessageFiles" });
 export type MessageFiles = z.infer<typeof MessageFiles>;
+
+/**
+ * What an agent wants to do from a conversation, waiting for a person (spec, Phase 5 items 17 and 18). `project`: a
+ * project to start (the asker presses Start project). `change`: a suggested change to someone else's project, which
+ * only its owner approves or declines. Nothing is made or changed before that.
+ */
+export const ProposalKind = z.enum(["project", "task", "change", "calendar", "message"]).meta({ id: "ProposalKind" });
+export type ProposalKind = z.infer<typeof ProposalKind>;
+export const ProposalState = z.enum(["proposed", "confirmed", "applied", "declined", "cancelled", "expired"]).meta({ id: "ProposalState" });
+export type ProposalState = z.infer<typeof ProposalState>;
+
+/** A project proposal's fields, as the card shows them and Start project uses them. */
+export const ProjectProposal = z
+	.object({
+		title: z.string().trim().min(1).max(200),
+		description: z.string().max(20_000).default(""),
+		/** Repositories by slug, each with its checkout (Phase 2) and branch. */
+		repos: z.array(z.object({ repo: z.string(), checkout: z.enum(["worktree", "direct"]).default("worktree"), branch: z.string().max(200).optional() })).max(10).default([]),
+		/** Things given as context: references (`doc:…`, `task:…`, `file:…`) and "recent messages". */
+		context: z.array(z.string().max(500)).max(50).default([]),
+		cycle: z.string().max(200).optional(),
+		task: z.string().max(200).optional(),
+		reviewers: z.array(z.string().max(200)).max(20).default([]),
+		/** Which agent and account it runs as: shown, chosen from the asker's own. */
+		agent: z.string().max(200).default(""),
+	})
+	.meta({ id: "ProjectProposal" });
+export type ProjectProposal = z.infer<typeof ProjectProposal>;
+
+/** A suggested change to a project the asker does not own: what it changes, and the diff. */
+export const ChangeProposal = z
+	.object({
+		containerId: z.string(),
+		title: z.string().trim().min(1).max(200),
+		what: z.enum(["spec", "tasks", "settings"]),
+		summary: z.string().max(4000).default(""),
+		/** A unified diff of the spec, the tasks or the settings. */
+		diff: z.string().max(60_000).default(""),
+	})
+	.meta({ id: "ChangeProposal" });
+export type ChangeProposal = z.infer<typeof ChangeProposal>;
+
+/** A project a confirmed proposal made, as its card shows it live. */
+export const ProposalProject = z.object({ id: z.string(), slug: z.string(), title: z.string(), state: z.string(), branch: z.string().nullable(), href: z.string() }).meta({ id: "ProposalProject" });
+export type ProposalProject = z.infer<typeof ProposalProject>;
+
+export const AgentProposalDto = z
+	.object({
+		id: z.string(),
+		kind: ProposalKind,
+		state: ProposalState,
+		payload: z.record(z.string(), z.unknown()),
+		/** The payload before the last change asked in the thread: the card shows the diff. Null until it changed. */
+		previous: z.record(z.string(), z.unknown()).nullable(),
+		askedBy: ConversationPerson,
+		/** `change`: the project's owner, who alone approves it. */
+		owner: ConversationPerson.nullable(),
+		/** The viewer may press Start project / Edit / Cancel (the asker), or Approve / Decline (a change's owner). */
+		mayConfirm: z.boolean(),
+		mayDecide: z.boolean(),
+		/** An applied change the viewer (its owner) may undo. */
+		mayUndo: z.boolean(),
+		/** Applied without asking, through an approval rule. */
+		byRule: z.boolean(),
+		/** After confirmation: the project it made, or the project a change is for. */
+		project: ProposalProject.nullable(),
+		createdAt: z.string(),
+		decidedAt: z.string().nullable(),
+	})
+	.meta({ id: "AgentProposal" });
+export type AgentProposalDto = z.infer<typeof AgentProposalDto>;
+
+export const EditProposalBody = z.object({ payload: z.record(z.string(), z.unknown()) }).meta({ id: "EditProposalBody" });
+export type EditProposalBody = z.infer<typeof EditProposalBody>;
+
+/**
+ * Approve a suggested change: this one (`once`), this person's changes in this thread (`thread`), all their changes to
+ * this project (`project`), or ask once per thread and take the rest of it (`once_per_thread`).
+ */
+export const ApproveChoice = z.enum(["once", "thread", "project", "once_per_thread"]).meta({ id: "ApproveChoice" });
+export type ApproveChoice = z.infer<typeof ApproveChoice>;
+export const DecideProposalBody = z.object({ decision: z.enum(["approve", "decline"]), choice: ApproveChoice.default("once") }).meta({ id: "DecideProposalBody" });
+export type DecideProposalBody = z.infer<typeof DecideProposalBody>;
+
+export const ApprovalRuleDto = z
+	.object({ id: z.string(), containerId: z.string(), forUser: ConversationPerson, scope: z.enum(["thread", "project", "once_per_thread"]), threadRootId: z.string().nullable(), createdAt: z.string() })
+	.meta({ id: "ApprovalRule" });
+export type ApprovalRuleDto = z.infer<typeof ApprovalRuleDto>;
+
+/** A person's shared summary of their agent session on a project: other people's agents read it as context. */
+export const ChatSummaryDto = z.object({ chatId: z.string(), containerId: z.string(), user: ConversationPerson, summary: z.string(), sharedAt: z.string(), mine: z.boolean() }).meta({ id: "ChatSummary" });
+export type ChatSummaryDto = z.infer<typeof ChatSummaryDto>;
+export const ShareSummaryBody = z.object({ summary: z.string().trim().min(1).max(20_000) }).meta({ id: "ShareSummaryBody" });
+export type ShareSummaryBody = z.infer<typeof ShareSummaryBody>;

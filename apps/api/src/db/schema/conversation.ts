@@ -67,6 +67,8 @@ export const conversationMessage = pgTable(
 		alsoInChannel: boolean("also_in_channel").notNull().default(false),
 		/** Set when an agent posted it; who asked is `user_id`. */
 		agentTurnId: text("agent_turn_id"),
+		/** An agent's message: which agent ("Claude"), and what it read for this answer. */
+		agentMeta: jsonb("agent_meta").$type<{ label: string; provider: string; read: string[] }>(),
 		pinnedAt: ts("pinned_at"),
 		editedAt: ts("edited_at"),
 		deletedAt: ts("deleted_at"),

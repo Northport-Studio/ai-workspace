@@ -3,7 +3,7 @@
  * workspace), how a conversation and a message look to them, and what posting writes besides the row (links from its
  * references and mentions, the search index with `visible_to` = the members, the events to each member).
  */
-import { notFound } from "@yard/shared";
+import { agentSignature, notFound } from "@yard/shared";
 import type { ConversationDto, ConversationMessageDto } from "@yard/shared/contract";
 import { entityKey, referencesOfMarkdown } from "@yard/shared/entity";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
@@ -11,6 +11,7 @@ import type { Db } from "../db/client.ts";
 import { container, conversation, conversationMember, conversationMessage, conversationReaction, searchDocument, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { dropLinksOf, registerLinkGuard, syncLinks } from "./links.ts";
+import { proposalsOfMessages } from "./proposals.ts";
 import { indexEntry, unindex } from "./search.ts";
 
 export type ConversationRow = typeof conversation.$inferSelect;
@@ -122,6 +123,7 @@ export async function messageDtos(db: Db, rows: MessageRow[], viewer: string): P
 		.groupBy(conversationMessage.threadRootId);
 	const nameOf = new Map(authors.map((row) => [row.id, row.name]));
 	const repliesOf = new Map(replies.map((row) => [row.root, row.n]));
+	const proposals = await proposalsOfMessages(db, rows.filter((row) => row.agentTurnId).map((row) => row.id), viewer);
 	return rows.map((row) => {
 		const mine = reactions.filter((reaction) => reaction.messageId === row.id);
 		const emojis = [...new Set(mine.map((reaction) => reaction.emoji))];
@@ -137,6 +139,8 @@ export async function messageDtos(db: Db, rows: MessageRow[], viewer: string): P
 			replies: repliesOf.get(row.id) ?? 0,
 			reactions: emojis.map((emoji) => ({ emoji, count: mine.filter((reaction) => reaction.emoji === emoji).length, mine: mine.some((reaction) => reaction.emoji === emoji && reaction.userId === viewer) })),
 			byAgent: !!row.agentTurnId,
+			agent: row.agentMeta ? { label: agentSignature(row.agentMeta.provider, nameOf.get(row.userId) ?? "Someone"), provider: row.agentMeta.provider, read: row.agentMeta.read } : null,
+			proposal: proposals.get(row.id) ?? null,
 			pinnedAt: row.pinnedAt?.toISOString() ?? null,
 			editedAt: row.editedAt?.toISOString() ?? null,
 			deletedAt: row.deletedAt?.toISOString() ?? null,
@@ -179,6 +183,36 @@ export async function publishToMembers(deps: Pick<AppDeps, "db" | "broker">, con
 export async function nextSeq(db: Db, conversationId: string): Promise<number> {
 	const [row] = await db.select({ seq: conversationMessage.seq }).from(conversationMessage).where(eq(conversationMessage.conversationId, conversationId)).orderBy(desc(conversationMessage.seq)).limit(1);
 	return (row?.seq ?? 0) + 1;
+}
+
+/** The message, as each member sees it, to each member (a project's conversation: to the whole workspace). */
+export async function announceMessage(deps: Pick<AppDeps, "db" | "broker">, conv: ConversationRow, row: MessageRow): Promise<void> {
+	const { db } = deps;
+	if (conv.kind === "project") {
+		deps.broker.publish(`ws:${conv.workspaceId}`, "conversation.message", (await messageDtos(db, [row], ""))[0]);
+		return;
+	}
+	const members = await db.select({ userId: conversationMember.userId }).from(conversationMember).where(eq(conversationMember.conversationId, conv.id));
+	for (const { userId } of members) deps.broker.publish(`user:${userId}`, "conversation.message", (await messageDtos(db, [row], userId))[0]);
+}
+
+/** Writes a message (its `seq` retried when two land at once), its links and search entry, and tells the members. */
+export async function insertMessage(deps: Pick<AppDeps, "db" | "broker">, conv: ConversationRow, values: Omit<typeof conversationMessage.$inferInsert, "conversationId" | "seq">, convName: string): Promise<MessageRow> {
+	const { db } = deps;
+	let row: MessageRow | undefined;
+	for (let attempt = 0; !row; attempt++) {
+		try {
+			[row] = await db
+				.insert(conversationMessage)
+				.values({ ...values, conversationId: conv.id, seq: await nextSeq(db, conv.id) })
+				.returning();
+		} catch (err) {
+			if (attempt >= 4) throw err;
+		}
+	}
+	await messageWritten(db, conv, row, convName);
+	await announceMessage(deps, conv, row);
+	return row;
 }
 
 /** The project conversation of a container, made the first time it is asked for. */

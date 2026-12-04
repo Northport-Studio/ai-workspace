@@ -227,6 +227,11 @@ export class BoxCli {
 
 		if (isTaskOp(request)) return taskBoxOp(this.deps, { workspace: ws, role: access.role, userId: claims.userId, kind: claims.kind, ref: claims.ref, container: params.container }, request);
 
+		// Agents asked in a conversation (`@claude`): read more of it, or propose instead of acting.
+		if (request.op === "conversation.read") return this.deps.conversationAgents.read({ workspaceId: ws.id, userId: claims.userId, kind: claims.kind, ref: claims.ref }, request);
+		if (request.op === "proposal.create") return this.deps.conversationAgents.propose({ workspaceId: ws.id, userId: claims.userId, kind: claims.kind, ref: claims.ref }, request);
+		if (request.op === "proposal.update") return this.deps.conversationAgents.update({ workspaceId: ws.id, userId: claims.userId, kind: claims.kind, ref: claims.ref }, request);
+
 		if (request.op.startsWith("goal.")) throw new RequestError(410, "goals_removed", "Goals were removed from Yard.");
 
 		// Remote runs (docs/runner.md → Remote runs): always about the box's own project, as the person it acts for.

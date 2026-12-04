@@ -24,6 +24,7 @@ import { describeMonitors, describeStats, existingMonitorLines, monitorLine, mon
 import { BlockChats } from "./block-chats.ts";
 import { byTab, defaultContext, givenOfSheet, turnContext, type TabBlock } from "./context.ts";
 import { DocsHost, snapshotOf } from "./context-host.ts";
+import { conversationContext } from "./conversation-context.ts";
 import { entitiesOfBody } from "./entities/of-body.ts";
 import { Investigations } from "./investigations.ts";
 
@@ -381,8 +382,10 @@ export const isSheetChat = (row: Pick<ChatRow, "blockId" | "sheetId" | "containe
  * What a chat is about: a project, a prototype or stat block, an investigation, a canvas or a doc. Old rows are read from
  * their columns. A chat with none of them (`id` null) is one `convertOldChats` has not reached: it becomes a project.
  */
-export function chatScopeOf(row: Pick<ChatRow, "blockId" | "sheetId" | "containerId" | "scope" | "docId">): { scope: ChatScopeKind; id: string | null } {
+export function chatScopeOf(row: Pick<ChatRow, "blockId" | "sheetId" | "containerId" | "scope" | "docId"> & { conversationId?: string | null }): { scope: ChatScopeKind; id: string | null } {
 	if (row.containerId) return { scope: "project", id: row.containerId };
+	// An agent asked in a direct message or a channel: its own session, in the workspace's box.
+	if (row.scope === "conversation") return { scope: "workspace", id: row.conversationId ?? null };
 	if (row.blockId) return { scope: "prototype", id: row.blockId };
 	if (row.scope === "canvas" && row.sheetId) return { scope: "canvas", id: row.sheetId };
 	if (row.scope === "doc") return row.docId ? { scope: "doc", id: row.docId } : { scope: "project", id: null };
@@ -655,7 +658,19 @@ export class ChatEngine {
 		if (canvasId && !containerId) return and(eq(chat.kind, "main"), eq(chat.workspaceId, workspaceId), isNull(chat.containerId), eq(chat.sheetId, canvasId), eq(chat.scope, "canvas"), isNull(chat.blockId));
 		// A block's own chat is not one of the place's chats: it is reached through its block (`ofBlock`). Nor is an
 		// investigation's, which is bound to its record (`ofSheet`). A doc's kept in a document of its own is (`scope` doc).
-		return and(eq(chat.kind, "main"), eq(chat.workspaceId, workspaceId), containerId ? eq(chat.containerId, containerId) : isNull(chat.containerId), isNull(chat.blockId), containerId ? isNull(chat.sheetId) : or(isNull(chat.sheetId), eq(chat.scope, "doc")));
+		// A conversation's agent chat is reached through its conversation (`ensureConversationChat`).
+		return and(eq(chat.kind, "main"), eq(chat.workspaceId, workspaceId), containerId ? eq(chat.containerId, containerId) : isNull(chat.containerId), isNull(chat.blockId), containerId ? isNull(chat.sheetId) : or(isNull(chat.sheetId), eq(chat.scope, "doc")), or(isNull(chat.scope), ne(chat.scope, "conversation")));
+	}
+
+	/** This person's agent chat for a direct message or a channel: made the first time they ask an agent there. */
+	async ensureConversationChat(workspaceId: string, conversationId: string, userId: string): Promise<ChatRow> {
+		const { db } = this.deps;
+		const where = and(eq(chat.kind, "main"), eq(chat.workspaceId, workspaceId), eq(chat.scope, "conversation"), eq(chat.conversationId, conversationId), eq(chat.userId, userId), isNull(chat.closedAt));
+		const [existing] = await db.select().from(chat).where(where).orderBy(desc(chat.createdAt)).limit(1);
+		if (existing) return existing;
+		const [made] = await db.insert(chat).values({ workspaceId, userId, scope: "conversation", conversationId }).returning();
+		this.announceChat(made!);
+		return made!;
 	}
 
 	private blockWhere(workspaceId: string, sheetId: string | null, blockId: string) {
@@ -2189,6 +2204,7 @@ export class ChatEngine {
 					...(ctr ? { copies: ctr.context } : {}),
 					repos: wsRepos,
 					generate: async (ref, block) => {
+						if (ref.kind === "conversation") return conversationContext(db, { userId: sender.id, workspaceId: ws.id }, ref);
 						const kind = ref.kind === "block" ? block?.type : ref.kind;
 						if (kind === "stat" || block?.type === "stat") {
 							const cardId = block?.type === "stat" ? block.cardId : ref.id;

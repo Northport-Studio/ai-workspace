@@ -9,7 +9,7 @@
  * in `409 runner_offline`: that still proves it got past the gate.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { action, actionFolder, actionRun, actionSecret, actionTool, actionVersion, appEnvironment, crewRule, workspaceAgent, canvasSheet, chat, comment, commentThread, container, cronMonitor, feedbackEntry, feedbackForm, fileConflict, flow, flowRun, githubInstallation, goal, goalChange, insightBoard, insightCard, insightSource, incidentDraft, incidentEvidence, monitorAlertChannel, monitorEnvironment, monitorEnvVar, monitorSource, notification, repo, statusSubscriber, workspace, workspaceMember, workspaceRepo, docEdit, entityLink, conversation, conversationMember, conversationMessage, cycle, cycleGoal, task, calendarEntry } from "../db/schema/index.ts";
+import { action, actionFolder, actionRun, actionSecret, actionTool, actionVersion, appEnvironment, crewRule, workspaceAgent, canvasSheet, chat, comment, commentThread, container, cronMonitor, feedbackEntry, feedbackForm, fileConflict, flow, flowRun, githubInstallation, goal, goalChange, insightBoard, insightCard, insightSource, incidentDraft, incidentEvidence, monitorAlertChannel, monitorEnvironment, monitorEnvVar, monitorSource, notification, repo, statusSubscriber, workspace, workspaceMember, workspaceRepo, docEdit, entityLink, conversation, conversationMember, conversationMessage, agentProposal, approvalRule, cycle, cycleGoal, task, calendarEntry } from "../db/schema/index.ts";
 import { EMPTY_ALERT_STATE } from "../db/schema/monitors.ts";
 import { DEFAULT_ALERT_SETTINGS, FlowStep } from "@yard/shared/contract";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
@@ -692,6 +692,18 @@ const ROUTES: Record<string, Route> = {
 	"PATCH /v1/conversation-messages/{id}": { policy: "mine", body: { pinned: true } },
 	"POST /v1/conversation-messages/{id}/reactions": { policy: "mine", body: { emoji: "👍" } },
 	"DELETE /v1/conversation-messages/{id}": { policy: "mine" },
+	// Proposals: through their card's conversation (here the member's own channel). Deciding is the project owner's.
+	"PATCH /v1/agent-proposals/{id}": { policy: "mine", body: { payload: { title: "History page", description: "x", repos: [], context: [], reviewers: [], agent: "Claude" } } },
+	"POST /v1/agent-proposals/{id}/confirm": { policy: "mine", skipAllowed: true },
+	"POST /v1/agent-proposals/{id}/cancel": { policy: "mine", skipAllowed: true },
+	"POST /v1/agent-proposals/{id}/decide": { policy: "mine", body: { decision: "approve", choice: "once" }, skipAllowed: true },
+	"POST /v1/agent-proposals/{id}/undo": { policy: "mine", skipAllowed: true },
+	"GET /v1/containers/{id}/approval-rules": { policy: "ws.view" },
+	"DELETE /v1/approval-rules/{id}": { policy: "mine", skipAllowed: true },
+	"GET /v1/containers/{id}/summaries": { policy: "ws.view" },
+	"PUT /v1/chats/{id}/summary": { policy: "mine", body: { summary: "What I found" } },
+	"DELETE /v1/chats/{id}/summary": { policy: "mine" },
+	"POST /v1/chats/{id}/summary/draft": { policy: "mine", skipAllowed: true },
 	"POST /v1/workspaces/{ws}/links": { policy: "ws.edit", body: { to: "doc:doc_a", thing: "file:uploads/b.pdf" } },
 	"DELETE /v1/links/{id}": { policy: "ws.edit" },
 	"POST /v1/workspaces/{ws}/comments": { policy: "ws.edit", body: { anchor: { kind: "block", blockId: "blk_none" }, body: "Looks good" } },
@@ -898,7 +910,7 @@ const SELF_AUTHENTICATING = [
 ];
 
 /** 404s that mean "you may not know this exists", as opposed to "the thing you named is not there". */
-const HIDDEN = new Set(["action_not_found", "version_not_found", "secret_not_found", "flow_not_found", "run_not_found", "environment_not_found", "channel_not_found", "cron_not_found", "source_not_found", "board_not_found", "card_not_found", "status_page_not_found", "incident_not_found", "component_not_found", "maintenance_not_found", "draft_not_found", "feedback_not_found", "sheet_not_found", "org_not_found", "workspace_not_found", "chat_not_found", "container_not_found", "agent_account_not_found", "runner_not_found", "goal_not_found", "conversation_not_found", "cycle_not_found", "task_not_found", "calendar_entry_not_found", "message_not_found", "not_found"]);
+const HIDDEN = new Set(["action_not_found", "version_not_found", "secret_not_found", "flow_not_found", "run_not_found", "environment_not_found", "channel_not_found", "cron_not_found", "source_not_found", "board_not_found", "card_not_found", "status_page_not_found", "incident_not_found", "component_not_found", "maintenance_not_found", "draft_not_found", "feedback_not_found", "sheet_not_found", "org_not_found", "workspace_not_found", "chat_not_found", "container_not_found", "agent_account_not_found", "runner_not_found", "goal_not_found", "conversation_not_found", "cycle_not_found", "task_not_found", "calendar_entry_not_found", "message_not_found", "proposal_not_found", "rule_not_found", "not_found"]);
 
 let t: TestApp;
 const people = {} as Record<Exclude<Actor, "anon">, TestUser>;
@@ -931,7 +943,8 @@ beforeAll(async () => {
 	const [wag] = await db.insert(workspaceAgent).values({ workspaceId: ws!.id, provider: "claude", name: "Claude Code", position: 0 }).returning();
 	const [crw] = await db.insert(crewRule).values({ workspaceId: ws!.id, name: "Default", agentIds: [wag!.id], isDefault: true, position: 0 }).returning();
 	const [ctr] = await db.insert(container).values({ workspaceId: ws!.id, slug: "bulk-select", title: "Bulk select", instructions: "Add bulk select.", status: "draft" }).returning();
-	const [ch] = await db.insert(chat).values({ workspaceId: ws!.id, containerId: ctr!.id }).returning();
+	// The member's own chat of the project: its summary is theirs alone to share (everyone else: 404).
+	const [ch] = await db.insert(chat).values({ workspaceId: ws!.id, containerId: ctr!.id, userId: people.member.id }).returning();
 	const [edit] = await db.insert(docEdit).values({ workspaceId: ws!.id, docId: "doc_none", chatId: ch!.id, batchId: "turn_authz:doc_none", before: "a", after: "b" }).returning();
 	const [ghi] = await db.insert(githubInstallation).values({ orgId: org.id, installationId: 7, accountLogin: "northport" }).returning();
 	await db.insert(fileConflict).values({ id: "cfl_0000000000000000000000000a", workspaceId: ws!.id, container: null, path: "canvas/plan.md", kind: "text", source: "save", ours: { kind: "disk", name: "A change on disk" }, theirs: { kind: "person", name: "Member" } });
@@ -946,6 +959,9 @@ beforeAll(async () => {
 	const [cnv] = await db.insert(conversation).values({ workspaceId: ws!.id, kind: "channel", name: "member-only", createdBy: people.member.id }).returning();
 	await db.insert(conversationMember).values({ conversationId: cnv!.id, userId: people.member.id });
 	const [cvm] = await db.insert(conversationMessage).values({ conversationId: cnv!.id, seq: 1, userId: people.member.id, body: "First" }).returning();
+	// The member's agent's proposal in that channel, and the member's approval rule on the project.
+	const [prp] = await db.insert(agentProposal).values({ workspaceId: ws!.id, messageId: cvm!.id, kind: "project", askedBy: people.member.id, payload: { title: "History", description: "x", repos: [], context: [], reviewers: [], agent: "Claude" } }).returning();
+	const [apr] = await db.insert(approvalRule).values({ containerId: ctr!.id, ownerId: people.member.id, forUserId: owner.id, scope: "project" }).returning();
 	const [cyc] = await db.insert(cycle).values({ workspaceId: ws!.id, name: "Cycle 1", startsOn: "2026-01-05", endsOn: "2026-01-30", createdBy: owner.id }).returning();
 	const [cgl] = await db.insert(cycleGoal).values({ cycleId: cyc!.id, area: "Frontend", title: "Ship it", position: 0 }).returning();
 	const [tsk] = await db.insert(task).values({ workspaceId: ws!.id, number: 1, title: "First task", position: 0, createdBy: owner.id }).returning();
@@ -1031,6 +1047,8 @@ beforeAll(async () => {
 		"id@links": attachedLink!.id,
 		"id@conversations": cnv!.id,
 		"id@conversation-messages": cvm!.id,
+		"id@agent-proposals": prp!.id,
+		"id@approval-rules": apr!.id,
 		"id@cycles": cyc!.id,
 		"id@cycle-goals": cgl!.id,
 		"id@tasks": tsk!.id,

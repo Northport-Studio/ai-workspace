@@ -90,6 +90,12 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard task update <T-42> [--status todo|doing|review|done|dropped] [--note "<text>"]
                                                  move a task on; --note comments on it as you
   yard task comment <T-42> "<text>"              comment on a task (people see it on the Plan page)
+  yard conversation read <cnv_…> [--before <n>] [--thread <msg_…>] [--limit 50]
+                                                 older messages of the conversation you were @-asked in (only ones
+                                                 the person who asked is in); your answer's "Read:" line names them
+  yard proposal project|change --file <json>     propose a project (or a change to someone else's project) in that
+                                                 conversation; nothing happens until a person confirms it
+  yard proposal update <prp_…> --file <json>     new fields for a waiting proposal (all of them); the card shows a diff
   yard doc edit <doc> --after <file|-> [--before <file>]
                                                  edit a doc: --before's text becomes --after's (it may be copied
                                                  from the doc's file, title line included). Applied at once when the
@@ -323,7 +329,7 @@ const flag = (name: string) => {
 	const i = own.indexOf(name);
 	return i > -1 ? own[i + 1] : undefined;
 };
-const VALUED = new Set(["--os", "--why", "--parent", "--batch", "--param", "--from", "--from-run", "--summary", "--version", "--describe", "--kind", "--action", "--plan", "--doc", "--after", "--env", "--project", "--tail", "--limit", "--offset", "--note", "--for", "--details", "--area", "--title", "--instructions", "--repo", "--base", "--attach", "--file", "--sql", "--viz", "--value", "--x", "--y", "--source", "--sheet", "--goal", "--health", "--text", "--branch", "--tag", "--setup", "-o", "--sdk", "--agent", "--role", "--key", "--timeout", "--label", "--domain", "--until"]);
+const VALUED = new Set(["--os", "--why", "--parent", "--batch", "--param", "--from", "--from-run", "--summary", "--version", "--describe", "--kind", "--action", "--plan", "--doc", "--after", "--env", "--project", "--tail", "--limit", "--offset", "--note", "--for", "--details", "--area", "--title", "--instructions", "--repo", "--base", "--attach", "--file", "--sql", "--viz", "--value", "--x", "--y", "--source", "--sheet", "--goal", "--health", "--text", "--branch", "--tag", "--setup", "-o", "--sdk", "--agent", "--role", "--key", "--timeout", "--label", "--domain", "--until", "--before", "--thread"]);
 
 /** Every value of a flag that may be given more than once (`--repo a --repo b`). */
 const flags = (name: string) => own.flatMap((a, i) => (a === name && own[i + 1] !== undefined ? [own[i + 1]] : []));
@@ -1523,6 +1529,36 @@ if (group === "task" || group === "tasks") {
 		if (!text?.trim() || positional.length > 4) fail(usage);
 		done(await ask({ op: "task.comment", task: target, text }), print);
 	}
+	fail(usage);
+}
+
+if (group === "conversation" || group === "conversations") {
+	const usage = "usage: yard conversation read <conversation id> [--before <seq>] [--thread <message id>] [--limit 50]";
+	if (command !== "read" || !target) fail(usage);
+	const before = flag("--before");
+	const thread = flag("--thread");
+	const limit = flag("--limit");
+	if ((before && !/^\d+$/.test(before)) || (limit && !/^\d+$/.test(limit))) fail(usage);
+	done(await ask({ op: "conversation.read", conversation: target, ...(before ? { before: Number(before) } : {}), ...(thread ? { thread } : {}), ...(limit ? { limit: Number(limit) } : {}) }), (d) => {
+		for (const l of d.lines) console.log(l);
+		if (!d.lines.length) console.log("No messages there.");
+		else if (d.more) console.log(`(older ones: --before ${String(d.lines[0]).match(/#(\d+)/)?.[1] ?? ""})`);
+	});
+}
+
+if (group === "proposal" || group === "proposals") {
+	const usage = "usage: yard proposal project --file <json> | change --file <json> | update <proposal id> --file <json>";
+	const file = flag("--file");
+	if (!file) fail(usage);
+	let payload: unknown;
+	try {
+		payload = JSON.parse(readFileSync(file === "-" ? 0 : file, "utf8"));
+	} catch (err) {
+		fail(`Could not read ${file} as JSON: ${(err as Error).message}`);
+	}
+	const shown = (d: any) => console.log(`Proposal ${d.id}: ${d.state === "applied" ? "applied at once by one of the owner's approval rules (they can undo it)" : "posted; it waits for a person to confirm it"}`);
+	if (command === "project" || command === "change") done(await ask({ op: "proposal.create", kind: command, payload }), shown);
+	if (command === "update" && target && target !== file) done(await ask({ op: "proposal.update", id: target, payload }), shown);
 	fail(usage);
 }
 

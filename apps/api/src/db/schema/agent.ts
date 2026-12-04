@@ -513,9 +513,12 @@ export const chat = pgTable(
 		 * What the chat is about, set when it is made for one canvas (`canvas`, with `sheetId` the canvas), or for a doc kept
 		 * in a document of its own (`doc`, with `sheetId` that document's sheet, one kept apart: the chat goes with it).
 		 * Null: read from the columns above (`chatScopeOf`): a project's, a block's, an investigation's, a doc's, else the
-		 * workspace's.
+		 * workspace's. `conversation`: a person's agent asked in a direct message or a channel (`conversationId`); a project's
+		 * conversation uses the person's chat of that project instead.
 		 */
-		scope: text("scope", { enum: ["canvas", "doc"] }),
+		scope: text("scope", { enum: ["canvas", "doc", "conversation"] }),
+		/** `scope = conversation`: the conversation the agent was asked in. No foreign key (the schemas import each other the other way). */
+		conversationId: text("conversation_id"),
 		/** `terminal`: the agent runs as its own CLI in a terminal session (`turnId` is that session's). */
 		status: text("status", { enum: ["idle", "running", "awaiting_input", "error", "background", "terminal"] }).notNull().default("idle"),
 		/** The turn running in this chat, while one runs: after an API restart it is carried on from here. */

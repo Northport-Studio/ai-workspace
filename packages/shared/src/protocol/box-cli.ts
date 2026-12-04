@@ -144,6 +144,15 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	 * workspace in the workspace's box — open ones unless `all`. Answered as `BoxTaskList`.
 	 */
 	z.object({ op: z.literal("task.list"), all: z.boolean().optional() }),
+	/**
+	 * `yard conversation read <id> [--before <seq>] [--thread <message id>] [--limit 50]`: older messages of a
+	 * conversation the asker is in, for an agent asked there (`@claude`). Each read is named in the answer's "Read:" line.
+	 */
+	z.object({ op: z.literal("conversation.read"), conversation: z.string().min(1).max(64), before: z.number().int().positive().optional(), thread: z.string().min(1).max(64).optional(), limit: z.number().int().min(1).max(200).optional() }),
+	/** `yard proposal project|change --file <json>`: a proposal card in the conversation the agent was asked in; nothing is made until it is confirmed. */
+	z.object({ op: z.literal("proposal.create"), kind: z.enum(["project", "change"]), payload: z.record(z.string(), z.unknown()) }),
+	/** `yard proposal update <id> --file <json>`: new fields for a proposal that waits; the card shows what changed. */
+	z.object({ op: z.literal("proposal.update"), id: z.string().min(1).max(64), payload: z.record(z.string(), z.unknown()) }),
 	/** `yard task show <T-42>`: one of those tasks, with its notes and comments. Answered as `BoxTask`. */
 	z.object({ op: z.literal("task.show"), task: TaskRef }),
 	/** `yard task update <T-42> [--status <status>] [--note "<text>"]`: changes its status; `note` is added as a comment. Not for a viewer. */
