@@ -309,7 +309,7 @@ describe("the yard command in a box", () => {
 		await alex.json(`/v1/containers/${made.id}?force=true`, { method: "DELETE" });
 	}, 60_000);
 
-	test("yard project create: from a merged project, a follow-up on a new yard/ branch from the default branch, its spec draft the instructions", async () => {
+	test("yard project create: from a merged project, a follow-up on a new branch from the default branch, its spec draft the instructions", async () => {
 		const done = await alex.json<Container>(`/v1/workspaces/${wsA}/containers`, { json: { instructions: "Bulk export", repos: [{ repoId: atlasId }] } });
 		await until(async () => (await container(done.id)).status === "draft", 30_000, "the draft");
 		const home = runner.test.runner.account(wsA).home;
@@ -458,7 +458,7 @@ describe("the yard command in a box", () => {
 		expect(await git(join(home, slug!, "atlas"), "branch", "--show-current")).toBe("feat/second-branch");
 	}, 120_000);
 
-	test("a new branch from another one: the worktree starts at that branch on its own yard/ branch, its pull request going into it; yard worktree add --base does the same later", async () => {
+	test("a new branch from another one: the worktree starts at that branch on its own branch, its pull request going into it; yard worktree add --base does the same later", async () => {
 		const home = runner.test.runner.account(wsA).home;
 		const seed = mkdtempSync(join(tmpdir(), "yard-box-base-"));
 		await git(seed, "clone", "-q", await gh.git("northport/atlas", "rev-parse", "--absolute-git-dir"), "atlas");
@@ -514,7 +514,7 @@ describe("the yard command in a box", () => {
 		expect((await container(later.id)).repos).toEqual([]);
 		const added = await yard(["worktree", "add", "atlas", "--base", "hotfix-2.4"]);
 		expect({ code: added.code, err: added.err }).toMatchObject({ code: 0 });
-		expect(added.out).toContain(`(worktree, yard/${later.slug})`);
+		expect(added.out).toContain(`(worktree, ${later.slug})`);
 		expect((await container(later.id)).repos).toEqual([expect.objectContaining({ slug: "atlas", mode: "worktree", branch: `${later.slug}`, base: "origin/hotfix-2.4" })]);
 		expect(await git(join(home, later.slug, "atlas"), "rev-parse", "HEAD")).toBe(release);
 		const listed = await yard(["worktree", "list"]);

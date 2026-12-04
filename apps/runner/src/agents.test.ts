@@ -670,7 +670,7 @@ describe("containers", () => {
 		const projectChat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chat?container=${first.id}`);
 		const lines = projectChat.messages.filter((m) => m.role === "system" && m.git);
 		expect(lines.map((m) => m.git!.kind)).toEqual(["pushed", "pr_opened", "pr_merged"]);
-		expect(lines.map((m) => m.text)).toEqual(["Alex K pushed 1 commit to yard/bulk-select (atlas)", `Alex K opened PR #${opened.repos[0]!.pr!.number} in atlas`, `Alex K merged PR #${opened.repos[0]!.pr!.number} in atlas`]);
+		expect(lines.map((m) => m.text)).toEqual(["Alex K pushed 1 commit to bulk-select (atlas)", `Alex K opened PR #${opened.repos[0]!.pr!.number} in atlas`, `Alex K merged PR #${opened.repos[0]!.pr!.number} in atlas`]);
 		expect(lines[1]!.git).toMatchObject({ url: opened.repos[0]!.pr!.url, onGitHub: false });
 
 		// "Delete container worktrees when done": the agent finishing did not remove anything (the delete above was still
@@ -682,7 +682,7 @@ describe("containers", () => {
 		// Working on it again checks the branch out from where it was pushed.
 		await stack.api.deps.links.call(runner.runnerId, "container.restoreWorktrees", { workspaceId: wsId, slug: "bulk-select", repos: [{ slug: "atlas", mode: "worktree", branch: "bulk-select", base: "origin/main" }] });
 		expect(await git(join(dir("bulk-select"), "atlas"), "branch", "--show-current")).toBe("bulk-select");
-		expect(await git(join(dir("bulk-select"), "atlas"), "rev-parse", "HEAD")).toBe(await git(join(home, "repos", "atlas"), "rev-parse", "origin/yard/bulk-select"));
+		expect(await git(join(dir("bulk-select"), "atlas"), "rev-parse", "HEAD")).toBe(await git(join(home, "repos", "atlas"), "rev-parse", "origin/bulk-select"));
 
 		expect((await alex.request(`/v1/containers/${first.id}`, { method: "DELETE" })).status).toBe(200);
 		expect((await alex.json<{ containers: Container[] }>(`/v1/workspaces/${wsId}/containers`)).containers).toEqual([]);
