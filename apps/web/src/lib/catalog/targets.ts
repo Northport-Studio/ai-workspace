@@ -83,6 +83,16 @@ const QUEUE_PAUSED_MOCKS: Mocks = [QUEUE_MOCKS[0]!, { ...QUEUE_MOCKS[1]!, body: 
 const STAT_MOCKS: Mocks = [{ path: "^/v1/workspaces/[^/]+/insights/sources$", method: "GET", body: { sources: [{ id: "isrc_atlasproduction0000000000", workspaceId: "ws", name: "atlas-production", display: "db.northport.dev:5432/atlas", sslMode: "require", allowSelfSigned: false, tables: [], introspectedAt: null, stats: 2, createdAt: "2026-10-01T09:00:00.000Z" }] } }];
 /** The sidebar open: the shots of its rows on a desktop set it first (kept by the browser, so the page loads again). */
 const SIDEBAR_OPEN: Steps[number] = { store: ["yard:frame", JSON.stringify({ sidebarOpen: true })] };
+/** What a message's `@` list reads that the demo stack does not have: open tasks, a pull request, a file, a doc's text. */
+const MESSAGE_AT_MOCKS: Mocks = [
+	{ path: "^/v1/workspaces/[^/]+/tasks$", method: "GET", body: { tasks: [{ id: "tsk_demo42", ref: "T-42", number: 42, title: "Export queue stalls when a file is over 2 GB", status: "doing" }, { id: "tsk_demo43", ref: "T-43", number: 43, title: "Retry failed uploads", status: "todo" }] } },
+	{ path: "^/v1/tasks/tsk_demo42$", method: "GET", body: { id: "tsk_demo42", ref: "T-42", number: 42, title: "Export queue stalls when a file is over 2 GB", status: "doing", assignee: { id: "usr_mia", name: "Mia Chen" }, dueOn: "2026-12-16" } },
+	{ path: "^/v1/workspaces/[^/]+/repos$", method: "GET", body: { repos: [{ repo: { id: "repo_atlas", slug: "atlas", fullName: "northport/atlas" }, branch: "main", readOnly: false }] } },
+	{ path: "^/v1/workspaces/[^/]+/repos/repo_atlas/pulls$", method: "GET", body: { pulls: [{ number: 445, title: "Stream exports in chunks", url: "https://github.com/northport/atlas/pull/445", branch: "export-chunks", base: "main", author: "alex", draft: false }] } },
+	{ path: "^/v1/workspaces/[^/]+/fs/files$", query: "scope=workspace", method: "GET", body: { files: ["uploads/export-report.csv", "uploads/q4-budget.xlsx", "notes/launch.md"], truncated: false } },
+	{ path: "^/v1/workspaces/[^/]+/fs/file$", query: "path=docs", method: "GET", body: { path: "docs/x.md", content: "# Guide\n\n## Exports\n\nThe export runs every night and mails the report.\n\n## Imports\n\nCSV only.", binary: false, size: 90, truncated: false } },
+	{ path: "^/v1/workspaces/[^/]+/file$", query: "export-report", method: "GET", body: "date,rows\n2026-12-03,1200\n" },
+];
 /** Two Done projects and one still being worked on, picked with Ctrl-click. */
 const QUEUE_PICK: Steps = [
 	{ waitFor: "[data-view='projects'] [data-container-row='export-to-csv']" },
@@ -2074,6 +2084,49 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 			{ waitFor: "[data-message-cards] [data-reference-card='task'] [data-reference-state]" },
 			{ hover: "[data-message-body] [data-mention]" },
 			{ waitFor: "[data-mention-peek-heading], [data-mention-peek-loading], [data-mention-peek-error]" },
+		],
+	},
+	// `@` in a message's composer: people, docs and their sections, tasks, projects, pull requests, files and dates in one
+	// list; Enter writes the picked one into the text (a chip and a card once sent), Shift Enter attaches a file.
+	{
+		id: "message-at-list",
+		path: "/:org/w/:workspace/inbox",
+		waitFor: "[data-composer-suggest] [data-suggest-ref^='task:']",
+		needsStack: true,
+		as: "alex",
+		only: "desktop",
+		theme: "light",
+		mocks: MESSAGE_AT_MOCKS,
+		steps: [
+			{ click: "[aria-label='New channel']" },
+			{ fill: ["input[aria-label='Channel name']", "exports"] },
+			{ click: "[data-new-conversation-start]" },
+			{ fill: ["[data-message-composer]", "Picking up @ex"] },
+			{ waitFor: "[data-composer-suggest] [data-suggest-ref^='task:']" },
+		],
+	},
+	{
+		id: "message-at-attach",
+		path: "/:org/w/:workspace/inbox",
+		waitFor: "footer span:has-text('export-report.csv')",
+		needsStack: true,
+		as: "alex",
+		only: "desktop",
+		theme: "light",
+		mocks: MESSAGE_AT_MOCKS,
+		steps: [
+			{ click: "[aria-label='New channel']" },
+			{ fill: ["input[aria-label='Channel name']", "exports"] },
+			{ click: "[data-new-conversation-start]" },
+			{ fill: ["[data-message-composer]", "Picking up @T-42"] },
+			{ waitFor: "[data-composer-suggest] [data-suggest-ref^='task:']" },
+			{ press: "Enter" },
+			{ press: "Enter" },
+			{ waitFor: "[data-message-cards] [data-reference-card='task'] [data-reference-state]" },
+			{ fill: ["[data-message-composer]", "The report: @export-report"] },
+			{ waitFor: "[data-composer-suggest-hint]" },
+			{ press: "Shift+Enter" },
+			{ waitFor: "footer span:has-text('export-report.csv')" },
 		],
 	},
 	{ id: "files-empty-search", path:"/:org/w/:workspace/files", waitFor: "[data-files-clear-search]", needsStack: true, as: "alex", mocks: LISTS_FILES_MOCKS(), steps: [{ waitFor: "[data-files-list] [data-file-list-row='doc:doc_l2']" }, { fill: ["[data-files-find] input, input[data-files-find]", "invoices"] }] },

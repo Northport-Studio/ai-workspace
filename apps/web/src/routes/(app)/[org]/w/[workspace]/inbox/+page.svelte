@@ -17,6 +17,8 @@
 	import { referenceChipOf } from "#lib/chat/message-mentions.ts";
 	import { githubLinksOf } from "#lib/github/links.svelte.ts";
 	import { MessageCards } from "#lib/messages/message-cards.svelte.ts";
+	import { MessageMentions } from "#lib/messages/message-mentions.svelte.ts";
+	import MessageComposer from "#lib/messages/MessageComposer.svelte";
 	import { rawFileUrl } from "#lib/code/roots.ts";
 	import EntityLinkedPanel from "#lib/links/EntityLinkedPanel.svelte";
 	import { EntityLinked } from "#lib/links/entity-linked.svelte.ts";
@@ -91,6 +93,9 @@
 		composing = kind;
 		picked = [];
 		channelName = "";
+		await loadPeople();
+	}
+	async function loadPeople() {
 		const org = session.workspace?.orgId;
 		if (org && !people.length) people = (await unwrap(api.GET("/v1/orgs/{org}/members", { params: { path: { org } } }))).members.filter((person) => person.userId !== me);
 	}
@@ -196,7 +201,29 @@
 			void on?.send();
 		}
 	};
-	const onkeydown = $derived(sendOnEnter(view));
+	// ── `@` in the composer: people, docs and sections, tasks, projects, pull requests, files, dates ──
+	const atList = $derived(
+		workspaceId
+			? new MessageMentions({
+					workspaceId,
+					people: () => people,
+					docs: () => (session.sheets?.library.docs ?? []).filter((doc) => !doc.archived),
+					projects: () => session.containers.filter((container) => !container.closedAt).map((container) => ({ id: container.id, name: container.title || container.slug })),
+					repos: () => github.repos,
+					prepare: () => void loadPeople().catch(() => {}),
+				})
+			: null,
+	);
+	/** Shift Enter on a file or a doc in the `@` list: a copy of it goes with the message, as a pasted file does. */
+	async function attachFile(on: ConversationView, path: string, name: string) {
+		try {
+			const res = await fetch(rawFileUrl(workspaceId, { scope: "workspace" }, path), { credentials: "include" });
+			if (!res.ok) throw new Error(String(res.status));
+			await on.attach([new File([await res.blob()], name, { type: res.headers.get("content-type") ?? "" })]);
+		} catch {
+			session.toast(`Could not attach ${name}`, "error");
+		}
+	}
 	async function saveEdit(on: ConversationView, message: ConversationMessageDto) {
 		if (!editing) return;
 		const body = editing.body.trim();
@@ -343,7 +370,7 @@
 						{#if view.uploading}<span class="text-fg-muted">Uploading…</span>{/if}
 					</div>
 				{/if}
-				<TextArea value={view.draft} rows={1} autosize maxRows={8} ariaLabel="Message" placeholder={open ? `Message ${conversationLabel(open)}` : "Message"} oninput={(value) => (view.draft = value)} {onkeydown} {onpaste} data={{ "data-message-composer": "", "data-composer-text": "" }} />
+				<MessageComposer value={view.draft} placeholder={open ? `Message ${conversationLabel(open)}` : "Message"} mentions={atList} oninput={(value) => (view.draft = value)} onsend={() => void view.send()} onattach={(path, name) => void attachFile(view, path, name)} {onpaste} />
 			</footer>
 		{:else}
 			<div class="mx-auto flex w-full max-w-[820px] flex-col gap-4 overflow-y-auto px-10 pb-16 pt-8 max-sm:px-4" data-scroll>
