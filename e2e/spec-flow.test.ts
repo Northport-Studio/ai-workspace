@@ -1238,6 +1238,23 @@ describe("the other ways a project can go", () => {
 	);
 
 	test(
+		"a draft whose branch already has a commit says so at the spec's foot, never that nothing is built",
+		journey("spec-draft-with-commit", pages, async () => {
+			// The agent committed while it wrote the spec, before any plan was started.
+			const instructions = "Early commit\n@@write spec.md\n# Early commit\n\n## Acceptance criteria\n\n- [ ] Works as described\n@@end\n@@write atlas/early.md\nearly\n@@end\n@@run cd atlas && git add -A && git commit -q -m early";
+			const created = await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers`, { json: { title: "Early commit", instructions, blockIds: [], repos: [{ repoId: e2e.seeded.repos!.atlas!.id, mode: "worktree" }] } });
+			await until("the draft with its commit", () => containerOf(created.id), (c) => c.status === "draft" && c.agentState !== "running" && c.repos[0]!.commits > 0, 60_000);
+			await openContainer(alex, created.slug);
+			const text = alex.locator("[data-spec-foot] [data-next-text]");
+			await until("the foot names the commit", async () => (await text.innerText()).trim(), (t) => t === "1 commit is already on the branch of atlas. Starting carries on from it.");
+			expect((await alex.locator("[data-spec-foot] [data-next-action]").allInnerTexts()).map((label) => label.trim())).toEqual(["Start work"]);
+			await e2e.api("alex", `/v1/containers/${created.id}?force=true`, { method: "DELETE" });
+			await until("its row goes", () => row(alex, created.slug).count(), (n) => n === 0);
+		}),
+		90_000,
+	);
+
+	test(
 		"the runner going offline while the agent works: the chat says so and the row reads Failed; Resume in the chat, pressed while the runner is still away, carries the turn on once it is back; Resume on the project page carries it on too",
 		journey("spec-runner-offline", pages, async () => {
 			const created = await createContainer("Offline task", "A task that takes a while, to lose the runner under.");

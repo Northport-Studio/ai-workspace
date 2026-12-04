@@ -4,7 +4,7 @@ import { doneBar } from "#lib/container/done-bar.ts";
 import { doneNote, nextStep, signInTarget, type NextStepFacts } from "./next-step.ts";
 
 const done = { kind: "review", head: "Ready", text: "Merge it", actions: [{ id: "merge", label: "Merge", primary: true }, { id: "close", label: "Close" }] } as unknown as NextStepFacts["done"];
-const repo = { mode: "worktree", branch: "project/a", base: "origin/main", worktreeRemoved: false, slug: "atlas" };
+const repo = { mode: "worktree", branch: "project/a", base: "origin/main", worktreeRemoved: false, slug: "atlas", commits: 0, dirty: 0 };
 const facts = (over: Partial<NextStepFacts> & { status?: string; agentState?: string; error?: string | null } = {}): NextStepFacts => {
 	const { status = "ready", agentState = "idle", error = null, ...rest } = over;
 	return { container: { status, agentState, error, repos: [repo] } as never, canEdit: true, working: false, barText: "Step 1", failing: false, finished: false, signedOut: false, signedInAgain: false, starting: false, done, ...rest };
@@ -34,6 +34,12 @@ describe("the next step", () => {
 
 	test("what each state also offers", () => {
 		expect(ids(nextStep(facts({ status: "draft" })))).toEqual(["discard", "start"]);
+		expect(nextStep(facts({ status: "draft" })).text).toBe("Nothing is built until you start. The agent then works in its own branch of atlas.");
+		// A draft whose branch already has commits says so, and keeps the same actions.
+		const withCommits = nextStep(facts({ status: "draft", container: { status: "draft", agentState: "idle", error: null, repos: [{ ...repo, commits: 2 }] } as never }));
+		expect(withCommits.state).toBe("draft");
+		expect(withCommits.text).toBe("2 commits are already on the branch of atlas. Starting carries on from them.");
+		expect(ids(withCommits)).toEqual(["discard", "start"]);
 		expect(ids(nextStep(facts({ working: true })))).toEqual(["stop"]);
 		expect(ids(nextStep(facts({})))).toEqual(["back", "mark-done", "start"]);
 		expect(ids(nextStep(facts({ signedOut: true })))).toEqual(["back", "mark-done", "start", "sign-in"]);
