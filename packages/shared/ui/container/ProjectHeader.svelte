@@ -44,11 +44,12 @@
 <!--
 	Out of room on a wide screen, the title gives up width first (it shrinks a hundred times faster), then the actions wrap.
 	Below 1280px (a tablet, a phone, a narrow window) the title has a row of its own, written out, and what follows
-	shares the row under it.
+	shares the row under it. In a narrow or short pane (`pane-compact:`, measured on the pane) it is one line: the title
+	cut short, where it stands and the Chat button their icons, the next step and the menu; the rest steps aside.
 -->
 <!-- A sub-project's parents: a line of its own over the head, so the title keeps its room. -->
 {#if parents.length}
-	<nav class="flex min-w-0 flex-none items-center gap-1 bg-bg px-6 pt-2 text-small text-fg-muted max-sm:px-4" aria-label="Parent projects" data-project-parents>
+	<nav class="flex min-w-0 flex-none items-center gap-1 bg-bg px-6 pt-2 text-small text-fg-muted max-sm:px-4 pane-compact:hidden" aria-label="Parent projects" data-project-parents>
 		<Icon name="layers" size={14} class="flex-none" />
 		{#each parents as parent, at (parent.href)}
 			{#if at}<Icon name="chevron-right" size={14} class="flex-none" />{/if}
@@ -58,29 +59,29 @@
 		<span class="min-w-0 truncate" aria-current="page">{title}</span>
 	</nav>
 {/if}
-<header class="flex min-w-0 flex-none flex-wrap items-center gap-x-3 xl:flex-nowrap gap-y-2 border-b border-line bg-bg px-6 py-2.5 max-sm:gap-y-1 max-sm:px-4" data-project-header data-no-clip="project header">
+<header class="flex min-w-0 flex-none flex-wrap items-center gap-x-3 xl:flex-nowrap gap-y-2 border-b border-line bg-bg px-6 py-2.5 max-sm:gap-y-1 max-sm:px-4 pane-compact:flex-nowrap pane-compact:gap-x-2 pane-compact:px-3! pane-compact:py-1.5" data-project-header data-no-clip="project header">
 	{#if titleSlot}{@render titleSlot()}{:else}
-		<h1 class="m-0 min-w-0 max-w-full flex-[0_100_auto] truncate text-h2 font-bold text-fg max-xl:basis-full xl:min-w-40" {title} data-project-title>
+		<h1 class="m-0 min-w-0 max-w-full flex-[0_100_auto] truncate text-h2 font-bold text-fg max-xl:basis-full xl:min-w-40 pane-compact:min-w-12! pane-compact:flex-[1_1_0%]! pane-compact:text-body" {title} data-project-title>
 			{#if onrename}<button type="button" class="block max-w-full cursor-text truncate rounded-control border-none bg-transparent p-0 text-left font-bold text-fg hover:underline hover:decoration-line-strong hover:underline-offset-2" aria-label="Rename {title}" data-tip="Rename" onclick={onrename}>{title}</button>{:else}{title}{/if}
 		</h1>
 	{/if}
-	<div class="flex min-w-0 flex-[1_1_auto] flex-wrap items-center gap-2">
-		<span class="text-small text-fg-muted max-sm:hidden">Project</span>
-		<span class="flex min-w-0 text-small font-medium" title={status.title} data-status-pill={status.kind}><Status variant="plain" label={status.label} tone={status.tone} /></span>
+	<div class="flex min-w-0 flex-[1_1_auto] flex-wrap items-center gap-2 pane-compact:flex-[0_1_auto] pane-compact:flex-nowrap">
+		<span class="text-small text-fg-muted max-sm:hidden pane-compact:hidden">Project</span>
+		<span class="flex min-w-0 text-small font-medium pane-compact:[&_[data-status]>span]:sr-only" title={status.title ?? status.label} data-status-pill={status.kind}><Status variant="plain" label={status.label} tone={status.tone} /></span>
 		{#if agents.length}
-			<span class="flex flex-none items-center gap-1 max-sm:hidden" data-project-agents>
+			<span class="flex flex-none items-center gap-1 max-sm:hidden pane-compact:hidden" data-project-agents>
 				{#each agents as provider (provider)}<AgentLogo {provider} size={20} />{/each}
 			</span>
 		{/if}
 		{#if people.length}
-			<span class="flex flex-none items-center -space-x-1 max-sm:hidden" aria-label="Also here" data-project-faces>
+			<span class="flex flex-none items-center -space-x-1 max-sm:hidden pane-compact:hidden" aria-label="Also here" data-project-faces>
 				{#each people.slice(0, 4) as person (person.id)}<span data-tip={person.name}><Avatar name={person.name} size={24} /></span>{/each}
 			</span>
 		{/if}
 		<span class="flex-1"></span>
 		{#if chat}
 			<span class="flex flex-none" data-project-chat-toggle={chat.open ? "open" : "closed"}>
-				<Button variant="secondary" pressed={chat.open} label={chat.waiting ? "Chat, a question waits" : "Chat"} onclick={chat.ontoggle}><Icon name="chat" size={16} />Chat{#if chat.waiting}<span class="size-2 flex-none rounded-control bg-warn" aria-hidden="true"></span>{/if}</Button>
+				<Button variant="secondary" pressed={chat.open} label={chat.waiting ? "Chat, a question waits" : "Chat"} onclick={chat.ontoggle}><Icon name="chat" size={16} /><span class="pane-compact:sr-only">Chat</span>{#if chat.waiting}<span class="size-2 flex-none rounded-control bg-warn" aria-hidden="true"></span>{/if}</Button>
 			</span>
 		{/if}
 		{#if actions}{@render actions()}{/if}

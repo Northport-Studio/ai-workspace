@@ -228,9 +228,9 @@
 		<PageHeader variant="bar" bold title="Files" description="The workspace's own files, and the repositories connected to it." titleData={{ "data-view-bar": "" }}>
 			{#snippet action()}
 				<a href={`${base}/files`} class="inline-flex h-9 flex-none items-center gap-2 rounded-control px-2 text-small font-medium text-fg-muted no-underline hover:bg-surface-hover hover:text-fg" data-files-all>All files</a>
-				<FileFinder class="w-[260px] flex-none max-sm:order-last max-sm:w-full" query={repoFiles.query} groups={repoFiles.hits} loading={repoFiles.finding} onquery={(value) => repoFiles.find(value)} onfocus={() => repoFiles.prepare()} onpick={found} />
+				<FileFinder class="w-[260px] flex-none max-sm:order-last max-sm:w-full pane-compact:order-none! pane-compact:w-auto! pane-compact:min-w-0 pane-compact:flex-[1_1_8rem]" query={repoFiles.query} groups={repoFiles.hits} loading={repoFiles.finding} onquery={(value) => repoFiles.find(value)} onfocus={() => repoFiles.prepare()} onpick={found} />
 				{#if files && shell.canEdit}
-					<Button variant="secondary" class="flex-none" loading={files.uploading} onclick={() => picker?.click()}>{#if !files.uploading}<Icon name="upload" size={16} class="flex-none text-fg-muted" />{/if}Upload</Button>
+					<Button variant="secondary" class="flex-none" loading={files.uploading} onclick={() => picker?.click()}>{#if !files.uploading}<Icon name="upload" size={16} class="flex-none text-fg-muted" />{/if}<span class="pane-compact:sr-only">Upload</span></Button>
 					<input bind:this={picker} type="file" multiple hidden aria-hidden="true" tabindex="-1" onchange={(event) => void upload(event.currentTarget.files)} data-files-upload />
 				{/if}
 			{/snippet}

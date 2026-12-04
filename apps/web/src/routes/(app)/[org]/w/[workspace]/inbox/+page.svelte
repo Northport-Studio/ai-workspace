@@ -529,7 +529,8 @@
 {/snippet}
 
 <div class="flex min-h-0 min-w-0 flex-1" data-view="inbox">
-	<aside class="flex w-64 shrink-0 flex-col gap-1 overflow-y-auto border-r border-line p-3 max-sm:hidden" aria-label="Conversations">
+	<!-- The list of conversations: not on a phone, nor in a pane too narrow for it beside the conversation. -->
+	<aside class="flex w-64 shrink-0 flex-col gap-1 overflow-y-auto border-r border-line p-3 max-sm:hidden @max-xl/pane:hidden" aria-label="Conversations">
 		<button type="button" class={cx("flex items-center gap-2 rounded px-2 py-1.5 text-left text-body", !openId && "bg-surface-active font-medium")} onclick={() => go(null)}>
 			<Icon name="bell" size={14} /> Inbox
 		</button>
@@ -578,10 +579,10 @@
 				</div>
 			</div>
 		{:else if view}
-			<header class="flex items-center gap-2 border-b border-line px-6 py-3">
-				<h1 class="text-base font-semibold">{open ? conversationLabel(open) : ""}</h1>
-				{#if open}<span class="whitespace-nowrap text-small text-fg-muted">{open.members.length} {open.members.length === 1 ? "person" : "people"}</span>{/if}
-				<nav class="ml-auto flex items-center gap-1" aria-label="Conversation" data-conversation-tabs>
+			<header class="flex flex-none items-center gap-2 border-b border-line px-6 py-3 pane-compact:px-3 pane-compact:py-1.5" data-conversation-head>
+				<h1 class="min-w-0 truncate text-base font-semibold">{open ? conversationLabel(open) : ""}</h1>
+				{#if open}<span class="whitespace-nowrap text-small text-fg-muted pane-compact:hidden">{open.members.length} {open.members.length === 1 ? "person" : "people"}</span>{/if}
+				<nav class="ml-auto flex min-w-0 flex-none items-center gap-1 pane-compact:flex-[0_1_auto] pane-compact:overflow-x-auto [&>*]:flex-none" aria-label="Conversation" data-conversation-tabs>
 					<Button size="xs" variant={!tab ? "secondary" : "ghost"} pressed={!tab} onclick={() => side("p", null)} data-conversation-tab="messages">Messages</Button>
 					{#each CONVERSATION_TABS as item (item.id)}
 						{@const count = item.id === "files" ? files.length : item.id === "linked" ? linkedCount : pinned.length}
@@ -590,7 +591,7 @@
 				</nav>
 			</header>
 			<!-- svelte-ignore a11y_no_static_element_interactions -->
-			<div class={cx("min-h-0 flex-1 overflow-y-auto px-6 py-4", dropOver === "pane" && "bg-surface-hover")} data-scroll data-drop-pane ondragover={dragover("pane")} ondragleave={dragleave} ondrop={drop("pane")} onpointerover={chipOver} onpointerout={chipOut} onfocusin={chipFocus} onfocusout={() => mentions.hide()}>
+			<div class={cx("min-h-0 flex-1 overflow-y-auto px-6 py-4 pane-compact:px-3", dropOver === "pane" && "bg-surface-hover")} data-scroll data-drop-pane ondragover={dragover("pane")} ondragleave={dragleave} ondrop={drop("pane")} onpointerover={chipOver} onpointerout={chipOut} onfocusin={chipFocus} onfocusout={() => mentions.hide()}>
 				{#if dropOver === "pane"}
 					<p class="pointer-events-none sticky top-0 z-10 mb-3 flex items-center gap-2 rounded-control border border-dashed border-accent bg-surface px-3 py-2 text-small text-fg" data-drop-hint="send"><Icon name="send" size={12} /> Drop to send it to {open ? conversationLabel(open) : "the conversation"}</p>
 				{/if}
@@ -640,7 +641,7 @@
 		<!-- The side panel shows one thing, with its title and a close button: a thread, one message's links and comments, or
 		     the header's Files, Linked or Pinned. The header's sub-tabs choose it; the panel has no tabs of its own. -->
 		{@const title = thread ? "Thread" : about ? "Message" : sidePanelLabel}
-		<aside class={cx("flex min-h-0 shrink-0 flex-col border-l border-line bg-surface max-md:absolute max-md:inset-0 max-md:z-20 max-md:w-auto", tab === "files" ? "w-[460px]" : "w-[380px]")} aria-label={title} data-side-panel={thread ? "thread" : about ? "message" : tab}>
+		<aside class={cx("flex min-h-0 shrink-0 flex-col border-l border-line bg-surface max-md:absolute max-md:inset-0 max-md:z-20 max-md:w-auto @max-2xl/pane:absolute @max-2xl/pane:inset-0 @max-2xl/pane:z-20 @max-2xl/pane:w-auto", tab === "files" ? "w-[460px]" : "w-[380px]")} aria-label={title} data-side-panel={thread ? "thread" : about ? "message" : tab}>
 			<header class="flex items-center gap-2 border-b border-line px-4 py-3">
 				<h2 class="min-w-0 flex-1 truncate text-base font-semibold">{title} <span class="font-normal text-fg-muted">· {where}</span></h2>
 				<IconButton label="Close" size={24} onclick={() => side("t", null)}><Icon name="close" size={14} /></IconButton>

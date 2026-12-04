@@ -45,6 +45,9 @@
 	import { sendContext } from "#lib/chat/send-context.ts";
 	import { askInLibrary } from "./work-place.ts";
 
+	/** The least the page beside the chats column keeps; narrower, the column is not drawn. */
+	const PAGE_MIN = 360;
+
 	interface Props {
 		session: WorkspaceSession;
 		library: LibraryState;
@@ -85,7 +88,11 @@
 
 	const saved = $derived(library.canvas.sync === "synced" ? "Saved" : library.canvas.sync === "connecting" ? "Opening…" : "Offline");
 	const chatCount = $derived(chats.chatsOn(library.docId).length);
-	const chatHidden = $derived(collapsible && !phone && layout.docChatHidden);
+	// The row's width, measured: in a narrow pane the page has the whole pane and the chats column is not drawn, as in a
+	// pane opened on its own (Expand has the chats).
+	let rowWidth = $state(0);
+	const roomy = $derived(rowWidth === 0 || rowWidth >= DOC_PANEL.min + PAGE_MIN);
+	const chatHidden = $derived(collapsible && !phone && roomy && layout.docChatHidden);
 	$effect(() => {
 		if (!collapsible) return;
 		return hotkeys.register([{ keys: KEYS.docChat, label: "Hide or show the doc's chat", group: "Docs", whileTyping: true, when: () => !phone, run: () => layout.toggleDocChat() }]);
@@ -100,7 +107,6 @@
 	const frame = $derived<LibraryFrame>({ saved, phone, chatCount, openChats: () => (chatsOpen = true), chatsOpen, ask, chatHidden, showChats: () => layout.setDocChat(true) });
 
 	// The chats column's left edge is dragged to resize it; the layout keeps the width asked for and fits it to the page.
-	let rowWidth = $state(0);
 	const panelWidth = $derived(docPanelWidth(rowWidth, layout.docPanelWidth));
 	const panelMax = $derived(docPanelWidth(rowWidth, DOC_PANEL.max));
 	let dragFrom = 0;
@@ -129,8 +135,8 @@
 		{@render children(frame)}
 	</section>
 
-	<!-- Opened in a pane it has only that pane: Expand has the chats. -->
-	{#if !phone && !chatHidden && !isPaneFrame()}
+	<!-- Opened in a pane, or in one too narrow for both, it has only that pane: Expand has the chats. -->
+	{#if !phone && !chatHidden && roomy && !isPaneFrame()}
 		<div class="relative flex min-h-0 flex-none" style:width="{panelWidth}px" data-doc-panel>
 			<ChatPanel {session} doc={{ library, chats, onask: ask }} oncollapse={collapsible ? () => layout.setDocChat(false) : undefined} collapseShortcut={collapsible ? formatKeys(KEYS.docChat) : undefined} />
 			<ResizeHandle

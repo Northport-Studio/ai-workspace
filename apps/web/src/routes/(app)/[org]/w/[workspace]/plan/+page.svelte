@@ -206,11 +206,11 @@
 <div class="flex h-full min-h-0 flex-col overflow-auto bg-bg" data-plan-page>
 	<PageHeader variant="bar" bold title={cycle?.name ?? "Plan"} description={cycle ? `${cycle.kind === "event" ? "Event" : "Cycle"} · ${cycle.startsOn} – ${cycle.endsOn}${cycle.archivedAt ? " · archived" : ""}` : "Cycles, goals and tasks"}>
 		{#snippet action()}
-			<div class="flex flex-wrap items-center gap-2">
-				{#if cycleOptions.length}<Select size="sm" label="Cycle" hideLabel value={plan?.cycleId ?? ""} options={cycleOptions} onchange={(value) => plan?.select(value)} />{/if}
-				<Button size="sm" variant="secondary" onclick={() => (making = making === "cycle" ? null : "cycle")} data-plan-new-cycle><Icon name="plus" size={14} />Cycle</Button>
-				<Button size="sm" variant="ghost" onclick={() => (making = making === "event" ? null : "event")}>Event</Button>
-				<Button size="sm" variant="ghost" onclick={() => (making = making === "import" ? null : "import")} data-plan-import><Icon name="upload" size={14} />Import sheet</Button>
+			<div class="flex flex-wrap items-center gap-2 pane-compact:min-w-0 pane-compact:flex-nowrap">
+				{#if cycleOptions.length}<Select size="sm" label="Cycle" hideLabel class="pane-compact:min-w-0 pane-compact:max-w-32" value={plan?.cycleId ?? ""} options={cycleOptions} onchange={(value) => plan?.select(value)} />{/if}
+				<Button size="sm" variant="secondary" onclick={() => (making = making === "cycle" ? null : "cycle")} data-plan-new-cycle><Icon name="plus" size={14} /><span class="pane-compact:sr-only">Cycle</span></Button>
+				<Button size="sm" variant="ghost" onclick={() => (making = making === "event" ? null : "event")}><Icon name="calendar" size={14} /><span class="pane-compact:sr-only">Event</span></Button>
+				<Button size="sm" variant="ghost" onclick={() => (making = making === "import" ? null : "import")} data-plan-import><Icon name="upload" size={14} /><span class="pane-compact:sr-only">Import sheet</span></Button>
 			</div>
 		{/snippet}
 	</PageHeader>

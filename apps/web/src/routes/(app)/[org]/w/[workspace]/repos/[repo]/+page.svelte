@@ -176,25 +176,25 @@
 {/snippet}
 
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="repo" data-repo={slug}>
-	<div class="flex flex-none flex-wrap items-center gap-3 border-b border-line bg-bg px-6 py-3 max-sm:px-4">
-		<a href={`${base}/repos`} class="inline-flex items-center gap-1 text-small text-fg-muted no-underline hover:text-fg" data-repo-back><Icon name="repo" size={14} />Repositories</a>
-		<h1 class="m-0 min-w-0 flex-1 truncate text-h2 font-bold" data-view-bar draggable="true" ondragstart={drag(ofRepo)}>{mount?.repo.fullName ?? slug}</h1>
+	<div class="flex flex-none flex-wrap items-center gap-3 border-b border-line bg-bg px-6 py-3 max-sm:px-4 pane-compact:flex-nowrap pane-compact:gap-2 pane-compact:px-3! pane-compact:py-1.5" data-repo-head>
+		<a href={`${base}/repos`} class="inline-flex items-center gap-1 text-small text-fg-muted no-underline hover:text-fg" data-repo-back><Icon name="repo" size={14} /><span class="pane-compact:sr-only">Repositories</span></a>
+		<h1 class="m-0 min-w-0 flex-1 truncate text-h2 font-bold pane-compact:text-body" data-view-bar draggable="true" ondragstart={drag(ofRepo)}>{mount?.repo.fullName ?? slug}</h1>
 		{#if mount}
 			<label class="inline-flex items-center gap-1.5 text-small text-fg-muted">
 				<Icon name="branch" size={14} />
-				<select class="h-8 max-w-[220px] rounded-control border border-line bg-surface px-2 text-small text-fg" value={ref} onchange={(event) => go({ ref: event.currentTarget.value === readAt ? null : event.currentTarget.value })} aria-label="Ref" data-repo-ref>
+				<select class="h-8 max-w-[220px] pane-compact:max-w-28 rounded-control border border-line bg-surface px-2 text-small text-fg" value={ref} onchange={(event) => go({ ref: event.currentTarget.value === readAt ? null : event.currentTarget.value })} aria-label="Ref" data-repo-ref>
 					{#each [...new Set([ref, readAt, ...branches.items.map((b) => b.name)].filter(Boolean))] as branch (branch)}
 						<option value={branch}>{branch}</option>
 					{/each}
 				</select>
 			</label>
-			<Button variant="secondary" size="sm" href={`https://github.com/${mount.repo.fullName}`} external><Icon name="github" size={14} />Open on GitHub</Button>
+			<Button variant="secondary" size="sm" href={`https://github.com/${mount.repo.fullName}`} external><Icon name="github" size={14} /><span class="pane-compact:sr-only">Open on GitHub</span></Button>
 			<IconButton label={session.pins.isPinned(ofRepo) ? `Unpin ${name}` : `Pin ${name}`} onclick={() => session.pins.toggle(ofRepo)}>
 				<Icon name="pin" size={16} class={session.pins.isPinned(ofRepo) ? "text-accent-text" : "text-fg-muted"} />
 			</IconButton>
 		{/if}
 	</div>
-	<div class="flex flex-none gap-1 overflow-x-auto border-b border-line bg-bg px-6 max-sm:px-4" role="tablist" aria-label="Repository">
+	<div class="flex flex-none gap-1 overflow-x-auto border-b border-line bg-bg px-6 max-sm:px-4 pane-compact:px-3" role="tablist" aria-label="Repository">
 		{#each TABS as entry (entry.id)}
 			{@const count = tabCount(entry.id)}
 			<button type="button" role="tab" aria-selected={tab === entry.id} class={["flex h-10 flex-none items-center gap-1.5 border-0 border-b-2 bg-transparent px-2 text-small font-medium max-sm:h-11", tab === entry.id ? "border-accent-text text-fg" : "border-transparent text-fg-muted hover:text-fg"]} onclick={() => go({ tab: entry.id === "overview" ? null : entry.id })} data-repo-tab={entry.id}>

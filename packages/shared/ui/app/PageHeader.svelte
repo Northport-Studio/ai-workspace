@@ -17,7 +17,8 @@
 		icon?: IconName;
 		/**
 		 * `bar`: the bar across the top of a full-height view (Files, Repositories): an h2 title over a small line that a
-		 * phone leaves out, with the actions on the same row.
+		 * phone leaves out, with the actions on the same row. In a narrow or short pane (`pane-compact:`) it is one line: the
+		 * title cut short, its line left out, the actions beside it.
 		 */
 		variant?: "page" | "bar";
 		/** The workspace's own pages set their title in bold. */
@@ -36,10 +37,10 @@
 </script>
 
 {#if variant === "bar"}
-	<div class={cx("flex flex-none items-center gap-3 border-b border-line bg-bg px-6 py-4 max-sm:flex-wrap max-sm:gap-2 max-sm:px-4 max-sm:py-3", klass)} data-page-header="bar">
+	<div class={cx("flex flex-none items-center gap-3 border-b border-line bg-bg px-6 py-4 max-sm:flex-wrap max-sm:gap-2 max-sm:px-4 max-sm:py-3 pane-compact:flex-nowrap! pane-compact:gap-2 pane-compact:px-3! pane-compact:py-1.5!", klass)} data-page-header="bar">
 		<div class="flex min-w-0 flex-1 flex-col gap-0.5">
-			<h1 class={cx("m-0 text-h2", weight)} {...titleData}>{title}</h1>
-			{#if lead}<p class="m-0 text-small text-fg-muted max-sm:hidden" {...leadData}>{@render lead()}</p>{:else if description}<p class="m-0 text-small text-fg-muted max-sm:hidden" {...leadData}>{description}</p>{/if}
+			<h1 class={cx("m-0 text-h2 pane-compact:truncate pane-compact:text-body", weight)} {title} {...titleData}>{title}</h1>
+			{#if lead}<p class="m-0 text-small text-fg-muted max-sm:hidden pane-compact:hidden" {...leadData}>{@render lead()}</p>{:else if description}<p class="m-0 text-small text-fg-muted max-sm:hidden pane-compact:hidden" {...leadData}>{description}</p>{/if}
 		</div>
 		{#if action}{@render action()}{/if}
 	</div>
