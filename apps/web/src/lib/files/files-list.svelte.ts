@@ -121,6 +121,14 @@ export class FilesList {
 		return this.#session.workspace?.id;
 	}
 
+	/** The reader, who may delete their own comments. */
+	get me(): string {
+		return this.#session.user.id;
+	}
+
+	/** Says what went wrong, as the rest of the page does. */
+	readonly toast = (text: string): void => this.#session.toast(text, "error");
+
 	get base(): string {
 		return `/${this.#session.orgSlug}/w/${this.#session.workspace?.slug ?? this.#session.slug}`;
 	}

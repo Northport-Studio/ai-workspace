@@ -6,7 +6,7 @@
 	import { AttachPicker, type AttachItem } from "@yard/shared/ui";
 	import { resourceMentions } from "#lib/chat/mentionables.ts";
 	import { useSidebar } from "#lib/workspace/sidebar.svelte.ts";
-	import { attachItems, resourceItems } from "./attach-items.ts";
+	import { attachItems, kindItems, resourceItems } from "./attach-items.ts";
 	import type { LinkedState } from "./links.svelte.ts";
 
 	interface Props {
@@ -22,7 +22,8 @@
 	const items = $derived.by(() => {
 		if (!linked.picking) return [];
 		const side = sidebar();
-		return attachItems(own, resourceItems(resourceMentions(side ? { kinds: side.kinds, folders: side.folders } : null)), linked.key);
+		const projects = kindItems("project", "Projects", side?.projects ?? []);
+		return attachItems(own, [...resourceItems(resourceMentions(side ? { kinds: side.kinds, folders: side.folders } : null)), ...projects], linked.key);
 	});
 </script>
 

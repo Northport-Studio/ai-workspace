@@ -138,6 +138,10 @@ export class SidebarState {
 	get #sharedDocs() {
 		return sharedDocsOf(this.#session.workspace!.id);
 	}
+	/** The workspace's projects, as a picker lists them. */
+	get projects(): { id: string; title: string }[] {
+		return this.#session.containers.map((container) => ({ id: container.id, title: container.title }));
+	}
 	get #sources() {
 		return sourcesOf(this.#session.workspace!.id);
 	}

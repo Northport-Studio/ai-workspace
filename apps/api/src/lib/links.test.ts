@@ -37,6 +37,20 @@ describe("links between things", () => {
 		expect((await links("task:tsk_one")).outgoing).toEqual([]);
 	});
 
+	test("a project and a file take comments and attachments like any other thing", async () => {
+		for (const ref of ["project:ctr_files", "file:uploads/notes.pdf"]) {
+			const res = await alex.post(`/v1/workspaces/${wsId}/comments`, { anchor: { kind: "entity", ref, label: "It" }, body: "Looks right" });
+			expect(res.status).toBe(200);
+			const listed = (await (await alex.get(`/v1/workspaces/${wsId}/comments?ref=${encodeURIComponent(ref)}`)).json()) as { threads: unknown[] };
+			expect(listed.threads).toHaveLength(1);
+			const attached = await alex.post(`/v1/workspaces/${wsId}/links`, { to: ref, thing: "task:tsk_three" });
+			expect(attached.status).toBe(200);
+			const link = (await attached.json()) as { id: string };
+			expect((await links(ref)).attached.map((l) => (l.from.key === ref ? l.to.key : l.from.key))).toEqual(["task:tsk_three"]);
+			expect((await alex.delete(`/v1/links/${link.id}`)).status).toBe(200);
+		}
+	});
+
 	test("attach and detach; a link that was not attached cannot be detached", async () => {
 		const res = await alex.post(`/v1/workspaces/${wsId}/links`, { to: "task:tsk_two", thing: "file:uploads/brief.pdf" });
 		expect(res.status).toBe(200);

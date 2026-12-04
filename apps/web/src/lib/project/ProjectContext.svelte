@@ -5,9 +5,9 @@
 		import { worktreeLine, worktreesCount } from "#lib/container/project-page.ts";
 	import ProjectOutputs from "#lib/monitors/ProjectOutputs.svelte";
 	import type { ProjectPage } from "./project.svelte.ts";
-	import { LinkedPanel, type LinkedRow } from "@yard/shared/ui";
-	import { LinkedState } from "#lib/links/links.svelte.ts";
-	import LinkedAttach from "#lib/links/LinkedAttach.svelte";
+	import type { LinkedRow } from "@yard/shared/ui";
+	import { EntityLinked } from "#lib/links/entity-linked.svelte.ts";
+	import EntityLinkedPanel from "#lib/links/EntityLinkedPanel.svelte";
 
 	interface Props {
 		project: ProjectPage;
@@ -24,7 +24,7 @@
 	let fileInput = $state<HTMLInputElement | null>(null);
 
 	// The project's links: the doc it was started from (with the passage), what it mentions, what mentions it.
-	let linked = $state<LinkedState | null>(null);
+	let linked = $state<EntityLinked | null>(null);
 	$effect(() => {
 		const wsId = project.session.workspace?.id;
 		const id = container.id;
@@ -36,7 +36,7 @@
 			if (kind === "project") return project.linkedTitle({ kind: "project", id: ref });
 			return undefined;
 		};
-		const state = new LinkedState(wsId, `project:${id}`, titleOf);
+		const state = new EntityLinked(wsId, `project:${id}`, { label: () => container.title, titles: titleOf, toast: (text) => project.session.toast(text, "error") });
 		linked = state;
 		const stop = state.start();
 		return () => {
@@ -208,8 +208,7 @@
 	{/if}
 	{#if linked}
 		<Card title="Linked">
-			<LinkedPanel outgoing={linked.outgoing} incoming={linked.incoming} attached={linked.attached} loading={linked.loading} canEdit={canEdit} dropping={linked.dropping} onopen={openLinked} ondetach={(row) => void linked?.detach(row)} onattach={() => linked?.pick()} {...canEdit ? linked.drop : {}} />
-			<LinkedAttach {linked} target={container.title} />
+			<EntityLinkedPanel state={linked} title={container.title} {canEdit} me={project.session.user.id} onopen={openLinked} />
 		</Card>
 	{/if}
 </div>

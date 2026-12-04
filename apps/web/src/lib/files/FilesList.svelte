@@ -12,8 +12,7 @@
 	import { FILTERS, FIRST_ROWS, KIND_WORD, type FileRow, type FilesList } from "./files-list.svelte.ts";
 	import { untrack } from "svelte";
 	import type { SearchResult } from "@yard/shared/contract";
-	import { LinkedPanel } from "@yard/shared/ui";
-	import { LinkedState } from "#lib/links/links.svelte.ts";
+	import ResultLinked from "#lib/search/ResultLinked.svelte";
 	import { MessageFilesList, conversationLabel, messageFileName } from "#lib/messages/messages.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { FILES_KINDS, ServerSearch } from "#lib/search/search.svelte.ts";
@@ -55,13 +54,13 @@
 		return messageFiles.files.filter((file) => !needle || messageFileName(file.path).toLowerCase().includes(needle));
 	});
 
-	let linked = $state.raw<LinkedState | null>(null);
+	let linked = $state.raw<Pick<SearchResult, "ref" | "title"> | null>(null);
 	function openLinked(result: SearchResult) {
-		const ws = list.workspaceId;
-		if (!ws) return;
-		linked = linked?.key === result.ref ? null : new LinkedState(ws, result.ref, (key) => content.results.find((other) => other.ref === key)?.title);
+		linked = linked?.ref === result.ref ? null : result;
 	}
-	$effect(() => linked?.start());
+	/** An upload as search keys it, for its Linked panel. */
+	const fileResult = (path: string, title: string) => ({ ref: `file:${path}`, title });
+	const titleOf = (key: string) => content.results.find((other) => other.ref === key)?.title;
 
 	function rowClick(row: FileRow, event: MouseEvent) {
 		if (event.metaKey || event.ctrlKey || event.shiftKey) {
@@ -181,12 +180,20 @@
 	{#if list.query.trim()}
 		<section class="flex flex-col gap-2" data-files-content>
 			<h2 class="m-0 text-body font-semibold text-fg">Found inside files</h2>
-			<SearchList results={content.results} base={list.base} linked={linked?.key ?? null} onlinked={openLinked} searching={content.searching} more={!!content.cursor} onmore={() => void content.run(true)} empty={`No file says “${list.query.trim()}”.`} />
-			{#if linked}
-				<div class="rounded-panel border border-line bg-surface" data-files-linked-panel>
-					<LinkedPanel outgoing={linked.outgoing} incoming={linked.incoming} attached={linked.attached} loading={linked.loading} canEdit={list.canEdit} dropping={linked.dropping} ondetach={(row) => void linked?.detach(row)} {...linked.drop} />
-				</div>
-			{/if}
+			<SearchList results={content.results} base={list.base} linked={linked?.ref ?? null} onlinked={openLinked} searching={content.searching} more={!!content.cursor} onmore={() => void content.run(true)} empty={`No file says “${list.query.trim()}”.`} />
+		</section>
+	{/if}
+	{#if linked && list.workspaceId}
+		<section class="flex flex-col gap-2" data-files-linked-panel>
+			<div class="flex items-center gap-2">
+				<h2 class="m-0 min-w-0 flex-1 truncate text-body font-semibold text-fg">Linked · {linked.title}</h2>
+				<Button variant="ghost" size="sm" onclick={() => (linked = null)}>Close</Button>
+			</div>
+			<div class="rounded-panel border border-line bg-surface">
+				{#key linked.ref}
+					<ResultLinked workspaceId={list.workspaceId} result={linked} titles={titleOf} canEdit={list.canEdit} me={list.me} toast={list.toast} />
+				{/key}
+			</div>
 		</section>
 	{/if}
 </div>
@@ -240,6 +247,7 @@
 	{:else}
 		<Menu anchor={list.menu.anchor} point={list.menu.point} placement="bottom-end" width={228} label={`Actions for ${row.title}`} onclose={close}>
 			<MenuItem onselect={() => void goto(row.href)}>Open</MenuItem>
+			{#if row.path}<MenuItem onselect={() => (linked = fileResult(row.path!, row.title))}>Linked and comments</MenuItem>{/if}
 			<MenuItem onselect={() => list.download(row)}>Download</MenuItem>
 			<MenuItem onselect={() => list.copyPath(row)}>Copy path</MenuItem>
 			<MenuItem onselect={() => list.togglePin(row)}>{list.isPinned(row) ? "Unpin" : "Pin"}</MenuItem>

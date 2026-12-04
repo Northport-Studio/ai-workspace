@@ -8,8 +8,8 @@
 	import { replaceState } from "$app/navigation";
 	import { page } from "$app/state";
 	import type { SearchResult } from "@yard/shared/contract";
-	import { Button, LinkedPanel, PageHeader, TextField, cx } from "@yard/shared/ui";
-	import { LinkedState } from "#lib/links/links.svelte.ts";
+	import { Button, PageHeader, TextField, cx } from "@yard/shared/ui";
+	import ResultLinked from "#lib/search/ResultLinked.svelte";
 	import { CodeSearch, SEARCH_TABS, ServerSearch } from "#lib/search/search.svelte.ts";
 	import SearchList from "#lib/search/SearchList.svelte";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
@@ -41,14 +41,11 @@
 		replaceState(`${base}/search${params.size ? `?${params}` : ""}`, page.state);
 	}
 
-	let linked = $state.raw<LinkedState | null>(null);
+	let linked = $state.raw<SearchResult | null>(null);
 	function openLinked(result: SearchResult) {
-		const ws = session.workspace?.id;
-		if (!ws) return;
-		if (linked?.key === result.ref) return void (linked = null);
-		linked = new LinkedState(ws, result.ref, (key) => search.results.find((other) => other.ref === key)?.title);
+		linked = linked?.ref === result.ref ? null : result;
 	}
-	$effect(() => linked?.start());
+	const titleOf = (key: string) => search.results.find((other) => other.ref === key)?.title;
 </script>
 
 <div class="flex min-h-0 min-w-0 flex-1" data-view="search">
@@ -77,15 +74,17 @@
 				{/if}
 			{:else if query.trim()}
 				{#if search.error}<p class="text-small text-danger">{search.error}</p>{/if}
-				<SearchList results={search.results} {base} {projectSlug} linked={linked?.key ?? null} onlinked={openLinked} searching={search.searching} more={!!search.cursor} onmore={() => void search.run(true)} empty={`Nothing matches “${query.trim()}”.`} />
+				<SearchList results={search.results} {base} {projectSlug} linked={linked?.ref ?? null} onlinked={openLinked} searching={search.searching} more={!!search.cursor} onmore={() => void search.run(true)} empty={`Nothing matches “${query.trim()}”.`} />
 			{:else}
 				<p class="text-body text-fg-muted">Type to search the whole workspace.</p>
 			{/if}
 		</div>
 	</div>
-	{#if linked}
+	{#if linked && session.workspace}
 		<aside class="w-[320px] flex-none overflow-y-auto border-l border-line max-md:hidden" data-search-linked-panel>
-			<LinkedPanel outgoing={linked.outgoing} incoming={linked.incoming} attached={linked.attached} loading={linked.loading} canEdit={session.canEdit} dropping={linked.dropping} ondetach={(row) => void linked?.detach(row)} {...linked.drop} />
+			{#key linked.ref}
+				<ResultLinked workspaceId={session.workspace.id} result={linked} titles={titleOf} canEdit={session.canEdit} me={session.user.id} toast={(text) => session.toast(text, "error")} />
+			{/key}
 		</aside>
 	{/if}
 </div>
